@@ -4,60 +4,10 @@ A suite of addons for **World of Warcraft: Forever**.
 
 ## Project Structure
 
-```text
-.
-├── addons/
-│   ├── Yapper/
-│   │   ├── README.md
-│   │   ├── src/
-│   │   │   ├── Yapper.toc
-│   │   │   ├── Constants.lua
-│   │   │   ├── Util.lua
-│   │   │   ├── Actions.lua
-│   │   │   ├── Events.lua
-│   │   │   ├── Slash.lua
-│   │   │   ├── Types.lua
-│   │   │   ├── icon.tga
-│   │   │   ├── Store/
-│   │   │   │   ├── Analytics.lua
-│   │   │   │   ├── Chat.lua
-│   │   │   │   ├── Core.lua
-│   │   │   │   ├── Party.lua
-│   │   │   │   └── Settings.lua
-│   │   │   └── UI/
-│   │   │       ├── ChatWindow.lua
-│   │   │       ├── CopyDialog.lua
-│   │   │       ├── DetailDrawer.lua
-│   │   │       ├── MainWindow.lua
-│   │   │       ├── MinimapButton.lua
-│   │   │       ├── PartyWindow.lua
-│   │   │       ├── SettingsWindow.lua
-│   │   │       └── Widgets.lua
-│   │   └── tests/
-│   │       ├── test_store.lua
-│   │       └── test_util.lua
-│   └── helloworld/
-│       ├── README.md
-│       ├── src/
-│       │   ├── helloworld.toc
-│       │   ├── helloworld.lua
-│       │   └── icon.tga
-│       └── tests/
-│           └── test_helloworld.lua
-├── assets/
-│   └── p-ob-icon.tga
-├── scripts/
-│   ├── lib/
-│   │   ├── WoWForever.psm1
-│   │   ├── run_tests.lua
-│   │   └── wow_mock.lua
-│   ├── install.ps1
-│   ├── uninstall.ps1
-│   ├── query-api.ps1
-│   └── test.ps1
-├── AGENTS.md
-└── README.md
-```
+- `addons/<AddonName>/` — one folder per addon: `src/` (installable runtime files + `.toc`), `tests/` (unit tests), and a `README.md`.
+- `scripts/` — install/uninstall, test runner, and offline API query tooling.
+- `assets/` — shared assets (e.g. the addon icon).
+- `AGENTS.md` — development guide and engine gotchas for WoW: Forever.
 
 ## Addons
 
@@ -69,8 +19,6 @@ A suite of addons for **World of Warcraft: Forever**.
 ## Installation & Local Development
 
 WoW Forever loads addons from the `_forever_\Interface\AddOns\` directory inside your World of Warcraft installation (typically `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`).
-
-Each folder inside `addons/` is an individual addon with its installable runtime files in `src/` (containing `<AddonName>.toc`) and unit tests in `tests/`.
 
 ### Using the Install Script (Recommended)
 
