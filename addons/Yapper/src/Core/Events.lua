@@ -300,17 +300,28 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if active and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnPartyJoined then
             ns.UI.ChatWindow.OnPartyJoined(active)
         end
+        if ns.Actions and ns.Actions.CheckPartyLootAlert then
+            ns.Actions.CheckPartyLootAlert(false)
+        end
         scheduleUIRefresh()
     elseif event == "GROUP_LEFT" then
         Store.ClearReadyCheck()
         Store.ArchiveActiveParty()
+        if ns.Actions and ns.Actions.ResetPartyLootAlert then
+            ns.Actions.ResetPartyLootAlert()
+        end
         if ns.Actions and ns.Actions.ClearVoiceState then
             ns.Actions.ClearVoiceState()
         end
         scheduleUIRefresh()
+    elseif event == "PARTY_LOOT_METHOD_CHANGED" then
+        Store.SyncActiveParty()
+        if ns.Actions and ns.Actions.CheckPartyLootAlert then
+            ns.Actions.CheckPartyLootAlert(true)
+        end
+        scheduleUIRefresh()
     elseif event == "GROUP_ROSTER_UPDATE"
         or event == "PARTY_LEADER_CHANGED"
-        or event == "PARTY_LOOT_METHOD_CHANGED"
         or event == "RAID_TARGET_UPDATE"
         or event == "UNIT_CONNECTION"
         or event == "ZONE_CHANGED_NEW_AREA"

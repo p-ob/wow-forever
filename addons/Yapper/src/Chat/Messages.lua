@@ -567,7 +567,9 @@ function ChatUI.RenderActiveConversation()
         end
         local groupType = party.isRaid and "Raid" or "Party"
         if party.active then
-            ui.threadTitle:SetText(string.format("|cff40ff40[LIVE]|r %s  ·  |cffffd100%s|r", groupType, party.title or groupType))
+            local lootBadge = Actions.FormatLootWarningBadge and Actions.FormatLootWarningBadge() or nil
+            local lootSuffix = lootBadge and ("  " .. lootBadge) or ""
+            ui.threadTitle:SetText(string.format("|cff40ff40[LIVE]|r %s  ·  |cffffd100%s|r%s", groupType, party.title or groupType, lootSuffix))
             local canRaidWarn = (party.isRaid and Actions.CanSendRaidWarning()) and true or false
             if not canRaidWarn then
                 state.groupSendMode = "GROUP"
@@ -634,11 +636,19 @@ function ChatUI.RenderActiveConversation()
                 local linkified = Util.LinkifyURLs(body)
                 local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
                 local tag = Util.FormatGroupChatTag(m.chatType)
+                local line
+                local rowSenderKey = m.senderKey
+                if rowSenderKey == "" then
+                    rowSenderKey = nil
+                    line = string.format("%s%s%s", tsPrefix, tag, msgText)
+                else
+                    line = string.format("%s%s%s: %s", tsPrefix, tag, senderLink, msgText)
+                end
                 table.insert(rendered, {
-                    line = string.format("%s%s%s: %s", tsPrefix, tag, senderLink, msgText),
+                    line = line,
                     isMatch = isHighlight,
                     timestamp = m.t,
-                    senderKey = m.senderKey,
+                    senderKey = rowSenderKey,
                     senderName = m.senderName or m.senderKey,
                     rawText = body,
                     msgRef = m,

@@ -135,9 +135,11 @@ local function updateHeaderAndLeaderBar(party)
             end
         end
         if isLive then
-            local _, methodLabel, _, threshLabel, threshHex = Actions.GetPartyLootSettings()
+            local methodId, methodLabel, _, threshLabel, threshHex, mlName = Actions.GetPartyLootSettings()
             ui.statusTitle:SetText(string.format("|cff40ff40[LIVE]|r %s  ·  |cffffd100%s|r  |cff8c96a6(%d)|r", groupType, party.title or groupType, activeCount))
-            ui.statusSub:SetText(string.format("|cff9aa4b4Loot:|r |cfff2e6cc%s|r  |cff5e6775(|r|cff%s%s|r|cff5e6775)|r", methodLabel, threshHex, threshLabel))
+            local methodColor = (methodId == 2 and "ff4d4d") or (methodId == 0 and "ffb84d") or "f2e6cc"
+            local mlSuffix = (methodId == 2 and mlName) and (" · " .. mlName) or ""
+            ui.statusSub:SetText(string.format("|cff9aa4b4Loot:|r |cff%s%s%s|r  |cff5e6775(|r|cff%s%s|r|cff5e6775)|r", methodColor, methodLabel, mlSuffix, threshHex, threshLabel))
         else
             local ts = Util.FormatMessageTimestamp(party.endedAt or party.startedAt)
             ui.statusTitle:SetText(string.format("|cff9aa4b4Archived %s|r  ·  |cfff2e6cc%s|r  |cff7c8798(%s)|r", groupType, party.title or groupType, ts))

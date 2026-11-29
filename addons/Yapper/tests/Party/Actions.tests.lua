@@ -121,5 +121,73 @@ return function(T)
                 T.assertFalse(ns.Actions.DoPullCountdown(5), "non-manager blocked from pull timer")
             end,
         },
+        {
+            name = "Flags Master Looter and Free for All in badges, system notices, and screen alerts without spamming",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local curMethod, curMlParty, curThresh = 3, nil, 2
+                local errorMsgs, playedSounds = {}, {}
+                _G.C_PartyInfo = {
+                    GetLootMethod = function() return curMethod, curMlParty, nil end,
+                }
+                _G.GetLootThreshold = function() return curThresh end
+                _G.UIErrorsFrame = {
+                    AddMessage = function(_, msg) table.insert(errorMsgs, msg) end,
+                }
+                _G.PlaySound = function(id) table.insert(playedSounds, id) end
+
+                Mock.SetState({ inGroup = true, inRaid = false, zoneName = "Scarlet Monastery" })
+                Mock.SetUnit("party1", { name = "Shady", class = "ROGUE", guid = "Player-1001-0000SHAD" })
+                local party = ns.Store.SyncActiveParty("Party-ML-1")
+
+                -- Normal Group Loot: no warning badge, no alert
+                local badge, risky = ns.Actions.FormatLootWarningBadge()
+                T.assertNil(badge, "Group Loot has no warning badge")
+                T.assertFalse(risky, "Group Loot is not risky")
+                T.assertFalse(ns.Actions.CheckPartyLootAlert(false), "no alert on Group Loot join")
+                T.assertEqual(#party.messages, 0, "no system notice on Group Loot")
+
+                -- Leader switches mid-run to Master Looter (party1 = Shady, Rare+)
+                curMethod, curMlParty, curThresh = 2, 1, 3
+                local _, _, _, _, _, mlName = ns.Actions.GetPartyLootSettings()
+                T.assertEqual(mlName, "Shady", "Master Looter name resolved from party1")
+                badge, risky = ns.Actions.FormatLootWarningBadge()
+                T.assertTrue(risky and badge:find("MASTER LOOT: Shady", 1, true) ~= nil, "Master Looter badge includes looter name")
+
+                T.assertTrue(ns.Actions.CheckPartyLootAlert(true), "alerts on Master Looter switch")
+                T.assertEqual(#party.messages, 1, "system warning recorded in party chat")
+                T.assertEqual(party.messages[1].chatType, "LootAlert", "uses LootAlert subtype")
+                T.assertEqual(party.messages[1].senderKey, "", "system line has empty senderKey (not added to roster)")
+                T.assertNil(party.members[""], "system line does not pollute party roster")
+                T.assertEqual(#errorMsgs, 1, "UIErrorsFrame warning shown")
+                T.assertTrue(errorMsgs[1]:find("Master Looter (Shady)", 1, true) ~= nil, "screen alert names Master Looter")
+                T.assertEqual(#playedSounds, 1, "alert sound played")
+
+                -- Re-checking identical state does not spam
+                T.assertFalse(ns.Actions.CheckPartyLootAlert(true), "duplicate state suppressed")
+                T.assertEqual(#party.messages, 1, "no duplicate chat line")
+
+                -- Switching to Free for All alerts again
+                curMethod, curMlParty = 0, nil
+                badge, risky = ns.Actions.FormatLootWarningBadge()
+                T.assertTrue(risky and badge:find("FREE FOR ALL", 1, true) ~= nil, "Free for All badge formatted")
+                T.assertTrue(ns.Actions.CheckPartyLootAlert(true), "alerts on Free for All switch")
+                T.assertEqual(#party.messages, 2, "second warning recorded")
+                T.assertEqual(#errorMsgs, 2, "second screen warning shown")
+
+                -- Switching back to Group Loot posts reassuring notice without error flash
+                curMethod = 3
+                T.assertTrue(ns.Actions.CheckPartyLootAlert(true), "reassuring notice on return to Group Loot")
+                T.assertEqual(#party.messages, 3, "return-to-safe notice recorded")
+                T.assertEqual(#errorMsgs, 2, "no UIErrorsFrame flash when returning to Group Loot")
+
+                ns.Actions.ResetPartyLootAlert()
+                _G.UIErrorsFrame = nil
+                _G.PlaySound = nil
+            end,
+        },
     })
 end

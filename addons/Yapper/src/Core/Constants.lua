@@ -251,6 +251,7 @@ ns.CHANNEL_COLORS = {
     Instance = "ff7f00",
     Raid = "ff7f00",
     RaidWarning = "ff4800",
+    LootAlert = "ff4d4d",
     Guild = "40ff40",
     Officer = "40c040",
 }

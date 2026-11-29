@@ -583,6 +583,7 @@
 ---@field ArchiveActiveParty fun()
 ---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean): YapperPartyThread?
 ---@field RecordPartyMessage fun(senderKey: string, senderName: string, senderClass?: string, text: string, chatType?: string, lineID?: integer): string?
+---@field RecordPartySystemMessage fun(text: string, chatType?: string): string?
 ---@field GetActiveParty fun(): YapperPartyThread?
 ---@field GetArchivedParties fun(): YapperPartyThread[]
 ---@field GetPartyById fun(partyId: string): YapperPartyThread?
@@ -638,7 +639,10 @@
 -- Party Actions (Party/Actions.lua)
 ---@field IsSelfGroupLeader fun(): boolean
 ---@field CanManageGroup fun(): boolean
----@field GetPartyLootSettings fun(): integer, string, integer, string, string
+---@field GetPartyLootSettings fun(): integer, string, integer, string, string, string?
+---@field FormatLootWarningBadge fun(): string?, boolean
+---@field CheckPartyLootAlert fun(isChangeEvent?: boolean): boolean
+---@field ResetPartyLootAlert fun()
 ---@field GetAvailableLootMethodOptions fun(): { id: integer, label: string }[]
 ---@field SetPartyLootMethod fun(methodId: integer, lootMasterName?: string): boolean
 ---@field SetPartyLootThreshold fun(threshold: integer): boolean

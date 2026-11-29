@@ -42,13 +42,42 @@ function Actions.CanManageGroup()
     return false
 end
 
----@return integer methodId, string methodLabel, integer thresholdId, string thresholdLabel, string thresholdHex
+---@param partyID? integer
+---@param raidID? integer
+---@return string?
+local function resolveMasterLooterName(partyID, raidID)
+    local unit = nil
+    if type(raidID) == "number" and raidID >= 1 then
+        unit = "raid" .. raidID
+    elseif partyID == 0 then
+        unit = "player"
+    elseif type(partyID) == "number" and partyID >= 1 then
+        unit = "party" .. partyID
+    end
+    if not unit or not UnitName then
+        return nil
+    end
+    local uName = UnitName(unit)
+    if hasanysecretvalues and hasanysecretvalues(uName) then
+        return nil
+    end
+    if type(uName) == "string" and uName ~= "" then
+        return uName
+    end
+    return nil
+end
+
+---@return integer methodId, string methodLabel, integer thresholdId, string thresholdLabel, string thresholdHex, string? masterLooterName
 function Actions.GetPartyLootSettings()
     local methodId = 3
+    local masterLooterName = nil
     if C_PartyInfo and C_PartyInfo.GetLootMethod then
-        local ok, m = pcall(C_PartyInfo.GetLootMethod)
+        local ok, m, mlPartyID, mlRaidID = pcall(C_PartyInfo.GetLootMethod)
         if ok and type(m) == "number" then
             methodId = m
+            if methodId == 2 then
+                masterLooterName = resolveMasterLooterName(mlPartyID, mlRaidID)
+            end
         end
     end
     local thresholdId = 2
@@ -60,7 +89,99 @@ function Actions.GetPartyLootSettings()
         end
     end
     local tInfo = LOOT_THRESHOLD_INFO[thresholdId] or LOOT_THRESHOLD_INFO[2]
-    return methodId, LOOT_METHOD_LABELS[methodId] or "Group Loot", thresholdId, tInfo.label, tInfo.hex
+    return methodId, LOOT_METHOD_LABELS[methodId] or "Group Loot", thresholdId, tInfo.label, tInfo.hex, masterLooterName
+end
+
+---@return string? badge, boolean isRisky
+function Actions.FormatLootWarningBadge()
+    if not ((IsInRaid and IsInRaid()) or (IsInGroup and IsInGroup())) then
+        return nil, false
+    end
+    local methodId, _, _, _, _, mlName = Actions.GetPartyLootSettings()
+    if methodId == 2 then
+        local who = mlName and (": " .. mlName) or ""
+        return "|cffff4d4d[MASTER LOOT" .. who .. "]|r", true
+    elseif methodId == 0 then
+        return "|cffffb84d[FREE FOR ALL]|r", true
+    end
+    return nil, false
+end
+
+---@type string?
+local lastLootAlertSig = nil
+---@type boolean
+local lastLootWasRisky = false
+
+function Actions.ResetPartyLootAlert()
+    lastLootAlertSig = nil
+    lastLootWasRisky = false
+end
+
+---@param isChangeEvent? boolean
+---@return boolean alerted
+function Actions.CheckPartyLootAlert(isChangeEvent)
+    if not ((IsInRaid and IsInRaid()) or (IsInGroup and IsInGroup())) then
+        Actions.ResetPartyLootAlert()
+        return false
+    end
+
+    local methodId, methodLabel, thresholdId, threshLabel, threshHex, mlName = Actions.GetPartyLootSettings()
+    local isRisky = (methodId == 2 or methodId == 0)
+    local active = ns.Store and ns.Store.GetActiveParty and ns.Store.GetActiveParty() or nil
+    local groupId = (active and active.id) or "live"
+    local sig = string.format("%s:%d:%d:%s", groupId, methodId, thresholdId, mlName or "")
+
+    if sig == lastLootAlertSig then
+        return false
+    end
+    local wasRisky = lastLootWasRisky
+    lastLootAlertSig = sig
+    lastLootWasRisky = isRisky
+
+    if isRisky then
+        local who = (methodId == 2 and mlName) and (" (" .. mlName .. ")") or ""
+        local verb = isChangeEvent and "Loot changed to " or "Group loot is set to "
+        local colorHex = (methodId == 2) and "ff4d4d" or "ffb84d"
+        local chatLine = string.format(
+            "|cff%s%s%s%s|r |cff8c96a6(|r|cff%s%s|r|cff8c96a6)|r",
+            colorHex,
+            verb,
+            methodLabel,
+            who,
+            threshHex,
+            threshLabel
+        )
+        if ns.Store and ns.Store.RecordPartySystemMessage then
+            ns.Store.RecordPartySystemMessage(chatLine, "LootAlert")
+        end
+        if UIErrorsFrame and UIErrorsFrame.AddMessage then
+            local plain = string.format("Yapper: %s%s%s (%s)", verb, methodLabel, who, threshLabel)
+            if methodId == 2 then
+                UIErrorsFrame:AddMessage(plain, 1.0, 0.30, 0.30)
+            else
+                UIErrorsFrame:AddMessage(plain, 1.0, 0.72, 0.30)
+            end
+        end
+        if PlaySound then
+            local sk = _G["SOUNDKIT"]
+            local kit = (type(sk) == "table" and sk.RAID_WARNING) or 8959
+            pcall(PlaySound, kit, "Master")
+        end
+        return true
+    elseif isChangeEvent and wasRisky then
+        local chatLine = string.format(
+            "|cff40ff40Loot changed back to %s|r |cff8c96a6(|r|cff%s%s|r|cff8c96a6)|r",
+            methodLabel,
+            threshHex,
+            threshLabel
+        )
+        if ns.Store and ns.Store.RecordPartySystemMessage then
+            ns.Store.RecordPartySystemMessage(chatLine, "LootAlert")
+        end
+        return true
+    end
+
+    return false
 end
 
 ---@return { id: integer, label: string }[]

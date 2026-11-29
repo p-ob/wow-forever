@@ -415,15 +415,19 @@ function PartyUI.RenderChatTab(party)
         local linkified = Util.LinkifyURLs(body)
         local msgText, isMatch = Util.HighlightText(linkified, state.chatSearchQuery, "ffd84d")
         local tag = Util.FormatGroupChatTag(m.chatType)
+        local isSystem = (m.senderKey == "")
+        local line = isSystem
+            and string.format("%s%s%s", tsPrefix, tag, msgText)
+            or string.format("%s%s%s: %s", tsPrefix, tag, senderLink, msgText)
 
         Widgets.SetFontSize(row.text, fontSize)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", ui.chatChild, "TOPLEFT", 0, -yOffset)
         row:SetWidth(contentW)
         row.text:SetWidth(contentW - 8)
-        row.text:SetText(string.format("%s%s%s: %s", tsPrefix, tag, senderLink, msgText))
+        row.text:SetText(line)
         row.highlight:SetShown(isMatch)
-        row.senderKey = m.senderKey
+        row.senderKey = (not isSystem) and m.senderKey or nil
         row.senderName = m.senderName or m.senderKey
         row.rawText = body
         row.msgRef = m

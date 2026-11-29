@@ -468,6 +468,37 @@ function Store.RecordPartyMessage(senderKey, senderName, senderClass, text, chat
     return "party:" .. active.id
 end
 
+---@param text string
+---@param chatType? string
+---@return string? threadId
+function Store.RecordPartySystemMessage(text, chatType)
+    if type(text) ~= "string" or text == "" then
+        return nil
+    end
+    local active = Store.GetActiveParty() or Store.SyncActiveParty()
+    if not active then
+        return nil
+    end
+    active.messages = active.messages or {}
+    ---@type YapperPartyMessage
+    local msg = {
+        t = time(),
+        senderKey = "",
+        senderName = "",
+        chatType = chatType or "LootAlert",
+        m = text,
+    }
+    table.insert(active.messages, msg)
+
+    local maxMsgs = active.isRaid
+        and (Config.MAX_RAID_MESSAGES or 300)
+        or (Config.MAX_PARTY_MESSAGES or 100)
+    while #active.messages > maxMsgs do
+        table.remove(active.messages, 1)
+    end
+    return "party:" .. active.id
+end
+
 ---@return YapperPartyThread?
 function Store.GetActiveParty()
     local db = Store.GetDB()
