@@ -38,6 +38,13 @@ function Resolve-Lua51 {
             return $luaCmd.Source
         }
     }
+    # Default location used by scripts/install-lua.ps1 (works even if this shell predates the PATH update)
+    if ($env:LOCALAPPDATA) {
+        $installed = Join-Path $env:LOCALAPPDATA "Programs\Lua51\lua5.1.exe"
+        if (Test-Path $installed) {
+            return $installed
+        }
+    }
     return $null
 }
 
@@ -97,7 +104,7 @@ if (-not $SkipStatic) {
 $luaExe = Resolve-Lua51
 if (-not $luaExe) {
     Write-Host "`nFAIL: Lua 5.1 interpreter not found on PATH (looked for lua5.1, lua51, luajit, or lua -v reporting 5.1)." -ForegroundColor Red
-    Write-Host "Install Lua 5.1 and make sure it is on PATH, then re-run. See README.md > Running Tests." -ForegroundColor Yellow
+    Write-Host "Install Lua 5.1 and make sure it is on PATH, then re-run. On Windows: .\scripts\install-lua.ps1 (see README.md > Running Tests)." -ForegroundColor Yellow
     exit 1
 }
 
