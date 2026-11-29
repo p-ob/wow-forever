@@ -74,6 +74,7 @@ local function createDefaultChatWindowConfig()
         hideBlizzardChat = false,
         hiddenChannels = {},
         mutedChannels = {},
+        collapsedSections = {},
         dismissedDMs = {},
         pinnedDMs = {},
     }
@@ -124,6 +125,9 @@ local function ensureDefaults(target, isFresh)
         end
         if type(target.config.chatWindow.mutedChannels) ~= "table" then
             target.config.chatWindow.mutedChannels = {}
+        end
+        if type(target.config.chatWindow.collapsedSections) ~= "table" then
+            target.config.chatWindow.collapsedSections = {}
         end
         if type(target.config.chatWindow.dismissedDMs) ~= "table" then
             target.config.chatWindow.dismissedDMs = {}

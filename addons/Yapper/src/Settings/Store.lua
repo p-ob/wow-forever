@@ -250,6 +250,46 @@ function Store.ToggleChatChannelMuted(channelName)
     return true
 end
 
+---@param sectionKey string
+---@return boolean
+function Store.IsChatSectionCollapsed(sectionKey)
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow or type(db.config.chatWindow.collapsedSections) ~= "table" or type(sectionKey) ~= "string" then
+        return false
+    end
+    return db.config.chatWindow.collapsedSections[sectionKey] and true or false
+end
+
+---@param sectionKey string
+---@param collapsed boolean
+function Store.SetChatSectionCollapsed(sectionKey, collapsed)
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow or type(sectionKey) ~= "string" or sectionKey == "" then
+        return
+    end
+    local map = db.config.chatWindow.collapsedSections
+    if type(map) ~= "table" then
+        if not collapsed then
+            return
+        end
+        map = {}
+        db.config.chatWindow.collapsedSections = map
+    end
+    if collapsed then
+        map[sectionKey] = true
+    else
+        map[sectionKey] = nil
+    end
+end
+
+---@param sectionKey string
+---@return boolean nowCollapsed
+function Store.ToggleChatSectionCollapsed(sectionKey)
+    local nowCollapsed = not Store.IsChatSectionCollapsed(sectionKey)
+    Store.SetChatSectionCollapsed(sectionKey, nowCollapsed)
+    return nowCollapsed
+end
+
 ---@param partnerKey string
 ---@return string
 local function getDismissedDMKey(partnerKey)

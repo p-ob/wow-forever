@@ -36,6 +36,7 @@
 ---@field hideBlizzardChat? boolean
 ---@field hiddenChannels? table<string, boolean>
 ---@field mutedChannels? table<string, boolean>
+---@field collapsedSections? table<string, boolean>
 ---@field dismissedDMs? table<string, integer>
 ---@field pinnedDMs? table<string, integer>
 
@@ -521,6 +522,9 @@
 ---@field ToggleChatChannelHidden fun(channelName: string): boolean
 ---@field IsChatChannelMuted fun(channelName: string): boolean
 ---@field ToggleChatChannelMuted fun(channelName: string): boolean
+---@field IsChatSectionCollapsed fun(sectionKey: string): boolean
+---@field SetChatSectionCollapsed fun(sectionKey: string, collapsed: boolean)
+---@field ToggleChatSectionCollapsed fun(sectionKey: string): boolean
 ---@field DismissDM fun(partnerKey: string)
 ---@field UndismissDM fun(partnerKey: string)
 ---@field GetDMPinOrder fun(partnerKey: string): integer?

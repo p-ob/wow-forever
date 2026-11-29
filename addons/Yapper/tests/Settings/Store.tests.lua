@@ -79,6 +79,13 @@ return function(T)
                 T.assertTrue(ns.Store.IsChatChannelHidden("General"), "IsChatChannelHidden true")
                 T.assertFalse(ns.Store.ToggleChatChannelHidden("General"), "chat channel unhidden")
 
+                -- Collapsible chat sidebar sections
+                T.assertFalse(ns.Store.IsChatSectionCollapsed("trade"), "section expanded by default")
+                T.assertTrue(ns.Store.ToggleChatSectionCollapsed("trade"), "section collapsed via toggle")
+                T.assertTrue(ns.Store.IsChatSectionCollapsed("trade"), "IsChatSectionCollapsed true")
+                ns.Store.SetChatSectionCollapsed("trade", false)
+                T.assertFalse(ns.Store.IsChatSectionCollapsed("trade"), "SetChatSectionCollapsed(false) clears state")
+
                 -- Whisper sound & Hide Blizzard Chat toggles
                 T.assertFalse(ns.Store.GetChatWhisperSound(), "whisper sound off by default")
                 ns.Store.SetChatWhisperSound(true)

@@ -61,6 +61,11 @@ local TRADE_SORT_ORDER = {
 ---@field isExpanded? boolean
 ---@field isJoined? boolean
 ---@field isHidden? boolean
+---@field sectionKey? string
+---@field isCollapsed? boolean
+---@field hasActiveThread? boolean
+---@field isBNetOnlyUnread? boolean
+---@field sectionThreadIds? string[]
 ---@field party? YapperPartyThread
 ---@field member? YapperPartyMember
 ---@field dm? YapperDMThreadSummary
@@ -78,6 +83,7 @@ local TRADE_SORT_ORDER = {
 ---@field badgeBg Texture
 ---@field badge FontString
 ---@field mutedIcon FontString
+---@field sectionToggle FontString
 ---@field pinIcon Texture
 ---@field label FontString
 ---@field entry? YapperChatSidebarEntry
@@ -114,24 +120,35 @@ local function buildSidebarEntries()
             and (prefix .. " · " .. activeParty.title)
             or prefix
         local expanded = ChatUI.IsPartyExpanded(activeParty)
-        table.insert(entries, { kind = "header", label = "LIVE GROUP" })
+        local liveCollapsed = Store.IsChatSectionCollapsed("live_group")
+        local liveUnread = Store.GetUnread(tid)
         table.insert(entries, {
-            kind = "party",
-            threadId = tid,
-            label = label,
-            colorHex = activeParty.isRaid and "ff9c40" or "aaaaff",
-            unread = Store.GetUnread(tid),
-            isLive = true,
-            isExpanded = expanded,
-            party = activeParty,
+            kind = "header",
+            label = "LIVE GROUP",
+            sectionKey = "live_group",
+            isCollapsed = liveCollapsed,
+            unread = liveUnread,
+            hasActiveThread = (state.activeThreadId == tid),
+            sectionThreadIds = { tid },
         })
-        if expanded then
-            appendPartyMembers(activeParty, true)
+        if not liveCollapsed then
+            table.insert(entries, {
+                kind = "party",
+                threadId = tid,
+                label = label,
+                colorHex = activeParty.isRaid and "ff9c40" or "aaaaff",
+                unread = liveUnread,
+                isLive = true,
+                isExpanded = expanded,
+                party = activeParty,
+            })
+            if expanded then
+                appendPartyMembers(activeParty, true)
+            end
         end
     end
 
-    -- 2. Channels
-    table.insert(entries, { kind = "header", label = "CHANNELS" })
+    -- 2. All Chat (always pinned) + World & Trade channels
     table.insert(entries, {
         kind = "all",
         threadId = "all",
@@ -234,31 +251,86 @@ local function buildSidebarEntries()
         })
     end
 
+    local worldCollapsed = Store.IsChatSectionCollapsed("world")
+    local worldUnread = 0
+    local worldHasActive = false
+    ---@type string[]
+    local worldThreadIds = {}
     for i = 1, #regularNames do
-        appendChannelRow(regularNames[i], false)
+        local tid = "channel:" .. regularNames[i]
+        worldUnread = worldUnread + Store.GetUnread(tid)
+        if state.activeThreadId == tid then
+            worldHasActive = true
+        end
+        table.insert(worldThreadIds, tid)
+    end
+    for i = 1, #hiddenNames do
+        local tid = "channel:" .. hiddenNames[i]
+        worldUnread = worldUnread + Store.GetUnread(tid)
+        if state.activeThreadId == tid then
+            worldHasActive = true
+        end
+        table.insert(worldThreadIds, tid)
     end
 
-    if #tradeNames > 0 then
-        table.insert(entries, { kind = "header", label = "TRADE" })
-        for i = 1, #tradeNames do
-            appendChannelRow(tradeNames[i], false)
+    table.insert(entries, {
+        kind = "header",
+        label = "WORLD",
+        sectionKey = "world",
+        isCollapsed = worldCollapsed,
+        unread = worldUnread,
+        hasActiveThread = worldHasActive,
+        sectionThreadIds = worldThreadIds,
+    })
+    if not worldCollapsed then
+        for i = 1, #regularNames do
+            appendChannelRow(regularNames[i], false)
+        end
+        if #hiddenNames > 0 then
+            if state.showHiddenChannels then
+                for i = 1, #hiddenNames do
+                    appendChannelRow(hiddenNames[i], true)
+                end
+                table.insert(entries, {
+                    kind = "hidden_toggle",
+                    label = string.format("- Hide %d hidden", #hiddenNames),
+                })
+            else
+                table.insert(entries, {
+                    kind = "hidden_toggle",
+                    label = string.format("+ %d hidden", #hiddenNames),
+                })
+            end
         end
     end
 
-    if #hiddenNames > 0 then
-        if state.showHiddenChannels then
-            for i = 1, #hiddenNames do
-                appendChannelRow(hiddenNames[i], true)
+    if #tradeNames > 0 then
+        local tradeCollapsed = Store.IsChatSectionCollapsed("trade")
+        local tradeUnread = 0
+        local tradeHasActive = false
+        ---@type string[]
+        local tradeThreadIds = {}
+        for i = 1, #tradeNames do
+            local tid = "channel:" .. tradeNames[i]
+            tradeUnread = tradeUnread + Store.GetUnread(tid)
+            if state.activeThreadId == tid then
+                tradeHasActive = true
             end
-            table.insert(entries, {
-                kind = "hidden_toggle",
-                label = string.format("- Hide %d hidden", #hiddenNames),
-            })
-        else
-            table.insert(entries, {
-                kind = "hidden_toggle",
-                label = string.format("+ %d hidden", #hiddenNames),
-            })
+            table.insert(tradeThreadIds, tid)
+        end
+        table.insert(entries, {
+            kind = "header",
+            label = "TRADE",
+            sectionKey = "trade",
+            isCollapsed = tradeCollapsed,
+            unread = tradeUnread,
+            hasActiveThread = tradeHasActive,
+            sectionThreadIds = tradeThreadIds,
+        })
+        if not tradeCollapsed then
+            for i = 1, #tradeNames do
+                appendChannelRow(tradeNames[i], false)
+            end
         end
     end
 
@@ -346,40 +418,89 @@ local function buildSidebarEntries()
         end
     end
 
-    table.insert(entries, { kind = "header", label = "DIRECT MESSAGES" })
-    if #dmRows == 0 then
-        table.insert(entries, { kind = "hint", label = "No whispers yet" })
-    else
-        for i = 1, #dmRows do
-            table.insert(entries, dmRows[i])
+    local dmsCollapsed = Store.IsChatSectionCollapsed("dms")
+    local dmUnread = 0
+    local dmBNetUnread = 0
+    local dmHasActive = false
+    ---@type string[]
+    local dmThreadIds = {}
+    for i = 1, #dmRows do
+        local r = dmRows[i]
+        local u = r.unread or 0
+        dmUnread = dmUnread + u
+        if r.dm and r.dm.isBNet then
+            dmBNetUnread = dmBNetUnread + u
+        end
+        if r.threadId == state.activeThreadId then
+            dmHasActive = true
+        end
+        if r.threadId then
+            table.insert(dmThreadIds, r.threadId)
+        end
+    end
+
+    table.insert(entries, {
+        kind = "header",
+        label = "DIRECT MESSAGES",
+        sectionKey = "dms",
+        isCollapsed = dmsCollapsed,
+        unread = dmUnread,
+        isBNetOnlyUnread = (dmUnread > 0 and dmBNetUnread == dmUnread),
+        hasActiveThread = dmHasActive,
+        sectionThreadIds = dmThreadIds,
+    })
+    if not dmsCollapsed then
+        if #dmRows == 0 then
+            table.insert(entries, { kind = "hint", label = "No whispers yet" })
+        else
+            for i = 1, #dmRows do
+                table.insert(entries, dmRows[i])
+            end
         end
     end
 
     -- 4. Past Parties (Archived)
     local archived = Store.GetArchivedParties()
     if #archived > 0 then
-        table.insert(entries, { kind = "header", label = "PAST PARTIES" })
+        local pastCollapsed = Store.IsChatSectionCollapsed("past_parties")
+        local pastHasActive = false
         for i = 1, #archived do
-            local party = archived[i]
-            local tid = "party:" .. party.id
-            local ts = ChatUI.FormatPartyTimestamp(party.endedAt or party.startedAt)
-            local label = (party.title or "Party")
-            if ts ~= "" then
-                label = label .. " · " .. ts
+            if ("party:" .. archived[i].id) == state.activeThreadId then
+                pastHasActive = true
+                break
             end
-            local expanded = ChatUI.IsPartyExpanded(party)
-            table.insert(entries, {
-                kind = "party",
-                threadId = tid,
-                label = label,
-                colorHex = "9aa4b4",
-                unread = 0,
-                isArchived = true,
-                isExpanded = expanded,
-                party = party,
-            })
-            if expanded then
-                appendPartyMembers(party, false)
+        end
+        table.insert(entries, {
+            kind = "header",
+            label = "PAST PARTIES",
+            sectionKey = "past_parties",
+            isCollapsed = pastCollapsed,
+            unread = 0,
+            hasActiveThread = pastHasActive,
+        })
+        if not pastCollapsed then
+            for i = 1, #archived do
+                local party = archived[i]
+                local tid = "party:" .. party.id
+                local ts = ChatUI.FormatPartyTimestamp(party.endedAt or party.startedAt)
+                local label = (party.title or "Party")
+                if ts ~= "" then
+                    label = label .. " · " .. ts
+                end
+                local expanded = ChatUI.IsPartyExpanded(party)
+                table.insert(entries, {
+                    kind = "party",
+                    threadId = tid,
+                    label = label,
+                    colorHex = "9aa4b4",
+                    unread = 0,
+                    isArchived = true,
+                    isExpanded = expanded,
+                    party = party,
+                })
+                if expanded then
+                    appendPartyMembers(party, false)
+                end
             end
         end
     end
@@ -390,6 +511,34 @@ end
 ---@param e YapperChatSidebarEntry
 local function openSidebarContextMenu(e)
     if not e then
+        return
+    end
+
+    if e.kind == "header" and e.sectionKey then
+        local sectionKey = e.sectionKey --[[@as string]]
+        local isCollapsed = e.isCollapsed and true or false
+        ---@type YapperContextMenuItem[]
+        local items = {
+            {
+                label = isCollapsed and "Expand Section" or "Collapse Section",
+                onClick = function()
+                    Store.ToggleChatSectionCollapsed(sectionKey)
+                    ChatWindow.Refresh()
+                end,
+            },
+        }
+        if e.unread and e.unread > 0 and e.sectionThreadIds and #e.sectionThreadIds > 0 then
+            table.insert(items, {
+                label = "Mark Section as Read",
+                onClick = function()
+                    for i = 1, #e.sectionThreadIds do
+                        Store.ClearUnread(e.sectionThreadIds[i])
+                    end
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
+        Widgets.ShowContextMenu(e.label, items)
         return
     end
 
@@ -792,6 +941,14 @@ local function getOrCreateSidebarRow(index)
     mutedIcon:Hide()
     row.mutedIcon = mutedIcon
 
+    local sectionToggle = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    sectionToggle:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    sectionToggle:SetJustifyH("RIGHT")
+    sectionToggle:SetText("-")
+    sectionToggle:SetTextColor(0.62, 0.52, 0.32)
+    sectionToggle:Hide()
+    row.sectionToggle = sectionToggle
+
     -- Gold pushpin marking pinned DMs
     local pinIcon = row:CreateTexture(nil, "OVERLAY")
     pinIcon:SetSize(14, 14)
@@ -810,7 +967,28 @@ local function getOrCreateSidebarRow(index)
 
     row:SetScript("OnEnter", function(self)
         local e = self.entry
-        if not e or e.kind == "header" or e.kind == "hint" then
+        if not e or e.kind == "hint" then
+            return
+        end
+        if e.kind == "header" then
+            if not e.sectionKey then
+                return
+            end
+            Widgets.SetColor(self.bg, Theme.ROW_SIDEBAR_HOVER)
+            if self.sectionToggle then
+                self.sectionToggle:SetTextColor(1.0, 0.90, 0.52)
+            end
+            if GameTooltip then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(e.label, Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+                if e.isCollapsed and e.unread and e.unread > 0 then
+                    local plural = (e.unread == 1) and "message" or "messages"
+                    GameTooltip:AddLine(string.format("%d unread %s", e.unread, plural), 1.0, 0.85, 0.35)
+                end
+                GameTooltip:AddLine(e.isCollapsed and "Click to expand section" or "Click to collapse section", 0.78, 0.72, 0.58)
+                GameTooltip:AddLine("Right-click for options", 0.68, 0.64, 0.54)
+                GameTooltip:Show()
+            end
             return
         end
         local isSelfMember = (e.kind == "party_member" and e.member)
@@ -977,7 +1155,20 @@ local function getOrCreateSidebarRow(index)
     end)
     row:SetScript("OnLeave", function(self)
         local e = self.entry
-        if e and e.threadId and e.threadId == state.activeThreadId then
+        if e and e.kind == "header" then
+            if e.isCollapsed and e.unread and e.unread > 0 then
+                Widgets.SetColor(self.bg, Theme.ROW_UNREAD)
+            else
+                self.bg:SetColorTexture(0, 0, 0, 0)
+            end
+            if self.sectionToggle then
+                if e.isCollapsed then
+                    self.sectionToggle:SetTextColor(0.85, 0.72, 0.44)
+                else
+                    self.sectionToggle:SetTextColor(0.62, 0.52, 0.32)
+                end
+            end
+        elseif e and e.threadId and e.threadId == state.activeThreadId then
             Widgets.SetColor(self.bg, Theme.ROW_ACTIVE)
         elseif e and e.unread and e.unread > 0 then
             Widgets.SetColor(self.bg, Theme.ROW_UNREAD)
@@ -995,6 +1186,11 @@ local function getOrCreateSidebarRow(index)
         end
         if button == "RightButton" then
             openSidebarContextMenu(e)
+            return
+        end
+        if e.kind == "header" and e.sectionKey then
+            Store.ToggleChatSectionCollapsed(e.sectionKey)
+            ChatWindow.Refresh()
             return
         end
         if e.kind == "hidden_toggle" then
@@ -1076,23 +1272,60 @@ function ChatUI.RenderSidebar()
                 yOffset = yOffset + 4
                 row:SetPoint("TOPLEFT", ui.sidebarChild, "TOPLEFT", 0, -yOffset)
             end
+            local isCollapsed = e.isCollapsed and true or false
+            local showCollapsedUnread = isCollapsed and (e.unread ~= nil) and (e.unread > 0)
             row:SetHeight(SIDEBAR_HEADER_HEIGHT)
-            row:EnableMouse(false)
-            row.bg:SetColorTexture(0, 0, 0, 0)
-            row.accent:Hide()
+            row:EnableMouse(e.sectionKey ~= nil)
+            if showCollapsedUnread then
+                Widgets.SetColor(row.bg, Theme.ROW_UNREAD)
+            else
+                row.bg:SetColorTexture(0, 0, 0, 0)
+            end
+            row.accent:SetShown(isCollapsed and e.hasActiveThread == true)
             row.unreadDot:Hide()
             row.treeLine:Hide()
             row.classIcon:Hide()
             row.expandBtn:Hide()
-            row.badgeFrame:Hide()
             row.mutedIcon:Hide()
             row.pinIcon:Hide()
+            row.sectionToggle:SetShown(e.sectionKey ~= nil)
+            row.sectionToggle:SetText(isCollapsed and "+" or "-")
+            if isCollapsed then
+                row.sectionToggle:SetTextColor(0.85, 0.72, 0.44)
+            else
+                row.sectionToggle:SetTextColor(0.62, 0.52, 0.32)
+            end
+            row.badgeFrame:SetShown(showCollapsedUnread)
+            if showCollapsedUnread then
+                row.badgeFrame:ClearAllPoints()
+                row.badgeFrame:SetPoint("RIGHT", row.sectionToggle, "LEFT", -5, 0)
+                if e.sectionKey == "dms" and e.isBNetOnlyUnread then
+                    row.badgeBg:SetColorTexture(0.12, 0.44, 0.72, 0.95)
+                elseif e.sectionKey == "dms" then
+                    row.badgeBg:SetColorTexture(0.64, 0.16, 0.52, 0.95)
+                elseif e.sectionKey == "live_group" or e.sectionKey == "past_parties" then
+                    row.badgeBg:SetColorTexture(0.24, 0.34, 0.72, 0.95)
+                else
+                    row.badgeBg:SetColorTexture(0.72, 0.46, 0.08, 0.94)
+                end
+                local badgeText = (e.unread > 99) and "99+" or tostring(e.unread)
+                row.badge:SetText(badgeText)
+                local textW = row.badge:GetStringWidth() or 10
+                row.badgeFrame:SetWidth(math.max(17, math.ceil(textW) + 7))
+            end
             Widgets.SetFontSize(row.label, 10)
             row.label:SetAlpha(1.0)
             row.label:ClearAllPoints()
             row.label:SetPoint("LEFT", row, "LEFT", 7, 0)
-            row.label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
-            row.label:SetText("|cffb09458" .. e.label .. "|r")
+            if showCollapsedUnread then
+                row.label:SetPoint("RIGHT", row.badgeFrame, "LEFT", -4, 0)
+            elseif e.sectionKey ~= nil then
+                row.label:SetPoint("RIGHT", row.sectionToggle, "LEFT", -4, 0)
+            else
+                row.label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+            end
+            local titleColor = showCollapsedUnread and "e8cc84" or "b09458"
+            row.label:SetText("|cff" .. titleColor .. e.label .. "|r")
             yOffset = yOffset + SIDEBAR_HEADER_HEIGHT
         elseif e.kind == "hint" then
             row:SetHeight(18)
@@ -1105,6 +1338,7 @@ function ChatUI.RenderSidebar()
             row.expandBtn:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
+            row.sectionToggle:Hide()
             row.pinIcon:Hide()
             Widgets.SetFontSize(row.label, 11)
             row.label:SetAlpha(1.0)
@@ -1124,6 +1358,7 @@ function ChatUI.RenderSidebar()
             row.expandBtn:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
+            row.sectionToggle:Hide()
             row.pinIcon:Hide()
             Widgets.SetFontSize(row.label, 11)
             row.label:SetAlpha(0.85)
@@ -1140,6 +1375,7 @@ function ChatUI.RenderSidebar()
             row.unreadDot:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
+            row.sectionToggle:Hide()
             row.pinIcon:Hide()
             row.expandBtn:Hide()
             row.treeLine:Show()
@@ -1205,6 +1441,9 @@ function ChatUI.RenderSidebar()
             end
 
             row.unreadDot:SetShown(hasUnread and not isPartyRow)
+            row.sectionToggle:Hide()
+            row.badgeFrame:ClearAllPoints()
+            row.badgeFrame:SetPoint("RIGHT", row, "RIGHT", -4, 0)
             row.badgeFrame:SetShown(hasUnread)
             row.mutedIcon:SetShown(isMutedChannel and not hasUnread)
             local isPinnedDM = (e.kind == "dm") and e.dm ~= nil and e.dm.isPinned == true
