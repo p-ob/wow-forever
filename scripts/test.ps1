@@ -119,7 +119,7 @@ foreach ($addon in @(Get-ChildItem $addonsRoot -Directory | Sort-Object Name)) {
     }
     $testsDir = Join-Path $addon.FullName "tests"
     if (Test-Path $testsDir) {
-        foreach ($f in @(Get-ChildItem $testsDir -Recurse -Filter "test_*.lua" | Sort-Object FullName)) {
+        foreach ($f in @(Get-ChildItem $testsDir -Recurse -Filter "*.tests.lua" | Sort-Object FullName)) {
             $runnerArgs += "test=$(Get-RelativePath $f.FullName)"
         }
     }

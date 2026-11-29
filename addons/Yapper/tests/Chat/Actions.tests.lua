@@ -1,0 +1,133 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+return function(T)
+    T.suite("Chat/Actions", {
+        {
+            name = "GetJoinedChannelInfo and GetAvailableSendTargets resolve sharded channels and skip disabled/hidden ones",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, inRaid = false })
+                _G.IsInGuild = function() return true end
+                _G.GetChannelList = function()
+                    return 1, "General - Durotar", false,
+                        5, "LookingForGroup 52", false,
+                        6, "Trade - City", true, -- disabled
+                        7, "CKH1L1244289Z1441", false -- hidden addon channel
+                end
+
+                local lfgInfo = ns.Actions.GetJoinedChannelInfo("LFG")
+                T.assertTrue(lfgInfo ~= nil, "LFG resolved from sharded LookingForGroup 52")
+                T.assertEqual(lfgInfo.index, 5, "channel index")
+                T.assertEqual(lfgInfo.shard, "52", "shard extracted")
+                T.assertNil(ns.Actions.GetJoinedChannelInfo("Trade"), "disabled channel ignored")
+                T.assertNil(ns.Actions.GetJoinedChannelInfo(""), "empty channel returns nil")
+
+                local targets = ns.Actions.GetAvailableSendTargets()
+                local labels = {}
+                for i = 1, #targets do
+                    labels[targets[i].label] = true
+                end
+                T.assertTrue(labels["Say"] and labels["Yell"] and labels["Party"] and labels["Guild"], "core targets present")
+                T.assertTrue(labels["General"] and labels["LFG"], "joined channels present")
+                T.assertNil(labels["Trade"], "disabled Trade omitted")
+                T.assertNil(labels["CKH1L1244289Z1441"], "hidden addon channel omitted")
+            end,
+        },
+        {
+            name = "SendChat, SendWhisper, SendGroupChat, and JoinChannel enforce validation, lockdown, and routing",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                _G.GetChannelList = function()
+                    return 5, "LookingForGroup 52", false
+                end
+                local sent = {}
+                local lockdown = false
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return lockdown end,
+                    SendChatMessage = function(msg, ctype, _, target)
+                        table.insert(sent, { msg = msg, ctype = ctype, target = target })
+                    end,
+                }
+                local joined = {}
+                _G.JoinPermanentChannel = function(name) table.insert(joined, name) end
+
+                -- Validation & channel index resolution
+                T.assertFalse(ns.Actions.SendChat("   ", "SAY"), "blank rejected")
+                T.assertFalse(ns.Actions.SendChat("/dance", "SAY"), "slash rejected")
+                T.assertFalse(ns.Actions.SendChat("hello", "CHANNEL", "Trade"), "unjoined channel rejected")
+                T.assertTrue(ns.Actions.SendChat("LFM Onyxia", "CHANNEL", "LFG"), "channel message sent")
+                T.assertEqual(sent[1].target, "5", "LFG resolved to channel index 5")
+
+                -- SendWhisper prefers display name from player record
+                T.assertTrue(ns.Actions.SendWhisper("Borin-Camelot", { name = "Borin Ironbrook" }, "inv pls"), "whisper sent")
+                T.assertEqual(sent[2].ctype, "WHISPER", "whisper chatType")
+                T.assertEqual(sent[2].target, "Borin Ironbrook", "whisper target uses player.name")
+
+                -- Chat lockdown guard
+                lockdown = true
+                T.assertFalse(ns.Actions.SendChat("hello", "SAY"), "blocked during chat lockdown")
+
+                -- JoinChannel alias mapping
+                T.assertTrue(ns.Actions.JoinChannel("LFG"), "JoinChannel LFG requested")
+                T.assertEqual(joined[1], "LookingForGroup", "LFG maps to LookingForGroup")
+                T.assertTrue(ns.Actions.JoinChannel("Trade (Services)"), "JoinChannel Trade (Services)")
+                T.assertEqual(joined[2], "Services", "Trade (Services) maps to Services")
+                T.assertFalse(ns.Actions.JoinChannel(""), "empty channel name rejected")
+
+                -- SendGroupChat routes INSTANCE_CHAT / RAID / PARTY and rejects when solo
+                lockdown = false
+                sent = {}
+                Mock.SetState({ inGroup = true, inRaid = false, inInstanceGroup = false })
+                T.assertTrue(ns.Actions.SendGroupChat("pulling"), "sends to party")
+                T.assertEqual(sent[1].ctype, "PARTY", "routed to PARTY")
+
+                Mock.SetState({ inGroup = true, inRaid = true, inInstanceGroup = false })
+                T.assertTrue(ns.Actions.SendGroupChat("ready"), "sends to raid")
+                T.assertEqual(sent[2].ctype, "RAID", "routed to RAID")
+
+                Mock.SetState({ inGroup = true, inRaid = false, inInstanceGroup = true })
+                T.assertTrue(ns.Actions.SendGroupChat("bg"), "sends to instance chat")
+                T.assertEqual(sent[3].ctype, "INSTANCE_CHAT", "routed to INSTANCE_CHAT")
+
+                Mock.SetState({ inGroup = false, inRaid = false, inInstanceGroup = false })
+                T.assertFalse(ns.Actions.SendGroupChat("anyone?"), "blocked when solo")
+            end,
+        },
+        {
+            name = "EchoChatLink builds reportable player link when lineID is valid and fallback link otherwise",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local printed = {}
+                local origPrint = _G.print
+                _G.print = function(msg) table.insert(printed, tostring(msg)) end
+
+                _G.C_ChatInfo = {
+                    IsValidChatLine = function(id) return id == 555 end,
+                }
+                ns.Store.RecordMessage("buy gold", "Spammer-Camelot", "Trade", "Trade - City", "Player-1001-0000SPAM", 555)
+                local p = ns.Store.GetPlayer("Spammer-Camelot")
+                ns.Actions.EchoChatLink("Spammer-Camelot", p, p.messages[1])
+
+                -- Non-reportable older message (after session reset so no valid session lineID exists)
+                ns.Store.ResetSession()
+                ns.Actions.EchoChatLink("Spammer-Camelot", p, { t = Mock.GetState().now, c = p.messages[1].c, m = "old msg" })
+
+                _G.print = origPrint
+                T.assertEqual(#printed, 2, "two echo lines printed")
+                T.assertTrue(printed[1]:find("|Hplayer:Spammer-Camelot:555|h", 1, true) ~= nil, "reportable link includes lineID")
+                T.assertTrue(printed[1]:find("right-click name to Report", 1, true) ~= nil, "reportable hint shown")
+                T.assertTrue(printed[2]:find("older session", 1, true) ~= nil, "non-reportable hint shown")
+            end,
+        },
+    })
+end

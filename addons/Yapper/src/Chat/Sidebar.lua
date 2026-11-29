@@ -1052,6 +1052,10 @@ function ChatUI.BuildSidebar(body)
     return sidebarWrap
 end
 
+function ChatUI.BuildSidebarEntries()
+    return buildSidebarEntries()
+end
+
 function ChatUI.RenderSidebar()
     local entries = buildSidebarEntries()
     local width = math.max(100, (ui.sidebarScroll:GetWidth() or (Layout.CHAT_SIDEBAR_WIDTH - 10)) - 2)

@@ -71,7 +71,7 @@ If you prefer not to use the script, you can copy `addons\<AddonName>\src` into 
 
 ## Running Tests
 
-Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists, scan for Lua 5.1 incompatibilities, compile every addon `src/*.lua` file under real Lua 5.1 (catching syntax errors and WoW's 60-upvalue / 200-local limits before `/reload`), and run every `addons/*/tests/test_*.lua` unit test suite:
+Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists, scan for Lua 5.1 incompatibilities, compile every addon `src/*.lua` file under real Lua 5.1 (catching syntax errors and WoW's 60-upvalue / 200-local limits before `/reload`), and run every `addons/*/tests/**/*.tests.lua` unit test suite:
 
 ```powershell
 .\scripts\test.ps1

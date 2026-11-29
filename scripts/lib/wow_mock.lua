@@ -1,4 +1,4 @@
----@diagnostic disable: undefined-global
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
 -- Minimal WoW: Forever Lua 5.1 runtime mock for offline unit testing.
 local Mock = {}
 
@@ -46,6 +46,15 @@ function Mock.Reset()
         "Paladin", "PALADIN", "Undead", "Scourge", 2, "Aria Thornfield", "Camelot"
     }
     _G.YapperDB = nil
+    _G.SlashCmdList = {}
+    _G.DEFAULT_CHAT_FRAME = {
+        messages = {},
+        GetID = function() return 1 end,
+        AddMessage = function(self, msg)
+            table.insert(self.messages, msg)
+        end,
+    }
+    state.frames = {}
     Mock.InstallGlobals()
 end
 
@@ -191,6 +200,70 @@ function Mock.InstallGlobals()
     end
     _G.C_ClassColor = nil
     _G.RAID_CLASS_COLORS = nil
+    _G.C_FriendList = nil
+    _G.C_BattleNet = nil
+    _G.C_PartyInfo = nil
+    _G.C_ChatInfo = nil
+    _G.C_RecentAllies = nil
+    _G.C_GuildInfo = nil
+    _G.C_LootHistory = nil
+    _G.BNGetNumFriends = nil
+    _G.BNet_GetBNetIDAccount = nil
+    _G.GetChannelList = nil
+    _G.GetChatWindowMessages = nil
+    _G.AddChatWindowMessages = nil
+    _G.AddChatWindowChannel = nil
+    _G.JoinPermanentChannel = nil
+    _G.JoinChannelByName = nil
+    _G.ChatEdit_DeactivateChat = nil
+    _G.IsInGuild = nil
+    _G.UnitIsGroupLeader = nil
+    _G.UnitIsGroupAssistant = nil
+    _G.GetLootThreshold = nil
+    _G.SetLootThreshold = nil
+    _G.ResetInstances = nil
+    _G.SetRaidTarget = nil
+    _G.CanInspect = nil
+    _G.InspectUnit = nil
+    _G.ToggleCharacter = nil
+    _G.UnitLevel = nil
+    _G.NUM_CHAT_WINDOWS = nil
+    _G.ChatFrame1 = nil
+
+    _G.CreateFrame = function(frameType, name, parent, template)
+        local frame = {
+            frameType = frameType,
+            name = name,
+            parent = parent,
+            template = template,
+            events = {},
+            scripts = {},
+        }
+        function frame:RegisterEvent(ev)
+            self.events[ev] = true
+        end
+        function frame:UnregisterEvent(ev)
+            self.events[ev] = nil
+        end
+        function frame:SetScript(scriptType, fn)
+            self.scripts[scriptType] = fn
+        end
+        function frame:GetScript(scriptType)
+            return self.scripts[scriptType]
+        end
+        table.insert(state.frames, frame)
+        return frame
+    end
+end
+
+---Dispatches a WoW event to all mocked frames registered for that event.
+function Mock.FireEvent(event, ...)
+    for i = 1, #state.frames do
+        local f = state.frames[i]
+        if f.events[event] and f.scripts["OnEvent"] then
+            f.scripts["OnEvent"](f, event, ...)
+        end
+    end
 end
 
 ---Loads a WoW addon module file with `(addonName, ns)` varargs.
@@ -236,6 +309,22 @@ function Mock.LoadYapperActions(ns)
         "Party/Actions.lua",
         "Chat/Actions.lua",
         "Chat/BlizzardChat.lua",
+    }
+    for i = 1, #files do
+        Mock.LoadModule(base .. files[i], "Yapper", ns)
+    end
+    return ns
+end
+
+---Loads Yapper's Chat UI modules (Widgets + Window/Sidebar/Messages) without creating frames.
+function Mock.LoadYapperChatUI(ns)
+    ns = ns or Mock.LoadYapperActions()
+    local base = "addons/Yapper/src/"
+    local files = {
+        "UI/Widgets.lua",
+        "Chat/Window.lua",
+        "Chat/Sidebar.lua",
+        "Chat/Messages.lua",
     }
     for i = 1, #files do
         Mock.LoadModule(base .. files[i], "Yapper", ns)

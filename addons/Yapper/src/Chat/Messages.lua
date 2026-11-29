@@ -263,28 +263,15 @@ local function getOrCreateMsgRow(index)
 end
 
 ---@param lines YapperRenderedLine[]
----@param emptyMessage string
 ---@param includeCurrentFooter? boolean
 ---@param liveShard? string
-local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard)
+---@return YapperRenderedLine[]
+function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard)
     local totalCount = #lines
-    local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
-    ui.msgChild:SetWidth(contentWidth)
-
     if totalCount == 0 then
-        ui.msgEmpty:SetText(emptyMessage)
-        ui.msgEmpty:Show()
-        for i = 1, #state.msgPool do
-            state.msgPool[i]:Hide()
-        end
-        state.msgContentHeight = 1
-        ui.msgChild:SetHeight(1)
-        ui.msgScroll:SetVerticalScroll(0)
-        ui.updateMsgScroll(1)
-        return
+        return {}
     end
 
-    ui.msgEmpty:Hide()
     local startIdx = math.max(1, totalCount - MAX_RENDERED_MESSAGES + 1)
 
     -- Insert horizontal session and shard-transition dividers
@@ -351,6 +338,34 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             })
         end
     end
+
+    return displayLines
+end
+
+---@param lines YapperRenderedLine[]
+---@param emptyMessage string
+---@param includeCurrentFooter? boolean
+---@param liveShard? string
+local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard)
+    local totalCount = #lines
+    local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
+    ui.msgChild:SetWidth(contentWidth)
+
+    if totalCount == 0 then
+        ui.msgEmpty:SetText(emptyMessage)
+        ui.msgEmpty:Show()
+        for i = 1, #state.msgPool do
+            state.msgPool[i]:Hide()
+        end
+        state.msgContentHeight = 1
+        ui.msgChild:SetHeight(1)
+        ui.msgScroll:SetVerticalScroll(0)
+        ui.updateMsgScroll(1)
+        return
+    end
+
+    ui.msgEmpty:Hide()
+    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard)
 
     local displayCount = #displayLines
     local yOffset = 2

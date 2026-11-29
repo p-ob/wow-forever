@@ -1,0 +1,227 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+return function(T)
+    T.suite("Settings/Store", {
+        {
+            name = "Window, chat, profile, and minimap geometry/state persist accurately",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                ns.Store.SaveWindowPosition("TOPLEFT", "TOPLEFT", 12.6, -44.2)
+                ns.Store.SaveWindowSize(500.4, 380.7)
+                ns.Store.SetWindowShown(true)
+                ns.Store.SetWindowCollapsed(true)
+                local wcfg = ns.Store.GetWindowConfig()
+                T.assertEqual(wcfg.point, "TOPLEFT", "window point")
+                T.assertEqual(wcfg.x, 13, "window x rounded")
+                T.assertEqual(wcfg.y, -44, "window y rounded")
+                T.assertEqual(wcfg.width, 500, "window width rounded")
+                T.assertEqual(wcfg.height, 381, "window height rounded")
+                T.assertTrue(wcfg.shown, "window shown")
+                T.assertTrue(wcfg.collapsed, "window collapsed")
+
+                ns.Store.SaveChatWindowPosition("BOTTOMLEFT", "BOTTOMLEFT", 20, 30)
+                ns.Store.SaveChatWindowSize(640, 420)
+                ns.Store.SetChatWindowShown(true)
+                ns.Store.SetChatWindowCollapsed(false)
+                ns.Store.SetChatCaptureEnter(false)
+                local ccfg = ns.Store.GetChatWindowConfig()
+                T.assertEqual(ccfg.point, "BOTTOMLEFT", "chat point")
+                T.assertEqual(ccfg.width, 640, "chat width")
+                T.assertFalse(ns.Store.GetChatCaptureEnter(), "captureEnter disabled")
+
+                T.assertNil(ns.Store.GetProfileWindowPosition(), "profile pos nil initially")
+                ns.Store.SaveProfileWindowPosition("CENTER", "CENTER", 10, -20)
+                local ppos = ns.Store.GetProfileWindowPosition()
+                T.assertTrue(ppos ~= nil and ppos.x == 10 and ppos.y == -20, "profile position saved")
+
+                ns.Store.SetMinimapAngle(135)
+                ns.Store.SetMinimapHidden(true)
+                local mcfg = ns.Store.GetMinimapConfig()
+                T.assertEqual(mcfg.angle, 135, "minimap angle saved")
+                T.assertTrue(mcfg.hidden, "minimap hidden saved")
+            end,
+        },
+        {
+            name = "Settings getters/setters clamp font size and opacity, and retention pruning enforces caps",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                -- Font size clamping (10..18)
+                T.assertEqual(ns.Store.GetChatFontSize(), 13, "default font size 13")
+                ns.Store.SetChatFontSize(6)
+                T.assertEqual(ns.Store.GetChatFontSize(), 10, "font size clamped to min 10")
+                ns.Store.SetChatFontSize(28)
+                T.assertEqual(ns.Store.GetChatFontSize(), 18, "font size clamped to max 18")
+                ns.Store.SetChatFontSize(15)
+                T.assertEqual(ns.Store.GetChatFontSize(), 15, "font size stored accurately")
+
+                -- Opacity clamping (0.65..1.0)
+                ns.Store.SetWindowOpacity(0.2)
+                T.assertEqual(ns.Store.GetWindowOpacity(), 0.65, "opacity clamped to min 0.65")
+                ns.Store.SetWindowOpacity(1.5)
+                T.assertEqual(ns.Store.GetWindowOpacity(), 1.0, "opacity clamped to max 1.0")
+                ns.Store.SetWindowOpacity(0.85)
+                T.assertEqual(ns.Store.GetWindowOpacity(), 0.85, "opacity stored accurately")
+
+                -- Channel mute/hide toggles
+                T.assertTrue(ns.Store.ToggleChannelMuted("Trade"), "analytics mute on")
+                T.assertEqual(ns.Store.GetMutedChannelCount(), 1, "muted count is 1")
+                T.assertFalse(ns.Store.ToggleChannelMuted("Trade"), "analytics mute off")
+                T.assertEqual(ns.Store.GetMutedChannelCount(), 0, "muted count is 0")
+
+                T.assertTrue(ns.Store.ToggleChatChannelHidden("General"), "chat channel hidden")
+                T.assertTrue(ns.Store.IsChatChannelHidden("General"), "IsChatChannelHidden true")
+                T.assertFalse(ns.Store.ToggleChatChannelHidden("General"), "chat channel unhidden")
+
+                -- Whisper sound & Hide Blizzard Chat toggles
+                T.assertFalse(ns.Store.GetChatWhisperSound(), "whisper sound off by default")
+                ns.Store.SetChatWhisperSound(true)
+                T.assertTrue(ns.Store.GetChatWhisperSound(), "whisper sound enabled")
+                T.assertFalse(ns.Store.GetHideBlizzardChat(), "hide blizzard chat off by default")
+                ns.Store.SetHideBlizzardChat(true)
+                T.assertTrue(ns.Store.GetHideBlizzardChat(), "hide blizzard chat enabled")
+
+                -- Retention cap pruning & DM eviction protection
+                ns.Store.RecordMessage("secret dm", "Chatter-Camelot", "Whisper", "Whisper", "Player-1001-0000CHAT", 599)
+                for i = 1, 25 do
+                    Mock.SetState({ now = Mock.GetState().now + 1 })
+                    ns.Store.RecordMessage("msg " .. i, "Chatter-Camelot", "General", "General - Durotar", "Player-1001-0000CHAT", 600 + i)
+                end
+                local totalBefore, _, _, playerCount = ns.Store.GetStorageSummary()
+                T.assertEqual(totalBefore, 26, "26 messages recorded")
+                T.assertEqual(playerCount, 1, "1 player stored")
+
+                ns.Store.SetRetentionLimits(20, 1000)
+                local totalAfter, maxPer, maxTotal = ns.Store.GetStorageSummary()
+                T.assertEqual(maxPer, 20, "per-player cap updated")
+                T.assertEqual(maxTotal, 1000, "global cap updated")
+                T.assertEqual(totalAfter, 20, "excess public messages pruned to new cap")
+
+                -- Verify the older Whisper survived per-player eviction ahead of public General spam
+                local dmConv = ns.Store.GetDMConversation("Chatter-Camelot")
+                T.assertEqual(#dmConv, 1, "whisper preserved during public-chat pruning")
+                T.assertEqual(dmConv[1].m, "secret dm", "whisper content intact")
+            end,
+        },
+        {
+            name = "DismissDM hides DM per character without deleting history and restores on new whisper or UndismissDM",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetGuidInfo("Player-1001-0000DDDD", "Mage", "MAGE", "Troll", "Troll", 2, "Frostbolt", "Camelot")
+                ns.Store.RecordMessage("want water?", "Frostbolt-Camelot", "Whisper", "Whisper", "Player-1001-0000DDDD", 501)
+                ns.Store.IncrementUnread("dm:Frostbolt-Camelot")
+
+                T.assertEqual(#ns.Store.GetDMThreads(), 1, "DM visible before dismiss")
+                T.assertEqual(ns.Store.GetUnread("dm:Frostbolt-Camelot"), 1, "unread counted before dismiss")
+
+                -- Dismissing hides from sidebar & clears unread, while keeping saved conversation history
+                ns.Store.DismissDM("Frostbolt-Camelot")
+                T.assertEqual(#ns.Store.GetDMThreads(), 0, "DM hidden after dismiss")
+                T.assertEqual(ns.Store.GetUnread("dm:Frostbolt-Camelot"), 0, "unread cleared on dismiss")
+                T.assertEqual(#ns.Store.GetDMConversation("Frostbolt-Camelot"), 1, "history preserved after dismiss")
+
+                -- Reopening via UndismissDM brings it right back
+                ns.Store.UndismissDM("Frostbolt-Camelot")
+                T.assertEqual(#ns.Store.GetDMThreads(), 1, "DM restored after UndismissDM")
+
+                -- Dismiss again, then receive a new whisper -> automatically reappears
+                ns.Store.DismissDM("Frostbolt-Camelot")
+                T.assertEqual(#ns.Store.GetDMThreads(), 0, "DM hidden again")
+                ns.Store.RecordMessage("still need water?", "Frostbolt-Camelot", "Whisper", "Whisper", "Player-1001-0000DDDD", 502)
+                T.assertEqual(#ns.Store.GetDMThreads(), 1, "DM auto-restored on new whisper")
+                T.assertEqual(#ns.Store.GetDMConversation("Frostbolt-Camelot"), 2, "both messages present")
+
+                -- Dismiss is scoped per character (alt's own whisper with Frostbolt stays visible)
+                ns.Store.DismissDM("Frostbolt-Camelot")
+                Mock.SetState({
+                    playerName = "Altchar",
+                    playerFullName = "Altchar",
+                    playerGuid = "Player-1001-0000ALT2",
+                })
+                local altNS = Mock.LoadYapperCore()
+                altNS.Store.Init()
+                altNS.Store.RecordMessage("hey alt", "Frostbolt-Camelot", "Whisper", "Whisper", "Player-1001-0000DDDD", 503)
+                T.assertEqual(#altNS.Store.GetDMThreads(), 1, "alt DM unaffected by main character dismissal")
+            end,
+        },
+        {
+            name = "Pinned DMs stay at the top regardless of recency, sorted by recency among pins, per character",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetGuidInfo("Player-1001-0000BRIG", "Warrior", "WARRIOR", "Dwarf", "Dwarf", 2, "Brigadier Brownbottom", "Camelot")
+                Mock.SetGuidInfo("Player-1001-0000MOOV", "Shaman", "SHAMAN", "Tauren", "Tauren", 2, "Moo Voltage", "Camelot")
+                Mock.SetGuidInfo("Player-1001-0000ZED1", "Rogue", "ROGUE", "Human", "Human", 2, "Zed", "Camelot")
+                local baseNow = Mock.GetState().now
+                local function whisperAt(offset, text, sender, guid, lineID)
+                    Mock.SetState({ now = baseNow + offset })
+                    ns.Store.RecordMessage(text, sender, "Whisper", "Whisper", guid, lineID)
+                end
+                whisperAt(1, "hello", "Brigadier Brownbottom-Camelot", "Player-1001-0000BRIG", 601)
+                whisperAt(2, "hi", "Zed-Camelot", "Player-1001-0000ZED1", 602)
+                whisperAt(3, "moo", "Moo Voltage-Camelot", "Player-1001-0000MOOV", 603)
+
+                local dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Moo Voltage", "most recent first before pinning")
+                T.assertEqual(dms[1].isPinned, false, "not pinned by default")
+
+                ns.Store.SetDMPinned("Brigadier Brownbottom-Camelot", true)
+                T.assertEqual(ns.Store.IsDMPinned("Brigadier Brownbottom-Camelot"), true, "pin recorded")
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Brigadier Brownbottom", "pinned DM on top despite older message")
+                T.assertEqual(dms[1].isPinned, true, "summary flagged as pinned")
+                T.assertEqual(dms[2].name, "Moo Voltage", "unpinned still sorted by recency")
+                T.assertEqual(dms[3].name, "Zed", "oldest unpinned last")
+
+                -- Second pin: pins sort among themselves by most recent message
+                ns.Store.ToggleDMPinned("Moo Voltage-Camelot")
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Moo Voltage", "more recent pin first")
+                T.assertEqual(dms[2].name, "Brigadier Brownbottom", "older pin second")
+
+                -- New whisper from an older pin bumps it to the top of the pinned group
+                whisperAt(4, "hello again", "Brigadier Brownbottom-Camelot", "Player-1001-0000BRIG", 650)
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Brigadier Brownbottom", "pin re-sorted by recency")
+                T.assertEqual(dms[2].name, "Moo Voltage", "other pin second")
+
+                -- New whisper from an unpinned partner doesn't jump above pins
+                whisperAt(5, "yo", "Zed-Camelot", "Player-1001-0000ZED1", 700)
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[3].name, "Zed", "unpinned stays below pins")
+
+                -- Unpin via toggle
+                T.assertEqual(ns.Store.ToggleDMPinned("Brigadier Brownbottom-Camelot"), false, "toggle returns new state")
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Moo Voltage", "remaining pin on top")
+                T.assertEqual(dms[2].name, "Zed", "most recent unpinned next")
+
+                -- Closing a pinned DM also unpins it
+                ns.Store.DismissDM("Moo Voltage-Camelot")
+                T.assertEqual(ns.Store.IsDMPinned("Moo Voltage-Camelot"), false, "dismiss clears pin")
+
+                -- Pins are per character
+                ns.Store.SetDMPinned("Zed-Camelot", true)
+                Mock.SetState({
+                    playerName = "Altchar",
+                    playerFullName = "Altchar",
+                    playerGuid = "Player-1001-0000ALT3",
+                })
+                local altNS = Mock.LoadYapperCore()
+                altNS.Store.Init()
+                T.assertEqual(altNS.Store.IsDMPinned("Zed-Camelot"), false, "alt does not inherit main's pins")
+            end,
+        },
+    })
+end

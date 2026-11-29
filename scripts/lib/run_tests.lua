@@ -79,7 +79,7 @@ for _, filePath in ipairs(compileFiles) do
     end
 end
 
--- 2. Run every addons/<addon>/tests/test_*.lua suite
+-- 2. Run every addons/<addon>/tests/**/*.tests.lua suite
 for _, testPath in ipairs(testFiles) do
     local chunk, err = loadfile(testPath)
     if not chunk then

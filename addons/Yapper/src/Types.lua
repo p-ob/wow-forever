@@ -672,8 +672,10 @@
 ---@field ConfigureComposeBar fun(mode: string, placeholderText?: string, showCycleBtn?: boolean, cycleLabel?: string, cycleColorHex?: string, readOnlyMessage?: string, joinChannelName?: string)
 ---@field BuildComposeBar fun(rightPane: Frame)
 ---@field BuildSidebar fun(body: Frame): Frame
+---@field BuildSidebarEntries fun(): YapperChatSidebarEntry[]
 ---@field RenderSidebar fun()
 ---@field BuildConversationPane fun(rightPane: Frame)
+---@field BuildDisplayLines fun(lines: YapperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string): YapperRenderedLine[]
 ---@field RenderActiveConversation fun()
 
 ---@class YapperPartyInternal

@@ -1,8 +1,8 @@
----@diagnostic disable-next-line: undefined-global
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
 local Mock = require("wow_mock")
 
 return function(T)
-    T.suite("Util", {
+    T.suite("Core/Util", {
         {
             name = "NormalizePlayer preserves WoW: Forever surnames and compacts realm",
             fn = function()
@@ -19,6 +19,21 @@ return function(T)
                 local key3, display3 = ns.Util.NormalizePlayer("Kael Dawn-Twisting Nether")
                 T.assertEqual(key3, "Kael Dawn-TwistingNether", "strips spaces in realm")
                 T.assertEqual(display3, "Kael Dawn-TwistingNether", "cross-realm display")
+            end,
+        },
+        {
+            name = "StripRealm, Trim, and CountWords handle whitespace and edge cases",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                T.assertEqual(ns.Util.StripRealm("Borin Ironbrook-Camelot"), "Borin Ironbrook", "strips realm suffix")
+                T.assertEqual(ns.Util.StripRealm("Borin"), "Borin", "leaves bare name unchanged")
+                T.assertEqual(ns.Util.Trim("  hello world  "), "hello world", "trims spaces")
+                T.assertEqual(ns.Util.Trim(""), "", "empty string stays empty")
+                T.assertEqual(ns.Util.CountWords("one two  three"), 3, "counts words")
+                T.assertEqual(ns.Util.CountWords("   "), 0, "whitespace has 0 words")
+                T.assertEqual(ns.Util.CountWords(""), 0, "empty string has 0 words")
             end,
         },
         {
@@ -103,6 +118,25 @@ return function(T)
             end,
         },
         {
+            name = "HighlightText highlights case-insensitive matches while skipping WoW escape sequences",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                local plain, matched = ns.Util.HighlightText("LFM Strat UD", "strat")
+                T.assertTrue(matched, "matched flag true")
+                T.assertTrue(plain:find("|cffffd84dStrat|r", 1, true) ~= nil, "highlighted matching substring preserving case")
+
+                -- Must not corrupt |Hitem:...|h escape codes
+                local linked = "WTS |cffa335ee|Hitem:12640|h[Lionheart]|h|r item"
+                local out = ns.Util.HighlightText(linked, "item")
+                T.assertTrue(out:find("|Hitem:12640|h", 1, true) ~= nil, "item hyperlink tag untouched")
+                T.assertTrue(out:find("|cffffd84ditem|r", 1, true) ~= nil, "plain-text occurrence highlighted")
+
+                T.assertEqual(ns.Util.HighlightText("hello", ""), "hello", "empty query returns original")
+            end,
+        },
+        {
             name = "StripChatFormatting removes color, texture, and hyperlink escapes into clean text",
             fn = function()
                 Mock.Reset()
@@ -123,6 +157,33 @@ return function(T)
 
                 T.assertTrue(ns.Util.IsSelfPlayer("Aria Thornfield-Camelot", { guid = selfGuid }), "GUID match")
                 T.assertFalse(ns.Util.IsSelfPlayer("Borin Ironbrook-Camelot", { guid = "Player-1001-0000BBBB" }), "other player")
+            end,
+        },
+        {
+            name = "GetFactionFromRace, FormatPlayerSubtitle, and FormatRelativeTime format metadata cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                local now = Mock.GetState().now
+
+                T.assertEqual(ns.Util.GetFactionFromRace("Human"), "Alliance", "Human is Alliance")
+                T.assertEqual(ns.Util.GetFactionFromRace("Scourge"), "Horde", "Scourge is Horde")
+                T.assertNil(ns.Util.GetFactionFromRace("UnknownRace"), "unknown race returns nil")
+
+                local sub = ns.Util.FormatPlayerSubtitle({
+                    faction = "Horde",
+                    localizedRace = "Orc",
+                    localizedClass = "Hunter",
+                    level = 60,
+                    guild = "Knights",
+                })
+                T.assertTrue(sub:find("Orc", 1, true) ~= nil and sub:find("Hunter", 1, true) ~= nil, "subtitle includes race and class")
+
+                T.assertEqual(ns.Util.FormatRelativeTime(now - 10), "10s ago", "under 1m shows seconds")
+                T.assertEqual(ns.Util.FormatRelativeTime(now - 180), "3m ago", "minutes formatted")
+                T.assertEqual(ns.Util.FormatRelativeTime(now - 7200), "2h ago", "hours formatted")
+                T.assertEqual(ns.Util.FormatRelativeTime(now - 172800), "2d ago", "days formatted")
+                T.assertEqual(ns.Util.FormatRelativeTime(nil), "unknown", "nil returns unknown")
             end,
         },
         {

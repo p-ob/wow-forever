@@ -1,0 +1,129 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+return function(T)
+    T.suite("Party/Store", {
+        {
+            name = "Party lifecycle creates, upgrades dungeon title, dedupes surnames, tracks leave/offline, and archives",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Thousand Needles" })
+                Mock.SetUnit("party1", { name = "Borin Ironbrook", class = "HUNTER", guid = "Player-1001-0000BBBB" })
+                Mock.SetGuidInfo("Player-1001-0000BBBB", "Hunter", "HUNTER", "Orc", "Orc", 2, "Borin Ironbrook", "Camelot")
+
+                -- Sync before chat (UnitName("player") returns "Aria" without surname)
+                local active = ns.Store.SyncActiveParty("Party-123")
+                T.assertTrue(active ~= nil, "active party created")
+                T.assertEqual(active.title, "Thousand Needles", "initial zone title")
+
+                -- Now send party message with full surname "Aria Thornfield-Camelot"
+                local ok, tid = ns.Store.RecordMessage("ready to pull", "Aria Thornfield-Camelot", "Party", "Party", Mock.GetState().playerGuid, 201)
+                T.assertTrue(ok, "party msg recorded")
+                T.assertEqual(tid, "party:" .. active.id, "mapped to party thread")
+
+                -- Ensure "Aria" and "Aria Thornfield" were deduped into 1 member (+ Borin = 2 total)
+                local memberCount = 0
+                for _, m in pairs(active.members) do
+                    memberCount = memberCount + 1
+                    if m.guid == Mock.GetState().playerGuid then
+                        T.assertEqual(m.name, "Aria Thornfield", "surname preserved in party roster")
+                    end
+                end
+                T.assertEqual(memberCount, 2, "deduped party member count")
+
+                -- Zone into a dungeon -> title upgrades automatically
+                Mock.SetState({ inInstance = true, instanceType = "party", instanceName = "Razorfen Kraul" })
+                ns.Store.SyncActiveParty()
+                T.assertEqual(active.title, "Razorfen Kraul", "upgraded to dungeon name")
+
+                -- Third member joins, then leaves while group stays active -> marked left=true
+                Mock.SetUnit("party2", { name = "Willyum", class = "MAGE", guid = "Player-1001-0000WILL" })
+                ns.Store.SyncActiveParty()
+                T.assertTrue(active.members["Willyum-Camelot"] ~= nil, "Willyum added to roster")
+                T.assertNil(active.members["Willyum-Camelot"].left, "Willyum active while in group")
+
+                Mock.SetUnit("party2", nil)
+                ns.Store.SyncActiveParty()
+                T.assertTrue(active.members["Willyum-Camelot"].left == true, "Willyum marked left after leaving live group")
+                T.assertNil(active.members["Borin Ironbrook-Camelot"].left, "Borin still active")
+
+                -- Borin disconnects -> marked offline=true, then reconnects -> cleared
+                Mock.SetUnit("party1", { name = "Borin Ironbrook", class = "HUNTER", guid = "Player-1001-0000BBBB", connected = false })
+                ns.Store.SyncActiveParty()
+                T.assertTrue(active.members["Borin Ironbrook-Camelot"].offline == true, "Borin marked offline when disconnected")
+
+                Mock.SetUnit("party1", { name = "Borin Ironbrook", class = "HUNTER", guid = "Player-1001-0000BBBB", connected = true })
+                ns.Store.SyncActiveParty()
+                T.assertNil(active.members["Borin Ironbrook-Camelot"].offline, "Borin offline cleared on reconnect")
+
+                -- Leave group -> archives party
+                Mock.SetState({ inGroup = false, inInstance = false, instanceType = "none" })
+                ns.Store.ArchiveActiveParty()
+                T.assertNil(ns.Store.GetActiveParty(), "no active party after leaving")
+                local archived = ns.Store.GetArchivedParties()
+                T.assertEqual(#archived, 1, "1 archived party")
+                T.assertEqual(archived[1].title, "Razorfen Kraul", "archived title preserved")
+
+                -- Silent party (0 messages) is discarded on leave
+                Mock.SetState({ inGroup = true, zoneName = "Orgrimmar" })
+                ns.Store.SyncActiveParty("Party-456")
+                Mock.SetState({ inGroup = false })
+                ns.Store.ArchiveActiveParty()
+                T.assertEqual(#ns.Store.GetArchivedParties(), 1, "silent party not archived")
+            end,
+        },
+        {
+            name = "Archived parties are scoped per character",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                ns.Store.RecordMessage("pulling", "Mira Lightwell-Camelot", "Party", "Party", "Player-1001-0000CCCC", 304)
+                Mock.SetState({ inGroup = false })
+                ns.Store.ArchiveActiveParty()
+                T.assertEqual(#ns.Store.GetArchivedParties(), 1, "main sees 1 archived party")
+
+                Mock.SetState({
+                    playerName = "Altchar",
+                    playerFullName = "Altchar",
+                    playerGuid = "Player-1001-0000ALT1",
+                })
+                local altNS = Mock.LoadYapperCore()
+                altNS.Store.Init()
+                T.assertEqual(#altNS.Store.GetArchivedParties(), 0, "alt does not see main archived parties")
+            end,
+        },
+        {
+            name = "GetSortedPartyMembers sorts leader, assistant, active members, and departed members",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                local thread = {
+                    active = true,
+                    members = {
+                        ["Zed-Camelot"] = { key = "Zed-Camelot", name = "Zed", isLeader = false },
+                        ["Amy-Camelot"] = { key = "Amy-Camelot", name = "Amy", isLeader = true },
+                        ["Bob-Camelot"] = { key = "Bob-Camelot", name = "Bob", isAssistant = true },
+                        ["Old-Camelot"] = { key = "Old-Camelot", name = "Old", left = true },
+                    },
+                }
+
+                local activeOnly = ns.Store.GetSortedPartyMembers(thread, false)
+                T.assertEqual(#activeOnly, 3, "departed omitted when includeLeft=false")
+                T.assertEqual(activeOnly[1].name, "Amy", "leader first")
+                T.assertEqual(activeOnly[2].name, "Bob", "assistant second")
+                T.assertEqual(activeOnly[3].name, "Zed", "member third")
+
+                local withLeft = ns.Store.GetSortedPartyMembers(thread, true)
+                T.assertEqual(#withLeft, 4, "departed included when includeLeft=true")
+                T.assertEqual(withLeft[4].name, "Old", "departed sorted last")
+            end,
+        },
+    })
+end

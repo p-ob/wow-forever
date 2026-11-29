@@ -1,0 +1,128 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+return function(T)
+    T.suite("Chat/BlizzardChat", {
+        {
+            name = "Audits missing groups, fixes them, and toggles visibility cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                Mock.SetState({ inInstance = false })
+                _G.IsInGuild = function() return true end
+                _G.GetChatWindowMessages = function()
+                    return "SAY", "YELL", "LOOT"
+                end
+                _G.GetChannelList = function()
+                    return 5, "LookingForGroup", false
+                end
+                local addedMsgs = {}
+                local addedChans = {}
+                _G.AddChatWindowMessages = function(_, grp) addedMsgs[grp] = true end
+                _G.AddChatWindowChannel = function(_, ch) addedChans[ch] = true end
+                _G.JoinPermanentChannel = function() end
+
+                local audit = ns.Actions.AuditBlizzardChatConfig()
+                T.assertTrue(audit.hasIssues, "audit flags missing groups and General")
+                T.assertEqual(#audit.missingChannels, 1, "missing General channel")
+                T.assertEqual(audit.missingChannels[1], "General", "General flagged")
+
+                local fixed = ns.Actions.FixBlizzardChatConfig()
+                T.assertTrue(fixed, "FixBlizzardChatConfig applied fixes")
+                T.assertTrue(addedMsgs["PARTY"] and addedMsgs["RAID"] and addedMsgs["WHISPER_INFORM"], "party/raid/whisper groups restored")
+                T.assertTrue(addedChans["General"], "General channel re-added")
+
+                -- Visibility toggle
+                local cf1State = { alpha = 1, mouse = true, links = true }
+                _G.NUM_CHAT_WINDOWS = 1
+                _G.ChatFrame1 = {
+                    SetAlpha = function(_, a) cf1State.alpha = a end,
+                    EnableMouse = function(_, m) cf1State.mouse = m end,
+                    SetHyperlinksEnabled = function(_, h) cf1State.links = h end,
+                }
+                ns.Store.SetHideBlizzardChat(true)
+                ns.Actions.ApplyBlizzardChatVisibility()
+                T.assertEqual(cf1State.alpha, 0, "hidden chat frame alpha=0")
+                T.assertFalse(cf1State.mouse, "hidden chat frame mouse disabled")
+                T.assertFalse(cf1State.links, "hidden chat frame hyperlinks disabled")
+
+                ns.Store.SetHideBlizzardChat(false)
+                ns.Actions.ApplyBlizzardChatVisibility()
+                T.assertEqual(cf1State.alpha, 1, "shown chat frame alpha=1")
+                T.assertTrue(cf1State.mouse, "shown chat frame mouse enabled")
+                T.assertTrue(cf1State.links, "shown chat frame hyperlinks enabled")
+            end,
+        },
+        {
+            name = "Intercepts Friends/Social WHISPER and BN_WHISPER into Yapper Chat",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local openedDM = nil
+                local openedBNet = nil
+                local deactivated = 0
+                local chatShown = true
+                ns.UI = {
+                    ChatWindow = {
+                        IsShown = function() return chatShown end,
+                        OpenDM = function(k) openedDM = k end,
+                        OpenBNetDM = function(k) openedBNet = k end,
+                    },
+                }
+                _G.ChatEdit_DeactivateChat = function() deactivated = deactivated + 1 end
+                _G.BNet_GetBNetIDAccount = function(name)
+                    if name == "|Kq1|k" then
+                        return 42
+                    end
+                    return nil
+                end
+                _G.BNGetNumFriends = function() return 1 end
+                _G.C_BattleNet = {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 42,
+                            battleTag = "rastarockit#1935",
+                            accountName = "|Kq1|k",
+                            gameAccountInfo = { isOnline = true, clientProgram = "App", gameAccountID = 99 },
+                        }
+                    end,
+                }
+                ns.Actions.RefreshFriendsCache()
+
+                local function makeEditBox(chatType, tellTarget, text)
+                    return {
+                        GetAttribute = function(_, attr)
+                            if attr == "chatType" then return chatType end
+                            if attr == "tellTarget" then return tellTarget end
+                            return nil
+                        end,
+                        GetText = function() return text or "" end,
+                    }
+                end
+
+                -- 1. Battle.net whisper via kstring resolves via BNet_GetBNetIDAccount
+                T.assertTrue(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("BN_WHISPER", "|Kq1|k", "")), "intercepted BN_WHISPER")
+                T.assertEqual(openedBNet, "rastarockit#1935", "opened matching BNet DM")
+                T.assertEqual(deactivated, 1, "deactivated Blizzard editBox")
+
+                -- 2. Character whisper resolves via Store/NormalizePlayer
+                T.assertTrue(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("WHISPER", "Borin Ironbrook", "")), "intercepted WHISPER")
+                T.assertEqual(openedDM, "Borin Ironbrook-Camelot", "opened normalized character DM")
+                T.assertEqual(deactivated, 2, "deactivated Blizzard editBox again")
+
+                -- 3. Non-whisper chatType ignored
+                T.assertFalse(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("SAY", "Borin", "")), "SAY ignored")
+
+                -- 4. Skipped when Yapper Chat is closed, not hiding Blizzard chat, and not capturing Enter
+                chatShown = false
+                ns.Store.SetHideBlizzardChat(false)
+                ns.Store.SetChatCaptureEnter(false)
+                T.assertFalse(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("WHISPER", "Borin", "")), "skipped when Yapper Chat inactive")
+            end,
+        },
+    })
+end

@@ -1,0 +1,146 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+return function(T)
+    T.suite("Core/Events", {
+        {
+            name = "ADDON_LOADED initializes Store/UI only for Yapper and PLAYER_ENTERING_WORLD records session start only on login",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                local calls = { uiInit = 0, chatInit = 0, syncEnter = 0 }
+                ns.UI = {
+                    Init = function() calls.uiInit = calls.uiInit + 1 end,
+                    ChatWindow = {
+                        Init = function() calls.chatInit = calls.chatInit + 1 end,
+                        SyncEnterBinding = function() calls.syncEnter = calls.syncEnter + 1 end,
+                    },
+                }
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+
+                -- Unrelated addon ignored
+                Mock.FireEvent("ADDON_LOADED", "SomeOtherAddon")
+                T.assertEqual(calls.uiInit, 0, "unrelated ADDON_LOADED ignored")
+
+                -- Yapper ADDON_LOADED initializes store and UI
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                T.assertEqual(calls.uiInit, 1, "UI.Init called")
+                T.assertEqual(calls.chatInit, 1, "ChatWindow.Init called")
+                T.assertTrue(ns.Store.GetDB() ~= nil, "Store initialized")
+
+                -- Reloading UI does NOT record a new session start
+                local beforeStarts = #ns.Store.GetSessionStarts()
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", false, true)
+                T.assertEqual(#ns.Store.GetSessionStarts(), beforeStarts, "reload does not add session start")
+                T.assertEqual(calls.syncEnter, 1, "SyncEnterBinding called on PEW")
+
+                -- Initial login DOES record a new session start
+                Mock.SetState({ now = Mock.GetState().now + 120 })
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                T.assertEqual(#ns.Store.GetSessionStarts(), beforeStarts + 1, "initial login records session start")
+            end,
+        },
+        {
+            name = "Chat events record messages, drop secret values safely, and deduplicate self-whispers",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                local newMsgEvents = {}
+                ns.UI = {
+                    ChatWindow = {
+                        OnNewMessage = function(tid, isSelf)
+                            table.insert(newMsgEvents, { tid = tid, isSelf = isSelf })
+                        end,
+                        Refresh = function() end,
+                    },
+                }
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+
+                -- Normal channel message
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "LFM UBRS", "Borin Ironbrook-Camelot", "", "5. LookingForGroup 52", "", "", 0, 5, "LookingForGroup 52", 0, 101, "Player-1001-0000BBBB")
+                local lfgId = ns.Store.GetChannelId("LFG")
+                T.assertEqual(#ns.Store.GetFeed("all", lfgId), 1, "channel message recorded")
+                T.assertEqual(#newMsgEvents, 1, "ChatWindow notified")
+
+                -- Secret value guard drops message without error
+                _G.hasanysecretvalues = function(...)
+                    for i = 1, select("#", ...) do
+                        if select(i, ...) == "__SECRET__" then
+                            return true
+                        end
+                    end
+                    return false
+                end
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "__SECRET__", "Borin Ironbrook-Camelot", "", "1. General", "", "", 0, 1, "General", 0, 102, "Player-1001-0000BBBB")
+                T.assertNil(ns.Store.GetChannelId("General"), "secret channel message skipped")
+                _G.hasanysecretvalues = function() return false end
+
+                -- Outgoing whisper recorded as outgoing DM and skips self-whisper
+                Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "omw!", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 103)
+                local conv = ns.Store.GetDMConversation("Borin Ironbrook-Camelot")
+                T.assertEqual(#conv, 1, "outgoing whisper recorded")
+                T.assertTrue(conv[1].isOutgoing, "whisper marked outgoing")
+                T.assertEqual(conv[1].m, "omw!", "DM conversation strips [To ...] prefix")
+
+                -- Self-whisper via WHISPER_INFORM is skipped to avoid double-counting
+                Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "note to self", "Aria Thornfield-Camelot", "", "", "", "", 0, 0, "", 0, 104)
+                T.assertEqual(#ns.Store.GetDMThreads(), 1, "self-whisper did not create a DM thread")
+            end,
+        },
+        {
+            name = "Battle.net whisper, group lifecycle, ready check, and loot events route cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                local partyJoinedCalled = 0
+                ns.UI = {
+                    ChatWindow = {
+                        OnPartyJoined = function() partyJoinedCalled = partyJoinedCalled + 1 end,
+                        OnNewMessage = function() end,
+                        Refresh = function() end,
+                    },
+                }
+                _G.BNGetNumFriends = function() return 1 end
+                _G.C_BattleNet = {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 42,
+                            battleTag = "Alex#1234",
+                            accountName = "Alex",
+                            gameAccountInfo = { isOnline = true },
+                        }
+                    end,
+                }
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+
+                -- Incoming & outgoing BNet whispers
+                Mock.FireEvent("CHAT_MSG_BN_WHISPER", "hey!", "|Kq1|k", "", "", "", "", 0, 0, "", 0, 201, nil, 42)
+                Mock.FireEvent("CHAT_MSG_BN_WHISPER_INFORM", "yo!", "|Kq1|k", "", "", "", "", 0, 0, "", 0, 202, nil, 42)
+                T.assertEqual(#ns.Store.GetBNetConversation("alex#1234"), 2, "BNet incoming and outgoing recorded")
+
+                -- Group join -> ready check -> loot -> leave
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                Mock.SetUnit("party1", { name = "Borin", class = "HUNTER", guid = "Player-1001-0000BBBB" })
+                Mock.FireEvent("GROUP_JOINED", 1, "Party-EVT-1")
+                T.assertEqual(partyJoinedCalled, 1, "OnPartyJoined notified")
+                T.assertTrue(ns.Store.GetActiveParty() ~= nil, "active party synced")
+
+                Mock.FireEvent("READY_CHECK", "Aria")
+                T.assertTrue(ns.Store.IsReadyCheckActive(), "ready check started")
+                Mock.FireEvent("READY_CHECK_CONFIRM", "party1", true)
+                T.assertEqual(ns.Store.GetMemberReadyState("Borin-Camelot"), "ready", "party1 confirmed ready")
+
+                local blueItem = "|cff0070dd|Hitem:5194::::::::20:::::::|h[Taskmaster Axe]|h|r"
+                Mock.FireEvent("CHAT_MSG_LOOT", "You won: " .. blueItem)
+                T.assertEqual(#ns.Store.GetPartyLoot(ns.Store.GetActiveParty().id, 2), 1, "loot recorded from CHAT_MSG_LOOT")
+
+                Mock.SetState({ inGroup = false })
+                Mock.FireEvent("GROUP_LEFT")
+                T.assertFalse(ns.Store.IsReadyCheckActive(), "ready check cleared on GROUP_LEFT")
+                T.assertNil(ns.Store.GetActiveParty(), "active party cleared on GROUP_LEFT")
+            end,
+        },
+    })
+end
