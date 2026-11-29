@@ -116,6 +116,29 @@ local LOCAL_CHAT_EVENTS = {
     CHAT_MSG_YELL = "Local",
 }
 
+---@type table<string, boolean>
+local VOICE_EVENTS = {
+    VOICE_CHAT_CHANNEL_JOINED = true,
+    VOICE_CHAT_CHANNEL_ACTIVATED = true,
+    VOICE_CHAT_CHANNEL_DEACTIVATED = true,
+    VOICE_CHAT_CHANNEL_REMOVED = true,
+    VOICE_CHAT_CHANNEL_MEMBER_ADDED = true,
+    VOICE_CHAT_CHANNEL_MEMBER_REMOVED = true,
+    VOICE_CHAT_CHANNEL_MEMBER_ACTIVE_STATE_CHANGED = true,
+    VOICE_CHAT_CHANNEL_MEMBER_GUID_UPDATED = true,
+    VOICE_CHAT_CHANNEL_MEMBER_SPEAKING_STATE_CHANGED = true,
+    VOICE_CHAT_CHANNEL_MEMBER_MUTE_FOR_ALL_CHANGED = true,
+    VOICE_CHAT_CHANNEL_MEMBER_MUTE_FOR_ME_CHANGED = true,
+    VOICE_CHAT_CHANNEL_MEMBER_SILENCED_CHANGED = true,
+    VOICE_CHAT_MUTED_CHANGED = true,
+    VOICE_CHAT_DEAFENED_CHANGED = true,
+    VOICE_CHAT_SILENCED_CHANGED = true,
+    VOICE_CHAT_PENDING_CHANNEL_JOIN_STATE = true,
+    VOICE_CHAT_LOGIN = true,
+    VOICE_CHAT_LOGOUT = true,
+    VOICE_CHAT_CONNECTION_SUCCESS = true,
+}
+
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -161,6 +184,9 @@ end
 for ev in pairs(LOCAL_CHAT_EVENTS) do
     eventFrame:RegisterEvent(ev)
 end
+for ev in pairs(VOICE_EVENTS) do
+    eventFrame:RegisterEvent(ev)
+end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     if event == "ADDON_LOADED" then
@@ -172,6 +198,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         Store.SyncActiveParty()
         if ns.Actions and ns.Actions.RefreshFriendsCache then
             ns.Actions.RefreshFriendsCache()
+        end
+        if ns.Actions and ns.Actions.SyncVoiceState then
+            ns.Actions.SyncVoiceState()
         end
         if ns.UI and ns.UI.Init then
             ns.UI.Init()
@@ -202,6 +231,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         if ns.Actions and ns.Actions.RefreshFriendsCache then
             ns.Actions.RefreshFriendsCache()
+        end
+        if ns.Actions and ns.Actions.SyncVoiceState then
+            ns.Actions.SyncVoiceState()
         end
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
             ns.UI.ChatWindow.SyncEnterBinding()
@@ -256,6 +288,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             partyGUID = nil
         end
         local active = Store.SyncActiveParty(partyGUID)
+        if ns.Actions and ns.Actions.SyncVoiceState then
+            ns.Actions.SyncVoiceState()
+        end
         if active and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnPartyJoined then
             ns.UI.ChatWindow.OnPartyJoined(active)
         end
@@ -263,6 +298,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "GROUP_LEFT" then
         Store.ClearReadyCheck()
         Store.ArchiveActiveParty()
+        if ns.Actions and ns.Actions.ClearVoiceState then
+            ns.Actions.ClearVoiceState()
+        end
         scheduleUIRefresh()
     elseif event == "GROUP_ROSTER_UPDATE"
         or event == "PARTY_LEADER_CHANGED"
@@ -438,6 +476,11 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         local isOutgoing = (event == "CHAT_MSG_BN_WHISPER_INFORM")
         local recorded, threadId, isSelf = Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnSenderID, text, isOutgoing, lineID)
         handleRecordedMessage(recorded, threadId, isSelf)
+    elseif VOICE_EVENTS[event] then
+        if ns.Actions and ns.Actions.OnVoiceEvent then
+            ns.Actions.OnVoiceEvent(event, ...)
+        end
+        scheduleUIRefresh()
     elseif event == "WHO_LIST_UPDATE" then
         if ns.Actions and ns.Actions.OnWhoListUpdate then
             ns.Actions.OnWhoListUpdate()

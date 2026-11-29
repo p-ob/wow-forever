@@ -207,6 +207,9 @@ function Mock.InstallGlobals()
     _G.C_RecentAllies = nil
     _G.C_GuildInfo = nil
     _G.C_LootHistory = nil
+    _G.C_VoiceChat = nil
+    _G.PlayerLocation = nil
+    _G.Enum = nil
     _G.BNGetNumFriends = nil
     _G.BNet_GetBNetIDAccount = nil
     _G.GetChannelList = nil
@@ -307,6 +310,7 @@ function Mock.LoadYapperActions(ns)
         "Social/PlayerActions.lua",
         "Social/Presence.lua",
         "Party/Actions.lua",
+        "Party/Voice.lua",
         "Chat/Actions.lua",
         "Chat/BlizzardChat.lua",
     }

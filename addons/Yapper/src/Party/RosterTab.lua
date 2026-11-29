@@ -95,6 +95,22 @@ local function openMemberContextMenu(party, member)
         })
     end
 
+    local memberGuid = member.guid or (mp and mp.guid)
+    local voiceState = (party.active and not member.left and Actions.GetMemberVoiceState)
+        and Actions.GetMemberVoiceState(memberGuid)
+        or nil
+    if party.active and not member.left and not isSelf and voiceState and voiceState.inVoice and Actions.ToggleVoiceMemberMuted then
+        table.insert(items, { isDivider = true })
+        table.insert(items, {
+            label = voiceState.isMuted and "Unmute in Voice" or "Mute in Voice",
+            color = voiceState.isMuted and Theme.GOLD_HIGHLIGHT or nil,
+            onClick = function()
+                Actions.ToggleVoiceMemberMuted(memberGuid)
+                PartyWindow.Refresh()
+            end,
+        })
+    end
+
     if party.active and not member.left and Actions.CanManageGroup() then
         table.insert(items, { isDivider = true })
         for i = 1, 4 do
@@ -234,6 +250,19 @@ local function getOrCreateMemberCard(index)
             if friendInfo and friendInfo.note then
                 GameTooltip:AddLine("Note: " .. friendInfo.note, 0.92, 0.86, 0.72, true)
             end
+            local tipGuid = m.guid or (mp and mp.guid)
+            local tipVoice = (self.party and self.party.active and not m.left and Actions.GetMemberVoiceState)
+                and Actions.GetMemberVoiceState(tipGuid)
+                or nil
+            if tipVoice and tipVoice.inVoice then
+                if tipVoice.isSpeaking then
+                    GameTooltip:AddLine("Voice: Speaking", 0.25, 1.00, 0.35)
+                elseif tipVoice.isMuted then
+                    GameTooltip:AddLine("Voice: Muted", 1.00, 0.35, 0.35)
+                else
+                    GameTooltip:AddLine("Voice: Connected", 0.32, 0.78, 1.00)
+                end
+            end
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("Click: Profile  ·  Right-click: Party & Member Actions", 0.45, 0.82, 0.65)
             GameTooltip:Show()
@@ -350,8 +379,16 @@ function PartyUI.RenderRoster(party)
             card.portrait:SetDesaturated((isOffline or isDeparted) and true or false)
         end
 
+        local mGuid = m.guid or (mp and mp.guid)
+        local voiceState = (party.active and not isDeparted and Actions.GetMemberVoiceState)
+            and Actions.GetMemberVoiceState(mGuid)
+            or nil
+
         local r, g, b = Util.GetClassRGB(cls)
         local borderAlpha = (isOffline or isDeparted) and 0.35 or 0.85
+        if voiceState and voiceState.isSpeaking then
+            r, g, b, borderAlpha = 0.25, 1.00, 0.35, 1.0
+        end
         for j = 1, #card.portraitBorders do
             card.portraitBorders[j]:SetColorTexture(r, g, b, borderAlpha)
         end
@@ -403,6 +440,12 @@ function PartyUI.RenderRoster(party)
             card.readyText:SetText("|cffff4d4dX|r")
         elseif rState == "waiting" then
             card.readyText:SetText("|cffffd100...|r")
+        elseif voiceState and voiceState.isSpeaking then
+            card.readyText:SetText("|cff40ff40SPK|r")
+        elseif voiceState and voiceState.isMuted then
+            card.readyText:SetText("|cffff5555MUTE|r")
+        elseif voiceState and voiceState.inVoice then
+            card.readyText:SetText("|cff52c8ffVC|r")
         else
             card.readyText:SetText("")
         end

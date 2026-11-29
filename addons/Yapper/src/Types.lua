@@ -595,6 +595,12 @@
 ---@field IsReadyCheckActive fun(): boolean
 ---@field GetMemberReadyState fun(memberKey: string): "waiting"|"ready"|"notready"|nil
 
+---@class YapperMemberVoiceState
+---@field inVoice boolean
+---@field isSpeaking boolean
+---@field isMuted boolean
+---@field memberID integer
+
 ---@class YapperActions
 -- PlayerActions (Social/PlayerActions.lua)
 ---@field FindUnitToken fun(playerKey: string, displayName?: string, playerGuid?: string): UnitToken?
@@ -640,6 +646,24 @@
 ---@field ToggleRaidConversion fun(): boolean
 ---@field ResetAllInstances fun(): boolean
 ---@field LeaveGroup fun(): boolean
+-- Party Voice (Party/Voice.lua)
+---@field IsVoiceAvailable fun(): boolean
+---@field GetPartyVoiceChannel fun(): VoiceChatChannel?
+---@field IsInPartyVoice fun(): boolean
+---@field IsVoiceJoinPending fun(): boolean
+---@field IsVoiceMuted fun(): boolean
+---@field IsVoiceDeafened fun(): boolean
+---@field JoinPartyVoice fun(): boolean
+---@field LeavePartyVoice fun(): boolean
+---@field TogglePartyVoice fun(): boolean
+---@field ToggleVoiceMuted fun(): boolean
+---@field ToggleVoiceDeafened fun(): boolean
+---@field ClearVoiceState fun()
+---@field SyncVoiceState fun()
+---@field OnVoiceEvent fun(event: string, ...: any)
+---@field GetPartyVoiceMemberCount fun(): integer
+---@field GetMemberVoiceState fun(guid?: string): YapperMemberVoiceState?
+---@field ToggleVoiceMemberMuted fun(guid?: string): boolean
 -- Chat Actions (Chat/Actions.lua)
 ---@field GetJoinedChannelInfo fun(channelName: string): YapperJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): YapperSendTarget[]

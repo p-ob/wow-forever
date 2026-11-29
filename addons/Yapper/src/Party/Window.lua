@@ -152,6 +152,58 @@ local function updateHeaderAndLeaderBar(party)
         ui.leaveBtn._label:SetText(state.confirmLeave and "|cffff5555Confirm?|r" or "Leave")
     end
 
+    local showVoice = isLive and Actions.IsVoiceAvailable and Actions.IsVoiceAvailable()
+    local inVoice = showVoice and Actions.IsInPartyVoice and Actions.IsInPartyVoice() or false
+    local voicePending = showVoice and (not inVoice) and Actions.IsVoiceJoinPending and Actions.IsVoiceJoinPending() or false
+    local voiceMuted = inVoice and Actions.IsVoiceMuted and Actions.IsVoiceMuted() or false
+    local voiceDeaf = inVoice and Actions.IsVoiceDeafened and Actions.IsVoiceDeafened() or false
+
+    local anchorRight = canManage and ui.readyBtn or ui.leaveBtn
+    if ui.voiceBtn then
+        ui.voiceBtn:SetShown(showVoice and true or false)
+        ui.voiceMuteBtn:SetShown(inVoice)
+        ui.voiceDeafBtn:SetShown(inVoice)
+        if showVoice then
+            ui.voiceBtn:ClearAllPoints()
+            ui.voiceBtn:SetPoint("RIGHT", anchorRight, "LEFT", -4, 0)
+            if ui.voiceBtn._label then
+                if inVoice then
+                    ui.voiceBtn._label:SetText("|cff40ff40Voice|r")
+                elseif voicePending then
+                    ui.voiceBtn._label:SetText("|cffffd100...|r")
+                else
+                    ui.voiceBtn._label:SetText("Voice")
+                end
+            end
+            anchorRight = ui.voiceBtn
+            if inVoice then
+                ui.voiceMuteBtn:ClearAllPoints()
+                ui.voiceMuteBtn:SetPoint("RIGHT", ui.voiceBtn, "LEFT", -4, 0)
+                if ui.voiceMuteBtn._label then
+                    ui.voiceMuteBtn._label:SetText(voiceMuted and "|cffff5555Muted|r" or "Mute")
+                end
+                ui.voiceDeafBtn:ClearAllPoints()
+                ui.voiceDeafBtn:SetPoint("RIGHT", ui.voiceMuteBtn, "LEFT", -4, 0)
+                if ui.voiceDeafBtn._label then
+                    ui.voiceDeafBtn._label:SetText(voiceDeaf and "|cffff5555Deaf|r" or "Deaf")
+                end
+                anchorRight = ui.voiceDeafBtn
+            end
+        end
+    end
+
+    ui.statusTitle:ClearAllPoints()
+    ui.statusTitle:SetPoint("TOPLEFT", ui.topBar, "TOPLEFT", 10, -6)
+    ui.statusSub:ClearAllPoints()
+    ui.statusSub:SetPoint("BOTTOMLEFT", ui.topBar, "BOTTOMLEFT", 10, 6)
+    if isLive and anchorRight then
+        ui.statusTitle:SetPoint("RIGHT", anchorRight, "LEFT", -8, 0)
+        ui.statusSub:SetPoint("RIGHT", anchorRight, "LEFT", -8, 0)
+    else
+        ui.statusTitle:SetPoint("RIGHT", ui.topBar, "RIGHT", -10, 0)
+        ui.statusSub:SetPoint("RIGHT", ui.topBar, "RIGHT", -10, 0)
+    end
+
     ui.leaderBar:SetShown(isLeader)
     if isLeader then
         local _, methodLabel, _, threshLabel, threshHex = Actions.GetPartyLootSettings()
@@ -340,6 +392,52 @@ local function buildTopAndLeaderBars(frame)
     ui.readyBtn:SetSize(54, 22)
     ui.readyBtn:SetPoint("RIGHT", ui.pullBtn, "LEFT", -4, 0)
     Widgets.AttachTooltip(ui.readyBtn, "Ready Check", "Start a group ready check and display live responses on member cards.")
+
+    ui.voiceBtn = Widgets.CreateActionButton(topBar, "Voice", function()
+        if Actions.TogglePartyVoice then
+            Actions.TogglePartyVoice()
+        end
+    end)
+    ui.voiceBtn:SetSize(48, 22)
+    ui.voiceBtn:SetPoint("RIGHT", ui.readyBtn, "LEFT", -4, 0)
+    ui.voiceBtn:Hide()
+    Widgets.AttachTooltip(ui.voiceBtn, function()
+        if Actions.IsInPartyVoice and Actions.IsInPartyVoice() then
+            return "Party Voice (Connected)"
+        end
+        return "Join Party Voice"
+    end, function()
+        if Actions.IsInPartyVoice and Actions.IsInPartyVoice() then
+            local count = Actions.GetPartyVoiceMemberCount and Actions.GetPartyVoiceMemberCount() or 0
+            local suffix = count > 0 and (" (" .. count .. " in channel)") or ""
+            return "Click to leave your party's Blizzard Voice channel" .. suffix .. "."
+        end
+        return "Join your active party or raid's Blizzard Voice channel."
+    end)
+
+    ui.voiceMuteBtn = Widgets.CreateActionButton(topBar, "Mute", function()
+        if Actions.ToggleVoiceMuted then
+            Actions.ToggleVoiceMuted()
+        end
+    end)
+    ui.voiceMuteBtn:SetSize(46, 22)
+    ui.voiceMuteBtn:SetPoint("RIGHT", ui.voiceBtn, "LEFT", -4, 0)
+    ui.voiceMuteBtn:Hide()
+    Widgets.AttachTooltip(ui.voiceMuteBtn, function()
+        return (Actions.IsVoiceMuted and Actions.IsVoiceMuted()) and "Unmute Microphone" or "Mute Microphone"
+    end, "Toggle your microphone mute state in Blizzard Voice Chat.")
+
+    ui.voiceDeafBtn = Widgets.CreateActionButton(topBar, "Deaf", function()
+        if Actions.ToggleVoiceDeafened then
+            Actions.ToggleVoiceDeafened()
+        end
+    end)
+    ui.voiceDeafBtn:SetSize(44, 22)
+    ui.voiceDeafBtn:SetPoint("RIGHT", ui.voiceMuteBtn, "LEFT", -4, 0)
+    ui.voiceDeafBtn:Hide()
+    Widgets.AttachTooltip(ui.voiceDeafBtn, function()
+        return (Actions.IsVoiceDeafened and Actions.IsVoiceDeafened()) and "Undeafen Voice" or "Deafen Voice"
+    end, "Mute both your microphone and incoming party voice audio.")
 
     ui.statusTitle = topBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     ui.statusTitle:SetPoint("TOPLEFT", topBar, "TOPLEFT", 10, -6)
@@ -611,4 +709,14 @@ function PartyWindow.Init()
             end
         end)
     end
+end
+
+---@param partyId string
+---@return boolean
+function PartyWindow.IsViewingPartyChat(partyId)
+    if not ui.frame or not ui.frame:IsShown() or state.activeTab ~= "chat" then
+        return false
+    end
+    local party = PartyUI.ResolveActiveParty()
+    return (party and party.id == partyId) and true or false
 end

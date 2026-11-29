@@ -501,11 +501,61 @@ function ChatUI.RenderActiveConversation()
 
     local isDM = (kind == "dm")
     local isParty = (kind == "party")
+    local activeParty = isParty and Store.GetPartyById(val) or nil
+    local isLiveParty = (activeParty and activeParty.active) and true or false
+    local showPartyVoice = isLiveParty and Actions.IsVoiceAvailable and Actions.IsVoiceAvailable() or false
+    local inPartyVoice = showPartyVoice and Actions.IsInPartyVoice and Actions.IsInPartyVoice() or false
+    local voicePending = showPartyVoice and (not inPartyVoice) and Actions.IsVoiceJoinPending and Actions.IsVoiceJoinPending() or false
+    local voiceMuted = inPartyVoice and Actions.IsVoiceMuted and Actions.IsVoiceMuted() or false
+    local voiceDeaf = inPartyVoice and Actions.IsVoiceDeafened and Actions.IsVoiceDeafened() or false
+
     ui.dmProfileBtn:SetShown(isDM)
     ui.dmWhoBtn:SetShown(isDM)
     ui.partyHubBtn:SetShown(isParty)
     ui.partyLootBtn:SetShown(isParty)
+    if ui.partyVoiceBtn then
+        ui.partyVoiceBtn:SetShown(showPartyVoice)
+        if ui.partyVoiceBtn._label then
+            if inPartyVoice then
+                ui.partyVoiceBtn._label:SetText("|cff40ff40Voice|r")
+            elseif voicePending then
+                ui.partyVoiceBtn._label:SetText("|cffffd100...|r")
+            else
+                ui.partyVoiceBtn._label:SetText("Voice")
+            end
+        end
+    end
+    if ui.partyVoiceMuteBtn then
+        ui.partyVoiceMuteBtn:SetShown(inPartyVoice)
+        if ui.partyVoiceMuteBtn._label then
+            ui.partyVoiceMuteBtn._label:SetText(voiceMuted and "|cffff5555Muted|r" or "Mute")
+        end
+    end
+    if ui.partyVoiceDeafBtn then
+        ui.partyVoiceDeafBtn:SetShown(inPartyVoice)
+        if ui.partyVoiceDeafBtn._label then
+            ui.partyVoiceDeafBtn._label:SetText(voiceDeaf and "|cffff5555Deaf|r" or "Deaf")
+        end
+    end
     ui.threadSearchBox:SetShown((not isDM) and (not isParty))
+
+    if ui.threadTitle then
+        local rightAnchor = ui.threadSearchBox
+        if isDM then
+            rightAnchor = ui.dmWhoBtn
+        elseif isParty then
+            if inPartyVoice and ui.partyVoiceDeafBtn then
+                rightAnchor = ui.partyVoiceDeafBtn
+            elseif showPartyVoice and ui.partyVoiceBtn then
+                rightAnchor = ui.partyVoiceBtn
+            else
+                rightAnchor = ui.partyHubBtn
+            end
+        end
+        ui.threadTitle:ClearAllPoints()
+        ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
+        ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, "TOPLEFT", -8, -6)
+    end
 
     ---@type YapperRenderedLine[]
     local rendered = {}
@@ -532,8 +582,11 @@ function ChatUI.RenderActiveConversation()
                 local m = members[i]
                 local mp = Store.GetPlayer(m.key)
                 local colored = Util.ColorizeName(m.name, m.class)
+                local mGuid = m.guid or (mp and mp.guid)
+                local vs = (party.active and Actions.GetMemberVoiceState) and Actions.GetMemberVoiceState(mGuid) or nil
+                local voicePip = (vs and vs.isSpeaking) and "|cff40ff40[SPK]|r " or ""
                 if Util.IsSelfPlayer(m.key, mp) then
-                    parts[i] = colored .. " |cff7c8798(You)|r"
+                    parts[i] = voicePip .. colored .. " |cff7c8798(You)|r"
                 else
                     local friendInfo = Actions.GetFriendInfo(m.key, mp)
                     local fPip = Actions.FormatFriendPip(friendInfo)
@@ -541,7 +594,7 @@ function ChatUI.RenderActiveConversation()
                     if isOffline then
                         parts[i] = fPip .. string.format("|Hyapperdm:%s|h|cff7c8798%s (Offline)|r|h", m.key, m.name)
                     else
-                        parts[i] = fPip .. string.format("|Hyapperdm:%s|h%s|h", m.key, colored)
+                        parts[i] = voicePip .. fPip .. string.format("|Hyapperdm:%s|h%s|h", m.key, colored)
                     end
                 end
             end
@@ -923,6 +976,52 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.partyHubBtn:SetPoint("RIGHT", ui.partyLootBtn, "LEFT", -4, 0)
     ui.partyHubBtn:Hide()
     Widgets.AttachTooltip(ui.partyHubBtn, "Yapper - Party", "Open the dedicated Party dialog with member profile cards, leader settings, chat, and loot.")
+
+    ui.partyVoiceBtn = Widgets.CreateActionButton(threadHeader, "Voice", function()
+        if Actions.TogglePartyVoice then
+            Actions.TogglePartyVoice()
+        end
+    end)
+    ui.partyVoiceBtn:SetSize(44, 20)
+    ui.partyVoiceBtn:SetPoint("RIGHT", ui.partyHubBtn, "LEFT", -4, 0)
+    ui.partyVoiceBtn:Hide()
+    Widgets.AttachTooltip(ui.partyVoiceBtn, function()
+        if Actions.IsInPartyVoice and Actions.IsInPartyVoice() then
+            return "Party Voice (Connected)"
+        end
+        return "Join Party Voice"
+    end, function()
+        if Actions.IsInPartyVoice and Actions.IsInPartyVoice() then
+            local count = Actions.GetPartyVoiceMemberCount and Actions.GetPartyVoiceMemberCount() or 0
+            local suffix = count > 0 and (" (" .. count .. " in channel)") or ""
+            return "Click to leave your party's Blizzard Voice channel" .. suffix .. "."
+        end
+        return "Join your active party or raid's Blizzard Voice channel."
+    end)
+
+    ui.partyVoiceMuteBtn = Widgets.CreateActionButton(threadHeader, "Mute", function()
+        if Actions.ToggleVoiceMuted then
+            Actions.ToggleVoiceMuted()
+        end
+    end)
+    ui.partyVoiceMuteBtn:SetSize(44, 20)
+    ui.partyVoiceMuteBtn:SetPoint("RIGHT", ui.partyVoiceBtn, "LEFT", -4, 0)
+    ui.partyVoiceMuteBtn:Hide()
+    Widgets.AttachTooltip(ui.partyVoiceMuteBtn, function()
+        return (Actions.IsVoiceMuted and Actions.IsVoiceMuted()) and "Unmute Microphone" or "Mute Microphone"
+    end, "Toggle your microphone mute state in Blizzard Voice Chat.")
+
+    ui.partyVoiceDeafBtn = Widgets.CreateActionButton(threadHeader, "Deaf", function()
+        if Actions.ToggleVoiceDeafened then
+            Actions.ToggleVoiceDeafened()
+        end
+    end)
+    ui.partyVoiceDeafBtn:SetSize(40, 20)
+    ui.partyVoiceDeafBtn:SetPoint("RIGHT", ui.partyVoiceMuteBtn, "LEFT", -4, 0)
+    ui.partyVoiceDeafBtn:Hide()
+    Widgets.AttachTooltip(ui.partyVoiceDeafBtn, function()
+        return (Actions.IsVoiceDeafened and Actions.IsVoiceDeafened()) and "Undeafen Voice" or "Deafen Voice"
+    end, "Mute both your microphone and incoming party voice audio.")
 
     ui.threadTitle = threadHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     ui.threadTitle:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 8, -6)

@@ -18,6 +18,7 @@ Party\LootStore.lua
 Social\PlayerActions.lua
 Social\Presence.lua
 Party\Actions.lua
+Party\Voice.lua
 Chat\Actions.lua
 Chat\BlizzardChat.lua
 UI\Widgets.lua
