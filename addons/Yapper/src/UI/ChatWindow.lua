@@ -84,6 +84,7 @@ local TRADE_SORT_ORDER = {
 ---@field badgeBg Texture
 ---@field badge FontString
 ---@field mutedIcon FontString
+---@field pinIcon Texture
 ---@field label FontString
 ---@field entry? YapperChatSidebarEntry
 
@@ -710,6 +711,13 @@ local function openSidebarContextMenu(e)
                     end,
                 })
             end
+            table.insert(items, {
+                label = dm.isPinned and "Unpin" or "Pin to Top",
+                onClick = function()
+                    Store.ToggleDMPinned("bnet:" .. bnKey)
+                    ChatWindow.Refresh()
+                end,
+            })
             if #items > 0 then
                 table.insert(items, { isDivider = true })
             end
@@ -777,6 +785,13 @@ local function openSidebarContextMenu(e)
                 end,
             })
         end
+        table.insert(items, {
+            label = dm.isPinned and "Unpin" or "Pin to Top",
+            onClick = function()
+                Store.ToggleDMPinned(dm.playerKey)
+                ChatWindow.Refresh()
+            end,
+        })
         table.insert(items, { isDivider = true })
         table.insert(items, {
             label = "Close DM",
@@ -1076,6 +1091,14 @@ local function getOrCreateSidebarRow(index)
     mutedIcon:Hide()
     row.mutedIcon = mutedIcon
 
+    -- Gold pushpin marking pinned DMs
+    local pinIcon = row:CreateTexture(nil, "OVERLAY")
+    pinIcon:SetSize(14, 14)
+    pinIcon:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+    pinIcon:SetTexture(ns.Config.PIN_ICON_PATH)
+    pinIcon:Hide()
+    row.pinIcon = pinIcon
+
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     setWidgetFontSize(label, math.max(11, math.min(14, Store.GetChatFontSize() - 1)))
     label:SetPoint("LEFT", row, "LEFT", 7, 0)
@@ -1149,12 +1172,15 @@ local function getOrCreateSidebarRow(index)
                     if e.dm.lastTime and e.dm.lastTime > 0 then
                         GameTooltip:AddDoubleLine("Last Whisper:", Util.FormatRelativeTime(e.dm.lastTime), 0.72, 0.76, 0.82, 0.9, 0.9, 0.9)
                     end
+                    if e.dm.isPinned then
+                        GameTooltip:AddDoubleLine("Pinned:", "|cffffd133Yes|r", 0.72, 0.76, 0.82, 1, 1, 1)
+                    end
                     if e.dm.lastText and e.dm.lastText ~= "" then
                         local preview = (#e.dm.lastText > 64) and (e.dm.lastText:sub(1, 61) .. "...") or e.dm.lastText
                         GameTooltip:AddLine(preview, Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3], true)
                     end
                     GameTooltip:AddLine(" ")
-                    GameTooltip:AddLine("Right-click for options (Invite, Close DM)", 0.78, 0.72, 0.58)
+                    GameTooltip:AddLine("Right-click for options (Invite, Pin, Close DM)", 0.78, 0.72, 0.58)
                     GameTooltip:Show()
                 else
                     local dp = Store.GetPlayer(e.dm.playerKey)
@@ -1176,12 +1202,15 @@ local function getOrCreateSidebarRow(index)
                     if e.dm.lastTime and e.dm.lastTime > 0 then
                         GameTooltip:AddDoubleLine("Last Whisper:", Util.FormatRelativeTime(e.dm.lastTime), 0.72, 0.76, 0.82, 0.9, 0.9, 0.9)
                     end
+                    if e.dm.isPinned then
+                        GameTooltip:AddDoubleLine("Pinned:", "|cffffd133Yes|r", 0.72, 0.76, 0.82, 1, 1, 1)
+                    end
                     if e.dm.lastText and e.dm.lastText ~= "" then
                         local preview = (#e.dm.lastText > 64) and (e.dm.lastText:sub(1, 61) .. "...") or e.dm.lastText
                         GameTooltip:AddLine(preview, Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3], true)
                     end
                     GameTooltip:AddLine(" ")
-                    GameTooltip:AddLine("Right-click for options (Profile, /who, Close DM)", 0.78, 0.72, 0.58)
+                    GameTooltip:AddLine("Right-click for options (Profile, /who, Pin, Close DM)", 0.78, 0.72, 0.58)
                     GameTooltip:Show()
                 end
             elseif e.kind == "party_member" and e.member then
@@ -1333,6 +1362,7 @@ local function renderSidebar()
             row.expandBtn:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
+            row.pinIcon:Hide()
             setWidgetFontSize(row.label, 10)
             row.label:SetAlpha(1.0)
             row.label:ClearAllPoints()
@@ -1351,6 +1381,7 @@ local function renderSidebar()
             row.expandBtn:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
+            row.pinIcon:Hide()
             setWidgetFontSize(row.label, 11)
             row.label:SetAlpha(1.0)
             row.label:ClearAllPoints()
@@ -1369,6 +1400,7 @@ local function renderSidebar()
             row.expandBtn:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
+            row.pinIcon:Hide()
             setWidgetFontSize(row.label, 11)
             row.label:SetAlpha(0.85)
             row.label:ClearAllPoints()
@@ -1384,6 +1416,7 @@ local function renderSidebar()
             row.unreadDot:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
+            row.pinIcon:Hide()
             row.expandBtn:Hide()
             row.treeLine:Show()
             setWidgetFontSize(row.label, math.max(11, sideFontSz - 1))
@@ -1450,6 +1483,14 @@ local function renderSidebar()
             row.unreadDot:SetShown(hasUnread and not isPartyRow)
             row.badgeFrame:SetShown(hasUnread)
             row.mutedIcon:SetShown(isMutedChannel and not hasUnread)
+            local isPinnedDM = (e.kind == "dm") and e.dm ~= nil and e.dm.isPinned == true
+            row.pinIcon:ClearAllPoints()
+            if hasUnread then
+                row.pinIcon:SetPoint("RIGHT", row.badgeFrame, "LEFT", -3, 0)
+            else
+                row.pinIcon:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+            end
+            row.pinIcon:SetShown(isPinnedDM)
             if hasUnread then
                 if e.kind == "dm" and e.dm and e.dm.isBNet then
                     row.unreadDot:SetColorTexture(0.32, 0.78, 1.00, 1.0)
@@ -1478,7 +1519,9 @@ local function renderSidebar()
             else
                 row.label:SetPoint("LEFT", row, "LEFT", 7, 0)
             end
-            if hasUnread then
+            if isPinnedDM then
+                row.label:SetPoint("RIGHT", row.pinIcon, "LEFT", -4, 0)
+            elseif hasUnread then
                 row.label:SetPoint("RIGHT", row.badgeFrame, "LEFT", -4, 0)
             elseif isMutedChannel then
                 row.label:SetPoint("RIGHT", row.mutedIcon, "LEFT", -4, 0)

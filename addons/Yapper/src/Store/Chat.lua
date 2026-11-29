@@ -391,7 +391,17 @@ function Store.GetDMThreads()
         end
     end
 
+    -- Pinned DMs float to the top; within each group (pinned / unpinned) sort by most recent message
+    for i = 1, #list do
+        local s = list[i]
+        s.pinOrder = Store.GetDMPinOrder(s.playerKey)
+        s.isPinned = s.pinOrder ~= nil
+    end
+
     table.sort(list, function(a, b)
+        if a.isPinned ~= b.isPinned then
+            return a.isPinned and true or false
+        end
         if a.lastTime ~= b.lastTime then
             return a.lastTime > b.lastTime
         end
