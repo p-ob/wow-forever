@@ -103,6 +103,127 @@ function Actions.FindUnitToken(playerKey, displayName, playerGuid)
 end
 
 ---@param playerKey string
+---@return YapperPlayer?
+function Actions.HydratePlayerInfo(playerKey)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return nil
+    end
+    local p = Store.EnsurePlayer(playerKey)
+    if not p then
+        return nil
+    end
+
+    local shortName = Util.StripRealm(p.name or playerKey)
+
+    -- 1. Recent Allies (C_RecentAllies) — includes level, class, race, guid, currentLocation
+    if C_RecentAllies and C_RecentAllies.GetRecentAllyByFullName then
+        local ok, ally = pcall(C_RecentAllies.GetRecentAllyByFullName, playerKey)
+        if (not ok or not ally) and shortName ~= playerKey then
+            ok, ally = pcall(C_RecentAllies.GetRecentAllyByFullName, shortName)
+        end
+        if (not ok or not ally) and C_RecentAllies.GetRecentAllies then
+            local okList, list = pcall(C_RecentAllies.GetRecentAllies)
+            if okList and type(list) == "table" then
+                local needleKey = playerKey:lower()
+                local needleShort = shortName:lower()
+                for i = 1, #list do
+                    local entry = list[i]
+                    local cd = entry and entry.characterData
+                    if cd and not (hasanysecretvalues and hasanysecretvalues(cd.fullName, cd.name)) then
+                        local fn = type(cd.fullName) == "string" and cd.fullName:lower() or ""
+                        local nm = type(cd.name) == "string" and cd.name:lower() or ""
+                        if fn == needleKey or nm == needleShort then
+                            ally = entry
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        if ally and type(ally.characterData) == "table" then
+            local cd = ally.characterData
+            local sd = ally.stateData
+            if type(cd.guid) == "string" and cd.guid ~= "" and not (hasanysecretvalues and hasanysecretvalues(cd.guid)) then
+                p.guid = p.guid or cd.guid
+                Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(cd.guid))
+            end
+            if type(cd.level) == "number" and cd.level > 0 and not (hasanysecretvalues and hasanysecretvalues(cd.level)) then
+                p.level = cd.level
+            end
+            if not p.class and type(cd.classID) == "number" and C_CreatureInfo and C_CreatureInfo.GetClassInfo then
+                local okC, ci = pcall(C_CreatureInfo.GetClassInfo, cd.classID)
+                if okC and ci then
+                    p.class = ci.classFile
+                    p.localizedClass = p.localizedClass or ci.className
+                end
+            end
+            if not p.race and type(cd.raceID) == "number" and C_CreatureInfo and C_CreatureInfo.GetRaceInfo then
+                local okR, ri = pcall(C_CreatureInfo.GetRaceInfo, cd.raceID)
+                if okR and ri then
+                    p.race = ri.clientFileString
+                    p.localizedRace = p.localizedRace or ri.raceName
+                    p.faction = p.faction or Util.GetFactionFromRace(p.race)
+                end
+            end
+            if not p.sex and type(cd.sex) == "number" and (cd.sex == 2 or cd.sex == 3) then
+                p.sex = cd.sex
+            end
+            if sd and type(sd.currentLocation) == "string" and sd.currentLocation ~= ""
+                and not (hasanysecretvalues and hasanysecretvalues(sd.currentLocation))
+            then
+                p.lastArea = sd.currentLocation
+            end
+        end
+    end
+
+    -- 2. In-game Friends List (C_FriendList.GetFriendInfo)
+    if C_FriendList and C_FriendList.GetFriendInfo then
+        local ok, fi = pcall(C_FriendList.GetFriendInfo, shortName)
+        if ok and type(fi) == "table" and not (hasanysecretvalues and hasanysecretvalues(fi.guid, fi.level, fi.area)) then
+            if type(fi.guid) == "string" and fi.guid ~= "" then
+                p.guid = p.guid or fi.guid
+                Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(fi.guid))
+            end
+            if type(fi.level) == "number" and fi.level > 0 then
+                p.level = fi.level
+            end
+            if type(fi.area) == "string" and fi.area ~= "" then
+                p.lastArea = fi.area
+            end
+        end
+    end
+
+    -- 3. Live unit token (target/party/raid/mouseover)
+    if not p.class or not p.level then
+        local unit = Actions.FindUnitToken(playerKey, p.name, p.guid)
+        if unit then
+            if UnitGUID then
+                local uGuid = UnitGUID(unit)
+                if type(uGuid) == "string" and uGuid ~= "" and not (hasanysecretvalues and hasanysecretvalues(uGuid)) then
+                    p.guid = p.guid or uGuid
+                    Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(uGuid))
+                end
+            end
+            if not p.class and UnitClass then
+                local locCls, engCls = UnitClass(unit)
+                if not (hasanysecretvalues and hasanysecretvalues(locCls, engCls)) and type(engCls) == "string" and engCls ~= "" then
+                    p.class = engCls
+                    p.localizedClass = p.localizedClass or locCls
+                end
+            end
+            if not p.level and UnitLevel then
+                local lvl = UnitLevel(unit)
+                if not (hasanysecretvalues and hasanysecretvalues(lvl)) and type(lvl) == "number" and lvl > 0 then
+                    p.level = lvl
+                end
+            end
+        end
+    end
+
+    return p
+end
+
+---@param playerKey string
 ---@param player? YapperPlayer
 function Actions.InspectPlayer(playerKey, player)
     local displayName = (player and player.name) or playerKey

@@ -7,7 +7,7 @@ local Util = ns.Util
 local Store = ns.Store
 local Actions = ns.Actions
 local Widgets = ns.Widgets
-local ChatWindow = ns.UI.ChatWindow
+local ChatWindow = ns.UI.ChatWindow --[[@as YapperChatWindow]]
 local ChatUI = ns._ChatUI
 local ui = ChatUI.ui
 local state = ChatUI.state
@@ -264,20 +264,94 @@ local function buildSidebarEntries()
 
     -- 3. Direct Messages (Character Whispers + Battle.net Whispers)
     local dmThreads = Store.GetDMThreads()
+    local dmRows = {}
+    local hasActiveDM = false
+    for i = 1, math.min(#dmThreads, 25) do
+        local dm = dmThreads[i]
+        local tid = (dm.isBNet and dm.bnetKey) and ("bnet:" .. dm.bnetKey) or ("dm:" .. dm.playerKey)
+        if tid == state.activeThreadId then
+            hasActiveDM = true
+        end
+        table.insert(dmRows, {
+            kind = "dm",
+            threadId = tid,
+            label = dm.name,
+            unread = Store.GetUnread(tid),
+            dm = dm,
+        })
+    end
+
+    -- Ensure a net-new active DM (before the first whisper is sent) still appears in the sidebar
+    if not hasActiveDM and type(state.activeThreadId) == "string" then
+        local activeKind, activeVal = ChatUI.ParseThreadId(state.activeThreadId)
+        if activeKind == "dm" and activeVal ~= "" then
+            local p = Store.GetPlayer(activeVal)
+            local _, fallbackName = Util.NormalizePlayer(activeVal)
+            local name = (p and p.name) or fallbackName
+            local isPinned = Store.IsDMPinned(activeVal)
+            ---@type YapperDMThreadSummary
+            local syntheticDM = {
+                playerKey = activeVal,
+                name = name,
+                class = p and p.class or nil,
+                lastTime = 0,
+                lastText = "",
+                unread = Store.GetUnread(state.activeThreadId),
+                isPinned = isPinned,
+            }
+            local insertIdx = 1
+            if not isPinned then
+                while insertIdx <= #dmRows and dmRows[insertIdx].dm and dmRows[insertIdx].dm.isPinned do
+                    insertIdx = insertIdx + 1
+                end
+            end
+            table.insert(dmRows, insertIdx, {
+                kind = "dm",
+                threadId = state.activeThreadId,
+                label = name,
+                unread = Store.GetUnread(state.activeThreadId),
+                dm = syntheticDM,
+            })
+        elseif activeKind == "bnet" and activeVal ~= "" then
+            local thread = Store.GetBNetThread(activeVal)
+            local bnInfo = Actions.GetBNetFriendInfo(activeVal, thread and thread.lastAccountID or nil)
+            local name = (bnInfo and bnInfo.displayName) or (thread and thread.name) or activeVal
+            local isPinned = Store.IsDMPinned("bnet:" .. activeVal)
+            ---@type YapperDMThreadSummary
+            local syntheticBNet = {
+                playerKey = "bnet:" .. activeVal,
+                name = name,
+                lastTime = 0,
+                lastText = "",
+                unread = Store.GetUnread(state.activeThreadId),
+                isBNet = true,
+                bnetKey = activeVal,
+                bnetAccountID = (bnInfo and bnInfo.bnetAccountID) or (thread and thread.lastAccountID) or nil,
+                battleTag = (bnInfo and bnInfo.battleTag) or (thread and thread.battleTag) or nil,
+                isPinned = isPinned,
+            }
+            local insertIdx = 1
+            if not isPinned then
+                while insertIdx <= #dmRows and dmRows[insertIdx].dm and dmRows[insertIdx].dm.isPinned do
+                    insertIdx = insertIdx + 1
+                end
+            end
+            table.insert(dmRows, insertIdx, {
+                kind = "dm",
+                threadId = state.activeThreadId,
+                label = name,
+                unread = Store.GetUnread(state.activeThreadId),
+                dm = syntheticBNet,
+            })
+        end
+    end
+
     table.insert(entries, { kind = "header", label = "DIRECT MESSAGES" })
-    if #dmThreads == 0 then
+    if #dmRows == 0 then
         table.insert(entries, { kind = "hint", label = "No whispers yet" })
     else
-        for i = 1, math.min(#dmThreads, 25) do
-            local dm = dmThreads[i]
-            local tid = (dm.isBNet and dm.bnetKey) and ("bnet:" .. dm.bnetKey) or ("dm:" .. dm.playerKey)
-            table.insert(entries, {
-                kind = "dm",
-                threadId = tid,
-                label = dm.name,
-                unread = Store.GetUnread(tid),
-                dm = dm,
-            })
+        for i = 1, #dmRows do
+            table.insert(entries, dmRows[i])
         end
     end
 
@@ -323,7 +397,7 @@ local function openSidebarContextMenu(e)
         local dm = e.dm --[[@as YapperDMThreadSummary]]
         local dmThreadId = e.threadId
         if dm.isBNet and dm.bnetKey then
-            local bnKey = dm.bnetKey
+            local bnKey = dm.bnetKey --[[@as string]]
             local bnInfo = Actions.GetBNetFriendInfo(bnKey, dm.bnetAccountID)
             local displayName = (bnInfo and bnInfo.displayName) or dm.name
             local heading = "|cff52c8ff" .. displayName .. "|r |cff52c8ff[BNet]|r"
@@ -437,7 +511,7 @@ local function openSidebarContextMenu(e)
     end
 
     if e.kind == "channel" and e.channelName then
-        local chName = e.channelName
+        local chName = e.channelName --[[@as string]]
         local chThreadId = e.threadId
         local isHidden = e.isHidden and true or false
         local isMuted = Store.IsChatChannelMuted(chName)

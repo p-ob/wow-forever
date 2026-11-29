@@ -271,6 +271,7 @@ end
 ---@param fallbackName? string
 ---@return string bnetKey, string displayName, string? battleTag
 function Actions.ResolveBNetSender(bnetAccountID, fallbackName)
+    ---@type YapperBNetFriendInfo?
     local cached = bnetById[bnetAccountID]
     if not cached and C_BattleNet and C_BattleNet.GetAccountInfoByID then
         local ok, bn = pcall(C_BattleNet.GetAccountInfoByID, bnetAccountID)
@@ -300,6 +301,30 @@ function Actions.GetBNetFriendInfo(bnetKey, fallbackAccountID)
     end
     if type(fallbackAccountID) == "number" and fallbackAccountID > 0 and bnetById[fallbackAccountID] then
         return bnetById[fallbackAccountID]
+    end
+    return nil
+end
+
+---@param nameOrTag string
+---@return YapperBNetFriendInfo?
+function Actions.FindBNetFriendByName(nameOrTag)
+    if type(nameOrTag) ~= "string" or nameOrTag == "" then
+        return nil
+    end
+    local needle = nameOrTag:lower()
+    for _, info in pairs(bnetByKey) do
+        if (info.accountName and info.accountName:lower() == needle)
+            or (info.displayName and info.displayName:lower() == needle)
+            or (info.battleTag and info.battleTag:lower() == needle)
+        then
+            return info
+        end
+        if info.battleTag then
+            local shortTag = info.battleTag:match("^([^#]+)")
+            if shortTag and shortTag:lower() == needle then
+                return info
+            end
+        end
     end
     return nil
 end

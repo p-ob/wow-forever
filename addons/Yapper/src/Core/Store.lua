@@ -865,10 +865,44 @@ function Store.BackfillPlayerFromGUID(playerKey)
 end
 
 ---@param playerKey string
+---@param displayName? string
+---@return YapperPlayer?
+function Store.EnsurePlayer(playerKey, displayName)
+    local db = Store.GetDB()
+    if not db or type(playerKey) ~= "string" or playerKey == "" then
+        return nil
+    end
+    local existing = db.players[playerKey]
+    if existing then
+        if type(displayName) == "string" and displayName ~= "" then
+            existing.name = pickBestDisplayName(existing.name, displayName)
+        end
+        return existing
+    end
+    local _, fallbackName = Util.NormalizePlayer(playerKey)
+    local now = time()
+    ---@type YapperPlayer
+    local p = {
+        name = (type(displayName) == "string" and displayName ~= "") and displayName or fallbackName,
+        total = 0,
+        chars = 0,
+        words = 0,
+        firstSeen = now,
+        lastSeen = now,
+        channels = {},
+        zones = {},
+        daily = {},
+        messages = {},
+    }
+    db.players[playerKey] = p
+    return p
+end
+
+---@param playerKey string
 ---@param info YapperWhoUpdate
 ---@return boolean updated
 function Store.UpdatePlayerWhoInfo(playerKey, info)
-    local p = Store.GetPlayer(playerKey)
+    local p = Store.EnsurePlayer(playerKey)
     if not p or type(info) ~= "table" then
         return false
     end

@@ -40,8 +40,8 @@ function Widgets.CreateComposeHistory(maxItems)
     local index = nil
     local stash = ""
 
-    ---@type YapperComposeHistory
-    local history = {}
+    ---@diagnostic disable-next-line: missing-fields
+    local history = {} --[[@as YapperComposeHistory]]
 
     function history:Push(text)
         local trimmed = Util.Trim(text)
@@ -145,7 +145,7 @@ end
 ---Creates a ScrollFrame, scroll child, and wired scrollbar track inside `parent`.
 ---@param parent Frame
 ---@param opts? YapperScrollPaneOpts
----@return ScrollFrame scroll, Frame child, Frame track, fun(contentHeight: number): number updateFn
+---@return ScrollFrame scroll, Frame child, YapperScrollbarTrack track, fun(contentHeight: number): number updateFn
 function Widgets.CreateScrollPane(parent, opts)
     opts = opts or {}
     local trackW = opts.trackWidth or 6
@@ -161,6 +161,9 @@ function Widgets.CreateScrollPane(parent, opts)
     child:SetSize(opts.childWidth or 200, 1)
     scroll:SetScrollChild(child)
 
+    ---@type YapperScrollbarTrack
+    local track
+
     local function getMaxScroll()
         local viewH = scroll:GetHeight() or 1
         return math.max(0, currentContentH - viewH)
@@ -170,20 +173,19 @@ function Widgets.CreateScrollPane(parent, opts)
         local viewH = scroll:GetHeight() or 1
         local cur = scroll:GetVerticalScroll() or 0
         local maxScroll = getMaxScroll()
-        Widgets.UpdateScrollbar(scroll._track, viewH, math.max(viewH, currentContentH), cur)
+        Widgets.UpdateScrollbar(track, viewH, math.max(viewH, currentContentH), cur)
         if opts.onScroll then
             opts.onScroll(cur, maxScroll)
         end
         return maxScroll
     end
 
-    local track = Widgets.CreateScrollbar(parent, trackW, function(ratio)
+    track = Widgets.CreateScrollbar(parent, trackW, function(ratio)
         scroll:SetVerticalScroll(ratio * getMaxScroll())
         syncTrack()
     end)
     track:SetPoint("TOPRIGHT", parent, "TOPRIGHT", opts.trackRight or -2, opts.trackTop or (opts.top or -2))
     track:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", opts.trackRight or -2, opts.trackBottom or (opts.bottom or 2))
-    scroll._track = track
 
     scroll:SetScript("OnMouseWheel", function(self, delta)
         if opts.onWheel then
@@ -563,8 +565,8 @@ function Widgets.AttachTooltip(frame, title, description, anchor)
         if not GameTooltip then
             return
         end
-        local heading = (type(title) == "function") and title() or title
-        local body = (type(description) == "function") and description() or description
+        local heading = (type(title) == "function") and title() or (title --[[@as string?]])
+        local body = (type(description) == "function") and description() or (description --[[@as string?]])
         if not heading or heading == "" then
             return
         end
@@ -657,10 +659,10 @@ function Widgets.CreateWowFrame(name, parent, borderColor)
         veil:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
         veil:SetColorTexture(0.04, 0.03, 0.02, 0.58)
     else
-        Widgets.StylePanel(frame, Theme.PANEL_BG, borderColor or Theme.BORDER)
+        Widgets.StylePanel(frame --[[@as Frame]], Theme.PANEL_BG, borderColor or Theme.BORDER)
     end
 
-    return frame
+    return frame --[[@as Frame]]
 end
 
 ---@param parent Frame

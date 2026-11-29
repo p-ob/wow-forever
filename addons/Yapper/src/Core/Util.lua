@@ -127,7 +127,7 @@ end
 ---@param timestamp? integer
 ---@return string
 function Util.GetDayKey(timestamp)
-    return date("%Y-%m-%d", timestamp or time())
+    return date("%Y-%m-%d", timestamp or time()) --[[@as string]]
 end
 
 ---@param days integer

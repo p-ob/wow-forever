@@ -35,6 +35,7 @@ local LOOT_THRESHOLDS = {
     { id = 5, label = "Legendary", color = { 1.00, 0.50, 0.00, 1.0 } },
 }
 
+---@type table<string, any>
 local ui = {}
 
 local state = {
@@ -57,13 +58,13 @@ local state = {
     confirmResetToken = 0,
 }
 
----@class YapperPartyInternal
+---@diagnostic disable-next-line: missing-fields
 local PartyUI = {
     ui = ui,
     state = state,
     ROSTER_WIDTH = ROSTER_WIDTH,
     QUALITY_FILTERS = QUALITY_FILTERS,
-}
+} --[[@as YapperPartyInternal]]
 ns._PartyUI = PartyUI
 
 ---@return YapperPartyThread?

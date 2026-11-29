@@ -220,3 +220,142 @@ function Actions.ApplyBlizzardChatVisibility()
 
     applyingBlizzChatVis = false
 end
+
+local whisperInterceptInstalled = false
+local interceptingWhisper = false
+local pendingInterceptBox = nil
+
+---@param editBox any
+---@return boolean intercepted
+function Actions.HandleBlizzardWhisperActivate(editBox)
+    if interceptingWhisper or not editBox or type(editBox) ~= "table" or not editBox.GetAttribute then
+        return false
+    end
+    if not (ns.UI and ns.UI.ChatWindow) then
+        return false
+    end
+    local shouldIntercept = (ns.UI.ChatWindow.IsShown and ns.UI.ChatWindow.IsShown())
+        or (Store.GetHideBlizzardChat and Store.GetHideBlizzardChat())
+        or (Store.GetChatCaptureEnter and Store.GetChatCaptureEnter())
+    if not shouldIntercept then
+        return false
+    end
+
+    local chatType = editBox:GetAttribute("chatType")
+    local tellTarget = editBox:GetAttribute("tellTarget")
+    if hasanysecretvalues and hasanysecretvalues(chatType, tellTarget) then
+        return false
+    end
+    if (chatType ~= "WHISPER" and chatType ~= "BN_WHISPER") or type(tellTarget) ~= "string" or tellTarget == "" then
+        return false
+    end
+
+    local currentText = (editBox.GetText and editBox:GetText()) or ""
+    if hasanysecretvalues and hasanysecretvalues(currentText) then
+        return false
+    end
+    if type(currentText) == "string" and currentText:sub(1, 1) == "/" then
+        return false
+    end
+
+    local function closeBlizzEditBox()
+        local deactivate = _G["ChatEdit_DeactivateChat"]
+        if type(deactivate) == "function" then
+            pcall(deactivate, editBox)
+        elseif editBox.ClearFocus then
+            pcall(editBox.ClearFocus, editBox)
+        end
+    end
+
+    if chatType == "BN_WHISPER" then
+        local bnetKey = nil
+        local getBNetId = _G["BNet_GetBNetIDAccount"]
+        if type(getBNetId) == "function" then
+            local ok, acctId = pcall(getBNetId, tellTarget)
+            if ok and type(acctId) == "number" and acctId > 0 then
+                bnetKey = Actions.ResolveBNetSender(acctId, tellTarget)
+            end
+        end
+        if not bnetKey and Actions.FindBNetFriendByName then
+            local found = Actions.FindBNetFriendByName(tellTarget)
+            if found then
+                bnetKey = found.bnetKey
+            end
+        end
+        if not bnetKey then
+            return false
+        end
+
+        interceptingWhisper = true
+        closeBlizzEditBox()
+        ns.UI.ChatWindow.OpenBNetDM(bnetKey)
+        interceptingWhisper = false
+        return true
+    end
+
+    -- Standard character WHISPER
+    local playerKey = (Store.FindPlayerByName and Store.FindPlayerByName(tellTarget)) or Util.NormalizePlayer(tellTarget)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return false
+    end
+
+    interceptingWhisper = true
+    closeBlizzEditBox()
+    ns.UI.ChatWindow.OpenDM(playerKey)
+    interceptingWhisper = false
+    return true
+end
+
+---@param editBox any
+local function scheduleWhisperIntercept(editBox)
+    if interceptingWhisper or not editBox or pendingInterceptBox == editBox then
+        return
+    end
+    pendingInterceptBox = editBox
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+            local box = pendingInterceptBox
+            pendingInterceptBox = nil
+            if box then
+                Actions.HandleBlizzardWhisperActivate(box)
+            end
+        end)
+    else
+        pendingInterceptBox = nil
+        Actions.HandleBlizzardWhisperActivate(editBox)
+    end
+end
+
+function Actions.InstallWhisperIntercept()
+    if whisperInterceptInstalled then
+        return
+    end
+    whisperInterceptInstalled = true
+
+    -- Hook Blizzard's chat EditBoxes directly so every entry point (Friends list,
+    -- Guild roster, UnitPopup, ChatFrameUtil.SendTell/SendBNetTell, /w, R) is caught.
+    local maxWindows = tonumber(_G["NUM_CHAT_WINDOWS"]) or 10
+    for i = 1, maxWindows do
+        local eb = _G["ChatFrame" .. i .. "EditBox"]
+        if eb and eb.HookScript then
+            eb:HookScript("OnEditFocusGained", function(self)
+                scheduleWhisperIntercept(self)
+            end)
+        end
+    end
+
+    if hooksecurefunc then
+        if _G["ChatEdit_ActivateChat"] then
+            hooksecurefunc("ChatEdit_ActivateChat", function(editBox)
+                scheduleWhisperIntercept(editBox)
+            end)
+        end
+        if _G["ChatEdit_UpdateHeader"] then
+            hooksecurefunc("ChatEdit_UpdateHeader", function(editBox)
+                if editBox and editBox.HasFocus and editBox:HasFocus() then
+                    scheduleWhisperIntercept(editBox)
+                end
+            end)
+        end
+    end
+end

@@ -351,6 +351,7 @@
 ---@field REFRESH_THROTTLE_SECONDS number
 ---@field MAX_RECENT_LINE_IDS integer
 ---@field ICON_PATH string
+---@field PIN_ICON_PATH string
 
 ---@class YapperTimeframesConstants
 ---@field ORDER YapperTimeframe[]
@@ -590,6 +591,103 @@
 ---@field IsReadyCheckActive fun(): boolean
 ---@field GetMemberReadyState fun(memberKey: string): "waiting"|"ready"|"notready"|nil
 
+---@class YapperActions
+-- PlayerActions (Social/PlayerActions.lua)
+---@field FindUnitToken fun(playerKey: string, displayName?: string, playerGuid?: string): UnitToken?
+---@field HydratePlayerInfo fun(playerKey: string): YapperPlayer?
+---@field InspectPlayer fun(playerKey: string, player?: YapperPlayer)
+---@field WhisperPlayer fun(playerKey: string, player?: YapperPlayer)
+---@field InvitePlayer fun(playerKey: string, player?: YapperPlayer)
+---@field IsIgnored fun(playerKey: string, player?: YapperPlayer): boolean
+---@field ToggleIgnore fun(playerKey: string, player?: YapperPlayer): boolean
+---@field IsWhoPending fun(): boolean
+---@field LookupWho fun(playerKey: string, player?: YapperPlayer, onComplete?: fun(found: boolean, info?: WhoInfo)): boolean
+---@field OnWhoListUpdate fun()
+-- Presence (Social/Presence.lua)
+---@field RefreshFriendsCache fun()
+---@field RefreshGuildCache fun()
+---@field MarkPlayerRecentlyOffline fun(playerKey?: string)
+---@field ClearPlayerRecentlyOffline fun(playerKey?: string)
+---@field HandleSystemOfflineMessage fun(text: string): boolean
+---@field ScheduleFriendsCacheRefresh fun(onDone?: fun())
+---@field ResolveBNetSender fun(bnetAccountID: integer, fallbackName?: string): string, string, string?
+---@field GetBNetFriendInfo fun(bnetKey: string, fallbackAccountID?: integer): YapperBNetFriendInfo?
+---@field FindBNetFriendByName fun(nameOrTag: string): YapperBNetFriendInfo?
+---@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer): boolean
+---@field InviteBNetFriend fun(bnetKey: string, fallbackAccountID?: integer): boolean
+---@field GetFriendInfo fun(playerKey?: string, player?: YapperPlayer): YapperFriendStatus?
+---@field GetPlayerPresence fun(playerKey?: string, player?: YapperPlayer): YapperPlayerPresence
+---@field IsFriend fun(playerKey?: string, player?: YapperPlayer): boolean
+---@field FormatFriendTag fun(info?: YapperFriendStatus): string
+---@field FormatFriendPip fun(info?: YapperFriendStatus): string
+-- Party Actions (Party/Actions.lua)
+---@field IsSelfGroupLeader fun(): boolean
+---@field CanManageGroup fun(): boolean
+---@field GetPartyLootSettings fun(): integer, string, integer, string, string
+---@field GetAvailableLootMethodOptions fun(): { id: integer, label: string }[]
+---@field SetPartyLootMethod fun(methodId: integer, lootMasterName?: string): boolean
+---@field SetPartyLootThreshold fun(threshold: integer): boolean
+---@field PromoteMemberToLeader fun(memberKey: string, memberName?: string, memberGuid?: string): boolean
+---@field SetMemberAssistant fun(memberKey: string, memberName?: string, memberGuid?: string, promote: boolean): boolean
+---@field SetMemberRaidMarker fun(memberKey: string, memberName?: string, memberGuid?: string, markerIndex: integer): boolean
+---@field DoReadyCheck fun(): boolean
+---@field DoPullCountdown fun(seconds: integer): boolean
+---@field ToggleRaidConversion fun(): boolean
+---@field ResetAllInstances fun(): boolean
+---@field LeaveGroup fun(): boolean
+-- Chat Actions (Chat/Actions.lua)
+---@field GetJoinedChannelInfo fun(channelName: string): YapperJoinedChannelInfo?
+---@field GetAvailableSendTargets fun(): YapperSendTarget[]
+---@field SendChat fun(message: string, chatType: string, target?: string|integer): boolean
+---@field SendWhisper fun(playerKey: string, player?: YapperPlayer, text: string): boolean
+---@field SendGroupChat fun(text: string): boolean
+---@field JoinChannel fun(channelName: string): boolean
+---@field EchoChatLink fun(playerKey: string, player?: YapperPlayer, msg?: YapperMessage|YapperPartyMessage)
+-- Blizzard Chat (Chat/BlizzardChat.lua)
+---@field AuditBlizzardChatConfig fun(): YapperChatConfigAudit
+---@field FixBlizzardChatConfig fun(): boolean
+---@field ApplyBlizzardChatVisibility fun()
+---@field HandleBlizzardWhisperActivate fun(editBox: any): boolean
+---@field InstallWhisperIntercept fun()
+
+---@class YapperChatInternal
+---@field ui table<string, any>
+---@field state table<string, any>
+---@field HEADER_HEIGHT integer
+---@field COMPACT_HEADER_HEIGHT integer
+---@field COMPOSE_HEIGHT integer
+---@field IsPartyExpanded fun(party: YapperPartyThread): boolean
+---@field FormatPartyTimestamp fun(ts?: integer): string
+---@field IsPlayerKnownOffline fun(playerKey: string, player?: YapperPlayer): boolean
+---@field ParseThreadId fun(threadId?: string): string, string
+---@field IsChannelCurrentlyJoined fun(channelName: string): boolean
+---@field ClearUnreadForActiveView fun()
+---@field SelectThread fun(threadId: string)
+---@field NotifyExternalBadges fun()
+---@field UpdateConfigWarningBanner fun()
+---@field OpenAllChatTargetMenu fun()
+---@field SaveCurrentDraft fun()
+---@field RestoreDraftForThread fun(threadId: string)
+---@field ConfigureComposeBar fun(mode: string, placeholderText?: string, showCycleBtn?: boolean, cycleLabel?: string, cycleColorHex?: string, readOnlyMessage?: string, joinChannelName?: string)
+---@field BuildComposeBar fun(rightPane: Frame)
+---@field BuildSidebar fun(body: Frame): Frame
+---@field RenderSidebar fun()
+---@field BuildConversationPane fun(rightPane: Frame)
+---@field RenderActiveConversation fun()
+
+---@class YapperPartyInternal
+---@field ui table<string, any>
+---@field state table<string, any>
+---@field ROSTER_WIDTH integer
+---@field QUALITY_FILTERS { minQ: integer, label: string, hex: string }[]
+---@field ResolveActiveParty fun(): YapperPartyThread?
+---@field BuildRosterPane fun(body: Frame): Frame
+---@field RenderRoster fun(party?: YapperPartyThread)
+---@field BuildChatPane fun(rightPane: Frame, tabBar: Frame)
+---@field RenderChatTab fun(party?: YapperPartyThread)
+---@field BuildLootPane fun(rightPane: Frame, tabBar: Frame)
+---@field RenderLootTab fun(party?: YapperPartyThread)
+
 ---@class YapperUI
 ---@field ChatWindow? YapperChatWindow
 ---@field CopyDialog? YapperCopyDialog
@@ -630,8 +728,8 @@
 ---@field Actions YapperActions
 ---@field Widgets YapperWidgets
 ---@field UI YapperUI
----@field _ChatUI? YapperChatInternal
----@field _PartyUI? YapperPartyInternal
+---@field _ChatUI YapperChatInternal
+---@field _PartyUI YapperPartyInternal
 
 ---@type YapperDB
 YapperDB = YapperDB

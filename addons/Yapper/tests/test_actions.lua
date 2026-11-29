@@ -1,4 +1,4 @@
----@diagnostic disable: undefined-global
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields
 local Mock = require("wow_mock")
 
 return function(T)
@@ -270,6 +270,118 @@ return function(T)
                 T.assertEqual(cf1State.alpha, 1, "shown chat frame alpha=1")
                 T.assertTrue(cf1State.mouse, "shown chat frame mouse enabled")
                 T.assertTrue(cf1State.links, "shown chat frame hyperlinks enabled")
+            end,
+        },
+        {
+            name = "BlizzardChat intercepts Friends/Social WHISPER and BN_WHISPER into Yapper Chat",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local openedDM = nil
+                local openedBNet = nil
+                local deactivated = 0
+                local chatShown = true
+                ns.UI = {
+                    ChatWindow = {
+                        IsShown = function() return chatShown end,
+                        OpenDM = function(k) openedDM = k end,
+                        OpenBNetDM = function(k) openedBNet = k end,
+                    },
+                }
+                _G.ChatEdit_DeactivateChat = function() deactivated = deactivated + 1 end
+                _G.BNet_GetBNetIDAccount = function(name)
+                    if name == "|Kq1|k" then
+                        return 42
+                    end
+                    return nil
+                end
+                _G.BNGetNumFriends = function() return 1 end
+                _G.C_BattleNet = {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 42,
+                            battleTag = "rastarockit#1935",
+                            accountName = "|Kq1|k",
+                            gameAccountInfo = { isOnline = true, clientProgram = "App", gameAccountID = 99 },
+                        }
+                    end,
+                }
+                ns.Actions.RefreshFriendsCache()
+
+                local function makeEditBox(chatType, tellTarget, text)
+                    return {
+                        GetAttribute = function(_, attr)
+                            if attr == "chatType" then return chatType end
+                            if attr == "tellTarget" then return tellTarget end
+                            return nil
+                        end,
+                        GetText = function() return text or "" end,
+                    }
+                end
+
+                -- 1. Battle.net whisper via kstring resolves via BNet_GetBNetIDAccount
+                T.assertTrue(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("BN_WHISPER", "|Kq1|k", "")), "intercepted BN_WHISPER")
+                T.assertEqual(openedBNet, "rastarockit#1935", "opened matching BNet DM")
+                T.assertEqual(deactivated, 1, "deactivated Blizzard editBox")
+
+                -- 2. Character whisper resolves via Store/NormalizePlayer
+                T.assertTrue(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("WHISPER", "Borin Ironbrook", "")), "intercepted WHISPER")
+                T.assertEqual(openedDM, "Borin Ironbrook-Camelot", "opened normalized character DM")
+                T.assertEqual(deactivated, 2, "deactivated Blizzard editBox again")
+
+                -- 3. Non-whisper chatType ignored
+                T.assertFalse(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("SAY", "Borin", "")), "SAY ignored")
+
+                -- 4. Skipped when Yapper Chat is closed, not hiding Blizzard chat, and not capturing Enter
+                chatShown = false
+                ns.Store.SetHideBlizzardChat(false)
+                ns.Store.SetChatCaptureEnter(false)
+                T.assertFalse(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("WHISPER", "Borin", "")), "skipped when Yapper Chat inactive")
+            end,
+        },
+        {
+            name = "HydratePlayerInfo populates net-new player from RecentAllies without polluting Yap Meter",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                Mock.SetGuidInfo("Player-1001-0000DDDD", "Paladin", "PALADIN", "Undead", "Scourge", 2, "Mew Stairmaster", "Camelot")
+                _G.C_RecentAllies = {
+                    GetRecentAllyByFullName = function(name)
+                        if name == "Mew Stairmaster-Camelot" then
+                            return {
+                                characterData = {
+                                    guid = "Player-1001-0000DDDD",
+                                    name = "Mew Stairmaster",
+                                    fullName = "Mew Stairmaster-Camelot",
+                                    level = 34,
+                                    classID = 2,
+                                    raceID = 5,
+                                    sex = 2,
+                                },
+                                stateData = {
+                                    isOnline = true,
+                                    currentLocation = "Undercity",
+                                },
+                            }
+                        end
+                        return nil
+                    end,
+                }
+
+                local p = ns.Actions.HydratePlayerInfo("Mew Stairmaster-Camelot")
+                T.assertTrue(p ~= nil, "player record created")
+                T.assertEqual(p.class, "PALADIN", "class hydrated from GUID")
+                T.assertEqual(p.faction, "Horde", "faction derived from race")
+                T.assertEqual(p.level, 34, "level hydrated from RecentAllies")
+                T.assertEqual(p.lastArea, "Undercity", "zone hydrated from RecentAllies")
+
+                local entries, total = ns.Store.GetLeaderboard("all")
+                T.assertEqual(#entries, 0, "zero-message hydrated player excluded from Yap Meter")
+                T.assertEqual(total, 0, "grand total remains 0")
             end,
         },
         {

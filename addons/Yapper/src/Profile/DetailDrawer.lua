@@ -116,7 +116,7 @@ local function getOrCreateMessageItem(index)
         if not state.currentPlayerKey or not self.msgEntry then
             return
         end
-        local playerKey = state.currentPlayerKey
+        local playerKey = state.currentPlayerKey --[[@as string]]
         local msgEntry = self.msgEntry
         if button == "RightButton" then
             local p = Store.GetPlayer(playerKey)
@@ -752,6 +752,13 @@ function DetailDrawer.ShowPlayer(playerKey, zoneId, searchQuery, preferredAnchor
         return
     end
     local player = Store.GetPlayer(playerKey)
+    if not player then
+        player = (Actions.HydratePlayerInfo and Actions.HydratePlayerInfo(playerKey)) or Store.EnsurePlayer(playerKey)
+    elseif not player.class or not player.level then
+        if Actions.HydratePlayerInfo then
+            Actions.HydratePlayerInfo(playerKey)
+        end
+    end
     if not player then
         DetailDrawer.Hide()
         return

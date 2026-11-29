@@ -19,6 +19,7 @@ local COMPACT_HEADER_HEIGHT = 28
 local COMPOSE_HEIGHT = 28
 
 -- Grouped into two tables so ChatWindow stays well under Lua 5.1's 60-upvalue-per-function limit
+---@type table<string, any>
 local ui = {}
 
 local state = {
@@ -48,14 +49,14 @@ local state = {
     activeViewDirty = true,
 }
 
----@class YapperChatInternal
+---@diagnostic disable-next-line: missing-fields
 local ChatUI = {
     ui = ui,
     state = state,
     HEADER_HEIGHT = HEADER_HEIGHT,
     COMPACT_HEADER_HEIGHT = COMPACT_HEADER_HEIGHT,
     COMPOSE_HEIGHT = COMPOSE_HEIGHT,
-}
+} --[[@as YapperChatInternal]]
 ns._ChatUI = ChatUI
 
 ---@param party YapperPartyThread
@@ -446,6 +447,9 @@ function ChatWindow.OpenDM(playerKey)
         return
     end
     Store.UndismissDM(playerKey)
+    if Actions.HydratePlayerInfo then
+        Actions.HydratePlayerInfo(playerKey)
+    end
     ChatWindow.Show()
     if state.isCollapsed then
         applyCollapsedState(false)
@@ -571,7 +575,8 @@ local function buildTitleBar(parent)
         ChatWindow.Hide()
     end)
     closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
-    Widgets.AttachTooltip(closeBtn, "Close Chat", "Hides Yapper - Chat. Reopen anytime via /yap chat or Shift-click minimap.")
+    Widgets.AttachTooltip(closeBtn, "Close Chat",
+        "Hides Yapper - Chat. Reopen anytime via /yap chat or Shift-click minimap.")
 
     local collapseBtn = Widgets.CreateTitleButton(titleBar, "-", Theme.CONTROL_HOVER, function()
         applyCollapsedState(not state.isCollapsed)
@@ -586,13 +591,15 @@ local function buildTitleBar(parent)
     )
     ui.collapseBtn = collapseBtn
 
-    local settingsBtn = Widgets.CreateTitleIconButton(titleBar, "Interface\\Buttons\\UI-OptionsButton", Theme.CONTROL_HOVER, function()
+    local settingsBtn = Widgets.CreateTitleIconButton(titleBar, "Interface\\Buttons\\UI-OptionsButton",
+        Theme.CONTROL_HOVER, function()
         if ns.UI and ns.UI.SettingsWindow then
             ns.UI.SettingsWindow.Toggle()
         end
     end)
     settingsBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -2, 0)
-    Widgets.AttachTooltip(settingsBtn, "Yapper Settings", "Open font size, Enter capture, opacity, and storage settings (/yap settings).")
+    Widgets.AttachTooltip(settingsBtn, "Yapper Settings",
+        "Open font size, Enter capture, opacity, and storage settings (/yap settings).")
 
     local analyticsBtn = Widgets.CreateActionButton(titleBar, "Analytics", function()
         if ns.UI and ns.UI.Toggle then
@@ -601,7 +608,8 @@ local function buildTitleBar(parent)
     end)
     analyticsBtn:SetSize(62, 19)
     analyticsBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -4, 0)
-    Widgets.AttachTooltip(analyticsBtn, "Yapper - Analytics", "Toggle the Yapper - Analytics leaderboard & history window (/yap).")
+    Widgets.AttachTooltip(analyticsBtn, "Yapper - Analytics",
+        "Toggle the Yapper - Analytics leaderboard & history window (/yap).")
 end
 
 function ChatWindow.Init()
@@ -624,7 +632,8 @@ function ChatWindow.Init()
     frame:SetMovable(true)
     frame:SetResizable(true)
     if frame.SetResizeBounds then
-        frame:SetResizeBounds(Layout.MIN_CHAT_WIDTH, Layout.MIN_CHAT_HEIGHT, Layout.MAX_CHAT_WIDTH, Layout.MAX_CHAT_HEIGHT)
+        frame:SetResizeBounds(Layout.MIN_CHAT_WIDTH, Layout.MIN_CHAT_HEIGHT, Layout.MAX_CHAT_WIDTH,
+            Layout.MAX_CHAT_HEIGHT)
     end
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
@@ -744,6 +753,11 @@ function ChatWindow.Init()
     ChatWindow.ApplyOpacity()
     syncEnterBinding()
     syncEscProxy()
+
+    -- Intercept Blizzard Social/Friends/Unit "Whisper" actions into Yapper - Chat
+    if Actions.InstallWhisperIntercept then
+        Actions.InstallWhisperIntercept()
+    end
 
     -- Taint-free Shift-click item/spell/quest link insertion while Yapper's compose box has focus
     if ui.composeInput then
