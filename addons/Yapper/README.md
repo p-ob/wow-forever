@@ -96,4 +96,5 @@ Runtime files live in `src/` (organized by functional area and installed into `_
   - `MinimapButton.lua` — Draggable circular minimap button.
 - `src/Types.lua` — LuaLS `---@meta` type definitions (IDE-only; not loaded by WoW).
 - `src/icon.tga`, `src/pin.tga` — Addon and pinned-DM icons.
-- `tests/test_util.lua`, `tests/test_store.lua`, `tests/test_actions.lua` — Lua 5.1 unit test suites executed via `.\scripts\test.ps1`.
+- `assets/logo.png` — 512×512 CurseForge/branding logo.
+- `tests/**/*.tests.lua` — Mirrored Lua 5.1 unit test suites (`Core/`, `Analytics/`, `Settings/`, `Chat/`, `Party/`, `Social/`, `UI/`) executed via `.\scripts\test.ps1`.
