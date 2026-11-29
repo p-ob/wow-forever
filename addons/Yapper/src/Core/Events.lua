@@ -6,19 +6,32 @@ local Util = ns.Util
 local Store = ns.Store
 
 local refreshPending = false
+local refreshFullChat = false
 
-local function scheduleUIRefresh()
+---@param chatMsgOnly? boolean
+local function scheduleUIRefresh(chatMsgOnly)
+    if not chatMsgOnly then
+        refreshFullChat = true
+    end
     if refreshPending then
         return
     end
     refreshPending = true
     local function doRefresh()
+        local fullChat = refreshFullChat
         refreshPending = false
+        refreshFullChat = false
         if ns.UI and ns.UI.Refresh then
             ns.UI.Refresh()
         end
-        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
-            ns.UI.ChatWindow.Refresh()
+        if ns.UI and ns.UI.ChatWindow then
+            if fullChat and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            elseif ns.UI.ChatWindow.RefreshPending then
+                ns.UI.ChatWindow.RefreshPending()
+            elseif ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
         end
         if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
             ns.UI.SettingsWindow.Refresh()
@@ -53,7 +66,7 @@ local function handleRecordedMessage(recorded, threadId, isSelf)
         end
         return
     end
-    scheduleUIRefresh()
+    scheduleUIRefresh(true)
 end
 
 ---@return string?

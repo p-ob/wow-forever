@@ -2,6 +2,7 @@
 local _, ns = ...
 
 local Theme = ns.Theme
+local Util = ns.Util
 
 ---@class YapperWidgets
 local Widgets = {}
@@ -11,6 +12,198 @@ ns.Widgets = Widgets
 ---@param rgba YapperRGBA
 function Widgets.SetColor(texture, rgba)
     texture:SetColorTexture(rgba[1], rgba[2], rgba[3], rgba[4])
+end
+
+---@param obj FontString|EditBox?
+---@param size number
+function Widgets.SetFontSize(obj, size)
+    if not obj or not obj.GetFont then
+        return
+    end
+    local path, _, flags = obj:GetFont()
+    if path then
+        obj:SetFont(path, size, flags or "")
+    end
+end
+
+---@class YapperComposeHistory
+---@field Push fun(self: YapperComposeHistory, text: string)
+---@field Reset fun(self: YapperComposeHistory)
+---@field Step fun(self: YapperComposeHistory, direction: integer, currentText: string): string?, boolean
+
+---@param maxItems? integer
+---@return YapperComposeHistory
+function Widgets.CreateComposeHistory(maxItems)
+    local limit = maxItems or 40
+    local items = {}
+    ---@type integer?
+    local index = nil
+    local stash = ""
+
+    ---@type YapperComposeHistory
+    local history = {}
+
+    function history:Push(text)
+        local trimmed = Util.Trim(text)
+        if trimmed == "" then
+            return
+        end
+        local n = #items
+        if n > 0 and items[n] == text then
+            return
+        end
+        table.insert(items, text)
+        while #items > limit do
+            table.remove(items, 1)
+        end
+    end
+
+    function history:Reset()
+        index = nil
+        stash = ""
+    end
+
+    function history:Step(direction, currentText)
+        if #items == 0 then
+            return nil, false
+        end
+        if direction < 0 then
+            if index == nil then
+                stash = currentText or ""
+                index = #items
+            elseif index > 1 then
+                index = index - 1
+            end
+        else
+            if index == nil then
+                return nil, false
+            end
+            if index < #items then
+                index = index + 1
+            else
+                index = nil
+            end
+        end
+        local nextText = (index and items[index]) or stash or ""
+        return nextText, true
+    end
+
+    return history
+end
+
+local linkInsertTargets = {}
+local linkInsertHooked = false
+
+---Registers an EditBox to receive Shift-clicked item/spell/quest links via a single taint-free hook.
+---@param editBox EditBox
+---@param isActiveFn fun(): boolean
+---@param onInserted? fun(linkText: string)
+function Widgets.RegisterLinkInsertTarget(editBox, isActiveFn, onInserted)
+    table.insert(linkInsertTargets, {
+        editBox = editBox,
+        isActive = isActiveFn,
+        onInserted = onInserted,
+    })
+    if linkInsertHooked or not (hooksecurefunc and _G["ChatEdit_InsertLink"]) then
+        return
+    end
+    linkInsertHooked = true
+    hooksecurefunc("ChatEdit_InsertLink", function(linkText)
+        if hasanysecretvalues and hasanysecretvalues(linkText) then
+            return
+        end
+        if type(linkText) ~= "string" or linkText == "" then
+            return
+        end
+        for i = 1, #linkInsertTargets do
+            local t = linkInsertTargets[i]
+            if t.editBox and t.editBox:HasFocus() and (not t.isActive or t.isActive()) then
+                t.editBox:Insert(linkText)
+                if t.onInserted then
+                    t.onInserted(linkText)
+                end
+                return
+            end
+        end
+    end)
+end
+
+---@class YapperScrollPaneOpts
+---@field left? number
+---@field top? number
+---@field right? number
+---@field bottom? number
+---@field trackWidth? number
+---@field trackRight? number
+---@field trackTop? number
+---@field trackBottom? number
+---@field childWidth? number
+---@field wheelStep? number
+---@field onScroll? fun(cur: number, maxScroll: number)
+---@field onWheel? fun()
+
+---Creates a ScrollFrame, scroll child, and wired scrollbar track inside `parent`.
+---@param parent Frame
+---@param opts? YapperScrollPaneOpts
+---@return ScrollFrame scroll, Frame child, Frame track, fun(contentHeight: number): number updateFn
+function Widgets.CreateScrollPane(parent, opts)
+    opts = opts or {}
+    local trackW = opts.trackWidth or 6
+    local wheelStep = opts.wheelStep or 36
+    local currentContentH = 1
+
+    local scroll = CreateFrame("ScrollFrame", nil, parent)
+    scroll:SetPoint("TOPLEFT", parent, "TOPLEFT", opts.left or 2, opts.top or -2)
+    scroll:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", opts.right or -(trackW + 4), opts.bottom or 2)
+    scroll:EnableMouseWheel(true)
+
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(opts.childWidth or 200, 1)
+    scroll:SetScrollChild(child)
+
+    local function getMaxScroll()
+        local viewH = scroll:GetHeight() or 1
+        return math.max(0, currentContentH - viewH)
+    end
+
+    local function syncTrack()
+        local viewH = scroll:GetHeight() or 1
+        local cur = scroll:GetVerticalScroll() or 0
+        local maxScroll = getMaxScroll()
+        Widgets.UpdateScrollbar(scroll._track, viewH, math.max(viewH, currentContentH), cur)
+        if opts.onScroll then
+            opts.onScroll(cur, maxScroll)
+        end
+        return maxScroll
+    end
+
+    local track = Widgets.CreateScrollbar(parent, trackW, function(ratio)
+        scroll:SetVerticalScroll(ratio * getMaxScroll())
+        syncTrack()
+    end)
+    track:SetPoint("TOPRIGHT", parent, "TOPRIGHT", opts.trackRight or -2, opts.trackTop or (opts.top or -2))
+    track:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", opts.trackRight or -2, opts.trackBottom or (opts.bottom or 2))
+    scroll._track = track
+
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        if opts.onWheel then
+            opts.onWheel()
+        end
+        local maxScroll = getMaxScroll()
+        if maxScroll <= 0 then
+            return
+        end
+        local nextScroll = math.max(0, math.min(maxScroll, (self:GetVerticalScroll() or 0) - (delta * wheelStep)))
+        self:SetVerticalScroll(nextScroll)
+        syncTrack()
+    end)
+
+    local function update(contentHeight)
+        currentContentH = math.max(1, contentHeight or 1)
+        return syncTrack()
+    end
+
+    return scroll, child, track, update
 end
 
 ---@param frameName string

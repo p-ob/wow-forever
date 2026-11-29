@@ -60,27 +60,40 @@ Or copy `addons/Yapper/src` into `World of Warcraft\_forever_\Interface\AddOns\Y
 
 ## Files
 
-Runtime files live in `src/` (installed into `_forever_\Interface\AddOns\Yapper`) and unit tests live in `tests/`:
+Runtime files live in `src/` (organized by functional area and installed into `_forever_\Interface\AddOns\Yapper`) and unit tests live in `tests/`:
 
 - `src/Yapper.toc` — Addon metadata (`Interface: 16001`, `Category: P-OB`, `IconTexture`, `SavedVariables: YapperDB`) and module load order.
-- `src/Constants.lua` — Shared configuration defaults, theme palette, layout dimensions, and timeframe definitions.
-- `src/Util.lua` — Pure utility functions (formatting, native/override chat timestamps, class colors, URL linkification, channel/player normalization, word counting).
-- `src/Store/Core.lua` — `YapperDB` and session state initialization, channel/zone interning, player identity lookup, message recording, Whisper-protected pruning, and reset handlers.
-- `src/Store/Settings.lua` — Persistent config getters/setters for window geometry, minimap, muted/hidden channels, dismissed DMs, chat typography, Enter capture, timestamps, spam folding, whisper sound, opacity, and retention caps.
-- `src/Store/Analytics.lua` — Read-only analytics queries (leaderboards, sorted channels, player/zone breakdowns, faction splits, and player search).
-- `src/Store/Chat.lua` — Chronological chat feed with spam folding, player conversation history, two-way DM threads, and unread counters.
-- `src/Store/Party.lua` — Live and archived party/raid thread lifecycle, member roster snapshots/deduplication/departure/offline tracking, and dungeon title upgrades.
-- `src/Actions.lua` — Player interaction and chat-send helpers (`C_ChatInfo.SendChatMessage`, `C_PartyInfo.InviteUnit`, `/who` lookup via `C_FriendList.SendWho`, friend/BNet online status cache, whisper, in-range inspect, echo-to-chat, ignore toggle).
-- `src/Events.lua` — WoW event bridge (`ADDON_LOADED`, `PLAYER_ENTERING_WORLD`, `GROUP_*`, `UNIT_CONNECTION`, `ZONE_CHANGED_NEW_AREA`, `CHANNEL_UI_UPDATE`, `CVAR_UPDATE`, `UPDATE_BINDINGS`, `CHAT_MSG_*`, `WHO_LIST_UPDATE`, `FRIENDLIST_UPDATE`, `BN_FRIEND_*`) with secret-value guards and throttled UI refreshes.
-- `src/UI/Widgets.lua` — Reusable Classic WoW frames, buttons, context menus, search box, resize handle, tooltips, icons, hyperlinks, and interactive scrollbar primitives.
-- `src/UI/CopyDialog.lua` — Pre-selected `Ctrl+C` modal popup for copying URLs clicked in chat.
-- `src/UI/DetailDrawer.lua` — Standalone draggable player profile and chronological message history inspector with clickable links and quick-action bar.
-- `src/UI/MainWindow.lua` — **Yapper - Analytics** window with timeframe tabs, channel dropdown with mute toggles, sort cycling, search box, Players/Zones toggle, clickable faction filter, Chat/Settings launchers, resizable virtualized rows, and tooltips.
-- `src/UI/ChatWindow.lua` — **Yapper - Chat** resizable two-pane chat client with sidebar (Live Group, Channels, Direct Messages, Past Parties), right-click context menus, offline indicators, thread search, interactive hyperlinks, spam folding, unread counts, `/` slash handoff, and context-aware compose bar.
-- `src/UI/MinimapButton.lua` — Draggable circular minimap button (Left-click: Yapper - Analytics, Shift-click: Yapper - Chat, Right-click: Minimize/Expand Analytics).
-- `src/UI/SettingsWindow.lua` — Classic WoW–styled settings panel for chat typography, Enter capture, spam folding, DM alerts, chat timestamp overrides, minimap & opacity, and storage limits/resets.
-- `src/UI/PartyWindow.lua` — Dedicated **Yapper - Party** dialog with member profile cards (portraits, level, leader/ready badges, target markers, promote controls), leader settings bar (Loot Method, Loot Threshold, Ready Check, Pull Timer, Convert to Raid/Party, Reset Instances, Invite), and tabbed **`Chat | Loot`** views with expandable Need/Greed/Pass roll breakdowns.
-- `src/Slash.lua` — `/yap` and `/yapper` slash command router.
+- `src/Core/` — Foundation modules:
+  - `Constants.lua` — Shared configuration defaults, theme palette, layout dimensions, and timeframe definitions.
+  - `Util.lua` — Pure utility functions (formatting, native/override chat timestamps, class colors, URL linkification, channel/player normalization, word counting).
+  - `Store.lua` — `YapperDB` and session state initialization, channel/zone interning, player identity lookup/rename migration, message recording, Whisper-protected pruning, and reset handlers.
+  - `Events.lua` — WoW event bridge with secret-value guards and throttled UI refreshes.
+  - `Slash.lua` — `/yap` and `/yapper` slash command router.
+- `src/Social/` — Cross-cutting social & player interaction:
+  - `PlayerActions.lua` — Unit token lookup, inspect, whisper, invite, ignore toggle, and `/who` queue.
+  - `Presence.lua` — Friends, Battle.net, and guild presence caches, offline tracking, and Battle.net whisper/invite helpers.
+- `src/Chat/` — **Yapper - Chat** client:
+  - `Store.lua` — Chronological chat feed with spam folding, player conversation history, two-way DM & Battle.net threads, and unread counters.
+  - `Actions.lua` — Joined channel lookup, send targets, `SendChat`/`SendWhisper`, `JoinChannel`, and `EchoChatLink`.
+  - `BlizzardChat.lua` — Blizzard General chat config audit, one-click fix, and taint-free hide/show.
+  - `Window.lua`, `Sidebar.lua`, `Messages.lua`, `Compose.lua` — Two-pane chat window chrome, sidebar, message stream, and compose bar/drafts/history.
+- `src/Party/` — **Yapper - Party** hub & loot tracker:
+  - `Store.lua` — Live and archived party/raid thread lifecycle, member roster snapshots/deduplication/sorting, and live ready-check state.
+  - `LootStore.lua` — Party loot roll, chat parsing, and encounter loot history tracking.
+  - `Actions.lua` — Group leader/assistant actions (loot method/threshold, promote, raid markers, ready check, pull timer, raid conversion, reset/leave).
+  - `Window.lua`, `RosterTab.lua`, `ChatTab.lua`, `LootTab.lua` — Party hub frame, member profile cards, group chat tab, and expandable Need/Greed/Pass loot tab.
+- `src/Analytics/` — **Yapper - Analytics** (Yap Meter):
+  - `Store.lua` — Read-only analytics queries (leaderboards, sorted channels, player/zone breakdowns, faction splits, and player search).
+  - `MainWindow.lua` — Analytics leaderboard & Zones view window.
+- `src/Profile/` — Standalone player profile:
+  - `DetailDrawer.lua` — Draggable player profile and chronological message history inspector.
+- `src/Settings/` — **Yapper Settings**:
+  - `Store.lua` — Persistent config getters/setters for window geometry, minimap, muted/hidden channels, dismissed/pinned DMs, typography, opacity, and retention caps.
+  - `SettingsWindow.lua` — Classic WoW–styled settings panel.
+- `src/UI/` — Shared UI chrome & primitives:
+  - `Widgets.lua` — Reusable Classic WoW frames, buttons, context menus, search box, compose history, resize handle, tooltips, icons, hyperlinks, and scrollbar primitives.
+  - `CopyDialog.lua` — Pre-selected `Ctrl+C` modal popup for copying URLs and messages.
+  - `MinimapButton.lua` — Draggable circular minimap button.
 - `src/Types.lua` — LuaLS `---@meta` type definitions (IDE-only; not loaded by WoW).
-- `src/icon.tga` — 64×64 addon icon displayed in the in-game AddOns list and window title bars.
-- `tests/test_util.lua`, `tests/test_store.lua` — Lua 5.1 unit test suites executed via `.\scripts\test.ps1`.
+- `src/icon.tga`, `src/pin.tga` — Addon and pinned-DM icons.
+- `tests/test_util.lua`, `tests/test_store.lua`, `tests/test_actions.lua` — Lua 5.1 unit test suites executed via `.\scripts\test.ps1`.

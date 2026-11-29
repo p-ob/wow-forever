@@ -7,21 +7,32 @@
 ## IconTexture: Interface\AddOns\Yapper\icon.tga
 ## SavedVariables: YapperDB
 
-Constants.lua
-Util.lua
-Store\Core.lua
-Store\Settings.lua
-Store\Analytics.lua
-Store\Chat.lua
-Store\Party.lua
-Actions.lua
+Core\Constants.lua
+Core\Util.lua
+Core\Store.lua
+Settings\Store.lua
+Analytics\Store.lua
+Chat\Store.lua
+Party\Store.lua
+Party\LootStore.lua
+Social\PlayerActions.lua
+Social\Presence.lua
+Party\Actions.lua
+Chat\Actions.lua
+Chat\BlizzardChat.lua
 UI\Widgets.lua
 UI\CopyDialog.lua
-UI\DetailDrawer.lua
-UI\MainWindow.lua
-UI\ChatWindow.lua
+Profile\DetailDrawer.lua
+Analytics\MainWindow.lua
+Chat\Window.lua
+Chat\Compose.lua
+Chat\Sidebar.lua
+Chat\Messages.lua
 UI\MinimapButton.lua
-UI\SettingsWindow.lua
-UI\PartyWindow.lua
-Events.lua
-Slash.lua
+Settings\SettingsWindow.lua
+Party\Window.lua
+Party\RosterTab.lua
+Party\ChatTab.lua
+Party\LootTab.lua
+Core\Events.lua
+Core\Slash.lua

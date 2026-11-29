@@ -560,7 +560,7 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperCore()
-                Mock.LoadModule("addons/Yapper/src/Actions.lua", "Yapper", ns)
+                Mock.LoadYapperActions(ns)
                 ns.Store.Init()
 
                 local guid = "Player-1001-0000BRIG"
@@ -594,7 +594,7 @@ return function(T)
 
                 -- Simulate next-day relog while Battle.net friend is offline (fresh Actions module, playerGuid nil)
                 local ns2 = Mock.LoadYapperCore()
-                Mock.LoadModule("addons/Yapper/src/Actions.lua", "Yapper", ns2)
+                Mock.LoadYapperActions(ns2)
                 ns2.Store.Init()
                 mockBNetInfo = {
                     bnetAccountID = 77,

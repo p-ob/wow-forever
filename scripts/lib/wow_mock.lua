@@ -13,6 +13,7 @@ local state = {
     playerSex = 2,
     inGroup = false,
     inRaid = false,
+    inInstanceGroup = false,
     inInstance = false,
     instanceType = "none",
     instanceName = "",
@@ -33,6 +34,7 @@ function Mock.Reset()
     state.playerSex = 2
     state.inGroup = false
     state.inRaid = false
+    state.inInstanceGroup = false
     state.inInstance = false
     state.instanceType = "none"
     state.instanceName = ""
@@ -124,7 +126,10 @@ function Mock.InstallGlobals()
         end
         return true
     end
-    _G.IsInGroup = function()
+    _G.IsInGroup = function(category)
+        if category == 2 then
+            return state.inInstanceGroup and true or false
+        end
         return state.inGroup or state.inRaid
     end
     _G.IsInRaid = function()
@@ -202,13 +207,14 @@ function Mock.LoadYapperCore()
     local ns = {}
     local base = "addons/Yapper/src/"
     local files = {
-        "Constants.lua",
-        "Util.lua",
-        "Store/Core.lua",
-        "Store/Settings.lua",
-        "Store/Analytics.lua",
-        "Store/Chat.lua",
-        "Store/Party.lua",
+        "Core/Constants.lua",
+        "Core/Util.lua",
+        "Core/Store.lua",
+        "Settings/Store.lua",
+        "Analytics/Store.lua",
+        "Chat/Store.lua",
+        "Party/Store.lua",
+        "Party/LootStore.lua",
     }
     for i = 1, #files do
         local f = io.open(base .. files[i], "r")
@@ -216,6 +222,23 @@ function Mock.LoadYapperCore()
             f:close()
             Mock.LoadModule(base .. files[i], "Yapper", ns)
         end
+    end
+    return ns
+end
+
+---Loads Yapper's Actions modules into an existing namespace (or a fresh core namespace).
+function Mock.LoadYapperActions(ns)
+    ns = ns or Mock.LoadYapperCore()
+    local base = "addons/Yapper/src/"
+    local files = {
+        "Social/PlayerActions.lua",
+        "Social/Presence.lua",
+        "Party/Actions.lua",
+        "Chat/Actions.lua",
+        "Chat/BlizzardChat.lua",
+    }
+    for i = 1, #files do
+        Mock.LoadModule(base .. files[i], "Yapper", ns)
     end
     return ns
 end

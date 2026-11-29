@@ -14,7 +14,8 @@ local SettingsWindow = {}
 ns.UI.SettingsWindow = SettingsWindow
 
 local PANEL_WIDTH = 360
-local PANEL_HEIGHT = 488
+local PANEL_HEIGHT = 462
+local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
 local MAX_TOTAL_STEPS = { 5000, 10000, 25000, 50000, 100000 }
@@ -350,19 +351,31 @@ function SettingsWindow.Refresh()
         ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
         ui.hideBlizzCheck.setChecked(ui.hideBlizzCheck.checked)
     end
-    if ui.blizzChatStatus and ns.Actions and ns.Actions.AuditBlizzardChatConfig then
+    local showBlizzWarning = false
+    if ui.blizzRow and ui.blizzChatStatus and ns.Actions and ns.Actions.AuditBlizzardChatConfig then
         local audit = ns.Actions.AuditBlizzardChatConfig()
         if audit.hasIssues then
+            showBlizzWarning = true
             ui.blizzChatStatus:SetText("|cffffb84d! " .. audit.summary .. "|r")
+            ui.blizzRow._auditSummary = audit.summary
+            ui.blizzRow:Show()
             if ui.blizzChatFixBtn then
                 ui.blizzChatFixBtn:Show()
             end
         else
-            ui.blizzChatStatus:SetText("|cff55e68aBlizzard General Chat: All recommended channels enabled|r")
+            ui.blizzRow._auditSummary = nil
+            ui.blizzRow:Hide()
             if ui.blizzChatFixBtn then
                 ui.blizzChatFixBtn:Hide()
             end
         end
+    end
+    if ui.lowerContent and ui.lowerContentBaseY then
+        local extra = showBlizzWarning and BLIZZ_WARNING_HEIGHT or 0
+        ui.lowerContent:ClearAllPoints()
+        ui.lowerContent:SetPoint("TOPLEFT", ui.frame, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
+        ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.frame, "BOTTOMRIGHT", 0, 0)
+        ui.frame:SetHeight(PANEL_HEIGHT + extra)
     end
     if ui.opacityStepper then
         local pct = math.floor((Store.GetWindowOpacity() * 100) + 0.5)
@@ -595,6 +608,17 @@ function SettingsWindow.Init()
     blizzRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -y)
     blizzRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -y)
     blizzRow:SetHeight(22)
+    blizzRow:EnableMouse(true)
+    blizzRow:Hide()
+    Widgets.AttachTooltip(
+        blizzRow,
+        "Blizzard General Chat Warning",
+        function()
+            return blizzRow._auditSummary
+        end,
+        "ANCHOR_RIGHT"
+    )
+    ui.blizzRow = blizzRow
 
     ui.blizzChatFixBtn = Widgets.CreateActionButton(blizzRow, "Fix", function()
         if ns.Actions and ns.Actions.FixBlizzardChatConfig then
@@ -612,11 +636,17 @@ function SettingsWindow.Init()
     ui.blizzChatStatus:SetPoint("RIGHT", ui.blizzChatFixBtn, "LEFT", -6, 0)
     ui.blizzChatStatus:SetJustifyH("LEFT")
     ui.blizzChatStatus:SetWordWrap(false)
-    y = y + 26
 
-    ui.opacityStepper, y = createStepperRow(
-        frame,
-        y,
+    local lowerContent = CreateFrame("Frame", nil, frame)
+    lowerContent:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
+    lowerContent:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    ui.lowerContent = lowerContent
+    ui.lowerContentBaseY = y
+
+    local ly = 0
+    ui.opacityStepper, ly = createStepperRow(
+        lowerContent,
+        ly,
         "Window Opacity",
         "Window Opacity",
         "Adjusts the transparency of Yapper - Chat and Yapper - Analytics (70% – 100%).",
@@ -628,21 +658,21 @@ function SettingsWindow.Init()
         end
     )
 
-    y = y + 6
+    ly = ly + 6
 
     -- Section 3: Storage & Data
-    y = createSectionHeader(frame, y, "STORAGE & DATA")
+    ly = createSectionHeader(lowerContent, ly, "STORAGE & DATA")
 
-    ui.storageStats = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    ui.storageStats:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -y)
-    ui.storageStats:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -16, -y)
+    ui.storageStats = lowerContent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.storageStats:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 16, -ly)
+    ui.storageStats:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -16, -ly)
     ui.storageStats:SetJustifyH("LEFT")
     ui.storageStats:SetWordWrap(false)
-    y = y + 20
+    ly = ly + 20
 
-    ui.maxTotalStepper, y = createStepperRow(
-        frame,
-        y,
+    ui.maxTotalStepper, ly = createStepperRow(
+        lowerContent,
+        ly,
         "Max Saved Messages (Total)",
         "Global Message Cap",
         "Maximum saved messages kept across all players before oldest entries are pruned.",
@@ -654,9 +684,9 @@ function SettingsWindow.Init()
         end
     )
 
-    ui.maxPerPlayerStepper, y = createStepperRow(
-        frame,
-        y,
+    ui.maxPerPlayerStepper, ly = createStepperRow(
+        lowerContent,
+        ly,
         "Max Saved Messages (Per Player)",
         "Per-Player Message Cap",
         "Maximum recent messages stored per player dossier.",
@@ -669,10 +699,10 @@ function SettingsWindow.Init()
     )
 
     -- Reset buttons row
-    y = y + 8
+    ly = ly + 8
     local btnWidth = math.floor((PANEL_WIDTH - 28 - 8) / 2)
 
-    local resetSessionBtn = Widgets.CreateActionButton(frame, "Reset Session", function()
+    local resetSessionBtn = Widgets.CreateActionButton(lowerContent, "Reset Session", function()
         Store.ResetSession()
         if ns.UI and ns.UI.Refresh then
             ns.UI.Refresh()
@@ -681,10 +711,10 @@ function SettingsWindow.Init()
         Util.Print("Session counters cleared.")
     end)
     resetSessionBtn:SetSize(btnWidth, 24)
-    resetSessionBtn:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -y)
+    resetSessionBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
     Widgets.AttachTooltip(resetSessionBtn, "Reset Session", "Clears only the current Session counters while keeping all saved history intact.")
 
-    ui.resetAllBtn = Widgets.CreateActionButton(frame, "Reset All Data", function()
+    ui.resetAllBtn = Widgets.CreateActionButton(lowerContent, "Reset All Data", function()
         if not state.confirmResetAll then
             state.confirmResetAll = true
             state.confirmToken = state.confirmToken + 1
@@ -718,7 +748,7 @@ function SettingsWindow.Init()
         Util.Print("All saved Yapper data wiped.")
     end)
     ui.resetAllBtn:SetSize(btnWidth, 24)
-    ui.resetAllBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -y)
+    ui.resetAllBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
     Widgets.AttachTooltip(ui.resetAllBtn, "Reset All Data", "Permanently wipes all saved players, messages, DMs, and past parties from YapperDB (requires two clicks).")
 
     frame:SetScript("OnHide", function()

@@ -107,6 +107,13 @@ function Util.Trim(str)
     return str:match("^%s*(.-)%s*$") or ""
 end
 
+---@param nameOrKey string
+---@return string
+function Util.StripRealm(nameOrKey)
+    local short = nameOrKey:match("^([^%-]+)%-")
+    return short or nameOrKey
+end
+
 ---@param text string
 ---@return integer
 function Util.CountWords(text)

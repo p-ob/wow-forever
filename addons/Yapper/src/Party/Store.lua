@@ -537,91 +537,13 @@ function Store.DeleteArchivedParty(partyId)
 end
 
 -- ============================================================================
--- Party Loot & Roll Tracking (CHAT_MSG_LOOT + START_LOOT_ROLL + C_LootHistory)
+-- Party Roster Helpers
 -- ============================================================================
-
-local MAX_PARTY_LOOT = 100
-local lootSeq = 0
-
-local QUALITY_BY_HEX = {
-    ["9d9d9d"] = 0,
-    ["ffffff"] = 1,
-    ["1eff00"] = 2,
-    ["0070dd"] = 3,
-    ["a335ee"] = 4,
-    ["ff8000"] = 5,
-    ["e6cc80"] = 6,
-    ["00ccff"] = 7,
-}
-
-local ROLL_TYPE_ORDER = {
-    need = 1,
-    greed = 2,
-    disenchant = 3,
-    transmog = 4,
-    pass = 5,
-}
-
----@param itemLink string
----@return string itemName, integer? itemID, integer quality, integer|string? icon
-local function parseItemLinkMeta(itemLink)
-    local itemName = itemLink:match("|h%[([^%]]+)%]|h") or itemLink
-    local itemID = tonumber(itemLink:match("|Hitem:(%d+)"))
-    local hex = itemLink:match("|cff(%x%x%x%x%x%x)")
-    local quality = (hex and QUALITY_BY_HEX[hex:lower()]) or 1
-    local icon = nil
-
-    if C_Item and C_Item.GetItemInfoInstant then
-        local ok, id, _, _, _, tex = pcall(C_Item.GetItemInfoInstant, itemLink)
-        if ok then
-            if type(id) == "number" and id > 0 then
-                itemID = id
-            end
-            if tex then
-                icon = tex
-            end
-        end
-    end
-    if C_Item and C_Item.GetItemInfo then
-        local ok, name, _, q, _, _, _, _, _, _, tex = pcall(C_Item.GetItemInfo, itemLink)
-        if ok and type(name) == "string" and name ~= "" then
-            itemName = name
-            if type(q) == "number" then
-                quality = q
-            end
-            if tex then
-                icon = tex
-            end
-        end
-    end
-
-    return itemName, itemID, quality, icon
-end
-
----@param rolls YapperPartyLootRoll[]
-local function sortLootRolls(rolls)
-    table.sort(rolls, function(a, b)
-        if (a.isWinner and true or false) ~= (b.isWinner and true or false) then
-            return a.isWinner == true
-        end
-        local oa = ROLL_TYPE_ORDER[a.rollType] or 9
-        local ob = ROLL_TYPE_ORDER[b.rollType] or 9
-        if oa ~= ob then
-            return oa < ob
-        end
-        local ra = a.roll or -1
-        local rb = b.roll or -1
-        if ra ~= rb then
-            return ra > rb
-        end
-        return (a.playerName or "") < (b.playerName or "")
-    end)
-end
 
 ---@param active YapperPartyThread
 ---@param rawName string
 ---@return string displayName, string? playerKey, string? classToken
-local function resolvePartyParticipant(active, rawName)
+function Store.ResolvePartyParticipant(active, rawName)
     local db = Store.GetDB()
     local trimmed = Util.Trim(rawName):gsub("%.$", "")
     if trimmed == "" or trimmed:lower() == "you" then
@@ -670,367 +592,33 @@ local function resolvePartyParticipant(active, rawName)
     return shortName, normKey, nil
 end
 
----@param active YapperPartyThread
----@param itemLink string
----@param allowCompletedWithin? integer
----@return YapperPartyLootItem?
-local function findMatchingLootEntry(active, itemLink, allowCompletedWithin)
-    if not active or type(active.loot) ~= "table" then
-        return nil
-    end
-    local now = time()
-    for i = #active.loot, 1, -1 do
-        local entry = active.loot[i]
-        if entry.itemLink == itemLink then
-            if entry.pending and (now - (entry.t or 0)) <= 240 then
-                return entry
-            end
-            if allowCompletedWithin and (now - (entry.t or 0)) <= allowCompletedWithin then
-                return entry
+---@param thread YapperPartyThread
+---@param includeLeft? boolean When false, omits members who left an active party
+---@return YapperPartyMember[]
+function Store.GetSortedPartyMembers(thread, includeLeft)
+    ---@type YapperPartyMember[]
+    local list = {}
+    if thread and type(thread.members) == "table" then
+        for _, member in pairs(thread.members) do
+            if includeLeft or not (thread.active and member.left) then
+                table.insert(list, member)
             end
         end
     end
-    return nil
-end
-
----@param active YapperPartyThread
----@param itemLink string
----@param idOverride? string
----@param quantity? integer
----@param pending? boolean
----@return YapperPartyLootItem
-local function createLootEntry(active, itemLink, idOverride, quantity, pending)
-    active.loot = active.loot or {}
-    lootSeq = lootSeq + 1
-    local now = time()
-    local itemName, itemID, quality, icon = parseItemLinkMeta(itemLink)
-    ---@type YapperPartyLootItem
-    local entry = {
-        id = idOverride or (tostring(now) .. "-" .. tostring(lootSeq)),
-        t = now,
-        itemLink = itemLink,
-        itemName = itemName,
-        itemID = itemID,
-        quality = quality,
-        icon = icon,
-        quantity = (quantity and quantity > 1) and quantity or nil,
-        rolls = {},
-        pending = pending and true or nil,
-    }
-    table.insert(active.loot, entry)
-    while #active.loot > MAX_PARTY_LOOT do
-        table.remove(active.loot, 1)
-    end
-    return entry
-end
-
----@param entry YapperPartyLootItem
----@param displayName string
----@param playerKey? string
----@param classToken? string
----@param rollType "need"|"greed"|"disenchant"|"pass"|"transmog"
----@param rollValue? integer
-local function upsertLootRoll(entry, displayName, playerKey, classToken, rollType, rollValue)
-    entry.rolls = entry.rolls or {}
-    local targetLower = (playerKey or displayName):lower()
-    local nameLower = displayName:lower()
-    for i = 1, #entry.rolls do
-        local r = entry.rolls[i]
-        local rKeyLower = (r.playerKey or r.playerName):lower()
-        if rKeyLower == targetLower or r.playerName:lower() == nameLower then
-            r.playerName = Store.PickBestDisplayName(r.playerName, displayName)
-            if playerKey and not r.playerKey then
-                r.playerKey = playerKey
-            end
-            if classToken and not r.playerClass then
-                r.playerClass = classToken
-            end
-            r.rollType = rollType
-            if rollValue ~= nil then
-                r.roll = rollValue
-            end
-            sortLootRolls(entry.rolls)
-            return
+    table.sort(list, function(a, b)
+        local aLeft = (thread.active and a.left) and 1 or 0
+        local bLeft = (thread.active and b.left) and 1 or 0
+        if aLeft ~= bLeft then
+            return aLeft < bLeft
         end
-    end
-    table.insert(entry.rolls, {
-        playerName = displayName,
-        playerKey = playerKey,
-        playerClass = classToken,
-        rollType = rollType,
-        roll = rollValue,
-    })
-    sortLootRolls(entry.rolls)
-end
-
----@param rollID integer
----@return boolean recorded
-function Store.RecordPartyLootRollStart(rollID)
-    local active = Store.GetActiveParty()
-    if not active or type(rollID) ~= "number" then
-        return false
-    end
-    local link = GetLootRollItemLink and GetLootRollItemLink(rollID) or nil
-    if hasanysecretvalues and hasanysecretvalues(link) then
-        return false
-    end
-    if type(link) ~= "string" or link == "" then
-        return false
-    end
-    local rollEntryId = "roll:" .. tostring(rollID)
-    active.loot = active.loot or {}
-    for i = #active.loot, 1, -1 do
-        if active.loot[i].id == rollEntryId then
-            return false
+        local aLead = a.isLeader and 0 or (a.isAssistant and 1 or 2)
+        local bLead = b.isLeader and 0 or (b.isAssistant and 1 or 2)
+        if aLead ~= bLead then
+            return aLead < bLead
         end
-    end
-    local qty = nil
-    if GetLootRollItemInfo then
-        local _, _, count = GetLootRollItemInfo(rollID)
-        if not (hasanysecretvalues and hasanysecretvalues(count)) and type(count) == "number" and count > 1 then
-            qty = count
-        end
-    end
-    createLootEntry(active, link, rollEntryId, qty, true)
-    return true
-end
-
----@param text string
----@return boolean recorded
-function Store.RecordPartyLootChat(text)
-    local active = Store.GetActiveParty()
-    if not active or type(text) ~= "string" or text == "" then
-        return false
-    end
-    local itemLink = text:match("(|c%x%x%x%x%x%x%x%x|Hitem:[^|]+|h%[[^%]]+%]|h|r)")
-        or text:match("(|Hitem:[^|]+|h%[[^%]]+%]|h)")
-    if not itemLink then
-        return false
-    end
-
-    local sStart, sEnd = text:find(itemLink, 1, true)
-    if not sStart or not sEnd then
-        return false
-    end
-    local tail = text:sub(sEnd + 1)
-    local qty = tonumber(tail:match("^x(%d+)"))
-    local clean = text:sub(1, sStart - 1) .. "__ITEM__" .. tail:gsub("^x%d+", "")
-    clean = Util.Trim(clean)
-
-    -- 1. Numeric roll result: "Need Roll - 94 for __ITEM__ by PlayerName"
-    local rollKind, rollNumStr, roller = clean:match("^(%a+) Roll %- (%d+) for __ITEM__ by (.+)$")
-    if rollKind and rollNumStr and roller then
-        local rk = rollKind:lower()
-        if rk == "need" or rk == "greed" or rk == "disenchant" or rk == "transmog" then
-            local entry = findMatchingLootEntry(active, itemLink, 30) or createLootEntry(active, itemLink, nil, qty, true)
-            local dName, pKey, cls = resolvePartyParticipant(active, roller)
-            upsertLootRoll(entry, dName, pKey, cls, rk, tonumber(rollNumStr))
-            return true
-        end
-    end
-
-    -- 2. Roll selection: "You have selected Need for: __ITEM__" / "Name has selected Greed for: __ITEM__"
-    local selKind = clean:match("^You have selected (%a+) for: __ITEM__")
-    local selPlayer = nil
-    if selKind then
-        selPlayer = "You"
-    else
-        selPlayer, selKind = clean:match("^(.+) has selected (%a+) for: __ITEM__")
-    end
-    if selPlayer and selKind then
-        local rk = selKind:lower()
-        if rk == "need" or rk == "greed" or rk == "disenchant" or rk == "transmog" then
-            local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, true)
-            local dName, pKey, cls = resolvePartyParticipant(active, selPlayer)
-            upsertLootRoll(entry, dName, pKey, cls, rk, nil)
-            return true
-        end
-    end
-
-    -- 3. Pass: "You passed on: __ITEM__" / "Name passed on: __ITEM__" / "Name automatically passed on: __ITEM__"
-    local passPlayer = nil
-    if clean:match("^You passed on: __ITEM__") or clean:match("^You automatically passed on: __ITEM__") then
-        passPlayer = "You"
-    else
-        passPlayer = clean:match("^(.+) automatically passed on: __ITEM__") or clean:match("^(.+) passed on: __ITEM__")
-    end
-    if passPlayer then
-        local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, true)
-        local dName, pKey, cls = resolvePartyParticipant(active, passPlayer)
-        upsertLootRoll(entry, dName, pKey, cls, "pass", nil)
-        return true
-    end
-
-    -- 4. Everyone passed
-    if clean:match("^Everyone passed on: __ITEM__") then
-        local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, false)
-        entry.pending = nil
-        entry.allPassed = true
-        entry.winnerRollType = "all_passed"
-        entry.t = time()
-        return true
-    end
-
-    -- 5. Roll winner: "You won: __ITEM__" / "Name won: __ITEM__"
-    local winPlayer = nil
-    if clean:match("^You won: __ITEM__") then
-        winPlayer = "You"
-    else
-        winPlayer = clean:match("^(.+) won: __ITEM__")
-    end
-    if winPlayer then
-        local entry = findMatchingLootEntry(active, itemLink, 15) or createLootEntry(active, itemLink, nil, qty, false)
-        local dName, pKey, cls = resolvePartyParticipant(active, winPlayer)
-        entry.pending = nil
-        entry.allPassed = nil
-        entry.winnerName = dName
-        entry.winnerKey = pKey
-        entry.winnerClass = cls
-        entry.t = time()
-
-        -- Mark matching roll row as winner and copy winning roll type/value
-        local winLower = (pKey or dName):lower()
-        local winNameLower = dName:lower()
-        for i = 1, #entry.rolls do
-            local r = entry.rolls[i]
-            local rKeyLower = (r.playerKey or r.playerName):lower()
-            if rKeyLower == winLower or r.playerName:lower() == winNameLower then
-                r.isWinner = true
-                entry.winnerRollType = r.rollType
-                entry.winnerRoll = r.roll
-            else
-                r.isWinner = nil
-            end
-        end
-        sortLootRolls(entry.rolls)
-        return true
-    end
-
-    -- 6. Direct loot receipt: "You receive loot: __ITEM__" / "Name receives loot: __ITEM__"
-    local looter = nil
-    if clean:match("^You receive loot: __ITEM__") then
-        looter = "You"
-    else
-        looter = clean:match("^(.+) receives loot: __ITEM__")
-    end
-    if looter then
-        local dName, pKey, cls = resolvePartyParticipant(active, looter)
-        -- Avoid duplicating a roll-won item that Blizzard echoes as "receives loot" immediately after "won:"
-        local recent = findMatchingLootEntry(active, itemLink, 20)
-        if recent and (not recent.pending) and recent.winnerName then
-            local sameWinner = (recent.winnerKey and pKey and recent.winnerKey:lower() == pKey:lower())
-                or (recent.winnerName:lower() == dName:lower())
-            if sameWinner then
-                return false
-            end
-        end
-        local entry = createLootEntry(active, itemLink, nil, qty, false)
-        entry.winnerName = dName
-        entry.winnerKey = pKey
-        entry.winnerClass = cls
-        entry.winnerRollType = "looted"
-        return true
-    end
-
-    return false
-end
-
----@param encounterID integer
----@param lootListKey integer
----@return boolean updated
-function Store.SyncEncounterLootDrop(encounterID, lootListKey)
-    local active = Store.GetActiveParty()
-    if not active or not (C_LootHistory and C_LootHistory.GetSortedInfoForDrop) then
-        return false
-    end
-    local ok, drop = pcall(C_LootHistory.GetSortedInfoForDrop, encounterID, lootListKey)
-    if not ok or type(drop) ~= "table" or type(drop.itemHyperlink) ~= "string" or drop.itemHyperlink == "" then
-        return false
-    end
-    if hasanysecretvalues and hasanysecretvalues(drop.itemHyperlink) then
-        return false
-    end
-
-    local encEntryId = "enc:" .. tostring(encounterID) .. ":" .. tostring(lootListKey)
-    active.loot = active.loot or {}
-    ---@type YapperPartyLootItem?
-    local entry = nil
-    for i = #active.loot, 1, -1 do
-        if active.loot[i].id == encEntryId then
-            entry = active.loot[i]
-            break
-        end
-    end
-    if not entry then
-        entry = createLootEntry(active, drop.itemHyperlink, encEntryId, nil, true)
-    end
-
-    entry.allPassed = drop.allPassed and true or nil
-    entry.rolls = {}
-    if type(drop.rollInfos) == "table" then
-        for i = 1, #drop.rollInfos do
-            local ri = drop.rollInfos[i]
-            if type(ri) == "table" and type(ri.playerName) == "string" then
-                local st = ri.state
-                local rType = "pass"
-                if st == 0 or st == 1 then
-                    rType = "need"
-                elseif st == 2 then
-                    rType = "transmog"
-                elseif st == 3 then
-                    rType = "greed"
-                end
-                if st ~= 4 then -- skip NoRoll
-                    local dName, pKey, cls = resolvePartyParticipant(active, ri.playerName)
-                    table.insert(entry.rolls, {
-                        playerName = dName,
-                        playerKey = pKey,
-                        playerClass = ri.playerClass or cls,
-                        rollType = rType,
-                        roll = type(ri.roll) == "number" and ri.roll or nil,
-                        isWinner = ri.isWinner and true or nil,
-                    })
-                end
-            end
-        end
-        sortLootRolls(entry.rolls)
-    end
-
-    if type(drop.winner) == "table" and type(drop.winner.playerName) == "string" then
-        local dName, pKey, cls = resolvePartyParticipant(active, drop.winner.playerName)
-        entry.pending = nil
-        entry.winnerName = dName
-        entry.winnerKey = pKey
-        entry.winnerClass = drop.winner.playerClass or cls
-        entry.winnerRoll = type(drop.winner.roll) == "number" and drop.winner.roll or nil
-        local st = drop.winner.state
-        entry.winnerRollType = (st == 0 or st == 1) and "need" or (st == 3 and "greed" or (st == 2 and "transmog" or "looted"))
-    elseif drop.allPassed then
-        entry.pending = nil
-        entry.winnerRollType = "all_passed"
-    end
-
-    return true
-end
-
----@param partyId? string
----@param minQuality? integer
----@return YapperPartyLootItem[]
-function Store.GetPartyLoot(partyId, minQuality)
-    local thread = partyId and Store.GetPartyById(partyId) or Store.GetActiveParty()
-    if not thread or type(thread.loot) ~= "table" then
-        return {}
-    end
-    local minQ = minQuality or 0
-    ---@type YapperPartyLootItem[]
-    local out = {}
-    for i = #thread.loot, 1, -1 do
-        local item = thread.loot[i]
-        if (item.quality or 1) >= minQ then
-            table.insert(out, item)
-        end
-    end
-    return out
+        return (a.name or a.key) < (b.name or b.key)
+    end)
+    return list
 end
 
 -- ============================================================================
@@ -1079,12 +667,12 @@ function Store.SetMemberReadyState(unitOrName, isReady)
             local uName, uRealm = UnitName(unitOrName)
             if not (hasanysecretvalues and hasanysecretvalues(uName, uRealm)) and type(uName) == "string" and uName ~= "" then
                 local full = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm) or uName
-                local _, resolvedKey = resolvePartyParticipant(active, full)
+                local _, resolvedKey = Store.ResolvePartyParticipant(active, full)
                 targetKey = resolvedKey
             end
         end
     else
-        local _, resolvedKey = resolvePartyParticipant(active, unitOrName)
+        local _, resolvedKey = Store.ResolvePartyParticipant(active, unitOrName)
         targetKey = resolvedKey
     end
     if targetKey then

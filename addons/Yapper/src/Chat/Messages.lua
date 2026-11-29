@@ -1,0 +1,1041 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Theme = ns.Theme
+local Util = ns.Util
+local Store = ns.Store
+local Actions = ns.Actions
+local Widgets = ns.Widgets
+local ChatWindow = ns.UI.ChatWindow
+local ChatUI = ns._ChatUI
+local ui = ChatUI.ui
+local state = ChatUI.state
+
+local MAX_RENDERED_MESSAGES = 140
+
+---@class YapperChatMsgRow: Button
+---@field text FontString
+---@field highlight Texture
+---@field hoverBg Texture
+---@field divider Texture
+---@field sessionLeftLine Texture
+---@field sessionRightLine Texture
+---@field sessionLabel FontString
+---@field isSessionBreak? boolean
+---@field senderKey? string
+---@field senderName? string
+---@field rawText? string
+---@field isBNet? boolean
+---@field bnetKey? string
+---@field msgRef? YapperMessage|YapperPartyMessage|YapperBNetMessage
+---@field _hoveringLink? boolean
+---@field _lastLinkClick? number
+
+---@class YapperRenderedLine
+---@field line string
+---@field isMatch boolean
+---@field isSessionBreak? boolean
+---@field dividerTone? "session" | "shard"
+---@field timestamp? integer
+---@field shard? string
+---@field senderKey? string
+---@field senderName? string
+---@field rawText? string
+---@field isBNet? boolean
+---@field bnetKey? string
+---@field msgRef? YapperMessage|YapperPartyMessage|YapperBNetMessage
+
+---@param row YapperChatMsgRow
+local function openMessageContextMenu(row)
+    local rawText = row.rawText
+    if not rawText and row.msgRef then
+        rawText = tostring(row.msgRef.m or "")
+    end
+    local cleanCopy = Util.StripChatFormatting(tostring(rawText or ""):gsub("^%[To [^%]]+%]%s*", ""))
+
+    if row.isBNet then
+        local heading = "|cff52c8ff" .. (row.senderName or "Battle.net") .. "|r"
+        ---@type YapperContextMenuItem[]
+        local items = {
+            {
+                label = "Copy Message",
+                onClick = function()
+                    if ns.UI and ns.UI.CopyDialog then
+                        ns.UI.CopyDialog.Show(cleanCopy, "Copy Message (Ctrl+C)")
+                    end
+                end,
+            },
+        }
+        Widgets.ShowContextMenu(heading, items)
+        return
+    end
+
+    local senderKey = row.senderKey
+    if not senderKey then
+        return
+    end
+    local p = Store.GetPlayer(senderKey)
+    local displayName = row.senderName or (p and p.name) or senderKey
+    local isSelf = Util.IsSelfPlayer(senderKey, p)
+    local heading = Util.ColorizeName(displayName, p and p.class or nil)
+
+    ---@type YapperContextMenuItem[]
+    local items = {
+        {
+            label = "Copy Message",
+            onClick = function()
+                if ns.UI and ns.UI.CopyDialog then
+                    ns.UI.CopyDialog.Show(cleanCopy, "Copy Message (Ctrl+C)")
+                end
+            end,
+        },
+    }
+
+    local senderPresence = (not isSelf) and Actions.GetPlayerPresence(senderKey, p) or nil
+    local senderOffline = (senderPresence ~= nil) and (senderPresence.status == "offline")
+
+    if not isSelf and state.activeThreadId ~= ("dm:" .. senderKey) then
+        table.insert(items, {
+            label = senderOffline and "Direct Message (Offline)" or "Direct Message (Whisper)",
+            disabled = senderOffline,
+            onClick = function()
+                ChatWindow.OpenDM(senderKey)
+            end,
+        })
+    end
+
+    table.insert(items, {
+        label = "View Profile",
+        onClick = function()
+            if ns.UI and ns.UI.OpenPlayerProfile then
+                ns.UI.OpenPlayerProfile(senderKey)
+            end
+        end,
+    })
+
+    if not isSelf then
+        local whoDisabled = senderOffline and senderPresence ~= nil and senderPresence.isLive
+        table.insert(items, {
+            label = whoDisabled and "/who Lookup (Offline)" or "/who Lookup",
+            disabled = whoDisabled,
+            onClick = function()
+                Actions.LookupWho(senderKey, Store.GetPlayer(senderKey), function()
+                    ChatWindow.Refresh()
+                end)
+            end,
+        })
+    end
+
+    table.insert(items, { isDivider = true })
+    table.insert(items, {
+        label = "Echo to Blizzard Chat (Report)",
+        onClick = function()
+            Actions.EchoChatLink(senderKey, Store.GetPlayer(senderKey), row.msgRef --[[@as YapperMessage?]])
+        end,
+    })
+
+    Widgets.ShowContextMenu(heading, items)
+end
+
+---@param index integer
+---@return YapperChatMsgRow
+local function getOrCreateMsgRow(index)
+    local row = state.msgPool[index]
+    if row then
+        return row
+    end
+
+    row = CreateFrame("Button", nil, ui.msgChild) --[[@as YapperChatMsgRow]]
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local highlight = row:CreateTexture(nil, "BACKGROUND")
+    highlight:SetAllPoints(row)
+    Widgets.SetColor(highlight, Theme.ROW_MATCH)
+    highlight:Hide()
+    row.highlight = highlight
+
+    local hoverBg = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+    hoverBg:SetAllPoints(row)
+    Widgets.SetColor(hoverBg, Theme.ROW_HOVER)
+    hoverBg:Hide()
+    row.hoverBg = hoverBg
+
+    local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    Widgets.SetFontSize(text, Store.GetChatFontSize())
+    text:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -3)
+    text:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -3)
+    text:SetJustifyH("LEFT")
+    text:SetJustifyV("TOP")
+    text:SetWordWrap(true)
+    row.text = text
+
+    local divider = row:CreateTexture(nil, "ARTWORK")
+    divider:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 0)
+    divider:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -4, 0)
+    divider:SetHeight(1)
+    Widgets.SetColor(divider, Theme.DIVIDER)
+    row.divider = divider
+
+    local sessionLabel = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    sessionLabel:SetPoint("CENTER", row, "CENTER", 0, 0)
+    sessionLabel:SetJustifyH("CENTER")
+    sessionLabel:SetTextColor(0.82, 0.71, 0.45)
+    sessionLabel:Hide()
+    row.sessionLabel = sessionLabel
+
+    local sessionLeftLine = row:CreateTexture(nil, "ARTWORK")
+    sessionLeftLine:SetHeight(1)
+    sessionLeftLine:SetPoint("LEFT", row, "LEFT", 8, 0)
+    sessionLeftLine:SetPoint("RIGHT", sessionLabel, "LEFT", -8, 0)
+    sessionLeftLine:SetColorTexture(0.70, 0.56, 0.28, 0.55)
+    sessionLeftLine:Hide()
+    row.sessionLeftLine = sessionLeftLine
+
+    local sessionRightLine = row:CreateTexture(nil, "ARTWORK")
+    sessionRightLine:SetHeight(1)
+    sessionRightLine:SetPoint("LEFT", sessionLabel, "RIGHT", 8, 0)
+    sessionRightLine:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    sessionRightLine:SetColorTexture(0.70, 0.56, 0.28, 0.55)
+    sessionRightLine:Hide()
+    row.sessionRightLine = sessionRightLine
+
+    row:SetScript("OnEnter", function(self)
+        self.hoverBg:Show()
+    end)
+    row:SetScript("OnLeave", function(self)
+        self._hoveringLink = false
+        self.hoverBg:Hide()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    Widgets.AttachChatHyperlinks(row, {
+        onPlayerEnter = function(self, pKey)
+            if not GameTooltip then
+                return
+            end
+            local p = Store.GetPlayer(pKey)
+            local friendInfo = Actions.GetFriendInfo(pKey, p)
+            local heading = Util.ColorizeName((p and p.name) or pKey, p and p.class)
+            if friendInfo then
+                heading = heading .. " " .. Actions.FormatFriendTag(friendInfo)
+            end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(heading, 1, 1, 1)
+            if friendInfo and friendInfo.note then
+                GameTooltip:AddLine("Note: " .. friendInfo.note, 0.92, 0.86, 0.72, true)
+            end
+            if p then
+                GameTooltip:AddLine(Util.FormatPlayerSubtitle(p), 0.88, 0.84, 0.72)
+                GameTooltip:AddDoubleLine("All-Time:", tostring(p.total or 0) .. " msgs", 0.72, 0.76, 0.82, 1, 1, 1)
+            end
+            GameTooltip:AddLine("Click: Open DM  ·  Shift-click: Profile", 0.45, 0.82, 0.65)
+            GameTooltip:Show()
+        end,
+        onPlayerClick = function(_, pKey)
+            if IsShiftKeyDown and IsShiftKeyDown() then
+                if ns.UI and ns.UI.OpenPlayerProfile then
+                    ns.UI.OpenPlayerProfile(pKey)
+                end
+            else
+                local p = Store.GetPlayer(pKey)
+                if Util.IsSelfPlayer(pKey, p) then
+                    if ns.UI and ns.UI.OpenPlayerProfile then
+                        ns.UI.OpenPlayerProfile(pKey)
+                    end
+                else
+                    ChatWindow.OpenDM(pKey)
+                end
+            end
+        end,
+    })
+    row:SetScript("OnClick", function(self, button)
+        if self._lastLinkClick and (GetTime() - self._lastLinkClick) < 0.1 then
+            return
+        end
+        if button == "RightButton" and (self.senderKey or self.isBNet) then
+            openMessageContextMenu(self)
+        end
+    end)
+
+    state.msgPool[index] = row
+    return row
+end
+
+---@param lines YapperRenderedLine[]
+---@param emptyMessage string
+---@param includeCurrentFooter? boolean
+---@param liveShard? string
+local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard)
+    local totalCount = #lines
+    local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
+    ui.msgChild:SetWidth(contentWidth)
+
+    if totalCount == 0 then
+        ui.msgEmpty:SetText(emptyMessage)
+        ui.msgEmpty:Show()
+        for i = 1, #state.msgPool do
+            state.msgPool[i]:Hide()
+        end
+        state.msgContentHeight = 1
+        ui.msgChild:SetHeight(1)
+        ui.msgScroll:SetVerticalScroll(0)
+        ui.updateMsgScroll(1)
+        return
+    end
+
+    ui.msgEmpty:Hide()
+    local startIdx = math.max(1, totalCount - MAX_RENDERED_MESSAGES + 1)
+
+    -- Insert horizontal session and shard-transition dividers
+    ---@type YapperRenderedLine[]
+    local displayLines = {}
+    local prevTs = nil
+    local prevShard = nil
+    for i = startIdx, totalCount do
+        local entry = lines[i]
+        local curTs = entry.timestamp
+        if prevTs and curTs then
+            local breakTs = Store.FindSessionBreak(prevTs, curTs)
+            if breakTs then
+                table.insert(displayLines, {
+                    line = "New Session · " .. Util.FormatMessageTimestamp(breakTs),
+                    isMatch = false,
+                    isSessionBreak = true,
+                    dividerTone = "session",
+                })
+            end
+        end
+        if entry.shard and entry.shard ~= prevShard and (prevShard ~= nil or prevTs ~= nil) then
+            local shardLabel = Util.FormatShardLabel(entry.shard)
+            if shardLabel then
+                local suffix = curTs and (" · " .. Util.FormatMessageTimestamp(curTs)) or ""
+                table.insert(displayLines, {
+                    line = "Joined " .. shardLabel .. suffix,
+                    isMatch = false,
+                    isSessionBreak = true,
+                    dividerTone = "shard",
+                })
+            end
+        end
+        table.insert(displayLines, entry)
+        if curTs then
+            prevTs = curTs
+        end
+        if entry.shard then
+            prevShard = entry.shard
+        end
+    end
+
+    if includeCurrentFooter and prevTs then
+        local sessions = Store.GetSessionStarts()
+        local latestSession = sessions[#sessions]
+        if latestSession and prevTs < latestSession then
+            table.insert(displayLines, {
+                line = "New Session · " .. Util.FormatMessageTimestamp(latestSession),
+                isMatch = false,
+                isSessionBreak = true,
+                dividerTone = "session",
+            })
+        end
+    end
+
+    if liveShard and liveShard ~= "" and liveShard ~= prevShard then
+        local liveShardLabel = Util.FormatShardLabel(liveShard)
+        if liveShardLabel then
+            table.insert(displayLines, {
+                line = "Joined " .. liveShardLabel,
+                isMatch = false,
+                isSessionBreak = true,
+                dividerTone = "shard",
+            })
+        end
+    end
+
+    local displayCount = #displayLines
+    local yOffset = 2
+    local poolIdx = 0
+    local fontSize = Store.GetChatFontSize()
+
+    for i = 1, displayCount do
+        poolIdx = poolIdx + 1
+        local entry = displayLines[i]
+        local nextEntry = displayLines[i + 1]
+        local row = getOrCreateMsgRow(poolIdx)
+
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", ui.msgChild, "TOPLEFT", 0, -yOffset)
+        row:SetWidth(contentWidth)
+
+        if entry.isSessionBreak then
+            row:EnableMouse(false)
+            row.isSessionBreak = true
+            row.senderKey = nil
+            row.senderName = nil
+            row.rawText = nil
+            row.isBNet = nil
+            row.bnetKey = nil
+            row.msgRef = nil
+            row.text:Hide()
+            row.highlight:Hide()
+            row.hoverBg:Hide()
+            row.divider:Hide()
+            if entry.dividerTone == "shard" then
+                row.sessionLabel:SetTextColor(0.56, 0.84, 0.94)
+                row.sessionLeftLine:SetColorTexture(0.36, 0.68, 0.78, 0.55)
+                row.sessionRightLine:SetColorTexture(0.36, 0.68, 0.78, 0.55)
+            else
+                row.sessionLabel:SetTextColor(0.82, 0.71, 0.45)
+                row.sessionLeftLine:SetColorTexture(0.70, 0.56, 0.28, 0.55)
+                row.sessionRightLine:SetColorTexture(0.70, 0.56, 0.28, 0.55)
+            end
+            row.sessionLabel:SetText(entry.line)
+            row.sessionLabel:Show()
+            row.sessionLeftLine:Show()
+            row.sessionRightLine:Show()
+
+            local breakHeight = 22
+            row:SetHeight(breakHeight)
+            row:Show()
+            yOffset = yOffset + breakHeight
+        else
+            row:EnableMouse(true)
+            row.isSessionBreak = nil
+            row.sessionLabel:Hide()
+            row.sessionLeftLine:Hide()
+            row.sessionRightLine:Hide()
+            row.text:Show()
+            Widgets.SetFontSize(row.text, fontSize)
+            row.text:SetWidth(contentWidth - 8)
+            row.text:SetText(entry.line)
+            row.highlight:SetShown(entry.isMatch)
+            row.senderKey = entry.senderKey
+            row.senderName = entry.senderName
+            row.rawText = entry.rawText
+            row.isBNet = entry.isBNet
+            row.bnetKey = entry.bnetKey
+            row.msgRef = entry.msgRef
+
+            local textHeight = row.text:GetStringHeight()
+            if not textHeight or textHeight < fontSize then
+                textHeight = fontSize + 2
+            end
+            local rowHeight = math.ceil(textHeight) + 8
+            row:SetHeight(rowHeight)
+            row.divider:SetShown(i < displayCount and not (nextEntry and nextEntry.isSessionBreak))
+            row:Show()
+
+            yOffset = yOffset + rowHeight
+        end
+    end
+
+    for i = poolIdx + 1, #state.msgPool do
+        state.msgPool[i].isSessionBreak = nil
+        state.msgPool[i].senderKey = nil
+        state.msgPool[i].senderName = nil
+        state.msgPool[i].rawText = nil
+        state.msgPool[i].isBNet = nil
+        state.msgPool[i].bnetKey = nil
+        state.msgPool[i].msgRef = nil
+        state.msgPool[i]:Hide()
+    end
+
+    state.msgContentHeight = math.max(1, yOffset + 2)
+    ui.msgChild:SetHeight(state.msgContentHeight)
+    local maxScroll = ui.updateMsgScroll(state.msgContentHeight)
+    if state.pinnedToBottom then
+        ui.msgScroll:SetVerticalScroll(maxScroll)
+        ui.updateMsgScroll(state.msgContentHeight)
+    elseif (ui.msgScroll:GetVerticalScroll() or 0) > maxScroll then
+        ui.msgScroll:SetVerticalScroll(maxScroll)
+        ui.updateMsgScroll(state.msgContentHeight)
+    end
+end
+
+---@param subText? string
+local function setThreadHeaderSub(subText)
+    local hasSub = (type(subText) == "string" and subText ~= "")
+    if ui.threadHeader then
+        ui.threadHeader:SetHeight(hasSub and ChatUI.HEADER_HEIGHT or ChatUI.COMPACT_HEADER_HEIGHT)
+    end
+    if ui.threadSubWrap then
+        ui.threadSubWrap:SetShown(hasSub)
+    end
+    if ui.threadSub then
+        ui.threadSub:SetText(hasSub and subText or "")
+    end
+    if ui.threadTitle and ui.threadHeader then
+        ui.threadTitle:ClearAllPoints()
+        if hasSub then
+            ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
+            ui.threadTitle:SetPoint("TOPRIGHT", ui.threadSearchBox, "TOPLEFT", -8, -6)
+        else
+            ui.threadTitle:SetPoint("LEFT", ui.threadHeader, "LEFT", 8, 0)
+            ui.threadTitle:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -8, 0)
+        end
+    end
+end
+
+function ChatUI.RenderActiveConversation()
+    local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+    local needle = Util.Trim(state.threadSearchQuery):lower()
+
+    if kind == "party" and not Store.GetPartyById(val) then
+        state.activeThreadId = "all"
+        kind, val = "all", ""
+    end
+
+    local isDM = (kind == "dm")
+    local isParty = (kind == "party")
+    ui.dmProfileBtn:SetShown(isDM)
+    ui.dmWhoBtn:SetShown(isDM)
+    ui.partyHubBtn:SetShown(isParty)
+    ui.partyLootBtn:SetShown(isParty)
+    ui.threadSearchBox:SetShown((not isDM) and (not isParty))
+
+    ---@type YapperRenderedLine[]
+    local rendered = {}
+
+    if kind == "party" then
+        local party = Store.GetPartyById(val)
+        if not party then
+            return
+        end
+        local groupType = party.isRaid and "Raid" or "Party"
+        if party.active then
+            ui.threadTitle:SetText(string.format("|cff40ff40[LIVE]|r %s  ·  |cffffd100%s|r", groupType, party.title or groupType))
+            ChatUI.ConfigureComposeBar("input", "Message " .. groupType .. " (Enter to send)...", false)
+        else
+            local ts = ChatUI.FormatPartyTimestamp(party.endedAt or party.startedAt)
+            ui.threadTitle:SetText(string.format("|cff9aa4b4Archived %s|r  ·  |cfff2e6cc%s|r  |cff7c8798(%s)|r", groupType, party.title or groupType, ts))
+            ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Archived party — click a member above to start a whisper")
+        end
+
+        local members = Store.GetSortedPartyMembers(party, false)
+        if #members > 0 then
+            local parts = {}
+            for i = 1, math.min(#members, 12) do
+                local m = members[i]
+                local mp = Store.GetPlayer(m.key)
+                local colored = Util.ColorizeName(m.name, m.class)
+                if Util.IsSelfPlayer(m.key, mp) then
+                    parts[i] = colored .. " |cff7c8798(You)|r"
+                else
+                    local friendInfo = Actions.GetFriendInfo(m.key, mp)
+                    local fPip = Actions.FormatFriendPip(friendInfo)
+                    local isOffline = party.active and ((m.offline == true) or (friendInfo and friendInfo.online == false))
+                    if isOffline then
+                        parts[i] = fPip .. string.format("|Hyapperdm:%s|h|cff7c8798%s (Offline)|r|h", m.key, m.name)
+                    else
+                        parts[i] = fPip .. string.format("|Hyapperdm:%s|h%s|h", m.key, colored)
+                    end
+                end
+            end
+            local tail = (#members > 12) and (" |cff7c8798+" .. (#members - 12) .. " more|r") or ""
+            setThreadHeaderSub("|cff8c96a6Members:|r " .. table.concat(parts, " |cff5e6775·|r ") .. tail)
+        else
+            setThreadHeaderSub("|cff8c96a6No party members recorded yet|r")
+        end
+
+        local msgs = party.messages or {}
+        for i = 1, #msgs do
+            local m = msgs[i]
+            local body = tostring(m.m or "")
+            local matchesSearch = (needle == "")
+                or body:lower():find(needle, 1, true)
+                or (m.senderName or ""):lower():find(needle, 1, true)
+            if matchesSearch then
+                local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
+                local sp = Store.GetPlayer(m.senderKey)
+                local coloredSender = Util.ColorizeName(m.senderName or m.senderKey, m.senderClass)
+                local isSelf = Util.IsSelfPlayer(m.senderKey, sp)
+                local fPip = (not isSelf) and Actions.FormatFriendPip(Actions.GetFriendInfo(m.senderKey, sp)) or ""
+                local senderLink = isSelf
+                    and coloredSender
+                    or (fPip .. string.format("|Hyapperplayer:%s|h%s|h", m.senderKey, coloredSender))
+                local linkified = Util.LinkifyURLs(body)
+                local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
+                local tag = (m.chatType == "Instance" or m.chatType == "Raid")
+                    and ("|cff" .. (ns.CHANNEL_COLORS[m.chatType] or "ff7f00") .. "[" .. m.chatType .. "]|r ")
+                    or ""
+                table.insert(rendered, {
+                    line = string.format("%s%s%s: %s", tsPrefix, tag, senderLink, msgText),
+                    isMatch = isHighlight,
+                    timestamp = m.t,
+                    senderKey = m.senderKey,
+                    senderName = m.senderName or m.senderKey,
+                    rawText = body,
+                    msgRef = m,
+                })
+            end
+        end
+
+        local emptyMsg = party.active
+            and "No messages in this party yet.\nType below to chat with your group!"
+            or "No messages match your filter in this archived party."
+        renderMessageLines(rendered, emptyMsg, party.active and true or false)
+        return
+    end
+
+    if kind == "dm" then
+        local partner = Store.GetPlayer(val)
+        local _, fallbackName = Util.NormalizePlayer(val)
+        local partnerName = (partner and partner.name) or fallbackName
+        local presence = Actions.GetPlayerPresence(val, partner)
+        local friendInfo = presence.friendInfo or Actions.GetFriendInfo(val, partner)
+        local isOffline = (presence.status == "offline")
+
+        local dmTitle = Util.ColorizeName(partnerName, partner and partner.class or nil)
+        if friendInfo then
+            dmTitle = dmTitle .. " " .. Actions.FormatFriendTag(friendInfo)
+        end
+        if isOffline then
+            dmTitle = dmTitle .. " |cff8c96a6(Offline)|r"
+        end
+        ui.threadTitle:SetText(dmTitle)
+
+        if partner then
+            local sub = Util.FormatPlayerSubtitle(partner)
+            if partner.guild and partner.guild ~= "" then
+                sub = sub .. "  |cff6fd68a<" .. partner.guild .. ">|r"
+            end
+            if partner.lastArea and partner.lastArea ~= "" then
+                sub = sub .. "  |cff8c96a6· " .. partner.lastArea .. "|r"
+            end
+            if isOffline and presence.bnetOnline then
+                local bnLabel = (presence.bnetCharacter and presence.bnetCharacter ~= "")
+                    and ("Playing " .. presence.bnetCharacter)
+                    or "Online on Battle.net"
+                sub = sub .. "  |cff52c8ff· " .. bnLabel .. "|r"
+            end
+            setThreadHeaderSub(sub)
+        else
+            setThreadHeaderSub("|cff8c96a6Direct Message (Whisper)|r")
+        end
+        if ui.dmWhoBtn and ui.dmWhoBtn._label then
+            ui.dmWhoBtn._label:SetText(Actions.IsWhoPending() and "..." or "/who")
+        end
+        Widgets.SetActionButtonEnabled(ui.dmWhoBtn, (not isOffline) or (not presence.isLive))
+
+        if isOffline then
+            local offlineMsg = partnerName .. " is currently offline"
+            if presence.bnetOnline then
+                offlineMsg = partnerName .. " is offline (" .. ((presence.bnetCharacter and presence.bnetCharacter ~= "") and ("playing " .. presence.bnetCharacter) or "online on Battle.net") .. ")"
+            end
+            ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, offlineMsg)
+        else
+            ChatUI.ConfigureComposeBar("input", "Whisper " .. partnerName .. " (Enter to send)...", false)
+        end
+
+        local dmMsgs = Store.GetDMConversation(val)
+        local dmStart = math.max(1, #dmMsgs - MAX_RENDERED_MESSAGES + 1)
+        for i = dmStart, #dmMsgs do
+            local m = dmMsgs[i]
+            local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
+            local linkified = Util.LinkifyURLs(m.m)
+            local senderDisplay = m.isOutgoing
+                and "|cffffb3ffYou|r"
+                or string.format("|Hyapperplayer:%s|h%s|h", m.senderKey, Util.ColorizeName(m.senderName, m.senderClass))
+            table.insert(rendered, {
+                line = string.format("%s%s: %s", tsPrefix, senderDisplay, linkified),
+                isMatch = false,
+                timestamp = m.t,
+                senderKey = m.senderKey,
+                senderName = m.isOutgoing and "You" or m.senderName,
+                rawText = m.m,
+                msgRef = m.msg,
+            })
+        end
+
+        renderMessageLines(rendered, "No whispers with " .. partnerName .. " yet.\nType below to start a private conversation.", true)
+        return
+    end
+
+    if kind == "bnet" then
+        local thread = Store.GetBNetThread(val)
+        local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+        local displayName = (bnInfo and bnInfo.displayName) or (thread and thread.name) or val
+        local battleTag = (bnInfo and bnInfo.battleTag) or (thread and thread.battleTag) or nil
+
+        local bnTitle = "|cff52c8ff" .. displayName .. "|r |cff52c8ff[BNet]|r"
+        if bnInfo and not bnInfo.isOnline then
+            bnTitle = bnTitle .. " |cff8c96a6(Offline)|r"
+        end
+        ui.threadTitle:SetText(bnTitle)
+
+        local subParts = {}
+        if battleTag then
+            table.insert(subParts, "|cff7ec8f2" .. battleTag .. "|r")
+        end
+        if bnInfo then
+            if bnInfo.isOnline then
+                if bnInfo.characterName and bnInfo.characterName ~= "" then
+                    local charStr = Util.ColorizeName(bnInfo.characterName, bnInfo.classFilename)
+                    if bnInfo.areaName and bnInfo.areaName ~= "" then
+                        charStr = charStr .. " |cff8c96a6(" .. bnInfo.areaName .. ")|r"
+                    end
+                    table.insert(subParts, charStr)
+                elseif bnInfo.richPresence and bnInfo.richPresence ~= "" then
+                    table.insert(subParts, "|cff8c96a6" .. bnInfo.richPresence .. "|r")
+                else
+                    table.insert(subParts, "|cff55e68aOnline|r")
+                end
+            else
+                table.insert(subParts, "|cff8c96a6Offline|r")
+            end
+            if bnInfo.note and bnInfo.note ~= "" then
+                table.insert(subParts, "|cffd8ccb4" .. bnInfo.note .. "|r")
+            end
+        else
+            table.insert(subParts, "|cff8c96a6Battle.net Whisper|r")
+        end
+        setThreadHeaderSub(table.concat(subParts, "  |cff5e6775·|r "))
+
+        if bnInfo and not bnInfo.isOnline then
+            ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, displayName .. " is currently offline on Battle.net")
+        else
+            ChatUI.ConfigureComposeBar("input", "Battle.net whisper " .. displayName .. " (Enter to send)...", false)
+        end
+
+        local bnMsgs = Store.GetBNetConversation(val)
+        for i = 1, #bnMsgs do
+            local m = bnMsgs[i]
+            local body = tostring(m.m or "")
+            local matchesSearch = (needle == "") or body:lower():find(needle, 1, true)
+            if matchesSearch then
+                local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
+                local linkified = Util.LinkifyURLs(body)
+                local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
+                local senderDisplay = m.isOutgoing
+                    and "|cff82d8ffYou|r"
+                    or ("|cff52c8ff" .. displayName .. "|r")
+                table.insert(rendered, {
+                    line = string.format("%s%s: %s", tsPrefix, senderDisplay, msgText),
+                    isMatch = isHighlight,
+                    timestamp = m.t,
+                    senderName = m.isOutgoing and "You" or displayName,
+                    rawText = body,
+                    isBNet = true,
+                    bnetKey = val,
+                    msgRef = m,
+                })
+            end
+        end
+
+        renderMessageLines(rendered, "No Battle.net whispers with " .. displayName .. " yet.\nType below to send a message.", true)
+        return
+    end
+
+    -- Channel or All Chat
+    local channelId = nil
+    local liveChannelShard = nil
+    if kind == "channel" then
+        channelId = Store.GetChannelId(val)
+        local chanColor = Util.GetChannelColor(val)
+        local joinedInfo = (val ~= "Local" and val ~= "Guild" and val ~= "Officer")
+            and Actions.GetJoinedChannelInfo(val)
+            or nil
+        liveChannelShard = joinedInfo and joinedInfo.shard or nil
+        local headerShardLabel = Util.FormatShardLabel(liveChannelShard)
+        local headerShardSuffix = headerShardLabel and ("  |cff72b8cc· " .. headerShardLabel .. "|r") or ""
+        ui.threadTitle:SetText("|cff" .. chanColor .. "#|r " .. val .. headerShardSuffix)
+
+        if val == "Local" then
+            local isYell = (state.localSubMode == "YELL")
+            ChatUI.ConfigureComposeBar(
+                "input",
+                isYell and "Yell nearby (Enter to send)..." or "Say nearby (Enter to send)...",
+                true,
+                isYell and "Yell" or "Say",
+                isYell and "ff4c4c" or "f0f0f0"
+            )
+            setThreadHeaderSub(nil)
+        else
+            local joined = ChatUI.IsChannelCurrentlyJoined(val)
+            if joined then
+                ChatUI.ConfigureComposeBar("input", "Message #" .. val .. " (Enter to send)...", false)
+                setThreadHeaderSub(ns.CITY_ONLY_CHANNELS[val] and "|cff8c96a6Capital city channel|r" or nil)
+            elseif ns.CITY_ONLY_CHANNELS[val] then
+                ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Capital city channel (read-only outside cities) · Click any name to whisper")
+                setThreadHeaderSub("|cff8c96a6Capital city channel · Read-only outside cities|r")
+            elseif val == "Guild" or val == "Officer" then
+                ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "You are not currently in a guild")
+                setThreadHeaderSub(nil)
+            else
+                ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Not joined in #" .. val .. " (viewing saved history)", val)
+                setThreadHeaderSub(nil)
+            end
+        end
+    else
+        ui.threadTitle:SetText("|cffffd100*|r All Chat")
+        setThreadHeaderSub(nil)
+        ChatUI.ConfigureComposeBar(
+            "input",
+            "Message " .. state.allChatTarget.label .. " (Enter to send)...",
+            true,
+            state.allChatTarget.label,
+            state.allChatTarget.colorHex
+        )
+    end
+
+    local feedItems = {}
+    if kind == "all" or channelId then
+        feedItems = Store.GetFeed("all", channelId, nil, nil, state.threadSearchQuery)
+    end
+
+    local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
+    for i = feedStart, #feedItems do
+        local item = feedItems[i]
+        local p = Store.GetPlayer(item.playerKey)
+        local displayName = (p and p.name) or item.playerKey
+        local classFile = p and p.class or nil
+        local tsPrefix = Util.FormatChatTimestampPrefix(item.t)
+        local coloredSender = Util.ColorizeName(displayName, classFile)
+        local isSelf = Util.IsSelfPlayer(item.playerKey, p)
+        local fPip = (not isSelf) and Actions.FormatFriendPip(Actions.GetFriendInfo(item.playerKey, p)) or ""
+        local senderLink = isSelf
+            and coloredSender
+            or (fPip .. string.format("|Hyapperplayer:%s|h%s|h", item.playerKey, coloredSender))
+        local rawMsg = Util.LinkifyURLs(tostring(item.m or ""))
+        local msgText, isMatch = Util.HighlightText(rawMsg, state.threadSearchQuery, "ffd84d")
+        local repeatSuffix = (item.repeatCount and item.repeatCount > 1)
+            and (" |cffffd100(x" .. item.repeatCount .. ")|r")
+            or ""
+
+        local line
+        if kind == "all" then
+            local chName = Store.GetChannelName(item.c)
+            local chColor = Util.GetChannelColor(chName)
+            line = string.format("%s|cff%s[%s]|r %s: %s%s", tsPrefix, chColor, chName, senderLink, msgText, repeatSuffix)
+        else
+            local zoneSuffix = ""
+            if item.z then
+                local zName = Store.GetZoneName(item.z)
+                if zName then
+                    zoneSuffix = "|cff7c8798(" .. zName .. ")|r "
+                end
+            end
+            line = string.format("%s%s%s: %s%s", tsPrefix, zoneSuffix, senderLink, msgText, repeatSuffix)
+        end
+
+        table.insert(rendered, {
+            line = line,
+            isMatch = isMatch,
+            timestamp = item.t,
+            shard = (kind == "channel") and item.sh or nil,
+            senderKey = item.playerKey,
+            senderName = displayName,
+            rawText = tostring(item.m or ""),
+            msgRef = item.msg,
+        })
+    end
+
+    local emptyMsg = (kind == "channel")
+        and ("No saved messages in #" .. val .. " yet.")
+        or "No messages recorded yet."
+    renderMessageLines(rendered, emptyMsg, true, liveChannelShard)
+end
+
+---@param rightPane Frame
+function ChatUI.BuildConversationPane(rightPane)
+    local threadHeader = CreateFrame("Frame", nil, rightPane)
+    threadHeader:SetPoint("TOPLEFT", rightPane, "TOPLEFT", 0, 0)
+    threadHeader:SetPoint("TOPRIGHT", rightPane, "TOPRIGHT", 0, 0)
+    threadHeader:SetHeight(ChatUI.HEADER_HEIGHT)
+    Widgets.StylePanel(threadHeader, Theme.HEADER_BG, Theme.BORDER_SUBTLE)
+    ui.threadHeader = threadHeader
+
+    ui.threadSearchBox = Widgets.CreateSearchBox(threadHeader, "Filter thread...", function(text)
+        state.threadSearchQuery = text
+        ChatUI.RenderActiveConversation()
+    end)
+    ui.threadSearchBox:SetSize(124, 20)
+    ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+
+    ui.dmProfileBtn = Widgets.CreateActionButton(threadHeader, "Profile", function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        if kind == "dm" and ns.UI and ns.UI.OpenPlayerProfile then
+            ns.UI.OpenPlayerProfile(val)
+        end
+    end)
+    ui.dmProfileBtn:SetSize(54, 20)
+    ui.dmProfileBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+    ui.dmProfileBtn:Hide()
+    Widgets.AttachTooltip(ui.dmProfileBtn, "Player Profile", "Open this player's standalone profile & history window.")
+
+    ui.dmWhoBtn = Widgets.CreateActionButton(threadHeader, "/who", function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        if kind == "dm" then
+            local started = Actions.LookupWho(val, Store.GetPlayer(val), function()
+                ChatWindow.Refresh()
+            end)
+            if started and ui.dmWhoBtn._label then
+                ui.dmWhoBtn._label:SetText("...")
+            end
+        end
+    end)
+    ui.dmWhoBtn:SetSize(42, 20)
+    ui.dmWhoBtn:SetPoint("RIGHT", ui.dmProfileBtn, "LEFT", -4, 0)
+    ui.dmWhoBtn:Hide()
+    Widgets.AttachTooltip(ui.dmWhoBtn, "Live /who", function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        if kind == "dm" then
+            local pr = Actions.GetPlayerPresence(val, Store.GetPlayer(val))
+            if pr.status == "offline" and pr.isLive then
+                return "Unavailable while this character is offline."
+            end
+        end
+        return "Query this player's level, guild, and current zone."
+    end)
+
+    ui.partyLootBtn = Widgets.CreateActionButton(threadHeader, "Loot", function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        if kind == "party" and ns.UI and ns.UI.PartyWindow then
+            ns.UI.PartyWindow.Open(val, "loot")
+        end
+    end)
+    ui.partyLootBtn:SetSize(44, 20)
+    ui.partyLootBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+    ui.partyLootBtn:Hide()
+    Widgets.AttachTooltip(ui.partyLootBtn, "Party Loot & Rolls", "Open this party's loot history and expandable Need/Greed roll breakdown.")
+
+    ui.partyHubBtn = Widgets.CreateActionButton(threadHeader, "Party Hub", function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        if kind == "party" and ns.UI and ns.UI.PartyWindow then
+            ns.UI.PartyWindow.Open(val, "chat")
+        end
+    end)
+    ui.partyHubBtn:SetSize(68, 20)
+    ui.partyHubBtn:SetPoint("RIGHT", ui.partyLootBtn, "LEFT", -4, 0)
+    ui.partyHubBtn:Hide()
+    Widgets.AttachTooltip(ui.partyHubBtn, "Yapper - Party", "Open the dedicated Party dialog with member profile cards, leader settings, chat, and loot.")
+
+    ui.threadTitle = threadHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    ui.threadTitle:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 8, -6)
+    ui.threadTitle:SetPoint("TOPRIGHT", ui.threadSearchBox, "TOPLEFT", -8, -6)
+    ui.threadTitle:SetJustifyH("LEFT")
+    ui.threadTitle:SetWordWrap(false)
+
+    ui.threadSubWrap = CreateFrame("Frame", nil, threadHeader)
+    ui.threadSubWrap:SetPoint("BOTTOMLEFT", threadHeader, "BOTTOMLEFT", 8, 4)
+    ui.threadSubWrap:SetPoint("BOTTOMRIGHT", threadHeader, "BOTTOMRIGHT", -8, 4)
+    ui.threadSubWrap:SetHeight(16)
+    if ui.threadSubWrap.SetHyperlinksEnabled then
+        ui.threadSubWrap:SetHyperlinksEnabled(true)
+    end
+    ui.threadSubWrap:SetScript("OnHyperlinkClick", function(_, linkData)
+        if type(linkData) == "string" and linkData:sub(1, #"yapperdm:") == "yapperdm:" then
+            local pKey = linkData:sub(#"yapperdm:" + 1)
+            if IsShiftKeyDown and IsShiftKeyDown() then
+                if ns.UI and ns.UI.OpenPlayerProfile then
+                    ns.UI.OpenPlayerProfile(pKey)
+                end
+            else
+                local p = Store.GetPlayer(pKey)
+                if Util.IsSelfPlayer(pKey, p) then
+                    if ns.UI and ns.UI.OpenPlayerProfile then
+                        ns.UI.OpenPlayerProfile(pKey)
+                    end
+                else
+                    ChatWindow.OpenDM(pKey)
+                end
+            end
+        end
+    end)
+    ui.threadSubWrap:SetScript("OnHyperlinkEnter", function(self, linkData)
+        if type(linkData) == "string" and linkData:sub(1, #"yapperdm:") == "yapperdm:" and GameTooltip then
+            local pKey = linkData:sub(#"yapperdm:" + 1)
+            local p = Store.GetPlayer(pKey)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+            GameTooltip:AddLine(Util.ColorizeName((p and p.name) or pKey, p and p.class), 1, 1, 1)
+            GameTooltip:AddLine("Click: Whisper (DM)  ·  Shift-click: Profile", 0.45, 0.82, 0.65)
+            GameTooltip:Show()
+        end
+    end)
+    ui.threadSubWrap:SetScript("OnHyperlinkLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    ui.threadSub = ui.threadSubWrap:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    Widgets.SetFontSize(ui.threadSub, math.max(11, math.min(14, Store.GetChatFontSize() - 1)))
+    ui.threadSub:SetAllPoints(ui.threadSubWrap)
+    ui.threadSub:SetJustifyH("LEFT")
+    ui.threadSub:SetWordWrap(false)
+
+    -- Bottom Compose Bar
+    ChatUI.BuildComposeBar(rightPane)
+
+    -- Dismissible Blizzard General Chat Config Warning Banner
+    local configBanner = CreateFrame("Frame", nil, rightPane)
+    configBanner:SetPoint("TOPLEFT", threadHeader, "BOTTOMLEFT", 0, -4)
+    configBanner:SetPoint("TOPRIGHT", threadHeader, "BOTTOMRIGHT", 0, -4)
+    configBanner:SetHeight(24)
+    Widgets.StylePanel(configBanner, { 0.24, 0.16, 0.05, 0.92 }, Theme.BORDER_GOLD)
+    configBanner:Hide()
+    ui.configBanner = configBanner
+
+    local bannerCloseBtn = Widgets.CreateCloseButton(configBanner, function()
+        state.dismissedConfigWarning = true
+        ChatUI.UpdateConfigWarningBanner()
+    end)
+    bannerCloseBtn:SetPoint("RIGHT", configBanner, "RIGHT", -3, 0)
+    Widgets.AttachTooltip(bannerCloseBtn, "Dismiss Warning", "Hides this notice for the current session (also checkable in Yapper Settings).")
+
+    local bannerFixBtn = Widgets.CreateActionButton(configBanner, "Fix", function()
+        Actions.FixBlizzardChatConfig()
+    end)
+    bannerFixBtn:SetSize(40, 18)
+    bannerFixBtn:SetPoint("RIGHT", bannerCloseBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(bannerFixBtn, "Restore Blizzard Chat Settings", "Re-enables missing channels and message types on Blizzard's General tab so Yapper can capture all chat. To hide duplicate Blizzard chat, use 'Hide Blizzard default chat frame' in Yapper Settings.")
+
+    ui.configBannerText = configBanner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.configBannerText:SetPoint("LEFT", configBanner, "LEFT", 7, 0)
+    ui.configBannerText:SetPoint("RIGHT", bannerFixBtn, "LEFT", -6, 0)
+    ui.configBannerText:SetJustifyH("LEFT")
+    ui.configBannerText:SetWordWrap(false)
+
+    -- Scrollable Message Stream
+    local msgWrap = CreateFrame("Frame", nil, rightPane)
+    msgWrap:SetPoint("TOPLEFT", threadHeader, "BOTTOMLEFT", 0, -5)
+    msgWrap:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, 5)
+    Widgets.StylePanel(msgWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+    ui.msgWrap = msgWrap
+
+    ui.msgScroll, ui.msgChild, ui.msgTrack, ui.updateMsgScroll = Widgets.CreateScrollPane(msgWrap, {
+        trackWidth = 6,
+        right = -10,
+        childWidth = 340,
+        wheelStep = 40,
+        onWheel = function()
+            state.isFocused = true
+            ChatUI.ClearUnreadForActiveView()
+            ChatUI.NotifyExternalBadges()
+        end,
+        onScroll = function(cur, maxScroll)
+            state.pinnedToBottom = (maxScroll <= 2) or (cur >= (maxScroll - 6))
+            if ui.jumpBottomBtn then
+                ui.jumpBottomBtn:SetShown(not state.pinnedToBottom and maxScroll > 20)
+            end
+        end,
+    })
+
+    ui.jumpBottomBtn = Widgets.CreateActionButton(msgWrap, "v Latest", function()
+        state.pinnedToBottom = true
+        local maxScroll = ui.updateMsgScroll(state.msgContentHeight)
+        ui.msgScroll:SetVerticalScroll(maxScroll)
+        ui.updateMsgScroll(state.msgContentHeight)
+    end)
+    ui.jumpBottomBtn:SetSize(64, 19)
+    ui.jumpBottomBtn:SetPoint("BOTTOMRIGHT", ui.msgScroll, "BOTTOMRIGHT", -4, 4)
+    ui.jumpBottomBtn:SetFrameLevel((ui.msgScroll:GetFrameLevel() or 1) + 6)
+    ui.jumpBottomBtn:Hide()
+
+    ui.msgEmpty = msgWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.msgEmpty:SetPoint("CENTER", ui.msgScroll, "CENTER", 0, 0)
+    ui.msgEmpty:SetPoint("LEFT", ui.msgScroll, "LEFT", 16, 0)
+    ui.msgEmpty:SetPoint("RIGHT", ui.msgScroll, "RIGHT", -16, 0)
+    ui.msgEmpty:SetJustifyH("CENTER")
+    ui.msgEmpty:Hide()
+end

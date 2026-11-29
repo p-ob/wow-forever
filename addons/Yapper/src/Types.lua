@@ -380,6 +380,15 @@
 ---@field SCROLL_THUMB YapperRGBA
 ---@field SCROLL_THUMB_HOVER YapperRGBA
 ---@field ROW_BG YapperRGBA
+---@field ROW_HOVER YapperRGBA
+---@field ROW_ACTIVE YapperRGBA
+---@field ROW_UNREAD YapperRGBA
+---@field ROW_SIDEBAR_HOVER YapperRGBA
+---@field ROW_MATCH YapperRGBA
+---@field DANGER YapperRGBA
+---@field SUCCESS YapperRGBA
+---@field WARNING YapperRGBA
+---@field GOLD_HIGHLIGHT YapperRGBA
 ---@field DIVIDER YapperRGBA
 ---@field CLOSE_HOVER YapperRGBA
 ---@field DEFAULT_CLASS_COLOR YapperRGB
@@ -537,7 +546,7 @@
 ---@field SetRetentionLimits fun(maxPerPlayer?: integer, maxTotal?: integer)
 ---@field GetStorageSummary fun(): integer, integer, integer, integer, integer
 ---@field GetRetentionStats fun(): integer, integer, integer
--- Analytics (Store/Analytics.lua)
+-- Analytics (Analytics/Store.lua)
 ---@field GetLeaderboard fun(timeframe?: YapperTimeframe, channelId?: integer, zoneId?: integer, sortMode?: YapperSortMode): YapperLeaderboardEntry[], integer
 ---@field GetChannelsSorted fun(): YapperChannelSummary[]
 ---@field GetPlayerChannelBreakdown fun(playerKey: string, timeframe?: YapperTimeframe): YapperBreakdownItem[]
@@ -545,7 +554,7 @@
 ---@field GetZonesBreakdown fun(timeframe?: YapperTimeframe): YapperBreakdownItem[], integer
 ---@field ComputeFactionSplit fun(entries: YapperLeaderboardEntry[]): YapperFactionSplit
 ---@field FindPlayer fun(query: string): string?, YapperPlayer?
--- Chat & Unread (Store/Chat.lua)
+-- Chat & Unread (Chat/Store.lua)
 ---@field GetFeed fun(timeframe?: YapperTimeframe, channelId?: integer, zoneId?: integer, factionFilter?: YapperFaction, searchQuery?: string): YapperFeedItem[]
 ---@field GetPlayerConversation fun(playerKey: string, zoneId?: integer): YapperDrawerMessage[], integer
 ---@field RecordBNetMessage fun(bnetKey: string, displayName: string, battleTag?: string, bnetAccountID?: integer, text: string, isOutgoing: boolean, lineID?: integer): boolean, string?, boolean?
@@ -560,7 +569,7 @@
 ---@field ClearAllChatVisibleUnread fun()
 ---@field GetUnread fun(threadId: string): integer
 ---@field GetTotalUnread fun(): integer
--- Party Threads (Store/Party.lua)
+-- Party Threads & Loot (Party/Store.lua, Party/LootStore.lua)
 ---@field CleanupPartyMembers fun()
 ---@field ArchiveActiveParty fun()
 ---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean): YapperPartyThread?
@@ -569,6 +578,8 @@
 ---@field GetArchivedParties fun(): YapperPartyThread[]
 ---@field GetPartyById fun(partyId: string): YapperPartyThread?
 ---@field DeleteArchivedParty fun(partyId: string): boolean
+---@field ResolvePartyParticipant fun(active: YapperPartyThread, rawName: string): string, string?, string?
+---@field GetSortedPartyMembers fun(thread: YapperPartyThread, includeLeft?: boolean): YapperPartyMember[]
 ---@field RecordPartyLootRollStart fun(rollID: integer): boolean
 ---@field RecordPartyLootChat fun(text: string): boolean
 ---@field SyncEncounterLootDrop fun(encounterID: integer, lootListKey: integer): boolean
@@ -619,6 +630,8 @@
 ---@field Actions YapperActions
 ---@field Widgets YapperWidgets
 ---@field UI YapperUI
+---@field _ChatUI? YapperChatInternal
+---@field _PartyUI? YapperPartyInternal
 
 ---@type YapperDB
 YapperDB = YapperDB

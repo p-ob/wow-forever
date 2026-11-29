@@ -1,0 +1,347 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Theme = ns.Theme
+local Util = ns.Util
+local Store = ns.Store
+local Widgets = ns.Widgets
+local PartyWindow = ns.UI.PartyWindow
+local PartyUI = ns._PartyUI
+local ui = PartyUI.ui
+local state = PartyUI.state
+
+local LOOT_ROW_HEIGHT = 34
+local ROLL_ROW_HEIGHT = 20
+
+---@class YapperPartyLootRow: Button
+---@field bg Texture
+---@field hoverBg Texture
+---@field divider Texture
+---@field treeLine Texture
+---@field expandLabel FontString
+---@field icon Texture
+---@field itemText FontString
+---@field outcomeText FontString
+---@field lootItem? YapperPartyLootItem
+---@field rollEntry? YapperPartyLootRoll
+---@field isRollSubRow? boolean
+---@field _hoveringLink? boolean
+---@field _lastLinkClick? number
+
+---@param rollType? string
+---@param rollVal? integer
+---@return string
+local function formatRollBadge(rollType, rollVal)
+    local numStr = rollVal and (" " .. tostring(rollVal)) or ""
+    if rollType == "need" then
+        return "|cff40ff40Need" .. numStr .. "|r"
+    elseif rollType == "greed" then
+        return "|cffffd100Greed" .. numStr .. "|r"
+    elseif rollType == "disenchant" then
+        return "|cffc080ffDE" .. numStr .. "|r"
+    elseif rollType == "transmog" then
+        return "|cffff80ffTmog" .. numStr .. "|r"
+    elseif rollType == "pass" then
+        return "|cff7c8798Passed|r"
+    elseif rollType == "all_passed" then
+        return "|cff7c8798All Passed|r"
+    end
+    return "|cff9aa4b4Looted|r"
+end
+
+---@param item YapperPartyLootItem
+local function openLootItemContextMenu(item)
+    ---@type YapperContextMenuItem[]
+    local items = {
+        {
+            label = "Copy Item Name",
+            onClick = function()
+                if ns.UI and ns.UI.CopyDialog then
+                    ns.UI.CopyDialog.Show(item.itemName or Util.StripChatFormatting(item.itemLink), "Copy Item Name (Ctrl+C)")
+                end
+            end,
+        },
+    }
+    local party = PartyUI.ResolveActiveParty()
+    if party and party.active and item.itemLink and item.itemLink ~= "" then
+        table.insert(items, {
+            label = "Insert Link into Party Chat",
+            onClick = function()
+                state.activeTab = "chat"
+                PartyWindow.Refresh()
+                if ui.composeInput and ui.composeInputWrap:IsShown() then
+                    ui.composeInput:SetFocus()
+                    ui.composeInput:Insert(item.itemLink .. " ")
+                    ui.composePlaceholder:Hide()
+                end
+            end,
+        })
+    end
+    if item.winnerKey then
+        table.insert(items, {
+            label = "View Winner Profile",
+            onClick = function()
+                if ns.UI and ns.UI.OpenPlayerProfile then
+                    ns.UI.OpenPlayerProfile(item.winnerKey)
+                end
+            end,
+        })
+    end
+    Widgets.ShowContextMenu(item.itemName or "Loot Item", items)
+end
+
+---@param index integer
+---@return YapperPartyLootRow
+local function getOrCreateLootRow(index)
+    local row = state.lootPool[index]
+    if row then
+        return row
+    end
+
+    row = CreateFrame("Button", nil, ui.lootChild) --[[@as YapperPartyLootRow]]
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(row)
+    bg:SetColorTexture(0, 0, 0, 0)
+    row.bg = bg
+
+    local hoverBg = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+    hoverBg:SetAllPoints(row)
+    Widgets.SetColor(hoverBg, Theme.ROW_HOVER)
+    hoverBg:Hide()
+    row.hoverBg = hoverBg
+
+    local treeLine = row:CreateTexture(nil, "ARTWORK")
+    treeLine:SetSize(1, ROLL_ROW_HEIGHT)
+    treeLine:SetPoint("LEFT", row, "LEFT", 14, 0)
+    Widgets.SetColor(treeLine, Theme.BORDER_SUBTLE)
+    treeLine:Hide()
+    row.treeLine = treeLine
+
+    local expandLabel = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    expandLabel:SetPoint("LEFT", row, "LEFT", 4, 0)
+    expandLabel:SetWidth(12)
+    expandLabel:SetJustifyH("CENTER")
+    expandLabel:SetTextColor(0.84, 0.76, 0.56)
+    row.expandLabel = expandLabel
+
+    local icon = row:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(22, 22)
+    icon:SetPoint("LEFT", row, "LEFT", 18, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.icon = icon
+
+    local outcomeText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.SetFontSize(outcomeText, 11)
+    outcomeText:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    outcomeText:SetJustifyH("RIGHT")
+    outcomeText:SetWordWrap(false)
+    row.outcomeText = outcomeText
+
+    local itemText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    Widgets.SetFontSize(itemText, 12)
+    itemText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    itemText:SetPoint("RIGHT", outcomeText, "LEFT", -8, 0)
+    itemText:SetJustifyH("LEFT")
+    itemText:SetWordWrap(false)
+    row.itemText = itemText
+
+    local divider = row:CreateTexture(nil, "ARTWORK")
+    divider:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 0)
+    divider:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -4, 0)
+    divider:SetHeight(1)
+    Widgets.SetColor(divider, Theme.DIVIDER)
+    row.divider = divider
+
+    row:SetScript("OnEnter", function(self)
+        self.hoverBg:Show()
+    end)
+    row:SetScript("OnLeave", function(self)
+        self._hoveringLink = false
+        self.hoverBg:Hide()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    Widgets.AttachChatHyperlinks(row)
+
+    row:SetScript("OnClick", function(self, button)
+        if self._lastLinkClick and (GetTime() - self._lastLinkClick) < 0.1 then
+            return
+        end
+        if self.isRollSubRow and self.rollEntry then
+            if self.rollEntry.playerKey and ns.UI and ns.UI.OpenPlayerProfile then
+                ns.UI.OpenPlayerProfile(self.rollEntry.playerKey)
+            end
+            return
+        end
+        if not self.lootItem then
+            return
+        end
+        if button == "RightButton" then
+            openLootItemContextMenu(self.lootItem)
+        elseif self.lootItem.rolls and #self.lootItem.rolls > 0 then
+            state.expandedLoot[self.lootItem.id] = not state.expandedLoot[self.lootItem.id]
+            PartyWindow.Refresh()
+        end
+    end)
+
+    state.lootPool[index] = row
+    return row
+end
+
+---@param rightPane Frame
+---@param tabBar Frame
+function PartyUI.BuildLootPane(rightPane, tabBar)
+    local lootPane = CreateFrame("Frame", nil, rightPane)
+    lootPane:SetPoint("TOPLEFT", tabBar, "BOTTOMLEFT", 0, -4)
+    lootPane:SetPoint("BOTTOMRIGHT", rightPane, "BOTTOMRIGHT", 0, 0)
+    Widgets.StylePanel(lootPane, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+    lootPane:Hide()
+    ui.lootPane = lootPane
+
+    ui.lootScroll, ui.lootChild, ui.lootTrack, ui.updateLootScroll = Widgets.CreateScrollPane(lootPane, {
+        trackWidth = 6,
+        right = -10,
+        childWidth = 380,
+        wheelStep = 36,
+    })
+
+    ui.lootEmpty = lootPane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.lootEmpty:SetPoint("CENTER", ui.lootScroll, "CENTER", 0, 0)
+    ui.lootEmpty:SetPoint("LEFT", ui.lootScroll, "LEFT", 16, 0)
+    ui.lootEmpty:SetPoint("RIGHT", ui.lootScroll, "RIGHT", -16, 0)
+    ui.lootEmpty:SetJustifyH("CENTER")
+    ui.lootEmpty:Hide()
+end
+
+---@param party YapperPartyThread?
+function PartyUI.RenderLootTab(party)
+    if not ui.lootChild then
+        return
+    end
+    local filter = PartyUI.QUALITY_FILTERS[state.lootFilterIndex] or PartyUI.QUALITY_FILTERS[1]
+    local items = party and Store.GetPartyLoot(party.id, filter.minQ) or {}
+
+    if #items == 0 then
+        for i = 1, #state.lootPool do
+            state.lootPool[i]:Hide()
+        end
+        ui.lootEmpty:SetText(
+            party
+                and ("No " .. filter.label .. " drops recorded in this run yet.\nClick the quality filter above to view all loot.")
+                or "Join a party to track drops and Need/Greed rolls."
+        )
+        ui.lootEmpty:Show()
+        state.lootContentHeight = 1
+        ui.lootChild:SetHeight(1)
+        ui.lootScroll:SetVerticalScroll(0)
+        ui.updateLootScroll(1)
+        return
+    end
+
+    ui.lootEmpty:Hide()
+    local contentW = math.max(180, (ui.lootScroll:GetWidth() or 380) - 4)
+    ui.lootChild:SetWidth(contentW)
+
+    local yOffset = 2
+    local poolIdx = 0
+
+    for i = 1, #items do
+        local item = items[i]
+        local rolls = item.rolls or {}
+        local hasRolls = #rolls > 0
+        local isExpanded = hasRolls and (state.expandedLoot[item.id] == true)
+
+        poolIdx = poolIdx + 1
+        local row = getOrCreateLootRow(poolIdx)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", ui.lootChild, "TOPLEFT", 0, -yOffset)
+        row:SetWidth(contentW)
+        row:SetHeight(LOOT_ROW_HEIGHT)
+        row.isRollSubRow = false
+        row.lootItem = item
+        row.rollEntry = nil
+
+        row.bg:SetColorTexture(isExpanded and 0.22 or 0, isExpanded and 0.16 or 0, isExpanded and 0.10 or 0, isExpanded and 0.45 or 0)
+        row.treeLine:Hide()
+        row.expandLabel:Show()
+        row.expandLabel:SetText(hasRolls and (isExpanded and "v" or ">") or "·")
+
+        local tex = item.icon
+        if not tex and item.itemID and C_Item and C_Item.GetItemIconByID then
+            tex = C_Item.GetItemIconByID(item.itemID)
+        end
+        row.icon:SetTexture(tex or "Interface\\Icons\\INV_Misc_QuestionMark")
+        row.icon:Show()
+
+        row.itemText:ClearAllPoints()
+        row.itemText:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+        row.itemText:SetPoint("RIGHT", row.outcomeText, "LEFT", -8, 0)
+        local qtyTag = (item.quantity and item.quantity > 1) and (" |cffb8ae99x" .. item.quantity .. "|r") or ""
+        local tsTag = "|cff7c8798[" .. Util.FormatMessageTimestamp(item.t) .. "]|r "
+        row.itemText:SetText(tsTag .. (item.itemLink or item.itemName or "Item") .. qtyTag)
+
+        if item.pending then
+            local rollCountStr = hasRolls and (" (" .. #rolls .. ")") or ""
+            row.outcomeText:SetText("|cffffd100Rolling..." .. rollCountStr .. "|r")
+        elseif item.allPassed then
+            row.outcomeText:SetText(formatRollBadge("all_passed"))
+        elseif item.winnerName then
+            local winnerColored = Util.ColorizeName(item.winnerName, item.winnerClass)
+            local rollBadge = formatRollBadge(item.winnerRollType, item.winnerRoll)
+            row.outcomeText:SetText(winnerColored .. "  " .. rollBadge)
+        else
+            row.outcomeText:SetText("|cff8c96a6Dropped|r")
+        end
+
+        row.divider:SetShown(not isExpanded and i < #items)
+        row:Show()
+        yOffset = yOffset + LOOT_ROW_HEIGHT
+
+        if isExpanded then
+            for j = 1, #rolls do
+                local r = rolls[j]
+                poolIdx = poolIdx + 1
+                local sub = getOrCreateLootRow(poolIdx)
+                sub:ClearAllPoints()
+                sub:SetPoint("TOPLEFT", ui.lootChild, "TOPLEFT", 0, -yOffset)
+                sub:SetWidth(contentW)
+                sub:SetHeight(ROLL_ROW_HEIGHT)
+                sub.isRollSubRow = true
+                sub.lootItem = item
+                sub.rollEntry = r
+
+                sub.bg:SetColorTexture(0.08, 0.07, 0.06, 0.55)
+                sub.treeLine:Show()
+                sub.expandLabel:Hide()
+                sub.icon:Hide()
+
+                sub.itemText:ClearAllPoints()
+                sub.itemText:SetPoint("LEFT", sub, "LEFT", 24, 0)
+                sub.itemText:SetPoint("RIGHT", sub.outcomeText, "LEFT", -8, 0)
+                local winStar = r.isWinner and "|cffffd100*|r " or "  "
+                sub.itemText:SetText(winStar .. Util.ColorizeName(r.playerName, r.playerClass))
+                sub.outcomeText:SetText(formatRollBadge(r.rollType, r.roll))
+                sub.divider:SetShown(j == #rolls and i < #items)
+                sub:Show()
+                yOffset = yOffset + ROLL_ROW_HEIGHT
+            end
+        end
+    end
+
+    for i = poolIdx + 1, #state.lootPool do
+        state.lootPool[i].lootItem = nil
+        state.lootPool[i].rollEntry = nil
+        state.lootPool[i]:Hide()
+    end
+
+    state.lootContentHeight = math.max(1, yOffset + 2)
+    ui.lootChild:SetHeight(state.lootContentHeight)
+    local maxScroll = ui.updateLootScroll(state.lootContentHeight)
+    if (ui.lootScroll:GetVerticalScroll() or 0) > maxScroll then
+        ui.lootScroll:SetVerticalScroll(maxScroll)
+        ui.updateLootScroll(state.lootContentHeight)
+    end
+end
