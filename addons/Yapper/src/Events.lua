@@ -1,0 +1,433 @@
+---@type string, YapperNS
+local addonName, ns = ...
+
+local Config = ns.Config
+local Util = ns.Util
+local Store = ns.Store
+
+local refreshPending = false
+
+local function scheduleUIRefresh()
+    if refreshPending then
+        return
+    end
+    refreshPending = true
+    local function doRefresh()
+        refreshPending = false
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+        if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
+            ns.UI.SettingsWindow.Refresh()
+        end
+        if ns.UI and ns.UI.PartyWindow and ns.UI.PartyWindow.Refresh then
+            ns.UI.PartyWindow.Refresh()
+        end
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, doRefresh)
+    else
+        doRefresh()
+    end
+end
+
+---@param recorded boolean
+---@param threadId? string
+---@param isSelf? boolean
+local function handleRecordedMessage(recorded, threadId, isSelf)
+    if not recorded then
+        return
+    end
+    if threadId and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnNewMessage then
+        ns.UI.ChatWindow.OnNewMessage(threadId, isSelf)
+    end
+    if isSelf then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+        if ns.UI and ns.UI.PartyWindow and ns.UI.PartyWindow.Refresh then
+            ns.UI.PartyWindow.Refresh()
+        end
+        return
+    end
+    scheduleUIRefresh()
+end
+
+---@return string?
+local function getCurrentZoneName()
+    local zone = (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil
+    if hasanysecretvalues and hasanysecretvalues(zone) then
+        return nil
+    end
+    if type(zone) == "string" and zone ~= "" then
+        return zone
+    end
+    return nil
+end
+
+---@param channelLabel string
+---@param text any
+---@param playerName any
+---@param lineID any
+---@param guid any
+local function recordLocalChat(channelLabel, text, playerName, lineID, guid)
+    if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid) then
+        return
+    end
+    local zone = getCurrentZoneName()
+    local baseName = zone and (channelLabel .. " - " .. zone) or channelLabel
+    local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, baseName, baseName, guid, lineID)
+    handleRecordedMessage(recorded, threadId, isSelf)
+end
+
+---@type table<string, string>
+local SIMPLE_CHAT_EVENTS = {
+    CHAT_MSG_WHISPER = "Whisper",
+    CHAT_MSG_PARTY = "Party",
+    CHAT_MSG_PARTY_LEADER = "Party",
+    CHAT_MSG_INSTANCE_CHAT = "Instance",
+    CHAT_MSG_INSTANCE_CHAT_LEADER = "Instance",
+    CHAT_MSG_RAID = "Raid",
+    CHAT_MSG_RAID_LEADER = "Raid",
+    CHAT_MSG_RAID_WARNING = "Raid",
+    CHAT_MSG_GUILD = "Guild",
+    CHAT_MSG_OFFICER = "Officer",
+}
+
+---@type table<string, string>
+local LOCAL_CHAT_EVENTS = {
+    CHAT_MSG_SAY = "Local",
+    CHAT_MSG_YELL = "Local",
+}
+
+local eventFrame = CreateFrame("Frame")
+eventFrame:RegisterEvent("ADDON_LOADED")
+eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("GLOBAL_MOUSE_DOWN")
+eventFrame:RegisterEvent("FRIENDLIST_UPDATE")
+eventFrame:RegisterEvent("GUILD_ROSTER_UPDATE")
+eventFrame:RegisterEvent("CHAT_MSG_SYSTEM")
+eventFrame:RegisterEvent("BN_FRIEND_INFO_CHANGED")
+eventFrame:RegisterEvent("BN_FRIEND_LIST_SIZE_CHANGED")
+eventFrame:RegisterEvent("BN_FRIEND_ACCOUNT_ONLINE")
+eventFrame:RegisterEvent("BN_FRIEND_ACCOUNT_OFFLINE")
+eventFrame:RegisterEvent("GROUP_JOINED")
+eventFrame:RegisterEvent("GROUP_LEFT")
+eventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+eventFrame:RegisterEvent("PARTY_LEADER_CHANGED")
+eventFrame:RegisterEvent("PARTY_LOOT_METHOD_CHANGED")
+eventFrame:RegisterEvent("RAID_TARGET_UPDATE")
+eventFrame:RegisterEvent("READY_CHECK")
+eventFrame:RegisterEvent("READY_CHECK_CONFIRM")
+eventFrame:RegisterEvent("READY_CHECK_FINISHED")
+eventFrame:RegisterEvent("UNIT_CONNECTION")
+eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+eventFrame:RegisterEvent("CHANNEL_UI_UPDATE")
+eventFrame:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE")
+eventFrame:RegisterEvent("UPDATE_CHAT_WINDOWS")
+eventFrame:RegisterEvent("UPDATE_FLOATING_CHAT_WINDOWS")
+eventFrame:RegisterEvent("CVAR_UPDATE")
+eventFrame:RegisterEvent("UPDATE_BINDINGS")
+eventFrame:RegisterEvent("CHAT_MSG_CHANNEL")
+eventFrame:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
+eventFrame:RegisterEvent("CHAT_MSG_BN_WHISPER")
+eventFrame:RegisterEvent("CHAT_MSG_BN_WHISPER_INFORM")
+eventFrame:RegisterEvent("CHAT_MSG_LOOT")
+eventFrame:RegisterEvent("START_LOOT_ROLL")
+eventFrame:RegisterEvent("LOOT_HISTORY_UPDATE_DROP")
+eventFrame:RegisterEvent("LOOT_HISTORY_UPDATE_ENCOUNTER")
+eventFrame:RegisterEvent("WHO_LIST_UPDATE")
+for ev in pairs(SIMPLE_CHAT_EVENTS) do
+    eventFrame:RegisterEvent(ev)
+end
+for ev in pairs(LOCAL_CHAT_EVENTS) do
+    eventFrame:RegisterEvent(ev)
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+    if event == "ADDON_LOADED" then
+        local loadedName = ...
+        if loadedName ~= addonName then
+            return
+        end
+        Store.Init()
+        Store.SyncActiveParty()
+        if ns.Actions and ns.Actions.RefreshFriendsCache then
+            ns.Actions.RefreshFriendsCache()
+        end
+        if ns.UI and ns.UI.Init then
+            ns.UI.Init()
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Init then
+            ns.UI.ChatWindow.Init()
+        end
+        if ns.UI and ns.UI.MinimapButton and ns.UI.MinimapButton.Init then
+            ns.UI.MinimapButton.Init()
+        end
+        if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Init then
+            ns.UI.SettingsWindow.Init()
+        end
+        if ns.UI and ns.UI.PartyWindow and ns.UI.PartyWindow.Init then
+            ns.UI.PartyWindow.Init()
+        end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        local isInitialLogin, isReloadingUi = ...
+        if isInitialLogin and not isReloadingUi then
+            Store.RecordSessionStart()
+        end
+        Store.SyncActiveParty()
+        if C_FriendList and C_FriendList.ShowFriends then
+            C_FriendList.ShowFriends()
+        end
+        if IsInGuild and IsInGuild() and C_GuildInfo and C_GuildInfo.GuildRoster then
+            C_GuildInfo.GuildRoster()
+        end
+        if ns.Actions and ns.Actions.RefreshFriendsCache then
+            ns.Actions.RefreshFriendsCache()
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
+            ns.UI.ChatWindow.SyncEnterBinding()
+        end
+        if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
+            ns.Actions.ApplyBlizzardChatVisibility()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0.5, function()
+                    ns.Actions.ApplyBlizzardChatVisibility()
+                end)
+            end
+        end
+        scheduleUIRefresh()
+    elseif event == "FRIENDLIST_UPDATE"
+        or event == "BN_FRIEND_INFO_CHANGED"
+        or event == "BN_FRIEND_LIST_SIZE_CHANGED"
+        or event == "BN_FRIEND_ACCOUNT_ONLINE"
+        or event == "BN_FRIEND_ACCOUNT_OFFLINE"
+    then
+        if ns.Actions and ns.Actions.ScheduleFriendsCacheRefresh then
+            ns.Actions.ScheduleFriendsCacheRefresh(scheduleUIRefresh)
+        else
+            scheduleUIRefresh()
+        end
+    elseif event == "GUILD_ROSTER_UPDATE" then
+        if ns.Actions and ns.Actions.RefreshGuildCache then
+            ns.Actions.RefreshGuildCache()
+        end
+        scheduleUIRefresh()
+    elseif event == "CHAT_MSG_SYSTEM" then
+        local text = ...
+        if not (hasanysecretvalues and hasanysecretvalues(text)) and type(text) == "string" then
+            if ns.Actions and ns.Actions.HandleSystemOfflineMessage and ns.Actions.HandleSystemOfflineMessage(text) then
+                scheduleUIRefresh()
+            end
+        end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatStarted then
+            ns.UI.ChatWindow.OnCombatStarted()
+        end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatEnded then
+            ns.UI.ChatWindow.OnCombatEnded()
+        end
+    elseif event == "GLOBAL_MOUSE_DOWN" then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnGlobalMouseDown then
+            ns.UI.ChatWindow.OnGlobalMouseDown()
+        end
+    elseif event == "GROUP_JOINED" then
+        local _, partyGUID = ...
+        if hasanysecretvalues and hasanysecretvalues(partyGUID) then
+            partyGUID = nil
+        end
+        local active = Store.SyncActiveParty(partyGUID)
+        if active and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnPartyJoined then
+            ns.UI.ChatWindow.OnPartyJoined(active)
+        end
+        scheduleUIRefresh()
+    elseif event == "GROUP_LEFT" then
+        Store.ClearReadyCheck()
+        Store.ArchiveActiveParty()
+        scheduleUIRefresh()
+    elseif event == "GROUP_ROSTER_UPDATE"
+        or event == "PARTY_LEADER_CHANGED"
+        or event == "PARTY_LOOT_METHOD_CHANGED"
+        or event == "RAID_TARGET_UPDATE"
+        or event == "UNIT_CONNECTION"
+        or event == "ZONE_CHANGED_NEW_AREA"
+    then
+        Store.SyncActiveParty()
+        scheduleUIRefresh()
+    elseif event == "READY_CHECK" then
+        local initiator = ...
+        Store.StartReadyCheck()
+        if not (hasanysecretvalues and hasanysecretvalues(initiator)) and type(initiator) == "string" and initiator ~= "" then
+            Store.SetMemberReadyState(initiator, true)
+        end
+        scheduleUIRefresh()
+    elseif event == "READY_CHECK_CONFIRM" then
+        local unitTarget, isReady = ...
+        if not (hasanysecretvalues and hasanysecretvalues(unitTarget, isReady)) and type(unitTarget) == "string" then
+            Store.SetMemberReadyState(unitTarget, isReady and true or false)
+        end
+        scheduleUIRefresh()
+    elseif event == "READY_CHECK_FINISHED" then
+        if C_Timer and C_Timer.After then
+            C_Timer.After(6, function()
+                Store.ClearReadyCheck()
+                scheduleUIRefresh()
+            end)
+        else
+            Store.ClearReadyCheck()
+        end
+        scheduleUIRefresh()
+    elseif event == "CHAT_MSG_LOOT" then
+        local text = ...
+        if not (hasanysecretvalues and hasanysecretvalues(text)) and type(text) == "string" then
+            if Store.RecordPartyLootChat(text) then
+                scheduleUIRefresh()
+            end
+        end
+    elseif event == "START_LOOT_ROLL" then
+        local rollID = ...
+        if not (hasanysecretvalues and hasanysecretvalues(rollID)) and type(rollID) == "number" then
+            if Store.RecordPartyLootRollStart(rollID) then
+                scheduleUIRefresh()
+            end
+        end
+    elseif event == "LOOT_HISTORY_UPDATE_DROP" then
+        local encounterID, lootListKey = ...
+        if not (hasanysecretvalues and hasanysecretvalues(encounterID, lootListKey))
+            and type(encounterID) == "number"
+            and type(lootListKey) == "number"
+        then
+            if Store.SyncEncounterLootDrop(encounterID, lootListKey) then
+                scheduleUIRefresh()
+            end
+        end
+    elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
+        local encounterID = ...
+        if not (hasanysecretvalues and hasanysecretvalues(encounterID))
+            and type(encounterID) == "number"
+            and C_LootHistory
+            and C_LootHistory.GetSortedDropsForEncounter
+        then
+            local ok, drops = pcall(C_LootHistory.GetSortedDropsForEncounter, encounterID)
+            if ok and type(drops) == "table" then
+                local anyUpdated = false
+                for i = 1, #drops do
+                    local d = drops[i]
+                    local listKey = type(d) == "table" and (rawget(d, "lootListKey") or rawget(d, "lootListID")) or nil
+                    if type(listKey) == "number" then
+                        if Store.SyncEncounterLootDrop(encounterID, listKey) then
+                            anyUpdated = true
+                        end
+                    end
+                end
+                if anyUpdated then
+                    scheduleUIRefresh()
+                end
+            end
+        end
+    elseif event == "CHANNEL_UI_UPDATE"
+        or event == "CHAT_MSG_CHANNEL_NOTICE"
+        or event == "UPDATE_CHAT_WINDOWS"
+        or event == "UPDATE_FLOATING_CHAT_WINDOWS"
+    then
+        if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
+            ns.Actions.ApplyBlizzardChatVisibility()
+        end
+        scheduleUIRefresh()
+    elseif event == "UPDATE_BINDINGS" then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
+            ns.UI.ChatWindow.SyncEnterBinding()
+        end
+    elseif event == "CVAR_UPDATE" then
+        local cvarName = ...
+        if type(cvarName) == "string" and cvarName:lower():gsub("_", "") == "showtimestamps" then
+            scheduleUIRefresh()
+        end
+    elseif event == "CHAT_MSG_CHANNEL" then
+        local text, playerName, _, channelName, _, _, _, _, channelBaseName, _, lineID, guid = ...
+
+        -- 12.0 / Midnight secret-value safety guard
+        if hasanysecretvalues and hasanysecretvalues(text, playerName, channelName, channelBaseName, lineID, guid) then
+            return
+        end
+
+        local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID)
+        handleRecordedMessage(recorded, threadId, isSelf)
+    elseif LOCAL_CHAT_EVENTS[event] then
+        local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
+        recordLocalChat(LOCAL_CHAT_EVENTS[event], text, playerName, lineID, guid)
+    elseif SIMPLE_CHAT_EVENTS[event] then
+        local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
+        if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid) then
+            return
+        end
+        local chan = SIMPLE_CHAT_EVENTS[event]
+        local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, chan, chan, guid, lineID)
+        handleRecordedMessage(recorded, threadId, isSelf)
+    elseif event == "CHAT_MSG_WHISPER_INFORM" then
+        local text, targetName, _, _, _, _, _, _, _, _, lineID = ...
+        local selfFullName, myGuid = Util.GetSelfIdentity()
+
+        if hasanysecretvalues and hasanysecretvalues(text, targetName, lineID) then
+            return
+        end
+        if type(text) ~= "string" then
+            return
+        end
+
+        -- Prefer existing stored full name (preserving WoW: Forever surnames) if already recorded by GUID
+        local existingSelfKey = Store.FindPlayerByGUID(myGuid)
+        if existingSelfKey then
+            selfFullName = existingSelfKey
+        end
+        if type(selfFullName) ~= "string" or selfFullName == "" then
+            return
+        end
+
+        local selfKey = Util.NormalizePlayer(selfFullName)
+        local targetDisplay = targetName
+        local targetKeyNormalized = nil
+        if type(targetName) == "string" and targetName ~= "" then
+            local targetKey, shortTarget = Util.NormalizePlayer(targetName)
+            -- Avoid double-counting if whispering yourself (CHAT_MSG_WHISPER also fires)
+            if targetKey:lower() == selfKey:lower() then
+                return
+            end
+            local resolvedKey = Store.FindPlayerByName and Store.FindPlayerByName(targetKey) or nil
+            if not resolvedKey then
+                resolvedKey = Store.FindPlayerByName and Store.FindPlayerByName(shortTarget) or nil
+            end
+            targetKeyNormalized = resolvedKey or targetKey
+            targetDisplay = shortTarget
+        end
+
+        local formatted = (type(targetDisplay) == "string" and targetDisplay ~= "")
+            and ("[To " .. targetDisplay .. "] " .. text)
+            or text
+
+        local recorded, threadId, _, isSelf = Store.RecordMessage(formatted, selfFullName, "Whisper", "Whisper", myGuid, lineID, targetKeyNormalized)
+        handleRecordedMessage(recorded, threadId, isSelf)
+    elseif event == "CHAT_MSG_BN_WHISPER" or event == "CHAT_MSG_BN_WHISPER_INFORM" then
+        local text, playerName, _, _, _, _, _, _, _, _, lineID, _, bnSenderID = ...
+        if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, bnSenderID) then
+            return
+        end
+        if type(text) ~= "string" or type(bnSenderID) ~= "number" or bnSenderID <= 0 then
+            return
+        end
+        local bnetKey, displayName, battleTag = ns.Actions.ResolveBNetSender(bnSenderID, playerName)
+        local isOutgoing = (event == "CHAT_MSG_BN_WHISPER_INFORM")
+        local recorded, threadId, isSelf = Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnSenderID, text, isOutgoing, lineID)
+        handleRecordedMessage(recorded, threadId, isSelf)
+    elseif event == "WHO_LIST_UPDATE" then
+        if ns.Actions and ns.Actions.OnWhoListUpdate then
+            ns.Actions.OnWhoListUpdate()
+        end
+    end
+end)

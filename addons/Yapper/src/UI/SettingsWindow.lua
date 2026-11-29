@@ -1,0 +1,729 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Config = ns.Config
+local Layout = ns.Layout
+local Theme = ns.Theme
+local Util = ns.Util
+local Store = ns.Store
+local Widgets = ns.Widgets
+
+ns.UI = ns.UI or {}
+---@class YapperSettingsWindow
+local SettingsWindow = {}
+ns.UI.SettingsWindow = SettingsWindow
+
+local PANEL_WIDTH = 360
+local PANEL_HEIGHT = 488
+local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
+local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
+local MAX_TOTAL_STEPS = { 5000, 10000, 25000, 50000, 100000 }
+local MAX_PER_PLAYER_STEPS = { 50, 100, 200, 500, 1000, 2000 }
+
+local TIMESTAMP_OPTIONS = {
+    { value = "wow", label = "WoW Default" },
+    { isDivider = true },
+    { value = "none", label = "None" },
+    { value = "%I:%M", label = "03:27  (12h)" },
+    { value = "%I:%M:%S", label = "03:27:32  (12h + sec)" },
+    { value = "%I:%M %p", label = "03:27 PM  (12h AM/PM)" },
+    { value = "%I:%M:%S %p", label = "03:27:32 PM  (12h AM/PM + sec)" },
+    { value = "%H:%M", label = "15:27  (24h)" },
+    { value = "%H:%M:%S", label = "15:27:32  (24h + sec)" },
+}
+
+local ui = {}
+local state = {
+    confirmResetAll = false,
+    confirmToken = 0,
+}
+
+---@param list number[]
+---@param current number
+---@param delta integer
+---@return number
+local function stepValue(list, current, delta)
+    local bestIdx = 1
+    local bestDiff = math.huge
+    for i = 1, #list do
+        local d = math.abs(list[i] - current)
+        if d < bestDiff then
+            bestDiff = d
+            bestIdx = i
+        end
+    end
+    local nextIdx = math.max(1, math.min(#list, bestIdx + delta))
+    return list[nextIdx]
+end
+
+local function applyAllWindowOpacity()
+    if ns.UI and ns.UI.ApplyOpacity then
+        ns.UI.ApplyOpacity()
+    end
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyOpacity then
+        ns.UI.ChatWindow.ApplyOpacity()
+    end
+    if ns.UI and ns.UI.PartyWindow and ns.UI.PartyWindow.ApplyOpacity then
+        ns.UI.PartyWindow.ApplyOpacity()
+    end
+end
+
+---@param parent Frame
+---@param yOffset number
+---@param text string
+---@return number nextY
+local function createSectionHeader(parent, yOffset, text)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
+    fs:SetText(text)
+    fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -(yOffset + 14))
+    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -(yOffset + 14))
+    line:SetHeight(1)
+    Widgets.SetColor(line, Theme.BORDER_SUBTLE)
+
+    return yOffset + 22
+end
+
+---@param parent Frame
+---@param yOffset number
+---@param label string
+---@param tooltipTitle string
+---@param tooltipBody string
+---@param onToggle fun(checked: boolean)
+---@return table rowCtrl, number nextY
+local function createCheckboxRow(parent, yOffset, label, tooltipTitle, tooltipBody, onToggle)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
+    btn:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -yOffset)
+    btn:SetHeight(24)
+
+    local hover = btn:CreateTexture(nil, "BACKGROUND")
+    hover:SetAllPoints(btn)
+    hover:SetColorTexture(0.75, 0.62, 0.35, 0.10)
+    hover:Hide()
+
+    local box = CreateFrame("Frame", nil, btn)
+    box:SetSize(14, 14)
+    box:SetPoint("LEFT", btn, "LEFT", 2, 0)
+    Widgets.StylePanel(box, Theme.CONTROL_BG, Theme.BORDER)
+
+    local check = box:CreateTexture(nil, "OVERLAY")
+    check:SetPoint("TOPLEFT", box, "TOPLEFT", 3, -3)
+    check:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -3, 3)
+    Widgets.SetColor(check, Theme.ACCENT)
+    check:Hide()
+
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    fs:SetPoint("RIGHT", btn, "RIGHT", -4, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetText(label)
+    fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+
+    local ctrl = {
+        checked = false,
+        setChecked = function(val)
+            check:SetShown(val and true or false)
+        end,
+    }
+
+    btn:SetScript("OnEnter", function()
+        hover:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        hover:Hide()
+    end)
+    btn:SetScript("OnClick", function()
+        ctrl.checked = not ctrl.checked
+        ctrl.setChecked(ctrl.checked)
+        onToggle(ctrl.checked)
+    end)
+    Widgets.AttachTooltip(btn, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
+
+    return ctrl, yOffset + 25
+end
+
+---@param parent Frame
+---@param yOffset number
+---@param label string
+---@param tooltipTitle string
+---@param tooltipBody string
+---@param onStep fun(delta: integer)
+---@return table rowCtrl, number nextY
+local function createStepperRow(parent, yOffset, label, tooltipTitle, tooltipBody, onStep)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
+    row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -yOffset)
+    row:SetHeight(24)
+    row:EnableMouse(true)
+    Widgets.AttachTooltip(row, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
+
+    local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", row, "LEFT", 2, 0)
+    fs:SetText(label)
+    fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+
+    local plusBtn = Widgets.CreateTitleButton(row, "+", Theme.CONTROL_HOVER, function()
+        onStep(1)
+    end)
+    plusBtn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+
+    local valueBox = CreateFrame("Frame", nil, row)
+    valueBox:SetSize(64, 20)
+    valueBox:SetPoint("RIGHT", plusBtn, "LEFT", -3, 0)
+    Widgets.StylePanel(valueBox, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local valueFS = valueBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    valueFS:SetAllPoints(valueBox)
+    valueFS:SetJustifyH("CENTER")
+    valueFS:SetTextColor(1, 0.94, 0.78)
+
+    local minusBtn = Widgets.CreateTitleButton(row, "-", Theme.CONTROL_HOVER, function()
+        onStep(-1)
+    end)
+    minusBtn:SetPoint("RIGHT", valueBox, "LEFT", -3, 0)
+
+    local ctrl = {
+        setValue = function(text)
+            valueFS:SetText(text)
+        end,
+    }
+
+    return ctrl, yOffset + 27
+end
+
+---@param parent Frame
+---@param yOffset number
+---@param label string
+---@param tooltipTitle string
+---@param tooltipBody string
+---@param onClick fun()
+---@return table rowCtrl, number nextY
+local function createDropdownRow(parent, yOffset, label, tooltipTitle, tooltipBody, onClick)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
+    row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -yOffset)
+    row:SetHeight(24)
+
+    local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", row, "LEFT", 2, 0)
+    fs:SetText(label)
+    fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+
+    local btn = CreateFrame("Button", nil, row)
+    btn:SetSize(164, 21)
+    btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    Widgets.StylePanel(btn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local chevron = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    chevron:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+    chevron:SetText("v")
+    chevron:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+
+    local valueFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    valueFS:SetPoint("LEFT", btn, "LEFT", 7, 0)
+    valueFS:SetPoint("RIGHT", chevron, "LEFT", -4, 0)
+    valueFS:SetJustifyH("LEFT")
+    valueFS:SetWordWrap(false)
+    valueFS:SetTextColor(1, 0.94, 0.78)
+
+    btn:SetScript("OnEnter", function()
+        Widgets.SetColor(btn._bg, Theme.CONTROL_HOVER)
+    end)
+    btn:SetScript("OnLeave", function()
+        Widgets.SetColor(btn._bg, Theme.CONTROL_BG)
+    end)
+    btn:SetScript("OnClick", onClick)
+    Widgets.AttachTooltip(btn, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
+
+    local ctrl = {
+        setValue = function(text)
+            valueFS:SetText(text)
+        end,
+    }
+    return ctrl, yOffset + 30
+end
+
+local function formatTimestampButtonLabel()
+    local mode = Store.GetChatTimestampMode()
+    if mode == "wow" then
+        local wowFmt = Util.GetWoWChatTimestampFormat()
+        if wowFmt then
+            local sample = Util.FormatMessageTimestamp(time())
+            return "WoW Default (" .. sample .. ")"
+        end
+        return "WoW Default (None)"
+    end
+    if mode == "none" then
+        return "None"
+    end
+    for i = 1, #TIMESTAMP_OPTIONS do
+        local opt = TIMESTAMP_OPTIONS[i]
+        if opt.value == mode then
+            return opt.label:gsub("%s+%([^%)]+%)$", "")
+        end
+    end
+    return Util.FormatMessageTimestamp(time())
+end
+
+local function openTimestampMenu()
+    local current = Store.GetChatTimestampMode()
+    local wowFmt = Util.GetWoWChatTimestampFormat()
+    local wowSuffix = " (None)"
+    if wowFmt then
+        local ok, sample = pcall(date, Util.Trim(wowFmt), time())
+        if ok and type(sample) == "string" and sample ~= "" then
+            wowSuffix = " (" .. Util.Trim(sample) .. ")"
+        end
+    end
+
+    ---@type YapperContextMenuItem[]
+    local menuItems = {}
+    for i = 1, #TIMESTAMP_OPTIONS do
+        local opt = TIMESTAMP_OPTIONS[i]
+        if opt.isDivider then
+            table.insert(menuItems, { isDivider = true })
+        else
+            local optVal = opt.value
+            local display = (optVal == "wow") and ("WoW Default" .. wowSuffix) or opt.label
+            local isSelected = (current == optVal)
+            table.insert(menuItems, {
+                label = (isSelected and "* " or "   ") .. display,
+                color = isSelected and { Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1 } or Theme.TEXT_PARCHMENT,
+                onClick = function()
+                    Store.SetChatTimestampMode(optVal)
+                    SettingsWindow.Refresh()
+                    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                        ns.UI.ChatWindow.Refresh()
+                    end
+                    if ns.UI and ns.UI.Refresh then
+                        ns.UI.Refresh()
+                    end
+                end,
+            })
+        end
+    end
+    Widgets.ShowContextMenu("Chat Timestamps", menuItems)
+end
+
+local function resetConfirmState()
+    state.confirmResetAll = false
+    if ui.resetAllBtn and ui.resetAllBtn._label then
+        ui.resetAllBtn._label:SetText("Reset All Data")
+        ui.resetAllBtn._label:SetTextColor(1, 0.82, 0)
+    end
+end
+
+function SettingsWindow.Refresh()
+    if not ui.frame or not ui.frame:IsShown() then
+        return
+    end
+
+    if ui.fontStepper then
+        ui.fontStepper.setValue(Store.GetChatFontSize() .. "pt")
+    end
+    if ui.enterCheck then
+        ui.enterCheck.checked = Store.GetChatCaptureEnter()
+        ui.enterCheck.setChecked(ui.enterCheck.checked)
+    end
+    if ui.foldSpamCheck then
+        ui.foldSpamCheck.checked = Store.GetChatFoldSpam()
+        ui.foldSpamCheck.setChecked(ui.foldSpamCheck.checked)
+    end
+    if ui.whisperSoundCheck then
+        ui.whisperSoundCheck.checked = Store.GetChatWhisperSound()
+        ui.whisperSoundCheck.setChecked(ui.whisperSoundCheck.checked)
+    end
+    if ui.timestampDropdown then
+        ui.timestampDropdown.setValue(formatTimestampButtonLabel())
+    end
+
+    if ui.minimapCheck then
+        local miniCfg = Store.GetMinimapConfig()
+        ui.minimapCheck.checked = not (miniCfg and miniCfg.hidden)
+        ui.minimapCheck.setChecked(ui.minimapCheck.checked)
+    end
+    if ui.hideBlizzCheck then
+        ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
+        ui.hideBlizzCheck.setChecked(ui.hideBlizzCheck.checked)
+    end
+    if ui.blizzChatStatus and ns.Actions and ns.Actions.AuditBlizzardChatConfig then
+        local audit = ns.Actions.AuditBlizzardChatConfig()
+        if audit.hasIssues then
+            ui.blizzChatStatus:SetText("|cffffb84d! " .. audit.summary .. "|r")
+            if ui.blizzChatFixBtn then
+                ui.blizzChatFixBtn:Show()
+            end
+        else
+            ui.blizzChatStatus:SetText("|cff55e68aBlizzard General Chat: All recommended channels enabled|r")
+            if ui.blizzChatFixBtn then
+                ui.blizzChatFixBtn:Hide()
+            end
+        end
+    end
+    if ui.opacityStepper then
+        local pct = math.floor((Store.GetWindowOpacity() * 100) + 0.5)
+        ui.opacityStepper.setValue(pct .. "%")
+    end
+
+    local total, maxPer, maxTotal, playerCount, archivedCount = Store.GetStorageSummary()
+    if ui.storageStats then
+        ui.storageStats:SetText(string.format(
+            "|cffc8bfa8Saved:|r %d / %d msgs  ·  %d players  ·  %d past parties",
+            total,
+            maxTotal,
+            playerCount,
+            archivedCount
+        ))
+    end
+    if ui.maxTotalStepper then
+        ui.maxTotalStepper.setValue(tostring(maxTotal))
+    end
+    if ui.maxPerPlayerStepper then
+        ui.maxPerPlayerStepper.setValue(tostring(maxPer))
+    end
+end
+
+function SettingsWindow.Show()
+    if not ui.frame then
+        SettingsWindow.Init()
+    end
+    if not ui.frame then
+        return
+    end
+    resetConfirmState()
+    ui.frame:Show()
+    ui.frame:Raise()
+    SettingsWindow.Refresh()
+end
+
+function SettingsWindow.Hide()
+    if ui.frame then
+        ui.frame:Hide()
+    end
+end
+
+function SettingsWindow.Toggle()
+    if not ui.frame then
+        SettingsWindow.Init()
+    end
+    if ui.frame and ui.frame:IsShown() then
+        SettingsWindow.Hide()
+    else
+        SettingsWindow.Show()
+    end
+end
+
+local function tryRegisterBlizzardAddOnCategory()
+    local blizzSettings = _G["Settings"]
+    if type(blizzSettings) ~= "table" or not blizzSettings.RegisterCanvasLayoutCategory or not blizzSettings.RegisterAddOnCategory then
+        return
+    end
+    local canvas = CreateFrame("Frame")
+    local title = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", canvas, "TOPLEFT", 16, -16)
+    title:SetText("Yapper")
+
+    local desc = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    desc:SetText("Configure Yapper Chat, window opacity, minimap launcher, and storage limits.")
+
+    local openBtn = CreateFrame("Button", nil, canvas, "UIPanelButtonTemplate")
+    openBtn:SetSize(180, 26)
+    openBtn:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
+    openBtn:SetText("Open Yapper Settings")
+    openBtn:SetScript("OnClick", function()
+        SettingsWindow.Show()
+    end)
+
+    local ok, category = pcall(blizzSettings.RegisterCanvasLayoutCategory, canvas, "Yapper")
+    if ok and category then
+        pcall(blizzSettings.RegisterAddOnCategory, category)
+    end
+end
+
+function SettingsWindow.Init()
+    if ui.frame then
+        return
+    end
+
+    local frame = Widgets.CreateWowFrame("YapperSettingsFrame", UIParent, Theme.BORDER_GOLD)
+    frame:SetSize(PANEL_WIDTH, PANEL_HEIGHT)
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    frame:SetFrameStrata("DIALOG")
+    frame:SetMovable(true)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:Hide()
+    Widgets.RegisterEscClosable("YapperSettingsFrame")
+    ui.frame = frame
+
+    local titleBar = Widgets.CreateHeaderBar(frame, Layout.TITLE_HEIGHT)
+    titleBar:EnableMouse(true)
+    titleBar:RegisterForDrag("LeftButton")
+    titleBar:SetScript("OnDragStart", function()
+        frame:StartMoving()
+    end)
+    titleBar:SetScript("OnDragStop", function()
+        frame:StopMovingOrSizing()
+    end)
+
+    local icon = titleBar:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(16, 16)
+    icon:SetPoint("LEFT", titleBar, "LEFT", 7, 0)
+    icon:SetTexture(Config.ICON_PATH)
+
+    local titleText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    titleText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    titleText:SetText("Yapper Settings")
+    titleText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+
+    local closeBtn = Widgets.CreateCloseButton(titleBar, function()
+        frame:Hide()
+    end)
+    closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
+
+    local y = Layout.TITLE_HEIGHT + 16
+
+    -- Section 1: Yapper Chat
+    y = createSectionHeader(frame, y, "YAPPER CHAT")
+
+    ui.fontStepper, y = createStepperRow(
+        frame,
+        y,
+        "Chat Font Size",
+        "Chat Font Size",
+        "Adjusts message stream, sidebar, and compose input text size (11pt – 18pt).",
+        function(delta)
+            local nextVal = stepValue(FONT_STEPS, Store.GetChatFontSize(), delta)
+            Store.SetChatFontSize(nextVal)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+                ns.UI.ChatWindow.ApplyTypography()
+            end
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ui.enterCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Capture Enter key to focus Yapper Chat",
+        "Capture Enter Key",
+        "When enabled and Yapper - Chat is open, pressing Enter focuses its input box (automatically expanding it if minimized). Press / anytime for slash commands in WoW's default chat.",
+        function(checked)
+            Store.SetChatCaptureEnter(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
+                ns.UI.ChatWindow.SyncEnterBinding()
+            end
+        end
+    )
+
+    ui.foldSpamCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Fold consecutive duplicate spam (x2, x3...)",
+        "Fold Duplicate Spam",
+        "Collapses back-to-back identical messages from the same player within 2 minutes into a single line with a repeat counter.",
+        function(checked)
+            Store.SetChatFoldSpam(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
+        end
+    )
+
+    ui.whisperSoundCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Play alert ping on DM while minimized",
+        "DM Alert Sound",
+        "Plays a subtle whisper notification sound when an incoming Direct Message arrives while Yapper Chat is minimized or hidden.",
+        function(checked)
+            Store.SetChatWhisperSound(checked)
+        end
+    )
+
+    ui.timestampDropdown, y = createDropdownRow(
+        frame,
+        y + 3,
+        "Chat Timestamps",
+        "Chat Timestamps",
+        "Choose whether Yapper follows WoW's native Chat Timestamps setting or uses a custom override format.",
+        openTimestampMenu
+    )
+
+    -- Section 2: Interface
+    y = createSectionHeader(frame, y, "INTERFACE")
+
+    ui.minimapCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Show minimap launcher button",
+        "Minimap Button",
+        "Toggles the draggable Yapper icon around your minimap (also available via /yap minimap).",
+        function(checked)
+            if ns.UI and ns.UI.MinimapButton then
+                if checked then
+                    ns.UI.MinimapButton.Show()
+                else
+                    ns.UI.MinimapButton.Hide()
+                end
+            else
+                Store.SetMinimapHidden(not checked)
+            end
+        end
+    )
+
+    ui.hideBlizzCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Hide Blizzard default chat frame",
+        "Hide Blizzard Chat Frame",
+        "Makes WoW's default chat frames invisible and click-through while keeping all chat channels subscribed for Yapper. Pressing / still opens Blizzard's slash-command input box.",
+        function(checked)
+            Store.SetHideBlizzardChat(checked)
+            if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
+                ns.Actions.ApplyBlizzardChatVisibility()
+            end
+        end
+    )
+
+    local blizzRow = CreateFrame("Frame", nil, frame)
+    blizzRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -y)
+    blizzRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -y)
+    blizzRow:SetHeight(22)
+
+    ui.blizzChatFixBtn = Widgets.CreateActionButton(blizzRow, "Fix", function()
+        if ns.Actions and ns.Actions.FixBlizzardChatConfig then
+            ns.Actions.FixBlizzardChatConfig()
+            SettingsWindow.Refresh()
+        end
+    end)
+    ui.blizzChatFixBtn:SetSize(42, 20)
+    ui.blizzChatFixBtn:SetPoint("RIGHT", blizzRow, "RIGHT", 0, 0)
+    ui.blizzChatFixBtn:Hide()
+    Widgets.AttachTooltip(ui.blizzChatFixBtn, "Restore Blizzard Chat Config", "Re-enables missing channels & message types on Blizzard's General tab so Yapper receives everything.")
+
+    ui.blizzChatStatus = blizzRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.blizzChatStatus:SetPoint("LEFT", blizzRow, "LEFT", 2, 0)
+    ui.blizzChatStatus:SetPoint("RIGHT", ui.blizzChatFixBtn, "LEFT", -6, 0)
+    ui.blizzChatStatus:SetJustifyH("LEFT")
+    ui.blizzChatStatus:SetWordWrap(false)
+    y = y + 26
+
+    ui.opacityStepper, y = createStepperRow(
+        frame,
+        y,
+        "Window Opacity",
+        "Window Opacity",
+        "Adjusts the transparency of Yapper - Chat and Yapper - Analytics (70% – 100%).",
+        function(delta)
+            local nextVal = stepValue(OPACITY_STEPS, Store.GetWindowOpacity(), delta)
+            Store.SetWindowOpacity(nextVal)
+            applyAllWindowOpacity()
+            SettingsWindow.Refresh()
+        end
+    )
+
+    y = y + 6
+
+    -- Section 3: Storage & Data
+    y = createSectionHeader(frame, y, "STORAGE & DATA")
+
+    ui.storageStats = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.storageStats:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -y)
+    ui.storageStats:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -16, -y)
+    ui.storageStats:SetJustifyH("LEFT")
+    ui.storageStats:SetWordWrap(false)
+    y = y + 20
+
+    ui.maxTotalStepper, y = createStepperRow(
+        frame,
+        y,
+        "Max Saved Messages (Total)",
+        "Global Message Cap",
+        "Maximum saved messages kept across all players before oldest entries are pruned.",
+        function(delta)
+            local _, _, curTotal = Store.GetRetentionStats()
+            local nextVal = stepValue(MAX_TOTAL_STEPS, curTotal, delta)
+            Store.SetRetentionLimits(nil, nextVal)
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ui.maxPerPlayerStepper, y = createStepperRow(
+        frame,
+        y,
+        "Max Saved Messages (Per Player)",
+        "Per-Player Message Cap",
+        "Maximum recent messages stored per player dossier.",
+        function(delta)
+            local _, curPer = Store.GetRetentionStats()
+            local nextVal = stepValue(MAX_PER_PLAYER_STEPS, curPer, delta)
+            Store.SetRetentionLimits(nextVal, nil)
+            SettingsWindow.Refresh()
+        end
+    )
+
+    -- Reset buttons row
+    y = y + 8
+    local btnWidth = math.floor((PANEL_WIDTH - 28 - 8) / 2)
+
+    local resetSessionBtn = Widgets.CreateActionButton(frame, "Reset Session", function()
+        Store.ResetSession()
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
+        SettingsWindow.Refresh()
+        Util.Print("Session counters cleared.")
+    end)
+    resetSessionBtn:SetSize(btnWidth, 24)
+    resetSessionBtn:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -y)
+    Widgets.AttachTooltip(resetSessionBtn, "Reset Session", "Clears only the current Session counters while keeping all saved history intact.")
+
+    ui.resetAllBtn = Widgets.CreateActionButton(frame, "Reset All Data", function()
+        if not state.confirmResetAll then
+            state.confirmResetAll = true
+            state.confirmToken = state.confirmToken + 1
+            local token = state.confirmToken
+            if ui.resetAllBtn._label then
+                ui.resetAllBtn._label:SetText("Click Again to Wipe")
+                ui.resetAllBtn._label:SetTextColor(1.0, 0.35, 0.32)
+            end
+            if C_Timer and C_Timer.After then
+                C_Timer.After(4, function()
+                    if state.confirmResetAll and state.confirmToken == token then
+                        resetConfirmState()
+                    end
+                end)
+            end
+            return
+        end
+
+        resetConfirmState()
+        Store.ResetAll()
+        if ns.UI and ns.UI.ResetFilters then
+            ns.UI.ResetFilters()
+        end
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+        SettingsWindow.Refresh()
+        Util.Print("All saved Yapper data wiped.")
+    end)
+    ui.resetAllBtn:SetSize(btnWidth, 24)
+    ui.resetAllBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -y)
+    Widgets.AttachTooltip(ui.resetAllBtn, "Reset All Data", "Permanently wipes all saved players, messages, DMs, and past parties from YapperDB (requires two clicks).")
+
+    frame:SetScript("OnHide", function()
+        Widgets.HideContextMenu()
+        resetConfirmState()
+    end)
+    tryRegisterBlizzardAddOnCategory()
+end

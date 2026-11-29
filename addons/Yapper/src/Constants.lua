@@ -1,0 +1,244 @@
+---@type string, YapperNS
+local addonName, ns = ...
+
+ns.addonName = addonName
+
+---@type YapperConfigConstants
+ns.Config = {
+    VERSION = 6,
+    DEFAULT_MAX_PER_PLAYER = 200,
+    DEFAULT_MAX_TOTAL_MESSAGES = 25000,
+    MAX_FEED_MESSAGES = 5000,
+    MAX_ARCHIVED_PARTIES = 20,
+    MAX_PARTY_MESSAGES = 60,
+    SPAM_FOLD_WINDOW_SECONDS = 120,
+    DAILY_RETENTION_DAYS = 14,
+    REFRESH_THROTTLE_SECONDS = 0.10,
+    MAX_RECENT_LINE_IDS = 64,
+    ICON_PATH = "Interface\\AddOns\\Yapper\\icon.tga",
+}
+
+ns.Timeframes = {
+    ORDER = { "session", "today", "7d", "all" },
+    LABELS = {
+        session = "Session",
+        today = "Today",
+        ["7d"] = "7d",
+        all = "All",
+    },
+    VALID = {
+        session = true,
+        today = true,
+        ["7d"] = true,
+        all = true,
+    },
+}
+
+ns.SortModes = {
+    ORDER = { "msgs", "words", "recent" },
+    LABELS = {
+        msgs = "Msgs",
+        words = "Words",
+        recent = "Recent",
+    },
+}
+
+ns.Theme = {
+    PANEL_BG = { 0.18, 0.16, 0.14, 0.95 },
+    DRAWER_BG = { 0.18, 0.16, 0.14, 0.96 },
+    HEADER_BG = { 0.15, 0.12, 0.09, 0.96 },
+    CONTROL_BG = { 0.07, 0.06, 0.05, 0.92 },
+    CONTROL_HOVER = { 0.16, 0.13, 0.09, 0.96 },
+    DROPDOWN_BG = { 0.12, 0.10, 0.08, 0.98 },
+    TAB_IDLE = { 0.11, 0.09, 0.07, 0.92 },
+    TAB_HOVER = { 0.22, 0.16, 0.11, 0.95 },
+    TAB_ACTIVE = { 0.34, 0.13, 0.09, 0.96 },
+    BORDER = { 0.72, 0.59, 0.36, 0.95 },
+    BORDER_SUBTLE = { 0.44, 0.36, 0.23, 0.92 },
+    BORDER_GOLD = { 0.85, 0.70, 0.35, 1.00 },
+    DROPDOWN_BORDER = { 0.76, 0.62, 0.38, 0.98 },
+    ACCENT = { 1.00, 0.82, 0.00, 0.95 },
+    SCROLL_TRACK = { 0.04, 0.03, 0.02, 0.65 },
+    SCROLL_THUMB = { 0.70, 0.56, 0.30, 0.85 },
+    SCROLL_THUMB_HOVER = { 0.94, 0.78, 0.36, 1.00 },
+    ROW_BG = { 0.07, 0.06, 0.04, 0.68 },
+    DIVIDER = { 0.72, 0.59, 0.36, 0.22 },
+    CLOSE_HOVER = { 0.72, 0.16, 0.12, 0.75 },
+    DEFAULT_CLASS_COLOR = { 0.82, 0.74, 0.58 },
+    ALLIANCE_BAR = { 0.16, 0.46, 0.88, 0.80 },
+    HORDE_BAR = { 0.80, 0.17, 0.17, 0.80 },
+    ALLIANCE_TEXT = { 0.54, 0.80, 1.00 },
+    HORDE_TEXT = { 1.00, 0.48, 0.48 },
+    TEXT_GOLD = { 1.00, 0.82, 0.00 },
+    TEXT_PARCHMENT = { 0.92, 0.86, 0.72 },
+    TEXT_MUTED = { 0.68, 0.62, 0.50 },
+    STATUSBAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar",
+    PANEL_BG_TEXTURE = "Interface\\FrameGeneral\\UI-Background-Rock",
+    PANEL_EDGE_TEXTURE = "Interface\\Tooltips\\UI-Tooltip-Border",
+    HEADER_BG_TEXTURE = "Interface\\FrameGeneral\\UI-Background-Marble",
+    SEARCH_ICON_TEXTURE = "Interface\\Common\\UI-Searchbox-Icon",
+}
+
+ns.Layout = {
+    MAIN_WIDTH = 336,
+    MAIN_HEIGHT = 404,
+    MIN_MAIN_WIDTH = 286,
+    MAX_MAIN_WIDTH = 520,
+    MIN_MAIN_HEIGHT = 240,
+    MAX_MAIN_HEIGHT = 760,
+    CHAT_WIDTH = 560,
+    CHAT_HEIGHT = 420,
+    MIN_CHAT_WIDTH = 420,
+    MAX_CHAT_WIDTH = 900,
+    MIN_CHAT_HEIGHT = 280,
+    MAX_CHAT_HEIGHT = 800,
+    CHAT_SIDEBAR_WIDTH = 160,
+    DETAIL_WIDTH = 330,
+    DETAIL_HEIGHT = 404,
+    TITLE_HEIGHT = 26,
+    TABS_HEIGHT = 22,
+    FILTER_HEIGHT = 24,
+    SEARCH_HEIGHT = 22,
+    FACTION_BAR_HEIGHT = 18,
+    ROW_HEIGHT = 22,
+    ROW_GAP = 2,
+    ROW_PITCH = 24,
+    VISIBLE_ROWS = 10,
+    DRAWER_GAP = 6,
+}
+
+ns.FALLBACK_CLASS_COLORS = {
+    WARRIOR = { 0.78, 0.61, 0.43 },
+    PALADIN = { 0.96, 0.55, 0.73 },
+    HUNTER = { 0.67, 0.83, 0.45 },
+    ROGUE = { 1.00, 0.96, 0.41 },
+    PRIEST = { 1.00, 1.00, 1.00 },
+    DEATHKNIGHT = { 0.77, 0.12, 0.23 },
+    SHAMAN = { 0.00, 0.44, 0.87 },
+    MAGE = { 0.25, 0.78, 0.92 },
+    WARLOCK = { 0.53, 0.53, 0.93 },
+    MONK = { 0.00, 1.00, 0.60 },
+    DRUID = { 1.00, 0.49, 0.04 },
+    DEMONHUNTER = { 0.64, 0.19, 0.79 },
+    EVOKER = { 0.20, 0.58, 0.50 },
+}
+
+ns.RACE_TO_FACTION = {
+    Human = "Alliance",
+    Dwarf = "Alliance",
+    NightElf = "Alliance",
+    Gnome = "Alliance",
+    Draenei = "Alliance",
+    Worgen = "Alliance",
+    VoidElf = "Alliance",
+    LightforgedDraenei = "Alliance",
+    DarkIronDwarf = "Alliance",
+    KulTiran = "Alliance",
+    Mechagnome = "Alliance",
+    Orc = "Horde",
+    Scourge = "Horde",
+    Undead = "Horde",
+    Tauren = "Horde",
+    Troll = "Horde",
+    BloodElf = "Horde",
+    Goblin = "Horde",
+    Nightborne = "Horde",
+    HighmountainTauren = "Horde",
+    MagharOrc = "Horde",
+    ZandalariTroll = "Horde",
+    Vulpera = "Horde",
+}
+
+-- Overrides where Blizzard's raceicon-<key>-<gender> atlas name differs from englishRace:lower()
+ns.RACE_ATLAS_KEYS = {
+    Scourge = "undead",
+    HighmountainTauren = "highmountain",
+    LightforgedDraenei = "lightforged",
+    ZandalariTroll = "zandalari",
+}
+
+-- Classic sprite sheet coordinates (Interface\Glues\CharacterCreate\UI-CharacterCreate-Races)
+ns.CLASSIC_RACE_TCOORDS = {
+    male = {
+        Human = { 0.000, 0.125, 0.000, 0.250 },
+        Dwarf = { 0.125, 0.250, 0.000, 0.250 },
+        Gnome = { 0.250, 0.375, 0.000, 0.250 },
+        NightElf = { 0.375, 0.500, 0.000, 0.250 },
+        Tauren = { 0.000, 0.125, 0.250, 0.500 },
+        Scourge = { 0.125, 0.250, 0.250, 0.500 },
+        Undead = { 0.125, 0.250, 0.250, 0.500 },
+        Troll = { 0.250, 0.375, 0.250, 0.500 },
+        Orc = { 0.375, 0.500, 0.250, 0.500 },
+    },
+    female = {
+        Human = { 0.000, 0.125, 0.500, 0.750 },
+        Dwarf = { 0.125, 0.250, 0.500, 0.750 },
+        Gnome = { 0.250, 0.375, 0.500, 0.750 },
+        NightElf = { 0.375, 0.500, 0.500, 0.750 },
+        Tauren = { 0.000, 0.125, 0.750, 1.000 },
+        Scourge = { 0.125, 0.250, 0.750, 1.000 },
+        Undead = { 0.125, 0.250, 0.750, 1.000 },
+        Troll = { 0.250, 0.375, 0.750, 1.000 },
+        Orc = { 0.375, 0.500, 0.750, 1.000 },
+    },
+}
+
+-- Fallback coordinates for Interface\GLUES\CHARACTERCREATE\UI-CHARACTERCREATE-CLASSES
+ns.CLASSIC_CLASS_TCOORDS = {
+    WARRIOR = { 0.00, 0.25, 0.00, 0.25 },
+    MAGE = { 0.25, 0.50, 0.00, 0.25 },
+    ROGUE = { 0.50, 0.75, 0.00, 0.25 },
+    DRUID = { 0.75, 1.00, 0.00, 0.25 },
+    HUNTER = { 0.00, 0.25, 0.25, 0.50 },
+    SHAMAN = { 0.25, 0.50, 0.25, 0.50 },
+    PRIEST = { 0.50, 0.75, 0.25, 0.50 },
+    WARLOCK = { 0.75, 1.00, 0.25, 0.50 },
+    PALADIN = { 0.00, 0.25, 0.50, 0.75 },
+    DEATHKNIGHT = { 0.25, 0.50, 0.50, 0.75 },
+    MONK = { 0.50, 0.75, 0.50, 0.75 },
+    DEMONHUNTER = { 0.75, 1.00, 0.50, 0.75 },
+}
+
+ns.FACTION_FALLBACK_ICONS = {
+    Alliance = "Interface\\Icons\\Inv_BannerPVP_02",
+    Horde = "Interface\\Icons\\Inv_BannerPVP_01",
+}
+
+-- Only channels in this allowlist treat a " - <Suffix>" tail as an in-game zone
+ns.ZONE_SCOPED_CHANNELS = {
+    General = true,
+    LocalDefense = true,
+    Trade = true,
+    Services = true,
+    ["Trade (Services)"] = true,
+    ["Trade (Local)"] = true,
+    Local = true,
+}
+
+-- City-only channels that WoW automatically pauses outside capital cities
+ns.CITY_ONLY_CHANNELS = {
+    Trade = true,
+    Services = true,
+    ["Trade (Services)"] = true,
+    ["Trade (Local)"] = true,
+}
+
+ns.CHANNEL_COLORS = {
+    General = "e6c384",
+    Trade = "f0a45d",
+    ["Trade (Local)"] = "d98b5f",
+    ["Trade (Services)"] = "c97a9e",
+    Services = "c97a9e",
+    LFG = "5ec9b5",
+    LookingForGroup = "5ec9b5",
+    World = "7ab8f5",
+    LocalDefense = "e06c64",
+    WorldDefense = "e8524a",
+    Whisper = "ff80ff",
+    Local = "f0f0f0",
+    Party = "aaaaff",
+    Instance = "ff7f00",
+    Raid = "ff7f00",
+    Guild = "40ff40",
+    Officer = "40c040",
+}

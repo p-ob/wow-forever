@@ -1,0 +1,173 @@
+---@diagnostic disable-next-line: undefined-global
+local Mock = require("wow_mock")
+
+return function(T)
+    T.suite("Util", {
+        {
+            name = "NormalizePlayer preserves WoW: Forever surnames and compacts realm",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                local key, display = ns.Util.NormalizePlayer("Aria Thornfield-Camelot")
+                T.assertEqual(key, "Aria Thornfield-Camelot", "full key")
+                T.assertEqual(display, "Aria Thornfield", "display preserves surname")
+
+                local key2, display2 = ns.Util.NormalizePlayer("Borin Ironbrook")
+                T.assertEqual(key2, "Borin Ironbrook-Camelot", "appends own realm")
+                T.assertEqual(display2, "Borin Ironbrook", "display keeps full name")
+
+                local key3, display3 = ns.Util.NormalizePlayer("Kael Dawn-Twisting Nether")
+                T.assertEqual(key3, "Kael Dawn-TwistingNether", "strips spaces in realm")
+                T.assertEqual(display3, "Kael Dawn-TwistingNether", "cross-realm display")
+            end,
+        },
+        {
+            name = "ParseChannelInfo keeps real zones and drops shard suffixes",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                local ch1, z1 = ns.Util.ParseChannelInfo("General", "General - The Barrens")
+                T.assertEqual(ch1, "General", "general channel")
+                T.assertEqual(z1, "The Barrens", "real zone extracted")
+
+                local ch2, z2, sh2 = ns.Util.ParseChannelInfo("World", "World - English 52")
+                T.assertEqual(ch2, "World", "world channel")
+                T.assertNil(z2, "shard suffix is not a zone")
+                T.assertEqual(sh2, "English 52", "World shard suffix captured")
+                T.assertEqual(ns.Util.FormatShardLabel(sh2), "Shard · English 52", "named shard formatted")
+
+                local ch3, z3 = ns.Util.ParseChannelInfo("Trade", "Trade - City")
+                T.assertEqual(ch3, "Trade", "trade channel")
+                T.assertEqual(z3, "Capital City", "City normalized to Capital City")
+
+                -- Internal GetChannelList aliases normalize to CHAT_MSG_CHANNEL display names
+                local ch4 = ns.Util.ParseChannelInfo("Services", "Services")
+                T.assertEqual(ch4, "Trade (Services)", "Services aliases to Trade (Services)")
+                local ch5 = ns.Util.ParseChannelInfo("TradeLocal", "TradeLocal")
+                T.assertEqual(ch5, "Trade (Local)", "TradeLocal aliases to Trade (Local)")
+
+                -- Sharded LookingForGroup (e.g. "LookingForGroup 52") strips shard number and aliases to LFG
+                local ch6, z6, sh6 = ns.Util.ParseChannelInfo("LookingForGroup 52", "5. LookingForGroup 52")
+                T.assertEqual(ch6, "LFG", "LookingForGroup 52 normalizes to LFG")
+                T.assertNil(z6, "LFG shard has no zone")
+                T.assertEqual(sh6, "52", "LFG shard number captured")
+                T.assertEqual(ns.Util.FormatShardLabel(sh6), "Shard 52", "numeric shard formatted")
+                local ch7, _, sh7 = ns.Util.ParseChannelInfo("LookingForGroup", "LookingForGroup")
+                T.assertEqual(ch7, "LFG", "LookingForGroup aliases to LFG")
+                T.assertNil(sh7, "unsharded LFG has nil shard")
+                local ch8, _, sh8 = ns.Util.ParseChannelInfo("World 52", "World 52")
+                T.assertEqual(ch8, "World", "World 52 strips trailing shard number")
+                T.assertEqual(sh8, "52", "World 52 shard captured")
+                local ch9, _, sh9 = ns.Util.ParseChannelInfo("myraid2", "myraid2")
+                T.assertEqual(ch9, "myraid2", "non-space trailing digits stay intact")
+                T.assertNil(sh9, "non-space trailing digits not treated as shard")
+            end,
+        },
+        {
+            name = "IsHiddenAddonChannel catches hash sync channels without false positives",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                T.assertTrue(ns.Util.IsHiddenAddonChannel("CKH1L1244289Z1441"), "hash sync channel")
+                T.assertTrue(ns.Util.IsHiddenAddonChannel("xtensionxtooltip2"), "known addon channel")
+                T.assertFalse(ns.Util.IsHiddenAddonChannel("Trade (Services)"), "Trade (Services)")
+                T.assertFalse(ns.Util.IsHiddenAddonChannel("General"), "General")
+                T.assertFalse(ns.Util.IsHiddenAddonChannel("LookingForGroup"), "LFG")
+                T.assertFalse(ns.Util.IsHiddenAddonChannel("World"), "World")
+            end,
+        },
+        {
+            name = "LinkifyURLs wraps URLs while preserving WoW item hyperlinks",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                local input = "WTS |cffa335ee|Hitem:12640::::::::60:::::::|h[Lionheart Helm]|h|r see https://example.com/craft or discord.gg/abc123!"
+                local out = ns.Util.LinkifyURLs(input)
+                T.assertTrue(out:find("|Hitem:12640", 1, true) ~= nil, "item link preserved")
+                T.assertTrue(out:find("|Hyapperurl:https://example.com/craft|h", 1, true) ~= nil, "https URL linkified")
+                T.assertTrue(out:find("|Hyapperurl:https://discord.gg/abc123|h", 1, true) ~= nil, "discord invite linkified")
+
+                -- Full https://discord.gg/... must only be linkified once (no nested |Hyapperurl: corruption)
+                local discordFull = "Join us at https://discord.gg/example123 or discord.gg/abc123."
+                local outDiscord = ns.Util.LinkifyURLs(discordFull)
+                local _, linkCount = outDiscord:gsub("|Hyapperurl:", "")
+                T.assertEqual(linkCount, 2, "exactly two URL hyperlinks created")
+                T.assertEqual(
+                    outDiscord,
+                    "Join us at |Hyapperurl:https://discord.gg/example123|h|cff55b7ffhttps://discord.gg/example123|r|h or |Hyapperurl:https://discord.gg/abc123|h|cff55b7ffdiscord.gg/abc123|r|h.",
+                    "https://discord.gg and bare discord.gg both linkified cleanly"
+                )
+            end,
+        },
+        {
+            name = "StripChatFormatting removes color, texture, and hyperlink escapes into clean text",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                local raw = "WTS |cffa335ee|Hitem:12640::::::::60:::::::|h[Lionheart Helm]|h|r |TInterface\\Icons\\INV_Misc_Coin_01:14|t 500g || pst"
+                local clean = ns.Util.StripChatFormatting(raw)
+                T.assertEqual(clean, "WTS [Lionheart Helm]  500g | pst", "plain text preserved cleanly")
+                T.assertEqual(ns.Util.StripChatFormatting(nil), "", "nil returns empty string")
+            end,
+        },
+        {
+            name = "IsSelfPlayer matches by GUID even when UnitName omits surname",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                local selfGuid = Mock.GetState().playerGuid
+
+                T.assertTrue(ns.Util.IsSelfPlayer("Aria Thornfield-Camelot", { guid = selfGuid }), "GUID match")
+                T.assertFalse(ns.Util.IsSelfPlayer("Borin Ironbrook-Camelot", { guid = "Player-1001-0000BBBB" }), "other player")
+            end,
+        },
+        {
+            name = "Timestamp formatting respects WoW showTimestamps CVar presets and prior-day dates",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                local now = Mock.GetState().now
+                local yesterday = now - 86400
+
+                -- "none" hides chat timestamps in Yapper Chat while keeping historical fallback
+                Mock.SetState({ showTimestamps = "none" })
+                T.assertNil(ns.Util.GetChatTimestampFormat(), "none returns nil format")
+                T.assertEqual(ns.Util.FormatChatTimestampPrefix(now), "", "chat prefix empty when none")
+                T.assertEqual(ns.Util.FormatMessageTimestamp(now), date("%H:%M", now), "historical fallback uses 24h")
+
+                -- 12-hour with AM/PM preset ("%I:%M %p ")
+                Mock.SetState({ showTimestamps = "%I:%M %p " })
+                local expected12 = date("%I:%M %p", now)
+                T.assertEqual(ns.Util.FormatChatTimestampPrefix(now), "|cff7c8798[" .. expected12 .. "]|r ", "12h AM/PM today")
+                local expectedYesterday12 = date("%m/%d ", yesterday) .. date("%I:%M %p", yesterday)
+                T.assertEqual(ns.Util.FormatChatTimestampPrefix(yesterday), "|cff7c8798[" .. expectedYesterday12 .. "]|r ", "12h AM/PM prior day includes mm/dd")
+
+                -- 24-hour with seconds preset ("%H:%M:%S ")
+                Mock.SetState({ showTimestamps = "%H:%M:%S " })
+                T.assertEqual(ns.Util.FormatMessageTimestamp(now), date("%H:%M:%S", now), "24h with seconds")
+
+                -- Custom bracketed format does not double-wrap brackets
+                Mock.SetState({ showTimestamps = "[%H:%M] " })
+                T.assertEqual(ns.Util.FormatChatTimestampPrefix(now), "|cff7c8798[" .. date("%H:%M", now) .. "]|r ", "no double brackets")
+
+                -- Explicit Yapper override takes precedence over WoW CVar
+                ns.Store.Init()
+                Mock.SetState({ showTimestamps = "%H:%M:%S " })
+                ns.Store.SetChatTimestampMode("none")
+                T.assertNil(ns.Util.GetChatTimestampFormat(), "override none hides timestamps even when WoW enables them")
+                T.assertEqual(ns.Util.FormatChatTimestampPrefix(now), "", "chat prefix empty with override none")
+
+                Mock.SetState({ showTimestamps = "none" })
+                ns.Store.SetChatTimestampMode("%I:%M %p")
+                T.assertEqual(ns.Util.FormatChatTimestampPrefix(now), "|cff7c8798[" .. expected12 .. "]|r ", "explicit override formats even when WoW is none")
+
+                ns.Store.SetChatTimestampMode("wow")
+                T.assertNil(ns.Util.GetChatTimestampFormat(), "switching back to wow follows CVar again")
+            end,
+        },
+    })
+end

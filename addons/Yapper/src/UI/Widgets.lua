@@ -1,0 +1,1020 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Theme = ns.Theme
+
+---@class YapperWidgets
+local Widgets = {}
+ns.Widgets = Widgets
+
+---@param texture Texture
+---@param rgba YapperRGBA
+function Widgets.SetColor(texture, rgba)
+    texture:SetColorTexture(rgba[1], rgba[2], rgba[3], rgba[4])
+end
+
+---@param frameName string
+function Widgets.RegisterEscClosable(frameName)
+    local special = _G["UISpecialFrames"]
+    if type(special) ~= "table" or type(frameName) ~= "string" or frameName == "" then
+        return
+    end
+    for i = 1, #special do
+        if special[i] == frameName then
+            return
+        end
+    end
+    table.insert(special, frameName)
+end
+
+---@param frame? Frame
+---@param savePosition? fun(point: FramePoint, relativePoint: FramePoint, x: number, y: number)
+function Widgets.AnchorToTopLeft(frame, savePosition)
+    if not frame or not UIParent then
+        return
+    end
+    local left = frame:GetLeft()
+    local top = frame:GetTop()
+    local uiTop = UIParent:GetTop()
+    if left and top and uiTop then
+        local offsetX = math.floor(left + 0.5)
+        local offsetY = math.floor((top - uiTop) + 0.5)
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", offsetX, offsetY)
+        if savePosition then
+            savePosition("TOPLEFT", "TOPLEFT", offsetX, offsetY)
+        end
+    end
+end
+
+---@param frame? Frame
+---@param savePosition? fun(point: FramePoint, relativePoint: FramePoint, x: number, y: number)
+function Widgets.AnchorToBottomLeft(frame, savePosition)
+    if not frame or not UIParent then
+        return
+    end
+    local left = frame:GetLeft()
+    local bottom = frame:GetBottom()
+    if left and bottom then
+        local offsetX = math.floor(left + 0.5)
+        local offsetY = math.floor(bottom + 0.5)
+        frame:ClearAllPoints()
+        frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", offsetX, offsetY)
+        if savePosition then
+            savePosition("BOTTOMLEFT", "BOTTOMLEFT", offsetX, offsetY)
+        end
+    end
+end
+
+local TOOLTIP_LINK_TYPES = {
+    item = true,
+    spell = true,
+    enchant = true,
+    quest = true,
+    achievement = true,
+    talent = true,
+    currency = true,
+    battlepet = true,
+}
+
+---@class YapperHyperlinkOptions
+---@field onPlayerEnter? fun(row: Frame, playerKey: string)
+---@field onPlayerClick? fun(row: Frame, playerKey: string, button: string)
+---@field onFallbackLeave? fun(row: Frame)
+
+---Attaches unified WoW item/spell/quest, URL copy, and optional player-link handlers to a message row.
+---@param row Frame
+---@param opts? YapperHyperlinkOptions
+function Widgets.AttachChatHyperlinks(row, opts)
+    if row.SetHyperlinksEnabled then
+        row:SetHyperlinksEnabled(true)
+    end
+    opts = opts or {}
+
+    row:SetScript("OnHyperlinkEnter", function(self, linkData)
+        if type(linkData) ~= "string" then
+            return
+        end
+        local linkType = linkData:match("^([^:]+):")
+        if linkType == "yapperplayer" and opts.onPlayerEnter then
+            self._hoveringLink = true
+            opts.onPlayerEnter(self, linkData:sub(#"yapperplayer:" + 1))
+        elseif linkType == "yapperurl" and GameTooltip then
+            self._hoveringLink = true
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Copy URL", Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+            GameTooltip:AddLine("Click to open copy dialog.", Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+            GameTooltip:Show()
+        elseif linkType == "trade" and GameTooltip then
+            self._hoveringLink = true
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Profession Link", Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+            GameTooltip:AddLine("Click to open linked profession recipes.", Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+            GameTooltip:Show()
+        elseif linkType and TOOLTIP_LINK_TYPES[linkType] and GameTooltip then
+            self._hoveringLink = true
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, linkData)
+            if ok then
+                GameTooltip:Show()
+            else
+                self._hoveringLink = false
+                if opts.onFallbackLeave then
+                    opts.onFallbackLeave(self)
+                end
+            end
+        end
+    end)
+
+    row:SetScript("OnHyperlinkLeave", function(self)
+        self._hoveringLink = false
+        if opts.onFallbackLeave then
+            opts.onFallbackLeave(self)
+        elseif GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    row:SetScript("OnHyperlinkClick", function(self, linkData, link, button)
+        self._lastLinkClick = GetTime()
+        if type(linkData) ~= "string" then
+            return
+        end
+        local linkType = linkData:match("^([^:]+):")
+        if linkType == "yapperplayer" and opts.onPlayerClick then
+            opts.onPlayerClick(self, linkData:sub(#"yapperplayer:" + 1), button)
+        elseif linkType == "yapperurl" then
+            local url = linkData:sub(#"yapperurl:" + 1)
+            if ns.UI and ns.UI.CopyDialog then
+                ns.UI.CopyDialog.Show(url, "Copy URL (Ctrl+C)")
+            end
+        elseif IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+            ChatEdit_InsertLink(link)
+        elseif SetItemRef then
+            SetItemRef(linkData, link, button)
+        end
+    end)
+end
+
+---@class YapperContextMenuItem
+---@field label? string
+---@field color? YapperRGBA
+---@field disabled? boolean
+---@field isDivider? boolean
+---@field onClick? fun()
+
+local contextMenu = {
+    catcher = nil,
+    frame = nil,
+    titleFS = nil,
+    titleDiv = nil,
+    rows = {},
+    dividers = {},
+}
+
+function Widgets.HideContextMenu()
+    if contextMenu.frame then
+        contextMenu.frame:Hide()
+    end
+    if contextMenu.catcher then
+        contextMenu.catcher:Hide()
+    end
+end
+
+local function ensureContextMenu()
+    if contextMenu.frame then
+        return
+    end
+
+    local catcher = CreateFrame("Button", "YapperContextMenuCatcher", UIParent)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("TOOLTIP")
+    catcher:SetFrameLevel(90)
+    catcher:EnableMouse(true)
+    catcher:RegisterForClicks("AnyDown", "AnyUp")
+    catcher:SetScript("OnMouseDown", function()
+        Widgets.HideContextMenu()
+    end)
+    catcher:Hide()
+    contextMenu.catcher = catcher
+
+    local frame = CreateFrame("Frame", "YapperContextMenuFrame", UIParent)
+    frame:SetFrameStrata("TOOLTIP")
+    frame:SetFrameLevel(95)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    Widgets.StylePanel(frame, Theme.PANEL_BG, Theme.BORDER_GOLD)
+    frame:Hide()
+    contextMenu.frame = frame
+
+    local titleFS = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    titleFS:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -7)
+    titleFS:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -7)
+    titleFS:SetJustifyH("LEFT")
+    titleFS:SetWordWrap(false)
+    contextMenu.titleFS = titleFS
+
+    local titleDiv = frame:CreateTexture(nil, "ARTWORK")
+    titleDiv:SetHeight(1)
+    Widgets.SetColor(titleDiv, Theme.BORDER)
+    contextMenu.titleDiv = titleDiv
+end
+
+---@class YapperContextMenuAnchor
+---@field anchor? Frame
+---@field upward? boolean
+
+---@param title? string
+---@param items YapperContextMenuItem[]
+---@param anchorOpts? YapperContextMenuAnchor
+function Widgets.ShowContextMenu(title, items, anchorOpts)
+    if type(items) ~= "table" or #items == 0 then
+        return
+    end
+    ensureContextMenu()
+    if GameTooltip then
+        GameTooltip:Hide()
+    end
+
+    local frame = contextMenu.frame
+    if not frame or not contextMenu.catcher then
+        return
+    end
+    local yOffset = 6
+    local maxWidth = 148
+
+    if type(title) == "string" and title ~= "" then
+        contextMenu.titleFS:SetText(title)
+        contextMenu.titleFS:Show()
+        maxWidth = math.max(maxWidth, math.ceil((contextMenu.titleFS:GetStringWidth() or 100) + 22))
+        contextMenu.titleDiv:ClearAllPoints()
+        contextMenu.titleDiv:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -24)
+        contextMenu.titleDiv:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -24)
+        contextMenu.titleDiv:Show()
+        yOffset = 28
+    else
+        contextMenu.titleFS:Hide()
+        contextMenu.titleDiv:Hide()
+    end
+
+    local rowIdx = 0
+    local divIdx = 0
+    for i = 1, #items do
+        local item = items[i]
+        if item.isDivider then
+            divIdx = divIdx + 1
+            local div = contextMenu.dividers[divIdx]
+            if not div then
+                div = frame:CreateTexture(nil, "ARTWORK")
+                div:SetHeight(1)
+                Widgets.SetColor(div, Theme.BORDER_SUBTLE)
+                contextMenu.dividers[divIdx] = div
+            end
+            div:ClearAllPoints()
+            div:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -(yOffset + 3))
+            div:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -(yOffset + 3))
+            div:Show()
+            yOffset = yOffset + 7
+        else
+            rowIdx = rowIdx + 1
+            local row = contextMenu.rows[rowIdx]
+            if not row then
+                row = CreateFrame("Button", nil, frame)
+                row:SetHeight(22)
+                local bg = row:CreateTexture(nil, "BACKGROUND")
+                bg:SetAllPoints(row)
+                bg:SetColorTexture(0, 0, 0, 0)
+                row._bg = bg
+                local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                label:SetPoint("LEFT", row, "LEFT", 10, 0)
+                label:SetPoint("RIGHT", row, "RIGHT", -10, 0)
+                label:SetJustifyH("LEFT")
+                label:SetWordWrap(false)
+                row._label = label
+                row:SetScript("OnEnter", function(self)
+                    if not self._disabled then
+                        Widgets.SetColor(self._bg, Theme.CONTROL_HOVER)
+                    end
+                end)
+                row:SetScript("OnLeave", function(self)
+                    self._bg:SetColorTexture(0, 0, 0, 0)
+                end)
+                row:SetScript("OnClick", function(self)
+                    if self._disabled then
+                        return
+                    end
+                    local cb = self._onClick
+                    Widgets.HideContextMenu()
+                    if cb then
+                        cb()
+                    end
+                end)
+                contextMenu.rows[rowIdx] = row
+            end
+            row._bg:SetColorTexture(0, 0, 0, 0)
+            row._disabled = item.disabled and true or false
+            row._onClick = item.disabled and nil or item.onClick
+            row._label:SetText(item.label or "")
+            if item.disabled then
+                row._label:SetTextColor(0.50, 0.48, 0.44, 0.85)
+            else
+                local c = item.color or Theme.TEXT_PARCHMENT
+                row._label:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+            end
+            maxWidth = math.max(maxWidth, math.ceil((row._label:GetStringWidth() or 80) + 24))
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -yOffset)
+            row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -yOffset)
+            row:Show()
+            yOffset = yOffset + 22
+        end
+    end
+
+    for i = rowIdx + 1, #contextMenu.rows do
+        contextMenu.rows[i]._onClick = nil
+        contextMenu.rows[i]:Hide()
+    end
+    for i = divIdx + 1, #contextMenu.dividers do
+        contextMenu.dividers[i]:Hide()
+    end
+
+    frame:SetSize(maxWidth, yOffset + 5)
+
+    frame:ClearAllPoints()
+    if anchorOpts and anchorOpts.anchor then
+        if anchorOpts.upward then
+            frame:SetPoint("BOTTOMLEFT", anchorOpts.anchor, "TOPLEFT", 0, 4)
+        else
+            frame:SetPoint("TOPLEFT", anchorOpts.anchor, "BOTTOMLEFT", 0, -4)
+        end
+    else
+        local cx, cy = GetCursorPosition()
+        local scale = UIParent:GetEffectiveScale()
+        if scale and scale > 0 then
+            cx = cx / scale
+            cy = cy / scale
+        end
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", math.floor(cx + 4), math.floor(cy - 4))
+    end
+
+    contextMenu.catcher:Show()
+    frame:Show()
+end
+
+---@param frame Frame
+---@param title string|fun(): string
+---@param description string|fun(): string
+---@param anchor? TooltipAnchor
+function Widgets.AttachTooltip(frame, title, description, anchor)
+    frame:HookScript("OnEnter", function(self)
+        if not GameTooltip then
+            return
+        end
+        local heading = (type(title) == "function") and title() or title
+        local body = (type(description) == "function") and description() or description
+        if not heading or heading == "" then
+            return
+        end
+        GameTooltip:SetOwner(self, anchor or "ANCHOR_TOP")
+        GameTooltip:AddLine(heading, Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        if body and body ~= "" then
+            GameTooltip:AddLine(body, Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3], true)
+        end
+        GameTooltip:Show()
+    end)
+    frame:HookScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+end
+
+---@param frame Frame
+---@param color? YapperRGBA
+---@return Texture[]
+function Widgets.AddBorder(frame, color)
+    local c = color or Theme.BORDER
+
+    local top = frame:CreateTexture(nil, "BORDER")
+    Widgets.SetColor(top, c)
+    top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    top:SetHeight(1)
+
+    local bottom = frame:CreateTexture(nil, "BORDER")
+    Widgets.SetColor(bottom, c)
+    bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    bottom:SetHeight(1)
+
+    local left = frame:CreateTexture(nil, "BORDER")
+    Widgets.SetColor(left, c)
+    left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -1)
+    left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 1)
+    left:SetWidth(1)
+
+    local right = frame:CreateTexture(nil, "BORDER")
+    Widgets.SetColor(right, c)
+    right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -1)
+    right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 1)
+    right:SetWidth(1)
+
+    return { top, bottom, left, right }
+end
+
+---@param frame Frame
+---@param bgColor? YapperRGBA
+---@param borderColor? YapperRGBA
+---@return Texture
+function Widgets.StylePanel(frame, bgColor, borderColor)
+    local bg = frame:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(frame)
+    Widgets.SetColor(bg, bgColor or Theme.CONTROL_BG)
+    ---@cast frame YapperStyledFrame
+    frame._bg = bg
+    Widgets.AddBorder(frame, borderColor or Theme.BORDER_SUBTLE)
+    return bg
+end
+
+---@param name? string
+---@param parent Frame
+---@param borderColor? YapperRGBA
+---@return Frame
+function Widgets.CreateWowFrame(name, parent, borderColor)
+    local template = BackdropTemplateMixin and "BackdropTemplate" or nil
+    local frame = CreateFrame("Frame", name, parent, template)
+
+    if frame.SetBackdrop then
+        frame:SetBackdrop({
+            bgFile = Theme.PANEL_BG_TEXTURE,
+            edgeFile = Theme.PANEL_EDGE_TEXTURE,
+            tile = true,
+            tileSize = 128,
+            edgeSize = 14,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        local bg = Theme.PANEL_BG
+        local bc = borderColor or Theme.BORDER
+        frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+        frame:SetBackdropBorderColor(bc[1], bc[2], bc[3], bc[4])
+
+        -- Subtle warm dark veil so stone texture stays crisp behind text
+        local veil = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+        veil:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -3)
+        veil:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
+        veil:SetColorTexture(0.04, 0.03, 0.02, 0.58)
+    else
+        Widgets.StylePanel(frame, Theme.PANEL_BG, borderColor or Theme.BORDER)
+    end
+
+    return frame
+end
+
+---@param parent Frame
+---@param symbol string
+---@param hoverColor? YapperRGBA
+---@param onClick fun(self: YapperStyledButton)
+---@return YapperStyledButton
+function Widgets.CreateTitleButton(parent, symbol, hoverColor, onClick)
+    local btn = CreateFrame("Button", nil, parent) --[[@as YapperStyledButton]]
+    btn:SetSize(20, 20)
+
+    local bg = btn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(btn)
+    bg:SetColorTexture(0.10, 0.08, 0.06, 0.65)
+    btn._bg = bg
+    Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
+
+    local label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    label:SetText(symbol)
+    label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+    btn._label = label
+
+    local hColor = hoverColor or Theme.CONTROL_HOVER
+    btn:SetScript("OnEnter", function()
+        Widgets.SetColor(bg, hColor)
+        label:SetTextColor(1, 0.92, 0.60)
+    end)
+    btn:SetScript("OnLeave", function()
+        bg:SetColorTexture(0.10, 0.08, 0.06, 0.65)
+        label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+    end)
+    btn:SetScript("OnClick", onClick)
+    return btn
+end
+
+---@param parent Frame
+---@param onClick fun()
+---@return YapperStyledButton
+function Widgets.CreateCloseButton(parent, onClick)
+    return Widgets.CreateTitleButton(parent, "x", Theme.CLOSE_HOVER, onClick)
+end
+
+---@param parent Frame
+---@param texturePath string
+---@param hoverColor? YapperRGBA
+---@param onClick fun(self: YapperStyledButton)
+---@return YapperStyledButton
+function Widgets.CreateTitleIconButton(parent, texturePath, hoverColor, onClick)
+    local btn = CreateFrame("Button", nil, parent) --[[@as YapperStyledButton]]
+    btn:SetSize(20, 20)
+
+    local bg = btn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(btn)
+    bg:SetColorTexture(0.10, 0.08, 0.06, 0.65)
+    btn._bg = bg
+    Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
+
+    local icon = btn:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(13, 13)
+    icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    icon:SetTexture(texturePath)
+    icon:SetVertexColor(0.86, 0.80, 0.66, 0.95)
+    btn._icon = icon
+
+    local hColor = hoverColor or Theme.CONTROL_HOVER
+    btn:SetScript("OnEnter", function()
+        Widgets.SetColor(bg, hColor)
+        icon:SetVertexColor(1.0, 0.92, 0.60, 1.0)
+    end)
+    btn:SetScript("OnLeave", function()
+        bg:SetColorTexture(0.10, 0.08, 0.06, 0.65)
+        icon:SetVertexColor(0.86, 0.80, 0.66, 0.95)
+    end)
+    btn:SetScript("OnClick", onClick)
+    return btn
+end
+
+---@param parent Frame
+---@param text string
+---@param onClick fun(self: YapperStyledButton)
+---@return YapperStyledButton
+function Widgets.CreateActionButton(parent, text, onClick)
+    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate") --[[@as YapperStyledButton]]
+    btn:SetNormalFontObject("GameFontNormalSmall")
+    btn:SetHighlightFontObject("GameFontHighlightSmall")
+    btn:SetDisabledFontObject("GameFontDisableSmall")
+    if btn.SetMotionScriptsWhileDisabled then
+        btn:SetMotionScriptsWhileDisabled(true)
+    end
+    btn:SetText(text)
+    btn._label = btn:GetFontString()
+    btn:SetScript("OnClick", onClick)
+    return btn
+end
+
+---@param btn? YapperStyledButton
+---@param enabled boolean
+function Widgets.SetActionButtonEnabled(btn, enabled)
+    if not btn then
+        return
+    end
+    if enabled then
+        if btn.Enable then
+            btn:Enable()
+        end
+        btn:SetAlpha(1.0)
+    else
+        if btn.Disable then
+            btn:Disable()
+        end
+        btn:SetAlpha(0.50)
+    end
+end
+
+---@param parent Frame
+---@param placeholder string
+---@param onChanged fun(text: string)
+---@return YapperSearchBox
+function Widgets.CreateSearchBox(parent, placeholder, onChanged)
+    local box = CreateFrame("Frame", nil, parent) --[[@as YapperSearchBox]]
+    Widgets.StylePanel(box, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local searchIcon = box:CreateTexture(nil, "ARTWORK")
+    searchIcon:SetSize(11, 11)
+    searchIcon:SetPoint("LEFT", box, "LEFT", 6, -1)
+    searchIcon:SetTexture(Theme.SEARCH_ICON_TEXTURE)
+    searchIcon:SetVertexColor(0.75, 0.66, 0.46, 0.85)
+
+    local clearBtn = CreateFrame("Button", nil, box)
+    clearBtn:SetSize(18, 18)
+    clearBtn:SetPoint("RIGHT", box, "RIGHT", -2, 0)
+    clearBtn:Hide()
+
+    local clearLabel = clearBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    clearLabel:SetPoint("CENTER", clearBtn, "CENTER", 0, 0)
+    clearLabel:SetText("x")
+    clearLabel:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+
+    clearBtn:SetScript("OnEnter", function()
+        clearLabel:SetTextColor(1, 0.85, 0.30)
+    end)
+    clearBtn:SetScript("OnLeave", function()
+        clearLabel:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+    end)
+
+    local editBox = CreateFrame("EditBox", nil, box)
+    editBox:SetPoint("TOPLEFT", searchIcon, "TOPRIGHT", 4, 4)
+    editBox:SetPoint("BOTTOMRIGHT", clearBtn, "BOTTOMLEFT", -2, 1)
+    editBox:SetFontObject("GameFontHighlightSmall")
+    editBox:SetAutoFocus(false)
+    editBox:SetMaxLetters(64)
+
+    local placeholderFS = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    placeholderFS:SetPoint("LEFT", editBox, "LEFT", 0, 0)
+    placeholderFS:SetPoint("RIGHT", editBox, "RIGHT", 0, 0)
+    placeholderFS:SetJustifyH("LEFT")
+    placeholderFS:SetWordWrap(false)
+    placeholderFS:SetText(placeholder)
+    placeholderFS:SetTextColor(0.56, 0.50, 0.40)
+
+    local function syncVisuals(text)
+        local hasText = (text ~= nil and text ~= "")
+        placeholderFS:SetShown(not hasText)
+        clearBtn:SetShown(hasText)
+    end
+
+    editBox:SetScript("OnTextChanged", function(self)
+        local text = self:GetText() or ""
+        syncVisuals(text)
+        onChanged(text)
+    end)
+    editBox:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    editBox:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+    end)
+    editBox:SetScript("OnEditFocusGained", function()
+        Widgets.SetColor(box._bg, Theme.CONTROL_HOVER)
+        searchIcon:SetVertexColor(1.0, 0.82, 0.0, 1.0)
+    end)
+    editBox:SetScript("OnEditFocusLost", function()
+        Widgets.SetColor(box._bg, Theme.CONTROL_BG)
+        searchIcon:SetVertexColor(0.75, 0.66, 0.46, 0.85)
+    end)
+
+    clearBtn:SetScript("OnClick", function()
+        editBox:SetText("")
+        editBox:ClearFocus()
+    end)
+
+    box.editBox = editBox
+    box.placeholder = placeholderFS
+    box.clearBtn = clearBtn
+
+    function box:SetPlaceholder(text)
+        placeholderFS:SetText(text)
+    end
+
+    function box:Clear()
+        editBox:SetText("")
+        editBox:ClearFocus()
+    end
+
+    function box:GetText()
+        return editBox:GetText() or ""
+    end
+
+    return box
+end
+
+---@param parent Frame
+---@param height number
+---@return Frame
+function Widgets.CreateHeaderBar(parent, height)
+    local header = CreateFrame("Frame", nil, parent)
+    header:SetPoint("TOPLEFT", parent, "TOPLEFT", 4, -4)
+    header:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -4, -4)
+    header:SetHeight(height)
+
+    local bg = header:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(header)
+    bg:SetTexture(Theme.HEADER_BG_TEXTURE, "REPEAT", "REPEAT")
+    bg:SetVertexColor(0.24, 0.19, 0.14, 0.95)
+
+    local tint = header:CreateTexture(nil, "BACKGROUND", nil, 1)
+    tint:SetAllPoints(header)
+    Widgets.SetColor(tint, Theme.HEADER_BG)
+
+    local sep = header:CreateTexture(nil, "ARTWORK")
+    sep:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
+    sep:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
+    sep:SetHeight(1)
+    Widgets.SetColor(sep, Theme.BORDER)
+
+    return header
+end
+
+---@param targetFrame Frame
+---@param onResizeStart? fun()
+---@param onResizeStop? fun()
+---@return Button
+function Widgets.CreateResizeHandle(targetFrame, onResizeStart, onResizeStop)
+    local handle = CreateFrame("Button", nil, targetFrame)
+    handle:SetSize(14, 14)
+    handle:SetPoint("BOTTOMRIGHT", targetFrame, "BOTTOMRIGHT", -3, 3)
+    handle:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    handle:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    handle:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    handle:SetFrameLevel((targetFrame:GetFrameLevel() or 1) + 5)
+
+    handle:SetScript("OnMouseDown", function(_, button)
+        if button == "LeftButton" then
+            if onResizeStart then
+                onResizeStart()
+            end
+            targetFrame:StartSizing("BOTTOMRIGHT")
+        end
+    end)
+    handle:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then
+            targetFrame:StopMovingOrSizing()
+            if onResizeStop then
+                onResizeStop()
+            end
+        end
+    end)
+
+    Widgets.AttachTooltip(handle, "Resize", "Drag to resize Yapper.")
+    return handle
+end
+
+---@param parent Frame
+---@param width? number
+---@param onScroll? fun(ratio: number)
+---@return YapperScrollbarTrack
+function Widgets.CreateScrollbar(parent, width, onScroll)
+    local barWidth = width or 6
+    ---@type YapperScrollbarTrack
+    local track = CreateFrame("Frame", nil, parent) --[[@as YapperScrollbarTrack]]
+    track:SetWidth(barWidth)
+    track:EnableMouse(true)
+    track:SetHitRectInsets(-4, -2, 0, 0)
+
+    local trackBg = track:CreateTexture(nil, "BACKGROUND")
+    trackBg:SetAllPoints(track)
+    Widgets.SetColor(trackBg, Theme.SCROLL_TRACK)
+
+    local thumb = track:CreateTexture(nil, "OVERLAY")
+    thumb:SetWidth(barWidth)
+    Widgets.SetColor(thumb, Theme.SCROLL_THUMB)
+
+    track._thumb = thumb
+    track._onScroll = onScroll
+    track._dragging = false
+    track._dragOffset = 0
+
+    local function applyDragPosition()
+        if not track._onScroll then
+            return
+        end
+        local trackTop = track:GetTop()
+        local trackHeight = track:GetHeight()
+        local thumbHeight = thumb:GetHeight()
+        if not trackTop or not trackHeight or not thumbHeight then
+            return
+        end
+        local travel = trackHeight - thumbHeight
+        if travel <= 0 then
+            track._onScroll(0)
+            return
+        end
+        local _, cursorY = GetCursorPosition()
+        local scale = track:GetEffectiveScale()
+        if scale and scale > 0 then
+            cursorY = cursorY / scale
+        end
+        local desiredThumbTop = cursorY + (track._dragOffset or 0)
+        local ratio = math.max(0, math.min(1, (trackTop - desiredThumbTop) / travel))
+        track._onScroll(ratio)
+    end
+
+    track:SetScript("OnEnter", function()
+        Widgets.SetColor(thumb, Theme.SCROLL_THUMB_HOVER)
+    end)
+    track:SetScript("OnLeave", function()
+        if not track._dragging then
+            Widgets.SetColor(thumb, Theme.SCROLL_THUMB)
+        end
+    end)
+    track:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or not track._onScroll then
+            return
+        end
+        local _, cursorY = GetCursorPosition()
+        local scale = track:GetEffectiveScale()
+        if scale and scale > 0 then
+            cursorY = cursorY / scale
+        end
+        local thumbTop = thumb:GetTop()
+        local thumbBottom = thumb:GetBottom()
+        local thumbHeight = thumb:GetHeight() or 20
+
+        if thumbTop and thumbBottom and cursorY <= thumbTop and cursorY >= thumbBottom then
+            track._dragOffset = thumbTop - cursorY
+        else
+            track._dragOffset = thumbHeight * 0.5
+        end
+
+        track._dragging = true
+        Widgets.SetColor(thumb, Theme.SCROLL_THUMB_HOVER)
+        applyDragPosition()
+        track:SetScript("OnUpdate", applyDragPosition)
+    end)
+    track:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        track._dragging = false
+        track:SetScript("OnUpdate", nil)
+        if track:IsMouseOver() then
+            Widgets.SetColor(thumb, Theme.SCROLL_THUMB_HOVER)
+        else
+            Widgets.SetColor(thumb, Theme.SCROLL_THUMB)
+        end
+    end)
+    track:SetScript("OnHide", function()
+        track._dragging = false
+        track:SetScript("OnUpdate", nil)
+        Widgets.SetColor(thumb, Theme.SCROLL_THUMB)
+    end)
+
+    track:Hide()
+    return track
+end
+
+---@param track? YapperScrollbarTrack
+---@param visibleSpan number
+---@param totalSpan number
+---@param currentOffset number
+function Widgets.UpdateScrollbar(track, visibleSpan, totalSpan, currentOffset)
+    if not track or not track._thumb then
+        return
+    end
+    local maxOffset = totalSpan - visibleSpan
+    if maxOffset <= 0.5 then
+        track:Hide()
+        return
+    end
+
+    track:Show()
+    local trackHeight = track:GetHeight()
+    local thumbHeight = math.max(20, math.floor(trackHeight * (visibleSpan / totalSpan)))
+    local ratio = math.max(0, math.min(1, currentOffset / maxOffset))
+    local yOffset = math.floor((trackHeight - thumbHeight) * ratio)
+
+    track._thumb:SetHeight(thumbHeight)
+    track._thumb:ClearAllPoints()
+    track._thumb:SetPoint("TOP", track, "TOP", 0, -yOffset)
+end
+
+---@param atlasName string
+---@return boolean
+local function atlasExists(atlasName)
+    if C_Texture and C_Texture.GetAtlasExists then
+        return C_Texture.GetAtlasExists(atlasName) and true or false
+    end
+    return false
+end
+
+---@param texture Texture
+---@param classFile? string
+---@return boolean
+function Widgets.SetClassIcon(texture, classFile)
+    if not classFile then
+        return false
+    end
+    local atlas = "classicon-" .. classFile:lower()
+    if atlasExists(atlas) then
+        texture:SetTexCoord(0, 1, 0, 1)
+        texture:SetAtlas(atlas, false)
+        return true
+    end
+    local coords = ns.CLASSIC_CLASS_TCOORDS[classFile]
+    if coords then
+        texture:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+        texture:SetTexCoord(coords[1] + 0.02, coords[2] - 0.02, coords[3] + 0.02, coords[4] - 0.02)
+        return true
+    end
+    return false
+end
+
+---@param texture Texture
+---@param raceFile? string
+---@param sex? integer
+---@param fallbackClassFile? string
+function Widgets.SetRacePortrait(texture, raceFile, sex, fallbackClassFile)
+    if raceFile then
+        local gender = (sex == 3) and "female" or "male"
+        local atlasKey = ns.RACE_ATLAS_KEYS[raceFile] or raceFile:lower()
+        local atlas = "raceicon-" .. atlasKey .. "-" .. gender
+        if atlasExists(atlas) then
+            texture:SetTexCoord(0, 1, 0, 1)
+            texture:SetAtlas(atlas, false)
+            return
+        end
+
+        local genderCoords = ns.CLASSIC_RACE_TCOORDS[gender]
+        local coords = genderCoords and genderCoords[raceFile]
+        if coords then
+            texture:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Races")
+            texture:SetTexCoord(coords[1] + 0.005, coords[2] - 0.005, coords[3] + 0.01, coords[4] - 0.01)
+            return
+        end
+    end
+
+    if Widgets.SetClassIcon(texture, fallbackClassFile) then
+        return
+    end
+
+    texture:SetTexture(ns.Config.ICON_PATH)
+    texture:SetTexCoord(0, 1, 0, 1)
+end
+
+---@param texture Texture
+---@param faction? YapperFaction
+---@return boolean
+function Widgets.SetFactionIcon(texture, faction)
+    if not faction then
+        return false
+    end
+
+    local candidates
+    if faction == "Alliance" then
+        candidates = { "alliance_icon_and_flag-dynamicIcon", "MountJournalIcons-Alliance" }
+    elseif faction == "Horde" then
+        candidates = { "horde_icon_and_flag-dynamicIcon", "MountJournalIcons-Horde" }
+    end
+
+    if candidates then
+        for i = 1, #candidates do
+            if atlasExists(candidates[i]) then
+                texture:SetTexCoord(0, 1, 0, 1)
+                texture:SetAtlas(candidates[i], false)
+                return true
+            end
+        end
+    end
+
+    local fallback = ns.FACTION_FALLBACK_ICONS[faction]
+    if fallback then
+        texture:SetTexture(fallback)
+        texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        return true
+    end
+    return false
+end
+
+---@param texture Texture
+function Widgets.SetSelfStarIcon(texture)
+    local candidates = { "auctionhouse-icon-favorite", "PetJournal-FavoritesIcon" }
+    for i = 1, #candidates do
+        if atlasExists(candidates[i]) then
+            texture:SetTexCoord(0, 1, 0, 1)
+            texture:SetAtlas(candidates[i], false)
+            texture:SetVertexColor(1, 1, 1, 1)
+            return
+        end
+    end
+    texture:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1")
+    texture:SetTexCoord(0, 1, 0, 1)
+    texture:SetVertexColor(1, 1, 1, 1)
+end
+
+---@param texture Texture
+---@param isBNet? boolean
+function Widgets.SetFriendIcon(texture, isBNet)
+    if isBNet then
+        local bnetCandidates = { "UI-ChatIcon-Battlenet", "Battlenet-ClientIcon-App" }
+        for i = 1, #bnetCandidates do
+            if atlasExists(bnetCandidates[i]) then
+                texture:SetTexCoord(0, 1, 0, 1)
+                texture:SetAtlas(bnetCandidates[i], false)
+                texture:SetVertexColor(1, 1, 1, 1)
+                return
+            end
+        end
+    end
+    local candidates = { "auctionhouse-icon-favorite", "PetJournal-FavoritesIcon" }
+    for i = 1, #candidates do
+        if atlasExists(candidates[i]) then
+            texture:SetTexCoord(0, 1, 0, 1)
+            texture:SetAtlas(candidates[i], false)
+            if isBNet then
+                texture:SetVertexColor(0.38, 0.82, 1.00, 1.0)
+            else
+                texture:SetVertexColor(0.38, 0.94, 0.56, 1.0)
+            end
+            return
+        end
+    end
+    texture:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1")
+    texture:SetTexCoord(0, 1, 0, 1)
+    if isBNet then
+        texture:SetVertexColor(0.38, 0.82, 1.00, 1.0)
+    else
+        texture:SetVertexColor(0.38, 0.94, 0.56, 1.0)
+    end
+end

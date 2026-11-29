@@ -1,0 +1,23 @@
+# Downloaded / regenerable WoW: Forever API snapshots
+# Refresh on a fresh clone with: .\scripts\query-api.ps1 -Update
+docs/api.json
+types/WowForeverAPI.lua
+
+# Packaging / build outputs
+build/
+dist/
+*.vsix
+*.zip
+
+# Lua / local tooling
+.luarocks/
+tools/
+
+# OS & editor files
+.vscode/settings.json
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.bak
+*.tmp
+*.log

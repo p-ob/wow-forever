@@ -1,0 +1,681 @@
+---@type string, YapperNS
+local _, ns = ...
+
+---@class YapperUtil
+local Util = {}
+ns.Util = Util
+
+---@type string?
+local ownRealmCompact = nil
+---@type string?
+local selfGuidCache = nil
+---@type string?
+local selfFullNameCache = nil
+---@type string?
+local selfPlayerKeyLower = nil
+
+---@return string
+local function getOwnRealmCompact()
+    if not ownRealmCompact then
+        local realm = GetRealmName and GetRealmName() or ""
+        ownRealmCompact = realm:gsub("%s+", "")
+    end
+    return ownRealmCompact
+end
+
+---@return string?
+function Util.GetSelfGUID()
+    if not selfGuidCache and UnitGUID then
+        local guid = UnitGUID("player")
+        if not (hasanysecretvalues and hasanysecretvalues(guid)) and type(guid) == "string" and guid ~= "" then
+            selfGuidCache = guid
+        end
+    end
+    return selfGuidCache
+end
+
+---@return string? fullName, string? guid
+function Util.GetSelfIdentity()
+    local guid = Util.GetSelfGUID()
+    if selfFullNameCache then
+        return selfFullNameCache, guid
+    end
+
+    -- Prefer GetPlayerInfoByGUID so WoW: Forever surnames (e.g. "Aria Thornfield") are preserved
+    if guid and GetPlayerInfoByGUID then
+        local ok, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, guid)
+        if ok and type(infoName) == "string" and infoName ~= "" then
+            local realm = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or getOwnRealmCompact()
+            selfFullNameCache = (realm ~= "") and (infoName .. "-" .. realm:gsub("%s+", "")) or infoName
+            return selfFullNameCache, guid
+        end
+    end
+
+    if UnitFullName then
+        local name, realm = UnitFullName("player")
+        if not (hasanysecretvalues and hasanysecretvalues(name, realm)) and type(name) == "string" and name ~= "" then
+            local cleanRealm = (type(realm) == "string" and realm ~= "") and realm:gsub("%s+", "") or getOwnRealmCompact()
+            selfFullNameCache = (cleanRealm ~= "") and (name .. "-" .. cleanRealm) or name
+            return selfFullNameCache, guid
+        end
+    end
+
+    if UnitName then
+        local name, realm = UnitName("player")
+        if not (hasanysecretvalues and hasanysecretvalues(name, realm)) and type(name) == "string" and name ~= "" then
+            local cleanRealm = (type(realm) == "string" and realm ~= "") and realm:gsub("%s+", "") or getOwnRealmCompact()
+            selfFullNameCache = (cleanRealm ~= "") and (name .. "-" .. cleanRealm) or name
+            return selfFullNameCache, guid
+        end
+    end
+
+    return nil, guid
+end
+
+---@param playerKey? string
+---@param player? YapperPlayer
+---@return boolean
+function Util.IsSelfPlayer(playerKey, player)
+    local selfGuid = Util.GetSelfGUID()
+    if selfGuid and player and player.guid and player.guid == selfGuid then
+        return true
+    end
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return false
+    end
+    if not selfPlayerKeyLower then
+        local full = Util.GetSelfIdentity()
+        if full then
+            local key = Util.NormalizePlayer(full)
+            selfPlayerKeyLower = key:lower()
+        end
+    end
+    return selfPlayerKeyLower ~= nil and playerKey:lower() == selfPlayerKeyLower
+end
+
+---@param msg any
+function Util.Print(msg)
+    print("|cff7ec8e3[Yapper]|r " .. tostring(msg))
+end
+
+---@param str? string
+---@return string
+function Util.Trim(str)
+    if type(str) ~= "string" then
+        return ""
+    end
+    return str:match("^%s*(.-)%s*$") or ""
+end
+
+---@param text string
+---@return integer
+function Util.CountWords(text)
+    local count = 0
+    for _ in text:gmatch("%S+") do
+        count = count + 1
+    end
+    return count
+end
+
+---@param timestamp? integer
+---@return string
+function Util.GetDayKey(timestamp)
+    return date("%Y-%m-%d", timestamp or time())
+end
+
+---@param days integer
+---@param now? integer
+---@return string[]
+function Util.GetLastNDaysKeys(days, now)
+    local baseTime = now or time()
+    local keys = {}
+    for offset = 0, days - 1 do
+        keys[offset + 1] = Util.GetDayKey(baseTime - (offset * 86400))
+    end
+    return keys
+end
+
+---@param timestamp? integer
+---@return string
+function Util.FormatRelativeTime(timestamp)
+    if not timestamp then
+        return "unknown"
+    end
+    local diff = math.max(0, time() - timestamp)
+    if diff < 60 then
+        return diff .. "s ago"
+    elseif diff < 3600 then
+        return math.floor(diff / 60) .. "m ago"
+    elseif diff < 86400 then
+        return math.floor(diff / 3600) .. "h ago"
+    end
+    return math.floor(diff / 86400) .. "d ago"
+end
+
+---@return string?
+function Util.GetWoWChatTimestampFormat()
+    local fmt = nil
+    if GetChatTimestampFormat then
+        fmt = GetChatTimestampFormat()
+    elseif C_CVar and C_CVar.GetCVar then
+        fmt = C_CVar.GetCVar("showTimestamps")
+    end
+    if type(fmt) ~= "string" then
+        return nil
+    end
+    local trimmed = Util.Trim(fmt)
+    if trimmed == "" or trimmed:lower() == "none" then
+        return nil
+    end
+    return fmt
+end
+
+---@return string?
+function Util.GetChatTimestampFormat()
+    local mode = (ns.Store and ns.Store.GetChatTimestampMode and ns.Store.GetChatTimestampMode()) or "wow"
+    if mode == "wow" then
+        return Util.GetWoWChatTimestampFormat()
+    end
+    local trimmed = Util.Trim(mode)
+    if trimmed == "" or trimmed:lower() == "none" then
+        return nil
+    end
+    return mode
+end
+
+---@param timestamp integer
+---@param fmt string
+---@return string
+local function formatTimestampWithFormat(timestamp, fmt)
+    local cleanFmt = Util.Trim(fmt)
+    local ok, formatted = pcall(date, cleanFmt, timestamp)
+    if not ok or type(formatted) ~= "string" or formatted == "" then
+        cleanFmt = "%H:%M"
+        formatted = date("%H:%M", timestamp)
+    end
+    formatted = Util.Trim(formatted)
+    -- Unwrap user-supplied brackets so callers never double-wrap as [[12:34]]
+    local inner = formatted:match("^%[(.*)%]$")
+    if inner and inner ~= "" then
+        formatted = inner
+    end
+    if Util.GetDayKey(timestamp) ~= Util.GetDayKey(time()) and not cleanFmt:find("%%[mdYyBbDxF]") then
+        return date("%m/%d ", timestamp) .. formatted
+    end
+    return formatted
+end
+
+---@param timestamp? integer
+---@return string
+function Util.FormatMessageTimestamp(timestamp)
+    if not timestamp then
+        return "--:--"
+    end
+    local fmt = Util.GetChatTimestampFormat() or "%H:%M"
+    return formatTimestampWithFormat(timestamp, fmt)
+end
+
+---@param timestamp? integer
+---@return string
+function Util.FormatChatTimestampPrefix(timestamp)
+    if not timestamp then
+        return ""
+    end
+    local fmt = Util.GetChatTimestampFormat()
+    if not fmt then
+        return ""
+    end
+    return "|cff7c8798[" .. formatTimestampWithFormat(timestamp, fmt) .. "]|r "
+end
+
+---@param classFile? string
+---@return number r, number g, number b
+function Util.GetClassRGB(classFile)
+    if classFile and C_ClassColor and C_ClassColor.GetClassColor then
+        local color = C_ClassColor.GetClassColor(classFile)
+        if color then
+            return color.r, color.g, color.b
+        end
+    end
+    local fallback = classFile and ns.FALLBACK_CLASS_COLORS[classFile]
+    if fallback then
+        return fallback[1], fallback[2], fallback[3]
+    end
+    local def = ns.Theme.DEFAULT_CLASS_COLOR
+    return def[1], def[2], def[3]
+end
+
+---@param classFile? string
+---@return string
+function Util.GetClassHex(classFile)
+    local r, g, b = Util.GetClassRGB(classFile)
+    return string.format(
+        "%02x%02x%02x",
+        math.floor(r * 255 + 0.5),
+        math.floor(g * 255 + 0.5),
+        math.floor(b * 255 + 0.5)
+    )
+end
+
+---@param name string
+---@param classFile? string
+---@return string
+function Util.ColorizeName(name, classFile)
+    return "|cff" .. Util.GetClassHex(classFile) .. tostring(name) .. "|r"
+end
+
+---@param raceFile? string
+---@return YapperFaction?
+function Util.GetFactionFromRace(raceFile)
+    if not raceFile then
+        return nil
+    end
+    return ns.RACE_TO_FACTION[raceFile]
+end
+
+---@param guid? string
+---@return YapperPlayerIdentity?
+function Util.GetPlayerInfoFromGUID(guid)
+    if type(guid) ~= "string" or guid == "" or not GetPlayerInfoByGUID then
+        return nil
+    end
+    local ok, locClass, engClass, locRace, engRace, sex = pcall(GetPlayerInfoByGUID, guid)
+    if not ok then
+        return nil
+    end
+
+    local classToken = (type(engClass) == "string" and engClass ~= "") and engClass or nil
+    local raceToken = (type(engRace) == "string" and engRace ~= "") and engRace or nil
+    local sexNum = (type(sex) == "number" and (sex == 2 or sex == 3)) and sex or nil
+
+    return {
+        class = classToken,
+        localizedClass = (type(locClass) == "string" and locClass ~= "") and locClass or nil,
+        race = raceToken,
+        localizedRace = (type(locRace) == "string" and locRace ~= "") and locRace or nil,
+        sex = sexNum,
+        faction = Util.GetFactionFromRace(raceToken),
+    }
+end
+
+---@param player YapperPlayer
+---@return string
+function Util.FormatPlayerSubtitle(player)
+    local parts = {}
+    local faction = player.faction or Util.GetFactionFromRace(player.race)
+    if faction then
+        local colorHex = (faction == "Alliance") and "7abfff" or "f57075"
+        table.insert(parts, "|cff" .. colorHex .. faction .. "|r")
+    end
+
+    if player.level and player.level > 0 then
+        table.insert(parts, "Lvl " .. player.level)
+    end
+
+    local raceText = player.localizedRace or player.race
+    local classText = player.localizedClass or player.class
+    if raceText and classText then
+        table.insert(parts, raceText .. " " .. classText)
+    elseif raceText then
+        table.insert(parts, raceText)
+    elseif classText then
+        table.insert(parts, classText)
+    end
+
+    if #parts == 0 then
+        return "Global chatter"
+    end
+    return table.concat(parts, " · ")
+end
+
+---@param text? string
+---@return boolean
+function Util.IsShardSuffix(text)
+    if type(text) ~= "string" or text == "" then
+        return false
+    end
+    -- Matches regional/language chat shards such as "English 52", "German 3"
+    return text:match("^[%a%s]+%s+%d+$") ~= nil
+end
+
+local KNOWN_HIDDEN_ADDON_CHANNELS = {
+    xtensionxtooltip2 = true,
+}
+
+---@param channelName? string
+---@return boolean
+function Util.IsHiddenAddonChannel(channelName)
+    if type(channelName) ~= "string" or channelName == "" then
+        return false
+    end
+    if KNOWN_HIDDEN_ADDON_CHANNELS[channelName:lower()] then
+        return true
+    end
+    -- Random hash / background addon sync channels (e.g. CKH1L1244289Z1441)
+    if not channelName:find(" ", 1, true) then
+        local _, digitCount = channelName:gsub("%d", "")
+        if digitCount >= 5 then
+            return true
+        end
+    end
+    return false
+end
+
+---@param text string
+---@param query? string
+---@param colorHex? string
+---@return string highlighted, boolean matched
+function Util.HighlightText(text, query, colorHex)
+    local needle = Util.Trim(query):lower()
+    if needle == "" or type(text) ~= "string" or text == "" then
+        return tostring(text or ""), false
+    end
+
+    local hex = colorHex or "ffd84d"
+    local openTag = "|cff" .. hex
+    local matchedAny = false
+
+    local function highlightSegment(seg)
+        if seg == "" then
+            return seg
+        end
+        local lower = seg:lower()
+        local out = {}
+        local pos = 1
+        local needleLen = #needle
+        while true do
+            local s, e = lower:find(needle, pos, true)
+            if not s then
+                table.insert(out, seg:sub(pos))
+                break
+            end
+            matchedAny = true
+            if s > pos then
+                table.insert(out, seg:sub(pos, s - 1))
+            end
+            table.insert(out, openTag .. seg:sub(s, e) .. "|r")
+            pos = e + 1
+            if needleLen == 0 then
+                break
+            end
+        end
+        return table.concat(out)
+    end
+
+    -- Preserve WoW escape sequences (|c..., |r, |H...|h, |h, |T...|t) untouched
+    local parts = {}
+    local idx = 1
+    local len = #text
+    while idx <= len do
+        local pipePos = text:find("|", idx, true)
+        if not pipePos then
+            table.insert(parts, highlightSegment(text:sub(idx)))
+            break
+        end
+        if pipePos > idx then
+            table.insert(parts, highlightSegment(text:sub(idx, pipePos - 1)))
+        end
+        local code = text:sub(pipePos + 1, pipePos + 1)
+        local nextIdx
+        if code == "c" then
+            nextIdx = pipePos + 10
+        elseif code == "r" or code == "h" or code == "|" then
+            nextIdx = pipePos + 2
+        elseif code == "H" then
+            local endH = text:find("|h", pipePos + 2, true)
+            nextIdx = endH and (endH + 2) or (pipePos + 2)
+        elseif code == "T" then
+            local endT = text:find("|t", pipePos + 2, true)
+            nextIdx = endT and (endT + 2) or (pipePos + 2)
+        else
+            nextIdx = pipePos + 1
+        end
+        table.insert(parts, text:sub(pipePos, nextIdx - 1))
+        idx = nextIdx
+    end
+
+    return table.concat(parts), matchedAny
+end
+
+---@param text string
+---@return string
+function Util.LinkifyURLs(text)
+    if type(text) ~= "string" or text == "" then
+        return tostring(text or "")
+    end
+
+    local function linkifySegment(seg)
+        if seg == "" then
+            return seg
+        end
+        local tokens = {}
+        seg = seg:gsub("(https?://[%w%-%._~:/%?#%[%]@!%$&'%(%)%*%+,;=]+)", function(url)
+            local clean, trail = url:match("^(.-)([%.,!%?;:]*)$")
+            if not clean or clean == "" then
+                return url
+            end
+            local tokenIdx = #tokens + 1
+            tokens[tokenIdx] = "|Hyapperurl:" .. clean .. "|h|cff55b7ff" .. clean .. "|r|h"
+            return "\001" .. tokenIdx .. "\001" .. (trail or "")
+        end)
+        seg = seg:gsub("(%f[%w]discord%.gg/[%w%-%_]+)", function(url)
+            return "|Hyapperurl:https://" .. url .. "|h|cff55b7ff" .. url .. "|r|h"
+        end)
+        if #tokens > 0 then
+            seg = seg:gsub("\001(%d+)\001", function(n)
+                return tokens[tonumber(n)] or ""
+            end)
+        end
+        return seg
+    end
+
+    -- Skip existing WoW escape sequences (|c..., |H...|h, |T...|t) so hyperlinks stay intact
+    local parts = {}
+    local idx = 1
+    local len = #text
+    while idx <= len do
+        local pipePos = text:find("|", idx, true)
+        if not pipePos then
+            table.insert(parts, linkifySegment(text:sub(idx)))
+            break
+        end
+        if pipePos > idx then
+            table.insert(parts, linkifySegment(text:sub(idx, pipePos - 1)))
+        end
+        local code = text:sub(pipePos + 1, pipePos + 1)
+        local nextIdx
+        if code == "c" then
+            nextIdx = pipePos + 10
+        elseif code == "r" or code == "h" or code == "|" then
+            nextIdx = pipePos + 2
+        elseif code == "H" then
+            local endH = text:find("|h", pipePos + 2, true)
+            if endH then
+                local closeH = text:find("|h", endH + 2, true)
+                nextIdx = closeH and (closeH + 2) or (endH + 2)
+            else
+                nextIdx = pipePos + 2
+            end
+        elseif code == "T" then
+            local endT = text:find("|t", pipePos + 2, true)
+            nextIdx = endT and (endT + 2) or (pipePos + 2)
+        else
+            nextIdx = pipePos + 1
+        end
+        table.insert(parts, text:sub(pipePos, nextIdx - 1))
+        idx = nextIdx
+    end
+
+    return table.concat(parts)
+end
+
+local CHANNEL_ALIASES = {
+    services = "Trade (Services)",
+    tradelocal = "Trade (Local)",
+    lookingforgroup = "LFG",
+    lfg = "LFG",
+}
+
+---@param channelName string
+---@return string base, string? shard
+local function stripTrailingShardNumber(channelName)
+    -- Server-sharded channels on Forever can include a trailing shard index (e.g. "LookingForGroup 52")
+    local base, shard = channelName:match("^(.-)%s+(%d+)$")
+    if base and base ~= "" and shard and shard ~= "" then
+        return Util.Trim(base), shard
+    end
+    return channelName, nil
+end
+
+---@param channelName string
+---@return string
+local function resolveChannelAlias(channelName)
+    return CHANNEL_ALIASES[channelName:lower()] or channelName
+end
+
+---@param shard? string
+---@return string?
+function Util.FormatShardLabel(shard)
+    if type(shard) ~= "string" or shard == "" then
+        return nil
+    end
+    if shard:match("^%d+$") then
+        return "Shard " .. shard
+    end
+    return "Shard · " .. shard
+end
+
+---@param channelBaseName? string
+---@param channelName? string
+---@return string channel, string? zone, string? shard
+function Util.ParseChannelInfo(channelBaseName, channelName)
+    local raw = channelBaseName
+    if type(raw) ~= "string" or raw == "" then
+        raw = channelName
+    end
+    if type(raw) ~= "string" or raw == "" then
+        return "Channel", nil, nil
+    end
+
+    -- Strip leading channel index prefix (e.g. "2. Trade - City")
+    raw = raw:gsub("^%d+%.%s*", "")
+    raw = Util.Trim(raw)
+
+    -- Split "<Base> - <Suffix>" (e.g. "General - Stormwind City", "World - English 52")
+    local base, suffix = raw:match("^(.-)%s+%-%s+(.+)$")
+    if (not base or base == "") and type(channelName) == "string" and channelName ~= "" then
+        local fullClean = Util.Trim(channelName:gsub("^%d+%.%s*", ""))
+        base, suffix = fullClean:match("^(.-)%s+%-%s+(.+)$")
+    end
+    if base and base ~= "" then
+        local cleanBase, baseShard = stripTrailingShardNumber(Util.Trim(base))
+        suffix = Util.Trim(suffix)
+        local channel = resolveChannelAlias(cleanBase ~= "" and cleanBase or "Channel")
+        local zone = nil
+        local shard = baseShard
+
+        if suffix ~= "" then
+            if Util.IsShardSuffix(suffix) then
+                shard = suffix
+            elseif ns.ZONE_SCOPED_CHANNELS[channel] then
+                zone = (suffix:lower() == "city") and "Capital City" or suffix
+            end
+        end
+        return channel, zone, shard
+    end
+
+    local cleanRaw, shard = stripTrailingShardNumber(raw)
+    if cleanRaw == "" then
+        return "Channel", nil, shard
+    end
+    return resolveChannelAlias(cleanRaw), nil, shard
+end
+
+---@param channelBaseName? string
+---@param channelName? string
+---@return string
+function Util.NormalizeChannelName(channelBaseName, channelName)
+    local channel = Util.ParseChannelInfo(channelBaseName, channelName)
+    return channel
+end
+
+---@param playerName string
+---@return string key, string displayName
+function Util.NormalizePlayer(playerName)
+    local namePart, realmPart = playerName:match("^([^%-]+)%-(.+)$")
+    local ownRealm = getOwnRealmCompact()
+    local key
+    local display
+
+    if namePart and realmPart then
+        local cleanRealm = realmPart:gsub("%s+", "")
+        key = namePart .. "-" .. cleanRealm
+        if ownRealm ~= "" and cleanRealm:lower() == ownRealm:lower() then
+            display = namePart
+        else
+            display = namePart .. "-" .. cleanRealm
+        end
+    else
+        key = (ownRealm ~= "" and (playerName .. "-" .. ownRealm)) or playerName
+        display = playerName
+    end
+
+    if Ambiguate then
+        local ok, shortName = pcall(Ambiguate, playerName, "short")
+        if ok and type(shortName) == "string" and shortName ~= "" then
+            -- Never let Ambiguate strip a WoW: Forever surname (first + last name)
+            local hadSurname = display:find(" ", 1, true) ~= nil
+            local keptSurname = shortName:find(" ", 1, true) ~= nil
+            if not hadSurname or keptSurname then
+                display = shortName
+            end
+        end
+    end
+
+    return key, display
+end
+
+local CUSTOM_CHANNEL_PALETTE = {
+    "6eb5d8",
+    "8cd17d",
+    "d4a5e8",
+    "f2b880",
+    "7fd4c8",
+    "e89ca8",
+    "b8d478",
+    "98b2f2",
+}
+
+---@param channelName? string
+---@return string hex
+function Util.GetChannelColor(channelName)
+    if type(channelName) ~= "string" or channelName == "" then
+        return "6eb5d8"
+    end
+    local known = ns.CHANNEL_COLORS[channelName]
+    if known then
+        return known
+    end
+    local hash = 0
+    for i = 1, #channelName do
+        hash = (hash * 31 + channelName:byte(i)) % 1000003
+    end
+    return CUSTOM_CHANNEL_PALETTE[(hash % #CUSTOM_CHANNEL_PALETTE) + 1]
+end
+
+---@param text? string
+---@return string
+function Util.StripChatFormatting(text)
+    if type(text) ~= "string" or text == "" then
+        return ""
+    end
+    local s = text
+    s = s:gsub("|H[^|]*|h(.-)|h", "%1")
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", "")
+    s = s:gsub("|cn[^:]+:", "")
+    s = s:gsub("|r", "")
+    s = s:gsub("|T.-|t", "")
+    s = s:gsub("|A.-|a", "")
+    s = s:gsub("||", "|")
+    return s
+end

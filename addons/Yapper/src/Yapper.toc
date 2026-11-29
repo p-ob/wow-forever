@@ -1,0 +1,27 @@
+## Interface: 16001
+## Title: Yapper
+## Notes: Persistent chat analytics (Yap Meter) and a dedicated two-pane chat client for channels, DMs, and live/archived party threads.
+## Author: P-OB
+## Version: 0.3.0
+## Category: P-OB
+## IconTexture: Interface\AddOns\Yapper\icon.tga
+## SavedVariables: YapperDB
+
+Constants.lua
+Util.lua
+Store\Core.lua
+Store\Settings.lua
+Store\Analytics.lua
+Store\Chat.lua
+Store\Party.lua
+Actions.lua
+UI\Widgets.lua
+UI\CopyDialog.lua
+UI\DetailDrawer.lua
+UI\MainWindow.lua
+UI\ChatWindow.lua
+UI\MinimapButton.lua
+UI\SettingsWindow.lua
+UI\PartyWindow.lua
+Events.lua
+Slash.lua

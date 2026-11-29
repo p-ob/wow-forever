@@ -1,0 +1,617 @@
+---@meta
+-- LuaLS type definitions for Yapper (not loaded by WoW at runtime).
+
+---@alias YapperTimeframe "session" | "today" | "7d" | "all"
+---@alias YapperViewMode "players" | "zones"
+---@alias YapperSortMode "msgs" | "words" | "recent"
+---@alias YapperFaction "Alliance" | "Horde"
+---@alias YapperRGB number[]
+---@alias YapperRGBA number[]
+
+---@class YapperWindowConfig
+---@field point FramePoint
+---@field relativePoint FramePoint
+---@field x integer
+---@field y integer
+---@field width? integer
+---@field height? integer
+---@field shown boolean
+---@field collapsed? boolean
+
+---@class YapperChatWindowConfig
+---@field point FramePoint
+---@field relativePoint FramePoint
+---@field x integer
+---@field y integer
+---@field width? integer
+---@field height? integer
+---@field shown boolean
+---@field collapsed? boolean
+---@field lastThreadId? string
+---@field captureEnter? boolean
+---@field fontSize? integer
+---@field timestampFormat? string
+---@field foldSpam? boolean
+---@field whisperSound? boolean
+---@field hideBlizzardChat? boolean
+---@field hiddenChannels? table<string, boolean>
+---@field mutedChannels? table<string, boolean>
+---@field dismissedDMs? table<string, integer>
+
+---@class YapperChatConfigAudit
+---@field hasIssues boolean
+---@field missingMessages string[]
+---@field missingMessageGroups string[]
+---@field missingChannels string[]
+---@field summary string
+
+---@class YapperMinimapConfig
+---@field angle number
+---@field hidden boolean
+
+---@class YapperProfileWindowConfig
+---@field point FramePoint
+---@field relativePoint FramePoint
+---@field x integer
+---@field y integer
+
+---@class YapperConfig
+---@field maxMessagesPerPlayer integer
+---@field maxTotalMessages integer
+---@field windowOpacity? number
+---@field window YapperWindowConfig
+---@field chatWindow YapperChatWindowConfig
+---@field profileWindow? YapperProfileWindowConfig
+---@field minimap YapperMinimapConfig
+---@field mutedChannels table<string, boolean>
+
+---@class YapperMessage
+---@field t integer Unix timestamp
+---@field c integer Interned channel ID
+---@field z? integer Optional interned zone ID (for zone-scoped channels)
+---@field sh? string Optional chat-channel shard identifier (e.g. "52", "English 52")
+---@field to? string Optional normalized recipient key (for outgoing whispers)
+---@field owner? string Optional character GUID that sent/received this private message
+---@field m string Raw message text
+
+---@class YapperFeedItem
+---@field t integer
+---@field c integer
+---@field z? integer
+---@field sh? string
+---@field to? string
+---@field m string
+---@field playerKey string
+---@field msg YapperMessage
+---@field repeatCount? integer
+
+---@class YapperJoinedChannelInfo
+---@field index integer
+---@field rawName string
+---@field shard? string
+
+---@class YapperDayBucket
+---@field total integer
+---@field words? integer
+---@field channels table<integer, integer>
+---@field zones? table<integer, integer>
+
+---@class YapperPlayerIdentity
+---@field class? string English class token (e.g. "MAGE")
+---@field localizedClass? string Localized class name (e.g. "Mage")
+---@field race? string English race token (e.g. "NightElf", "Scourge")
+---@field localizedRace? string Localized race name (e.g. "Night Elf", "Undead")
+---@field sex? integer 2 = Male, 3 = Female
+---@field faction? YapperFaction
+
+---@class YapperFriendStatus
+---@field isFriend boolean
+---@field isBNet boolean
+---@field online? boolean
+---@field bnetOnline? boolean
+---@field bnetKey? string
+---@field bnetCharacter? string
+---@field note? string
+---@field battleTag? string
+---@field accountName? string
+
+---@class YapperPlayerPresence
+---@field status "online" | "offline" | "unknown"
+---@field isLive boolean
+---@field bnetOnline? boolean
+---@field bnetKey? string
+---@field bnetCharacter? string
+---@field isGuild? boolean
+---@field friendInfo? YapperFriendStatus
+---@field detail? string
+
+---@class YapperBNetFriendInfo
+---@field bnetKey string
+---@field bnetAccountID integer
+---@field battleTag? string
+---@field accountName? string
+---@field displayName string
+---@field isOnline boolean
+---@field isAFK boolean
+---@field isDND boolean
+---@field note? string
+---@field clientProgram? string
+---@field characterName? string
+---@field classFilename? string
+---@field areaName? string
+---@field realmName? string
+---@field gameAccountID? integer
+---@field richPresence? string
+
+---@class YapperWhoUpdate
+---@field level? integer
+---@field guild? string
+---@field area? string
+---@field class? string
+---@field localizedClass? string
+---@field localizedRace? string
+---@field sex? integer
+
+---@class YapperPlayer
+---@field name string Display name
+---@field guid? string Last known player GUID (for metadata backfills)
+---@field class? string English class token (e.g. "MAGE")
+---@field localizedClass? string Localized class name
+---@field race? string English race token (e.g. "NightElf", "Scourge")
+---@field localizedRace? string Localized race name
+---@field sex? integer 2 = Male, 3 = Female
+---@field faction? YapperFaction
+---@field level? integer Last known level (from /who)
+---@field guild? string Last known guild name (from /who)
+---@field lastArea? string Last known live zone (from /who)
+---@field lastWhoAt? integer Unix timestamp of last /who update
+---@field bnetKey? string Persisted Battle.net friend key (e.g. "name#1234")
+---@field bnetBattleTag? string Persisted BattleTag
+---@field bnetAccountName? string Persisted clean Battle.net account name
+---@field previousNames? string[] Prior character names recorded for this GUID before a rename
+---@field total integer All-time message count
+---@field chars integer All-time character count
+---@field words integer All-time word count
+---@field firstSeen integer Unix timestamp
+---@field lastSeen integer Unix timestamp
+---@field channels table<integer, integer> Channel ID -> message count
+---@field zones? table<integer, integer> Zone ID -> message count
+---@field daily table<string, YapperDayBucket> YYYY-MM-DD -> daily bucket
+---@field messages YapperMessage[] Rolling buffer of recent messages (oldest -> newest)
+
+---@class YapperSessionPlayer
+---@field total integer
+---@field chars integer
+---@field words integer
+---@field channels table<integer, integer>
+---@field zones table<integer, integer>
+---@field lastLineID? integer
+---@field lastMessage? YapperMessage
+
+---@class YapperSession
+---@field startedAt integer
+---@field total integer
+---@field players table<string, YapperSessionPlayer>
+
+---@class YapperPartyMember
+---@field key string
+---@field name string
+---@field class? string
+---@field guid? string
+---@field race? string
+---@field sex? integer
+---@field level? integer
+---@field isLeader? boolean
+---@field isAssistant? boolean
+---@field raidTarget? integer
+---@field left? boolean
+---@field offline? boolean
+
+---@class YapperPartyLootRoll
+---@field playerName string
+---@field playerKey? string
+---@field playerClass? string
+---@field rollType "need"|"greed"|"disenchant"|"pass"|"transmog"
+---@field roll? integer
+---@field isWinner? boolean
+
+---@class YapperPartyLootItem
+---@field id string
+---@field t integer
+---@field itemLink string
+---@field itemName string
+---@field itemID? integer
+---@field quality integer
+---@field icon? integer|string
+---@field quantity? integer
+---@field winnerName? string
+---@field winnerKey? string
+---@field winnerClass? string
+---@field winnerRollType? string
+---@field winnerRoll? integer
+---@field allPassed? boolean
+---@field rolls YapperPartyLootRoll[]
+---@field pending? boolean
+
+---@class YapperPartyMessage
+---@field t integer
+---@field senderKey string
+---@field senderName string
+---@field senderClass? string
+---@field chatType? string
+---@field m string
+
+---@class YapperPartyThread
+---@field id string
+---@field ownerGuid? string Character GUID that participated in this group
+---@field partyGUID? string
+---@field title string
+---@field zone string
+---@field startedAt integer
+---@field endedAt? integer
+---@field active boolean
+---@field isRaid? boolean
+---@field members table<string, YapperPartyMember>
+---@field messages YapperPartyMessage[]
+---@field loot? YapperPartyLootItem[]
+
+---@class YapperBNetMessage
+---@field t integer
+---@field m string
+---@field isOutgoing boolean
+
+---@class YapperBNetThread
+---@field key string
+---@field battleTag? string
+---@field name string
+---@field lastAccountID? integer
+---@field lastTime integer
+---@field messages YapperBNetMessage[]
+
+---@class YapperDMThreadSummary
+---@field playerKey string
+---@field name string
+---@field class? string
+---@field lastTime integer
+---@field lastText string
+---@field unread integer
+---@field isBNet? boolean
+---@field bnetKey? string
+---@field battleTag? string
+---@field bnetAccountID? integer
+
+---@class YapperDMMessage
+---@field t integer
+---@field senderKey string
+---@field senderName string
+---@field senderClass? string
+---@field isOutgoing boolean
+---@field m string
+---@field msg YapperMessage
+
+---@class YapperDB
+---@field version integer
+---@field config YapperConfig
+---@field channels string[] Interned channel ID -> channel name
+---@field channelToId table<string, integer> Channel name -> interned ID
+---@field zones string[] Interned zone ID -> zone name
+---@field zoneToId table<string, integer> Zone name -> interned ID
+---@field players table<string, YapperPlayer> Normalized "Name-Realm" -> player stats
+---@field parties YapperPartyThread[] Live & archived party chat threads
+---@field bnetThreads? table<string, YapperBNetThread> Account-wide Battle.net whisper threads
+---@field sessions? integer[] Login timestamps for session dividers in chat
+---@field totalMessages integer Total stored messages across all player ring buffers
+
+---@class YapperLeaderboardEntry
+---@field key string
+---@field name string
+---@field class? string
+---@field race? string
+---@field sex? integer
+---@field faction? YapperFaction
+---@field count integer
+---@field periodWords integer
+---@field totalAll integer
+---@field chars integer
+---@field words integer
+---@field firstSeen? integer
+---@field lastSeen? integer
+---@field rank? integer
+---@field player YapperPlayer
+
+---@class YapperChannelSummary
+---@field id integer
+---@field name string
+---@field total integer
+
+---@class YapperBreakdownItem
+---@field id integer
+---@field name string
+---@field count integer
+---@field rank? integer
+
+---@class YapperFactionSplit
+---@field alliance integer
+---@field horde integer
+---@field unknown integer
+---@field total integer
+
+---@class YapperConfigConstants
+---@field VERSION integer
+---@field DEFAULT_MAX_PER_PLAYER integer
+---@field DEFAULT_MAX_TOTAL_MESSAGES integer
+---@field MAX_FEED_MESSAGES integer
+---@field MAX_ARCHIVED_PARTIES integer
+---@field MAX_PARTY_MESSAGES integer
+---@field SPAM_FOLD_WINDOW_SECONDS integer
+---@field DAILY_RETENTION_DAYS integer
+---@field REFRESH_THROTTLE_SECONDS number
+---@field MAX_RECENT_LINE_IDS integer
+---@field ICON_PATH string
+
+---@class YapperTimeframesConstants
+---@field ORDER YapperTimeframe[]
+---@field LABELS table<YapperTimeframe, string>
+---@field VALID table<string, boolean>
+
+---@class YapperSortModesConstants
+---@field ORDER YapperSortMode[]
+---@field LABELS table<YapperSortMode, string>
+
+---@class YapperTheme
+---@field PANEL_BG YapperRGBA
+---@field DRAWER_BG YapperRGBA
+---@field HEADER_BG YapperRGBA
+---@field CONTROL_BG YapperRGBA
+---@field CONTROL_HOVER YapperRGBA
+---@field DROPDOWN_BG YapperRGBA
+---@field TAB_IDLE YapperRGBA
+---@field TAB_HOVER YapperRGBA
+---@field TAB_ACTIVE YapperRGBA
+---@field BORDER YapperRGBA
+---@field BORDER_SUBTLE YapperRGBA
+---@field BORDER_GOLD YapperRGBA
+---@field DROPDOWN_BORDER YapperRGBA
+---@field ACCENT YapperRGBA
+---@field SCROLL_TRACK YapperRGBA
+---@field SCROLL_THUMB YapperRGBA
+---@field SCROLL_THUMB_HOVER YapperRGBA
+---@field ROW_BG YapperRGBA
+---@field DIVIDER YapperRGBA
+---@field CLOSE_HOVER YapperRGBA
+---@field DEFAULT_CLASS_COLOR YapperRGB
+---@field ALLIANCE_BAR YapperRGBA
+---@field HORDE_BAR YapperRGBA
+---@field ALLIANCE_TEXT YapperRGB
+---@field HORDE_TEXT YapperRGB
+---@field TEXT_GOLD YapperRGB
+---@field TEXT_PARCHMENT YapperRGB
+---@field TEXT_MUTED YapperRGB
+---@field STATUSBAR_TEXTURE string
+---@field PANEL_BG_TEXTURE string
+---@field PANEL_EDGE_TEXTURE string
+---@field HEADER_BG_TEXTURE string
+---@field SEARCH_ICON_TEXTURE string
+
+---@class YapperLayout
+---@field MAIN_WIDTH integer
+---@field MAIN_HEIGHT integer
+---@field MIN_MAIN_WIDTH integer
+---@field MAX_MAIN_WIDTH integer
+---@field MIN_MAIN_HEIGHT integer
+---@field MAX_MAIN_HEIGHT integer
+---@field CHAT_WIDTH integer
+---@field CHAT_HEIGHT integer
+---@field MIN_CHAT_WIDTH integer
+---@field MAX_CHAT_WIDTH integer
+---@field MIN_CHAT_HEIGHT integer
+---@field MAX_CHAT_HEIGHT integer
+---@field CHAT_SIDEBAR_WIDTH integer
+---@field DETAIL_WIDTH integer
+---@field DETAIL_HEIGHT integer
+---@field TITLE_HEIGHT integer
+---@field TABS_HEIGHT integer
+---@field FILTER_HEIGHT integer
+---@field SEARCH_HEIGHT integer
+---@field FACTION_BAR_HEIGHT integer
+---@field ROW_HEIGHT integer
+---@field ROW_GAP integer
+---@field ROW_PITCH integer
+---@field VISIBLE_ROWS integer
+---@field DRAWER_GAP integer
+
+---@class YapperStyledFrame: Frame
+---@field _bg Texture
+
+---@class YapperStyledButton: Button
+---@field _bg Texture
+---@field _label? FontString
+---@field _icon? Texture
+
+---@class YapperSearchBox: Frame
+---@field _bg Texture
+---@field editBox EditBox
+---@field placeholder FontString
+---@field clearBtn Button
+---@field SetPlaceholder fun(self: YapperSearchBox, text: string)
+---@field Clear fun(self: YapperSearchBox)
+---@field GetText fun(self: YapperSearchBox): string
+
+---@class YapperScrollbarTrack: Frame
+---@field _thumb Texture
+---@field _onScroll? fun(ratio: number)
+---@field _dragging? boolean
+---@field _dragOffset? number
+
+---@class YapperTabButton: Button
+---@field _bg Texture
+---@field _accent Texture
+---@field _label FontString
+
+---@class YapperDropdownButton: Button
+---@field _bg Texture
+---@field _text FontString
+---@field _channelId? integer
+---@field _channelName? string
+---@field _muteBtn? Button
+---@field _muteLabel? FontString
+
+---@class YapperRowButton: Button
+---@field bar Texture
+---@field selectedAccent Texture
+---@field classIcon Texture
+---@field friendIcon Texture
+---@field rankText FontString
+---@field nameText FontString
+---@field countText FontString
+---@field entry? YapperLeaderboardEntry
+---@field zoneEntry? YapperBreakdownItem
+---@field rank? integer
+---@field barR? number
+---@field barG? number
+---@field barB? number
+---@field isSelected? boolean
+
+---@class YapperDetailMsgItem: Button
+---@field text FontString
+---@field highlight Texture
+---@field hoverBg Texture
+---@field divider Texture
+---@field msgEntry? YapperMessage
+---@field _hoveringLink? boolean
+---@field _lastLinkClick? number
+
+---@class YapperDrawerMessage
+---@field msg YapperMessage
+---@field isOutgoingDM boolean
+
+---@class YapperStore
+-- Settings (Store/Settings.lua)
+---@field GetWindowConfig fun(): YapperWindowConfig
+---@field SaveWindowPosition fun(point?: FramePoint, relativePoint?: FramePoint, x?: number, y?: number)
+---@field SetWindowShown fun(shown: boolean)
+---@field SetWindowCollapsed fun(collapsed: boolean)
+---@field SaveWindowSize fun(width: number, height: number)
+---@field GetChatWindowConfig fun(): YapperChatWindowConfig
+---@field SaveChatWindowPosition fun(point?: FramePoint, relativePoint?: FramePoint, x?: number, y?: number)
+---@field GetProfileWindowPosition fun(): YapperProfileWindowConfig?
+---@field SaveProfileWindowPosition fun(point?: FramePoint, relativePoint?: FramePoint, x?: number, y?: number)
+---@field SaveChatWindowSize fun(width: number, height: number)
+---@field SetChatWindowShown fun(shown: boolean)
+---@field SetChatWindowCollapsed fun(collapsed: boolean)
+---@field SetLastChatThread fun(threadId?: string)
+---@field GetChatCaptureEnter fun(): boolean
+---@field SetChatCaptureEnter fun(enabled: boolean)
+---@field GetChatFontSize fun(): integer
+---@field SetChatFontSize fun(size: integer)
+---@field IsChatChannelHidden fun(channelName: string): boolean
+---@field ToggleChatChannelHidden fun(channelName: string): boolean
+---@field IsChatChannelMuted fun(channelName: string): boolean
+---@field ToggleChatChannelMuted fun(channelName: string): boolean
+---@field DismissDM fun(partnerKey: string)
+---@field UndismissDM fun(partnerKey: string)
+---@field GetDMDismissedAt fun(partnerKey: string): integer?
+---@field GetMinimapConfig fun(): YapperMinimapConfig
+---@field SetMinimapAngle fun(angle: number)
+---@field SetMinimapHidden fun(hidden: boolean)
+---@field IsChannelMuted fun(channelName: string): boolean
+---@field ToggleChannelMuted fun(channelName: string): boolean
+---@field GetMutedChannelCount fun(): integer
+---@field GetChatTimestampMode fun(): string
+---@field SetChatTimestampMode fun(mode: string)
+---@field GetChatFoldSpam fun(): boolean
+---@field SetChatFoldSpam fun(enabled: boolean)
+---@field GetChatWhisperSound fun(): boolean
+---@field SetChatWhisperSound fun(enabled: boolean)
+---@field GetHideBlizzardChat fun(): boolean
+---@field SetHideBlizzardChat fun(hidden: boolean)
+---@field GetWindowOpacity fun(): number
+---@field SetWindowOpacity fun(alpha: number)
+---@field SetRetentionLimits fun(maxPerPlayer?: integer, maxTotal?: integer)
+---@field GetStorageSummary fun(): integer, integer, integer, integer, integer
+---@field GetRetentionStats fun(): integer, integer, integer
+-- Analytics (Store/Analytics.lua)
+---@field GetLeaderboard fun(timeframe?: YapperTimeframe, channelId?: integer, zoneId?: integer, sortMode?: YapperSortMode): YapperLeaderboardEntry[], integer
+---@field GetChannelsSorted fun(): YapperChannelSummary[]
+---@field GetPlayerChannelBreakdown fun(playerKey: string, timeframe?: YapperTimeframe): YapperBreakdownItem[]
+---@field GetPlayerZoneBreakdown fun(playerKey: string, timeframe?: YapperTimeframe): YapperBreakdownItem[]
+---@field GetZonesBreakdown fun(timeframe?: YapperTimeframe): YapperBreakdownItem[], integer
+---@field ComputeFactionSplit fun(entries: YapperLeaderboardEntry[]): YapperFactionSplit
+---@field FindPlayer fun(query: string): string?, YapperPlayer?
+-- Chat & Unread (Store/Chat.lua)
+---@field GetFeed fun(timeframe?: YapperTimeframe, channelId?: integer, zoneId?: integer, factionFilter?: YapperFaction, searchQuery?: string): YapperFeedItem[]
+---@field GetPlayerConversation fun(playerKey: string, zoneId?: integer): YapperDrawerMessage[], integer
+---@field RecordBNetMessage fun(bnetKey: string, displayName: string, battleTag?: string, bnetAccountID?: integer, text: string, isOutgoing: boolean, lineID?: integer): boolean, string?, boolean?
+---@field GetBNetThread fun(bnetKey: string): YapperBNetThread?
+---@field GetBNetConversation fun(bnetKey: string): YapperBNetMessage[]
+---@field GetDMThreads fun(): YapperDMThreadSummary[]
+---@field GetDMConversation fun(partnerKey: string): YapperDMMessage[]
+---@field IncrementUnread fun(threadId: string)
+---@field ClearUnread fun(threadId: string)
+---@field RenameUnreadThread fun(oldThreadId: string, newThreadId: string)
+---@field ClearAllUnread fun()
+---@field ClearAllChatVisibleUnread fun()
+---@field GetUnread fun(threadId: string): integer
+---@field GetTotalUnread fun(): integer
+-- Party Threads (Store/Party.lua)
+---@field CleanupPartyMembers fun()
+---@field ArchiveActiveParty fun()
+---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean): YapperPartyThread?
+---@field RecordPartyMessage fun(senderKey: string, senderName: string, senderClass?: string, text: string, chatType?: string, lineID?: integer): string?
+---@field GetActiveParty fun(): YapperPartyThread?
+---@field GetArchivedParties fun(): YapperPartyThread[]
+---@field GetPartyById fun(partyId: string): YapperPartyThread?
+---@field DeleteArchivedParty fun(partyId: string): boolean
+---@field RecordPartyLootRollStart fun(rollID: integer): boolean
+---@field RecordPartyLootChat fun(text: string): boolean
+---@field SyncEncounterLootDrop fun(encounterID: integer, lootListKey: integer): boolean
+---@field GetPartyLoot fun(partyId?: string, minQuality?: integer): YapperPartyLootItem[]
+---@field StartReadyCheck fun()
+---@field SetMemberReadyState fun(unitOrName?: string, isReady: boolean)
+---@field ClearReadyCheck fun()
+---@field IsReadyCheckActive fun(): boolean
+---@field GetMemberReadyState fun(memberKey: string): "waiting"|"ready"|"notready"|nil
+
+---@class YapperUI
+---@field ChatWindow? YapperChatWindow
+---@field CopyDialog? YapperCopyDialog
+---@field DetailDrawer YapperDetailDrawer
+---@field MinimapButton? YapperMinimapButton
+---@field SettingsWindow? YapperSettingsWindow
+---@field PartyWindow? YapperPartyWindow
+---@field Init fun()
+---@field Refresh fun()
+---@field Show fun()
+---@field Hide fun()
+---@field Toggle fun()
+---@field ToggleCollapse fun()
+---@field ApplyOpacity fun()
+---@field OpenPlayerProfile fun(playerKey: string)
+---@field ClearSelection fun()
+---@field ResetFilters fun()
+---@field UpdateChatUnreadBadge fun()
+
+---@class YapperNS
+---@field addonName string
+---@field Config YapperConfigConstants
+---@field Timeframes YapperTimeframesConstants
+---@field SortModes YapperSortModesConstants
+---@field Theme YapperTheme
+---@field Layout YapperLayout
+---@field FALLBACK_CLASS_COLORS table<string, YapperRGB>
+---@field RACE_TO_FACTION table<string, YapperFaction>
+---@field RACE_ATLAS_KEYS table<string, string>
+---@field CLASSIC_RACE_TCOORDS table<string, table<string, number[]>>
+---@field CLASSIC_CLASS_TCOORDS table<string, number[]>
+---@field FACTION_FALLBACK_ICONS table<YapperFaction, string>
+---@field ZONE_SCOPED_CHANNELS table<string, boolean>
+---@field CITY_ONLY_CHANNELS table<string, boolean>
+---@field CHANNEL_COLORS table<string, string>
+---@field Util YapperUtil
+---@field Store YapperStore
+---@field Actions YapperActions
+---@field Widgets YapperWidgets
+---@field UI YapperUI
+
+---@type YapperDB
+YapperDB = YapperDB

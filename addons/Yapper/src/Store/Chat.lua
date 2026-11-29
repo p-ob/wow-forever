@@ -1,0 +1,534 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Config = ns.Config
+local Util = ns.Util
+local Store = ns.Store
+
+---@type table<string, integer>
+local unreadCounts = {}
+
+---@return string? selfKey, YapperPlayer? selfPlayer
+local function getSelfRecord()
+    local selfKey = Store.FindPlayerByGUID(Util.GetSelfGUID())
+    if not selfKey then
+        local selfFull = Util.GetSelfIdentity()
+        if selfFull then
+            selfKey = Util.NormalizePlayer(selfFull)
+        end
+    end
+    return selfKey, selfKey and Store.GetPlayer(selfKey) or nil
+end
+
+---@param timeframe? YapperTimeframe
+---@param channelId? integer
+---@param zoneId? integer
+---@param factionFilter? YapperFaction
+---@param searchQuery? string
+---@return YapperFeedItem[]
+function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery)
+    timeframe = timeframe or "session"
+    local db = Store.GetDB()
+    if not db then
+        return {}
+    end
+    local session = Store.GetSession()
+    local chronologicalFeed = Store.GetChronologicalFeed()
+
+    local now = time()
+    local todayKey = Util.GetDayKey(now)
+    local cutoffTime = nil
+    if timeframe == "session" then
+        cutoffTime = session.startedAt
+    elseif timeframe == "7d" then
+        cutoffTime = now - (7 * 86400)
+    end
+
+    ---@type table<integer, boolean>?
+    local mutedIds = nil
+    local chatMuted = db.config and db.config.chatWindow and db.config.chatWindow.mutedChannels or nil
+    if not channelId and not zoneId and chatMuted then
+        for name, muted in pairs(chatMuted) do
+            if muted then
+                local cid = db.channelToId[name]
+                if cid then
+                    mutedIds = mutedIds or {}
+                    mutedIds[cid] = true
+                end
+            end
+        end
+    end
+
+    local needle = Util.Trim(searchQuery):lower()
+    local foldWindow = Config.SPAM_FOLD_WINDOW_SECONDS or 120
+
+    ---@type YapperFeedItem[]
+    local out = {}
+    for i = 1, #chronologicalFeed do
+        local item = chronologicalFeed[i]
+        local ok = true
+
+        if item.msg and item.msg.owner and not Store.IsOwnedByCurrentChar(item.msg.owner) then
+            ok = false
+        elseif cutoffTime and item.t < cutoffTime then
+            ok = false
+        elseif timeframe == "today" and Util.GetDayKey(item.t) ~= todayKey then
+            ok = false
+        end
+
+        if ok and zoneId and item.z ~= zoneId then
+            ok = false
+        elseif ok and channelId and item.c ~= channelId then
+            ok = false
+        elseif ok and mutedIds and mutedIds[item.c] then
+            ok = false
+        end
+
+        local p = ok and db.players[item.playerKey] or nil
+        if ok and factionFilter then
+            local f = p and (p.faction or Util.GetFactionFromRace(p.race)) or nil
+            if f ~= factionFilter then
+                ok = false
+            end
+        end
+
+        if ok and needle ~= "" then
+            local nameLower = ((p and p.name) or item.playerKey):lower()
+            local textLower = tostring(item.m or ""):lower()
+            local chanLower = Store.GetChannelName(item.c):lower()
+            if not (nameLower:find(needle, 1, true) or textLower:find(needle, 1, true) or chanLower:find(needle, 1, true)) then
+                ok = false
+            end
+        end
+
+        if ok then
+            -- Fold consecutive duplicate messages from the same sender within foldWindow (if enabled)
+            local prev = out[#out]
+            if Store.GetChatFoldSpam()
+                and prev
+                and prev.playerKey == item.playerKey
+                and prev.c == item.c
+                and prev.sh == item.sh
+                and prev.m == item.m
+                and (item.t - prev.t) <= foldWindow
+            then
+                prev.repeatCount = (prev.repeatCount or 1) + 1
+                prev.t = item.t
+                prev.msg = item.msg
+            else
+                table.insert(out, {
+                    t = item.t,
+                    c = item.c,
+                    z = item.z,
+                    sh = item.sh,
+                    to = item.to,
+                    m = item.m,
+                    playerKey = item.playerKey,
+                    msg = item.msg,
+                    repeatCount = 1,
+                })
+            end
+        end
+    end
+
+    return out
+end
+
+---@param playerKey string
+---@param zoneId? integer
+---@return YapperDrawerMessage[] items, integer totalSaved
+function Store.GetPlayerConversation(playerKey, zoneId)
+    local p = Store.GetPlayer(playerKey)
+    if not p then
+        return {}, 0
+    end
+
+    ---@type YapperDrawerMessage[]
+    local combined = {}
+    local ownMessages = p.messages or {}
+    for i = 1, #ownMessages do
+        local m = ownMessages[i]
+        local ownerOk = (not m.owner) or Store.IsOwnedByCurrentChar(m.owner)
+        if ownerOk and (not zoneId or m.z == zoneId) then
+            table.insert(combined, { msg = m, isOutgoingDM = false })
+        end
+    end
+
+    -- Include outgoing whispers you sent TO this player (when not viewing yourself or a zone filter)
+    if not zoneId and not Util.IsSelfPlayer(playerKey, p) then
+        local _, selfPlayer = getSelfRecord()
+        if selfPlayer and selfPlayer.messages then
+            local targetKeyLower = playerKey:lower()
+            local targetPrefix = "[to " .. (p.name or playerKey):lower() .. "] "
+            for i = 1, #selfPlayer.messages do
+                local m = selfPlayer.messages[i]
+                local matchesTo = (m.to and m.to:lower() == targetKeyLower)
+                    or (type(m.m) == "string" and m.m:lower():sub(1, #targetPrefix) == targetPrefix)
+                if matchesTo then
+                    table.insert(combined, { msg = m, isOutgoingDM = true })
+                end
+            end
+        end
+    end
+
+    table.sort(combined, function(a, b)
+        return (a.msg.t or 0) < (b.msg.t or 0)
+    end)
+
+    return combined, #ownMessages
+end
+
+---@param bnetKey string
+---@param displayName string
+---@param battleTag? string
+---@param bnetAccountID? integer
+---@param text string
+---@param isOutgoing boolean
+---@param lineID? integer
+---@return boolean recorded, string? threadId, boolean? isSelf
+function Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnetAccountID, text, isOutgoing, lineID)
+    local db = Store.GetDB()
+    if not db or type(bnetKey) ~= "string" or bnetKey == "" or type(text) ~= "string" then
+        return false
+    end
+    if Store.IsDuplicateLineID(lineID) then
+        return false
+    end
+
+    db.bnetThreads = db.bnetThreads or {}
+    local now = time()
+    local cleanName = (type(displayName) == "string" and displayName ~= "" and not displayName:find("|K", 1, true))
+        and displayName
+        or nil
+    if not cleanName and type(battleTag) == "string" and battleTag ~= "" then
+        cleanName = battleTag:match("^([^#]+)") or battleTag
+    end
+
+    local thread = db.bnetThreads[bnetKey]
+    if not thread then
+        thread = {
+            key = bnetKey,
+            battleTag = battleTag,
+            name = cleanName or bnetKey,
+            lastAccountID = bnetAccountID,
+            lastTime = now,
+            messages = {},
+        }
+        db.bnetThreads[bnetKey] = thread
+    else
+        if cleanName and cleanName ~= "" then
+            thread.name = cleanName
+        end
+        if type(battleTag) == "string" and battleTag ~= "" then
+            thread.battleTag = battleTag
+        end
+        if type(bnetAccountID) == "number" and bnetAccountID > 0 then
+            thread.lastAccountID = bnetAccountID
+        end
+        thread.lastTime = now
+        thread.messages = thread.messages or {}
+    end
+
+    ---@type YapperBNetMessage
+    local msg = {
+        t = now,
+        m = text,
+        isOutgoing = isOutgoing and true or false,
+    }
+    table.insert(thread.messages, msg)
+
+    local maxPer = (db.config and db.config.maxMessagesPerPlayer) or Config.DEFAULT_MAX_PER_PLAYER or 200
+    while #thread.messages > maxPer do
+        table.remove(thread.messages, 1)
+    end
+
+    local threadId = "bnet:" .. bnetKey
+    Store.UndismissDM(threadId)
+    return true, threadId, isOutgoing and true or false
+end
+
+---@param bnetKey string
+---@return YapperBNetThread?
+function Store.GetBNetThread(bnetKey)
+    local db = Store.GetDB()
+    if not db or type(db.bnetThreads) ~= "table" or type(bnetKey) ~= "string" then
+        return nil
+    end
+    return db.bnetThreads[bnetKey]
+end
+
+---@param bnetKey string
+---@return YapperBNetMessage[]
+function Store.GetBNetConversation(bnetKey)
+    local thread = Store.GetBNetThread(bnetKey)
+    if not thread or type(thread.messages) ~= "table" then
+        return {}
+    end
+    ---@type YapperBNetMessage[]
+    local out = {}
+    for i = 1, #thread.messages do
+        out[i] = thread.messages[i]
+    end
+    table.sort(out, function(a, b)
+        return (a.t or 0) < (b.t or 0)
+    end)
+    return out
+end
+
+---@return YapperDMThreadSummary[]
+function Store.GetDMThreads()
+    local db = Store.GetDB()
+    if not db then
+        return {}
+    end
+    local whisperId = db.channelToId["Whisper"]
+
+    ---@type table<string, YapperDMThreadSummary>
+    local byPartner = {}
+
+    local function touchPartner(partnerKey, displayName, classToken, ts, rawText)
+        local cleanText = tostring(rawText or ""):gsub("^%[To [^%]]+%]%s*", "")
+        local existing = byPartner[partnerKey]
+        if not existing then
+            byPartner[partnerKey] = {
+                playerKey = partnerKey,
+                name = displayName,
+                class = classToken,
+                lastTime = ts or 0,
+                lastText = cleanText,
+                unread = unreadCounts["dm:" .. partnerKey] or 0,
+                isBNet = false,
+            }
+        else
+            existing.name = Store.PickBestDisplayName(existing.name, displayName)
+            if classToken and not existing.class then
+                existing.class = classToken
+            end
+            if (ts or 0) >= existing.lastTime then
+                existing.lastTime = ts or 0
+                existing.lastText = cleanText
+            end
+        end
+    end
+
+    if whisperId then
+        -- 1. Incoming whispers from other players (scoped to current character)
+        for playerKey, p in pairs(db.players) do
+            if not Util.IsSelfPlayer(playerKey, p) and type(p.messages) == "table" then
+                for i = #p.messages, 1, -1 do
+                    local m = p.messages[i]
+                    if m.c == whisperId and Store.IsOwnedByCurrentChar(m.owner) then
+                        touchPartner(playerKey, p.name or playerKey, p.class, m.t, m.m)
+                        break
+                    end
+                end
+            end
+        end
+
+        -- 2. Outgoing whispers sent by self
+        local _, selfPlayer = getSelfRecord()
+        if selfPlayer and type(selfPlayer.messages) == "table" then
+            for i = 1, #selfPlayer.messages do
+                local m = selfPlayer.messages[i]
+                if m.c == whisperId and Store.IsOwnedByCurrentChar(m.owner) then
+                    local partnerKey = m.to
+                    local displayName = nil
+                    if not partnerKey and type(m.m) == "string" then
+                        local toName = m.m:match("^%[To ([^%]]+)%]%s*")
+                        if toName and toName ~= "" then
+                            partnerKey, displayName = Util.NormalizePlayer(toName)
+                        end
+                    end
+                    if partnerKey then
+                        local partnerPlayer = db.players[partnerKey]
+                        if not (partnerPlayer and Util.IsSelfPlayer(partnerKey, partnerPlayer)) then
+                            local _, fallbackShort = Util.NormalizePlayer(partnerKey)
+                            touchPartner(
+                                partnerKey,
+                                (partnerPlayer and partnerPlayer.name) or displayName or fallbackShort,
+                                partnerPlayer and partnerPlayer.class or nil,
+                                m.t,
+                                m.m
+                            )
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    ---@type YapperDMThreadSummary[]
+    local list = {}
+    for _, summary in pairs(byPartner) do
+        local dismissedAt = Store.GetDMDismissedAt(summary.playerKey)
+        if not dismissedAt or (summary.lastTime or 0) > dismissedAt then
+            table.insert(list, summary)
+        end
+    end
+
+    -- 3. Battle.net whisper threads (account-wide)
+    if type(db.bnetThreads) == "table" then
+        for bnetKey, thread in pairs(db.bnetThreads) do
+            if type(thread) == "table" and type(thread.messages) == "table" and #thread.messages > 0 then
+                local lastMsg = thread.messages[#thread.messages]
+                local lastTime = thread.lastTime or (lastMsg and lastMsg.t) or 0
+                local threadId = "bnet:" .. bnetKey
+                local dismissedAt = Store.GetDMDismissedAt(threadId)
+                if not dismissedAt or lastTime > dismissedAt then
+                    table.insert(list, {
+                        playerKey = threadId,
+                        bnetKey = bnetKey,
+                        battleTag = thread.battleTag,
+                        bnetAccountID = thread.lastAccountID,
+                        name = thread.name or thread.battleTag or bnetKey,
+                        lastTime = lastTime,
+                        lastText = tostring(lastMsg and lastMsg.m or ""),
+                        unread = unreadCounts[threadId] or 0,
+                        isBNet = true,
+                    })
+                end
+            end
+        end
+    end
+
+    table.sort(list, function(a, b)
+        if a.lastTime ~= b.lastTime then
+            return a.lastTime > b.lastTime
+        end
+        return a.name < b.name
+    end)
+    return list
+end
+
+---@param partnerKey string
+---@return YapperDMMessage[]
+function Store.GetDMConversation(partnerKey)
+    local db = Store.GetDB()
+    if not db or type(partnerKey) ~= "string" then
+        return {}
+    end
+    local whisperId = db.channelToId["Whisper"]
+    if not whisperId then
+        return {}
+    end
+
+    ---@type YapperDMMessage[]
+    local msgs = {}
+    local partner = db.players[partnerKey]
+    local _, fallbackName = Util.NormalizePlayer(partnerKey)
+    local partnerName = (partner and partner.name) or fallbackName
+
+    if partner and type(partner.messages) == "table" then
+        for i = 1, #partner.messages do
+            local m = partner.messages[i]
+            if m.c == whisperId and Store.IsOwnedByCurrentChar(m.owner) then
+                table.insert(msgs, {
+                    t = m.t or 0,
+                    senderKey = partnerKey,
+                    senderName = partnerName,
+                    senderClass = partner.class,
+                    isOutgoing = false,
+                    m = tostring(m.m or ""),
+                    msg = m,
+                })
+            end
+        end
+    end
+
+    local selfKey, selfPlayer = getSelfRecord()
+    if selfPlayer and type(selfPlayer.messages) == "table" then
+        local targetKeyLower = partnerKey:lower()
+        local targetPrefix = "[to " .. partnerName:lower() .. "] "
+        local targetShortPrefix = "[to " .. fallbackName:lower() .. "] "
+        for i = 1, #selfPlayer.messages do
+            local m = selfPlayer.messages[i]
+            if m.c == whisperId and Store.IsOwnedByCurrentChar(m.owner) then
+                local raw = tostring(m.m or "")
+                local rawLower = raw:lower()
+                local matchesTo = (m.to and m.to:lower() == targetKeyLower)
+                    or (rawLower:sub(1, #targetPrefix) == targetPrefix)
+                    or (rawLower:sub(1, #targetShortPrefix) == targetShortPrefix)
+                if matchesTo then
+                    local cleanBody = raw:gsub("^%[To [^%]]+%]%s*", "")
+                    table.insert(msgs, {
+                        t = m.t or 0,
+                        senderKey = selfKey or "player",
+                        senderName = selfPlayer.name or "You",
+                        senderClass = selfPlayer.class,
+                        isOutgoing = true,
+                        m = cleanBody,
+                        msg = m,
+                    })
+                end
+            end
+        end
+    end
+
+    table.sort(msgs, function(a, b)
+        return a.t < b.t
+    end)
+    return msgs
+end
+
+---@param threadId string
+function Store.IncrementUnread(threadId)
+    if type(threadId) ~= "string" or threadId == "" then
+        return
+    end
+    unreadCounts[threadId] = (unreadCounts[threadId] or 0) + 1
+end
+
+---@param oldThreadId string
+---@param newThreadId string
+function Store.RenameUnreadThread(oldThreadId, newThreadId)
+    if type(oldThreadId) ~= "string" or type(newThreadId) ~= "string" or oldThreadId == newThreadId then
+        return
+    end
+    local count = unreadCounts[oldThreadId]
+    if count and count > 0 then
+        unreadCounts[newThreadId] = (unreadCounts[newThreadId] or 0) + count
+        unreadCounts[oldThreadId] = nil
+    end
+end
+
+---@param threadId string
+function Store.ClearUnread(threadId)
+    if type(threadId) ~= "string" then
+        return
+    end
+    unreadCounts[threadId] = nil
+end
+
+function Store.ClearAllUnread()
+    unreadCounts = {}
+end
+
+---Clears unread badges for threads visible in "All Chat" (unmuted channels, DMs, and parties),
+---leaving Battle.net DMs and muted channels untouched.
+function Store.ClearAllChatVisibleUnread()
+    for threadId in pairs(unreadCounts) do
+        if threadId:sub(1, 8) == "channel:" then
+            local chName = threadId:sub(9)
+            if not Store.IsChatChannelMuted(chName) then
+                unreadCounts[threadId] = nil
+            end
+        elseif threadId:sub(1, 3) == "dm:" or threadId:sub(1, 6) == "party:" then
+            unreadCounts[threadId] = nil
+        end
+    end
+end
+
+---@param threadId string
+---@return integer
+function Store.GetUnread(threadId)
+    return unreadCounts[threadId] or 0
+end
+
+---@return integer
+function Store.GetTotalUnread()
+    local total = 0
+    for _, count in pairs(unreadCounts) do
+        total = total + count
+    end
+    return total
+end
