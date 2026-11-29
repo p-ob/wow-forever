@@ -670,6 +670,27 @@ function Util.GetChannelColor(channelName)
     return CUSTOM_CHANNEL_PALETTE[(hash % #CUSTOM_CHANNEL_PALETTE) + 1]
 end
 
+-- Group-thread message subtypes that get an inline colored tag (plain Party chat stays untagged)
+---@type table<string, string>
+local GROUP_CHAT_TAG_LABELS = {
+    Instance = "Instance",
+    Raid = "Raid",
+    RaidWarning = "Raid Warning",
+}
+
+---@param chatType? string Group message subtype stored on YapperPartyMessage.chatType
+---@return string tag Colored "[Label] " prefix, or "" for untagged types (e.g. Party)
+function Util.FormatGroupChatTag(chatType)
+    if type(chatType) ~= "string" then
+        return ""
+    end
+    local label = GROUP_CHAT_TAG_LABELS[chatType]
+    if not label then
+        return ""
+    end
+    return "|cff" .. (ns.CHANNEL_COLORS[chatType] or "ff7f00") .. "[" .. label .. "]|r "
+end
+
 ---@param text? string
 ---@return string
 function Util.StripChatFormatting(text)

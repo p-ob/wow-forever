@@ -568,7 +568,18 @@ function ChatUI.RenderActiveConversation()
         local groupType = party.isRaid and "Raid" or "Party"
         if party.active then
             ui.threadTitle:SetText(string.format("|cff40ff40[LIVE]|r %s  ·  |cffffd100%s|r", groupType, party.title or groupType))
-            ChatUI.ConfigureComposeBar("input", "Message " .. groupType .. " (Enter to send)...", false)
+            local canRaidWarn = (party.isRaid and Actions.CanSendRaidWarning()) and true or false
+            if not canRaidWarn then
+                state.groupSendMode = "GROUP"
+            end
+            local isRaidWarn = canRaidWarn and state.groupSendMode == "RAID_WARNING"
+            ChatUI.ConfigureComposeBar(
+                "input",
+                isRaidWarn and "Raid Warning (Enter to send)..." or ("Message " .. groupType .. " (Enter to send)..."),
+                canRaidWarn,
+                isRaidWarn and "RW" or groupType,
+                isRaidWarn and ns.CHANNEL_COLORS.RaidWarning or ns.CHANNEL_COLORS[groupType]
+            )
         else
             local ts = ChatUI.FormatPartyTimestamp(party.endedAt or party.startedAt)
             ui.threadTitle:SetText(string.format("|cff9aa4b4Archived %s|r  ·  |cfff2e6cc%s|r  |cff7c8798(%s)|r", groupType, party.title or groupType, ts))
@@ -622,9 +633,7 @@ function ChatUI.RenderActiveConversation()
                     or (fPip .. string.format("|Hyapperplayer:%s|h%s|h", m.senderKey, coloredSender))
                 local linkified = Util.LinkifyURLs(body)
                 local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
-                local tag = (m.chatType == "Instance" or m.chatType == "Raid")
-                    and ("|cff" .. (ns.CHANNEL_COLORS[m.chatType] or "ff7f00") .. "[" .. m.chatType .. "]|r ")
-                    or ""
+                local tag = Util.FormatGroupChatTag(m.chatType)
                 table.insert(rendered, {
                     line = string.format("%s%s%s: %s", tsPrefix, tag, senderLink, msgText),
                     isMatch = isHighlight,

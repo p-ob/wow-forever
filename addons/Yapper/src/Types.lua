@@ -348,6 +348,7 @@
 ---@field MAX_FEED_MESSAGES integer
 ---@field MAX_ARCHIVED_PARTIES integer
 ---@field MAX_PARTY_MESSAGES integer
+---@field MAX_RAID_MESSAGES integer
 ---@field SPAM_FOLD_WINDOW_SECONDS integer
 ---@field DAILY_RETENTION_DAYS integer
 ---@field REFRESH_THROTTLE_SECONDS number
@@ -673,6 +674,8 @@
 ---@field SendChat fun(message: string, chatType: string, target?: string|integer): boolean
 ---@field SendWhisper fun(playerKey: string, player?: YapperPlayer, text: string): boolean
 ---@field SendGroupChat fun(text: string): boolean
+---@field CanSendRaidWarning fun(): boolean
+---@field SendRaidWarning fun(text: string): boolean
 ---@field JoinChannel fun(channelName: string): boolean
 ---@field EchoChatLink fun(playerKey: string, player?: YapperPlayer, msg?: YapperMessage|YapperPartyMessage)
 -- Blizzard Chat (Chat/BlizzardChat.lua)

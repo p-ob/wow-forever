@@ -230,5 +230,18 @@ return function(T)
                 T.assertNil(ns.Util.GetChatTimestampFormat(), "switching back to wow follows CVar again")
             end,
         },
+        {
+            name = "FormatGroupChatTag tags Instance/Raid/Raid Warning and leaves Party untagged",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                T.assertEqual(ns.Util.FormatGroupChatTag("Party"), "", "Party untagged")
+                T.assertEqual(ns.Util.FormatGroupChatTag(nil), "", "nil untagged")
+                T.assertEqual(ns.Util.FormatGroupChatTag("Raid"), "|cffff7f00[Raid]|r ", "Raid tag")
+                T.assertEqual(ns.Util.FormatGroupChatTag("Instance"), "|cffff7f00[Instance]|r ", "Instance tag")
+                T.assertEqual(ns.Util.FormatGroupChatTag("RaidWarning"), "|cffff4800[Raid Warning]|r ", "Raid Warning tag uses distinct color")
+            end,
+        },
     })
 end

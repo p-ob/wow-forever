@@ -1107,8 +1107,9 @@ end
 ---@param guid? string
 ---@param lineID? integer
 ---@param recipientKey? string
+---@param groupChatType? string Group-thread subtype override (e.g. "RaidWarning"); defaults to the normalized channel
 ---@return boolean recorded, string? threadId, string? channelName, boolean? isSelf
-function Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID, recipientKey)
+function Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID, recipientKey, groupChatType)
     if not db then
         return false
     end
@@ -1275,7 +1276,7 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
 
     local threadId = "channel:" .. normChannel
     if normChannel == "Party" or normChannel == "Instance" or normChannel == "Raid" then
-        local partyThreadId = Store.RecordPartyMessage(playerKey, p.name, p.class, text, normChannel, lineID)
+        local partyThreadId = Store.RecordPartyMessage(playerKey, p.name, p.class, text, groupChatType or normChannel, lineID)
         if partyThreadId then
             threadId = partyThreadId
         end

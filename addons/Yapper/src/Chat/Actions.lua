@@ -87,6 +87,9 @@ function Actions.GetAvailableSendTargets()
     end
     if IsInRaid and IsInRaid() then
         table.insert(targets, { label = "Raid", chatType = "RAID", colorHex = "ff7f00" })
+        if Actions.CanSendRaidWarning() then
+            table.insert(targets, { label = "Raid Warning", chatType = "RAID_WARNING", colorHex = ns.CHANNEL_COLORS.RaidWarning or "ff4800" })
+        end
     elseif IsInGroup and IsInGroup() then
         table.insert(targets, { label = "Party", chatType = "PARTY", colorHex = "aaaaff" })
     end
@@ -178,6 +181,31 @@ function Actions.SendGroupChat(text)
     end
     Util.Print("You are no longer in an active group.")
     return false
+end
+
+---Raid Warnings require a raid where the player is the leader or an assistant.
+---@return boolean
+function Actions.CanSendRaidWarning()
+    if not (IsInRaid and IsInRaid()) then
+        return false
+    end
+    if UnitIsGroupLeader and UnitIsGroupLeader("player") then
+        return true
+    end
+    if UnitIsGroupAssistant and UnitIsGroupAssistant("player") then
+        return true
+    end
+    return false
+end
+
+---@param text string
+---@return boolean sent
+function Actions.SendRaidWarning(text)
+    if not Actions.CanSendRaidWarning() then
+        Util.Print("Only the raid leader or an assistant can send a Raid Warning.")
+        return false
+    end
+    return Actions.SendChat(text, "RAID_WARNING")
 end
 
 local JOIN_CHANNEL_ALIASES = {

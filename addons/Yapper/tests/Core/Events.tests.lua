@@ -140,6 +140,14 @@ return function(T)
                 Mock.FireEvent("GROUP_LEFT")
                 T.assertFalse(ns.Store.IsReadyCheckActive(), "ready check cleared on GROUP_LEFT")
                 T.assertNil(ns.Store.GetActiveParty(), "active party cleared on GROUP_LEFT")
+
+                -- Incoming CHAT_MSG_RAID_WARNING records RaidWarning subtype on live raid thread
+                Mock.SetState({ inGroup = true, inRaid = true, zoneName = "Molten Core" })
+                Mock.FireEvent("GROUP_JOINED", 1, "Raid-EVT-1")
+                Mock.FireEvent("CHAT_MSG_RAID_WARNING", "Watch the tail!", "Borin-Camelot", "", "", "", "", 0, 0, "", 0, 203, "Player-1001-0000BBBB")
+                local raidThread = ns.Store.GetActiveParty()
+                T.assertTrue(raidThread ~= nil and #raidThread.messages == 1, "raid warning appended to active raid thread")
+                T.assertEqual(raidThread.messages[1].chatType, "RaidWarning", "CHAT_MSG_RAID_WARNING preserves RaidWarning subtype")
             end,
         },
     })

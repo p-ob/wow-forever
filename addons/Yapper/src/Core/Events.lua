@@ -110,6 +110,12 @@ local SIMPLE_CHAT_EVENTS = {
     CHAT_MSG_OFFICER = "Officer",
 }
 
+-- Group-thread subtypes that keep their base channel for analytics but render distinctly in party/raid threads
+---@type table<string, string>
+local GROUP_CHAT_SUBTYPES = {
+    CHAT_MSG_RAID_WARNING = "RaidWarning",
+}
+
 ---@type table<string, string>
 local LOCAL_CHAT_EVENTS = {
     CHAT_MSG_SAY = "Local",
@@ -419,7 +425,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             return
         end
         local chan = SIMPLE_CHAT_EVENTS[event]
-        local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, chan, chan, guid, lineID)
+        local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, chan, chan, guid, lineID, nil, GROUP_CHAT_SUBTYPES[event])
         handleRecordedMessage(recorded, threadId, isSelf)
     elseif event == "CHAT_MSG_WHISPER_INFORM" then
         local text, targetName, _, _, _, _, _, _, _, _, lineID = ...

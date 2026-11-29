@@ -1,6 +1,7 @@
 ---@type string, YapperNS
 local _, ns = ...
 
+local Config = ns.Config
 local Theme = ns.Theme
 local Util = ns.Util
 local Store = ns.Store
@@ -10,7 +11,8 @@ local PartyUI = ns._PartyUI
 local ui = PartyUI.ui
 local state = PartyUI.state
 
-local MAX_CHAT_LINES = 140
+-- Render enough rows to show a full raid thread (raids keep more history than 5-player parties)
+local MAX_CHAT_LINES = math.max(Config.MAX_RAID_MESSAGES or 300, Config.MAX_PARTY_MESSAGES or 100)
 
 ---@class YapperPartyChatRow: Button
 ---@field text FontString
@@ -59,7 +61,12 @@ local function sendFromPartyCompose()
         return false
     end
 
-    local sent = Actions.SendGroupChat(text)
+    local sent
+    if state.groupSendMode == "RAID_WARNING" then
+        sent = Actions.SendRaidWarning(text)
+    else
+        sent = Actions.SendGroupChat(text)
+    end
 
     if sent then
         state.composeHistory:Push(text)
@@ -213,6 +220,19 @@ function PartyUI.BuildChatPane(rightPane, tabBar)
     composeBar:SetPoint("BOTTOMLEFT", chatPane, "BOTTOMLEFT", 0, 0)
     composeBar:SetPoint("BOTTOMRIGHT", chatPane, "BOTTOMRIGHT", 0, 0)
     composeBar:SetHeight(28)
+    ui.composeBar = composeBar
+
+    ui.groupModeBtn = Widgets.CreateActionButton(composeBar, "Raid", function()
+        state.groupSendMode = (state.groupSendMode == "RAID_WARNING") and "GROUP" or "RAID_WARNING"
+        PartyUI.RenderChatTab(PartyUI.ResolveActiveParty())
+        if ui.composeInput then
+            ui.composeInput:SetFocus()
+        end
+    end)
+    ui.groupModeBtn:SetSize(52, 28)
+    ui.groupModeBtn:SetPoint("LEFT", composeBar, "LEFT", 0, 0)
+    ui.groupModeBtn:Hide()
+    Widgets.AttachTooltip(ui.groupModeBtn, "Raid / Raid Warning", "Click to toggle between normal Raid chat and Raid Warnings (leader or assistant only).")
 
     ui.composeInputWrap = CreateFrame("Frame", nil, composeBar)
     ui.composeInputWrap:SetAllPoints(composeBar)
@@ -324,9 +344,27 @@ function PartyUI.RenderChatTab(party)
         ui.composeReadOnly:Hide()
         ui.composeInputWrap:Show()
         local gLabel = party.isRaid and "Raid" or "Party"
-        ui.composePlaceholder:SetText("Message " .. gLabel .. " (Enter to send)...")
+        local canRaidWarn = (party.isRaid and Actions.CanSendRaidWarning()) and true or false
+        if not canRaidWarn then
+            state.groupSendMode = "GROUP"
+        end
+        local isRaidWarn = canRaidWarn and state.groupSendMode == "RAID_WARNING"
+        ui.groupModeBtn:SetShown(canRaidWarn)
+        if ui.groupModeBtn._label then
+            local hex = (isRaidWarn and ns.CHANNEL_COLORS.RaidWarning or ns.CHANNEL_COLORS.Raid) or "ff7f00"
+            ui.groupModeBtn._label:SetText("|cff" .. hex .. (isRaidWarn and "RW" or "Raid") .. "|r")
+        end
+        ui.composeInputWrap:ClearAllPoints()
+        if canRaidWarn then
+            ui.composeInputWrap:SetPoint("TOPLEFT", ui.groupModeBtn, "TOPRIGHT", 4, 0)
+            ui.composeInputWrap:SetPoint("BOTTOMRIGHT", ui.composeBar, "BOTTOMRIGHT", 0, 0)
+        else
+            ui.composeInputWrap:SetAllPoints(ui.composeBar)
+        end
+        ui.composePlaceholder:SetText(isRaidWarn and "Raid Warning (Enter to send)..." or ("Message " .. gLabel .. " (Enter to send)..."))
         ui.composePlaceholder:SetShown((ui.composeInput:GetText() or "") == "")
     else
+        ui.groupModeBtn:Hide()
         ui.composeInput:ClearFocus()
         ui.composeInputWrap:Hide()
         ui.composeReadOnly:Show()
@@ -376,9 +414,7 @@ function PartyUI.RenderChatTab(party)
         local body = tostring(m.m or "")
         local linkified = Util.LinkifyURLs(body)
         local msgText, isMatch = Util.HighlightText(linkified, state.chatSearchQuery, "ffd84d")
-        local tag = (m.chatType == "Instance" or m.chatType == "Raid")
-            and ("|cff" .. (ns.CHANNEL_COLORS[m.chatType] or "ff7f00") .. "[" .. m.chatType .. "]|r ")
-            or ""
+        local tag = Util.FormatGroupChatTag(m.chatType)
 
         Widgets.SetFontSize(row.text, fontSize)
         row:ClearAllPoints()

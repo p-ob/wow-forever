@@ -101,6 +101,64 @@ return function(T)
             end,
         },
         {
+            name = "Raid Warning is offered and sent only for raid leaders/assistants",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local sent = {}
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return false end,
+                    SendChatMessage = function(msg, ctype)
+                        table.insert(sent, { msg = msg, ctype = ctype })
+                    end,
+                }
+                local isLeader, isAssist = false, false
+                _G.UnitIsGroupLeader = function() return isLeader end
+                _G.UnitIsGroupAssistant = function() return isAssist end
+                local origPrint = _G.print
+                _G.print = function() end
+
+                local function hasRaidWarningTarget()
+                    local targets = ns.Actions.GetAvailableSendTargets()
+                    for i = 1, #targets do
+                        if targets[i].chatType == "RAID_WARNING" then
+                            return true
+                        end
+                    end
+                    return false
+                end
+
+                -- Party leader (not a raid) cannot raid warn
+                Mock.SetState({ inGroup = true, inRaid = false })
+                isLeader = true
+                T.assertFalse(ns.Actions.CanSendRaidWarning(), "party leader cannot raid warn")
+                T.assertFalse(hasRaidWarningTarget(), "no RW target in party")
+
+                -- Plain raid member cannot raid warn
+                Mock.SetState({ inGroup = true, inRaid = true })
+                isLeader = false
+                T.assertFalse(ns.Actions.CanSendRaidWarning(), "raid member cannot raid warn")
+                T.assertFalse(hasRaidWarningTarget(), "no RW target for raid member")
+                T.assertFalse(ns.Actions.SendRaidWarning("nope"), "SendRaidWarning blocked for raid member")
+                T.assertEqual(#sent, 0, "nothing sent without permission")
+
+                -- Raid assistant and raid leader can raid warn
+                isAssist = true
+                T.assertTrue(ns.Actions.CanSendRaidWarning(), "raid assistant can raid warn")
+                isAssist = false
+                isLeader = true
+                T.assertTrue(ns.Actions.CanSendRaidWarning(), "raid leader can raid warn")
+                T.assertTrue(hasRaidWarningTarget(), "RW target offered to raid leader")
+                T.assertTrue(ns.Actions.SendRaidWarning("Spread out!"), "raid warning sent")
+                T.assertEqual(sent[1].ctype, "RAID_WARNING", "routed to RAID_WARNING")
+                T.assertEqual(sent[1].msg, "Spread out!", "message text preserved")
+
+                _G.print = origPrint
+            end,
+        },
+        {
             name = "EchoChatLink builds reportable player link when lineID is valid and fallback link otherwise",
             fn = function()
                 Mock.Reset()

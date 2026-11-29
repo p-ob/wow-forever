@@ -156,7 +156,11 @@ local function sendFromComposeBox()
     local sent = false
 
     if kind == "all" then
-        sent = Actions.SendChat(text, state.allChatTarget.chatType, state.allChatTarget.target)
+        if state.allChatTarget.chatType == "RAID_WARNING" then
+            sent = Actions.SendRaidWarning(text)
+        else
+            sent = Actions.SendChat(text, state.allChatTarget.chatType, state.allChatTarget.target)
+        end
     elseif kind == "dm" then
         local partner = Store.GetPlayer(val)
         if Actions.GetPlayerPresence(val, partner).status == "offline" then
@@ -175,7 +179,11 @@ local function sendFromComposeBox()
     elseif kind == "party" then
         local party = Store.GetPartyById(val)
         if party and party.active then
-            sent = Actions.SendGroupChat(text)
+            if state.groupSendMode == "RAID_WARNING" then
+                sent = Actions.SendRaidWarning(text)
+            else
+                sent = Actions.SendGroupChat(text)
+            end
         end
     elseif kind == "channel" then
         if val == "Local" then
@@ -212,13 +220,16 @@ function ChatUI.BuildComposeBar(rightPane)
         if kind == "channel" and val == "Local" then
             state.localSubMode = (state.localSubMode == "SAY") and "YELL" or "SAY"
             ChatUI.RenderActiveConversation()
+        elseif kind == "party" then
+            state.groupSendMode = (state.groupSendMode == "RAID_WARNING") and "GROUP" or "RAID_WARNING"
+            ChatUI.RenderActiveConversation()
         else
             ChatUI.OpenAllChatTargetMenu()
         end
     end)
     ui.targetCycleBtn:SetSize(64, composeH)
     ui.targetCycleBtn:SetPoint("LEFT", ui.composeBar, "LEFT", 0, 0)
-    Widgets.AttachTooltip(ui.targetCycleBtn, "Send Target", "Click to pick which channel your message sends to.")
+    Widgets.AttachTooltip(ui.targetCycleBtn, "Send Target", "Click to switch where your message sends (Say/Yell, Raid/Raid Warning, or the All Chat channel).")
 
     ui.inputWrap = CreateFrame("Frame", nil, ui.composeBar)
     ui.inputWrap:SetPoint("TOPLEFT", ui.composeBar, "TOPLEFT", 0, 0)

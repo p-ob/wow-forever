@@ -125,5 +125,53 @@ return function(T)
                 T.assertEqual(withLeft[4].name, "Old", "departed sorted last")
             end,
         },
+        {
+            name = "Raid Warning subtype is kept on raid thread messages while analytics stay on Raid",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, inRaid = true, zoneName = "Molten Core" })
+                local active = ns.Store.SyncActiveParty("Raid-1")
+                T.assertTrue(active ~= nil and active.isRaid == true, "raid thread created")
+
+                local ok, tid, chan = ns.Store.RecordMessage("Spread out!", "Borin Ironbrook-Camelot", "Raid", "Raid", "Player-1001-0000BBBB", 301, nil, "RaidWarning")
+                T.assertTrue(ok, "raid warning recorded")
+                T.assertEqual(tid, "party:" .. active.id, "routed to live raid thread")
+                T.assertEqual(chan, "Raid", "analytics channel stays Raid")
+                T.assertEqual(active.messages[1].chatType, "RaidWarning", "party message keeps RaidWarning subtype")
+
+                ns.Store.RecordMessage("ok", "Borin Ironbrook-Camelot", "Raid", "Raid", "Player-1001-0000BBBB", 302)
+                T.assertEqual(active.messages[2].chatType, "Raid", "normal raid chat defaults to Raid")
+            end,
+        },
+        {
+            name = "Group threads cap history at MAX_PARTY_MESSAGES for parties and MAX_RAID_MESSAGES for raids",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+                local partyCap = ns.Config.MAX_PARTY_MESSAGES
+                local raidCap = ns.Config.MAX_RAID_MESSAGES
+                T.assertTrue(raidCap > partyCap, "raid cap larger than party cap")
+
+                Mock.SetState({ inGroup = true, inRaid = false })
+                local party = ns.Store.SyncActiveParty("Party-cap")
+                for i = 1, partyCap + 15 do
+                    ns.Store.RecordPartyMessage("Borin-Camelot", "Borin", "HUNTER", "msg " .. i, "Party")
+                end
+                T.assertEqual(#party.messages, partyCap, "party trimmed to party cap")
+                T.assertEqual(party.messages[1].m, "msg 16", "oldest party messages evicted first")
+
+                Mock.SetState({ inRaid = true })
+                for i = 1, raidCap + 5 do
+                    ns.Store.RecordPartyMessage("Borin-Camelot", "Borin", "HUNTER", "raid " .. i, "Raid")
+                end
+                T.assertTrue(party.isRaid == true, "converted thread flagged as raid")
+                T.assertEqual(#party.messages, raidCap, "raid trimmed to raid cap")
+                T.assertEqual(party.messages[raidCap].m, "raid " .. (raidCap + 5), "newest raid message kept")
+            end,
+        },
     })
 end

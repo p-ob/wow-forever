@@ -26,6 +26,7 @@ local state = {
     activeThreadId = "all",
     threadSearchQuery = "",
     localSubMode = "SAY",
+    groupSendMode = "GROUP", -- "GROUP" | "RAID_WARNING" (live raid thread compose toggle)
     allChatTarget = { label = "Say", chatType = "SAY", colorHex = "f0f0f0" },
     expandedParties = {},
     sidebarPool = {},

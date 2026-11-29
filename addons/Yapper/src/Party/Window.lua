@@ -41,6 +41,7 @@ local ui = {}
 local state = {
     partyId = nil,
     activeTab = "chat", -- "chat" | "loot"
+    groupSendMode = "GROUP", -- "GROUP" | "RAID_WARNING" (live raid compose toggle)
     lootFilterIndex = 1, -- defaults to Uncommon+
     expandedLoot = {},
     chatSearchQuery = "",

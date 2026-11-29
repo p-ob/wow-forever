@@ -458,7 +458,9 @@ function Store.RecordPartyMessage(senderKey, senderName, senderClass, text, chat
     table.insert(active.messages, msg)
     Store.TrackMessageLineID(msg, lineID)
 
-    local maxMsgs = Config.MAX_PARTY_MESSAGES or 60
+    local maxMsgs = active.isRaid
+        and (Config.MAX_RAID_MESSAGES or 300)
+        or (Config.MAX_PARTY_MESSAGES or 100)
     while #active.messages > maxMsgs do
         table.remove(active.messages, 1)
     end

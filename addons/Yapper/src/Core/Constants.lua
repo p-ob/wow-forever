@@ -10,7 +10,8 @@ ns.Config = {
     DEFAULT_MAX_TOTAL_MESSAGES = 25000,
     MAX_FEED_MESSAGES = 5000,
     MAX_ARCHIVED_PARTIES = 20,
-    MAX_PARTY_MESSAGES = 60,
+    MAX_PARTY_MESSAGES = 100,
+    MAX_RAID_MESSAGES = 300,
     SPAM_FOLD_WINDOW_SECONDS = 120,
     DAILY_RETENTION_DAYS = 14,
     REFRESH_THROTTLE_SECONDS = 0.10,
@@ -249,6 +250,7 @@ ns.CHANNEL_COLORS = {
     Party = "aaaaff",
     Instance = "ff7f00",
     Raid = "ff7f00",
+    RaidWarning = "ff4800",
     Guild = "40ff40",
     Officer = "40c040",
 }
