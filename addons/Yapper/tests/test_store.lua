@@ -200,9 +200,15 @@ return function(T)
                 Mock.SetGuidInfo("Player-1001-0000BRIG", "Warrior", "WARRIOR", "Dwarf", "Dwarf", 2, "Brigadier Brownbottom", "Camelot")
                 Mock.SetGuidInfo("Player-1001-0000MOOV", "Shaman", "SHAMAN", "Tauren", "Tauren", 2, "Moo Voltage", "Camelot")
                 Mock.SetGuidInfo("Player-1001-0000ZED1", "Rogue", "ROGUE", "Human", "Human", 2, "Zed", "Camelot")
-                ns.Store.RecordMessage("hello", "Brigadier Brownbottom-Camelot", "Whisper", "Whisper", "Player-1001-0000BRIG", 601)
-                ns.Store.RecordMessage("hi", "Zed-Camelot", "Whisper", "Whisper", "Player-1001-0000ZED1", 602)
-                ns.Store.RecordMessage("moo", "Moo Voltage-Camelot", "Whisper", "Whisper", "Player-1001-0000MOOV", 603)
+                -- RecordMessage stamps messages with time(), which the mock freezes; advance the clock per whisper
+                local baseNow = Mock.GetState().now
+                local function whisperAt(offset, text, sender, guid, lineID)
+                    Mock.SetState({ now = baseNow + offset })
+                    ns.Store.RecordMessage(text, sender, "Whisper", "Whisper", guid, lineID)
+                end
+                whisperAt(1, "hello", "Brigadier Brownbottom-Camelot", "Player-1001-0000BRIG", 601)
+                whisperAt(2, "hi", "Zed-Camelot", "Player-1001-0000ZED1", 602)
+                whisperAt(3, "moo", "Moo Voltage-Camelot", "Player-1001-0000MOOV", 603)
 
                 local dms = ns.Store.GetDMThreads()
                 T.assertEqual(dms[1].name, "Moo Voltage", "most recent first before pinning")
@@ -223,13 +229,13 @@ return function(T)
                 T.assertEqual(dms[2].name, "Brigadier Brownbottom", "older pin second")
 
                 -- New whisper from an older pin bumps it to the top of the pinned group
-                ns.Store.RecordMessage("hello again", "Brigadier Brownbottom-Camelot", "Whisper", "Whisper", "Player-1001-0000BRIG", 650)
+                whisperAt(4, "hello again", "Brigadier Brownbottom-Camelot", "Player-1001-0000BRIG", 650)
                 dms = ns.Store.GetDMThreads()
                 T.assertEqual(dms[1].name, "Brigadier Brownbottom", "pin re-sorted by recency")
                 T.assertEqual(dms[2].name, "Moo Voltage", "other pin second")
 
                 -- New whisper from an unpinned partner doesn't jump above pins
-                ns.Store.RecordMessage("yo", "Zed-Camelot", "Whisper", "Whisper", "Player-1001-0000ZED1", 700)
+                whisperAt(5, "yo", "Zed-Camelot", "Player-1001-0000ZED1", 700)
                 dms = ns.Store.GetDMThreads()
                 T.assertEqual(dms[3].name, "Zed", "unpinned stays below pins")
 
