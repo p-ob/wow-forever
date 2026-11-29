@@ -3,16 +3,12 @@
     Runs static checks, Lua 5.1 compilation checks, and unit tests for WoW: Forever addons.
 .DESCRIPTION
     Cross-platform (Windows PowerShell 5.1 and PowerShell 7 on Windows/Linux/macOS).
-    On Windows, use -InstallLua once to download a Lua 5.1.5 runtime into gitignored tools/lua51/.
-    On Linux/macOS, install Lua 5.1 via your package manager (e.g. `apt-get install lua5.1`).
-.PARAMETER InstallLua
-    Downloads Lua 5.1.5 (Win64) into gitignored tools/lua51/ and verifies SHA256 checksums. Windows only.
+    Requires a Lua 5.1 interpreter on PATH as `lua5.1`, `lua51`, `luajit`, or a `lua` that reports 5.1.
 .PARAMETER SkipStatic
     Skips PowerShell static checks and runs only Lua 5.1 compilation + unit tests.
 #>
 [CmdletBinding()]
 param(
-    [switch]$InstallLua,
     [switch]$SkipStatic
 )
 
@@ -20,18 +16,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-$onWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $addonsRoot = Join-Path $repoRoot "addons"
-$toolsDir = Join-Path (Join-Path $repoRoot "tools") "lua51"
-$localLuaExe = Join-Path $toolsDir "lua51.exe"
-
-# Pinned Lua 5.1.5 Win64 build and its expected checksums.
-$luaReleaseBase = "https://github.com/dyne/luabinaries/releases/download/54f813a"
-$luaReleaseHashes = @{
-    "lua51.exe" = "728C57187E159B1EB95A3A98FCB66911978741C212A8FAEACD483895A90B6C42"
-    "lua51.dll" = "736F78462FD68EB0D687FB41844FD7E16B141BE3235A3DD2DA20C4A9295B7A62"
-}
 
 # Repo-relative path with forward slashes (works on every OS and in Lua's loadfile).
 function Get-RelativePath([string]$fullPath) {
@@ -39,9 +25,6 @@ function Get-RelativePath([string]$fullPath) {
 }
 
 function Resolve-Lua51 {
-    if ($onWindows -and (Test-Path $localLuaExe)) {
-        return $localLuaExe
-    }
     foreach ($candidate in @("lua5.1", "lua51", "luajit")) {
         $cmd = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($cmd) {
@@ -56,27 +39,6 @@ function Resolve-Lua51 {
         }
     }
     return $null
-}
-
-if ($InstallLua) {
-    if (-not $onWindows) {
-        throw "-InstallLua downloads Windows binaries. On Linux/macOS install Lua 5.1 via your package manager (e.g. 'sudo apt-get install lua5.1')."
-    }
-    Write-Host "Downloading Lua 5.1.5 (Win64 MinGW) from dyne/luabinaries..." -ForegroundColor Cyan
-    New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-    foreach ($file in $luaReleaseHashes.Keys) {
-        $dest = Join-Path $toolsDir $file
-        & curl.exe -fsSL -o $dest "$luaReleaseBase/$file"
-        if ($LASTEXITCODE -ne 0) {
-            throw "Failed to download $file from $luaReleaseBase"
-        }
-        $actual = (Get-FileHash -Algorithm SHA256 $dest).Hash
-        if ($actual -ne $luaReleaseHashes[$file]) {
-            Remove-Item $dest -Force
-            throw "Checksum mismatch for $file (expected $($luaReleaseHashes[$file]), got $actual)"
-        }
-    }
-    Write-Host "Installed Lua 5.1.5 to $localLuaExe (checksums verified)" -ForegroundColor Green
 }
 
 $failures = 0
@@ -134,16 +96,9 @@ if (-not $SkipStatic) {
 
 $luaExe = Resolve-Lua51
 if (-not $luaExe) {
-    Write-Host "`nLua 5.1 runtime not found." -ForegroundColor Yellow
-    if ($onWindows) {
-        Write-Host "Run '.\scripts\test.ps1 -InstallLua' once to download Lua 5.1.5 into gitignored tools/lua51/." -ForegroundColor Yellow
-    } else {
-        Write-Host "Install Lua 5.1 (e.g. 'sudo apt-get install lua5.1') and re-run." -ForegroundColor Yellow
-    }
-    if ($failures -gt 0) {
-        exit 1
-    }
-    exit 2
+    Write-Host "`nFAIL: Lua 5.1 interpreter not found on PATH (looked for lua5.1, lua51, luajit, or lua -v reporting 5.1)." -ForegroundColor Red
+    Write-Host "Install Lua 5.1 and make sure it is on PATH, then re-run. See README.md > Running Tests." -ForegroundColor Yellow
+    exit 1
 }
 
 # Discover addon source files and test suites here (portable), then hand them to the Lua runner.

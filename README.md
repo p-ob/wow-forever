@@ -123,17 +123,19 @@ If you prefer not to use the script, you can copy `addons\<AddonName>\src` into 
 
 ## Running Tests
 
-Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists, scan for Lua 5.1 incompatibilities, compile every addon `src/*.lua` file under real Lua 5.1.5 (catching syntax errors and WoW's 60-upvalue / 200-local limits before `/reload`), and run every `addons/*/tests/test_*.lua` unit test suite:
+Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists, scan for Lua 5.1 incompatibilities, compile every addon `src/*.lua` file under real Lua 5.1 (catching syntax errors and WoW's 60-upvalue / 200-local limits before `/reload`), and run every `addons/*/tests/test_*.lua` unit test suite:
 
 ```powershell
-# Run all static checks, Lua 5.1 compile checks, and unit tests
 .\scripts\test.ps1
-
-# First-time setup on a fresh clone (downloads local Win64 Lua 5.1.5 into gitignored tools/lua51/, SHA256-verified)
-.\scripts\test.ps1 -InstallLua
 ```
 
-On Linux/macOS, install Lua 5.1 with your package manager (e.g. `sudo apt-get install lua5.1`) and run `pwsh ./scripts/test.ps1`.
+**Prerequisite:** a Lua 5.1 interpreter on `PATH`, named `lua5.1`, `lua51`, `luajit`, or a `lua` whose `-v` reports 5.1. Examples:
+
+- **Debian/Ubuntu:** `sudo apt-get install lua5.1`
+- **macOS (Homebrew):** `brew install luajit`
+- **Windows:** put a Lua 5.1 build (e.g. [LuaBinaries](https://luabinaries.sourceforge.net/) `lua51.exe` + `lua51.dll`) in a folder on your `PATH`.
+
+Run it with `pwsh ./scripts/test.ps1` on Linux/macOS.
 
 ### Continuous Integration
 
