@@ -267,6 +267,10 @@ function Store.DismissDM(partnerKey)
         db.config.chatWindow.dismissedDMs = {}
     end
     db.config.chatWindow.dismissedDMs[getDismissedDMKey(partnerKey)] = time()
+    -- Closing a DM also unpins it so it doesn't linger as an empty pinned slot
+    if type(db.config.chatWindow.pinnedDMs) == "table" then
+        db.config.chatWindow.pinnedDMs[getDismissedDMKey(partnerKey)] = nil
+    end
     if Store.ClearUnread then
         local unreadKey = (partnerKey:sub(1, 5) == "bnet:") and partnerKey or ("dm:" .. partnerKey)
         Store.ClearUnread(unreadKey)
@@ -290,6 +294,76 @@ function Store.GetDMDismissedAt(partnerKey)
         return nil
     end
     return db.config.chatWindow.dismissedDMs[getDismissedDMKey(partnerKey)]
+end
+
+--- Pinned DMs are stored per character as `owner|partnerkey -> pinOrder`.
+--- Lower pinOrder = pinned earlier = shown higher in the sidebar.
+---@param create boolean
+---@return table<string, integer>?
+local function getPinnedDMMap(create)
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return nil
+    end
+    if type(db.config.chatWindow.pinnedDMs) ~= "table" then
+        if not create then
+            return nil
+        end
+        db.config.chatWindow.pinnedDMs = {}
+    end
+    return db.config.chatWindow.pinnedDMs
+end
+
+---@param partnerKey string Player key, or "bnet:<key>" for Battle.net threads
+---@return integer? pinOrder
+function Store.GetDMPinOrder(partnerKey)
+    if type(partnerKey) ~= "string" or partnerKey == "" then
+        return nil
+    end
+    local map = getPinnedDMMap(false)
+    local v = map and map[getDismissedDMKey(partnerKey)]
+    return (type(v) == "number") and v or nil
+end
+
+---@param partnerKey string
+---@return boolean
+function Store.IsDMPinned(partnerKey)
+    return Store.GetDMPinOrder(partnerKey) ~= nil
+end
+
+---@param partnerKey string
+---@param pinned boolean
+function Store.SetDMPinned(partnerKey, pinned)
+    if type(partnerKey) ~= "string" or partnerKey == "" then
+        return
+    end
+    local map = getPinnedDMMap(pinned)
+    if not map then
+        return
+    end
+    local key = getDismissedDMKey(partnerKey)
+    if not pinned then
+        map[key] = nil
+        return
+    end
+    if map[key] then
+        return
+    end
+    local maxOrder = 0
+    for _, order in pairs(map) do
+        if type(order) == "number" and order > maxOrder then
+            maxOrder = order
+        end
+    end
+    map[key] = maxOrder + 1
+end
+
+---@param partnerKey string
+---@return boolean pinned New pinned state
+function Store.ToggleDMPinned(partnerKey)
+    local pinned = not Store.IsDMPinned(partnerKey)
+    Store.SetDMPinned(partnerKey, pinned)
+    return pinned
 end
 
 ---@return YapperMinimapConfig

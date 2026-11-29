@@ -16,6 +16,7 @@ ns.Config = {
     REFRESH_THROTTLE_SECONDS = 0.10,
     MAX_RECENT_LINE_IDS = 64,
     ICON_PATH = "Interface\\AddOns\\Yapper\\icon.tga",
+    PIN_ICON_PATH = "Interface\\AddOns\\Yapper\\pin.tga",
 }
 
 ns.Timeframes = {

@@ -191,6 +191,71 @@ return function(T)
             end,
         },
         {
+            name = "Pinned DMs stay at the top regardless of recency, sorted by recency among pins, per character",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetGuidInfo("Player-1001-0000BRIG", "Warrior", "WARRIOR", "Dwarf", "Dwarf", 2, "Brigadier Brownbottom", "Camelot")
+                Mock.SetGuidInfo("Player-1001-0000MOOV", "Shaman", "SHAMAN", "Tauren", "Tauren", 2, "Moo Voltage", "Camelot")
+                Mock.SetGuidInfo("Player-1001-0000ZED1", "Rogue", "ROGUE", "Human", "Human", 2, "Zed", "Camelot")
+                ns.Store.RecordMessage("hello", "Brigadier Brownbottom-Camelot", "Whisper", "Whisper", "Player-1001-0000BRIG", 601)
+                ns.Store.RecordMessage("hi", "Zed-Camelot", "Whisper", "Whisper", "Player-1001-0000ZED1", 602)
+                ns.Store.RecordMessage("moo", "Moo Voltage-Camelot", "Whisper", "Whisper", "Player-1001-0000MOOV", 603)
+
+                local dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Moo Voltage", "most recent first before pinning")
+                T.assertEqual(dms[1].isPinned, false, "not pinned by default")
+
+                ns.Store.SetDMPinned("Brigadier Brownbottom-Camelot", true)
+                T.assertEqual(ns.Store.IsDMPinned("Brigadier Brownbottom-Camelot"), true, "pin recorded")
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Brigadier Brownbottom", "pinned DM on top despite older message")
+                T.assertEqual(dms[1].isPinned, true, "summary flagged as pinned")
+                T.assertEqual(dms[2].name, "Moo Voltage", "unpinned still sorted by recency")
+                T.assertEqual(dms[3].name, "Zed", "oldest unpinned last")
+
+                -- Second pin: pins sort among themselves by most recent message
+                ns.Store.ToggleDMPinned("Moo Voltage-Camelot")
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Moo Voltage", "more recent pin first")
+                T.assertEqual(dms[2].name, "Brigadier Brownbottom", "older pin second")
+
+                -- New whisper from an older pin bumps it to the top of the pinned group
+                ns.Store.RecordMessage("hello again", "Brigadier Brownbottom-Camelot", "Whisper", "Whisper", "Player-1001-0000BRIG", 650)
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Brigadier Brownbottom", "pin re-sorted by recency")
+                T.assertEqual(dms[2].name, "Moo Voltage", "other pin second")
+
+                -- New whisper from an unpinned partner doesn't jump above pins
+                ns.Store.RecordMessage("yo", "Zed-Camelot", "Whisper", "Whisper", "Player-1001-0000ZED1", 700)
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[3].name, "Zed", "unpinned stays below pins")
+
+                -- Unpin via toggle
+                T.assertEqual(ns.Store.ToggleDMPinned("Brigadier Brownbottom-Camelot"), false, "toggle returns new state")
+                dms = ns.Store.GetDMThreads()
+                T.assertEqual(dms[1].name, "Moo Voltage", "remaining pin on top")
+                T.assertEqual(dms[2].name, "Zed", "most recent unpinned next")
+
+                -- Closing a pinned DM also unpins it
+                ns.Store.DismissDM("Moo Voltage-Camelot")
+                T.assertEqual(ns.Store.IsDMPinned("Moo Voltage-Camelot"), false, "dismiss clears pin")
+
+                -- Pins are per character
+                ns.Store.SetDMPinned("Zed-Camelot", true)
+                Mock.SetState({
+                    playerName = "Altchar",
+                    playerFullName = "Altchar",
+                    playerGuid = "Player-1001-0000ALT3",
+                })
+                local altNS = Mock.LoadYapperCore()
+                altNS.Store.Init()
+                T.assertEqual(altNS.Store.IsDMPinned("Zed-Camelot"), false, "alt does not inherit main's pins")
+            end,
+        },
+        {
             name = "GetFeed folds consecutive duplicate messages within spam window",
             fn = function()
                 Mock.Reset()

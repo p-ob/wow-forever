@@ -75,6 +75,7 @@ local function createDefaultChatWindowConfig()
         hiddenChannels = {},
         mutedChannels = {},
         dismissedDMs = {},
+        pinnedDMs = {},
     }
 end
 
@@ -126,6 +127,9 @@ local function ensureDefaults(target, isFresh)
         end
         if type(target.config.chatWindow.dismissedDMs) ~= "table" then
             target.config.chatWindow.dismissedDMs = {}
+        end
+        if type(target.config.chatWindow.pinnedDMs) ~= "table" then
+            target.config.chatWindow.pinnedDMs = {}
         end
     end
     if type(target.config.minimap) ~= "table" then
@@ -991,6 +995,23 @@ function Store.RenamePlayerKey(oldKey, newKey, newDisplayName, recordPreviousNam
         end
         if cw.lastThreadId == ("dm:" .. oldKey) then
             cw.lastThreadId = "dm:" .. newKey
+        end
+        -- Pinned DMs are keyed "ownerGuid|partnerkey" (lowercased partner key)
+        if type(cw.pinnedDMs) == "table" then
+            local oldSuffix = "|" .. oldKey:lower()
+            local newSuffix = "|" .. newKey:lower()
+            ---@type table<string, integer>
+            local moved = {}
+            for k, order in pairs(cw.pinnedDMs) do
+                if type(k) == "string" and #k > #oldSuffix and k:sub(-#oldSuffix) == oldSuffix then
+                    moved[k] = order
+                end
+            end
+            for k, order in pairs(moved) do
+                cw.pinnedDMs[k] = nil
+                local nk = k:sub(1, #k - #oldSuffix) .. newSuffix
+                cw.pinnedDMs[nk] = cw.pinnedDMs[nk] or order
+            end
         end
     end
     if Store.RenameUnreadThread then

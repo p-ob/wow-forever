@@ -37,6 +37,7 @@
 ---@field hiddenChannels? table<string, boolean>
 ---@field mutedChannels? table<string, boolean>
 ---@field dismissedDMs? table<string, integer>
+---@field pinnedDMs? table<string, integer>
 
 ---@class YapperChatConfigAudit
 ---@field hasIssues boolean
@@ -279,6 +280,8 @@
 ---@field bnetKey? string
 ---@field battleTag? string
 ---@field bnetAccountID? integer
+---@field isPinned? boolean
+---@field pinOrder? integer
 
 ---@class YapperDMMessage
 ---@field t integer
@@ -510,6 +513,10 @@
 ---@field ToggleChatChannelMuted fun(channelName: string): boolean
 ---@field DismissDM fun(partnerKey: string)
 ---@field UndismissDM fun(partnerKey: string)
+---@field GetDMPinOrder fun(partnerKey: string): integer?
+---@field IsDMPinned fun(partnerKey: string): boolean
+---@field SetDMPinned fun(partnerKey: string, pinned: boolean)
+---@field ToggleDMPinned fun(partnerKey: string): boolean
 ---@field GetDMDismissedAt fun(partnerKey: string): integer?
 ---@field GetMinimapConfig fun(): YapperMinimapConfig
 ---@field SetMinimapAngle fun(angle: number)
