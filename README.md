@@ -129,9 +129,15 @@ Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists, scan f
 # Run all static checks, Lua 5.1 compile checks, and unit tests
 .\scripts\test.ps1
 
-# First-time setup on a fresh clone (downloads local Win64 Lua 5.1.5 into gitignored tools/lua51/)
+# First-time setup on a fresh clone (downloads local Win64 Lua 5.1.5 into gitignored tools/lua51/, SHA256-verified)
 .\scripts\test.ps1 -InstallLua
 ```
+
+On Linux/macOS, install Lua 5.1 with your package manager (e.g. `sudo apt-get install lua5.1`) and run `pwsh ./scripts/test.ps1`.
+
+### Continuous Integration
+
+[`.github/workflows/test.yml`](.github/workflows/test.yml) runs `scripts/test.ps1` on `ubuntu-latest` for pushes to `main` and pull requests that touch `addons/**`, `scripts/**`, or the workflow itself. It can also be triggered manually from the Actions tab.
 
 ## Useful In-Game Commands
 
