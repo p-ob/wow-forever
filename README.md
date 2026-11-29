@@ -81,7 +81,7 @@ Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists, scan f
 
 - **Debian/Ubuntu:** `sudo apt-get install lua5.1`
 - **macOS (Homebrew):** `brew install luajit`
-- **Windows:** put a Lua 5.1 build (e.g. [LuaBinaries](https://luabinaries.sourceforge.net/) `lua51.exe` + `lua51.dll`) in a folder on your `PATH`.
+- **Windows:** run `.\scripts\install-lua.ps1` — downloads the official [LuaBinaries](https://luabinaries.sourceforge.net/) 5.1.5 Win64 build (same Lua version CI uses) to `%LOCALAPPDATA%\Programs\Lua51` and adds it to your user `PATH` (no admin needed). Note: `winget install lua` installs Lua 5.4, which `test.ps1` won't use.
 
 Run it with `pwsh ./scripts/test.ps1` on Linux/macOS.
 
