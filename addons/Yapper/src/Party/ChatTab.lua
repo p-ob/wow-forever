@@ -411,12 +411,11 @@ function PartyUI.RenderChatTab(party)
 
     state.chatContentHeight = math.max(1, yOffset + 2)
     ui.chatChild:SetHeight(state.chatContentHeight)
-    local maxScroll = ui.updateChatScroll(state.chatContentHeight)
+    local maxScroll = math.max(0, state.chatContentHeight - (ui.chatScroll:GetHeight() or 1))
     if state.pinnedToBottom then
         ui.chatScroll:SetVerticalScroll(maxScroll)
-        ui.updateChatScroll(state.chatContentHeight)
     elseif (ui.chatScroll:GetVerticalScroll() or 0) > maxScroll then
         ui.chatScroll:SetVerticalScroll(maxScroll)
-        ui.updateChatScroll(state.chatContentHeight)
     end
+    ui.updateChatScroll(state.chatContentHeight)
 end

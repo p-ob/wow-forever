@@ -618,6 +618,7 @@
 ---@field GetFriendInfo fun(playerKey?: string, player?: YapperPlayer): YapperFriendStatus?
 ---@field GetPlayerPresence fun(playerKey?: string, player?: YapperPlayer): YapperPlayerPresence
 ---@field IsFriend fun(playerKey?: string, player?: YapperPlayer): boolean
+---@field GetBNetIconMarkup fun(size?: integer): string
 ---@field FormatFriendTag fun(info?: YapperFriendStatus): string
 ---@field FormatFriendPip fun(info?: YapperFriendStatus): string
 -- Party Actions (Party/Actions.lua)

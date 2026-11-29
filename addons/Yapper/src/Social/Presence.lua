@@ -584,6 +584,46 @@ function Actions.IsFriend(playerKey, player)
     return Actions.GetFriendInfo(playerKey, player) ~= nil
 end
 
+local cachedBNetAtlas = nil
+local checkedBNetAtlas = false
+
+---@param size? integer
+---@return string
+function Actions.GetBNetIconMarkup(size)
+    local sz = size or 14
+    local getEmbedded = _G["BNet_GetClientEmbeddedAtlas"]
+    if type(getEmbedded) == "function" then
+        local ok, markup = pcall(getEmbedded, "App", sz, sz)
+        if ok and type(markup) == "string" and markup ~= "" then
+            return markup
+        end
+    end
+    if not checkedBNetAtlas then
+        checkedBNetAtlas = true
+        local getBNetAtlas = _G["BNet_GetBattlenetClientAtlas"]
+        if type(getBNetAtlas) == "function" then
+            local ok, atlas = pcall(getBNetAtlas)
+            if ok and type(atlas) == "string" and atlas ~= "" then
+                cachedBNetAtlas = atlas
+            end
+        end
+        if not cachedBNetAtlas and C_Texture and C_Texture.GetAtlasExists then
+            local candidates = { "Battlenet-ClientIcon-App", "UI-ChatIcon-Battlenet" }
+            for i = 1, #candidates do
+                local ok, exists = pcall(C_Texture.GetAtlasExists, candidates[i])
+                if ok and exists then
+                    cachedBNetAtlas = candidates[i]
+                    break
+                end
+            end
+        end
+    end
+    if cachedBNetAtlas then
+        return string.format("|A:%s:%d:%d:0:0|a", cachedBNetAtlas, sz, sz)
+    end
+    return string.format("|TInterface\\ChatFrame\\UI-ChatIcon-Battlenet:%d:%d:0:0|t", sz, sz)
+end
+
 ---@param info? YapperFriendStatus
 ---@return string
 function Actions.FormatFriendTag(info)
@@ -591,7 +631,7 @@ function Actions.FormatFriendTag(info)
         return ""
     end
     if info.isBNet then
-        return "|cff52c8ff[BNet]|r"
+        return Actions.GetBNetIconMarkup(14)
     end
     return "|cff55e68a[Friend]|r"
 end
@@ -603,7 +643,7 @@ function Actions.FormatFriendPip(info)
         return ""
     end
     if info.isBNet then
-        return "|cff52c8ff*|r "
+        return Actions.GetBNetIconMarkup(13) .. " "
     end
     return "|cff55e68a*|r "
 end

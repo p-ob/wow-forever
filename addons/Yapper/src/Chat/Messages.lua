@@ -442,14 +442,13 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
 
     state.msgContentHeight = math.max(1, yOffset + 2)
     ui.msgChild:SetHeight(state.msgContentHeight)
-    local maxScroll = ui.updateMsgScroll(state.msgContentHeight)
+    local maxScroll = math.max(0, state.msgContentHeight - (ui.msgScroll:GetHeight() or 1))
     if state.pinnedToBottom then
         ui.msgScroll:SetVerticalScroll(maxScroll)
-        ui.updateMsgScroll(state.msgContentHeight)
     elseif (ui.msgScroll:GetVerticalScroll() or 0) > maxScroll then
         ui.msgScroll:SetVerticalScroll(maxScroll)
-        ui.updateMsgScroll(state.msgContentHeight)
     end
+    ui.updateMsgScroll(state.msgContentHeight)
 end
 
 ---@param subText? string
@@ -657,7 +656,7 @@ function ChatUI.RenderActiveConversation()
         local displayName = (bnInfo and bnInfo.displayName) or (thread and thread.name) or val
         local battleTag = (bnInfo and bnInfo.battleTag) or (thread and thread.battleTag) or nil
 
-        local bnTitle = "|cff52c8ff" .. displayName .. "|r |cff52c8ff[BNet]|r"
+        local bnTitle = Actions.GetBNetIconMarkup(14) .. " |cff52c8ff" .. displayName .. "|r"
         if bnInfo and not bnInfo.isOnline then
             bnTitle = bnTitle .. " |cff8c96a6(Offline)|r"
         end

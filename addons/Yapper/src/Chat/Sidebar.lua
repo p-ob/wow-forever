@@ -400,7 +400,7 @@ local function openSidebarContextMenu(e)
             local bnKey = dm.bnetKey --[[@as string]]
             local bnInfo = Actions.GetBNetFriendInfo(bnKey, dm.bnetAccountID)
             local displayName = (bnInfo and bnInfo.displayName) or dm.name
-            local heading = "|cff52c8ff" .. displayName .. "|r |cff52c8ff[BNet]|r"
+            local heading = Actions.GetBNetIconMarkup(14) .. " |cff52c8ff" .. displayName .. "|r"
             ---@type YapperContextMenuItem[]
             local items = {}
             if e.unread and e.unread > 0 and dmThreadId then
@@ -847,7 +847,7 @@ local function getOrCreateSidebarRow(index)
                 if e.dm.isBNet and e.dm.bnetKey then
                     local bnInfo = Actions.GetBNetFriendInfo(e.dm.bnetKey, e.dm.bnetAccountID)
                     local bnName = (bnInfo and bnInfo.displayName) or e.dm.name
-                    GameTooltip:AddLine("|cff52c8ff" .. bnName .. "|r |cff52c8ff[BNet]|r", 1, 1, 1)
+                    GameTooltip:AddLine(Actions.GetBNetIconMarkup(14) .. " |cff52c8ff" .. bnName .. "|r", 1, 1, 1)
                     if bnInfo and bnInfo.battleTag then
                         GameTooltip:AddDoubleLine("BattleTag:", bnInfo.battleTag, 0.72, 0.76, 0.82, 0.72, 0.88, 1.0)
                     elseif e.dm.battleTag then
@@ -1269,12 +1269,12 @@ function ChatUI.RenderSidebar()
                     local bnName = (bnInfo and bnInfo.displayName) or e.dm.name
                     local isOffline = bnInfo and (not bnInfo.isOnline)
                     if isOffline then
-                        displayText = "|cff52c8ff*|r |cff8c96a6" .. bnName .. " (Offline)|r"
+                        displayText = Actions.GetBNetIconMarkup(13) .. " |cff8c96a6" .. bnName .. " (Offline)|r"
                         if not isActive and not hasUnread then
                             row.label:SetAlpha(0.62)
                         end
                     else
-                        displayText = "|cff52c8ff*|r |cff52c8ff" .. bnName .. "|r"
+                        displayText = Actions.GetBNetIconMarkup(13) .. " |cff52c8ff" .. bnName .. "|r"
                     end
                 else
                     local dp = Store.GetPlayer(e.dm.playerKey)
