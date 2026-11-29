@@ -517,22 +517,47 @@ function Store.SetChatFoldSpam(enabled)
     db.config.chatWindow.foldSpam = enabled and true or false
 end
 
----@return boolean
-function Store.GetChatWhisperSound()
+---@return string
+function Store.GetChatAlertSound()
+    local defaultSound = (ns.AlertSounds and ns.AlertSounds.DEFAULT) or "tell"
     local db = Store.GetDB()
     if not db or not db.config or not db.config.chatWindow then
-        return false
+        return defaultSound
     end
-    return db.config.chatWindow.whisperSound == true
+    local val = db.config.chatWindow.alertSound
+    local byKey = ns.AlertSounds and ns.AlertSounds.BY_KEY
+    if type(val) == "string" and (not byKey or byKey[val]) then
+        return val
+    end
+    return defaultSound
 end
 
----@param enabled boolean
-function Store.SetChatWhisperSound(enabled)
+---@param soundKey string
+function Store.SetChatAlertSound(soundKey)
     local db = Store.GetDB()
     if not db or not db.config or not db.config.chatWindow then
         return
     end
-    db.config.chatWindow.whisperSound = enabled and true or false
+    local byKey = ns.AlertSounds and ns.AlertSounds.BY_KEY
+    local val = (type(soundKey) == "string" and (not byKey or byKey[soundKey])) and soundKey or "none"
+    db.config.chatWindow.alertSound = val
+    db.config.chatWindow.whisperSound = (val ~= "none")
+end
+
+---@return boolean
+function Store.GetChatWhisperSound()
+    return Store.GetChatAlertSound() ~= "none"
+end
+
+---@param enabled boolean
+function Store.SetChatWhisperSound(enabled)
+    local defaultSound = (ns.AlertSounds and ns.AlertSounds.DEFAULT) or "tell"
+    if enabled then
+        local current = Store.GetChatAlertSound()
+        Store.SetChatAlertSound(current ~= "none" and current or defaultSound)
+    else
+        Store.SetChatAlertSound("none")
+    end
 end
 
 ---@return boolean

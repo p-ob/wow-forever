@@ -14,7 +14,7 @@ local SettingsWindow = {}
 ns.UI.SettingsWindow = SettingsWindow
 
 local PANEL_WIDTH = 360
-local PANEL_HEIGHT = 462
+local PANEL_HEIGHT = 470
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -310,6 +310,40 @@ local function openTimestampMenu()
     Widgets.ShowContextMenu("Chat Timestamps", menuItems)
 end
 
+local function formatAlertSoundButtonLabel()
+    local current = Store.GetChatAlertSound()
+    local opt = ns.AlertSounds and ns.AlertSounds.BY_KEY and ns.AlertSounds.BY_KEY[current] or nil
+    return opt and opt.label or "Off"
+end
+
+local function openAlertSoundMenu()
+    local current = Store.GetChatAlertSound()
+    local options = (ns.AlertSounds and ns.AlertSounds.OPTIONS) or {}
+
+    ---@type YapperContextMenuItem[]
+    local menuItems = {}
+    for i = 1, #options do
+        local opt = options[i]
+        local optVal = opt.value
+        local isSelected = (current == optVal)
+        table.insert(menuItems, {
+            label = (isSelected and "* " or "   ") .. opt.label,
+            color = isSelected and { Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1 } or Theme.TEXT_PARCHMENT,
+            onClick = function()
+                Store.SetChatAlertSound(optVal)
+                SettingsWindow.Refresh()
+                if optVal ~= "none" then
+                    Util.PlayAlertSound(optVal)
+                end
+            end,
+        })
+        if optVal == "none" then
+            table.insert(menuItems, { isDivider = true })
+        end
+    end
+    Widgets.ShowContextMenu("DM & Party Alert Sound", menuItems)
+end
+
 local function resetConfirmState()
     state.confirmResetAll = false
     if ui.resetAllBtn and ui.resetAllBtn._label then
@@ -334,9 +368,8 @@ function SettingsWindow.Refresh()
         ui.foldSpamCheck.checked = Store.GetChatFoldSpam()
         ui.foldSpamCheck.setChecked(ui.foldSpamCheck.checked)
     end
-    if ui.whisperSoundCheck then
-        ui.whisperSoundCheck.checked = Store.GetChatWhisperSound()
-        ui.whisperSoundCheck.setChecked(ui.whisperSoundCheck.checked)
+    if ui.alertSoundDropdown then
+        ui.alertSoundDropdown.setValue(formatAlertSoundButtonLabel())
     end
     if ui.timestampDropdown then
         ui.timestampDropdown.setValue(formatTimestampButtonLabel())
@@ -548,15 +581,13 @@ function SettingsWindow.Init()
         end
     )
 
-    ui.whisperSoundCheck, y = createCheckboxRow(
+    ui.alertSoundDropdown, y = createDropdownRow(
         frame,
-        y,
-        "Play alert ping on DM while minimized",
-        "DM Alert Sound",
-        "Plays a subtle whisper notification sound when an incoming Direct Message arrives while Yapper Chat is minimized or hidden.",
-        function(checked)
-            Store.SetChatWhisperSound(checked)
-        end
+        y + 3,
+        "DM & Party Sound",
+        "DM & Party Alert Sound",
+        "Plays an alert sound when an incoming Direct Message or Party message arrives while you are not actively reading that thread. Selecting a sound plays a preview.",
+        openAlertSoundMenu
     )
 
     ui.timestampDropdown, y = createDropdownRow(

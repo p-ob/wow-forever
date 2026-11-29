@@ -86,9 +86,16 @@ return function(T)
                 ns.Store.SetChatSectionCollapsed("trade", false)
                 T.assertFalse(ns.Store.IsChatSectionCollapsed("trade"), "SetChatSectionCollapsed(false) clears state")
 
-                -- Whisper sound & Hide Blizzard Chat toggles
-                T.assertFalse(ns.Store.GetChatWhisperSound(), "whisper sound off by default")
+                -- Alert sound & Hide Blizzard Chat settings
+                T.assertEqual(ns.Store.GetChatAlertSound(), "tell", "alert sound defaults to tell")
+                T.assertTrue(ns.Store.GetChatWhisperSound(), "whisper sound helper true when alert sound is enabled")
+                ns.Store.SetChatAlertSound("bnet")
+                T.assertEqual(ns.Store.GetChatAlertSound(), "bnet", "alert sound updated to bnet")
+                ns.Store.SetChatAlertSound("none")
+                T.assertEqual(ns.Store.GetChatAlertSound(), "none", "alert sound disabled")
+                T.assertFalse(ns.Store.GetChatWhisperSound(), "whisper sound helper false when alert sound is none")
                 ns.Store.SetChatWhisperSound(true)
+                T.assertEqual(ns.Store.GetChatAlertSound(), "tell", "SetChatWhisperSound(true) restores default sound")
                 T.assertTrue(ns.Store.GetChatWhisperSound(), "whisper sound enabled")
                 T.assertFalse(ns.Store.GetHideBlizzardChat(), "hide blizzard chat off by default")
                 ns.Store.SetHideBlizzardChat(true)

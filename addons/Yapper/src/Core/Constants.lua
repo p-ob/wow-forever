@@ -252,3 +252,25 @@ ns.CHANNEL_COLORS = {
     Guild = "40ff40",
     Officer = "40c040",
 }
+
+---@type YapperAlertSoundOption[]
+local ALERT_SOUND_OPTIONS = {
+    { value = "none", label = "Off" },
+    { value = "tell", label = "Whisper Ping", soundKitKey = "TELL_MESSAGE", fallbackId = 3081 },
+    { value = "bnet", label = "BNet Toast", soundKitKey = "UI_BNET_TOAST", fallbackId = 18019 },
+    { value = "ping", label = "Minimap Ping", soundKitKey = "MAP_PING", fallbackId = 3175 },
+    { value = "invite", label = "Group Invite", soundKitKey = "IG_PLAYER_INVITE", fallbackId = 880 },
+    { value = "ready", label = "Ready Check", soundKitKey = "READY_CHECK", fallbackId = 8960 },
+}
+
+---@type table<string, YapperAlertSoundOption>
+local ALERT_SOUND_BY_KEY = {}
+for i = 1, #ALERT_SOUND_OPTIONS do
+    ALERT_SOUND_BY_KEY[ALERT_SOUND_OPTIONS[i].value] = ALERT_SOUND_OPTIONS[i]
+end
+
+ns.AlertSounds = {
+    DEFAULT = "tell",
+    OPTIONS = ALERT_SOUND_OPTIONS,
+    BY_KEY = ALERT_SOUND_BY_KEY,
+}

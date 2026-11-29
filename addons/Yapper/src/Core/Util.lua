@@ -686,3 +686,20 @@ function Util.StripChatFormatting(text)
     s = s:gsub("||", "|")
     return s
 end
+
+---@param soundKey? string
+---@return boolean played
+function Util.PlayAlertSound(soundKey)
+    if type(soundKey) ~= "string" or soundKey == "" or soundKey == "none" then
+        return false
+    end
+    local byKey = ns.AlertSounds and ns.AlertSounds.BY_KEY
+    local opt = byKey and byKey[soundKey] or nil
+    if not opt or not opt.fallbackId or not PlaySound then
+        return false
+    end
+    local soundKit = _G["SOUNDKIT"]
+    local soundId = (soundKit and opt.soundKitKey and soundKit[opt.soundKitKey]) or opt.fallbackId
+    local ok = pcall(PlaySound, soundId, "Master")
+    return ok and true or false
+end

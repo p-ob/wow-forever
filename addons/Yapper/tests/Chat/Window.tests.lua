@@ -63,5 +63,81 @@ return function(T)
                 T.assertFalse(ChatUI.IsChannelCurrentlyJoined("Trade"), "unjoined Trade returns false")
             end,
         },
+        {
+            name = "OnNewMessage plays alert sound for unread DM, BNet, and Party threads only when not actively reading",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+                local ChatWindow = ns.UI.ChatWindow
+
+                local played = {}
+                _G.SOUNDKIT = { TELL_MESSAGE = 3081, UI_BNET_TOAST = 18019 }
+                _G.PlaySound = function(id, channel)
+                    table.insert(played, { id = id, channel = channel })
+                end
+
+                -- Simulate ChatWindow open and focused on Trade channel
+                ChatUI.ui.frame = {
+                    IsShown = function() return true end,
+                }
+                ChatUI.state.isCollapsed = false
+                ChatUI.state.isFocused = true
+                ChatUI.state.activeThreadId = "channel:Trade"
+
+                -- DM while reading Trade -> plays default sound (TELL_MESSAGE)
+                ChatWindow.OnNewMessage("dm:Alice-Camelot", false)
+                T.assertEqual(#played, 1, "DM plays sound when viewing another thread")
+                T.assertEqual(played[1].id, 3081, "DM uses default TELL_MESSAGE sound")
+                T.assertEqual(played[1].channel, "Master", "plays on Master channel")
+
+                -- BNet DM while reading Trade -> plays sound
+                ChatWindow.OnNewMessage("bnet:alex#1234", false)
+                T.assertEqual(#played, 2, "BNet DM plays sound when viewing another thread")
+
+                -- Party message while reading Trade -> plays sound
+                ChatWindow.OnNewMessage("party:p1", false)
+                T.assertEqual(#played, 3, "Party message plays sound when viewing another thread")
+
+                -- Public channel message -> never plays sound
+                ChatWindow.OnNewMessage("channel:General", false)
+                T.assertEqual(#played, 3, "Public channel does not play sound")
+
+                -- Self message -> never plays sound
+                ChatWindow.OnNewMessage("party:p1", true)
+                T.assertEqual(#played, 3, "Self message does not play sound")
+
+                -- Actively reading the DM thread -> no sound
+                ChatUI.state.activeThreadId = "dm:Alice-Camelot"
+                ChatWindow.OnNewMessage("dm:Alice-Camelot", false)
+                T.assertEqual(#played, 3, "No sound when actively reading that DM thread")
+
+                -- Same DM thread when unfocused -> plays sound
+                ChatUI.state.isFocused = false
+                ChatWindow.OnNewMessage("dm:Alice-Camelot", false)
+                T.assertEqual(#played, 4, "Plays sound when chat window is not focused")
+
+                -- Viewing party chat in standalone PartyWindow -> no sound
+                ns.UI.PartyWindow = {
+                    IsViewingPartyChat = function(pid) return pid == "p1" end,
+                }
+                ChatWindow.OnNewMessage("party:p1", false)
+                T.assertEqual(#played, 4, "No sound when viewing party chat in PartyWindow")
+                ns.UI.PartyWindow = nil
+
+                -- Selecting alternate sound plays that SoundKit ID
+                ns.Store.SetChatAlertSound("bnet")
+                ChatWindow.OnNewMessage("party:p1", false)
+                T.assertEqual(#played, 5, "Alternate sound plays for party message")
+                T.assertEqual(played[5].id, 18019, "Uses UI_BNET_TOAST sound")
+
+                -- Setting sound to Off suppresses alerts
+                ns.Store.SetChatAlertSound("none")
+                ChatWindow.OnNewMessage("dm:Alice-Camelot", false)
+                ChatWindow.OnNewMessage("party:p1", false)
+                T.assertEqual(#played, 5, "Off setting suppresses DM and Party alert sounds")
+            end,
+        },
     })
 end

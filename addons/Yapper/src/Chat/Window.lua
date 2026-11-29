@@ -384,15 +384,21 @@ function ChatWindow.OnNewMessage(threadId, isSelf)
     if covered then
         state.activeViewDirty = true
     end
-    local isVisibleExpanded = ui.frame and ui.frame:IsShown() and (not state.isCollapsed)
     local isMutedChannel = (threadId:sub(1, 8) == "channel:") and Store.IsChatChannelMuted(threadId:sub(9)) or false
-    local isActivelyReading = isChatFocused() and covered
+    local isViewingInPartyWindow = (threadId:sub(1, 6) == "party:")
+        and ns.UI
+        and ns.UI.PartyWindow
+        and ns.UI.PartyWindow.IsViewingPartyChat
+        and ns.UI.PartyWindow.IsViewingPartyChat(threadId:sub(7))
+        or false
+    local isActivelyReading = (isChatFocused() and covered) or isViewingInPartyWindow
     if not isSelf and not isActivelyReading and not isMutedChannel then
         Store.IncrementUnread(threadId)
-        local isDirect = (threadId:sub(1, 3) == "dm:") or (threadId:sub(1, 5) == "bnet:")
-        if isDirect and (not isVisibleExpanded) and Store.GetChatWhisperSound() and PlaySound then
-            local tellSound = (_G["SOUNDKIT"] and _G["SOUNDKIT"].TELL_MESSAGE) or 3081
-            pcall(PlaySound, tellSound, "Master")
+        local isAlertThread = (threadId:sub(1, 3) == "dm:")
+            or (threadId:sub(1, 5) == "bnet:")
+            or (threadId:sub(1, 6) == "party:")
+        if isAlertThread then
+            Util.PlayAlertSound(Store.GetChatAlertSound())
         end
     end
     ChatUI.NotifyExternalBadges()

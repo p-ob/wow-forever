@@ -33,6 +33,7 @@
 ---@field timestampFormat? string
 ---@field foldSpam? boolean
 ---@field whisperSound? boolean
+---@field alertSound? string
 ---@field hideBlizzardChat? boolean
 ---@field hiddenChannels? table<string, boolean>
 ---@field mutedChannels? table<string, boolean>
@@ -542,6 +543,8 @@
 ---@field SetChatTimestampMode fun(mode: string)
 ---@field GetChatFoldSpam fun(): boolean
 ---@field SetChatFoldSpam fun(enabled: boolean)
+---@field GetChatAlertSound fun(): string
+---@field SetChatAlertSound fun(soundKey: string)
 ---@field GetChatWhisperSound fun(): boolean
 ---@field SetChatWhisperSound fun(enabled: boolean)
 ---@field GetHideBlizzardChat fun(): boolean
@@ -738,11 +741,23 @@
 ---@field ResetFilters fun()
 ---@field UpdateChatUnreadBadge fun()
 
+---@class YapperAlertSoundOption
+---@field value string
+---@field label string
+---@field soundKitKey? string
+---@field fallbackId? integer
+
+---@class YapperAlertSoundsConstants
+---@field DEFAULT string
+---@field OPTIONS YapperAlertSoundOption[]
+---@field BY_KEY table<string, YapperAlertSoundOption>
+
 ---@class YapperNS
 ---@field addonName string
 ---@field Config YapperConfigConstants
 ---@field Timeframes YapperTimeframesConstants
 ---@field SortModes YapperSortModesConstants
+---@field AlertSounds YapperAlertSoundsConstants
 ---@field Theme YapperTheme
 ---@field Layout YapperLayout
 ---@field FALLBACK_CLASS_COLORS table<string, YapperRGB>
