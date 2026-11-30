@@ -16,7 +16,11 @@ ns.UI = ns.UI or {}
 local UI = ns.UI
 local DetailDrawer = UI.DetailDrawer
 
----@class YapperMainState
+---@class YapperAnalyticsView
+local AnalyticsView = {}
+UI.AnalyticsView = AnalyticsView
+
+---@class YapperAnalyticsState
 ---@field timeframe YapperTimeframe
 ---@field viewMode YapperViewMode
 ---@field sortMode YapperSortMode
@@ -24,9 +28,6 @@ local DetailDrawer = UI.DetailDrawer
 ---@field zoneId? integer
 ---@field factionFilter? YapperFaction
 ---@field searchQuery string
----@field collapsed boolean
----@field expandedWidth number
----@field expandedHeight number
 ---@field scrollOffset integer
 ---@field entries YapperLeaderboardEntry[]
 ---@field filteredEntries YapperLeaderboardEntry[]
@@ -42,9 +43,6 @@ local state = {
     zoneId = nil,         -- optional zone drill-down filter
     factionFilter = nil,  -- nil | "Alliance" | "Horde"
     searchQuery = "",
-    collapsed = false,
-    expandedWidth = Layout.MAIN_WIDTH,
-    expandedHeight = Layout.MAIN_HEIGHT,
     scrollOffset = 0,
     entries = {},
     filteredEntries = {},
@@ -54,7 +52,7 @@ local state = {
     zoneTotal = 0,
 }
 
--- Grouped into a table so MainWindow stays well under Lua 5.1's 60-upvalue limit
+-- Grouped into a table so AnalyticsView stays well under Lua 5.1's 60-upvalue limit
 local ui = {
     tabButtons = {},
     modeButtons = {},
@@ -62,6 +60,16 @@ local ui = {
     rowButtons = {},
     lastFactionSplit = { alliance = 0, horde = 0, unknown = 0, total = 0 },
 }
+
+local function getFallbackWidth()
+    if ui.bodyFrame then
+        local w = ui.bodyFrame:GetWidth()
+        if w and w > 0 then
+            return w
+        end
+    end
+    return Layout.CHAT_WIDTH - 20
+end
 
 local function hideChannelDropdown()
     if ui.channelDropdown then
@@ -258,7 +266,7 @@ local function layoutTabs()
     end
     local barWidth = ui.tabBarFrame:GetWidth()
     if not barWidth or barWidth <= 0 then
-        barWidth = state.expandedWidth - 20
+        barWidth = getFallbackWidth()
     end
     local tabCount = #Timeframes.ORDER
     local tabGap = 3
@@ -309,7 +317,7 @@ local function renderZoneRows()
 
             local rowWidth = row:GetWidth()
             if not rowWidth or rowWidth <= 0 then
-                rowWidth = state.expandedWidth - 30
+                rowWidth = getFallbackWidth() - 10
             end
             local barWidth = math.max(4, math.floor((rowWidth * (z.count / topCount)) + 0.5))
 
@@ -398,7 +406,7 @@ local function renderRows()
             local r, g, b = Util.GetClassRGB(entry.class)
             local rowWidth = row:GetWidth()
             if not rowWidth or rowWidth <= 0 then
-                rowWidth = state.expandedWidth - 30
+                rowWidth = getFallbackWidth() - 10
             end
             local metric = (state.sortMode == "words") and (entry.periodWords or 0) or entry.count
             local barWidth = math.max(4, math.floor((rowWidth * (metric / topMetric)) + 0.5))
@@ -703,141 +711,10 @@ local function populateChannelDropdown()
     end
 end
 
-local function anchorMainToTopLeft()
-    Widgets.AnchorToTopLeft(ui.mainFrame, Store.SaveWindowPosition)
-end
-
----@param collapsed boolean
----@param skipPersist? boolean
-local function applyCollapsedState(collapsed, skipPersist)
-    state.collapsed = collapsed and true or false
-    if not ui.mainFrame then
-        return
-    end
-
-    if not skipPersist then
-        anchorMainToTopLeft()
-        Store.SetWindowCollapsed(state.collapsed)
-    end
-
-    if state.collapsed then
-        if ui.searchBox and ui.searchBox.editBox then
-            ui.searchBox.editBox:ClearFocus()
-        end
-        hideChannelDropdown()
-        DetailDrawer.Hide()
-        if ui.bodyFrame then
-            ui.bodyFrame:Hide()
-        end
-        ui.mainFrame:SetHeight(Layout.TITLE_HEIGHT + 8)
-    else
-        ui.mainFrame:SetHeight(state.expandedHeight or Layout.MAIN_HEIGHT)
-        if ui.bodyFrame then
-            ui.bodyFrame:Show()
-        end
-    end
-
-    if ui.collapseBtn and ui.collapseBtn._label then
-        ui.collapseBtn._label:SetText(state.collapsed and "+" or "-")
-    end
-
-    if not state.collapsed and not skipPersist then
-        UI.Refresh()
-    end
-end
-
-local function buildTitleBar(parent)
-    local titleBar = Widgets.CreateHeaderBar(parent, Layout.TITLE_HEIGHT)
-    titleBar:EnableMouse(true)
-    titleBar:RegisterForDrag("LeftButton")
-    titleBar:SetScript("OnDragStart", function()
-        hideChannelDropdown()
-        ui.mainFrame:StartMoving()
-    end)
-    titleBar:SetScript("OnDragStop", function()
-        ui.mainFrame:StopMovingOrSizing()
-        anchorMainToTopLeft()
-        DetailDrawer.Reposition()
-    end)
-    titleBar:SetScript("OnMouseDown", function(self, button)
-        if button ~= "LeftButton" then
-            return
-        end
-        local now = GetTime()
-        if self._lastClick and (now - self._lastClick) < 0.35 then
-            self._lastClick = nil
-            applyCollapsedState(not state.collapsed)
-        else
-            self._lastClick = now
-        end
-    end)
-
-    local icon = titleBar:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(16, 16)
-    icon:SetPoint("LEFT", titleBar, "LEFT", 7, 0)
-    icon:SetTexture(Config.ICON_PATH)
-    ui.titleIcon = icon
-
-    local titleText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    titleText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-    titleText:SetJustifyH("LEFT")
-    titleText:SetWordWrap(false)
-    titleText:SetText("Yapper - Analytics")
-    titleText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-
-    local closeBtn = Widgets.CreateCloseButton(titleBar, function()
-        UI.Hide()
-    end)
-    closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
-    Widgets.AttachTooltip(closeBtn, "Close", "Hides Yapper - Analytics. Reopen anytime via /yap or the minimap icon.")
-
-    ui.collapseBtn = Widgets.CreateTitleButton(titleBar, "-", Theme.CONTROL_HOVER, function()
-        applyCollapsedState(not state.collapsed)
-    end)
-    ui.collapseBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
-    Widgets.AttachTooltip(
-        ui.collapseBtn,
-        function()
-            return state.collapsed and "Expand" or "Minimize"
-        end,
-        "Collapses Yapper - Analytics to its title bar (you can also double-click the title bar)."
-    )
-
-    local settingsBtn = Widgets.CreateTitleIconButton(titleBar, "Interface\\Buttons\\UI-OptionsButton", Theme.CONTROL_HOVER, function()
-        if ns.UI and ns.UI.SettingsWindow then
-            ns.UI.SettingsWindow.Toggle()
-        end
-    end)
-    settingsBtn:SetPoint("RIGHT", ui.collapseBtn, "LEFT", -2, 0)
-    Widgets.AttachTooltip(settingsBtn, "Yapper Settings", "Open chat, appearance, and storage settings (/yap settings).")
-
-    ui.chatBtn = Widgets.CreateActionButton(titleBar, "Chat", function()
-        if ns.UI and ns.UI.ChatWindow then
-            ns.UI.ChatWindow.Toggle()
-        end
-    end)
-    ui.chatBtn:SetSize(40, 19)
-    ui.chatBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -4, 0)
-    Widgets.AttachTooltip(
-        ui.chatBtn,
-        "Yapper - Chat",
-        "Open the dedicated two-pane Yapper - Chat window for live channels, DMs, and Party threads (/yap chat)."
-    )
-
-    ui.titleTotalText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    ui.titleTotalText:SetPoint("RIGHT", ui.chatBtn, "LEFT", -6, 0)
-    ui.titleTotalText:SetText("0 msgs")
-    ui.titleTotalText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-    ui.titleText = titleText
-    titleText:SetPoint("RIGHT", ui.titleTotalText, "LEFT", -6, 0)
-
-    return titleBar
-end
-
 local function buildTimeframeTabs(parent)
     local tabBar = CreateFrame("Frame", nil, parent)
-    tabBar:SetPoint("TOPLEFT", parent, "TOPLEFT", 10, -6)
-    tabBar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -10, -6)
+    tabBar:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+    tabBar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
     tabBar:SetHeight(Layout.TABS_HEIGHT)
     ui.tabBarFrame = tabBar
 
@@ -1060,7 +937,7 @@ local function renderFactionBar()
     ui.lastFactionSplit = split
 
     local known = split.alliance + split.horde
-    local innerWidth = math.max(1, (ui.factionBarFrame:GetWidth() or (state.expandedWidth - 20)) - 2)
+    local innerWidth = math.max(1, (ui.factionBarFrame:GetWidth() or getFallbackWidth()) - 2)
     local halfWidth = math.floor(innerWidth * 0.5)
 
     if ui.allianceHitBtn and ui.hordeHitBtn then
@@ -1206,7 +1083,7 @@ end
 local function buildLeaderboardList(parent, anchorBelow)
     local listFrame = CreateFrame("Frame", nil, parent)
     listFrame:SetPoint("TOPLEFT", anchorBelow, "BOTTOMLEFT", 0, -6)
-    listFrame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -10, 22)
+    listFrame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 18)
     listFrame:EnableMouseWheel(true)
     ui.listFrameRef = listFrame
 
@@ -1347,51 +1224,37 @@ local function buildLeaderboardList(parent, anchorBelow)
     ui.emptyText:SetJustifyH("CENTER")
     ui.emptyText:SetText("No global chat recorded yet.\nMessages in General, Trade, LFG, and World will appear here.")
 
+    ui.footerTotalText = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.footerTotalText:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -14, 1)
+    ui.footerTotalText:SetJustifyH("RIGHT")
+    ui.footerTotalText:SetText("0 msgs")
+    ui.footerTotalText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+
     ui.hintText = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    ui.hintText:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 10, 7)
-    ui.hintText:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -22, 7)
+    ui.hintText:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 2, 1)
+    ui.hintText:SetPoint("BOTTOMRIGHT", ui.footerTotalText, "BOTTOMLEFT", -8, 0)
     ui.hintText:SetJustifyH("LEFT")
     ui.hintText:SetWordWrap(false)
     ui.hintText:SetText("Click a player to view recent messages")
 end
 
-function UI.UpdateChatUnreadBadge()
-    if not ui.chatBtn or not ui.chatBtn._label then
-        return
-    end
-    local unread = Store.GetTotalUnread()
-    if unread > 0 then
-        local countStr = (unread > 99) and "99+" or tostring(unread)
-        ui.chatBtn._label:SetText("Chat |cffffd100(" .. countStr .. ")|r")
-        ui.chatBtn:SetWidth(60)
-    else
-        ui.chatBtn._label:SetText("Chat")
-        ui.chatBtn:SetWidth(40)
+function AnalyticsView.HideDropdown()
+    hideChannelDropdown()
+end
+
+function AnalyticsView.RefreshRows()
+    if ui.bodyFrame and ui.bodyFrame:IsShown() then
+        renderRows()
     end
 end
 
-local function syncTitleBarLayout()
-    if not ui.mainFrame or not ui.titleText or not ui.titleIcon or not ui.titleTotalText or not ui.chatBtn then
+function AnalyticsView.Refresh()
+    if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
         return
     end
-    local showCount = (ui.mainFrame:GetWidth() or Layout.MAIN_WIDTH) >= 348
-    ui.titleTotalText:SetShown(showCount)
-    ui.titleText:ClearAllPoints()
-    ui.titleText:SetPoint("LEFT", ui.titleIcon, "RIGHT", 6, 0)
-    if showCount then
-        ui.titleText:SetPoint("RIGHT", ui.titleTotalText, "LEFT", -6, 0)
-    else
-        ui.titleText:SetPoint("RIGHT", ui.chatBtn, "LEFT", -6, 0)
-    end
-end
-
-function UI.Refresh()
-    UI.UpdateChatUnreadBadge()
-    if not ui.mainFrame or not ui.mainFrame:IsShown() then
-        DetailDrawer.Refresh()
+    if UI.MainWindow and not UI.MainWindow.IsTabVisible("analytics") then
         return
     end
-    syncTitleBarLayout()
 
     local entries, grandTotal = Store.GetLeaderboard(state.timeframe, state.channelId, state.zoneId, state.sortMode)
     state.entries = entries
@@ -1408,44 +1271,40 @@ function UI.Refresh()
     end
 
     local headerTotal = (state.viewMode == "zones") and zoneTotal or grandTotal
-    ui.titleTotalText:SetText(string.format("%d msgs", headerTotal))
-
-    if state.collapsed then
-        return
+    if ui.footerTotalText then
+        ui.footerTotalText:SetText(string.format("%d msgs", headerTotal))
     end
 
+    layoutTabs()
     updateTabsVisual()
     updateModeVisual()
     updateChannelButtonText()
     updateSortButtonText()
     renderFactionBar()
     renderRows()
-    DetailDrawer.Refresh()
 end
 
----@param playerKey string
-function UI.OpenPlayerProfile(playerKey)
-    if type(playerKey) ~= "string" or playerKey == "" then
+function AnalyticsView.OnActivate()
+    AnalyticsView.Refresh()
+end
+
+function AnalyticsView.OnDeactivate()
+    if ui.searchBox and ui.searchBox.editBox then
+        ui.searchBox.editBox:ClearFocus()
+    end
+    hideChannelDropdown()
+end
+
+function AnalyticsView.OnSizeChanged()
+    if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
         return
     end
-    local anchor = nil
-    if ui.mainFrame and ui.mainFrame:IsShown() then
-        anchor = ui.mainFrame
-    elseif _G["YapperChatFrame"] and _G["YapperChatFrame"]:IsShown() then
-        anchor = _G["YapperChatFrame"]
-    end
-    DetailDrawer.ShowPlayer(playerKey, nil, "", anchor)
-    if ui.mainFrame and ui.mainFrame:IsShown() then
-        renderRows()
-    end
-end
-
-function UI.ClearSelection()
-    DetailDrawer.Hide()
+    layoutTabs()
+    renderFactionBar()
     renderRows()
 end
 
-function UI.ResetFilters()
+function AnalyticsView.ResetFilters()
     state.channelId = nil
     state.zoneId = nil
     state.factionFilter = nil
@@ -1455,90 +1314,17 @@ function UI.ResetFilters()
         ui.searchBox:Clear()
     end
     hideChannelDropdown()
-    DetailDrawer.Hide()
 end
 
-function UI.Show()
-    if not ui.mainFrame then
-        return
-    end
-    ui.mainFrame:Show()
-    Store.SetWindowShown(true)
-    UI.Refresh()
-end
-
-function UI.Hide()
-    if not ui.mainFrame then
-        return
-    end
-    if ui.searchBox and ui.searchBox.editBox then
-        ui.searchBox.editBox:ClearFocus()
-    end
-    hideChannelDropdown()
-    ui.mainFrame:Hide()
-    Store.SetWindowShown(false)
-end
-
-function UI.Toggle()
-    if not ui.mainFrame then
-        return
-    end
-    if ui.mainFrame:IsShown() then
-        UI.Hide()
-    else
-        UI.Show()
-    end
-end
-
-function UI.ToggleCollapse()
-    if not ui.mainFrame then
-        return
-    end
-    if not ui.mainFrame:IsShown() then
-        UI.Show()
-        if state.collapsed then
-            applyCollapsedState(false)
-        end
-        return
-    end
-    applyCollapsedState(not state.collapsed)
-end
-
-function UI.Init()
-    if ui.mainFrame then
+---@param parentPane Frame
+---@param mainFrame Frame
+function AnalyticsView.Mount(parentPane, mainFrame)
+    if ui.bodyFrame then
         return
     end
 
-    local winCfg = Store.GetWindowConfig()
-    local initWidth = math.max(Layout.MIN_MAIN_WIDTH, math.min(Layout.MAX_MAIN_WIDTH, winCfg.width or Layout.MAIN_WIDTH))
-    local initHeight = math.max(Layout.MIN_MAIN_HEIGHT, math.min(Layout.MAX_MAIN_HEIGHT, winCfg.height or Layout.MAIN_HEIGHT))
-    state.expandedWidth = initWidth
-    state.expandedHeight = initHeight
-
-    ui.mainFrame = Widgets.CreateWowFrame("YapperFrame", UIParent, Theme.BORDER)
-    ui.mainFrame:SetSize(initWidth, initHeight)
-    ui.mainFrame:SetFrameStrata("MEDIUM")
-    ui.mainFrame:SetMovable(true)
-    ui.mainFrame:SetResizable(true)
-    if ui.mainFrame.SetResizeBounds then
-        ui.mainFrame:SetResizeBounds(Layout.MIN_MAIN_WIDTH, Layout.MIN_MAIN_HEIGHT, Layout.MAX_MAIN_WIDTH, Layout.MAX_MAIN_HEIGHT)
-    end
-    ui.mainFrame:SetClampedToScreen(true)
-    ui.mainFrame:EnableMouse(true)
-
-    ui.mainFrame:SetPoint(
-        winCfg.point or "CENTER",
-        UIParent,
-        winCfg.relativePoint or "CENTER",
-        winCfg.x or 0,
-        winCfg.y or 0
-    )
-
-    buildTitleBar(ui.mainFrame)
-
-    ui.bodyFrame = CreateFrame("Frame", nil, ui.mainFrame)
-    ui.bodyFrame:SetPoint("TOPLEFT", ui.mainFrame, "TOPLEFT", 0, -(Layout.TITLE_HEIGHT + 4))
-    ui.bodyFrame:SetPoint("BOTTOMRIGHT", ui.mainFrame, "BOTTOMRIGHT", 0, 0)
+    ui.mainFrame = mainFrame
+    ui.bodyFrame = parentPane
 
     local tabBar = buildTimeframeTabs(ui.bodyFrame)
     local filterBtn = buildChannelFilter(ui.bodyFrame, tabBar)
@@ -1560,14 +1346,14 @@ function UI.Init()
         end
         state.sortMode = order[nextIdx]
         state.scrollOffset = 0
-        UI.Refresh()
+        AnalyticsView.Refresh()
     end)
     ui.sortButton:SetSize(sortBtnWidth, Layout.SEARCH_HEIGHT)
     ui.sortButton:SetPoint("RIGHT", searchRow, "RIGHT", 0, 0)
     Widgets.AttachTooltip(
         ui.sortButton,
         "Sort Order",
-        "Click to cycle sorting: Messages Â· Words Â· Most Recent.",
+        "Click to cycle sorting: Messages · Words · Most Recent.",
         "ANCHOR_RIGHT"
     )
 
@@ -1584,71 +1370,10 @@ function UI.Init()
     local factionBar = buildFactionBar(ui.bodyFrame, searchRow)
     buildLeaderboardList(ui.bodyFrame, factionBar)
 
-    Widgets.CreateResizeHandle(ui.bodyFrame, function()
-        hideChannelDropdown()
-    end, function()
-        if not ui.mainFrame or state.collapsed then
-            return
-        end
-        local w, h = ui.mainFrame:GetSize()
-        state.expandedWidth = w
-        state.expandedHeight = h
-        Store.SaveWindowSize(w, h)
-        anchorMainToTopLeft()
-        DetailDrawer.SyncHeight(h)
-        DetailDrawer.Reposition()
-    end)
-
-    ui.mainFrame:SetScript("OnSizeChanged", function(_, width, height)
-        if state.collapsed then
-            return
-        end
-        state.expandedWidth = width
-        state.expandedHeight = height
-        syncTitleBarLayout()
-        layoutTabs()
-        renderFactionBar()
-        renderRows()
-        DetailDrawer.SyncHeight(height)
-        DetailDrawer.Reposition()
-    end)
-
-    ui.channelDropdown = Widgets.CreateWowFrame(nil, ui.mainFrame, Theme.DROPDOWN_BORDER)
+    ui.channelDropdown = Widgets.CreateWowFrame(nil, mainFrame, Theme.DROPDOWN_BORDER)
     ui.channelDropdown:SetPoint("TOPLEFT", ui.channelButton, "BOTTOMLEFT", 0, -2)
     ui.channelDropdown:SetPoint("TOPRIGHT", ui.channelButton, "BOTTOMRIGHT", 0, -2)
     ui.channelDropdown:SetFrameStrata("DIALOG")
     ui.channelDropdown:EnableMouse(true)
     ui.channelDropdown:Hide()
-
-    DetailDrawer.Create(ui.mainFrame, renderRows)
-    DetailDrawer.SyncHeight(initHeight)
-
-    applyCollapsedState(winCfg.collapsed and true or false, true)
-
-    if winCfg.shown then
-        ui.mainFrame:Show()
-        UI.Refresh()
-    else
-        ui.mainFrame:Hide()
-    end
-
-    ui.mainFrame:SetScript("OnHide", function()
-        if ui.searchBox and ui.searchBox.editBox then
-            ui.searchBox.editBox:ClearFocus()
-        end
-        hideChannelDropdown()
-        Store.SetWindowShown(false)
-    end)
-    Widgets.RegisterEscClosable("YapperFrame")
-    syncTitleBarLayout()
-    UI.ApplyOpacity()
-end
-
-function UI.ApplyOpacity()
-    if ui.mainFrame then
-        ui.mainFrame:SetAlpha(Store.GetWindowOpacity())
-    end
-    if DetailDrawer.ApplyOpacity then
-        DetailDrawer.ApplyOpacity()
-    end
 end

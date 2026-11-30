@@ -12,9 +12,10 @@ ns.UI = ns.UI or {}
 ---@class YapperSettingsWindow
 local SettingsWindow = {}
 ns.UI.SettingsWindow = SettingsWindow
+ns.UI.SettingsView = SettingsWindow
 
-local PANEL_WIDTH = 360
-local PANEL_HEIGHT = 470
+local MAX_CONTENT_WIDTH = 440
+local BASE_CONTENT_HEIGHT = 434
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -37,6 +38,7 @@ local ui = {}
 local state = {
     confirmResetAll = false,
     confirmToken = 0,
+    contentHeight = BASE_CONTENT_HEIGHT,
 }
 
 ---@param list number[]
@@ -349,8 +351,40 @@ local function resetConfirmState()
     end
 end
 
+local function updateScrollLayout()
+    if not ui.scrollFrame or not ui.scrollChild or not ui.content then
+        return
+    end
+    local viewW = ui.scrollFrame:GetWidth() or MAX_CONTENT_WIDTH
+    local viewH = ui.scrollFrame:GetHeight() or 300
+    local contentW = math.max(280, math.min(MAX_CONTENT_WIDTH, viewW))
+
+    ui.scrollChild:SetWidth(math.max(1, viewW))
+    ui.scrollChild:SetHeight(math.max(viewH, state.contentHeight))
+
+    ui.content:SetWidth(contentW)
+    ui.content:SetHeight(state.contentHeight)
+
+    if ui.resetSessionBtn and ui.resetAllBtn then
+        local btnWidth = math.floor((contentW - 28 - 8) / 2)
+        ui.resetSessionBtn:SetWidth(math.max(90, btnWidth))
+        ui.resetAllBtn:SetWidth(math.max(90, btnWidth))
+    end
+
+    local maxScroll = math.max(0, state.contentHeight - viewH)
+    local curScroll = ui.scrollFrame:GetVerticalScroll() or 0
+    if curScroll > maxScroll then
+        curScroll = maxScroll
+        ui.scrollFrame:SetVerticalScroll(curScroll)
+    end
+    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, curScroll)
+end
+
 function SettingsWindow.Refresh()
-    if not ui.frame or not ui.frame:IsShown() then
+    if not ui.parentPane or not ui.parentPane:IsShown() then
+        return
+    end
+    if ns.UI and ns.UI.MainWindow and not ns.UI.MainWindow.IsTabVisible("settings") then
         return
     end
 
@@ -400,12 +434,13 @@ function SettingsWindow.Refresh()
             end
         end
     end
-    if ui.lowerContent and ui.lowerContentBaseY then
+    if ui.lowerContent and ui.lowerContentBaseY and ui.content then
         local extra = showBlizzWarning and BLIZZ_WARNING_HEIGHT or 0
         ui.lowerContent:ClearAllPoints()
-        ui.lowerContent:SetPoint("TOPLEFT", ui.frame, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
-        ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.frame, "BOTTOMRIGHT", 0, 0)
-        ui.frame:SetHeight(PANEL_HEIGHT + extra)
+        ui.lowerContent:SetPoint("TOPLEFT", ui.content, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
+        ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.content, "BOTTOMRIGHT", 0, 0)
+        state.contentHeight = BASE_CONTENT_HEIGHT + extra
+        updateScrollLayout()
     end
     if ui.opacityStepper then
         local pct = math.floor((Store.GetWindowOpacity() * 100) + 0.5)
@@ -431,33 +466,36 @@ function SettingsWindow.Refresh()
 end
 
 function SettingsWindow.Show()
-    if not ui.frame then
-        SettingsWindow.Init()
+    if ns.UI and ns.UI.MainWindow then
+        ns.UI.MainWindow.OpenTab("settings")
     end
-    if not ui.frame then
-        return
-    end
-    resetConfirmState()
-    ui.frame:Show()
-    ui.frame:Raise()
-    SettingsWindow.Refresh()
 end
 
 function SettingsWindow.Hide()
-    if ui.frame then
-        ui.frame:Hide()
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.GetActiveTab() == "settings" then
+        ns.UI.MainWindow.ToggleTab("settings")
     end
 end
 
 function SettingsWindow.Toggle()
-    if not ui.frame then
-        SettingsWindow.Init()
+    if ns.UI and ns.UI.MainWindow then
+        ns.UI.MainWindow.ToggleTab("settings")
     end
-    if ui.frame and ui.frame:IsShown() then
-        SettingsWindow.Hide()
-    else
-        SettingsWindow.Show()
-    end
+end
+
+function SettingsWindow.OnActivate()
+    resetConfirmState()
+    SettingsWindow.Refresh()
+    updateScrollLayout()
+end
+
+function SettingsWindow.OnDeactivate()
+    Widgets.HideContextMenu()
+    resetConfirmState()
+end
+
+function SettingsWindow.OnSizeChanged()
+    updateScrollLayout()
 end
 
 local function tryRegisterBlizzardAddOnCategory()
@@ -488,48 +526,53 @@ local function tryRegisterBlizzardAddOnCategory()
     end
 end
 
-function SettingsWindow.Init()
-    if ui.frame then
+---@param parentPane Frame
+function SettingsWindow.Mount(parentPane)
+    if ui.parentPane then
         return
     end
 
-    local frame = Widgets.CreateWowFrame("YapperSettingsFrame", UIParent, Theme.BORDER_GOLD)
-    frame:SetSize(PANEL_WIDTH, PANEL_HEIGHT)
-    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
-    frame:SetFrameStrata("DIALOG")
-    frame:SetMovable(true)
-    frame:SetClampedToScreen(true)
-    frame:EnableMouse(true)
-    frame:Hide()
-    Widgets.RegisterEscClosable("YapperSettingsFrame")
-    ui.frame = frame
+    ui.parentPane = parentPane
 
-    local titleBar = Widgets.CreateHeaderBar(frame, Layout.TITLE_HEIGHT)
-    titleBar:EnableMouse(true)
-    titleBar:RegisterForDrag("LeftButton")
-    titleBar:SetScript("OnDragStart", function()
-        frame:StartMoving()
+    local scrollFrame = CreateFrame("ScrollFrame", nil, parentPane)
+    scrollFrame:SetPoint("TOPLEFT", parentPane, "TOPLEFT", 0, 0)
+    scrollFrame:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", -10, 0)
+    scrollFrame:EnableMouseWheel(true)
+    ui.scrollFrame = scrollFrame
+
+    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
+    scrollChild:SetSize(MAX_CONTENT_WIDTH, BASE_CONTENT_HEIGHT)
+    scrollFrame:SetScrollChild(scrollChild)
+    ui.scrollChild = scrollChild
+
+    local frame = CreateFrame("Frame", nil, scrollChild)
+    frame:SetPoint("TOP", scrollChild, "TOP", 0, 0)
+    frame:SetSize(MAX_CONTENT_WIDTH, BASE_CONTENT_HEIGHT)
+    ui.content = frame
+
+    ui.scrollTrack = Widgets.CreateScrollbar(parentPane, 6, function(ratio)
+        local viewH = scrollFrame:GetHeight() or 300
+        local maxScroll = math.max(0, state.contentHeight - viewH)
+        local target = ratio * maxScroll
+        scrollFrame:SetVerticalScroll(target)
+        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, target)
     end)
-    titleBar:SetScript("OnDragStop", function()
-        frame:StopMovingOrSizing()
+    ui.scrollTrack:SetPoint("TOPRIGHT", parentPane, "TOPRIGHT", 0, 0)
+    ui.scrollTrack:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", 0, 0)
+
+    scrollFrame:SetScript("OnMouseWheel", function(_, delta)
+        local viewH = scrollFrame:GetHeight() or 300
+        local maxScroll = math.max(0, state.contentHeight - viewH)
+        if maxScroll <= 0 then
+            return
+        end
+        local cur = scrollFrame:GetVerticalScroll() or 0
+        local nextScroll = math.max(0, math.min(maxScroll, cur - (delta * 36)))
+        scrollFrame:SetVerticalScroll(nextScroll)
+        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, nextScroll)
     end)
 
-    local icon = titleBar:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(16, 16)
-    icon:SetPoint("LEFT", titleBar, "LEFT", 7, 0)
-    icon:SetTexture(Config.ICON_PATH)
-
-    local titleText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    titleText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-    titleText:SetText("Yapper Settings")
-    titleText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-
-    local closeBtn = Widgets.CreateCloseButton(titleBar, function()
-        frame:Hide()
-    end)
-    closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
-
-    local y = Layout.TITLE_HEIGHT + 16
+    local y = 4
 
     -- Section 1: Yapper Chat
     y = createSectionHeader(frame, y, "YAPPER CHAT")
@@ -728,7 +771,7 @@ function SettingsWindow.Init()
 
     -- Reset buttons row
     ly = ly + 8
-    local btnWidth = math.floor((PANEL_WIDTH - 28 - 8) / 2)
+    local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
 
     local resetSessionBtn = Widgets.CreateActionButton(lowerContent, "Reset Session", function()
         Store.ResetSession()
@@ -741,6 +784,7 @@ function SettingsWindow.Init()
     resetSessionBtn:SetSize(btnWidth, 24)
     resetSessionBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
     Widgets.AttachTooltip(resetSessionBtn, "Reset Session", "Clears only the current Session counters while keeping all saved history intact.")
+    ui.resetSessionBtn = resetSessionBtn
 
     ui.resetAllBtn = Widgets.CreateActionButton(lowerContent, "Reset All Data", function()
         if not state.confirmResetAll then
@@ -779,9 +823,10 @@ function SettingsWindow.Init()
     ui.resetAllBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
     Widgets.AttachTooltip(ui.resetAllBtn, "Reset All Data", "Permanently wipes all saved players, messages, DMs, and past parties from YapperDB (requires two clicks).")
 
-    frame:SetScript("OnHide", function()
-        Widgets.HideContextMenu()
-        resetConfirmState()
-    end)
     tryRegisterBlizzardAddOnCategory()
+    updateScrollLayout()
+end
+
+function SettingsWindow.Init()
+    -- Mounted inside MainWindow during MainWindow.Init()
 end

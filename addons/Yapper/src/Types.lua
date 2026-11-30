@@ -17,6 +17,7 @@
 ---@field height? integer
 ---@field shown boolean
 ---@field collapsed? boolean
+---@field lastTab? "chat"|"analytics"
 
 ---@class YapperChatWindowConfig
 ---@field point FramePoint
@@ -27,6 +28,7 @@
 ---@field height? integer
 ---@field shown boolean
 ---@field collapsed? boolean
+---@field lastTab? "chat"|"analytics"
 ---@field lastThreadId? string
 ---@field captureEnter? boolean
 ---@field fontSize? integer
@@ -540,6 +542,8 @@
 ---@field SetChatWindowShown fun(shown: boolean)
 ---@field SetChatWindowCollapsed fun(collapsed: boolean)
 ---@field SetLastChatThread fun(threadId?: string)
+---@field GetMainActiveTab fun(): "chat"|"analytics"
+---@field SetMainActiveTab fun(tab: string)
 ---@field GetChatCaptureEnter fun(): boolean
 ---@field SetChatCaptureEnter fun(enabled: boolean)
 ---@field GetChatFontSize fun(): integer
@@ -754,11 +758,14 @@
 ---@field RenderActiveConversation fun()
 
 ---@class YapperUI
+---@field MainWindow? YapperMainWindow
+---@field AnalyticsView? YapperAnalyticsView
 ---@field ChatWindow? YapperChatWindow
 ---@field CopyDialog? YapperCopyDialog
 ---@field DetailDrawer YapperDetailDrawer
 ---@field MinimapButton? YapperMinimapButton
 ---@field SettingsWindow? YapperSettingsWindow
+---@field SettingsView? YapperSettingsWindow
 ---@field Init fun()
 ---@field Refresh fun()
 ---@field Show fun()

@@ -13,7 +13,7 @@ return function(T)
                 local calls = {
                     toggle = 0, show = 0, hide = 0, refresh = 0, resetFilters = 0,
                     chatToggle = 0, chatRefresh = 0, partySubTabs = {},
-                    settingsToggle = 0, minimapToggle = 0,
+                    analyticsToggle = 0, settingsToggle = 0, minimapToggle = 0,
                 }
                 ns.UI = {
                     Toggle = function() calls.toggle = calls.toggle + 1 end,
@@ -21,6 +21,13 @@ return function(T)
                     Hide = function() calls.hide = calls.hide + 1 end,
                     Refresh = function() calls.refresh = calls.refresh + 1 end,
                     ResetFilters = function() calls.resetFilters = calls.resetFilters + 1 end,
+                    MainWindow = {
+                        ToggleTab = function(tab)
+                            if tab == "analytics" then
+                                calls.analyticsToggle = calls.analyticsToggle + 1
+                            end
+                        end,
+                    },
                     ChatWindow = {
                         Toggle = function() calls.chatToggle = calls.chatToggle + 1 end,
                         Refresh = function() calls.chatRefresh = calls.chatRefresh + 1 end,
@@ -50,6 +57,10 @@ return function(T)
                 T.assertEqual(calls.hide, 1, "/yap hide")
                 run("chat")
                 T.assertEqual(calls.chatToggle, 1, "/yap chat")
+                run("analytics")
+                run("stats")
+                run("meter")
+                T.assertEqual(calls.analyticsToggle, 3, "analytics/stats/meter aliases toggle analytics tab")
                 run("party")
                 T.assertEqual(calls.partySubTabs[1], "roster", "/yap party opens party roster tab")
                 run("loot")

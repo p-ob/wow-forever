@@ -1,0 +1,705 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Config = ns.Config
+local Layout = ns.Layout
+local Theme = ns.Theme
+local Store = ns.Store
+local Widgets = ns.Widgets
+
+ns.UI = ns.UI or {}
+local UI = ns.UI
+
+---@class YapperMainWindow
+local MainWindow = {}
+UI.MainWindow = MainWindow
+
+-- Grouped into two tables so MainWindow stays well under Lua 5.1's 60-upvalue limit
+---@type table<string, any>
+local ui = {
+    navButtons = {},
+    panes = {},
+}
+
+local state = {
+    activeTab = "chat",       -- "chat" | "analytics" | "settings"
+    previousTab = "chat",     -- "chat" | "analytics"
+    isCollapsed = false,
+    expandedWidth = Layout.CHAT_WIDTH,
+    expandedHeight = Layout.CHAT_HEIGHT,
+    syncingEscProxy = false,
+    applyingCollapse = false,
+}
+
+---@param tab string
+---@return table?
+local function getViewModule(tab)
+    if tab == "chat" then
+        return UI.ChatWindow
+    elseif tab == "analytics" then
+        return UI.AnalyticsView
+    elseif tab == "settings" then
+        return UI.SettingsView
+    end
+    return nil
+end
+
+local function anchorToBottomLeft()
+    Widgets.AnchorToBottomLeft(ui.frame, Store.SaveChatWindowPosition)
+end
+
+local function syncEscProxy()
+    if not ui.escProxy then
+        return
+    end
+    local shouldShow = ui.frame and ui.frame:IsShown() and (not state.isCollapsed)
+    state.syncingEscProxy = true
+    ui.escProxy:SetShown(shouldShow and true or false)
+    state.syncingEscProxy = false
+end
+
+local function updateNavVisuals()
+    local tabs = { "chat", "analytics" }
+    for i = 1, #tabs do
+        local key = tabs[i]
+        local btn = ui.navButtons[key]
+        if btn then
+            local active = (state.activeTab == key)
+            Widgets.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
+            if btn._accent then
+                btn._accent:SetShown(active)
+            end
+            if btn._label then
+                if active then
+                    btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+                else
+                    btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+                end
+            end
+        end
+    end
+
+    if ui.settingsBtn then
+        local settingsActive = (state.activeTab == "settings")
+        Widgets.SetColor(ui.settingsBtn._bg, settingsActive and Theme.TAB_ACTIVE or { 0.10, 0.08, 0.06, 0.65 })
+        if ui.settingsBtn._accent then
+            ui.settingsBtn._accent:SetShown(settingsActive)
+        end
+    end
+end
+
+function MainWindow.UpdateUnreadBadge()
+    local chatBtn = ui.navButtons.chat
+    if not chatBtn or not chatBtn._label then
+        return
+    end
+    local unread = Store.GetTotalUnread()
+    local showCount = unread > 0 and (state.isCollapsed or state.activeTab ~= "chat")
+    if showCount then
+        local countStr = (unread > 99) and "99+" or tostring(unread)
+        chatBtn._label:SetText("Chat |cffffd100(" .. countStr .. ")|r")
+        chatBtn:SetWidth(76)
+    else
+        chatBtn._label:SetText("Chat")
+        chatBtn:SetWidth(50)
+    end
+end
+
+---@param tab? string
+local function notifyDeactivate(tab)
+    Widgets.HideContextMenu()
+    local mod = tab and getViewModule(tab) or nil
+    if mod and mod.OnDeactivate then
+        mod.OnDeactivate()
+    end
+end
+
+---@param tab? string
+local function notifyActivate(tab)
+    local mod = tab and getViewModule(tab) or nil
+    if mod and mod.OnActivate then
+        mod.OnActivate()
+    elseif mod and mod.Refresh then
+        mod.Refresh()
+    end
+end
+
+---@param collapsed boolean
+---@param skipPersist? boolean
+local function applyCollapsedState(collapsed, skipPersist)
+    state.isCollapsed = collapsed and true or false
+    if not ui.frame then
+        return
+    end
+
+    if not skipPersist then
+        anchorToBottomLeft()
+        Store.SetChatWindowCollapsed(state.isCollapsed)
+    end
+
+    state.applyingCollapse = true
+    if state.isCollapsed then
+        notifyDeactivate(state.activeTab)
+        if ui.body then
+            ui.body:Hide()
+        end
+        if ui.resizeHandle then
+            ui.resizeHandle:Hide()
+        end
+        ui.frame:SetHeight(Layout.TITLE_HEIGHT + 8)
+    else
+        ui.frame:SetHeight(state.expandedHeight or Layout.CHAT_HEIGHT)
+        if ui.body then
+            ui.body:Show()
+        end
+        if ui.resizeHandle then
+            ui.resizeHandle:Show()
+        end
+    end
+    state.applyingCollapse = false
+
+    if ui.collapseBtn and ui.collapseBtn._label then
+        ui.collapseBtn._label:SetText(state.isCollapsed and "+" or "-")
+    end
+    MainWindow.UpdateUnreadBadge()
+    syncEscProxy()
+
+    if not state.isCollapsed and not skipPersist then
+        notifyActivate(state.activeTab)
+    end
+end
+
+---@param tab "chat"|"analytics"|"settings"
+function MainWindow.SetTab(tab)
+    if tab ~= "chat" and tab ~= "analytics" and tab ~= "settings" then
+        tab = "chat"
+    end
+    local prev = state.activeTab
+    if prev ~= tab then
+        notifyDeactivate(prev)
+        if prev == "chat" or prev == "analytics" then
+            state.previousTab = prev
+        end
+        state.activeTab = tab
+        if tab == "chat" or tab == "analytics" then
+            Store.SetMainActiveTab(tab)
+        end
+    end
+
+    for key, pane in pairs(ui.panes) do
+        pane:SetShown(key == state.activeTab)
+    end
+    updateNavVisuals()
+    MainWindow.UpdateUnreadBadge()
+
+    if ui.frame and ui.frame:IsShown() and not state.isCollapsed then
+        notifyActivate(state.activeTab)
+    end
+end
+
+---@param tab "chat"|"analytics"|"settings"
+function MainWindow.OpenTab(tab)
+    if not ui.frame then
+        return
+    end
+    if not ui.frame:IsShown() then
+        ui.frame:Show()
+        Store.SetChatWindowShown(true)
+    end
+    if state.isCollapsed then
+        applyCollapsedState(false)
+    end
+    MainWindow.SetTab(tab)
+    if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
+        UI.ChatWindow.SyncEnterBinding()
+    end
+    syncEscProxy()
+end
+
+---@param tab "chat"|"analytics"|"settings"
+function MainWindow.ToggleTab(tab)
+    if not ui.frame then
+        return
+    end
+    if ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab then
+        if tab == "settings" then
+            MainWindow.SetTab(state.previousTab or "chat")
+        else
+            MainWindow.Hide()
+        end
+        return
+    end
+    MainWindow.OpenTab(tab)
+end
+
+---@return Frame?
+function MainWindow.GetFrame()
+    return ui.frame
+end
+
+---@return "chat"|"analytics"|"settings"
+function MainWindow.GetActiveTab()
+    return state.activeTab
+end
+
+---@return boolean
+function MainWindow.IsShown()
+    return ui.frame and ui.frame:IsShown() or false
+end
+
+---@return boolean
+function MainWindow.IsCollapsed()
+    return state.isCollapsed and true or false
+end
+
+---@param tab "chat"|"analytics"|"settings"
+---@return boolean
+function MainWindow.IsTabVisible(tab)
+    return (ui.frame and ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab) and true or false
+end
+
+---@param collapsed boolean
+function MainWindow.SetCollapsed(collapsed)
+    applyCollapsedState(collapsed)
+end
+
+function MainWindow.ToggleCollapse()
+    if not ui.frame then
+        return
+    end
+    if not ui.frame:IsShown() then
+        MainWindow.Show()
+        if state.isCollapsed then
+            applyCollapsedState(false)
+        end
+        return
+    end
+    applyCollapsedState(not state.isCollapsed)
+end
+
+---@param tab? "chat"|"analytics"|"settings"
+function MainWindow.Show(tab)
+    if not ui.frame then
+        return
+    end
+    if tab then
+        MainWindow.SetTab(tab)
+    end
+    ui.frame:Show()
+    Store.SetChatWindowShown(true)
+    if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
+        UI.ChatWindow.SyncEnterBinding()
+    end
+    syncEscProxy()
+    if not state.isCollapsed then
+        notifyActivate(state.activeTab)
+    else
+        MainWindow.UpdateUnreadBadge()
+    end
+end
+
+function MainWindow.Hide()
+    if not ui.frame then
+        return
+    end
+    notifyDeactivate(state.activeTab)
+    ui.frame:Hide()
+    Store.SetChatWindowShown(false)
+    if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
+        UI.ChatWindow.SyncEnterBinding()
+    end
+    syncEscProxy()
+end
+
+function MainWindow.Toggle()
+    if not ui.frame then
+        return
+    end
+    if ui.frame:IsShown() then
+        MainWindow.Hide()
+    else
+        MainWindow.Show()
+    end
+end
+
+function MainWindow.ApplyOpacity()
+    local alpha = Store.GetWindowOpacity()
+    if ui.frame then
+        ui.frame:SetAlpha(alpha)
+    end
+    if UI.DetailDrawer and UI.DetailDrawer.ApplyOpacity then
+        UI.DetailDrawer.ApplyOpacity()
+    end
+end
+
+function MainWindow.Refresh()
+    MainWindow.UpdateUnreadBadge()
+    if UI.DetailDrawer and UI.DetailDrawer.Refresh then
+        UI.DetailDrawer.Refresh()
+    end
+    if not ui.frame or not ui.frame:IsShown() or state.isCollapsed then
+        return
+    end
+    local mod = getViewModule(state.activeTab)
+    if mod and mod.Refresh then
+        mod.Refresh()
+    end
+end
+
+---@param parent Frame
+---@param key "chat"|"analytics"
+---@param labelText string
+---@param width number
+---@return YapperStyledButton
+local function createNavTab(parent, key, labelText, width)
+    local btn = CreateFrame("Button", nil, parent) --[[@as YapperStyledButton]]
+    btn:SetSize(width, 20)
+
+    local bg = btn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(btn)
+    Widgets.SetColor(bg, Theme.TAB_IDLE)
+    btn._bg = bg
+    Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
+
+    local accent = btn:CreateTexture(nil, "ARTWORK")
+    accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
+    accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+    accent:SetHeight(2)
+    Widgets.SetColor(accent, Theme.ACCENT)
+    accent:Hide()
+    btn._accent = accent
+
+    local label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    label:SetText(labelText)
+    label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+    btn._label = label
+
+    btn:SetScript("OnEnter", function(self)
+        if state.activeTab ~= key then
+            Widgets.SetColor(self._bg, Theme.TAB_HOVER)
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        Widgets.SetColor(self._bg, (state.activeTab == key) and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
+    end)
+    btn:SetScript("OnClick", function()
+        if state.isCollapsed then
+            applyCollapsedState(false)
+        end
+        MainWindow.SetTab(key)
+    end)
+
+    ui.navButtons[key] = btn
+    return btn
+end
+
+---@param parent Frame
+local function buildTitleBar(parent)
+    local titleBar = Widgets.CreateHeaderBar(parent, Layout.TITLE_HEIGHT)
+    titleBar:EnableMouse(true)
+    titleBar:RegisterForDrag("LeftButton")
+    titleBar:SetScript("OnDragStart", function()
+        ui.frame:StartMoving()
+    end)
+    titleBar:SetScript("OnDragStop", function()
+        ui.frame:StopMovingOrSizing()
+        anchorToBottomLeft()
+        if UI.DetailDrawer and UI.DetailDrawer.Reposition then
+            UI.DetailDrawer.Reposition()
+        end
+    end)
+    titleBar:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        local now = GetTime()
+        if self._lastClick and (now - self._lastClick) < 0.35 then
+            self._lastClick = nil
+            applyCollapsedState(not state.isCollapsed)
+        else
+            self._lastClick = now
+        end
+    end)
+
+    local icon = titleBar:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(16, 16)
+    icon:SetPoint("LEFT", titleBar, "LEFT", 7, 0)
+    icon:SetTexture(Config.ICON_PATH)
+
+    local brandText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    brandText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    brandText:SetText("Yapper")
+    brandText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+
+    local chatTab = createNavTab(titleBar, "chat", "Chat", 50)
+    chatTab:SetPoint("LEFT", brandText, "RIGHT", 12, 0)
+    Widgets.AttachTooltip(chatTab, "Yapper Chat", "Channels, Direct Messages, and Live/Archived Party threads (/yap chat).")
+
+    local analyticsTab = createNavTab(titleBar, "analytics", "Analytics", 68)
+    analyticsTab:SetPoint("LEFT", chatTab, "RIGHT", 4, 0)
+    Widgets.AttachTooltip(analyticsTab, "Yapper Analytics", "Chat leaderboards, zone activity, and Alliance vs. Horde split (/yap analytics).")
+
+    local closeBtn = Widgets.CreateCloseButton(titleBar, function()
+        MainWindow.Hide()
+    end)
+    closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
+    Widgets.AttachTooltip(closeBtn, "Close Yapper", "Hides Yapper. Reopen anytime via /yap or the minimap button.")
+
+    local collapseBtn = Widgets.CreateTitleButton(titleBar, "-", Theme.CONTROL_HOVER, function()
+        applyCollapsedState(not state.isCollapsed)
+    end)
+    collapseBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
+    Widgets.AttachTooltip(
+        collapseBtn,
+        function()
+            return state.isCollapsed and "Expand Yapper" or "Minimize Yapper"
+        end,
+        "Collapses Yapper downward to a compact bar (or press Esc, or double-click the title bar)."
+    )
+    ui.collapseBtn = collapseBtn
+
+    local settingsBtn = Widgets.CreateTitleIconButton(titleBar, "Interface\\Buttons\\UI-OptionsButton", Theme.CONTROL_HOVER, function()
+        if state.isCollapsed then
+            applyCollapsedState(false)
+            MainWindow.SetTab("settings")
+        elseif state.activeTab == "settings" then
+            MainWindow.SetTab(state.previousTab or "chat")
+        else
+            MainWindow.SetTab("settings")
+        end
+    end)
+    settingsBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -4, 0)
+    local settingsAccent = settingsBtn:CreateTexture(nil, "ARTWORK")
+    settingsAccent:SetPoint("BOTTOMLEFT", settingsBtn, "BOTTOMLEFT", 1, 1)
+    settingsAccent:SetPoint("BOTTOMRIGHT", settingsBtn, "BOTTOMRIGHT", -1, 1)
+    settingsAccent:SetHeight(2)
+    Widgets.SetColor(settingsAccent, Theme.ACCENT)
+    settingsAccent:Hide()
+    settingsBtn._accent = settingsAccent
+    settingsBtn:SetScript("OnLeave", function(self)
+        local active = (state.activeTab == "settings")
+        Widgets.SetColor(self._bg, active and Theme.TAB_ACTIVE or { 0.10, 0.08, 0.06, 0.65 })
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    Widgets.AttachTooltip(settingsBtn, "Yapper Settings", "Toggle font size, Enter capture, opacity, and storage settings (/yap settings).")
+    ui.settingsBtn = settingsBtn
+end
+
+function MainWindow.Init()
+    if ui.frame then
+        return
+    end
+
+    local cfg = Store.GetChatWindowConfig()
+    local initW = math.max(Layout.MIN_CHAT_WIDTH, math.min(Layout.MAX_CHAT_WIDTH, cfg.width or Layout.CHAT_WIDTH))
+    local initH = math.max(Layout.MIN_CHAT_HEIGHT, math.min(Layout.MAX_CHAT_HEIGHT, cfg.height or Layout.CHAT_HEIGHT))
+    state.expandedWidth = initW
+    state.expandedHeight = initH
+    state.activeTab = Store.GetMainActiveTab()
+    state.previousTab = state.activeTab
+
+    local frame = Widgets.CreateWowFrame("YapperMainFrame", UIParent, Theme.BORDER)
+    frame:SetSize(initW, initH)
+    frame:SetFrameStrata("MEDIUM")
+    frame:SetMovable(true)
+    frame:SetResizable(true)
+    if frame.SetResizeBounds then
+        frame:SetResizeBounds(Layout.MIN_CHAT_WIDTH, Layout.MIN_CHAT_HEIGHT, Layout.MAX_CHAT_WIDTH, Layout.MAX_CHAT_HEIGHT)
+    end
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:SetPoint(
+        cfg.point or "CENTER",
+        UIParent,
+        cfg.relativePoint or "CENTER",
+        cfg.x or 0,
+        cfg.y or 0
+    )
+    ui.frame = frame
+
+    buildTitleBar(frame)
+
+    -- Invisible UISpecialFrames proxy shown only while Main is open & expanded:
+    -- pressing Escape collapses Main downward from any tab; a second Escape opens WoW's Game Menu.
+    ui.escProxy = CreateFrame("Frame", "YapperMainEscProxy", UIParent)
+    ui.escProxy:SetSize(1, 1)
+    ui.escProxy:Hide()
+    ui.escProxy:SetScript("OnHide", function()
+        if state.syncingEscProxy then
+            return
+        end
+        if ui.frame and ui.frame:IsShown() and not state.isCollapsed then
+            applyCollapsedState(true)
+        end
+    end)
+    Widgets.RegisterEscClosable("YapperMainEscProxy")
+
+    -- Shared body container
+    local body = CreateFrame("Frame", nil, frame)
+    body:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -(Layout.TITLE_HEIGHT + 8))
+    body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 12)
+    ui.body = body
+
+    local chatPane = CreateFrame("Frame", nil, body)
+    chatPane:SetAllPoints(body)
+    ui.panes.chat = chatPane
+
+    local analyticsPane = CreateFrame("Frame", nil, body)
+    analyticsPane:SetAllPoints(body)
+    analyticsPane:Hide()
+    ui.panes.analytics = analyticsPane
+
+    local settingsPane = CreateFrame("Frame", nil, body)
+    settingsPane:SetAllPoints(body)
+    settingsPane:Hide()
+    ui.panes.settings = settingsPane
+
+    -- Create standalone Player Profile card anchored to Main when first opened
+    if UI.DetailDrawer and UI.DetailDrawer.Create then
+        UI.DetailDrawer.Create(frame, function()
+            if UI.AnalyticsView and UI.AnalyticsView.RefreshRows then
+                UI.AnalyticsView.RefreshRows()
+            end
+        end)
+        if UI.DetailDrawer.SyncHeight then
+            UI.DetailDrawer.SyncHeight(initH)
+        end
+    end
+
+    -- Mount the three views into Main's body container
+    if UI.ChatWindow and UI.ChatWindow.Mount then
+        UI.ChatWindow.Mount(chatPane, frame)
+    end
+    if UI.AnalyticsView and UI.AnalyticsView.Mount then
+        UI.AnalyticsView.Mount(analyticsPane, frame)
+    end
+    if UI.SettingsView and UI.SettingsView.Mount then
+        UI.SettingsView.Mount(settingsPane, frame)
+    end
+
+    -- Bottom-right resize grip
+    ui.resizeHandle = Widgets.CreateResizeHandle(frame, function()
+        if UI.AnalyticsView and UI.AnalyticsView.HideDropdown then
+            UI.AnalyticsView.HideDropdown()
+        end
+    end, function()
+        if not ui.frame or state.isCollapsed then
+            return
+        end
+        local w, h = ui.frame:GetSize()
+        state.expandedWidth = w
+        state.expandedHeight = h
+        Store.SaveChatWindowSize(w, h)
+        anchorToBottomLeft()
+        if UI.DetailDrawer then
+            if UI.DetailDrawer.SyncHeight then
+                UI.DetailDrawer.SyncHeight(h)
+            end
+            if UI.DetailDrawer.Reposition then
+                UI.DetailDrawer.Reposition()
+            end
+        end
+    end)
+
+    frame:SetScript("OnSizeChanged", function(_, w, h)
+        if state.isCollapsed or state.applyingCollapse then
+            return
+        end
+        state.expandedWidth = w
+        state.expandedHeight = h
+        if frame:IsShown() then
+            local mod = getViewModule(state.activeTab)
+            if mod and mod.OnSizeChanged then
+                mod.OnSizeChanged(w, h)
+            end
+        end
+        if UI.DetailDrawer then
+            if UI.DetailDrawer.SyncHeight then
+                UI.DetailDrawer.SyncHeight(h)
+            end
+            if UI.DetailDrawer.Reposition then
+                UI.DetailDrawer.Reposition()
+            end
+        end
+    end)
+
+    frame:SetScript("OnHide", function()
+        notifyDeactivate(state.activeTab)
+        Store.SetChatWindowShown(false)
+        if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
+            UI.ChatWindow.SyncEnterBinding()
+        end
+        syncEscProxy()
+    end)
+
+    for key, pane in pairs(ui.panes) do
+        pane:SetShown(key == state.activeTab)
+    end
+    updateNavVisuals()
+
+    applyCollapsedState(cfg.collapsed and true or false, true)
+
+    -- Preserve open state if either Chat or legacy Analytics window was shown before upgrade
+    local legacyCfg = Store.GetWindowConfig and Store.GetWindowConfig() or nil
+    local startShown = cfg.shown or (legacyCfg and legacyCfg.shown and true or false)
+    if startShown then
+        frame:Show()
+        if not state.isCollapsed then
+            notifyActivate(state.activeTab)
+        end
+    else
+        frame:Hide()
+    end
+
+    MainWindow.ApplyOpacity()
+    MainWindow.UpdateUnreadBadge()
+    if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
+        UI.ChatWindow.SyncEnterBinding()
+    end
+    syncEscProxy()
+end
+
+-- Top-level ns.UI convenience aliases (preserves compatibility across modules & tests)
+UI.Init = MainWindow.Init
+UI.Show = MainWindow.Show
+UI.Hide = MainWindow.Hide
+UI.Toggle = MainWindow.Toggle
+UI.ToggleCollapse = MainWindow.ToggleCollapse
+UI.Refresh = MainWindow.Refresh
+UI.ApplyOpacity = MainWindow.ApplyOpacity
+UI.UpdateChatUnreadBadge = MainWindow.UpdateUnreadBadge
+
+---@param playerKey string
+function UI.OpenPlayerProfile(playerKey)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return
+    end
+    local anchor = (ui.frame and ui.frame:IsShown()) and ui.frame or nil
+    if UI.DetailDrawer and UI.DetailDrawer.ShowPlayer then
+        UI.DetailDrawer.ShowPlayer(playerKey, nil, "", anchor)
+    end
+    if MainWindow.IsTabVisible("analytics") and UI.AnalyticsView and UI.AnalyticsView.RefreshRows then
+        UI.AnalyticsView.RefreshRows()
+    end
+end
+
+function UI.ClearSelection()
+    if UI.DetailDrawer and UI.DetailDrawer.Hide then
+        UI.DetailDrawer.Hide()
+    end
+    if UI.AnalyticsView and UI.AnalyticsView.RefreshRows then
+        UI.AnalyticsView.RefreshRows()
+    end
+end
+
+function UI.ResetFilters()
+    if UI.AnalyticsView and UI.AnalyticsView.ResetFilters then
+        UI.AnalyticsView.ResetFilters()
+    end
+    if UI.DetailDrawer and UI.DetailDrawer.Hide then
+        UI.DetailDrawer.Hide()
+    end
+end

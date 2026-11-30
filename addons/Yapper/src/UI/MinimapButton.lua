@@ -63,9 +63,9 @@ local function showTooltip(self)
         GameTooltip:AddDoubleLine("Unread Chat:", tostring(unreadTotal) .. " msgs", 0.72, 0.76, 0.82, 1.0, 0.82, 0.0)
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Left-click: Toggle Yapper - Analytics", 0.45, 0.82, 0.65)
-    GameTooltip:AddLine("Shift-click: Toggle Yapper - Chat", 1.00, 0.82, 0.35)
-    GameTooltip:AddLine("Right-click: Minimize / Expand Analytics", 0.75, 0.82, 0.90)
+    GameTooltip:AddLine("Left-click: Toggle Yapper", 0.45, 0.82, 0.65)
+    GameTooltip:AddLine("Shift-click: Open Yapper Analytics", 1.00, 0.82, 0.35)
+    GameTooltip:AddLine("Right-click: Minimize / Expand Yapper", 0.75, 0.82, 0.90)
     GameTooltip:AddLine("Drag: Move icon around minimap", 0.60, 0.66, 0.74)
     GameTooltip:Show()
 end
@@ -189,8 +189,10 @@ function MinimapButton.Init()
     end)
     buttonFrame:SetScript("OnClick", function(_, mouseButton)
         if IsShiftKeyDown and IsShiftKeyDown() then
-            if ns.UI and ns.UI.ChatWindow then
-                ns.UI.ChatWindow.Toggle()
+            if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ToggleTab then
+                ns.UI.MainWindow.ToggleTab("analytics")
+            elseif ns.UI and ns.UI.Toggle then
+                ns.UI.Toggle()
             end
         elseif mouseButton == "RightButton" then
             if ns.UI and ns.UI.ToggleCollapse then

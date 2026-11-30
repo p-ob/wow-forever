@@ -33,6 +33,12 @@ return function(T)
                 T.assertEqual(ccfg.width, 640, "chat width")
                 T.assertFalse(ns.Store.GetChatCaptureEnter(), "captureEnter disabled")
 
+                T.assertEqual(ns.Store.GetMainActiveTab(), "chat", "default main tab is chat")
+                ns.Store.SetMainActiveTab("analytics")
+                T.assertEqual(ns.Store.GetMainActiveTab(), "analytics", "analytics tab persisted")
+                ns.Store.SetMainActiveTab("settings")
+                T.assertEqual(ns.Store.GetMainActiveTab(), "analytics", "settings tab not persisted as default")
+
                 T.assertNil(ns.Store.GetProfileWindowPosition(), "profile pos nil initially")
                 ns.Store.SaveProfileWindowPosition("CENTER", "CENTER", 10, -20)
                 local ppos = ns.Store.GetProfileWindowPosition()

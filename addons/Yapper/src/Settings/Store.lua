@@ -149,6 +149,27 @@ function Store.SetLastChatThread(threadId)
     db.config.chatWindow.lastThreadId = threadId
 end
 
+---@return "chat"|"analytics"
+function Store.GetMainActiveTab()
+    local db = Store.GetDB()
+    local tab = db and db.config and db.config.chatWindow and db.config.chatWindow.lastTab or nil
+    if tab == "analytics" then
+        return "analytics"
+    end
+    return "chat"
+end
+
+---@param tab string
+function Store.SetMainActiveTab(tab)
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return
+    end
+    if tab == "chat" or tab == "analytics" then
+        db.config.chatWindow.lastTab = tab
+    end
+end
+
 ---@return boolean
 function Store.GetChatCaptureEnter()
     local db = Store.GetDB()

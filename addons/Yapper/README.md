@@ -1,9 +1,10 @@
 # Yapper
 
-A lightweight addon for **World of Warcraft: Forever** (`Interface: 16001`) that combines two complementary tools on a single persistent chat store:
+A lightweight addon for **World of Warcraft: Forever** (`Interface: 16001`) that combines a dedicated two-pane chat client, persistent chat analytics, and inline settings inside a single unified window (with standalone **Player Profile** and **Copy** popups):
 
-1. **Yapper - Analytics (`/yap`)** — A compact, resizable leaderboard and historical analytics window (`Players | Zones`) across global channels (`General`, `Trade`, `LookingForGroup`, `World`, etc.), local chat (`Local` — `/say` & `/yell`), group & guild chat (`Party`, `Instance`, `Raid`, `Guild`, `Officer`), and private whispers.
-2. **Yapper - Chat (`/yap chat`, `/yap party`, `/yap loot`)** — A dedicated, resizable, two-pane Classic WoW–styled chat client with persistent channel streams, two-way Direct Message threads, and integrated **Live & Archived Party** threads with **`Chat | Roster | Loot`** sub-tabs, Blizzard **Party Voice** controls (`Voice`, `Mute`, `Deaf`, live speaking/muted indicators, per-member voice mute), leader settings, invite bar, ready checks, pull timers, and expandable Need/Greed/Pass roll histories.
+1. **Chat (`/yap` / `/yap chat` / `/yap party` / `/yap loot`)** — A dedicated, resizable, two-pane Classic WoW–styled chat client with persistent channel streams, two-way Direct Message threads, and integrated **Live & Archived Party** threads with **`Chat | Roster | Loot`** sub-tabs, Blizzard **Party Voice** controls (`Voice`, `Mute`, `Deaf`, live speaking/muted indicators, per-member voice mute), leader settings, invite bar, ready checks, pull timers, and expandable Need/Greed/Pass roll histories.
+2. **Analytics (`/yap analytics`)** — Historical leaderboards and activity breakdowns (`Players | Zones`) across global channels (`General`, `Trade`, `LookingForGroup`, `World`, etc.), local chat (`Local` — `/say` & `/yell`), group & guild chat (`Party`, `Instance`, `Raid`, `Guild`, `Officer`), and private whispers.
+3. **Settings (`/yap settings` or gear icon)** — Inline, scrollable configuration view for typography, Enter capture, spam folding, alert sounds, timestamps, Blizzard chat hiding, window opacity, and retention caps.
 
 ## Features
 
@@ -26,12 +27,13 @@ A lightweight addon for **World of Warcraft: Forever** (`Interface: 16001`) that
 
 | Command | Behavior |
 | --- | --- |
-| `/yap` or `/yapper` | Toggle the **Yapper - Analytics** window |
-| `/yap chat` | Toggle the **Yapper - Chat** window |
-| `/yap party` | Open **Yapper - Chat** directly to the active party's **Roster** & leader controls |
-| `/yap loot` | Open **Yapper - Chat** directly to the active party's **Loot & Rolls** tab |
-| `/yap settings` / `/yap options` | Toggle the **Yapper Settings** panel |
-| `/yap show` / `/yap hide` | Show or hide **Yapper - Analytics** |
+| `/yap` or `/yapper` | Toggle the main **Yapper** window |
+| `/yap chat` | Open **Yapper** to the **Chat** tab |
+| `/yap analytics` / `/yap stats` | Open **Yapper** to the **Analytics** tab |
+| `/yap party` | Open **Yapper Chat** directly to the active party's **Roster** & leader controls |
+| `/yap loot` | Open **Yapper Chat** directly to the active party's **Loot & Rolls** tab |
+| `/yap settings` / `/yap options` | Open the **Settings** view inside **Yapper** |
+| `/yap show` / `/yap hide` | Show or hide the main **Yapper** window |
 | `/yap minimap` | Show or hide the minimap launcher button |
 | `/yap top [session\|today\|7d\|all] [n]` | Print top `n` yappers (default `10`, max `25`) to chat |
 | `/yap who <name>` | Print stats, faction/race/class, zones, and recent messages for a matching player |
@@ -82,15 +84,16 @@ Runtime files live in `src/` (organized by functional area and installed into `_
     - `Actions.lua` — Group leader/assistant actions (loot method/threshold, promote, raid markers, ready check, pull timer, raid conversion, reset/leave).
     - `Voice.lua` — Lightweight Blizzard Voice Chat bridge (`C_VoiceChat`) for party/raid join/leave, self mute/deafen, live speaking/muted member states, and per-member mute toggles.
     - `RosterTab.lua`, `LootTab.lua` — Integrated `Roster` (member profile cards, raid subgroups, leader settings, invite bar) and `Loot` (expandable Need/Greed/Pass roll breakdown) sub-tabs.
-- `src/Analytics/` — **Yapper - Analytics** (Yap Meter):
+- `src/Analytics/` — **Yapper Analytics** view:
   - `Store.lua` — Read-only analytics queries (leaderboards, sorted channels, player/zone breakdowns, faction splits, and player search).
-  - `MainWindow.lua` — Analytics leaderboard & Zones view window.
+  - `AnalyticsView.lua` — Leaderboard & Zones view mounted inside the Main window.
 - `src/Profile/` — Standalone player profile:
   - `DetailDrawer.lua` — Draggable player profile and chronological message history inspector.
 - `src/Settings/` — **Yapper Settings**:
-  - `Store.lua` — Persistent config getters/setters for window geometry, minimap, muted/hidden channels, dismissed/pinned DMs, typography, opacity, and retention caps.
-  - `SettingsWindow.lua` — Classic WoW–styled settings panel.
+  - `Store.lua` — Persistent config getters/setters for window geometry, active tab, minimap, muted/hidden channels, dismissed/pinned DMs, typography, opacity, and retention caps.
+  - `SettingsView.lua` — Scrollable settings panel mounted inside the Main window.
 - `src/UI/` — Shared UI chrome & primitives:
+  - `MainWindow.lua` — Unified draggable, resizable Main window shell (`Chat` | `Analytics` | `Settings`) with bottom-anchored collapse and `Esc` minimize behavior.
   - `Widgets.lua` — Reusable Classic WoW frames, buttons, context menus, search box, compose history, resize handle, tooltips, icons, hyperlinks, and scrollbar primitives.
   - `CopyDialog.lua` — Pre-selected `Ctrl+C` modal popup for copying URLs and messages.
   - `MinimapButton.lua` — Draggable circular minimap button.

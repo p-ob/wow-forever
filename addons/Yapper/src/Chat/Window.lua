@@ -1,9 +1,7 @@
 ---@type string, YapperNS
 local _, ns = ...
 
-local Config = ns.Config
 local Layout = ns.Layout
-local Theme = ns.Theme
 local Util = ns.Util
 local Store = ns.Store
 local Actions = ns.Actions
@@ -46,12 +44,8 @@ local state = {
     sidebarContentHeight = 1,
     msgContentHeight = 1,
     pinnedToBottom = true,
-    isCollapsed = false,
-    expandedWidth = Layout.CHAT_WIDTH,
-    expandedHeight = Layout.CHAT_HEIGHT,
+    isCollapsed = false, -- kept for isolated unit tests when MainWindow is not loaded
     pendingBindingSync = false,
-    syncingEscProxy = false,
-    applyingCollapse = false,
     lastComposeEnterTime = 0,
     showHiddenChannels = false,
     joinableChannelName = nil,
@@ -71,6 +65,24 @@ local ChatUI = {
     COMPOSE_HEIGHT = COMPOSE_HEIGHT,
 } --[[@as YapperChatInternal]]
 ns._ChatUI = ChatUI
+
+---@return boolean
+local function isMainWindowShown()
+    local mw = ns.UI and ns.UI.MainWindow
+    if mw and mw.GetFrame and mw.GetFrame() then
+        return mw.IsShown()
+    end
+    return (ui.frame and ui.frame:IsShown()) and true or false
+end
+
+---@return boolean
+local function isChatVisible()
+    local mw = ns.UI and ns.UI.MainWindow
+    if mw and mw.GetFrame and mw.GetFrame() then
+        return mw.IsTabVisible("chat")
+    end
+    return (ui.frame and ui.frame:IsShown() and not state.isCollapsed) and true or false
+end
 
 ---@param party YapperPartyThread
 ---@return boolean
@@ -131,7 +143,7 @@ function ChatUI.IsChannelCurrentlyJoined(channelName)
 end
 
 local function isChatFocused()
-    if not ui.frame or not ui.frame:IsShown() or state.isCollapsed then
+    if not isChatVisible() then
         return false
     end
     if ui.composeInput and ui.composeInput:HasFocus() then
@@ -199,36 +211,10 @@ function ChatUI.SelectThread(threadId)
     ChatWindow.Refresh()
 end
 
-local function anchorChatToBottomLeft()
-    Widgets.AnchorToBottomLeft(ui.frame, Store.SaveChatWindowPosition)
-end
-
-local function syncEscProxy()
-    if not ui.escProxy then
-        return
-    end
-    local shouldShow = ui.frame and ui.frame:IsShown() and (not state.isCollapsed)
-    state.syncingEscProxy = true
-    ui.escProxy:SetShown(shouldShow and true or false)
-    state.syncingEscProxy = false
-end
-
-local function updateChatTitleText()
-    if not ui.titleText then
-        return
-    end
-    local unread = Store.GetTotalUnread()
-    if state.isCollapsed and unread > 0 then
-        local countStr = (unread > 99) and "99+" or tostring(unread)
-        ui.titleText:SetText("Yapper - Chat |cffffd100(" .. countStr .. ")|r")
-    else
-        ui.titleText:SetText("Yapper - Chat")
-    end
-end
-
 function ChatUI.NotifyExternalBadges()
-    updateChatTitleText()
-    if ns.UI and ns.UI.UpdateChatUnreadBadge then
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.UpdateUnreadBadge then
+        ns.UI.MainWindow.UpdateUnreadBadge()
+    elseif ns.UI and ns.UI.UpdateChatUnreadBadge then
         ns.UI.UpdateChatUnreadBadge()
     end
     if ns.UI and ns.UI.MinimapButton and ns.UI.MinimapButton.UpdateUnreadBadge then
@@ -249,10 +235,10 @@ local function syncEnterBinding()
         ClearOverrideBindings(ui.enterBindingOwner)
     end
 
-    -- Keep the override active whenever Yapper Chat is open & Enter capture is ON
-    -- (minimizing/maximizing is handled dynamically inside enterFocusBtn's OnClick,
+    -- Keep the override active whenever Yapper Main is open & Enter capture is ON
+    -- (expanding/switching to Chat is handled dynamically inside enterFocusBtn's OnClick,
     -- avoiding Clear/Set churn and working seamlessly even during combat).
-    if ui.frame and ui.frame:IsShown() and Store.GetChatCaptureEnter() and SetOverrideBindingClick then
+    if isMainWindowShown() and Store.GetChatCaptureEnter() and SetOverrideBindingClick then
         local bound = {}
         local function bindKey(key)
             if type(key) ~= "string" or key == "" or key == "/" or bound[key] then
@@ -274,63 +260,6 @@ function ChatWindow.SyncEnterBinding()
     syncEnterBinding()
 end
 
----@param collapsed boolean
----@param skipPersist? boolean
-local function applyCollapsedState(collapsed, skipPersist)
-    state.isCollapsed = collapsed and true or false
-    if not ui.frame then
-        return
-    end
-
-    if not skipPersist then
-        anchorChatToBottomLeft()
-        Store.SetChatWindowCollapsed(state.isCollapsed)
-    end
-
-    state.applyingCollapse = true
-    if state.isCollapsed then
-        state.isFocused = false
-        Widgets.HideContextMenu()
-        if ui.composeInput then
-            ui.composeInput:ClearFocus()
-        end
-        if ui.threadSearchBox and ui.threadSearchBox.editBox then
-            ui.threadSearchBox.editBox:ClearFocus()
-        end
-        if ui.partyInviteInput then
-            ui.partyInviteInput:ClearFocus()
-        end
-        if ui.body then
-            ui.body:Hide()
-        end
-        if ui.resizeHandle then
-            ui.resizeHandle:Hide()
-        end
-        ui.frame:SetHeight(Layout.TITLE_HEIGHT + 8)
-    else
-        ui.frame:SetHeight(state.expandedHeight or Layout.CHAT_HEIGHT)
-        if ui.body then
-            ui.body:Show()
-        end
-        if ui.resizeHandle then
-            ui.resizeHandle:Show()
-        end
-    end
-    state.applyingCollapse = false
-
-    if ui.collapseBtn and ui.collapseBtn._label then
-        ui.collapseBtn._label:SetText(state.isCollapsed and "+" or "-")
-    end
-    updateChatTitleText()
-    syncEscProxy()
-
-    if not state.isCollapsed and not skipPersist then
-        state.isFocused = true
-        ChatUI.ClearUnreadForActiveView()
-        ChatWindow.Refresh()
-    end
-end
-
 function ChatWindow.ApplyTypography()
     local sz = Store.GetChatFontSize()
     local sideSz = math.max(11, math.min(14, sz - 1))
@@ -341,8 +270,8 @@ function ChatWindow.ApplyTypography()
 end
 
 function ChatWindow.ApplyOpacity()
-    if ui.frame then
-        ui.frame:SetAlpha(Store.GetWindowOpacity())
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ApplyOpacity then
+        ns.UI.MainWindow.ApplyOpacity()
     end
 end
 
@@ -397,11 +326,7 @@ end
 
 function ChatWindow.Refresh()
     state.activeViewDirty = false
-    if not ui.frame or not ui.frame:IsShown() then
-        ChatUI.NotifyExternalBadges()
-        return
-    end
-    if state.isCollapsed then
+    if not isChatVisible() then
         ChatUI.NotifyExternalBadges()
         return
     end
@@ -416,7 +341,7 @@ end
 
 ---Refreshes only the sidebar/badges unless the active conversation received a new message.
 function ChatWindow.RefreshPending()
-    if not ui.frame or not ui.frame:IsShown() or state.isCollapsed then
+    if not isChatVisible() then
         ChatUI.NotifyExternalBadges()
         return
     end
@@ -426,6 +351,33 @@ function ChatWindow.RefreshPending()
     end
     ChatUI.NotifyExternalBadges()
     ChatUI.RenderSidebar()
+end
+
+function ChatWindow.OnActivate()
+    state.isFocused = true
+    ChatUI.ClearUnreadForActiveView()
+    ChatWindow.Refresh()
+end
+
+function ChatWindow.OnDeactivate()
+    state.isFocused = false
+    if ui.composeInput then
+        ui.composeInput:ClearFocus()
+    end
+    if ui.threadSearchBox and ui.threadSearchBox.editBox then
+        ui.threadSearchBox.editBox:ClearFocus()
+    end
+    if ui.partyInviteInput then
+        ui.partyInviteInput:ClearFocus()
+    end
+end
+
+function ChatWindow.OnSizeChanged()
+    if not isChatVisible() then
+        return
+    end
+    ChatUI.RenderSidebar()
+    ChatUI.RenderActiveConversation()
 end
 
 ---@param threadId string
@@ -453,7 +405,7 @@ function ChatWindow.OnNewMessage(threadId, isSelf)
 end
 
 function ChatWindow.OnGlobalMouseDown()
-    if not ui.frame or not ui.frame:IsShown() or state.isCollapsed then
+    if not isChatVisible() or not ui.frame then
         state.isFocused = false
         return
     end
@@ -513,9 +465,6 @@ function ChatWindow.OpenParty(partyId, initialSubTab)
     end
 
     ChatWindow.Show()
-    if state.isCollapsed then
-        applyCollapsedState(false)
-    end
     if not party then
         Util.Print("No active or archived party found.")
         return
@@ -538,11 +487,8 @@ function ChatWindow.OpenDM(playerKey)
         Actions.HydratePlayerInfo(playerKey)
     end
     ChatWindow.Show()
-    if state.isCollapsed then
-        applyCollapsedState(false)
-    end
     ChatUI.SelectThread("dm:" .. playerKey)
-    if ui.composeInput and ui.inputWrap:IsShown() then
+    if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
         ui.composeInput:SetFocus()
     end
 end
@@ -554,186 +500,55 @@ function ChatWindow.OpenBNetDM(bnetKey)
     end
     Store.UndismissDM("bnet:" .. bnetKey)
     ChatWindow.Show()
-    if state.isCollapsed then
-        applyCollapsedState(false)
-    end
     ChatUI.SelectThread("bnet:" .. bnetKey)
-    if ui.composeInput and ui.inputWrap:IsShown() then
+    if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
         ui.composeInput:SetFocus()
     end
 end
 
 function ChatWindow.ToggleCollapse()
-    if not ui.frame then
-        return
+    if ns.UI and ns.UI.MainWindow then
+        ns.UI.MainWindow.ToggleCollapse()
     end
-    if not ui.frame:IsShown() then
-        ChatWindow.Show()
-        if state.isCollapsed then
-            applyCollapsedState(false)
-        end
-        return
-    end
-    applyCollapsedState(not state.isCollapsed)
 end
 
 function ChatWindow.Show()
-    if not ui.frame then
-        return
+    if ns.UI and ns.UI.MainWindow then
+        ns.UI.MainWindow.OpenTab("chat")
     end
-    ui.frame:Show()
-    state.isFocused = not state.isCollapsed
-    Store.SetChatWindowShown(true)
-    syncEnterBinding()
-    syncEscProxy()
-    ChatWindow.Refresh()
 end
 
 function ChatWindow.Hide()
-    if not ui.frame then
-        return
+    if ns.UI and ns.UI.MainWindow then
+        ns.UI.MainWindow.Hide()
     end
-    state.isFocused = false
-    Widgets.HideContextMenu()
-    if ui.composeInput then
-        ui.composeInput:ClearFocus()
-    end
-    if ui.threadSearchBox and ui.threadSearchBox.editBox then
-        ui.threadSearchBox.editBox:ClearFocus()
-    end
-    ui.frame:Hide()
-    Store.SetChatWindowShown(false)
-    syncEnterBinding()
-    syncEscProxy()
 end
 
 function ChatWindow.Toggle()
-    if not ui.frame then
-        return
-    end
-    if ui.frame:IsShown() then
-        ChatWindow.Hide()
-    else
-        ChatWindow.Show()
+    if ns.UI and ns.UI.MainWindow then
+        ns.UI.MainWindow.ToggleTab("chat")
     end
 end
 
 ---@return boolean
 function ChatWindow.IsShown()
-    return ui.frame and ui.frame:IsShown() or false
+    return isMainWindowShown()
 end
 
-local function buildTitleBar(parent)
-    local titleBar = Widgets.CreateHeaderBar(parent, Layout.TITLE_HEIGHT)
-    titleBar:EnableMouse(true)
-    titleBar:RegisterForDrag("LeftButton")
-    titleBar:SetScript("OnDragStart", function()
-        ui.frame:StartMoving()
-    end)
-    titleBar:SetScript("OnDragStop", function()
-        ui.frame:StopMovingOrSizing()
-        anchorChatToBottomLeft()
-    end)
-    titleBar:SetScript("OnMouseDown", function(self, button)
-        if button ~= "LeftButton" then
-            return
-        end
-        local now = GetTime()
-        if self._lastClick and (now - self._lastClick) < 0.35 then
-            self._lastClick = nil
-            applyCollapsedState(not state.isCollapsed)
-        else
-            self._lastClick = now
-        end
-    end)
-
-    local icon = titleBar:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(16, 16)
-    icon:SetPoint("LEFT", titleBar, "LEFT", 7, 0)
-    icon:SetTexture(Config.ICON_PATH)
-
-    local titleText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    titleText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-    titleText:SetText("Yapper - Chat")
-    titleText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-    ui.titleText = titleText
-
-    local closeBtn = Widgets.CreateCloseButton(titleBar, function()
-        ChatWindow.Hide()
-    end)
-    closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
-    Widgets.AttachTooltip(closeBtn, "Close Chat",
-        "Hides Yapper - Chat. Reopen anytime via /yap chat or Shift-click minimap.")
-
-    local collapseBtn = Widgets.CreateTitleButton(titleBar, "-", Theme.CONTROL_HOVER, function()
-        applyCollapsedState(not state.isCollapsed)
-    end)
-    collapseBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
-    Widgets.AttachTooltip(
-        collapseBtn,
-        function()
-            return state.isCollapsed and "Expand Chat" or "Minimize Chat"
-        end,
-        "Collapses Yapper - Chat downward to a compact bar (or press Esc, or double-click the title bar)."
-    )
-    ui.collapseBtn = collapseBtn
-
-    local settingsBtn = Widgets.CreateTitleIconButton(titleBar, "Interface\\Buttons\\UI-OptionsButton",
-        Theme.CONTROL_HOVER, function()
-        if ns.UI and ns.UI.SettingsWindow then
-            ns.UI.SettingsWindow.Toggle()
-        end
-    end)
-    settingsBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -2, 0)
-    Widgets.AttachTooltip(settingsBtn, "Yapper Settings",
-        "Open font size, Enter capture, opacity, and storage settings (/yap settings).")
-
-    local analyticsBtn = Widgets.CreateActionButton(titleBar, "Analytics", function()
-        if ns.UI and ns.UI.Toggle then
-            ns.UI.Toggle()
-        end
-    end)
-    analyticsBtn:SetSize(62, 19)
-    analyticsBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -4, 0)
-    Widgets.AttachTooltip(analyticsBtn, "Yapper - Analytics",
-        "Toggle the Yapper - Analytics leaderboard & history window (/yap).")
-end
-
-function ChatWindow.Init()
-    if ui.frame then
+---@param parentPane Frame
+---@param mainFrame Frame
+function ChatWindow.Mount(parentPane, mainFrame)
+    if ui.body then
         return
     end
 
     local cfg = Store.GetChatWindowConfig()
-    local initW = math.max(Layout.MIN_CHAT_WIDTH, math.min(Layout.MAX_CHAT_WIDTH, cfg.width or Layout.CHAT_WIDTH))
-    local initH = math.max(Layout.MIN_CHAT_HEIGHT, math.min(Layout.MAX_CHAT_HEIGHT, cfg.height or Layout.CHAT_HEIGHT))
-    state.expandedWidth = initW
-    state.expandedHeight = initH
     if type(cfg.lastThreadId) == "string" and cfg.lastThreadId ~= "" then
         state.activeThreadId = cfg.lastThreadId
     end
 
-    local frame = Widgets.CreateWowFrame("YapperChatFrame", UIParent, Theme.BORDER)
-    frame:SetSize(initW, initH)
-    frame:SetFrameStrata("MEDIUM")
-    frame:SetMovable(true)
-    frame:SetResizable(true)
-    if frame.SetResizeBounds then
-        frame:SetResizeBounds(Layout.MIN_CHAT_WIDTH, Layout.MIN_CHAT_HEIGHT, Layout.MAX_CHAT_WIDTH,
-            Layout.MAX_CHAT_HEIGHT)
-    end
-    frame:SetClampedToScreen(true)
-    frame:EnableMouse(true)
-    frame:SetPoint(
-        cfg.point or "CENTER",
-        UIParent,
-        cfg.relativePoint or "CENTER",
-        cfg.x or 180,
-        cfg.y or 0
-    )
-    ui.frame = frame
-
-    buildTitleBar(frame)
+    ui.frame = mainFrame
+    ui.body = parentPane
 
     ui.enterBindingOwner = CreateFrame("Frame", "YapperChatBindingOwner", UIParent)
     ui.enterFocusBtn = CreateFrame("Button", "YapperChatEnterFocusBtn", UIParent)
@@ -745,16 +560,17 @@ function ChatWindow.Init()
         if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then
             return
         end
-        if ui.frame and ui.frame:IsShown() and Store.GetChatCaptureEnter() then
-            local wasCollapsed = state.isCollapsed
-            if wasCollapsed then
-                applyCollapsedState(false)
+        local mw = ns.UI and ns.UI.MainWindow
+        if mw and mw.IsShown() and Store.GetChatCaptureEnter() then
+            local wasHiddenOrOther = mw.IsCollapsed() or (mw.GetActiveTab() ~= "chat")
+            if wasHiddenOrOther then
+                mw.OpenTab("chat")
             end
             if ui.inputWrap and ui.inputWrap:IsShown() and ui.composeInput then
                 ui.composeInput:SetFocus()
                 return
             end
-            if wasCollapsed then
+            if wasHiddenOrOther then
                 return
             end
         end
@@ -763,88 +579,15 @@ function ChatWindow.Init()
         end
     end)
 
-    -- Invisible UISpecialFrames proxy shown only while Yapper Chat is open & expanded:
-    -- pressing Escape minimizes Yapper Chat downward instead of closing it, and a
-    -- second Escape passes straight through to WoW's Game Menu.
-    ui.escProxy = CreateFrame("Frame", "YapperChatEscProxy", UIParent)
-    ui.escProxy:SetSize(1, 1)
-    ui.escProxy:Hide()
-    ui.escProxy:SetScript("OnHide", function()
-        if state.syncingEscProxy then
-            return
-        end
-        if ui.frame and ui.frame:IsShown() and not state.isCollapsed then
-            applyCollapsedState(true)
-        end
-    end)
-    Widgets.RegisterEscClosable("YapperChatEscProxy")
-
-    -- Body container
-    local body = CreateFrame("Frame", nil, frame)
-    body:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -(Layout.TITLE_HEIGHT + 8))
-    body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 12)
-    ui.body = body
-
-    local sidebarWrap = ChatUI.BuildSidebar(body)
+    local sidebarWrap = ChatUI.BuildSidebar(parentPane)
 
     -- Right Conversation Pane
-    local rightPane = CreateFrame("Frame", nil, body)
+    local rightPane = CreateFrame("Frame", nil, parentPane)
     rightPane:SetPoint("TOPLEFT", sidebarWrap, "TOPRIGHT", 6, 0)
-    rightPane:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+    rightPane:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", 0, 0)
     ChatUI.BuildConversationPane(rightPane)
 
-    -- Bottom-right resize grip
-    ui.resizeHandle = Widgets.CreateResizeHandle(frame, nil, function()
-        if not ui.frame or state.isCollapsed then
-            return
-        end
-        local w, h = ui.frame:GetSize()
-        state.expandedWidth = w
-        state.expandedHeight = h
-        Store.SaveChatWindowSize(w, h)
-        anchorChatToBottomLeft()
-    end)
-
-    frame:SetScript("OnSizeChanged", function(_, w, h)
-        if state.isCollapsed or state.applyingCollapse then
-            return
-        end
-        state.expandedWidth = w
-        state.expandedHeight = h
-        if frame:IsShown() then
-            ChatUI.RenderSidebar()
-            ChatUI.RenderActiveConversation()
-        end
-    end)
-
-    applyCollapsedState(cfg.collapsed and true or false, true)
-
-    if cfg.shown then
-        frame:Show()
-        ChatWindow.Refresh()
-    else
-        frame:Hide()
-    end
-
-    frame:SetScript("OnHide", function()
-        if ui.composeInput then
-            ui.composeInput:ClearFocus()
-        end
-        if ui.threadSearchBox and ui.threadSearchBox.editBox then
-            ui.threadSearchBox.editBox:ClearFocus()
-        end
-        if ui.partyInviteInput then
-            ui.partyInviteInput:ClearFocus()
-        end
-        Store.SetChatWindowShown(false)
-        syncEnterBinding()
-        syncEscProxy()
-    end)
-    ChatWindow.ApplyOpacity()
-    syncEnterBinding()
-    syncEscProxy()
-
-    -- Intercept Blizzard Social/Friends/Unit "Whisper" actions into Yapper - Chat
+    -- Intercept Blizzard Social/Friends/Unit "Whisper" actions into Yapper Chat
     if Actions.InstallWhisperIntercept then
         Actions.InstallWhisperIntercept()
     end
@@ -852,12 +595,21 @@ function ChatWindow.Init()
     -- Taint-free Shift-click item/spell/quest link insertion while Yapper's compose box has focus
     if ui.composeInput then
         Widgets.RegisterLinkInsertTarget(ui.composeInput, function()
-            return (ui.frame and ui.frame:IsShown() and not state.isCollapsed) and true or false
+            return isChatVisible()
         end, function()
             if ui.composePlaceholder then
                 ui.composePlaceholder:Hide()
             end
             ChatUI.SaveCurrentDraft()
         end)
+    end
+end
+
+function ChatWindow.Init()
+    if ui.body then
+        return
+    end
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Init then
+        ns.UI.MainWindow.Init()
     end
 end
