@@ -636,6 +636,8 @@
 -- Presence (Social/Presence.lua)
 ---@field RefreshFriendsCache fun()
 ---@field RefreshGuildCache fun()
+---@field CanSpeakInOfficerChat fun(): boolean
+---@field GetGuildHeaderInfo fun(): string?, integer, integer, string?
 ---@field MarkPlayerRecentlyOffline fun(playerKey?: string)
 ---@field ClearPlayerRecentlyOffline fun(playerKey?: string)
 ---@field HandleSystemOfflineMessage fun(text: string): boolean

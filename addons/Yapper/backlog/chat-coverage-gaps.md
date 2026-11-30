@@ -63,7 +63,7 @@ Each item has a checkbox. Tick it when the item ships, and note the PR or commit
 
 ## 2. Guilds & Officer Chat
 
-### [ ] G1 — `#Officer` discoverability and permission gating · **P1**
+### [x] G1 — `#Officer` discoverability and permission gating · **P1**
 - **Today:**
   - [Chat/Sidebar.lua](../src/Chat/Sidebar.lua) auto-adds `Guild` when in a guild but **never auto-adds `Officer`**. It only appears after an officer message gets recorded.
   - `joinedSet["officer"] = true` is set for **every** guild member, not just officers.
@@ -71,13 +71,13 @@ Each item has a checkbox. Tick it when the item ships, and note the PR or commit
 - **Proposal:** Gate with `C_GuildInfo.IsGuildOfficer()` (verified present on Forever). If true, auto-add `#Officer` and add the `Officer` send target. If false, keep `#Officer` read-only or hidden.
 - **Acceptance:** Officers always see `#Officer` and can post. Non-officers never see a postable Officer channel.
 
-### [ ] G2 — Guild/Officer history mixes across alts in different guilds · **P1**
+### [x] G2 — Guild/Officer history mixes across alts in different guilds · **P1**
 - **Today:** DMs and parties are scoped per character (`ownerGuid`), but `Guild`/`Officer` messages go into the shared realm-wide feed. Alts in **different guilds** end up in one merged `#Guild` stream, and officer chat from one guild shows up on an alt in another guild.
 - **Proposal:** Stamp guild messages with an `owner` (as whispers do) **or** with a guild key (`GetGuildInfo("player")` name). Filter `#Guild`/`#Officer` to the current character's guild.
 - **Acceptance:** Logging onto an alt in a different guild shows only that guild's history in `#Guild` and `#Officer`.
 - **Note:** Officer chat is the most sensitive case. Treat it like whispers (protected from pruning? per-character only?).
 
-### [ ] G3 — `#Guild` thread header has no guild context · **P2**
+### [x] G3 — `#Guild` thread header has no guild context · **P2**
 - **Today:** `#Guild` sits under `WORLD` as a plain channel. The `Live Group` thread gets a member strip, but Guild gets nothing.
 - **Proposal:** The header shows `<Guild Name>` · `N online` (from the existing guild presence cache in [Social/Presence.lua](../src/Social/Presence.lua)) and the MOTD (`C_GuildInfo.GetMOTD()`). Consider a dedicated `GUILD` sidebar section (Guild + Officer) above `WORLD`.
 - **Acceptance:** Opening `#Guild` shows the guild name, online count, and MOTD.

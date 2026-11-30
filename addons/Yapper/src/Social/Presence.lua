@@ -167,22 +167,32 @@ function Actions.RefreshFriendsCache()
     friendsRefreshRunning = false
 end
 
+local guildOnlineCount = 0
+local guildTotalCount = 0
+
 function Actions.RefreshGuildCache()
     guildOnlineByGuid = {}
     guildOnlineByName = {}
+    guildOnlineCount = 0
+    guildTotalCount = 0
 
     if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then
         return
     end
-    local okNum, total = pcall(GetNumGuildMembers)
+    local okNum, total, onlineTotal = pcall(GetNumGuildMembers)
     if not okNum or type(total) ~= "number" or total <= 0 then
         return
     end
+    guildTotalCount = total
+    local countedOnline = 0
     for i = 1, total do
         local okRow, fullName, _, _, _, _, _, _, _, online, _, _, _, _, _, _, _, guid = pcall(GetGuildRosterInfo, i)
         if okRow and type(fullName) == "string" and fullName ~= "" then
             if not (hasanysecretvalues and hasanysecretvalues(fullName, online, guid)) then
                 local isOnline = online and true or false
+                if isOnline then
+                    countedOnline = countedOnline + 1
+                end
                 if type(guid) == "string" and guid ~= "" then
                     guildOnlineByGuid[guid] = isOnline
                 end
@@ -193,6 +203,46 @@ function Actions.RefreshGuildCache()
             end
         end
     end
+    guildOnlineCount = (type(onlineTotal) == "number" and onlineTotal > 0) and onlineTotal or countedOnline
+end
+
+---@return boolean
+function Actions.CanSpeakInOfficerChat()
+    if not (IsInGuild and IsInGuild()) then
+        return false
+    end
+    if C_GuildInfo and C_GuildInfo.IsGuildOfficer then
+        local ok, isOff = pcall(C_GuildInfo.IsGuildOfficer)
+        if ok then
+            return isOff and true or false
+        end
+    end
+    return false
+end
+
+---@return string? guildName, integer onlineCount, integer totalCount, string? motd
+function Actions.GetGuildHeaderInfo()
+    if not (IsInGuild and IsInGuild()) then
+        return nil, 0, 0, nil
+    end
+    local guildName = nil
+    if GetGuildInfo then
+        local ok, name = pcall(GetGuildInfo, "player")
+        if ok and not (hasanysecretvalues and hasanysecretvalues(name)) and type(name) == "string" and name ~= "" then
+            guildName = name
+        end
+    end
+    local motd = nil
+    if C_GuildInfo and C_GuildInfo.GetMOTD then
+        local ok, m = pcall(C_GuildInfo.GetMOTD)
+        if ok and not (hasanysecretvalues and hasanysecretvalues(m)) and type(m) == "string" then
+            local trimmed = Util.Trim(m)
+            if trimmed ~= "" then
+                motd = trimmed
+            end
+        end
+    end
+    return guildName, guildOnlineCount, guildTotalCount, motd
 end
 
 ---@param playerKey? string

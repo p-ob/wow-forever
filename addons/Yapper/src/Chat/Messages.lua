@@ -916,12 +916,33 @@ function ChatUI.RenderActiveConversation()
             setThreadHeaderSub(nil)
         else
             local joined = ChatUI.IsChannelCurrentlyJoined(val)
+            local guildSub = nil
+            if (val == "Guild" or val == "Officer") and Actions.GetGuildHeaderInfo then
+                local gName, gOnline, gTotal, gMotd = Actions.GetGuildHeaderInfo()
+                local gParts = {}
+                if gName then
+                    table.insert(gParts, "|cff40ff40<" .. gName .. ">|r")
+                end
+                if gTotal and gTotal > 0 then
+                    table.insert(gParts, string.format("|cff9aa4b4%d/%d online|r", gOnline or 0, gTotal))
+                end
+                if gMotd and val == "Guild" then
+                    local shortMotd = (#gMotd > 80) and (gMotd:sub(1, 77) .. "...") or gMotd
+                    table.insert(gParts, "|cffd8ccb4" .. shortMotd .. "|r")
+                end
+                if #gParts > 0 then
+                    guildSub = table.concat(gParts, "  |cff5e6775·|r ")
+                end
+            end
             if joined then
                 ChatUI.ConfigureComposeBar("input", "Message #" .. val .. " (Enter to send)...", false)
-                setThreadHeaderSub(ns.CITY_ONLY_CHANNELS[val] and "|cff8c96a6Capital city channel|r" or nil)
+                setThreadHeaderSub(guildSub or (ns.CITY_ONLY_CHANNELS[val] and "|cff8c96a6Capital city channel|r" or nil))
             elseif ns.CITY_ONLY_CHANNELS[val] then
                 ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Capital city channel (read-only outside cities) · Click any name to whisper")
                 setThreadHeaderSub("|cff8c96a6Capital city channel · Read-only outside cities|r")
+            elseif val == "Officer" and IsInGuild and IsInGuild() then
+                ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Officer chat requires guild officer permissions")
+                setThreadHeaderSub(guildSub)
             elseif val == "Guild" or val == "Officer" then
                 ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "You are not currently in a guild")
                 setThreadHeaderSub(nil)

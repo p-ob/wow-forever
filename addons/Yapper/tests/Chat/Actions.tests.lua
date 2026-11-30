@@ -187,5 +187,53 @@ return function(T)
                 T.assertTrue(printed[2]:find("older session", 1, true) ~= nil, "non-reportable hint shown")
             end,
         },
+        {
+            name = "Officer send target and Guild header info respect C_GuildInfo.IsGuildOfficer and roster cache",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local isOfficer = false
+                _G.IsInGuild = function() return true end
+                _G.GetGuildInfo = function() return "Knights of Camelot" end
+                _G.GetNumGuildMembers = function() return 12, 4 end
+                _G.GetGuildRosterInfo = function(i)
+                    return "Member" .. i .. "-Camelot", nil, nil, nil, nil, nil, nil, nil, (i <= 4), nil, nil, nil, nil, nil, nil, nil, "Player-1001-000" .. i
+                end
+                _G.C_GuildInfo = {
+                    IsGuildOfficer = function() return isOfficer end,
+                    GetMOTD = function() return "Raid tonight at 8pm!" end,
+                }
+
+                ns.Actions.RefreshGuildCache()
+                local gName, gOnline, gTotal, gMotd = ns.Actions.GetGuildHeaderInfo()
+                T.assertEqual(gName, "Knights of Camelot", "guild name resolved")
+                T.assertEqual(gOnline, 4, "online count resolved")
+                T.assertEqual(gTotal, 12, "total guild count resolved")
+                T.assertEqual(gMotd, "Raid tonight at 8pm!", "MOTD resolved")
+
+                local function hasOfficerTarget()
+                    local targets = ns.Actions.GetAvailableSendTargets()
+                    for i = 1, #targets do
+                        if targets[i].chatType == "OFFICER" then
+                            return true
+                        end
+                    end
+                    return false
+                end
+
+                T.assertFalse(ns.Actions.CanSpeakInOfficerChat(), "non-officer cannot speak in officer chat")
+                T.assertFalse(hasOfficerTarget(), "Officer omitted for non-officers")
+
+                isOfficer = true
+                T.assertTrue(ns.Actions.CanSpeakInOfficerChat(), "officer can speak in officer chat")
+                T.assertTrue(hasOfficerTarget(), "Officer included for guild officers")
+
+                _G.GetGuildInfo = nil
+                _G.GetNumGuildMembers = nil
+                _G.GetGuildRosterInfo = nil
+            end,
+        },
     })
 end

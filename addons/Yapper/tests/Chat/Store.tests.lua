@@ -224,5 +224,28 @@ return function(T)
                 T.assertEqual(msgs[#msgs].m, "Skill " .. (cap + 15), "newest entry preserved")
             end,
         },
+        {
+            name = "Guild and Officer messages are scoped per character so alts in different guilds do not mix history",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                ns.Store.RecordMessage("guild raid at 8", "Borin-Camelot", "Guild", "Guild", "Player-1001-0000BBBB", 701)
+                ns.Store.RecordMessage("officer loot note", "Borin-Camelot", "Officer", "Officer", "Player-1001-0000BBBB", 702)
+
+                local guildId = ns.Store.GetChannelId("Guild")
+                local officerId = ns.Store.GetChannelId("Officer")
+                T.assertEqual(#ns.Store.GetFeed("all", guildId), 1, "main sees own Guild message")
+                T.assertEqual(#ns.Store.GetFeed("all", officerId), 1, "main sees own Officer message")
+
+                -- Switch to alt character on same realm
+                Mock.SetState({ playerName = "Vex", playerFullName = "Vex", playerGuid = "Player-1001-0000ALT2" })
+                local altNS = Mock.LoadYapperCore()
+                altNS.Store.Init()
+                T.assertEqual(#altNS.Store.GetFeed("all", guildId), 0, "alt does not see main's Guild messages")
+                T.assertEqual(#altNS.Store.GetFeed("all", officerId), 0, "alt does not see main's Officer messages")
+            end,
+        },
     })
 end

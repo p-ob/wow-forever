@@ -109,8 +109,11 @@ function ChatUI.IsChannelCurrentlyJoined(channelName)
     if lower == "local" then
         return true
     end
-    if lower == "guild" or lower == "officer" then
+    if lower == "guild" then
         return (IsInGuild and IsInGuild()) and true or false
+    end
+    if lower == "officer" then
+        return (Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat()) and true or false
     end
     return Actions.GetJoinedChannelInfo(channelName) ~= nil
 end

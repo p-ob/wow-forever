@@ -95,6 +95,9 @@ function Actions.GetAvailableSendTargets()
     end
     if IsInGuild and IsInGuild() then
         table.insert(targets, { label = "Guild", chatType = "GUILD", colorHex = "40ff40" })
+        if Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat() then
+            table.insert(targets, { label = "Officer", chatType = "OFFICER", colorHex = ns.CHANNEL_COLORS.Officer or "40c040" })
+        end
     end
 
     if GetChannelList then

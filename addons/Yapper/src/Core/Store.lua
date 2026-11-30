@@ -32,6 +32,8 @@ local PRIVATE_CHANNELS = {
     Party = true,
     Instance = true,
     Raid = true,
+    Guild = true,
+    Officer = true,
 }
 
 ---@param ownerGuid? string

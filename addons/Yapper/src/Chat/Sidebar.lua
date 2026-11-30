@@ -178,10 +178,14 @@ local function buildSidebarEntries()
         ["local"] = true,
         ["system"] = true,
     }
+    local canOfficer = (Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat()) and true or false
     if IsInGuild and IsInGuild() then
         joinedSet["guild"] = true
-        joinedSet["officer"] = true
         addChan("Guild")
+        if canOfficer then
+            joinedSet["officer"] = true
+            addChan("Officer")
+        end
     end
     -- Always include permanent WoW channels so the player can open & post in them anytime
     addChan("General")
@@ -194,7 +198,10 @@ local function buildSidebarEntries()
     addChan("Trade (Services)")
 
     for _, ch in ipairs(Store.GetChannelsSorted()) do
-        addChan(Util.NormalizeChannelName(ch.name, ch.name))
+        local norm = Util.NormalizeChannelName(ch.name, ch.name)
+        if norm ~= "Officer" or canOfficer then
+            addChan(norm)
+        end
     end
     for _, target in ipairs(availableTargets) do
         joinedSet[target.label:lower()] = true
