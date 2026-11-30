@@ -272,7 +272,15 @@
 ---@field lastTime integer
 ---@field messages YapperBNetMessage[]
 
----@alias YapperSystemMessageKind "skill" | "emote" | "text_emote"
+---@alias YapperSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "system"
+
+---@alias YapperCombatMessageKind "xp" | "honor" | "money" | "loot" | "misc"
+
+---@class YapperCombatMessage
+---@field t integer Unix timestamp
+---@field kind YapperCombatMessageKind
+---@field m string Message text
+---@field owner? string Character GUID that observed this message
 
 ---@class YapperSystemMessage
 ---@field t integer Unix timestamp
@@ -316,7 +324,8 @@
 ---@field players table<string, YapperPlayer> Normalized "Name-Realm" -> player stats
 ---@field parties YapperPartyThread[] Live & archived party chat threads
 ---@field bnetThreads? table<string, YapperBNetThread> Account-wide Battle.net whisper threads
----@field systemMessages? YapperSystemMessage[] Per-character system messages (skill level ups & emotes)
+---@field systemMessages? YapperSystemMessage[] Per-character system messages (level ups, skills, rep, emotes & system)
+---@field combatMessages? YapperCombatMessage[] Per-character combat rewards & progression (XP, honor, loot, money, misc)
 ---@field sessions? integer[] Login timestamps for session dividers in chat
 ---@field totalMessages integer Total stored messages across all player ring buffers
 
@@ -363,6 +372,7 @@
 ---@field MAX_PARTY_MESSAGES integer
 ---@field MAX_RAID_MESSAGES integer
 ---@field MAX_SYSTEM_MESSAGES integer
+---@field MAX_COMBAT_MESSAGES integer
 ---@field SPAM_FOLD_WINDOW_SECONDS integer
 ---@field DAILY_RETENTION_DAYS integer
 ---@field REFRESH_THROTTLE_SECONDS number
@@ -585,6 +595,8 @@
 ---@field GetBNetConversation fun(bnetKey: string): YapperBNetMessage[]
 ---@field RecordSystemMessage fun(kind: YapperSystemMessageKind, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?, boolean?
 ---@field GetSystemMessages fun(searchQuery?: string): YapperSystemMessage[]
+---@field RecordCombatMessage fun(kind: YapperCombatMessageKind, text: string, lineID?: integer): boolean, string?, boolean?
+---@field GetCombatMessages fun(searchQuery?: string): YapperCombatMessage[]
 ---@field GetDMThreads fun(): YapperDMThreadSummary[]
 ---@field GetDMConversation fun(partnerKey: string): YapperDMMessage[]
 ---@field IncrementUnread fun(threadId: string)

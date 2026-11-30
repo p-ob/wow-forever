@@ -31,6 +31,7 @@ local PERMANENT_CHANNELS = {
     Local = true,
     LocalDefense = true,
     System = true,
+    Combat = true,
     Trade = true,
     ["Trade (Local)"] = true,
     ["Trade (Services)"] = true,
@@ -44,6 +45,7 @@ local REGULAR_SORT_ORDER = {
     Local = 5,
     LocalDefense = 6,
     System = 7,
+    Combat = 8,
 }
 
 local TRADE_SORT_ORDER = {
@@ -177,6 +179,7 @@ local function buildSidebarEntries()
     local joinedSet = {
         ["local"] = true,
         ["system"] = true,
+        ["combat"] = true,
     }
     local canOfficer = (Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat()) and true or false
     if IsInGuild and IsInGuild() then
@@ -193,6 +196,7 @@ local function buildSidebarEntries()
     addChan("Local")
     addChan("LocalDefense")
     addChan("System")
+    addChan("Combat")
     addChan("Trade")
     addChan("Trade (Local)")
     addChan("Trade (Services)")
@@ -679,6 +683,7 @@ local function openSidebarContextMenu(e)
             and (not ns.CITY_ONLY_CHANNELS[chName])
             and chName ~= "Local"
             and chName ~= "System"
+            and chName ~= "Combat"
             and chName ~= "Guild"
             and chName ~= "Officer"
 
@@ -1142,7 +1147,9 @@ local function getOrCreateSidebarRow(index)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:AddLine("#" .. e.channelName, Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
                 if e.channelName == "System" then
-                    GameTooltip:AddLine("System feed · Skill level ups & emotes (read-only)", 0.78, 0.74, 0.62)
+                    GameTooltip:AddLine("System feed · Level ups, skills, rep, emotes & system", 0.78, 0.74, 0.62)
+                elseif e.channelName == "Combat" then
+                    GameTooltip:AddLine("Combat feed · XP, honor, loot & money (read-only)", 0.78, 0.74, 0.62)
                 elseif e.isJoined then
                     local joinedInfo = Actions.GetJoinedChannelInfo(e.channelName)
                     local shardLabel = joinedInfo and Util.FormatShardLabel(joinedInfo.shard) or nil

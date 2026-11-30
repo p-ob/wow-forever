@@ -192,6 +192,9 @@ local function sendFromComposeBox()
             sent = Actions.SendChat(text, "GUILD")
         elseif val == "Officer" then
             sent = Actions.SendChat(text, "OFFICER")
+        elseif val == "System" then
+            Util.Print("System channel is command-only — start with / (e.g. /roll, /me, /dance).")
+            return false
         else
             sent = Actions.SendChat(text, "CHANNEL", val)
         end

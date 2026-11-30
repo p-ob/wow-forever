@@ -364,6 +364,65 @@ function Store.GetSystemMessages(searchQuery)
     return out
 end
 
+---@param kind YapperCombatMessageKind
+---@param text string
+---@param lineID? integer
+---@return boolean recorded, string? threadId, boolean? isSelf
+function Store.RecordCombatMessage(kind, text, lineID)
+    local db = Store.GetDB()
+    if not db or type(text) ~= "string" or text == "" then
+        return false
+    end
+    if Store.IsDuplicateLineID(lineID) then
+        return false
+    end
+
+    db.combatMessages = db.combatMessages or {}
+    ---@type YapperCombatMessage
+    local entry = {
+        t = time(),
+        kind = kind,
+        m = text,
+        owner = Util.GetSelfGUID(),
+    }
+    table.insert(db.combatMessages, entry)
+
+    local maxCombat = Config.MAX_COMBAT_MESSAGES or 300
+    while #db.combatMessages > maxCombat do
+        table.remove(db.combatMessages, 1)
+    end
+
+    return true, "channel:Combat", true
+end
+
+---@param searchQuery? string
+---@return YapperCombatMessage[]
+function Store.GetCombatMessages(searchQuery)
+    local db = Store.GetDB()
+    if not db or type(db.combatMessages) ~= "table" then
+        return {}
+    end
+    local needle = Util.Trim(searchQuery):lower()
+    ---@type YapperCombatMessage[]
+    local out = {}
+    for i = 1, #db.combatMessages do
+        local m = db.combatMessages[i]
+        if Store.IsOwnedByCurrentChar(m.owner) then
+            local ok = true
+            if needle ~= "" then
+                local textLower = tostring(m.m or ""):lower()
+                if not (textLower:find(needle, 1, true) or ("combat"):find(needle, 1, true)) then
+                    ok = false
+                end
+            end
+            if ok then
+                table.insert(out, m)
+            end
+        end
+    end
+    return out
+end
+
 ---@return YapperDMThreadSummary[]
 function Store.GetDMThreads()
     local db = Store.GetDB()

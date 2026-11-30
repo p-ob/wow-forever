@@ -528,6 +528,12 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
     local line
     if entry.kind == "skill" then
         line = string.format("%s%s|cff%s%s|r", tsPrefix, tag, SYSTEM_SKILL_COLOR, msgText)
+    elseif entry.kind == "level" then
+        line = string.format("%s%s|cffffd100%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "rep" then
+        line = string.format("%s%s|cff80a8ff%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "system" then
+        line = string.format("%s%s|cfffff569%s|r", tsPrefix, tag, msgText)
     elseif entry.kind == "emote" and entry.senderKey and entry.senderKey ~= "" then
         local p = Store.GetPlayer(entry.senderKey)
         local displayName = entry.senderName or (p and p.name) or entry.senderKey
@@ -878,8 +884,8 @@ function ChatUI.RenderActiveConversation()
     if kind == "channel" and val == "System" then
         local chanColor = Util.GetChannelColor("System")
         ui.threadTitle:SetText("|cff" .. chanColor .. "#|r System")
-        setThreadHeaderSub("|cff8c96a6Skill level ups & emotes|r")
-        ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "System channel (read-only) · Use /me or /emote in WoW chat")
+        setThreadHeaderSub("|cff8c96a6Level ups, skills, rep, emotes & system|r")
+        ChatUI.ConfigureComposeBar("input", "Type /roll, /me, or /command...", false)
 
         local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
         local sysStart = math.max(1, #sysMsgs - MAX_RENDERED_MESSAGES + 1)
@@ -887,7 +893,41 @@ function ChatUI.RenderActiveConversation()
             table.insert(rendered, formatSystemLine(sysMsgs[i], false, state.threadSearchQuery))
         end
 
-        renderMessageLines(rendered, "No skill level ups or emotes recorded yet.", true)
+        renderMessageLines(rendered, "No system messages recorded yet.\nLevel ups, skill ups, rep, emotes, and /roll results will appear here.", true)
+        return
+    end
+
+    if kind == "channel" and val == "Combat" then
+        local chanColor = Util.GetChannelColor("Combat")
+        ui.threadTitle:SetText("|cff" .. chanColor .. "#|r Combat")
+        setThreadHeaderSub("|cff8c96a6XP, honor, loot, money & combat info|r")
+        ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Combat rewards & progression feed (read-only)")
+
+        local COMBAT_KIND_COLORS = {
+            xp = "b880ff",
+            honor = "ffaa40",
+            money = "ffd100",
+            loot = "40ff60",
+            misc = "c8bfa8",
+        }
+        local combatMsgs = Store.GetCombatMessages(state.threadSearchQuery)
+        local combatStart = math.max(1, #combatMsgs - MAX_RENDERED_MESSAGES + 1)
+        for i = combatStart, #combatMsgs do
+            local cm = combatMsgs[i]
+            local tsPrefix = Util.FormatChatTimestampPrefix(cm.t)
+            local rawBody = tostring(cm.m or "")
+            local linkified = Util.LinkifyURLs(rawBody)
+            local msgText, isMatch = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
+            local hex = COMBAT_KIND_COLORS[cm.kind] or "c8bfa8"
+            table.insert(rendered, {
+                line = string.format("%s|cff%s%s|r", tsPrefix, hex, msgText),
+                isMatch = isMatch,
+                timestamp = cm.t,
+                rawText = rawBody,
+            })
+        end
+
+        renderMessageLines(rendered, "No combat messages recorded yet.\nXP, honor, loot, and money gains will appear here.", true)
         return
     end
 

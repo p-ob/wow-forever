@@ -127,6 +127,15 @@ local SYSTEM_CHAT_EVENTS = {
     CHAT_MSG_SKILL = "skill",
     CHAT_MSG_EMOTE = "emote",
     CHAT_MSG_TEXT_EMOTE = "text_emote",
+    CHAT_MSG_COMBAT_FACTION_CHANGE = "rep",
+}
+
+---@type table<string, YapperCombatMessageKind>
+local COMBAT_CHAT_EVENTS = {
+    CHAT_MSG_COMBAT_XP_GAIN = "xp",
+    CHAT_MSG_COMBAT_HONOR_GAIN = "honor",
+    CHAT_MSG_MONEY = "money",
+    CHAT_MSG_COMBAT_MISC_INFO = "misc",
 }
 
 ---@type table<string, boolean>
@@ -155,6 +164,7 @@ local VOICE_EVENTS = {
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("PLAYER_LEVEL_UP")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("GLOBAL_MOUSE_DOWN")
@@ -198,6 +208,9 @@ for ev in pairs(LOCAL_CHAT_EVENTS) do
     eventFrame:RegisterEvent(ev)
 end
 for ev in pairs(SYSTEM_CHAT_EVENTS) do
+    eventFrame:RegisterEvent(ev)
+end
+for ev in pairs(COMBAT_CHAT_EVENTS) do
     eventFrame:RegisterEvent(ev)
 end
 for ev in pairs(VOICE_EVENTS) do
@@ -279,15 +292,44 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             ns.Actions.RefreshGuildCache()
         end
         scheduleUIRefresh()
+    elseif event == "PLAYER_LEVEL_UP" then
+        local level, hpDelta, powerDelta, _, _, strDelta, agiDelta, staDelta, intDelta, spiDelta = ...
+        if not (hasanysecretvalues and hasanysecretvalues(level, hpDelta, powerDelta, strDelta, agiDelta, staDelta, intDelta, spiDelta))
+            and type(level) == "number"
+        then
+            local gains = {}
+            if type(hpDelta) == "number" and hpDelta > 0 then table.insert(gains, "+" .. hpDelta .. " HP") end
+            if type(powerDelta) == "number" and powerDelta > 0 then table.insert(gains, "+" .. powerDelta .. " MP") end
+            if type(strDelta) == "number" and strDelta > 0 then table.insert(gains, "+" .. strDelta .. " Str") end
+            if type(agiDelta) == "number" and agiDelta > 0 then table.insert(gains, "+" .. agiDelta .. " Agi") end
+            if type(staDelta) == "number" and staDelta > 0 then table.insert(gains, "+" .. staDelta .. " Sta") end
+            if type(intDelta) == "number" and intDelta > 0 then table.insert(gains, "+" .. intDelta .. " Int") end
+            if type(spiDelta) == "number" and spiDelta > 0 then table.insert(gains, "+" .. spiDelta .. " Spi") end
+            local suffix = (#gains > 0) and (" (" .. table.concat(gains, ", ") .. ")") or ""
+            local msg = string.format("Congratulations! You reached level %d!%s", level, suffix)
+            local recorded, threadId, isSelf = Store.RecordSystemMessage("level", msg, "", nil, nil)
+            handleRecordedMessage(recorded, threadId, isSelf)
+        end
     elseif event == "CHAT_MSG_SYSTEM" then
-        local text = ...
-        if not (hasanysecretvalues and hasanysecretvalues(text)) and type(text) == "string" then
+        local text, _, _, _, _, _, _, _, _, _, lineID = ...
+        if not (hasanysecretvalues and hasanysecretvalues(text, lineID)) and type(text) == "string" and text ~= "" then
             local handled = false
             if ns.Actions and ns.Actions.HandleSystemOfflineMessage and ns.Actions.HandleSystemOfflineMessage(text) then
                 handled = true
             end
-            if Store.RecordPartyRollChat and Store.RecordPartyRollChat(text) then
+            local inGroupRoll = Store.RecordPartyRollChat and Store.RecordPartyRollChat(text) or false
+            if inGroupRoll then
                 handled = true
+            else
+                -- Avoid duplicating PLAYER_LEVEL_UP banner
+                local isLevelDup = text:find("have reached level", 1, true) ~= nil
+                if not isLevelDup then
+                    local recorded, threadId, isSelf = Store.RecordSystemMessage("system", text, "", nil, lineID)
+                    if recorded then
+                        handleRecordedMessage(recorded, threadId, isSelf)
+                        handled = false -- already scheduled via handleRecordedMessage
+                    end
+                end
             end
             if handled then
                 scheduleUIRefresh()
@@ -369,9 +411,16 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         scheduleUIRefresh()
     elseif event == "CHAT_MSG_LOOT" then
-        local text = ...
-        if not (hasanysecretvalues and hasanysecretvalues(text)) and type(text) == "string" then
+        local text, _, _, _, _, _, _, _, _, _, lineID = ...
+        if not (hasanysecretvalues and hasanysecretvalues(text, lineID)) and type(text) == "string" then
+            local updated = false
             if Store.RecordPartyLootChat(text) then
+                updated = true
+            end
+            local recorded, threadId, isSelf = Store.RecordCombatMessage("loot", text, lineID)
+            if recorded then
+                handleRecordedMessage(recorded, threadId, isSelf)
+            elseif updated then
                 scheduleUIRefresh()
             end
         end
@@ -453,6 +502,13 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             return
         end
         local recorded, threadId, isSelf = Store.RecordSystemMessage(SYSTEM_CHAT_EVENTS[event], text, playerName, guid, lineID)
+        handleRecordedMessage(recorded, threadId, isSelf)
+    elseif COMBAT_CHAT_EVENTS[event] then
+        local text, _, _, _, _, _, _, _, _, _, lineID = ...
+        if hasanysecretvalues and hasanysecretvalues(text, lineID) then
+            return
+        end
+        local recorded, threadId, isSelf = Store.RecordCombatMessage(COMBAT_CHAT_EVENTS[event], text, lineID)
         handleRecordedMessage(recorded, threadId, isSelf)
     elseif SIMPLE_CHAT_EVENTS[event] then
         local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...

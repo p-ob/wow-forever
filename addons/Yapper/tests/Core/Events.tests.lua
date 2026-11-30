@@ -179,5 +179,44 @@ return function(T)
                 T.assertTrue(raidThread.messages[2].m:find("94", 1, true) ~= nil, "roll value preserved")
             end,
         },
+        {
+            name = "PLAYER_LEVEL_UP, reputation, solo /roll, and Combat rewards route to System and Combat channels",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.UI = {
+                    ChatWindow = {
+                        OnNewMessage = function() end,
+                        Refresh = function() end,
+                    },
+                }
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+
+                -- Level up + rep + solo /roll -> System
+                Mock.FireEvent("PLAYER_LEVEL_UP", 42, 120, 90, 1, 0, 2, 1, 3, 2, 1)
+                Mock.FireEvent("CHAT_MSG_SYSTEM", "Congratulations, you have reached level 42!", "", "", "", "", "", 0, 0, "", 0, 801)
+                Mock.FireEvent("CHAT_MSG_COMBAT_FACTION_CHANGE", "Reputation with Stormwind increased by 250.", "", "", "", "", "", 0, 0, "", 0, 802)
+                Mock.FireEvent("CHAT_MSG_SYSTEM", "Aria rolls 77 (1-100)", "", "", "", "", "", 0, 0, "", 0, 803)
+
+                local sysMsgs = ns.Store.GetSystemMessages()
+                T.assertEqual(#sysMsgs, 3, "level up (deduped), rep, and solo roll recorded in System")
+                T.assertEqual(sysMsgs[1].kind, "level", "first entry is level up")
+                T.assertTrue(sysMsgs[1].m:find("level 42", 1, true) ~= nil and sysMsgs[1].m:find("+120 HP", 1, true) ~= nil, "level up includes stats")
+                T.assertEqual(sysMsgs[2].kind, "rep", "second entry is reputation")
+                T.assertEqual(sysMsgs[3].kind, "system", "solo roll goes to System")
+
+                -- XP, Honor, Money, Loot -> Combat
+                Mock.FireEvent("CHAT_MSG_COMBAT_XP_GAIN", "Defias Pillager dies, you gain 320 experience.", "", "", "", "", "", 0, 0, "", 0, 804)
+                Mock.FireEvent("CHAT_MSG_MONEY", "You loot 4 Silver, 12 Copper", "", "", "", "", "", 0, 0, "", 0, 805)
+                Mock.FireEvent("CHAT_MSG_LOOT", "You receive loot: [Linen Cloth].", "", "", "", "", "", 0, 0, "", 0, 806)
+
+                local combatMsgs = ns.Store.GetCombatMessages()
+                T.assertEqual(#combatMsgs, 3, "XP, money, and loot recorded in Combat")
+                T.assertEqual(combatMsgs[1].kind, "xp", "XP kind")
+                T.assertEqual(combatMsgs[2].kind, "money", "Money kind")
+                T.assertEqual(combatMsgs[3].kind, "loot", "Loot kind")
+            end,
+        },
     })
 end

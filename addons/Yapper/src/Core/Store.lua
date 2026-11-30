@@ -162,6 +162,7 @@ local function ensureDefaults(target, isFresh)
     target.parties = target.parties or {}
     target.bnetThreads = target.bnetThreads or {}
     target.systemMessages = target.systemMessages or {}
+    target.combatMessages = target.combatMessages or {}
     target.sessions = target.sessions or {}
     target.totalMessages = target.totalMessages or 0
 end
