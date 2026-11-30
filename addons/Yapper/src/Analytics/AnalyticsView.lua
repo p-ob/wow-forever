@@ -929,11 +929,12 @@ local function toggleFactionFilter(faction)
     end
 end
 
-local function renderFactionBar()
+---@param reuseCachedSplit? boolean
+local function renderFactionBar(reuseCachedSplit)
     if not ui.factionBarFrame then
         return
     end
-    local split = Store.ComputeFactionSplit(state.entries)
+    local split = (reuseCachedSplit and ui.lastFactionSplit) or Store.ComputeFactionSplit(state.entries)
     ui.lastFactionSplit = split
 
     local known = split.alliance + split.horde
@@ -1300,7 +1301,7 @@ function AnalyticsView.OnSizeChanged()
         return
     end
     layoutTabs()
-    renderFactionBar()
+    renderFactionBar(true)
     renderRows()
 end
 

@@ -7,6 +7,8 @@ local Store = ns.Store
 
 local refreshPending = false
 local refreshFullChat = false
+local partySyncPending = false
+local guildRefreshPending = false
 
 ---@param chatMsgOnly? boolean
 local function scheduleUIRefresh(chatMsgOnly)
@@ -21,6 +23,10 @@ local function scheduleUIRefresh(chatMsgOnly)
         local fullChat = refreshFullChat
         refreshPending = false
         refreshFullChat = false
+        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Refresh then
+            ns.UI.MainWindow.Refresh({ fullChat = fullChat })
+            return
+        end
         if ns.UI and ns.UI.Refresh then
             ns.UI.Refresh()
         end
@@ -42,6 +48,44 @@ local function scheduleUIRefresh(chatMsgOnly)
     else
         doRefresh()
     end
+end
+
+local function schedulePartySync()
+    if not (C_Timer and C_Timer.After) then
+        Store.SyncActiveParty()
+        scheduleUIRefresh()
+        return
+    end
+    if partySyncPending then
+        return
+    end
+    partySyncPending = true
+    C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, function()
+        partySyncPending = false
+        Store.SyncActiveParty()
+        scheduleUIRefresh()
+    end)
+end
+
+local function scheduleGuildCacheRefresh()
+    if not (C_Timer and C_Timer.After) then
+        if ns.Actions and ns.Actions.RefreshGuildCache then
+            ns.Actions.RefreshGuildCache()
+        end
+        scheduleUIRefresh()
+        return
+    end
+    if guildRefreshPending then
+        return
+    end
+    guildRefreshPending = true
+    C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, function()
+        guildRefreshPending = false
+        if ns.Actions and ns.Actions.RefreshGuildCache then
+            ns.Actions.RefreshGuildCache()
+        end
+        scheduleUIRefresh()
+    end)
 end
 
 ---@param recorded boolean
@@ -279,10 +323,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             scheduleUIRefresh()
         end
     elseif event == "GUILD_ROSTER_UPDATE" then
-        if ns.Actions and ns.Actions.RefreshGuildCache then
-            ns.Actions.RefreshGuildCache()
-        end
-        scheduleUIRefresh()
+        scheduleGuildCacheRefresh()
     elseif event == "PLAYER_LEVEL_UP" then
         local level, hpDelta, powerDelta, _, _, strDelta, agiDelta, staDelta, intDelta, spiDelta = ...
         if not (hasanysecretvalues and hasanysecretvalues(level, hpDelta, powerDelta, strDelta, agiDelta, staDelta, intDelta, spiDelta))
@@ -376,8 +417,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         or event == "UNIT_CONNECTION"
         or event == "ZONE_CHANGED_NEW_AREA"
     then
-        Store.SyncActiveParty()
-        scheduleUIRefresh()
+        schedulePartySync()
     elseif event == "READY_CHECK" then
         local initiator = ...
         Store.StartReadyCheck()
@@ -568,7 +608,13 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if ns.Actions and ns.Actions.OnVoiceEvent then
             ns.Actions.OnVoiceEvent(event, ...)
         end
-        scheduleUIRefresh()
+        if event == "VOICE_CHAT_CHANNEL_MEMBER_SPEAKING_STATE_CHANGED" then
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyRoster and ns.UI.ChatWindow.IsViewingPartyRoster() then
+                scheduleUIRefresh()
+            end
+        else
+            scheduleUIRefresh()
+        end
     elseif event == "WHO_LIST_UPDATE" then
         if ns.Actions and ns.Actions.OnWhoListUpdate then
             ns.Actions.OnWhoListUpdate()

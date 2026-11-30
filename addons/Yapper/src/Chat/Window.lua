@@ -43,6 +43,8 @@ local state = {
     msgPool = {},
     sidebarContentHeight = 1,
     msgContentHeight = 1,
+    msgDisplayCount = 0,
+    lastMsgContentWidth = 0,
     pinnedToBottom = true,
     isCollapsed = false, -- kept for isolated unit tests when MainWindow is not loaded
     pendingBindingSync = false,
@@ -376,8 +378,23 @@ function ChatWindow.OnSizeChanged()
     if not isChatVisible() then
         return
     end
-    ChatUI.RenderSidebar()
-    ChatUI.RenderActiveConversation()
+    if ChatUI.UpdateSidebarScrollLayout then
+        ChatUI.UpdateSidebarScrollLayout()
+    end
+    if ChatUI.ReflowMessages then
+        ChatUI.ReflowMessages()
+    else
+        ChatUI.RenderActiveConversation()
+    end
+end
+
+---@return boolean
+function ChatWindow.IsViewingPartyRoster()
+    if not isChatVisible() then
+        return false
+    end
+    local kind = ChatUI.ParseThreadId(state.activeThreadId)
+    return kind == "party" and (state.partySubTab == "roster")
 end
 
 ---@param threadId string

@@ -29,7 +29,14 @@ local state = {
     expandedHeight = Layout.CHAT_HEIGHT,
     syncingEscProxy = false,
     applyingCollapse = false,
+    isResizing = false,
+    resizeTimerPending = false,
+    pendingResizeW = nil,
+    pendingResizeH = nil,
 }
+
+local NAV_TAB_WIDTH = 78
+local RESIZE_THROTTLE_SECONDS = 0.06
 
 ---@param tab string
 ---@return table?
@@ -94,14 +101,11 @@ function MainWindow.UpdateUnreadBadge()
         return
     end
     local unread = Store.GetTotalUnread()
-    local showCount = unread > 0 and (state.isCollapsed or state.activeTab ~= "chat")
-    if showCount then
+    if unread > 0 then
         local countStr = (unread > 99) and "99+" or tostring(unread)
         chatBtn._label:SetText("Chat |cffffd100(" .. countStr .. ")|r")
-        chatBtn:SetWidth(76)
     else
         chatBtn._label:SetText("Chat")
-        chatBtn:SetWidth(50)
     end
 end
 
@@ -332,8 +336,12 @@ function MainWindow.ApplyOpacity()
     end
 end
 
-function MainWindow.Refresh()
+---@param opts? { fullChat?: boolean }
+function MainWindow.Refresh(opts)
     MainWindow.UpdateUnreadBadge()
+    if UI.MinimapButton and UI.MinimapButton.UpdateUnreadDot then
+        UI.MinimapButton.UpdateUnreadDot()
+    end
     if UI.DetailDrawer and UI.DetailDrawer.Refresh then
         UI.DetailDrawer.Refresh()
     end
@@ -341,7 +349,12 @@ function MainWindow.Refresh()
         return
     end
     local mod = getViewModule(state.activeTab)
-    if mod and mod.Refresh then
+    if not mod then
+        return
+    end
+    if state.activeTab == "chat" and opts and opts.fullChat == false and mod.RefreshPending then
+        mod.RefreshPending()
+    elseif mod.Refresh then
         mod.Refresh()
     end
 end
@@ -432,11 +445,11 @@ local function buildTitleBar(parent)
     brandText:SetText("Yapper")
     brandText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
 
-    local chatTab = createNavTab(titleBar, "chat", "Chat", 50)
+    local chatTab = createNavTab(titleBar, "chat", "Chat", NAV_TAB_WIDTH)
     chatTab:SetPoint("LEFT", brandText, "RIGHT", 12, 0)
     Widgets.AttachTooltip(chatTab, "Yapper Chat", "Channels, Direct Messages, and Live/Archived Party threads (/yap chat).")
 
-    local analyticsTab = createNavTab(titleBar, "analytics", "Analytics", 68)
+    local analyticsTab = createNavTab(titleBar, "analytics", "Analytics", NAV_TAB_WIDTH)
     analyticsTab:SetPoint("LEFT", chatTab, "RIGHT", 4, 0)
     Widgets.AttachTooltip(analyticsTab, "Yapper Analytics", "Chat leaderboards, zone activity, and Alliance vs. Horde split (/yap analytics).")
 
@@ -580,12 +593,36 @@ function MainWindow.Init()
         UI.SettingsView.Mount(settingsPane, frame)
     end
 
+    local function applyResizeLayout(w, h)
+        if not ui.frame or state.isCollapsed or state.applyingCollapse then
+            return
+        end
+        if ui.frame:IsShown() then
+            local mod = getViewModule(state.activeTab)
+            if mod and mod.OnSizeChanged then
+                mod.OnSizeChanged(w, h)
+            end
+        end
+        if UI.DetailDrawer and UI.DetailDrawer.IsShown and UI.DetailDrawer.IsShown() then
+            if UI.DetailDrawer.SyncHeight then
+                UI.DetailDrawer.SyncHeight(h)
+            end
+            if UI.DetailDrawer.Reposition then
+                UI.DetailDrawer.Reposition()
+            end
+        end
+    end
+
     -- Bottom-right resize grip
     ui.resizeHandle = Widgets.CreateResizeHandle(frame, function()
+        state.isResizing = true
         if UI.AnalyticsView and UI.AnalyticsView.HideDropdown then
             UI.AnalyticsView.HideDropdown()
         end
     end, function()
+        state.isResizing = false
+        state.pendingResizeW = nil
+        state.pendingResizeH = nil
         if not ui.frame or state.isCollapsed then
             return
         end
@@ -594,6 +631,7 @@ function MainWindow.Init()
         state.expandedHeight = h
         Store.SaveChatWindowSize(w, h)
         anchorToBottomLeft()
+        applyResizeLayout(w, h)
         if UI.DetailDrawer then
             if UI.DetailDrawer.SyncHeight then
                 UI.DetailDrawer.SyncHeight(h)
@@ -610,20 +648,24 @@ function MainWindow.Init()
         end
         state.expandedWidth = w
         state.expandedHeight = h
-        if frame:IsShown() then
-            local mod = getViewModule(state.activeTab)
-            if mod and mod.OnSizeChanged then
-                mod.OnSizeChanged(w, h)
+        if state.isResizing and C_Timer and C_Timer.After then
+            state.pendingResizeW = w
+            state.pendingResizeH = h
+            if not state.resizeTimerPending then
+                state.resizeTimerPending = true
+                C_Timer.After(RESIZE_THROTTLE_SECONDS, function()
+                    state.resizeTimerPending = false
+                    local pw, ph = state.pendingResizeW, state.pendingResizeH
+                    state.pendingResizeW = nil
+                    state.pendingResizeH = nil
+                    if pw and ph then
+                        applyResizeLayout(pw, ph)
+                    end
+                end)
             end
+            return
         end
-        if UI.DetailDrawer then
-            if UI.DetailDrawer.SyncHeight then
-                UI.DetailDrawer.SyncHeight(h)
-            end
-            if UI.DetailDrawer.Reposition then
-                UI.DetailDrawer.Reposition()
-            end
-        end
+        applyResizeLayout(w, h)
     end)
 
     frame:SetScript("OnHide", function()

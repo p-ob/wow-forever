@@ -138,5 +138,38 @@ return function(T)
                 T.assertEqual(#played, 5, "Off setting suppresses DM and Party alert sounds")
             end,
         },
+        {
+            name = "OnSizeChanged uses lightweight sidebar scroll update and message reflow instead of full rerender",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+                local ChatWindow = ns.UI.ChatWindow
+
+                ChatUI.ui.frame = {
+                    IsShown = function() return true end,
+                }
+                ChatUI.state.isCollapsed = false
+
+                local calls = {
+                    renderSidebar = 0,
+                    renderConv = 0,
+                    updateSidebarScroll = 0,
+                    reflowMessages = 0,
+                }
+                ChatUI.RenderSidebar = function() calls.renderSidebar = calls.renderSidebar + 1 end
+                ChatUI.RenderActiveConversation = function() calls.renderConv = calls.renderConv + 1 end
+                ChatUI.UpdateSidebarScrollLayout = function() calls.updateSidebarScroll = calls.updateSidebarScroll + 1 end
+                ChatUI.ReflowMessages = function() calls.reflowMessages = calls.reflowMessages + 1 end
+
+                ChatWindow.OnSizeChanged()
+
+                T.assertEqual(calls.renderSidebar, 0, "does not rebuild sidebar on resize")
+                T.assertEqual(calls.renderConv, 0, "does not rebuild conversation messages on resize")
+                T.assertEqual(calls.updateSidebarScroll, 1, "updates sidebar scrollbar on resize")
+                T.assertEqual(calls.reflowMessages, 1, "reflows existing messages on resize")
+            end,
+        },
     })
 end

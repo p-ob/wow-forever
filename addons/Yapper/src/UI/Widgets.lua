@@ -781,8 +781,9 @@ end
 ---@param parent Frame
 ---@param placeholder string
 ---@param onChanged fun(text: string)
+---@param debounceSeconds? number
 ---@return YapperSearchBox
-function Widgets.CreateSearchBox(parent, placeholder, onChanged)
+function Widgets.CreateSearchBox(parent, placeholder, onChanged, debounceSeconds)
     local box = CreateFrame("Frame", nil, parent) --[[@as YapperSearchBox]]
     Widgets.StylePanel(box, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
@@ -830,15 +831,41 @@ function Widgets.CreateSearchBox(parent, placeholder, onChanged)
         clearBtn:SetShown(hasText)
     end
 
+    local delay = (debounceSeconds == nil) and 0.12 or debounceSeconds
+    local changeToken = 0
+    local lastDelivered = ""
+
+    local function emitChanged(text, immediate)
+        changeToken = changeToken + 1
+        if immediate or delay <= 0 or text == "" or not (C_Timer and C_Timer.After) then
+            if text ~= lastDelivered then
+                lastDelivered = text
+                onChanged(text)
+            end
+            return
+        end
+        local token = changeToken
+        C_Timer.After(delay, function()
+            if token ~= changeToken then
+                return
+            end
+            if text ~= lastDelivered then
+                lastDelivered = text
+                onChanged(text)
+            end
+        end)
+    end
+
     editBox:SetScript("OnTextChanged", function(self)
         local text = self:GetText() or ""
         syncVisuals(text)
-        onChanged(text)
+        emitChanged(text, false)
     end)
     editBox:SetScript("OnEscapePressed", function(self)
         self:ClearFocus()
     end)
     editBox:SetScript("OnEnterPressed", function(self)
+        emitChanged(self:GetText() or "", true)
         self:ClearFocus()
     end)
     editBox:SetScript("OnEditFocusGained", function()

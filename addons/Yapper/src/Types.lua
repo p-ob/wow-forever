@@ -750,6 +750,7 @@
 ---@field BuildSidebar fun(body: Frame): Frame
 ---@field BuildSidebarEntries fun(): YapperChatSidebarEntry[]
 ---@field RenderSidebar fun()
+---@field UpdateSidebarScrollLayout fun()
 ---@field BuildConversationPane fun(rightPane: Frame)
 ---@field BuildPartyRosterPane fun(rightPane: Frame)
 ---@field RenderPartyRoster fun(party?: YapperPartyThread)
@@ -757,6 +758,7 @@
 ---@field RenderPartyLoot fun(party?: YapperPartyThread)
 ---@field BuildDisplayLines fun(lines: YapperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string): YapperRenderedLine[]
 ---@field RenderActiveConversation fun()
+---@field ReflowMessages fun()
 
 ---@class YapperUI
 ---@field MainWindow? YapperMainWindow

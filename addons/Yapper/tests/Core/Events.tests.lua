@@ -218,5 +218,103 @@ return function(T)
                 T.assertEqual(combatMsgs[1].kind, "xp", "XP kind")
             end,
         },
+        {
+            name = "Coalesces roster/guild bursts, avoids double refresh via MainWindow, and gates voice speaking redraws",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(_, fn)
+                        table.insert(timers, fn)
+                    end,
+                }
+                local function flushTimers()
+                    while #timers > 0 do
+                        local batch = timers
+                        timers = {}
+                        for i = 1, #batch do
+                            batch[i]()
+                        end
+                    end
+                end
+
+                local calls = {
+                    mainRefresh = 0,
+                    lastFullChat = nil,
+                    chatRefresh = 0,
+                    partySync = 0,
+                    guildRefresh = 0,
+                    voiceEvents = 0,
+                }
+                local viewingRoster = false
+
+                local origSyncParty = ns.Store.SyncActiveParty
+                ns.Store.SyncActiveParty = function(...)
+                    calls.partySync = calls.partySync + 1
+                    return origSyncParty(...)
+                end
+                ns.Actions.RefreshGuildCache = function()
+                    calls.guildRefresh = calls.guildRefresh + 1
+                end
+                ns.Actions.OnVoiceEvent = function()
+                    calls.voiceEvents = calls.voiceEvents + 1
+                end
+                ns.UI = {
+                    MainWindow = {
+                        Refresh = function(opts)
+                            calls.mainRefresh = calls.mainRefresh + 1
+                            calls.lastFullChat = opts and opts.fullChat
+                        end,
+                    },
+                    ChatWindow = {
+                        OnNewMessage = function() end,
+                        Refresh = function() calls.chatRefresh = calls.chatRefresh + 1 end,
+                        RefreshPending = function() calls.chatRefresh = calls.chatRefresh + 1 end,
+                        IsViewingPartyRoster = function() return viewingRoster end,
+                    },
+                }
+
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                calls.partySync = 0
+                calls.guildRefresh = 0
+
+                -- Incoming chat message routes once through MainWindow.Refresh({ fullChat = false })
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "hello", "Borin Ironbrook-Camelot", "", "1. General", "", "", 0, 1, "General", 0, 901, "Player-1001-0000BBBB")
+                flushTimers()
+                T.assertEqual(calls.mainRefresh, 1, "MainWindow.Refresh called once")
+                T.assertEqual(calls.chatRefresh, 0, "ChatWindow not refreshed a second time directly")
+                T.assertFalse(calls.lastFullChat, "chat-only refresh passes fullChat = false")
+
+                -- Burst of GROUP_ROSTER_UPDATE / RAID_TARGET_UPDATE coalesces into a single SyncActiveParty
+                Mock.FireEvent("GROUP_ROSTER_UPDATE")
+                Mock.FireEvent("RAID_TARGET_UPDATE")
+                Mock.FireEvent("GROUP_ROSTER_UPDATE")
+                T.assertEqual(calls.partySync, 0, "party sync deferred during burst")
+                flushTimers()
+                T.assertEqual(calls.partySync, 1, "burst coalesced into one SyncActiveParty")
+
+                -- Burst of GUILD_ROSTER_UPDATE coalesces into a single RefreshGuildCache
+                Mock.FireEvent("GUILD_ROSTER_UPDATE")
+                Mock.FireEvent("GUILD_ROSTER_UPDATE")
+                T.assertEqual(calls.guildRefresh, 0, "guild refresh deferred during burst")
+                flushTimers()
+                T.assertEqual(calls.guildRefresh, 1, "burst coalesced into one RefreshGuildCache")
+
+                -- Voice speaking state skips UI refresh unless viewing Party Roster
+                local refreshBefore = calls.mainRefresh
+                Mock.FireEvent("VOICE_CHAT_CHANNEL_MEMBER_SPEAKING_STATE_CHANGED", 1, 1, true)
+                flushTimers()
+                T.assertEqual(calls.voiceEvents, 1, "voice cache still updated")
+                T.assertEqual(calls.mainRefresh, refreshBefore, "no UI refresh when not viewing Party Roster")
+
+                viewingRoster = true
+                Mock.FireEvent("VOICE_CHAT_CHANNEL_MEMBER_SPEAKING_STATE_CHANGED", 1, 1, false)
+                flushTimers()
+                T.assertEqual(calls.mainRefresh, refreshBefore + 1, "UI refreshes when viewing Party Roster")
+            end,
+        },
     })
 end

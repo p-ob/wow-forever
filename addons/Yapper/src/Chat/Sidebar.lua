@@ -1568,9 +1568,17 @@ function ChatUI.RenderSidebar()
 
     state.sidebarContentHeight = math.max(1, yOffset + 4)
     ui.sidebarChild:SetHeight(state.sidebarContentHeight)
-    local maxScroll = ui.updateSidebarScroll(state.sidebarContentHeight)
+    ChatUI.UpdateSidebarScrollLayout()
+end
+
+function ChatUI.UpdateSidebarScrollLayout()
+    if not ui.sidebarScroll or not ui.updateSidebarScroll then
+        return
+    end
+    local contentHeight = state.sidebarContentHeight or 1
+    local maxScroll = ui.updateSidebarScroll(contentHeight)
     if (ui.sidebarScroll:GetVerticalScroll() or 0) > maxScroll then
         ui.sidebarScroll:SetVerticalScroll(maxScroll)
-        ui.updateSidebarScroll(state.sidebarContentHeight)
+        ui.updateSidebarScroll(contentHeight)
     end
 end

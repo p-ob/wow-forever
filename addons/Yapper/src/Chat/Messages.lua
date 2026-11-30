@@ -373,6 +373,8 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
         for i = 1, #state.msgPool do
             state.msgPool[i]:Hide()
         end
+        state.msgDisplayCount = 0
+        state.lastMsgContentWidth = contentWidth
         state.msgContentHeight = 1
         ui.msgChild:SetHeight(1)
         ui.msgScroll:SetVerticalScroll(0)
@@ -469,6 +471,74 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
         state.msgPool[i].bnetKey = nil
         state.msgPool[i].msgRef = nil
         state.msgPool[i]:Hide()
+    end
+
+    state.msgDisplayCount = poolIdx
+    state.lastMsgContentWidth = contentWidth
+    state.msgContentHeight = math.max(1, yOffset + 2)
+    ui.msgChild:SetHeight(state.msgContentHeight)
+    local maxScroll = math.max(0, state.msgContentHeight - (ui.msgScroll:GetHeight() or 1))
+    if state.pinnedToBottom then
+        ui.msgScroll:SetVerticalScroll(maxScroll)
+    elseif (ui.msgScroll:GetVerticalScroll() or 0) > maxScroll then
+        ui.msgScroll:SetVerticalScroll(maxScroll)
+    end
+    ui.updateMsgScroll(state.msgContentHeight)
+end
+
+function ChatUI.ReflowMessages()
+    if not ui.msgScroll or not ui.msgChild or not ui.updateMsgScroll then
+        return
+    end
+    if ui.msgWrap and not ui.msgWrap:IsShown() then
+        ChatUI.RenderActiveConversation()
+        return
+    end
+
+    local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
+    local prevWidth = state.lastMsgContentWidth or 0
+    local displayCount = state.msgDisplayCount or 0
+
+    if displayCount == 0 or math.abs(contentWidth - prevWidth) < 1 then
+        if displayCount == 0 then
+            state.lastMsgContentWidth = contentWidth
+            ui.msgChild:SetWidth(contentWidth)
+        end
+        local contentHeight = state.msgContentHeight or 1
+        local maxScroll = math.max(0, contentHeight - (ui.msgScroll:GetHeight() or 1))
+        if state.pinnedToBottom then
+            ui.msgScroll:SetVerticalScroll(maxScroll)
+        elseif (ui.msgScroll:GetVerticalScroll() or 0) > maxScroll then
+            ui.msgScroll:SetVerticalScroll(maxScroll)
+        end
+        ui.updateMsgScroll(contentHeight)
+        return
+    end
+
+    state.lastMsgContentWidth = contentWidth
+    ui.msgChild:SetWidth(contentWidth)
+
+    local yOffset = 2
+    local fontSize = Store.GetChatFontSize()
+    for i = 1, displayCount do
+        local row = state.msgPool[i]
+        if row then
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", ui.msgChild, "TOPLEFT", 0, -yOffset)
+            row:SetWidth(contentWidth)
+            if row.isSessionBreak then
+                yOffset = yOffset + 22
+            else
+                row.text:SetWidth(contentWidth - 8)
+                local textHeight = row.text:GetStringHeight()
+                if not textHeight or textHeight < fontSize then
+                    textHeight = fontSize + 2
+                end
+                local rowHeight = math.ceil(textHeight) + 8
+                row:SetHeight(rowHeight)
+                yOffset = yOffset + rowHeight
+            end
+        end
     end
 
     state.msgContentHeight = math.max(1, yOffset + 2)
