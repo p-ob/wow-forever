@@ -711,6 +711,7 @@
 ---@field GetJoinedChannelInfo fun(channelName: string): YapperJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): YapperSendTarget[]
 ---@field SendChat fun(message: string, chatType: string, target?: string|integer): boolean
+---@field ExecuteSlashCommand fun(text: string): boolean
 ---@field SendWhisper fun(playerKey: string, player?: YapperPlayer, text: string): boolean
 ---@field SendGroupChat fun(text: string): boolean
 ---@field CanSendRaidWarning fun(): boolean

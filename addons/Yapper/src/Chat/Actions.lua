@@ -162,6 +162,202 @@ function Actions.SendChat(message, chatType, target)
     return false
 end
 
+local CHAT_SHORTHANDS = {
+    s = "SAY",
+    say = "SAY",
+    y = "YELL",
+    yell = "YELL",
+    p = "PARTY",
+    party = "PARTY",
+    ra = "RAID",
+    raid = "RAID",
+    i = "INSTANCE_CHAT",
+    instance = "INSTANCE_CHAT",
+    g = "GUILD",
+    guild = "GUILD",
+    o = "OFFICER",
+    officer = "OFFICER",
+}
+
+---@type table<string, string>?
+local emoteCmdToToken = nil
+
+---@param slashCmd string -- lowercase with leading "/", e.g. "/dance"
+---@return string?
+local function resolveEmoteToken(slashCmd)
+    local upper = slashCmd:upper()
+    local hashEmotes = _G["hash_EmoteTokenList"]
+    if type(hashEmotes) == "table" then
+        local token = hashEmotes[upper] or hashEmotes[slashCmd]
+        if type(token) == "string" and token ~= "" then
+            return token
+        end
+    end
+
+    if not emoteCmdToToken then
+        emoteCmdToToken = {}
+        local maxIdx = tonumber(_G["MAXEMOTEINDEX"]) or 600
+        for i = 1, maxIdx do
+            local token = _G["EMOTE" .. i .. "_TOKEN"]
+            if type(token) == "string" and token ~= "" then
+                for j = 1, 6 do
+                    local alias = _G["EMOTE" .. i .. "_CMD" .. j]
+                    if type(alias) ~= "string" or alias == "" then
+                        break
+                    end
+                    emoteCmdToToken[alias:lower()] = token
+                end
+            end
+        end
+    end
+    return emoteCmdToToken[slashCmd]
+end
+
+---@param slashCmd string -- lowercase with leading "/", e.g. "/yapper"
+---@return fun(msg: string, editBox?: any)?
+local function resolveSlashHandler(slashCmd)
+    local upper = slashCmd:upper()
+    local hashSlash = _G["hash_SlashCmdList"]
+    if type(hashSlash) == "table" then
+        local fn = hashSlash[upper] or hashSlash[slashCmd]
+        if type(fn) == "function" then
+            return fn
+        end
+    end
+
+    local list = _G["SlashCmdList"]
+    if type(list) == "table" then
+        for key, fn in pairs(list) do
+            if type(key) == "string" and type(fn) == "function" then
+                local i = 1
+                while true do
+                    local alias = _G["SLASH_" .. key .. i]
+                    if type(alias) ~= "string" or alias == "" then
+                        break
+                    end
+                    if alias:lower() == slashCmd then
+                        return fn
+                    end
+                    i = i + 1
+                end
+            end
+        end
+    end
+    return nil
+end
+
+---Attempts to execute a safe, non-protected slash command natively from Yapper's
+---compose input (called on Enter, which is a valid hardware event).
+---Returns true if the command was handled natively, or false if it should be
+---handed off to Blizzard's default chat EditBox (e.g. protected SecureCmdList commands).
+---@param text string
+---@return boolean handled
+function Actions.ExecuteSlashCommand(text)
+    if type(text) ~= "string" then
+        return false
+    end
+    local trimmed = Util.Trim(text)
+    if trimmed:sub(1, 1) ~= "/" then
+        return false
+    end
+
+    local rawCmd, rest = trimmed:match("^/(%S+)%s*(.*)$")
+    if not rawCmd then
+        return false
+    end
+    local cmd = rawCmd:lower()
+    local slashCmd = "/" .. cmd
+    local args = Util.Trim(rest or "")
+
+    -- 1. /roll [max] or /roll [min] [max]
+    if cmd == "roll" or cmd == "random" or cmd == "rnd" or cmd == "rand" then
+        if not RandomRoll then
+            return false
+        end
+        local lo, hi = 1, 100
+        local a, b = args:match("^(%d+)[%s%-]+(%d+)$")
+        if a and b then
+            lo = tonumber(a) or 1
+            hi = tonumber(b) or 100
+        else
+            local single = args:match("^(%d+)$")
+            if single then
+                hi = tonumber(single) or 100
+            end
+        end
+        RandomRoll(lo, hi)
+        return true
+    end
+
+    -- 2. Custom emote (/me, /e, /em, /emote)
+    if cmd == "me" or cmd == "e" or cmd == "em" or cmd == "emote" then
+        if args == "" then
+            return true
+        end
+        if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+            Util.Print("Chat messaging is currently restricted during this encounter.")
+            return true
+        end
+        if C_ChatInfo and C_ChatInfo.SendChatMessage then
+            C_ChatInfo.SendChatMessage(args, "EMOTE")
+            return true
+        end
+        return false
+    end
+
+    -- 3. Chat channel shorthands (/s, /y, /p, /ra, /rw, /i, /g, /o, /w)
+    if cmd == "rw" and args ~= "" then
+        Actions.SendRaidWarning(args)
+        return true
+    end
+    if (cmd == "w" or cmd == "whisper" or cmd == "t" or cmd == "tell") and args ~= "" then
+        local target, msg = args:match("^(%S+)%s+(.+)$")
+        if target and msg then
+            Actions.SendChat(msg, "WHISPER", target)
+            return true
+        end
+        return false
+    end
+    local shorthandType = CHAT_SHORTHANDS[cmd]
+    if shorthandType and args ~= "" then
+        Actions.SendChat(args, shorthandType)
+        return true
+    end
+
+    -- 4. Safe utility commands (/reload, /rl, /played)
+    if cmd == "reload" or cmd == "rl" then
+        if C_UI and C_UI.Reload then
+            C_UI.Reload()
+            return true
+        elseif ReloadUI then
+            ReloadUI()
+            return true
+        end
+        return false
+    end
+    if cmd == "played" and RequestTimePlayed then
+        RequestTimePlayed()
+        return true
+    end
+
+    -- 5. Built-in emotes (/dance, /wave, /cheer, etc.)
+    local emoteToken = resolveEmoteToken(slashCmd)
+    if emoteToken and DoEmote then
+        DoEmote(emoteToken, args ~= "" and args or nil)
+        return true
+    end
+
+    -- 6. Addon & non-protected SlashCmdList handlers (never touches SecureCmdList)
+    local handler = resolveSlashHandler(slashCmd)
+    if handler then
+        local editBox = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox or nil
+        handler(args, editBox)
+        return true
+    end
+
+    return false
+end
+
 ---@param playerKey string
 ---@param player? YapperPlayer
 ---@param text string

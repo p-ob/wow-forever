@@ -145,11 +145,24 @@ local function sendFromComposeBox()
     if trimmed == "" then
         return false
     end
-    if trimmed:sub(1, 1) == "/" and ChatFrame_OpenChat then
-        ui.composeInput:SetText("")
-        ui.composeInput:ClearFocus()
-        ChatFrame_OpenChat(trimmed)
-        return true
+    if trimmed:sub(1, 1) == "/" then
+        if Actions.ExecuteSlashCommand and Actions.ExecuteSlashCommand(trimmed) then
+            state.composeHistory:Push(text)
+            state.composeHistory:Reset()
+            state.drafts[state.activeThreadId] = nil
+            ui.composeInput:SetText("")
+            state.pinnedToBottom = true
+            return false
+        end
+        if ChatFrame_OpenChat then
+            ui.composeInput:SetText("")
+            ui.composeInput:ClearFocus()
+            state.drafts[state.activeThreadId] = nil
+            ChatFrame_OpenChat(trimmed)
+            return true
+        end
+        Util.Print("Slash command must be entered in WoW's default chat box.")
+        return false
     end
 
     local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
@@ -260,13 +273,6 @@ function ChatUI.BuildComposeBar(rightPane)
 
     ui.composeInput:SetScript("OnTextChanged", function(self, userInput)
         local text = self:GetText() or ""
-        if userInput and text:sub(1, 1) == "/" and ChatFrame_OpenChat then
-            self:SetText("")
-            self:ClearFocus()
-            state.drafts[state.activeThreadId] = nil
-            ChatFrame_OpenChat(text)
-            return
-        end
         if userInput then
             state.composeHistory:Reset()
             state.drafts[state.activeThreadId] = (text ~= "") and text or nil

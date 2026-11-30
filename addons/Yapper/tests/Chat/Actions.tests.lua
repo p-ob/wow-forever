@@ -235,5 +235,108 @@ return function(T)
                 _G.GetGuildRosterInfo = nil
             end,
         },
+        {
+            name = "ExecuteSlashCommand handles /roll, /me, shorthands, utilities, emotes, and SlashCmdList, returning false for protected commands",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local rolls, sent, emotes, reloaded, played, slashCalls = {}, {}, {}, 0, 0, {}
+                local lockdown = false
+                _G.RandomRoll = function(lo, hi) table.insert(rolls, { lo = lo, hi = hi }) end
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return lockdown end,
+                    SendChatMessage = function(msg, ctype, _, target)
+                        table.insert(sent, { msg = msg, ctype = ctype, target = target })
+                    end,
+                }
+                _G.DoEmote = function(token, target) table.insert(emotes, { token = token, target = target }) end
+                _G.C_UI = { Reload = function() reloaded = reloaded + 1 end }
+                _G.RequestTimePlayed = function() played = played + 1 end
+                _G.EMOTE1_TOKEN = "DANCE"
+                _G.EMOTE1_CMD1 = "/dance"
+                _G.hash_EmoteTokenList = { ["/WAVE"] = "WAVE" }
+                _G.SlashCmdList = {
+                    MYADDON = function(msg) table.insert(slashCalls, msg) end,
+                }
+                _G.SLASH_MYADDON1 = "/myaddon"
+                _G.SLASH_MYADDON2 = "/ma"
+                local origPrint = _G.print
+                _G.print = function() end
+
+                -- /roll variants
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/roll"), "/roll handled")
+                T.assertEqual(rolls[1].lo, 1, "default min 1")
+                T.assertEqual(rolls[1].hi, 100, "default max 100")
+
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/roll 50"), "/roll 50 handled")
+                T.assertEqual(rolls[2].lo, 1, "single arg min 1")
+                T.assertEqual(rolls[2].hi, 50, "single arg max 50")
+
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/roll 10 20"), "/roll 10 20 handled")
+                T.assertEqual(rolls[3].lo, 10, "range space min 10")
+                T.assertEqual(rolls[3].hi, 20, "range space max 20")
+
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/rnd 5-15"), "/rnd 5-15 handled")
+                T.assertEqual(rolls[4].lo, 5, "range dash min 5")
+                T.assertEqual(rolls[4].hi, 15, "range dash max 15")
+
+                -- /me & lockdown
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/me waves hello"), "/me handled")
+                T.assertEqual(sent[1].ctype, "EMOTE", "/me sends EMOTE")
+                T.assertEqual(sent[1].msg, "waves hello", "/me text preserved")
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/me"), "empty /me consumed without error")
+                T.assertEqual(#sent, 1, "empty /me sends nothing")
+
+                lockdown = true
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/me blocked"), "locked /me handled without handoff")
+                T.assertEqual(#sent, 1, "locked /me sends nothing")
+                lockdown = false
+
+                -- Chat shorthands
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/s hi there"), "/s handled")
+                T.assertEqual(sent[2].ctype, "SAY", "/s routes to SAY")
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/w Borin inv pls"), "/w handled")
+                T.assertEqual(sent[3].ctype, "WHISPER", "/w routes to WHISPER")
+                T.assertEqual(sent[3].target, "Borin", "/w target parsed")
+                T.assertEqual(sent[3].msg, "inv pls", "/w message parsed")
+                T.assertFalse(ns.Actions.ExecuteSlashCommand("/s"), "bare /s falls back to Blizzard")
+
+                -- Utilities
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/rl"), "/rl handled")
+                T.assertEqual(reloaded, 1, "C_UI.Reload called")
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/played"), "/played handled")
+                T.assertEqual(played, 1, "RequestTimePlayed called")
+
+                -- Built-in emotes (hash table + EMOTE*_CMD* fallback)
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/wave Thrall"), "/wave via hash_EmoteTokenList")
+                T.assertEqual(emotes[1].token, "WAVE", "WAVE token")
+                T.assertEqual(emotes[1].target, "Thrall", "emote target preserved")
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/dance"), "/dance via EMOTE*_CMD* fallback")
+                T.assertEqual(emotes[2].token, "DANCE", "DANCE token")
+                T.assertNil(emotes[2].target, "no target when omitted")
+
+                -- Addon SlashCmdList
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/ma status"), "addon SlashCmdList alias handled")
+                T.assertEqual(slashCalls[1], "status", "args passed to SlashCmdList handler")
+
+                -- Protected / unknown commands return false for Blizzard handoff
+                T.assertFalse(ns.Actions.ExecuteSlashCommand("/cast Fireball"), "protected /cast not handled natively")
+                T.assertFalse(ns.Actions.ExecuteSlashCommand("hello"), "non-slash returns false")
+
+                _G.RandomRoll = nil
+                _G.DoEmote = nil
+                _G.C_UI = nil
+                _G.RequestTimePlayed = nil
+                _G.EMOTE1_TOKEN = nil
+                _G.EMOTE1_CMD1 = nil
+                _G.hash_EmoteTokenList = nil
+                _G.SlashCmdList = nil
+                _G.SLASH_MYADDON1 = nil
+                _G.SLASH_MYADDON2 = nil
+                _G.print = origPrint
+            end,
+        },
     })
 end
