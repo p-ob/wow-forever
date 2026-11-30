@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "addons/*/src/*.toc"
+  workflow_dispatch:
+    inputs:
+      addon:
+        description: "Addon folder name to release (e.g. Yapper)"
+        required: true
+        type: string
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check for new addon versions
+        id: check
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ADDON_NAME: ${{ inputs.addon }}
+          BASE_REF: ${{ github.event.before }}
+          HEAD_REF: ${{ github.sha }}
+        run: |
+          if ($env:EVENT_NAME -eq "workflow_dispatch") {
+            ./scripts/release.ps1 -AddonName $env:ADDON_NAME -HeadRef $env:HEAD_REF -CheckOnly
+          } else {
+            ./scripts/release.ps1 -BaseRef $env:BASE_REF -HeadRef $env:HEAD_REF -CheckOnly
+          }
+
+      - name: Install Lua 5.1
+        if: steps.check.outputs.has_releases == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends lua5.1
+          lua5.1 -v
+
+      - name: Run tests
+        if: steps.check.outputs.has_releases == 'true'
+        shell: pwsh
+        run: ./scripts/test.ps1
+
+      - name: Package and publish GitHub Releases
+        if: steps.check.outputs.has_releases == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          ADDON_NAME: ${{ inputs.addon }}
+          BASE_REF: ${{ github.event.before }}
+          HEAD_REF: ${{ github.sha }}
+        run: |
+          if ($env:EVENT_NAME -eq "workflow_dispatch") {
+            ./scripts/release.ps1 -AddonName $env:ADDON_NAME -HeadRef $env:HEAD_REF
+          } else {
+            ./scripts/release.ps1 -BaseRef $env:BASE_REF -HeadRef $env:HEAD_REF
+          }

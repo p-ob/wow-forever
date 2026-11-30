@@ -85,9 +85,10 @@ Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists, scan f
 
 Run it with `pwsh ./scripts/test.ps1` on Linux/macOS.
 
-### Continuous Integration
+### Continuous Integration & Automated Releases
 
-[`.github/workflows/test.yml`](.github/workflows/test.yml) runs `scripts/test.ps1` on `ubuntu-latest` for pushes to `main` and pull requests that touch `addons/**`, `scripts/**`, or the workflow itself. It can also be triggered manually from the Actions tab.
+- [`.github/workflows/test.yml`](.github/workflows/test.yml) runs `scripts/test.ps1` on `ubuntu-latest` for pushes to `main` and pull requests that touch `addons/**`, `scripts/**`, or the workflow itself. It can also be triggered manually from the Actions tab.
+- [`.github/workflows/release.yml`](.github/workflows/release.yml) automatically tags and publishes a GitHub Release whenever a `.toc` file's `## Version:` is bumped on `main` (e.g. `Yapper-v0.4.0`), gating on `scripts/test.ps1`, attaching the packaged `.zip` from `scripts/package.ps1`, and generating release notes scoped to that addon's commits. You can also trigger it manually via **Actions → Release → Run workflow** for any addon, or preview locally with `.\scripts\release.ps1 -AddonName Yapper -DryRun`.
 
 ## Useful In-Game Commands
 
