@@ -14,6 +14,9 @@ local RECOMMENDED_BLIZZ_MESSAGES = {
     { group = "WHISPER", label = "Whisper" },
     { group = "BN_WHISPER", label = "BNet" },
     { group = "PARTY", label = "Party" },
+    { group = "RAID", label = "Raid" },
+    { group = "RAID_WARNING", label = "Raid Warning" },
+    { group = "INSTANCE_CHAT", label = "Instance" },
     { group = "GUILD", label = "Guild", requireGuild = true },
     { group = "LOOT", label = "Loot" },
 }
@@ -109,9 +112,9 @@ function Actions.FixBlizzardChatConfig()
             pcall(addMsgs, 1, grp)
             if grp == "PARTY" then
                 pcall(addMsgs, 1, "PARTY_LEADER")
-                pcall(addMsgs, 1, "INSTANCE_CHAT")
+            elseif grp == "INSTANCE_CHAT" then
                 pcall(addMsgs, 1, "INSTANCE_CHAT_LEADER")
-                pcall(addMsgs, 1, "RAID")
+            elseif grp == "RAID" then
                 pcall(addMsgs, 1, "RAID_LEADER")
             elseif grp == "WHISPER" then
                 pcall(addMsgs, 1, "WHISPER_INFORM")

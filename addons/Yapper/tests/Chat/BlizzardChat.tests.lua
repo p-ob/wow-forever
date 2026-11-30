@@ -31,8 +31,22 @@ return function(T)
 
                 local fixed = ns.Actions.FixBlizzardChatConfig()
                 T.assertTrue(fixed, "FixBlizzardChatConfig applied fixes")
-                T.assertTrue(addedMsgs["PARTY"] and addedMsgs["RAID"] and addedMsgs["WHISPER_INFORM"], "party/raid/whisper groups restored")
+                T.assertTrue(addedMsgs["PARTY"] and addedMsgs["PARTY_LEADER"], "party groups restored")
+                T.assertTrue(addedMsgs["RAID"] and addedMsgs["RAID_LEADER"] and addedMsgs["RAID_WARNING"], "raid and raid warning groups restored")
+                T.assertTrue(addedMsgs["INSTANCE_CHAT"] and addedMsgs["INSTANCE_CHAT_LEADER"], "instance groups restored")
+                T.assertTrue(addedMsgs["WHISPER_INFORM"], "whisper groups restored")
                 T.assertTrue(addedChans["General"], "General channel re-added")
+
+                -- Audit flags missing Raid/Raid Warning even when Party is already enabled
+                _G.GetChatWindowMessages = function()
+                    return "SAY", "YELL", "WHISPER", "BN_WHISPER", "PARTY", "INSTANCE_CHAT", "GUILD", "LOOT"
+                end
+                _G.GetChannelList = function()
+                    return 1, "General - Orgrimmar", false
+                end
+                local raidAudit = ns.Actions.AuditBlizzardChatConfig()
+                T.assertTrue(raidAudit.hasIssues, "audit flags missing Raid and Raid Warning independently of Party")
+                T.assertEqual(#raidAudit.missingMessageGroups, 2, "two raid groups missing")
 
                 -- Visibility toggle
                 local cf1State = { alpha = 1, mouse = true, links = true }

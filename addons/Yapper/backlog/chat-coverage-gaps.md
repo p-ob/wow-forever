@@ -51,7 +51,7 @@ Each item has a checkbox. Tick it when the item ships, and note the PR or commit
 - **Proposal:** In raids, group cards by subgroup (`GetRaidRosterInfo` → subgroup 1–8) under collapsible headers, and/or use a compact 22px row mode. Collapse sidebar members by default in raids.
 - **Acceptance:** A 40-player raid roster is scannable without excessive scrolling.
 
-### [ ] R5 — Blizzard chat health check doesn't audit Raid / Instance / Raid Warning · **P2**
+### [x] R5 — Blizzard chat health check doesn't audit Raid / Instance / Raid Warning · **P2**
 - **Today:** `RECOMMENDED_BLIZZ_MESSAGES` in [Chat/BlizzardChat.lua](../src/Chat/BlizzardChat.lua) only checks `PARTY`. `FixBlizzardChatConfig` *adds* `RAID`/`RAID_LEADER`/`INSTANCE_CHAT*` only as side effects of fixing `PARTY`, and never adds `RAID_WARNING`.
 - **Proposal:** Audit `RAID`, `RAID_WARNING`, and `INSTANCE_CHAT` as separate entries (or as a grouped "Group" check that verifies all sub-types).
 - **Acceptance:** If Raid is unchecked in Blizzard's General tab, the Settings check and warning banner flag it, and **Fix** restores it.
