@@ -5,7 +5,7 @@ A suite of addons for **World of Warcraft: Forever**.
 ## Project Structure
 
 - `addons/<AddonName>/` — one folder per addon: `src/` (installable runtime files + `.toc`), `tests/` (unit tests), and a `README.md`.
-- `scripts/` — install/uninstall, test runner, and offline API query tooling.
+- `scripts/` — install/uninstall, test runner, packager/release, and offline API query tooling.
 - `assets/` — shared assets (e.g. the addon icon).
 - `AGENTS.md` — development guide and engine gotchas for WoW: Forever.
 
@@ -13,7 +13,7 @@ A suite of addons for **World of Warcraft: Forever**.
 
 | Addon | Description | Slash Commands |
 | --- | --- | --- |
-| [`Yapper`](addons/Yapper/README.md) | Persistent chat analytics (**Yapper - Analytics**) and a dedicated two-pane chat client (**Yapper - Chat**) for channels, DMs, and live/archived party threads. | `/yap`, `/yap chat`, `/yap settings` |
+| [`Yapper`](addons/Yapper/README.md) | Unified chat client (**Chat**), persistent chat analytics (**Analytics**), and inline **Settings** — with channels, DMs/Battle.net whispers, live/archived party & raid threads (Roster, Loot, Voice), and standalone player profiles. | `/yap`, `/yap chat`, `/yap analytics`, `/yap party`, `/yap loot`, `/yap settings` |
 | [`helloworld`](addons/helloworld/README.md) | Minimal starter addon that prints a greeting on login and via slash command. | `/hw`, `/helloworld` |
 
 ## Installation & Local Development

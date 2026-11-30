@@ -35,4 +35,4 @@ Or copy `addons/helloworld/src` into `World of Warcraft\_forever_\Interface\AddO
 - `src/helloworld.toc` — Addon metadata (`Interface: 16001`, `Category: P-OB`, `IconTexture`) and load list.
 - `src/helloworld.lua` — Login event listener (`PLAYER_LOGIN`) and `/hw` / `/helloworld` slash command handler.
 - `src/icon.tga` — 64×64 addon icon displayed in the in-game AddOns list.
-- `tests/test_helloworld.lua` — Lua 5.1 smoke test executed via `.\scripts\test.ps1`.
+- `tests/helloworld.tests.lua` — Lua 5.1 smoke test executed via `.\scripts\test.ps1`.
