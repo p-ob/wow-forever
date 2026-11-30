@@ -98,7 +98,7 @@ Each item has a checkbox. Tick it when the item ships, and note the PR or commit
 ### [x] O1 — Emotes & skill level ups not captured · **P2**
 - `CHAT_MSG_EMOTE` (custom `/me`), `CHAT_MSG_TEXT_EMOTE` (`/wave`, etc.), and `CHAT_MSG_SKILL` (skill level ups) are now captured into a dedicated read-only `#System` channel (`channel:System`, per-character, capped at `MAX_SYSTEM_MESSAGES = 200`), rendered in skill blue / emote orange without polluting Analytics, and merged into `All Chat` unless `#System` is muted.
 
-### [ ] O2 — System messages (`/roll`, etc.) not displayed · **P2**
+### [x] O2 — System messages (`/roll`, etc.) not displayed · **P2**
 - `CHAT_MSG_SYSTEM` is only used to detect offline-whisper errors ([Events.lua](../src/Core/Events.lua) → `HandleSystemOfflineMessage`).
 - **Proposal:** Parse `/roll` results (`RANDOM_ROLL_RESULT` global string pattern) and append them as system lines in the active Party/Raid thread (useful for loot-roll disputes in the Party hub). Consider a lightweight `System` stream for everything else.
 

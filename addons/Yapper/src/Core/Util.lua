@@ -677,6 +677,7 @@ local GROUP_CHAT_TAG_LABELS = {
     Raid = "Raid",
     RaidWarning = "Raid Warning",
     LootAlert = "LOOT",
+    Roll = "Roll",
 }
 
 ---@param chatType? string Group message subtype stored on YapperPartyMessage.chatType

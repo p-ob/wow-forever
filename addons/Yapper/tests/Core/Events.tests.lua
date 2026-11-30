@@ -171,6 +171,12 @@ return function(T)
                 local raidThread = ns.Store.GetActiveParty()
                 T.assertTrue(raidThread ~= nil and #raidThread.messages == 1, "raid warning appended to active raid thread")
                 T.assertEqual(raidThread.messages[1].chatType, "RaidWarning", "CHAT_MSG_RAID_WARNING preserves RaidWarning subtype")
+
+                -- /roll results in CHAT_MSG_SYSTEM append as Roll lines in active group chat
+                Mock.FireEvent("CHAT_MSG_SYSTEM", "Borin rolls 94 (1-100)")
+                T.assertEqual(#raidThread.messages, 2, "roll recorded in active raid thread")
+                T.assertEqual(raidThread.messages[2].chatType, "Roll", "roll message uses Roll subtype")
+                T.assertTrue(raidThread.messages[2].m:find("94", 1, true) ~= nil, "roll value preserved")
             end,
         },
     })

@@ -282,7 +282,14 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "CHAT_MSG_SYSTEM" then
         local text = ...
         if not (hasanysecretvalues and hasanysecretvalues(text)) and type(text) == "string" then
+            local handled = false
             if ns.Actions and ns.Actions.HandleSystemOfflineMessage and ns.Actions.HandleSystemOfflineMessage(text) then
+                handled = true
+            end
+            if Store.RecordPartyRollChat and Store.RecordPartyRollChat(text) then
+                handled = true
+            end
+            if handled then
                 scheduleUIRefresh()
             end
         end

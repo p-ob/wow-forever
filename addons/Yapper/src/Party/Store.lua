@@ -514,6 +514,26 @@ function Store.RecordPartySystemMessage(text, chatType)
     return "party:" .. active.id
 end
 
+---@param text string
+---@return boolean recorded
+function Store.RecordPartyRollChat(text)
+    if type(text) ~= "string" or text == "" then
+        return false
+    end
+    local active = Store.GetActiveParty()
+    if not active then
+        return false
+    end
+    local rollerRaw, rollStr, minStr, maxStr = text:match("^(.+) rolls (%d+) %((%d+)%-(%d+)%)$")
+    if not rollerRaw or not rollStr then
+        return false
+    end
+    local displayName, _, classToken = Store.ResolvePartyParticipant(active, rollerRaw)
+    local colored = Util.ColorizeName(displayName, classToken)
+    local formatted = string.format("%s rolled |cffffd100%s|r |cff8c96a6(%s-%s)|r", colored, rollStr, minStr, maxStr)
+    return Store.RecordPartySystemMessage(formatted, "Roll") ~= nil
+end
+
 ---@return YapperPartyThread?
 function Store.GetActiveParty()
     local db = Store.GetDB()

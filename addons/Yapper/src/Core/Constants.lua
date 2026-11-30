@@ -253,6 +253,7 @@ ns.CHANNEL_COLORS = {
     Raid = "ff7f00",
     RaidWarning = "ff4800",
     LootAlert = "ff4d4d",
+    Roll = "ffd100",
     Guild = "40ff40",
     Officer = "40c040",
     System = "ffdf5d",

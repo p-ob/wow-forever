@@ -600,6 +600,7 @@
 ---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean): YapperPartyThread?
 ---@field RecordPartyMessage fun(senderKey: string, senderName: string, senderClass?: string, text: string, chatType?: string, lineID?: integer): string?
 ---@field RecordPartySystemMessage fun(text: string, chatType?: string): string?
+---@field RecordPartyRollChat fun(text: string): boolean
 ---@field GetActiveParty fun(): YapperPartyThread?
 ---@field GetArchivedParties fun(): YapperPartyThread[]
 ---@field GetPartyById fun(partyId: string): YapperPartyThread?
