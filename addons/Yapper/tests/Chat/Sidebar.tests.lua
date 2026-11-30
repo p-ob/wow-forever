@@ -52,6 +52,13 @@ return function(T)
                 T.assertEqual(chanOrder[1], "Guild", "Guild sorted first among regular channels")
                 T.assertEqual(chanOrder[2], "General", "General sorted second")
                 T.assertEqual(chanOrder[3], "LFG", "LFG sorted third")
+                local foundSystem = false
+                for i = 1, #entries do
+                    if entries[i].kind == "channel" and entries[i].channelName == "System" then
+                        foundSystem = (entries[i].isJoined == true)
+                    end
+                end
+                T.assertTrue(foundSystem, "System channel included as permanent active channel")
                 T.assertTrue(hiddenToggle ~= nil and hiddenToggle.label == "+ 1 hidden", "hidden custom channel collapsed into toggle")
 
                 -- Expanding hidden channels reveals CustomChan

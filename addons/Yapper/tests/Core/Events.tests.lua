@@ -86,6 +86,29 @@ return function(T)
                 -- Self-whisper via WHISPER_INFORM is skipped to avoid double-counting
                 Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "note to self", "Aria Thornfield-Camelot", "", "", "", "", 0, 0, "", 0, 104)
                 T.assertEqual(#ns.Store.GetDMThreads(), 1, "self-whisper did not create a DM thread")
+
+                -- Skill level ups and emotes route into channel:System and guard secrets
+                Mock.FireEvent("CHAT_MSG_SKILL", "Your skill in Herbalism has increased to 50.", "", "", "", "", "", 0, 0, "", 0, 105, "")
+                Mock.FireEvent("CHAT_MSG_EMOTE", "cheers loudly.", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 106, "Player-1001-0000BBBB")
+                Mock.FireEvent("CHAT_MSG_TEXT_EMOTE", "Borin Ironbrook waves at you.", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 107, "Player-1001-0000BBBB")
+
+                _G.hasanysecretvalues = function(...)
+                    for i = 1, select("#", ...) do
+                        if select(i, ...) == "__SECRET__" then
+                            return true
+                        end
+                    end
+                    return false
+                end
+                Mock.FireEvent("CHAT_MSG_EMOTE", "__SECRET__", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 108, "Player-1001-0000BBBB")
+                _G.hasanysecretvalues = function() return false end
+
+                local sysMsgs = ns.Store.GetSystemMessages()
+                T.assertEqual(#sysMsgs, 3, "skill, emote, and text_emote recorded while secret dropped")
+                T.assertEqual(sysMsgs[1].kind, "skill", "CHAT_MSG_SKILL -> skill")
+                T.assertEqual(sysMsgs[2].kind, "emote", "CHAT_MSG_EMOTE -> emote")
+                T.assertEqual(sysMsgs[3].kind, "text_emote", "CHAT_MSG_TEXT_EMOTE -> text_emote")
+                T.assertEqual(newMsgEvents[#newMsgEvents].tid, "channel:System", "ChatWindow notified for channel:System")
             end,
         },
         {

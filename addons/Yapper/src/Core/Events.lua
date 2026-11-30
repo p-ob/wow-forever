@@ -122,6 +122,13 @@ local LOCAL_CHAT_EVENTS = {
     CHAT_MSG_YELL = "Local",
 }
 
+---@type table<string, YapperSystemMessageKind>
+local SYSTEM_CHAT_EVENTS = {
+    CHAT_MSG_SKILL = "skill",
+    CHAT_MSG_EMOTE = "emote",
+    CHAT_MSG_TEXT_EMOTE = "text_emote",
+}
+
 ---@type table<string, boolean>
 local VOICE_EVENTS = {
     VOICE_CHAT_CHANNEL_JOINED = true,
@@ -188,6 +195,9 @@ for ev in pairs(SIMPLE_CHAT_EVENTS) do
     eventFrame:RegisterEvent(ev)
 end
 for ev in pairs(LOCAL_CHAT_EVENTS) do
+    eventFrame:RegisterEvent(ev)
+end
+for ev in pairs(SYSTEM_CHAT_EVENTS) do
     eventFrame:RegisterEvent(ev)
 end
 for ev in pairs(VOICE_EVENTS) do
@@ -430,6 +440,13 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     elseif LOCAL_CHAT_EVENTS[event] then
         local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
         recordLocalChat(LOCAL_CHAT_EVENTS[event], text, playerName, lineID, guid)
+    elseif SYSTEM_CHAT_EVENTS[event] then
+        local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
+        if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid) then
+            return
+        end
+        local recorded, threadId, isSelf = Store.RecordSystemMessage(SYSTEM_CHAT_EVENTS[event], text, playerName, guid, lineID)
+        handleRecordedMessage(recorded, threadId, isSelf)
     elseif SIMPLE_CHAT_EVENTS[event] then
         local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
         if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid) then

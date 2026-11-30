@@ -149,5 +149,80 @@ return function(T)
                 T.assertFalse(ns.Store.IsChannelMuted("Trade (Services)"), "chat mute does not affect Analytics mute")
             end,
         },
+        {
+            name = "RecordSystemMessage stores skill ups and emotes per character without polluting Analytics",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetGuidInfo("Player-1001-0000EMOT", "Warrior", "WARRIOR", "Human", "Human", 2, "Garrick", "Camelot")
+
+                local okSkill, tidSkill, selfSkill = ns.Store.RecordSystemMessage("skill", "Your skill in Mining has increased to 125.", "", nil, 801)
+                T.assertTrue(okSkill, "skill up recorded")
+                T.assertEqual(tidSkill, "channel:System", "routed to channel:System")
+                T.assertFalse(selfSkill, "skill up marked non-self for unread tracking")
+
+                -- Duplicate lineID skipped
+                local dupOk = ns.Store.RecordSystemMessage("skill", "Your skill in Mining has increased to 125.", "", nil, 801)
+                T.assertFalse(dupOk, "duplicate system lineID skipped")
+
+                local okEmote, tidEmote, selfEmote = ns.Store.RecordSystemMessage("emote", "waves excitedly.", "Garrick-Camelot", "Player-1001-0000EMOT", 802)
+                T.assertTrue(okEmote, "custom emote recorded")
+                T.assertEqual(tidEmote, "channel:System", "emote routed to channel:System")
+                T.assertFalse(selfEmote, "other player's emote not self")
+
+                local okTextEmote, _, selfTextEmote = ns.Store.RecordSystemMessage("text_emote", "You dance with joy.", "Aria Thornfield-Camelot", Mock.GetState().playerGuid, 803)
+                T.assertTrue(okTextEmote, "text emote recorded")
+                T.assertTrue(selfTextEmote, "own emote marked self")
+
+                local msgs = ns.Store.GetSystemMessages()
+                T.assertEqual(#msgs, 3, "3 system messages stored")
+                T.assertEqual(msgs[1].kind, "skill", "first is skill")
+                T.assertNil(msgs[1].senderKey, "skill has no senderKey")
+                T.assertEqual(msgs[2].kind, "emote", "second is emote")
+                T.assertEqual(msgs[2].senderKey, "Garrick-Camelot", "emote senderKey normalized")
+                T.assertEqual(msgs[2].senderClass, "WARRIOR", "emote class resolved from GUID")
+                T.assertEqual(msgs[3].kind, "text_emote", "third is text_emote")
+
+                -- Search filtering matches message text or sender name
+                T.assertEqual(#ns.Store.GetSystemMessages("mining"), 1, "search matches skill text")
+                T.assertEqual(#ns.Store.GetSystemMessages("garrick"), 1, "search matches emote sender")
+
+                -- Must NOT pollute db.players or Analytics leaderboard
+                T.assertNil(ns.Store.GetPlayer("Garrick-Camelot"), "emote sender not added to db.players")
+                local lb, grandTotal = ns.Store.GetLeaderboard("all")
+                T.assertEqual(#lb, 0, "leaderboard unaffected by system messages")
+                T.assertEqual(grandTotal, 0, "grandTotal unaffected by system messages")
+
+                -- Per-character scoping: alt does not see main's system messages
+                Mock.SetState({
+                    playerName = "Altchar",
+                    playerFullName = "Altchar",
+                    playerGuid = "Player-1001-0000ALT2",
+                })
+                local altNS = Mock.LoadYapperCore()
+                altNS.Store.Init()
+                T.assertEqual(#altNS.Store.GetSystemMessages(), 0, "alt does not see main's system messages")
+            end,
+        },
+        {
+            name = "RecordSystemMessage enforces MAX_SYSTEM_MESSAGES cap",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                local cap = ns.Config.MAX_SYSTEM_MESSAGES
+                for i = 1, cap + 15 do
+                    ns.Store.RecordSystemMessage("skill", "Skill " .. i, "", nil, 9000 + i)
+                end
+
+                local msgs = ns.Store.GetSystemMessages()
+                T.assertEqual(#msgs, cap, "capped at MAX_SYSTEM_MESSAGES")
+                T.assertEqual(msgs[1].m, "Skill 16", "oldest entries evicted first")
+                T.assertEqual(msgs[#msgs].m, "Skill " .. (cap + 15), "newest entry preserved")
+            end,
+        },
     })
 end

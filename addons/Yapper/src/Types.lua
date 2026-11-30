@@ -271,6 +271,17 @@
 ---@field lastTime integer
 ---@field messages YapperBNetMessage[]
 
+---@alias YapperSystemMessageKind "skill" | "emote" | "text_emote"
+
+---@class YapperSystemMessage
+---@field t integer Unix timestamp
+---@field kind YapperSystemMessageKind
+---@field m string Message text
+---@field owner? string Character GUID that observed this message
+---@field senderKey? string Normalized playerKey (for emotes)
+---@field senderName? string Display name (for emotes)
+---@field senderClass? string English class token (for emotes, if known)
+
 ---@class YapperDMThreadSummary
 ---@field playerKey string
 ---@field name string
@@ -304,6 +315,7 @@
 ---@field players table<string, YapperPlayer> Normalized "Name-Realm" -> player stats
 ---@field parties YapperPartyThread[] Live & archived party chat threads
 ---@field bnetThreads? table<string, YapperBNetThread> Account-wide Battle.net whisper threads
+---@field systemMessages? YapperSystemMessage[] Per-character system messages (skill level ups & emotes)
 ---@field sessions? integer[] Login timestamps for session dividers in chat
 ---@field totalMessages integer Total stored messages across all player ring buffers
 
@@ -349,6 +361,7 @@
 ---@field MAX_ARCHIVED_PARTIES integer
 ---@field MAX_PARTY_MESSAGES integer
 ---@field MAX_RAID_MESSAGES integer
+---@field MAX_SYSTEM_MESSAGES integer
 ---@field SPAM_FOLD_WINDOW_SECONDS integer
 ---@field DAILY_RETENTION_DAYS integer
 ---@field REFRESH_THROTTLE_SECONDS number
@@ -569,6 +582,8 @@
 ---@field RecordBNetMessage fun(bnetKey: string, displayName: string, battleTag?: string, bnetAccountID?: integer, text: string, isOutgoing: boolean, lineID?: integer): boolean, string?, boolean?
 ---@field GetBNetThread fun(bnetKey: string): YapperBNetThread?
 ---@field GetBNetConversation fun(bnetKey: string): YapperBNetMessage[]
+---@field RecordSystemMessage fun(kind: YapperSystemMessageKind, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?, boolean?
+---@field GetSystemMessages fun(searchQuery?: string): YapperSystemMessage[]
 ---@field GetDMThreads fun(): YapperDMThreadSummary[]
 ---@field GetDMConversation fun(partnerKey: string): YapperDMMessage[]
 ---@field IncrementUnread fun(threadId: string)

@@ -30,6 +30,7 @@ local PERMANENT_CHANNELS = {
     LFG = true,
     Local = true,
     LocalDefense = true,
+    System = true,
     Trade = true,
     ["Trade (Local)"] = true,
     ["Trade (Services)"] = true,
@@ -42,6 +43,7 @@ local REGULAR_SORT_ORDER = {
     LFG = 4,
     Local = 5,
     LocalDefense = 6,
+    System = 7,
 }
 
 local TRADE_SORT_ORDER = {
@@ -174,6 +176,7 @@ local function buildSidebarEntries()
     ---@type table<string, boolean>
     local joinedSet = {
         ["local"] = true,
+        ["system"] = true,
     }
     if IsInGuild and IsInGuild() then
         joinedSet["guild"] = true
@@ -185,6 +188,7 @@ local function buildSidebarEntries()
     addChan("LFG")
     addChan("Local")
     addChan("LocalDefense")
+    addChan("System")
     addChan("Trade")
     addChan("Trade (Local)")
     addChan("Trade (Services)")
@@ -667,6 +671,7 @@ local function openSidebarContextMenu(e)
         local canJoin = (not e.isJoined)
             and (not ns.CITY_ONLY_CHANNELS[chName])
             and chName ~= "Local"
+            and chName ~= "System"
             and chName ~= "Guild"
             and chName ~= "Officer"
 
@@ -1129,7 +1134,9 @@ local function getOrCreateSidebarRow(index)
             elseif e.kind == "channel" and e.channelName then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:AddLine("#" .. e.channelName, Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-                if e.isJoined then
+                if e.channelName == "System" then
+                    GameTooltip:AddLine("System feed · Skill level ups & emotes (read-only)", 0.78, 0.74, 0.62)
+                elseif e.isJoined then
                     local joinedInfo = Actions.GetJoinedChannelInfo(e.channelName)
                     local shardLabel = joinedInfo and Util.FormatShardLabel(joinedInfo.shard) or nil
                     if shardLabel and joinedInfo then

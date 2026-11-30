@@ -72,6 +72,22 @@ local function openMessageContextMenu(row)
 
     local senderKey = row.senderKey
     if not senderKey then
+        if cleanCopy == "" then
+            return
+        end
+        local heading = "|cff" .. (ns.CHANNEL_COLORS.System or "ffdf5d") .. "#System|r"
+        ---@type YapperContextMenuItem[]
+        local items = {
+            {
+                label = "Copy Message",
+                onClick = function()
+                    if ns.UI and ns.UI.CopyDialog then
+                        ns.UI.CopyDialog.Show(cleanCopy, "Copy Message (Ctrl+C)")
+                    end
+                end,
+            },
+        }
+        Widgets.ShowContextMenu(heading, items)
         return
     end
     local p = Store.GetPlayer(senderKey)
@@ -253,7 +269,7 @@ local function getOrCreateMsgRow(index)
         if self._lastLinkClick and (GetTime() - self._lastLinkClick) < 0.1 then
             return
         end
-        if button == "RightButton" and (self.senderKey or self.isBNet) then
+        if button == "RightButton" and (self.senderKey or self.isBNet or self.rawText) then
             openMessageContextMenu(self)
         end
     end)
@@ -488,6 +504,52 @@ local function setThreadHeaderSub(subText)
             ui.threadTitle:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -8, 0)
         end
     end
+end
+
+local SYSTEM_SKILL_COLOR = "7aa2ff"
+local SYSTEM_EMOTE_COLOR = "ff8040"
+
+---@param entry YapperSystemMessage
+---@param includeChannelTag boolean
+---@param searchQuery string
+---@return YapperRenderedLine
+local function formatSystemLine(entry, includeChannelTag, searchQuery)
+    local tsPrefix = Util.FormatChatTimestampPrefix(entry.t)
+    local tag = ""
+    if includeChannelTag then
+        local chColor = Util.GetChannelColor("System")
+        tag = "|cff" .. chColor .. "[System]|r "
+    end
+
+    local rawBody = tostring(entry.m or "")
+    local linkified = Util.LinkifyURLs(rawBody)
+    local msgText, isMatch = Util.HighlightText(linkified, searchQuery, "ffd84d")
+
+    local line
+    if entry.kind == "skill" then
+        line = string.format("%s%s|cff%s%s|r", tsPrefix, tag, SYSTEM_SKILL_COLOR, msgText)
+    elseif entry.kind == "emote" and entry.senderKey and entry.senderKey ~= "" then
+        local p = Store.GetPlayer(entry.senderKey)
+        local displayName = entry.senderName or (p and p.name) or entry.senderKey
+        local classFile = entry.senderClass or (p and p.class) or nil
+        local coloredSender = Util.ColorizeName(displayName, classFile)
+        local isSelf = Util.IsSelfPlayer(entry.senderKey, p)
+        local senderDisplay = isSelf
+            and coloredSender
+            or string.format("|Hyapperplayer:%s|h%s|h", entry.senderKey, coloredSender)
+        line = string.format("%s%s%s |cff%s%s|r", tsPrefix, tag, senderDisplay, SYSTEM_EMOTE_COLOR, msgText)
+    else
+        line = string.format("%s%s|cff%s%s|r", tsPrefix, tag, SYSTEM_EMOTE_COLOR, msgText)
+    end
+
+    return {
+        line = line,
+        isMatch = isMatch,
+        timestamp = entry.t,
+        senderKey = entry.senderKey,
+        senderName = entry.senderName,
+        rawText = rawBody,
+    }
 end
 
 function ChatUI.RenderActiveConversation()
@@ -813,12 +875,28 @@ function ChatUI.RenderActiveConversation()
     end
 
     -- Channel or All Chat
+    if kind == "channel" and val == "System" then
+        local chanColor = Util.GetChannelColor("System")
+        ui.threadTitle:SetText("|cff" .. chanColor .. "#|r System")
+        setThreadHeaderSub("|cff8c96a6Skill level ups & emotes|r")
+        ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "System channel (read-only) · Use /me or /emote in WoW chat")
+
+        local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
+        local sysStart = math.max(1, #sysMsgs - MAX_RENDERED_MESSAGES + 1)
+        for i = sysStart, #sysMsgs do
+            table.insert(rendered, formatSystemLine(sysMsgs[i], false, state.threadSearchQuery))
+        end
+
+        renderMessageLines(rendered, "No skill level ups or emotes recorded yet.", true)
+        return
+    end
+
     local channelId = nil
     local liveChannelShard = nil
     if kind == "channel" then
         channelId = Store.GetChannelId(val)
         local chanColor = Util.GetChannelColor(val)
-        local joinedInfo = (val ~= "Local" and val ~= "Guild" and val ~= "Officer")
+        local joinedInfo = (val ~= "Local" and val ~= "Guild" and val ~= "Officer" and val ~= "System")
             and Actions.GetJoinedChannelInfo(val)
             or nil
         liveChannelShard = joinedInfo and joinedInfo.shard or nil
@@ -914,6 +992,27 @@ function ChatUI.RenderActiveConversation()
             rawText = tostring(item.m or ""),
             msgRef = item.msg,
         })
+    end
+
+    if kind == "all" and not Store.IsChatChannelMuted("System") then
+        local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
+        if #sysMsgs > 0 then
+            local sysStart = math.max(1, #sysMsgs - MAX_RENDERED_MESSAGES + 1)
+            for i = sysStart, #sysMsgs do
+                table.insert(rendered, formatSystemLine(sysMsgs[i], true, state.threadSearchQuery))
+            end
+            for i = 1, #rendered do
+                rendered[i]._seq = i
+            end
+            table.sort(rendered, function(a, b)
+                local ta = a.timestamp or 0
+                local tb = b.timestamp or 0
+                if ta ~= tb then
+                    return ta < tb
+                end
+                return (a._seq or 0) < (b._seq or 0)
+            end)
+        end
     end
 
     local emptyMsg = (kind == "channel")

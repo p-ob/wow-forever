@@ -275,6 +275,95 @@ function Store.GetBNetConversation(bnetKey)
     return out
 end
 
+---@param kind YapperSystemMessageKind
+---@param text string
+---@param playerName? string
+---@param guid? string
+---@param lineID? integer
+---@return boolean recorded, string? threadId, boolean? isSelf
+function Store.RecordSystemMessage(kind, text, playerName, guid, lineID)
+    local db = Store.GetDB()
+    if not db or type(text) ~= "string" or text == "" then
+        return false
+    end
+    if Store.IsDuplicateLineID(lineID) then
+        return false
+    end
+
+    local senderKey = nil
+    local senderName = nil
+    local senderClass = nil
+    local isSelf = false
+    if type(playerName) == "string" and playerName ~= "" then
+        local normKey, shortName = Util.NormalizePlayer(playerName)
+        senderKey = normKey
+        local existing = Store.GetPlayer(normKey)
+        if not existing and type(guid) == "string" and guid ~= "" then
+            local byGuidKey, byGuidPlayer = Store.FindPlayerByGUID(guid)
+            if byGuidKey and byGuidPlayer then
+                senderKey = byGuidKey
+                existing = byGuidPlayer
+            end
+        end
+        senderName = (existing and existing.name) or shortName
+        senderClass = existing and existing.class or nil
+        if not senderClass and type(guid) == "string" and guid ~= "" then
+            local identity = Util.GetPlayerInfoFromGUID(guid)
+            senderClass = identity and identity.class or nil
+        end
+        isSelf = Util.IsSelfPlayer(senderKey, existing)
+    end
+
+    db.systemMessages = db.systemMessages or {}
+    ---@type YapperSystemMessage
+    local entry = {
+        t = time(),
+        kind = kind,
+        m = text,
+        owner = Util.GetSelfGUID(),
+        senderKey = senderKey,
+        senderName = senderName,
+        senderClass = senderClass,
+    }
+    table.insert(db.systemMessages, entry)
+
+    local maxSystem = Config.MAX_SYSTEM_MESSAGES or 200
+    while #db.systemMessages > maxSystem do
+        table.remove(db.systemMessages, 1)
+    end
+
+    return true, "channel:System", isSelf
+end
+
+---@param searchQuery? string
+---@return YapperSystemMessage[]
+function Store.GetSystemMessages(searchQuery)
+    local db = Store.GetDB()
+    if not db or type(db.systemMessages) ~= "table" then
+        return {}
+    end
+    local needle = Util.Trim(searchQuery):lower()
+    ---@type YapperSystemMessage[]
+    local out = {}
+    for i = 1, #db.systemMessages do
+        local m = db.systemMessages[i]
+        if Store.IsOwnedByCurrentChar(m.owner) then
+            local ok = true
+            if needle ~= "" then
+                local textLower = tostring(m.m or ""):lower()
+                local nameLower = tostring(m.senderName or ""):lower()
+                if not (textLower:find(needle, 1, true) or nameLower:find(needle, 1, true) or ("system"):find(needle, 1, true)) then
+                    ok = false
+                end
+            end
+            if ok then
+                table.insert(out, m)
+            end
+        end
+    end
+    return out
+end
+
 ---@return YapperDMThreadSummary[]
 function Store.GetDMThreads()
     local db = Store.GetDB()

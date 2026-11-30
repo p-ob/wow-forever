@@ -12,6 +12,7 @@ ns.Config = {
     MAX_ARCHIVED_PARTIES = 20,
     MAX_PARTY_MESSAGES = 100,
     MAX_RAID_MESSAGES = 300,
+    MAX_SYSTEM_MESSAGES = 200,
     SPAM_FOLD_WINDOW_SECONDS = 120,
     DAILY_RETENTION_DAYS = 14,
     REFRESH_THROTTLE_SECONDS = 0.10,
@@ -254,6 +255,7 @@ ns.CHANNEL_COLORS = {
     LootAlert = "ff4d4d",
     Guild = "40ff40",
     Officer = "40c040",
+    System = "ffdf5d",
 }
 
 ---@type YapperAlertSoundOption[]

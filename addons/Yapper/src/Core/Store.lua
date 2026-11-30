@@ -159,8 +159,7 @@ local function ensureDefaults(target, isFresh)
     target.players = target.players or {}
     target.parties = target.parties or {}
     target.bnetThreads = target.bnetThreads or {}
-    target.sessions = target.sessions or {}
-    target.bnetThreads = target.bnetThreads or {}
+    target.systemMessages = target.systemMessages or {}
     target.sessions = target.sessions or {}
     target.totalMessages = target.totalMessages or 0
 end
@@ -1093,6 +1092,14 @@ function Store.RenamePlayerKey(oldKey, newKey, newDisplayName, recordPreviousNam
                         end
                     end
                 end
+            end
+        end
+    end
+
+    if type(db.systemMessages) == "table" then
+        for i = 1, #db.systemMessages do
+            if db.systemMessages[i].senderKey == oldKey then
+                db.systemMessages[i].senderKey = newKey
             end
         end
     end
