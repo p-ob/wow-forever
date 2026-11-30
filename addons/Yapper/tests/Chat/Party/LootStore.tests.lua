@@ -2,7 +2,7 @@
 local Mock = require("wow_mock")
 
 return function(T)
-    T.suite("Party/LootStore", {
+    T.suite("Chat/Party/LootStore", {
         {
             name = "Parses Need/Greed/Pass rolls, dedupes won+received, filters quality, and tracks ready check",
             fn = function()

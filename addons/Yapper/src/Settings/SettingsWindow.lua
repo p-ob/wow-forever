@@ -64,9 +64,6 @@ local function applyAllWindowOpacity()
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyOpacity then
         ns.UI.ChatWindow.ApplyOpacity()
     end
-    if ns.UI and ns.UI.PartyWindow and ns.UI.PartyWindow.ApplyOpacity then
-        ns.UI.PartyWindow.ApplyOpacity()
-    end
 end
 
 ---@param parent Frame

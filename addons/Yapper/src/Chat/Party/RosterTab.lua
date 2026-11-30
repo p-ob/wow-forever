@@ -6,14 +6,21 @@ local Util = ns.Util
 local Store = ns.Store
 local Actions = ns.Actions
 local Widgets = ns.Widgets
-local PartyWindow = ns.UI.PartyWindow --[[@as YapperPartyWindow]]
-local PartyUI = ns._PartyUI
-local ui = PartyUI.ui
-local state = PartyUI.state
+local ChatWindow = ns.UI.ChatWindow --[[@as YapperChatWindow]]
+local ChatUI = ns._ChatUI
+local ui = ChatUI.ui
+local state = ChatUI.state
 
 local MEMBER_CARD_HEIGHT = 48
 local COMPACT_CARD_HEIGHT = 24
 local GROUP_HEADER_HEIGHT = 18
+
+local LOOT_THRESHOLDS = {
+    { id = 2, label = "Uncommon+", color = { 0.12, 1.00, 0.00, 1.0 } },
+    { id = 3, label = "Rare+", color = { 0.00, 0.44, 0.87, 1.0 } },
+    { id = 4, label = "Epic+", color = { 0.64, 0.21, 0.93, 1.0 } },
+    { id = 5, label = "Legendary", color = { 1.00, 0.50, 0.00, 1.0 } },
+}
 
 local RAID_MARKERS = {
     { index = 8, label = "Skull", hex = "f2f2f2" },
@@ -85,7 +92,7 @@ local function openMemberContextMenu(party, member)
             label = "/who Lookup",
             onClick = function()
                 Actions.LookupWho(member.key, Store.GetPlayer(member.key), function()
-                    PartyWindow.Refresh()
+                    ChatWindow.Refresh()
                 end)
             end,
         })
@@ -108,7 +115,7 @@ local function openMemberContextMenu(party, member)
             color = voiceState.isMuted and Theme.GOLD_HIGHLIGHT or nil,
             onClick = function()
                 Actions.ToggleVoiceMemberMuted(memberGuid)
-                PartyWindow.Refresh()
+                ChatWindow.Refresh()
             end,
         })
     end
@@ -169,12 +176,12 @@ end
 ---@param index integer
 ---@return YapperPartyMemberCard
 local function getOrCreateMemberCard(index)
-    local card = state.rosterPool[index]
+    local card = state.partyRosterPool[index]
     if card then
         return card
     end
 
-    card = CreateFrame("Button", nil, ui.rosterChild) --[[@as YapperPartyMemberCard]]
+    card = CreateFrame("Button", nil, ui.partyRosterChild) --[[@as YapperPartyMemberCard]]
     card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     card:SetHeight(MEMBER_CARD_HEIGHT)
 
@@ -289,19 +296,19 @@ local function getOrCreateMemberCard(index)
         end
     end)
 
-    state.rosterPool[index] = card
+    state.partyRosterPool[index] = card
     return card
 end
 
 ---@param index integer
 ---@return Frame
 local function getOrCreateSubgroupHeader(index)
-    state.rosterHeaderPool = state.rosterHeaderPool or {}
-    local hdr = state.rosterHeaderPool[index]
+    state.partyRosterHeaderPool = state.partyRosterHeaderPool or {}
+    local hdr = state.partyRosterHeaderPool[index]
     if hdr then
         return hdr
     end
-    hdr = CreateFrame("Frame", nil, ui.rosterChild)
+    hdr = CreateFrame("Frame", nil, ui.partyRosterChild)
     hdr:SetHeight(GROUP_HEADER_HEIGHT)
     local label = hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     label:SetPoint("LEFT", hdr, "LEFT", 4, 0)
@@ -309,79 +316,252 @@ local function getOrCreateSubgroupHeader(index)
     label:SetJustifyH("LEFT")
     label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
     hdr._label = label
-    state.rosterHeaderPool[index] = hdr
+    state.partyRosterHeaderPool[index] = hdr
     return hdr
 end
 
----@param body Frame
----@return Frame rosterWrap
-function PartyUI.BuildRosterPane(body)
-    local rosterWrap = CreateFrame("Frame", nil, body)
-    rosterWrap:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-    rosterWrap:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-    rosterWrap:SetWidth(PartyUI.ROSTER_WIDTH)
+---@param rightPane Frame
+function ChatUI.BuildPartyRosterPane(rightPane)
+    local rosterPane = CreateFrame("Frame", nil, rightPane)
+    rosterPane:Hide()
+    ui.partyRosterPane = rosterPane
+
+    -- Leader settings strip (visible only when live party & self is group leader)
+    local leaderBar = CreateFrame("Frame", nil, rosterPane)
+    leaderBar:SetPoint("TOPLEFT", rosterPane, "TOPLEFT", 0, 0)
+    leaderBar:SetPoint("TOPRIGHT", rosterPane, "TOPRIGHT", 0, 0)
+    leaderBar:SetHeight(26)
+    Widgets.StylePanel(leaderBar, Theme.TAB_IDLE, Theme.BORDER_SUBTLE)
+    leaderBar:Hide()
+    ui.partyLeaderBar = leaderBar
+
+    ui.partyLootMethodBtn = Widgets.CreateActionButton(leaderBar, "Group Loot v", function()
+        local curId = Actions.GetPartyLootSettings()
+        local opts = Actions.GetAvailableLootMethodOptions()
+        ---@type YapperContextMenuItem[]
+        local items = {}
+        for i = 1, #opts do
+            local o = opts[i]
+            table.insert(items, {
+                label = (o.id == curId and "* " or "   ") .. o.label,
+                onClick = function()
+                    Actions.SetPartyLootMethod(o.id)
+                end,
+            })
+        end
+        Widgets.ShowContextMenu("Loot Method", items, { anchor = ui.partyLootMethodBtn })
+    end)
+    ui.partyLootMethodBtn:SetSize(102, 20)
+    ui.partyLootMethodBtn:SetPoint("LEFT", leaderBar, "LEFT", 4, 0)
+    Widgets.AttachTooltip(ui.partyLootMethodBtn, "Loot Method", "Change the party loot distribution method.")
+
+    ui.partyLootThreshBtn = Widgets.CreateActionButton(leaderBar, "Uncommon+ v", function()
+        local _, _, curThresh = Actions.GetPartyLootSettings()
+        ---@type YapperContextMenuItem[]
+        local items = {}
+        for i = 1, #LOOT_THRESHOLDS do
+            local t = LOOT_THRESHOLDS[i]
+            table.insert(items, {
+                label = (t.id == curThresh and "* " or "   ") .. t.label,
+                color = t.color,
+                onClick = function()
+                    Actions.SetPartyLootThreshold(t.id)
+                end,
+            })
+        end
+        Widgets.ShowContextMenu("Loot Threshold", items, { anchor = ui.partyLootThreshBtn })
+    end)
+    ui.partyLootThreshBtn:SetSize(92, 20)
+    ui.partyLootThreshBtn:SetPoint("LEFT", ui.partyLootMethodBtn, "RIGHT", 4, 0)
+    Widgets.AttachTooltip(ui.partyLootThreshBtn, "Loot Threshold", "Minimum item quality that triggers group loot rolls.")
+
+    ui.partyConvertBtn = Widgets.CreateActionButton(leaderBar, "To Raid", function()
+        Actions.ToggleRaidConversion()
+    end)
+    ui.partyConvertBtn:SetSize(60, 20)
+    ui.partyConvertBtn:SetPoint("LEFT", ui.partyLootThreshBtn, "RIGHT", 4, 0)
+    Widgets.AttachTooltip(ui.partyConvertBtn, "Convert Group", "Convert between a 5-player Party and a Raid group.")
+
+    ui.partyResetInstBtn = Widgets.CreateActionButton(leaderBar, "Reset", function()
+        if not state.confirmPartyReset then
+            state.confirmPartyReset = true
+            state.confirmPartyResetToken = (state.confirmPartyResetToken or 0) + 1
+            local token = state.confirmPartyResetToken
+            ChatWindow.Refresh()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(4, function()
+                    if state.confirmPartyReset and state.confirmPartyResetToken == token then
+                        state.confirmPartyReset = false
+                        ChatWindow.Refresh()
+                    end
+                end)
+            end
+            return
+        end
+        state.confirmPartyReset = false
+        Actions.ResetAllInstances()
+        ChatWindow.Refresh()
+    end)
+    ui.partyResetInstBtn:SetSize(56, 20)
+    ui.partyResetInstBtn:SetPoint("RIGHT", leaderBar, "RIGHT", -4, 0)
+    Widgets.AttachTooltip(ui.partyResetInstBtn, "Reset Instances", "Click twice to reset all dungeon instances (must be outside the instance).")
+
+    -- Invite bar (visible when live party & CanManageGroup)
+    local inviteBar = CreateFrame("Frame", nil, rosterPane)
+    inviteBar:SetPoint("TOPLEFT", leaderBar, "BOTTOMLEFT", 0, -4)
+    inviteBar:SetPoint("TOPRIGHT", leaderBar, "BOTTOMRIGHT", 0, -4)
+    inviteBar:SetHeight(24)
+    inviteBar:Hide()
+    ui.partyInviteBar = inviteBar
+
+    ui.partyInviteBtn = Widgets.CreateActionButton(inviteBar, "Invite", function()
+        local name = Util.Trim(ui.partyInviteInput:GetText() or "")
+        if name ~= "" then
+            Actions.InvitePlayer(name)
+            ui.partyInviteInput:SetText("")
+            ui.partyInviteInput:ClearFocus()
+            ui.partyInvitePlaceholder:Show()
+        end
+    end)
+    ui.partyInviteBtn:SetSize(52, 22)
+    ui.partyInviteBtn:SetPoint("RIGHT", inviteBar, "RIGHT", 0, 0)
+
+    local invWrap = CreateFrame("Frame", nil, inviteBar)
+    invWrap:SetPoint("TOPLEFT", inviteBar, "TOPLEFT", 0, -1)
+    invWrap:SetPoint("BOTTOMRIGHT", ui.partyInviteBtn, "BOTTOMLEFT", -4, 1)
+    Widgets.StylePanel(invWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    ui.partyInviteInput = CreateFrame("EditBox", nil, invWrap)
+    ui.partyInviteInput:SetPoint("TOPLEFT", invWrap, "TOPLEFT", 6, -1)
+    ui.partyInviteInput:SetPoint("BOTTOMRIGHT", invWrap, "BOTTOMRIGHT", -6, 1)
+    ui.partyInviteInput:SetFontObject("GameFontHighlightSmall")
+    ui.partyInviteInput:SetAutoFocus(false)
+    ui.partyInviteInput:SetMaxLetters(48)
+
+    ui.partyInvitePlaceholder = invWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.partyInvitePlaceholder:SetPoint("LEFT", ui.partyInviteInput, "LEFT", 0, 0)
+    ui.partyInvitePlaceholder:SetText("Invite player...")
+    ui.partyInvitePlaceholder:SetTextColor(0.56, 0.50, 0.40)
+
+    ui.partyInviteInput:SetScript("OnTextChanged", function(self)
+        ui.partyInvitePlaceholder:SetShown((self:GetText() or "") == "")
+    end)
+    ui.partyInviteInput:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    ui.partyInviteInput:SetScript("OnEnterPressed", function(self)
+        state.lastComposeEnterTime = GetTime()
+        local name = Util.Trim(self:GetText() or "")
+        if name ~= "" then
+            Actions.InvitePlayer(name)
+            self:SetText("")
+            ui.partyInvitePlaceholder:Show()
+        end
+        self:ClearFocus()
+    end)
+
+    -- Scrollable member list
+    local rosterWrap = CreateFrame("Frame", nil, rosterPane)
+    rosterWrap:SetPoint("TOPLEFT", rosterPane, "TOPLEFT", 0, 0)
+    rosterWrap:SetPoint("BOTTOMRIGHT", rosterPane, "BOTTOMRIGHT", 0, 0)
     Widgets.StylePanel(rosterWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+    ui.partyRosterWrap = rosterWrap
 
-    local rosterHeader = rosterWrap:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    rosterHeader:SetPoint("TOPLEFT", rosterWrap, "TOPLEFT", 8, -6)
-    rosterHeader:SetText("MEMBERS")
-    rosterHeader:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-
-    ui.rosterScroll, ui.rosterChild, ui.rosterTrack, ui.updateRosterScroll = Widgets.CreateScrollPane(rosterWrap, {
+    ui.partyRosterScroll, ui.partyRosterChild, ui.partyRosterTrack, ui.updatePartyRosterScroll = Widgets.CreateScrollPane(rosterWrap, {
         left = 4,
-        top = -22,
+        top = -4,
         right = -10,
         bottom = 4,
         trackWidth = 5,
-        childWidth = PartyUI.ROSTER_WIDTH - 16,
+        childWidth = 340,
         wheelStep = 36,
     })
 
-    ui.rosterEmpty = rosterWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    ui.rosterEmpty:SetPoint("CENTER", ui.rosterScroll, "CENTER", 0, 0)
-    ui.rosterEmpty:SetText("No party members")
-    ui.rosterEmpty:Hide()
-
-    return rosterWrap
+    ui.partyRosterEmpty = rosterWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.partyRosterEmpty:SetPoint("CENTER", ui.partyRosterScroll, "CENTER", 0, 0)
+    ui.partyRosterEmpty:SetText("No party members")
+    ui.partyRosterEmpty:Hide()
 end
 
 ---@param party YapperPartyThread?
-function PartyUI.RenderRoster(party)
-    if not ui.rosterChild then
+function ChatUI.RenderPartyRoster(party)
+    if not ui.partyRosterChild then
         return
     end
+
+    local isLive = (party and party.active) and true or false
+    local isLeader = isLive and Actions.IsSelfGroupLeader()
+    local canManage = isLive and Actions.CanManageGroup()
+
+    ui.partyLeaderBar:SetShown(isLeader)
+    if isLeader then
+        local _, methodLabel, _, threshLabel, threshHex = Actions.GetPartyLootSettings()
+        if ui.partyLootMethodBtn._label then
+            ui.partyLootMethodBtn._label:SetText(methodLabel .. " v")
+        end
+        if ui.partyLootThreshBtn._label then
+            ui.partyLootThreshBtn._label:SetText("|cff" .. threshHex .. threshLabel .. "|r v")
+        end
+        if ui.partyConvertBtn._label then
+            ui.partyConvertBtn._label:SetText((party and party.isRaid) and "To Party" or "To Raid")
+        end
+        if ui.partyResetInstBtn._label then
+            ui.partyResetInstBtn._label:SetText(state.confirmPartyReset and "|cffff5555Sure?|r" or "Reset")
+        end
+    end
+
+    ui.partyInviteBar:SetShown(canManage)
+    ui.partyInviteBar:ClearAllPoints()
+    if isLeader then
+        ui.partyInviteBar:SetPoint("TOPLEFT", ui.partyLeaderBar, "BOTTOMLEFT", 0, -4)
+        ui.partyInviteBar:SetPoint("TOPRIGHT", ui.partyLeaderBar, "BOTTOMRIGHT", 0, -4)
+    else
+        ui.partyInviteBar:SetPoint("TOPLEFT", ui.partyRosterPane, "TOPLEFT", 0, 0)
+        ui.partyInviteBar:SetPoint("TOPRIGHT", ui.partyRosterPane, "TOPRIGHT", 0, 0)
+    end
+
+    ui.partyRosterWrap:ClearAllPoints()
+    if canManage then
+        ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyInviteBar, "BOTTOMLEFT", 0, -4)
+    elseif isLeader then
+        ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyLeaderBar, "BOTTOMLEFT", 0, -4)
+    else
+        ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyRosterPane, "TOPLEFT", 0, 0)
+    end
+    ui.partyRosterWrap:SetPoint("BOTTOMRIGHT", ui.partyRosterPane, "BOTTOMRIGHT", 0, 0)
+
     if not party then
-        for i = 1, #state.rosterPool do
-            state.rosterPool[i]:Hide()
+        for i = 1, #state.partyRosterPool do
+            state.partyRosterPool[i]:Hide()
         end
-        for i = 1, #(state.rosterHeaderPool or {}) do
-            state.rosterHeaderPool[i]:Hide()
+        for i = 1, #(state.partyRosterHeaderPool or {}) do
+            state.partyRosterHeaderPool[i]:Hide()
         end
-        ui.rosterEmpty:Show()
-        state.rosterContentHeight = 1
-        ui.rosterChild:SetHeight(1)
-        ui.updateRosterScroll(1)
+        ui.partyRosterEmpty:Show()
+        state.partyRosterContentHeight = 1
+        ui.partyRosterChild:SetHeight(1)
+        ui.updatePartyRosterScroll(1)
         return
     end
 
     local members = Store.GetSortedPartyMembers(party, true)
     if #members == 0 then
-        for i = 1, #state.rosterPool do
-            state.rosterPool[i]:Hide()
+        for i = 1, #state.partyRosterPool do
+            state.partyRosterPool[i]:Hide()
         end
-        for i = 1, #(state.rosterHeaderPool or {}) do
-            state.rosterHeaderPool[i]:Hide()
+        for i = 1, #(state.partyRosterHeaderPool or {}) do
+            state.partyRosterHeaderPool[i]:Hide()
         end
-        ui.rosterEmpty:Show()
-        state.rosterContentHeight = 1
-        ui.rosterChild:SetHeight(1)
-        ui.updateRosterScroll(1)
+        ui.partyRosterEmpty:Show()
+        state.partyRosterContentHeight = 1
+        ui.partyRosterChild:SetHeight(1)
+        ui.updatePartyRosterScroll(1)
         return
     end
 
-    ui.rosterEmpty:Hide()
-    local contentW = math.max(150, (ui.rosterScroll:GetWidth() or (PartyUI.ROSTER_WIDTH - 14)) - 2)
-    ui.rosterChild:SetWidth(contentW)
+    ui.partyRosterEmpty:Hide()
+    local contentW = math.max(180, (ui.partyRosterScroll:GetWidth() or 340) - 2)
+    ui.partyRosterChild:SetWidth(contentW)
 
     local isCompact = party.isRaid and true or false
     local cardH = isCompact and COMPACT_CARD_HEIGHT or MEMBER_CARD_HEIGHT
@@ -401,7 +581,7 @@ function PartyUI.RenderRoster(party)
                 headerIdx = headerIdx + 1
                 local hdr = getOrCreateSubgroupHeader(headerIdx)
                 hdr:ClearAllPoints()
-                hdr:SetPoint("TOPLEFT", ui.rosterChild, "TOPLEFT", 0, -yOffset)
+                hdr:SetPoint("TOPLEFT", ui.partyRosterChild, "TOPLEFT", 0, -yOffset)
                 hdr:SetWidth(contentW)
                 if gKey == "left" then
                     hdr._label:SetText("|cff7c8798DEPARTED|r")
@@ -422,7 +602,7 @@ function PartyUI.RenderRoster(party)
         local isOffline = (not isDeparted) and party.active and ((m.offline == true) or (friendInfo and friendInfo.online == false))
 
         card:ClearAllPoints()
-        card:SetPoint("TOPLEFT", ui.rosterChild, "TOPLEFT", 0, -yOffset)
+        card:SetPoint("TOPLEFT", ui.partyRosterChild, "TOPLEFT", 0, -yOffset)
         card:SetWidth(contentW)
         card:SetHeight(cardH)
         card.member = m
@@ -529,20 +709,20 @@ function PartyUI.RenderRoster(party)
         yOffset = yOffset + cardH + cardGap
     end
 
-    for i = #members + 1, #state.rosterPool do
-        state.rosterPool[i].member = nil
-        state.rosterPool[i].party = nil
-        state.rosterPool[i]:Hide()
+    for i = #members + 1, #state.partyRosterPool do
+        state.partyRosterPool[i].member = nil
+        state.partyRosterPool[i].party = nil
+        state.partyRosterPool[i]:Hide()
     end
-    for i = headerIdx + 1, #(state.rosterHeaderPool or {}) do
-        state.rosterHeaderPool[i]:Hide()
+    for i = headerIdx + 1, #(state.partyRosterHeaderPool or {}) do
+        state.partyRosterHeaderPool[i]:Hide()
     end
 
-    state.rosterContentHeight = math.max(1, yOffset + 2)
-    ui.rosterChild:SetHeight(state.rosterContentHeight)
-    local maxScroll = ui.updateRosterScroll(state.rosterContentHeight)
-    if (ui.rosterScroll:GetVerticalScroll() or 0) > maxScroll then
-        ui.rosterScroll:SetVerticalScroll(maxScroll)
-        ui.updateRosterScroll(state.rosterContentHeight)
+    state.partyRosterContentHeight = math.max(1, yOffset + 2)
+    ui.partyRosterChild:SetHeight(state.partyRosterContentHeight)
+    local maxScroll = ui.updatePartyRosterScroll(state.partyRosterContentHeight)
+    if (ui.partyRosterScroll:GetVerticalScroll() or 0) > maxScroll then
+        ui.partyRosterScroll:SetVerticalScroll(maxScroll)
+        ui.updatePartyRosterScroll(state.partyRosterContentHeight)
     end
 end

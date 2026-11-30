@@ -744,19 +744,19 @@ local function openSidebarContextMenu(e)
         ---@type YapperContextMenuItem[]
         local items = {
             {
-                label = "Open Party Hub",
+                label = "View Roster & Controls",
                 color = Theme.GOLD_HIGHLIGHT,
                 onClick = function()
-                    if ns.UI and ns.UI.PartyWindow then
-                        ns.UI.PartyWindow.Open(party.id, "chat")
+                    if ChatWindow.OpenParty then
+                        ChatWindow.OpenParty(party.id, "roster")
                     end
                 end,
             },
             {
                 label = "View Loot & Rolls",
                 onClick = function()
-                    if ns.UI and ns.UI.PartyWindow then
-                        ns.UI.PartyWindow.Open(party.id, "loot")
+                    if ChatWindow.OpenParty then
+                        ChatWindow.OpenParty(party.id, "loot")
                     end
                 end,
             },

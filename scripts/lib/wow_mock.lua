@@ -289,8 +289,8 @@ function Mock.LoadYapperCore()
         "Settings/Store.lua",
         "Analytics/Store.lua",
         "Chat/Store.lua",
-        "Party/Store.lua",
-        "Party/LootStore.lua",
+        "Chat/Party/Store.lua",
+        "Chat/Party/LootStore.lua",
     }
     for i = 1, #files do
         local f = io.open(base .. files[i], "r")
@@ -309,8 +309,8 @@ function Mock.LoadYapperActions(ns)
     local files = {
         "Social/PlayerActions.lua",
         "Social/Presence.lua",
-        "Party/Actions.lua",
-        "Party/Voice.lua",
+        "Chat/Party/Actions.lua",
+        "Chat/Party/Voice.lua",
         "Chat/Actions.lua",
         "Chat/BlizzardChat.lua",
     }

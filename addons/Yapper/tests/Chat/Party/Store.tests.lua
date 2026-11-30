@@ -2,7 +2,7 @@
 local Mock = require("wow_mock")
 
 return function(T)
-    T.suite("Party/Store", {
+    T.suite("Chat/Party/Store", {
         {
             name = "Party lifecycle creates, upgrades dungeon title, dedupes surnames, tracks leave/offline, and archives",
             fn = function()

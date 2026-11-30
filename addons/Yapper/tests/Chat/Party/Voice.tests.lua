@@ -2,7 +2,7 @@
 local Mock = require("wow_mock")
 
 return function(T)
-    T.suite("Party/Voice", {
+    T.suite("Chat/Party/Voice", {
         {
             name = "Gates availability on C_VoiceChat.IsEnabled and CanPlayerUseVoiceChat",
             fn = function()

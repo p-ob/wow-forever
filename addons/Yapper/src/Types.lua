@@ -272,9 +272,9 @@
 ---@field lastTime integer
 ---@field messages YapperBNetMessage[]
 
----@alias YapperSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "system"
+---@alias YapperSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system"
 
----@alias YapperCombatMessageKind "xp" | "honor" | "money" | "loot" | "misc"
+---@alias YapperCombatMessageKind "xp" | "honor" | "misc"
 
 ---@class YapperCombatMessage
 ---@field t integer Unix timestamp
@@ -726,6 +726,7 @@
 ---@field HEADER_HEIGHT integer
 ---@field COMPACT_HEADER_HEIGHT integer
 ---@field COMPOSE_HEIGHT integer
+---@field PARTY_LOOT_FILTERS? { minQ: integer, label: string, hex: string }[]
 ---@field IsPartyExpanded fun(party: YapperPartyThread): boolean
 ---@field FormatPartyTimestamp fun(ts?: integer): string
 ---@field IsPlayerKnownOffline fun(playerKey: string, player?: YapperPlayer): boolean
@@ -734,6 +735,7 @@
 ---@field ClearUnreadForActiveView fun()
 ---@field SelectThread fun(threadId: string)
 ---@field NotifyExternalBadges fun()
+---@field UpdateConversationPaneLayout fun()
 ---@field UpdateConfigWarningBanner fun()
 ---@field OpenAllChatTargetMenu fun()
 ---@field SaveCurrentDraft fun()
@@ -744,21 +746,12 @@
 ---@field BuildSidebarEntries fun(): YapperChatSidebarEntry[]
 ---@field RenderSidebar fun()
 ---@field BuildConversationPane fun(rightPane: Frame)
+---@field BuildPartyRosterPane fun(rightPane: Frame)
+---@field RenderPartyRoster fun(party?: YapperPartyThread)
+---@field BuildPartyLootPane fun(rightPane: Frame)
+---@field RenderPartyLoot fun(party?: YapperPartyThread)
 ---@field BuildDisplayLines fun(lines: YapperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string): YapperRenderedLine[]
 ---@field RenderActiveConversation fun()
-
----@class YapperPartyInternal
----@field ui table<string, any>
----@field state table<string, any>
----@field ROSTER_WIDTH integer
----@field QUALITY_FILTERS { minQ: integer, label: string, hex: string }[]
----@field ResolveActiveParty fun(): YapperPartyThread?
----@field BuildRosterPane fun(body: Frame): Frame
----@field RenderRoster fun(party?: YapperPartyThread)
----@field BuildChatPane fun(rightPane: Frame, tabBar: Frame)
----@field RenderChatTab fun(party?: YapperPartyThread)
----@field BuildLootPane fun(rightPane: Frame, tabBar: Frame)
----@field RenderLootTab fun(party?: YapperPartyThread)
 
 ---@class YapperUI
 ---@field ChatWindow? YapperChatWindow
@@ -766,7 +759,6 @@
 ---@field DetailDrawer YapperDetailDrawer
 ---@field MinimapButton? YapperMinimapButton
 ---@field SettingsWindow? YapperSettingsWindow
----@field PartyWindow? YapperPartyWindow
 ---@field Init fun()
 ---@field Refresh fun()
 ---@field Show fun()
@@ -813,7 +805,6 @@
 ---@field Widgets YapperWidgets
 ---@field UI YapperUI
 ---@field _ChatUI YapperChatInternal
----@field _PartyUI YapperPartyInternal
 
 ---@type YapperDB
 YapperDB = YapperDB

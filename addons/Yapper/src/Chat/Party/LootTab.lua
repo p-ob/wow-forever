@@ -5,13 +5,19 @@ local Theme = ns.Theme
 local Util = ns.Util
 local Store = ns.Store
 local Widgets = ns.Widgets
-local PartyWindow = ns.UI.PartyWindow --[[@as YapperPartyWindow]]
-local PartyUI = ns._PartyUI
-local ui = PartyUI.ui
-local state = PartyUI.state
+local ChatWindow = ns.UI.ChatWindow --[[@as YapperChatWindow]]
+local ChatUI = ns._ChatUI
+local ui = ChatUI.ui
+local state = ChatUI.state
 
 local LOOT_ROW_HEIGHT = 34
 local ROLL_ROW_HEIGHT = 20
+
+ChatUI.PARTY_LOOT_FILTERS = {
+    { minQ = 2, label = "Uncommon+", hex = "1eff00" },
+    { minQ = 3, label = "Rare+", hex = "0070dd" },
+    { minQ = 0, label = "All Loot", hex = "e8dcc4" },
+}
 
 ---@class YapperPartyLootRow: Button
 ---@field bg Texture
@@ -50,7 +56,8 @@ local function formatRollBadge(rollType, rollVal)
 end
 
 ---@param item YapperPartyLootItem
-local function openLootItemContextMenu(item)
+---@param party? YapperPartyThread
+local function openLootItemContextMenu(item, party)
     ---@type YapperContextMenuItem[]
     local items = {
         {
@@ -62,17 +69,19 @@ local function openLootItemContextMenu(item)
             end,
         },
     }
-    local party = PartyUI.ResolveActiveParty()
     if party and party.active and item.itemLink and item.itemLink ~= "" then
         table.insert(items, {
             label = "Insert Link into Party Chat",
             onClick = function()
-                state.activeTab = "chat"
-                PartyWindow.Refresh()
-                if ui.composeInput and ui.composeInputWrap:IsShown() then
+                if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
                     ui.composeInput:SetFocus()
                     ui.composeInput:Insert(item.itemLink .. " ")
-                    ui.composePlaceholder:Hide()
+                    if ui.composePlaceholder then
+                        ui.composePlaceholder:Hide()
+                    end
+                    if ChatUI.SaveCurrentDraft then
+                        ChatUI.SaveCurrentDraft()
+                    end
                 end
             end,
         })
@@ -93,12 +102,12 @@ end
 ---@param index integer
 ---@return YapperPartyLootRow
 local function getOrCreateLootRow(index)
-    local row = state.lootPool[index]
+    local row = state.partyLootPool[index]
     if row then
         return row
     end
 
-    row = CreateFrame("Button", nil, ui.lootChild) --[[@as YapperPartyLootRow]]
+    row = CreateFrame("Button", nil, ui.partyLootChild) --[[@as YapperPartyLootRow]]
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
@@ -180,70 +189,69 @@ local function getOrCreateLootRow(index)
             return
         end
         if button == "RightButton" then
-            openLootItemContextMenu(self.lootItem)
+            local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+            local party = (kind == "party") and Store.GetPartyById(val) or nil
+            openLootItemContextMenu(self.lootItem, party)
         elseif self.lootItem.rolls and #self.lootItem.rolls > 0 then
-            state.expandedLoot[self.lootItem.id] = not state.expandedLoot[self.lootItem.id]
-            PartyWindow.Refresh()
+            state.expandedPartyLoot[self.lootItem.id] = not state.expandedPartyLoot[self.lootItem.id]
+            ChatWindow.Refresh()
         end
     end)
 
-    state.lootPool[index] = row
+    state.partyLootPool[index] = row
     return row
 end
 
 ---@param rightPane Frame
----@param tabBar Frame
-function PartyUI.BuildLootPane(rightPane, tabBar)
+function ChatUI.BuildPartyLootPane(rightPane)
     local lootPane = CreateFrame("Frame", nil, rightPane)
-    lootPane:SetPoint("TOPLEFT", tabBar, "BOTTOMLEFT", 0, -4)
-    lootPane:SetPoint("BOTTOMRIGHT", rightPane, "BOTTOMRIGHT", 0, 0)
     Widgets.StylePanel(lootPane, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
     lootPane:Hide()
-    ui.lootPane = lootPane
+    ui.partyLootPane = lootPane
 
-    ui.lootScroll, ui.lootChild, ui.lootTrack, ui.updateLootScroll = Widgets.CreateScrollPane(lootPane, {
+    ui.partyLootScroll, ui.partyLootChild, ui.partyLootTrack, ui.updatePartyLootScroll = Widgets.CreateScrollPane(lootPane, {
         trackWidth = 6,
         right = -10,
-        childWidth = 380,
+        childWidth = 340,
         wheelStep = 36,
     })
 
-    ui.lootEmpty = lootPane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    ui.lootEmpty:SetPoint("CENTER", ui.lootScroll, "CENTER", 0, 0)
-    ui.lootEmpty:SetPoint("LEFT", ui.lootScroll, "LEFT", 16, 0)
-    ui.lootEmpty:SetPoint("RIGHT", ui.lootScroll, "RIGHT", -16, 0)
-    ui.lootEmpty:SetJustifyH("CENTER")
-    ui.lootEmpty:Hide()
+    ui.partyLootEmpty = lootPane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.partyLootEmpty:SetPoint("CENTER", ui.partyLootScroll, "CENTER", 0, 0)
+    ui.partyLootEmpty:SetPoint("LEFT", ui.partyLootScroll, "LEFT", 16, 0)
+    ui.partyLootEmpty:SetPoint("RIGHT", ui.partyLootScroll, "RIGHT", -16, 0)
+    ui.partyLootEmpty:SetJustifyH("CENTER")
+    ui.partyLootEmpty:Hide()
 end
 
 ---@param party YapperPartyThread?
-function PartyUI.RenderLootTab(party)
-    if not ui.lootChild then
+function ChatUI.RenderPartyLoot(party)
+    if not ui.partyLootChild then
         return
     end
-    local filter = PartyUI.QUALITY_FILTERS[state.lootFilterIndex] or PartyUI.QUALITY_FILTERS[1]
+    local filter = ChatUI.PARTY_LOOT_FILTERS[state.partyLootFilterIndex] or ChatUI.PARTY_LOOT_FILTERS[1]
     local items = party and Store.GetPartyLoot(party.id, filter.minQ) or {}
 
     if #items == 0 then
-        for i = 1, #state.lootPool do
-            state.lootPool[i]:Hide()
+        for i = 1, #state.partyLootPool do
+            state.partyLootPool[i]:Hide()
         end
-        ui.lootEmpty:SetText(
+        ui.partyLootEmpty:SetText(
             party
                 and ("No " .. filter.label .. " drops recorded in this run yet.\nClick the quality filter above to view all loot.")
                 or "Join a party to track drops and Need/Greed rolls."
         )
-        ui.lootEmpty:Show()
-        state.lootContentHeight = 1
-        ui.lootChild:SetHeight(1)
-        ui.lootScroll:SetVerticalScroll(0)
-        ui.updateLootScroll(1)
+        ui.partyLootEmpty:Show()
+        state.partyLootContentHeight = 1
+        ui.partyLootChild:SetHeight(1)
+        ui.partyLootScroll:SetVerticalScroll(0)
+        ui.updatePartyLootScroll(1)
         return
     end
 
-    ui.lootEmpty:Hide()
-    local contentW = math.max(180, (ui.lootScroll:GetWidth() or 380) - 4)
-    ui.lootChild:SetWidth(contentW)
+    ui.partyLootEmpty:Hide()
+    local contentW = math.max(180, (ui.partyLootScroll:GetWidth() or 340) - 4)
+    ui.partyLootChild:SetWidth(contentW)
 
     local yOffset = 2
     local poolIdx = 0
@@ -252,12 +260,12 @@ function PartyUI.RenderLootTab(party)
         local item = items[i]
         local rolls = item.rolls or {}
         local hasRolls = #rolls > 0
-        local isExpanded = hasRolls and (state.expandedLoot[item.id] == true)
+        local isExpanded = hasRolls and (state.expandedPartyLoot[item.id] == true)
 
         poolIdx = poolIdx + 1
         local row = getOrCreateLootRow(poolIdx)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", ui.lootChild, "TOPLEFT", 0, -yOffset)
+        row:SetPoint("TOPLEFT", ui.partyLootChild, "TOPLEFT", 0, -yOffset)
         row:SetWidth(contentW)
         row:SetHeight(LOOT_ROW_HEIGHT)
         row.isRollSubRow = false
@@ -306,7 +314,7 @@ function PartyUI.RenderLootTab(party)
                 poolIdx = poolIdx + 1
                 local sub = getOrCreateLootRow(poolIdx)
                 sub:ClearAllPoints()
-                sub:SetPoint("TOPLEFT", ui.lootChild, "TOPLEFT", 0, -yOffset)
+                sub:SetPoint("TOPLEFT", ui.partyLootChild, "TOPLEFT", 0, -yOffset)
                 sub:SetWidth(contentW)
                 sub:SetHeight(ROLL_ROW_HEIGHT)
                 sub.isRollSubRow = true
@@ -331,17 +339,17 @@ function PartyUI.RenderLootTab(party)
         end
     end
 
-    for i = poolIdx + 1, #state.lootPool do
-        state.lootPool[i].lootItem = nil
-        state.lootPool[i].rollEntry = nil
-        state.lootPool[i]:Hide()
+    for i = poolIdx + 1, #state.partyLootPool do
+        state.partyLootPool[i].lootItem = nil
+        state.partyLootPool[i].rollEntry = nil
+        state.partyLootPool[i]:Hide()
     end
 
-    state.lootContentHeight = math.max(1, yOffset + 2)
-    ui.lootChild:SetHeight(state.lootContentHeight)
-    local maxScroll = ui.updateLootScroll(state.lootContentHeight)
-    if (ui.lootScroll:GetVerticalScroll() or 0) > maxScroll then
-        ui.lootScroll:SetVerticalScroll(maxScroll)
-        ui.updateLootScroll(state.lootContentHeight)
+    state.partyLootContentHeight = math.max(1, yOffset + 2)
+    ui.partyLootChild:SetHeight(state.partyLootContentHeight)
+    local maxScroll = ui.updatePartyLootScroll(state.partyLootContentHeight)
+    if (ui.partyLootScroll:GetVerticalScroll() or 0) > maxScroll then
+        ui.partyLootScroll:SetVerticalScroll(maxScroll)
+        ui.updatePartyLootScroll(state.partyLootContentHeight)
     end
 end

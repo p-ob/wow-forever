@@ -36,9 +36,6 @@ local function scheduleUIRefresh(chatMsgOnly)
         if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
             ns.UI.SettingsWindow.Refresh()
         end
-        if ns.UI and ns.UI.PartyWindow and ns.UI.PartyWindow.Refresh then
-            ns.UI.PartyWindow.Refresh()
-        end
     end
     if C_Timer and C_Timer.After then
         C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, doRefresh)
@@ -60,9 +57,6 @@ local function handleRecordedMessage(recorded, threadId, isSelf)
     if isSelf then
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
             ns.UI.ChatWindow.Refresh()
-        end
-        if ns.UI and ns.UI.PartyWindow and ns.UI.PartyWindow.Refresh then
-            ns.UI.PartyWindow.Refresh()
         end
         return
     end
@@ -128,13 +122,13 @@ local SYSTEM_CHAT_EVENTS = {
     CHAT_MSG_EMOTE = "emote",
     CHAT_MSG_TEXT_EMOTE = "text_emote",
     CHAT_MSG_COMBAT_FACTION_CHANGE = "rep",
+    CHAT_MSG_MONEY = "money",
 }
 
 ---@type table<string, YapperCombatMessageKind>
 local COMBAT_CHAT_EVENTS = {
     CHAT_MSG_COMBAT_XP_GAIN = "xp",
     CHAT_MSG_COMBAT_HONOR_GAIN = "honor",
-    CHAT_MSG_MONEY = "money",
     CHAT_MSG_COMBAT_MISC_INFO = "misc",
 }
 
@@ -242,9 +236,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Init then
             ns.UI.SettingsWindow.Init()
-        end
-        if ns.UI and ns.UI.PartyWindow and ns.UI.PartyWindow.Init then
-            ns.UI.PartyWindow.Init()
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         local isInitialLogin, isReloadingUi = ...
@@ -417,7 +408,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             if Store.RecordPartyLootChat(text) then
                 updated = true
             end
-            local recorded, threadId, isSelf = Store.RecordCombatMessage("loot", text, lineID)
+            local recorded, threadId, isSelf = Store.RecordSystemMessage("loot", text, "", nil, lineID)
             if recorded then
                 handleRecordedMessage(recorded, threadId, isSelf)
             elseif updated then

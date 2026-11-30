@@ -118,13 +118,12 @@ return function(T)
                 ChatWindow.OnNewMessage("dm:Alice-Camelot", false)
                 T.assertEqual(#played, 4, "Plays sound when chat window is not focused")
 
-                -- Viewing party chat in standalone PartyWindow -> no sound
-                ns.UI.PartyWindow = {
-                    IsViewingPartyChat = function(pid) return pid == "p1" end,
-                }
+                -- Viewing party thread while focused -> no sound
+                ChatUI.state.activeThreadId = "party:p1"
+                ChatUI.state.isFocused = true
                 ChatWindow.OnNewMessage("party:p1", false)
-                T.assertEqual(#played, 4, "No sound when viewing party chat in PartyWindow")
-                ns.UI.PartyWindow = nil
+                T.assertEqual(#played, 4, "No sound when actively viewing party thread in ChatWindow")
+                ChatUI.state.isFocused = false
 
                 -- Selecting alternate sound plays that SoundKit ID
                 ns.Store.SetChatAlertSound("bnet")

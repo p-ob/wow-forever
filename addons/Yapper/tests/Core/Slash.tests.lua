@@ -12,7 +12,7 @@ return function(T)
 
                 local calls = {
                     toggle = 0, show = 0, hide = 0, refresh = 0, resetFilters = 0,
-                    chatToggle = 0, chatRefresh = 0, partyToggle = 0, partyLootTab = nil,
+                    chatToggle = 0, chatRefresh = 0, partySubTabs = {},
                     settingsToggle = 0, minimapToggle = 0,
                 }
                 ns.UI = {
@@ -24,10 +24,7 @@ return function(T)
                     ChatWindow = {
                         Toggle = function() calls.chatToggle = calls.chatToggle + 1 end,
                         Refresh = function() calls.chatRefresh = calls.chatRefresh + 1 end,
-                    },
-                    PartyWindow = {
-                        Toggle = function() calls.partyToggle = calls.partyToggle + 1 end,
-                        Open = function(_, tab) calls.partyLootTab = tab end,
+                        OpenParty = function(_, tab) table.insert(calls.partySubTabs, tab) end,
                     },
                     SettingsWindow = {
                         Toggle = function() calls.settingsToggle = calls.settingsToggle + 1 end,
@@ -54,9 +51,9 @@ return function(T)
                 run("chat")
                 T.assertEqual(calls.chatToggle, 1, "/yap chat")
                 run("party")
-                T.assertEqual(calls.partyToggle, 1, "/yap party")
+                T.assertEqual(calls.partySubTabs[1], "roster", "/yap party opens party roster tab")
                 run("loot")
-                T.assertEqual(calls.partyLootTab, "loot", "/yap loot opens loot tab")
+                T.assertEqual(calls.partySubTabs[2], "loot", "/yap loot opens party loot tab")
                 run("settings")
                 run("options")
                 run("config")

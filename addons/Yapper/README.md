@@ -3,8 +3,7 @@
 A lightweight addon for **World of Warcraft: Forever** (`Interface: 16001`) that combines two complementary tools on a single persistent chat store:
 
 1. **Yapper - Analytics (`/yap`)** — A compact, resizable leaderboard and historical analytics window (`Players | Zones`) across global channels (`General`, `Trade`, `LookingForGroup`, `World`, etc.), local chat (`Local` — `/say` & `/yell`), group & guild chat (`Party`, `Instance`, `Raid`, `Guild`, `Officer`), and private whispers.
-2. **Yapper - Chat (`/yap chat`)** — A dedicated, resizable, two-pane Classic WoW–styled chat client with persistent channel streams, two-way Direct Message threads, and automatic **Live & Archived Party** threads.
-3. **Yapper - Party (`/yap party` / `/yap loot`)** — A dedicated resizable party management & loot hub with rich member profile cards, lightweight Blizzard **Party Voice** controls (`Voice`, `Mute`, `Deaf`, live speaking/muted indicators, and per-member voice mute), leader settings toolbar, tabbed **`Chat | Loot`** views, and expandable Need/Greed/Pass roll histories persisted onto each run.
+2. **Yapper - Chat (`/yap chat`, `/yap party`, `/yap loot`)** — A dedicated, resizable, two-pane Classic WoW–styled chat client with persistent channel streams, two-way Direct Message threads, and integrated **Live & Archived Party** threads with **`Chat | Roster | Loot`** sub-tabs, Blizzard **Party Voice** controls (`Voice`, `Mute`, `Deaf`, live speaking/muted indicators, per-member voice mute), leader settings, invite bar, ready checks, pull timers, and expandable Need/Greed/Pass roll histories.
 
 ## Features
 
@@ -29,8 +28,8 @@ A lightweight addon for **World of Warcraft: Forever** (`Interface: 16001`) that
 | --- | --- |
 | `/yap` or `/yapper` | Toggle the **Yapper - Analytics** window |
 | `/yap chat` | Toggle the **Yapper - Chat** window |
-| `/yap party` | Toggle the **Yapper - Party** hub (members, leader settings, chat & loot) |
-| `/yap loot` | Open **Yapper - Party** directly to the **Loot & Rolls** tab |
+| `/yap party` | Open **Yapper - Chat** directly to the active party's **Roster** & leader controls |
+| `/yap loot` | Open **Yapper - Chat** directly to the active party's **Loot & Rolls** tab |
 | `/yap settings` / `/yap options` | Toggle the **Yapper Settings** panel |
 | `/yap show` / `/yap hide` | Show or hide **Yapper - Analytics** |
 | `/yap minimap` | Show or hide the minimap launcher button |
@@ -77,12 +76,12 @@ Runtime files live in `src/` (organized by functional area and installed into `_
   - `Actions.lua` — Joined channel lookup, send targets, `SendChat`/`SendWhisper`, `JoinChannel`, and `EchoChatLink`.
   - `BlizzardChat.lua` — Blizzard General chat config audit, one-click fix, and taint-free hide/show.
   - `Window.lua`, `Sidebar.lua`, `Messages.lua`, `Compose.lua` — Two-pane chat window chrome, sidebar, message stream, and compose bar/drafts/history.
-- `src/Party/` — **Yapper - Party** hub & loot tracker:
-  - `Store.lua` — Live and archived party/raid thread lifecycle, member roster snapshots/deduplication/sorting, and live ready-check state.
-  - `LootStore.lua` — Party loot roll, chat parsing, and encounter loot history tracking.
-  - `Actions.lua` — Group leader/assistant actions (loot method/threshold, promote, raid markers, ready check, pull timer, raid conversion, reset/leave).
-  - `Voice.lua` — Lightweight Blizzard Voice Chat bridge (`C_VoiceChat`) for party/raid join/leave, self mute/deafen, live speaking/muted member states, and per-member mute toggles.
-  - `Window.lua`, `RosterTab.lua`, `ChatTab.lua`, `LootTab.lua` — Party hub frame, member profile cards, group chat tab, and expandable Need/Greed/Pass loot tab.
+  - `Party/` — Party management, voice & loot modules (rendered inside **Yapper - Chat** party threads):
+    - `Store.lua` — Live and archived party/raid thread lifecycle, member roster snapshots/deduplication/sorting, and live ready-check state.
+    - `LootStore.lua` — Party loot roll, chat parsing, and encounter loot history tracking.
+    - `Actions.lua` — Group leader/assistant actions (loot method/threshold, promote, raid markers, ready check, pull timer, raid conversion, reset/leave).
+    - `Voice.lua` — Lightweight Blizzard Voice Chat bridge (`C_VoiceChat`) for party/raid join/leave, self mute/deafen, live speaking/muted member states, and per-member mute toggles.
+    - `RosterTab.lua`, `LootTab.lua` — Integrated `Roster` (member profile cards, raid subgroups, leader settings, invite bar) and `Loot` (expandable Need/Greed/Pass roll breakdown) sub-tabs.
 - `src/Analytics/` — **Yapper - Analytics** (Yap Meter):
   - `Store.lua` — Read-only analytics queries (leaderboards, sorted channels, player/zone breakdowns, faction splits, and player search).
   - `MainWindow.lua` — Analytics leaderboard & Zones view window.
@@ -99,4 +98,4 @@ Runtime files live in `src/` (organized by functional area and installed into `_
 - `src/icon.tga`, `src/pin.tga` — Addon and pinned-DM icons.
 - `assets/logo.png` — 512×512 CurseForge/branding logo.
 - `backlog/` — Tracked gap analyses and planned work (e.g. `chat-coverage-gaps.md` for Raid/Guild/other chat coverage).
-- `tests/**/*.tests.lua` — Mirrored Lua 5.1 unit test suites (`Core/`, `Analytics/`, `Settings/`, `Chat/`, `Party/`, `Social/`, `UI/`) executed via `.\scripts\test.ps1`.
+- `tests/**/*.tests.lua` — Mirrored Lua 5.1 unit test suites (`Core/`, `Analytics/`, `Settings/`, `Chat/`, `Chat/Party/`, `Social/`, `UI/`) executed via `.\scripts\test.ps1`.

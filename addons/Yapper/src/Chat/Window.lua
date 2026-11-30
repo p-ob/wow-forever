@@ -24,6 +24,18 @@ local ui = {}
 
 local state = {
     activeThreadId = "all",
+    partySubTab = "chat", -- "chat" | "roster" | "loot"
+    partyLootFilterIndex = 1,
+    expandedPartyLoot = {},
+    partyRosterPool = {},
+    partyRosterHeaderPool = {},
+    partyLootPool = {},
+    partyRosterContentHeight = 1,
+    partyLootContentHeight = 1,
+    confirmPartyLeave = false,
+    confirmPartyLeaveToken = 0,
+    confirmPartyReset = false,
+    confirmPartyResetToken = 0,
     threadSearchQuery = "",
     localSubMode = "SAY",
     groupSendMode = "GROUP", -- "GROUP" | "RAID_WARNING" (live raid thread compose toggle)
@@ -128,6 +140,9 @@ local function isChatFocused()
     if ui.threadSearchBox and ui.threadSearchBox.editBox and ui.threadSearchBox.editBox:HasFocus() then
         return true
     end
+    if ui.partyInviteInput and ui.partyInviteInput:HasFocus() then
+        return true
+    end
     return state.isFocused == true
 end
 
@@ -166,10 +181,16 @@ function ChatUI.SelectThread(threadId)
     if state.activeThreadId ~= threadId then
         ChatUI.SaveCurrentDraft()
         state.activeThreadId = threadId
+        state.partySubTab = "chat"
+        state.confirmPartyLeave = false
+        state.confirmPartyReset = false
         state.pinnedToBottom = true
         state.threadSearchQuery = ""
         if ui.threadSearchBox then
             ui.threadSearchBox:Clear()
+        end
+        if ui.partyInviteInput then
+            ui.partyInviteInput:ClearFocus()
         end
         ChatUI.RestoreDraftForThread(threadId)
         Store.SetLastChatThread(threadId)
@@ -276,6 +297,9 @@ local function applyCollapsedState(collapsed, skipPersist)
         if ui.threadSearchBox and ui.threadSearchBox.editBox then
             ui.threadSearchBox.editBox:ClearFocus()
         end
+        if ui.partyInviteInput then
+            ui.partyInviteInput:ClearFocus()
+        end
         if ui.body then
             ui.body:Hide()
         end
@@ -322,6 +346,38 @@ function ChatWindow.ApplyOpacity()
     end
 end
 
+function ChatUI.UpdateConversationPaneLayout()
+    if not ui.msgWrap or not ui.threadHeader then
+        return
+    end
+    local showBanner = (ui.configBanner and ui.configBanner:IsShown()) and true or false
+    local showPartyBar = (ui.partyTabBar and ui.partyTabBar:IsShown()) and true or false
+
+    local topAnchor = showBanner and ui.configBanner or ui.threadHeader
+    local topGap = showBanner and -4 or -5
+
+    if ui.partyTabBar and showPartyBar then
+        ui.partyTabBar:ClearAllPoints()
+        ui.partyTabBar:SetPoint("TOPLEFT", topAnchor, "BOTTOMLEFT", 0, topGap)
+        ui.partyTabBar:SetPoint("TOPRIGHT", topAnchor, "BOTTOMRIGHT", 0, topGap)
+        topAnchor = ui.partyTabBar
+        topGap = -4
+    end
+
+    local function anchorContentPane(pane)
+        if not pane then
+            return
+        end
+        pane:ClearAllPoints()
+        pane:SetPoint("TOPLEFT", topAnchor, "BOTTOMLEFT", 0, topGap)
+        pane:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, 5)
+    end
+
+    anchorContentPane(ui.msgWrap)
+    anchorContentPane(ui.partyRosterPane)
+    anchorContentPane(ui.partyLootPane)
+end
+
 function ChatUI.UpdateConfigWarningBanner()
     if not ui.configBanner or not ui.msgWrap or not ui.threadHeader then
         return
@@ -336,13 +392,7 @@ function ChatUI.UpdateConfigWarningBanner()
     end
 
     ui.configBanner:SetShown(showBanner)
-    ui.msgWrap:ClearAllPoints()
-    if showBanner then
-        ui.msgWrap:SetPoint("TOPLEFT", ui.configBanner, "BOTTOMLEFT", 0, -4)
-    else
-        ui.msgWrap:SetPoint("TOPLEFT", ui.threadHeader, "BOTTOMLEFT", 0, -5)
-    end
-    ui.msgWrap:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, 5)
+    ChatUI.UpdateConversationPaneLayout()
 end
 
 function ChatWindow.Refresh()
@@ -389,13 +439,7 @@ function ChatWindow.OnNewMessage(threadId, isSelf)
         state.activeViewDirty = true
     end
     local isMutedChannel = (threadId:sub(1, 8) == "channel:") and Store.IsChatChannelMuted(threadId:sub(9)) or false
-    local isViewingInPartyWindow = (threadId:sub(1, 6) == "party:")
-        and ns.UI
-        and ns.UI.PartyWindow
-        and ns.UI.PartyWindow.IsViewingPartyChat
-        and ns.UI.PartyWindow.IsViewingPartyChat(threadId:sub(7))
-        or false
-    local isActivelyReading = (isChatFocused() and covered) or isViewingInPartyWindow
+    local isActivelyReading = isChatFocused() and covered
     if not isSelf and not isActivelyReading and not isMutedChannel then
         Store.IncrementUnread(threadId)
         local isAlertThread = (threadId:sub(1, 3) == "dm:")
@@ -448,6 +492,39 @@ end
 function ChatWindow.OnCombatEnded()
     if state.pendingBindingSync then
         syncEnterBinding()
+    end
+end
+
+---@param partyId? string
+---@param initialSubTab? "chat"|"roster"|"loot"
+function ChatWindow.OpenParty(partyId, initialSubTab)
+    local party = nil
+    if type(partyId) == "string" and partyId ~= "" then
+        party = Store.GetPartyById(partyId)
+    end
+    if not party then
+        party = Store.GetActiveParty()
+    end
+    if not party then
+        local archived = Store.GetArchivedParties()
+        if archived and #archived > 0 then
+            party = archived[1]
+        end
+    end
+
+    ChatWindow.Show()
+    if state.isCollapsed then
+        applyCollapsedState(false)
+    end
+    if not party then
+        Util.Print("No active or archived party found.")
+        return
+    end
+
+    ChatUI.SelectThread("party:" .. party.id)
+    if initialSubTab == "chat" or initialSubTab == "roster" or initialSubTab == "loot" then
+        state.partySubTab = initialSubTab
+        ChatWindow.Refresh()
     end
 end
 
@@ -755,6 +832,9 @@ function ChatWindow.Init()
         end
         if ui.threadSearchBox and ui.threadSearchBox.editBox then
             ui.threadSearchBox.editBox:ClearFocus()
+        end
+        if ui.partyInviteInput then
+            ui.partyInviteInput:ClearFocus()
         end
         Store.SetChatWindowShown(false)
         syncEnterBinding()

@@ -2,7 +2,7 @@
 local Mock = require("wow_mock")
 
 return function(T)
-    T.suite("Party/Actions", {
+    T.suite("Chat/Party/Actions", {
         {
             name = "Enforces leader/assistant permissions, loot settings, and instance resets",
             fn = function()

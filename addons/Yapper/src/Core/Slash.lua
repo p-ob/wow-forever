@@ -10,8 +10,8 @@ local function printHelp()
     Util.Print("Commands:")
     print("  |cffffff00/yap|r — Toggle the Yapper - Analytics window")
     print("  |cffffff00/yap chat|r — Toggle the two-pane Yapper - Chat window (channels, DMs & party threads)")
-    print("  |cffffff00/yap party|r — Toggle the Yapper - Party dialog (members, leader settings, chat & loot)")
-    print("  |cffffff00/yap loot|r — Open Yapper - Party directly to the Loot & Rolls tab")
+    print("  |cffffff00/yap party|r — Open Yapper - Chat directly to the active party's Roster & controls")
+    print("  |cffffff00/yap loot|r — Open Yapper - Chat directly to the active party's Loot & Rolls tab")
     print("  |cffffff00/yap settings|r — Open the Yapper Settings panel")
     print("  |cffffff00/yap minimap|r — Show or hide the minimap button")
     print("  |cffffff00/yap top [session|today|7d|all] [n]|r — Print top N yappers to chat")
@@ -202,13 +202,13 @@ local COMMANDS = {
         end
     end,
     party = function()
-        if UI.PartyWindow then
-            UI.PartyWindow.Toggle()
+        if UI.ChatWindow and UI.ChatWindow.OpenParty then
+            UI.ChatWindow.OpenParty(nil, "roster")
         end
     end,
     loot = function()
-        if UI.PartyWindow then
-            UI.PartyWindow.Open(nil, "loot")
+        if UI.ChatWindow and UI.ChatWindow.OpenParty then
+            UI.ChatWindow.OpenParty(nil, "loot")
         end
     end,
     settings = function()

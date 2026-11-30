@@ -532,6 +532,10 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
         line = string.format("%s%s|cffffd100%s|r", tsPrefix, tag, msgText)
     elseif entry.kind == "rep" then
         line = string.format("%s%s|cff80a8ff%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "loot" then
+        line = string.format("%s%s|cff40ff60%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "money" then
+        line = string.format("%s%s|cffffd100%s|r", tsPrefix, tag, msgText)
     elseif entry.kind == "system" then
         line = string.format("%s%s|cfffff569%s|r", tsPrefix, tag, msgText)
     elseif entry.kind == "emote" and entry.senderKey and entry.senderKey ~= "" then
@@ -571,6 +575,7 @@ function ChatUI.RenderActiveConversation()
     local isParty = (kind == "party")
     local activeParty = isParty and Store.GetPartyById(val) or nil
     local isLiveParty = (activeParty and activeParty.active) and true or false
+    local canManageParty = isLiveParty and Actions.CanManageGroup and Actions.CanManageGroup() or false
     local showPartyVoice = isLiveParty and Actions.IsVoiceAvailable and Actions.IsVoiceAvailable() or false
     local inPartyVoice = showPartyVoice and Actions.IsInPartyVoice and Actions.IsInPartyVoice() or false
     local voicePending = showPartyVoice and (not inPartyVoice) and Actions.IsVoiceJoinPending and Actions.IsVoiceJoinPending() or false
@@ -579,8 +584,12 @@ function ChatUI.RenderActiveConversation()
 
     ui.dmProfileBtn:SetShown(isDM)
     ui.dmWhoBtn:SetShown(isDM)
-    ui.partyHubBtn:SetShown(isParty)
-    ui.partyLootBtn:SetShown(isParty)
+    if ui.partyLeaveBtn then
+        ui.partyLeaveBtn:SetShown(isLiveParty)
+        if ui.partyLeaveBtn._label then
+            ui.partyLeaveBtn._label:SetText(state.confirmPartyLeave and "|cffff5555Sure?|r" or "Leave")
+        end
+    end
     if ui.partyVoiceBtn then
         ui.partyVoiceBtn:SetShown(showPartyVoice)
         if ui.partyVoiceBtn._label then
@@ -607,8 +616,76 @@ function ChatUI.RenderActiveConversation()
     end
     ui.threadSearchBox:SetShown((not isDM) and (not isParty))
 
+    if ui.partyTabBar then
+        ui.partyTabBar:SetShown(isParty)
+        if isParty and activeParty then
+            local subTab = state.partySubTab or "chat"
+            local isChatSub = (subTab == "chat")
+            local isRosterSub = (subTab == "roster")
+            local isLootSub = (subTab == "loot")
+
+            local activeMembers = 0
+            for _, m in pairs(activeParty.members or {}) do
+                if not (activeParty.active and m.left) then
+                    activeMembers = activeMembers + 1
+                end
+            end
+            local filters = ChatUI.PARTY_LOOT_FILTERS or {}
+            local filter = filters[state.partyLootFilterIndex] or filters[1]
+            local lootCount = (filter and Store.GetPartyLoot) and #Store.GetPartyLoot(activeParty.id, filter.minQ) or 0
+
+            local function styleSubTab(btn, active, text)
+                if not btn then
+                    return
+                end
+                if btn._label then
+                    btn._label:SetText(text)
+                    btn._label:SetTextColor(active and 1 or 0.74, active and 0.94 or 0.70, active and 0.78 or 0.60)
+                end
+                if btn._bg then
+                    Widgets.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
+                end
+                if btn._accent then
+                    btn._accent:SetShown(active)
+                end
+            end
+
+            styleSubTab(ui.partyChatTab, isChatSub, "Chat")
+            styleSubTab(ui.partyRosterTab, isRosterSub, activeMembers > 0 and ("Roster (" .. activeMembers .. ")") or "Roster")
+            styleSubTab(ui.partyLootTab, isLootSub, lootCount > 0 and ("Loot (" .. lootCount .. ")") or "Loot")
+
+            if ui.partyLootFilterBtn then
+                ui.partyLootFilterBtn:SetShown(isLootSub)
+                if filter and ui.partyLootFilterBtn._label then
+                    ui.partyLootFilterBtn._label:SetText("|cff" .. filter.hex .. filter.label .. "|r")
+                end
+            end
+            if ui.partyReadyBtn then
+                ui.partyReadyBtn:SetShown((not isLootSub) and canManageParty)
+            end
+            if ui.partyPullBtn then
+                ui.partyPullBtn:SetShown((not isLootSub) and canManageParty)
+            end
+        end
+    end
+
+    if ChatUI.UpdateConversationPaneLayout then
+        ChatUI.UpdateConversationPaneLayout()
+    end
+
+    if ui.msgWrap then
+        ui.msgWrap:SetShown((not isParty) or (state.partySubTab == "chat"))
+    end
+    if ui.partyRosterPane then
+        ui.partyRosterPane:SetShown(isParty and (state.partySubTab == "roster"))
+    end
+    if ui.partyLootPane then
+        ui.partyLootPane:SetShown(isParty and (state.partySubTab == "loot"))
+    end
+
     if ui.threadTitle then
         local rightAnchor = ui.threadSearchBox
+        local rightRelPoint = "TOPLEFT"
         if isDM then
             rightAnchor = ui.dmWhoBtn
         elseif isParty then
@@ -616,13 +693,16 @@ function ChatUI.RenderActiveConversation()
                 rightAnchor = ui.partyVoiceDeafBtn
             elseif showPartyVoice and ui.partyVoiceBtn then
                 rightAnchor = ui.partyVoiceBtn
+            elseif isLiveParty and ui.partyLeaveBtn then
+                rightAnchor = ui.partyLeaveBtn
             else
-                rightAnchor = ui.partyHubBtn
+                rightAnchor = ui.threadHeader
+                rightRelPoint = "TOPRIGHT"
             end
         end
         ui.threadTitle:ClearAllPoints()
         ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
-        ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, "TOPLEFT", -8, -6)
+        ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, rightRelPoint, -8, -6)
     end
 
     ---@type YapperRenderedLine[]
@@ -683,6 +763,18 @@ function ChatUI.RenderActiveConversation()
             setThreadHeaderSub("|cff8c96a6Members:|r " .. table.concat(parts, " |cff5e6775·|r ") .. tail)
         else
             setThreadHeaderSub("|cff8c96a6No party members recorded yet|r")
+        end
+
+        if state.partySubTab == "roster" then
+            if ChatUI.RenderPartyRoster then
+                ChatUI.RenderPartyRoster(party)
+            end
+            return
+        elseif state.partySubTab == "loot" then
+            if ChatUI.RenderPartyLoot then
+                ChatUI.RenderPartyLoot(party)
+            end
+            return
         end
 
         local msgs = party.messages or {}
@@ -884,7 +976,7 @@ function ChatUI.RenderActiveConversation()
     if kind == "channel" and val == "System" then
         local chanColor = Util.GetChannelColor("System")
         ui.threadTitle:SetText("|cff" .. chanColor .. "#|r System")
-        setThreadHeaderSub("|cff8c96a6Level ups, skills, rep, emotes & system|r")
+        setThreadHeaderSub("|cff8c96a6Loot, money, level ups, skills, rep & emotes|r")
         ChatUI.ConfigureComposeBar("input", "Type /roll, /me, or /command...", false)
 
         local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
@@ -893,15 +985,15 @@ function ChatUI.RenderActiveConversation()
             table.insert(rendered, formatSystemLine(sysMsgs[i], false, state.threadSearchQuery))
         end
 
-        renderMessageLines(rendered, "No system messages recorded yet.\nLevel ups, skill ups, rep, emotes, and /roll results will appear here.", true)
+        renderMessageLines(rendered, "No system messages recorded yet.\nLoot, money, level ups, skill ups, rep, emotes, and /roll results will appear here.", true)
         return
     end
 
     if kind == "channel" and val == "Combat" then
         local chanColor = Util.GetChannelColor("Combat")
         ui.threadTitle:SetText("|cff" .. chanColor .. "#|r Combat")
-        setThreadHeaderSub("|cff8c96a6XP, honor, loot, money & combat info|r")
-        ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Combat rewards & progression feed (read-only)")
+        setThreadHeaderSub("|cff8c96a6XP, honor & combat info|r")
+        ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Combat XP & progression feed (read-only)")
 
         local COMBAT_KIND_COLORS = {
             xp = "b880ff",
@@ -927,7 +1019,7 @@ function ChatUI.RenderActiveConversation()
             })
         end
 
-        renderMessageLines(rendered, "No combat messages recorded yet.\nXP, honor, loot, and money gains will appear here.", true)
+        renderMessageLines(rendered, "No combat messages recorded yet.\nXP, honor, and combat info will appear here.", true)
         return
     end
 
@@ -1134,27 +1226,29 @@ function ChatUI.BuildConversationPane(rightPane)
         return "Query this player's level, guild, and current zone."
     end)
 
-    ui.partyLootBtn = Widgets.CreateActionButton(threadHeader, "Loot", function()
-        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
-        if kind == "party" and ns.UI and ns.UI.PartyWindow then
-            ns.UI.PartyWindow.Open(val, "loot")
+    ui.partyLeaveBtn = Widgets.CreateActionButton(threadHeader, "Leave", function()
+        if not state.confirmPartyLeave then
+            state.confirmPartyLeave = true
+            state.confirmPartyLeaveToken = (state.confirmPartyLeaveToken or 0) + 1
+            local token = state.confirmPartyLeaveToken
+            ChatWindow.Refresh()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(4, function()
+                    if state.confirmPartyLeave and state.confirmPartyLeaveToken == token then
+                        state.confirmPartyLeave = false
+                        ChatWindow.Refresh()
+                    end
+                end)
+            end
+            return
         end
+        state.confirmPartyLeave = false
+        Actions.LeaveGroup()
     end)
-    ui.partyLootBtn:SetSize(44, 20)
-    ui.partyLootBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
-    ui.partyLootBtn:Hide()
-    Widgets.AttachTooltip(ui.partyLootBtn, "Party Loot & Rolls", "Open this party's loot history and expandable Need/Greed roll breakdown.")
-
-    ui.partyHubBtn = Widgets.CreateActionButton(threadHeader, "Party Hub", function()
-        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
-        if kind == "party" and ns.UI and ns.UI.PartyWindow then
-            ns.UI.PartyWindow.Open(val, "chat")
-        end
-    end)
-    ui.partyHubBtn:SetSize(68, 20)
-    ui.partyHubBtn:SetPoint("RIGHT", ui.partyLootBtn, "LEFT", -4, 0)
-    ui.partyHubBtn:Hide()
-    Widgets.AttachTooltip(ui.partyHubBtn, "Yapper - Party", "Open the dedicated Party dialog with member profile cards, leader settings, chat, and loot.")
+    ui.partyLeaveBtn:SetSize(48, 20)
+    ui.partyLeaveBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+    ui.partyLeaveBtn:Hide()
+    Widgets.AttachTooltip(ui.partyLeaveBtn, "Leave Party", "Click twice to leave your current group.")
 
     ui.partyVoiceBtn = Widgets.CreateActionButton(threadHeader, "Voice", function()
         if Actions.TogglePartyVoice then
@@ -1162,7 +1256,7 @@ function ChatUI.BuildConversationPane(rightPane)
         end
     end)
     ui.partyVoiceBtn:SetSize(44, 20)
-    ui.partyVoiceBtn:SetPoint("RIGHT", ui.partyHubBtn, "LEFT", -4, 0)
+    ui.partyVoiceBtn:SetPoint("RIGHT", ui.partyLeaveBtn, "LEFT", -4, 0)
     ui.partyVoiceBtn:Hide()
     Widgets.AttachTooltip(ui.partyVoiceBtn, function()
         if Actions.IsInPartyVoice and Actions.IsInPartyVoice() then
@@ -1288,6 +1382,101 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.configBannerText:SetJustifyH("LEFT")
     ui.configBannerText:SetWordWrap(false)
 
+    -- Party Sub-tab Bar (Chat | Roster | Loot + Ready/Pull or Loot Filter)
+    local partyTabBar = CreateFrame("Frame", nil, rightPane)
+    partyTabBar:SetPoint("TOPLEFT", threadHeader, "BOTTOMLEFT", 0, -4)
+    partyTabBar:SetPoint("TOPRIGHT", threadHeader, "BOTTOMRIGHT", 0, -4)
+    partyTabBar:SetHeight(24)
+    partyTabBar:Hide()
+    ui.partyTabBar = partyTabBar
+
+    ---@param label string
+    ---@param subTab "chat"|"roster"|"loot"
+    ---@return YapperTabButton
+    local function createPartySubTab(label, subTab)
+        local btn = CreateFrame("Button", nil, partyTabBar) --[[@as YapperTabButton]]
+        local bg = btn:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(btn)
+        Widgets.SetColor(bg, Theme.TAB_IDLE)
+        btn._bg = bg
+
+        Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
+
+        local accent = btn:CreateTexture(nil, "OVERLAY")
+        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
+        accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+        accent:SetHeight(2)
+        Widgets.SetColor(accent, Theme.ACCENT)
+        accent:Hide()
+        btn._accent = accent
+
+        local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetAllPoints(btn)
+        fs:SetJustifyH("CENTER")
+        fs:SetText(label)
+        btn._label = fs
+
+        btn:SetScript("OnClick", function()
+            state.partySubTab = subTab
+            ChatWindow.Refresh()
+        end)
+        return btn
+    end
+
+    ui.partyChatTab = createPartySubTab("Chat", "chat")
+    ui.partyChatTab:SetSize(58, 22)
+    ui.partyChatTab:SetPoint("LEFT", partyTabBar, "LEFT", 0, 0)
+
+    ui.partyRosterTab = createPartySubTab("Roster", "roster")
+    ui.partyRosterTab:SetSize(84, 22)
+    ui.partyRosterTab:SetPoint("LEFT", ui.partyChatTab, "RIGHT", 4, 0)
+
+    ui.partyLootTab = createPartySubTab("Loot", "loot")
+    ui.partyLootTab:SetSize(74, 22)
+    ui.partyLootTab:SetPoint("LEFT", ui.partyRosterTab, "RIGHT", 4, 0)
+
+    ui.partyLootFilterBtn = Widgets.CreateActionButton(partyTabBar, "Uncommon+", function()
+        local filters = ChatUI.PARTY_LOOT_FILTERS or {}
+        if #filters > 0 then
+            state.partyLootFilterIndex = (state.partyLootFilterIndex % #filters) + 1
+            ChatWindow.Refresh()
+        end
+    end)
+    ui.partyLootFilterBtn:SetSize(88, 22)
+    ui.partyLootFilterBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
+    ui.partyLootFilterBtn:Hide()
+    Widgets.AttachTooltip(ui.partyLootFilterBtn, "Loot Quality Filter", "Cycle between Uncommon+ (default), Rare+, and All Loot.")
+
+    ui.partyPullBtn = Widgets.CreateActionButton(partyTabBar, "Pull", function()
+        Actions.DoPullCountdown(10)
+    end)
+    ui.partyPullBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    ui.partyPullBtn:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            Widgets.ShowContextMenu("Pull Countdown", {
+                { label = "Pull in 5s", onClick = function() Actions.DoPullCountdown(5) end },
+                { label = "Pull in 10s", onClick = function() Actions.DoPullCountdown(10) end },
+                { label = "Pull in 15s", onClick = function() Actions.DoPullCountdown(15) end },
+                { isDivider = true },
+                { label = "Cancel Countdown", color = Theme.DANGER, onClick = function() Actions.DoPullCountdown(0) end },
+            })
+        else
+            Actions.DoPullCountdown(10)
+        end
+    end)
+    ui.partyPullBtn:SetSize(42, 22)
+    ui.partyPullBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
+    ui.partyPullBtn:Hide()
+    Widgets.AttachTooltip(ui.partyPullBtn, "Pull Timer", "Left-click: 10s countdown  ·  Right-click: 5s / 10s / 15s / Cancel.")
+
+    ui.partyReadyBtn = Widgets.CreateActionButton(partyTabBar, "Ready", function()
+        Actions.DoReadyCheck()
+    end)
+    ui.partyReadyBtn:SetSize(48, 22)
+    ui.partyReadyBtn:SetPoint("RIGHT", ui.partyPullBtn, "LEFT", -4, 0)
+    ui.partyReadyBtn:Hide()
+    Widgets.AttachTooltip(ui.partyReadyBtn, "Ready Check", "Start a group ready check and display live responses on Roster cards.")
+
     -- Scrollable Message Stream
     local msgWrap = CreateFrame("Frame", nil, rightPane)
     msgWrap:SetPoint("TOPLEFT", threadHeader, "BOTTOMLEFT", 0, -5)
@@ -1330,4 +1519,11 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.msgEmpty:SetPoint("RIGHT", ui.msgScroll, "RIGHT", -16, 0)
     ui.msgEmpty:SetJustifyH("CENTER")
     ui.msgEmpty:Hide()
+
+    if ChatUI.BuildPartyRosterPane then
+        ChatUI.BuildPartyRosterPane(rightPane)
+    end
+    if ChatUI.BuildPartyLootPane then
+        ChatUI.BuildPartyLootPane(rightPane)
+    end
 end
