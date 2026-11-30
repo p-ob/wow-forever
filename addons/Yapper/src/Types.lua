@@ -206,6 +206,7 @@
 ---@field level? integer
 ---@field isLeader? boolean
 ---@field isAssistant? boolean
+---@field subgroup? integer Raid subgroup (1-8)
 ---@field raidTarget? integer
 ---@field left? boolean
 ---@field offline? boolean

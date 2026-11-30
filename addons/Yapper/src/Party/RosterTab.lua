@@ -12,6 +12,8 @@ local ui = PartyUI.ui
 local state = PartyUI.state
 
 local MEMBER_CARD_HEIGHT = 48
+local COMPACT_CARD_HEIGHT = 24
+local GROUP_HEADER_HEIGHT = 18
 
 local RAID_MARKERS = {
     { index = 8, label = "Skull", hex = "f2f2f2" },
@@ -291,6 +293,26 @@ local function getOrCreateMemberCard(index)
     return card
 end
 
+---@param index integer
+---@return Frame
+local function getOrCreateSubgroupHeader(index)
+    state.rosterHeaderPool = state.rosterHeaderPool or {}
+    local hdr = state.rosterHeaderPool[index]
+    if hdr then
+        return hdr
+    end
+    hdr = CreateFrame("Frame", nil, ui.rosterChild)
+    hdr:SetHeight(GROUP_HEADER_HEIGHT)
+    local label = hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("LEFT", hdr, "LEFT", 4, 0)
+    label:SetPoint("RIGHT", hdr, "RIGHT", -4, 0)
+    label:SetJustifyH("LEFT")
+    label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    hdr._label = label
+    state.rosterHeaderPool[index] = hdr
+    return hdr
+end
+
 ---@param body Frame
 ---@return Frame rosterWrap
 function PartyUI.BuildRosterPane(body)
@@ -332,6 +354,9 @@ function PartyUI.RenderRoster(party)
         for i = 1, #state.rosterPool do
             state.rosterPool[i]:Hide()
         end
+        for i = 1, #(state.rosterHeaderPool or {}) do
+            state.rosterHeaderPool[i]:Hide()
+        end
         ui.rosterEmpty:Show()
         state.rosterContentHeight = 1
         ui.rosterChild:SetHeight(1)
@@ -344,6 +369,9 @@ function PartyUI.RenderRoster(party)
         for i = 1, #state.rosterPool do
             state.rosterPool[i]:Hide()
         end
+        for i = 1, #(state.rosterHeaderPool or {}) do
+            state.rosterHeaderPool[i]:Hide()
+        end
         ui.rosterEmpty:Show()
         state.rosterContentHeight = 1
         ui.rosterChild:SetHeight(1)
@@ -355,21 +383,68 @@ function PartyUI.RenderRoster(party)
     local contentW = math.max(150, (ui.rosterScroll:GetWidth() or (PartyUI.ROSTER_WIDTH - 14)) - 2)
     ui.rosterChild:SetWidth(contentW)
 
+    local isCompact = party.isRaid and true or false
+    local cardH = isCompact and COMPACT_CARD_HEIGHT or MEMBER_CARD_HEIGHT
+    local cardGap = isCompact and 2 or 3
+    local headerIdx = 0
+    local lastGroupKey = nil
+
     local yOffset = 2
     for i = 1, #members do
         local m = members[i]
+        local isDeparted = (party.active and m.left) and true or false
+
+        if isCompact then
+            local gKey = isDeparted and "left" or (m.subgroup and tostring(m.subgroup) or "other")
+            if gKey ~= lastGroupKey then
+                lastGroupKey = gKey
+                headerIdx = headerIdx + 1
+                local hdr = getOrCreateSubgroupHeader(headerIdx)
+                hdr:ClearAllPoints()
+                hdr:SetPoint("TOPLEFT", ui.rosterChild, "TOPLEFT", 0, -yOffset)
+                hdr:SetWidth(contentW)
+                if gKey == "left" then
+                    hdr._label:SetText("|cff7c8798DEPARTED|r")
+                elseif gKey == "other" then
+                    hdr._label:SetText("RAID MEMBERS")
+                else
+                    hdr._label:SetText("GROUP " .. gKey)
+                end
+                hdr:Show()
+                yOffset = yOffset + GROUP_HEADER_HEIGHT + 1
+            end
+        end
+
         local card = getOrCreateMemberCard(i)
         local mp = Store.GetPlayer(m.key)
         local isSelf = Util.IsSelfPlayer(m.key, mp)
         local friendInfo = (not isSelf) and Actions.GetFriendInfo(m.key, mp) or nil
-        local isDeparted = (party.active and m.left) and true or false
         local isOffline = (not isDeparted) and party.active and ((m.offline == true) or (friendInfo and friendInfo.online == false))
 
         card:ClearAllPoints()
         card:SetPoint("TOPLEFT", ui.rosterChild, "TOPLEFT", 0, -yOffset)
         card:SetWidth(contentW)
+        card:SetHeight(cardH)
         card.member = m
         card.party = party
+
+        if isCompact then
+            card.portraitFrame:SetSize(16, 16)
+            card.portraitFrame:ClearAllPoints()
+            card.portraitFrame:SetPoint("LEFT", card, "LEFT", 5, 0)
+            card.nameText:ClearAllPoints()
+            card.nameText:SetPoint("LEFT", card.portraitFrame, "RIGHT", 6, 0)
+            card.nameText:SetPoint("RIGHT", card.readyText, "LEFT", -4, 0)
+            card.subText:Hide()
+        else
+            card.portraitFrame:SetSize(32, 32)
+            card.portraitFrame:ClearAllPoints()
+            card.portraitFrame:SetPoint("LEFT", card, "LEFT", 7, 0)
+            card.nameText:ClearAllPoints()
+            card.nameText:SetPoint("TOPLEFT", card.portraitFrame, "TOPRIGHT", 7, -1)
+            card.nameText:SetPoint("RIGHT", card.readyText, "LEFT", -4, 0)
+            card.subText:Show()
+        end
 
         local race = m.race or (mp and mp.race)
         local sex = m.sex or (mp and mp.sex)
@@ -451,13 +526,16 @@ function PartyUI.RenderRoster(party)
         end
 
         card:Show()
-        yOffset = yOffset + MEMBER_CARD_HEIGHT + 3
+        yOffset = yOffset + cardH + cardGap
     end
 
     for i = #members + 1, #state.rosterPool do
         state.rosterPool[i].member = nil
         state.rosterPool[i].party = nil
         state.rosterPool[i]:Hide()
+    end
+    for i = headerIdx + 1, #(state.rosterHeaderPool or {}) do
+        state.rosterHeaderPool[i]:Hide()
     end
 
     state.rosterContentHeight = math.max(1, yOffset + 2)

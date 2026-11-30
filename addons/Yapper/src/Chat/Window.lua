@@ -70,7 +70,7 @@ function ChatUI.IsPartyExpanded(party)
     if override ~= nil then
         return override
     end
-    return party.active and true or false
+    return (party.active and not party.isRaid) and true or false
 end
 
 ---@param ts? integer

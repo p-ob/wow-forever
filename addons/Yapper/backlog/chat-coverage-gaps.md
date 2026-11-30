@@ -46,7 +46,7 @@ Each item has a checkbox. Tick it when the item ships, and note the PR or commit
 - **Proposal:** Split the cap into `MAX_PARTY_MESSAGES` (for example 100) and `MAX_RAID_MESSAGES` (for example 300), or make it configurable in Settings → Storage & Data. Update the storage readout and README's "20 archived parties (60 msgs each)" text.
 - **Acceptance:** A full raid night keeps a meaningful scrollback. SavedVariables growth stays bounded and is documented.
 
-### [ ] R4 — 40-player roster ergonomics · **P2**
+### [x] R4 — 40-player roster ergonomics · **P2**
 - **Today:** [Party/RosterTab.lua](../src/Party/RosterTab.lua) renders one flat list of 48px cards. That works for 5 players, but means a lot of scrolling for 40. The sidebar `Live Group` also lists up to 40 members inline ([Chat/Sidebar.lua](../src/Chat/Sidebar.lua) `appendPartyMembers`), and the thread header shows only the first 12.
 - **Proposal:** In raids, group cards by subgroup (`GetRaidRosterInfo` → subgroup 1–8) under collapsible headers, and/or use a compact 22px row mode. Collapse sidebar members by default in raids.
 - **Acceptance:** A 40-player raid roster is scannable without excessive scrolling.

@@ -173,5 +173,32 @@ return function(T)
                 T.assertEqual(party.messages[raidCap].m, "raid " .. (raidCap + 5), "newest raid message kept")
             end,
         },
+        {
+            name = "Raid roster snapshots subgroups from GetRaidRosterInfo and sorts by subgroup",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, inRaid = true, zoneName = "Onyxia's Lair" })
+                Mock.SetUnit("raid1", { name = "Zara", class = "MAGE", guid = "Player-1001-0000ZARA" })
+                Mock.SetUnit("raid2", { name = "Alden", class = "WARRIOR", guid = "Player-1001-0000ALDN" })
+                Mock.SetUnit("raid3", { name = "Bram", class = "PRIEST", guid = "Player-1001-0000BRAM" })
+                _G.GetRaidRosterInfo = function(idx)
+                    local groups = { [1] = 2, [2] = 1, [3] = 2 }
+                    return "Unit" .. idx, 0, groups[idx]
+                end
+
+                local raid = ns.Store.SyncActiveParty("Raid-Sub-1")
+                local sorted = ns.Store.GetSortedPartyMembers(raid, false)
+                T.assertEqual(sorted[1].name, "Alden", "subgroup 1 member sorts first")
+                T.assertEqual(sorted[1].subgroup, 1, "Alden subgroup=1")
+                T.assertEqual(sorted[2].name, "Bram", "subgroup 2 sorted alphabetically (Bram before Zara)")
+                T.assertEqual(sorted[2].subgroup, 2, "Bram subgroup=2")
+                T.assertEqual(sorted[3].name, "Zara", "Zara follows Bram in subgroup 2")
+
+                _G.GetRaidRosterInfo = nil
+            end,
+        },
     })
 end

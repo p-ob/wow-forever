@@ -70,6 +70,9 @@ local function dedupePartyMembers(thread)
         if src.isAssistant then
             dst.isAssistant = true
         end
+        if src.subgroup and not dst.subgroup then
+            dst.subgroup = src.subgroup
+        end
         if src.raidTarget and not dst.raidTarget then
             dst.raidTarget = src.raidTarget
         end
@@ -166,9 +169,19 @@ local function snapshotGroupMembers(thread)
     thread.members = thread.members or {}
 
     local units = { "player" }
+    ---@type table<string, integer>
+    local raidSubgroupByUnit = {}
     if IsInRaid and IsInRaid() then
+        local getRaidInfo = _G["GetRaidRosterInfo"]
         for i = 1, 40 do
-            table.insert(units, "raid" .. i)
+            local u = "raid" .. i
+            table.insert(units, u)
+            if type(getRaidInfo) == "function" then
+                local okInfo, _, _, subgroup = pcall(getRaidInfo, i)
+                if okInfo and not (hasanysecretvalues and hasanysecretvalues(subgroup)) and type(subgroup) == "number" and subgroup >= 1 and subgroup <= 8 then
+                    raidSubgroupByUnit[u] = subgroup
+                end
+            end
         end
     elseif IsInGroup and IsInGroup() then
         for i = 1, 4 do
@@ -247,6 +260,7 @@ local function snapshotGroupMembers(thread)
                 end
 
                 local existingMember = thread.members[memberKey]
+                local subgroup = raidSubgroupByUnit[unit] or (existingMember and existingMember.subgroup) or nil
                 thread.members[memberKey] = {
                     key = memberKey,
                     name = Store.PickBestDisplayName(existingMember and existingMember.name or nil, displayName),
@@ -257,6 +271,7 @@ local function snapshotGroupMembers(thread)
                     level = uLevel or (existingMember and existingMember.level) or nil,
                     isLeader = isLeader,
                     isAssistant = isAssistant,
+                    subgroup = subgroup,
                     raidTarget = raidTarget,
                     left = nil,
                     offline = isOffline,
@@ -643,6 +658,13 @@ function Store.GetSortedPartyMembers(thread, includeLeft)
         local bLeft = (thread.active and b.left) and 1 or 0
         if aLeft ~= bLeft then
             return aLeft < bLeft
+        end
+        if thread.isRaid and aLeft == 0 then
+            local aSub = a.subgroup or 99
+            local bSub = b.subgroup or 99
+            if aSub ~= bSub then
+                return aSub < bSub
+            end
         end
         local aLead = a.isLeader and 0 or (a.isAssistant and 1 or 2)
         local bLead = b.isLeader and 0 or (b.isAssistant and 1 or 2)
