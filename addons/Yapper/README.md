@@ -3,6 +3,7 @@
 A modern chat replacement for **World of Warcraft: Forever** (`Interface: 16001`) that organizes your channels, whispers, and groups into a persistent two-pane messenger—with built-in party/raid tools and server chat analytics.
 
 - **Chat (`/yap` / `/yap chat` / `/yap party` / `/yap loot`)** — Persistent channel streams, two-way character & Battle.net DMs, and live/archived party & raid threads with **`Chat | Roster | Loot | Stats`** sub-tabs, live `C_DamageMeter` combat stats (Damage, Healing, Absorbs, Damage Taken, Avoidable, Interrupts, Dispels, Deaths with expandable spell breakdowns & session switcher), Blizzard **Party Voice** controls (`Voice`, `Mute`, `Deaf`, speaking/muted indicators, per-member mute), leader controls, invite bar, ready checks, pull timers, and Need/Greed/Pass roll histories.
+- **Friends (`/yap friends`)** — Dedicated **`Friends`** tab between `Chat` and `Analytics` combining Character and Battle.net friends with online/offline grouping, pinned/favorite friends (gold pushpin icons sorted to the top), search, one-click DM & party invite, `+ Add` (Character name or `BattleTag#1234`), **Presence Status** (`Online`/`AFK`/`DND`/`Appear Offline`), Battle.net broadcast bar, incoming **Requests** (Accept/Decline), **Ignore** list management, and Add/Remove Friend & Edit Note actions across Chat, DMs, Party Roster, and Player Profiles.
 - **Analytics (`/yap analytics`)** — Server chat leaderboards, zone activity breakdowns (`Players | Zones`), faction splits, and searchable player message history across global channels, local chat (`/say` & `/yell`), guild/group chat, and whispers.
 - **Settings (`/yap settings` or gear icon)** — Typography, Enter capture, spam folding, alert sounds, timestamps, Blizzard chat hiding, window opacity, and history retention controls.
 
@@ -33,6 +34,7 @@ A modern chat replacement for **World of Warcraft: Forever** (`Interface: 16001`
 | --- | --- |
 | `/yap` or `/yapper` | Toggle the main **Yapper** window |
 | `/yap chat` | Open **Yapper** to the **Chat** tab |
+| `/yap friends` | Open **Yapper** to the **Friends** tab |
 | `/yap analytics` / `/yap stats` | Open **Yapper** to the **Analytics** tab |
 | `/yap party` | Open **Yapper Chat** directly to the active party's **Roster** & leader controls |
 | `/yap loot` | Open **Yapper Chat** directly to the active party's **Loot & Rolls** tab |

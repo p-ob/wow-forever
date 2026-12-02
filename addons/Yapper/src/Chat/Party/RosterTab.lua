@@ -114,6 +114,20 @@ local function openMemberContextMenu(party, member)
                 Actions.InspectPlayer(member.key, Store.GetPlayer(member.key))
             end,
         })
+        if Actions.IsCharacterFriend and Actions.AddFriend and Actions.RemoveCharacterFriend then
+            local isCharFriend = Actions.IsCharacterFriend(member.key, mp)
+            table.insert(items, {
+                label = isCharFriend and "Remove Friend" or "Add Friend",
+                onClick = function()
+                    if isCharFriend then
+                        Actions.RemoveCharacterFriend(member.key)
+                    else
+                        Actions.AddFriend(member.key)
+                    end
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
     end
 
     local memberGuid = member.guid or (mp and mp.guid)

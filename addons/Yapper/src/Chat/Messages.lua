@@ -140,6 +140,54 @@ local function openMessageContextMenu(row)
                 end)
             end,
         })
+        if Actions.IsCharacterFriend and Actions.AddFriend and Actions.RemoveCharacterFriend then
+            local sp = Store.GetPlayer(senderKey)
+            local isCharFriend = Actions.IsCharacterFriend(senderKey, sp)
+            table.insert(items, {
+                label = isCharFriend and "Remove Friend" or "Add Friend",
+                onClick = function()
+                    if isCharFriend then
+                        Actions.RemoveCharacterFriend(senderKey)
+                    else
+                        Actions.AddFriend(senderKey)
+                    end
+                    ChatWindow.Refresh()
+                end,
+            })
+            if isCharFriend and Actions.SetCharacterFriendNote and Widgets.ShowPromptDialog then
+                local fInfo = Actions.GetFriendInfo and Actions.GetFriendInfo(senderKey, sp) or nil
+                table.insert(items, {
+                    label = "Edit Friend Note",
+                    onClick = function()
+                        Widgets.ShowPromptDialog("Friend Note: " .. (row.senderName or senderKey), fInfo and fInfo.note or "", "Save", function(note)
+                            Actions.SetCharacterFriendNote(senderKey, note)
+                            ChatWindow.Refresh()
+                        end)
+                    end,
+                })
+            end
+        end
+        if Actions.InvitePlayer then
+            table.insert(items, {
+                label = senderOffline and "Invite to Party (Offline)" or "Invite to Party",
+                disabled = senderOffline,
+                onClick = function()
+                    Actions.InvitePlayer(senderKey, Store.GetPlayer(senderKey))
+                end,
+            })
+        end
+        if Actions.IsIgnored and Actions.ToggleIgnore then
+            local sp = Store.GetPlayer(senderKey)
+            local isIgnored = Actions.IsIgnored(senderKey, sp)
+            table.insert(items, {
+                label = isIgnored and "Unignore Player" or "Ignore Player",
+                color = isIgnored and Theme.SUCCESS or Theme.DANGER,
+                onClick = function()
+                    Actions.ToggleIgnore(senderKey, Store.GetPlayer(senderKey))
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
     end
 
     table.insert(items, { isDivider = true })
@@ -245,10 +293,14 @@ local function getOrCreateMsgRow(index)
                 GameTooltip:AddLine(Util.FormatPlayerSubtitle(p), 0.88, 0.84, 0.72)
                 GameTooltip:AddDoubleLine("All-Time:", tostring(p.total or 0) .. " msgs", 0.72, 0.76, 0.82, 1, 1, 1)
             end
-            GameTooltip:AddLine("Click: Open DM  ·  Shift-click: Profile", 0.45, 0.82, 0.65)
+            GameTooltip:AddLine("Click: Open DM  ·  Shift-click: Profile  ·  Right-click: Options", 0.45, 0.82, 0.65)
             GameTooltip:Show()
         end,
-        onPlayerClick = function(_, pKey)
+        onPlayerClick = function(self, pKey, button)
+            if button == "RightButton" then
+                openMessageContextMenu(self)
+                return
+            end
             if IsShiftKeyDown and IsShiftKeyDown() then
                 if ns.UI and ns.UI.OpenPlayerProfile then
                     ns.UI.OpenPlayerProfile(pKey)

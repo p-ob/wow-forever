@@ -643,6 +643,33 @@ local function openSidebarContextMenu(e)
                 end,
             },
         }
+        if Actions.IsCharacterFriend and Actions.AddFriend and Actions.RemoveCharacterFriend then
+            local dp = Store.GetPlayer(dm.playerKey)
+            local isCharFriend = Actions.IsCharacterFriend(dm.playerKey, dp)
+            table.insert(items, {
+                label = isCharFriend and "Remove Friend" or "Add Friend",
+                onClick = function()
+                    if isCharFriend then
+                        Actions.RemoveCharacterFriend(dm.playerKey)
+                    else
+                        Actions.AddFriend(dm.playerKey)
+                    end
+                    ChatWindow.Refresh()
+                end,
+            })
+            if isCharFriend and Actions.SetCharacterFriendNote and Widgets.ShowPromptDialog then
+                local fInfo = Actions.GetFriendInfo and Actions.GetFriendInfo(dm.playerKey, dp) or nil
+                table.insert(items, {
+                    label = "Edit Friend Note",
+                    onClick = function()
+                        Widgets.ShowPromptDialog("Friend Note: " .. (dm.name or dm.playerKey), fInfo and fInfo.note or "", "Save", function(note)
+                            Actions.SetCharacterFriendNote(dm.playerKey, note)
+                            ChatWindow.Refresh()
+                        end)
+                    end,
+                })
+            end
+        end
         if e.unread and e.unread > 0 and dmThreadId then
             table.insert(items, {
                 label = "Mark as Read",

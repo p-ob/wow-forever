@@ -309,6 +309,7 @@ function Mock.LoadYapperActions(ns)
     local files = {
         "Social/PlayerActions.lua",
         "Social/Presence.lua",
+        "Friends/Actions.lua",
         "Chat/Party/Actions.lua",
         "Chat/Party/Voice.lua",
         "Chat/Party/Stats.lua",

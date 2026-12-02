@@ -22,8 +22,8 @@ local ui = {
 }
 
 local state = {
-    activeTab = "chat",       -- "chat" | "analytics" | "settings"
-    previousTab = "chat",     -- "chat" | "analytics"
+    activeTab = "chat",       -- "chat" | "friends" | "analytics" | "settings"
+    previousTab = "chat",     -- "chat" | "friends" | "analytics"
     isCollapsed = false,
     expandedWidth = Layout.CHAT_WIDTH,
     expandedHeight = Layout.CHAT_HEIGHT,
@@ -43,6 +43,8 @@ local RESIZE_THROTTLE_SECONDS = 0.06
 local function getViewModule(tab)
     if tab == "chat" then
         return UI.ChatWindow
+    elseif tab == "friends" then
+        return UI.FriendsView
     elseif tab == "analytics" then
         return UI.AnalyticsView
     elseif tab == "settings" then
@@ -66,7 +68,7 @@ local function syncEscProxy()
 end
 
 local function updateNavVisuals()
-    local tabs = { "chat", "analytics" }
+    local tabs = { "chat", "friends", "analytics" }
     for i = 1, #tabs do
         local key = tabs[i]
         local btn = ui.navButtons[key]
@@ -97,15 +99,26 @@ end
 
 function MainWindow.UpdateUnreadBadge()
     local chatBtn = ui.navButtons.chat
-    if not chatBtn or not chatBtn._label then
-        return
+    if chatBtn and chatBtn._label then
+        local unread = Store.GetTotalUnread()
+        if unread > 0 then
+            local countStr = (unread > 99) and "99+" or tostring(unread)
+            chatBtn._label:SetText("Chat |cffffd100(" .. countStr .. ")|r")
+        else
+            chatBtn._label:SetText("Chat")
+        end
     end
-    local unread = Store.GetTotalUnread()
-    if unread > 0 then
-        local countStr = (unread > 99) and "99+" or tostring(unread)
-        chatBtn._label:SetText("Chat |cffffd100(" .. countStr .. ")|r")
-    else
-        chatBtn._label:SetText("Chat")
+
+    local friendsBtn = ui.navButtons.friends
+    if friendsBtn and friendsBtn._label and ns.Actions and ns.Actions.GetFriendsSummaryCounts then
+        local onlineCount, _, pendingInvites = ns.Actions.GetFriendsSummaryCounts()
+        if pendingInvites > 0 then
+            friendsBtn._label:SetText("Friends |cffffd100(" .. tostring(pendingInvites) .. "!)|r")
+        elseif onlineCount > 0 then
+            friendsBtn._label:SetText("Friends |cff55e68a(" .. tostring(onlineCount) .. ")|r")
+        else
+            friendsBtn._label:SetText("Friends")
+        end
     end
 end
 
@@ -173,19 +186,19 @@ local function applyCollapsedState(collapsed, skipPersist)
     end
 end
 
----@param tab "chat"|"analytics"|"settings"
+---@param tab "chat"|"friends"|"analytics"|"settings"
 function MainWindow.SetTab(tab)
-    if tab ~= "chat" and tab ~= "analytics" and tab ~= "settings" then
+    if tab ~= "chat" and tab ~= "friends" and tab ~= "analytics" and tab ~= "settings" then
         tab = "chat"
     end
     local prev = state.activeTab
     if prev ~= tab then
         notifyDeactivate(prev)
-        if prev == "chat" or prev == "analytics" then
+        if prev == "chat" or prev == "friends" or prev == "analytics" then
             state.previousTab = prev
         end
         state.activeTab = tab
-        if tab == "chat" or tab == "analytics" then
+        if tab == "chat" or tab == "friends" or tab == "analytics" then
             Store.SetMainActiveTab(tab)
         end
     end
@@ -449,8 +462,12 @@ local function buildTitleBar(parent)
     chatTab:SetPoint("LEFT", brandText, "RIGHT", 12, 0)
     Widgets.AttachTooltip(chatTab, "Yapper Chat", "Channels, Direct Messages, and Live/Archived Party threads (/yap chat).")
 
+    local friendsTab = createNavTab(titleBar, "friends", "Friends", 88)
+    friendsTab:SetPoint("LEFT", chatTab, "RIGHT", 4, 0)
+    Widgets.AttachTooltip(friendsTab, "Yapper Friends", "Character & Battle.net friends, presence status, broadcast, friend requests, and ignore list (/yap friends).")
+
     local analyticsTab = createNavTab(titleBar, "analytics", "Analytics", NAV_TAB_WIDTH)
-    analyticsTab:SetPoint("LEFT", chatTab, "RIGHT", 4, 0)
+    analyticsTab:SetPoint("LEFT", friendsTab, "RIGHT", 4, 0)
     Widgets.AttachTooltip(analyticsTab, "Yapper Analytics", "Chat leaderboards, zone activity, and Alliance vs. Horde split (/yap analytics).")
 
     local closeBtn = Widgets.CreateCloseButton(titleBar, function()
@@ -578,6 +595,11 @@ function MainWindow.Init()
     chatPane:SetAllPoints(body)
     ui.panes.chat = chatPane
 
+    local friendsPane = CreateFrame("Frame", nil, body)
+    friendsPane:SetAllPoints(body)
+    friendsPane:Hide()
+    ui.panes.friends = friendsPane
+
     local analyticsPane = CreateFrame("Frame", nil, body)
     analyticsPane:SetAllPoints(body)
     analyticsPane:Hide()
@@ -600,9 +622,12 @@ function MainWindow.Init()
         end
     end
 
-    -- Mount the three views into Main's body container
+    -- Mount the views into Main's body container
     if UI.ChatWindow and UI.ChatWindow.Mount then
         UI.ChatWindow.Mount(chatPane, frame)
+    end
+    if UI.FriendsView and UI.FriendsView.Mount then
+        UI.FriendsView.Mount(friendsPane, frame)
     end
     if UI.AnalyticsView and UI.AnalyticsView.Mount then
         UI.AnalyticsView.Mount(analyticsPane, frame)

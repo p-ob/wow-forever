@@ -268,6 +268,11 @@ local function renderSummary(playerKey, player)
     Widgets.SetActionButtonEnabled(ui.whoBtn, canWho)
     Widgets.SetActionButtonEnabled(ui.whisperBtn, canWhisper)
     Widgets.SetActionButtonEnabled(ui.inspectBtn, canInspect)
+    if ui.friendBtn and ui.friendBtn._label then
+        local isCharFriend = Actions.IsCharacterFriend and Actions.IsCharacterFriend(playerKey, player) or false
+        ui.friendBtn._label:SetText(isCharFriend and "Unfriend" or "+Friend")
+    end
+    Widgets.SetActionButtonEnabled(ui.friendBtn, not isSelf)
     if ui.ignoreBtn and ui.ignoreBtn._label then
         local ignored = Actions.IsIgnored(playerKey, player)
         ui.ignoreBtn._label:SetText(ignored and "Unignore" or "Ignore")
@@ -553,15 +558,15 @@ function DetailDrawer.Create(parent, onClose)
     ui.statsText:SetWordWrap(false)
     ui.statsText:SetTextColor(0.70, 0.76, 0.84)
 
-    -- Compact action bar (/who, Whisper, Inspect, Ignore)
+    -- Compact action bar (/who, Whisper, Inspect, +Friend, Ignore)
     local actionBar = CreateFrame("Frame", nil, drawerFrame)
     actionBar:SetPoint("TOPLEFT", profileBox, "BOTTOMLEFT", 0, -6)
     actionBar:SetPoint("TOPRIGHT", profileBox, "BOTTOMRIGHT", 0, -6)
     actionBar:SetHeight(21)
 
     local btnGap = 4
-    local totalBtnWidth = Layout.DETAIL_WIDTH - 20 - (btnGap * 3)
-    local btnWidth = math.floor(totalBtnWidth / 4)
+    local totalBtnWidth = Layout.DETAIL_WIDTH - 20 - (btnGap * 4)
+    local btnWidth = math.floor(totalBtnWidth / 5)
 
     ui.whoBtn = Widgets.CreateActionButton(actionBar, "/who", function()
         if not state.currentPlayerKey then
@@ -650,6 +655,42 @@ function DetailDrawer.Create(parent, onClose)
         end
     )
 
+    ui.friendBtn = Widgets.CreateActionButton(actionBar, "+Friend", function()
+        if not state.currentPlayerKey then
+            return
+        end
+        local p = Store.GetPlayer(state.currentPlayerKey)
+        if Util.IsSelfPlayer(state.currentPlayerKey, p) then
+            return
+        end
+        local isCharFriend = Actions.IsCharacterFriend and Actions.IsCharacterFriend(state.currentPlayerKey, p) or false
+        if isCharFriend then
+            Actions.RemoveCharacterFriend(state.currentPlayerKey)
+        else
+            Actions.AddFriend(state.currentPlayerKey)
+        end
+        DetailDrawer.Refresh()
+    end)
+    ui.friendBtn:SetSize(btnWidth, 21)
+    ui.friendBtn:SetPoint("LEFT", ui.inspectBtn, "RIGHT", btnGap, 0)
+    Widgets.AttachTooltip(
+        ui.friendBtn,
+        function()
+            local p = state.currentPlayerKey and Store.GetPlayer(state.currentPlayerKey) or nil
+            if state.currentPlayerKey and Actions.IsCharacterFriend and Actions.IsCharacterFriend(state.currentPlayerKey, p) then
+                return "Remove Friend"
+            end
+            return "Add Friend"
+        end,
+        function()
+            local p = state.currentPlayerKey and Store.GetPlayer(state.currentPlayerKey) or nil
+            if state.currentPlayerKey and Actions.IsCharacterFriend and Actions.IsCharacterFriend(state.currentPlayerKey, p) then
+                return "Removes this character from your WoW friends list."
+            end
+            return "Adds this character to your WoW friends list."
+        end
+    )
+
     ui.ignoreBtn = Widgets.CreateActionButton(actionBar, "Ignore", function()
         if not state.currentPlayerKey then
             return
@@ -657,8 +698,8 @@ function DetailDrawer.Create(parent, onClose)
         Actions.ToggleIgnore(state.currentPlayerKey, Store.GetPlayer(state.currentPlayerKey))
         DetailDrawer.Refresh()
     end)
-    ui.ignoreBtn:SetSize(Layout.DETAIL_WIDTH - 20 - ((btnWidth + btnGap) * 3), 21)
-    ui.ignoreBtn:SetPoint("LEFT", ui.inspectBtn, "RIGHT", btnGap, 0)
+    ui.ignoreBtn:SetSize(Layout.DETAIL_WIDTH - 20 - ((btnWidth + btnGap) * 4), 21)
+    ui.ignoreBtn:SetPoint("LEFT", ui.friendBtn, "RIGHT", btnGap, 0)
     Widgets.AttachTooltip(
         ui.ignoreBtn,
         function()

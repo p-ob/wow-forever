@@ -1,0 +1,1069 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Theme = ns.Theme
+local Util = ns.Util
+local Store = ns.Store
+local Actions = ns.Actions
+local Widgets = ns.Widgets
+
+ns.UI = ns.UI or {}
+local UI = ns.UI
+
+---@class YapperFriendsView
+local FriendsView = {}
+UI.FriendsView = FriendsView
+
+local ROW_HEIGHT = 38
+local HEADER_HEIGHT = 22
+local SIMPLE_ROW_HEIGHT = 28
+
+local STATUS_META = {
+    online = { label = "Online", hex = "40e87a", r = 0.25, g = 0.91, b = 0.48 },
+    afk = { label = "AFK", hex = "f0b840", r = 0.94, g = 0.72, b = 0.25 },
+    dnd = { label = "DND", hex = "f05454", r = 0.94, g = 0.33, b = 0.33 },
+    offline = { label = "Offline", hex = "808896", r = 0.50, g = 0.53, b = 0.59 },
+}
+
+local ui = {
+    bodyFrame = nil,
+    mainFrame = nil,
+    subTabButtons = {},
+    statusBtn = nil,
+    broadcastRow = nil,
+    broadcastInput = nil,
+    broadcastPlaceholder = nil,
+    addFriendBtn = nil,
+    searchRow = nil,
+    searchBox = nil,
+    offlineToggleBtn = nil,
+    ignoreRow = nil,
+    ignoreInput = nil,
+    ignorePlaceholder = nil,
+    listPanel = nil,
+    scrollFrame = nil,
+    scrollChild = nil,
+    scrollTrack = nil,
+    emptyText = nil,
+    footerText = nil,
+    hintText = nil,
+    headerPool = {},
+    friendRowPool = {},
+    inviteRowPool = {},
+    ignoreRowPool = {},
+}
+
+local state = {
+    subTab = "friends", -- "friends" | "requests" | "ignore"
+    searchQuery = "",
+    showOffline = true,
+    lastContentHeight = 1,
+    lastBroadcastSynced = nil,
+    confirmRemoveKey = nil,
+}
+
+---@param entry YapperFriendRosterEntry
+---@param needle string
+---@return boolean
+local function friendMatchesSearch(entry, needle)
+    if needle == "" then
+        return true
+    end
+    if entry.displayName and entry.displayName:lower():find(needle, 1, true) then
+        return true
+    end
+    if entry.battleTag and entry.battleTag:lower():find(needle, 1, true) then
+        return true
+    end
+    if entry.characterName and entry.characterName:lower():find(needle, 1, true) then
+        return true
+    end
+    if entry.area and entry.area:lower():find(needle, 1, true) then
+        return true
+    end
+    if entry.richPresence and entry.richPresence:lower():find(needle, 1, true) then
+        return true
+    end
+    if entry.note and entry.note:lower():find(needle, 1, true) then
+        return true
+    end
+    if entry.clientProgram and entry.clientProgram:lower():find(needle, 1, true) then
+        return true
+    end
+    return false
+end
+
+---@param entry YapperFriendRosterEntry
+local function openDMForFriend(entry)
+    if not entry then
+        return
+    end
+    if entry.isBNet and entry.bnetKey then
+        if UI.ChatWindow and UI.ChatWindow.OpenBNetDM then
+            UI.ChatWindow.OpenBNetDM(entry.bnetKey)
+        end
+    elseif entry.playerKey then
+        if UI.ChatWindow and UI.ChatWindow.OpenDM then
+            UI.ChatWindow.OpenDM(entry.playerKey)
+        end
+    end
+end
+
+---@param entry YapperFriendRosterEntry
+local function inviteFriendToParty(entry)
+    if not entry or not entry.isOnline then
+        return
+    end
+    if entry.isBNet and entry.gameAccountID and Actions.InviteBNetFriend then
+        Actions.InviteBNetFriend(entry.gameAccountID)
+    elseif entry.playerKey and Actions.InvitePlayer then
+        local p = Store.GetPlayer(entry.playerKey)
+        Actions.InvitePlayer(entry.playerKey, p)
+    end
+end
+
+---@param entry YapperFriendRosterEntry
+local function openNotePrompt(entry)
+    if not entry then
+        return
+    end
+    local heading = "Friend Note: " .. (entry.displayName or "Friend")
+    Widgets.ShowPromptDialog(heading, entry.note or "", "Save", function(newNote)
+        if entry.isBNet and entry.bnetAccountID then
+            Actions.SetBNetFriendNote(entry.bnetAccountID, newNote)
+        elseif entry.playerKey then
+            Actions.SetCharacterFriendNote(entry.playerKey, newNote)
+        end
+        FriendsView.Refresh()
+    end)
+end
+
+---@param entry YapperFriendRosterEntry
+local function showFriendContextMenu(entry)
+    if not entry then
+        return
+    end
+    ---@type YapperContextMenuItem[]
+    local items = {
+        {
+            label = "Direct Message",
+            color = Theme.GOLD_HIGHLIGHT,
+            onClick = function()
+                openDMForFriend(entry)
+            end,
+        },
+    }
+
+    if entry.isOnline and entry.isInWoW then
+        table.insert(items, {
+            label = "Invite to Party",
+            onClick = function()
+                inviteFriendToParty(entry)
+            end,
+        })
+    end
+
+    if entry.playerKey then
+        table.insert(items, {
+            label = "View Profile",
+            onClick = function()
+                if UI.DetailDrawer and UI.DetailDrawer.ShowPlayer then
+                    UI.DetailDrawer.ShowPlayer(entry.playerKey, nil, "", ui.mainFrame)
+                end
+            end,
+        })
+    end
+
+    table.insert(items, {
+        label = entry.isPinned and "Unpin" or "Pin to Top",
+        onClick = function()
+            if Store.ToggleFriendPinned then
+                Store.ToggleFriendPinned(entry.key)
+            end
+            FriendsView.Refresh()
+        end,
+    })
+
+    table.insert(items, {
+        label = entry.note and "Edit Friend Note" or "Set Friend Note",
+        onClick = function()
+            openNotePrompt(entry)
+        end,
+    })
+
+    table.insert(items, { isDivider = true })
+
+    local isConfirming = (state.confirmRemoveKey == entry.key)
+    table.insert(items, {
+        label = isConfirming and "Confirm Remove Friend" or "Remove Friend",
+        color = Theme.DANGER,
+        onClick = function()
+            if state.confirmRemoveKey ~= entry.key then
+                state.confirmRemoveKey = entry.key
+                Util.Print("Right-click " .. entry.displayName .. " and choose 'Confirm Remove Friend' to remove.")
+                return
+            end
+            state.confirmRemoveKey = nil
+            if entry.isBNet and entry.bnetAccountID then
+                Actions.RemoveBNetFriend(entry.bnetAccountID)
+            elseif entry.playerKey then
+                Actions.RemoveCharacterFriend(entry.playerKey)
+            end
+            FriendsView.Refresh()
+        end,
+    })
+
+    local heading = entry.displayName
+    if entry.battleTag then
+        heading = heading .. "  |cff52c8ff" .. entry.battleTag .. "|r"
+    end
+    Widgets.ShowContextMenu(heading, items)
+end
+
+local function showAddFriendPrompt()
+    Widgets.ShowPromptDialog("Add Friend (Name or BattleTag#1234)", "", "Add", function(text)
+        local ok = Actions.AddFriend(text)
+        if ok then
+            FriendsView.Refresh()
+        end
+    end)
+end
+
+local function showStatusMenu(anchorBtn)
+    local curStatus = Actions.GetSelfPresenceStatus()
+    local order = { "online", "afk", "dnd", "offline" }
+    ---@type YapperContextMenuItem[]
+    local items = {}
+    for i = 1, #order do
+        local key = order[i]
+        local meta = STATUS_META[key]
+        local prefix = (curStatus == key) and "* " or "   "
+        table.insert(items, {
+            label = prefix .. "|cff" .. meta.hex .. meta.label .. "|r",
+            onClick = function()
+                Actions.SetSelfPresenceStatus(key)
+                FriendsView.Refresh()
+            end,
+        })
+    end
+    Widgets.ShowContextMenu("Presence Status", items, { anchor = anchorBtn })
+end
+
+local function getMaxScroll()
+    if not ui.scrollFrame then
+        return 0
+    end
+    local viewH = ui.scrollFrame:GetHeight() or 1
+    return math.max(0, state.lastContentHeight - viewH)
+end
+
+local function updateScrollbar()
+    if not ui.scrollFrame or not ui.scrollTrack then
+        return
+    end
+    local viewH = math.max(1, ui.scrollFrame:GetHeight() or 1)
+    local cur = ui.scrollFrame:GetVerticalScroll() or 0
+    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.lastContentHeight, cur)
+end
+
+---@param idx integer
+local function getOrCreateHeader(idx)
+    local h = ui.headerPool[idx]
+    if h then
+        return h
+    end
+    h = CreateFrame("Frame", nil, ui.scrollChild)
+    h:SetHeight(HEADER_HEIGHT)
+    local bg = h:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(h)
+    bg:SetColorTexture(0.14, 0.11, 0.08, 0.65)
+    local label = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("LEFT", h, "LEFT", 8, 0)
+    label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    h._label = label
+    ui.headerPool[idx] = h
+    return h
+end
+
+---@param idx integer
+local function getOrCreateFriendRow(idx)
+    local row = ui.friendRowPool[idx]
+    if row then
+        return row
+    end
+    row = CreateFrame("Button", nil, ui.scrollChild)
+    row:SetHeight(ROW_HEIGHT)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(row)
+    row._bg = bg
+
+    local div = row:CreateTexture(nil, "ARTWORK")
+    div:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 0)
+    div:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 0)
+    div:SetHeight(1)
+    Widgets.SetColor(div, Theme.BORDER_SUBTLE)
+    div:SetAlpha(0.45)
+
+    local dot = row:CreateTexture(nil, "OVERLAY")
+    dot:SetSize(8, 8)
+    dot:SetPoint("LEFT", row, "LEFT", 8, 0)
+    dot:SetTexture("Interface\\COMMON\\Indicator-Green")
+    row._dot = dot
+
+    local icon = row:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(16, 16)
+    icon:SetPoint("LEFT", dot, "RIGHT", 6, 0)
+    row._icon = icon
+
+    local dmBtn = Widgets.CreateActionButton(row, "DM", function()
+        if row._entry then
+            openDMForFriend(row._entry)
+        end
+    end)
+    dmBtn:SetSize(36, 20)
+    dmBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    row._dmBtn = dmBtn
+
+    local invBtn = Widgets.CreateActionButton(row, "Inv", function()
+        if row._entry then
+            inviteFriendToParty(row._entry)
+        end
+    end)
+    invBtn:SetSize(34, 20)
+    invBtn:SetPoint("RIGHT", dmBtn, "LEFT", -4, 0)
+    row._invBtn = invBtn
+
+    local pinIcon = row:CreateTexture(nil, "OVERLAY")
+    pinIcon:SetSize(12, 12)
+    pinIcon:SetTexture(ns.Config.PIN_ICON_PATH)
+    pinIcon:Hide()
+    row._pinIcon = pinIcon
+
+    local nameText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nameText:SetPoint("TOPLEFT", icon, "TOPRIGHT", 6, -4)
+    nameText:SetPoint("RIGHT", invBtn, "LEFT", -6, 0)
+    nameText:SetJustifyH("LEFT")
+    nameText:SetWordWrap(false)
+    row._nameText = nameText
+
+    local subText = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    subText:SetPoint("TOPLEFT", nameText, "BOTTOMLEFT", 0, -2)
+    subText:SetPoint("RIGHT", invBtn, "LEFT", -6, 0)
+    subText:SetJustifyH("LEFT")
+    subText:SetWordWrap(false)
+    row._subText = subText
+
+    row:SetScript("OnEnter", function(self)
+        Widgets.SetColor(self._bg, Theme.CONTROL_HOVER)
+        if GameTooltip and self._entry then
+            local e = self._entry
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            local head = e.isBNet and ("|cff52c8ff" .. e.displayName .. "|r") or Util.ColorizeName(e.displayName, e.class)
+            GameTooltip:AddLine(head, 1, 1, 1)
+            if e.battleTag then
+                GameTooltip:AddLine(e.battleTag, 0.55, 0.78, 0.95)
+            end
+            if e.characterName then
+                local charLine = Util.ColorizeName(e.characterName, e.class)
+                if e.level then
+                    charLine = charLine .. "  |cffd4c7a8Lv " .. tostring(e.level) .. "|r"
+                end
+                if e.realmName then
+                    charLine = charLine .. "  |cff8c96a6- " .. e.realmName .. "|r"
+                end
+                GameTooltip:AddLine(charLine, 1, 1, 1)
+            end
+            if e.area then
+                GameTooltip:AddLine("Zone: " .. e.area, 0.80, 0.84, 0.90)
+            elseif e.richPresence then
+                GameTooltip:AddLine(e.richPresence, 0.80, 0.84, 0.90, true)
+            end
+            if e.note then
+                GameTooltip:AddLine("Note: " .. e.note, 0.95, 0.82, 0.42, true)
+            end
+            if e.isPinned then
+                GameTooltip:AddDoubleLine("Pinned:", "|cffffd133Yes|r", 0.72, 0.76, 0.82, 1, 1, 1)
+            end
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Left-click: Direct Message · Right-click: Options", 0.45, 0.82, 0.65)
+            GameTooltip:Show()
+        end
+    end)
+    row:SetScript("OnLeave", function(self)
+        local alt = self._altRow
+        self._bg:SetColorTexture(alt and 0.11 or 0.08, alt and 0.09 or 0.07, alt and 0.07 or 0.05, 0.55)
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    row:SetScript("OnClick", function(self, button)
+        if not self._entry then
+            return
+        end
+        if button == "RightButton" then
+            showFriendContextMenu(self._entry)
+        else
+            openDMForFriend(self._entry)
+        end
+    end)
+
+    ui.friendRowPool[idx] = row
+    return row
+end
+
+---@param idx integer
+local function getOrCreateInviteRow(idx)
+    local row = ui.inviteRowPool[idx]
+    if row then
+        return row
+    end
+    row = CreateFrame("Frame", nil, ui.scrollChild)
+    row:SetHeight(SIMPLE_ROW_HEIGHT)
+
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(row)
+    bg:SetColorTexture(0.12, 0.10, 0.08, 0.65)
+
+    local declineBtn = Widgets.CreateActionButton(row, "Decline", function()
+        if row._invite then
+            Actions.DeclineFriendInvite(row._invite.inviteID)
+            FriendsView.Refresh()
+        end
+    end)
+    declineBtn:SetSize(58, 20)
+    declineBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    if declineBtn._label then
+        declineBtn._label:SetTextColor(Theme.DANGER[1], Theme.DANGER[2], Theme.DANGER[3])
+    end
+
+    local acceptBtn = Widgets.CreateActionButton(row, "Accept", function()
+        if row._invite then
+            Actions.AcceptFriendInvite(row._invite.inviteID)
+            FriendsView.Refresh()
+        end
+    end, Theme.BORDER_GOLD)
+    acceptBtn:SetSize(58, 20)
+    acceptBtn:SetPoint("RIGHT", declineBtn, "LEFT", -4, 0)
+    if acceptBtn._label then
+        acceptBtn._label:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
+    end
+
+    local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", row, "LEFT", 10, 0)
+    label:SetPoint("RIGHT", acceptBtn, "LEFT", -8, 0)
+    label:SetJustifyH("LEFT")
+    label:SetWordWrap(false)
+    row._label = label
+
+    ui.inviteRowPool[idx] = row
+    return row
+end
+
+---@param idx integer
+local function getOrCreateIgnoreRow(idx)
+    local row = ui.ignoreRowPool[idx]
+    if row then
+        return row
+    end
+    row = CreateFrame("Frame", nil, ui.scrollChild)
+    row:SetHeight(SIMPLE_ROW_HEIGHT)
+
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(row)
+    bg:SetColorTexture(0.11, 0.09, 0.07, 0.55)
+
+    local unignoreBtn = Widgets.CreateActionButton(row, "Unignore", function()
+        if row._ignore then
+            Actions.RemoveIgnore(row._ignore.name)
+            FriendsView.Refresh()
+        end
+    end)
+    unignoreBtn:SetSize(68, 20)
+    unignoreBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+
+    local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", row, "LEFT", 10, 0)
+    label:SetPoint("RIGHT", unignoreBtn, "LEFT", -8, 0)
+    label:SetJustifyH("LEFT")
+    label:SetWordWrap(false)
+    row._label = label
+
+    ui.ignoreRowPool[idx] = row
+    return row
+end
+
+local function hideAllPools()
+    for i = 1, #ui.headerPool do
+        ui.headerPool[i]:Hide()
+    end
+    for i = 1, #ui.friendRowPool do
+        ui.friendRowPool[i]._entry = nil
+        ui.friendRowPool[i]:Hide()
+    end
+    for i = 1, #ui.inviteRowPool do
+        ui.inviteRowPool[i]._invite = nil
+        ui.inviteRowPool[i]:Hide()
+    end
+    for i = 1, #ui.ignoreRowPool do
+        ui.ignoreRowPool[i]._ignore = nil
+        ui.ignoreRowPool[i]:Hide()
+    end
+end
+
+---@param entry YapperFriendRosterEntry
+---@return string
+local function formatFriendSubtitle(entry)
+    local parts = {}
+    if entry.isOnline then
+        if entry.isBNet then
+            if entry.isInWoW then
+                if entry.level then
+                    table.insert(parts, "Lv " .. tostring(entry.level))
+                end
+                if entry.area then
+                    table.insert(parts, entry.area)
+                elseif entry.richPresence then
+                    table.insert(parts, entry.richPresence)
+                end
+                if entry.realmName then
+                    table.insert(parts, entry.realmName)
+                end
+            else
+                if entry.richPresence then
+                    table.insert(parts, entry.richPresence)
+                elseif entry.clientProgram then
+                    table.insert(parts, entry.clientProgram)
+                else
+                    table.insert(parts, "Online on Battle.net")
+                end
+            end
+        else
+            if entry.level then
+                table.insert(parts, "Lv " .. tostring(entry.level))
+            end
+            if entry.area then
+                table.insert(parts, entry.area)
+            end
+        end
+    else
+        table.insert(parts, entry.isBNet and "Offline (Battle.net)" or "Offline")
+    end
+
+    local base = table.concat(parts, " · ")
+    if entry.note then
+        if base ~= "" then
+            return base .. "  |cffe6c873[" .. entry.note .. "]|r"
+        end
+        return "|cffe6c873[" .. entry.note .. "]|r"
+    end
+    return base
+end
+
+local function updateLayoutAnchors()
+    if not ui.listPanel or not ui.broadcastRow or not ui.searchRow or not ui.ignoreRow then
+        return
+    end
+    local isFriends = (state.subTab == "friends")
+    local isIgnore = (state.subTab == "ignore")
+    ui.broadcastRow:SetShown(isFriends)
+    ui.searchRow:SetShown(isFriends)
+    ui.ignoreRow:SetShown(isIgnore)
+
+    ui.listPanel:ClearAllPoints()
+    if isFriends then
+        ui.listPanel:SetPoint("TOPLEFT", ui.searchRow, "BOTTOMLEFT", 0, -6)
+    elseif isIgnore then
+        ui.listPanel:SetPoint("TOPLEFT", ui.ignoreRow, "BOTTOMLEFT", 0, -6)
+    else
+        ui.listPanel:SetPoint("TOPLEFT", ui.subTabBar, "BOTTOMLEFT", 0, -6)
+    end
+    ui.listPanel:SetPoint("BOTTOMRIGHT", ui.bodyFrame, "BOTTOMRIGHT", 0, 22)
+end
+
+function FriendsView.Refresh()
+    if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
+        return
+    end
+    if UI.MainWindow and not UI.MainWindow.IsTabVisible("friends") then
+        return
+    end
+
+    local roster = Actions.GetFriendsRoster()
+    local invites = Actions.GetFriendInvites()
+    local ignores = Actions.GetIgnoreList()
+    local selfStatus, broadcastText, bnetConnected = Actions.GetSelfPresenceStatus()
+
+    -- Update sub-tab labels & active state
+    local tabSpecs = {
+        { key = "friends", label = string.format("Friends (%d/%d)", roster.onlineCount, roster.totalCount) },
+        { key = "requests", label = #invites > 0 and string.format("Requests |cffffd100(%d)|r", #invites) or "Requests (0)" },
+        { key = "ignore", label = string.format("Ignore (%d)", #ignores) },
+    }
+    for i = 1, #tabSpecs do
+        local spec = tabSpecs[i]
+        local btn = ui.subTabButtons[spec.key]
+        if btn then
+            local active = (state.subTab == spec.key)
+            Widgets.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
+            if btn._accent then
+                btn._accent:SetShown(active)
+            end
+            if btn._label then
+                btn._label:SetText(spec.label)
+                if active then
+                    btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+                else
+                    btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+                end
+            end
+        end
+    end
+
+    -- Status button
+    if ui.statusBtn and ui.statusBtn._label then
+        local meta = STATUS_META[selfStatus] or STATUS_META.online
+        ui.statusBtn._label:SetText("|cff" .. meta.hex .. "●|r " .. meta.label)
+    end
+
+    -- Sync broadcast text when not actively editing
+    if ui.broadcastInput and not ui.broadcastInput:HasFocus() and state.lastBroadcastSynced ~= broadcastText then
+        state.lastBroadcastSynced = broadcastText
+        ui.broadcastInput:SetText(broadcastText)
+        if ui.broadcastPlaceholder then
+            ui.broadcastPlaceholder:SetShown(broadcastText == "")
+        end
+    end
+    if ui.broadcastInput then
+        ui.broadcastInput:SetEnabled(bnetConnected)
+    end
+
+    if ui.offlineToggleBtn and ui.offlineToggleBtn._label then
+        ui.offlineToggleBtn._label:SetText(state.showOffline and "Hide Offline" or "Show Offline")
+    end
+
+    updateLayoutAnchors()
+    hideAllPools()
+
+    local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+    ui.scrollChild:SetWidth(contentW)
+    local yOffset = 0
+
+    if state.subTab == "friends" then
+        local needle = Util.Trim(state.searchQuery):lower()
+        local matchedOnline = {}
+        for i = 1, #roster.online do
+            if friendMatchesSearch(roster.online[i], needle) then
+                table.insert(matchedOnline, roster.online[i])
+            end
+        end
+        local matchedOffline = {}
+        if state.showOffline or needle ~= "" then
+            for i = 1, #roster.offline do
+                if friendMatchesSearch(roster.offline[i], needle) then
+                    table.insert(matchedOffline, roster.offline[i])
+                end
+            end
+        end
+
+        local headerIdx = 0
+        local rowIdx = 0
+
+        local function renderGroup(title, list)
+            if #list == 0 then
+                return
+            end
+            headerIdx = headerIdx + 1
+            local h = getOrCreateHeader(headerIdx)
+            h:ClearAllPoints()
+            h:SetPoint("TOPLEFT", ui.scrollChild, "TOPLEFT", 0, -yOffset)
+            h:SetWidth(contentW)
+            h._label:SetText(title)
+            h:Show()
+            yOffset = yOffset + HEADER_HEIGHT
+
+            for i = 1, #list do
+                local e = list[i]
+                rowIdx = rowIdx + 1
+                local row = getOrCreateFriendRow(rowIdx)
+                row._entry = e
+                row._altRow = (i % 2 == 0)
+                row._bg:SetColorTexture(row._altRow and 0.11 or 0.08, row._altRow and 0.09 or 0.07, row._altRow and 0.07 or 0.05, 0.55)
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", ui.scrollChild, "TOPLEFT", 0, -yOffset)
+                row:SetWidth(contentW)
+
+                local stKey = (not e.isOnline) and "offline" or (e.isDND and "dnd" or (e.isAFK and "afk" or "online"))
+                local meta = STATUS_META[stKey]
+                row._dot:SetColorTexture(meta.r, meta.g, meta.b, 1.0)
+
+                if e.isBNet then
+                    Widgets.SetFriendIcon(row._icon, true)
+                elseif e.class then
+                    Widgets.SetClassIcon(row._icon, e.class)
+                else
+                    Widgets.SetFriendIcon(row._icon, false)
+                end
+
+                local titleStr
+                if e.isBNet then
+                    titleStr = "|cff52c8ff" .. e.displayName .. "|r"
+                    if e.isOnline and e.characterName then
+                        titleStr = titleStr .. "  (" .. Util.ColorizeName(e.characterName, e.class) .. ")"
+                    end
+                else
+                    titleStr = e.isOnline and Util.ColorizeName(e.displayName, e.class) or ("|cff8c96a6" .. e.displayName .. "|r")
+                end
+                if e.isOnline and e.isDND then
+                    titleStr = titleStr .. " |cfff05454[DND]|r"
+                elseif e.isOnline and e.isAFK then
+                    titleStr = titleStr .. " |cfff0b840[AFK]|r"
+                end
+                row._nameText:SetText(titleStr)
+                row._subText:SetText(formatFriendSubtitle(e))
+
+                local canInvite = e.isOnline and e.isInWoW and ((e.isBNet and e.gameAccountID ~= nil) or (not e.isBNet and e.playerKey ~= nil))
+                row._invBtn:SetShown(canInvite)
+                local rightAnchor = canInvite and row._invBtn or row._dmBtn
+                if row._pinIcon then
+                    row._pinIcon:ClearAllPoints()
+                    row._pinIcon:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+                    row._pinIcon:SetShown(e.isPinned and true or false)
+                    if e.isPinned then
+                        rightAnchor = row._pinIcon
+                    end
+                end
+                row._nameText:ClearAllPoints()
+                row._nameText:SetPoint("TOPLEFT", row._icon, "TOPRIGHT", 6, -4)
+                row._nameText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+                row._subText:ClearAllPoints()
+                row._subText:SetPoint("TOPLEFT", row._nameText, "BOTTOMLEFT", 0, -2)
+                row._subText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+
+                row:Show()
+                yOffset = yOffset + ROW_HEIGHT
+            end
+        end
+
+        renderGroup("ONLINE (" .. #matchedOnline .. ")", matchedOnline)
+        renderGroup("OFFLINE (" .. #matchedOffline .. ")", matchedOffline)
+
+        if rowIdx == 0 then
+            ui.emptyText:SetText(needle ~= "" and ("No friends match '" .. Util.Trim(state.searchQuery) .. "'.") or "No friends found yet.\nClick '+ Add' above to add a character or BattleTag.")
+            ui.emptyText:Show()
+        else
+            ui.emptyText:Hide()
+        end
+        ui.footerText:SetText(string.format("%d online · %d total friends", roster.onlineCount, roster.totalCount))
+        ui.hintText:SetText("Click to DM · Right-click for options")
+    elseif state.subTab == "requests" then
+        for i = 1, #invites do
+            local inv = invites[i]
+            local row = getOrCreateInviteRow(i)
+            row._invite = inv
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", ui.scrollChild, "TOPLEFT", 0, -yOffset)
+            row:SetWidth(contentW)
+            local tagSuffix = inv.isBattleTag and "  |cff52c8ff(BattleTag)|r" or "  |cff8c96a6(Battle.net)|r"
+            row._label:SetText(inv.accountName .. tagSuffix)
+            row:Show()
+            yOffset = yOffset + SIMPLE_ROW_HEIGHT + 2
+        end
+        if #invites == 0 then
+            ui.emptyText:SetText("No pending friend requests.")
+            ui.emptyText:Show()
+        else
+            ui.emptyText:Hide()
+        end
+        ui.footerText:SetText(string.format("%d pending request%s", #invites, #invites == 1 and "" or "s"))
+        ui.hintText:SetText("Accept or decline incoming Battle.net invites")
+    else
+        for i = 1, #ignores do
+            local ig = ignores[i]
+            local row = getOrCreateIgnoreRow(i)
+            row._ignore = ig
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", ui.scrollChild, "TOPLEFT", 0, -yOffset)
+            row:SetWidth(contentW)
+            row._label:SetText(ig.name)
+            row:Show()
+            yOffset = yOffset + SIMPLE_ROW_HEIGHT + 2
+        end
+        if #ignores == 0 then
+            ui.emptyText:SetText("Your ignore list is empty.")
+            ui.emptyText:Show()
+        else
+            ui.emptyText:Hide()
+        end
+        ui.footerText:SetText(string.format("%d ignored player%s", #ignores, #ignores == 1 and "" or "s"))
+        ui.hintText:SetText("Blocked players cannot whisper or invite you")
+    end
+
+    state.lastContentHeight = math.max(1, yOffset)
+    ui.scrollChild:SetHeight(state.lastContentHeight)
+    local maxScroll = getMaxScroll()
+    if ui.scrollFrame:GetVerticalScroll() > maxScroll then
+        ui.scrollFrame:SetVerticalScroll(maxScroll)
+    end
+    updateScrollbar()
+end
+
+function FriendsView.OnActivate()
+    if Actions.RefreshFriendsCache then
+        Actions.RefreshFriendsCache()
+    end
+    FriendsView.Refresh()
+end
+
+function FriendsView.OnDeactivate()
+    if ui.broadcastInput then
+        ui.broadcastInput:ClearFocus()
+    end
+    if ui.ignoreInput then
+        ui.ignoreInput:ClearFocus()
+    end
+    if ui.searchBox and ui.searchBox.editBox then
+        ui.searchBox.editBox:ClearFocus()
+    end
+end
+
+function FriendsView.OnSizeChanged()
+    FriendsView.Refresh()
+end
+
+---@param container Frame
+---@param mainFrame Frame
+function FriendsView.Mount(container, mainFrame)
+    if ui.bodyFrame then
+        return
+    end
+    ui.bodyFrame = container
+    ui.mainFrame = mainFrame
+
+    -- Top bar: sub-tabs + presence status picker
+    local subTabBar = CreateFrame("Frame", nil, container)
+    subTabBar:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
+    subTabBar:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, 0)
+    subTabBar:SetHeight(24)
+    ui.subTabBar = subTabBar
+
+    local subDefs = {
+        { key = "friends", label = "Friends", width = 112 },
+        { key = "requests", label = "Requests", width = 96 },
+        { key = "ignore", label = "Ignore", width = 82 },
+    }
+    local prevTab = nil
+    for i = 1, #subDefs do
+        local def = subDefs[i]
+        local btn = CreateFrame("Button", nil, subTabBar)
+        btn:SetSize(def.width, 22)
+        if prevTab then
+            btn:SetPoint("LEFT", prevTab, "RIGHT", 4, 0)
+        else
+            btn:SetPoint("LEFT", subTabBar, "LEFT", 0, 0)
+        end
+        local bg = btn:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(btn)
+        Widgets.SetColor(bg, Theme.TAB_IDLE)
+        btn._bg = bg
+
+        local accent = btn:CreateTexture(nil, "ARTWORK")
+        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 0)
+        accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 0)
+        accent:SetHeight(2)
+        Widgets.SetColor(accent, Theme.ACCENT)
+        accent:Hide()
+        btn._accent = accent
+
+        local label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        label:SetText(def.label)
+        btn._label = label
+
+        btn:SetScript("OnClick", function()
+            state.subTab = def.key
+            state.confirmRemoveKey = nil
+            if ui.scrollFrame then
+                ui.scrollFrame:SetVerticalScroll(0)
+            end
+            FriendsView.Refresh()
+        end)
+        ui.subTabButtons[def.key] = btn
+        prevTab = btn
+    end
+
+    local statusBtn = Widgets.CreateActionButton(subTabBar, "Online", function(self)
+        showStatusMenu(self)
+    end)
+    statusBtn:SetSize(86, 22)
+    statusBtn:SetPoint("RIGHT", subTabBar, "RIGHT", 0, 0)
+    Widgets.AttachTooltip(statusBtn, "Presence Status", "Switch your Battle.net status (Online, AFK, DND, or Appear Offline).")
+    ui.statusBtn = statusBtn
+
+    -- Row 2 (Friends): Broadcast input + Add Friend button
+    local broadcastRow = CreateFrame("Frame", nil, container)
+    broadcastRow:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -6)
+    broadcastRow:SetPoint("TOPRIGHT", subTabBar, "BOTTOMRIGHT", 0, -6)
+    broadcastRow:SetHeight(24)
+    ui.broadcastRow = broadcastRow
+
+    local addFriendBtn = Widgets.CreateActionButton(broadcastRow, "+ Add", showAddFriendPrompt, Theme.BORDER_GOLD)
+    addFriendBtn:SetSize(64, 24)
+    addFriendBtn:SetPoint("RIGHT", broadcastRow, "RIGHT", 0, 0)
+    Widgets.AttachTooltip(addFriendBtn, "Add Friend", "Add a character friend by name or send a Battle.net friend request via BattleTag#1234.")
+    ui.addFriendBtn = addFriendBtn
+
+    local broadcastWrap = CreateFrame("Frame", nil, broadcastRow)
+    broadcastWrap:SetPoint("TOPLEFT", broadcastRow, "TOPLEFT", 0, 0)
+    broadcastWrap:SetPoint("BOTTOMRIGHT", addFriendBtn, "BOTTOMLEFT", -6, 0)
+    Widgets.StylePanel(broadcastWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local broadcastInput = CreateFrame("EditBox", nil, broadcastWrap)
+    broadcastInput:SetPoint("TOPLEFT", broadcastWrap, "TOPLEFT", 8, -2)
+    broadcastInput:SetPoint("BOTTOMRIGHT", broadcastWrap, "BOTTOMRIGHT", -8, 2)
+    broadcastInput:SetFontObject("GameFontHighlightSmall")
+    broadcastInput:SetAutoFocus(false)
+    broadcastInput:SetMaxLetters(127)
+
+    local bPlaceholder = broadcastWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    bPlaceholder:SetPoint("LEFT", broadcastWrap, "LEFT", 8, 0)
+    bPlaceholder:SetText("Broadcast message to Battle.net friends (Enter to save)...")
+    ui.broadcastPlaceholder = bPlaceholder
+
+    broadcastInput:SetScript("OnTextChanged", function(self)
+        bPlaceholder:SetShown((self:GetText() or "") == "")
+    end)
+    broadcastInput:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    broadcastInput:SetScript("OnEnterPressed", function(self)
+        local txt = self:GetText() or ""
+        Actions.SetBroadcastMessage(txt)
+        state.lastBroadcastSynced = Util.Trim(txt)
+        self:ClearFocus()
+        FriendsView.Refresh()
+    end)
+    ui.broadcastInput = broadcastInput
+
+    -- Row 3 (Friends): Search + Offline toggle
+    local searchRow = CreateFrame("Frame", nil, container)
+    searchRow:SetPoint("TOPLEFT", broadcastRow, "BOTTOMLEFT", 0, -6)
+    searchRow:SetPoint("TOPRIGHT", broadcastRow, "BOTTOMRIGHT", 0, -6)
+    searchRow:SetHeight(24)
+    ui.searchRow = searchRow
+
+    local offlineToggleBtn = Widgets.CreateActionButton(searchRow, "Hide Offline", function()
+        state.showOffline = not state.showOffline
+        FriendsView.Refresh()
+    end)
+    offlineToggleBtn:SetSize(86, 24)
+    offlineToggleBtn:SetPoint("RIGHT", searchRow, "RIGHT", 0, 0)
+    ui.offlineToggleBtn = offlineToggleBtn
+
+    ui.searchBox = Widgets.CreateSearchBox(searchRow, "Search friends, BattleTag, zone, note...", function(text)
+        state.searchQuery = text or ""
+        FriendsView.Refresh()
+    end)
+    ui.searchBox:SetPoint("TOPLEFT", searchRow, "TOPLEFT", 0, 0)
+    ui.searchBox:SetPoint("BOTTOMRIGHT", offlineToggleBtn, "BOTTOMLEFT", -6, 0)
+
+    -- Row 2 (Ignore): Add Ignore input + button
+    local ignoreRow = CreateFrame("Frame", nil, container)
+    ignoreRow:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -6)
+    ignoreRow:SetPoint("TOPRIGHT", subTabBar, "BOTTOMRIGHT", 0, -6)
+    ignoreRow:SetHeight(24)
+    ignoreRow:Hide()
+    ui.ignoreRow = ignoreRow
+
+    local addIgnoreBtn = Widgets.CreateActionButton(ignoreRow, "Ignore", function()
+        local name = ui.ignoreInput and (ui.ignoreInput:GetText() or "") or ""
+        if Actions.AddIgnoreByName(name) then
+            ui.ignoreInput:SetText("")
+            ui.ignoreInput:ClearFocus()
+            FriendsView.Refresh()
+        end
+    end)
+    addIgnoreBtn:SetSize(64, 24)
+    addIgnoreBtn:SetPoint("RIGHT", ignoreRow, "RIGHT", 0, 0)
+
+    local ignoreWrap = CreateFrame("Frame", nil, ignoreRow)
+    ignoreWrap:SetPoint("TOPLEFT", ignoreRow, "TOPLEFT", 0, 0)
+    ignoreWrap:SetPoint("BOTTOMRIGHT", addIgnoreBtn, "BOTTOMLEFT", -6, 0)
+    Widgets.StylePanel(ignoreWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local ignoreInput = CreateFrame("EditBox", nil, ignoreWrap)
+    ignoreInput:SetPoint("TOPLEFT", ignoreWrap, "TOPLEFT", 8, -2)
+    ignoreInput:SetPoint("BOTTOMRIGHT", ignoreWrap, "BOTTOMRIGHT", -8, 2)
+    ignoreInput:SetFontObject("GameFontHighlightSmall")
+    ignoreInput:SetAutoFocus(false)
+    ignoreInput:SetMaxLetters(64)
+
+    local igPlaceholder = ignoreWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    igPlaceholder:SetPoint("LEFT", ignoreWrap, "LEFT", 8, 0)
+    igPlaceholder:SetText("Enter player name to ignore...")
+    ui.ignorePlaceholder = igPlaceholder
+
+    ignoreInput:SetScript("OnTextChanged", function(self)
+        igPlaceholder:SetShown((self:GetText() or "") == "")
+    end)
+    ignoreInput:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    ignoreInput:SetScript("OnEnterPressed", function(self)
+        if Actions.AddIgnoreByName(self:GetText() or "") then
+            self:SetText("")
+            self:ClearFocus()
+            FriendsView.Refresh()
+        end
+    end)
+    ui.ignoreInput = ignoreInput
+
+    -- List panel + scroll frame
+    local listPanel = CreateFrame("Frame", nil, container)
+    Widgets.StylePanel(listPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
+    ui.listPanel = listPanel
+
+    local scrollFrame = CreateFrame("ScrollFrame", nil, listPanel)
+    scrollFrame:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 4, -4)
+    scrollFrame:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -16, 4)
+    scrollFrame:EnableMouseWheel(true)
+    ui.scrollFrame = scrollFrame
+
+    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
+    scrollChild:SetSize(300, 1)
+    scrollFrame:SetScrollChild(scrollChild)
+    ui.scrollChild = scrollChild
+
+    ui.scrollTrack = Widgets.CreateScrollbar(listPanel, 10, function(fraction)
+        local maxScroll = getMaxScroll()
+        scrollFrame:SetVerticalScroll(math.floor((fraction * maxScroll) + 0.5))
+        updateScrollbar()
+    end)
+    ui.scrollTrack:SetPoint("TOPRIGHT", listPanel, "TOPRIGHT", -3, -4)
+    ui.scrollTrack:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -3, 4)
+
+    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = getMaxScroll()
+        local cur = self:GetVerticalScroll() or 0
+        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * ROW_HEIGHT * 2)))
+        self:SetVerticalScroll(nextVal)
+        updateScrollbar()
+    end)
+
+    ui.emptyText = listPanel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.emptyText:SetPoint("CENTER", scrollFrame, "CENTER", 0, 0)
+    ui.emptyText:SetJustifyH("CENTER")
+    ui.emptyText:Hide()
+
+    -- Footer bar
+    ui.footerText = container:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.footerText:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 2, 3)
+    ui.footerText:SetJustifyH("LEFT")
+
+    ui.hintText = container:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.hintText:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -2, 3)
+    ui.hintText:SetJustifyH("RIGHT")
+
+    updateLayoutAnchors()
+end

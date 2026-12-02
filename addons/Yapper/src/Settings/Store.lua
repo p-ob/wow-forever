@@ -149,12 +149,12 @@ function Store.SetLastChatThread(threadId)
     db.config.chatWindow.lastThreadId = threadId
 end
 
----@return "chat"|"analytics"
+---@return "chat"|"friends"|"analytics"
 function Store.GetMainActiveTab()
     local db = Store.GetDB()
     local tab = db and db.config and db.config.chatWindow and db.config.chatWindow.lastTab or nil
-    if tab == "analytics" then
-        return "analytics"
+    if tab == "analytics" or tab == "friends" then
+        return tab
     end
     return "chat"
 end
@@ -165,9 +165,54 @@ function Store.SetMainActiveTab(tab)
     if not db or not db.config or not db.config.chatWindow then
         return
     end
-    if tab == "chat" or tab == "analytics" then
+    if tab == "chat" or tab == "friends" or tab == "analytics" then
         db.config.chatWindow.lastTab = tab
     end
+end
+
+---@return boolean
+function Store.GetFriendAlertsEnabled()
+    local db = Store.GetDB()
+    if not db or not db.config then
+        return true
+    end
+    return db.config.friendAlerts ~= false
+end
+
+---@param enabled boolean
+function Store.SetFriendAlertsEnabled(enabled)
+    local db = Store.GetDB()
+    if not db or not db.config then
+        return
+    end
+    db.config.friendAlerts = enabled and true or false
+end
+
+---@param friendKey string
+---@return boolean
+function Store.IsFriendPinned(friendKey)
+    local db = Store.GetDB()
+    if not db or not db.config or type(db.config.pinnedFriends) ~= "table" or type(friendKey) ~= "string" or friendKey == "" then
+        return false
+    end
+    return db.config.pinnedFriends[friendKey:lower()] and true or false
+end
+
+---@param friendKey string
+---@return boolean nowPinned
+function Store.ToggleFriendPinned(friendKey)
+    local db = Store.GetDB()
+    if not db or not db.config or type(friendKey) ~= "string" or friendKey == "" then
+        return false
+    end
+    db.config.pinnedFriends = db.config.pinnedFriends or {}
+    local k = friendKey:lower()
+    if db.config.pinnedFriends[k] then
+        db.config.pinnedFriends[k] = nil
+        return false
+    end
+    db.config.pinnedFriends[k] = true
+    return true
 end
 
 ---@return boolean

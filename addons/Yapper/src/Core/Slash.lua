@@ -10,6 +10,7 @@ local function printHelp()
     Util.Print("Commands:")
     print("  |cffffff00/yap|r — Toggle the main Yapper window")
     print("  |cffffff00/yap chat|r — Open Yapper to the Chat tab (channels, DMs & party threads)")
+    print("  |cffffff00/yap friends|r — Open Yapper to the Friends tab (friends, requests & ignore list)")
     print("  |cffffff00/yap analytics|r — Open Yapper to the Analytics tab (leaderboards & zones)")
     print("  |cffffff00/yap party|r — Open Yapper Chat directly to the active party's Roster & controls")
     print("  |cffffff00/yap loot|r — Open Yapper Chat directly to the active party's Loot & Rolls tab")
@@ -200,6 +201,13 @@ local COMMANDS = {
     chat = function()
         if UI.ChatWindow then
             UI.ChatWindow.Toggle()
+        end
+    end,
+    friends = function()
+        if UI.MainWindow and UI.MainWindow.ToggleTab then
+            UI.MainWindow.ToggleTab("friends")
+        elseif UI.Toggle then
+            UI.Toggle()
         end
     end,
     analytics = function()

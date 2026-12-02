@@ -1,0 +1,642 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Util = ns.Util
+local Store = ns.Store
+
+---@type YapperActions
+local Actions = ns.Actions or {}
+ns.Actions = Actions
+
+---@param v any
+---@return string?
+local function safeStr(v)
+    if Util.HasSecret(v) or type(v) ~= "string" or v == "" then
+        return nil
+    end
+    return v
+end
+
+---@param v any
+---@return boolean
+local function safeBool(v)
+    if Util.HasSecret(v) then
+        return false
+    end
+    return v and true or false
+end
+
+---@param v any
+---@return integer?
+local function safeNum(v)
+    if Util.HasSecret(v) or type(v) ~= "number" then
+        return nil
+    end
+    return v
+end
+
+---@param className? string
+---@return string?
+local function normalizeClassToken(className)
+    if type(className) ~= "string" or className == "" then
+        return nil
+    end
+    local token = className:upper():gsub("%s+", "")
+    if token == "" then
+        return nil
+    end
+    return token
+end
+
+---@class YapperFriendRosterEntry
+---@field isBNet boolean
+---@field key string
+---@field displayName string
+---@field bnetAccountID? integer
+---@field bnetKey? string
+---@field battleTag? string
+---@field gameAccountID? integer
+---@field clientProgram? string
+---@field characterName? string
+---@field playerKey? string
+---@field guid? string
+---@field class? string
+---@field level? integer
+---@field area? string
+---@field realmName? string
+---@field richPresence? string
+---@field note? string
+---@field isOnline boolean
+---@field isAFK boolean
+---@field isDND boolean
+---@field isInWoW boolean
+---@field isPinned boolean
+
+---@return { online: YapperFriendRosterEntry[], offline: YapperFriendRosterEntry[], onlineCount: integer, totalCount: integer }
+function Actions.GetFriendsRoster()
+    ---@type YapperFriendRosterEntry[]
+    local online = {}
+    ---@type YapperFriendRosterEntry[]
+    local offline = {}
+
+    -- 1. Battle.net friends
+    if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo then
+        local okNum, numBN = pcall(BNGetNumFriends)
+        if okNum and type(numBN) == "number" and numBN > 0 then
+            for i = 1, numBN do
+                local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
+                if okInfo and type(bn) == "table" and type(bn.bnetAccountID) == "number" then
+                    local tag = safeStr(bn.battleTag)
+                    local accName = safeStr(bn.accountName)
+                    local note = safeStr(bn.note)
+                    local ga = (type(bn.gameAccountInfo) == "table") and bn.gameAccountInfo or nil
+                    local gameOnline = ga and safeBool(ga.isOnline) or false
+                    local isOnline = (not safeBool(bn.appearOffline)) and gameOnline
+
+                    local cleanDisplay = nil
+                    if accName and not accName:find("|K", 1, true) then
+                        cleanDisplay = accName
+                    elseif tag then
+                        cleanDisplay = tag:match("^([^#]+)") or tag
+                    end
+
+                    local clientProgram = ga and safeStr(ga.clientProgram) or nil
+                    local charName = ga and safeStr(ga.characterName) or nil
+                    local realmName = ga and (safeStr(ga.realmDisplayName) or safeStr(ga.realmName)) or nil
+                    local areaName = ga and safeStr(ga.areaName) or nil
+                    local richPresence = ga and safeStr(ga.richPresence) or nil
+                    local pGuid = ga and safeStr(ga.playerGuid) or nil
+                    local gameAccountID = ga and safeNum(ga.gameAccountID) or nil
+                    local level = ga and safeNum(ga.characterLevel) or nil
+                    local rawClass = ga and safeStr(rawget(ga, "classFilename")) or nil
+                    if not rawClass and ga then
+                        rawClass = normalizeClassToken(safeStr(ga.className))
+                    end
+
+                    local bnetKey = tag and tag:lower() or ("id:" .. tostring(bn.bnetAccountID))
+                    local isInWoW = isOnline and (clientProgram == "WoW" or clientProgram == "WoWC")
+                    local playerKey = nil
+                    if charName then
+                        local fullChar = (realmName and realmName ~= "") and (charName .. "-" .. realmName:gsub("%s+", "")) or charName
+                        playerKey = Util.NormalizePlayer(fullChar)
+                    end
+
+                    local entryKey = "bnet:" .. bnetKey
+                    ---@type YapperFriendRosterEntry
+                    local entry = {
+                        isBNet = true,
+                        key = entryKey,
+                        displayName = cleanDisplay or ("Battle.net #" .. tostring(bn.bnetAccountID)),
+                        bnetAccountID = bn.bnetAccountID,
+                        bnetKey = bnetKey,
+                        battleTag = tag,
+                        gameAccountID = gameAccountID,
+                        clientProgram = clientProgram,
+                        characterName = charName,
+                        playerKey = playerKey,
+                        guid = pGuid,
+                        class = rawClass,
+                        level = (level and level > 0) and level or nil,
+                        area = areaName,
+                        realmName = realmName,
+                        richPresence = richPresence,
+                        note = note,
+                        isOnline = isOnline,
+                        isAFK = safeBool(bn.isAFK),
+                        isDND = safeBool(bn.isDND),
+                        isInWoW = isInWoW,
+                        isPinned = (Store.IsFriendPinned and Store.IsFriendPinned(entryKey)) and true or false,
+                    }
+                    if isOnline then
+                        table.insert(online, entry)
+                    else
+                        table.insert(offline, entry)
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2. Character friends
+    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+        local okNum, num = pcall(C_FriendList.GetNumFriends)
+        if okNum and type(num) == "number" and num > 0 then
+            for i = 1, num do
+                local okInfo, info = pcall(C_FriendList.GetFriendInfoByIndex, i)
+                if okInfo and type(info) == "table" then
+                    local rawName = safeStr(info.name)
+                    if rawName then
+                        local normKey, shortName = Util.NormalizePlayer(rawName)
+                        local isOnline = safeBool(info.connected)
+                        local classToken = normalizeClassToken(safeStr(info.className))
+                        local lvl = safeNum(info.level)
+                        local entryKey = "char:" .. normKey:lower()
+                        ---@type YapperFriendRosterEntry
+                        local entry = {
+                            isBNet = false,
+                            key = entryKey,
+                            displayName = shortName,
+                            playerKey = normKey,
+                            guid = safeStr(info.guid),
+                            class = classToken,
+                            level = (lvl and lvl > 0) and lvl or nil,
+                            area = safeStr(info.area),
+                            note = safeStr(info.notes),
+                            isOnline = isOnline,
+                            isAFK = safeBool(info.afk),
+                            isDND = safeBool(info.dnd),
+                            isInWoW = isOnline,
+                            isPinned = (Store.IsFriendPinned and Store.IsFriendPinned(entryKey)) and true or false,
+                        }
+                        if isOnline then
+                            table.insert(online, entry)
+                        else
+                            table.insert(offline, entry)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local function sortOnline(a, b)
+        if a.isPinned ~= b.isPinned then
+            return a.isPinned
+        end
+        if a.isInWoW ~= b.isInWoW then
+            return a.isInWoW
+        end
+        if a.isBNet ~= b.isBNet then
+            return a.isBNet
+        end
+        return a.displayName:lower() < b.displayName:lower()
+    end
+
+    local function sortOffline(a, b)
+        if a.isPinned ~= b.isPinned then
+            return a.isPinned
+        end
+        if a.isBNet ~= b.isBNet then
+            return a.isBNet
+        end
+        return a.displayName:lower() < b.displayName:lower()
+    end
+
+    table.sort(online, sortOnline)
+    table.sort(offline, sortOffline)
+
+    return {
+        online = online,
+        offline = offline,
+        onlineCount = #online,
+        totalCount = #online + #offline,
+    }
+end
+
+---@class YapperFriendInviteEntry
+---@field inviteID integer
+---@field accountName string
+---@field isBattleTag boolean
+
+---@return YapperFriendInviteEntry[]
+function Actions.GetFriendInvites()
+    ---@type YapperFriendInviteEntry[]
+    local out = {}
+    if not BNGetNumFriendInvites then
+        return out
+    end
+    local okNum, num = pcall(BNGetNumFriendInvites)
+    if not okNum or type(num) ~= "number" or num <= 0 then
+        return out
+    end
+    for i = 1, num do
+        local inviteID, accountName, isBattleTag
+        if C_BattleNet and C_BattleNet.GetFriendInviteInfo then
+            local ok, info = pcall(C_BattleNet.GetFriendInviteInfo, i)
+            if ok and type(info) == "table" then
+                inviteID = safeNum(info.inviteID)
+                accountName = safeStr(info.accountName)
+                isBattleTag = safeBool(info.isBattleTag)
+            end
+        elseif BNGetFriendInviteInfo then
+            local ok, id, name, isTag = pcall(BNGetFriendInviteInfo, i)
+            if ok then
+                inviteID = safeNum(id)
+                accountName = safeStr(name)
+                isBattleTag = safeBool(isTag)
+            end
+        end
+        if inviteID and accountName then
+            table.insert(out, {
+                inviteID = inviteID,
+                accountName = accountName,
+                isBattleTag = isBattleTag and true or false,
+            })
+        end
+    end
+    return out
+end
+
+---@class YapperIgnoreEntry
+---@field index integer
+---@field name string
+---@field playerKey string
+
+---@return YapperIgnoreEntry[]
+function Actions.GetIgnoreList()
+    ---@type YapperIgnoreEntry[]
+    local out = {}
+    if not (C_FriendList and C_FriendList.GetNumIgnores and C_FriendList.GetIgnoreName) then
+        return out
+    end
+    local okNum, num = pcall(C_FriendList.GetNumIgnores)
+    if not okNum or type(num) ~= "number" or num <= 0 then
+        return out
+    end
+    for i = 1, num do
+        local okName, rawName = pcall(C_FriendList.GetIgnoreName, i)
+        local name = okName and safeStr(rawName) or nil
+        if name then
+            local normKey = Util.NormalizePlayer(name)
+            table.insert(out, {
+                index = i,
+                name = name,
+                playerKey = normKey,
+            })
+        end
+    end
+    table.sort(out, function(a, b)
+        return a.name:lower() < b.name:lower()
+    end)
+    return out
+end
+
+---@return "online"|"afk"|"dnd"|"offline" status, string broadcastText, boolean bnetConnected
+function Actions.GetSelfPresenceStatus()
+    local status = "online"
+    local broadcastText = ""
+    local bnetConnected = false
+
+    if BNConnected then
+        local okConn, conn = pcall(BNConnected)
+        bnetConnected = (okConn and conn) and true or false
+    end
+
+    if bnetConnected and BNGetInfo then
+        local okInfo, _, _, _, customMsg, _, _, _, _, _, appearOffline, isAFK, isDND = pcall(BNGetInfo)
+        if okInfo then
+            broadcastText = safeStr(customMsg) or ""
+            if safeBool(appearOffline) then
+                status = "offline"
+            elseif safeBool(isDND) then
+                status = "dnd"
+            elseif safeBool(isAFK) then
+                status = "afk"
+            else
+                status = "online"
+            end
+            return status, broadcastText, true
+        end
+    end
+
+    if UnitIsDND then
+        local okDnd, dnd = pcall(UnitIsDND, "player")
+        if okDnd and safeBool(dnd) then
+            return "dnd", broadcastText, bnetConnected
+        end
+    end
+    if UnitIsAFK then
+        local okAfk, afk = pcall(UnitIsAFK, "player")
+        if okAfk and safeBool(afk) then
+            return "afk", broadcastText, bnetConnected
+        end
+    end
+    return status, broadcastText, bnetConnected
+end
+
+---@param status "online"|"afk"|"dnd"|"offline"
+---@return boolean
+function Actions.SetSelfPresenceStatus(status)
+    if not C_BattleNet then
+        return false
+    end
+    if status == "offline" then
+        if C_BattleNet.SetAppearOffline then
+            return pcall(C_BattleNet.SetAppearOffline, true) and true or false
+        end
+        return false
+    end
+    if C_BattleNet.SetAppearOffline then
+        pcall(C_BattleNet.SetAppearOffline, false)
+    end
+    if status == "afk" then
+        if C_BattleNet.SetDND then
+            pcall(C_BattleNet.SetDND, false)
+        end
+        if C_BattleNet.SetAFK then
+            return pcall(C_BattleNet.SetAFK, true) and true or false
+        end
+    elseif status == "dnd" then
+        if C_BattleNet.SetAFK then
+            pcall(C_BattleNet.SetAFK, false)
+        end
+        if C_BattleNet.SetDND then
+            return pcall(C_BattleNet.SetDND, true) and true or false
+        end
+    else
+        if C_BattleNet.SetAFK then
+            pcall(C_BattleNet.SetAFK, false)
+        end
+        if C_BattleNet.SetDND then
+            pcall(C_BattleNet.SetDND, false)
+        end
+        return true
+    end
+    return false
+end
+
+---@param message string
+---@return boolean
+function Actions.SetBroadcastMessage(message)
+    if not (C_BattleNet and C_BattleNet.SetCustomMessage) then
+        return false
+    end
+    local text = Util.Trim(tostring(message or ""))
+    local ok, res = pcall(C_BattleNet.SetCustomMessage, text)
+    return (ok and res ~= false) and true or false
+end
+
+---@param input string
+---@param note? string
+---@return boolean ok, "bnet"|"character"|nil kind
+function Actions.AddFriend(input, note)
+    local target = Util.Trim(tostring(input or ""))
+    if target == "" then
+        return false, nil
+    end
+
+    if target:find("#", 1, true) or target:find("@", 1, true) then
+        if not BNSendFriendInvite then
+            Util.Print("Battle.net friend invites are not available.")
+            return false, nil
+        end
+        local ok = pcall(BNSendFriendInvite, target, note and Util.Trim(note) or nil)
+        if ok then
+            Util.Print("Sent Battle.net friend request to " .. target .. ".")
+            return true, "bnet"
+        end
+        return false, nil
+    end
+
+    if not (C_FriendList and C_FriendList.AddFriend) then
+        return false, nil
+    end
+    local cleanNote = (type(note) == "string" and Util.Trim(note) ~= "") and Util.Trim(note) or nil
+    local ok = pcall(C_FriendList.AddFriend, target, cleanNote)
+    if ok then
+        if Actions.RefreshFriendsCache then
+            Actions.RefreshFriendsCache()
+        end
+        return true, "character"
+    end
+    return false, nil
+end
+
+---@param nameOrKey string
+---@return boolean
+function Actions.RemoveCharacterFriend(nameOrKey)
+    if not (C_FriendList and C_FriendList.RemoveFriend) then
+        return false
+    end
+    local target = Util.Trim(tostring(nameOrKey or ""))
+    if target == "" then
+        return false
+    end
+    local ok, removed = pcall(C_FriendList.RemoveFriend, target)
+    if not (ok and removed) then
+        local short = Util.StripRealm(target)
+        if short ~= target then
+            ok, removed = pcall(C_FriendList.RemoveFriend, short)
+        end
+    end
+    if ok and removed then
+        if Actions.RefreshFriendsCache then
+            Actions.RefreshFriendsCache()
+        end
+        return true
+    end
+    return false
+end
+
+---@param bnetAccountID integer
+---@return boolean
+function Actions.RemoveBNetFriend(bnetAccountID)
+    if type(bnetAccountID) ~= "number" or not BNRemoveFriend then
+        return false
+    end
+    local ok = pcall(BNRemoveFriend, bnetAccountID)
+    if ok then
+        if Actions.RefreshFriendsCache then
+            Actions.RefreshFriendsCache()
+        end
+        return true
+    end
+    return false
+end
+
+---@param nameOrKey string
+---@param note string
+---@return boolean
+function Actions.SetCharacterFriendNote(nameOrKey, note)
+    if not (C_FriendList and C_FriendList.SetFriendNotes) then
+        return false
+    end
+    local target = Util.Trim(tostring(nameOrKey or ""))
+    if target == "" then
+        return false
+    end
+    local text = Util.Trim(tostring(note or ""))
+    local ok, found = pcall(C_FriendList.SetFriendNotes, target, text)
+    if not (ok and found) then
+        local short = Util.StripRealm(target)
+        if short ~= target then
+            ok, found = pcall(C_FriendList.SetFriendNotes, short, text)
+        end
+    end
+    if ok and found then
+        if Actions.RefreshFriendsCache then
+            Actions.RefreshFriendsCache()
+        end
+        return true
+    end
+    return false
+end
+
+---@param bnetAccountID integer
+---@param note string
+---@return boolean
+function Actions.SetBNetFriendNote(bnetAccountID, note)
+    if type(bnetAccountID) ~= "number" or not BNSetFriendNote then
+        return false
+    end
+    local text = Util.Trim(tostring(note or ""))
+    local ok = pcall(BNSetFriendNote, bnetAccountID, text)
+    if ok then
+        if Actions.RefreshFriendsCache then
+            Actions.RefreshFriendsCache()
+        end
+        return true
+    end
+    return false
+end
+
+---@param inviteID integer
+---@return boolean
+function Actions.AcceptFriendInvite(inviteID)
+    if type(inviteID) ~= "number" or not BNAcceptFriendInvite then
+        return false
+    end
+    return pcall(BNAcceptFriendInvite, inviteID) and true or false
+end
+
+---@param inviteID integer
+---@return boolean
+function Actions.DeclineFriendInvite(inviteID)
+    if type(inviteID) ~= "number" or not BNDeclineFriendInvite then
+        return false
+    end
+    return pcall(BNDeclineFriendInvite, inviteID) and true or false
+end
+
+---@param name string
+---@return boolean
+function Actions.AddIgnoreByName(name)
+    if not (C_FriendList and C_FriendList.AddIgnore) then
+        return false
+    end
+    local target = Util.Trim(tostring(name or ""))
+    if target == "" then
+        return false
+    end
+    local ok, added = pcall(C_FriendList.AddIgnore, target)
+    return (ok and added) and true or false
+end
+
+---@param nameOrIndex string|integer
+---@return boolean
+function Actions.RemoveIgnore(nameOrIndex)
+    if not C_FriendList then
+        return false
+    end
+    if type(nameOrIndex) == "number" and C_FriendList.DelIgnoreByIndex then
+        return pcall(C_FriendList.DelIgnoreByIndex, nameOrIndex) and true or false
+    end
+    if type(nameOrIndex) == "string" and C_FriendList.DelIgnore then
+        local target = Util.Trim(nameOrIndex)
+        if target == "" then
+            return false
+        end
+        local ok, removed = pcall(C_FriendList.DelIgnore, target)
+        if not (ok and removed) then
+            local short = Util.StripRealm(target)
+            if short ~= target then
+                ok, removed = pcall(C_FriendList.DelIgnore, short)
+            end
+        end
+        return (ok and removed) and true or false
+    end
+    return false
+end
+
+---@return integer onlineCount, integer totalCount, integer pendingInvites
+function Actions.GetFriendsSummaryCounts()
+    local onlineCount = 0
+    local totalCount = 0
+    local pendingInvites = 0
+
+    if BNGetNumFriends then
+        local okBN, bnTotal, bnOnline = pcall(BNGetNumFriends)
+        if okBN then
+            totalCount = totalCount + (safeNum(bnTotal) or 0)
+            onlineCount = onlineCount + (safeNum(bnOnline) or 0)
+        end
+    end
+    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetNumOnlineFriends then
+        local okT, cTotal = pcall(C_FriendList.GetNumFriends)
+        local okO, cOnline = pcall(C_FriendList.GetNumOnlineFriends)
+        if okT then
+            totalCount = totalCount + (safeNum(cTotal) or 0)
+        end
+        if okO then
+            onlineCount = onlineCount + (safeNum(cOnline) or 0)
+        end
+    end
+    if BNGetNumFriendInvites then
+        local okInv, invCount = pcall(BNGetNumFriendInvites)
+        if okInv then
+            pendingInvites = safeNum(invCount) or 0
+        end
+    end
+
+    return onlineCount, totalCount, pendingInvites
+end
+
+---@param playerKey string
+---@param player? YapperPlayer
+---@return boolean isCharFriend
+function Actions.IsCharacterFriend(playerKey, player)
+    local info = Actions.GetFriendInfo and Actions.GetFriendInfo(playerKey, player) or nil
+    if info and info.isFriend and not info.isBNet then
+        return true
+    end
+    if C_FriendList and C_FriendList.IsFriend and player and type(player.guid) == "string" and player.guid ~= "" then
+        local ok, res = pcall(C_FriendList.IsFriend, player.guid)
+        if ok and not Util.HasSecret(res) and res then
+            return true
+        end
+    end
+    return false
+end
+
+-- Keep reference to Store so future hooks can check character-scoped settings if needed
+local _ = Store
