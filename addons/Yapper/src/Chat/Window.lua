@@ -251,19 +251,24 @@ local function syncEnterBinding()
     -- avoiding Clear/Set churn and working seamlessly even during combat).
     if isMainWindowShown() and Store.GetChatCaptureEnter() and SetOverrideBindingClick then
         local bound = {}
-        local function bindKey(key)
-            if type(key) ~= "string" or key == "" or key == "/" or bound[key] then
+        local function bindKey(key, btnName)
+            if type(key) ~= "string" or key == "" or bound[key] then
                 return
             end
             bound[key] = true
-            SetOverrideBindingClick(ui.enterBindingOwner, true, key, "YapperChatEnterFocusBtn", "LeftButton")
+            SetOverrideBindingClick(ui.enterBindingOwner, true, key, btnName, "LeftButton")
         end
-        bindKey("ENTER")
+        bindKey("ENTER", "YapperChatEnterFocusBtn")
         if GetBindingKey then
             local k1, k2 = GetBindingKey("OPENCHAT")
-            bindKey(k1)
-            bindKey(k2)
+            bindKey(k1, "YapperChatEnterFocusBtn")
+            bindKey(k2, "YapperChatEnterFocusBtn")
+
+            local s1, s2 = GetBindingKey("OPENCHATSLASH")
+            bindKey(s1, "YapperChatSlashFocusBtn")
+            bindKey(s2, "YapperChatSlashFocusBtn")
         end
+        bindKey("/", "YapperChatSlashFocusBtn")
     end
 end
 
@@ -620,6 +625,43 @@ function ChatWindow.Mount(parentPane, mainFrame)
         end
         if ChatFrame_OpenChat then
             ChatFrame_OpenChat("")
+        end
+    end)
+
+    ui.slashFocusBtn = CreateFrame("Button", "YapperChatSlashFocusBtn", UIParent)
+    ui.slashFocusBtn:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    ui.slashFocusBtn:SetScript("OnClick", function(_, _, down)
+        if down == false then
+            return
+        end
+        if state.lastComposeEnterTime and (GetTime() - state.lastComposeEnterTime) < 0.15 then
+            return
+        end
+        if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then
+            return
+        end
+        local mw = ns.UI and ns.UI.MainWindow
+        if mw and mw.IsShown() and Store.GetChatCaptureEnter() then
+            if mw.IsCollapsed() or (mw.GetActiveTab() ~= "chat") then
+                mw.OpenTab("chat")
+            end
+            if ui.inputWrap and ui.inputWrap:IsShown() and ui.composeInput then
+                ui.composeInput:SetFocus()
+                local cur = ui.composeInput:GetText() or ""
+                if cur == "" then
+                    ui.composeInput:SetText("/")
+                    if ui.composeInput.SetCursorPosition then
+                        ui.composeInput:SetCursorPosition(1)
+                    end
+                    if ui.composePlaceholder then
+                        ui.composePlaceholder:Hide()
+                    end
+                end
+                return
+            end
+        end
+        if ChatFrame_OpenChat then
+            ChatFrame_OpenChat("/")
         end
     end)
 

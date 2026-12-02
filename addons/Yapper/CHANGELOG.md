@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 - **Minimized `Enter` key behavior**: pressing `Enter` while Yapper is minimized now expands the window to the `Chat` tab without auto-focusing the compose input; a second `Enter` (or `Enter` while already expanded) focuses the compose box.
+- **`/` key capture**: when Enter capture is enabled, pressing `/` now opens and focuses Yapper's compose input pre-filled with `/` instead of opening Blizzard's default chat box (protected Blizzard commands still hand off cleanly on submit).
 
 ## [0.4.0]
 
