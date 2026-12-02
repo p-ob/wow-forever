@@ -378,3 +378,262 @@ function Actions.LeaveGroup()
     end
     return false
 end
+
+---@param role "TANK"|"HEALER"|"DAMAGER"|"NONE"
+---@param memberKey? string
+---@param memberName? string
+---@param memberGuid? string
+---@return boolean
+function Actions.SetPartyRole(role, memberKey, memberName, memberGuid)
+    if not (IsInGroup and IsInGroup()) then
+        return false
+    end
+    local setRole = _G["UnitSetRole"]
+    if type(setRole) ~= "function" then
+        return false
+    end
+    if role ~= "TANK" and role ~= "HEALER" and role ~= "DAMAGER" and role ~= "NONE" then
+        return false
+    end
+    local unit = "player"
+    if memberKey then
+        local mp = Store and Store.GetPlayer and Store.GetPlayer(memberKey) or nil
+        if not Util.IsSelfPlayer(memberKey, mp or (memberGuid and { guid = memberGuid } or nil)) then
+            if not Actions.CanManageGroup() then
+                return false
+            end
+            unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
+            if not unit then
+                return false
+            end
+        end
+    end
+    local ok, res = pcall(setRole, unit, role)
+    return (ok and res ~= false) and true or false
+end
+
+---@param party? YapperPartyThread
+---@return YapperPartyMember[]
+function Actions.GetReinviteCandidates(party)
+    if not party or type(party.members) ~= "table" then
+        return {}
+    end
+    local activeParty = Store and Store.GetActiveParty and Store.GetActiveParty() or nil
+    local inActiveByKey = {}
+    local inActiveByGuid = {}
+    if activeParty and activeParty.active and type(activeParty.members) == "table" then
+        for k, am in pairs(activeParty.members) do
+            if not am.left then
+                inActiveByKey[k:lower()] = true
+                if am.guid and am.guid ~= "" then
+                    inActiveByGuid[am.guid] = true
+                end
+            end
+        end
+    end
+
+    ---@type YapperPartyMember[]
+    local out = {}
+    for key, m in pairs(party.members) do
+        local mp = Store and Store.GetPlayer and Store.GetPlayer(key) or nil
+        local isSelf = Util.IsSelfPlayer(key, mp or m)
+        local alreadyInGroup = inActiveByKey[key:lower()] or (m.guid and inActiveByGuid[m.guid])
+        if not isSelf and not alreadyInGroup then
+            table.insert(out, m)
+        end
+    end
+    table.sort(out, function(a, b)
+        return (a.name or a.key or ""):lower() < (b.name or b.key or ""):lower()
+    end)
+    return out
+end
+
+local lastReinviteAt = 0
+local lastQuestShareAt = 0
+local REINVITE_COOLDOWN_SEC = 10
+local QUEST_SHARE_COOLDOWN_SEC = 4
+local INVITE_STAGGER_SEC = 0.25
+local QUEST_SHARE_STAGGER_SEC = 0.35
+local MAX_QUEST_SHARE_BATCH = 10
+
+---@param party? YapperPartyThread
+---@return integer invitedCount
+function Actions.ReinvitePartyMembers(party)
+    local now = (GetTime and GetTime()) or (time and time()) or 0
+    if lastReinviteAt > 0 and (now - lastReinviteAt) < REINVITE_COOLDOWN_SEC then
+        Util.Print("Please wait a few seconds before sending party invites again.")
+        return 0
+    end
+    local candidates = Actions.GetReinviteCandidates(party)
+    if #candidates == 0 then
+        Util.Print("No past party members available to re-invite.")
+        return 0
+    end
+    if not Actions.InvitePlayer then
+        return 0
+    end
+    lastReinviteAt = now
+
+    local title = (party and party.title) or "past party"
+    local count = #candidates
+    local function inviteOne(idx)
+        local m = candidates[idx]
+        if not m then
+            return
+        end
+        local mp = Store and Store.GetPlayer and Store.GetPlayer(m.key) or nil
+        Actions.InvitePlayer(m.key, mp)
+    end
+
+    if C_Timer and C_Timer.After and count > 1 then
+        inviteOne(1)
+        for i = 2, count do
+            local idx = i
+            C_Timer.After((idx - 1) * INVITE_STAGGER_SEC, function()
+                inviteOne(idx)
+            end)
+        end
+    else
+        for i = 1, count do
+            inviteOne(i)
+        end
+    end
+
+    Util.Print(string.format("Sending party %s to %d %s from %s.", count == 1 and "invite" or "invites", count, count == 1 and "player" or "players", title))
+    return count
+end
+
+---@return YapperShareableQuest[]
+function Actions.GetShareableQuests()
+    if not C_QuestLog or type(C_QuestLog.GetNumQuestLogEntries) ~= "function" or type(C_QuestLog.GetInfo) ~= "function" then
+        return {}
+    end
+    local okN, numEntries = pcall(C_QuestLog.GetNumQuestLogEntries)
+    if not okN or type(numEntries) ~= "number" or numEntries <= 0 then
+        return {}
+    end
+
+    ---@type YapperShareableQuest[]
+    local out = {}
+    for i = 1, numEntries do
+        local okI, info = pcall(C_QuestLog.GetInfo, i)
+        if okI and type(info) == "table" and not info.isHeader and not info.isHidden and not info.isTask and not info.isBounty then
+            local qid = info.questID
+            if type(qid) == "number" and qid > 0 and C_QuestLog.IsPushableQuest then
+                local okP, pushable = pcall(C_QuestLog.IsPushableQuest, qid)
+                if okP and pushable then
+                    local onMap = false
+                    if C_QuestLog.IsOnMap then
+                        local okM, mVal = pcall(C_QuestLog.IsOnMap, qid)
+                        if okM and mVal then
+                            onMap = true
+                        end
+                    end
+                    table.insert(out, {
+                        questID = qid,
+                        title = (type(info.title) == "string" and info.title ~= "") and info.title or ("Quest #" .. tostring(qid)),
+                        isOnMap = onMap,
+                    })
+                end
+            end
+        end
+    end
+    return out
+end
+
+---@param questID number
+---@param questTitle? string
+---@return boolean
+function Actions.ShareQuestWithParty(questID, questTitle)
+    if not (IsInGroup and IsInGroup()) then
+        Util.Print("Join a party or raid before sharing quests.")
+        return false
+    end
+    local pushFn = _G["QuestLogPushQuest"]
+    if type(pushFn) ~= "function" or not C_QuestLog or type(C_QuestLog.SetSelectedQuest) ~= "function" then
+        return false
+    end
+    local prevSelected = (type(C_QuestLog.GetSelectedQuest) == "function") and select(2, pcall(C_QuestLog.GetSelectedQuest)) or nil
+    local okSel = pcall(C_QuestLog.SetSelectedQuest, questID)
+    local okPush = okSel and pcall(pushFn) or false
+    if type(prevSelected) == "number" and prevSelected > 0 then
+        pcall(C_QuestLog.SetSelectedQuest, prevSelected)
+    end
+    if okPush and questTitle and questTitle ~= "" then
+        Util.Print("Shared quest: " .. questTitle)
+    end
+    return okPush and true or false
+end
+
+---@param onlyCurrentMap? boolean
+---@return integer sharedCount
+function Actions.ShareAllQuestsWithParty(onlyCurrentMap)
+    if not (IsInGroup and IsInGroup()) then
+        Util.Print("Join a party or raid before sharing quests.")
+        return 0
+    end
+    local now = (GetTime and GetTime()) or (time and time()) or 0
+    if lastQuestShareAt > 0 and (now - lastQuestShareAt) < QUEST_SHARE_COOLDOWN_SEC then
+        Util.Print("Please wait a moment before sharing quests again.")
+        return 0
+    end
+    local pushFn = _G["QuestLogPushQuest"]
+    if type(pushFn) ~= "function" or not C_QuestLog or type(C_QuestLog.SetSelectedQuest) ~= "function" then
+        return 0
+    end
+
+    local quests = Actions.GetShareableQuests()
+    ---@type YapperShareableQuest[]
+    local toShare = {}
+    for i = 1, #quests do
+        local q = quests[i]
+        if (not onlyCurrentMap) or q.isOnMap then
+            table.insert(toShare, q)
+            if #toShare >= MAX_QUEST_SHARE_BATCH then
+                break
+            end
+        end
+    end
+
+    if #toShare == 0 then
+        Util.Print("No shareable quests found in your quest log.")
+        return 0
+    end
+
+    lastQuestShareAt = now
+    local prevSelected = (type(C_QuestLog.GetSelectedQuest) == "function") and select(2, pcall(C_QuestLog.GetSelectedQuest)) or nil
+
+    local function pushOne(idx)
+        if not (IsInGroup and IsInGroup()) then
+            return
+        end
+        local q = toShare[idx]
+        if not q then
+            return
+        end
+        local okSel = pcall(C_QuestLog.SetSelectedQuest, q.questID)
+        if okSel then
+            pcall(pushFn)
+        end
+        if idx == #toShare and type(prevSelected) == "number" and prevSelected > 0 then
+            pcall(C_QuestLog.SetSelectedQuest, prevSelected)
+        end
+    end
+
+    if C_Timer and C_Timer.After and #toShare > 1 then
+        pushOne(1)
+        for i = 2, #toShare do
+            local idx = i
+            C_Timer.After((idx - 1) * QUEST_SHARE_STAGGER_SEC, function()
+                pushOne(idx)
+            end)
+        end
+    else
+        for i = 1, #toShare do
+            pushOne(i)
+        end
+    end
+
+    Util.Print(string.format("Sharing %d %s with party.", #toShare, #toShare == 1 and "quest" or "quests"))
+    return #toShare
+end

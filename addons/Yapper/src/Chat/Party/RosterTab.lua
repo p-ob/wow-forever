@@ -44,6 +44,18 @@ local MARKER_BADGE = {
     [8] = "|cfff2f2f2[Skull]|r ",
 }
 
+local ROLE_BADGE = {
+    TANK = "|cff52b8ff[T]|r ",
+    HEALER = "|cff40ff80[H]|r ",
+    DAMAGER = "|cffff6b52[D]|r ",
+}
+
+local ROLE_LABEL = {
+    TANK = "Tank",
+    HEALER = "Healer",
+    DAMAGER = "Damage",
+}
+
 ---@class YapperPartyMemberCard: Button
 ---@field bg Texture
 ---@field hoverBg Texture
@@ -118,6 +130,38 @@ local function openMemberContextMenu(party, member)
                 ChatWindow.Refresh()
             end,
         })
+    end
+
+    if party.active and not member.left and (isSelf or Actions.CanManageGroup()) and Actions.SetPartyRole then
+        table.insert(items, { isDivider = true })
+        local roleOpts = {
+            { id = "TANK", label = "Role: Tank", color = { 0.32, 0.72, 1.00, 1.0 } },
+            { id = "HEALER", label = "Role: Healer", color = { 0.25, 1.00, 0.50, 1.0 } },
+            { id = "DAMAGER", label = "Role: Damage", color = { 1.00, 0.42, 0.32, 1.0 } },
+        }
+        for i = 1, #roleOpts do
+            local ro = roleOpts[i]
+            local isCurrent = (member.role == ro.id)
+            table.insert(items, {
+                label = (isCurrent and "* " or "   ") .. ro.label,
+                color = ro.color,
+                onClick = function()
+                    Actions.SetPartyRole(isCurrent and "NONE" or ro.id, member.key, displayName, member.guid)
+                    Store.SyncActiveParty()
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
+        if member.role then
+            table.insert(items, {
+                label = "Clear Role",
+                onClick = function()
+                    Actions.SetPartyRole("NONE", member.key, displayName, member.guid)
+                    Store.SyncActiveParty()
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
     end
 
     if party.active and not member.left and Actions.CanManageGroup() then
@@ -255,6 +299,19 @@ local function getOrCreateMemberCard(index)
                 end
             elseif m.level and m.level > 0 then
                 GameTooltip:AddLine("Lvl " .. m.level .. (m.class and (" " .. m.class) or ""), 0.88, 0.84, 0.72)
+            end
+            if m.role and ROLE_LABEL[m.role] then
+                GameTooltip:AddLine("Role: " .. ROLE_LABEL[m.role], 0.72, 0.84, 0.96)
+            end
+            if self.party and self.party.active and not m.left then
+                if m.isGhost then
+                    GameTooltip:AddLine("Status: Ghost", 0.72, 0.76, 0.84)
+                elseif m.isDead then
+                    GameTooltip:AddLine("Status: Dead", 1.00, 0.35, 0.35)
+                end
+                if m.zone and m.zone ~= "" then
+                    GameTooltip:AddLine("Zone: " .. m.zone, 0.88, 0.84, 0.72)
+                end
             end
             if friendInfo and friendInfo.note then
                 GameTooltip:AddLine("Note: " .. friendInfo.note, 0.92, 0.86, 0.72, true)
@@ -460,6 +517,55 @@ function ChatUI.BuildPartyRosterPane(rightPane)
         self:ClearFocus()
     end)
 
+    -- Archived party bar (visible only on archived parties with reinvite candidates)
+    local archivedBar = CreateFrame("Frame", nil, rosterPane)
+    archivedBar:SetPoint("TOPLEFT", rosterPane, "TOPLEFT", 0, 0)
+    archivedBar:SetPoint("TOPRIGHT", rosterPane, "TOPRIGHT", 0, 0)
+    archivedBar:SetHeight(26)
+    Widgets.StylePanel(archivedBar, Theme.TAB_IDLE, Theme.BORDER_SUBTLE)
+    archivedBar:Hide()
+    ui.partyArchivedBar = archivedBar
+
+    ui.partyReinviteBtn = Widgets.CreateActionButton(archivedBar, "Re-invite Party", function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        local p = (kind == "party") and Store.GetPartyById(val) or nil
+        if not p or p.active then
+            return
+        end
+        if not state.confirmPartyReinvite then
+            state.confirmPartyReinvite = true
+            state.confirmPartyReinviteToken = (state.confirmPartyReinviteToken or 0) + 1
+            local token = state.confirmPartyReinviteToken
+            ChatWindow.Refresh()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(4, function()
+                    if state.confirmPartyReinvite and state.confirmPartyReinviteToken == token then
+                        state.confirmPartyReinvite = false
+                        ChatWindow.Refresh()
+                    end
+                end)
+            end
+            return
+        end
+        state.confirmPartyReinvite = false
+        if Actions.ReinvitePartyMembers then
+            Actions.ReinvitePartyMembers(p)
+        end
+        ChatWindow.Refresh()
+    end)
+    ui.partyReinviteBtn:SetSize(156, 20)
+    ui.partyReinviteBtn:SetPoint("LEFT", archivedBar, "LEFT", 4, 0)
+    Widgets.AttachTooltip(ui.partyReinviteBtn, "Re-invite Past Party", "Click twice to invite everyone from this archived run (excludes yourself and current group members).")
+
+    local archivedHint = archivedBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.SetFontSize(archivedHint, 10)
+    archivedHint:SetPoint("LEFT", ui.partyReinviteBtn, "RIGHT", 8, 0)
+    archivedHint:SetPoint("RIGHT", archivedBar, "RIGHT", -6, 0)
+    archivedHint:SetJustifyH("LEFT")
+    archivedHint:SetWordWrap(false)
+    archivedHint:SetTextColor(0.68, 0.65, 0.58)
+    ui.partyArchivedHint = archivedHint
+
     -- Scrollable member list
     local rosterWrap = CreateFrame("Frame", nil, rosterPane)
     rosterWrap:SetPoint("TOPLEFT", rosterPane, "TOPLEFT", 0, 0)
@@ -520,11 +626,32 @@ function ChatUI.RenderPartyRoster(party)
         ui.partyInviteBar:SetPoint("TOPRIGHT", ui.partyRosterPane, "TOPRIGHT", 0, 0)
     end
 
+    local reinviteCandidates = (party and not isLive and Actions.GetReinviteCandidates)
+        and Actions.GetReinviteCandidates(party)
+        or {}
+    local showArchivedBar = (party and not isLive and #reinviteCandidates > 0) and true or false
+    if ui.partyArchivedBar then
+        ui.partyArchivedBar:SetShown(showArchivedBar)
+        if showArchivedBar and ui.partyReinviteBtn and ui.partyReinviteBtn._label then
+            local n = #reinviteCandidates
+            if state.confirmPartyReinvite then
+                ui.partyReinviteBtn._label:SetText("|cffffd100Confirm Invite (" .. n .. ")?|r")
+            else
+                ui.partyReinviteBtn._label:SetText("Re-invite Party (" .. n .. ")")
+            end
+        end
+        if showArchivedBar and ui.partyArchivedHint then
+            ui.partyArchivedHint:SetText(state.confirmPartyReinvite and "Click again to send invites" or "Archived run roster")
+        end
+    end
+
     ui.partyRosterWrap:ClearAllPoints()
     if canManage then
         ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyInviteBar, "BOTTOMLEFT", 0, -4)
     elseif isLeader then
         ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyLeaderBar, "BOTTOMLEFT", 0, -4)
+    elseif showArchivedBar and ui.partyArchivedBar then
+        ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyArchivedBar, "BOTTOMLEFT", 0, -4)
     else
         ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyRosterPane, "TOPLEFT", 0, 0)
     end
@@ -568,6 +695,14 @@ function ChatUI.RenderPartyRoster(party)
     local cardGap = isCompact and 2 or 3
     local headerIdx = 0
     local lastGroupKey = nil
+
+    local selfZone = nil
+    if isLive then
+        local z = (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil
+        if not (hasanysecretvalues and hasanysecretvalues(z)) and type(z) == "string" and z ~= "" then
+            selfZone = z
+        end
+    end
 
     local yOffset = 2
     for i = 1, #members do
@@ -626,12 +761,14 @@ function ChatUI.RenderPartyRoster(party)
             card.subText:Show()
         end
 
+        local isDeadOrGhost = (not isDeparted) and (not isOffline) and party.active and ((m.isDead == true) or (m.isGhost == true))
+
         local race = m.race or (mp and mp.race)
         local sex = m.sex or (mp and mp.sex)
         local cls = m.class or (mp and mp.class)
         Widgets.SetRacePortrait(card.portrait, race, sex, cls)
         if card.portrait.SetDesaturated then
-            card.portrait:SetDesaturated((isOffline or isDeparted) and true or false)
+            card.portrait:SetDesaturated((isOffline or isDeparted or isDeadOrGhost) and true or false)
         end
 
         local mGuid = m.guid or (mp and mp.guid)
@@ -640,7 +777,7 @@ function ChatUI.RenderPartyRoster(party)
             or nil
 
         local r, g, b = Util.GetClassRGB(cls)
-        local borderAlpha = (isOffline or isDeparted) and 0.35 or 0.85
+        local borderAlpha = (isOffline or isDeparted or isDeadOrGhost) and 0.35 or 0.85
         if voiceState and voiceState.isSpeaking then
             r, g, b, borderAlpha = 0.25, 1.00, 0.35, 1.0
         end
@@ -657,6 +794,9 @@ function ChatUI.RenderPartyRoster(party)
         elseif m.isAssistant then
             prefix = prefix .. "|cffc0d0ff[A]|r "
         end
+        if m.role and ROLE_BADGE[m.role] then
+            prefix = prefix .. ROLE_BADGE[m.role]
+        end
         local fPip = (not isSelf) and Actions.FormatFriendPip(friendInfo) or ""
         local mName = m.name or m.key
         if isDeparted then
@@ -668,7 +808,7 @@ function ChatUI.RenderPartyRoster(party)
         else
             local youTag = isSelf and " |cff8c96a6(You)|r" or ""
             card.nameText:SetText(prefix .. fPip .. Util.ColorizeName(mName, cls) .. youTag)
-            card:SetAlpha(1.0)
+            card:SetAlpha(isDeadOrGhost and 0.78 or 1.0)
         end
 
         local subParts = {}
@@ -680,7 +820,14 @@ function ChatUI.RenderPartyRoster(party)
         if classLabel and classLabel ~= "" then
             table.insert(subParts, classLabel)
         end
-        if mp and mp.guild and mp.guild ~= "" then
+        if party.active and not isDeparted and not isOffline and m.zone and m.zone ~= "" then
+            local diffZone = (selfZone ~= nil) and (m.zone ~= selfZone)
+            if diffZone then
+                table.insert(subParts, "|cffffc252" .. m.zone .. "|r")
+            else
+                table.insert(subParts, "|cffb8b0a0" .. m.zone .. "|r")
+            end
+        elseif mp and mp.guild and mp.guild ~= "" then
             table.insert(subParts, "|cff6fd68a<" .. mp.guild .. ">|r")
         end
         if #subParts == 0 then
@@ -695,6 +842,8 @@ function ChatUI.RenderPartyRoster(party)
             card.readyText:SetText("|cffff4d4dX|r")
         elseif rState == "waiting" then
             card.readyText:SetText("|cffffd100...|r")
+        elseif isDeadOrGhost then
+            card.readyText:SetText(m.isGhost and "|cff9aa4b4GHOST|r" or "|cffff4d4dDEAD|r")
         elseif voiceState and voiceState.isSpeaking then
             card.readyText:SetText("|cff40ff40SPK|r")
         elseif voiceState and voiceState.isMuted then

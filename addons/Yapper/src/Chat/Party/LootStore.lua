@@ -36,7 +36,8 @@ local function parseItemLinkMeta(itemLink)
     local itemName = itemLink:match("|h%[([^%]]+)%]|h") or itemLink
     local itemID = tonumber(itemLink:match("|Hitem:(%d+)"))
     local hex = itemLink:match("|cff(%x%x%x%x%x%x)")
-    local quality = (hex and QUALITY_BY_HEX[hex:lower()]) or 1
+    local cnQ = tonumber(itemLink:match("|cnIQ(%d):"))
+    local quality = cnQ or (hex and QUALITY_BY_HEX[hex:lower()]) or 1
     local icon = nil
 
     if C_Item and C_Item.GetItemInfoInstant then
@@ -86,6 +87,28 @@ local function sortLootRolls(rolls)
     end)
 end
 
+---@param aLink string?
+---@param aId integer?
+---@param aName string?
+---@param bLink string?
+---@param bId integer?
+---@param bName string?
+---@return boolean
+local function isSameLootItem(aLink, aId, aName, bLink, bId, bName)
+    if aLink and bLink and aLink == bLink then
+        return true
+    end
+    if aId and bId and aId == bId then
+        if (not aName) or (not bName) or aName == bName then
+            return true
+        end
+    end
+    if aName and bName and aName ~= "" and aName == bName and ((not aId) or (not bId)) then
+        return true
+    end
+    return false
+end
+
 ---@param active YapperPartyThread
 ---@param itemLink string
 ---@param allowCompletedWithin? integer
@@ -94,10 +117,12 @@ local function findMatchingLootEntry(active, itemLink, allowCompletedWithin)
     if not active or type(active.loot) ~= "table" then
         return nil
     end
+    local targetName = itemLink:match("|h%[([^%]]+)%]|h")
+    local targetID = tonumber(itemLink:match("|Hitem:(%d+)"))
     local now = time()
     for i = #active.loot, 1, -1 do
         local entry = active.loot[i]
-        if entry.itemLink == itemLink then
+        if isSameLootItem(entry.itemLink, entry.itemID, entry.itemName, itemLink, targetID, targetName) then
             if entry.pending and (now - (entry.t or 0)) <= 240 then
                 return entry
             end
@@ -219,6 +244,7 @@ function Store.RecordPartyLootChat(text)
         return false
     end
     local itemLink = text:match("(|c%x%x%x%x%x%x%x%x|Hitem:[^|]+|h%[[^%]]+%]|h|r)")
+        or text:match("(|cn[^:]+:|Hitem:[^|]+|h%[[^%]]+%]|h|r)")
         or text:match("(|Hitem:[^|]+|h%[[^%]]+%]|h)")
     if not itemLink then
         return false
@@ -437,6 +463,24 @@ function Store.GetPartyLoot(partyId, minQuality)
     if not thread or type(thread.loot) ~= "table" then
         return {}
     end
+    -- Prune orphaned pending rows when a matching resolved row exists within 240s
+    for i = #thread.loot, 1, -1 do
+        local p = thread.loot[i]
+        if p.pending and (not p.rolls or #p.rolls == 0) then
+            for j = #thread.loot, 1, -1 do
+                if j ~= i then
+                    local other = thread.loot[j]
+                    if not other.pending
+                        and math.abs((other.t or 0) - (p.t or 0)) <= 240
+                        and isSameLootItem(p.itemLink, p.itemID, p.itemName, other.itemLink, other.itemID, other.itemName)
+                    then
+                        table.remove(thread.loot, i)
+                        break
+                    end
+                end
+            end
+        end
+    end
     local minQ = minQuality or 0
     ---@type YapperPartyLootItem[]
     local out = {}
@@ -446,5 +490,54 @@ function Store.GetPartyLoot(partyId, minQuality)
             table.insert(out, item)
         end
     end
+    return out
+end
+
+---@param partyId? string
+---@param minQuality? integer
+---@return YapperPartyLootTallyEntry[]
+function Store.GetPartyLootTally(partyId, minQuality)
+    local items = Store.GetPartyLoot(partyId, minQuality)
+    ---@type table<string, YapperPartyLootTallyEntry>
+    local byKey = {}
+    ---@type YapperPartyLootTallyEntry[]
+    local out = {}
+    for i = 1, #items do
+        local item = items[i]
+        if not item.pending and not item.allPassed and item.winnerName and item.winnerName ~= "" then
+            local k = (item.winnerKey or item.winnerName):lower()
+            local entry = byKey[k]
+            if not entry then
+                entry = {
+                    key = item.winnerKey or item.winnerName,
+                    name = item.winnerName,
+                    class = item.winnerClass,
+                    count = 0,
+                    needCount = 0,
+                    greedCount = 0,
+                }
+                byKey[k] = entry
+                table.insert(out, entry)
+            end
+            entry.count = entry.count + 1
+            if item.winnerRollType == "need" then
+                entry.needCount = entry.needCount + 1
+            elseif item.winnerRollType == "greed" then
+                entry.greedCount = entry.greedCount + 1
+            end
+            if item.winnerClass and not entry.class then
+                entry.class = item.winnerClass
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.count ~= b.count then
+            return a.count > b.count
+        end
+        if a.needCount ~= b.needCount then
+            return a.needCount > b.needCount
+        end
+        return (a.name or ""):lower() < (b.name or ""):lower()
+    end)
     return out
 end

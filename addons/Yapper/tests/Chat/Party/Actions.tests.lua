@@ -189,5 +189,96 @@ return function(T)
                 _G.PlaySound = nil
             end,
         },
+        {
+            name = "ReinvitePartyMembers filters self/current group and enforces cooldown, and ShareAllQuestsWithParty staggers and throttles",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local now = 100
+                _G.GetTime = function() return now end
+
+                local invited = {}
+                ns.Actions.InvitePlayer = function(key)
+                    table.insert(invited, key)
+                end
+
+                local pendingTimers = {}
+                _G.C_Timer = {
+                    After = function(delay, fn)
+                        table.insert(pendingTimers, { delay = delay, fn = fn })
+                    end,
+                }
+
+                -- Create & archive a party with 2 other members
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                Mock.SetUnit("party1", { name = "Borin Ironbrook", class = "HUNTER", guid = "Player-1001-0000BBBB" })
+                Mock.SetUnit("party2", { name = "Kaelen", class = "PRIEST", guid = "Player-1001-0000CCCC" })
+                local p = ns.Store.SyncActiveParty("Party-REINV")
+                ns.Store.RecordPartyMessage("Borin Ironbrook-Camelot", "Borin Ironbrook", "HUNTER", "gg!")
+                ns.Store.ArchiveActiveParty()
+                Mock.SetState({ inGroup = false })
+
+                local cands = ns.Actions.GetReinviteCandidates(p)
+                T.assertEqual(#cands, 2, "2 non-self reinvite candidates")
+
+                local n1 = ns.Actions.ReinvitePartyMembers(p)
+                T.assertEqual(n1, 2, "scheduled 2 reinvites")
+                T.assertEqual(#invited, 1, "first invite sent immediately, second staggered")
+                T.assertEqual(#pendingTimers, 1, "stagger timer queued for second invite")
+                pendingTimers[1].fn()
+                T.assertEqual(#invited, 2, "second invite sent when stagger fires")
+
+                -- Immediate repeat blocked by cooldown
+                local n2 = ns.Actions.ReinvitePartyMembers(p)
+                T.assertEqual(n2, 0, "cooldown blocks immediate reinvite spam")
+
+                -- Quest sharing
+                pendingTimers = {}
+                local pushed = {}
+                local selectedQuest = 999
+                _G.C_QuestLog = {
+                    GetNumQuestLogEntries = function() return 3 end,
+                    GetInfo = function(idx)
+                        if idx == 1 then return { isHeader = true, title = "Deadmines" } end
+                        if idx == 2 then return { questID = 101, title = "The Defias Brotherhood" } end
+                        if idx == 3 then return { questID = 102, title = "Red Silk Bandanas" } end
+                    end,
+                    IsPushableQuest = function(id) return id == 101 or id == 102 end,
+                    IsOnMap = function(id) return id == 101 end,
+                    GetSelectedQuest = function() return selectedQuest end,
+                    SetSelectedQuest = function(id) selectedQuest = id end,
+                }
+                _G.QuestLogPushQuest = function()
+                    table.insert(pushed, selectedQuest)
+                end
+
+                local qs = ns.Actions.GetShareableQuests()
+                T.assertEqual(#qs, 2, "found 2 shareable quests (header skipped)")
+                T.assertTrue(qs[1].isOnMap, "first quest flagged isOnMap")
+
+                Mock.SetState({ inGroup = true })
+                local shared = ns.Actions.ShareAllQuestsWithParty(false)
+                T.assertEqual(shared, 2, "sharing 2 quests")
+                T.assertEqual(#pushed, 1, "first quest pushed immediately, second staggered")
+                pendingTimers[1].fn()
+                T.assertEqual(#pushed, 2, "second quest pushed on stagger timer")
+                T.assertEqual(selectedQuest, 999, "original selected quest restored")
+
+                -- Immediate repeat blocked by cooldown
+                T.assertEqual(ns.Actions.ShareAllQuestsWithParty(false), 0, "cooldown blocks immediate quest-share spam")
+
+                -- Role assignment (self always allowed in group; others require CanManageGroup)
+                local roleCalls = {}
+                _G.UnitSetRole = function(unit, role)
+                    table.insert(roleCalls, unit .. ":" .. role)
+                    return true
+                end
+                T.assertTrue(ns.Actions.SetPartyRole("HEALER"), "self can set own role in group")
+                T.assertEqual(roleCalls[1], "player:HEALER", "UnitSetRole called on player")
+                T.assertFalse(ns.Actions.SetPartyRole("INVALID"), "rejects invalid role token")
+            end,
+        },
     })
 end

@@ -209,14 +209,72 @@ function ChatUI.BuildPartyLootPane(rightPane)
     lootPane:Hide()
     ui.partyLootPane = lootPane
 
-    ui.partyLootScroll, ui.partyLootChild, ui.partyLootTrack, ui.updatePartyLootScroll = Widgets.CreateScrollPane(lootPane, {
+    -- Compact loot winner tally strip (shown when at least 1 drop has a winner)
+    local tallyBar = CreateFrame("Frame", nil, lootPane)
+    tallyBar:SetPoint("TOPLEFT", lootPane, "TOPLEFT", 4, -3)
+    tallyBar:SetPoint("TOPRIGHT", lootPane, "TOPRIGHT", -4, -3)
+    tallyBar:SetHeight(20)
+    tallyBar:EnableMouse(true)
+    tallyBar:Hide()
+    ui.partyLootTallyBar = tallyBar
+
+    local tallyText = tallyBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.SetFontSize(tallyText, 11)
+    tallyText:SetPoint("LEFT", tallyBar, "LEFT", 4, 0)
+    tallyText:SetPoint("RIGHT", tallyBar, "RIGHT", -4, 0)
+    tallyText:SetJustifyH("LEFT")
+    tallyText:SetWordWrap(false)
+    ui.partyLootTallyText = tallyText
+
+    local tallyDiv = tallyBar:CreateTexture(nil, "ARTWORK")
+    tallyDiv:SetPoint("BOTTOMLEFT", tallyBar, "BOTTOMLEFT", 0, 0)
+    tallyDiv:SetPoint("BOTTOMRIGHT", tallyBar, "BOTTOMRIGHT", 0, 0)
+    tallyDiv:SetHeight(1)
+    Widgets.SetColor(tallyDiv, Theme.DIVIDER)
+
+    tallyBar:SetScript("OnEnter", function(self)
+        if not GameTooltip or not self._tally or #self._tally == 0 then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:AddLine("Loot Tally (Current Filter)", 1, 0.92, 0.72)
+        for i = 1, #self._tally do
+            local e = self._tally[i]
+            local details = {}
+            if e.needCount > 0 then
+                table.insert(details, "|cff40ff40" .. e.needCount .. " Need|r")
+            end
+            if e.greedCount > 0 then
+                table.insert(details, "|cffffd100" .. e.greedCount .. " Greed|r")
+            end
+            local other = e.count - e.needCount - e.greedCount
+            if other > 0 then
+                table.insert(details, other .. " Other")
+            end
+            local right = tostring(e.count) .. (#details > 0 and (" (" .. table.concat(details, ", ") .. ")") or "")
+            GameTooltip:AddDoubleLine(Util.ColorizeName(e.name, e.class), right, 1, 1, 1, 0.9, 0.88, 0.82)
+        end
+        GameTooltip:Show()
+    end)
+    tallyBar:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    local listWrap = CreateFrame("Frame", nil, lootPane)
+    listWrap:SetPoint("TOPLEFT", lootPane, "TOPLEFT", 0, 0)
+    listWrap:SetPoint("BOTTOMRIGHT", lootPane, "BOTTOMRIGHT", 0, 0)
+    ui.partyLootListWrap = listWrap
+
+    ui.partyLootScroll, ui.partyLootChild, ui.partyLootTrack, ui.updatePartyLootScroll = Widgets.CreateScrollPane(listWrap, {
         trackWidth = 6,
         right = -10,
         childWidth = 340,
         wheelStep = 36,
     })
 
-    ui.partyLootEmpty = lootPane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.partyLootEmpty = listWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ui.partyLootEmpty:SetPoint("CENTER", ui.partyLootScroll, "CENTER", 0, 0)
     ui.partyLootEmpty:SetPoint("LEFT", ui.partyLootScroll, "LEFT", 16, 0)
     ui.partyLootEmpty:SetPoint("RIGHT", ui.partyLootScroll, "RIGHT", -16, 0)
@@ -231,6 +289,31 @@ function ChatUI.RenderPartyLoot(party)
     end
     local filter = ChatUI.PARTY_LOOT_FILTERS[state.partyLootFilterIndex] or ChatUI.PARTY_LOOT_FILTERS[1]
     local items = party and Store.GetPartyLoot(party.id, filter.minQ) or {}
+    local tally = (party and Store.GetPartyLootTally) and Store.GetPartyLootTally(party.id, filter.minQ) or {}
+
+    local showTally = #tally > 0
+    if ui.partyLootTallyBar then
+        ui.partyLootTallyBar:SetShown(showTally)
+        ui.partyLootTallyBar._tally = tally
+        if showTally and ui.partyLootTallyText then
+            local parts = {}
+            for i = 1, math.min(#tally, 8) do
+                local e = tally[i]
+                table.insert(parts, Util.ColorizeName(Util.StripRealm(e.name), e.class) .. " |cffb8ae99(" .. e.count .. ")|r")
+            end
+            local tail = (#tally > 8) and (" |cff7c8798+" .. (#tally - 8) .. "|r") or ""
+            ui.partyLootTallyText:SetText("|cff8c96a6Won:|r " .. table.concat(parts, " |cff5e6775·|r ") .. tail)
+        end
+    end
+    if ui.partyLootListWrap then
+        ui.partyLootListWrap:ClearAllPoints()
+        if showTally and ui.partyLootTallyBar then
+            ui.partyLootListWrap:SetPoint("TOPLEFT", ui.partyLootTallyBar, "BOTTOMLEFT", -4, -1)
+        else
+            ui.partyLootListWrap:SetPoint("TOPLEFT", ui.partyLootPane, "TOPLEFT", 0, 0)
+        end
+        ui.partyLootListWrap:SetPoint("BOTTOMRIGHT", ui.partyLootPane, "BOTTOMRIGHT", 0, 0)
+    end
 
     if #items == 0 then
         for i = 1, #state.partyLootPool do

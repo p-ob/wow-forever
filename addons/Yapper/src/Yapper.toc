@@ -2,7 +2,7 @@
 ## Title: Yapper
 ## Notes: Persistent chat analytics (Yap Meter) and a dedicated two-pane chat client for channels, DMs, and live/archived party threads.
 ## Author: P-OB
-## Version: 0.4.0
+## Version: 0.5.0
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Yapper\icon.tga
 ## SavedVariables: YapperDB
@@ -19,6 +19,7 @@ Social\PlayerActions.lua
 Social\Presence.lua
 Chat\Party\Actions.lua
 Chat\Party\Voice.lua
+Chat\Party\Stats.lua
 Chat\Actions.lua
 Chat\BlizzardChat.lua
 UI\Widgets.lua
@@ -31,6 +32,7 @@ Chat\Sidebar.lua
 Chat\Messages.lua
 Chat\Party\RosterTab.lua
 Chat\Party\LootTab.lua
+Chat\Party\StatsTab.lua
 Settings\SettingsView.lua
 UI\MainWindow.lua
 UI\MinimapButton.lua

@@ -223,6 +223,8 @@ eventFrame:RegisterEvent("READY_CHECK")
 eventFrame:RegisterEvent("READY_CHECK_CONFIRM")
 eventFrame:RegisterEvent("READY_CHECK_FINISHED")
 eventFrame:RegisterEvent("UNIT_CONNECTION")
+pcall(eventFrame.RegisterEvent, eventFrame, "UNIT_FLAGS")
+pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_ROLES_ASSIGNED")
 eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 eventFrame:RegisterEvent("CHANNEL_UI_UPDATE")
 eventFrame:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE")
@@ -251,8 +253,18 @@ end
 for ev in pairs(COMBAT_CHAT_EVENTS) do
     eventFrame:RegisterEvent(ev)
 end
+---@type table<string, boolean>
+local DAMAGE_METER_EVENTS = {
+    DAMAGE_METER_COMBAT_SESSION_UPDATED = true,
+    DAMAGE_METER_CURRENT_SESSION_UPDATED = true,
+    DAMAGE_METER_RESET = true,
+}
+
 for ev in pairs(VOICE_EVENTS) do
     eventFrame:RegisterEvent(ev)
+end
+for ev in pairs(DAMAGE_METER_EVENTS) do
+    pcall(eventFrame.RegisterEvent, eventFrame, ev)
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
@@ -372,8 +384,14 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             ns.UI.ChatWindow.OnCombatStarted()
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if ns.Actions and ns.Actions.SnapshotActivePartyStats then
+            ns.Actions.SnapshotActivePartyStats()
+        end
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatEnded then
             ns.UI.ChatWindow.OnCombatEnded()
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats() then
+            scheduleUIRefresh()
         end
     elseif event == "GLOBAL_MOUSE_DOWN" then
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnGlobalMouseDown then
@@ -384,7 +402,10 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if hasanysecretvalues and hasanysecretvalues(partyGUID) then
             partyGUID = nil
         end
-        local active = Store.SyncActiveParty(partyGUID)
+        local active, isNewParty = Store.SyncActiveParty(partyGUID)
+        if isNewParty and ns.Actions and ns.Actions.ResetDamageMeter then
+            ns.Actions.ResetDamageMeter()
+        end
         if ns.Actions and ns.Actions.SyncVoiceState then
             ns.Actions.SyncVoiceState()
         end
@@ -511,7 +532,26 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
     elseif event == "CVAR_UPDATE" then
         local cvarName = ...
-        if type(cvarName) == "string" and cvarName:lower():gsub("_", "") == "showtimestamps" then
+        if type(cvarName) == "string" then
+            local norm = cvarName:lower():gsub("_", "")
+            if norm == "showtimestamps" or norm == "damagemeterenabled" then
+                scheduleUIRefresh()
+            end
+        end
+    elseif event == "PLAYER_ROLES_ASSIGNED" then
+        schedulePartySync()
+    elseif event == "UNIT_FLAGS" then
+        local unit = ...
+        if not (hasanysecretvalues and hasanysecretvalues(unit))
+            and type(unit) == "string"
+            and (unit == "player" or unit:sub(1, 5) == "party" or unit:sub(1, 4) == "raid")
+        then
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyRoster and ns.UI.ChatWindow.IsViewingPartyRoster() then
+                schedulePartySync()
+            end
+        end
+    elseif DAMAGE_METER_EVENTS[event] then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats() then
             scheduleUIRefresh()
         end
     elseif event == "CHAT_MSG_CHANNEL" then

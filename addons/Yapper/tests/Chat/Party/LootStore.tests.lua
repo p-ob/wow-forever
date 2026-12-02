@@ -34,6 +34,14 @@ return function(T)
                 -- Quality filtering (Uncommon+ = 2 default)
                 local uncommonPlus = ns.Store.GetPartyLoot(active.id, 2)
                 T.assertEqual(#uncommonPlus, 1, "Uncommon+ filter returns 1 blue drop")
+
+                -- Loot winner tally
+                local tally = ns.Store.GetPartyLootTally(active.id, 2)
+                T.assertEqual(#tally, 1, "1 winner in Uncommon+ tally")
+                T.assertEqual(tally[1].count, 1, "winner won 1 item")
+                T.assertEqual(tally[1].needCount, 1, "winner won 1 via Need")
+                local allTally = ns.Store.GetPartyLootTally(active.id, 0)
+                T.assertEqual(#allTally, 2, "2 winners in All Loot tally")
                 T.assertEqual(uncommonPlus[1].itemName, "Taskmaster Axe", "item name parsed")
                 T.assertEqual(uncommonPlus[1].quality, 3, "rare quality parsed from hex")
                 T.assertEqual(uncommonPlus[1].winnerRollType, "need", "winner roll type")
@@ -75,6 +83,36 @@ return function(T)
                 local items = ns.Store.GetPartyLoot(active.id, 2)
                 T.assertEqual(#items, 1, "item entry created from pass")
                 T.assertEqual(items[1].rolls[1].rollType, "pass", "rollType is pass")
+            end,
+        },
+        {
+            name = "Collapses START_LOOT_ROLL and CHAT_MSG_LOOT into a single row even when hyperlink encodings differ",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Thousand Needles" })
+                local active = ns.Store.SyncActiveParty("Party-DEDUPE")
+
+                -- GetLootRollItemLink often uses different colon fields / |cnIQ2: than CHAT_MSG_LOOT
+                local rollLink = "|cnIQ2:|Hitem:10042::::::::28:::::::|h[Dokebi Gloves]|h|r"
+                local chatLink = "|cff1eff00|Hitem:10042::::::::30:::::::|h[Dokebi Gloves]|h|r"
+
+                _G.GetLootRollItemLink = function(rollID)
+                    if rollID == 7 then return rollLink end
+                    return nil
+                end
+
+                T.assertTrue(ns.Store.RecordPartyLootRollStart(7), "recorded START_LOOT_ROLL")
+                T.assertTrue(ns.Store.RecordPartyLootChat("Greed Roll - 50 for " .. chatLink .. " by Brigadier Brownbottom"), "recorded greed roll")
+                T.assertTrue(ns.Store.RecordPartyLootChat("Brigadier Brownbottom won: " .. chatLink), "recorded winner")
+
+                local items = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#items, 1, "collapsed into 1 row instead of leaving a duplicate Rolling... row")
+                T.assertNil(items[1].pending, "row marked resolved")
+                T.assertEqual(items[1].winnerName, "Brigadier Brownbottom", "winner preserved")
+                T.assertEqual(items[1].winnerRoll, 50, "winning roll preserved")
             end,
         },
     })

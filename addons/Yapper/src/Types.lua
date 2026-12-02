@@ -210,8 +210,25 @@
 ---@field isAssistant? boolean
 ---@field subgroup? integer Raid subgroup (1-8)
 ---@field raidTarget? integer
+---@field role? "TANK"|"HEALER"|"DAMAGER"
+---@field isDead? boolean
+---@field isGhost? boolean
+---@field zone? string
 ---@field left? boolean
 ---@field offline? boolean
+
+---@class YapperPartyLootTallyEntry
+---@field key string
+---@field name string
+---@field class? string
+---@field count integer
+---@field needCount integer
+---@field greedCount integer
+
+---@class YapperShareableQuest
+---@field questID number
+---@field title string
+---@field isOnMap boolean
 
 ---@class YapperPartyLootRoll
 ---@field playerName string
@@ -260,6 +277,7 @@
 ---@field members table<string, YapperPartyMember>
 ---@field messages YapperPartyMessage[]
 ---@field loot? YapperPartyLootItem[]
+---@field stats? YapperPartyStatsSnapshot
 
 ---@class YapperBNetMessage
 ---@field t integer
@@ -627,6 +645,7 @@
 ---@field RecordPartyLootChat fun(text: string): boolean
 ---@field SyncEncounterLootDrop fun(encounterID: integer, lootListKey: integer): boolean
 ---@field GetPartyLoot fun(partyId?: string, minQuality?: integer): YapperPartyLootItem[]
+---@field GetPartyLootTally fun(partyId?: string, minQuality?: integer): YapperPartyLootTallyEntry[]
 ---@field StartReadyCheck fun()
 ---@field SetMemberReadyState fun(unitOrName?: string, isReady: boolean)
 ---@field ClearReadyCheck fun()
@@ -638,6 +657,109 @@
 ---@field isSpeaking boolean
 ---@field isMuted boolean
 ---@field memberID integer
+
+---@class YapperPartyStatMetric
+---@field key string
+---@field label string
+---@field short string
+---@field enumKey string
+---@field fallback integer
+---@field hex string
+---@field showRate boolean
+
+---@class YapperDamageMeterStatus
+---@field supported boolean
+---@field available boolean
+---@field enabled boolean
+---@field canEnable boolean
+---@field failureReason? string
+
+---@class YapperDamageMeterSessionOption
+---@field key string
+---@field kind "type"|"id"
+---@field sessionType? integer
+---@field sessionID? number
+---@field label string
+---@field durationSeconds? number
+
+---@class YapperPartyStatsSpellSnapshot
+---@field spellID? number
+---@field name string
+---@field icon? any
+---@field totalAmount number
+---@field amountPerSecond? number
+---@field overkillAmount? number
+---@field isAvoidable? boolean
+---@field isDeadly? boolean
+
+---@class YapperPartyStatsSourceSnapshot
+---@field key string
+---@field playerKey? string
+---@field name string
+---@field classFilename? string
+---@field specIconID? number
+---@field totalAmount number
+---@field amountPerSecond? number
+---@field isLocalPlayer? boolean
+---@field deathTimeSeconds? number
+---@field spells? YapperPartyStatsSpellSnapshot[]
+
+---@class YapperPartyStatsMetricSnapshot
+---@field maxAmount number
+---@field totalAmount number
+---@field durationSeconds? number
+---@field sources YapperPartyStatsSourceSnapshot[]
+
+---@class YapperPartyStatsSnapshot
+---@field updatedAt integer
+---@field durationSeconds? number
+---@field metrics table<string, YapperPartyStatsMetricSnapshot>
+
+---@class YapperDamageMeterSourceRow
+---@field rank integer
+---@field key string
+---@field playerKey? string
+---@field sourceGUID? any
+---@field sourceCreatureID? any
+---@field name? any
+---@field classFilename? string
+---@field specIconID? number
+---@field totalAmount? any
+---@field amountPerSecond? any
+---@field isLocalPlayer boolean
+---@field deathRecapID? number
+---@field deathTimeSeconds? number
+---@field guidIsSecret boolean
+---@field nameIsSecret boolean
+---@field amountIsSecret boolean
+---@field rateIsSecret boolean
+---@field archivedSpells? YapperPartyStatsSpellSnapshot[]
+
+---@class YapperDamageMeterSpellRow
+---@field spellID? number
+---@field name string
+---@field icon? any
+---@field totalAmount? any
+---@field amountPerSecond? any
+---@field maxAmount? any
+---@field sourceTotal? any
+---@field overkillAmount? number
+---@field isAvoidable boolean
+---@field isDeadly boolean
+---@field amountIsSecret boolean
+---@field rateIsSecret boolean
+---@field archivedSpells? YapperPartyStatsSpellSnapshot[]
+
+---@class YapperDamageMeterSessionData
+---@field metric YapperPartyStatMetric
+---@field session YapperDamageMeterSessionOption
+---@field durationSeconds? number
+---@field maxAmount? any
+---@field totalAmount? any
+---@field maxIsSecret boolean
+---@field totalIsSecret boolean
+---@field hasSecrets boolean
+---@field sources YapperDamageMeterSourceRow[]
 
 ---@class YapperActions
 -- PlayerActions (Social/PlayerActions.lua)
@@ -689,6 +811,12 @@
 ---@field ToggleRaidConversion fun(): boolean
 ---@field ResetAllInstances fun(): boolean
 ---@field LeaveGroup fun(): boolean
+---@field SetPartyRole fun(role: "TANK"|"HEALER"|"DAMAGER"|"NONE", memberKey?: string, memberName?: string, memberGuid?: string): boolean
+---@field GetReinviteCandidates fun(party?: YapperPartyThread): YapperPartyMember[]
+---@field ReinvitePartyMembers fun(party?: YapperPartyThread): integer
+---@field GetShareableQuests fun(): YapperShareableQuest[]
+---@field ShareQuestWithParty fun(questID: number, questTitle?: string): boolean
+---@field ShareAllQuestsWithParty fun(onlyCurrentMap?: boolean): integer
 -- Party Voice (Party/Voice.lua)
 ---@field IsVoiceAvailable fun(): boolean
 ---@field GetPartyVoiceChannel fun(): VoiceChatChannel?
@@ -707,6 +835,26 @@
 ---@field GetPartyVoiceMemberCount fun(): integer
 ---@field GetMemberVoiceState fun(guid?: string): YapperMemberVoiceState?
 ---@field ToggleVoiceMemberMuted fun(guid?: string): boolean
+-- Party Stats (Party/Stats.lua)
+---@field GetPartyStatMetrics fun(): YapperPartyStatMetric[]
+---@field GetPartyStatMetric fun(metricKey?: string): YapperPartyStatMetric
+---@field CyclePartyStatMetric fun(currentKey?: string): string
+---@field GetDamageMeterStatus fun(): YapperDamageMeterStatus
+---@field EnableDamageMeter fun(): boolean
+---@field ResetDamageMeter fun(): boolean
+---@field IsResetOnNewInstanceEnabled fun(): boolean
+---@field SetResetOnNewInstanceEnabled fun(enabled: boolean): boolean
+---@field SnapshotActivePartyStats fun(party?: YapperPartyThread): boolean
+---@field GetArchivedPartyStatsData fun(party?: YapperPartyThread, metricKey?: string): YapperDamageMeterSessionData?
+---@field GetArchivedSourceSpells fun(source?: YapperDamageMeterSourceRow): YapperDamageMeterSpellRow[]
+---@field FormatStatAmount fun(amount: number): string
+---@field FormatStatDuration fun(seconds?: number): string
+---@field GetDamageMeterSessions fun(): YapperDamageMeterSessionOption[]
+---@field ResolveDamageMeterSession fun(sessionKey?: string): YapperDamageMeterSessionOption
+---@field GetDamageMeterSessionData fun(sessionOpt: YapperDamageMeterSessionOption, metricKey?: string): YapperDamageMeterSessionData?
+---@field GetDamageMeterSourceSpells fun(sessionOpt: YapperDamageMeterSessionOption, metricKey?: string, source: YapperDamageMeterSourceRow): YapperDamageMeterSpellRow[]
+---@field BuildDamageMeterReportLines fun(sessionData?: YapperDamageMeterSessionData, limit?: integer): string[], string?
+---@field ReportDamageMeterToParty fun(sessionData?: YapperDamageMeterSessionData, limit?: integer): boolean, string?
 -- Chat Actions (Chat/Actions.lua)
 ---@field GetJoinedChannelInfo fun(channelName: string): YapperJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): YapperSendTarget[]
@@ -756,6 +904,8 @@
 ---@field RenderPartyRoster fun(party?: YapperPartyThread)
 ---@field BuildPartyLootPane fun(rightPane: Frame)
 ---@field RenderPartyLoot fun(party?: YapperPartyThread)
+---@field BuildPartyStatsPane fun(rightPane: Frame)
+---@field RenderPartyStats fun(party?: YapperPartyThread)
 ---@field BuildDisplayLines fun(lines: YapperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string): YapperRenderedLine[]
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()

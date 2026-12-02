@@ -104,11 +104,13 @@ function Widgets.RegisterLinkInsertTarget(editBox, isActiveFn, onInserted)
         isActive = isActiveFn,
         onInserted = onInserted,
     })
-    if linkInsertHooked or not (hooksecurefunc and _G["ChatEdit_InsertLink"]) then
+    if linkInsertHooked then
         return
     end
     linkInsertHooked = true
-    hooksecurefunc("ChatEdit_InsertLink", function(linkText)
+
+    ---@param linkText any
+    local function dispatchLinkInsert(linkText)
         if hasanysecretvalues and hasanysecretvalues(linkText) then
             return
         end
@@ -125,7 +127,49 @@ function Widgets.RegisterLinkInsertTarget(editBox, isActiveFn, onInserted)
                 return
             end
         end
-    end)
+    end
+
+    if hooksecurefunc and _G["ChatEdit_InsertLink"] then
+        hooksecurefunc("ChatEdit_InsertLink", dispatchLinkInsert)
+    end
+
+    -- Blizzard's Quest Log only calls ChatEdit_InsertLink when ChatEdit_GetActiveWindow() is non-nil.
+    -- Post-hook QuestMapLogTitleButton_OnClick so Shift-clicking a quest inserts its link into a focused Yapper EditBox.
+    if hooksecurefunc and _G["QuestMapLogTitleButton_OnClick"] then
+        hooksecurefunc("QuestMapLogTitleButton_OnClick", function(self, button)
+            if button ~= "LeftButton" or not (IsModifiedClick and IsModifiedClick("CHATLINK")) then
+                return
+            end
+            if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then
+                return
+            end
+            local hasFocusedTarget = false
+            for i = 1, #linkInsertTargets do
+                local t = linkInsertTargets[i]
+                if t.editBox and t.editBox:HasFocus() and (not t.isActive or t.isActive()) then
+                    hasFocusedTarget = true
+                    break
+                end
+            end
+            if not hasFocusedTarget then
+                return
+            end
+            local questID = type(self) == "table" and self.questID or nil
+            if (type(questID) ~= "number" or questID <= 0) and type(self) == "table" and self.GetID and C_QuestLog and C_QuestLog.GetQuestIDForLogIndex then
+                local okId, qid = pcall(C_QuestLog.GetQuestIDForLogIndex, self:GetID())
+                if okId and type(qid) == "number" and qid > 0 then
+                    questID = qid
+                end
+            end
+            local getQuestLink = _G["GetQuestLink"]
+            if type(questID) == "number" and questID > 0 and type(getQuestLink) == "function" then
+                local okLink, qLink = pcall(getQuestLink, questID)
+                if okLink and type(qLink) == "string" and qLink ~= "" then
+                    dispatchLinkInsert(qLink)
+                end
+            end
+        end)
+    end
 end
 
 ---@class YapperScrollPaneOpts

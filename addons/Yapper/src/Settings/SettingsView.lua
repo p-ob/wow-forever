@@ -596,9 +596,9 @@ function SettingsWindow.Mount(parentPane)
     ui.enterCheck, y = createCheckboxRow(
         frame,
         y,
-        "Capture Enter key to focus Yapper Chat",
-        "Capture Enter Key",
-        "When enabled and Yapper - Chat is open, pressing Enter focuses its input box (automatically expanding it if minimized). Press / anytime for slash commands in WoW's default chat.",
+        "Capture Enter & / keys for Yapper Chat",
+        "Capture Enter & / Keys",
+        "When enabled and Yapper is open, pressing Enter expands Yapper if minimized (and focuses its input when expanded), and pressing / opens Yapper's input pre-filled with / for slash commands.",
         function(checked)
             Store.SetChatCaptureEnter(checked)
             if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
@@ -666,7 +666,7 @@ function SettingsWindow.Mount(parentPane)
         y,
         "Hide Blizzard default chat frame",
         "Hide Blizzard Chat Frame",
-        "Makes WoW's default chat frames invisible and click-through while keeping all chat channels subscribed for Yapper. Pressing / still opens Blizzard's slash-command input box.",
+        "Makes WoW's default chat frames invisible and click-through while keeping all chat channels subscribed for Yapper.",
         function(checked)
             Store.SetHideBlizzardChat(checked)
             if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then

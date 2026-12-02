@@ -22,18 +22,27 @@ local ui = {}
 
 local state = {
     activeThreadId = "all",
-    partySubTab = "chat", -- "chat" | "roster" | "loot"
+    partySubTab = "chat", -- "chat" | "roster" | "loot" | "stats"
     partyLootFilterIndex = 1,
+    partyStatsMetricKey = "damage",
+    partyStatsSessionKey = "overall",
     expandedPartyLoot = {},
+    expandedPartyStats = {},
     partyRosterPool = {},
     partyRosterHeaderPool = {},
     partyLootPool = {},
+    partyStatsPool = {},
     partyRosterContentHeight = 1,
     partyLootContentHeight = 1,
+    partyStatsContentHeight = 1,
     confirmPartyLeave = false,
     confirmPartyLeaveToken = 0,
     confirmPartyReset = false,
     confirmPartyResetToken = 0,
+    confirmPartyReinvite = false,
+    confirmPartyReinviteToken = 0,
+    confirmStatsReset = false,
+    confirmStatsResetToken = 0,
     threadSearchQuery = "",
     localSubMode = "SAY",
     groupSendMode = "GROUP", -- "GROUP" | "RAID_WARNING" (live raid thread compose toggle)
@@ -242,19 +251,24 @@ local function syncEnterBinding()
     -- avoiding Clear/Set churn and working seamlessly even during combat).
     if isMainWindowShown() and Store.GetChatCaptureEnter() and SetOverrideBindingClick then
         local bound = {}
-        local function bindKey(key)
-            if type(key) ~= "string" or key == "" or key == "/" or bound[key] then
+        local function bindKey(key, btnName)
+            if type(key) ~= "string" or key == "" or bound[key] then
                 return
             end
             bound[key] = true
-            SetOverrideBindingClick(ui.enterBindingOwner, true, key, "YapperChatEnterFocusBtn", "LeftButton")
+            SetOverrideBindingClick(ui.enterBindingOwner, true, key, btnName, "LeftButton")
         end
-        bindKey("ENTER")
+        bindKey("ENTER", "YapperChatEnterFocusBtn")
         if GetBindingKey then
             local k1, k2 = GetBindingKey("OPENCHAT")
-            bindKey(k1)
-            bindKey(k2)
+            bindKey(k1, "YapperChatEnterFocusBtn")
+            bindKey(k2, "YapperChatEnterFocusBtn")
+
+            local s1, s2 = GetBindingKey("OPENCHATSLASH")
+            bindKey(s1, "YapperChatSlashFocusBtn")
+            bindKey(s2, "YapperChatSlashFocusBtn")
         end
+        bindKey("/", "YapperChatSlashFocusBtn")
     end
 end
 
@@ -307,6 +321,7 @@ function ChatUI.UpdateConversationPaneLayout()
     anchorContentPane(ui.msgWrap)
     anchorContentPane(ui.partyRosterPane)
     anchorContentPane(ui.partyLootPane)
+    anchorContentPane(ui.partyStatsPane)
 end
 
 function ChatUI.UpdateConfigWarningBanner()
@@ -397,6 +412,15 @@ function ChatWindow.IsViewingPartyRoster()
     return kind == "party" and (state.partySubTab == "roster")
 end
 
+---@return boolean
+function ChatWindow.IsViewingPartyStats()
+    if not isChatVisible() then
+        return false
+    end
+    local kind = ChatUI.ParseThreadId(state.activeThreadId)
+    return kind == "party" and (state.partySubTab == "stats")
+end
+
 ---@param threadId string
 ---@param isSelf? boolean
 function ChatWindow.OnNewMessage(threadId, isSelf)
@@ -465,7 +489,7 @@ function ChatWindow.OnCombatEnded()
 end
 
 ---@param partyId? string
----@param initialSubTab? "chat"|"roster"|"loot"
+---@param initialSubTab? "chat"|"roster"|"loot"|"stats"
 function ChatWindow.OpenParty(partyId, initialSubTab)
     local party = nil
     if type(partyId) == "string" and partyId ~= "" then
@@ -488,7 +512,7 @@ function ChatWindow.OpenParty(partyId, initialSubTab)
     end
 
     ChatUI.SelectThread("party:" .. party.id)
-    if initialSubTab == "chat" or initialSubTab == "roster" or initialSubTab == "loot" then
+    if initialSubTab == "chat" or initialSubTab == "roster" or initialSubTab == "loot" or initialSubTab == "stats" then
         state.partySubTab = initialSubTab
         ChatWindow.Refresh()
     end
@@ -570,7 +594,10 @@ function ChatWindow.Mount(parentPane, mainFrame)
     ui.enterBindingOwner = CreateFrame("Frame", "YapperChatBindingOwner", UIParent)
     ui.enterFocusBtn = CreateFrame("Button", "YapperChatEnterFocusBtn", UIParent)
     ui.enterFocusBtn:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
-    ui.enterFocusBtn:SetScript("OnClick", function()
+    ui.enterFocusBtn:SetScript("OnClick", function(_, _, down)
+        if down == false then
+            return
+        end
         if state.lastComposeEnterTime and (GetTime() - state.lastComposeEnterTime) < 0.15 then
             return
         end
@@ -579,20 +606,62 @@ function ChatWindow.Mount(parentPane, mainFrame)
         end
         local mw = ns.UI and ns.UI.MainWindow
         if mw and mw.IsShown() and Store.GetChatCaptureEnter() then
-            local wasHiddenOrOther = mw.IsCollapsed() or (mw.GetActiveTab() ~= "chat")
-            if wasHiddenOrOther then
+            -- First Enter when minimized only expands the window; a second Enter focuses the input.
+            if mw.IsCollapsed() then
+                mw.OpenTab("chat")
+                return
+            end
+            local wasOtherTab = (mw.GetActiveTab() ~= "chat")
+            if wasOtherTab then
                 mw.OpenTab("chat")
             end
             if ui.inputWrap and ui.inputWrap:IsShown() and ui.composeInput then
                 ui.composeInput:SetFocus()
                 return
             end
-            if wasHiddenOrOther then
+            if wasOtherTab then
                 return
             end
         end
         if ChatFrame_OpenChat then
             ChatFrame_OpenChat("")
+        end
+    end)
+
+    ui.slashFocusBtn = CreateFrame("Button", "YapperChatSlashFocusBtn", UIParent)
+    ui.slashFocusBtn:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    ui.slashFocusBtn:SetScript("OnClick", function(_, _, down)
+        if down == false then
+            return
+        end
+        if state.lastComposeEnterTime and (GetTime() - state.lastComposeEnterTime) < 0.15 then
+            return
+        end
+        if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then
+            return
+        end
+        local mw = ns.UI and ns.UI.MainWindow
+        if mw and mw.IsShown() and Store.GetChatCaptureEnter() then
+            if mw.IsCollapsed() or (mw.GetActiveTab() ~= "chat") then
+                mw.OpenTab("chat")
+            end
+            if ui.inputWrap and ui.inputWrap:IsShown() and ui.composeInput then
+                ui.composeInput:SetFocus()
+                local cur = ui.composeInput:GetText() or ""
+                if cur == "" then
+                    ui.composeInput:SetText("/")
+                    if ui.composeInput.SetCursorPosition then
+                        ui.composeInput:SetCursorPosition(1)
+                    end
+                    if ui.composePlaceholder then
+                        ui.composePlaceholder:Hide()
+                    end
+                end
+                return
+            end
+        end
+        if ChatFrame_OpenChat then
+            ChatFrame_OpenChat("/")
         end
     end)
 
