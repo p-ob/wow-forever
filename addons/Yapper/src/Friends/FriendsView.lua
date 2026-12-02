@@ -175,6 +175,16 @@ local function showFriendContextMenu(entry)
     end
 
     table.insert(items, {
+        label = entry.isPinned and "Unpin" or "Pin to Top",
+        onClick = function()
+            if Store.ToggleFriendPinned then
+                Store.ToggleFriendPinned(entry.key)
+            end
+            FriendsView.Refresh()
+        end,
+    })
+
+    table.insert(items, {
         label = entry.note and "Edit Friend Note" or "Set Friend Note",
         onClick = function()
             openNotePrompt(entry)
@@ -325,6 +335,12 @@ local function getOrCreateFriendRow(idx)
     invBtn:SetPoint("RIGHT", dmBtn, "LEFT", -4, 0)
     row._invBtn = invBtn
 
+    local pinIcon = row:CreateTexture(nil, "OVERLAY")
+    pinIcon:SetSize(12, 12)
+    pinIcon:SetTexture(ns.Config.PIN_ICON_PATH)
+    pinIcon:Hide()
+    row._pinIcon = pinIcon
+
     local nameText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     nameText:SetPoint("TOPLEFT", icon, "TOPRIGHT", 6, -4)
     nameText:SetPoint("RIGHT", invBtn, "LEFT", -6, 0)
@@ -366,6 +382,9 @@ local function getOrCreateFriendRow(idx)
             end
             if e.note then
                 GameTooltip:AddLine("Note: " .. e.note, 0.95, 0.82, 0.42, true)
+            end
+            if e.isPinned then
+                GameTooltip:AddDoubleLine("Pinned:", "|cffffd133Yes|r", 0.72, 0.76, 0.82, 1, 1, 1)
             end
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("Left-click: Direct Message · Right-click: Options", 0.45, 0.82, 0.65)
@@ -706,12 +725,21 @@ function FriendsView.Refresh()
 
                 local canInvite = e.isOnline and e.isInWoW and ((e.isBNet and e.gameAccountID ~= nil) or (not e.isBNet and e.playerKey ~= nil))
                 row._invBtn:SetShown(canInvite)
+                local rightAnchor = canInvite and row._invBtn or row._dmBtn
+                if row._pinIcon then
+                    row._pinIcon:ClearAllPoints()
+                    row._pinIcon:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+                    row._pinIcon:SetShown(e.isPinned and true or false)
+                    if e.isPinned then
+                        rightAnchor = row._pinIcon
+                    end
+                end
                 row._nameText:ClearAllPoints()
                 row._nameText:SetPoint("TOPLEFT", row._icon, "TOPRIGHT", 6, -4)
-                row._nameText:SetPoint("RIGHT", canInvite and row._invBtn or row._dmBtn, "LEFT", -6, 0)
+                row._nameText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
                 row._subText:ClearAllPoints()
                 row._subText:SetPoint("TOPLEFT", row._nameText, "BOTTOMLEFT", 0, -2)
-                row._subText:SetPoint("RIGHT", canInvite and row._invBtn or row._dmBtn, "LEFT", -6, 0)
+                row._subText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
 
                 row:Show()
                 yOffset = yOffset + ROW_HEIGHT

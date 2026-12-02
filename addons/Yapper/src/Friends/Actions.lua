@@ -70,6 +70,7 @@ end
 ---@field isAFK boolean
 ---@field isDND boolean
 ---@field isInWoW boolean
+---@field isPinned boolean
 
 ---@return { online: YapperFriendRosterEntry[], offline: YapperFriendRosterEntry[], onlineCount: integer, totalCount: integer }
 function Actions.GetFriendsRoster()
@@ -120,10 +121,11 @@ function Actions.GetFriendsRoster()
                         playerKey = Util.NormalizePlayer(fullChar)
                     end
 
+                    local entryKey = "bnet:" .. bnetKey
                     ---@type YapperFriendRosterEntry
                     local entry = {
                         isBNet = true,
-                        key = "bnet:" .. bnetKey,
+                        key = entryKey,
                         displayName = cleanDisplay or ("Battle.net #" .. tostring(bn.bnetAccountID)),
                         bnetAccountID = bn.bnetAccountID,
                         bnetKey = bnetKey,
@@ -143,6 +145,7 @@ function Actions.GetFriendsRoster()
                         isAFK = safeBool(bn.isAFK),
                         isDND = safeBool(bn.isDND),
                         isInWoW = isInWoW,
+                        isPinned = (Store.IsFriendPinned and Store.IsFriendPinned(entryKey)) and true or false,
                     }
                     if isOnline then
                         table.insert(online, entry)
@@ -167,10 +170,11 @@ function Actions.GetFriendsRoster()
                         local isOnline = safeBool(info.connected)
                         local classToken = normalizeClassToken(safeStr(info.className))
                         local lvl = safeNum(info.level)
+                        local entryKey = "char:" .. normKey:lower()
                         ---@type YapperFriendRosterEntry
                         local entry = {
                             isBNet = false,
-                            key = "char:" .. normKey:lower(),
+                            key = entryKey,
                             displayName = shortName,
                             playerKey = normKey,
                             guid = safeStr(info.guid),
@@ -182,6 +186,7 @@ function Actions.GetFriendsRoster()
                             isAFK = safeBool(info.afk),
                             isDND = safeBool(info.dnd),
                             isInWoW = isOnline,
+                            isPinned = (Store.IsFriendPinned and Store.IsFriendPinned(entryKey)) and true or false,
                         }
                         if isOnline then
                             table.insert(online, entry)
@@ -195,6 +200,9 @@ function Actions.GetFriendsRoster()
     end
 
     local function sortOnline(a, b)
+        if a.isPinned ~= b.isPinned then
+            return a.isPinned
+        end
         if a.isInWoW ~= b.isInWoW then
             return a.isInWoW
         end
@@ -205,6 +213,9 @@ function Actions.GetFriendsRoster()
     end
 
     local function sortOffline(a, b)
+        if a.isPinned ~= b.isPinned then
+            return a.isPinned
+        end
         if a.isBNet ~= b.isBNet then
             return a.isBNet
         end

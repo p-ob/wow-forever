@@ -188,6 +188,33 @@ function Store.SetFriendAlertsEnabled(enabled)
     db.config.friendAlerts = enabled and true or false
 end
 
+---@param friendKey string
+---@return boolean
+function Store.IsFriendPinned(friendKey)
+    local db = Store.GetDB()
+    if not db or not db.config or type(db.config.pinnedFriends) ~= "table" or type(friendKey) ~= "string" or friendKey == "" then
+        return false
+    end
+    return db.config.pinnedFriends[friendKey:lower()] and true or false
+end
+
+---@param friendKey string
+---@return boolean nowPinned
+function Store.ToggleFriendPinned(friendKey)
+    local db = Store.GetDB()
+    if not db or not db.config or type(friendKey) ~= "string" or friendKey == "" then
+        return false
+    end
+    db.config.pinnedFriends = db.config.pinnedFriends or {}
+    local k = friendKey:lower()
+    if db.config.pinnedFriends[k] then
+        db.config.pinnedFriends[k] = nil
+        return false
+    end
+    db.config.pinnedFriends[k] = true
+    return true
+end
+
 ---@return boolean
 function Store.GetChatCaptureEnter()
     local db = Store.GetDB()

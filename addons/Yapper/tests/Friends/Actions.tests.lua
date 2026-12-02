@@ -96,6 +96,15 @@ return function(T)
                 T.assertEqual(onlineC, 3, "summary online count")
                 T.assertEqual(totalC, 5, "summary total count")
                 T.assertEqual(pendingInv, 0, "no pending invites")
+
+                -- Pinning a non-WoW online friend and an offline character friend moves them to the top of their sections
+                T.assertTrue(ns.Store.ToggleFriendPinned("bnet:alden#2222"), "pinned Alden")
+                T.assertTrue(ns.Store.ToggleFriendPinned("char:cael-camelot"), "pinned Cael")
+                local pinnedRoster = ns.Actions.GetFriendsRoster()
+                T.assertEqual(pinnedRoster.online[1].displayName, "Alden", "pinned friend sorted first in online")
+                T.assertTrue(pinnedRoster.online[1].isPinned, "Alden marked isPinned")
+                T.assertEqual(pinnedRoster.offline[1].displayName, "Cael", "pinned friend sorted first in offline")
+                T.assertFalse(ns.Store.ToggleFriendPinned("bnet:alden#2222"), "unpinned Alden")
             end,
         },
         {
