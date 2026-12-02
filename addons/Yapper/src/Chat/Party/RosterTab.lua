@@ -132,6 +132,38 @@ local function openMemberContextMenu(party, member)
         })
     end
 
+    if party.active and not member.left and (isSelf or Actions.CanManageGroup()) and Actions.SetPartyRole then
+        table.insert(items, { isDivider = true })
+        local roleOpts = {
+            { id = "TANK", label = "Role: Tank", color = { 0.32, 0.72, 1.00, 1.0 } },
+            { id = "HEALER", label = "Role: Healer", color = { 0.25, 1.00, 0.50, 1.0 } },
+            { id = "DAMAGER", label = "Role: Damage", color = { 1.00, 0.42, 0.32, 1.0 } },
+        }
+        for i = 1, #roleOpts do
+            local ro = roleOpts[i]
+            local isCurrent = (member.role == ro.id)
+            table.insert(items, {
+                label = (isCurrent and "* " or "   ") .. ro.label,
+                color = ro.color,
+                onClick = function()
+                    Actions.SetPartyRole(isCurrent and "NONE" or ro.id, member.key, displayName, member.guid)
+                    Store.SyncActiveParty()
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
+        if member.role then
+            table.insert(items, {
+                label = "Clear Role",
+                onClick = function()
+                    Actions.SetPartyRole("NONE", member.key, displayName, member.guid)
+                    Store.SyncActiveParty()
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
+    end
+
     if party.active and not member.left and Actions.CanManageGroup() then
         table.insert(items, { isDivider = true })
         for i = 1, 4 do

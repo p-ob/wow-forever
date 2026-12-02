@@ -268,6 +268,16 @@ return function(T)
 
                 -- Immediate repeat blocked by cooldown
                 T.assertEqual(ns.Actions.ShareAllQuestsWithParty(false), 0, "cooldown blocks immediate quest-share spam")
+
+                -- Role assignment (self always allowed in group; others require CanManageGroup)
+                local roleCalls = {}
+                _G.UnitSetRole = function(unit, role)
+                    table.insert(roleCalls, unit .. ":" .. role)
+                    return true
+                end
+                T.assertTrue(ns.Actions.SetPartyRole("HEALER"), "self can set own role in group")
+                T.assertEqual(roleCalls[1], "player:HEALER", "UnitSetRole called on player")
+                T.assertFalse(ns.Actions.SetPartyRole("INVALID"), "rejects invalid role token")
             end,
         },
     })

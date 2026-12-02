@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Class-colored `StatusBar` rows with rank, spec/class icon, total + rate + share %, hover tooltips, click-to-expand spell breakdowns, **Share** (top 5 to party/raid chat or right-click to copy), and two-click **Reset** (right-click to toggle WoW's `damageMeterResetOnNewInstance` CVar).
   - 12.0 secret-value safe rendering in combat via native `StatusBar` and `FontString` widgets.
   - **Party-scoped resets & archived run snapshots**: automatically resets `C_DamageMeter` when joining a new party (preserved across `/reload`), snapshots non-secret `Overall` stats and top spells after combat and on archive, and displays saved scoreboards on archived party threads.
-- **Live member status on `Roster` cards**: Tank/Healer/DPS role badges (`[T]`/`[H]`/`[D]`), `DEAD`/`GHOST` indicators, and member zone (highlighted in amber when in a different zone).
+- **Live member status on `Roster` cards**: Tank/Healer/DPS role badges (`[T]`/`[H]`/`[D]`), `DEAD`/`GHOST` indicators, member zone (highlighted in amber when in a different zone), and right-click role assignment (`UnitSetRole`) for yourself (or any group member if leader/assistant).
 - **Confirmed `Re-invite Party` on archived runs**: two-click confirmed button on archived `Roster` tabs excluding self and current group members, with staggered invites and a cooldown.
 - **Quick `Quests` share button**: live party toolbar menu to share all shareable quests, current-zone quests, or an individual quest via `C_QuestLog` + `QuestLogPushQuest` (staggered with a cooldown).
 - **`Loot` winner tally strip**: compact `Won:` summary bar at the top of the `Loot` tab with a Need/Greed/Other hover tooltip.

@@ -379,6 +379,39 @@ function Actions.LeaveGroup()
     return false
 end
 
+---@param role "TANK"|"HEALER"|"DAMAGER"|"NONE"
+---@param memberKey? string
+---@param memberName? string
+---@param memberGuid? string
+---@return boolean
+function Actions.SetPartyRole(role, memberKey, memberName, memberGuid)
+    if not (IsInGroup and IsInGroup()) then
+        return false
+    end
+    local setRole = _G["UnitSetRole"]
+    if type(setRole) ~= "function" then
+        return false
+    end
+    if role ~= "TANK" and role ~= "HEALER" and role ~= "DAMAGER" and role ~= "NONE" then
+        return false
+    end
+    local unit = "player"
+    if memberKey then
+        local mp = Store and Store.GetPlayer and Store.GetPlayer(memberKey) or nil
+        if not Util.IsSelfPlayer(memberKey, mp or (memberGuid and { guid = memberGuid } or nil)) then
+            if not Actions.CanManageGroup() then
+                return false
+            end
+            unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
+            if not unit then
+                return false
+            end
+        end
+    end
+    local ok, res = pcall(setRole, unit, role)
+    return (ok and res ~= false) and true or false
+end
+
 ---@param party? YapperPartyThread
 ---@return YapperPartyMember[]
 function Actions.GetReinviteCandidates(party)

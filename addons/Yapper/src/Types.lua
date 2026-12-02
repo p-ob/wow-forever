@@ -811,6 +811,7 @@
 ---@field ToggleRaidConversion fun(): boolean
 ---@field ResetAllInstances fun(): boolean
 ---@field LeaveGroup fun(): boolean
+---@field SetPartyRole fun(role: "TANK"|"HEALER"|"DAMAGER"|"NONE", memberKey?: string, memberName?: string, memberGuid?: string): boolean
 ---@field GetReinviteCandidates fun(party?: YapperPartyThread): YapperPartyMember[]
 ---@field ReinvitePartyMembers fun(party?: YapperPartyThread): integer
 ---@field GetShareableQuests fun(): YapperShareableQuest[]
