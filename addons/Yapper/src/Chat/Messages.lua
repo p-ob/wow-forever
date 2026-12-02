@@ -836,7 +836,8 @@ function ChatUI.RenderActiveConversation()
             for i = 1, math.min(#members, 12) do
                 local m = members[i]
                 local mp = Store.GetPlayer(m.key)
-                local colored = Util.ColorizeName(m.name, m.class)
+                local firstName = (type(m.name) == "string" and m.name:match("^%S+")) or m.name
+                local colored = Util.ColorizeName(firstName, m.class)
                 local mGuid = m.guid or (mp and mp.guid)
                 local vs = (party.active and Actions.GetMemberVoiceState) and Actions.GetMemberVoiceState(mGuid) or nil
                 local voicePip = (vs and vs.isSpeaking) and "|cff40ff40[SPK]|r " or ""
@@ -847,7 +848,7 @@ function ChatUI.RenderActiveConversation()
                     local fPip = Actions.FormatFriendPip(friendInfo)
                     local isOffline = party.active and ((m.offline == true) or (friendInfo and friendInfo.online == false))
                     if isOffline then
-                        parts[i] = fPip .. string.format("|Hyapperdm:%s|h|cff7c8798%s (Offline)|r|h", m.key, m.name)
+                        parts[i] = fPip .. string.format("|Hyapperdm:%s|h|cff7c8798%s (Offline)|r|h", m.key, firstName)
                     else
                         parts[i] = voicePip .. fPip .. string.format("|Hyapperdm:%s|h%s|h", m.key, colored)
                     end
