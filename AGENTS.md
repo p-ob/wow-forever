@@ -69,7 +69,7 @@ Use `scripts/query-api.ps1` to look up exact WoW: Forever APIs offline:
 
 ## Workspace Structure & Workflow
 
-- **Addons:** Each addon lives in `addons/<AddonName>/` with a `README.md` and `CHANGELOG.md` (Keep a Changelog format) at its root, runtime files inside `addons/<AddonName>/src/` (containing `<AddonName>.toc` with `## Interface: 16001`, `## Category: P-OB`, and `## IconTexture: Interface\AddOns\<AddonName>\icon.tga` copied from `assets/placeholder-icon.tga`), and unit tests inside `addons/<AddonName>/tests/**/*.tests.lua`. When creating or updating an addon, keep its `README.md`, `CHANGELOG.md`, and the root `README.md` Addons table up to date.
+- **Addons:** Each addon lives in `addons/<AddonName>/` with a `README.md` and `CHANGELOG.md` (Keep a Changelog format) at its root, runtime files inside `addons/<AddonName>/src/` (containing `<AddonName>.toc` with `## Interface: 16001`, `## Category: P-OB`, and `## IconTexture: Interface\AddOns\<AddonName>\icon.tga` copied from `assets/placeholder-icon.tga`), and unit tests inside `addons/<AddonName>/tests/**/*.tests.lua`. When creating or updating an addon, keep its `README.md`, `CHANGELOG.md` (under `## [Unreleased]`), and the root `README.md` Addons table up to date.
 - **Private addon state & types:** Use `local addonName, ns = ...` at the top of addon `.lua` files to share state across files without polluting `_G`. Add a `---@meta` `Types.lua` (excluded from the `.toc`) with LuaCATS classes for `ns` and SavedVariables, and annotate `---@type string, <Addon>NS` so LuaLS resolves all types without `Lua.diagnostics.globals`.
 - **Slash commands:** Register `_G["SLASH_<KEY>1"] = "/cmd"` and `SlashCmdList["<KEY>"] = function(msg) ... end` (assigning through `_G` avoids needing `SLASH_*` entries in `diagnostics.globals`).
 - **Installing / testing locally:**
@@ -84,3 +84,13 @@ Use `scripts/query-api.ps1` to look up exact WoW: Forever APIs offline:
   - `/reload` — reload Lua edits (new files or `.toc` changes require restarting the client)
   - `/console scriptErrors 1` — display Lua errors in-game
   - `/dump select(4, GetBuildInfo())` — confirm the live `## Interface:` number
+
+## Versioning & Releases (Requires Explicit Human Consent)
+
+- **Never bump `## Version:` in any `.toc` file, cut a versioned heading (e.g. `## [0.6.0]`) in `CHANGELOG.md`, create release git tags, or run `scripts/release.ps1` without `-DryRun` unless the human developer explicitly requests and approves it.**
+- Pushing a `## Version:` change in `addons/<AddonName>/src/<AddonName>.toc` to `main` automatically triggers `.github/workflows/release.yml` to tag and publish a public GitHub Release (using the matching version section in `addons/<AddonName>/CHANGELOG.md` as release notes, falling back to git commits if none is found).
+- During normal feature work or bug fixes, document notable changes under `## [Unreleased]` in `addons/<AddonName>/CHANGELOG.md` and leave `## Version:` in the `.toc` untouched.
+- Only after the human developer explicitly consents to cutting a release and confirms the target version:
+  1. Promote the entries under `## [Unreleased]` in `addons/<AddonName>/CHANGELOG.md` into a new `## [<Version>] - YYYY-MM-DD` section (leaving an empty `## [Unreleased]` heading above it).
+  2. Update `## Version: <Version>` in `addons/<AddonName>/src/<AddonName>.toc`.
+  3. Optionally preview the generated release notes with `.\scripts\release.ps1 -AddonName <AddonName> -DryRun`.

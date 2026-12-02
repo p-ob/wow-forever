@@ -9,7 +9,8 @@
       1. Reads `## Version:` from `addons/<AddonName>/src/<AddonName>.toc`.
       2. Checks whether tag `<AddonName>-v<Version>` already exists.
       3. Packages `dist/<AddonName>-<Version>.zip` via `scripts/package.ps1`.
-      4. Generates release notes scoped to commits touching `addons/<AddonName>/` since the previous `<AddonName>-v*` tag.
+      4. Generates release notes from the matching `## [<Version>]` section in `addons/<AddonName>/CHANGELOG.md`
+         (falling back to commits touching `addons/<AddonName>/` since the previous `<AddonName>-v*` tag).
       5. Runs `gh release create <AddonName>-v<Version>` (which atomically creates the git tag and GitHub Release).
 .EXAMPLE
     # Preview what would be released for Yapper without publishing
@@ -101,29 +102,87 @@ function Get-ChangedAddons([string]$base, [string]$head) {
     return @($addons | Sort-Object)
 }
 
+function Get-ChangelogNotes([string]$addon, [string]$version) {
+    $changelogPath = Join-Path (Join-Path $addonsRoot $addon) "CHANGELOG.md"
+    if (-not (Test-Path -LiteralPath $changelogPath -PathType Leaf)) {
+        return $null
+    }
+
+    $escapedVer = [regex]::Escape($version)
+    $headingPattern = "^##\s+(?:\[v?$escapedVer\]|v?$escapedVer)(?:\s|$)"
+    $lines = @(Get-Content -LiteralPath $changelogPath)
+
+    $inSection = $false
+    $section = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in $lines) {
+        if (-not $inSection) {
+            if ($line -match $headingPattern) {
+                $inSection = $true
+            }
+            continue
+        }
+
+        if ($line -match '^#{1,2}\s+' -or $line -match '^\[[^\]]+\]:\s+\S+') {
+            break
+        }
+        $section.Add($line)
+    }
+
+    if (-not $inSection) {
+        return $null
+    }
+
+    # Trim leading and trailing blank lines
+    $start = 0
+    while ($start -lt $section.Count -and [string]::IsNullOrWhiteSpace($section[$start])) {
+        $start++
+    }
+    $end = $section.Count - 1
+    while ($end -ge $start -and [string]::IsNullOrWhiteSpace($section[$end])) {
+        $end--
+    }
+    if ($start -gt $end) {
+        return $null
+    }
+
+    $trimmed = [System.Collections.Generic.List[string]]::new()
+    for ($i = $start; $i -le $end; $i++) {
+        $trimmed.Add($section[$i])
+    }
+    return ($trimmed -join "`n")
+}
+
 function Build-ReleaseNotes([string]$addon, [string]$version, [string]$tag, [string]$head, [string]$repoSlug) {
     $prevTag = @(& git -C $repoRoot tag --list "$addon-v*" --sort=-version:refname | Where-Object { $_ -and $_ -ne $tag }) | Select-Object -First 1
 
-    $logArgs = @("-C", $repoRoot, "log", "--no-merges", "--pretty=format:- %s (%h)")
-    if ($prevTag) {
-        $logArgs += "$prevTag..$head"
-    } else {
-        $logArgs += $head
-    }
-    $logArgs += "--"
-    $logArgs += "addons/$addon"
-
-    $commits = @(& git @logArgs | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $changelogNotes = Get-ChangelogNotes -addon $addon -version $version
 
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add("## Changes")
     $lines.Add("")
-    if ($commits.Count -gt 0) {
-        foreach ($c in $commits) {
-            $lines.Add($c)
-        }
+
+    if ($changelogNotes) {
+        $lines.Add($changelogNotes)
     } else {
-        $lines.Add("- Release $addon v$version")
+        Write-Warning "No CHANGELOG.md section found for $addon v$version; falling back to git commit log."
+
+        $logArgs = @("-C", $repoRoot, "log", "--no-merges", "--pretty=format:- %s (%h)")
+        if ($prevTag) {
+            $logArgs += "$prevTag..$head"
+        } else {
+            $logArgs += $head
+        }
+        $logArgs += "--"
+        $logArgs += "addons/$addon"
+
+        $commits = @(& git @logArgs | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if ($commits.Count -gt 0) {
+            foreach ($c in $commits) {
+                $lines.Add($c)
+            }
+        } else {
+            $lines.Add("- Release $addon v$version")
+        }
     }
 
     $lines.Add("")
