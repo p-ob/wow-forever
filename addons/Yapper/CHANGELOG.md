@@ -24,7 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Minimized `Enter` key behavior**: pressing `Enter` while Yapper is minimized now expands the window to the `Chat` tab without auto-focusing the compose input; a second `Enter` (or `Enter` while already expanded) focuses the compose box.
 - **`/` key capture**: when Enter capture is enabled, pressing `/` now opens and focuses Yapper's compose input pre-filled with `/` instead of opening Blizzard's default chat box (protected Blizzard commands still hand off cleanly on submit).
 
-## [0.4.0]
+## [0.4.0] - 2026-11-30
 
 ### Added
 - Two-pane **Chat** client (`All Chat`, channels, two-way character & Battle.net DMs, live/archived party & raid threads with `Chat | Roster | Loot` sub-tabs, Blizzard Party Voice controls, leader tools, ready checks, pull timers, and Need/Greed/Pass loot history).
