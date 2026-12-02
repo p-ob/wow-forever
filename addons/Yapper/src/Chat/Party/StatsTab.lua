@@ -686,9 +686,9 @@ function ChatUI.RenderPartyStats(party)
         Widgets.SetFontSize(row.valueText, 11)
         if src.amountIsSecret then
             if metric.showRate and src.amountPerSecond ~= nil then
-                row.valueText:SetFormattedText("%s (%s/s)", src.totalAmount, src.amountPerSecond)
+                row.valueText:SetFormattedText("%.0f (%.1f/s)", src.totalAmount, src.amountPerSecond)
             else
-                row.valueText:SetFormattedText("%s", src.totalAmount)
+                row.valueText:SetFormattedText("%.0f", src.totalAmount)
             end
             row.valueText:SetTextColor(0.95, 0.93, 0.88)
         else
@@ -776,7 +776,7 @@ function ChatUI.RenderPartyStats(party)
 
                 Widgets.SetFontSize(subRow.valueText, 10)
                 if sp.amountIsSecret then
-                    subRow.valueText:SetFormattedText("%s", sp.totalAmount)
+                    subRow.valueText:SetFormattedText("%.0f", sp.totalAmount)
                     subRow.valueText:SetTextColor(0.84, 0.80, 0.72)
                 else
                     local spAmt = Actions.FormatStatAmount(sp.totalAmount)
