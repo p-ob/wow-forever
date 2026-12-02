@@ -284,7 +284,18 @@ function Actions.SetMemberAssistant(memberKey, memberName, memberGuid, promote)
         return false
     end
     local unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
-    local target = (unit and UnitName and UnitName(unit)) or memberName or memberKey
+    local target = nil
+    if unit and UnitName then
+        local uName, uRealm = UnitName(unit)
+        if not Util.HasSecret(uName, uRealm) and type(uName) == "string" and uName ~= "" then
+            if type(uRealm) == "string" and uRealm ~= "" then
+                target = uName .. "-" .. uRealm:gsub("%s+", "")
+            else
+                target = uName
+            end
+        end
+    end
+    target = target or memberName or memberKey
     if promote and C_PartyInfo and C_PartyInfo.PromoteToAssistant then
         local ok = pcall(C_PartyInfo.PromoteToAssistant, target)
         return ok and true or false

@@ -407,12 +407,16 @@ function Store.SyncEncounterLootDrop(encounterID, lootListKey)
         entry = createLootEntry(active, drop.itemHyperlink, encEntryId, nil, true)
     end
 
-    entry.allPassed = drop.allPassed and true or nil
+    local allPassed = (not Util.HasSecret(drop.allPassed)) and drop.allPassed and true or nil
+    entry.allPassed = allPassed
     entry.rolls = {}
     if type(drop.rollInfos) == "table" then
         for i = 1, #drop.rollInfos do
             local ri = drop.rollInfos[i]
-            if type(ri) == "table" and type(ri.playerName) == "string" then
+            if type(ri) == "table"
+                and not Util.HasSecret(ri.playerName, ri.playerClass, ri.state, ri.roll, ri.isWinner)
+                and type(ri.playerName) == "string"
+            then
                 local st = ri.state
                 local rType = "pass"
                 if st == 0 or st == 1 then
@@ -438,7 +442,10 @@ function Store.SyncEncounterLootDrop(encounterID, lootListKey)
         sortLootRolls(entry.rolls)
     end
 
-    if type(drop.winner) == "table" and type(drop.winner.playerName) == "string" then
+    if type(drop.winner) == "table"
+        and not Util.HasSecret(drop.winner.playerName, drop.winner.playerClass, drop.winner.roll, drop.winner.state)
+        and type(drop.winner.playerName) == "string"
+    then
         local dName, pKey, cls = Store.ResolvePartyParticipant(active, drop.winner.playerName)
         entry.pending = nil
         entry.winnerName = dName
@@ -447,7 +454,7 @@ function Store.SyncEncounterLootDrop(encounterID, lootListKey)
         entry.winnerRoll = type(drop.winner.roll) == "number" and drop.winner.roll or nil
         local st = drop.winner.state
         entry.winnerRollType = (st == 0 or st == 1) and "need" or (st == 3 and "greed" or (st == 2 and "transmog" or "looted"))
-    elseif drop.allPassed then
+    elseif allPassed then
         entry.pending = nil
         entry.winnerRollType = "all_passed"
     end

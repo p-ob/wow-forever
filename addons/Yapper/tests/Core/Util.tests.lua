@@ -127,10 +127,11 @@ return function(T)
                 T.assertTrue(matched, "matched flag true")
                 T.assertTrue(plain:find("|cffffd84dStrat|r", 1, true) ~= nil, "highlighted matching substring preserving case")
 
-                -- Must not corrupt |Hitem:...|h escape codes
-                local linked = "WTS |cffa335ee|Hitem:12640|h[Lionheart]|h|r item"
+                -- Must not corrupt |Hitem:...|h...|h, |cn...:, or |A...|a escape codes
+                local linked = "WTS |cnIQ4:|Hitem:12640|h[Lionheart item]|h|r |A:poi-item:14:14|a item"
                 local out = ns.Util.HighlightText(linked, "item")
-                T.assertTrue(out:find("|Hitem:12640|h", 1, true) ~= nil, "item hyperlink tag untouched")
+                T.assertTrue(out:find("|cnIQ4:|Hitem:12640|h[Lionheart item]|h|r", 1, true) ~= nil, "named color and full item hyperlink untouched")
+                T.assertTrue(out:find("|A:poi-item:14:14|a", 1, true) ~= nil, "atlas escape untouched")
                 T.assertTrue(out:find("|cffffd84ditem|r", 1, true) ~= nil, "plain-text occurrence highlighted")
 
                 T.assertEqual(ns.Util.HighlightText("hello", ""), "hello", "empty query returns original")

@@ -58,10 +58,15 @@ local function extractBNetFriendInfo(bn)
     end
 
     local rawClass = ga and rawget(ga, "classFilename") or nil
-    if type(rawClass) ~= "string" or rawClass == "" then
-        rawClass = (ga and type(ga.className) == "string" and ga.className ~= "")
-            and ga.className:upper():gsub("%s+", "")
+    if Util.HasSecret(rawClass) or type(rawClass) ~= "string" or rawClass == "" then
+        local gaClassName = ga and ga.className or nil
+        rawClass = (not Util.HasSecret(gaClassName) and type(gaClassName) == "string" and gaClassName ~= "")
+            and gaClassName:upper():gsub("%s+", "")
             or nil
+    end
+
+    local function safeStr(v)
+        return (not Util.HasSecret(v) and type(v) == "string" and v ~= "") and v or nil
     end
 
     local bnetKey = tag and tag:lower() or ("id:" .. tostring(bn.bnetAccountID))
@@ -76,13 +81,13 @@ local function extractBNetFriendInfo(bn)
         isAFK = bn.isAFK and true or false,
         isDND = bn.isDND and true or false,
         note = note,
-        clientProgram = ga and ga.clientProgram or nil,
-        characterName = ga and ga.characterName or nil,
+        clientProgram = ga and safeStr(ga.clientProgram) or nil,
+        characterName = ga and safeStr(ga.characterName) or nil,
         classFilename = rawClass,
-        areaName = ga and ga.areaName or nil,
-        realmName = ga and (ga.realmDisplayName or ga.realmName) or nil,
-        gameAccountID = ga and ga.gameAccountID or nil,
-        richPresence = ga and ga.richPresence or nil,
+        areaName = ga and safeStr(ga.areaName) or nil,
+        realmName = ga and (safeStr(ga.realmDisplayName) or safeStr(ga.realmName)) or nil,
+        gameAccountID = (ga and not Util.HasSecret(ga.gameAccountID)) and ga.gameAccountID or nil,
+        richPresence = ga and safeStr(ga.richPresence) or nil,
     }
     return info
 end

@@ -157,8 +157,8 @@ function Actions.SendChat(message, chatType, target)
     end
 
     if C_ChatInfo and C_ChatInfo.SendChatMessage then
-        C_ChatInfo.SendChatMessage(trimmed, chatType, nil, resolvedTarget and tostring(resolvedTarget) or nil)
-        return true
+        local ok = pcall(C_ChatInfo.SendChatMessage, trimmed, chatType, nil, resolvedTarget and tostring(resolvedTarget) or nil)
+        return ok and true or false
     end
     return false
 end
@@ -306,7 +306,7 @@ function Actions.ExecuteSlashCommand(text)
         return false
     end
 
-    -- 3. Chat channel shorthands (/s, /y, /p, /ra, /rw, /i, /g, /o, /w)
+    -- 3. Chat channel shorthands (/s, /y, /p, /ra, /rw, /i, /g, /o, /w, /r, /1../9)
     if cmd == "rw" and args ~= "" then
         Actions.SendRaidWarning(args)
         return true
@@ -318,6 +318,35 @@ function Actions.ExecuteSlashCommand(text)
             return true
         end
         return false
+    end
+    if (cmd == "r" or cmd == "reply") and args ~= "" then
+        local replyTarget = nil
+        if ChatEdit_GetLastTellTarget then
+            local lastTell = ChatEdit_GetLastTellTarget()
+            if not Util.HasSecret(lastTell) and type(lastTell) == "string" and lastTell ~= "" then
+                replyTarget = lastTell
+            end
+        end
+        if not replyTarget and Store and Store.GetDMThreads then
+            local dms = Store.GetDMThreads()
+            if dms and dms[1] then
+                replyTarget = dms[1].playerKey or dms[1].name
+            end
+        end
+        if replyTarget then
+            Actions.SendChat(args, "WHISPER", replyTarget)
+            return true
+        end
+        Util.Print("No recent whisper to reply to.")
+        return true
+    end
+    local chanNumStr = cmd:match("^(%d+)$")
+    if chanNumStr and args ~= "" then
+        local chanNum = tonumber(chanNumStr)
+        if chanNum and chanNum >= 1 and chanNum <= 20 then
+            Actions.SendChat(args, "CHANNEL", chanNum)
+            return true
+        end
     end
     local shorthandType = CHAT_SHORTHANDS[cmd]
     if shorthandType and args ~= "" then

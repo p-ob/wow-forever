@@ -27,11 +27,27 @@ local function getOwnRealmCompact()
     return ownRealmCompact
 end
 
+---@param ... any
+---@return boolean
+function Util.HasSecret(...)
+    if hasanysecretvalues then
+        return hasanysecretvalues(...) and true or false
+    end
+    if issecretvalue then
+        for i = 1, select("#", ...) do
+            if issecretvalue(select(i, ...)) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 ---@return string?
 function Util.GetSelfGUID()
     if not selfGuidCache and UnitGUID then
         local guid = UnitGUID("player")
-        if not (hasanysecretvalues and hasanysecretvalues(guid)) and type(guid) == "string" and guid ~= "" then
+        if not Util.HasSecret(guid) and type(guid) == "string" and guid ~= "" then
             selfGuidCache = guid
         end
     end
@@ -48,7 +64,7 @@ function Util.GetSelfIdentity()
     -- Prefer GetPlayerInfoByGUID so WoW: Forever surnames (e.g. "Aria Thornfield") are preserved
     if guid and GetPlayerInfoByGUID then
         local ok, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, guid)
-        if ok and type(infoName) == "string" and infoName ~= "" then
+        if ok and not Util.HasSecret(infoName, infoRealm) and type(infoName) == "string" and infoName ~= "" then
             local realm = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or getOwnRealmCompact()
             selfFullNameCache = (realm ~= "") and (infoName .. "-" .. realm:gsub("%s+", "")) or infoName
             return selfFullNameCache, guid
@@ -57,7 +73,7 @@ function Util.GetSelfIdentity()
 
     if UnitFullName then
         local name, realm = UnitFullName("player")
-        if not (hasanysecretvalues and hasanysecretvalues(name, realm)) and type(name) == "string" and name ~= "" then
+        if not Util.HasSecret(name, realm) and type(name) == "string" and name ~= "" then
             local cleanRealm = (type(realm) == "string" and realm ~= "") and realm:gsub("%s+", "") or getOwnRealmCompact()
             selfFullNameCache = (cleanRealm ~= "") and (name .. "-" .. cleanRealm) or name
             return selfFullNameCache, guid
@@ -291,7 +307,7 @@ function Util.GetPlayerInfoFromGUID(guid)
         return nil
     end
     local ok, locClass, engClass, locRace, engRace, sex = pcall(GetPlayerInfoByGUID, guid)
-    if not ok then
+    if not ok or Util.HasSecret(locClass, engClass, locRace, engRace, sex) then
         return nil
     end
 
@@ -373,6 +389,57 @@ function Util.IsHiddenAddonChannel(channelName)
 end
 
 ---@param text string
+---@param segmentFn fun(seg: string): string
+---@return string
+local function transformPlainSegments(text, segmentFn)
+    -- Skip WoW escape sequences (|cn...:, |cAARRGGBB, |r, |H...|h...|h, |h, |T...|t, |A...|a, ||)
+    local parts = {}
+    local idx = 1
+    local len = #text
+    while idx <= len do
+        local pipePos = text:find("|", idx, true)
+        if not pipePos then
+            table.insert(parts, segmentFn(text:sub(idx)))
+            break
+        end
+        if pipePos > idx then
+            table.insert(parts, segmentFn(text:sub(idx, pipePos - 1)))
+        end
+        local code = text:sub(pipePos + 1, pipePos + 1)
+        local nextIdx
+        if code == "c" then
+            if text:sub(pipePos + 2, pipePos + 2) == "n" then
+                local colonPos = text:find(":", pipePos + 3, true)
+                nextIdx = colonPos and (colonPos + 1) or (pipePos + 2)
+            else
+                nextIdx = pipePos + 10
+            end
+        elseif code == "r" or code == "h" or code == "|" then
+            nextIdx = pipePos + 2
+        elseif code == "H" then
+            local endH = text:find("|h", pipePos + 2, true)
+            if endH then
+                local closeH = text:find("|h", endH + 2, true)
+                nextIdx = closeH and (closeH + 2) or (endH + 2)
+            else
+                nextIdx = pipePos + 2
+            end
+        elseif code == "T" then
+            local endT = text:find("|t", pipePos + 2, true)
+            nextIdx = endT and (endT + 2) or (pipePos + 2)
+        elseif code == "A" then
+            local endA = text:find("|a", pipePos + 2, true)
+            nextIdx = endA and (endA + 2) or (pipePos + 2)
+        else
+            nextIdx = pipePos + 1
+        end
+        table.insert(parts, text:sub(pipePos, nextIdx - 1))
+        idx = nextIdx
+    end
+    return table.concat(parts)
+end
+
+---@param text string
 ---@param query? string
 ---@param colorHex? string
 ---@return string highlighted, boolean matched
@@ -413,39 +480,7 @@ function Util.HighlightText(text, query, colorHex)
         return table.concat(out)
     end
 
-    -- Preserve WoW escape sequences (|c..., |r, |H...|h, |h, |T...|t) untouched
-    local parts = {}
-    local idx = 1
-    local len = #text
-    while idx <= len do
-        local pipePos = text:find("|", idx, true)
-        if not pipePos then
-            table.insert(parts, highlightSegment(text:sub(idx)))
-            break
-        end
-        if pipePos > idx then
-            table.insert(parts, highlightSegment(text:sub(idx, pipePos - 1)))
-        end
-        local code = text:sub(pipePos + 1, pipePos + 1)
-        local nextIdx
-        if code == "c" then
-            nextIdx = pipePos + 10
-        elseif code == "r" or code == "h" or code == "|" then
-            nextIdx = pipePos + 2
-        elseif code == "H" then
-            local endH = text:find("|h", pipePos + 2, true)
-            nextIdx = endH and (endH + 2) or (pipePos + 2)
-        elseif code == "T" then
-            local endT = text:find("|t", pipePos + 2, true)
-            nextIdx = endT and (endT + 2) or (pipePos + 2)
-        else
-            nextIdx = pipePos + 1
-        end
-        table.insert(parts, text:sub(pipePos, nextIdx - 1))
-        idx = nextIdx
-    end
-
-    return table.concat(parts), matchedAny
+    return transformPlainSegments(text, highlightSegment), matchedAny
 end
 
 ---@param text string
@@ -480,44 +515,7 @@ function Util.LinkifyURLs(text)
         return seg
     end
 
-    -- Skip existing WoW escape sequences (|c..., |H...|h, |T...|t) so hyperlinks stay intact
-    local parts = {}
-    local idx = 1
-    local len = #text
-    while idx <= len do
-        local pipePos = text:find("|", idx, true)
-        if not pipePos then
-            table.insert(parts, linkifySegment(text:sub(idx)))
-            break
-        end
-        if pipePos > idx then
-            table.insert(parts, linkifySegment(text:sub(idx, pipePos - 1)))
-        end
-        local code = text:sub(pipePos + 1, pipePos + 1)
-        local nextIdx
-        if code == "c" then
-            nextIdx = pipePos + 10
-        elseif code == "r" or code == "h" or code == "|" then
-            nextIdx = pipePos + 2
-        elseif code == "H" then
-            local endH = text:find("|h", pipePos + 2, true)
-            if endH then
-                local closeH = text:find("|h", endH + 2, true)
-                nextIdx = closeH and (closeH + 2) or (endH + 2)
-            else
-                nextIdx = pipePos + 2
-            end
-        elseif code == "T" then
-            local endT = text:find("|t", pipePos + 2, true)
-            nextIdx = endT and (endT + 2) or (pipePos + 2)
-        else
-            nextIdx = pipePos + 1
-        end
-        table.insert(parts, text:sub(pipePos, nextIdx - 1))
-        idx = nextIdx
-    end
-
-    return table.concat(parts)
+    return transformPlainSegments(text, linkifySegment)
 end
 
 local CHANNEL_ALIASES = {

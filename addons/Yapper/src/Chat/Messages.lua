@@ -1191,6 +1191,9 @@ function ChatUI.RenderActiveConversation()
             end
         end
     else
+        if ChatUI.ValidateAllChatTarget then
+            ChatUI.ValidateAllChatTarget()
+        end
         ui.threadTitle:SetText("|cffffd100*|r All Chat")
         setThreadHeaderSub(nil)
         ChatUI.ConfigureComposeBar(

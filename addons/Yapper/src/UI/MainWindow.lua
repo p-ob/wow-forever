@@ -544,6 +544,24 @@ function MainWindow.Init()
         if state.syncingEscProxy then
             return
         end
+        if Widgets.IsContextMenuShown and Widgets.IsContextMenuShown() then
+            Widgets.HideContextMenu()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, syncEscProxy)
+            else
+                syncEscProxy()
+            end
+            return
+        end
+        if UI.AnalyticsView and UI.AnalyticsView.IsChannelDropdownShown and UI.AnalyticsView.IsChannelDropdownShown() then
+            UI.AnalyticsView.HideChannelDropdown()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, syncEscProxy)
+            else
+                syncEscProxy()
+            end
+            return
+        end
         if ui.frame and ui.frame:IsShown() and not state.isCollapsed then
             applyCollapsedState(true)
         end

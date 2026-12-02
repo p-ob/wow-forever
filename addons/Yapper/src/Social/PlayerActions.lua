@@ -401,7 +401,9 @@ function Actions.OnWhoListUpdate()
     local matched = nil
     for i = 1, numResults do
         local info = C_FriendList.GetWhoInfo(i)
-        if info and type(info.fullName) == "string" then
+        if info and not Util.HasSecret(info.fullName, info.level, info.raceStr, info.classStr, info.area, info.filename, info.guild)
+            and type(info.fullName) == "string"
+        then
             local fullLower = info.fullName:lower()
             local shortLower = Util.StripRealm(info.fullName):lower()
             if fullLower == needleKey or shortLower == needleShort then

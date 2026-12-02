@@ -420,6 +420,11 @@ function Widgets.HideContextMenu()
     end
 end
 
+---@return boolean
+function Widgets.IsContextMenuShown()
+    return (contextMenu.frame and contextMenu.frame:IsShown()) and true or false
+end
+
 local function ensureContextMenu()
     if contextMenu.frame then
         return
