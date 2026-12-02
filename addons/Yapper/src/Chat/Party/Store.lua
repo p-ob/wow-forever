@@ -254,7 +254,7 @@ local function snapshotGroupMembers(thread)
                 local isOffline = nil
                 if unit ~= "player" and UnitIsConnected then
                     local connected = UnitIsConnected(unit)
-                    if connected == false then
+                    if not Util.HasSecret(connected) and connected == false then
                         isOffline = true
                     end
                 end
@@ -280,8 +280,10 @@ local function snapshotGroupMembers(thread)
                         uLevel = lvl
                     end
                 end
-                local isLeader = (UnitIsGroupLeader and UnitIsGroupLeader(unit)) and true or nil
-                local isAssistant = (not isLeader) and (UnitIsGroupAssistant and UnitIsGroupAssistant(unit)) and true or nil
+                local rawLeader = UnitIsGroupLeader and UnitIsGroupLeader(unit) or false
+                local isLeader = (not Util.HasSecret(rawLeader) and rawLeader) and true or nil
+                local rawAssist = (not isLeader) and (UnitIsGroupAssistant and UnitIsGroupAssistant(unit)) or false
+                local isAssistant = (not Util.HasSecret(rawAssist) and rawAssist) and true or nil
                 local raidTarget = nil
                 if GetRaidTargetIndex then
                     local mark = GetRaidTargetIndex(unit)
@@ -721,7 +723,9 @@ function Store.ResolvePartyParticipant(active, rawName)
             local cls = nil
             if UnitClass then
                 local _, c = UnitClass("player")
-                cls = c
+                if not Util.HasSecret(c) and type(c) == "string" and c ~= "" then
+                    cls = c
+                end
             end
             return d, k, cls
         end

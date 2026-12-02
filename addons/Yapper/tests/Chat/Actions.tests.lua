@@ -301,6 +301,16 @@ return function(T)
                 T.assertEqual(sent[3].ctype, "WHISPER", "/w routes to WHISPER")
                 T.assertEqual(sent[3].target, "Borin", "/w target parsed")
                 T.assertEqual(sent[3].msg, "inv pls", "/w message parsed")
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/2 WTS Linen Cloth"), "/2 handled")
+                T.assertEqual(sent[4].ctype, "CHANNEL", "/2 routes to CHANNEL")
+                T.assertEqual(sent[4].target, "2", "/2 targets channel 2")
+                T.assertEqual(sent[4].msg, "WTS Linen Cloth", "/2 message parsed")
+                _G.ChatEdit_GetLastTellTarget = function() return "Borin-Camelot" end
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/r on my way"), "/r handled")
+                T.assertEqual(sent[5].ctype, "WHISPER", "/r routes to WHISPER")
+                T.assertEqual(sent[5].target, "Borin-Camelot", "/r replies to last tell target")
+                T.assertEqual(sent[5].msg, "on my way", "/r message parsed")
+                _G.ChatEdit_GetLastTellTarget = nil
                 T.assertFalse(ns.Actions.ExecuteSlashCommand("/s"), "bare /s falls back to Blizzard")
 
                 -- Utilities

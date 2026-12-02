@@ -75,6 +75,18 @@ local function hideChannelDropdown()
     if ui.channelDropdown then
         ui.channelDropdown:Hide()
     end
+    if ui.channelDropdownCatcher then
+        ui.channelDropdownCatcher:Hide()
+    end
+end
+
+function AnalyticsView.HideChannelDropdown()
+    hideChannelDropdown()
+end
+
+---@return boolean
+function AnalyticsView.IsChannelDropdownShown()
+    return (ui.channelDropdown and ui.channelDropdown:IsShown()) and true or false
 end
 
 local function updateTabsVisual()
@@ -880,9 +892,12 @@ local function buildChannelFilter(parent, anchorBelow)
             return
         end
         if ui.channelDropdown:IsShown() then
-            ui.channelDropdown:Hide()
+            hideChannelDropdown()
         else
             populateChannelDropdown()
+            if ui.channelDropdownCatcher then
+                ui.channelDropdownCatcher:Show()
+            end
             ui.channelDropdown:Show()
         end
     end)
@@ -1373,10 +1388,22 @@ function AnalyticsView.Mount(parentPane, mainFrame)
     local factionBar = buildFactionBar(ui.bodyFrame, searchRow)
     buildLeaderboardList(ui.bodyFrame, factionBar)
 
+    ui.channelDropdownCatcher = CreateFrame("Button", nil, UIParent)
+    ui.channelDropdownCatcher:SetAllPoints(UIParent)
+    ui.channelDropdownCatcher:SetFrameStrata("DIALOG")
+    ui.channelDropdownCatcher:SetFrameLevel(10)
+    ui.channelDropdownCatcher:EnableMouse(true)
+    ui.channelDropdownCatcher:RegisterForClicks("AnyDown", "AnyUp")
+    ui.channelDropdownCatcher:SetScript("OnMouseDown", function()
+        hideChannelDropdown()
+    end)
+    ui.channelDropdownCatcher:Hide()
+
     ui.channelDropdown = Widgets.CreateWowFrame(nil, mainFrame, Theme.DROPDOWN_BORDER)
     ui.channelDropdown:SetPoint("TOPLEFT", ui.channelButton, "BOTTOMLEFT", 0, -2)
     ui.channelDropdown:SetPoint("TOPRIGHT", ui.channelButton, "BOTTOMRIGHT", 0, -2)
     ui.channelDropdown:SetFrameStrata("DIALOG")
+    ui.channelDropdown:SetFrameLevel(20)
     ui.channelDropdown:EnableMouse(true)
     ui.channelDropdown:Hide()
 end

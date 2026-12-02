@@ -139,6 +139,27 @@ function ChatUI.ConfigureComposeBar(mode, placeholderText, showCycleBtn, cycleLa
     end
 end
 
+function ChatUI.ValidateAllChatTarget()
+    if not Actions.GetAvailableSendTargets then
+        return
+    end
+    local targets = Actions.GetAvailableSendTargets()
+    if not targets or #targets == 0 then
+        return
+    end
+    local cur = state.allChatTarget
+    if cur then
+        for i = 1, #targets do
+            local t = targets[i]
+            if t.chatType == cur.chatType and t.target == cur.target then
+                state.allChatTarget = t
+                return
+            end
+        end
+    end
+    state.allChatTarget = targets[1]
+end
+
 local function sendFromComposeBox()
     local text = ui.composeInput:GetText() or ""
     local trimmed = Util.Trim(text)
@@ -169,6 +190,7 @@ local function sendFromComposeBox()
     local sent = false
 
     if kind == "all" then
+        ChatUI.ValidateAllChatTarget()
         if state.allChatTarget.chatType == "RAID_WARNING" then
             sent = Actions.SendRaidWarning(text)
         else
