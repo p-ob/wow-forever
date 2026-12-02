@@ -520,6 +520,9 @@ function Store.RecordPartyMessage(senderKey, senderName, senderClass, text, chat
     if not active then
         return nil
     end
+    if IsInRaid and IsInRaid() and not active.isRaid then
+        active.isRaid = true
+    end
     local db = Store.GetDB()
 
     active.members = active.members or {}
