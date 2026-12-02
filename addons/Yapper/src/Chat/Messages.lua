@@ -140,6 +140,33 @@ local function openMessageContextMenu(row)
                 end)
             end,
         })
+        if Actions.IsCharacterFriend and Actions.AddFriend and Actions.RemoveCharacterFriend then
+            local sp = Store.GetPlayer(senderKey)
+            local isCharFriend = Actions.IsCharacterFriend(senderKey, sp)
+            table.insert(items, {
+                label = isCharFriend and "Remove Friend" or "Add Friend",
+                onClick = function()
+                    if isCharFriend then
+                        Actions.RemoveCharacterFriend(senderKey)
+                    else
+                        Actions.AddFriend(senderKey)
+                    end
+                    ChatWindow.Refresh()
+                end,
+            })
+            if isCharFriend and Actions.SetCharacterFriendNote and Widgets.ShowPromptDialog then
+                local fInfo = Actions.GetFriendInfo and Actions.GetFriendInfo(senderKey, sp) or nil
+                table.insert(items, {
+                    label = "Edit Friend Note",
+                    onClick = function()
+                        Widgets.ShowPromptDialog("Friend Note: " .. (row.senderName or senderKey), fInfo and fInfo.note or "", "Save", function(note)
+                            Actions.SetCharacterFriendNote(senderKey, note)
+                            ChatWindow.Refresh()
+                        end)
+                    end,
+                })
+            end
+        end
     end
 
     table.insert(items, { isDivider = true })

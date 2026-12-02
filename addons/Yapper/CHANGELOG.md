@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **`Friends` tab (`Chat | Friends | Analytics`, `/yap friends`)**:
+  - Unified Character (`C_FriendList`) and Battle.net (`C_BattleNet`) friends roster grouped into **Online** and **Offline** sections with live online/pending-invite counts on the tab, search, `Hide Offline` toggle, one-click **DM** (opens straight in Yapper Chat) and **Inv** buttons, and right-click context menus (**Direct Message**, **Invite to Party**, **View Profile**, **Edit Friend Note**, and confirmed **Remove Friend**).
+  - **`+ Add` Friend** dialog supporting both Character names and `BattleTag#1234` invites, **Presence Status** switcher (**Online / AFK / DND / Appear Offline**), and **Battle.net Broadcast** message bar.
+  - **`Requests`** sub-tab for accepting/declining incoming Battle.net friend invites, and **`Ignore`** sub-tab for adding/removing ignored players.
+  - **Friend actions everywhere**: added `+Friend` / `Unfriend` button to the **Player Profile** action bar and `Add Friend` / `Remove Friend` / `Edit Friend Note` entries to Chat message, DM sidebar, and Party Roster right-click menus, plus Battle.net friend online/offline notices in `#System`.
 - **Compose `/1`–`/9` and `/r` shorthands**: Yapper's compose box now executes numbered channel commands (`/1`–`/20`) and `/r` / `/reply` (replying to the last tell target or most recent DM) natively.
 
 ### Fixed

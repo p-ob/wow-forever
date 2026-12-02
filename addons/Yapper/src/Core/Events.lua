@@ -227,12 +227,18 @@ eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("GLOBAL_MOUSE_DOWN")
 eventFrame:RegisterEvent("FRIENDLIST_UPDATE")
+eventFrame:RegisterEvent("IGNORELIST_UPDATE")
 eventFrame:RegisterEvent("GUILD_ROSTER_UPDATE")
 eventFrame:RegisterEvent("CHAT_MSG_SYSTEM")
 eventFrame:RegisterEvent("BN_FRIEND_INFO_CHANGED")
 eventFrame:RegisterEvent("BN_FRIEND_LIST_SIZE_CHANGED")
 eventFrame:RegisterEvent("BN_FRIEND_ACCOUNT_ONLINE")
 eventFrame:RegisterEvent("BN_FRIEND_ACCOUNT_OFFLINE")
+eventFrame:RegisterEvent("BN_FRIEND_INVITE_ADDED")
+eventFrame:RegisterEvent("BN_FRIEND_INVITE_LIST_INITIALIZED")
+eventFrame:RegisterEvent("BN_FRIEND_INVITE_REMOVED")
+eventFrame:RegisterEvent("BN_CUSTOM_MESSAGE_CHANGED")
+eventFrame:RegisterEvent("BN_INFO_CHANGED")
 eventFrame:RegisterEvent("GROUP_JOINED")
 eventFrame:RegisterEvent("GROUP_LEFT")
 eventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
@@ -344,11 +350,35 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         scheduleUIRefresh()
     elseif event == "FRIENDLIST_UPDATE"
+        or event == "IGNORELIST_UPDATE"
         or event == "BN_FRIEND_INFO_CHANGED"
         or event == "BN_FRIEND_LIST_SIZE_CHANGED"
         or event == "BN_FRIEND_ACCOUNT_ONLINE"
         or event == "BN_FRIEND_ACCOUNT_OFFLINE"
+        or event == "BN_FRIEND_INVITE_ADDED"
+        or event == "BN_FRIEND_INVITE_LIST_INITIALIZED"
+        or event == "BN_FRIEND_INVITE_REMOVED"
+        or event == "BN_CUSTOM_MESSAGE_CHANGED"
+        or event == "BN_INFO_CHANGED"
     then
+        if (event == "BN_FRIEND_ACCOUNT_ONLINE" or event == "BN_FRIEND_ACCOUNT_OFFLINE")
+            and Store.GetFriendAlertsEnabled and Store.GetFriendAlertsEnabled()
+            and Store.RecordSystemMessage
+        then
+            local friendId = ...
+            if not Util.HasSecret(friendId) and type(friendId) == "number" and C_BattleNet and C_BattleNet.GetAccountInfoByID then
+                local okInfo, info = pcall(C_BattleNet.GetAccountInfoByID, friendId)
+                if okInfo and type(info) == "table" then
+                    local rawName = (not Util.HasSecret(info.accountName) and type(info.accountName) == "string" and info.accountName ~= "" and not info.accountName:find("|K", 1, true))
+                        and info.accountName
+                        or ((not Util.HasSecret(info.battleTag) and type(info.battleTag) == "string" and info.battleTag ~= "") and (info.battleTag:match("^([^#]+)") or info.battleTag) or nil)
+                    if rawName then
+                        local verb = (event == "BN_FRIEND_ACCOUNT_ONLINE") and "has come online." or "has gone offline."
+                        Store.RecordSystemMessage("system", "|cff52c8ff" .. rawName .. "|r " .. verb)
+                    end
+                end
+            end
+        end
         if ns.Actions and ns.Actions.ScheduleFriendsCacheRefresh then
             ns.Actions.ScheduleFriendsCacheRefresh(scheduleUIRefresh)
         else

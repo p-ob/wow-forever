@@ -1293,3 +1293,105 @@ function Widgets.SetFriendIcon(texture, isBNet)
         texture:SetVertexColor(0.38, 0.94, 0.56, 1.0)
     end
 end
+
+local promptDialog = {
+    frame = nil,
+    titleFS = nil,
+    editBox = nil,
+    okBtn = nil,
+    onSubmit = nil,
+}
+
+function Widgets.HidePromptDialog()
+    if promptDialog.frame then
+        if promptDialog.editBox then
+            promptDialog.editBox:ClearFocus()
+        end
+        promptDialog.onSubmit = nil
+        promptDialog.frame:Hide()
+    end
+end
+
+---@param title string
+---@param initialText? string
+---@param okLabel? string
+---@param onSubmit fun(text: string)
+function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
+    if not promptDialog.frame then
+        local frame = Widgets.CreateWowFrame("YapperPromptDialog", UIParent, Theme.BORDER_GOLD)
+        frame:SetSize(320, 108)
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 90)
+        frame:SetFrameStrata("DIALOG")
+        frame:SetMovable(true)
+        frame:SetClampedToScreen(true)
+        frame:EnableMouse(true)
+
+        local header = Widgets.CreateHeaderBar(frame, 24)
+        header:EnableMouse(true)
+        header:RegisterForDrag("LeftButton")
+        header:SetScript("OnDragStart", function() frame:StartMoving() end)
+        header:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
+
+        local titleFS = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        titleFS:SetPoint("LEFT", header, "LEFT", 8, 0)
+        titleFS:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        promptDialog.titleFS = titleFS
+
+        local closeBtn = Widgets.CreateCloseButton(header, Widgets.HidePromptDialog)
+        closeBtn:SetPoint("RIGHT", header, "RIGHT", -3, 0)
+
+        local inputWrap = CreateFrame("Frame", nil, frame)
+        inputWrap:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -34)
+        inputWrap:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -34)
+        inputWrap:SetHeight(24)
+        Widgets.StylePanel(inputWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+        local editBox = CreateFrame("EditBox", nil, inputWrap)
+        editBox:SetPoint("TOPLEFT", inputWrap, "TOPLEFT", 6, -2)
+        editBox:SetPoint("BOTTOMRIGHT", inputWrap, "BOTTOMRIGHT", -6, 2)
+        editBox:SetFontObject("GameFontHighlightSmall")
+        editBox:SetAutoFocus(false)
+        editBox:SetMaxLetters(200)
+        editBox:SetScript("OnEscapePressed", Widgets.HidePromptDialog)
+        editBox:SetScript("OnEnterPressed", function(self)
+            local cb = promptDialog.onSubmit
+            local val = self:GetText() or ""
+            Widgets.HidePromptDialog()
+            if cb then
+                cb(val)
+            end
+        end)
+        promptDialog.editBox = editBox
+
+        local cancelBtn = Widgets.CreateActionButton(frame, "Cancel", Widgets.HidePromptDialog)
+        cancelBtn:SetSize(74, 22)
+        cancelBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 12)
+
+        local okBtn = Widgets.CreateActionButton(frame, "Save", function()
+            local cb = promptDialog.onSubmit
+            local val = promptDialog.editBox and (promptDialog.editBox:GetText() or "") or ""
+            Widgets.HidePromptDialog()
+            if cb then
+                cb(val)
+            end
+        end, Theme.BORDER_GOLD)
+        okBtn:SetSize(74, 22)
+        okBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -6, 0)
+        promptDialog.okBtn = okBtn
+
+        frame:Hide()
+        Widgets.RegisterEscClosable("YapperPromptDialog")
+        promptDialog.frame = frame
+    end
+
+    promptDialog.onSubmit = onSubmit
+    promptDialog.titleFS:SetText(title or "Edit")
+    if promptDialog.okBtn and promptDialog.okBtn._label then
+        promptDialog.okBtn._label:SetText(okLabel or "Save")
+    end
+    promptDialog.frame:Show()
+    promptDialog.frame:Raise()
+    promptDialog.editBox:SetText(tostring(initialText or ""))
+    promptDialog.editBox:SetFocus()
+    promptDialog.editBox:HighlightText()
+end
