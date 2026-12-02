@@ -69,7 +69,7 @@ Use `scripts/query-api.ps1` to look up exact WoW: Forever APIs offline:
 
 ## Workspace Structure & Workflow
 
-- **Addons:** Each addon lives in `addons/<AddonName>/` with a `README.md` at its root, runtime files inside `addons/<AddonName>/src/` (containing `<AddonName>.toc` with `## Interface: 16001`, `## Category: P-OB`, and `## IconTexture: Interface\AddOns\<AddonName>\icon.tga` copied from `assets/placeholder-icon.tga`), and unit tests inside `addons/<AddonName>/tests/**/*.tests.lua`. When creating or updating an addon, keep its `README.md` and the root `README.md` Addons table up to date.
+- **Addons:** Each addon lives in `addons/<AddonName>/` with a `README.md` and `CHANGELOG.md` (Keep a Changelog format) at its root, runtime files inside `addons/<AddonName>/src/` (containing `<AddonName>.toc` with `## Interface: 16001`, `## Category: P-OB`, and `## IconTexture: Interface\AddOns\<AddonName>\icon.tga` copied from `assets/placeholder-icon.tga`), and unit tests inside `addons/<AddonName>/tests/**/*.tests.lua`. When creating or updating an addon, keep its `README.md`, `CHANGELOG.md`, and the root `README.md` Addons table up to date.
 - **Private addon state & types:** Use `local addonName, ns = ...` at the top of addon `.lua` files to share state across files without polluting `_G`. Add a `---@meta` `Types.lua` (excluded from the `.toc`) with LuaCATS classes for `ns` and SavedVariables, and annotate `---@type string, <Addon>NS` so LuaLS resolves all types without `Lua.diagnostics.globals`.
 - **Slash commands:** Register `_G["SLASH_<KEY>1"] = "/cmd"` and `SlashCmdList["<KEY>"] = function(msg) ... end` (assigning through `_G` avoids needing `SLASH_*` entries in `diagnostics.globals`).
 - **Installing / testing locally:**
