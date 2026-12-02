@@ -23,6 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - **Minimized `Enter` key behavior**: pressing `Enter` while Yapper is minimized now expands the window to the `Chat` tab without auto-focusing the compose input; a second `Enter` (or `Enter` while already expanded) focuses the compose box.
 - **`/` key capture**: when Enter capture is enabled, pressing `/` now opens and focuses Yapper's compose input pre-filled with `/` instead of opening Blizzard's default chat box (protected Blizzard commands still hand off cleanly on submit).
+- **Party header `Members:` strip**: displays first names only so full 5-player groups fit cleanly on one line.
+
+### Fixed
+- **Duplicate `Rolling...` loot rows**: matched `START_LOOT_ROLL` and `CHAT_MSG_LOOT` entries by item ID + name (not just exact hyperlink string, which differs between `|cnIQ*:` and `|cff*` / colon fields) and pruned orphaned pending rows so each drop renders as a single row.
 
 ## [0.4.0] - 2026-11-30
 
