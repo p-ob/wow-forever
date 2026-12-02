@@ -51,8 +51,13 @@ local function showTooltip(self)
     if not GameTooltip then
         return
     end
-    local _, sessionTotal = Store.GetLeaderboard("session", nil, nil)
-    local _, allTotal = Store.GetLeaderboard("all", nil, nil)
+    local sessionTotal, allTotal
+    if Store.GetMessageTotals then
+        sessionTotal, allTotal = Store.GetMessageTotals()
+    else
+        _, sessionTotal = Store.GetLeaderboard("session", nil, nil)
+        _, allTotal = Store.GetLeaderboard("all", nil, nil)
+    end
     local unreadTotal = Store.GetTotalUnread()
 
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")

@@ -26,6 +26,38 @@ local recentLineOrder = {}
 local sessionMessageLineIDs = setmetatable({}, { __mode = "k" })
 ---@type YapperFeedItem[]
 local chronologicalFeed = {}
+---@type table<string, string>
+local playersByGuid = {}
+---@type table<string, boolean>
+local backfillPending = {}
+
+---@param maxFeed integer
+local function trimChronologicalFeed(maxFeed)
+    local n = #chronologicalFeed
+    if n <= maxFeed then
+        return
+    end
+    local startIdx = n - maxFeed + 1
+    local trimmed = {}
+    local j = 0
+    for i = startIdx, n do
+        j = j + 1
+        trimmed[j] = chronologicalFeed[i]
+    end
+    chronologicalFeed = trimmed
+end
+
+local function rebuildPlayersByGuid()
+    playersByGuid = {}
+    if not db or type(db.players) ~= "table" then
+        return
+    end
+    for key, p in pairs(db.players) do
+        if type(p.guid) == "string" and p.guid ~= "" then
+            playersByGuid[p.guid] = key
+        end
+    end
+end
 
 local PRIVATE_CHANNELS = {
     Whisper = true,
@@ -456,6 +488,8 @@ end
 
 local function rebuildChronologicalFeed()
     chronologicalFeed = {}
+    playersByGuid = {}
+    backfillPending = {}
     if not db then
         return
     end
@@ -483,9 +517,8 @@ local function rebuildChronologicalFeed()
         return a.playerKey < b.playerKey
     end)
     local maxFeed = Config.MAX_FEED_MESSAGES or 500
-    while #chronologicalFeed > maxFeed do
-        table.remove(chronologicalFeed, 1)
-    end
+    trimChronologicalFeed(maxFeed)
+    rebuildPlayersByGuid()
 end
 
 -- Shared internal accessors used by Store submodules (Settings, Analytics, Chat, Party)
@@ -801,12 +834,35 @@ function Store.FindPlayerByGUID(guid)
     if not db or type(guid) ~= "string" or guid == "" then
         return nil, nil
     end
+    local cachedKey = playersByGuid[guid]
+    if cachedKey then
+        local cachedPlayer = db.players[cachedKey]
+        if cachedPlayer and cachedPlayer.guid == guid then
+            return cachedKey, cachedPlayer
+        end
+        playersByGuid[guid] = nil
+    end
     for key, p in pairs(db.players) do
         if p.guid == guid then
+            playersByGuid[guid] = key
             return key, p
         end
     end
     return nil, nil
+end
+
+---@return string[]
+function Store.GetKnownChannelNames()
+    if not db or type(db.channels) ~= "table" then
+        return {}
+    end
+    local out = {}
+    for _, name in pairs(db.channels) do
+        if type(name) == "string" and name ~= "" then
+            table.insert(out, name)
+        end
+    end
+    return out
 end
 
 ---@param guid? string
@@ -1198,9 +1254,15 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         p.lastSeen = now
     end
 
+    if validGuid then
+        playersByGuid[validGuid] = playerKey
+    end
+
     -- Retry GUID lookup briefly if client hasn't cached this player's race/class yet
-    if validGuid and not p.race and C_Timer and C_Timer.After then
+    if validGuid and not p.race and not backfillPending[playerKey] and C_Timer and C_Timer.After then
+        backfillPending[playerKey] = true
         C_Timer.After(1.5, function()
+            backfillPending[playerKey] = nil
             if Store.BackfillPlayerFromGUID(playerKey) and ns.UI and ns.UI.Refresh then
                 ns.UI.Refresh()
             end
@@ -1255,8 +1317,8 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         msg = msgRecord,
     })
     local maxFeed = Config.MAX_FEED_MESSAGES or 500
-    while #chronologicalFeed > maxFeed do
-        table.remove(chronologicalFeed, 1)
+    if #chronologicalFeed > (maxFeed + 256) then
+        trimChronologicalFeed(maxFeed)
     end
     db.totalMessages = (db.totalMessages or 0) + 1
 
@@ -1325,6 +1387,8 @@ function Store.ResetAll()
         db.config.minimap = minimapCfg
     end
     chronologicalFeed = {}
+    playersByGuid = {}
+    backfillPending = {}
     if Store.ClearAllUnread then
         Store.ClearAllUnread()
     end

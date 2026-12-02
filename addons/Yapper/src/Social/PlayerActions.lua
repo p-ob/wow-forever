@@ -19,13 +19,29 @@ local WHO_TIMEOUT_SECONDS = 5
 
 ---@type YapperPendingWho?
 local pendingWho = nil
+local pendingFriendsWhoRestore = false
 
 local function restoreFriendsWhoEvent()
     if pendingWho and not pendingWho.restoredFriends then
         pendingWho.restoredFriends = true
-        if FriendsFrame and not InCombatLockdown() then
-            FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
+        if FriendsFrame then
+            if InCombatLockdown and InCombatLockdown() then
+                pendingFriendsWhoRestore = true
+            else
+                pendingFriendsWhoRestore = false
+                FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
+            end
         end
+    end
+end
+
+function Actions.RestoreDeferredWhoEvent()
+    if not pendingFriendsWhoRestore then
+        return
+    end
+    if FriendsFrame and not (InCombatLockdown and InCombatLockdown()) then
+        pendingFriendsWhoRestore = false
+        FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
     end
 end
 

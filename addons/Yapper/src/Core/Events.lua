@@ -9,6 +9,26 @@ local refreshPending = false
 local refreshFullChat = false
 local partySyncPending = false
 local guildRefreshPending = false
+local readyCheckGeneration = 0
+local statsSnapshotPending = false
+
+local function schedulePartyStatsSnapshot()
+    if statsSnapshotPending then
+        return
+    end
+    statsSnapshotPending = true
+    local function doSnapshot()
+        statsSnapshotPending = false
+        if ns.Actions and ns.Actions.SnapshotActivePartyStats then
+            ns.Actions.SnapshotActivePartyStats()
+        end
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(2.0, doSnapshot)
+    else
+        doSnapshot()
+    end
+end
 
 ---@param chatMsgOnly? boolean
 local function scheduleUIRefresh(chatMsgOnly)
@@ -384,9 +404,10 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             ns.UI.ChatWindow.OnCombatStarted()
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if ns.Actions and ns.Actions.SnapshotActivePartyStats then
-            ns.Actions.SnapshotActivePartyStats()
+        if ns.Actions and ns.Actions.RestoreDeferredWhoEvent then
+            ns.Actions.RestoreDeferredWhoEvent()
         end
+        schedulePartyStatsSnapshot()
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatEnded then
             ns.UI.ChatWindow.OnCombatEnded()
         end
@@ -417,6 +438,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         scheduleUIRefresh()
     elseif event == "GROUP_LEFT" then
+        readyCheckGeneration = readyCheckGeneration + 1
         Store.ClearReadyCheck()
         Store.ArchiveActiveParty()
         if ns.Actions and ns.Actions.ResetPartyLootAlert then
@@ -440,6 +462,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     then
         schedulePartySync()
     elseif event == "READY_CHECK" then
+        readyCheckGeneration = readyCheckGeneration + 1
         local initiator = ...
         Store.StartReadyCheck()
         if not (hasanysecretvalues and hasanysecretvalues(initiator)) and type(initiator) == "string" and initiator ~= "" then
@@ -453,10 +476,13 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         scheduleUIRefresh()
     elseif event == "READY_CHECK_FINISHED" then
+        local finishedGen = readyCheckGeneration
         if C_Timer and C_Timer.After then
             C_Timer.After(6, function()
-                Store.ClearReadyCheck()
-                scheduleUIRefresh()
+                if readyCheckGeneration == finishedGen then
+                    Store.ClearReadyCheck()
+                    scheduleUIRefresh()
+                end
             end)
         else
             Store.ClearReadyCheck()

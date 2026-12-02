@@ -290,8 +290,10 @@ function Actions.HandleBlizzardWhisperActivate(editBox)
         end
 
         interceptingWhisper = true
-        closeBlizzEditBox()
-        ns.UI.ChatWindow.OpenBNetDM(bnetKey)
+        pcall(function()
+            closeBlizzEditBox()
+            ns.UI.ChatWindow.OpenBNetDM(bnetKey)
+        end)
         interceptingWhisper = false
         return true
     end
@@ -303,8 +305,10 @@ function Actions.HandleBlizzardWhisperActivate(editBox)
     end
 
     interceptingWhisper = true
-    closeBlizzEditBox()
-    ns.UI.ChatWindow.OpenDM(playerKey)
+    pcall(function()
+        closeBlizzEditBox()
+        ns.UI.ChatWindow.OpenDM(playerKey)
+    end)
     interceptingWhisper = false
     return true
 end

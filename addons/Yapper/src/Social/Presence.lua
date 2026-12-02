@@ -92,79 +92,84 @@ function Actions.RefreshFriendsCache()
         return
     end
     friendsRefreshRunning = true
-    lastFriendsRefreshTime = (GetTime and GetTime()) or 0
+    local ok = pcall(function()
+        lastFriendsRefreshTime = (GetTime and GetTime()) or 0
 
-    friendsByGuid = {}
-    friendsByName = {}
-    bnetFriendsByGuid = {}
-    bnetByKey = {}
-    bnetById = {}
+        friendsByGuid = {}
+        friendsByName = {}
+        bnetFriendsByGuid = {}
+        bnetByKey = {}
+        bnetById = {}
 
-    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
-        local num = C_FriendList.GetNumFriends() or 0
-        for i = 1, num do
-            local info = C_FriendList.GetFriendInfoByIndex(i)
-            if info and type(info.name) == "string" and info.name ~= "" then
-                if not (hasanysecretvalues and hasanysecretvalues(info.name, info.guid, info.notes)) then
-                    ---@type YapperFriendStatus
-                    local status = {
-                        isFriend = true,
-                        isBNet = false,
-                        online = info.connected and true or false,
-                        note = (type(info.notes) == "string" and info.notes ~= "") and info.notes or nil,
-                    }
-                    if type(info.guid) == "string" and info.guid ~= "" then
-                        friendsByGuid[info.guid] = status
+        if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+            local num = C_FriendList.GetNumFriends() or 0
+            for i = 1, num do
+                local info = C_FriendList.GetFriendInfoByIndex(i)
+                if info and type(info.name) == "string" and info.name ~= "" then
+                    if not (hasanysecretvalues and hasanysecretvalues(info.name, info.guid, info.notes)) then
+                        ---@type YapperFriendStatus
+                        local status = {
+                            isFriend = true,
+                            isBNet = false,
+                            online = info.connected and true or false,
+                            note = (type(info.notes) == "string" and info.notes ~= "") and info.notes or nil,
+                        }
+                        if type(info.guid) == "string" and info.guid ~= "" then
+                            friendsByGuid[info.guid] = status
+                        end
+                        local normKey, shortName = Util.NormalizePlayer(info.name)
+                        friendsByName[normKey:lower()] = status
+                        friendsByName[shortName:lower()] = status
+                        friendsByName[info.name:lower()] = status
                     end
-                    local normKey, shortName = Util.NormalizePlayer(info.name)
-                    friendsByName[normKey:lower()] = status
-                    friendsByName[shortName:lower()] = status
-                    friendsByName[info.name:lower()] = status
                 end
             end
         end
-    end
 
-    if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo then
-        local okNum, numBN = pcall(BNGetNumFriends)
-        if okNum and type(numBN) == "number" and numBN > 0 then
-            for i = 1, numBN do
-                local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
-                if okInfo and bn then
-                    local parsed = extractBNetFriendInfo(bn)
-                    if parsed then
-                        bnetByKey[parsed.bnetKey] = parsed
-                        bnetById[parsed.bnetAccountID] = parsed
+        if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo then
+            local okNum, numBN = pcall(BNGetNumFriends)
+            if okNum and type(numBN) == "number" and numBN > 0 then
+                for i = 1, numBN do
+                    local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
+                    if okInfo and bn then
+                        local parsed = extractBNetFriendInfo(bn)
+                        if parsed then
+                            bnetByKey[parsed.bnetKey] = parsed
+                            bnetById[parsed.bnetAccountID] = parsed
 
-                        local ga = (type(bn.gameAccountInfo) == "table") and bn.gameAccountInfo or nil
-                        local pGuid = ga and ga.playerGuid or nil
-                        if type(pGuid) == "string" and pGuid ~= "" and not (hasanysecretvalues and hasanysecretvalues(pGuid)) then
-                            ---@type YapperFriendStatus
-                            local bnStatus = {
-                                isFriend = true,
-                                isBNet = true,
-                                online = parsed.isOnline,
-                                bnetOnline = parsed.isOnline,
-                                bnetKey = parsed.bnetKey,
-                                bnetCharacter = parsed.characterName,
-                                note = parsed.note,
-                                battleTag = parsed.battleTag,
-                                accountName = parsed.accountName,
-                            }
-                            bnetFriendsByGuid[pGuid] = bnStatus
-                            knownBNetByGuid[pGuid] = bnStatus
-                            if Store.LinkPlayerToBNet then
-                                Store.LinkPlayerToBNet(pGuid, parsed.bnetKey, parsed.battleTag, parsed.accountName)
+                            local ga = (type(bn.gameAccountInfo) == "table") and bn.gameAccountInfo or nil
+                            local pGuid = ga and ga.playerGuid or nil
+                            if type(pGuid) == "string" and pGuid ~= "" and not (hasanysecretvalues and hasanysecretvalues(pGuid)) then
+                                ---@type YapperFriendStatus
+                                local bnStatus = {
+                                    isFriend = true,
+                                    isBNet = true,
+                                    online = parsed.isOnline,
+                                    bnetOnline = parsed.isOnline,
+                                    bnetKey = parsed.bnetKey,
+                                    bnetCharacter = parsed.characterName,
+                                    note = parsed.note,
+                                    battleTag = parsed.battleTag,
+                                    accountName = parsed.accountName,
+                                }
+                                bnetFriendsByGuid[pGuid] = bnStatus
+                                knownBNetByGuid[pGuid] = bnStatus
+                                if Store.LinkPlayerToBNet then
+                                    Store.LinkPlayerToBNet(pGuid, parsed.bnetKey, parsed.battleTag, parsed.accountName)
+                                end
                             end
                         end
                     end
                 end
             end
         end
-    end
 
-    Actions.RefreshGuildCache()
+        Actions.RefreshGuildCache()
+    end)
     friendsRefreshRunning = false
+    if not ok then
+        return
+    end
 end
 
 local guildOnlineCount = 0

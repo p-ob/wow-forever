@@ -203,15 +203,32 @@ local function applySearchFilter()
     local needle = Util.Trim(state.searchQuery):lower()
     local factionFilter = state.factionFilter
 
+    if state.viewMode == "zones" then
+        if needle == "" then
+            for i = 1, #state.zoneEntries do
+                state.zoneEntries[i].rank = i
+            end
+            state.filteredZoneEntries = state.zoneEntries
+            return
+        end
+        ---@type YapperBreakdownItem[]
+        local matchedZones = {}
+        for i = 1, #state.zoneEntries do
+            local z = state.zoneEntries[i]
+            z.rank = i
+            if z.name:lower():find(needle, 1, true) then
+                table.insert(matchedZones, z)
+            end
+        end
+        state.filteredZoneEntries = matchedZones
+        return
+    end
+
     if needle == "" and not factionFilter then
         for i = 1, #state.entries do
             state.entries[i].rank = i
         end
-        for i = 1, #state.zoneEntries do
-            state.zoneEntries[i].rank = i
-        end
         state.filteredEntries = state.entries
-        state.filteredZoneEntries = state.zoneEntries
         return
     end
 
@@ -227,25 +244,6 @@ local function applySearchFilter()
         end
     end
     state.filteredEntries = matchedPlayers
-
-    if needle == "" then
-        for i = 1, #state.zoneEntries do
-            state.zoneEntries[i].rank = i
-        end
-        state.filteredZoneEntries = state.zoneEntries
-        return
-    end
-
-    ---@type YapperBreakdownItem[]
-    local matchedZones = {}
-    for i = 1, #state.zoneEntries do
-        local z = state.zoneEntries[i]
-        z.rank = i
-        if z.name:lower():find(needle, 1, true) then
-            table.insert(matchedZones, z)
-        end
-    end
-    state.filteredZoneEntries = matchedZones
 end
 
 ---@return integer
@@ -295,7 +293,7 @@ local function renderZoneRows()
     local isSearching = Util.Trim(state.searchQuery) ~= ""
     if isSearching then
         ui.emptyText:SetText("No zones match '" .. Util.Trim(state.searchQuery) .. "'.")
-        ui.hintText:SetText(string.format("Showing %d of %d zones Â· click to filter", totalZones, #state.zoneEntries))
+        ui.hintText:SetText(string.format("Showing %d of %d zones · click to filter", totalZones, #state.zoneEntries))
     else
         ui.emptyText:SetText("No zone-scoped chat recorded yet.\nChannels like General - <Zone> and Trade - City will appear here.")
         ui.hintText:SetText("Click a zone to filter players & messages")
@@ -369,10 +367,10 @@ local function renderRows()
     local isSearching = Util.Trim(state.searchQuery) ~= ""
     if state.factionFilter and isSearching then
         ui.emptyText:SetText("No " .. state.factionFilter .. " players match '" .. Util.Trim(state.searchQuery) .. "'.")
-        ui.hintText:SetText(string.format("%s Â· %d of %d players", state.factionFilter, totalEntries, #state.entries))
+        ui.hintText:SetText(string.format("%s · %d of %d players", state.factionFilter, totalEntries, #state.entries))
     elseif state.factionFilter then
         ui.emptyText:SetText("No " .. state.factionFilter .. " players recorded in this view.")
-        ui.hintText:SetText(string.format("Filtering: %s (%d of %d) Â· click bar to clear", state.factionFilter, totalEntries, #state.entries))
+        ui.hintText:SetText(string.format("Filtering: %s (%d of %d) · click bar to clear", state.factionFilter, totalEntries, #state.entries))
     elseif isSearching then
         ui.emptyText:SetText("No players match '" .. Util.Trim(state.searchQuery) .. "'.")
         ui.hintText:SetText(string.format("Showing %d of %d players", totalEntries, #state.entries))
@@ -502,9 +500,9 @@ local function showRowTooltip(row)
     local tfLabel = Timeframes.LABELS[state.timeframe] or state.timeframe
     local filterDesc = tfLabel
     if state.zoneId then
-        filterDesc = tfLabel .. " Â· " .. (Store.GetZoneName(state.zoneId) or "Zone")
+        filterDesc = tfLabel .. " · " .. (Store.GetZoneName(state.zoneId) or "Zone")
     elseif state.channelId then
-        filterDesc = tfLabel .. " Â· " .. Store.GetChannelName(state.channelId)
+        filterDesc = tfLabel .. " · " .. Store.GetChannelName(state.channelId)
     end
 
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -526,7 +524,7 @@ local function showRowTooltip(row)
             table.insert(statusParts, "|cfff2e6cc" .. friendInfo.note .. "|r")
         end
         if #statusParts > 0 then
-            GameTooltip:AddLine(table.concat(statusParts, "  Â·  "), 0.85, 0.88, 0.94, true)
+            GameTooltip:AddLine(table.concat(statusParts, "  ·  "), 0.85, 0.88, 0.94, true)
         end
     end
     if player then
@@ -905,9 +903,9 @@ local function showFactionTooltip(owner)
     end
     GameTooltip:AddLine(" ")
     if state.factionFilter then
-        GameTooltip:AddLine("Filtering: " .. state.factionFilter .. " â€” click again to show both", 0.45, 0.82, 0.65)
+        GameTooltip:AddLine("Filtering: " .. state.factionFilter .. " — click again to show both", 0.45, 0.82, 0.65)
     else
-        GameTooltip:AddLine("Click left for Alliance Â· Click right for Horde", 0.45, 0.82, 0.65)
+        GameTooltip:AddLine("Click left for Alliance · Click right for Horde", 0.45, 0.82, 0.65)
     end
     GameTooltip:Show()
 end
@@ -1257,13 +1255,18 @@ function AnalyticsView.Refresh()
         return
     end
 
-    local entries, grandTotal = Store.GetLeaderboard(state.timeframe, state.channelId, state.zoneId, state.sortMode)
-    state.entries = entries
-    state.grandTotal = grandTotal
-
-    local zoneEntries, zoneTotal = Store.GetZonesBreakdown(state.timeframe)
-    state.zoneEntries = zoneEntries
-    state.zoneTotal = zoneTotal
+    local headerTotal = 0
+    if state.viewMode == "zones" then
+        local zoneEntries, zoneTotal = Store.GetZonesBreakdown(state.timeframe)
+        state.zoneEntries = zoneEntries
+        state.zoneTotal = zoneTotal
+        headerTotal = zoneTotal
+    else
+        local entries, grandTotal = Store.GetLeaderboard(state.timeframe, state.channelId, state.zoneId, state.sortMode)
+        state.entries = entries
+        state.grandTotal = grandTotal
+        headerTotal = grandTotal
+    end
 
     applySearchFilter()
 
@@ -1271,7 +1274,6 @@ function AnalyticsView.Refresh()
         ui.searchBox:SetPlaceholder(state.viewMode == "zones" and "Search zones..." or "Search name, class, guild, msg...")
     end
 
-    local headerTotal = (state.viewMode == "zones") and zoneTotal or grandTotal
     if ui.footerTotalText then
         ui.footerTotalText:SetText(string.format("%d msgs", headerTotal))
     end

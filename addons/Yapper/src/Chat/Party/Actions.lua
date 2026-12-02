@@ -2,6 +2,7 @@
 local _, ns = ...
 
 local Util = ns.Util
+local Store = ns.Store
 
 ---@type YapperActions
 local Actions = ns.Actions or {}

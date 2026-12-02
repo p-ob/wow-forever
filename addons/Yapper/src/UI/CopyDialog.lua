@@ -13,6 +13,8 @@ ns.UI.CopyDialog = CopyDialog
 local dialogFrame
 ---@type FontString
 local titleFS
+---@type Frame
+local inputWrap
 ---@type EditBox
 local editBox
 
@@ -41,15 +43,15 @@ local function buildDialog()
     end)
     closeBtn:SetPoint("RIGHT", header, "RIGHT", -3, 0)
 
-    local inputWrap = CreateFrame("Frame", nil, dialogFrame)
+    inputWrap = CreateFrame("Frame", nil, dialogFrame)
     inputWrap:SetPoint("TOPLEFT", dialogFrame, "TOPLEFT", 12, -36)
     inputWrap:SetPoint("TOPRIGHT", dialogFrame, "TOPRIGHT", -12, -36)
     inputWrap:SetHeight(24)
     Widgets.StylePanel(inputWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
     editBox = CreateFrame("EditBox", nil, inputWrap)
-    editBox:SetPoint("TOPLEFT", inputWrap, "TOPLEFT", 6, -2)
-    editBox:SetPoint("BOTTOMRIGHT", inputWrap, "BOTTOMRIGHT", -6, 2)
+    editBox:SetPoint("TOPLEFT", inputWrap, "TOPLEFT", 6, -4)
+    editBox:SetPoint("BOTTOMRIGHT", inputWrap, "BOTTOMRIGHT", -6, 4)
     editBox:SetFontObject("GameFontHighlightSmall")
     editBox:SetAutoFocus(false)
     editBox:SetScript("OnEscapePressed", function()
@@ -85,9 +87,24 @@ function CopyDialog.Show(text, heading)
     if not dialogFrame or not titleFS or not editBox then
         return
     end
+    local str = tostring(text or "")
+    local _, newlineCount = str:gsub("\n", "")
+    local isMultiLine = newlineCount > 0
+    if editBox.SetMultiLine then
+        editBox:SetMultiLine(isMultiLine)
+    end
+    if isMultiLine then
+        local lines = math.min(12, newlineCount + 1)
+        local wrapH = math.max(44, lines * 14 + 10)
+        inputWrap:SetHeight(wrapH)
+        dialogFrame:SetSize(420, wrapH + 72)
+    else
+        inputWrap:SetHeight(24)
+        dialogFrame:SetSize(360, 96)
+    end
     titleFS:SetText(heading or "Copy Link (Ctrl+C)")
     dialogFrame:Show()
-    editBox:SetText(tostring(text or ""))
+    editBox:SetText(str)
     editBox:SetFocus()
     editBox:HighlightText()
 end

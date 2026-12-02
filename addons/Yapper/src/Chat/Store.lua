@@ -61,6 +61,20 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery)
 
     local needle = Util.Trim(searchQuery):lower()
     local foldWindow = Config.SPAM_FOLD_WINDOW_SECONDS or 120
+    local foldSpam = Store.GetChatFoldSpam()
+    local todayStart = nil
+    if timeframe == "today" and date and time then
+        local okDate, dt = pcall(date, "*t")
+        if okDate and type(dt) == "table" then
+            dt.hour = 0
+            dt.min = 0
+            dt.sec = 0
+            local okTime, ts = pcall(time, dt)
+            if okTime and type(ts) == "number" then
+                todayStart = ts
+            end
+        end
+    end
 
     ---@type YapperFeedItem[]
     local out = {}
@@ -72,8 +86,14 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery)
             ok = false
         elseif cutoffTime and item.t < cutoffTime then
             ok = false
-        elseif timeframe == "today" and Util.GetDayKey(item.t) ~= todayKey then
-            ok = false
+        elseif timeframe == "today" then
+            if todayStart then
+                if (item.t or 0) < todayStart then
+                    ok = false
+                end
+            elseif Util.GetDayKey(item.t) ~= todayKey then
+                ok = false
+            end
         end
 
         if ok and zoneId and item.z ~= zoneId then
@@ -104,7 +124,7 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery)
         if ok then
             -- Fold consecutive duplicate messages from the same sender within foldWindow (if enabled)
             local prev = out[#out]
-            if Store.GetChatFoldSpam()
+            if foldSpam
                 and prev
                 and prev.playerKey == item.playerKey
                 and prev.c == item.c
@@ -156,16 +176,21 @@ function Store.GetPlayerConversation(playerKey, zoneId)
 
     -- Include outgoing whispers you sent TO this player (when not viewing yourself or a zone filter)
     if not zoneId and not Util.IsSelfPlayer(playerKey, p) then
+        local db = Store.GetDB()
+        local whisperId = db and db.channelMap and db.channelMap["Whisper"]
         local _, selfPlayer = getSelfRecord()
         if selfPlayer and selfPlayer.messages then
             local targetKeyLower = playerKey:lower()
             local targetPrefix = "[to " .. (p.name or playerKey):lower() .. "] "
             for i = 1, #selfPlayer.messages do
                 local m = selfPlayer.messages[i]
-                local matchesTo = (m.to and m.to:lower() == targetKeyLower)
-                    or (type(m.m) == "string" and m.m:lower():sub(1, #targetPrefix) == targetPrefix)
-                if matchesTo then
-                    table.insert(combined, { msg = m, isOutgoingDM = true })
+                local ownerOk = (not m.owner) or Store.IsOwnedByCurrentChar(m.owner)
+                if ownerOk and (not whisperId or m.c == whisperId) then
+                    local matchesTo = (m.to and m.to:lower() == targetKeyLower)
+                        or (type(m.m) == "string" and m.m:lower():sub(1, #targetPrefix) == targetPrefix)
+                    if matchesTo then
+                        table.insert(combined, { msg = m, isOutgoingDM = true })
+                    end
                 end
             end
         end
@@ -462,7 +487,10 @@ function Store.GetDMThreads()
     if whisperId then
         -- 1. Incoming whispers from other players (scoped to current character)
         for playerKey, p in pairs(db.players) do
-            if not Util.IsSelfPlayer(playerKey, p) and type(p.messages) == "table" then
+            if not Util.IsSelfPlayer(playerKey, p)
+                and (not p.channels or p.channels[whisperId])
+                and type(p.messages) == "table"
+            then
                 for i = #p.messages, 1, -1 do
                     local m = p.messages[i]
                     if m.c == whisperId and Store.IsOwnedByCurrentChar(m.owner) then

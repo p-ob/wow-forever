@@ -339,8 +339,8 @@ end
 ---@param opts? { fullChat?: boolean }
 function MainWindow.Refresh(opts)
     MainWindow.UpdateUnreadBadge()
-    if UI.MinimapButton and UI.MinimapButton.UpdateUnreadDot then
-        UI.MinimapButton.UpdateUnreadDot()
+    if UI.MinimapButton and UI.MinimapButton.UpdateUnreadBadge then
+        UI.MinimapButton.UpdateUnreadBadge()
     end
     if UI.DetailDrawer and UI.DetailDrawer.Refresh then
         UI.DetailDrawer.Refresh()

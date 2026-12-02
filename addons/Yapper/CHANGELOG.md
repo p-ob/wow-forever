@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Party re-invite & role actions**: localized `Store` in `Chat/Party/Actions.lua` so re-invite candidate filtering properly excludes current group members and role/re-invite player lookups resolve.
+- **Party message recording & archived stats runs**: preserved member `subgroup`, `role`, `isDead`, `isGhost`, `zone`, and `left` fields when recording party chat, guarded against nil dereferences after member deduplication, and surfaced stats-only archived runs in Past Parties.
+- **Minimap unread dot**: fixed `MainWindow.Refresh()` calling `UpdateUnreadBadge()` instead of the nonexistent `UpdateUnreadDot()`.
+- **Chat UI & popups**: preserved DM/Party thread header right anchors so titles don't overlap voice/action buttons, fixed context menu width measurement with `GetUnboundedStringWidth()`, added multi-line support to `CopyDialog` (for Party Stats copies), exposed all 8 raid markers in Roster context menus, aligned compact raid row status badges, and fixed mojibake in Analytics hints/tooltips.
+- **State cleanup & edge cases**: routed sidebar close/hide/delete fallbacks through `SelectThread("all")`, reset `ChatWindow` state on Reset All Data, scoped outgoing whispers in Player Profile to the current character, prevented empty realm caching in `getOwnRealmCompact()`, deferred `FriendsFrame` `/who` event restoration out of combat, guarded `READY_CHECK_FINISHED` timers with a generation counter, wrapped re-entrancy guards in `pcall`, and skipped disabled channels in `findJoinedChannelIndex()`.
+
+### Changed
+- **Performance optimizations**: replaced `O(N^2)` `chronologicalFeed` trimming with `O(N)` tail slicing and batch trimming, added an `O(1)` `playersByGuid` index and deduplicated GUID backfill timers, switched Sidebar channel discovery to `GetKnownChannelNames()`, added `GetMessageTotals()` for minimap hover tooltips, capped `DetailDrawer` message rendering to 200 rows, restricted `AnalyticsView` refresh/search to the active view mode, pre-sliced Party/BNet message rendering, avoided full roster snapshots on every party message, and debounced post-combat `SnapshotActivePartyStats()`.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

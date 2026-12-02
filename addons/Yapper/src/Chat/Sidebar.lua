@@ -201,8 +201,10 @@ local function buildSidebarEntries()
     addChan("Trade (Local)")
     addChan("Trade (Services)")
 
-    for _, ch in ipairs(Store.GetChannelsSorted()) do
-        local norm = Util.NormalizeChannelName(ch.name, ch.name)
+    local knownChannels = Store.GetKnownChannelNames and Store.GetKnownChannelNames() or {}
+    for i = 1, #knownChannels do
+        local chName = knownChannels[i]
+        local norm = Util.NormalizeChannelName(chName, chName)
         if norm ~= "Officer" or canOfficer then
             addChan(norm)
         end
@@ -664,10 +666,10 @@ local function openSidebarContextMenu(e)
             onClick = function()
                 Store.DismissDM(dm.playerKey)
                 if state.activeThreadId == dmThreadId then
-                    state.activeThreadId = "all"
-                    Store.SetLastChatThread("all")
+                    ChatUI.SelectThread("all")
+                else
+                    ChatWindow.Refresh()
                 end
-                ChatWindow.Refresh()
             end,
         })
         Widgets.ShowContextMenu(heading, items)
@@ -726,10 +728,10 @@ local function openSidebarContextMenu(e)
                 onClick = function()
                     local nowHidden = Store.ToggleChatChannelHidden(chName)
                     if nowHidden and state.activeThreadId == chThreadId and not state.showHiddenChannels then
-                        state.activeThreadId = "all"
-                        Store.SetLastChatThread("all")
+                        ChatUI.SelectThread("all")
+                    else
+                        ChatWindow.Refresh()
                     end
-                    ChatWindow.Refresh()
                 end,
             })
         end
@@ -787,10 +789,10 @@ local function openSidebarContextMenu(e)
                     if Store.DeleteArchivedParty(party.id) then
                         state.expandedParties[party.id] = nil
                         if state.activeThreadId == partyThreadId then
-                            state.activeThreadId = "all"
-                            Store.SetLastChatThread("all")
+                            ChatUI.SelectThread("all")
+                        else
+                            ChatWindow.Refresh()
                         end
-                        ChatWindow.Refresh()
                     end
                 end,
             })

@@ -20,6 +20,42 @@ local function sumUnmutedChannels(channelsMap, mutedIds)
     return sum
 end
 
+---@return integer sessionTotal, integer allTotal
+function Store.GetMessageTotals()
+    local db = Store.GetDB()
+    local session = Store.GetSession()
+    local mutedIds = Store.GetMutedChannelIds and Store.GetMutedChannelIds() or nil
+    local sessionTotal = 0
+    local allTotal = 0
+
+    if session and session.players then
+        for playerKey, sp in pairs(session.players) do
+            local dp = db and db.players and db.players[playerKey] or nil
+            if not Util.IsSelfPlayer(playerKey, dp) then
+                if mutedIds then
+                    sessionTotal = sessionTotal + sumUnmutedChannels(sp.channels, mutedIds)
+                else
+                    sessionTotal = sessionTotal + (sp.total or 0)
+                end
+            end
+        end
+    end
+
+    if db and db.players then
+        for playerKey, p in pairs(db.players) do
+            if not Util.IsSelfPlayer(playerKey, p) then
+                if mutedIds then
+                    allTotal = allTotal + sumUnmutedChannels(p.channels, mutedIds)
+                else
+                    allTotal = allTotal + (p.total or 0)
+                end
+            end
+        end
+    end
+
+    return sessionTotal, allTotal
+end
+
 ---@param playerKey string
 ---@param p YapperPlayer
 ---@param timeframe YapperTimeframe

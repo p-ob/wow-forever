@@ -485,7 +485,9 @@ function Widgets.ShowContextMenu(title, items, anchorOpts)
     if type(title) == "string" and title ~= "" then
         contextMenu.titleFS:SetText(title)
         contextMenu.titleFS:Show()
-        maxWidth = math.max(maxWidth, math.ceil((contextMenu.titleFS:GetStringWidth() or 100) + 22))
+        local titleW = (contextMenu.titleFS.GetUnboundedStringWidth and contextMenu.titleFS:GetUnboundedStringWidth())
+            or contextMenu.titleFS:GetStringWidth() or 100
+        maxWidth = math.max(maxWidth, math.ceil(titleW + 22))
         contextMenu.titleDiv:ClearAllPoints()
         contextMenu.titleDiv:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -24)
         contextMenu.titleDiv:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -24)
@@ -560,7 +562,9 @@ function Widgets.ShowContextMenu(title, items, anchorOpts)
                 local c = item.color or Theme.TEXT_PARCHMENT
                 row._label:SetTextColor(c[1], c[2], c[3], c[4] or 1)
             end
-            maxWidth = math.max(maxWidth, math.ceil((row._label:GetStringWidth() or 80) + 24))
+            local labelW = (row._label.GetUnboundedStringWidth and row._label:GetUnboundedStringWidth())
+                or row._label:GetStringWidth() or 80
+            maxWidth = math.max(maxWidth, math.ceil(labelW + 24))
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -yOffset)
             row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -yOffset)
