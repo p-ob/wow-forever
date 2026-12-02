@@ -647,12 +647,12 @@ function ChatUI.RenderPartyStats(party)
         row.icon:SetPoint("LEFT", row.rankText, "RIGHT", 5, 0)
         applySourceIcon(row.icon, src.classFilename, src.specIconID)
 
-        local rgb = Util.GetClassRGB(src.classFilename)
-        row.accent:SetColorTexture(rgb[1], rgb[2], rgb[3], 0.95)
+        local r, g, b = Util.GetClassRGB(src.classFilename)
+        row.accent:SetColorTexture(r, g, b, 0.95)
         row.bar:ClearAllPoints()
         row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -2)
         row.bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -2, 2)
-        row.bar:SetStatusBarColor(rgb[1], rgb[2], rgb[3], src.isLocalPlayer and 0.42 or 0.30)
+        row.bar:SetStatusBarColor(r, g, b, src.isLocalPlayer and 0.42 or 0.30)
 
         -- Native StatusBar accepts both normal numbers and 12.0 secret values directly
         if data.maxAmount ~= nil and src.totalAmount ~= nil then
@@ -675,7 +675,7 @@ function ChatUI.RenderPartyStats(party)
         if src.nameIsSecret then
             -- Pass secret string directly to FontString without Lua string ops
             row.nameText:SetText(src.name)
-            row.nameText:SetTextColor(rgb[1], rgb[2], rgb[3])
+            row.nameText:SetTextColor(r, g, b)
         else
             local displayName = (type(src.name) == "string" and src.name ~= "") and Util.StripRealm(src.name) or "Unknown"
             local youTag = src.isLocalPlayer and " |cff7c8798(You)|r" or ""
