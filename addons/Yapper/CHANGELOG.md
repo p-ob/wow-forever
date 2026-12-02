@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 - **Duplicate `Rolling...` loot rows**: matched `START_LOOT_ROLL` and `CHAT_MSG_LOOT` entries by item ID + name (not just exact hyperlink string, which differs between `|cnIQ*:` and `|cff*` / colon fields) and pruned orphaned pending rows so each drop renders as a single row.
+- **Shift-click quest linking**: post-hooked `QuestMapLogTitleButton_OnClick` so Shift-clicking a quest in the Quest Log (`L`) inserts its quest hyperlink into Yapper's focused compose box.
 
 ## [0.4.0] - 2026-11-30
 
