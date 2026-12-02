@@ -589,7 +589,10 @@ function ChatWindow.Mount(parentPane, mainFrame)
     ui.enterBindingOwner = CreateFrame("Frame", "YapperChatBindingOwner", UIParent)
     ui.enterFocusBtn = CreateFrame("Button", "YapperChatEnterFocusBtn", UIParent)
     ui.enterFocusBtn:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
-    ui.enterFocusBtn:SetScript("OnClick", function()
+    ui.enterFocusBtn:SetScript("OnClick", function(_, _, down)
+        if down == false then
+            return
+        end
         if state.lastComposeEnterTime and (GetTime() - state.lastComposeEnterTime) < 0.15 then
             return
         end
@@ -598,15 +601,20 @@ function ChatWindow.Mount(parentPane, mainFrame)
         end
         local mw = ns.UI and ns.UI.MainWindow
         if mw and mw.IsShown() and Store.GetChatCaptureEnter() then
-            local wasHiddenOrOther = mw.IsCollapsed() or (mw.GetActiveTab() ~= "chat")
-            if wasHiddenOrOther then
+            -- First Enter when minimized only expands the window; a second Enter focuses the input.
+            if mw.IsCollapsed() then
+                mw.OpenTab("chat")
+                return
+            end
+            local wasOtherTab = (mw.GetActiveTab() ~= "chat")
+            if wasOtherTab then
                 mw.OpenTab("chat")
             end
             if ui.inputWrap and ui.inputWrap:IsShown() and ui.composeInput then
                 ui.composeInput:SetFocus()
                 return
             end
-            if wasHiddenOrOther then
+            if wasOtherTab then
                 return
             end
         end
