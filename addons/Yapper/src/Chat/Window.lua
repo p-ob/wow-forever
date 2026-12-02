@@ -207,6 +207,8 @@ function ChatUI.SelectThread(threadId)
         state.partySubTab = "chat"
         state.confirmPartyLeave = false
         state.confirmPartyReset = false
+        state.confirmPartyReinvite = false
+        state.confirmStatsReset = false
         state.pinnedToBottom = true
         state.threadSearchQuery = ""
         if ui.threadSearchBox then
@@ -220,6 +222,28 @@ function ChatUI.SelectThread(threadId)
     end
     ChatUI.ClearUnreadForActiveView()
     ChatWindow.Refresh()
+end
+
+function ChatWindow.ResetState()
+    state.activeThreadId = "all"
+    state.partySubTab = "chat"
+    state.confirmPartyLeave = false
+    state.confirmPartyReset = false
+    state.confirmPartyReinvite = false
+    state.confirmStatsReset = false
+    state.pinnedToBottom = true
+    state.threadSearchQuery = ""
+    state.drafts = {}
+    state.expandedParties = {}
+    state.expandedPartyLoot = {}
+    state.expandedPartyStats = {}
+    if ui.threadSearchBox then
+        ui.threadSearchBox:Clear()
+    end
+    if ui.composeInput then
+        ui.composeInput:SetText("")
+    end
+    Store.SetLastChatThread("all")
 end
 
 function ChatUI.NotifyExternalBadges()

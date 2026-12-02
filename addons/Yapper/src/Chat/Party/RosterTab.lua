@@ -166,7 +166,7 @@ local function openMemberContextMenu(party, member)
 
     if party.active and not member.left and Actions.CanManageGroup() then
         table.insert(items, { isDivider = true })
-        for i = 1, 4 do
+        for i = 1, #RAID_MARKERS do
             local mk = RAID_MARKERS[i]
             local isCurrent = (member.raidTarget == mk.index)
             table.insert(items, {
@@ -747,6 +747,8 @@ function ChatUI.RenderPartyRoster(party)
             card.portraitFrame:SetSize(16, 16)
             card.portraitFrame:ClearAllPoints()
             card.portraitFrame:SetPoint("LEFT", card, "LEFT", 5, 0)
+            card.readyText:ClearAllPoints()
+            card.readyText:SetPoint("RIGHT", card, "RIGHT", -6, 0)
             card.nameText:ClearAllPoints()
             card.nameText:SetPoint("LEFT", card.portraitFrame, "RIGHT", 6, 0)
             card.nameText:SetPoint("RIGHT", card.readyText, "LEFT", -4, 0)
@@ -755,6 +757,8 @@ function ChatUI.RenderPartyRoster(party)
             card.portraitFrame:SetSize(32, 32)
             card.portraitFrame:ClearAllPoints()
             card.portraitFrame:SetPoint("LEFT", card, "LEFT", 7, 0)
+            card.readyText:ClearAllPoints()
+            card.readyText:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -7)
             card.nameText:ClearAllPoints()
             card.nameText:SetPoint("TOPLEFT", card.portraitFrame, "TOPRIGHT", 7, -1)
             card.nameText:SetPoint("RIGHT", card.readyText, "LEFT", -4, 0)

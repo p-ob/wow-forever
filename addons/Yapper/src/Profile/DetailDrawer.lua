@@ -285,6 +285,8 @@ local function renderSummary(playerKey, player)
     end
 end
 
+local MAX_DRAWER_MESSAGES = 200
+
 ---@param playerKey string
 ---@return integer shownCount, integer totalSaved
 local function renderMessages(playerKey)
@@ -294,8 +296,9 @@ local function renderMessages(playerKey)
 
     local yOffset = 0
     local displayIdx = 0
+    local startIdx = math.max(1, #combined - MAX_DRAWER_MESSAGES + 1)
 
-    for i = 1, #combined do
+    for i = startIdx, #combined do
         local record = combined[i]
         local entry = record.msg
         displayIdx = displayIdx + 1
@@ -342,6 +345,7 @@ local function renderMessages(playerKey)
     end
 
     for i = displayIdx + 1, #state.msgPool do
+        state.msgPool[i].msgEntry = nil
         state.msgPool[i]:Hide()
     end
 

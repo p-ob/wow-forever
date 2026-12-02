@@ -565,13 +565,16 @@ local function setThreadHeaderSub(subText)
         ui.threadSub:SetText(hasSub and subText or "")
     end
     if ui.threadTitle and ui.threadHeader then
+        local rightAnchor = ui._threadTitleRightAnchor or ui.threadSearchBox
+        local rightRelTop = ui._threadTitleRightRelTop or "TOPLEFT"
+        local rightRelMid = (rightRelTop == "TOPRIGHT") and "RIGHT" or "LEFT"
         ui.threadTitle:ClearAllPoints()
         if hasSub then
             ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
-            ui.threadTitle:SetPoint("TOPRIGHT", ui.threadSearchBox, "TOPLEFT", -8, -6)
+            ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, rightRelTop, -8, -6)
         else
             ui.threadTitle:SetPoint("LEFT", ui.threadHeader, "LEFT", 8, 0)
-            ui.threadTitle:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -8, 0)
+            ui.threadTitle:SetPoint("RIGHT", rightAnchor, rightRelMid, -8, 0)
         end
     end
 end
@@ -794,6 +797,8 @@ function ChatUI.RenderActiveConversation()
                 rightRelPoint = "TOPRIGHT"
             end
         end
+        ui._threadTitleRightAnchor = rightAnchor
+        ui._threadTitleRightRelTop = rightRelPoint
         ui.threadTitle:ClearAllPoints()
         ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
         ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, rightRelPoint, -8, -6)
@@ -878,7 +883,8 @@ function ChatUI.RenderActiveConversation()
         end
 
         local msgs = party.messages or {}
-        for i = 1, #msgs do
+        local startIdx = (needle == "") and math.max(1, #msgs - MAX_RENDERED_MESSAGES + 1) or 1
+        for i = startIdx, #msgs do
             local m = msgs[i]
             local body = tostring(m.m or "")
             local matchesSearch = (needle == "")
@@ -1044,7 +1050,8 @@ function ChatUI.RenderActiveConversation()
         end
 
         local bnMsgs = Store.GetBNetConversation(val)
-        for i = 1, #bnMsgs do
+        local bnStartIdx = (needle == "") and math.max(1, #bnMsgs - MAX_RENDERED_MESSAGES + 1) or 1
+        for i = bnStartIdx, #bnMsgs do
             local m = bnMsgs[i]
             local body = tostring(m.m or "")
             local matchesSearch = (needle == "") or body:lower():find(needle, 1, true)

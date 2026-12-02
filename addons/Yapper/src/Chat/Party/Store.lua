@@ -516,36 +516,50 @@ end
 ---@param lineID? integer
 ---@return string? threadId
 function Store.RecordPartyMessage(senderKey, senderName, senderClass, text, chatType, lineID)
-    local active = Store.SyncActiveParty(nil, true)
+    local active = Store.GetActiveParty() or Store.SyncActiveParty(nil, true)
     if not active then
         return nil
+    end
+    if IsInRaid and IsInRaid() and not active.isRaid then
+        active.isRaid = true
     end
     local db = Store.GetDB()
 
     active.members = active.members or {}
     local existing = active.members[senderKey]
     local senderPlayer = db and db.players and db.players[senderKey] or nil
+    local memberName = Store.PickBestDisplayName(existing and existing.name or nil, senderName)
+    local memberClass = senderClass or (existing and existing.class) or nil
     active.members[senderKey] = {
         key = senderKey,
-        name = Store.PickBestDisplayName(existing and existing.name or nil, senderName),
-        class = senderClass or (existing and existing.class) or nil,
+        name = memberName,
+        class = memberClass,
         guid = (senderPlayer and senderPlayer.guid) or (existing and existing.guid) or nil,
         race = (senderPlayer and senderPlayer.race) or (existing and existing.race) or nil,
         sex = (senderPlayer and senderPlayer.sex) or (existing and existing.sex) or nil,
         level = (senderPlayer and senderPlayer.level) or (existing and existing.level) or nil,
         isLeader = existing and existing.isLeader or nil,
         isAssistant = existing and existing.isAssistant or nil,
+        subgroup = existing and existing.subgroup or nil,
+        role = existing and existing.role or nil,
+        isDead = existing and existing.isDead or nil,
+        isGhost = existing and existing.isGhost or nil,
+        zone = existing and existing.zone or nil,
         raidTarget = existing and existing.raidTarget or nil,
         offline = existing and existing.offline or nil,
+        left = existing and existing.left or nil,
     }
-    dedupePartyMembers(active)
+    if not existing then
+        dedupePartyMembers(active)
+    end
+    local resolved = active.members[senderKey]
 
     ---@type YapperPartyMessage
     local msg = {
         t = time(),
         senderKey = senderKey,
-        senderName = active.members[senderKey].name,
-        senderClass = active.members[senderKey].class,
+        senderName = (resolved and resolved.name) or memberName,
+        senderClass = (resolved and resolved.class) or memberClass,
         chatType = chatType,
         m = text,
     }
@@ -637,8 +651,11 @@ function Store.GetArchivedParties()
     local list = {}
     for i = 1, #db.parties do
         local thread = db.parties[i]
+        local hasMsgs = thread.messages and #thread.messages > 0
+        local hasLoot = thread.loot and #thread.loot > 0
+        local hasStats = type(thread.stats) == "table" and type(thread.stats.metrics) == "table" and next(thread.stats.metrics) ~= nil
         if not thread.active and Store.IsOwnedByCurrentChar(thread.ownerGuid)
-            and ((thread.messages and #thread.messages > 0) or (thread.loot and #thread.loot > 0))
+            and (hasMsgs or hasLoot or hasStats)
         then
             table.insert(list, thread)
         end

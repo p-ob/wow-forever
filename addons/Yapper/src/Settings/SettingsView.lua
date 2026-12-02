@@ -810,6 +810,9 @@ function SettingsWindow.Mount(parentPane)
         if ns.UI and ns.UI.ResetFilters then
             ns.UI.ResetFilters()
         end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ResetState then
+            ns.UI.ChatWindow.ResetState()
+        end
         if ns.UI and ns.UI.Refresh then
             ns.UI.Refresh()
         end

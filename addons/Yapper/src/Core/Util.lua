@@ -16,9 +16,13 @@ local selfPlayerKeyLower = nil
 
 ---@return string
 local function getOwnRealmCompact()
-    if not ownRealmCompact then
+    if not ownRealmCompact or ownRealmCompact == "" then
         local realm = GetRealmName and GetRealmName() or ""
-        ownRealmCompact = realm:gsub("%s+", "")
+        local compact = realm:gsub("%s+", "")
+        if compact ~= "" then
+            ownRealmCompact = compact
+        end
+        return compact
     end
     return ownRealmCompact
 end

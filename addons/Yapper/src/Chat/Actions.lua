@@ -37,7 +37,8 @@ local function findJoinedChannelIndex(channelName)
     for i = 1, #list, 3 do
         local idx = list[i]
         local rawName = list[i + 1]
-        if type(idx) == "number" and type(rawName) == "string" then
+        local disabled = list[i + 2]
+        if type(idx) == "number" and type(rawName) == "string" and not disabled then
             local norm = Util.NormalizeChannelName(rawName, rawName):lower()
             if norm == needle or rawName:lower() == needle then
                 return idx
