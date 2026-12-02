@@ -22,18 +22,27 @@ local ui = {}
 
 local state = {
     activeThreadId = "all",
-    partySubTab = "chat", -- "chat" | "roster" | "loot"
+    partySubTab = "chat", -- "chat" | "roster" | "loot" | "stats"
     partyLootFilterIndex = 1,
+    partyStatsMetricKey = "damage",
+    partyStatsSessionKey = "overall",
     expandedPartyLoot = {},
+    expandedPartyStats = {},
     partyRosterPool = {},
     partyRosterHeaderPool = {},
     partyLootPool = {},
+    partyStatsPool = {},
     partyRosterContentHeight = 1,
     partyLootContentHeight = 1,
+    partyStatsContentHeight = 1,
     confirmPartyLeave = false,
     confirmPartyLeaveToken = 0,
     confirmPartyReset = false,
     confirmPartyResetToken = 0,
+    confirmPartyReinvite = false,
+    confirmPartyReinviteToken = 0,
+    confirmStatsReset = false,
+    confirmStatsResetToken = 0,
     threadSearchQuery = "",
     localSubMode = "SAY",
     groupSendMode = "GROUP", -- "GROUP" | "RAID_WARNING" (live raid thread compose toggle)
@@ -307,6 +316,7 @@ function ChatUI.UpdateConversationPaneLayout()
     anchorContentPane(ui.msgWrap)
     anchorContentPane(ui.partyRosterPane)
     anchorContentPane(ui.partyLootPane)
+    anchorContentPane(ui.partyStatsPane)
 end
 
 function ChatUI.UpdateConfigWarningBanner()
@@ -397,6 +407,15 @@ function ChatWindow.IsViewingPartyRoster()
     return kind == "party" and (state.partySubTab == "roster")
 end
 
+---@return boolean
+function ChatWindow.IsViewingPartyStats()
+    if not isChatVisible() then
+        return false
+    end
+    local kind = ChatUI.ParseThreadId(state.activeThreadId)
+    return kind == "party" and (state.partySubTab == "stats")
+end
+
 ---@param threadId string
 ---@param isSelf? boolean
 function ChatWindow.OnNewMessage(threadId, isSelf)
@@ -465,7 +484,7 @@ function ChatWindow.OnCombatEnded()
 end
 
 ---@param partyId? string
----@param initialSubTab? "chat"|"roster"|"loot"
+---@param initialSubTab? "chat"|"roster"|"loot"|"stats"
 function ChatWindow.OpenParty(partyId, initialSubTab)
     local party = nil
     if type(partyId) == "string" and partyId ~= "" then
@@ -488,7 +507,7 @@ function ChatWindow.OpenParty(partyId, initialSubTab)
     end
 
     ChatUI.SelectThread("party:" .. party.id)
-    if initialSubTab == "chat" or initialSubTab == "roster" or initialSubTab == "loot" then
+    if initialSubTab == "chat" or initialSubTab == "roster" or initialSubTab == "loot" or initialSubTab == "stats" then
         state.partySubTab = initialSubTab
         ChatWindow.Refresh()
     end

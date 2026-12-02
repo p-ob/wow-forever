@@ -448,3 +448,52 @@ function Store.GetPartyLoot(partyId, minQuality)
     end
     return out
 end
+
+---@param partyId? string
+---@param minQuality? integer
+---@return YapperPartyLootTallyEntry[]
+function Store.GetPartyLootTally(partyId, minQuality)
+    local items = Store.GetPartyLoot(partyId, minQuality)
+    ---@type table<string, YapperPartyLootTallyEntry>
+    local byKey = {}
+    ---@type YapperPartyLootTallyEntry[]
+    local out = {}
+    for i = 1, #items do
+        local item = items[i]
+        if not item.pending and not item.allPassed and item.winnerName and item.winnerName ~= "" then
+            local k = (item.winnerKey or item.winnerName):lower()
+            local entry = byKey[k]
+            if not entry then
+                entry = {
+                    key = item.winnerKey or item.winnerName,
+                    name = item.winnerName,
+                    class = item.winnerClass,
+                    count = 0,
+                    needCount = 0,
+                    greedCount = 0,
+                }
+                byKey[k] = entry
+                table.insert(out, entry)
+            end
+            entry.count = entry.count + 1
+            if item.winnerRollType == "need" then
+                entry.needCount = entry.needCount + 1
+            elseif item.winnerRollType == "greed" then
+                entry.greedCount = entry.greedCount + 1
+            end
+            if item.winnerClass and not entry.class then
+                entry.class = item.winnerClass
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.count ~= b.count then
+            return a.count > b.count
+        end
+        if a.needCount ~= b.needCount then
+            return a.needCount > b.needCount
+        end
+        return (a.name or ""):lower() < (b.name or ""):lower()
+    end)
+    return out
+end

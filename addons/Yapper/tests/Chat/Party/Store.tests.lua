@@ -200,5 +200,52 @@ return function(T)
                 _G.GetRaidRosterInfo = nil
             end,
         },
+        {
+            name = "Snapshots live member role, dead/ghost status, and zone safely",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                Mock.SetUnit("party1", { name = "Borin Ironbrook", class = "WARRIOR", guid = "Player-1001-0000BBBB" })
+                Mock.SetUnit("party2", { name = "Kaelen", class = "PRIEST", guid = "Player-1001-0000CCCC" })
+
+                _G.UnitGroupRolesAssigned = function(u)
+                    if u == "party1" then return "TANK" end
+                    if u == "party2" then return "HEALER" end
+                    return "DAMAGER"
+                end
+                _G.UnitIsGhost = function(u) return u == "party2" end
+                _G.UnitIsDeadOrGhost = function(u) return u == "party1" or u == "party2" end
+                _G.C_Map = {
+                    GetBestMapForUnit = function(u)
+                        if u == "party1" then return 52 end
+                        if u == "party2" then return 37 end
+                        return nil
+                    end,
+                    GetMapInfo = function(id)
+                        if id == 52 then return { name = "Westfall" } end
+                        if id == 37 then return { name = "Elwynn Forest" } end
+                        return nil
+                    end,
+                }
+
+                local active = ns.Store.SyncActiveParty("Party-STATUS")
+                T.assertTrue(active ~= nil, "active party created")
+
+                local borin = active.members["Borin Ironbrook-Camelot"]
+                local kaelen = active.members["Kaelen-Camelot"]
+                T.assertEqual(borin.role, "TANK", "party1 tank role snapshotted")
+                T.assertTrue(borin.isDead == true, "party1 dead state snapshotted")
+                T.assertNil(borin.isGhost, "party1 not ghost")
+                T.assertEqual(borin.zone, "Westfall", "party1 zone resolved via C_Map")
+
+                T.assertEqual(kaelen.role, "HEALER", "party2 healer role snapshotted")
+                T.assertTrue(kaelen.isGhost == true, "party2 ghost state snapshotted")
+                T.assertTrue(kaelen.isDead == true, "party2 ghost implies isDead")
+                T.assertEqual(kaelen.zone, "Elwynn Forest", "party2 zone resolved via C_Map")
+            end,
+        },
     })
 end

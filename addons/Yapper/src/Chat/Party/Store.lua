@@ -76,6 +76,18 @@ local function dedupePartyMembers(thread)
         if src.raidTarget and not dst.raidTarget then
             dst.raidTarget = src.raidTarget
         end
+        if src.role and not dst.role then
+            dst.role = src.role
+        end
+        if src.zone and not dst.zone then
+            dst.zone = src.zone
+        end
+        if src.isDead ~= nil then
+            dst.isDead = src.isDead and true or nil
+        end
+        if src.isGhost ~= nil then
+            dst.isGhost = src.isGhost and true or nil
+        end
         if not src.left then
             dst.left = nil
         end
@@ -171,15 +183,32 @@ local function snapshotGroupMembers(thread)
     local units = { "player" }
     ---@type table<string, integer>
     local raidSubgroupByUnit = {}
+    ---@type table<string, string>
+    local raidZoneByUnit = {}
+    ---@type table<string, boolean>
+    local raidDeadByUnit = {}
+    ---@type table<string, string>
+    local raidRoleByUnit = {}
     if IsInRaid and IsInRaid() then
         local getRaidInfo = _G["GetRaidRosterInfo"]
         for i = 1, 40 do
             local u = "raid" .. i
             table.insert(units, u)
             if type(getRaidInfo) == "function" then
-                local okInfo, _, _, subgroup = pcall(getRaidInfo, i)
-                if okInfo and not (hasanysecretvalues and hasanysecretvalues(subgroup)) and type(subgroup) == "number" and subgroup >= 1 and subgroup <= 8 then
-                    raidSubgroupByUnit[u] = subgroup
+                local okInfo, _, _, subgroup, _, _, _, zone, _, isDead, _, _, combatRole = pcall(getRaidInfo, i)
+                if okInfo then
+                    if not (hasanysecretvalues and hasanysecretvalues(subgroup)) and type(subgroup) == "number" and subgroup >= 1 and subgroup <= 8 then
+                        raidSubgroupByUnit[u] = subgroup
+                    end
+                    if not (hasanysecretvalues and hasanysecretvalues(zone)) and type(zone) == "string" and zone ~= "" then
+                        raidZoneByUnit[u] = zone
+                    end
+                    if not (hasanysecretvalues and hasanysecretvalues(isDead)) and isDead == true then
+                        raidDeadByUnit[u] = true
+                    end
+                    if not (hasanysecretvalues and hasanysecretvalues(combatRole)) and (combatRole == "TANK" or combatRole == "HEALER" or combatRole == "DAMAGER") then
+                        raidRoleByUnit[u] = combatRole
+                    end
                 end
             end
         end
@@ -188,6 +217,8 @@ local function snapshotGroupMembers(thread)
             table.insert(units, "party" .. i)
         end
     end
+
+    local selfZone = getCurrentGroupZone()
 
     local presentKeys = {}
     local presentGuids = {}
@@ -259,6 +290,44 @@ local function snapshotGroupMembers(thread)
                     end
                 end
 
+                local uRole = raidRoleByUnit[unit]
+                if not uRole and UnitGroupRolesAssigned then
+                    local okR, assigned = pcall(UnitGroupRolesAssigned, unit)
+                    if okR and not (hasanysecretvalues and hasanysecretvalues(assigned)) and (assigned == "TANK" or assigned == "HEALER" or assigned == "DAMAGER") then
+                        uRole = assigned
+                    end
+                end
+
+                local uGhost = nil
+                if UnitIsGhost then
+                    local okG, gVal = pcall(UnitIsGhost, unit)
+                    if okG and not (hasanysecretvalues and hasanysecretvalues(gVal)) and gVal == true then
+                        uGhost = true
+                    end
+                end
+                local uDead = (uGhost or raidDeadByUnit[unit]) and true or nil
+                if not uDead and UnitIsDeadOrGhost then
+                    local okD, dVal = pcall(UnitIsDeadOrGhost, unit)
+                    if okD and not (hasanysecretvalues and hasanysecretvalues(dVal)) and dVal == true then
+                        uDead = true
+                    end
+                end
+
+                local uZone = raidZoneByUnit[unit]
+                if not uZone then
+                    if unit == "player" then
+                        uZone = selfZone
+                    elseif C_Map and C_Map.GetBestMapForUnit and C_Map.GetMapInfo then
+                        local okM, mapID = pcall(C_Map.GetBestMapForUnit, unit)
+                        if okM and not (hasanysecretvalues and hasanysecretvalues(mapID)) and type(mapID) == "number" and mapID > 0 then
+                            local okMI, mapInfo = pcall(C_Map.GetMapInfo, mapID)
+                            if okMI and type(mapInfo) == "table" and not (hasanysecretvalues and hasanysecretvalues(mapInfo.name)) and type(mapInfo.name) == "string" and mapInfo.name ~= "" then
+                                uZone = mapInfo.name
+                            end
+                        end
+                    end
+                end
+
                 local existingMember = thread.members[memberKey]
                 local subgroup = raidSubgroupByUnit[unit] or (existingMember and existingMember.subgroup) or nil
                 thread.members[memberKey] = {
@@ -273,6 +342,10 @@ local function snapshotGroupMembers(thread)
                     isAssistant = isAssistant,
                     subgroup = subgroup,
                     raidTarget = raidTarget,
+                    role = uRole or (existingMember and existingMember.role) or nil,
+                    isDead = uDead,
+                    isGhost = uGhost,
+                    zone = uZone or (existingMember and existingMember.zone) or nil,
                     left = nil,
                     offline = isOffline,
                 }
@@ -346,9 +419,13 @@ function Store.ArchiveActiveParty()
     for i = #db.parties, 1, -1 do
         local thread = db.parties[i]
         if thread.active and Store.IsOwnedByCurrentChar(thread.ownerGuid) then
+            if ns.Actions and ns.Actions.SnapshotActivePartyStats then
+                ns.Actions.SnapshotActivePartyStats(thread)
+            end
             local hasMsgs = thread.messages and #thread.messages > 0
             local hasLoot = thread.loot and #thread.loot > 0
-            if not hasMsgs and not hasLoot then
+            local hasStats = type(thread.stats) == "table" and type(thread.stats.metrics) == "table" and next(thread.stats.metrics) ~= nil
+            if not hasMsgs and not hasLoot and not hasStats then
                 table.remove(db.parties, i)
             else
                 thread.active = false
@@ -392,7 +469,9 @@ function Store.SyncActiveParty(partyGUID, forceCreate)
     end
 
     local zoneName, isInstanceDungeon = getCurrentGroupZone()
+    local createdNew = false
     if not active then
+        createdNew = true
         local now = time()
         local fallbackLabel = inRaid and "Raid" or "Party"
         active = {
@@ -426,7 +505,7 @@ function Store.SyncActiveParty(partyGUID, forceCreate)
     end
 
     snapshotGroupMembers(active)
-    return active
+    return active, createdNew
 end
 
 ---@param senderKey string

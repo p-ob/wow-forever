@@ -693,6 +693,7 @@ function ChatUI.RenderActiveConversation()
             local isChatSub = (subTab == "chat")
             local isRosterSub = (subTab == "roster")
             local isLootSub = (subTab == "loot")
+            local isStatsSub = (subTab == "stats")
 
             local activeMembers = 0
             for _, m in pairs(activeParty.members or {}) do
@@ -723,6 +724,7 @@ function ChatUI.RenderActiveConversation()
             styleSubTab(ui.partyChatTab, isChatSub, "Chat")
             styleSubTab(ui.partyRosterTab, isRosterSub, activeMembers > 0 and ("Roster (" .. activeMembers .. ")") or "Roster")
             styleSubTab(ui.partyLootTab, isLootSub, lootCount > 0 and ("Loot (" .. lootCount .. ")") or "Loot")
+            styleSubTab(ui.partyStatsTab, isStatsSub, "Stats")
 
             if ui.partyLootFilterBtn then
                 ui.partyLootFilterBtn:SetShown(isLootSub)
@@ -730,11 +732,30 @@ function ChatUI.RenderActiveConversation()
                     ui.partyLootFilterBtn._label:SetText("|cff" .. filter.hex .. filter.label .. "|r")
                 end
             end
+            if ui.partyStatsMetricBtn then
+                ui.partyStatsMetricBtn:SetShown(isStatsSub)
+                if isStatsSub and Actions.GetPartyStatMetric and ui.partyStatsMetricBtn._label then
+                    local metric = Actions.GetPartyStatMetric(state.partyStatsMetricKey)
+                    ui.partyStatsMetricBtn._label:SetText("|cff" .. metric.hex .. metric.label .. "|r")
+                end
+            end
             if ui.partyReadyBtn then
-                ui.partyReadyBtn:SetShown((not isLootSub) and canManageParty)
+                ui.partyReadyBtn:SetShown((not isLootSub) and (not isStatsSub) and canManageParty)
             end
             if ui.partyPullBtn then
-                ui.partyPullBtn:SetShown((not isLootSub) and canManageParty)
+                ui.partyPullBtn:SetShown((not isLootSub) and (not isStatsSub) and canManageParty)
+            end
+            if ui.partyQuestsBtn then
+                local showQuests = (not isLootSub) and (not isStatsSub) and isLiveParty
+                ui.partyQuestsBtn:SetShown(showQuests)
+                if showQuests then
+                    ui.partyQuestsBtn:ClearAllPoints()
+                    if canManageParty and ui.partyReadyBtn then
+                        ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyReadyBtn, "LEFT", -4, 0)
+                    else
+                        ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyTabBar, "RIGHT", 0, 0)
+                    end
+                end
             end
         end
     end
@@ -751,6 +772,9 @@ function ChatUI.RenderActiveConversation()
     end
     if ui.partyLootPane then
         ui.partyLootPane:SetShown(isParty and (state.partySubTab == "loot"))
+    end
+    if ui.partyStatsPane then
+        ui.partyStatsPane:SetShown(isParty and (state.partySubTab == "stats"))
     end
 
     if ui.threadTitle then
@@ -843,6 +867,11 @@ function ChatUI.RenderActiveConversation()
         elseif state.partySubTab == "loot" then
             if ChatUI.RenderPartyLoot then
                 ChatUI.RenderPartyLoot(party)
+            end
+            return
+        elseif state.partySubTab == "stats" then
+            if ChatUI.RenderPartyStats then
+                ChatUI.RenderPartyStats(party)
             end
             return
         end
@@ -1452,7 +1481,7 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.configBannerText:SetJustifyH("LEFT")
     ui.configBannerText:SetWordWrap(false)
 
-    -- Party Sub-tab Bar (Chat | Roster | Loot + Ready/Pull or Loot Filter)
+    -- Party Sub-tab Bar (Chat | Roster | Loot | Stats + context controls)
     local partyTabBar = CreateFrame("Frame", nil, rightPane)
     partyTabBar:SetPoint("TOPLEFT", threadHeader, "BOTTOMLEFT", 0, -4)
     partyTabBar:SetPoint("TOPRIGHT", threadHeader, "BOTTOMRIGHT", 0, -4)
@@ -1461,7 +1490,7 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.partyTabBar = partyTabBar
 
     ---@param label string
-    ---@param subTab "chat"|"roster"|"loot"
+    ---@param subTab "chat"|"roster"|"loot"|"stats"
     ---@return YapperTabButton
     local function createPartySubTab(label, subTab)
         local btn = CreateFrame("Button", nil, partyTabBar) --[[@as YapperTabButton]]
@@ -1505,6 +1534,48 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.partyLootTab:SetSize(74, 22)
     ui.partyLootTab:SetPoint("LEFT", ui.partyRosterTab, "RIGHT", 4, 0)
 
+    ui.partyStatsTab = createPartySubTab("Stats", "stats")
+    ui.partyStatsTab:SetSize(56, 22)
+    ui.partyStatsTab:SetPoint("LEFT", ui.partyLootTab, "RIGHT", 4, 0)
+
+    ui.partyStatsMetricBtn = Widgets.CreateActionButton(partyTabBar, "Damage", function()
+        if Actions.CyclePartyStatMetric then
+            state.partyStatsMetricKey = Actions.CyclePartyStatMetric(state.partyStatsMetricKey)
+            state.expandedPartyStats = {}
+            ChatWindow.Refresh()
+        end
+    end)
+    ui.partyStatsMetricBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    ui.partyStatsMetricBtn:SetScript("OnClick", function(_, button)
+        if button == "RightButton" and Actions.GetPartyStatMetrics then
+            local metrics = Actions.GetPartyStatMetrics()
+            local curKey = state.partyStatsMetricKey or "damage"
+            ---@type YapperContextMenuItem[]
+            local items = {}
+            for i = 1, #metrics do
+                local m = metrics[i]
+                local active = (m.key == curKey)
+                table.insert(items, {
+                    label = (active and "* " or "   ") .. "|cff" .. m.hex .. m.label .. "|r",
+                    onClick = function()
+                        state.partyStatsMetricKey = m.key
+                        state.expandedPartyStats = {}
+                        ChatWindow.Refresh()
+                    end,
+                })
+            end
+            Widgets.ShowContextMenu("Combat Metric", items)
+        elseif Actions.CyclePartyStatMetric then
+            state.partyStatsMetricKey = Actions.CyclePartyStatMetric(state.partyStatsMetricKey)
+            state.expandedPartyStats = {}
+            ChatWindow.Refresh()
+        end
+    end)
+    ui.partyStatsMetricBtn:SetSize(104, 22)
+    ui.partyStatsMetricBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
+    ui.partyStatsMetricBtn:Hide()
+    Widgets.AttachTooltip(ui.partyStatsMetricBtn, "Combat Stat Metric", "Left-click: cycle metric  ·  Right-click: choose metric directly.")
+
     ui.partyLootFilterBtn = Widgets.CreateActionButton(partyTabBar, "Uncommon+", function()
         local filters = ChatUI.PARTY_LOOT_FILTERS or {}
         if #filters > 0 then
@@ -1546,6 +1617,61 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.partyReadyBtn:SetPoint("RIGHT", ui.partyPullBtn, "LEFT", -4, 0)
     ui.partyReadyBtn:Hide()
     Widgets.AttachTooltip(ui.partyReadyBtn, "Ready Check", "Start a group ready check and display live responses on Roster cards.")
+
+    ui.partyQuestsBtn = Widgets.CreateActionButton(partyTabBar, "Quests", function()
+        local quests = Actions.GetShareableQuests and Actions.GetShareableQuests() or {}
+        if #quests == 0 then
+            Widgets.ShowContextMenu("Share Quests", {
+                { label = "No shareable quests in your quest log", disabled = true },
+            }, { anchor = ui.partyQuestsBtn })
+            return
+        end
+        local onMapCount = 0
+        for i = 1, #quests do
+            if quests[i].isOnMap then
+                onMapCount = onMapCount + 1
+            end
+        end
+        ---@type YapperContextMenuItem[]
+        local items = {
+            {
+                label = "Share All Shareable Quests (" .. #quests .. ")",
+                color = Theme.GOLD_HIGHLIGHT,
+                onClick = function()
+                    if Actions.ShareAllQuestsWithParty then
+                        Actions.ShareAllQuestsWithParty(false)
+                    end
+                end,
+            },
+        }
+        if onMapCount > 0 and onMapCount < #quests then
+            table.insert(items, {
+                label = "Share Current Zone Quests (" .. onMapCount .. ")",
+                onClick = function()
+                    if Actions.ShareAllQuestsWithParty then
+                        Actions.ShareAllQuestsWithParty(true)
+                    end
+                end,
+            })
+        end
+        table.insert(items, { isDivider = true })
+        for i = 1, math.min(#quests, 15) do
+            local q = quests[i]
+            table.insert(items, {
+                label = q.title .. (q.isOnMap and "  |cff7c8798(Here)|r" or ""),
+                onClick = function()
+                    if Actions.ShareQuestWithParty then
+                        Actions.ShareQuestWithParty(q.questID, q.title)
+                    end
+                end,
+            })
+        end
+        Widgets.ShowContextMenu("Share Quests", items, { anchor = ui.partyQuestsBtn })
+    end)
+    ui.partyQuestsBtn:SetSize(52, 22)
+    ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyReadyBtn, "LEFT", -4, 0)
+    ui.partyQuestsBtn:Hide()
+    Widgets.AttachTooltip(ui.partyQuestsBtn, "Share Quests", "Share all shareable quests or pick an individual quest to share with your group.")
 
     -- Scrollable Message Stream
     local msgWrap = CreateFrame("Frame", nil, rightPane)
@@ -1595,5 +1721,8 @@ function ChatUI.BuildConversationPane(rightPane)
     end
     if ChatUI.BuildPartyLootPane then
         ChatUI.BuildPartyLootPane(rightPane)
+    end
+    if ChatUI.BuildPartyStatsPane then
+        ChatUI.BuildPartyStatsPane(rightPane)
     end
 end

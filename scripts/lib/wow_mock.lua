@@ -311,6 +311,7 @@ function Mock.LoadYapperActions(ns)
         "Social/Presence.lua",
         "Chat/Party/Actions.lua",
         "Chat/Party/Voice.lua",
+        "Chat/Party/Stats.lua",
         "Chat/Actions.lua",
         "Chat/BlizzardChat.lua",
     }

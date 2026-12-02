@@ -1,0 +1,805 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Theme = ns.Theme
+local Util = ns.Util
+local Store = ns.Store
+local Actions = ns.Actions
+local Widgets = ns.Widgets
+local ChatWindow = ns.UI.ChatWindow --[[@as YapperChatWindow]]
+local ChatUI = ns._ChatUI
+local ui = ChatUI.ui
+local state = ChatUI.state
+
+local TOOLBAR_HEIGHT = 26
+local STATS_ROW_HEIGHT = 28
+local SPELL_ROW_HEIGHT = 21
+local MAX_SPELLS_PER_SOURCE = 10
+
+---@class YapperPartyStatRow: Button
+---@field bg Texture
+---@field hoverBg Texture
+---@field bar StatusBar
+---@field accent Texture
+---@field treeLine Texture
+---@field expandLabel FontString
+---@field rankText FontString
+---@field icon Texture
+---@field nameText FontString
+---@field valueText FontString
+---@field divider Texture
+---@field isSpellSubRow? boolean
+---@field sourceRow? YapperDamageMeterSourceRow
+---@field spellRow? YapperDamageMeterSpellRow
+---@field sessionData? YapperDamageMeterSessionData
+
+---@param sessionData? YapperDamageMeterSessionData
+---@param sourceRow? YapperDamageMeterSourceRow
+local function openStatRowContextMenu(sessionData, sourceRow)
+    local title = "Party Stats"
+    if sourceRow and not sourceRow.nameIsSecret and type(sourceRow.name) == "string" and sourceRow.name ~= "" then
+        title = Util.ColorizeName(Util.StripRealm(sourceRow.name), sourceRow.classFilename)
+    end
+
+    ---@type YapperContextMenuItem[]
+    local items = {}
+
+    if sourceRow and sourceRow.playerKey and ns.UI and ns.UI.OpenPlayerProfile then
+        table.insert(items, {
+            label = "View Profile",
+            onClick = function()
+                ns.UI.OpenPlayerProfile(sourceRow.playerKey)
+            end,
+        })
+    end
+
+    if sessionData and not sessionData.hasSecrets and sessionData.sources and #sessionData.sources > 0 then
+        if #items > 0 then
+            table.insert(items, { isDivider = true })
+        end
+        local isArchived = sessionData.session and sessionData.session.key == "archived"
+        if not isArchived then
+            table.insert(items, {
+                label = "Share Top 5 to Party Chat",
+                onClick = function()
+                    local sent, err = Actions.ReportDamageMeterToParty(sessionData, 5)
+                    if not sent and err then
+                        Util.Print(err)
+                    end
+                end,
+            })
+        end
+        table.insert(items, {
+            label = "Copy Summary (Ctrl+C)",
+            onClick = function()
+                local lines, err = Actions.BuildDamageMeterReportLines(sessionData, 10)
+                if err or #lines == 0 then
+                    Util.Print(err or "No stats to copy.")
+                    return
+                end
+                if ns.UI and ns.UI.CopyDialog then
+                    ns.UI.CopyDialog.Show(table.concat(lines, "\n"), "Copy Party Stats (Ctrl+C)")
+                end
+            end,
+        })
+    end
+
+    if #items == 0 then
+        table.insert(items, {
+            label = "Combat stats are restricted while in combat",
+            disabled = true,
+        })
+    end
+
+    Widgets.ShowContextMenu(title, items)
+end
+
+---@param index integer
+---@return YapperPartyStatRow
+local function getOrCreateStatRow(index)
+    local row = state.partyStatsPool[index]
+    if row then
+        return row
+    end
+
+    row = CreateFrame("Button", nil, ui.partyStatsChild) --[[@as YapperPartyStatRow]]
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(row)
+    bg:SetColorTexture(0.08, 0.07, 0.06, 0.45)
+    row.bg = bg
+
+    local bar = CreateFrame("StatusBar", nil, row)
+    bar:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -2)
+    bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -2, 2)
+    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    bar:SetFrameLevel(math.max(1, row:GetFrameLevel()))
+    row.bar = bar
+
+    local hoverBg = row:CreateTexture(nil, "BORDER")
+    hoverBg:SetAllPoints(row)
+    Widgets.SetColor(hoverBg, Theme.ROW_HOVER)
+    hoverBg:Hide()
+    row.hoverBg = hoverBg
+
+    local accent = row:CreateTexture(nil, "ARTWORK")
+    accent:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -2)
+    accent:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 2, 2)
+    accent:SetWidth(2)
+    accent:SetColorTexture(0.84, 0.72, 0.44, 0.9)
+    row.accent = accent
+
+    local treeLine = row:CreateTexture(nil, "ARTWORK")
+    treeLine:SetSize(1, SPELL_ROW_HEIGHT)
+    treeLine:SetPoint("LEFT", row, "LEFT", 14, 0)
+    Widgets.SetColor(treeLine, Theme.BORDER_SUBTLE)
+    treeLine:Hide()
+    row.treeLine = treeLine
+
+    local expandLabel = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    expandLabel:SetPoint("LEFT", row, "LEFT", 6, 0)
+    expandLabel:SetWidth(10)
+    expandLabel:SetJustifyH("CENTER")
+    expandLabel:SetTextColor(0.84, 0.76, 0.56)
+    row.expandLabel = expandLabel
+
+    local rankText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.SetFontSize(rankText, 11)
+    rankText:SetPoint("LEFT", expandLabel, "RIGHT", 2, 0)
+    rankText:SetWidth(18)
+    rankText:SetJustifyH("RIGHT")
+    rankText:SetTextColor(0.68, 0.65, 0.58)
+    row.rankText = rankText
+
+    local icon = row:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(18, 18)
+    icon:SetPoint("LEFT", rankText, "RIGHT", 5, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.icon = icon
+
+    local valueText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.SetFontSize(valueText, 11)
+    valueText:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    valueText:SetJustifyH("RIGHT")
+    valueText:SetWordWrap(false)
+    row.valueText = valueText
+
+    local nameText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    Widgets.SetFontSize(nameText, 12)
+    nameText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    nameText:SetPoint("RIGHT", valueText, "LEFT", -8, 0)
+    nameText:SetJustifyH("LEFT")
+    nameText:SetWordWrap(false)
+    row.nameText = nameText
+
+    local divider = row:CreateTexture(nil, "OVERLAY")
+    divider:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 0)
+    divider:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -4, 0)
+    divider:SetHeight(1)
+    Widgets.SetColor(divider, Theme.DIVIDER)
+    row.divider = divider
+
+    row:SetScript("OnEnter", function(self)
+        self.hoverBg:Show()
+        if not GameTooltip then
+            return
+        end
+        if self.isSpellSubRow and self.spellRow then
+            local sp = self.spellRow
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if sp.spellID and GameTooltip.SetSpellByID then
+                local okTip = pcall(GameTooltip.SetSpellByID, GameTooltip, sp.spellID)
+                if not okTip then
+                    GameTooltip:AddLine(sp.name or "Spell", 1, 0.92, 0.72)
+                end
+            else
+                GameTooltip:AddLine(sp.name or "Spell", 1, 0.92, 0.72)
+            end
+            if not sp.amountIsSecret and type(sp.totalAmount) == "number" then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddDoubleLine("Total:", Actions.FormatStatAmount(sp.totalAmount), 0.72, 0.76, 0.84, 1, 1, 1)
+                if not sp.rateIsSecret and type(sp.amountPerSecond) == "number" and sp.amountPerSecond > 0 then
+                    GameTooltip:AddDoubleLine("Per Second:", Actions.FormatStatAmount(sp.amountPerSecond) .. "/s", 0.72, 0.76, 0.84, 0.9, 0.9, 0.9)
+                end
+                if sp.overkillAmount and sp.overkillAmount > 0 then
+                    GameTooltip:AddDoubleLine("Overkill:", Actions.FormatStatAmount(sp.overkillAmount), 0.72, 0.76, 0.84, 0.95, 0.55, 0.45)
+                end
+            end
+            GameTooltip:Show()
+            return
+        end
+
+        if self.sourceRow then
+            local src = self.sourceRow
+            local sd = self.sessionData
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if not src.nameIsSecret and type(src.name) == "string" then
+                GameTooltip:AddLine(Util.ColorizeName(Util.StripRealm(src.name), src.classFilename), 1, 1, 1)
+            else
+                GameTooltip:AddLine("Party Member", 1, 0.92, 0.72)
+            end
+            if not src.amountIsSecret and type(src.totalAmount) == "number" then
+                local metric = (sd and sd.metric) or Actions.GetPartyStatMetric(state.partyStatsMetricKey)
+                GameTooltip:AddDoubleLine(metric.label .. ":", Actions.FormatStatAmount(src.totalAmount), 0.72, 0.76, 0.84, 1, 1, 1)
+                if metric.showRate and not src.rateIsSecret and type(src.amountPerSecond) == "number" and src.amountPerSecond > 0 then
+                    GameTooltip:AddDoubleLine("Rate:", Actions.FormatStatAmount(src.amountPerSecond) .. "/s", 0.72, 0.76, 0.84, 0.9, 0.9, 0.9)
+                end
+                if sd and not sd.totalIsSecret and type(sd.totalAmount) == "number" and sd.totalAmount > 0 then
+                    GameTooltip:AddDoubleLine("Share:", string.format("%.1f%%", (src.totalAmount / sd.totalAmount) * 100), 0.72, 0.76, 0.84, 0.84, 0.76, 0.56)
+                end
+            end
+            if src.deathTimeSeconds and src.deathTimeSeconds > 0 then
+                GameTooltip:AddDoubleLine("Died at:", Actions.FormatStatDuration(src.deathTimeSeconds), 0.72, 0.76, 0.84, 1, 0.45, 0.45)
+            end
+            GameTooltip:AddLine("Left-click: toggle spell breakdown  ·  Right-click: options", 0.52, 0.56, 0.64)
+            GameTooltip:Show()
+        end
+    end)
+
+    row:SetScript("OnLeave", function(self)
+        self.hoverBg:Hide()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    row:SetScript("OnClick", function(self, button)
+        if self.isSpellSubRow then
+            return
+        end
+        if not self.sourceRow then
+            return
+        end
+        if button == "RightButton" then
+            openStatRowContextMenu(self.sessionData, self.sourceRow)
+        else
+            local key = self.sourceRow.key
+            if key then
+                state.expandedPartyStats[key] = not state.expandedPartyStats[key]
+                ChatWindow.Refresh()
+            end
+        end
+    end)
+
+    state.partyStatsPool[index] = row
+    return row
+end
+
+local function openSessionMenu()
+    local sessions = Actions.GetDamageMeterSessions()
+    local activeKey = state.partyStatsSessionKey or "overall"
+    ---@type YapperContextMenuItem[]
+    local items = {}
+    for i = 1, #sessions do
+        local s = sessions[i]
+        if i == 3 then
+            table.insert(items, { isDivider = true })
+        end
+        local dur = Actions.FormatStatDuration(s.durationSeconds)
+        local text = s.label .. (dur ~= "" and ("  |cff7c8798(" .. dur .. ")|r") or "")
+        local isSelected = (s.key == activeKey)
+        table.insert(items, {
+            label = (isSelected and "* " or "   ") .. text,
+            color = isSelected and Theme.GOLD_HIGHLIGHT or nil,
+            onClick = function()
+                state.partyStatsSessionKey = s.key
+                state.expandedPartyStats = {}
+                ChatWindow.Refresh()
+            end,
+        })
+    end
+    Widgets.ShowContextMenu("Combat Session", items)
+end
+
+---@param rightPane Frame
+function ChatUI.BuildPartyStatsPane(rightPane)
+    local statsPane = CreateFrame("Frame", nil, rightPane)
+    Widgets.StylePanel(statsPane, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+    statsPane:Hide()
+    ui.partyStatsPane = statsPane
+
+    -- Compact top toolbar inside the Stats pane (Session picker | Summary | Share | Reset)
+    local toolbar = CreateFrame("Frame", nil, statsPane)
+    toolbar:SetPoint("TOPLEFT", statsPane, "TOPLEFT", 4, -4)
+    toolbar:SetPoint("TOPRIGHT", statsPane, "TOPRIGHT", -4, -4)
+    toolbar:SetHeight(TOOLBAR_HEIGHT)
+    ui.partyStatsToolbar = toolbar
+
+    local tbDivider = toolbar:CreateTexture(nil, "ARTWORK")
+    tbDivider:SetPoint("BOTTOMLEFT", toolbar, "BOTTOMLEFT", 0, 0)
+    tbDivider:SetPoint("BOTTOMRIGHT", toolbar, "BOTTOMRIGHT", 0, 0)
+    tbDivider:SetHeight(1)
+    Widgets.SetColor(tbDivider, Theme.DIVIDER)
+
+    ui.partyStatsSessionBtn = Widgets.CreateActionButton(toolbar, "Overall v", openSessionMenu)
+    ui.partyStatsSessionBtn:SetSize(108, 20)
+    ui.partyStatsSessionBtn:SetPoint("LEFT", toolbar, "LEFT", 0, 2)
+    Widgets.AttachTooltip(ui.partyStatsSessionBtn, "Combat Session", "Switch between Overall, Current fight, or any recorded pull.")
+
+    ui.partyStatsResetBtn = Widgets.CreateActionButton(toolbar, "Reset", function() end)
+    ui.partyStatsResetBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    ui.partyStatsResetBtn:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            local resetInst = Actions.IsResetOnNewInstanceEnabled and Actions.IsResetOnNewInstanceEnabled() or false
+            Widgets.ShowContextMenu("Combat Stats Reset", {
+                {
+                    label = "Reset Combat Stats Now",
+                    color = Theme.DANGER,
+                    onClick = function()
+                        state.confirmStatsReset = false
+                        state.expandedPartyStats = {}
+                        state.partyStatsSessionKey = "overall"
+                        Actions.ResetDamageMeter()
+                        ChatWindow.Refresh()
+                    end,
+                },
+                { isDivider = true },
+                {
+                    label = (resetInst and "[x] " or "[ ] ") .. "Auto-reset on New Instance",
+                    onClick = function()
+                        if Actions.SetResetOnNewInstanceEnabled then
+                            Actions.SetResetOnNewInstanceEnabled(not resetInst)
+                        end
+                    end,
+                },
+            })
+            return
+        end
+        if not state.confirmStatsReset then
+            state.confirmStatsReset = true
+            state.confirmStatsResetToken = (state.confirmStatsResetToken or 0) + 1
+            local token = state.confirmStatsResetToken
+            ChatWindow.Refresh()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(4, function()
+                    if state.confirmStatsResetToken == token and state.confirmStatsReset then
+                        state.confirmStatsReset = false
+                        ChatWindow.Refresh()
+                    end
+                end)
+            end
+            return
+        end
+        state.confirmStatsReset = false
+        state.expandedPartyStats = {}
+        state.partyStatsSessionKey = "overall"
+        Actions.ResetDamageMeter()
+        ChatWindow.Refresh()
+    end)
+    ui.partyStatsResetBtn:SetSize(48, 20)
+    ui.partyStatsResetBtn:SetPoint("RIGHT", toolbar, "RIGHT", 0, 2)
+    Widgets.AttachTooltip(ui.partyStatsResetBtn, "Reset Combat Stats", "Left-click twice: reset sessions  ·  Right-click: auto-reset options.")
+
+    ui.partyStatsShareBtn = Widgets.CreateActionButton(toolbar, "Share", function() end)
+    ui.partyStatsShareBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    ui.partyStatsShareBtn:SetScript("OnClick", function(_, button)
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        local party = (kind == "party") and Store.GetPartyById(val) or nil
+        local isArchived = (party and not party.active) and true or false
+        local data
+        if isArchived then
+            data = Actions.GetArchivedPartyStatsData(party, state.partyStatsMetricKey)
+        else
+            local sessionOpt = Actions.ResolveDamageMeterSession(state.partyStatsSessionKey)
+            data = Actions.GetDamageMeterSessionData(sessionOpt, state.partyStatsMetricKey)
+        end
+        if isArchived or button == "RightButton" then
+            local lines, err = Actions.BuildDamageMeterReportLines(data, 10)
+            if err or #lines == 0 then
+                Util.Print(err or "No stats to copy.")
+                return
+            end
+            if ns.UI and ns.UI.CopyDialog then
+                ns.UI.CopyDialog.Show(table.concat(lines, "\n"), "Copy Party Stats (Ctrl+C)")
+            end
+        else
+            local sent, err = Actions.ReportDamageMeterToParty(data, 5)
+            if not sent and err then
+                Util.Print(err)
+            end
+        end
+    end)
+    ui.partyStatsShareBtn:SetSize(48, 20)
+    ui.partyStatsShareBtn:SetPoint("RIGHT", ui.partyStatsResetBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(ui.partyStatsShareBtn, "Share Stats", "Left-click: post top 5 to party/raid chat  ·  Right-click: copy summary.")
+
+    local summaryText = toolbar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.SetFontSize(summaryText, 11)
+    summaryText:SetPoint("LEFT", ui.partyStatsSessionBtn, "RIGHT", 8, 0)
+    summaryText:SetPoint("RIGHT", ui.partyStatsShareBtn, "LEFT", -8, 0)
+    summaryText:SetJustifyH("CENTER")
+    summaryText:SetWordWrap(false)
+    summaryText:SetTextColor(0.74, 0.72, 0.66)
+    ui.partyStatsSummaryText = summaryText
+
+    -- Scrollable content area below toolbar
+    local listWrap = CreateFrame("Frame", nil, statsPane)
+    listWrap:SetPoint("TOPLEFT", toolbar, "BOTTOMLEFT", -4, -2)
+    listWrap:SetPoint("BOTTOMRIGHT", statsPane, "BOTTOMRIGHT", 0, 0)
+    ui.partyStatsListWrap = listWrap
+
+    ui.partyStatsScroll, ui.partyStatsChild, ui.partyStatsTrack, ui.updatePartyStatsScroll = Widgets.CreateScrollPane(listWrap, {
+        trackWidth = 6,
+        right = -10,
+        childWidth = 340,
+        wheelStep = 36,
+    })
+
+    ui.partyStatsEmpty = listWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.partyStatsEmpty:SetPoint("CENTER", ui.partyStatsScroll, "CENTER", 0, 12)
+    ui.partyStatsEmpty:SetPoint("LEFT", ui.partyStatsScroll, "LEFT", 16, 0)
+    ui.partyStatsEmpty:SetPoint("RIGHT", ui.partyStatsScroll, "RIGHT", -16, 0)
+    ui.partyStatsEmpty:SetJustifyH("CENTER")
+    ui.partyStatsEmpty:Hide()
+
+    ui.partyStatsEnableBtn = Widgets.CreateActionButton(listWrap, "Enable WoW Damage Meter", function()
+        Actions.EnableDamageMeter()
+        ChatWindow.Refresh()
+    end)
+    ui.partyStatsEnableBtn:SetSize(170, 24)
+    ui.partyStatsEnableBtn:SetPoint("TOP", ui.partyStatsEmpty, "BOTTOM", 0, -10)
+    ui.partyStatsEnableBtn:Hide()
+end
+
+---@param tex Texture
+---@param classFile? string
+---@param specIconID? number
+local function applySourceIcon(tex, classFile, specIconID)
+    if specIconID and specIconID > 0 then
+        tex:SetTexture(specIconID)
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        tex:Show()
+        return
+    end
+    local tc = classFile and ns.CLASSIC_CLASS_TCOORDS and ns.CLASSIC_CLASS_TCOORDS[classFile] or nil
+    if tc then
+        tex:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+        tex:SetTexCoord(tc[1] + 0.015, tc[2] - 0.015, tc[3] + 0.015, tc[4] - 0.015)
+        tex:Show()
+        return
+    end
+    tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    tex:Show()
+end
+
+---@param party YapperPartyThread?
+function ChatUI.RenderPartyStats(party)
+    if not ui.partyStatsChild then
+        return
+    end
+
+    local function hideAllRows()
+        for i = 1, #state.partyStatsPool do
+            state.partyStatsPool[i]:Hide()
+        end
+    end
+
+    local function showEmpty(msg, showEnableBtn)
+        hideAllRows()
+        ui.partyStatsEmpty:SetText(msg)
+        ui.partyStatsEmpty:Show()
+        if ui.partyStatsEnableBtn then
+            ui.partyStatsEnableBtn:SetShown(showEnableBtn and true or false)
+        end
+        state.partyStatsContentHeight = 1
+        ui.partyStatsChild:SetHeight(1)
+        ui.partyStatsScroll:SetVerticalScroll(0)
+        ui.updatePartyStatsScroll(1)
+    end
+
+    local status = Actions.GetDamageMeterStatus()
+    local isLiveParty = (party and party.active) and true or false
+    local isArchivedParty = (party and not isLiveParty) and true or false
+
+    if ui.partyStatsResetBtn and ui.partyStatsResetBtn._label then
+        ui.partyStatsResetBtn._label:SetText(state.confirmStatsReset and "|cffff5555Sure?|r" or "Reset")
+    end
+
+    local sessionOpt = nil
+    local data = nil
+
+    if isArchivedParty then
+        if ui.partyStatsSessionBtn then
+            ui.partyStatsSessionBtn:Disable()
+            if ui.partyStatsSessionBtn._label then
+                ui.partyStatsSessionBtn._label:SetText("|cff8c96a6Run Overall|r")
+            end
+        end
+        if ui.partyStatsResetBtn then
+            ui.partyStatsResetBtn:Hide()
+        end
+        data = Actions.GetArchivedPartyStatsData(party, state.partyStatsMetricKey)
+        local hasAnySaved = (data ~= nil)
+        if ui.partyStatsShareBtn then
+            ui.partyStatsShareBtn:ClearAllPoints()
+            ui.partyStatsShareBtn:SetPoint("RIGHT", ui.partyStatsToolbar, "RIGHT", 0, 2)
+            ui.partyStatsShareBtn:SetShown(hasAnySaved and #data.sources > 0)
+            if ui.partyStatsShareBtn._label then
+                ui.partyStatsShareBtn._label:SetText("Copy")
+            end
+        end
+        if not hasAnySaved then
+            if ui.partyStatsSummaryText then
+                ui.partyStatsSummaryText:SetText("")
+            end
+            showEmpty("No combat stats were recorded for this party.", false)
+            return
+        end
+    else
+        if ui.partyStatsSessionBtn then
+            ui.partyStatsSessionBtn:Enable()
+        end
+        if ui.partyStatsResetBtn then
+            ui.partyStatsResetBtn:Show()
+        end
+        if ui.partyStatsShareBtn then
+            ui.partyStatsShareBtn:ClearAllPoints()
+            ui.partyStatsShareBtn:SetPoint("RIGHT", ui.partyStatsResetBtn, "LEFT", -4, 0)
+            ui.partyStatsShareBtn:Show()
+            if ui.partyStatsShareBtn._label then
+                ui.partyStatsShareBtn._label:SetText("Share")
+            end
+        end
+
+        if not status.supported then
+            if ui.partyStatsSummaryText then
+                ui.partyStatsSummaryText:SetText("")
+            end
+            showEmpty(status.failureReason or "WoW Damage Meter API is not available on this client.", false)
+            return
+        end
+
+        sessionOpt = Actions.ResolveDamageMeterSession(state.partyStatsSessionKey)
+        state.partyStatsSessionKey = sessionOpt.key
+
+        if ui.partyStatsSessionBtn and ui.partyStatsSessionBtn._label then
+            local btnLabel = sessionOpt.label or "Overall"
+            if #btnLabel > 13 then
+                btnLabel = btnLabel:sub(1, 12) .. ".."
+            end
+            ui.partyStatsSessionBtn._label:SetText(btnLabel .. " v")
+        end
+
+        if not status.available then
+            if ui.partyStatsSummaryText then
+                ui.partyStatsSummaryText:SetText("")
+            end
+            showEmpty(status.failureReason or "WoW Damage Meter is currently unavailable.", status.canEnable)
+            return
+        end
+
+        data = Actions.GetDamageMeterSessionData(sessionOpt, state.partyStatsMetricKey)
+    end
+
+    local sources = (data and data.sources) or {}
+
+    if ui.partyStatsSummaryText then
+        if data and #sources > 0 then
+            local parts = {}
+            local durStr = Actions.FormatStatDuration(data.durationSeconds)
+            if durStr ~= "" then
+                table.insert(parts, durStr)
+            end
+            if not data.totalIsSecret and type(data.totalAmount) == "number" and data.totalAmount > 0 then
+                table.insert(parts, "Total: " .. Actions.FormatStatAmount(data.totalAmount))
+            elseif data.hasSecrets then
+                table.insert(parts, "Live (In Combat)")
+            end
+            ui.partyStatsSummaryText:SetText(table.concat(parts, "  ·  "))
+        else
+            ui.partyStatsSummaryText:SetText("")
+        end
+    end
+
+    if #sources == 0 then
+        local emptyMsg
+        if isArchivedParty then
+            emptyMsg = "No " .. Actions.GetPartyStatMetric(state.partyStatsMetricKey).label:lower() .. " was recorded in this archived run."
+        elseif status.canEnable then
+            emptyMsg = "No combat data recorded yet.\nIf Blizzard's Damage Meter is disabled, click below to enable it."
+        else
+            emptyMsg = "No " .. Actions.GetPartyStatMetric(state.partyStatsMetricKey).label:lower() .. " recorded for " .. ((sessionOpt and sessionOpt.label) or "this session") .. " yet.\nEnter combat to populate live party stats."
+        end
+        showEmpty(emptyMsg, (not isArchivedParty) and status.canEnable)
+        return
+    end
+
+    ui.partyStatsEmpty:Hide()
+    if ui.partyStatsEnableBtn then
+        ui.partyStatsEnableBtn:Hide()
+    end
+
+    local contentWidth = math.max(220, (ui.partyStatsScroll:GetWidth() or 340) - 4)
+    ui.partyStatsChild:SetWidth(contentWidth)
+
+    local metric = data.metric
+    local y = 0
+    local poolIdx = 0
+
+    for i = 1, #sources do
+        local src = sources[i]
+        poolIdx = poolIdx + 1
+        local row = getOrCreateStatRow(poolIdx)
+        row.isSpellSubRow = false
+        row.sourceRow = src
+        row.spellRow = nil
+        row.sessionData = data
+
+        row:SetHeight(STATS_ROW_HEIGHT)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", ui.partyStatsChild, "TOPLEFT", 0, -y)
+        row:SetWidth(contentWidth)
+
+        local isExpanded = state.expandedPartyStats[src.key] and true or false
+        row.treeLine:Hide()
+        row.expandLabel:Show()
+        row.expandLabel:SetText(isExpanded and "-" or "+")
+        row.rankText:Show()
+        row.rankText:SetText(tostring(src.rank))
+        row.accent:Show()
+
+        row.icon:ClearAllPoints()
+        row.icon:SetSize(18, 18)
+        row.icon:SetPoint("LEFT", row.rankText, "RIGHT", 5, 0)
+        applySourceIcon(row.icon, src.classFilename, src.specIconID)
+
+        local rgb = Util.GetClassRGB(src.classFilename)
+        row.accent:SetColorTexture(rgb[1], rgb[2], rgb[3], 0.95)
+        row.bar:ClearAllPoints()
+        row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -2)
+        row.bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -2, 2)
+        row.bar:SetStatusBarColor(rgb[1], rgb[2], rgb[3], src.isLocalPlayer and 0.42 or 0.30)
+
+        -- Native StatusBar accepts both normal numbers and 12.0 secret values directly
+        if data.maxAmount ~= nil and src.totalAmount ~= nil then
+            if data.maxIsSecret or src.amountIsSecret then
+                row.bar:SetMinMaxValues(0, data.maxAmount)
+                row.bar:SetValue(src.totalAmount)
+            elseif type(data.maxAmount) == "number" and data.maxAmount > 0 and type(src.totalAmount) == "number" then
+                row.bar:SetMinMaxValues(0, data.maxAmount)
+                row.bar:SetValue(src.totalAmount)
+            else
+                row.bar:SetMinMaxValues(0, 1)
+                row.bar:SetValue(0)
+            end
+        else
+            row.bar:SetMinMaxValues(0, 1)
+            row.bar:SetValue(0)
+        end
+
+        Widgets.SetFontSize(row.nameText, 12)
+        if src.nameIsSecret then
+            -- Pass secret string directly to FontString without Lua string ops
+            row.nameText:SetText(src.name)
+            row.nameText:SetTextColor(rgb[1], rgb[2], rgb[3])
+        else
+            local displayName = (type(src.name) == "string" and src.name ~= "") and Util.StripRealm(src.name) or "Unknown"
+            local youTag = src.isLocalPlayer and " |cff7c8798(You)|r" or ""
+            row.nameText:SetText(Util.ColorizeName(displayName, src.classFilename) .. youTag)
+            row.nameText:SetTextColor(1, 1, 1)
+        end
+
+        Widgets.SetFontSize(row.valueText, 11)
+        if src.amountIsSecret then
+            if metric.showRate and src.amountPerSecond ~= nil then
+                row.valueText:SetFormattedText("%s (%s/s)", src.totalAmount, src.amountPerSecond)
+            else
+                row.valueText:SetFormattedText("%s", src.totalAmount)
+            end
+            row.valueText:SetTextColor(0.95, 0.93, 0.88)
+        else
+            local amtStr = Actions.FormatStatAmount(src.totalAmount)
+            local extras = {}
+            if metric.showRate and not src.rateIsSecret and type(src.amountPerSecond) == "number" and src.amountPerSecond > 0 then
+                table.insert(extras, Actions.FormatStatAmount(src.amountPerSecond) .. "/s")
+            end
+            if not data.totalIsSecret and type(data.totalAmount) == "number" and data.totalAmount > 0 and type(src.totalAmount) == "number" then
+                table.insert(extras, string.format("%.0f%%", (src.totalAmount / data.totalAmount) * 100))
+            end
+            if #extras > 0 then
+                row.valueText:SetText("|cfff2ece0" .. amtStr .. "|r  |cff9aa4b4(" .. table.concat(extras, ", ") .. ")|r")
+            else
+                row.valueText:SetText("|cfff2ece0" .. amtStr .. "|r")
+            end
+        end
+
+        row.divider:SetShown(not isExpanded)
+        row:Show()
+        y = y + STATS_ROW_HEIGHT
+
+        -- Expanded Spell Breakdown sub-rows
+        if isExpanded then
+            local spells = isArchivedParty
+                and Actions.GetArchivedSourceSpells(src)
+                or Actions.GetDamageMeterSourceSpells(sessionOpt, state.partyStatsMetricKey, src)
+            local showCount = math.min(#spells, MAX_SPELLS_PER_SOURCE)
+            for sIdx = 1, showCount do
+                local sp = spells[sIdx]
+                poolIdx = poolIdx + 1
+                local subRow = getOrCreateStatRow(poolIdx)
+                subRow.isSpellSubRow = true
+                subRow.sourceRow = src
+                subRow.spellRow = sp
+                subRow.sessionData = data
+
+                subRow:SetHeight(SPELL_ROW_HEIGHT)
+                subRow:ClearAllPoints()
+                subRow:SetPoint("TOPLEFT", ui.partyStatsChild, "TOPLEFT", 0, -y)
+                subRow:SetWidth(contentWidth)
+
+                subRow.treeLine:Show()
+                subRow.expandLabel:Hide()
+                subRow.rankText:Hide()
+                subRow.accent:Hide()
+
+                subRow.icon:ClearAllPoints()
+                subRow.icon:SetSize(14, 14)
+                subRow.icon:SetPoint("LEFT", subRow, "LEFT", 24, 0)
+                subRow.icon:SetTexture(sp.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+                subRow.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                subRow.icon:Show()
+
+                subRow.bar:ClearAllPoints()
+                subRow.bar:SetPoint("TOPLEFT", subRow, "TOPLEFT", 20, -2)
+                subRow.bar:SetPoint("BOTTOMRIGHT", subRow, "BOTTOMRIGHT", -2, 2)
+                subRow.bar:SetStatusBarColor(0.78, 0.64, 0.34, 0.22)
+
+                if sp.maxAmount ~= nil and sp.totalAmount ~= nil then
+                    if sp.amountIsSecret or (issecretvalue and issecretvalue(sp.maxAmount)) then
+                        subRow.bar:SetMinMaxValues(0, sp.maxAmount)
+                        subRow.bar:SetValue(sp.totalAmount)
+                    elseif type(sp.maxAmount) == "number" and sp.maxAmount > 0 and type(sp.totalAmount) == "number" then
+                        subRow.bar:SetMinMaxValues(0, sp.maxAmount)
+                        subRow.bar:SetValue(sp.totalAmount)
+                    else
+                        subRow.bar:SetMinMaxValues(0, 1)
+                        subRow.bar:SetValue(0)
+                    end
+                else
+                    subRow.bar:SetMinMaxValues(0, 1)
+                    subRow.bar:SetValue(0)
+                end
+
+                local tags = ""
+                if sp.isDeadly then
+                    tags = tags .. " |cffff5555[Deadly]|r"
+                elseif sp.isAvoidable then
+                    tags = tags .. " |cffffd166[Avoidable]|r"
+                end
+
+                Widgets.SetFontSize(subRow.nameText, 11)
+                subRow.nameText:SetText("|cffd6d0c4" .. (sp.name or "Spell") .. "|r" .. tags)
+
+                Widgets.SetFontSize(subRow.valueText, 10)
+                if sp.amountIsSecret then
+                    subRow.valueText:SetFormattedText("%s", sp.totalAmount)
+                    subRow.valueText:SetTextColor(0.84, 0.80, 0.72)
+                else
+                    local spAmt = Actions.FormatStatAmount(sp.totalAmount)
+                    local pctStr = ""
+                    if not src.amountIsSecret and type(src.totalAmount) == "number" and src.totalAmount > 0 and type(sp.totalAmount) == "number" then
+                        pctStr = string.format("  |cff7c8798(%.0f%%)|r", (sp.totalAmount / src.totalAmount) * 100)
+                    end
+                    subRow.valueText:SetText("|cffc8c2b6" .. spAmt .. "|r" .. pctStr)
+                end
+
+                subRow.divider:SetShown(sIdx == showCount)
+                subRow:Show()
+                y = y + SPELL_ROW_HEIGHT
+            end
+        end
+    end
+
+    for i = poolIdx + 1, #state.partyStatsPool do
+        state.partyStatsPool[i]:Hide()
+    end
+
+    local totalH = math.max(1, y + 6)
+    state.partyStatsContentHeight = totalH
+    ui.partyStatsChild:SetHeight(totalH)
+    ui.updatePartyStatsScroll(totalH)
+end
