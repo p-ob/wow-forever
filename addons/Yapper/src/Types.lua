@@ -39,6 +39,8 @@
 ---@field highlightMentions? boolean
 ---@field keywordAlerts? string[]
 ---@field keywordAlertSound? boolean
+---@field filterKeywords? string[]
+---@field filterMode? "collapse"|"dim"|"hide"
 ---@field alertSound? string
 ---@field hideBlizzardChat? boolean
 ---@field hiddenChannels? table<string, boolean>
@@ -925,6 +927,7 @@
 ---@field RenderSidebar fun()
 ---@field UpdateSidebarScrollLayout fun()
 ---@field BuildConversationPane fun(rightPane: Frame)
+---@field ApplyContentFilter fun(lines: YapperRenderedLine[], mode?: "collapse"|"dim"|"hide", revealFiltered?: boolean): YapperRenderedLine[], integer
 ---@field BuildPartyRosterPane fun(rightPane: Frame)
 ---@field RenderPartyRoster fun(party?: YapperPartyThread)
 ---@field BuildPartyLootPane fun(rightPane: Frame)

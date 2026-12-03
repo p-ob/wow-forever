@@ -60,7 +60,9 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
         end
     end
 
-    local needle = Util.Trim(searchQuery):lower()
+    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
+    local needle = posQuery:lower()
+    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
     local foldWindow = Config.SPAM_FOLD_WINDOW_SECONDS or 120
     local foldSpam = Store.GetChatFoldSpam()
     local todayStart = nil
@@ -114,11 +116,9 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
                 end
             end
 
-            if ok and needle ~= "" then
-                local nameLower = ((p and p.name) or item.playerKey):lower()
-                local textLower = tostring(item.m or ""):lower()
-                local chanLower = Store.GetChannelName(item.c):lower()
-                if not (nameLower:find(needle, 1, true) or textLower:find(needle, 1, true) or chanLower:find(needle, 1, true)) then
+            if ok and hasSearchFilter then
+                local haystack = (((p and p.name) or item.playerKey) .. " " .. tostring(item.m or "") .. " " .. Store.GetChannelName(item.c)):lower()
+                if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
                     ok = false
                 end
             end
@@ -203,11 +203,9 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
             end
         end
 
-        if ok and needle ~= "" then
-            local nameLower = ((p and p.name) or item.playerKey):lower()
-            local textLower = tostring(item.m or ""):lower()
-            local chanLower = Store.GetChannelName(item.c):lower()
-            if not (nameLower:find(needle, 1, true) or textLower:find(needle, 1, true) or chanLower:find(needle, 1, true)) then
+        if ok and hasSearchFilter then
+            local haystack = (((p and p.name) or item.playerKey) .. " " .. tostring(item.m or "") .. " " .. Store.GetChannelName(item.c)):lower()
+            if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
                 ok = false
             end
         end

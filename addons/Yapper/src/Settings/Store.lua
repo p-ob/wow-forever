@@ -324,6 +324,97 @@ function Store.GetActiveAlertKeywords()
     return keywords, selfName
 end
 
+local NON_FILTERABLE_CHANNELS = {
+    whisper = true,
+    party = true,
+    raid = true,
+    raidwarning = true,
+    instance = true,
+    guild = true,
+    officer = true,
+    system = true,
+    combat = true,
+}
+
+---@param channelName? string
+---@return boolean
+function Store.IsFilterablePublicChannel(channelName)
+    if type(channelName) ~= "string" or channelName == "" then
+        return false
+    end
+    return not NON_FILTERABLE_CHANNELS[channelName:lower()]
+end
+
+---@return string[]
+function Store.GetFilterKeywords()
+    local db = Store.GetDB()
+    local list = db and db.config and db.config.chatWindow and db.config.chatWindow.filterKeywords or nil
+    if type(list) ~= "table" then
+        return {}
+    end
+    return list
+end
+
+---@return string
+function Store.GetFilterKeywordsText()
+    local list = Store.GetFilterKeywords()
+    if #list == 0 then
+        return ""
+    end
+    return table.concat(list, ", ")
+end
+
+---@param input string|string[]|nil
+---@return string[]
+function Store.SetFilterKeywords(input)
+    local parsed = Util.ParseKeywordList(input)
+    local db = Store.GetDB()
+    if db and db.config and db.config.chatWindow then
+        db.config.chatWindow.filterKeywords = parsed
+    end
+    return parsed
+end
+
+---@param phrase string
+---@return boolean added
+function Store.AddFilterKeyword(phrase)
+    local clean = Util.Trim(phrase)
+    if #clean < 2 then
+        return false
+    end
+    local current = Store.GetFilterKeywords()
+    local combined = {}
+    for i = 1, #current do
+        combined[i] = current[i]
+    end
+    table.insert(combined, clean)
+    local before = #current
+    local updated = Store.SetFilterKeywords(combined)
+    return #updated > before
+end
+
+---@return "collapse"|"dim"|"hide"
+function Store.GetFilterMode()
+    local db = Store.GetDB()
+    local mode = db and db.config and db.config.chatWindow and db.config.chatWindow.filterMode or nil
+    if mode == "dim" or mode == "hide" or mode == "collapse" then
+        return mode
+    end
+    return "collapse"
+end
+
+---@param mode string
+function Store.SetFilterMode(mode)
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return
+    end
+    if mode ~= "collapse" and mode ~= "dim" and mode ~= "hide" then
+        mode = "collapse"
+    end
+    db.config.chatWindow.filterMode = mode
+end
+
 ---@return integer
 function Store.GetChatFontSize()
     local db = Store.GetDB()

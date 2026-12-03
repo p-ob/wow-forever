@@ -188,6 +188,21 @@ local function openMessageContextMenu(row)
                 end,
             })
         end
+        if Store.AddFilterKeyword and Widgets.ShowPromptDialog then
+            table.insert(items, {
+                label = "Filter Phrase...",
+                onClick = function()
+                    Widgets.ShowPromptDialog("Filter Phrase in Public Chat", "", "Add Filter", function(phrase)
+                        if Store.AddFilterKeyword(phrase) then
+                            ChatWindow.Refresh()
+                            if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
+                                ns.UI.SettingsWindow.Refresh()
+                            end
+                        end
+                    end)
+                end,
+            })
+        end
     end
 
     table.insert(items, { isDivider = true })
@@ -321,6 +336,13 @@ local function getOrCreateMsgRow(index)
         if self._lastLinkClick and (GetTime() - self._lastLinkClick) < 0.1 then
             return
         end
+        if button == "LeftButton" and self.isFilteredSummary then
+            if state.activeThreadId then
+                state.showFilteredInThread[state.activeThreadId] = true
+                ChatUI.RenderActiveConversation()
+            end
+            return
+        end
         if button == "RightButton" and (self.senderKey or self.isBNet or self.rawText) then
             openMessageContextMenu(self)
         end
@@ -328,6 +350,115 @@ local function getOrCreateMsgRow(index)
 
     state.msgPool[index] = row
     return row
+end
+
+---Applies display-only content filtering ("collapse" | "dim" | "hide") to rendered lines
+---without touching stored messages or Analytics.
+---@param lines YapperRenderedLine[]
+---@param mode? "collapse"|"dim"|"hide"
+---@param revealFiltered? boolean
+---@return YapperRenderedLine[] outLines, integer filteredCount
+function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
+    local total = #lines
+    if total == 0 then
+        return lines, 0
+    end
+    local filteredCount = 0
+    for i = 1, total do
+        if lines[i].filteredBy then
+            filteredCount = filteredCount + 1
+        end
+    end
+    if filteredCount == 0 then
+        return lines, 0
+    end
+
+    local effectiveMode = (mode == "dim" or mode == "hide" or mode == "collapse") and mode or "collapse"
+    ---@type YapperRenderedLine[]
+    local out = {}
+
+    if revealFiltered then
+        for i = 1, total do
+            local entry = lines[i]
+            if entry.filteredBy then
+                local copy = {}
+                for k, v in pairs(entry) do
+                    copy[k] = v
+                end
+                copy.line = entry.line .. " |cff7c8492[filtered: " .. entry.filteredBy .. "]|r"
+                table.insert(out, copy)
+            else
+                table.insert(out, entry)
+            end
+        end
+        return out, filteredCount
+    end
+
+    if effectiveMode == "dim" then
+        for i = 1, total do
+            local entry = lines[i]
+            if entry.filteredBy then
+                local copy = {}
+                for k, v in pairs(entry) do
+                    copy[k] = v
+                end
+                local plain = Util.StripChatFormatting(entry.line)
+                copy.line = "|cff6e7480" .. plain .. " [filtered: " .. entry.filteredBy .. "]|r"
+                copy.isMatch = false
+                table.insert(out, copy)
+            else
+                table.insert(out, entry)
+            end
+        end
+        return out, filteredCount
+    end
+
+    if effectiveMode == "hide" then
+        for i = 1, total do
+            if not lines[i].filteredBy then
+                table.insert(out, lines[i])
+            end
+        end
+        return out, filteredCount
+    end
+
+    -- Default: "collapse" consecutive filtered messages into one compact clickable summary row
+    local i = 1
+    while i <= total do
+        local entry = lines[i]
+        if not entry.filteredBy then
+            table.insert(out, entry)
+            i = i + 1
+        else
+            local runCount = 0
+            local keywords = {}
+            local seenKw = {}
+            local lastTs = entry.timestamp
+            local lastShard = entry.shard
+            while i <= total and lines[i].filteredBy do
+                local kw = lines[i].filteredBy
+                runCount = runCount + 1
+                lastTs = lines[i].timestamp or lastTs
+                lastShard = lines[i].shard or lastShard
+                local kwLower = kw:lower()
+                if not seenKw[kwLower] and #keywords < 3 then
+                    seenKw[kwLower] = true
+                    table.insert(keywords, kw)
+                end
+                i = i + 1
+            end
+            local noun = (runCount == 1) and "filtered message" or "filtered messages"
+            local kwLabel = (#keywords > 0) and (" (" .. table.concat(keywords, ", ") .. ")") or ""
+            table.insert(out, {
+                line = string.format("|cff7c8492— %d %s%s · Click to show —|r", runCount, noun, kwLabel),
+                isMatch = false,
+                isFilteredSummary = true,
+                timestamp = lastTs,
+                shard = lastShard,
+            })
+        end
+    end
+    return out, filteredCount
 end
 
 ---@param lines YapperRenderedLine[]
@@ -455,6 +586,7 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
         if entry.isSessionBreak then
             row:EnableMouse(false)
             row.isSessionBreak = true
+            row.isFilteredSummary = nil
             row.senderKey = nil
             row.senderName = nil
             row.rawText = nil
@@ -486,6 +618,7 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
         else
             row:EnableMouse(true)
             row.isSessionBreak = nil
+            row.isFilteredSummary = entry.isFilteredSummary and true or nil
             row.sessionLabel:Hide()
             row.sessionLeftLine:Hide()
             row.sessionRightLine:Hide()
@@ -516,6 +649,7 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
 
     for i = poolIdx + 1, #state.msgPool do
         state.msgPool[i].isSessionBreak = nil
+        state.msgPool[i].isFilteredSummary = nil
         state.msgPool[i].senderKey = nil
         state.msgPool[i].senderName = nil
         state.msgPool[i].rawText = nil
@@ -747,6 +881,9 @@ function ChatUI.RenderActiveConversation()
         end
     end
     ui.threadSearchBox:SetShown((not isDM) and (not isParty))
+    if ui.filteredToggleBtn then
+        ui.filteredToggleBtn:Hide()
+    end
 
     if ui.partyTabBar then
         ui.partyTabBar:SetShown(isParty)
@@ -1280,6 +1417,10 @@ function ChatUI.RenderActiveConversation()
         feedItems = Store.GetFeed("all", channelId, nil, nil, state.threadSearchQuery, MAX_RENDERED_MESSAGES)
     end
 
+    local posSearchQuery = Util.ParseSearchQuery(state.threadSearchQuery)
+    local filterKeywords = Store.GetFilterKeywords and Store.GetFilterKeywords() or {}
+    local hasContentFilter = #filterKeywords > 0
+
     local function formatFeedEntry(item)
         local p = Store.GetPlayer(item.playerKey)
         local displayName = (p and p.name) or item.playerKey
@@ -1291,11 +1432,22 @@ function ChatUI.RenderActiveConversation()
         local senderLink = isSelf
             and coloredSender
             or (fPip .. string.format("|Hyapperplayer:%s|h%s|h", item.playerKey, coloredSender))
-        local rawMsg = Util.FormatChatText(tostring(item.m or ""))
+        local rawBody = tostring(item.m or "")
+        local chName = Store.GetChannelName(item.c)
+        local filteredBy = nil
+        if hasContentFilter
+            and not isSelf
+            and Store.IsFilterablePublicChannel
+            and Store.IsFilterablePublicChannel(chName)
+            and Util.MatchAlertKeyword
+        then
+            filteredBy = Util.MatchAlertKeyword(rawBody, filterKeywords, nil)
+        end
+        local rawMsg = Util.FormatChatText(rawBody)
         local msgText, isMatch
-        if state.threadSearchQuery ~= "" then
-            msgText, isMatch = Util.HighlightText(rawMsg, state.threadSearchQuery, "ffd84d")
-        elseif not isSelf and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
+        if posSearchQuery ~= "" then
+            msgText, isMatch = Util.HighlightText(rawMsg, posSearchQuery, "ffd84d")
+        elseif not isSelf and not filteredBy and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
             local keywords, selfName = Store.GetActiveAlertKeywords()
             msgText, isMatch = Util.HighlightAlertKeywords(rawMsg, keywords, selfName, "ffaa33")
         else
@@ -1318,7 +1470,6 @@ function ChatUI.RenderActiveConversation()
 
         local line
         if kind == "all" then
-            local chName = Store.GetChannelName(item.c)
             local chColor = Util.GetChannelColor(chName)
             line = string.format("%s|cff%s[%s]|r %s: %s%s%s", tsPrefix, chColor, chName, senderLink, langPrefix, msgText, repeatSuffix)
         else
@@ -1335,11 +1486,12 @@ function ChatUI.RenderActiveConversation()
         return {
             line = line,
             isMatch = isMatch,
+            filteredBy = filteredBy,
             timestamp = item.t,
             shard = (kind == "channel") and item.sh or nil,
             senderKey = item.playerKey,
             senderName = displayName,
-            rawText = tostring(item.m or ""),
+            rawText = rawBody,
             msgRef = item.msg,
         }
     end
@@ -1391,6 +1543,26 @@ function ChatUI.RenderActiveConversation()
         end
     end
 
+    local revealFiltered = state.showFilteredInThread and state.showFilteredInThread[state.activeThreadId] or false
+    local filterMode = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
+    local filteredCount = 0
+    rendered, filteredCount = ChatUI.ApplyContentFilter(rendered, filterMode, revealFiltered)
+
+    if ui.filteredToggleBtn then
+        if filteredCount > 0 then
+            ui.filteredToggleBtn:Show()
+            if ui.filteredToggleBtn._label then
+                if revealFiltered then
+                    ui.filteredToggleBtn._label:SetText("|cffffd100Hide (" .. filteredCount .. ")|r")
+                else
+                    ui.filteredToggleBtn._label:SetText("|cff9aa4b4" .. filteredCount .. " filtered|r")
+                end
+            end
+        else
+            ui.filteredToggleBtn:Hide()
+        end
+    end
+
     local emptyMsg = (kind == "channel")
         and ("No saved messages in #" .. val .. " yet.")
         or "No messages recorded yet."
@@ -1407,7 +1579,7 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.threadHeader = threadHeader
 
     local threadSearchToken = 0
-    ui.threadSearchBox = Widgets.CreateSearchBox(threadHeader, "Filter thread...", function(text)
+    ui.threadSearchBox = Widgets.CreateSearchBox(threadHeader, "Filter (-exclude)...", function(text)
         state.threadSearchQuery = text
         if C_Timer and C_Timer.After and text ~= "" then
             threadSearchToken = threadSearchToken + 1
@@ -1425,6 +1597,20 @@ function ChatUI.BuildConversationPane(rightPane)
     end)
     ui.threadSearchBox:SetSize(124, 20)
     ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+
+    ui.filteredToggleBtn = Widgets.CreateActionButton(threadHeader, "0 filtered", function()
+        local tid = state.activeThreadId
+        if not tid then
+            return
+        end
+        state.showFilteredInThread = state.showFilteredInThread or {}
+        state.showFilteredInThread[tid] = not state.showFilteredInThread[tid]
+        ChatUI.RenderActiveConversation()
+    end)
+    ui.filteredToggleBtn:SetSize(74, 20)
+    ui.filteredToggleBtn:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -4, 0)
+    ui.filteredToggleBtn:Hide()
+    Widgets.AttachTooltip(ui.filteredToggleBtn, "Filtered Messages", "Click to temporarily show or re-hide messages matched by your Chat filter keywords in this thread.")
 
     ui.dmProfileBtn = Widgets.CreateActionButton(threadHeader, "Profile", function()
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)

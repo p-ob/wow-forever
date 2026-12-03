@@ -63,5 +63,45 @@ return function(T)
                 T.assertEqual(out[140].line, "m160", "newest kept message is #160")
             end,
         },
+        {
+            name = "ApplyContentFilter handles collapse, dim, hide, and temporary reveal modes cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local lines = {
+                    { line = "Normal msg 1", isMatch = false, timestamp = 10 },
+                    { line = "WTS Mara boost!", isMatch = false, filteredBy = "boost", timestamp = 11 },
+                    { line = "BWL GDKP LFM!", isMatch = false, filteredBy = "gdkp", timestamp = 12 },
+                    { line = "Normal msg 2", isMatch = false, timestamp = 13 },
+                }
+
+                -- Collapse mode folds consecutive filtered rows into one clickable summary row
+                local collapsed, cCount = ChatUI.ApplyContentFilter(lines, "collapse", false)
+                T.assertEqual(cCount, 2, "reports 2 filtered messages")
+                T.assertEqual(#collapsed, 3, "2 consecutive filtered lines collapsed into 1 summary row")
+                T.assertTrue(collapsed[2].isFilteredSummary, "middle row is a clickable filtered summary")
+                T.assertTrue(collapsed[2].line:find("2 filtered messages (boost, gdkp)", 1, true) ~= nil, "summary lists count and keywords")
+
+                -- Dim mode keeps all lines in place and mutes filtered ones
+                local dimmed, dCount = ChatUI.ApplyContentFilter(lines, "dim", false)
+                T.assertEqual(dCount, 2, "dim reports 2 filtered")
+                T.assertEqual(#dimmed, 4, "dim preserves all 4 rows")
+                T.assertTrue(dimmed[2].line:find("[filtered: boost]", 1, true) ~= nil, "dimmed row tagged")
+
+                -- Hide mode omits filtered lines
+                local hidden, hCount = ChatUI.ApplyContentFilter(lines, "hide", false)
+                T.assertEqual(hCount, 2, "hide reports 2 filtered")
+                T.assertEqual(#hidden, 2, "hide leaves only 2 normal lines")
+
+                -- Temporary reveal shows all lines with [filtered: kw] annotation
+                local revealed, rCount = ChatUI.ApplyContentFilter(lines, "hide", true)
+                T.assertEqual(rCount, 2, "reveal reports 2 filtered")
+                T.assertEqual(#revealed, 4, "reveal shows all 4 rows")
+                T.assertTrue(revealed[3].line:find("[filtered: gdkp]", 1, true) ~= nil, "revealed row annotated")
+            end,
+        },
     })
 end

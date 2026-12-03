@@ -281,5 +281,29 @@ return function(T)
                 T.assertEqual(#ns.Store.GetDMConversation("Borin-Camelot"), 0, "status replies clear on session reset")
             end,
         },
+        {
+            name = "GetFeed supports -word search exclusions while filter keywords never affect Analytics",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                ns.Store.SetFilterKeywords("boost, gdkp")
+                ns.Store.RecordMessage("WTS Mara boost cheap!", "Spammer-Camelot", "Trade", "2. Trade - City", "Player-1001-0000SPAM", 981)
+                ns.Store.RecordMessage("LF1M tank UBRS", "Tanker-Camelot", "LFG", "4. LookingForGroup", "Player-1001-0000TANK", 982)
+
+                -- Analytics is completely untouched by chat filter keywords
+                local board = ns.Store.GetLeaderboard("all", nil, nil, "msgs")
+                T.assertEqual(#board, 2, "Analytics still counts filtered public messages")
+
+                -- Ad-hoc -word exclusion in GetFeed
+                local filtered = ns.Store.GetFeed("all", nil, nil, nil, "-boost")
+                T.assertEqual(#filtered, 1, "-boost excludes boost message from feed")
+                T.assertEqual(filtered[1].m, "LF1M tank UBRS", "non-matching message kept")
+
+                local filteredLimited = ns.Store.GetFeed("all", nil, nil, nil, "-boost", 10)
+                T.assertEqual(#filteredLimited, 1, "limited reverse-scan GetFeed also respects -boost")
+            end,
+        },
     })
 end
