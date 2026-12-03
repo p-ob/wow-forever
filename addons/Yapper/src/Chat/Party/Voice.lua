@@ -258,11 +258,8 @@ end
 
 function Actions.SyncVoiceState()
     Actions.ClearVoiceState()
-    if not Actions.IsInPartyVoice() then
-        return
-    end
     local ch = Actions.GetPartyVoiceChannel()
-    if not ch or type(ch.channelID) ~= "number" then
+    if not ch or ch.isActive == false or type(ch.channelID) ~= "number" then
         return
     end
     cachedChannelID = ch.channelID

@@ -97,8 +97,8 @@ end
 ---@return boolean
 function Util.IsSelfPlayer(playerKey, player)
     local selfGuid = Util.GetSelfGUID()
-    if selfGuid and player and player.guid and player.guid == selfGuid then
-        return true
+    if selfGuid and player and player.guid then
+        return player.guid == selfGuid
     end
     if type(playerKey) ~= "string" or playerKey == "" then
         return false
@@ -272,16 +272,28 @@ function Util.GetClassRGB(classFile)
     return def[1], def[2], def[3]
 end
 
+local classHexCache = {}
+
 ---@param classFile? string
 ---@return string
 function Util.GetClassHex(classFile)
+    if classFile then
+        local cached = classHexCache[classFile]
+        if cached then
+            return cached
+        end
+    end
     local r, g, b = Util.GetClassRGB(classFile)
-    return string.format(
+    local hex = string.format(
         "%02x%02x%02x",
         math.floor(r * 255 + 0.5),
         math.floor(g * 255 + 0.5),
         math.floor(b * 255 + 0.5)
     )
+    if classFile then
+        classHexCache[classFile] = hex
+    end
+    return hex
 end
 
 ---@param name string
@@ -488,6 +500,9 @@ end
 function Util.LinkifyURLs(text)
     if type(text) ~= "string" or text == "" then
         return tostring(text or "")
+    end
+    if not text:find("://", 1, true) and not text:find("discord.gg/", 1, true) then
+        return text
     end
 
     local function linkifySegment(seg)

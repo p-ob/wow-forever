@@ -609,21 +609,33 @@ function FriendsView.Refresh()
         return
     end
 
-    local roster = Actions.GetFriendsRoster()
-    local invites = Actions.GetFriendInvites()
-    local ignores = Actions.GetIgnoreList()
+    local roster = (state.subTab == "friends") and Actions.GetFriendsRoster() or nil
+    local invites = (state.subTab == "requests") and Actions.GetFriendInvites() or nil
+    local ignores = (state.subTab == "ignore") and Actions.GetIgnoreList() or nil
     local selfStatus, broadcastText, bnetConnected = Actions.GetSelfPresenceStatus()
 
-    -- Update sub-tab labels & active state
-    local tabSpecs = {
-        { key = "friends", label = string.format("Friends (%d/%d)", roster.onlineCount, roster.totalCount) },
-        { key = "requests", label = #invites > 0 and string.format("Requests |cffffd100(%d)|r", #invites) or "Requests (0)" },
-        { key = "ignore", label = string.format("Ignore (%d)", #ignores) },
-    }
-    for i = 1, #tabSpecs do
-        local spec = tabSpecs[i]
-        Widgets.SetTabActive(ui.subTabButtons[spec.key], state.subTab == spec.key, spec.label)
+    local friendsOnlineCount, friendsTotalCount, inviteCount
+    if roster then
+        friendsOnlineCount = roster.onlineCount
+        friendsTotalCount = roster.totalCount
+        local _, _, pendingInv = Actions.GetFriendsSummaryCounts()
+        inviteCount = pendingInv
+    else
+        friendsOnlineCount, friendsTotalCount, inviteCount = Actions.GetFriendsSummaryCounts()
+        if invites then
+            inviteCount = #invites
+        end
     end
+    local ignoreCount = ignores and #ignores or (Actions.GetIgnoreCount and Actions.GetIgnoreCount() or 0)
+
+    -- Update sub-tab labels & active state
+    Widgets.SetTabActive(ui.subTabButtons.friends, state.subTab == "friends", string.format("Friends (%d/%d)", friendsOnlineCount, friendsTotalCount))
+    Widgets.SetTabActive(
+        ui.subTabButtons.requests,
+        state.subTab == "requests",
+        inviteCount > 0 and string.format("Requests |cffffd100(%d)|r", inviteCount) or "Requests (0)"
+    )
+    Widgets.SetTabActive(ui.subTabButtons.ignore, state.subTab == "ignore", string.format("Ignore (%d)", ignoreCount))
 
     -- Status button
     if ui.statusBtn and ui.statusBtn._label then
@@ -728,22 +740,27 @@ function FriendsView.Refresh()
                 row._subText:SetText(formatFriendSubtitle(e))
 
                 local canInvite = e.isOnline and e.isInWoW and ((e.isBNet and e.gameAccountID ~= nil) or (not e.isBNet and e.playerKey ~= nil))
-                row._invBtn:SetShown(canInvite)
-                local rightAnchor = canInvite and row._invBtn or row._dmBtn
-                if row._pinIcon then
-                    row._pinIcon:ClearAllPoints()
-                    row._pinIcon:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
-                    row._pinIcon:SetShown(e.isPinned and true or false)
-                    if e.isPinned then
-                        rightAnchor = row._pinIcon
+                local isPinned = e.isPinned and true or false
+                local anchorKey = (canInvite and 2 or 0) + (isPinned and 1 or 0)
+                if row._lastAnchorKey ~= anchorKey then
+                    row._lastAnchorKey = anchorKey
+                    row._invBtn:SetShown(canInvite)
+                    local rightAnchor = canInvite and row._invBtn or row._dmBtn
+                    if row._pinIcon then
+                        row._pinIcon:ClearAllPoints()
+                        row._pinIcon:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+                        row._pinIcon:SetShown(isPinned)
+                        if isPinned then
+                            rightAnchor = row._pinIcon
+                        end
                     end
+                    row._nameText:ClearAllPoints()
+                    row._nameText:SetPoint("TOPLEFT", row._icon, "TOPRIGHT", 6, -4)
+                    row._nameText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+                    row._subText:ClearAllPoints()
+                    row._subText:SetPoint("TOPLEFT", row._nameText, "BOTTOMLEFT", 0, -2)
+                    row._subText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
                 end
-                row._nameText:ClearAllPoints()
-                row._nameText:SetPoint("TOPLEFT", row._icon, "TOPRIGHT", 6, -4)
-                row._nameText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
-                row._subText:ClearAllPoints()
-                row._subText:SetPoint("TOPLEFT", row._nameText, "BOTTOMLEFT", 0, -2)
-                row._subText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
 
                 row:Show()
                 yOffset = yOffset + ROW_HEIGHT
@@ -833,7 +850,36 @@ function FriendsView.OnDeactivate()
 end
 
 function FriendsView.OnSizeChanged()
-    FriendsView.Refresh()
+    if not ui.bodyFrame or not ui.bodyFrame:IsShown() or not ui.scrollFrame or not ui.scrollChild then
+        return
+    end
+    local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+    ui.scrollChild:SetWidth(contentW)
+    for i = 1, #state.headerPool do
+        local h = state.headerPool[i]
+        if h:IsShown() then
+            h:SetWidth(contentW)
+        end
+    end
+    for i = 1, #state.friendPool do
+        local r = state.friendPool[i]
+        if r:IsShown() then
+            r:SetWidth(contentW)
+        end
+    end
+    for i = 1, #state.invitePool do
+        local r = state.invitePool[i]
+        if r:IsShown() then
+            r:SetWidth(contentW)
+        end
+    end
+    for i = 1, #state.ignorePool do
+        local r = state.ignorePool[i]
+        if r:IsShown() then
+            r:SetWidth(contentW)
+        end
+    end
+    updateScrollbar()
 end
 
 ---@param container Frame

@@ -28,6 +28,9 @@ local sessionMessageLineIDs = setmetatable({}, { __mode = "k" })
 local chronologicalFeed = {}
 ---@type table<string, string>
 local playersByGuid = {}
+
+---@type table<string, boolean>
+local whisperPartnerKeys = {}
 ---@type table<string, boolean>
 local backfillPending = {}
 ---@type table<integer, boolean>
@@ -491,18 +494,25 @@ end
 local function rebuildChronologicalFeed()
     chronologicalFeed = {}
     playersByGuid = {}
+    whisperPartnerKeys = {}
     backfillPending = {}
-    activeChannelIds = {}
     activeChannelIds = {}
     if not db then
         return
     end
+    local whisperId = db.channelToId and db.channelToId["Whisper"] or nil
     for playerKey, p in pairs(db.players) do
+        if whisperId and p.channels and p.channels[whisperId] then
+            whisperPartnerKeys[playerKey] = true
+        end
         if type(p.messages) == "table" then
             for i = 1, #p.messages do
                 local m = p.messages[i]
                 if m.c then
                     activeChannelIds[m.c] = true
+                    if whisperId and m.c == whisperId then
+                        whisperPartnerKeys[playerKey] = true
+                    end
                 end
                 table.insert(chronologicalFeed, {
                     t = m.t or 0,
@@ -526,6 +536,19 @@ local function rebuildChronologicalFeed()
     local maxFeed = Config.MAX_FEED_MESSAGES or 500
     trimChronologicalFeed(maxFeed)
     rebuildPlayersByGuid()
+end
+
+---@return table<string, boolean>
+function Store.GetWhisperPartnerKeys()
+    return whisperPartnerKeys
+end
+
+---@param playerKey string
+---@param guid? string
+function Store.IndexPlayerGuid(playerKey, guid)
+    if type(guid) == "string" and guid ~= "" and type(playerKey) == "string" and playerKey ~= "" then
+        playersByGuid[guid] = playerKey
+    end
 end
 
 -- Shared internal accessors used by Store submodules (Settings, Analytics, Chat, Party)
@@ -849,12 +872,6 @@ function Store.FindPlayerByGUID(guid)
         end
         playersByGuid[guid] = nil
     end
-    for key, p in pairs(db.players) do
-        if p.guid == guid then
-            playersByGuid[guid] = key
-            return key, p
-        end
-    end
     return nil, nil
 end
 
@@ -1050,6 +1067,13 @@ function Store.RenamePlayerKey(oldKey, newKey, newDisplayName, recordPreviousNam
 
     db.players[newKey] = p
     db.players[oldKey] = nil
+    if p.guid then
+        playersByGuid[p.guid] = newKey
+    end
+    if whisperPartnerKeys[oldKey] then
+        whisperPartnerKeys[oldKey] = nil
+        whisperPartnerKeys[newKey] = true
+    end
 
     -- Move session bucket if present
     if session.players[oldKey] then
@@ -1202,7 +1226,6 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
     local channelId = getOrCreateChannelId(normChannel)
     local zoneId = zoneName and getOrCreateZoneId(zoneName) or nil
     local playerKey, displayName = Util.NormalizePlayer(playerName)
-    local identity = Util.GetPlayerInfoFromGUID(guid)
     local charLen = #text
     local wordLen = Util.CountWords(text)
 
@@ -1236,6 +1259,9 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         end
     end
 
+    local needsIdentity = (not p) or (not p.class) or (not p.race) or (not p.sex)
+    local identity = (needsIdentity and validGuid) and Util.GetPlayerInfoFromGUID(validGuid) or nil
+
     if not p then
         p = {
             name = displayName,
@@ -1257,7 +1283,9 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         if validGuid then
             p.guid = validGuid
         end
-        applyPlayerIdentity(p, identity)
+        if identity then
+            applyPlayerIdentity(p, identity)
+        end
         p.lastSeen = now
     end
 
@@ -1324,6 +1352,12 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         msg = msgRecord,
     })
     activeChannelIds[channelId] = true
+    if normChannel == "Whisper" then
+        whisperPartnerKeys[playerKey] = true
+        if recipientKey then
+            whisperPartnerKeys[recipientKey] = true
+        end
+    end
     local maxFeed = Config.MAX_FEED_MESSAGES or 500
     if #chronologicalFeed > (maxFeed + 256) then
         trimChronologicalFeed(maxFeed)
@@ -1331,7 +1365,9 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
     db.totalMessages = (db.totalMessages or 0) + 1
 
     Store.PrunePlayerMessages(p, db.config.maxMessagesPerPlayer)
-    if db.totalMessages > db.config.maxTotalMessages then
+    local maxTotal = db.config.maxTotalMessages or Config.DEFAULT_MAX_TOTAL_MESSAGES
+    local pruneHysteresis = math.min(500, math.max(50, math.floor(maxTotal * 0.05)))
+    if db.totalMessages > (maxTotal + pruneHysteresis) then
         Store.PruneGlobalMessageCap()
     end
 
@@ -1396,6 +1432,7 @@ function Store.ResetAll()
     end
     chronologicalFeed = {}
     playersByGuid = {}
+    whisperPartnerKeys = {}
     backfillPending = {}
     activeChannelIds = {}
     if Store.ClearAllUnread then

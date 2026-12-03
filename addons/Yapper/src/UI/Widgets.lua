@@ -20,8 +20,8 @@ function Widgets.SetFontSize(obj, size)
     if not obj or not obj.GetFont then
         return
     end
-    local path, _, flags = obj:GetFont()
-    if path then
+    local path, curSize, flags = obj:GetFont()
+    if path and (type(curSize) ~= "number" or math.abs(curSize - size) >= 0.01) then
         obj:SetFont(path, size, flags or "")
     end
 end
@@ -1194,6 +1194,7 @@ function Widgets.CreateScrollbar(parent, width, onScroll)
     track._onScroll = onScroll
     track._dragging = false
     track._dragOffset = 0
+    track._lastRatio = nil
 
     local function applyDragPosition()
         if not track._onScroll then
@@ -1207,7 +1208,10 @@ function Widgets.CreateScrollbar(parent, width, onScroll)
         end
         local travel = trackHeight - thumbHeight
         if travel <= 0 then
-            track._onScroll(0)
+            if track._lastRatio ~= 0 then
+                track._lastRatio = 0
+                track._onScroll(0)
+            end
             return
         end
         local _, cursorY = GetCursorPosition()
@@ -1217,6 +1221,10 @@ function Widgets.CreateScrollbar(parent, width, onScroll)
         end
         local desiredThumbTop = cursorY + (track._dragOffset or 0)
         local ratio = math.max(0, math.min(1, (trackTop - desiredThumbTop) / travel))
+        if track._lastRatio ~= nil and math.abs(ratio - track._lastRatio) < 1e-4 then
+            return
+        end
+        track._lastRatio = ratio
         track._onScroll(ratio)
     end
 
@@ -1248,6 +1256,7 @@ function Widgets.CreateScrollbar(parent, width, onScroll)
         end
 
         track._dragging = true
+        track._lastRatio = nil
         Widgets.SetColor(thumb, Theme.SCROLL_THUMB_HOVER)
         applyDragPosition()
         track:SetScript("OnUpdate", applyDragPosition)
@@ -1299,13 +1308,27 @@ function Widgets.UpdateScrollbar(track, visibleSpan, totalSpan, currentOffset)
     track._thumb:SetPoint("TOP", track, "TOP", 0, -yOffset)
 end
 
+local atlasExistsCache = {}
+local FACTION_ATLAS_CANDIDATES = {
+    Alliance = { "alliance_icon_and_flag-dynamicIcon", "MountJournalIcons-Alliance" },
+    Horde = { "horde_icon_and_flag-dynamicIcon", "MountJournalIcons-Horde" },
+}
+local FAVORITE_ATLAS_CANDIDATES = { "auctionhouse-icon-favorite", "PetJournal-FavoritesIcon" }
+local BNET_ATLAS_CANDIDATES = { "UI-ChatIcon-Battlenet", "Battlenet-ClientIcon-App" }
+
 ---@param atlasName string
 ---@return boolean
 local function atlasExists(atlasName)
-    if C_Texture and C_Texture.GetAtlasExists then
-        return C_Texture.GetAtlasExists(atlasName) and true or false
+    local cached = atlasExistsCache[atlasName]
+    if cached ~= nil then
+        return cached
     end
-    return false
+    local exists = false
+    if C_Texture and C_Texture.GetAtlasExists then
+        exists = C_Texture.GetAtlasExists(atlasName) and true or false
+    end
+    atlasExistsCache[atlasName] = exists
+    return exists
 end
 
 ---@param texture Texture
@@ -1370,12 +1393,7 @@ function Widgets.SetFactionIcon(texture, faction)
         return false
     end
 
-    local candidates
-    if faction == "Alliance" then
-        candidates = { "alliance_icon_and_flag-dynamicIcon", "MountJournalIcons-Alliance" }
-    elseif faction == "Horde" then
-        candidates = { "horde_icon_and_flag-dynamicIcon", "MountJournalIcons-Horde" }
-    end
+    local candidates = FACTION_ATLAS_CANDIDATES[faction]
 
     if candidates then
         for i = 1, #candidates do
@@ -1398,7 +1416,7 @@ end
 
 ---@param texture Texture
 function Widgets.SetSelfStarIcon(texture)
-    local candidates = { "auctionhouse-icon-favorite", "PetJournal-FavoritesIcon" }
+    local candidates = FAVORITE_ATLAS_CANDIDATES
     for i = 1, #candidates do
         if atlasExists(candidates[i]) then
             texture:SetTexCoord(0, 1, 0, 1)
@@ -1416,7 +1434,7 @@ end
 ---@param isBNet? boolean
 function Widgets.SetFriendIcon(texture, isBNet)
     if isBNet then
-        local bnetCandidates = { "UI-ChatIcon-Battlenet", "Battlenet-ClientIcon-App" }
+        local bnetCandidates = BNET_ATLAS_CANDIDATES
         for i = 1, #bnetCandidates do
             if atlasExists(bnetCandidates[i]) then
                 texture:SetTexCoord(0, 1, 0, 1)
@@ -1426,7 +1444,7 @@ function Widgets.SetFriendIcon(texture, isBNet)
             end
         end
     end
-    local candidates = { "auctionhouse-icon-favorite", "PetJournal-FavoritesIcon" }
+    local candidates = FAVORITE_ATLAS_CANDIDATES
     for i = 1, #candidates do
         if atlasExists(candidates[i]) then
             texture:SetTexCoord(0, 1, 0, 1)

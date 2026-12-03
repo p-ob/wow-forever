@@ -11,22 +11,59 @@ local partySyncPending = false
 local guildRefreshPending = false
 local readyCheckGeneration = 0
 local statsSnapshotPending = false
+local lastStatsSnapshotAt = 0
+local STATS_SNAPSHOT_COOLDOWN_SECONDS = 30
+
+local function runScheduledPartyStatsSnapshot()
+    statsSnapshotPending = false
+    lastStatsSnapshotAt = time and time() or 0
+    if ns.Actions and ns.Actions.SnapshotActivePartyStats then
+        ns.Actions.SnapshotActivePartyStats()
+    end
+end
 
 local function schedulePartyStatsSnapshot()
     if statsSnapshotPending then
         return
     end
+    local now = time and time() or 0
+    if C_Timer and C_Timer.After and lastStatsSnapshotAt > 0 and (now - lastStatsSnapshotAt) < STATS_SNAPSHOT_COOLDOWN_SECONDS then
+        return
+    end
     statsSnapshotPending = true
-    local function doSnapshot()
-        statsSnapshotPending = false
-        if ns.Actions and ns.Actions.SnapshotActivePartyStats then
-            ns.Actions.SnapshotActivePartyStats()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(2.0, runScheduledPartyStatsSnapshot)
+    else
+        runScheduledPartyStatsSnapshot()
+    end
+end
+
+local sharedRefreshOpts = { fullChat = false }
+local GUILD_REFRESH_THROTTLE_SECONDS = 2.0
+
+local function runScheduledUIRefresh()
+    local fullChat = refreshFullChat
+    refreshPending = false
+    refreshFullChat = false
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Refresh then
+        sharedRefreshOpts.fullChat = fullChat
+        ns.UI.MainWindow.Refresh(sharedRefreshOpts)
+        return
+    end
+    if ns.UI and ns.UI.Refresh then
+        ns.UI.Refresh()
+    end
+    if ns.UI and ns.UI.ChatWindow then
+        if fullChat and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        elseif ns.UI.ChatWindow.RefreshPending then
+            ns.UI.ChatWindow.RefreshPending()
+        elseif ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
         end
     end
-    if C_Timer and C_Timer.After then
-        C_Timer.After(2.0, doSnapshot)
-    else
-        doSnapshot()
+    if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
+        ns.UI.SettingsWindow.Refresh()
     end
 end
 
@@ -39,35 +76,17 @@ local function scheduleUIRefresh(chatMsgOnly)
         return
     end
     refreshPending = true
-    local function doRefresh()
-        local fullChat = refreshFullChat
-        refreshPending = false
-        refreshFullChat = false
-        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Refresh then
-            ns.UI.MainWindow.Refresh({ fullChat = fullChat })
-            return
-        end
-        if ns.UI and ns.UI.Refresh then
-            ns.UI.Refresh()
-        end
-        if ns.UI and ns.UI.ChatWindow then
-            if fullChat and ns.UI.ChatWindow.Refresh then
-                ns.UI.ChatWindow.Refresh()
-            elseif ns.UI.ChatWindow.RefreshPending then
-                ns.UI.ChatWindow.RefreshPending()
-            elseif ns.UI.ChatWindow.Refresh then
-                ns.UI.ChatWindow.Refresh()
-            end
-        end
-        if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
-            ns.UI.SettingsWindow.Refresh()
-        end
-    end
     if C_Timer and C_Timer.After then
-        C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, doRefresh)
+        C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, runScheduledUIRefresh)
     else
-        doRefresh()
+        runScheduledUIRefresh()
     end
+end
+
+local function runScheduledPartySync()
+    partySyncPending = false
+    Store.SyncActiveParty()
+    scheduleUIRefresh()
 end
 
 local function schedulePartySync()
@@ -80,11 +99,15 @@ local function schedulePartySync()
         return
     end
     partySyncPending = true
-    C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, function()
-        partySyncPending = false
-        Store.SyncActiveParty()
-        scheduleUIRefresh()
-    end)
+    C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, runScheduledPartySync)
+end
+
+local function runScheduledGuildCacheRefresh()
+    guildRefreshPending = false
+    if ns.Actions and ns.Actions.RefreshGuildCache then
+        ns.Actions.RefreshGuildCache()
+    end
+    scheduleUIRefresh()
 end
 
 local function scheduleGuildCacheRefresh()
@@ -99,13 +122,7 @@ local function scheduleGuildCacheRefresh()
         return
     end
     guildRefreshPending = true
-    C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, function()
-        guildRefreshPending = false
-        if ns.Actions and ns.Actions.RefreshGuildCache then
-            ns.Actions.RefreshGuildCache()
-        end
-        scheduleUIRefresh()
-    end)
+    C_Timer.After(GUILD_REFRESH_THROTTLE_SECONDS, runScheduledGuildCacheRefresh)
 end
 
 ---@param recorded boolean
@@ -304,6 +321,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if ns.Actions and ns.Actions.RefreshFriendsCache then
             ns.Actions.RefreshFriendsCache()
         end
+        if ns.Actions and ns.Actions.RefreshGuildCache then
+            ns.Actions.RefreshGuildCache()
+        end
         if ns.Actions and ns.Actions.SyncVoiceState then
             ns.Actions.SyncVoiceState()
         end
@@ -333,6 +353,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         if ns.Actions and ns.Actions.RefreshFriendsCache then
             ns.Actions.RefreshFriendsCache()
+        end
+        if ns.Actions and ns.Actions.RefreshGuildCache then
+            ns.Actions.RefreshGuildCache()
         end
         if ns.Actions and ns.Actions.SyncVoiceState then
             ns.Actions.SyncVoiceState()

@@ -372,13 +372,7 @@ local function renderRows()
     end
     ui.emptyText:SetShown(totalEntries == 0)
 
-    local topMetric = 1
-    for i = 1, #state.entries do
-        local m = (state.sortMode == "words") and (state.entries[i].periodWords or 0) or state.entries[i].count
-        if m > topMetric then
-            topMetric = m
-        end
-    end
+    local topMetric = state.topMetric or 1
 
     local grandTotal = math.max(1, state.grandTotal)
     local selectedKey = DetailDrawer.IsShown() and DetailDrawer.GetSelectedPlayerKey() or nil
@@ -1182,7 +1176,30 @@ function AnalyticsView.RefreshRows()
     end
 end
 
-function AnalyticsView.Refresh()
+local analyticsChatThrottlePending = false
+local analyticsSearchToken = 0
+
+local function computeTopMetric()
+    local entries = state.entries
+    if not entries or #entries == 0 then
+        return 1
+    end
+    if state.sortMode == "words" then
+        return math.max(1, entries[1].periodWords or 0)
+    elseif state.sortMode == "msgs" then
+        return math.max(1, entries[1].count or 0)
+    end
+    local topMetric = 1
+    for i = 1, #entries do
+        local m = entries[i].count or 0
+        if m > topMetric then
+            topMetric = m
+        end
+    end
+    return topMetric
+end
+
+local function runAnalyticsRefresh()
     if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
         return
     end
@@ -1200,6 +1217,7 @@ function AnalyticsView.Refresh()
         local entries, grandTotal = Store.GetLeaderboard(state.timeframe, state.channelId, state.zoneId, state.sortMode)
         state.entries = entries
         state.grandTotal = grandTotal
+        state.topMetric = computeTopMetric()
         headerTotal = grandTotal
     end
 
@@ -1213,13 +1231,37 @@ function AnalyticsView.Refresh()
         ui.footerTotalText:SetText(string.format("%d msgs", headerTotal))
     end
 
-    layoutTabs()
     updateTabsVisual()
     updateModeVisual()
     updateChannelButtonText()
     updateSortButtonText()
     renderFactionBar()
     renderRows()
+end
+
+local function flushThrottledAnalyticsRefresh()
+    analyticsChatThrottlePending = false
+    runAnalyticsRefresh()
+end
+
+---@param opts? { fullChat?: boolean }
+function AnalyticsView.Refresh(opts)
+    if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
+        return
+    end
+    if UI.MainWindow and not UI.MainWindow.IsTabVisible("analytics") then
+        return
+    end
+    if opts and opts.fullChat == false and C_Timer and C_Timer.After then
+        if analyticsChatThrottlePending then
+            return
+        end
+        analyticsChatThrottlePending = true
+        C_Timer.After(0.5, flushThrottledAnalyticsRefresh)
+        return
+    end
+    analyticsChatThrottlePending = false
+    runAnalyticsRefresh()
 end
 
 function AnalyticsView.OnActivate()
@@ -1298,9 +1340,23 @@ function AnalyticsView.Mount(parentPane, mainFrame)
     ui.searchBox = Widgets.CreateSearchBox(searchRow, "Search name, class, guild, msg...", function(text)
         state.searchQuery = text
         state.scrollOffset = 0
-        applySearchFilter()
-        renderRows()
-        DetailDrawer.SetSearchQuery(text)
+        if C_Timer and C_Timer.After and text ~= "" then
+            analyticsSearchToken = analyticsSearchToken + 1
+            local token = analyticsSearchToken
+            C_Timer.After(0.15, function()
+                if token ~= analyticsSearchToken then
+                    return
+                end
+                applySearchFilter()
+                renderRows()
+                DetailDrawer.SetSearchQuery(state.searchQuery)
+            end)
+        else
+            analyticsSearchToken = analyticsSearchToken + 1
+            applySearchFilter()
+            renderRows()
+            DetailDrawer.SetSearchQuery(text)
+        end
     end)
     ui.searchBox:SetPoint("TOPLEFT", searchRow, "TOPLEFT", 0, 0)
     ui.searchBox:SetPoint("BOTTOMRIGHT", ui.sortButton, "BOTTOMLEFT", -4, 0)

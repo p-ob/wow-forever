@@ -815,6 +815,11 @@ function DetailDrawer.ShowPlayer(playerKey, zoneId, searchQuery, preferredAnchor
     state.currentPlayerKey = playerKey
     state.currentZoneId = zoneId
     state.currentSearchQuery = nextQuery
+    state.lastRenderMsgCount = player.messages and #player.messages or 0
+    state.lastRenderTotal = player.total or 0
+    state.lastRenderLastSeen = player.lastSeen or 0
+    state.lastRenderWhoAt = player.lastWhoAt or 0
+    state.lastRenderBNetId = player.bnetAccountID or 0
     -- Only position when opening; content refreshes (new chat, /who, etc.) must never move the window
     if not wasShown then
         DetailDrawer.Reposition(preferredAnchor)
@@ -882,10 +887,30 @@ function DetailDrawer.SetSearchQuery(query)
     end
 end
 
-function DetailDrawer.Refresh()
-    if ui.drawerFrame and ui.drawerFrame:IsShown() and state.currentPlayerKey then
-        DetailDrawer.ShowPlayer(state.currentPlayerKey, state.currentZoneId, state.currentSearchQuery)
+---@param opts? { fullChat?: boolean }
+function DetailDrawer.Refresh(opts)
+    if not (ui.drawerFrame and ui.drawerFrame:IsShown() and state.currentPlayerKey) then
+        return
     end
+    if opts and opts.fullChat == false then
+        local player = Store.GetPlayer(state.currentPlayerKey)
+        if player then
+            local msgCount = player.messages and #player.messages or 0
+            local total = player.total or 0
+            local lastSeen = player.lastSeen or 0
+            local whoAt = player.lastWhoAt or 0
+            local bnetId = player.bnetAccountID or 0
+            if msgCount == state.lastRenderMsgCount
+                and total == state.lastRenderTotal
+                and lastSeen == state.lastRenderLastSeen
+                and whoAt == state.lastRenderWhoAt
+                and bnetId == state.lastRenderBNetId
+            then
+                return
+            end
+        end
+    end
+    DetailDrawer.ShowPlayer(state.currentPlayerKey, state.currentZoneId, state.currentSearchQuery)
 end
 
 function DetailDrawer.Hide()

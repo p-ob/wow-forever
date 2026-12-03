@@ -83,27 +83,41 @@ local function updateNavVisuals()
     end
 end
 
+local lastChatUnread = nil
+local lastFriendsOnline = nil
+local lastFriendsInvites = nil
+
 function MainWindow.UpdateUnreadBadge()
+    if not ui.frame or not ui.frame:IsShown() then
+        return
+    end
     local chatBtn = ui.navButtons.chat
     if chatBtn and chatBtn._label then
         local unread = Store.GetTotalUnread()
-        if unread > 0 then
-            local countStr = (unread > 99) and "99+" or tostring(unread)
-            chatBtn._label:SetText("Chat |cffffd100(" .. countStr .. ")|r")
-        else
-            chatBtn._label:SetText("Chat")
+        if unread ~= lastChatUnread then
+            lastChatUnread = unread
+            if unread > 0 then
+                local countStr = (unread > 99) and "99+" or tostring(unread)
+                chatBtn._label:SetText("Chat |cffffd100(" .. countStr .. ")|r")
+            else
+                chatBtn._label:SetText("Chat")
+            end
         end
     end
 
     local friendsBtn = ui.navButtons.friends
     if friendsBtn and friendsBtn._label and ns.Actions and ns.Actions.GetFriendsSummaryCounts then
         local onlineCount, _, pendingInvites = ns.Actions.GetFriendsSummaryCounts()
-        if pendingInvites > 0 then
-            friendsBtn._label:SetText("Friends |cffffd100(" .. tostring(pendingInvites) .. "!)|r")
-        elseif onlineCount > 0 then
-            friendsBtn._label:SetText("Friends |cff55e68a(" .. tostring(onlineCount) .. ")|r")
-        else
-            friendsBtn._label:SetText("Friends")
+        if onlineCount ~= lastFriendsOnline or pendingInvites ~= lastFriendsInvites then
+            lastFriendsOnline = onlineCount
+            lastFriendsInvites = pendingInvites
+            if pendingInvites > 0 then
+                friendsBtn._label:SetText("Friends |cffffd100(" .. tostring(pendingInvites) .. "!)|r")
+            elseif onlineCount > 0 then
+                friendsBtn._label:SetText("Friends |cff55e68a(" .. tostring(onlineCount) .. ")|r")
+            else
+                friendsBtn._label:SetText("Friends")
+            end
         end
     end
 end
@@ -337,24 +351,34 @@ end
 
 ---@param opts? { fullChat?: boolean }
 function MainWindow.Refresh(opts)
-    MainWindow.UpdateUnreadBadge()
+    local isChatOnly = (opts ~= nil and opts.fullChat == false)
     if UI.MinimapButton and UI.MinimapButton.UpdateUnreadBadge then
         UI.MinimapButton.UpdateUnreadBadge()
     end
     if UI.DetailDrawer and UI.DetailDrawer.Refresh then
-        UI.DetailDrawer.Refresh()
+        UI.DetailDrawer.Refresh(opts)
     end
-    if not ui.frame or not ui.frame:IsShown() or state.isCollapsed then
+    if not ui.frame or not ui.frame:IsShown() then
+        return
+    end
+    MainWindow.UpdateUnreadBadge()
+    if state.isCollapsed then
         return
     end
     local mod = getViewModule(state.activeTab)
     if not mod then
         return
     end
-    if state.activeTab == "chat" and opts and opts.fullChat == false and mod.RefreshPending then
-        mod.RefreshPending()
-    elseif mod.Refresh then
-        mod.Refresh()
+    if isChatOnly then
+        if state.activeTab == "chat" and mod.RefreshPending then
+            mod.RefreshPending()
+        elseif state.activeTab == "analytics" and mod.Refresh then
+            mod.Refresh(opts)
+        end
+        return
+    end
+    if mod.Refresh then
+        mod.Refresh(opts)
     end
 end
 

@@ -315,12 +315,28 @@ function ChatWindow.ApplyOpacity()
     end
 end
 
-function ChatUI.UpdateConversationPaneLayout()
+local lastLayoutBannerShown = nil
+local lastLayoutPartyBarShown = nil
+local lastConfigAuditAt = 0
+local lastConfigAuditResult = nil
+local CONFIG_AUDIT_TTL_SECONDS = 15
+
+function ChatUI.InvalidateConfigAudit()
+    lastConfigAuditAt = 0
+    lastConfigAuditResult = nil
+end
+
+function ChatUI.UpdateConversationPaneLayout(force)
     if not ui.msgWrap or not ui.threadHeader then
         return
     end
     local showBanner = (ui.configBanner and ui.configBanner:IsShown()) and true or false
     local showPartyBar = (ui.partyTabBar and ui.partyTabBar:IsShown()) and true or false
+    if not force and showBanner == lastLayoutBannerShown and showPartyBar == lastLayoutPartyBarShown then
+        return
+    end
+    lastLayoutBannerShown = showBanner
+    lastLayoutPartyBarShown = showPartyBar
 
     local topAnchor = showBanner and ui.configBanner or ui.threadHeader
     local topGap = showBanner and -4 or -5
@@ -348,14 +364,19 @@ function ChatUI.UpdateConversationPaneLayout()
     anchorContentPane(ui.partyStatsPane)
 end
 
-function ChatUI.UpdateConfigWarningBanner()
+function ChatUI.UpdateConfigWarningBanner(forceAudit)
     if not ui.configBanner or not ui.msgWrap or not ui.threadHeader then
         return
     end
     local showBanner = false
     if not state.dismissedConfigWarning and Actions.AuditBlizzardChatConfig then
-        local audit = Actions.AuditBlizzardChatConfig()
-        if audit.hasIssues then
+        local now = time and time() or 0
+        if forceAudit or not lastConfigAuditResult or (now - lastConfigAuditAt) >= CONFIG_AUDIT_TTL_SECONDS then
+            lastConfigAuditResult = Actions.AuditBlizzardChatConfig()
+            lastConfigAuditAt = now
+        end
+        local audit = lastConfigAuditResult
+        if audit and audit.hasIssues then
             showBanner = true
             ui.configBannerText:SetText("|cffffc252! " .. audit.summary .. "|r")
         end

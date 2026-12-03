@@ -157,6 +157,42 @@ end
 ---@param timeframe? YapperTimeframe
 ---@param channelId? integer
 ---@param zoneId? integer
+local function compareLeaderboardWords(a, b)
+    if a.periodWords ~= b.periodWords then
+        return a.periodWords > b.periodWords
+    end
+    if a.count ~= b.count then
+        return a.count > b.count
+    end
+    return a.name < b.name
+end
+
+local function compareLeaderboardRecent(a, b)
+    if (a.lastSeen or 0) ~= (b.lastSeen or 0) then
+        return (a.lastSeen or 0) > (b.lastSeen or 0)
+    end
+    if a.count ~= b.count then
+        return a.count > b.count
+    end
+    return a.name < b.name
+end
+
+local function compareLeaderboardMsgs(a, b)
+    if a.count ~= b.count then
+        return a.count > b.count
+    end
+    if (a.lastSeen or 0) ~= (b.lastSeen or 0) then
+        return (a.lastSeen or 0) > (b.lastSeen or 0)
+    end
+    return a.name < b.name
+end
+
+local LEADERBOARD_COMPARATORS = {
+    words = compareLeaderboardWords,
+    recent = compareLeaderboardRecent,
+    msgs = compareLeaderboardMsgs,
+}
+
 ---@param sortMode? YapperSortMode
 ---@return YapperLeaderboardEntry[] entries, integer grandTotal
 function Store.GetLeaderboard(timeframe, channelId, zoneId, sortMode)
@@ -189,56 +225,46 @@ function Store.GetLeaderboard(timeframe, channelId, zoneId, sortMode)
     local entries = {}
     local grandTotal = 0
 
-    for playerKey, p in pairs(db.players) do
-        if not Util.IsSelfPlayer(playerKey, p) then
-            local count, periodWords = getPlayerStatsForFilter(playerKey, p, timeframe, channelId, zoneId, mutedIds, todayKey, last7Keys)
-            if count > 0 then
-                grandTotal = grandTotal + count
-                table.insert(entries, {
-                    key = playerKey,
-                    name = p.name or playerKey,
-                    class = p.class,
-                    race = p.race,
-                    sex = p.sex,
-                    faction = p.faction or Util.GetFactionFromRace(p.race),
-                    count = count,
-                    periodWords = periodWords,
-                    totalAll = p.total or 0,
-                    chars = p.chars or 0,
-                    words = p.words or 0,
-                    firstSeen = p.firstSeen,
-                    lastSeen = p.lastSeen,
-                    player = p,
-                })
-            end
+    local function considerPlayer(playerKey, p)
+        if not p or Util.IsSelfPlayer(playerKey, p) then
+            return
+        end
+        local count, periodWords = getPlayerStatsForFilter(playerKey, p, timeframe, channelId, zoneId, mutedIds, todayKey, last7Keys)
+        if count > 0 then
+            grandTotal = grandTotal + count
+            table.insert(entries, {
+                key = playerKey,
+                name = p.name or playerKey,
+                class = p.class,
+                race = p.race,
+                sex = p.sex,
+                faction = p.faction or Util.GetFactionFromRace(p.race),
+                count = count,
+                periodWords = periodWords,
+                totalAll = p.total or 0,
+                chars = p.chars or 0,
+                words = p.words or 0,
+                firstSeen = p.firstSeen,
+                lastSeen = p.lastSeen,
+                player = p,
+            })
         end
     end
 
-    table.sort(entries, function(a, b)
-        if sortMode == "words" then
-            if a.periodWords ~= b.periodWords then
-                return a.periodWords > b.periodWords
-            end
-            if a.count ~= b.count then
-                return a.count > b.count
-            end
-        elseif sortMode == "recent" then
-            if (a.lastSeen or 0) ~= (b.lastSeen or 0) then
-                return (a.lastSeen or 0) > (b.lastSeen or 0)
-            end
-            if a.count ~= b.count then
-                return a.count > b.count
-            end
-        else
-            if a.count ~= b.count then
-                return a.count > b.count
-            end
-            if (a.lastSeen or 0) ~= (b.lastSeen or 0) then
-                return (a.lastSeen or 0) > (b.lastSeen or 0)
+    if timeframe == "session" then
+        local session = Store.GetSession()
+        if session and session.players then
+            for playerKey in pairs(session.players) do
+                considerPlayer(playerKey, db.players[playerKey])
             end
         end
-        return a.name < b.name
-    end)
+    else
+        for playerKey, p in pairs(db.players) do
+            considerPlayer(playerKey, p)
+        end
+    end
+
+    table.sort(entries, LEADERBOARD_COMPARATORS[sortMode] or compareLeaderboardMsgs)
 
     return entries, grandTotal
 end
@@ -415,6 +441,13 @@ function Store.GetPlayerZoneBreakdown(playerKey, timeframe)
     return list
 end
 
+local function compareBreakdownDesc(a, b)
+    if a.count ~= b.count then
+        return a.count > b.count
+    end
+    return a.name < b.name
+end
+
 ---@param timeframe? YapperTimeframe
 ---@return YapperBreakdownItem[] zones, integer totalZoneMsgs
 function Store.GetZonesBreakdown(timeframe)
@@ -428,43 +461,49 @@ function Store.GetZonesBreakdown(timeframe)
     ---@type table<integer, integer>
     local totals = {}
     local grandTotal = 0
-    local todayKey = Util.GetDayKey(time())
-    local last7Keys = (timeframe == "7d") and Util.GetLastNDaysKeys(7) or nil
 
-    for playerKey, p in pairs(db.players) do
-        if not Util.IsSelfPlayer(playerKey, p) then
-            if timeframe == "session" then
-                local sp = session.players[playerKey]
-                if sp and sp.zones then
+    if timeframe == "session" then
+        if session and session.players then
+            for playerKey, sp in pairs(session.players) do
+                local p = db.players[playerKey]
+                if p and not Util.IsSelfPlayer(playerKey, p) and sp.zones then
                     for zid, cnt in pairs(sp.zones) do
                         totals[zid] = (totals[zid] or 0) + cnt
                         grandTotal = grandTotal + cnt
                     end
                 end
-            elseif timeframe == "today" then
-                local bucket = p.daily and p.daily[todayKey]
-                if bucket and bucket.zones then
-                    for zid, cnt in pairs(bucket.zones) do
-                        totals[zid] = (totals[zid] or 0) + cnt
-                        grandTotal = grandTotal + cnt
+            end
+        end
+    else
+        local todayKey = (timeframe == "today") and Util.GetDayKey(time()) or nil
+        local last7Keys = (timeframe == "7d") and Util.GetLastNDaysKeys(7) or nil
+        for playerKey, p in pairs(db.players) do
+            if not Util.IsSelfPlayer(playerKey, p) then
+                if timeframe == "today" then
+                    local bucket = p.daily and p.daily[todayKey]
+                    if bucket and bucket.zones then
+                        for zid, cnt in pairs(bucket.zones) do
+                            totals[zid] = (totals[zid] or 0) + cnt
+                            grandTotal = grandTotal + cnt
+                        end
                     end
-                end
-            elseif timeframe == "7d" and last7Keys then
-                if p.daily then
-                    for i = 1, #last7Keys do
-                        local bucket = p.daily[last7Keys[i]]
-                        if bucket and bucket.zones then
-                            for zid, cnt in pairs(bucket.zones) do
-                                totals[zid] = (totals[zid] or 0) + cnt
-                                grandTotal = grandTotal + cnt
+                elseif timeframe == "7d" and last7Keys then
+                    if p.daily then
+                        for i = 1, #last7Keys do
+                            local bucket = p.daily[last7Keys[i]]
+                            if bucket and bucket.zones then
+                                for zid, cnt in pairs(bucket.zones) do
+                                    totals[zid] = (totals[zid] or 0) + cnt
+                                    grandTotal = grandTotal + cnt
+                                end
                             end
                         end
                     end
-                end
-            elseif p.zones then
-                for zid, cnt in pairs(p.zones) do
-                    totals[zid] = (totals[zid] or 0) + cnt
-                    grandTotal = grandTotal + cnt
+                elseif p.zones then
+                    for zid, cnt in pairs(p.zones) do
+                        totals[zid] = (totals[zid] or 0) + cnt
+                        grandTotal = grandTotal + cnt
+                    end
                 end
             end
         end
@@ -483,12 +522,7 @@ function Store.GetZonesBreakdown(timeframe)
         end
     end
 
-    table.sort(list, function(a, b)
-        if a.count ~= b.count then
-            return a.count > b.count
-        end
-        return a.name < b.name
-    end)
+    table.sort(list, compareBreakdownDesc)
 
     return list, grandTotal
 end

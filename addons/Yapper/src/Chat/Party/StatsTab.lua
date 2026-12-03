@@ -44,11 +44,14 @@ local function openStatRowContextMenu(sessionData, sourceRow)
     ---@type YapperContextMenuItem[]
     local items = {}
 
-    if sourceRow and sourceRow.playerKey and ns.UI and ns.UI.OpenPlayerProfile then
+    local resolvedPlayerKey = sourceRow
+        and ((Actions.ResolveStatSourcePlayerKey and Actions.ResolveStatSourcePlayerKey(sourceRow)) or sourceRow.playerKey)
+        or nil
+    if resolvedPlayerKey and ns.UI and ns.UI.OpenPlayerProfile then
         table.insert(items, {
             label = "View Profile",
             onClick = function()
-                ns.UI.OpenPlayerProfile(sourceRow.playerKey)
+                ns.UI.OpenPlayerProfile(resolvedPlayerKey)
             end,
         })
     end

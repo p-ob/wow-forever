@@ -543,7 +543,6 @@ function ChatUI.ReflowMessages()
         return
     end
     if ui.msgWrap and not ui.msgWrap:IsShown() then
-        ChatUI.RenderActiveConversation()
         return
     end
 
@@ -1243,12 +1242,10 @@ function ChatUI.RenderActiveConversation()
 
     local feedItems = {}
     if kind == "all" or channelId then
-        feedItems = Store.GetFeed("all", channelId, nil, nil, state.threadSearchQuery)
+        feedItems = Store.GetFeed("all", channelId, nil, nil, state.threadSearchQuery, MAX_RENDERED_MESSAGES)
     end
 
-    local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
-    for i = feedStart, #feedItems do
-        local item = feedItems[i]
+    local function formatFeedEntry(item)
         local p = Store.GetPlayer(item.playerKey)
         local displayName = (p and p.name) or item.playerKey
         local classFile = p and p.class or nil
@@ -1281,7 +1278,7 @@ function ChatUI.RenderActiveConversation()
             line = string.format("%s%s%s: %s%s", tsPrefix, zoneSuffix, senderLink, msgText, repeatSuffix)
         end
 
-        table.insert(rendered, {
+        return {
             line = line,
             isMatch = isMatch,
             timestamp = item.t,
@@ -1290,27 +1287,53 @@ function ChatUI.RenderActiveConversation()
             senderName = displayName,
             rawText = tostring(item.m or ""),
             msgRef = item.msg,
-        })
+        }
     end
 
     if kind == "all" and not Store.IsChatChannelMuted("System") then
         local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
         if #sysMsgs > 0 then
-            local sysStart = math.max(1, #sysMsgs - MAX_RENDERED_MESSAGES + 1)
-            for i = sysStart, #sysMsgs do
-                table.insert(rendered, formatSystemLine(sysMsgs[i], true, state.threadSearchQuery))
-            end
-            for i = 1, #rendered do
-                rendered[i]._seq = i
-            end
-            table.sort(rendered, function(a, b)
-                local ta = a.timestamp or 0
-                local tb = b.timestamp or 0
-                if ta ~= tb then
-                    return ta < tb
+            -- Two-pointer tail merge of up to MAX_RENDERED_MESSAGES raw entries before formatting
+            local fi = #feedItems
+            local si = #sysMsgs
+            local mergedRev = {}
+            while #mergedRev < MAX_RENDERED_MESSAGES and (fi >= 1 or si >= 1) do
+                if si < 1 then
+                    table.insert(mergedRev, { isSys = false, item = feedItems[fi] })
+                    fi = fi - 1
+                elseif fi < 1 then
+                    table.insert(mergedRev, { isSys = true, item = sysMsgs[si] })
+                    si = si - 1
+                else
+                    local ft = feedItems[fi].t or 0
+                    local st = sysMsgs[si].t or 0
+                    if st >= ft then
+                        table.insert(mergedRev, { isSys = true, item = sysMsgs[si] })
+                        si = si - 1
+                    else
+                        table.insert(mergedRev, { isSys = false, item = feedItems[fi] })
+                        fi = fi - 1
+                    end
                 end
-                return (a._seq or 0) < (b._seq or 0)
-            end)
+            end
+            for i = #mergedRev, 1, -1 do
+                local m = mergedRev[i]
+                if m.isSys then
+                    table.insert(rendered, formatSystemLine(m.item, true, state.threadSearchQuery))
+                else
+                    table.insert(rendered, formatFeedEntry(m.item))
+                end
+            end
+        else
+            local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
+            for i = feedStart, #feedItems do
+                table.insert(rendered, formatFeedEntry(feedItems[i]))
+            end
+        end
+    else
+        local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
+        for i = feedStart, #feedItems do
+            table.insert(rendered, formatFeedEntry(feedItems[i]))
         end
     end
 
@@ -1329,9 +1352,22 @@ function ChatUI.BuildConversationPane(rightPane)
     Widgets.StylePanel(threadHeader, Theme.HEADER_BG, Theme.BORDER_SUBTLE)
     ui.threadHeader = threadHeader
 
+    local threadSearchToken = 0
     ui.threadSearchBox = Widgets.CreateSearchBox(threadHeader, "Filter thread...", function(text)
         state.threadSearchQuery = text
-        ChatUI.RenderActiveConversation()
+        if C_Timer and C_Timer.After and text ~= "" then
+            threadSearchToken = threadSearchToken + 1
+            local token = threadSearchToken
+            C_Timer.After(0.15, function()
+                if token ~= threadSearchToken then
+                    return
+                end
+                ChatUI.RenderActiveConversation()
+            end)
+        else
+            threadSearchToken = threadSearchToken + 1
+            ChatUI.RenderActiveConversation()
+        end
     end)
     ui.threadSearchBox:SetSize(124, 20)
     ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)

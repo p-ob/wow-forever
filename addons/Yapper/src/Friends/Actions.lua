@@ -72,6 +72,33 @@ end
 ---@field isInWoW boolean
 ---@field isPinned boolean
 
+local function sortOnlineFriend(a, b)
+    if a.isPinned ~= b.isPinned then
+        return a.isPinned
+    end
+    if a.isInWoW ~= b.isInWoW then
+        return a.isInWoW
+    end
+    if a.isBNet ~= b.isBNet then
+        return a.isBNet
+    end
+    return (a._sortName or a.displayName) < (b._sortName or b.displayName)
+end
+
+local function sortOfflineFriend(a, b)
+    if a.isPinned ~= b.isPinned then
+        return a.isPinned
+    end
+    if a.isBNet ~= b.isBNet then
+        return a.isBNet
+    end
+    return (a._sortName or a.displayName) < (b._sortName or b.displayName)
+end
+
+local function sortIgnoreEntry(a, b)
+    return (a._sortName or a.name) < (b._sortName or b.name)
+end
+
 ---@return { online: YapperFriendRosterEntry[], offline: YapperFriendRosterEntry[], onlineCount: integer, totalCount: integer }
 function Actions.GetFriendsRoster()
     ---@type YapperFriendRosterEntry[]
@@ -199,31 +226,14 @@ function Actions.GetFriendsRoster()
         end
     end
 
-    local function sortOnline(a, b)
-        if a.isPinned ~= b.isPinned then
-            return a.isPinned
-        end
-        if a.isInWoW ~= b.isInWoW then
-            return a.isInWoW
-        end
-        if a.isBNet ~= b.isBNet then
-            return a.isBNet
-        end
-        return a.displayName:lower() < b.displayName:lower()
+    for i = 1, #online do
+        online[i]._sortName = online[i].displayName:lower()
     end
-
-    local function sortOffline(a, b)
-        if a.isPinned ~= b.isPinned then
-            return a.isPinned
-        end
-        if a.isBNet ~= b.isBNet then
-            return a.isBNet
-        end
-        return a.displayName:lower() < b.displayName:lower()
+    for i = 1, #offline do
+        offline[i]._sortName = offline[i].displayName:lower()
     end
-
-    table.sort(online, sortOnline)
-    table.sort(offline, sortOffline)
+    table.sort(online, sortOnlineFriend)
+    table.sort(offline, sortOfflineFriend)
 
     return {
         online = online,
@@ -282,6 +292,18 @@ end
 ---@field name string
 ---@field playerKey string
 
+---@return integer
+function Actions.GetIgnoreCount()
+    if not (C_FriendList and C_FriendList.GetNumIgnores) then
+        return 0
+    end
+    local okNum, num = pcall(C_FriendList.GetNumIgnores)
+    if okNum and type(num) == "number" and num > 0 then
+        return num
+    end
+    return 0
+end
+
 ---@return YapperIgnoreEntry[]
 function Actions.GetIgnoreList()
     ---@type YapperIgnoreEntry[]
@@ -301,13 +323,12 @@ function Actions.GetIgnoreList()
             table.insert(out, {
                 index = i,
                 name = name,
+                _sortName = name:lower(),
                 playerKey = normKey,
             })
         end
     end
-    table.sort(out, function(a, b)
-        return a.name:lower() < b.name:lower()
-    end)
+    table.sort(out, sortIgnoreEntry)
     return out
 end
 

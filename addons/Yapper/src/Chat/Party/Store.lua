@@ -148,19 +148,38 @@ local function dedupePartyMembers(thread)
     end
 
     -- 2. Merge first-name-only UnitName() entries (e.g. "Aria") into full surname entries (e.g. "Aria Thornfield")
+    -- O(M) index by lowercase first word of multi-word names
+    local fullByFirstWord = {}
+    for fullKey, fullM in pairs(thread.members) do
+        local fName = fullM.name or fullKey
+        local firstWord = fName:match("^([^%s]+)%s+")
+        if firstWord then
+            local fwLower = firstWord:lower()
+            local bucket = fullByFirstWord[fwLower]
+            if not bucket then
+                bucket = {}
+                fullByFirstWord[fwLower] = bucket
+            end
+            table.insert(bucket, { key = fullKey, member = fullM })
+        end
+    end
+
     local shortDeletes = {}
     for shortKey, shortM in pairs(thread.members) do
         local sName = shortM.name or shortKey
         if not sName:find(" ", 1, true) then
-            local prefix = sName:lower() .. " "
-            for fullKey, fullM in pairs(thread.members) do
-                if fullKey ~= shortKey and not shortDeletes[fullKey] then
-                    local fName = (fullM.name or fullKey):lower()
-                    local classOk = (not shortM.class) or (not fullM.class) or (shortM.class == fullM.class)
-                    if classOk and fName:sub(1, #prefix) == prefix then
-                        mergeInto(fullM, shortM)
-                        shortDeletes[shortKey] = true
-                        break
+            local candidates = fullByFirstWord[sName:lower()]
+            if candidates then
+                for i = 1, #candidates do
+                    local cand = candidates[i]
+                    if cand.key ~= shortKey and not shortDeletes[cand.key] then
+                        local fullM = cand.member
+                        local classOk = (not shortM.class) or (not fullM.class) or (shortM.class == fullM.class)
+                        if classOk then
+                            mergeInto(fullM, shortM)
+                            shortDeletes[shortKey] = true
+                            break
+                        end
                     end
                 end
             end
@@ -332,25 +351,45 @@ local function snapshotGroupMembers(thread)
 
                 local existingMember = thread.members[memberKey]
                 local subgroup = raidSubgroupByUnit[unit] or (existingMember and existingMember.subgroup) or nil
-                thread.members[memberKey] = {
-                    key = memberKey,
-                    name = Store.PickBestDisplayName(existingMember and existingMember.name or nil, displayName),
-                    class = classToken or (existingMember and existingMember.class) or nil,
-                    guid = validGuid or (existingMember and existingMember.guid) or nil,
-                    race = uRace or (existingMember and existingMember.race) or nil,
-                    sex = uSex or (existingMember and existingMember.sex) or nil,
-                    level = uLevel or (existingMember and existingMember.level) or nil,
-                    isLeader = isLeader,
-                    isAssistant = isAssistant,
-                    subgroup = subgroup,
-                    raidTarget = raidTarget,
-                    role = uRole or (existingMember and existingMember.role) or nil,
-                    isDead = uDead,
-                    isGhost = uGhost,
-                    zone = uZone or (existingMember and existingMember.zone) or nil,
-                    left = nil,
-                    offline = isOffline,
-                }
+                if existingMember then
+                    existingMember.key = memberKey
+                    existingMember.name = Store.PickBestDisplayName(existingMember.name, displayName)
+                    existingMember.class = classToken or existingMember.class
+                    existingMember.guid = validGuid or existingMember.guid
+                    existingMember.race = uRace or existingMember.race
+                    existingMember.sex = uSex or existingMember.sex
+                    existingMember.level = uLevel or existingMember.level
+                    existingMember.isLeader = isLeader
+                    existingMember.isAssistant = isAssistant
+                    existingMember.subgroup = subgroup
+                    existingMember.raidTarget = raidTarget
+                    existingMember.role = uRole or existingMember.role
+                    existingMember.isDead = uDead
+                    existingMember.isGhost = uGhost
+                    existingMember.zone = uZone or existingMember.zone
+                    existingMember.left = nil
+                    existingMember.offline = isOffline
+                else
+                    thread.members[memberKey] = {
+                        key = memberKey,
+                        name = displayName,
+                        class = classToken,
+                        guid = validGuid,
+                        race = uRace,
+                        sex = uSex,
+                        level = uLevel,
+                        isLeader = isLeader,
+                        isAssistant = isAssistant,
+                        subgroup = subgroup,
+                        raidTarget = raidTarget,
+                        role = uRole,
+                        isDead = uDead,
+                        isGhost = uGhost,
+                        zone = uZone,
+                        left = nil,
+                        offline = isOffline,
+                    }
+                end
             end
         end
     end
@@ -735,11 +774,17 @@ function Store.ResolvePartyParticipant(active, rawName)
     local normKey, shortName = Util.NormalizePlayer(trimmed)
     local normLower = normKey:lower()
     local shortLower = shortName:lower()
+    local trimmedLower = trimmed:lower()
 
     if active and type(active.members) == "table" then
+        -- Fast direct key lookup before scanning
+        local direct = active.members[normKey]
+        if direct then
+            return direct.name or shortName, normKey, direct.class
+        end
         for key, m in pairs(active.members) do
             local mNameLower = (m.name or key):lower()
-            if key:lower() == normLower or mNameLower == shortLower or mNameLower == trimmed:lower() then
+            if key:lower() == normLower or mNameLower == shortLower or mNameLower == trimmedLower then
                 return m.name or shortName, key, m.class
             end
         end

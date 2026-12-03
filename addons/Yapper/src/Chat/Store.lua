@@ -25,8 +25,9 @@ end
 ---@param zoneId? integer
 ---@param factionFilter? YapperFaction
 ---@param searchQuery? string
+---@param limit? integer
 ---@return YapperFeedItem[]
-function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery)
+function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery, limit)
     timeframe = timeframe or "session"
     local db = Store.GetDB()
     if not db then
@@ -74,6 +75,95 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery)
                 todayStart = ts
             end
         end
+    end
+
+    -- Fast reverse-scan path when caller only needs the most recent `limit` items
+    if type(limit) == "number" and limit > 0 then
+        ---@type YapperFeedItem[]
+        local revOut = {}
+        for i = #chronologicalFeed, 1, -1 do
+            local item = chronologicalFeed[i]
+            local itemT = item.t or 0
+            if cutoffTime and itemT < cutoffTime then
+                break
+            end
+            if timeframe == "today" and todayStart and itemT < todayStart then
+                break
+            end
+
+            local ok = true
+            if item.msg and item.msg.owner and not Store.IsOwnedByCurrentChar(item.msg.owner) then
+                ok = false
+            elseif timeframe == "today" and not todayStart and Util.GetDayKey(itemT) ~= todayKey then
+                ok = false
+            end
+
+            if ok and zoneId and item.z ~= zoneId then
+                ok = false
+            elseif ok and channelId and item.c ~= channelId then
+                ok = false
+            elseif ok and mutedIds and mutedIds[item.c] then
+                ok = false
+            end
+
+            local p = ok and db.players[item.playerKey] or nil
+            if ok and factionFilter then
+                local f = p and (p.faction or Util.GetFactionFromRace(p.race)) or nil
+                if f ~= factionFilter then
+                    ok = false
+                end
+            end
+
+            if ok and needle ~= "" then
+                local nameLower = ((p and p.name) or item.playerKey):lower()
+                local textLower = tostring(item.m or ""):lower()
+                local chanLower = Store.GetChannelName(item.c):lower()
+                if not (nameLower:find(needle, 1, true) or textLower:find(needle, 1, true) or chanLower:find(needle, 1, true)) then
+                    ok = false
+                end
+            end
+
+            if ok then
+                local prev = revOut[#revOut]
+                if foldSpam
+                    and prev
+                    and prev.playerKey == item.playerKey
+                    and prev.c == item.c
+                    and prev.sh == item.sh
+                    and prev.m == item.m
+                    and ((prev._oldestT or prev.t) - itemT) <= foldWindow
+                then
+                    prev.repeatCount = (prev.repeatCount or 1) + 1
+                    prev._oldestT = itemT
+                else
+                    if #revOut >= limit then
+                        break
+                    end
+                    table.insert(revOut, {
+                        t = item.t,
+                        _oldestT = itemT,
+                        c = item.c,
+                        z = item.z,
+                        sh = item.sh,
+                        to = item.to,
+                        m = item.m,
+                        playerKey = item.playerKey,
+                        msg = item.msg,
+                        repeatCount = 1,
+                    })
+                end
+            end
+        end
+
+        ---@type YapperFeedItem[]
+        local out = {}
+        local n = #revOut
+        for i = 1, n do
+            local entry = revOut[n - i + 1]
+            entry._oldestT = nil
+            out[i] = entry
+        end
+        return out
     end
 
     ---@type YapperFeedItem[]
@@ -154,6 +244,10 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery)
     return out
 end
 
+local function compareDrawerMsgAsc(a, b)
+    return (a.msg.t or 0) < (b.msg.t or 0)
+end
+
 ---@param playerKey string
 ---@param zoneId? integer
 ---@return YapperDrawerMessage[] items, integer totalSaved
@@ -177,7 +271,7 @@ function Store.GetPlayerConversation(playerKey, zoneId)
     -- Include outgoing whispers you sent TO this player (when not viewing yourself or a zone filter)
     if not zoneId and not Util.IsSelfPlayer(playerKey, p) then
         local db = Store.GetDB()
-        local whisperId = db and db.channelMap and db.channelMap["Whisper"]
+        local whisperId = db and db.channelToId and db.channelToId["Whisper"]
         local _, selfPlayer = getSelfRecord()
         if selfPlayer and selfPlayer.messages then
             local targetKeyLower = playerKey:lower()
@@ -196,9 +290,7 @@ function Store.GetPlayerConversation(playerKey, zoneId)
         end
     end
 
-    table.sort(combined, function(a, b)
-        return (a.msg.t or 0) < (b.msg.t or 0)
-    end)
+    table.sort(combined, compareDrawerMsgAsc)
 
     return combined, #ownMessages
 end
@@ -485,9 +577,12 @@ function Store.GetDMThreads()
     end
 
     if whisperId then
-        -- 1. Incoming whispers from other players (scoped to current character)
-        for playerKey, p in pairs(db.players) do
-            if not Util.IsSelfPlayer(playerKey, p)
+        -- 1. Incoming whispers from other players (scoped to current character via whisper partner index)
+        local whisperKeys = Store.GetWhisperPartnerKeys and Store.GetWhisperPartnerKeys() or db.players
+        for playerKey in pairs(whisperKeys) do
+            local p = db.players[playerKey]
+            if p
+                and not Util.IsSelfPlayer(playerKey, p)
                 and (not p.channels or p.channels[whisperId])
                 and type(p.messages) == "table"
             then

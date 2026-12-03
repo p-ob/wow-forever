@@ -673,14 +673,20 @@ function Store.SetRetentionLimits(maxPerPlayer, maxTotal)
     if not db or not db.config then
         return
     end
+    local prevPerPlayer = db.config.maxMessagesPerPlayer
+    local loweredPerPlayer = false
     if type(maxPerPlayer) == "number" then
-        db.config.maxMessagesPerPlayer = math.max(20, math.min(5000, math.floor(maxPerPlayer + 0.5)))
+        local nextPerPlayer = math.max(20, math.min(5000, math.floor(maxPerPlayer + 0.5)))
+        db.config.maxMessagesPerPlayer = nextPerPlayer
+        loweredPerPlayer = (prevPerPlayer == nil) or (nextPerPlayer < prevPerPlayer)
     end
     if type(maxTotal) == "number" then
         db.config.maxTotalMessages = math.max(1000, math.min(200000, math.floor(maxTotal + 0.5)))
     end
-    for _, p in pairs(db.players) do
-        Store.PrunePlayerMessages(p, db.config.maxMessagesPerPlayer)
+    if loweredPerPlayer then
+        for _, p in pairs(db.players) do
+            Store.PrunePlayerMessages(p, db.config.maxMessagesPerPlayer)
+        end
     end
     if (db.totalMessages or 0) > db.config.maxTotalMessages then
         Store.PruneGlobalMessageCap()

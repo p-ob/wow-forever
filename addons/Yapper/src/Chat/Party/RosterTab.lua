@@ -757,26 +757,29 @@ function ChatUI.RenderPartyRoster(party)
         card.member = m
         card.party = party
 
-        if isCompact then
-            card.portraitFrame:SetSize(16, 16)
-            card.portraitFrame:ClearAllPoints()
-            card.portraitFrame:SetPoint("LEFT", card, "LEFT", 5, 0)
-            card.readyText:ClearAllPoints()
-            card.readyText:SetPoint("RIGHT", card, "RIGHT", -6, 0)
-            card.nameText:ClearAllPoints()
-            card.nameText:SetPoint("LEFT", card.portraitFrame, "RIGHT", 6, 0)
-            card.nameText:SetPoint("RIGHT", card.readyText, "LEFT", -4, 0)
-            card.subText:Hide()
-        else
-            card.portraitFrame:SetSize(32, 32)
-            card.portraitFrame:ClearAllPoints()
-            card.portraitFrame:SetPoint("LEFT", card, "LEFT", 7, 0)
-            card.readyText:ClearAllPoints()
-            card.readyText:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -7)
-            card.nameText:ClearAllPoints()
-            card.nameText:SetPoint("TOPLEFT", card.portraitFrame, "TOPRIGHT", 7, -1)
-            card.nameText:SetPoint("RIGHT", card.readyText, "LEFT", -4, 0)
-            card.subText:Show()
+        if card._lastCompact ~= isCompact then
+            card._lastCompact = isCompact
+            if isCompact then
+                card.portraitFrame:SetSize(16, 16)
+                card.portraitFrame:ClearAllPoints()
+                card.portraitFrame:SetPoint("LEFT", card, "LEFT", 5, 0)
+                card.readyText:ClearAllPoints()
+                card.readyText:SetPoint("RIGHT", card, "RIGHT", -6, 0)
+                card.nameText:ClearAllPoints()
+                card.nameText:SetPoint("LEFT", card.portraitFrame, "RIGHT", 6, 0)
+                card.nameText:SetPoint("RIGHT", card.readyText, "LEFT", -4, 0)
+                card.subText:Hide()
+            else
+                card.portraitFrame:SetSize(32, 32)
+                card.portraitFrame:ClearAllPoints()
+                card.portraitFrame:SetPoint("LEFT", card, "LEFT", 7, 0)
+                card.readyText:ClearAllPoints()
+                card.readyText:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -7)
+                card.nameText:ClearAllPoints()
+                card.nameText:SetPoint("TOPLEFT", card.portraitFrame, "TOPRIGHT", 7, -1)
+                card.nameText:SetPoint("RIGHT", card.readyText, "LEFT", -4, 0)
+                card.subText:Show()
+            end
         end
 
         local isDeadOrGhost = (not isDeparted) and (not isOffline) and party.active and ((m.isDead == true) or (m.isGhost == true))
@@ -829,29 +832,31 @@ function ChatUI.RenderPartyRoster(party)
             card:SetAlpha(isDeadOrGhost and 0.78 or 1.0)
         end
 
-        local subParts = {}
-        local lvl = m.level or (mp and mp.level)
-        if lvl and lvl > 0 then
-            table.insert(subParts, "Lvl " .. lvl)
-        end
-        local classLabel = (mp and mp.localizedClass) or cls
-        if classLabel and classLabel ~= "" then
-            table.insert(subParts, classLabel)
-        end
-        if party.active and not isDeparted and not isOffline and m.zone and m.zone ~= "" then
-            local diffZone = (selfZone ~= nil) and (m.zone ~= selfZone)
-            if diffZone then
-                table.insert(subParts, "|cffffc252" .. m.zone .. "|r")
-            else
-                table.insert(subParts, "|cffb8b0a0" .. m.zone .. "|r")
+        if not isCompact then
+            local subParts = {}
+            local lvl = m.level or (mp and mp.level)
+            if lvl and lvl > 0 then
+                table.insert(subParts, "Lvl " .. lvl)
             end
-        elseif mp and mp.guild and mp.guild ~= "" then
-            table.insert(subParts, "|cff6fd68a<" .. mp.guild .. ">|r")
+            local classLabel = (mp and mp.localizedClass) or cls
+            if classLabel and classLabel ~= "" then
+                table.insert(subParts, classLabel)
+            end
+            if party.active and not isDeparted and not isOffline and m.zone and m.zone ~= "" then
+                local diffZone = (selfZone ~= nil) and (m.zone ~= selfZone)
+                if diffZone then
+                    table.insert(subParts, "|cffffc252" .. m.zone .. "|r")
+                else
+                    table.insert(subParts, "|cffb8b0a0" .. m.zone .. "|r")
+                end
+            elseif mp and mp.guild and mp.guild ~= "" then
+                table.insert(subParts, "|cff6fd68a<" .. mp.guild .. ">|r")
+            end
+            if #subParts == 0 then
+                table.insert(subParts, party.active and "In group" or "Party member")
+            end
+            card.subText:SetText("|cff8c96a6" .. table.concat(subParts, " · ") .. "|r")
         end
-        if #subParts == 0 then
-            table.insert(subParts, party.active and "In group" or "Party member")
-        end
-        card.subText:SetText("|cff8c96a6" .. table.concat(subParts, " · ") .. "|r")
 
         local rState = party.active and Store.GetMemberReadyState(m.key) or nil
         if rState == "ready" then
