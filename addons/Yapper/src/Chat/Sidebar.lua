@@ -21,6 +21,8 @@ local EXCLUDED_SIDEBAR_CHANNELS = {
     Party = true,
     Instance = true,
     Raid = true,
+    RaidWarning = true,
+    Channel = true,
 }
 
 local PERMANENT_CHANNELS = {

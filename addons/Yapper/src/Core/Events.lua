@@ -618,6 +618,12 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             return
         end
 
+        local hasBase = type(channelBaseName) == "string" and Util.Trim(channelBaseName) ~= ""
+        local hasFull = type(channelName) == "string" and Util.Trim(channelName) ~= ""
+        if not hasBase and not hasFull then
+            return
+        end
+
         local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID)
         handleRecordedMessage(recorded, threadId, isSelf)
     elseif LOCAL_CHAT_EVENTS[event] then

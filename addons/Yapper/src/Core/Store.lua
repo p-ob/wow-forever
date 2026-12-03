@@ -30,6 +30,8 @@ local chronologicalFeed = {}
 local playersByGuid = {}
 ---@type table<string, boolean>
 local backfillPending = {}
+---@type table<integer, boolean>
+local activeChannelIds = {}
 
 ---@param maxFeed integer
 local function trimChronologicalFeed(maxFeed)
@@ -490,6 +492,8 @@ local function rebuildChronologicalFeed()
     chronologicalFeed = {}
     playersByGuid = {}
     backfillPending = {}
+    activeChannelIds = {}
+    activeChannelIds = {}
     if not db then
         return
     end
@@ -497,6 +501,9 @@ local function rebuildChronologicalFeed()
         if type(p.messages) == "table" then
             for i = 1, #p.messages do
                 local m = p.messages[i]
+                if m.c then
+                    activeChannelIds[m.c] = true
+                end
                 table.insert(chronologicalFeed, {
                     t = m.t or 0,
                     c = m.c,
@@ -857,8 +864,8 @@ function Store.GetKnownChannelNames()
         return {}
     end
     local out = {}
-    for _, name in pairs(db.channels) do
-        if type(name) == "string" and name ~= "" then
+    for cid, name in pairs(db.channels) do
+        if activeChannelIds[cid] and type(name) == "string" and name ~= "" then
             table.insert(out, name)
         end
     end
@@ -1316,6 +1323,7 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         playerKey = playerKey,
         msg = msgRecord,
     })
+    activeChannelIds[channelId] = true
     local maxFeed = Config.MAX_FEED_MESSAGES or 500
     if #chronologicalFeed > (maxFeed + 256) then
         trimChronologicalFeed(maxFeed)
@@ -1389,6 +1397,7 @@ function Store.ResetAll()
     chronologicalFeed = {}
     playersByGuid = {}
     backfillPending = {}
+    activeChannelIds = {}
     if Store.ClearAllUnread then
         Store.ClearAllUnread()
     end
