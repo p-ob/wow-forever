@@ -512,6 +512,25 @@ local function hideAllPools()
     end
 end
 
+local CLIENT_PROGRAM_NAMES = {
+    BSAp = "Battle.net App",
+    App = "Battle.net App",
+    WoW = "World of Warcraft",
+    WoWC = "World of Warcraft",
+    D4 = "Diablo IV",
+    Fen = "Diablo IV",
+    D3 = "Diablo III",
+    OSI = "Diablo II: Resurrected",
+    ANBS = "Diablo Immortal",
+    Pro = "Overwatch",
+    WTCG = "Hearthstone",
+    Hero = "Heroes of the Storm",
+    S2 = "StarCraft II",
+    S1 = "StarCraft",
+    W3 = "Warcraft III",
+    RTRO = "Blizzard Arcade",
+}
+
 ---@param entry YapperFriendRosterEntry
 ---@return string
 local function formatFriendSubtitle(entry)
@@ -534,7 +553,7 @@ local function formatFriendSubtitle(entry)
                 if entry.richPresence then
                     table.insert(parts, entry.richPresence)
                 elseif entry.clientProgram then
-                    table.insert(parts, entry.clientProgram)
+                    table.insert(parts, CLIENT_PROGRAM_NAMES[entry.clientProgram] or entry.clientProgram)
                 else
                     table.insert(parts, "Online on Battle.net")
                 end
@@ -603,37 +622,22 @@ function FriendsView.Refresh()
     }
     for i = 1, #tabSpecs do
         local spec = tabSpecs[i]
-        local btn = ui.subTabButtons[spec.key]
-        if btn then
-            local active = (state.subTab == spec.key)
-            Widgets.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
-            if btn._accent then
-                btn._accent:SetShown(active)
-            end
-            if btn._label then
-                btn._label:SetText(spec.label)
-                if active then
-                    btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-                else
-                    btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-                end
-            end
-        end
+        Widgets.SetTabActive(ui.subTabButtons[spec.key], state.subTab == spec.key, spec.label)
     end
 
     -- Status button
     if ui.statusBtn and ui.statusBtn._label then
         local meta = STATUS_META[selfStatus] or STATUS_META.online
-        ui.statusBtn._label:SetText("|cff" .. meta.hex .. "●|r " .. meta.label)
+        ui.statusBtn._label:SetText("   " .. meta.label)
+        if ui.statusDot then
+            ui.statusDot:SetColorTexture(meta.r, meta.g, meta.b, 1.0)
+        end
     end
 
     -- Sync broadcast text when not actively editing
     if ui.broadcastInput and not ui.broadcastInput:HasFocus() and state.lastBroadcastSynced ~= broadcastText then
         state.lastBroadcastSynced = broadcastText
         ui.broadcastInput:SetText(broadcastText)
-        if ui.broadcastPlaceholder then
-            ui.broadcastPlaceholder:SetShown(broadcastText == "")
-        end
     end
     if ui.broadcastInput then
         ui.broadcastInput:SetEnabled(bnetConnected)
@@ -856,48 +860,33 @@ function FriendsView.Mount(container, mainFrame)
     local prevTab = nil
     for i = 1, #subDefs do
         local def = subDefs[i]
-        local btn = CreateFrame("Button", nil, subTabBar)
-        btn:SetSize(def.width, 22)
-        if prevTab then
-            btn:SetPoint("LEFT", prevTab, "RIGHT", 4, 0)
-        else
-            btn:SetPoint("LEFT", subTabBar, "LEFT", 0, 0)
-        end
-        local bg = btn:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints(btn)
-        Widgets.SetColor(bg, Theme.TAB_IDLE)
-        btn._bg = bg
-
-        local accent = btn:CreateTexture(nil, "ARTWORK")
-        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 0)
-        accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 0)
-        accent:SetHeight(2)
-        Widgets.SetColor(accent, Theme.ACCENT)
-        accent:Hide()
-        btn._accent = accent
-
-        local label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        label:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        label:SetText(def.label)
-        btn._label = label
-
-        btn:SetScript("OnClick", function()
+        local btn = Widgets.CreateTabButton(subTabBar, def.label, function()
             state.subTab = def.key
             state.confirmRemoveKey = nil
             if ui.scrollFrame then
                 ui.scrollFrame:SetVerticalScroll(0)
             end
             FriendsView.Refresh()
-        end)
+        end, { width = def.width, height = 22 })
+        if prevTab then
+            btn:SetPoint("LEFT", prevTab, "RIGHT", 4, 0)
+        else
+            btn:SetPoint("LEFT", subTabBar, "LEFT", 0, 0)
+        end
         ui.subTabButtons[def.key] = btn
         prevTab = btn
     end
 
-    local statusBtn = Widgets.CreateActionButton(subTabBar, "Online", function(self)
+    local statusBtn = Widgets.CreateActionButton(subTabBar, "   Online", function(self)
         showStatusMenu(self)
     end)
     statusBtn:SetSize(86, 22)
     statusBtn:SetPoint("RIGHT", subTabBar, "RIGHT", 0, 0)
+    local statusDot = statusBtn:CreateTexture(nil, "OVERLAY")
+    statusDot:SetSize(8, 8)
+    statusDot:SetPoint("LEFT", statusBtn, "LEFT", 10, 0)
+    statusDot:SetColorTexture(STATUS_META.online.r, STATUS_META.online.g, STATUS_META.online.b, 1.0)
+    ui.statusDot = statusDot
     Widgets.AttachTooltip(statusBtn, "Presence Status", "Switch your Battle.net status (Online, AFK, DND, or Appear Offline).")
     ui.statusBtn = statusBtn
 
@@ -908,42 +897,24 @@ function FriendsView.Mount(container, mainFrame)
     broadcastRow:SetHeight(24)
     ui.broadcastRow = broadcastRow
 
-    local addFriendBtn = Widgets.CreateActionButton(broadcastRow, "+ Add", showAddFriendPrompt, Theme.BORDER_GOLD)
+    local addFriendBtn = Widgets.CreateActionButton(broadcastRow, "+ Add", showAddFriendPrompt)
     addFriendBtn:SetSize(64, 24)
     addFriendBtn:SetPoint("RIGHT", broadcastRow, "RIGHT", 0, 0)
     Widgets.AttachTooltip(addFriendBtn, "Add Friend", "Add a character friend by name or send a Battle.net friend request via BattleTag#1234.")
     ui.addFriendBtn = addFriendBtn
 
-    local broadcastWrap = CreateFrame("Frame", nil, broadcastRow)
-    broadcastWrap:SetPoint("TOPLEFT", broadcastRow, "TOPLEFT", 0, 0)
-    broadcastWrap:SetPoint("BOTTOMRIGHT", addFriendBtn, "BOTTOMLEFT", -6, 0)
-    Widgets.StylePanel(broadcastWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
-
-    local broadcastInput = CreateFrame("EditBox", nil, broadcastWrap)
-    broadcastInput:SetPoint("TOPLEFT", broadcastWrap, "TOPLEFT", 8, -2)
-    broadcastInput:SetPoint("BOTTOMRIGHT", broadcastWrap, "BOTTOMRIGHT", -8, 2)
-    broadcastInput:SetFontObject("GameFontHighlightSmall")
-    broadcastInput:SetAutoFocus(false)
-    broadcastInput:SetMaxLetters(127)
-
-    local bPlaceholder = broadcastWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    bPlaceholder:SetPoint("LEFT", broadcastWrap, "LEFT", 8, 0)
-    bPlaceholder:SetText("Broadcast message to Battle.net friends (Enter to save)...")
-    ui.broadcastPlaceholder = bPlaceholder
-
-    broadcastInput:SetScript("OnTextChanged", function(self)
-        bPlaceholder:SetShown((self:GetText() or "") == "")
-    end)
-    broadcastInput:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
-    end)
-    broadcastInput:SetScript("OnEnterPressed", function(self)
-        local txt = self:GetText() or ""
-        Actions.SetBroadcastMessage(txt)
-        state.lastBroadcastSynced = Util.Trim(txt)
-        self:ClearFocus()
-        FriendsView.Refresh()
-    end)
+    local broadcastInput = Widgets.CreateTextInput(broadcastRow, {
+        placeholder = "Broadcast message to Battle.net friends (Enter to save)...",
+        maxLetters = 127,
+        onEnter = function(txt, editBox)
+            Actions.SetBroadcastMessage(txt)
+            state.lastBroadcastSynced = Util.Trim(txt)
+            editBox:ClearFocus()
+            FriendsView.Refresh()
+        end,
+    })
+    broadcastInput:SetPoint("TOPLEFT", broadcastRow, "TOPLEFT", 0, 0)
+    broadcastInput:SetPoint("BOTTOMRIGHT", addFriendBtn, "BOTTOMLEFT", -6, 0)
     ui.broadcastInput = broadcastInput
 
     -- Row 3 (Friends): Search + Offline toggle
@@ -977,7 +948,7 @@ function FriendsView.Mount(container, mainFrame)
     ui.ignoreRow = ignoreRow
 
     local addIgnoreBtn = Widgets.CreateActionButton(ignoreRow, "Ignore", function()
-        local name = ui.ignoreInput and (ui.ignoreInput:GetText() or "") or ""
+        local name = ui.ignoreInput and ui.ignoreInput:GetText() or ""
         if Actions.AddIgnoreByName(name) then
             ui.ignoreInput:SetText("")
             ui.ignoreInput:ClearFocus()
@@ -987,36 +958,19 @@ function FriendsView.Mount(container, mainFrame)
     addIgnoreBtn:SetSize(64, 24)
     addIgnoreBtn:SetPoint("RIGHT", ignoreRow, "RIGHT", 0, 0)
 
-    local ignoreWrap = CreateFrame("Frame", nil, ignoreRow)
-    ignoreWrap:SetPoint("TOPLEFT", ignoreRow, "TOPLEFT", 0, 0)
-    ignoreWrap:SetPoint("BOTTOMRIGHT", addIgnoreBtn, "BOTTOMLEFT", -6, 0)
-    Widgets.StylePanel(ignoreWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
-
-    local ignoreInput = CreateFrame("EditBox", nil, ignoreWrap)
-    ignoreInput:SetPoint("TOPLEFT", ignoreWrap, "TOPLEFT", 8, -2)
-    ignoreInput:SetPoint("BOTTOMRIGHT", ignoreWrap, "BOTTOMRIGHT", -8, 2)
-    ignoreInput:SetFontObject("GameFontHighlightSmall")
-    ignoreInput:SetAutoFocus(false)
-    ignoreInput:SetMaxLetters(64)
-
-    local igPlaceholder = ignoreWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    igPlaceholder:SetPoint("LEFT", ignoreWrap, "LEFT", 8, 0)
-    igPlaceholder:SetText("Enter player name to ignore...")
-    ui.ignorePlaceholder = igPlaceholder
-
-    ignoreInput:SetScript("OnTextChanged", function(self)
-        igPlaceholder:SetShown((self:GetText() or "") == "")
-    end)
-    ignoreInput:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
-    end)
-    ignoreInput:SetScript("OnEnterPressed", function(self)
-        if Actions.AddIgnoreByName(self:GetText() or "") then
-            self:SetText("")
-            self:ClearFocus()
-            FriendsView.Refresh()
-        end
-    end)
+    local ignoreInput = Widgets.CreateTextInput(ignoreRow, {
+        placeholder = "Enter player name to ignore...",
+        maxLetters = 64,
+        onEnter = function(txt, editBox)
+            if Actions.AddIgnoreByName(txt) then
+                ui.ignoreInput:SetText("")
+                editBox:ClearFocus()
+                FriendsView.Refresh()
+            end
+        end,
+    })
+    ignoreInput:SetPoint("TOPLEFT", ignoreRow, "TOPLEFT", 0, 0)
+    ignoreInput:SetPoint("BOTTOMRIGHT", addIgnoreBtn, "BOTTOMLEFT", -6, 0)
     ui.ignoreInput = ignoreInput
 
     -- List panel + scroll frame

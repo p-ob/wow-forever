@@ -71,21 +71,7 @@ local function updateNavVisuals()
     local tabs = { "chat", "friends", "analytics" }
     for i = 1, #tabs do
         local key = tabs[i]
-        local btn = ui.navButtons[key]
-        if btn then
-            local active = (state.activeTab == key)
-            Widgets.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
-            if btn._accent then
-                btn._accent:SetShown(active)
-            end
-            if btn._label then
-                if active then
-                    btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-                else
-                    btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-                end
-            end
-        end
+        Widgets.SetTabActive(ui.navButtons[key], state.activeTab == key)
     end
 
     if ui.settingsBtn then
@@ -373,48 +359,17 @@ function MainWindow.Refresh(opts)
 end
 
 ---@param parent Frame
----@param key "chat"|"analytics"
+---@param key "chat"|"friends"|"analytics"
 ---@param labelText string
 ---@param width number
----@return YapperStyledButton
+---@return YapperTabButton
 local function createNavTab(parent, key, labelText, width)
-    local btn = CreateFrame("Button", nil, parent) --[[@as YapperStyledButton]]
-    btn:SetSize(width, 20)
-
-    local bg = btn:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(btn)
-    Widgets.SetColor(bg, Theme.TAB_IDLE)
-    btn._bg = bg
-    Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
-
-    local accent = btn:CreateTexture(nil, "ARTWORK")
-    accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
-    accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
-    accent:SetHeight(2)
-    Widgets.SetColor(accent, Theme.ACCENT)
-    accent:Hide()
-    btn._accent = accent
-
-    local label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    label:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    label:SetText(labelText)
-    label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-    btn._label = label
-
-    btn:SetScript("OnEnter", function(self)
-        if state.activeTab ~= key then
-            Widgets.SetColor(self._bg, Theme.TAB_HOVER)
-        end
-    end)
-    btn:SetScript("OnLeave", function(self)
-        Widgets.SetColor(self._bg, (state.activeTab == key) and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
-    end)
-    btn:SetScript("OnClick", function()
+    local btn = Widgets.CreateTabButton(parent, labelText, function()
         if state.isCollapsed then
             applyCollapsedState(false)
         end
         MainWindow.SetTab(key)
-    end)
+    end, { width = width, height = 20, fontObject = "GameFontNormalSmall" })
 
     ui.navButtons[key] = btn
     return btn

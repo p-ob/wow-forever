@@ -812,6 +812,160 @@ function Widgets.CreateActionButton(parent, text, onClick)
     return btn
 end
 
+---@param btn? YapperTabButton|YapperStyledButton
+---@param active boolean
+---@param labelText? string
+function Widgets.SetTabActive(btn, active, labelText)
+    if not btn then
+        return
+    end
+    btn._isActive = active and true or false
+    if btn._bg then
+        Widgets.SetColor(btn._bg, btn._isActive and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
+    end
+    if btn._accent then
+        btn._accent:SetShown(btn._isActive)
+    end
+    if btn._label then
+        if labelText ~= nil then
+            btn._label:SetText(labelText)
+        end
+        if btn._isActive then
+            btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        else
+            btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+        end
+    end
+end
+
+---@param parent Frame
+---@param labelText string
+---@param onClick fun(self: YapperTabButton)
+---@param opts? { width?: number, height?: number, fontObject?: string }
+---@return YapperTabButton
+function Widgets.CreateTabButton(parent, labelText, onClick, opts)
+    opts = opts or {}
+    local btn = CreateFrame("Button", nil, parent) --[[@as YapperTabButton]]
+    if opts.width and opts.height then
+        btn:SetSize(opts.width, opts.height)
+    elseif opts.height then
+        btn:SetHeight(opts.height)
+    elseif opts.width then
+        btn:SetWidth(opts.width)
+    end
+
+    local bg = btn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(btn)
+    Widgets.SetColor(bg, Theme.TAB_IDLE)
+    btn._bg = bg
+    Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
+
+    local accent = btn:CreateTexture(nil, "OVERLAY")
+    accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
+    accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+    accent:SetHeight(2)
+    Widgets.SetColor(accent, Theme.ACCENT)
+    accent:Hide()
+    btn._accent = accent
+
+    local label = btn:CreateFontString(nil, "OVERLAY", opts.fontObject or "GameFontHighlightSmall")
+    label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    label:SetText(labelText or "")
+    label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+    btn._label = label
+    btn._isActive = false
+
+    btn:SetScript("OnEnter", function(self)
+        if not self._isActive then
+            Widgets.SetColor(self._bg, Theme.TAB_HOVER)
+            self._label:SetTextColor(0.95, 0.94, 0.88)
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        Widgets.SetTabActive(self, self._isActive)
+    end)
+    btn:SetScript("OnClick", onClick)
+
+    return btn
+end
+
+---@param parent Frame
+---@param opts? { placeholder?: string, maxLetters?: integer, onEnter?: fun(text: string, editBox: EditBox), onEscape?: fun(editBox: EditBox), onChanged?: fun(text: string) }
+---@return Frame wrapper
+function Widgets.CreateTextInput(parent, opts)
+    opts = opts or {}
+    local wrap = CreateFrame("Frame", nil, parent)
+    Widgets.StylePanel(wrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local editBox = CreateFrame("EditBox", nil, wrap)
+    editBox:SetPoint("TOPLEFT", wrap, "TOPLEFT", 8, -2)
+    editBox:SetPoint("BOTTOMRIGHT", wrap, "BOTTOMRIGHT", -8, 2)
+    editBox:SetFontObject("GameFontHighlightSmall")
+    editBox:SetAutoFocus(false)
+    if opts.maxLetters then
+        editBox:SetMaxLetters(opts.maxLetters)
+    end
+
+    local placeholderFS = wrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    placeholderFS:SetPoint("LEFT", wrap, "LEFT", 8, 0)
+    placeholderFS:SetPoint("RIGHT", wrap, "RIGHT", -8, 0)
+    placeholderFS:SetJustifyH("LEFT")
+    placeholderFS:SetWordWrap(false)
+    placeholderFS:SetText(opts.placeholder or "")
+
+    editBox:SetScript("OnTextChanged", function(self)
+        local txt = self:GetText() or ""
+        placeholderFS:SetShown(txt == "")
+        if opts.onChanged then
+            opts.onChanged(txt)
+        end
+    end)
+    editBox:SetScript("OnEscapePressed", function(self)
+        if opts.onEscape then
+            opts.onEscape(self)
+        else
+            self:ClearFocus()
+        end
+    end)
+    editBox:SetScript("OnEnterPressed", function(self)
+        if opts.onEnter then
+            opts.onEnter(self:GetText() or "", self)
+        else
+            self:ClearFocus()
+        end
+    end)
+
+    wrap.editBox = editBox
+    wrap.placeholder = placeholderFS
+    function wrap:GetText()
+        return editBox:GetText() or ""
+    end
+    function wrap:SetText(text)
+        editBox:SetText(tostring(text or ""))
+        placeholderFS:SetShown((editBox:GetText() or "") == "")
+    end
+    function wrap:SetFocus()
+        editBox:SetFocus()
+    end
+    function wrap:ClearFocus()
+        editBox:ClearFocus()
+    end
+    function wrap:HasFocus()
+        return editBox:HasFocus()
+    end
+    function wrap:SetEnabled(enabled)
+        if editBox.SetEnabled then
+            editBox:SetEnabled(enabled)
+        end
+        wrap:SetAlpha(enabled and 1.0 or 0.55)
+    end
+    function wrap:HighlightText()
+        editBox:HighlightText()
+    end
+
+    return wrap
+end
+
 ---@param btn? YapperStyledButton
 ---@param enabled boolean
 function Widgets.SetActionButtonEnabled(btn, enabled)

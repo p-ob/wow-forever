@@ -760,26 +760,10 @@ function ChatUI.RenderActiveConversation()
             local filter = filters[state.partyLootFilterIndex] or filters[1]
             local lootCount = (filter and Store.GetPartyLoot) and #Store.GetPartyLoot(activeParty.id, filter.minQ) or 0
 
-            local function styleSubTab(btn, active, text)
-                if not btn then
-                    return
-                end
-                if btn._label then
-                    btn._label:SetText(text)
-                    btn._label:SetTextColor(active and 1 or 0.74, active and 0.94 or 0.70, active and 0.78 or 0.60)
-                end
-                if btn._bg then
-                    Widgets.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
-                end
-                if btn._accent then
-                    btn._accent:SetShown(active)
-                end
-            end
-
-            styleSubTab(ui.partyChatTab, isChatSub, "Chat")
-            styleSubTab(ui.partyRosterTab, isRosterSub, activeMembers > 0 and ("Roster (" .. activeMembers .. ")") or "Roster")
-            styleSubTab(ui.partyLootTab, isLootSub, lootCount > 0 and ("Loot (" .. lootCount .. ")") or "Loot")
-            styleSubTab(ui.partyStatsTab, isStatsSub, "Stats")
+            Widgets.SetTabActive(ui.partyChatTab, isChatSub, "Chat")
+            Widgets.SetTabActive(ui.partyRosterTab, isRosterSub, activeMembers > 0 and ("Roster (" .. activeMembers .. ")") or "Roster")
+            Widgets.SetTabActive(ui.partyLootTab, isLootSub, lootCount > 0 and ("Loot (" .. lootCount .. ")") or "Loot")
+            Widgets.SetTabActive(ui.partyStatsTab, isStatsSub, "Stats")
 
             if ui.partyLootFilterBtn then
                 ui.partyLootFilterBtn:SetShown(isLootSub)
@@ -1556,33 +1540,10 @@ function ChatUI.BuildConversationPane(rightPane)
     ---@param subTab "chat"|"roster"|"loot"|"stats"
     ---@return YapperTabButton
     local function createPartySubTab(label, subTab)
-        local btn = CreateFrame("Button", nil, partyTabBar) --[[@as YapperTabButton]]
-        local bg = btn:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints(btn)
-        Widgets.SetColor(bg, Theme.TAB_IDLE)
-        btn._bg = bg
-
-        Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
-
-        local accent = btn:CreateTexture(nil, "OVERLAY")
-        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
-        accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
-        accent:SetHeight(2)
-        Widgets.SetColor(accent, Theme.ACCENT)
-        accent:Hide()
-        btn._accent = accent
-
-        local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetAllPoints(btn)
-        fs:SetJustifyH("CENTER")
-        fs:SetText(label)
-        btn._label = fs
-
-        btn:SetScript("OnClick", function()
+        return Widgets.CreateTabButton(partyTabBar, label, function()
             state.partySubTab = subTab
             ChatWindow.Refresh()
         end)
-        return btn
     end
 
     ui.partyChatTab = createPartySubTab("Chat", "chat")
