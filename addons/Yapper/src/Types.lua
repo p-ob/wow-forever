@@ -35,6 +35,10 @@
 ---@field timestampFormat? string
 ---@field foldSpam? boolean
 ---@field whisperSound? boolean
+---@field captureNpcChat? boolean
+---@field highlightMentions? boolean
+---@field keywordAlerts? string[]
+---@field keywordAlertSound? boolean
 ---@field alertSound? string
 ---@field hideBlizzardChat? boolean
 ---@field hiddenChannels? table<string, boolean>
@@ -302,7 +306,7 @@
 ---@field lastTime integer
 ---@field messages YapperBNetMessage[]
 
----@alias YapperSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system"
+---@alias YapperSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system" | "addon" | "boss" | "bg" | "npc"
 
 ---@alias YapperCombatMessageKind "xp" | "honor" | "misc"
 

@@ -253,5 +253,50 @@ return function(T)
                 T.assertEqual(openedBNet, "alex#1234", "opened alex#1234 BNet DM")
             end,
         },
+        {
+            name = "OnNewMessage plays throttled alert sound on keyword or mention match in public channels",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+                local ChatWindow = ns.UI.ChatWindow
+
+                local played = 0
+                local fakeNow = 100
+                _G.GetTime = function() return fakeNow end
+                _G.SOUNDKIT = { TELL_MESSAGE = 3081 }
+                _G.PlaySound = function() played = played + 1 end
+
+                ns.Store.SetKeywordAlerts("BWL, tank")
+                ns.Store.SetKeywordAlertSound(true)
+                ChatUI.state.activeThreadId = "all"
+
+                -- Non-matching public message -> silent
+                ChatWindow.OnNewMessage("channel:Trade", false, "WTS Linen Cloth")
+                T.assertEqual(played, 0, "non-matching Trade message silent")
+
+                -- Matching keyword -> plays sound
+                ChatWindow.OnNewMessage("channel:LFG", false, "LFM tank for BWL")
+                T.assertEqual(played, 1, "keyword match plays sound")
+
+                -- Throttled within 3s window
+                fakeNow = 101
+                ChatWindow.OnNewMessage("channel:LFG", false, "LF tank UBRS")
+                T.assertEqual(played, 1, "throttled within 3 seconds")
+
+                -- Plays again after cooldown
+                fakeNow = 105
+                ChatWindow.OnNewMessage("channel:LFG", false, "LF tank UBRS")
+                T.assertEqual(played, 2, "plays again after 3s cooldown")
+
+                -- Muted channel or self message never pings
+                fakeNow = 110
+                ns.Store.ToggleChatChannelMuted("Trade")
+                ChatWindow.OnNewMessage("channel:Trade", false, "WTB BWL run")
+                ChatWindow.OnNewMessage("channel:LFG", true, "LFM BWL")
+                T.assertEqual(played, 2, "muted channel and self messages do not ping")
+            end,
+        },
     })
 end

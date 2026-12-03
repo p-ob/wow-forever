@@ -102,10 +102,10 @@ Each item has a checkbox. Tick it when the item ships, and note the PR or commit
 - `CHAT_MSG_SYSTEM` is only used to detect offline-whisper errors ([Events.lua](../src/Core/Events.lua) → `HandleSystemOfflineMessage`).
 - **Proposal:** Parse `/roll` results (`RANDOM_ROLL_RESULT` global string pattern) and append them as system lines in the active Party/Raid thread (useful for loot-roll disputes in the Party hub). Consider a lightweight `System` stream for everything else.
 
-### [ ] O3 — Battleground system alerts · **P3**
+### [x] O3 — Battleground system alerts · **P3**
 - `CHAT_MSG_BG_SYSTEM_ALLIANCE` / `_HORDE` / `_NEUTRAL` are not captured. Route them into the live Instance/BG group thread as system lines.
 
-### [ ] O4 — NPC dialogue · **P3**
+### [x] O4 — NPC dialogue · **P3**
 - `CHAT_MSG_MONSTER_SAY` / `_YELL` / `_EMOTE` / `_WHISPER` and `CHAT_MSG_RAID_BOSS_EMOTE` / `_WHISPER` are not captured. Boss emotes matter most in raids (mechanic callouts).
 - **Proposal:** Route raid boss emotes into the live raid thread. Other NPC chat stays optional or ignored. **Secret-value guard:** NPC/boss names can be secret during encounters (see `AGENTS.md`); guard with `hasanysecretvalues`.
 

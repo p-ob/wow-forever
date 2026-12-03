@@ -390,3 +390,74 @@ function Actions.InstallWhisperIntercept()
         end
     end
 end
+
+local defaultChatCaptureInstalled = false
+local capturingDefaultChat = false
+local defaultChatRefreshPending = false
+
+---@param msg any
+---@param chatID any
+---@return boolean captured
+function Actions.HandleDefaultChatAddMessage(msg, chatID)
+    if capturingDefaultChat then
+        return false
+    end
+    if not (Store.GetHideBlizzardChat and Store.GetHideBlizzardChat()) then
+        return false
+    end
+    if chatID ~= nil then
+        -- Blizzard CHAT_MSG_* events pass a numeric ChatTypeInfo ID; Yapper already captures those directly.
+        return false
+    end
+    if Util.HasSecret(msg) or type(msg) ~= "string" then
+        return false
+    end
+    local trimmed = Util.Trim(msg)
+    if trimmed == "" then
+        return false
+    end
+    if Actions._echoingToBlizzard then
+        return false
+    end
+
+    capturingDefaultChat = true
+    local ok, recorded = pcall(Store.RecordSystemMessage, "addon", trimmed, "", nil, nil)
+    capturingDefaultChat = false
+
+    if ok and recorded then
+        if not defaultChatRefreshPending then
+            defaultChatRefreshPending = true
+            local function doRefresh()
+                defaultChatRefreshPending = false
+                if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Refresh then
+                    ns.UI.MainWindow.Refresh({ fullChat = false })
+                elseif ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.RefreshPending then
+                    ns.UI.ChatWindow.RefreshPending()
+                end
+            end
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, doRefresh)
+            else
+                doRefresh()
+            end
+        end
+        return true
+    end
+    return false
+end
+
+function Actions.InstallDefaultChatCapture()
+    if defaultChatCaptureInstalled then
+        return
+    end
+    local frame = _G["DEFAULT_CHAT_FRAME"]
+    if not frame or type(frame.AddMessage) ~= "function" then
+        return
+    end
+    defaultChatCaptureInstalled = true
+    if hooksecurefunc then
+        hooksecurefunc(frame, "AddMessage", function(_, msg, _, _, _, chatID)
+            Actions.HandleDefaultChatAddMessage(msg, chatID)
+        end)
+    end
+end

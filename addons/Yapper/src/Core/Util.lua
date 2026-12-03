@@ -758,6 +758,8 @@ local GROUP_CHAT_TAG_LABELS = {
     Instance = "Instance",
     Raid = "Raid",
     RaidWarning = "Raid Warning",
+    BossEmote = "Boss",
+    BGAlert = "BG",
     LootAlert = "LOOT",
     Roll = "Roll",
 }
@@ -807,4 +809,106 @@ function Util.PlayAlertSound(soundKey)
     local soundId = (soundKit and opt.soundKitKey and soundKit[opt.soundKitKey]) or opt.fallbackId
     local ok = pcall(PlaySound, soundId, "Master")
     return ok and true or false
+end
+
+---@return string?
+function Util.GetSelfFirstName()
+    local full = Util.GetSelfIdentity()
+    if type(full) ~= "string" or full == "" then
+        return nil
+    end
+    local noRealm = Util.StripRealm(full)
+    local first = noRealm:match("^(%S+)") or noRealm
+    return (first ~= "") and first or nil
+end
+
+---@param input string|string[]|nil
+---@return string[]
+function Util.ParseKeywordList(input)
+    local rawItems = {}
+    if type(input) == "table" then
+        for i = 1, #input do
+            if type(input[i]) == "string" then
+                table.insert(rawItems, input[i])
+            end
+        end
+    elseif type(input) == "string" then
+        for part in input:gmatch("[^,\n]+") do
+            table.insert(rawItems, part)
+        end
+    end
+
+    local out = {}
+    local seen = {}
+    for i = 1, #rawItems do
+        local kw = Util.Trim(rawItems[i])
+        if #kw >= 2 then
+            local lower = kw:lower()
+            if not seen[lower] then
+                seen[lower] = true
+                table.insert(out, kw)
+                if #out >= 30 then
+                    break
+                end
+            end
+        end
+    end
+    return out
+end
+
+---@param lowerPlain string
+---@param keyword string
+---@return boolean
+local function matchesKeywordInPlain(lowerPlain, keyword)
+    local needle = keyword:lower()
+    if #needle < 2 then
+        return false
+    end
+    if needle:match("^[%w]+$") then
+        return lowerPlain:find("%f[%w]" .. needle .. "%f[%W]") ~= nil
+    end
+    return lowerPlain:find(needle, 1, true) ~= nil
+end
+
+---@param text? string
+---@param keywords? string[]
+---@param selfFirstName? string
+---@return string? matchedKeyword
+function Util.MatchAlertKeyword(text, keywords, selfFirstName)
+    if type(text) ~= "string" or text == "" then
+        return nil
+    end
+    local hasSelf = type(selfFirstName) == "string" and #selfFirstName >= 2
+    local hasKw = type(keywords) == "table" and #keywords > 0
+    if not hasSelf and not hasKw then
+        return nil
+    end
+
+    local plainLower = Util.StripChatFormatting(text):lower()
+    if hasSelf and matchesKeywordInPlain(plainLower, selfFirstName) then
+        return selfFirstName
+    end
+    if hasKw then
+        for i = 1, #keywords do
+            local kw = keywords[i]
+            if type(kw) == "string" and matchesKeywordInPlain(plainLower, kw) then
+                return kw
+            end
+        end
+    end
+    return nil
+end
+
+---@param text string
+---@param keywords? string[]
+---@param selfFirstName? string
+---@param colorHex? string
+---@return string highlighted, boolean matched, string? matchedKeyword
+function Util.HighlightAlertKeywords(text, keywords, selfFirstName, colorHex)
+    local matched = Util.MatchAlertKeyword(text, keywords, selfFirstName)
+    if not matched then
+        return text, false, nil
+    end
+    local highlighted = Util.HighlightText(text, matched, colorHex or "ffaa33")
+    return highlighted, true, matched
 end

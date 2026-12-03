@@ -233,6 +233,97 @@ function Store.SetChatCaptureEnter(enabled)
     db.config.chatWindow.captureEnter = enabled and true or false
 end
 
+---@return boolean
+function Store.GetCaptureNpcChat()
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return false
+    end
+    return db.config.chatWindow.captureNpcChat == true
+end
+
+---@param enabled boolean
+function Store.SetCaptureNpcChat(enabled)
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return
+    end
+    db.config.chatWindow.captureNpcChat = enabled and true or false
+end
+
+---@return boolean
+function Store.GetHighlightMentions()
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return true
+    end
+    return db.config.chatWindow.highlightMentions ~= false
+end
+
+---@param enabled boolean
+function Store.SetHighlightMentions(enabled)
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return
+    end
+    db.config.chatWindow.highlightMentions = enabled and true or false
+end
+
+---@return string[]
+function Store.GetKeywordAlerts()
+    local db = Store.GetDB()
+    local list = db and db.config and db.config.chatWindow and db.config.chatWindow.keywordAlerts or nil
+    if type(list) ~= "table" then
+        return {}
+    end
+    return list
+end
+
+---@return string
+function Store.GetKeywordAlertsText()
+    local list = Store.GetKeywordAlerts()
+    if #list == 0 then
+        return ""
+    end
+    return table.concat(list, ", ")
+end
+
+---@param input string|string[]|nil
+---@return string[]
+function Store.SetKeywordAlerts(input)
+    local parsed = Util.ParseKeywordList(input)
+    local db = Store.GetDB()
+    if db and db.config and db.config.chatWindow then
+        db.config.chatWindow.keywordAlerts = parsed
+    end
+    return parsed
+end
+
+---@return boolean
+function Store.GetKeywordAlertSound()
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return true
+    end
+    return db.config.chatWindow.keywordAlertSound ~= false
+end
+
+---@param enabled boolean
+function Store.SetKeywordAlertSound(enabled)
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.chatWindow then
+        return
+    end
+    db.config.chatWindow.keywordAlertSound = enabled and true or false
+end
+
+---@return string[] keywords, string? selfFirstName
+function Store.GetActiveAlertKeywords()
+    local keywords = Store.GetKeywordAlerts()
+    local selfName = Store.GetHighlightMentions() and Util.GetSelfFirstName() or nil
+    return keywords, selfName
+end
+
 ---@return integer
 function Store.GetChatFontSize()
     local db = Store.GetDB()

@@ -243,5 +243,30 @@ return function(T)
                 T.assertEqual(altNS.Store.IsDMPinned("Zed-Camelot"), false, "alt does not inherit main's pins")
             end,
         },
+        {
+            name = "NPC chat capture, mention highlighting, and keyword watchlist settings persist cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                T.assertFalse(ns.Store.GetCaptureNpcChat(), "NPC chat defaults off")
+                ns.Store.SetCaptureNpcChat(true)
+                T.assertTrue(ns.Store.GetCaptureNpcChat(), "NPC chat persists on")
+
+                T.assertTrue(ns.Store.GetHighlightMentions(), "mentions default on")
+                T.assertTrue(ns.Store.GetKeywordAlertSound(), "keyword sound defaults on")
+                ns.Store.SetKeywordAlerts("BWL, tank, port")
+                T.assertEqual(ns.Store.GetKeywordAlertsText(), "BWL, tank, port", "keywords formatted as CSV")
+
+                local kws, selfName = ns.Store.GetActiveAlertKeywords()
+                T.assertEqual(#kws, 3, "3 active keywords")
+                T.assertTrue(type(selfName) == "string" and selfName ~= "", "includes self first name when mentions enabled")
+
+                ns.Store.SetHighlightMentions(false)
+                local _, selfOff = ns.Store.GetActiveAlertKeywords()
+                T.assertNil(selfOff, "self name omitted when mentions disabled")
+            end,
+        },
     })
 end

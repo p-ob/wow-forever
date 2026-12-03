@@ -66,6 +66,7 @@ local state = {
     isFocused = false,
     activeViewDirty = true,
     lastIncomingDMThreadId = nil,
+    lastKeywordSoundAt = 0,
 }
 
 ---@diagnostic disable-next-line: missing-fields
@@ -474,7 +475,8 @@ end
 
 ---@param threadId string
 ---@param isSelf? boolean
-function ChatWindow.OnNewMessage(threadId, isSelf)
+---@param rawText? string
+function ChatWindow.OnNewMessage(threadId, isSelf, rawText)
     if not threadId or threadId == "" then
         return
     end
@@ -487,13 +489,33 @@ function ChatWindow.OnNewMessage(threadId, isSelf)
     end
     local isMutedChannel = (threadId:sub(1, 8) == "channel:") and Store.IsChatChannelMuted(threadId:sub(9)) or false
     local isActivelyReading = isChatFocused() and covered
+    local playedAlert = false
     if not isSelf and not isActivelyReading and not isMutedChannel then
         Store.IncrementUnread(threadId)
         local isAlertThread = (threadId:sub(1, 3) == "dm:")
             or (threadId:sub(1, 5) == "bnet:")
             or (threadId:sub(1, 6) == "party:")
         if isAlertThread then
-            Util.PlayAlertSound(Store.GetChatAlertSound())
+            playedAlert = Util.PlayAlertSound(Store.GetChatAlertSound())
+        end
+    end
+    if not isSelf
+        and not playedAlert
+        and not isMutedChannel
+        and type(rawText) == "string"
+        and rawText ~= ""
+        and Store.GetKeywordAlertSound
+        and Store.GetKeywordAlertSound()
+        and Store.GetActiveAlertKeywords
+        and Util.MatchAlertKeyword
+    then
+        local keywords, selfName = Store.GetActiveAlertKeywords()
+        if Util.MatchAlertKeyword(rawText, keywords, selfName) then
+            local now = GetTime and GetTime() or 0
+            if (now - (state.lastKeywordSoundAt or 0)) >= 3 then
+                state.lastKeywordSoundAt = now
+                Util.PlayAlertSound(Store.GetChatAlertSound())
+            end
         end
     end
     ChatUI.NotifyExternalBadges()

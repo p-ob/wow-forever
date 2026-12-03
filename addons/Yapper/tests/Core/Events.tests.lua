@@ -340,5 +340,50 @@ return function(T)
                 T.assertEqual(dm[2].m, "in raid", "DND text")
             end,
         },
+        {
+            name = "Raid boss emotes, BG system alerts, and configurable NPC dialogue route cleanly and drop secrets",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+
+                -- Solo boss emote -> #System with %s substitution
+                Mock.FireEvent("CHAT_MSG_RAID_BOSS_EMOTE", "%s takes a deep breath...", "Onyxia", "", "", "", "", 0, 0, "", 0, 961, nil)
+                local sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 1, "solo boss emote goes to #System")
+                T.assertEqual(sys[1].kind, "boss", "boss kind")
+                T.assertEqual(sys[1].m, "Onyxia takes a deep breath...", "%s substituted with boss name")
+
+                -- NPC dialogue ignored by default, captured when enabled
+                Mock.FireEvent("CHAT_MSG_MONSTER_SAY", "Watch yer back!", "Guard Thomas", "", "", "", "", 0, 0, "", 0, 962, nil)
+                T.assertEqual(#ns.Store.GetSystemMessages(), 1, "NPC chat ignored when disabled")
+
+                ns.Store.SetCaptureNpcChat(true)
+                Mock.FireEvent("CHAT_MSG_MONSTER_SAY", "Watch yer back!", "Guard Thomas", "", "", "", "", 0, 0, "", 0, 963, nil)
+                sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 2, "NPC chat captured when enabled")
+                T.assertEqual(sys[2].kind, "npc", "npc kind")
+                T.assertEqual(sys[2].m, "Guard Thomas says: Watch yer back!", "NPC say formatted")
+
+                -- Active group: boss emote and BG alert route into active party thread
+                Mock.SetState({ inGroup = true, numGroupMembers = 2 })
+                ns.Store.SyncActiveParty("party-bg-1", true)
+                Mock.FireEvent("CHAT_MSG_RAID_BOSS_EMOTE", "%s enrages!", "Ragnaros", "", "", "", "", 0, 0, "", 0, 964, nil)
+                Mock.FireEvent("CHAT_MSG_BG_SYSTEM_ALLIANCE", "The Alliance flag was picked up!", "", "", "", "", "", 0, 0, "", 0, 965, nil)
+
+                -- Secret boss emote dropped safely
+                _G.hasanysecretvalues = function(a) return a == "SECRET" end
+                Mock.FireEvent("CHAT_MSG_RAID_BOSS_EMOTE", "SECRET", "Boss", "", "", "", "", 0, 0, "", 0, 966, nil)
+                _G.hasanysecretvalues = nil
+
+                local active = ns.Store.GetActiveParty()
+                T.assertEqual(#active.messages, 2, "boss emote and BG alert routed to active group")
+                T.assertEqual(active.messages[1].chatType, "BossEmote", "BossEmote chatType")
+                T.assertTrue(active.messages[1].m:find("Ragnaros enrages!", 1, true) ~= nil, "boss text preserved")
+                T.assertEqual(active.messages[2].chatType, "BGAlert", "BGAlert chatType")
+                T.assertTrue(active.messages[2].m:find("Alliance flag", 1, true) ~= nil, "BG text preserved")
+            end,
+        },
     })
 end

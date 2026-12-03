@@ -15,7 +15,7 @@ ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
 local MAX_CONTENT_WIDTH = 440
-local BASE_CONTENT_HEIGHT = 434
+local BASE_CONTENT_HEIGHT = 548
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -399,6 +399,25 @@ function SettingsWindow.Refresh()
         ui.foldSpamCheck.checked = Store.GetChatFoldSpam()
         ui.foldSpamCheck.setChecked(ui.foldSpamCheck.checked)
     end
+    if ui.npcChatCheck then
+        ui.npcChatCheck.checked = Store.GetCaptureNpcChat()
+        ui.npcChatCheck.setChecked(ui.npcChatCheck.checked)
+    end
+    if ui.mentionsCheck then
+        ui.mentionsCheck.checked = Store.GetHighlightMentions()
+        ui.mentionsCheck.setChecked(ui.mentionsCheck.checked)
+    end
+    if ui.keywordSoundCheck then
+        ui.keywordSoundCheck.checked = Store.GetKeywordAlertSound()
+        ui.keywordSoundCheck.setChecked(ui.keywordSoundCheck.checked)
+    end
+    if ui.keywordInput and ui.keywordInput.editBox and not ui.keywordInput.editBox:HasFocus() then
+        local kwText = Store.GetKeywordAlertsText()
+        ui.keywordInput.editBox:SetText(kwText)
+        if ui.keywordInput.placeholder then
+            ui.keywordInput.placeholder:SetShown(kwText == "")
+        end
+    end
     if ui.alertSoundDropdown then
         ui.alertSoundDropdown.setValue(formatAlertSoundButtonLabel())
     end
@@ -621,6 +640,98 @@ function SettingsWindow.Mount(parentPane)
             end
         end
     )
+
+    ui.npcChatCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Capture NPC dialogue in #System",
+        "Capture NPC Dialogue",
+        "Records NPC say, yell, emote, and whisper lines into #System (useful when Blizzard's default chat frame is hidden).",
+        function(checked)
+            Store.SetCaptureNpcChat(checked)
+        end
+    )
+
+    ui.mentionsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Highlight mentions of your character name",
+        "Mention Highlighting",
+        "Highlights incoming chat messages that mention your character's name.",
+        function(checked)
+            Store.SetHighlightMentions(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
+        end
+    )
+
+    ui.keywordSoundCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Play alert sound on mention / keyword match",
+        "Mention & Keyword Alert Sound",
+        "Plays your selected alert sound (throttled to once every 3 seconds) when a message matches your character name or watchlist keywords.",
+        function(checked)
+            Store.SetKeywordAlertSound(checked)
+        end
+    )
+
+    -- Keyword Watchlist input row
+    local kwRow = CreateFrame("Frame", nil, frame)
+    kwRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -(y + 2))
+    kwRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -(y + 2))
+    kwRow:SetHeight(24)
+
+    local kwLabel = kwRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    kwLabel:SetPoint("LEFT", kwRow, "LEFT", 2, 0)
+    kwLabel:SetWidth(94)
+    kwLabel:SetJustifyH("LEFT")
+    kwLabel:SetText("Watch Keywords")
+    kwLabel:SetTextColor(0.86, 0.80, 0.68)
+
+    local function saveKeywords()
+        if not ui.keywordInput or not ui.keywordInput.editBox then
+            return
+        end
+        Store.SetKeywordAlerts(ui.keywordInput.editBox:GetText() or "")
+        local normalized = Store.GetKeywordAlertsText()
+        ui.keywordInput.editBox:SetText(normalized)
+        if ui.keywordInput.placeholder then
+            ui.keywordInput.placeholder:SetShown(normalized == "")
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end
+
+    local kwSaveBtn = Widgets.CreateActionButton(kwRow, "Save", function()
+        saveKeywords()
+        if ui.keywordInput and ui.keywordInput.editBox then
+            ui.keywordInput.editBox:ClearFocus()
+        end
+    end)
+    kwSaveBtn:SetSize(46, 22)
+    kwSaveBtn:SetPoint("RIGHT", kwRow, "RIGHT", 0, 0)
+
+    ui.keywordInput = Widgets.CreateTextInput(kwRow, "e.g. BWL, tank, enchant, port", {
+        height = 22,
+        maxLetters = 200,
+        onEnter = function()
+            saveKeywords()
+            if ui.keywordInput and ui.keywordInput.editBox then
+                ui.keywordInput.editBox:ClearFocus()
+            end
+        end,
+    })
+    ui.keywordInput:SetPoint("LEFT", kwLabel, "RIGHT", 6, 0)
+    ui.keywordInput:SetPoint("RIGHT", kwSaveBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(
+        kwRow,
+        "Keyword Watchlist",
+        "Comma-separated keywords to highlight (and optionally ping) in Trade, LFG, Guild, and Party chat (e.g. BWL, tank, port)."
+    )
+    y = y + 30
 
     ui.alertSoundDropdown, y = createDropdownRow(
         frame,
