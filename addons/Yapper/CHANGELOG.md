@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Compose `/1`–`/9` and `/r` shorthands**: Yapper's compose box now executes numbered channel commands (`/1`–`/20`) and `/r` / `/reply` (replying to the last tell target or most recent DM) natively.
 
 ### Fixed
+- **Stale/fallback `#Channel` sidebar entry**: tracked active non-empty channel IDs in `Core/Store.lua` so `GetKnownChannelNames()` omits stale 0-message channels, ignored blank `CHAT_MSG_CHANNEL` names in `Core/Events.lua`, and excluded fallback `Channel`/`RaidWarning` keys from `Chat/Sidebar.lua`.
 - **12.0 secret-value & escape-sequence hardening**: added shared `Util.HasSecret(...)` helper and guarded remaining unit, loot-roll, Battle.net game-account, `/who`, and `GetPlayerInfoByGUID` reads; updated `Util.HighlightText` and `Util.LinkifyURLs` to skip `|cn...:` named color escapes, `|A...|a` atlas escapes, and full `|H...|h...|h` hyperlinks cleanly; wrapped `C_ChatInfo.SendChatMessage` in `pcall`.
 - **Popup & dropdown dismissal**: pressing `Esc` with a context menu or the Analytics channel dropdown open now closes that menu instead of collapsing Yapper, and the Analytics channel dropdown now closes when clicking outside it.
 - **Stale `All Chat` send target**: validated `allChatTarget` against currently available channels/groups on refresh and send so leaving a group or capital city automatically falls back to `Say`.

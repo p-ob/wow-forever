@@ -176,5 +176,38 @@ return function(T)
                 T.assertEqual(oldBob.total, 1, "old Bob's history intact")
             end,
         },
+        {
+            name = "GetKnownChannelNames omits stale zero-message channels",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                _G.YapperDB = {
+                    version = 1,
+                    nextChannelId = 3,
+                    nextZoneId = 1,
+                    channels = { [1] = "Channel", [2] = "CustomRoom" },
+                    channelMap = { Channel = 1, CustomRoom = 2 },
+                    zones = {},
+                    zoneMap = {},
+                    players = {
+                        ["Borin-Camelot"] = {
+                            name = "Borin",
+                            total = 1,
+                            chars = 2,
+                            words = 1,
+                            channels = { [2] = 1 },
+                            daily = {},
+                            messages = { { t = time(), c = 2, m = "hi" } },
+                        },
+                    },
+                    totalMessages = 1,
+                }
+                ns.Store.Init()
+
+                local names = ns.Store.GetKnownChannelNames()
+                T.assertEqual(#names, 1, "only non-empty channel returned")
+                T.assertEqual(names[1], "CustomRoom", "stale zero-message Channel omitted")
+            end,
+        },
     })
 end
