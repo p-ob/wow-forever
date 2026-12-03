@@ -205,19 +205,43 @@ function Actions.ApplyBlizzardChatVisibility()
 
     if hidden and not blizzChatHooksInstalled and hooksecurefunc then
         blizzChatHooksInstalled = true
-        local function reassertHidden()
-            if Store.GetHideBlizzardChat() and not applyingBlizzChatVis then
-                Actions.ApplyBlizzardChatVisibility()
+        local function reassertFrameHidden(chatFrame)
+            if not Store.GetHideBlizzardChat() or applyingBlizzChatVis then
+                return
             end
+            if type(chatFrame) == "table" then
+                applyingBlizzChatVis = true
+                setBlizzFrameHidden(chatFrame, true, true)
+                local name = chatFrame.GetName and chatFrame:GetName() or nil
+                if type(name) == "string" and name ~= "" then
+                    setBlizzFrameHidden(_G[name .. "Tab"], true, false)
+                    setBlizzFrameHidden(_G[name .. "ButtonFrame"], true, false)
+                end
+                applyingBlizzChatVis = false
+                return
+            end
+            Actions.ApplyBlizzardChatVisibility()
+        end
+        local function reassertTabHidden(chatTab)
+            if not Store.GetHideBlizzardChat() or applyingBlizzChatVis then
+                return
+            end
+            if type(chatTab) == "table" then
+                applyingBlizzChatVis = true
+                setBlizzFrameHidden(chatTab, true, false)
+                applyingBlizzChatVis = false
+                return
+            end
+            Actions.ApplyBlizzardChatVisibility()
         end
         if _G["FCF_FadeInChatFrame"] then
-            hooksecurefunc("FCF_FadeInChatFrame", reassertHidden)
+            hooksecurefunc("FCF_FadeInChatFrame", reassertFrameHidden)
         end
         if _G["FCF_FadeOutChatFrame"] then
-            hooksecurefunc("FCF_FadeOutChatFrame", reassertHidden)
+            hooksecurefunc("FCF_FadeOutChatFrame", reassertFrameHidden)
         end
         if _G["FCFTab_UpdateAlpha"] then
-            hooksecurefunc("FCFTab_UpdateAlpha", reassertHidden)
+            hooksecurefunc("FCFTab_UpdateAlpha", reassertTabHidden)
         end
     end
 

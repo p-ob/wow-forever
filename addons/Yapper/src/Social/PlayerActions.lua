@@ -161,6 +161,7 @@ function Actions.HydratePlayerInfo(playerKey)
             local sd = ally.stateData
             if type(cd.guid) == "string" and cd.guid ~= "" and not (hasanysecretvalues and hasanysecretvalues(cd.guid)) then
                 p.guid = p.guid or cd.guid
+                if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
                 Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(cd.guid))
             end
             if type(cd.level) == "number" and cd.level > 0 and not (hasanysecretvalues and hasanysecretvalues(cd.level)) then
@@ -198,6 +199,7 @@ function Actions.HydratePlayerInfo(playerKey)
         if ok and type(fi) == "table" and not (hasanysecretvalues and hasanysecretvalues(fi.guid, fi.level, fi.area)) then
             if type(fi.guid) == "string" and fi.guid ~= "" then
                 p.guid = p.guid or fi.guid
+                if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
                 Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(fi.guid))
             end
             if type(fi.level) == "number" and fi.level > 0 then
@@ -217,6 +219,7 @@ function Actions.HydratePlayerInfo(playerKey)
                 local uGuid = UnitGUID(unit)
                 if type(uGuid) == "string" and uGuid ~= "" and not (hasanysecretvalues and hasanysecretvalues(uGuid)) then
                     p.guid = p.guid or uGuid
+                    if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
                     Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(uGuid))
                 end
             end
