@@ -67,24 +67,26 @@ local function parseItemLinkMeta(itemLink)
     return itemName, itemID, quality, icon
 end
 
+local function compareLootRoll(a, b)
+    if (a.isWinner and true or false) ~= (b.isWinner and true or false) then
+        return a.isWinner == true
+    end
+    local oa = ROLL_TYPE_ORDER[a.rollType] or 9
+    local ob = ROLL_TYPE_ORDER[b.rollType] or 9
+    if oa ~= ob then
+        return oa < ob
+    end
+    local ra = a.roll or -1
+    local rb = b.roll or -1
+    if ra ~= rb then
+        return ra > rb
+    end
+    return (a.playerName or "") < (b.playerName or "")
+end
+
 ---@param rolls YapperPartyLootRoll[]
 local function sortLootRolls(rolls)
-    table.sort(rolls, function(a, b)
-        if (a.isWinner and true or false) ~= (b.isWinner and true or false) then
-            return a.isWinner == true
-        end
-        local oa = ROLL_TYPE_ORDER[a.rollType] or 9
-        local ob = ROLL_TYPE_ORDER[b.rollType] or 9
-        if oa ~= ob then
-            return oa < ob
-        end
-        local ra = a.roll or -1
-        local rb = b.roll or -1
-        if ra ~= rb then
-            return ra > rb
-        end
-        return (a.playerName or "") < (b.playerName or "")
-    end)
+    table.sort(rolls, compareLootRoll)
 end
 
 ---@param aLink string?
@@ -190,7 +192,7 @@ local function upsertLootRoll(entry, displayName, playerKey, classToken, rollTyp
             if rollValue ~= nil then
                 r.roll = rollValue
             end
-            sortLootRolls(entry.rolls)
+            entry._rollsDirty = true
             return
         end
     end
@@ -201,7 +203,7 @@ local function upsertLootRoll(entry, displayName, playerKey, classToken, rollTyp
         rollType = rollType,
         roll = rollValue,
     })
-    sortLootRolls(entry.rolls)
+    entry._rollsDirty = true
 end
 
 ---@param rollID integer
@@ -494,17 +496,32 @@ function Store.GetPartyLoot(partyId, minQuality)
     for i = #thread.loot, 1, -1 do
         local item = thread.loot[i]
         if (item.quality or 1) >= minQ then
+            if item._rollsDirty and type(item.rolls) == "table" then
+                sortLootRolls(item.rolls)
+                item._rollsDirty = nil
+            end
             table.insert(out, item)
         end
     end
     return out
 end
 
+local function compareLootTally(a, b)
+    if a.count ~= b.count then
+        return a.count > b.count
+    end
+    if a.needCount ~= b.needCount then
+        return a.needCount > b.needCount
+    end
+    return (a.name or ""):lower() < (b.name or ""):lower()
+end
+
 ---@param partyId? string
 ---@param minQuality? integer
+---@param preloadedItems? YapperPartyLootItem[]
 ---@return YapperPartyLootTallyEntry[]
-function Store.GetPartyLootTally(partyId, minQuality)
-    local items = Store.GetPartyLoot(partyId, minQuality)
+function Store.GetPartyLootTally(partyId, minQuality, preloadedItems)
+    local items = preloadedItems or Store.GetPartyLoot(partyId, minQuality)
     ---@type table<string, YapperPartyLootTallyEntry>
     local byKey = {}
     ---@type YapperPartyLootTallyEntry[]
@@ -537,14 +554,6 @@ function Store.GetPartyLootTally(partyId, minQuality)
             end
         end
     end
-    table.sort(out, function(a, b)
-        if a.count ~= b.count then
-            return a.count > b.count
-        end
-        if a.needCount ~= b.needCount then
-            return a.needCount > b.needCount
-        end
-        return (a.name or ""):lower() < (b.name or ""):lower()
-    end)
+    table.sort(out, compareLootTally)
     return out
 end

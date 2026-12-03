@@ -352,18 +352,12 @@ function Actions.GetDamageMeterSessionData(sessionOpt, metricKey)
                 local stableKey = "idx:" .. tostring(i)
                 if not guidIsSecret and type(rawGuid) == "string" and rawGuid ~= "" then
                     stableKey = "guid:" .. rawGuid
-                    if Store and Store.FindPlayerByGUID then
-                        playerKey = Store.FindPlayerByGUID(rawGuid)
-                    end
                 end
                 if not nameIsSecret and type(rawName) == "string" and rawName ~= "" then
                     if stableKey == ("idx:" .. tostring(i)) then
                         stableKey = "name:" .. rawName:lower()
                     end
-                    if not playerKey and Store and Store.FindPlayerByName then
-                        playerKey = Store.FindPlayerByName(rawName)
-                    end
-                    if not playerKey and Util and Util.NormalizePlayer then
+                    if Util and Util.NormalizePlayer then
                         playerKey = Util.NormalizePlayer(rawName)
                     end
                 end
@@ -408,11 +402,73 @@ function Actions.GetDamageMeterSessionData(sessionOpt, metricKey)
     }
 end
 
+local spellMetaCache = {}
+local spellMetaCachedApi = nil
+
+---@param spellId integer
+---@return string? name, any icon
+local function getCachedSpellMeta(spellId)
+    if C_Spell ~= spellMetaCachedApi then
+        spellMetaCachedApi = C_Spell
+        spellMetaCache = {}
+    end
+    local cached = spellMetaCache[spellId]
+    if cached then
+        return cached.name, cached.icon
+    end
+    local spellName = nil
+    local spellIcon = nil
+    if C_Spell then
+        if type(C_Spell.GetSpellName) == "function" then
+            local okN, n = pcall(C_Spell.GetSpellName, spellId)
+            if okN and not isSecret(n) and type(n) == "string" and n ~= "" then
+                spellName = n
+            end
+        end
+        if type(C_Spell.GetSpellTexture) == "function" then
+            local okT, tex = pcall(C_Spell.GetSpellTexture, spellId)
+            if okT and not isSecret(tex) and tex ~= nil then
+                spellIcon = tex
+            end
+        end
+    end
+    if spellName or spellIcon then
+        spellMetaCache[spellId] = { name = spellName, icon = spellIcon }
+    end
+    return spellName, spellIcon
+end
+
+---@param sourceRow YapperDamageMeterSourceRow?
+---@return string?
+function Actions.ResolveStatSourcePlayerKey(sourceRow)
+    if not sourceRow then
+        return nil
+    end
+    if not sourceRow.guidIsSecret and type(sourceRow.sourceGUID) == "string" and sourceRow.sourceGUID ~= "" then
+        if Store and Store.FindPlayerByGUID then
+            local k = Store.FindPlayerByGUID(sourceRow.sourceGUID)
+            if k then
+                return k
+            end
+        end
+    end
+    if not sourceRow.nameIsSecret and type(sourceRow.name) == "string" and sourceRow.name ~= "" then
+        if Store and Store.FindPlayerByName then
+            local k = Store.FindPlayerByName(sourceRow.name)
+            if k then
+                return k
+            end
+        end
+    end
+    return sourceRow.playerKey
+end
+
 ---@param sessionOpt YapperDamageMeterSessionOption
 ---@param metricKey? string
 ---@param source YapperDamageMeterSourceRow
+---@param maxSpells? integer
 ---@return YapperDamageMeterSpellRow[]
-function Actions.GetDamageMeterSourceSpells(sessionOpt, metricKey, source)
+function Actions.GetDamageMeterSourceSpells(sessionOpt, metricKey, source, maxSpells)
     if not C_DamageMeter or not source then
         return {}
     end
@@ -459,6 +515,9 @@ function Actions.GetDamageMeterSourceSpells(sessionOpt, metricKey, source)
     ---@type YapperDamageMeterSpellRow[]
     local out = {}
     for i = 1, #rawSpells do
+        if maxSpells and #out >= maxSpells then
+            break
+        end
         local sp = rawSpells[i]
         if type(sp) == "table" then
             local rawSpellId = rawget(sp, "spellID")
@@ -469,38 +528,26 @@ function Actions.GetDamageMeterSourceSpells(sessionOpt, metricKey, source)
             local rawDeadly = rawget(sp, "isDeadly")
             local rawCreature = rawget(sp, "creatureName")
 
-            local spellId = (not isSecret(rawSpellId) and type(rawSpellId) == "number" and rawSpellId > 0) and rawSpellId or nil
             local amtIsSecret = isSecret(rawAmt)
-            local rateIsSecret = isSecret(rawRate)
-
-            local spellName = nil
-            local spellIcon = nil
-            if spellId and C_Spell then
-                if type(C_Spell.GetSpellName) == "function" then
-                    local okN, n = pcall(C_Spell.GetSpellName, spellId)
-                    if okN and not isSecret(n) and type(n) == "string" and n ~= "" then
-                        spellName = n
-                    end
-                end
-                if type(C_Spell.GetSpellTexture) == "function" then
-                    local okT, tex = pcall(C_Spell.GetSpellTexture, spellId)
-                    if okT and not isSecret(tex) and tex ~= nil then
-                        spellIcon = tex
-                    end
-                end
-            end
-            if not spellName then
-                if not isSecret(rawCreature) and type(rawCreature) == "string" and rawCreature ~= "" then
-                    spellName = rawCreature
-                elseif spellId then
-                    spellName = "Spell #" .. tostring(spellId)
-                else
-                    spellName = "Unknown Spell"
-                end
-            end
-
             local skipZero = (not amtIsSecret) and (type(rawAmt) == "number") and (rawAmt <= 0)
             if not skipZero then
+                local spellId = (not isSecret(rawSpellId) and type(rawSpellId) == "number" and rawSpellId > 0) and rawSpellId or nil
+                local rateIsSecret = isSecret(rawRate)
+
+                local spellName, spellIcon = nil, nil
+                if spellId then
+                    spellName, spellIcon = getCachedSpellMeta(spellId)
+                end
+                if not spellName then
+                    if not isSecret(rawCreature) and type(rawCreature) == "string" and rawCreature ~= "" then
+                        spellName = rawCreature
+                    elseif spellId then
+                        spellName = "Spell #" .. tostring(spellId)
+                    else
+                        spellName = "Unknown Spell"
+                    end
+                end
+
                 table.insert(out, {
                     spellID = spellId,
                     name = spellName,
@@ -621,7 +668,7 @@ function Actions.SnapshotActivePartyStats(party)
                 if not src.nameIsSecret and not src.amountIsSecret and type(src.totalAmount) == "number" then
                     ---@type YapperPartyStatsSpellSnapshot[]
                     local savedSpells = {}
-                    local rawSpells = Actions.GetDamageMeterSourceSpells(overallOpt, mDef.key, src)
+                    local rawSpells = Actions.GetDamageMeterSourceSpells(overallOpt, mDef.key, src, MAX_SNAPSHOT_SPELLS)
                     local spCount = math.min(#rawSpells, MAX_SNAPSHOT_SPELLS)
                     for k = 1, spCount do
                         local sp = rawSpells[k]

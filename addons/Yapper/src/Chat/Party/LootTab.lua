@@ -289,7 +289,7 @@ function ChatUI.RenderPartyLoot(party)
     end
     local filter = ChatUI.PARTY_LOOT_FILTERS[state.partyLootFilterIndex] or ChatUI.PARTY_LOOT_FILTERS[1]
     local items = party and Store.GetPartyLoot(party.id, filter.minQ) or {}
-    local tally = (party and Store.GetPartyLootTally) and Store.GetPartyLootTally(party.id, filter.minQ) or {}
+    local tally = (party and Store.GetPartyLootTally) and Store.GetPartyLootTally(party.id, filter.minQ, items) or {}
 
     local showTally = #tally > 0
     if ui.partyLootTallyBar then

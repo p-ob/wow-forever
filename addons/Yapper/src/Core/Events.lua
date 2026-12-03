@@ -11,22 +11,30 @@ local partySyncPending = false
 local guildRefreshPending = false
 local readyCheckGeneration = 0
 local statsSnapshotPending = false
+local lastStatsSnapshotAt = 0
+local STATS_SNAPSHOT_COOLDOWN_SECONDS = 30
+
+local function runScheduledPartyStatsSnapshot()
+    statsSnapshotPending = false
+    lastStatsSnapshotAt = time and time() or 0
+    if ns.Actions and ns.Actions.SnapshotActivePartyStats then
+        ns.Actions.SnapshotActivePartyStats()
+    end
+end
 
 local function schedulePartyStatsSnapshot()
     if statsSnapshotPending then
         return
     end
-    statsSnapshotPending = true
-    local function doSnapshot()
-        statsSnapshotPending = false
-        if ns.Actions and ns.Actions.SnapshotActivePartyStats then
-            ns.Actions.SnapshotActivePartyStats()
-        end
+    local now = time and time() or 0
+    if C_Timer and C_Timer.After and lastStatsSnapshotAt > 0 and (now - lastStatsSnapshotAt) < STATS_SNAPSHOT_COOLDOWN_SECONDS then
+        return
     end
+    statsSnapshotPending = true
     if C_Timer and C_Timer.After then
-        C_Timer.After(2.0, doSnapshot)
+        C_Timer.After(2.0, runScheduledPartyStatsSnapshot)
     else
-        doSnapshot()
+        runScheduledPartyStatsSnapshot()
     end
 end
 
