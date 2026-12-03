@@ -35,6 +35,10 @@ local friendsRefreshRunning = false
 
 ---@param bn? BNetAccountInfo
 ---@return YapperBNetFriendInfo?
+local function safeStr(v)
+    return (not Util.HasSecret(v) and type(v) == "string" and v ~= "") and v or nil
+end
+
 local function extractBNetFriendInfo(bn)
     if type(bn) ~= "table" or type(bn.bnetAccountID) ~= "number" or bn.bnetAccountID <= 0 then
         return nil
@@ -63,10 +67,6 @@ local function extractBNetFriendInfo(bn)
         rawClass = (not Util.HasSecret(gaClassName) and type(gaClassName) == "string" and gaClassName ~= "")
             and gaClassName:upper():gsub("%s+", "")
             or nil
-    end
-
-    local function safeStr(v)
-        return (not Util.HasSecret(v) and type(v) == "string" and v ~= "") and v or nil
     end
 
     local bnetKey = tag and tag:lower() or ("id:" .. tostring(bn.bnetAccountID))
@@ -169,7 +169,6 @@ function Actions.RefreshFriendsCache()
             end
         end
 
-        Actions.RefreshGuildCache()
     end)
     friendsRefreshRunning = false
     if not ok then
@@ -272,19 +271,26 @@ function Actions.ClearPlayerRecentlyOffline(playerKey)
     recentOfflineByKey[playerKey:lower()] = nil
 end
 
+local cachedOfflineErrRaw = nil
+local cachedOfflineErrPattern = "^No player named '([^']+)' is currently playing%.$"
+
 ---@param text string
 ---@return boolean matched
 function Actions.HandleSystemOfflineMessage(text)
     if type(text) ~= "string" or text == "" then
         return false
     end
-    local pattern = "^No player named '([^']+)' is currently playing%.$"
     local errGlobal = _G["ERR_CHAT_PLAYER_NOT_FOUND_S"]
-    if type(errGlobal) == "string" and errGlobal ~= "" then
-        local escaped = errGlobal:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)")
-        pattern = "^" .. escaped .. "$"
+    if errGlobal ~= cachedOfflineErrRaw then
+        cachedOfflineErrRaw = errGlobal
+        if type(errGlobal) == "string" and errGlobal ~= "" then
+            local escaped = errGlobal:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)")
+            cachedOfflineErrPattern = "^" .. escaped .. "$"
+        else
+            cachedOfflineErrPattern = "^No player named '([^']+)' is currently playing%.$"
+        end
     end
-    local missingName = text:match(pattern)
+    local missingName = text:match(cachedOfflineErrPattern)
     if not missingName or missingName == "" then
         return false
     end
@@ -646,15 +652,26 @@ end
 
 local cachedBNetAtlas = nil
 local checkedBNetAtlas = false
+local bnetMarkupCache = {}
+local bnetMarkupCachedFn = nil
 
 ---@param size? integer
 ---@return string
 function Actions.GetBNetIconMarkup(size)
     local sz = size or 14
     local getEmbedded = _G["BNet_GetClientEmbeddedAtlas"]
+    if getEmbedded ~= bnetMarkupCachedFn then
+        bnetMarkupCachedFn = getEmbedded
+        bnetMarkupCache = {}
+    end
+    local cached = bnetMarkupCache[sz]
+    if cached then
+        return cached
+    end
     if type(getEmbedded) == "function" then
         local ok, markup = pcall(getEmbedded, "App", sz, sz)
         if ok and type(markup) == "string" and markup ~= "" then
+            bnetMarkupCache[sz] = markup
             return markup
         end
     end
@@ -678,10 +695,14 @@ function Actions.GetBNetIconMarkup(size)
             end
         end
     end
+    local result
     if cachedBNetAtlas then
-        return string.format("|A:%s:%d:%d:0:0|a", cachedBNetAtlas, sz, sz)
+        result = string.format("|A:%s:%d:%d:0:0|a", cachedBNetAtlas, sz, sz)
+    else
+        result = string.format("|TInterface\\ChatFrame\\UI-ChatIcon-Battlenet:%d:%d:0:0|t", sz, sz)
     end
-    return string.format("|TInterface\\ChatFrame\\UI-ChatIcon-Battlenet:%d:%d:0:0|t", sz, sz)
+    bnetMarkupCache[sz] = result
+    return result
 end
 
 ---@param info? YapperFriendStatus
