@@ -160,6 +160,94 @@ function ChatUI.ValidateAllChatTarget()
     state.allChatTarget = targets[1]
 end
 
+---Cycles the active compose target (Tab / Shift+Tab):
+--- - All Chat: cycles available send targets
+--- - Local: toggles Say / Yell
+--- - Raid (leader/assistant): toggles Group / Raid Warning
+--- - DM / Battle.net DM: cycles recent DM threads
+---@param reverse? boolean
+---@return boolean cycled
+function ChatUI.CycleComposeTarget(reverse)
+    local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+    local step = reverse and -1 or 1
+
+    if kind == "all" then
+        if not Actions.GetAvailableSendTargets then
+            return false
+        end
+        local targets = Actions.GetAvailableSendTargets()
+        if not targets or #targets < 2 then
+            return false
+        end
+        local cur = state.allChatTarget
+        local idx = 1
+        if cur then
+            for i = 1, #targets do
+                local t = targets[i]
+                if t.chatType == cur.chatType and t.target == cur.target then
+                    idx = i
+                    break
+                end
+            end
+        end
+        local nextIdx = ((idx - 1 + step) % #targets) + 1
+        state.allChatTarget = targets[nextIdx]
+        if ChatWindow.Refresh then
+            ChatWindow.Refresh()
+        end
+        if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
+            ui.composeInput:SetFocus()
+        end
+        return true
+    elseif kind == "channel" and val == "Local" then
+        state.localSubMode = (state.localSubMode == "SAY") and "YELL" or "SAY"
+        if ChatUI.RenderActiveConversation then
+            ChatUI.RenderActiveConversation()
+        end
+        if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
+            ui.composeInput:SetFocus()
+        end
+        return true
+    elseif kind == "party" then
+        if not (Actions.CanSendRaidWarning and Actions.CanSendRaidWarning()) then
+            return false
+        end
+        state.groupSendMode = (state.groupSendMode == "RAID_WARNING") and "GROUP" or "RAID_WARNING"
+        if ChatUI.RenderActiveConversation then
+            ChatUI.RenderActiveConversation()
+        end
+        if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
+            ui.composeInput:SetFocus()
+        end
+        return true
+    elseif kind == "dm" or kind == "bnet" then
+        if not Store.GetDMThreads then
+            return false
+        end
+        local dms = Store.GetDMThreads()
+        if not dms or #dms < 2 then
+            return false
+        end
+        local threadIds = {}
+        local idx = 1
+        for i = 1, #dms do
+            local dm = dms[i]
+            local tid = dm.isBNet and ("bnet:" .. (dm.bnetKey or dm.playerKey)) or ("dm:" .. dm.playerKey)
+            threadIds[i] = tid
+            if tid == state.activeThreadId then
+                idx = i
+            end
+        end
+        local nextIdx = ((idx - 1 + step) % #threadIds) + 1
+        ChatUI.SelectThread(threadIds[nextIdx])
+        if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
+            ui.composeInput:SetFocus()
+        end
+        return true
+    end
+    return false
+end
+
 local function sendFromComposeBox()
     local text = ui.composeInput:GetText() or ""
     local trimmed = Util.Trim(text)
@@ -310,6 +398,9 @@ function ChatUI.BuildComposeBar(rightPane)
     end)
     ui.composeInput:SetScript("OnEscapePressed", function(self)
         self:ClearFocus()
+    end)
+    ui.composeInput:SetScript("OnTabPressed", function()
+        ChatUI.CycleComposeTarget(IsShiftKeyDown and IsShiftKeyDown() or false)
     end)
     ui.composeInput:SetScript("OnEnterPressed", function(self)
         state.lastComposeEnterTime = GetTime()

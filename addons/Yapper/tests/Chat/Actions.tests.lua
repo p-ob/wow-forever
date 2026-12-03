@@ -314,6 +314,12 @@ return function(T)
                 T.assertFalse(ns.Actions.ExecuteSlashCommand("/s"), "bare /s falls back to Blizzard")
 
                 -- Utilities
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/afk grabbing coffee"), "/afk handled")
+                T.assertEqual(sent[6].ctype, "AFK", "/afk sends AFK")
+                T.assertEqual(sent[6].msg, "grabbing coffee", "/afk message preserved")
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/dnd"), "/dnd bare handled")
+                T.assertEqual(sent[7].ctype, "DND", "/dnd sends DND")
+                T.assertEqual(sent[7].msg, "", "bare /dnd sends empty message")
                 T.assertTrue(ns.Actions.ExecuteSlashCommand("/rl"), "/rl handled")
                 T.assertEqual(reloaded, 1, "C_UI.Reload called")
                 T.assertTrue(ns.Actions.ExecuteSlashCommand("/played"), "/played handled")

@@ -316,5 +316,29 @@ return function(T)
                 T.assertEqual(calls.mainRefresh, refreshBefore + 1, "UI refreshes when viewing Party Roster")
             end,
         },
+        {
+            name = "CHAT_MSG_AFK and CHAT_MSG_DND record DM status replies and drop secret values",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+
+                Mock.FireEvent("CHAT_MSG_AFK", "brb 5m", "Borin-Camelot", "", "", "", "", 0, 0, "", 0, 951, "Player-1001-0000BBBB")
+                Mock.FireEvent("CHAT_MSG_DND", "in raid", "Borin-Camelot", "", "", "", "", 0, 0, "", 0, 952, "Player-1001-0000BBBB")
+
+                -- Secret value dropped safely
+                _G.hasanysecretvalues = function(a) return a == "SECRET" end
+                Mock.FireEvent("CHAT_MSG_AFK", "SECRET", "Borin-Camelot", "", "", "", "", 0, 0, "", 0, 953, "Player-1001-0000BBBB")
+                _G.hasanysecretvalues = nil
+
+                local dm = ns.Store.GetDMConversation("Borin-Camelot")
+                T.assertEqual(#dm, 2, "non-secret AFK and DND replies recorded")
+                T.assertEqual(dm[1].statusKind, "AFK", "AFK statusKind")
+                T.assertEqual(dm[1].m, "brb 5m", "AFK text")
+                T.assertEqual(dm[2].statusKind, "DND", "DND statusKind")
+                T.assertEqual(dm[2].m, "in raid", "DND text")
+            end,
+        },
     })
 end

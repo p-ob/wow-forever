@@ -247,5 +247,39 @@ return function(T)
                 T.assertEqual(#altNS.Store.GetFeed("all", officerId), 0, "alt does not see main's Officer messages")
             end,
         },
+        {
+            name = "RecordDMStatusReply merges AFK/DND auto-replies into DM conversation without polluting Analytics",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                local ok1, tid1 = ns.Store.RecordDMStatusReply("AFK", "Borin-Camelot", "grabbing coffee", "Player-1001-0000BBBB", 910)
+                T.assertTrue(ok1, "AFK reply recorded")
+                T.assertEqual(tid1, "dm:Borin-Camelot", "returns dm thread id")
+
+                -- Duplicate lineID ignored
+                local okDup = ns.Store.RecordDMStatusReply("AFK", "Borin-Camelot", "grabbing coffee", "Player-1001-0000BBBB", 910)
+                T.assertFalse(okDup, "duplicate lineID ignored")
+
+                -- Empty DND text falls back to default label
+                local ok2 = ns.Store.RecordDMStatusReply("DND", "Borin-Camelot", "", "Player-1001-0000BBBB", 911)
+                T.assertTrue(ok2, "DND reply recorded")
+
+                local dm = ns.Store.GetDMConversation("Borin-Camelot")
+                T.assertEqual(#dm, 2, "both status replies appear in DM conversation")
+                T.assertEqual(dm[1].statusKind, "AFK", "first is AFK")
+                T.assertEqual(dm[1].m, "grabbing coffee", "AFK text preserved")
+                T.assertEqual(dm[2].statusKind, "DND", "second is DND")
+                T.assertEqual(dm[2].m, "Do Not Disturb", "empty DND gets default text")
+
+                -- Does not pollute Analytics
+                T.assertEqual(#ns.Store.GetLeaderboard("all", "msgs"), 0, "AFK/DND replies do not pollute Analytics")
+
+                -- Cleared on session reset
+                ns.Store.ResetSession()
+                T.assertEqual(#ns.Store.GetDMConversation("Borin-Camelot"), 0, "status replies clear on session reset")
+            end,
+        },
     })
 end

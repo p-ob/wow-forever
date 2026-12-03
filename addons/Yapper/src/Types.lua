@@ -197,6 +197,16 @@
 ---@field startedAt integer
 ---@field total integer
 ---@field players table<string, YapperSessionPlayer>
+---@field dmStatusReplies? table<string, YapperDMStatusReply[]>
+
+---@class YapperDMStatusReply
+---@field t integer
+---@field kind "AFK"|"DND"
+---@field senderKey string
+---@field senderName string
+---@field senderClass? string
+---@field m string
+---@field owner? string
 
 ---@class YapperPartyMember
 ---@field key string
@@ -331,8 +341,9 @@
 ---@field senderName string
 ---@field senderClass? string
 ---@field isOutgoing boolean
+---@field statusKind? "AFK"|"DND"
 ---@field m string
----@field msg YapperMessage
+---@field msg? YapperMessage
 
 ---@class YapperDB
 ---@field version integer
@@ -891,6 +902,7 @@
 ---@field UpdateConversationPaneLayout fun()
 ---@field UpdateConfigWarningBanner fun()
 ---@field OpenAllChatTargetMenu fun()
+---@field CycleComposeTarget fun(reverse?: boolean): boolean
 ---@field SaveCurrentDraft fun()
 ---@field RestoreDraftForThread fun(threadId: string)
 ---@field ConfigureComposeBar fun(mode: string, placeholderText?: string, showCycleBtn?: boolean, cycleLabel?: string, cycleColorHex?: string, readOnlyMessage?: string, joinChannelName?: string)

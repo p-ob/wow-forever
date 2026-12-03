@@ -597,9 +597,9 @@ function SettingsWindow.Mount(parentPane)
     ui.enterCheck, y = createCheckboxRow(
         frame,
         y,
-        "Capture Enter & / keys for Yapper Chat",
-        "Capture Enter & / Keys",
-        "When enabled and Yapper is open, pressing Enter expands Yapper if minimized (and focuses its input when expanded), and pressing / opens Yapper's input pre-filled with / for slash commands.",
+        "Capture Enter, / & Reply keys for Yapper Chat",
+        "Capture Enter, / & Reply Keys",
+        "When enabled and Yapper is open, pressing Enter expands Yapper if minimized (and focuses its input when expanded), pressing / opens Yapper's input pre-filled with /, and pressing your Reply keybind (default R) jumps straight to your last whisper.",
         function(checked)
             Store.SetChatCaptureEnter(checked)
             if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then

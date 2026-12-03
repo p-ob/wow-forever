@@ -65,6 +65,7 @@ local state = {
     dismissedConfigWarning = false,
     isFocused = false,
     activeViewDirty = true,
+    lastIncomingDMThreadId = nil,
 }
 
 ---@diagnostic disable-next-line: missing-fields
@@ -237,6 +238,7 @@ function ChatWindow.ResetState()
     state.expandedParties = {}
     state.expandedPartyLoot = {}
     state.expandedPartyStats = {}
+    state.lastIncomingDMThreadId = nil
     if ui.threadSearchBox then
         ui.threadSearchBox:Clear()
     end
@@ -291,6 +293,10 @@ local function syncEnterBinding()
             local s1, s2 = GetBindingKey("OPENCHATSLASH")
             bindKey(s1, "YapperChatSlashFocusBtn")
             bindKey(s2, "YapperChatSlashFocusBtn")
+
+            local r1, r2 = GetBindingKey("REPLYMESSAGE")
+            bindKey(r1, "YapperChatReplyFocusBtn")
+            bindKey(r2, "YapperChatReplyFocusBtn")
         end
         bindKey("/", "YapperChatSlashFocusBtn")
     end
@@ -476,6 +482,9 @@ function ChatWindow.OnNewMessage(threadId, isSelf)
     if covered then
         state.activeViewDirty = true
     end
+    if not isSelf and (threadId:sub(1, 3) == "dm:" or threadId:sub(1, 5) == "bnet:") then
+        state.lastIncomingDMThreadId = threadId
+    end
     local isMutedChannel = (threadId:sub(1, 8) == "channel:") and Store.IsChatChannelMuted(threadId:sub(9)) or false
     local isActivelyReading = isChatFocused() and covered
     if not isSelf and not isActivelyReading and not isMutedChannel then
@@ -590,6 +599,48 @@ function ChatWindow.OpenBNetDM(bnetKey)
     if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
         ui.composeInput:SetFocus()
     end
+end
+
+---@return string? threadId
+function ChatWindow.ResolveReplyThreadId()
+    if type(state.lastIncomingDMThreadId) == "string" and state.lastIncomingDMThreadId ~= "" then
+        return state.lastIncomingDMThreadId
+    end
+    if ChatEdit_GetLastTellTarget then
+        local lastTell = ChatEdit_GetLastTellTarget()
+        if not Util.HasSecret(lastTell) and type(lastTell) == "string" and lastTell ~= "" then
+            local normKey, shortName = Util.NormalizePlayer(lastTell)
+            local resolved = (Store.FindPlayerByName and Store.FindPlayerByName(normKey))
+                or (Store.FindPlayerByName and Store.FindPlayerByName(shortName))
+                or normKey
+            return "dm:" .. resolved
+        end
+    end
+    if Store.GetDMThreads then
+        local dms = Store.GetDMThreads()
+        if dms and dms[1] then
+            local dm = dms[1]
+            return dm.isBNet and ("bnet:" .. (dm.bnetKey or dm.playerKey)) or ("dm:" .. dm.playerKey)
+        end
+    end
+    return nil
+end
+
+---@return boolean opened
+function ChatWindow.OpenQuickReply()
+    local threadId = ChatWindow.ResolveReplyThreadId()
+    if not threadId then
+        return false
+    end
+    local kind, val = ChatUI.ParseThreadId(threadId)
+    if kind == "bnet" and val ~= "" then
+        ChatWindow.OpenBNetDM(val)
+        return true
+    elseif kind == "dm" and val ~= "" then
+        ChatWindow.OpenDM(val)
+        return true
+    end
+    return false
 end
 
 function ChatWindow.ToggleCollapse()
@@ -707,6 +758,29 @@ function ChatWindow.Mount(parentPane, mainFrame)
         end
         if ChatFrame_OpenChat then
             ChatFrame_OpenChat("/")
+        end
+    end)
+
+    ui.replyFocusBtn = CreateFrame("Button", "YapperChatReplyFocusBtn", UIParent)
+    ui.replyFocusBtn:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    ui.replyFocusBtn:SetScript("OnClick", function(_, _, down)
+        if down == false then
+            return
+        end
+        if state.lastComposeEnterTime and (GetTime() - state.lastComposeEnterTime) < 0.15 then
+            return
+        end
+        if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then
+            return
+        end
+        local mw = ns.UI and ns.UI.MainWindow
+        if mw and mw.IsShown() and Store.GetChatCaptureEnter() then
+            if ChatWindow.OpenQuickReply() then
+                return
+            end
+        end
+        if ChatFrame_ReplyTell then
+            ChatFrame_ReplyTell()
         end
     end)
 
