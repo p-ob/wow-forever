@@ -91,17 +91,7 @@ end
 
 local function updateTabsVisual()
     for _, key in ipairs(Timeframes.ORDER) do
-        local btn = ui.tabButtons[key]
-        if btn then
-            local active = (state.timeframe == key)
-            Widgets.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
-            btn._accent:SetShown(active)
-            if active then
-                btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-            else
-                btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-            end
-        end
+        Widgets.SetTabActive(ui.tabButtons[key], state.timeframe == key)
     end
 end
 
@@ -109,17 +99,7 @@ local function updateModeVisual()
     local modes = { "players", "zones" }
     for i = 1, #modes do
         local mode = modes[i]
-        local btn = ui.modeButtons[mode]
-        if btn then
-            local active = (state.viewMode == mode)
-            Widgets.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.TAB_IDLE)
-            btn._accent:SetShown(active)
-            if active then
-                btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-            else
-                btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-            end
-        end
+        Widgets.SetTabActive(ui.modeButtons[mode], state.viewMode == mode)
     end
 end
 
@@ -729,42 +709,12 @@ local function buildTimeframeTabs(parent)
     ui.tabBarFrame = tabBar
 
     for _, key in ipairs(Timeframes.ORDER) do
-        local btn = CreateFrame("Button", nil, tabBar) --[[@as YapperTabButton]]
-        btn:SetHeight(Layout.TABS_HEIGHT)
-
-        local bg = btn:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints(btn)
-        Widgets.SetColor(bg, Theme.TAB_IDLE)
-        btn._bg = bg
-        Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
-
-        local accent = btn:CreateTexture(nil, "ARTWORK")
-        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
-        accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
-        accent:SetHeight(2)
-        Widgets.SetColor(accent, Theme.ACCENT)
-        accent:Hide()
-        btn._accent = accent
-
-        local label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        label:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        label:SetText(Timeframes.LABELS[key] or key)
-        btn._label = label
-
-        btn:SetScript("OnEnter", function()
-            if state.timeframe ~= key then
-                Widgets.SetColor(bg, Theme.TAB_HOVER)
-                label:SetTextColor(0.92, 0.95, 1.0)
-            end
-        end)
-        btn:SetScript("OnLeave", updateTabsVisual)
-        btn:SetScript("OnClick", function()
+        local btn = Widgets.CreateTabButton(tabBar, Timeframes.LABELS[key] or key, function()
             state.timeframe = key
             state.scrollOffset = 0
             hideChannelDropdown()
             UI.Refresh()
-        end)
-
+        end, { height = Layout.TABS_HEIGHT })
         ui.tabButtons[key] = btn
     end
 
@@ -794,46 +744,16 @@ local function buildChannelFilter(parent, anchorBelow)
     local rightOffset = 0
     for i = #modeSpecs, 1, -1 do
         local spec = modeSpecs[i]
-        local btn = CreateFrame("Button", nil, filterRow) --[[@as YapperTabButton]]
-        btn:SetSize(spec.width, Layout.FILTER_HEIGHT)
-        btn:SetPoint("RIGHT", filterRow, "RIGHT", -rightOffset, 0)
-        rightOffset = rightOffset + spec.width + modeGap
-
-        local bg = btn:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints(btn)
-        Widgets.SetColor(bg, Theme.TAB_IDLE)
-        btn._bg = bg
-        Widgets.AddBorder(btn, Theme.BORDER_SUBTLE)
-
-        local accent = btn:CreateTexture(nil, "ARTWORK")
-        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
-        accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
-        accent:SetHeight(2)
-        Widgets.SetColor(accent, Theme.ACCENT)
-        accent:Hide()
-        btn._accent = accent
-
-        local label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        label:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        label:SetText(spec.label)
-        btn._label = label
-
-        btn:SetScript("OnEnter", function()
-            if state.viewMode ~= spec.key then
-                Widgets.SetColor(bg, Theme.TAB_HOVER)
-                label:SetTextColor(0.92, 0.95, 1.0)
-            end
-        end)
-        btn:SetScript("OnLeave", updateModeVisual)
-        btn:SetScript("OnClick", function()
+        local btn = Widgets.CreateTabButton(filterRow, spec.label, function()
             if state.viewMode ~= spec.key then
                 state.viewMode = spec.key --[[@as YapperViewMode]]
                 state.scrollOffset = 0
                 hideChannelDropdown()
                 UI.Refresh()
             end
-        end)
-
+        end, { width = spec.width, height = Layout.FILTER_HEIGHT })
+        btn:SetPoint("RIGHT", filterRow, "RIGHT", -rightOffset, 0)
+        rightOffset = rightOffset + spec.width + modeGap
         ui.modeButtons[spec.key] = btn
     end
 
