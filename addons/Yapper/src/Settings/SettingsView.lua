@@ -434,7 +434,8 @@ function SettingsWindow.Refresh()
             end
         end
     end
-    if ui.lowerContent and ui.lowerContentBaseY and ui.content then
+    if ui.lowerContent and ui.lowerContentBaseY and ui.content and state.lastBlizzWarningShown ~= showBlizzWarning then
+        state.lastBlizzWarningShown = showBlizzWarning
         local extra = showBlizzWarning and BLIZZ_WARNING_HEIGHT or 0
         ui.lowerContent:ClearAllPoints()
         ui.lowerContent:SetPoint("TOPLEFT", ui.content, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
