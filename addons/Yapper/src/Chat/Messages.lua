@@ -1202,9 +1202,15 @@ function ChatUI.RenderActiveConversation()
 
         if val == "Local" then
             local isYell = (state.localSubMode == "YELL")
+            local langName, isNonDefaultLang = nil, false
+            if ChatUI.GetActiveSpokenLanguage then
+                local _, lName, nonDef = ChatUI.GetActiveSpokenLanguage()
+                langName, isNonDefaultLang = lName, nonDef
+            end
+            local langSuffix = (isNonDefaultLang and langName) and (" in " .. langName) or ""
             ChatUI.ConfigureComposeBar(
                 "input",
-                isYell and "Yell nearby (Enter to send)..." or "Say nearby (Enter to send)...",
+                (isYell and ("Yell nearby" .. langSuffix) or ("Say nearby" .. langSuffix)) .. " (Enter to send)...",
                 true,
                 isYell and "Yell" or "Say",
                 isYell and "ff4c4c" or "f0f0f0"
@@ -1253,9 +1259,16 @@ function ChatUI.RenderActiveConversation()
         end
         ui.threadTitle:SetText("|cffffd100*|r All Chat")
         setThreadHeaderSub(nil)
+        local allLangSuffix = ""
+        if (state.allChatTarget.chatType == "SAY" or state.allChatTarget.chatType == "YELL") and ChatUI.GetActiveSpokenLanguage then
+            local _, langName, isNonDefaultLang = ChatUI.GetActiveSpokenLanguage()
+            if isNonDefaultLang and langName then
+                allLangSuffix = " in " .. langName
+            end
+        end
         ChatUI.ConfigureComposeBar(
             "input",
-            "Message " .. state.allChatTarget.label .. " (Enter to send)...",
+            "Message " .. state.allChatTarget.label .. allLangSuffix .. " (Enter to send)...",
             true,
             state.allChatTarget.label,
             state.allChatTarget.colorHex
@@ -1292,11 +1305,22 @@ function ChatUI.RenderActiveConversation()
             and (" |cffffd100(x" .. item.repeatCount .. ")|r")
             or ""
 
+        local langPrefix = ""
+        local msgLang = item.msg and item.msg.lang or nil
+        if type(msgLang) == "string" and msgLang ~= "" then
+            if item.msg and item.msg.langUnknown then
+                langPrefix = "|cff9a9aa6[" .. msgLang .. "]|r "
+                msgText = "|cff9a9aa6" .. msgText .. "|r"
+            else
+                langPrefix = "|cff76d6b8[" .. msgLang .. "]|r "
+            end
+        end
+
         local line
         if kind == "all" then
             local chName = Store.GetChannelName(item.c)
             local chColor = Util.GetChannelColor(chName)
-            line = string.format("%s|cff%s[%s]|r %s: %s%s", tsPrefix, chColor, chName, senderLink, msgText, repeatSuffix)
+            line = string.format("%s|cff%s[%s]|r %s: %s%s%s", tsPrefix, chColor, chName, senderLink, langPrefix, msgText, repeatSuffix)
         else
             local zoneSuffix = ""
             if item.z then
@@ -1305,7 +1329,7 @@ function ChatUI.RenderActiveConversation()
                     zoneSuffix = "|cff7c8798(" .. zName .. ")|r "
                 end
             end
-            line = string.format("%s%s%s: %s%s", tsPrefix, zoneSuffix, senderLink, msgText, repeatSuffix)
+            line = string.format("%s%s%s: %s%s%s", tsPrefix, zoneSuffix, senderLink, langPrefix, msgText, repeatSuffix)
         end
 
         return {

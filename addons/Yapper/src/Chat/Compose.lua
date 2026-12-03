@@ -25,6 +25,105 @@ local function hexToRGBA(hex)
     return Theme.TEXT_PARCHMENT
 end
 
+---@return integer? langId, string? langName, boolean isNonDefault
+function ChatUI.GetActiveSpokenLanguage()
+    if not Actions.GetKnownLanguages then
+        return nil, nil, false
+    end
+    local langs = Actions.GetKnownLanguages()
+    if #langs <= 1 then
+        state.spokenLanguageId = nil
+        state.spokenLanguageName = nil
+        local only = langs[1]
+        return only and only.id or nil, only and only.name or nil, false
+    end
+    if state.spokenLanguageId then
+        for i = 1, #langs do
+            local l = langs[i]
+            if l.id == state.spokenLanguageId then
+                state.spokenLanguageName = l.name
+                return l.id, l.name, not l.isDefault
+            end
+        end
+        -- Selected language is no longer known (e.g. buff expired)
+        state.spokenLanguageId = nil
+        state.spokenLanguageName = nil
+    end
+    for i = 1, #langs do
+        if langs[i].isDefault then
+            return langs[i].id, langs[i].name, false
+        end
+    end
+    return langs[1].id, langs[1].name, false
+end
+
+---@param items YapperContextMenuItem[]
+local function appendLanguageMenuItems(items)
+    if not Actions.GetKnownLanguages then
+        return
+    end
+    local langs = Actions.GetKnownLanguages()
+    if #langs <= 1 then
+        return
+    end
+    local activeId = ChatUI.GetActiveSpokenLanguage()
+    table.insert(items, { isDivider = true })
+    for i = 1, #langs do
+        local l = langs[i]
+        local isSelected = (activeId == l.id) or (activeId == nil and l.isDefault)
+        table.insert(items, {
+            label = (isSelected and "* " or "   ") .. "Language: " .. l.name,
+            color = isSelected and Theme.GOLD or Theme.TEXT_MUTED,
+            onClick = function()
+                state.spokenLanguageId = l.isDefault and nil or l.id
+                state.spokenLanguageName = l.isDefault and nil or l.name
+                ChatWindow.Refresh()
+                if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
+                    ui.composeInput:SetFocus()
+                end
+            end,
+        })
+    end
+end
+
+function ChatUI.OpenLocalModeMenu()
+    local langs = Actions.GetKnownLanguages and Actions.GetKnownLanguages() or {}
+    if #langs <= 1 then
+        state.localSubMode = (state.localSubMode == "SAY") and "YELL" or "SAY"
+        if ChatUI.RenderActiveConversation then
+            ChatUI.RenderActiveConversation()
+        end
+        return
+    end
+    ---@type YapperContextMenuItem[]
+    local items = {
+        {
+            label = (state.localSubMode == "SAY" and "* " or "   ") .. "Say",
+            color = hexToRGBA("f0f0f0"),
+            onClick = function()
+                state.localSubMode = "SAY"
+                ChatWindow.Refresh()
+                if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
+                    ui.composeInput:SetFocus()
+                end
+            end,
+        },
+        {
+            label = (state.localSubMode == "YELL" and "* " or "   ") .. "Yell",
+            color = hexToRGBA("ff4c4c"),
+            onClick = function()
+                state.localSubMode = "YELL"
+                ChatWindow.Refresh()
+                if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
+                    ui.composeInput:SetFocus()
+                end
+            end,
+        },
+    }
+    appendLanguageMenuItems(items)
+    Widgets.ShowContextMenu("Local Chat", items, { anchor = ui.targetCycleBtn, upward = true })
+end
+
 function ChatUI.OpenAllChatTargetMenu()
     local targets = Actions.GetAvailableSendTargets()
     if #targets == 0 then
@@ -48,6 +147,7 @@ function ChatUI.OpenAllChatTargetMenu()
             end,
         })
     end
+    appendLanguageMenuItems(items)
     Widgets.ShowContextMenu("Send To", items, { anchor = ui.targetCycleBtn, upward = true })
 end
 
@@ -282,7 +382,11 @@ local function sendFromComposeBox()
         if state.allChatTarget.chatType == "RAID_WARNING" then
             sent = Actions.SendRaidWarning(text)
         else
-            sent = Actions.SendChat(text, state.allChatTarget.chatType, state.allChatTarget.target)
+            local langId = nil
+            if state.allChatTarget.chatType == "SAY" or state.allChatTarget.chatType == "YELL" then
+                langId = ChatUI.GetActiveSpokenLanguage()
+            end
+            sent = Actions.SendChat(text, state.allChatTarget.chatType, state.allChatTarget.target, langId)
         end
     elseif kind == "dm" then
         local partner = Store.GetPlayer(val)
@@ -310,7 +414,8 @@ local function sendFromComposeBox()
         end
     elseif kind == "channel" then
         if val == "Local" then
-            sent = Actions.SendChat(text, state.localSubMode)
+            local langId = ChatUI.GetActiveSpokenLanguage()
+            sent = Actions.SendChat(text, state.localSubMode, nil, langId)
         elseif val == "Guild" then
             sent = Actions.SendChat(text, "GUILD")
         elseif val == "Officer" then
@@ -344,8 +449,7 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.targetCycleBtn = Widgets.CreateActionButton(ui.composeBar, "Say", function()
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
         if kind == "channel" and val == "Local" then
-            state.localSubMode = (state.localSubMode == "SAY") and "YELL" or "SAY"
-            ChatUI.RenderActiveConversation()
+            ChatUI.OpenLocalModeMenu()
         elseif kind == "party" then
             state.groupSendMode = (state.groupSendMode == "RAID_WARNING") and "GROUP" or "RAID_WARNING"
             ChatUI.RenderActiveConversation()

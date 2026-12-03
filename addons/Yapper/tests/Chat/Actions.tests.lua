@@ -354,5 +354,46 @@ return function(T)
                 _G.print = origPrint
             end,
         },
+        {
+            name = "Language helpers resolve known/default languages and SendChat passes languageID for SAY/YELL",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local sent = {}
+                _G.GetDefaultLanguage = function() return "Common", 7 end
+                _G.GetNumLanguages = function() return 2 end
+                _G.GetLanguageByIndex = function(i)
+                    if i == 1 then return "Common", 7 end
+                    if i == 2 then return "Darnassian", 2 end
+                end
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return false end,
+                    CanPlayerSpeakLanguage = function(id) return id == 7 or id == 2 end,
+                    SendChatMessage = function(msg, ctype, langId, target)
+                        table.insert(sent, { msg = msg, ctype = ctype, langId = langId, target = target })
+                    end,
+                }
+
+                local langs = ns.Actions.GetKnownLanguages()
+                T.assertEqual(#langs, 2, "2 known languages")
+                T.assertTrue(langs[1].isDefault, "Common marked default")
+                T.assertFalse(langs[2].isDefault, "Darnassian non-default")
+                T.assertTrue(ns.Actions.IsDefaultLanguage(7, "Common"), "Common is default")
+                T.assertFalse(ns.Actions.IsDefaultLanguage(2, "Darnassian"), "Darnassian is not default")
+                T.assertTrue(ns.Actions.CanUnderstandLanguage(2, "Darnassian"), "understands Darnassian")
+                T.assertFalse(ns.Actions.CanUnderstandLanguage(1, "Orcish"), "does not understand Orcish")
+
+                T.assertTrue(ns.Actions.SendChat("Ishnu-alah", "SAY", nil, 2), "SAY sent with Darnassian")
+                T.assertEqual(sent[1].langId, 2, "SAY forwards languageID")
+                T.assertTrue(ns.Actions.SendChat("Raid time", "GUILD", nil, 2), "GUILD ignores languageID")
+                T.assertNil(sent[2].langId, "GUILD sends nil languageID")
+
+                _G.GetDefaultLanguage = nil
+                _G.GetNumLanguages = nil
+                _G.GetLanguageByIndex = nil
+            end,
+        },
     })
 end

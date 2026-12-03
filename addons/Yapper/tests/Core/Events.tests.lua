@@ -385,5 +385,44 @@ return function(T)
                 T.assertTrue(active.messages[2].m:find("Alliance flag", 1, true) ~= nil, "BG text preserved")
             end,
         },
+        {
+            name = "CHAT_MSG_SAY and CHAT_MSG_YELL tag non-default languages and mark unknown ones",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+
+                _G.GetDefaultLanguage = function() return "Common", 7 end
+                _G.GetNumLanguages = function() return 2 end
+                _G.GetLanguageByIndex = function(i)
+                    if i == 1 then return "Common", 7 end
+                    if i == 2 then return "Darnassian", 2 end
+                end
+                _G.C_ChatInfo = {
+                    CanPlayerSpeakLanguage = function(id) return id == 7 or id == 2 end,
+                }
+
+                -- Default Common -> untagged
+                Mock.FireEvent("CHAT_MSG_SAY", "Hello!", "Borin-Camelot", "Common", "", "", "", 0, 0, "", 7, 971, "Player-1001-0000BBBB")
+                -- Understood Darnassian -> tagged, langUnknown nil
+                Mock.FireEvent("CHAT_MSG_SAY", "Ishnu-alah!", "Elara-Camelot", "Darnassian", "", "", "", 0, 0, "", 2, 972, "Player-1001-0000EEEE")
+                -- Unknown Orcish -> tagged, langUnknown true
+                Mock.FireEvent("CHAT_MSG_YELL", "Kek!", "Grom-Camelot", "Orcish", "", "", "", 0, 0, "", 1, 973, "Player-1001-0000GGGG")
+
+                local localId = ns.Store.GetChannelId("Local")
+                local feed = ns.Store.GetFeed("all", localId)
+                T.assertEqual(#feed, 3, "3 local messages recorded")
+                T.assertNil(feed[1].msg.lang, "default Common left untagged")
+                T.assertEqual(feed[2].msg.lang, "Darnassian", "non-default Darnassian tagged")
+                T.assertNil(feed[2].msg.langUnknown, "understood language not marked unknown")
+                T.assertEqual(feed[3].msg.lang, "Orcish", "unknown Orcish tagged")
+                T.assertTrue(feed[3].msg.langUnknown, "unknown language marked langUnknown")
+
+                _G.GetDefaultLanguage = nil
+                _G.GetNumLanguages = nil
+                _G.GetLanguageByIndex = nil
+            end,
+        },
     })
 end

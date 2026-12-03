@@ -160,15 +160,28 @@ end
 ---@param channelLabel string
 ---@param text any
 ---@param playerName any
+---@param languageName any
+---@param languageID any
 ---@param lineID any
 ---@param guid any
-local function recordLocalChat(channelLabel, text, playerName, lineID, guid)
-    if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid) then
+local function recordLocalChat(channelLabel, text, playerName, languageName, languageID, lineID, guid)
+    if hasanysecretvalues and hasanysecretvalues(text, playerName, languageName, languageID, lineID, guid) then
         return
     end
     local zone = getCurrentZoneName()
     local baseName = zone and (channelLabel .. " - " .. zone) or channelLabel
-    local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, baseName, baseName, guid, lineID)
+    local langTag = nil
+    local langUnknown = false
+    if type(languageName) == "string" and languageName ~= "" then
+        local isDefault = ns.Actions and ns.Actions.IsDefaultLanguage and ns.Actions.IsDefaultLanguage(languageID, languageName) or false
+        if not isDefault then
+            langTag = languageName
+            if ns.Actions and ns.Actions.CanUnderstandLanguage then
+                langUnknown = not ns.Actions.CanUnderstandLanguage(languageID, languageName)
+            end
+        end
+    end
+    local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, baseName, baseName, guid, lineID, nil, nil, langTag, langUnknown)
     handleRecordedMessage(recorded, threadId, isSelf, text)
 end
 
@@ -324,6 +337,9 @@ eventFrame:RegisterEvent("UPDATE_CHAT_WINDOWS")
 eventFrame:RegisterEvent("UPDATE_FLOATING_CHAT_WINDOWS")
 eventFrame:RegisterEvent("CVAR_UPDATE")
 eventFrame:RegisterEvent("UPDATE_BINDINGS")
+pcall(eventFrame.RegisterEvent, eventFrame, "LANGUAGE_LIST_CHANGED")
+pcall(eventFrame.RegisterEvent, eventFrame, "ALTERNATIVE_DEFAULT_LANGUAGE_CHANGED")
+pcall(eventFrame.RegisterEvent, eventFrame, "CAN_PLAYER_SPEAK_LANGUAGE_CHANGED")
 eventFrame:RegisterEvent("CHAT_MSG_CHANNEL")
 eventFrame:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
 eventFrame:RegisterEvent("CHAT_MSG_AFK")
@@ -671,6 +687,11 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             ns.Actions.ApplyBlizzardChatVisibility()
         end
         scheduleUIRefresh()
+    elseif event == "LANGUAGE_LIST_CHANGED"
+        or event == "ALTERNATIVE_DEFAULT_LANGUAGE_CHANGED"
+        or event == "CAN_PLAYER_SPEAK_LANGUAGE_CHANGED"
+    then
+        scheduleUIRefresh()
     elseif event == "UPDATE_BINDINGS" then
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
             ns.UI.ChatWindow.SyncEnterBinding()
@@ -716,8 +737,8 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID)
         handleRecordedMessage(recorded, threadId, isSelf, text)
     elseif LOCAL_CHAT_EVENTS[event] then
-        local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
-        recordLocalChat(LOCAL_CHAT_EVENTS[event], text, playerName, lineID, guid)
+        local text, playerName, languageName, _, _, _, _, _, _, languageID, lineID, guid = ...
+        recordLocalChat(LOCAL_CHAT_EVENTS[event], text, playerName, languageName, languageID, lineID, guid)
     elseif SYSTEM_CHAT_EVENTS[event] then
         local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
         if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid) then

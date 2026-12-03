@@ -45,6 +45,8 @@ local state = {
     confirmStatsResetToken = 0,
     threadSearchQuery = "",
     localSubMode = "SAY",
+    spokenLanguageId = nil,
+    spokenLanguageName = nil,
     groupSendMode = "GROUP", -- "GROUP" | "RAID_WARNING" (live raid thread compose toggle)
     allChatTarget = { label = "Say", chatType = "SAY", colorHex = "f0f0f0" },
     expandedParties = {},

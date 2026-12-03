@@ -126,11 +126,115 @@ function Actions.GetAvailableSendTargets()
     return targets
 end
 
+---@return string? name, integer? id
+function Actions.GetDefaultLanguage()
+    if not GetDefaultLanguage then
+        return nil, nil
+    end
+    local ok, name, id = pcall(GetDefaultLanguage)
+    if not ok or Util.HasSecret(name, id) then
+        return nil, nil
+    end
+    local cleanName = (type(name) == "string" and name ~= "") and name or nil
+    local cleanId = (type(id) == "number" and id > 0) and id or nil
+    return cleanName, cleanId
+end
+
+---@return YapperSpokenLanguage[]
+function Actions.GetKnownLanguages()
+    local defaultName, defaultId = Actions.GetDefaultLanguage()
+    ---@type YapperSpokenLanguage[]
+    local langs = {}
+    local seen = {}
+
+    local function addLang(name, id)
+        if Util.HasSecret(name, id) or type(name) ~= "string" or name == "" then
+            return
+        end
+        local cleanId = (type(id) == "number" and id > 0) and id or nil
+        local key = cleanId and ("id:" .. cleanId) or ("name:" .. name:lower())
+        if seen[key] then
+            return
+        end
+        seen[key] = true
+        local isDef = false
+        if defaultId and cleanId then
+            isDef = (cleanId == defaultId)
+        elseif defaultName then
+            isDef = (name:lower() == defaultName:lower())
+        end
+        table.insert(langs, {
+            name = name,
+            id = cleanId,
+            isDefault = isDef,
+        })
+    end
+
+    if GetNumLanguages and GetLanguageByIndex then
+        local okN, n = pcall(GetNumLanguages)
+        if okN and type(n) == "number" and n > 0 then
+            for i = 1, n do
+                local okL, name, id = pcall(GetLanguageByIndex, i)
+                if okL then
+                    addLang(name, id)
+                end
+            end
+        end
+    end
+
+    if #langs == 0 and defaultName then
+        addLang(defaultName, defaultId)
+    end
+    return langs
+end
+
+---@param languageID? integer
+---@param languageName? string
+---@return boolean
+function Actions.IsDefaultLanguage(languageID, languageName)
+    local defaultName, defaultId = Actions.GetDefaultLanguage()
+    if type(languageID) == "number" and languageID > 0 and defaultId then
+        return languageID == defaultId
+    end
+    if type(languageName) == "string" and languageName ~= "" and defaultName then
+        return languageName:lower() == defaultName:lower()
+    end
+    return false
+end
+
+---@param languageID? integer
+---@param languageName? string
+---@return boolean
+function Actions.CanUnderstandLanguage(languageID, languageName)
+    if Actions.IsDefaultLanguage(languageID, languageName) then
+        return true
+    end
+    if type(languageID) == "number" and languageID > 0 and C_ChatInfo and C_ChatInfo.CanPlayerSpeakLanguage then
+        local ok, canSpeak = pcall(C_ChatInfo.CanPlayerSpeakLanguage, languageID)
+        if ok and not Util.HasSecret(canSpeak) and type(canSpeak) == "boolean" then
+            return canSpeak
+        end
+    end
+    local known = Actions.GetKnownLanguages()
+    local needle = (type(languageName) == "string" and languageName ~= "") and languageName:lower() or nil
+    for i = 1, #known do
+        local l = known[i]
+        if type(languageID) == "number" and languageID > 0 and l.id == languageID then
+            return true
+        end
+        if needle and l.name and l.name:lower() == needle then
+            return true
+        end
+    end
+    return false
+end
+
 ---@param message string
 ---@param chatType string
 ---@param target? string|integer
+---@param languageID? integer
 ---@return boolean sent
-function Actions.SendChat(message, chatType, target)
+function Actions.SendChat(message, chatType, target, languageID)
     local trimmed = Util.Trim(message)
     if trimmed == "" then
         return false
@@ -156,8 +260,13 @@ function Actions.SendChat(message, chatType, target)
         resolvedTarget = tostring(idx)
     end
 
+    local langArg = nil
+    if (chatType == "SAY" or chatType == "YELL") and type(languageID) == "number" and languageID > 0 then
+        langArg = languageID
+    end
+
     if C_ChatInfo and C_ChatInfo.SendChatMessage then
-        local ok = pcall(C_ChatInfo.SendChatMessage, trimmed, chatType, nil, resolvedTarget and tostring(resolvedTarget) or nil)
+        local ok = pcall(C_ChatInfo.SendChatMessage, trimmed, chatType, langArg, resolvedTarget and tostring(resolvedTarget) or nil)
         return ok and true or false
     end
     return false
