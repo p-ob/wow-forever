@@ -298,5 +298,45 @@ return function(T)
                 T.assertEqual(played, 2, "muted channel and self messages do not ping")
             end,
         },
+        {
+            name = "GetActiveSpokenLanguage resolves selected racial language and resets if no longer known",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local knowsDarnassian = true
+                _G.GetDefaultLanguage = function() return "Common", 7 end
+                _G.GetNumLanguages = function() return knowsDarnassian and 2 or 1 end
+                _G.GetLanguageByIndex = function(i)
+                    if i == 1 then return "Common", 7 end
+                    if i == 2 and knowsDarnassian then return "Darnassian", 2 end
+                end
+
+                local id1, name1, nonDef1 = ChatUI.GetActiveSpokenLanguage()
+                T.assertEqual(id1, 7, "defaults to Common")
+                T.assertEqual(name1, "Common", "default name Common")
+                T.assertFalse(nonDef1, "Common is default")
+
+                ChatUI.state.spokenLanguageId = 2
+                local id2, name2, nonDef2 = ChatUI.GetActiveSpokenLanguage()
+                T.assertEqual(id2, 2, "uses selected Darnassian")
+                T.assertEqual(name2, "Darnassian", "selected name Darnassian")
+                T.assertTrue(nonDef2, "Darnassian is non-default")
+
+                -- If character loses the extra language, resets cleanly to default
+                knowsDarnassian = false
+                local id3, name3, nonDef3 = ChatUI.GetActiveSpokenLanguage()
+                T.assertEqual(id3, 7, "falls back to Common")
+                T.assertEqual(name3, "Common", "fallback name Common")
+                T.assertFalse(nonDef3, "not non-default after fallback")
+
+                _G.GetDefaultLanguage = nil
+                _G.GetNumLanguages = nil
+                _G.GetLanguageByIndex = nil
+            end,
+        },
     })
 end

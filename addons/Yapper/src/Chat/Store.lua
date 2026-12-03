@@ -130,6 +130,7 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
                     and prev.playerKey == item.playerKey
                     and prev.c == item.c
                     and prev.sh == item.sh
+                    and (prev.msg and prev.msg.lang) == (item.msg and item.msg.lang)
                     and prev.m == item.m
                     and ((prev._oldestT or prev.t) - itemT) <= foldWindow
                 then
@@ -219,6 +220,7 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
                 and prev.playerKey == item.playerKey
                 and prev.c == item.c
                 and prev.sh == item.sh
+                and (prev.msg and prev.msg.lang) == (item.msg and item.msg.lang)
                 and prev.m == item.m
                 and (item.t - prev.t) <= foldWindow
             then

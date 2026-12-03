@@ -81,7 +81,14 @@
 ---@field sh? string Optional chat-channel shard identifier (e.g. "52", "English 52")
 ---@field to? string Optional normalized recipient key (for outgoing whispers)
 ---@field owner? string Optional character GUID that sent/received this private message
+---@field lang? string Optional non-default spoken language name (for Say/Yell)
+---@field langUnknown? boolean True when the player does not understand `lang`
 ---@field m string Raw message text
+
+---@class YapperSpokenLanguage
+---@field name string
+---@field id? integer
+---@field isDefault boolean
 
 ---@class YapperFeedItem
 ---@field t integer
@@ -906,6 +913,8 @@
 ---@field UpdateConversationPaneLayout fun()
 ---@field UpdateConfigWarningBanner fun()
 ---@field OpenAllChatTargetMenu fun()
+---@field OpenLocalModeMenu fun()
+---@field GetActiveSpokenLanguage fun(): integer?, string?, boolean
 ---@field CycleComposeTarget fun(reverse?: boolean): boolean
 ---@field SaveCurrentDraft fun()
 ---@field RestoreDraftForThread fun(threadId: string)

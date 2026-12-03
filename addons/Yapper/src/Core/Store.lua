@@ -1205,8 +1205,10 @@ end
 ---@param lineID? integer
 ---@param recipientKey? string
 ---@param groupChatType? string Group-thread subtype override (e.g. "RaidWarning"); defaults to the normalized channel
+---@param langName? string Optional non-default spoken language name (for Say/Yell)
+---@param langUnknown? boolean True when the player does not understand `langName`
 ---@return boolean recorded, string? threadId, string? channelName, boolean? isSelf
-function Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID, recipientKey, groupChatType)
+function Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID, recipientKey, groupChatType, langName, langUnknown)
     if not db then
         return false
     end
@@ -1327,6 +1329,7 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         dayBucket.zones[zoneId] = (dayBucket.zones[zoneId] or 0) + 1
     end
 
+    local cleanLang = (type(langName) == "string" and langName ~= "") and langName or nil
     local msgRecord = {
         t = now,
         c = channelId,
@@ -1334,6 +1337,8 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         sh = shardName,
         to = recipientKey,
         owner = PRIVATE_CHANNELS[normChannel] and Util.GetSelfGUID() or nil,
+        lang = cleanLang,
+        langUnknown = (cleanLang and langUnknown) and true or nil,
         m = text,
     }
     table.insert(p.messages, msgRecord)
