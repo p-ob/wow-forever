@@ -321,7 +321,7 @@ local function renderMessages(playerKey)
             chanColor = "ffb3ff"
         end
 
-        local linkified = Util.LinkifyURLs(rawBody)
+        local linkified = Util.FormatChatText(rawBody)
         local msgText, isMatch = Util.HighlightText(linkified, state.currentSearchQuery, "ffd84d")
         local line = string.format("|cff7c8798[%s]|r |cff%s[%s]|r %s", ts, chanColor, chanLabel, msgText)
 

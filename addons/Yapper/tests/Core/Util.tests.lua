@@ -244,5 +244,35 @@ return function(T)
                 T.assertEqual(ns.Util.FormatGroupChatTag("RaidWarning"), "|cffff4800[Raid Warning]|r ", "Raid Warning tag uses distinct color")
             end,
         },
+        {
+            name = "ReplaceRaidIcons and FormatChatText convert raid target tokens while skipping hyperlinks and unknown tags",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                local out = ns.Util.ReplaceRaidIcons("Kill {skull} then {rt7} and {Star}, leave {unknown}")
+                T.assertTrue(out:find("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:0|t", 1, true) ~= nil, "{skull} -> icon 8")
+                T.assertTrue(out:find("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_7:0|t", 1, true) ~= nil, "{rt7} -> icon 7")
+                T.assertTrue(out:find("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t", 1, true) ~= nil, "{Star} -> icon 1")
+                T.assertTrue(out:find("{unknown}", 1, true) ~= nil, "unknown brace token left untouched")
+
+                -- Preserves WoW item hyperlinks and URLs containing braces
+                local link = "|cffa335ee|Hitem:19019::::::::60:::::::|h[Thunderfury {skull}]|h|r"
+                T.assertEqual(ns.Util.ReplaceRaidIcons(link), link, "does not alter tokens inside hyperlinks")
+
+                local combined = ns.Util.FormatChatText("Join https://example.com/{rt1} for {x} raid")
+                T.assertTrue(combined:find("|Hyapperurl:https://example.com/", 1, true) ~= nil, "URL linkified")
+                T.assertTrue(combined:find("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_7:0|t", 1, true) ~= nil, "{x} -> icon 7")
+
+                -- Supports localized ICON_TAG_LIST fallback
+                _G.ICON_TAG_LIST = { totenkopf = 8 }
+                T.assertEqual(
+                    ns.Util.ReplaceRaidIcons("{Totenkopf}"),
+                    "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:0|t",
+                    "localized ICON_TAG_LIST tag resolved"
+                )
+                _G.ICON_TAG_LIST = nil
+            end,
+        },
     })
 end

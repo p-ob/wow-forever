@@ -533,6 +533,71 @@ function Util.LinkifyURLs(text)
     return transformPlainSegments(text, linkifySegment)
 end
 
+local RAID_ICON_TOKENS = {
+    rt1 = 1, star = 1,
+    rt2 = 2, circle = 2, coin = 2,
+    rt3 = 3, diamond = 3,
+    rt4 = 4, triangle = 4,
+    rt5 = 5, moon = 5,
+    rt6 = 6, square = 6,
+    rt7 = 7, cross = 7, x = 7,
+    rt8 = 8, skull = 8,
+}
+
+---@param token string
+---@return integer?
+local function resolveRaidIconIndex(token)
+    local lower = token:lower()
+    local idx = RAID_ICON_TOKENS[lower]
+    if idx then
+        return idx
+    end
+    local iconTags = _G["ICON_TAG_LIST"]
+    if type(iconTags) == "table" then
+        local tagIdx = iconTags[lower]
+        if type(tagIdx) == "number" and tagIdx >= 1 and tagIdx <= 8 then
+            return tagIdx
+        end
+    end
+    return nil
+end
+
+---Replaces WoW raid target tokens ({rt1}-{rt8}, {star}, {skull}, etc.) with inline textures,
+---skipping existing WoW hyperlinks and escape sequences.
+---@param text string
+---@return string
+function Util.ReplaceRaidIcons(text)
+    if type(text) ~= "string" or text == "" then
+        return tostring(text or "")
+    end
+    if not text:find("{", 1, true) then
+        return text
+    end
+
+    local function replaceSegment(seg)
+        if seg == "" or not seg:find("{", 1, true) then
+            return seg
+        end
+        local replaced = seg:gsub("{([%w]+)}", function(token)
+            local idx = resolveRaidIconIndex(token)
+            if idx then
+                return "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. idx .. ":0|t"
+            end
+            return "{" .. token .. "}"
+        end)
+        return replaced
+    end
+
+    return transformPlainSegments(text, replaceSegment)
+end
+
+---Formats raw chat body text for display (clickable URLs + inline raid target icons).
+---@param text string
+---@return string
+function Util.FormatChatText(text)
+    return Util.ReplaceRaidIcons(Util.LinkifyURLs(text))
+end
+
 local CHANNEL_ALIASES = {
     services = "Trade (Services)",
     tradelocal = "Trade (Local)",

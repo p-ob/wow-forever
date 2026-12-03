@@ -40,6 +40,7 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperChatUI()
+                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
                 ns.Store.Init()
                 local ChatUI = ns._ChatUI
 
@@ -68,6 +69,7 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperChatUI()
+                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
                 ns.Store.Init()
                 local ChatUI = ns._ChatUI
                 local ChatWindow = ns.UI.ChatWindow
@@ -143,6 +145,7 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperChatUI()
+                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
                 ns.Store.Init()
                 local ChatUI = ns._ChatUI
                 local ChatWindow = ns.UI.ChatWindow
@@ -169,6 +172,85 @@ return function(T)
                 T.assertEqual(calls.renderConv, 0, "does not rebuild conversation messages on resize")
                 T.assertEqual(calls.updateSidebarScroll, 1, "updates sidebar scrollbar on resize")
                 T.assertEqual(calls.reflowMessages, 1, "reflows existing messages on resize")
+            end,
+        },
+        {
+            name = "CycleComposeTarget cycles All Chat targets, Local Say/Yell, Raid Warning, and DM threads",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local focused = 0
+                ChatUI.ui.inputWrap = { IsShown = function() return true end }
+                ChatUI.ui.composeInput = {
+                    SetFocus = function() focused = focused + 1 end,
+                    GetText = function() return "" end,
+                    SetText = function() end,
+                    SetCursorPosition = function() end,
+                    ClearFocus = function() end,
+                }
+                ChatUI.RenderActiveConversation = function() end
+                ChatUI.RenderSidebar = function() end
+
+                -- All Chat: Say -> Yell -> Say (forward & reverse)
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.state.allChatTarget = { label = "Say", chatType = "SAY", colorHex = "f0f0f0" }
+                T.assertTrue(ChatUI.CycleComposeTarget(false), "cycles All Chat forward")
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "YELL", "Say -> Yell")
+                T.assertTrue(ChatUI.CycleComposeTarget(true), "cycles All Chat reverse")
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "SAY", "Yell -> Say")
+
+                -- Local: SAY <-> YELL
+                ChatUI.state.activeThreadId = "channel:Local"
+                ChatUI.state.localSubMode = "SAY"
+                T.assertTrue(ChatUI.CycleComposeTarget(false), "cycles Local mode")
+                T.assertEqual(ChatUI.state.localSubMode, "YELL", "SAY -> YELL")
+
+                -- Party/Raid: toggles GROUP <-> RAID_WARNING only when permitted
+                ChatUI.state.activeThreadId = "party:p1"
+                ChatUI.state.groupSendMode = "GROUP"
+                ns.Actions.CanSendRaidWarning = function() return false end
+                T.assertFalse(ChatUI.CycleComposeTarget(false), "no-op when not raid leader/assistant")
+                ns.Actions.CanSendRaidWarning = function() return true end
+                T.assertTrue(ChatUI.CycleComposeTarget(false), "toggles Raid Warning for raid leader/assistant")
+                T.assertEqual(ChatUI.state.groupSendMode, "RAID_WARNING", "GROUP -> RAID_WARNING")
+
+                -- DM threads: cycles between recent whispers
+                ns.Store.RecordMessage("hey", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000AAA1", 1001)
+                ns.Store.RecordMessage("yo", "Borin-Camelot", "Whisper", "Whisper", "Player-1001-0000BBB2", 1002)
+                ChatUI.state.activeThreadId = "dm:Alice-Camelot"
+                T.assertTrue(ChatUI.CycleComposeTarget(false), "cycles to next DM thread")
+                T.assertEqual(ChatUI.state.activeThreadId, "dm:Borin-Camelot", "switched from Alice to Borin")
+                T.assertTrue(focused > 0, "keeps compose input focused")
+            end,
+        },
+        {
+            name = "ResolveReplyThreadId and OpenQuickReply jump to last incoming DM or fallback tell target",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatWindow = ns.UI.ChatWindow
+
+                local openedDM, openedBNet = nil, nil
+                ChatWindow.OpenDM = function(key) openedDM = key end
+                ChatWindow.OpenBNetDM = function(key) openedBNet = key end
+
+                -- Fallback to ChatEdit_GetLastTellTarget when no incoming message recorded yet
+                _G.ChatEdit_GetLastTellTarget = function() return "Borin-Camelot" end
+                T.assertEqual(ChatWindow.ResolveReplyThreadId(), "dm:Borin-Camelot", "falls back to last tell target")
+                T.assertTrue(ChatWindow.OpenQuickReply(), "opens character DM")
+                T.assertEqual(openedDM, "Borin-Camelot", "opened Borin DM")
+                _G.ChatEdit_GetLastTellTarget = nil
+
+                -- Incoming Battle.net whisper takes precedence
+                ChatWindow.OnNewMessage("bnet:alex#1234", false)
+                T.assertEqual(ChatWindow.ResolveReplyThreadId(), "bnet:alex#1234", "tracks last incoming BNet DM")
+                T.assertTrue(ChatWindow.OpenQuickReply(), "opens BNet DM")
+                T.assertEqual(openedBNet, "alex#1234", "opened alex#1234 BNet DM")
             end,
         },
     })

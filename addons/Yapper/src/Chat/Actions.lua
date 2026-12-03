@@ -354,7 +354,19 @@ function Actions.ExecuteSlashCommand(text)
         return true
     end
 
-    -- 4. Safe utility commands (/reload, /rl, /played)
+    -- 4. Safe utility commands (/reload, /rl, /played, /afk, /dnd)
+    if cmd == "afk" or cmd == "away" or cmd == "dnd" or cmd == "busy" then
+        if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+            Util.Print("Chat messaging is currently restricted during this encounter.")
+            return true
+        end
+        if C_ChatInfo and C_ChatInfo.SendChatMessage then
+            local statusType = (cmd == "afk" or cmd == "away") and "AFK" or "DND"
+            pcall(C_ChatInfo.SendChatMessage, args, statusType)
+            return true
+        end
+        return false
+    end
     if cmd == "reload" or cmd == "rl" then
         if C_UI and C_UI.Reload then
             C_UI.Reload()

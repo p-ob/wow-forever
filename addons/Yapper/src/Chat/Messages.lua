@@ -646,7 +646,7 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
     end
 
     local rawBody = tostring(entry.m or "")
-    local linkified = Util.LinkifyURLs(rawBody)
+    local linkified = Util.FormatChatText(rawBody)
     local msgText, isMatch = Util.HighlightText(linkified, searchQuery, "ffd84d")
 
     local line
@@ -934,7 +934,7 @@ function ChatUI.RenderActiveConversation()
                 local senderLink = isSelf
                     and coloredSender
                     or (fPip .. string.format("|Hyapperplayer:%s|h%s|h", m.senderKey, coloredSender))
-                local linkified = Util.LinkifyURLs(body)
+                local linkified = Util.FormatChatText(body)
                 local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
                 local tag = Util.FormatGroupChatTag(m.chatType)
                 local line
@@ -1019,12 +1019,18 @@ function ChatUI.RenderActiveConversation()
         for i = dmStart, #dmMsgs do
             local m = dmMsgs[i]
             local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
-            local linkified = Util.LinkifyURLs(m.m)
+            local linkified = Util.FormatChatText(m.m)
             local senderDisplay = m.isOutgoing
                 and "|cffffb3ffYou|r"
                 or string.format("|Hyapperplayer:%s|h%s|h", m.senderKey, Util.ColorizeName(m.senderName, m.senderClass))
+            local line
+            if m.statusKind == "AFK" or m.statusKind == "DND" then
+                line = string.format("%s|cff9a9aa6<%s>|r %s: |cff9a9aa6%s|r", tsPrefix, m.statusKind, senderDisplay, linkified)
+            else
+                line = string.format("%s%s: %s", tsPrefix, senderDisplay, linkified)
+            end
             table.insert(rendered, {
-                line = string.format("%s%s: %s", tsPrefix, senderDisplay, linkified),
+                line = line,
                 isMatch = false,
                 timestamp = m.t,
                 senderKey = m.senderKey,
@@ -1092,7 +1098,7 @@ function ChatUI.RenderActiveConversation()
             local matchesSearch = (needle == "") or body:lower():find(needle, 1, true)
             if matchesSearch then
                 local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
-                local linkified = Util.LinkifyURLs(body)
+                local linkified = Util.FormatChatText(body)
                 local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
                 local senderDisplay = m.isOutgoing
                     and "|cff82d8ffYou|r"
@@ -1150,7 +1156,7 @@ function ChatUI.RenderActiveConversation()
             local cm = combatMsgs[i]
             local tsPrefix = Util.FormatChatTimestampPrefix(cm.t)
             local rawBody = tostring(cm.m or "")
-            local linkified = Util.LinkifyURLs(rawBody)
+            local linkified = Util.FormatChatText(rawBody)
             local msgText, isMatch = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
             local hex = COMBAT_KIND_COLORS[cm.kind] or "c8bfa8"
             table.insert(rendered, {
@@ -1256,7 +1262,7 @@ function ChatUI.RenderActiveConversation()
         local senderLink = isSelf
             and coloredSender
             or (fPip .. string.format("|Hyapperplayer:%s|h%s|h", item.playerKey, coloredSender))
-        local rawMsg = Util.LinkifyURLs(tostring(item.m or ""))
+        local rawMsg = Util.FormatChatText(tostring(item.m or ""))
         local msgText, isMatch = Util.HighlightText(rawMsg, state.threadSearchQuery, "ffd84d")
         local repeatSuffix = (item.repeatCount and item.repeatCount > 1)
             and (" |cffffd100(x" .. item.repeatCount .. ")|r")

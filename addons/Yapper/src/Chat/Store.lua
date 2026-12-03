@@ -681,6 +681,81 @@ function Store.GetDMThreads()
     return list
 end
 
+---@param kind "AFK"|"DND"
+---@param playerName string
+---@param text? string
+---@param guid? string
+---@param lineID? integer
+---@return boolean recorded, string? threadId
+function Store.RecordDMStatusReply(kind, playerName, text, guid, lineID)
+    local db = Store.GetDB()
+    local session = Store.GetSession()
+    if not db or not session or type(playerName) ~= "string" or playerName == "" then
+        return false
+    end
+    if kind ~= "AFK" and kind ~= "DND" then
+        return false
+    end
+    if Store.IsDuplicateLineID(lineID) then
+        return false
+    end
+
+    local normKey, shortName = Util.NormalizePlayer(playerName)
+    local playerKey = nil
+    local existing = nil
+    if type(guid) == "string" and guid ~= "" then
+        local byGuidKey, byGuidPlayer = Store.FindPlayerByGUID(guid)
+        if byGuidKey and byGuidPlayer then
+            playerKey = byGuidKey
+            existing = byGuidPlayer
+        end
+    end
+    if not playerKey then
+        local resolved = (Store.FindPlayerByName and Store.FindPlayerByName(normKey))
+            or (Store.FindPlayerByName and Store.FindPlayerByName(shortName))
+            or normKey
+        playerKey = resolved
+        existing = Store.GetPlayer(playerKey)
+    end
+
+    if Util.IsSelfPlayer(playerKey, existing) then
+        return false
+    end
+
+    local senderName = (existing and existing.name) or shortName
+    local senderClass = existing and existing.class or nil
+    if not senderClass and type(guid) == "string" and guid ~= "" then
+        local identity = Util.GetPlayerInfoFromGUID(guid)
+        senderClass = identity and identity.class or nil
+    end
+
+    local body = Util.Trim(text)
+    if body == "" then
+        body = (kind == "AFK") and "Away from Keyboard" or "Do Not Disturb"
+    end
+
+    session.dmStatusReplies = session.dmStatusReplies or {}
+    local list = session.dmStatusReplies[playerKey]
+    if not list then
+        list = {}
+        session.dmStatusReplies[playerKey] = list
+    end
+    table.insert(list, {
+        t = time(),
+        kind = kind,
+        senderKey = playerKey,
+        senderName = senderName,
+        senderClass = senderClass,
+        m = body,
+        owner = Util.GetSelfGUID(),
+    })
+    while #list > 20 do
+        table.remove(list, 1)
+    end
+
+    return true, "dm:" .. playerKey
+end
+
 ---@param partnerKey string
 ---@return YapperDMMessage[]
 function Store.GetDMConversation(partnerKey)
@@ -689,7 +764,9 @@ function Store.GetDMConversation(partnerKey)
         return {}
     end
     local whisperId = db.channelToId["Whisper"]
-    if not whisperId then
+    local session = Store.GetSession()
+    local statusReplies = session and session.dmStatusReplies and session.dmStatusReplies[partnerKey] or nil
+    if not whisperId and (not statusReplies or #statusReplies == 0) then
         return {}
     end
 
@@ -699,7 +776,7 @@ function Store.GetDMConversation(partnerKey)
     local _, fallbackName = Util.NormalizePlayer(partnerKey)
     local partnerName = (partner and partner.name) or fallbackName
 
-    if partner and type(partner.messages) == "table" then
+    if whisperId and partner and type(partner.messages) == "table" then
         for i = 1, #partner.messages do
             local m = partner.messages[i]
             if m.c == whisperId and Store.IsOwnedByCurrentChar(m.owner) then
@@ -717,7 +794,7 @@ function Store.GetDMConversation(partnerKey)
     end
 
     local selfKey, selfPlayer = getSelfRecord()
-    if selfPlayer and type(selfPlayer.messages) == "table" then
+    if whisperId and selfPlayer and type(selfPlayer.messages) == "table" then
         local targetKeyLower = partnerKey:lower()
         local targetPrefix = "[to " .. partnerName:lower() .. "] "
         local targetShortPrefix = "[to " .. fallbackName:lower() .. "] "
@@ -741,6 +818,23 @@ function Store.GetDMConversation(partnerKey)
                         msg = m,
                     })
                 end
+            end
+        end
+    end
+
+    if statusReplies then
+        for i = 1, #statusReplies do
+            local sr = statusReplies[i]
+            if Store.IsOwnedByCurrentChar(sr.owner) then
+                table.insert(msgs, {
+                    t = sr.t or 0,
+                    senderKey = sr.senderKey or partnerKey,
+                    senderName = sr.senderName or partnerName,
+                    senderClass = sr.senderClass or (partner and partner.class or nil),
+                    isOutgoing = false,
+                    statusKind = sr.kind,
+                    m = tostring(sr.m or ""),
+                })
             end
         end
     end

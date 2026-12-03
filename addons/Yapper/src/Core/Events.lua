@@ -277,6 +277,8 @@ eventFrame:RegisterEvent("CVAR_UPDATE")
 eventFrame:RegisterEvent("UPDATE_BINDINGS")
 eventFrame:RegisterEvent("CHAT_MSG_CHANNEL")
 eventFrame:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
+eventFrame:RegisterEvent("CHAT_MSG_AFK")
+eventFrame:RegisterEvent("CHAT_MSG_DND")
 eventFrame:RegisterEvent("CHAT_MSG_BN_WHISPER")
 eventFrame:RegisterEvent("CHAT_MSG_BN_WHISPER_INFORM")
 eventFrame:RegisterEvent("CHAT_MSG_LOOT")
@@ -717,6 +719,14 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 
         local recorded, threadId, _, isSelf = Store.RecordMessage(formatted, selfFullName, "Whisper", "Whisper", myGuid, lineID, targetKeyNormalized)
         handleRecordedMessage(recorded, threadId, isSelf)
+    elseif event == "CHAT_MSG_AFK" or event == "CHAT_MSG_DND" then
+        local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
+        if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid) then
+            return
+        end
+        local kind = (event == "CHAT_MSG_AFK") and "AFK" or "DND"
+        local recorded, threadId = Store.RecordDMStatusReply(kind, playerName, text, guid, lineID)
+        handleRecordedMessage(recorded, threadId, true)
     elseif event == "CHAT_MSG_BN_WHISPER" or event == "CHAT_MSG_BN_WHISPER_INFORM" then
         local text, playerName, _, _, _, _, _, _, _, _, lineID, _, bnSenderID = ...
         if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, bnSenderID) then
