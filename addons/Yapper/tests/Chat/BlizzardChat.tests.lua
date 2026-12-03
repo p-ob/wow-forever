@@ -138,5 +138,40 @@ return function(T)
                 T.assertFalse(ns.Actions.HandleBlizzardWhisperActivate(makeEditBox("WHISPER", "Borin", "")), "skipped when Yapper Chat inactive")
             end,
         },
+        {
+            name = "HandleDefaultChatAddMessage captures addon print output into #System only when Blizzard chat is hidden",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                -- Ignored while Blizzard chat is visible
+                ns.Store.SetHideBlizzardChat(false)
+                T.assertFalse(ns.Actions.HandleDefaultChatAddMessage("[DBM] Pull in 5s", nil), "skipped when Blizzard chat visible")
+                T.assertEqual(#ns.Store.GetSystemMessages(), 0, "no system message when visible")
+
+                -- Captures addon/print lines (chatID == nil) when hidden
+                ns.Store.SetHideBlizzardChat(true)
+                T.assertTrue(ns.Actions.HandleDefaultChatAddMessage("[DBM] Pull in 5s", nil), "captures addon print when hidden")
+
+                -- Skips Blizzard CHAT_MSG_* lines that carry a numeric chatID
+                T.assertFalse(ns.Actions.HandleDefaultChatAddMessage("Player says: hi", 1), "skips native chatID lines")
+
+                -- Skips EchoChatLink self-echoes
+                ns.Actions._echoingToBlizzard = true
+                T.assertFalse(ns.Actions.HandleDefaultChatAddMessage("echoed line", nil), "skips EchoChatLink")
+                ns.Actions._echoingToBlizzard = false
+
+                -- Skips secret values
+                _G.hasanysecretvalues = function(v) return v == "SECRET" end
+                T.assertFalse(ns.Actions.HandleDefaultChatAddMessage("SECRET", nil), "skips secret value")
+                _G.hasanysecretvalues = nil
+
+                local sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 1, "only the addon print was captured")
+                T.assertEqual(sys[1].kind, "addon", "stored with addon kind")
+                T.assertEqual(sys[1].m, "[DBM] Pull in 5s", "message text preserved")
+            end,
+        },
     })
 end

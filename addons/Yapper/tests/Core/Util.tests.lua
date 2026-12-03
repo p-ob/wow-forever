@@ -274,5 +274,31 @@ return function(T)
                 _G.ICON_TAG_LIST = nil
             end,
         },
+        {
+            name = "ParseKeywordList, MatchAlertKeyword, and HighlightAlertKeywords enforce word boundaries and skip formatting",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                local kws = ns.Util.ParseKeywordList("BWL, tank, a, tank, lf healer, port")
+                T.assertEqual(#kws, 4, "dedupes and drops <2 char tokens")
+                T.assertEqual(kws[1], "BWL", "first keyword")
+                T.assertEqual(kws[3], "lf healer", "multi-word phrase preserved")
+
+                -- Word boundary prevents false positives (port != support, Aria != Marian)
+                T.assertNil(ns.Util.MatchAlertKeyword("Thanks for the support Marian!", kws, "Aria"), "no false substring match")
+                T.assertEqual(ns.Util.MatchAlertKeyword("Hey Aria, ready?", kws, "Aria"), "Aria", "matches character mention")
+                T.assertEqual(ns.Util.MatchAlertKeyword("LF1M tank for BWL!", kws, "Aria"), "BWL", "matches keyword case-insensitively")
+                T.assertEqual(ns.Util.MatchAlertKeyword("Need lf healer for UBRS", kws, nil), "lf healer", "matches multi-word phrase")
+
+                local hl, matched = ns.Util.HighlightAlertKeywords("WTB port to SW", kws, nil, "ffaa33")
+                T.assertTrue(matched, "highlighted match")
+                T.assertTrue(hl:find("|cff" .. "ffaa33port|r", 1, true) ~= nil, "keyword wrapped in highlight color")
+
+                -- BossEmote and BGAlert group tags
+                T.assertEqual(ns.Util.FormatGroupChatTag("BossEmote"), "|cffff9900[Boss]|r ", "BossEmote tag")
+                T.assertEqual(ns.Util.FormatGroupChatTag("BGAlert"), "|cff7ec8e3[BG]|r ", "BGAlert tag")
+            end,
+        },
     })
 end

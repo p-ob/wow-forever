@@ -505,30 +505,34 @@ function Actions.EchoChatLink(playerKey, player, msg)
         or ("player:" .. playerKey)
     local playerLink = string.format("|H%s|h[%s]|h", linkTarget, colorized)
 
-    if sourceMsg then
-        local ts = Util.FormatMessageTimestamp(sourceMsg.t)
-        local chan = (sourceMsg.c and Store.GetChannelName(sourceMsg.c)) or sourceMsg.chatType or "Party"
-        local zone = sourceMsg.z and Store.GetZoneName(sourceMsg.z) or nil
-        local chanLabel = zone and (chan .. " · " .. zone) or chan
-        local chanColor = Util.GetChannelColor(chan)
-        local suffix = hasValidLine
-            and " |cff88cc88(right-click name to Report)|r"
-            or " |cff8c96a6(older session — not reportable)|r"
-        Util.Print(string.format(
-            "|cff7c8798[%s]|r |cff%s[%s]|r %s: %s%s",
-            ts,
-            chanColor,
-            chanLabel,
-            playerLink,
-            tostring(sourceMsg.m or ""),
-            suffix
-        ))
-    else
-        local suffix = hasValidLine
-            and " — right-click name to Report."
-            or " (no live chat line from this session to report)."
-        Util.Print(playerLink .. suffix)
-    end
+    Actions._echoingToBlizzard = true
+    pcall(function()
+        if sourceMsg then
+            local ts = Util.FormatMessageTimestamp(sourceMsg.t)
+            local chan = (sourceMsg.c and Store.GetChannelName(sourceMsg.c)) or sourceMsg.chatType or "Party"
+            local zone = sourceMsg.z and Store.GetZoneName(sourceMsg.z) or nil
+            local chanLabel = zone and (chan .. " · " .. zone) or chan
+            local chanColor = Util.GetChannelColor(chan)
+            local suffix = hasValidLine
+                and " |cff88cc88(right-click name to Report)|r"
+                or " |cff8c96a6(older session — not reportable)|r"
+            Util.Print(string.format(
+                "|cff7c8798[%s]|r |cff%s[%s]|r %s: %s%s",
+                ts,
+                chanColor,
+                chanLabel,
+                playerLink,
+                tostring(sourceMsg.m or ""),
+                suffix
+            ))
+        else
+            local suffix = hasValidLine
+                and " — right-click name to Report."
+                or " (no live chat line from this session to report)."
+            Util.Print(playerLink .. suffix)
+        end
+    end)
+    Actions._echoingToBlizzard = false
     if Store.GetHideBlizzardChat and Store.GetHideBlizzardChat() and UIErrorsFrame and UIErrorsFrame.AddMessage then
         UIErrorsFrame:AddMessage("Echoed to Blizzard chat (unhide in Yapper Settings to view/Report).", 1, 0.84, 0.25)
     end

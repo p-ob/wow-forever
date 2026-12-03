@@ -128,12 +128,13 @@ end
 ---@param recorded boolean
 ---@param threadId? string
 ---@param isSelf? boolean
-local function handleRecordedMessage(recorded, threadId, isSelf)
+---@param rawText? string
+local function handleRecordedMessage(recorded, threadId, isSelf, rawText)
     if not recorded then
         return
     end
     if threadId and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnNewMessage then
-        ns.UI.ChatWindow.OnNewMessage(threadId, isSelf)
+        ns.UI.ChatWindow.OnNewMessage(threadId, isSelf, rawText)
     end
     if isSelf then
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
@@ -168,7 +169,7 @@ local function recordLocalChat(channelLabel, text, playerName, lineID, guid)
     local zone = getCurrentZoneName()
     local baseName = zone and (channelLabel .. " - " .. zone) or channelLabel
     local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, baseName, baseName, guid, lineID)
-    handleRecordedMessage(recorded, threadId, isSelf)
+    handleRecordedMessage(recorded, threadId, isSelf, text)
 end
 
 ---@type table<string, string>
@@ -212,6 +213,54 @@ local COMBAT_CHAT_EVENTS = {
     CHAT_MSG_COMBAT_HONOR_GAIN = "honor",
     CHAT_MSG_COMBAT_MISC_INFO = "misc",
 }
+
+---@type table<string, string>
+local BOSS_CHAT_EVENTS = {
+    CHAT_MSG_RAID_BOSS_EMOTE = "emote",
+    CHAT_MSG_RAID_BOSS_WHISPER = "whisper",
+}
+
+---@type table<string, string>
+local BG_SYSTEM_EVENTS = {
+    CHAT_MSG_BG_SYSTEM_ALLIANCE = "4a9eff",
+    CHAT_MSG_BG_SYSTEM_HORDE = "ff4d4d",
+    CHAT_MSG_BG_SYSTEM_NEUTRAL = "ffd100",
+}
+
+---@type table<string, string>
+local NPC_CHAT_EVENTS = {
+    CHAT_MSG_MONSTER_SAY = "says",
+    CHAT_MSG_MONSTER_YELL = "yells",
+    CHAT_MSG_MONSTER_EMOTE = "emote",
+    CHAT_MSG_MONSTER_WHISPER = "whispers",
+}
+
+---@param text string
+---@param senderName? string
+---@param mode string
+---@return string
+local function formatNpcOrBossText(text, senderName, mode)
+    local cleanName = (type(senderName) == "string") and Util.Trim(senderName) or ""
+    if mode == "emote" then
+        if cleanName ~= "" and text:find("%s", 1, true) then
+            local safeName = cleanName:gsub("%%", "%%%%")
+            local replaced = text:gsub("%%s", safeName)
+            return replaced
+        elseif cleanName ~= "" then
+            return cleanName .. " " .. text
+        end
+        return text
+    end
+    if cleanName ~= "" then
+        if mode == "whisper" or mode == "whispers" then
+            return cleanName .. " whispers: " .. text
+        elseif mode == "yells" then
+            return cleanName .. " yells: " .. text
+        end
+        return cleanName .. " says: " .. text
+    end
+    return text
+end
 
 ---@type table<string, boolean>
 local VOICE_EVENTS = {
@@ -298,6 +347,15 @@ end
 for ev in pairs(COMBAT_CHAT_EVENTS) do
     eventFrame:RegisterEvent(ev)
 end
+for ev in pairs(BOSS_CHAT_EVENTS) do
+    pcall(eventFrame.RegisterEvent, eventFrame, ev)
+end
+for ev in pairs(BG_SYSTEM_EVENTS) do
+    pcall(eventFrame.RegisterEvent, eventFrame, ev)
+end
+for ev in pairs(NPC_CHAT_EVENTS) do
+    pcall(eventFrame.RegisterEvent, eventFrame, ev)
+end
 ---@type table<string, boolean>
 local DAMAGE_METER_EVENTS = {
     DAMAGE_METER_COMBAT_SESSION_UPDATED = true,
@@ -328,6 +386,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         if ns.Actions and ns.Actions.SyncVoiceState then
             ns.Actions.SyncVoiceState()
+        end
+        if ns.Actions and ns.Actions.InstallDefaultChatCapture then
+            ns.Actions.InstallDefaultChatCapture()
         end
         if ns.UI and ns.UI.Init then
             ns.UI.Init()
@@ -361,6 +422,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         if ns.Actions and ns.Actions.SyncVoiceState then
             ns.Actions.SyncVoiceState()
+        end
+        if ns.Actions and ns.Actions.InstallDefaultChatCapture then
+            ns.Actions.InstallDefaultChatCapture()
         end
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
             ns.UI.ChatWindow.SyncEnterBinding()
@@ -650,7 +714,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
 
         local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID)
-        handleRecordedMessage(recorded, threadId, isSelf)
+        handleRecordedMessage(recorded, threadId, isSelf, text)
     elseif LOCAL_CHAT_EVENTS[event] then
         local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
         recordLocalChat(LOCAL_CHAT_EVENTS[event], text, playerName, lineID, guid)
@@ -668,6 +732,50 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         local recorded, threadId, isSelf = Store.RecordCombatMessage(COMBAT_CHAT_EVENTS[event], text, lineID)
         handleRecordedMessage(recorded, threadId, isSelf)
+    elseif BOSS_CHAT_EVENTS[event] then
+        local text, senderName, _, _, _, _, _, _, _, _, lineID, guid = ...
+        if hasanysecretvalues and hasanysecretvalues(text, senderName, lineID, guid) then
+            return
+        end
+        if type(text) == "string" and text ~= "" and not Store.IsDuplicateLineID(lineID) then
+            local formatted = formatNpcOrBossText(text, senderName, BOSS_CHAT_EVENTS[event])
+            if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
+                local threadId = Store.RecordPartySystemMessage("|cffffaa33" .. formatted .. "|r", "BossEmote")
+                handleRecordedMessage(threadId ~= nil, threadId, true)
+            else
+                local recorded, threadId, isSelf = Store.RecordSystemMessage("boss", formatted, "", nil, nil)
+                handleRecordedMessage(recorded, threadId, isSelf)
+            end
+        end
+    elseif BG_SYSTEM_EVENTS[event] then
+        local text, _, _, _, _, _, _, _, _, _, lineID = ...
+        if hasanysecretvalues and hasanysecretvalues(text, lineID) then
+            return
+        end
+        if type(text) == "string" and text ~= "" and not Store.IsDuplicateLineID(lineID) then
+            local hex = BG_SYSTEM_EVENTS[event]
+            local colored = "|cff" .. hex .. text .. "|r"
+            if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
+                local threadId = Store.RecordPartySystemMessage(colored, "BGAlert")
+                handleRecordedMessage(threadId ~= nil, threadId, true)
+            else
+                local recorded, threadId, isSelf = Store.RecordSystemMessage("bg", colored, "", nil, nil)
+                handleRecordedMessage(recorded, threadId, isSelf)
+            end
+        end
+    elseif NPC_CHAT_EVENTS[event] then
+        if not (Store.GetCaptureNpcChat and Store.GetCaptureNpcChat()) then
+            return
+        end
+        local text, senderName, _, _, _, _, _, _, _, _, lineID, guid = ...
+        if hasanysecretvalues and hasanysecretvalues(text, senderName, lineID, guid) then
+            return
+        end
+        if type(text) == "string" and text ~= "" then
+            local formatted = formatNpcOrBossText(text, senderName, NPC_CHAT_EVENTS[event])
+            local recorded, threadId, isSelf = Store.RecordSystemMessage("npc", formatted, "", nil, lineID)
+            handleRecordedMessage(recorded, threadId, isSelf)
+        end
     elseif SIMPLE_CHAT_EVENTS[event] then
         local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
         if hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid) then
@@ -675,7 +783,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
         local chan = SIMPLE_CHAT_EVENTS[event]
         local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, chan, chan, guid, lineID, nil, GROUP_CHAT_SUBTYPES[event])
-        handleRecordedMessage(recorded, threadId, isSelf)
+        handleRecordedMessage(recorded, threadId, isSelf, text)
     elseif event == "CHAT_MSG_WHISPER_INFORM" then
         local text, targetName, _, _, _, _, _, _, _, _, lineID = ...
         local selfFullName, myGuid = Util.GetSelfIdentity()

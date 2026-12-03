@@ -662,6 +662,14 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
         line = string.format("%s%s|cffffd100%s|r", tsPrefix, tag, msgText)
     elseif entry.kind == "system" then
         line = string.format("%s%s|cfffff569%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "addon" then
+        line = string.format("%s%s|cffd6dce6%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "boss" then
+        line = string.format("%s%s|cffff9900[Boss]|r %s", tsPrefix, tag, msgText)
+    elseif entry.kind == "bg" then
+        line = string.format("%s%s|cff7ec8e3[BG]|r %s", tsPrefix, tag, msgText)
+    elseif entry.kind == "npc" then
+        line = string.format("%s%s|cfffff299%s|r", tsPrefix, tag, msgText)
     elseif entry.kind == "emote" and entry.senderKey and entry.senderKey ~= "" then
         local p = Store.GetPlayer(entry.senderKey)
         local displayName = entry.senderName or (p and p.name) or entry.senderKey
@@ -935,7 +943,15 @@ function ChatUI.RenderActiveConversation()
                     and coloredSender
                     or (fPip .. string.format("|Hyapperplayer:%s|h%s|h", m.senderKey, coloredSender))
                 local linkified = Util.FormatChatText(body)
-                local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
+                local msgText, isHighlight
+                if state.threadSearchQuery ~= "" then
+                    msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
+                elseif not isSelf and m.senderKey ~= "" and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
+                    local keywords, selfName = Store.GetActiveAlertKeywords()
+                    msgText, isHighlight = Util.HighlightAlertKeywords(linkified, keywords, selfName, "ffaa33")
+                else
+                    msgText, isHighlight = linkified, false
+                end
                 local tag = Util.FormatGroupChatTag(m.chatType)
                 local line
                 local rowSenderKey = m.senderKey
@@ -1263,7 +1279,15 @@ function ChatUI.RenderActiveConversation()
             and coloredSender
             or (fPip .. string.format("|Hyapperplayer:%s|h%s|h", item.playerKey, coloredSender))
         local rawMsg = Util.FormatChatText(tostring(item.m or ""))
-        local msgText, isMatch = Util.HighlightText(rawMsg, state.threadSearchQuery, "ffd84d")
+        local msgText, isMatch
+        if state.threadSearchQuery ~= "" then
+            msgText, isMatch = Util.HighlightText(rawMsg, state.threadSearchQuery, "ffd84d")
+        elseif not isSelf and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
+            local keywords, selfName = Store.GetActiveAlertKeywords()
+            msgText, isMatch = Util.HighlightAlertKeywords(rawMsg, keywords, selfName, "ffaa33")
+        else
+            msgText, isMatch = rawMsg, false
+        end
         local repeatSuffix = (item.repeatCount and item.repeatCount > 1)
             and (" |cffffd100(x" .. item.repeatCount .. ")|r")
             or ""
