@@ -390,6 +390,15 @@ return function(T)
                 T.assertTrue(ns.Actions.SendChat("Raid time", "GUILD", nil, 2), "GUILD ignores languageID")
                 T.assertNil(sent[2].langId, "GUILD sends nil languageID")
 
+                -- Long message >255 bytes auto-splits across multiple SendChatMessage calls with same languageID
+                local longMsg = string.rep("hello ", 55) -- 330 bytes
+                local beforeCount = #sent
+                T.assertTrue(ns.Actions.SendChat(longMsg, "SAY", nil, 2), "long SAY succeeds")
+                T.assertEqual(#sent - beforeCount, 2, "330-byte message split into 2 sends")
+                T.assertTrue(#sent[beforeCount + 1].msg <= 255 and #sent[beforeCount + 2].msg <= 255, "each chunk <= 255 bytes")
+                T.assertEqual(sent[beforeCount + 1].langId, 2, "chunk 1 preserves languageID")
+                T.assertEqual(sent[beforeCount + 2].langId, 2, "chunk 2 preserves languageID")
+
                 _G.GetDefaultLanguage = nil
                 _G.GetNumLanguages = nil
                 _G.GetLanguageByIndex = nil

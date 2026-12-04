@@ -321,5 +321,44 @@ return function(T)
                 T.assertFalse(ns.Util.MatchesSearchQuery("wts linen cloth", "", excOnly), "excludes -wts")
             end,
         },
+        {
+            name = "SplitChatMessage splits on word boundaries without breaking hyperlinks or UTF-8",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                -- Short message stays intact
+                local short = ns.Util.SplitChatMessage("hello world", 255)
+                T.assertEqual(#short, 1, "short message stays 1 chunk")
+                T.assertEqual(short[1], "hello world", "text unchanged")
+
+                -- Splits cleanly on word boundary
+                local words = ns.Util.SplitChatMessage("alpha beta gamma delta epsilon", 16)
+                T.assertTrue(#words >= 2, "splits into multiple chunks")
+                for i = 1, #words do
+                    T.assertTrue(#words[i] <= 16, "chunk " .. i .. " within limit")
+                end
+                T.assertEqual(table.concat(words, " "), "alpha beta gamma delta epsilon", "no words lost")
+
+                -- Never breaks a WoW item hyperlink across chunks
+                local link = "|cffa335ee|Hitem:19019::::::::60:::::::|h[Thunderfury]|h|r"
+                local withLink = "WTS awesome sword " .. link .. " whisper me"
+                local linkedChunks = ns.Util.SplitChatMessage(withLink, #link + 10)
+                local foundWholeLink = false
+                for i = 1, #linkedChunks do
+                    if linkedChunks[i]:find(link, 1, true) then
+                        foundWholeLink = true
+                    end
+                end
+                T.assertTrue(foundWholeLink, "hyperlink kept atomic and intact")
+
+                -- Does not split mid-UTF-8 character (2-byte 'é' = \195\169)
+                local utf8Word = string.rep("\195\169", 15) -- 30 bytes
+                local utf8Chunks = ns.Util.SplitChatMessage(utf8Word, 21)
+                T.assertEqual(#utf8Chunks, 2, "UTF-8 word split into 2 chunks")
+                T.assertEqual(#utf8Chunks[1], 20, "backed off before incomplete 2-byte UTF-8 char")
+                T.assertEqual(utf8Chunks[1] .. utf8Chunks[2], utf8Word, "UTF-8 bytes preserved")
+            end,
+        },
     })
 end

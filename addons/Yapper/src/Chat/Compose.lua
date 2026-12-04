@@ -159,6 +159,38 @@ function ChatUI.SaveCurrentDraft()
     state.drafts[state.activeThreadId] = (text ~= "") and text or nil
 end
 
+local COMPOSE_MAX_BYTES = 1000
+local COMPOSE_COUNTER_THRESHOLD = 200
+
+---@param text? string
+local function updateComposeCounter(text)
+    if not ui.composeCounter or not ui.composeInput or not ui.inputWrap then
+        return
+    end
+    local s = type(text) == "string" and text or ""
+    local len = #s
+    local isSlash = Util.Trim(s):sub(1, 1) == "/"
+    if len < COMPOSE_COUNTER_THRESHOLD or isSlash then
+        ui.composeCounter:Hide()
+        ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", -7, 1)
+        return
+    end
+
+    local label
+    if len <= 255 then
+        label = string.format("|cffe0b868%d/255|r", len)
+    else
+        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(s, 255) or {}
+        local nChunks = math.max(2, #chunks)
+        local hex = (len >= 900) and "ff6655" or "7ec8e3"
+        label = string.format("|cff%s%d (%d msgs)|r", hex, len, nChunks)
+    end
+    ui.composeCounter:SetText(label)
+    ui.composeCounter:Show()
+    local w = ui.composeCounter.GetStringWidth and math.ceil(ui.composeCounter:GetStringWidth() or 54) or 54
+    ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", -(w + 12), 1)
+end
+
 ---@param threadId string
 function ChatUI.RestoreDraftForThread(threadId)
     if not ui.composeInput then
@@ -171,6 +203,7 @@ function ChatUI.RestoreDraftForThread(threadId)
     if ui.composePlaceholder then
         ui.composePlaceholder:SetShown(draft == "")
     end
+    updateComposeCounter(draft)
 end
 
 ---@param direction integer -- -1 for UP (older), +1 for DOWN (newer)
@@ -187,6 +220,7 @@ local function stepComposeHistory(direction)
     if ui.composePlaceholder then
         ui.composePlaceholder:SetShown(nextText == "")
     end
+    updateComposeCounter(nextText)
     ChatUI.SaveCurrentDraft()
 end
 
@@ -472,10 +506,16 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.composeInput:SetFontObject("GameFontHighlight")
     Widgets.SetFontSize(ui.composeInput, Store.GetChatFontSize())
     ui.composeInput:SetAutoFocus(false)
-    ui.composeInput:SetMaxLetters(255)
+    ui.composeInput:SetMaxLetters(COMPOSE_MAX_BYTES)
     if ui.composeInput.SetAltArrowKeyMode then
         ui.composeInput:SetAltArrowKeyMode(false)
     end
+
+    ui.composeCounter = ui.inputWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.composeCounter:SetPoint("RIGHT", ui.inputWrap, "RIGHT", -6, 0)
+    ui.composeCounter:SetJustifyH("RIGHT")
+    ui.composeCounter:SetWordWrap(false)
+    ui.composeCounter:Hide()
 
     ui.composePlaceholder = ui.inputWrap:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     Widgets.SetFontSize(ui.composePlaceholder, Store.GetChatFontSize())
@@ -492,6 +532,7 @@ function ChatUI.BuildComposeBar(rightPane)
             state.drafts[state.activeThreadId] = (text ~= "") and text or nil
         end
         ui.composePlaceholder:SetShown(text == "")
+        updateComposeCounter(text)
     end)
     ui.composeInput:SetScript("OnArrowPressed", function(_, key)
         if key == "UP" then
