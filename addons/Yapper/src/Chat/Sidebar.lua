@@ -601,6 +601,7 @@ local function getOrCreateSidebarRow(index)
     expandBtn:SetScript("OnClick", function()
         local e = row.entry
         if e and e.kind == "party" and e.party and e.party.id then
+            Util.PlayUISound("select")
             state.expandedParties[e.party.id] = not ChatUI.IsPartyExpanded(e.party)
             ChatWindow.Refresh()
         end
@@ -883,15 +884,18 @@ local function getOrCreateSidebarRow(index)
             return
         end
         if button == "RightButton" then
+            Util.PlayUISound("click")
             openSidebarContextMenu(e)
             return
         end
         if e.kind == "header" and e.sectionKey then
+            Util.PlayUISound("select")
             Store.ToggleChatSectionCollapsed(e.sectionKey)
             ChatWindow.Refresh()
             return
         end
         if e.kind == "hidden_toggle" then
+            Util.PlayUISound("select")
             state.showHiddenChannels = not state.showHiddenChannels
             ChatWindow.Refresh()
             return
@@ -906,6 +910,7 @@ local function getOrCreateSidebarRow(index)
                     ns.UI.OpenPlayerProfile(e.member.key)
                 end
             else
+                Util.PlayUISound("select")
                 ChatWindow.OpenDM(e.member.key)
             end
             return
@@ -913,6 +918,7 @@ local function getOrCreateSidebarRow(index)
         if not e.threadId then
             return
         end
+        Util.PlayUISound("select")
         if e.kind == "party" and e.party and e.party.id then
             if state.activeThreadId == e.threadId then
                 state.expandedParties[e.party.id] = not ChatUI.IsPartyExpanded(e.party)

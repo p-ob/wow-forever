@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **UI interaction sound effects** (#42): added native WoW `SFX` interaction sounds across Yapper (opening/closing/collapsing the main window, Player Profile drawer, and dialogs; switching tabs; clicking buttons, checkboxes, menus, and sidebar threads/sections) via `ns.UISounds` and `Util.PlayUISound`, with a **Play UI interaction sounds** toggle in Settings (enabled by default).
+
 ### Fixed
 - **Friends presence status reading & switching**: fixed `Actions.GetSelfPresenceStatus()` to unpack the real 8-value `BNGetInfo()` tuple (`isAFK` at slot 5, `isDND` at slot 6, `appearOffline` at slot 8 instead of slots 10–12), updated `Actions.SetSelfPresenceStatus()` to only invoke the `C_BattleNet.Set*` transitions that actually need to change (preventing same-frame Battle.net RPC races), and listened for `PLAYER_FLAGS_CHANGED` on `"player"` to keep the status button synced.
 - **Live `#System` updates for `/dump` & `print()`**: `Actions.HandleDefaultChatAddMessage()` now calls `ChatWindow.OnNewMessage("channel:System", true)` so `/dump` and addon `print()` output renders immediately while viewing `#System` without needing to switch threads.

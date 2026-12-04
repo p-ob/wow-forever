@@ -1832,7 +1832,7 @@ function ChatUI.BuildConversationPane(rightPane)
     local bannerCloseBtn = Widgets.CreateCloseButton(configBanner, function()
         state.dismissedConfigWarning = true
         ChatUI.UpdateConfigWarningBanner()
-    end)
+    end, "close")
     bannerCloseBtn:SetPoint("RIGHT", configBanner, "RIGHT", -3, 0)
     Widgets.AttachTooltip(bannerCloseBtn, "Dismiss Warning", "Hides this notice for the current session (also checkable in Yapper Settings).")
 

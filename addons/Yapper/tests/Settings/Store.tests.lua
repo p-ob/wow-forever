@@ -301,5 +301,26 @@ return function(T)
                 T.assertFalse(ns.Store.IsFilterablePublicChannel("Officer"), "Officer never filtered")
             end,
         },
+        {
+            name = "UI interaction sounds setting defaults on and persists across reloads",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                T.assertTrue(ns.Store.GetUISoundsEnabled(), "UI sounds enabled by default")
+                ns.Store.SetUISoundsEnabled(false)
+                T.assertFalse(ns.Store.GetUISoundsEnabled(), "UI sounds persists off")
+
+                -- Reloading keeps the saved false value
+                local ns2 = Mock.LoadYapperCore()
+                ns2.Store.Init()
+                T.assertFalse(ns2.Store.GetUISoundsEnabled(), "false persists across reload")
+
+                -- Re-enabling persists true
+                ns2.Store.SetUISoundsEnabled(true)
+                T.assertTrue(ns2.Store.GetUISoundsEnabled(), "UI sounds persists on")
+            end,
+        },
     })
 end

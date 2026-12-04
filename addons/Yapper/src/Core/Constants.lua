@@ -284,3 +284,14 @@ ns.AlertSounds = {
     OPTIONS = ALERT_SOUND_OPTIONS,
     BY_KEY = ALERT_SOUND_BY_KEY,
 }
+
+---@type table<string, YapperUISoundDef>
+ns.UISounds = {
+    open = { soundKitKey = "IG_MAINMENU_OPEN", fallbackId = 850 },
+    close = { soundKitKey = "IG_MAINMENU_CLOSE", fallbackId = 851 },
+    tab = { soundKitKey = "IG_CHARACTER_INFO_TAB", fallbackId = 841 },
+    click = { soundKitKey = "IG_MAINMENU_OPTION_CHECKBOX_ON", fallbackId = 856 },
+    select = { soundKitKey = "U_CHAT_SCROLL_BUTTON", fallbackId = 1115 },
+    checkOn = { soundKitKey = "IG_MAINMENU_OPTION_CHECKBOX_ON", fallbackId = 856 },
+    checkOff = { soundKitKey = "IG_MAINMENU_OPTION_CHECKBOX_OFF", fallbackId = 857 },
+}

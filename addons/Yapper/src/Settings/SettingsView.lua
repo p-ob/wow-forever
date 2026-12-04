@@ -168,6 +168,7 @@ local function createCheckboxRow(parent, yOffset, label, tooltipTitle, tooltipBo
         ctrl.checked = not ctrl.checked
         ctrl.setChecked(ctrl.checked)
         onToggle(ctrl.checked)
+        Util.PlayUISound(ctrl.checked and "checkOn" or "checkOff")
     end)
     Widgets.AttachTooltip(btn, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
 
@@ -454,6 +455,10 @@ function SettingsWindow.Refresh()
         local miniCfg = Store.GetMinimapConfig()
         ui.minimapCheck.checked = not (miniCfg and miniCfg.hidden)
         ui.minimapCheck.setChecked(ui.minimapCheck.checked)
+    end
+    if ui.uiSoundsCheck then
+        ui.uiSoundsCheck.checked = Store.GetUISoundsEnabled()
+        ui.uiSoundsCheck.setChecked(ui.uiSoundsCheck.checked)
     end
     if ui.hideBlizzCheck then
         ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
@@ -861,6 +866,17 @@ function SettingsWindow.Mount(parentPane)
             else
                 Store.SetMinimapHidden(not checked)
             end
+        end
+    )
+
+    ui.uiSoundsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Play UI interaction sounds",
+        "UI Interaction Sounds",
+        "Plays subtle WoW interface sounds when opening Yapper, switching tabs, selecting chat threads, or clicking buttons and menus (uses WoW's SFX volume).",
+        function(checked)
+            Store.SetUISoundsEnabled(checked)
         end
     )
 

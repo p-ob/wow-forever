@@ -931,6 +931,26 @@ function Util.PlayAlertSound(soundKey)
     return ok and true or false
 end
 
+---@param soundKey? string
+---@return boolean played
+function Util.PlayUISound(soundKey)
+    if type(soundKey) ~= "string" or soundKey == "" then
+        return false
+    end
+    local store = ns.Store
+    if store and store.GetUISoundsEnabled and not store.GetUISoundsEnabled() then
+        return false
+    end
+    local def = ns.UISounds and ns.UISounds[soundKey] or nil
+    if not def or not def.fallbackId or not PlaySound then
+        return false
+    end
+    local soundKit = _G["SOUNDKIT"]
+    local soundId = (soundKit and def.soundKitKey and soundKit[def.soundKitKey]) or def.fallbackId
+    local ok = pcall(PlaySound, soundId, "SFX")
+    return ok and true or false
+end
+
 ---@return string?
 function Util.GetSelfFirstName()
     local full = Util.GetSelfIdentity()

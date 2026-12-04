@@ -820,6 +820,11 @@ function DetailDrawer.ShowPlayer(playerKey, zoneId, searchQuery, preferredAnchor
         DetailDrawer.Reposition(preferredAnchor)
     end
     ui.drawerFrame:Show()
+    if not wasShown then
+        Util.PlayUISound("open")
+    elseif isNewContext then
+        Util.PlayUISound("select")
+    end
     if not wasShown or isNewContext then
         ui.drawerFrame:Raise()
     end
@@ -912,7 +917,11 @@ function DetailDrawer.Hide()
     state.currentPlayerKey = nil
     state.currentZoneId = nil
     if ui.drawerFrame then
+        local wasShown = ui.drawerFrame:IsShown()
         ui.drawerFrame:Hide()
+        if wasShown then
+            Util.PlayUISound("close")
+        end
     end
 end
 

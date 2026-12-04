@@ -42,6 +42,7 @@
 ---@field filterKeywords? string[]
 ---@field filterMode? "collapse"|"dim"|"hide"
 ---@field alertSound? string
+---@field uiSounds? boolean
 ---@field hideBlizzardChat? boolean
 ---@field hiddenChannels? table<string, boolean>
 ---@field mutedChannels? table<string, boolean>
@@ -640,6 +641,8 @@
 ---@field SetChatAlertSound fun(soundKey: string)
 ---@field GetChatWhisperSound fun(): boolean
 ---@field SetChatWhisperSound fun(enabled: boolean)
+---@field GetUISoundsEnabled fun(): boolean
+---@field SetUISoundsEnabled fun(enabled: boolean)
 ---@field GetHideBlizzardChat fun(): boolean
 ---@field SetHideBlizzardChat fun(hidden: boolean)
 ---@field GetWindowOpacity fun(): number
@@ -1004,12 +1007,17 @@
 ---@field OPTIONS YapperAlertSoundOption[]
 ---@field BY_KEY table<string, YapperAlertSoundOption>
 
+---@class YapperUISoundDef
+---@field soundKitKey string
+---@field fallbackId integer
+
 ---@class YapperNS
 ---@field addonName string
 ---@field Config YapperConfigConstants
 ---@field Timeframes YapperTimeframesConstants
 ---@field SortModes YapperSortModesConstants
 ---@field AlertSounds YapperAlertSoundsConstants
+---@field UISounds table<string, YapperUISoundDef>
 ---@field Theme YapperTheme
 ---@field Layout YapperLayout
 ---@field FALLBACK_CLASS_COLORS table<string, YapperRGB>

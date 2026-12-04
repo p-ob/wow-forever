@@ -616,6 +616,7 @@ local function populateChannelDropdown()
             end)
             muteBtn:SetScript("OnClick", function()
                 if btn._channelName then
+                    Util.PlayUISound("click")
                     Store.ToggleChannelMuted(btn._channelName)
                     populateChannelDropdown()
                     UI.Refresh()
@@ -651,6 +652,7 @@ local function populateChannelDropdown()
                 end
             end)
             btn:SetScript("OnClick", function(self)
+                Util.PlayUISound("select")
                 state.channelId = self._channelId
                 state.zoneId = nil
                 state.scrollOffset = 0
@@ -784,6 +786,7 @@ local function buildChannelFilter(parent, anchorBelow)
         clearFilterLabel:SetTextColor(0.70, 0.76, 0.84)
     end)
     ui.clearFilterBtn:SetScript("OnClick", function()
+        Util.PlayUISound("click")
         state.channelId = nil
         state.zoneId = nil
         state.scrollOffset = 0
@@ -805,6 +808,7 @@ local function buildChannelFilter(parent, anchorBelow)
         if state.viewMode ~= "players" then
             return
         end
+        Util.PlayUISound("click")
         if ui.channelDropdown:IsShown() then
             hideChannelDropdown()
         else
@@ -991,6 +995,7 @@ local function buildFactionBar(parent, anchorBelow)
         if GameTooltip then GameTooltip:Hide() end
     end)
     ui.allianceHitBtn:SetScript("OnClick", function()
+        Util.PlayUISound("select")
         toggleFactionFilter("Alliance")
     end)
 
@@ -1002,6 +1007,7 @@ local function buildFactionBar(parent, anchorBelow)
         if GameTooltip then GameTooltip:Hide() end
     end)
     ui.hordeHitBtn:SetScript("OnClick", function()
+        Util.PlayUISound("select")
         toggleFactionFilter("Horde")
     end)
 
@@ -1117,6 +1123,7 @@ local function buildLeaderboardList(parent, anchorBelow)
         row:SetScript("OnClick", function(self)
             hideChannelDropdown()
             if self.zoneEntry then
+                Util.PlayUISound("select")
                 state.zoneId = self.zoneEntry.id
                 state.channelId = nil
                 state.viewMode = "players"

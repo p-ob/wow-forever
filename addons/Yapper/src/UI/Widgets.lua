@@ -568,6 +568,7 @@ function Widgets.ShowContextMenu(title, items, anchorOpts)
                         return
                     end
                     local cb = self._onClick
+                    Util.PlayUISound("select")
                     Widgets.HideContextMenu()
                     if cb then
                         cb()
@@ -763,12 +764,27 @@ function Widgets.CreateWowFrame(name, parent, borderColor)
     return frame --[[@as Frame]]
 end
 
+---@param onClick? fun(self: any, ...)
+---@param soundKey? string|false
+---@return fun(self: any, ...)?
+local function wrapClickSound(onClick, soundKey)
+    if soundKey == false or not onClick then
+        return onClick
+    end
+    local key = soundKey or "click"
+    return function(self, ...)
+        Util.PlayUISound(key)
+        return onClick(self, ...)
+    end
+end
+
 ---@param parent Frame
 ---@param symbol string
 ---@param hoverColor? YapperRGBA
 ---@param onClick fun(self: YapperStyledButton)
+---@param soundKey? string|false
 ---@return YapperStyledButton
-function Widgets.CreateTitleButton(parent, symbol, hoverColor, onClick)
+function Widgets.CreateTitleButton(parent, symbol, hoverColor, onClick, soundKey)
     local btn = CreateFrame("Button", nil, parent) --[[@as YapperStyledButton]]
     btn:SetSize(20, 20)
 
@@ -793,23 +809,26 @@ function Widgets.CreateTitleButton(parent, symbol, hoverColor, onClick)
         bg:SetColorTexture(0.10, 0.08, 0.06, 0.65)
         label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
     end)
-    btn:SetScript("OnClick", onClick)
+    btn:SetScript("OnClick", wrapClickSound(onClick, soundKey))
     return btn
 end
 
 ---@param parent Frame
 ---@param onClick fun()
+---@param soundKey? string|false
 ---@return YapperStyledButton
-function Widgets.CreateCloseButton(parent, onClick)
-    return Widgets.CreateTitleButton(parent, "x", Theme.CLOSE_HOVER, onClick)
+function Widgets.CreateCloseButton(parent, onClick, soundKey)
+    local key = (soundKey ~= nil) and soundKey or false
+    return Widgets.CreateTitleButton(parent, "x", Theme.CLOSE_HOVER, onClick, key)
 end
 
 ---@param parent Frame
 ---@param texturePath string
 ---@param hoverColor? YapperRGBA
 ---@param onClick fun(self: YapperStyledButton)
+---@param soundKey? string|false
 ---@return YapperStyledButton
-function Widgets.CreateTitleIconButton(parent, texturePath, hoverColor, onClick)
+function Widgets.CreateTitleIconButton(parent, texturePath, hoverColor, onClick, soundKey)
     local btn = CreateFrame("Button", nil, parent) --[[@as YapperStyledButton]]
     btn:SetSize(20, 20)
 
@@ -835,15 +854,16 @@ function Widgets.CreateTitleIconButton(parent, texturePath, hoverColor, onClick)
         bg:SetColorTexture(0.10, 0.08, 0.06, 0.65)
         icon:SetVertexColor(0.86, 0.80, 0.66, 0.95)
     end)
-    btn:SetScript("OnClick", onClick)
+    btn:SetScript("OnClick", wrapClickSound(onClick, soundKey))
     return btn
 end
 
 ---@param parent Frame
 ---@param text string
 ---@param onClick fun(self: YapperStyledButton)
+---@param soundKey? string|false
 ---@return YapperStyledButton
-function Widgets.CreateActionButton(parent, text, onClick)
+function Widgets.CreateActionButton(parent, text, onClick, soundKey)
     local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate") --[[@as YapperStyledButton]]
     btn:SetNormalFontObject("GameFontNormalSmall")
     btn:SetHighlightFontObject("GameFontHighlightSmall")
@@ -853,7 +873,7 @@ function Widgets.CreateActionButton(parent, text, onClick)
     end
     btn:SetText(text)
     btn._label = btn:GetFontString()
-    btn:SetScript("OnClick", onClick)
+    btn:SetScript("OnClick", wrapClickSound(onClick, soundKey))
     return btn
 end
 
@@ -886,7 +906,7 @@ end
 ---@param parent Frame
 ---@param labelText string
 ---@param onClick fun(self: YapperTabButton)
----@param opts? { width?: number, height?: number, fontObject?: string }
+---@param opts? { width?: number, height?: number, fontObject?: string, sound?: string|false }
 ---@return YapperTabButton
 function Widgets.CreateTabButton(parent, labelText, onClick, opts)
     opts = opts or {}
@@ -929,7 +949,8 @@ function Widgets.CreateTabButton(parent, labelText, onClick, opts)
     btn:SetScript("OnLeave", function(self)
         Widgets.SetTabActive(self, self._isActive)
     end)
-    btn:SetScript("OnClick", onClick)
+    local tabSound = (opts.sound ~= nil) and opts.sound or "tab"
+    btn:SetScript("OnClick", wrapClickSound(onClick, tabSound))
 
     return btn
 end
@@ -1521,11 +1542,15 @@ local promptDialog = {
 
 function Widgets.HidePromptDialog()
     if promptDialog.frame then
+        local wasShown = promptDialog.frame:IsShown()
         if promptDialog.editBox then
             promptDialog.editBox:ClearFocus()
         end
         promptDialog.onSubmit = nil
         promptDialog.frame:Hide()
+        if wasShown then
+            Util.PlayUISound("close")
+        end
     end
 end
 
@@ -1580,7 +1605,7 @@ function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
         end)
         promptDialog.editBox = editBox
 
-        local cancelBtn = Widgets.CreateActionButton(frame, "Cancel", Widgets.HidePromptDialog)
+        local cancelBtn = Widgets.CreateActionButton(frame, "Cancel", Widgets.HidePromptDialog, false)
         cancelBtn:SetSize(74, 22)
         cancelBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 12)
 
@@ -1591,7 +1616,7 @@ function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
             if cb then
                 cb(val)
             end
-        end)
+        end, false)
         okBtn:SetSize(74, 22)
         okBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -6, 0)
         promptDialog.okBtn = okBtn
@@ -1606,8 +1631,12 @@ function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
     if promptDialog.okBtn and promptDialog.okBtn._label then
         promptDialog.okBtn._label:SetText(okLabel or "Save")
     end
+    local wasShown = promptDialog.frame:IsShown()
     promptDialog.frame:Show()
     promptDialog.frame:Raise()
+    if not wasShown then
+        Util.PlayUISound("open")
+    end
     promptDialog.editBox:SetText(tostring(initialText or ""))
     promptDialog.editBox:SetFocus()
     promptDialog.editBox:HighlightText()

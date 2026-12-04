@@ -2,6 +2,7 @@
 local _, ns = ...
 
 local Theme = ns.Theme
+local Util = ns.Util
 local Widgets = ns.Widgets
 
 ns.UI = ns.UI or {}
@@ -103,7 +104,11 @@ function CopyDialog.Show(text, heading)
         dialogFrame:SetSize(360, 96)
     end
     titleFS:SetText(heading or "Copy Link (Ctrl+C)")
+    local wasShown = dialogFrame:IsShown()
     dialogFrame:Show()
+    if not wasShown then
+        Util.PlayUISound("open")
+    end
     editBox:SetText(str)
     editBox:SetFocus()
     editBox:HighlightText()
@@ -111,7 +116,11 @@ end
 
 function CopyDialog.Hide()
     if dialogFrame then
+        local wasShown = dialogFrame:IsShown()
         editBox:ClearFocus()
         dialogFrame:Hide()
+        if wasShown then
+            Util.PlayUISound("close")
+        end
     end
 end

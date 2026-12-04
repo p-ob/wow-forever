@@ -5,6 +5,7 @@ local Config = ns.Config
 local Layout = ns.Layout
 local Theme = ns.Theme
 local Store = ns.Store
+local Util = ns.Util
 local Widgets = ns.Widgets
 
 ns.UI = ns.UI or {}
@@ -184,6 +185,9 @@ local function applyCollapsedState(collapsed, skipPersist)
     if not state.isCollapsed and not skipPersist then
         notifyActivate(state.activeTab)
     end
+    if not skipPersist and ui.frame:IsShown() then
+        Util.PlayUISound(state.isCollapsed and "close" or "open")
+    end
 end
 
 ---@param tab "chat"|"friends"|"analytics"|"settings"
@@ -222,6 +226,7 @@ function MainWindow.OpenTab(tab)
     if not ui.frame:IsShown() then
         ui.frame:Show()
         Store.SetChatWindowShown(true)
+        Util.PlayUISound("open")
     end
     if state.isCollapsed then
         applyCollapsedState(false)
@@ -299,11 +304,15 @@ function MainWindow.Show(tab)
     if not ui.frame then
         return
     end
+    local wasShown = ui.frame:IsShown()
     if tab then
         MainWindow.SetTab(tab)
     end
     ui.frame:Show()
     Store.SetChatWindowShown(true)
+    if not wasShown then
+        Util.PlayUISound("open")
+    end
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()
     end
@@ -319,9 +328,13 @@ function MainWindow.Hide()
     if not ui.frame then
         return
     end
+    local wasShown = ui.frame:IsShown()
     notifyDeactivate(state.activeTab)
     ui.frame:Hide()
     Store.SetChatWindowShown(false)
+    if wasShown then
+        Util.PlayUISound("close")
+    end
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()
     end
@@ -457,7 +470,7 @@ local function buildTitleBar(parent)
 
     local collapseBtn = Widgets.CreateTitleButton(titleBar, "-", Theme.CONTROL_HOVER, function()
         applyCollapsedState(not state.isCollapsed)
-    end)
+    end, false)
     collapseBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
     Widgets.AttachTooltip(
         collapseBtn,
@@ -477,7 +490,7 @@ local function buildTitleBar(parent)
         else
             MainWindow.SetTab("settings")
         end
-    end)
+    end, "tab")
     settingsBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -4, 0)
     local settingsAccent = settingsBtn:CreateTexture(nil, "ARTWORK")
     settingsAccent:SetPoint("BOTTOMLEFT", settingsBtn, "BOTTOMLEFT", 1, 1)
