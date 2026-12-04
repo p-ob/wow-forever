@@ -1113,37 +1113,31 @@ function Store.RenamePlayerKey(oldKey, newKey, newDisplayName, recordPreviousNam
     -- Migrate chat window DM state (dismissed DMs, active thread, unread badge)
     local cw = db.config and db.config.chatWindow or nil
     if cw then
-        if type(cw.dismissedDMs) == "table" then
-            for charGuid, map in pairs(cw.dismissedDMs) do
-                if type(map) == "table" and map[oldKey] ~= nil then
-                    map[newKey] = map[newKey] or map[oldKey]
-                    map[oldKey] = nil
-                elseif charGuid == oldKey then
-                    cw.dismissedDMs[newKey] = cw.dismissedDMs[newKey] or map
-                    cw.dismissedDMs[oldKey] = nil
+        -- Dismissed & pinned DMs are keyed "ownerGuid|partnerkey" (lowercased partner key)
+        local oldSuffix = "|" .. oldKey:lower()
+        local newSuffix = "|" .. newKey:lower()
+        local function migrateOwnerPartnerMap(map)
+            if type(map) ~= "table" then
+                return
+            end
+            ---@type table<string, integer>
+            local moved = {}
+            for k, val in pairs(map) do
+                if type(k) == "string" and #k > #oldSuffix and k:sub(-#oldSuffix) == oldSuffix then
+                    moved[k] = val
                 end
             end
+            for k, val in pairs(moved) do
+                map[k] = nil
+                local nk = k:sub(1, #k - #oldSuffix) .. newSuffix
+                map[nk] = map[nk] or val
+            end
         end
+        migrateOwnerPartnerMap(cw.dismissedDMs)
         if cw.lastThreadId == ("dm:" .. oldKey) then
             cw.lastThreadId = "dm:" .. newKey
         end
-        -- Pinned DMs are keyed "ownerGuid|partnerkey" (lowercased partner key)
-        if type(cw.pinnedDMs) == "table" then
-            local oldSuffix = "|" .. oldKey:lower()
-            local newSuffix = "|" .. newKey:lower()
-            ---@type table<string, integer>
-            local moved = {}
-            for k, order in pairs(cw.pinnedDMs) do
-                if type(k) == "string" and #k > #oldSuffix and k:sub(-#oldSuffix) == oldSuffix then
-                    moved[k] = order
-                end
-            end
-            for k, order in pairs(moved) do
-                cw.pinnedDMs[k] = nil
-                local nk = k:sub(1, #k - #oldSuffix) .. newSuffix
-                cw.pinnedDMs[nk] = cw.pinnedDMs[nk] or order
-            end
-        end
+        migrateOwnerPartnerMap(cw.pinnedDMs)
     end
     if Store.RenameUnreadThread then
         Store.RenameUnreadThread("dm:" .. oldKey, "dm:" .. newKey)

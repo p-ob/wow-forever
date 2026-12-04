@@ -721,6 +721,26 @@ function Store.GetMutedChannelCount()
     return n
 end
 
+---@return table<integer, boolean>?
+function Store.GetMutedChannelIds()
+    local db = Store.GetDB()
+    if not db or not db.config or not db.config.mutedChannels or not db.channelToId then
+        return nil
+    end
+    ---@type table<integer, boolean>?
+    local mutedIds = nil
+    for name, muted in pairs(db.config.mutedChannels) do
+        if muted then
+            local cid = db.channelToId[name]
+            if cid then
+                mutedIds = mutedIds or {}
+                mutedIds[cid] = true
+            end
+        end
+    end
+    return mutedIds
+end
+
 ---@return string
 function Store.GetChatTimestampMode()
     local db = Store.GetDB()

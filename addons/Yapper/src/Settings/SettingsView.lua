@@ -60,7 +60,7 @@ local function openFilterModeMenu(anchor)
         local selected = (opt.value == cur)
         table.insert(items, {
             label = (selected and "* " or "   ") .. opt.label,
-            color = selected and Theme.GOLD or Theme.TEXT_PARCHMENT,
+            color = selected and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT,
             onClick = function()
                 Store.SetFilterMode(opt.value)
                 SettingsWindow.Refresh()
@@ -763,8 +763,8 @@ function SettingsWindow.Mount(parentPane)
     kwSaveBtn:SetSize(46, 22)
     kwSaveBtn:SetPoint("RIGHT", kwRow, "RIGHT", 0, 0)
 
-    ui.keywordInput = Widgets.CreateTextInput(kwRow, "e.g. BWL, tank, enchant, port", {
-        height = 22,
+    ui.keywordInput = Widgets.CreateTextInput(kwRow, {
+        placeholder = "e.g. BWL, tank, enchant, port",
         maxLetters = 200,
         onEnter = function()
             saveKeywords()
@@ -773,6 +773,7 @@ function SettingsWindow.Mount(parentPane)
             end
         end,
     })
+    ui.keywordInput:SetHeight(22)
     ui.keywordInput:SetPoint("LEFT", kwLabel, "RIGHT", 6, 0)
     ui.keywordInput:SetPoint("RIGHT", kwSaveBtn, "LEFT", -4, 0)
     Widgets.AttachTooltip(
@@ -827,8 +828,8 @@ function SettingsWindow.Mount(parentPane)
     filterSaveBtn:SetSize(46, 22)
     filterSaveBtn:SetPoint("RIGHT", filterRow, "RIGHT", 0, 0)
 
-    ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, "e.g. boost, gdkp, wts carry", {
-        height = 22,
+    ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, {
+        placeholder = "e.g. boost, gdkp, wts carry",
         maxLetters = 200,
         onEnter = function()
             saveFilterKeywords()
@@ -837,6 +838,7 @@ function SettingsWindow.Mount(parentPane)
             end
         end,
     })
+    ui.filterKeywordInput:SetHeight(22)
     ui.filterKeywordInput:SetPoint("LEFT", filterLabel, "RIGHT", 6, 0)
     ui.filterKeywordInput:SetPoint("RIGHT", filterSaveBtn, "LEFT", -4, 0)
     Widgets.AttachTooltip(

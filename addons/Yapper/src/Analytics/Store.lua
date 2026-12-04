@@ -209,16 +209,8 @@ function Store.GetLeaderboard(timeframe, channelId, zoneId, sortMode)
 
     ---@type table<integer, boolean>?
     local mutedIds = nil
-    if not channelId and not zoneId and db.config and db.config.mutedChannels then
-        for name, muted in pairs(db.config.mutedChannels) do
-            if muted then
-                local cid = db.channelToId[name]
-                if cid then
-                    mutedIds = mutedIds or {}
-                    mutedIds[cid] = true
-                end
-            end
-        end
+    if not channelId and not zoneId and Store.GetMutedChannelIds then
+        mutedIds = Store.GetMutedChannelIds()
     end
 
     ---@type YapperLeaderboardEntry[]

@@ -135,8 +135,10 @@ return function(T)
                 -- Incoming and outgoing whispers under old full surname
                 ns.Store.RecordMessage("hey before rename", "Old First-Camelot", "Whisper", "Whisper", guidA, 1001)
                 ns.Store.RecordMessage("[To Old First] reply before rename", "Aria Thornfield-Camelot", "Whisper", "Whisper", selfGuid, 1002, "Old First-Camelot")
-                ns.Store.IncrementUnread("dm:Old First-Camelot")
                 ns.Store.SetLastChatThread("dm:Old First-Camelot")
+                ns.Store.DismissDM("Old First-Camelot")
+                ns.Store.IncrementUnread("dm:Old First-Camelot")
+                T.assertTrue(ns.Store.GetDMDismissedAt("Old First-Camelot") ~= nil, "dismissedDM recorded under old key")
 
                 -- First-word-only UnitName truncation does NOT trigger a false rename
                 ns.Store.RecordMessage("still me", "Old-Camelot", "General", "General - Durotar", guidA, 1003)
@@ -144,7 +146,13 @@ return function(T)
                 T.assertEqual(ns.Store.GetPlayer("Old First-Camelot").name, "Old First", "surname preserved")
 
                 -- Genuine rename from multi-word "Old First" to single-word "Renamed" (same GUID)
-                ns.Store.RecordMessage("new name who dis", "Renamed-Camelot", "Whisper", "Whisper", guidA, 1004)
+                -- First test RenamePlayerKey via a General message so DM undismiss doesn't clear dismissedDMs
+                ns.Store.RecordMessage("renamed in general", "Renamed-Camelot", "General", "General - Durotar", guidA, 1004)
+                T.assertNil(ns.Store.GetDMDismissedAt("Old First-Camelot"), "old dismissedDM key cleared after rename")
+                T.assertTrue(ns.Store.GetDMDismissedAt("Renamed-Camelot") ~= nil, "dismissedDM migrated to new key")
+
+                -- Now receive a whisper under the new name (which undismisses the thread)
+                ns.Store.RecordMessage("new name who dis", "Renamed-Camelot", "Whisper", "Whisper", guidA, 1005)
                 T.assertNil(ns.Store.GetPlayer("Old First-Camelot"), "old key migrated away")
                 local renamed = ns.Store.GetPlayer("Renamed-Camelot")
                 T.assertTrue(renamed ~= nil, "player re-keyed to Renamed-Camelot")
