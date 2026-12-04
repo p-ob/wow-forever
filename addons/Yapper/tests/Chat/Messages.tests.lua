@@ -73,32 +73,46 @@ return function(T)
 
                 local lines = {
                     { line = "Normal msg 1", isMatch = false, timestamp = 10 },
-                    { line = "WTS Mara boost!", isMatch = false, filteredBy = "boost", timestamp = 11 },
-                    { line = "BWL GDKP LFM!", isMatch = false, filteredBy = "gdkp", timestamp = 12 },
+                    { line = "|Hyapperplayer:Spam-Camelot|h|cffff0000Spam|r|h: WTS Mara boost! |TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:0|t", isMatch = false, filteredBy = "boost", repeatCount = 3, timestamp = 11, shard = "52" },
+                    { line = "BWL GDKP LFM!", isMatch = false, filteredBy = "gdkp", repeatCount = 1, timestamp = 12, shard = "52" },
                     { line = "Normal msg 2", isMatch = false, timestamp = 13 },
                 }
 
-                -- Collapse mode folds consecutive filtered rows into one clickable summary row
+                -- Collapse mode folds consecutive filtered rows and sums repeatCount
                 local collapsed, cCount = ChatUI.ApplyContentFilter(lines, "collapse", false)
-                T.assertEqual(cCount, 2, "reports 2 filtered messages")
+                T.assertEqual(cCount, 4, "sums repeatCount (3 + 1 = 4 filtered messages)")
                 T.assertEqual(#collapsed, 3, "2 consecutive filtered lines collapsed into 1 summary row")
                 T.assertTrue(collapsed[2].isFilteredSummary, "middle row is a clickable filtered summary")
-                T.assertTrue(collapsed[2].line:find("2 filtered messages (boost, gdkp)", 1, true) ~= nil, "summary lists count and keywords")
+                T.assertTrue(collapsed[2].line:find("4 filtered messages (boost, gdkp)", 1, true) ~= nil, "summary lists summed count and keywords")
 
-                -- Dim mode keeps all lines in place and mutes filtered ones
+                -- Collapse mode splits runs across session breaks and shard transitions
+                ns.Store.RecordSessionStart(100)
+                local boundaryLines = {
+                    { line = "Old boost", isMatch = false, filteredBy = "boost", timestamp = 90, shard = "51" },
+                    { line = "New session boost", isMatch = false, filteredBy = "boost", timestamp = 110, shard = "51" },
+                    { line = "New shard boost", isMatch = false, filteredBy = "boost", timestamp = 120, shard = "52" },
+                }
+                local splitCollapsed, sCount = ChatUI.ApplyContentFilter(boundaryLines, "collapse", false)
+                T.assertEqual(sCount, 3, "counts all 3 across boundaries")
+                T.assertEqual(#splitCollapsed, 3, "splits collapsed runs at session and shard boundaries")
+
+                -- Dim mode strips only colors and preserves hyperlinks and inline textures
                 local dimmed, dCount = ChatUI.ApplyContentFilter(lines, "dim", false)
-                T.assertEqual(dCount, 2, "dim reports 2 filtered")
+                T.assertEqual(dCount, 4, "dim reports 4 filtered")
                 T.assertEqual(#dimmed, 4, "dim preserves all 4 rows")
+                T.assertTrue(dimmed[2].line:find("|Hyapperplayer:Spam-Camelot|h", 1, true) ~= nil, "dim preserves sender hyperlink")
+                T.assertTrue(dimmed[2].line:find("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:0|t", 1, true) ~= nil, "dim preserves inline icon")
+                T.assertNil(dimmed[2].line:find("|cffff0000", 1, true), "dim strips original color code")
                 T.assertTrue(dimmed[2].line:find("[filtered: boost]", 1, true) ~= nil, "dimmed row tagged")
 
                 -- Hide mode omits filtered lines
                 local hidden, hCount = ChatUI.ApplyContentFilter(lines, "hide", false)
-                T.assertEqual(hCount, 2, "hide reports 2 filtered")
+                T.assertEqual(hCount, 4, "hide reports 4 filtered")
                 T.assertEqual(#hidden, 2, "hide leaves only 2 normal lines")
 
                 -- Temporary reveal shows all lines with [filtered: kw] annotation
                 local revealed, rCount = ChatUI.ApplyContentFilter(lines, "hide", true)
-                T.assertEqual(rCount, 2, "reveal reports 2 filtered")
+                T.assertEqual(rCount, 4, "reveal reports 4 filtered")
                 T.assertEqual(#revealed, 4, "reveal shows all 4 rows")
                 T.assertTrue(revealed[3].line:find("[filtered: gdkp]", 1, true) ~= nil, "revealed row annotated")
             end,

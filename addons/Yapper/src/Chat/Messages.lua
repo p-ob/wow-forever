@@ -366,7 +366,7 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
     local filteredCount = 0
     for i = 1, total do
         if lines[i].filteredBy then
-            filteredCount = filteredCount + 1
+            filteredCount = filteredCount + (lines[i].repeatCount or 1)
         end
     end
     if filteredCount == 0 then
@@ -402,8 +402,8 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 for k, v in pairs(entry) do
                     copy[k] = v
                 end
-                local plain = Util.StripChatFormatting(entry.line)
-                copy.line = "|cff6e7480" .. plain .. " [filtered: " .. entry.filteredBy .. "]|r"
+                local decolored = Util.StripColorFormatting(entry.line)
+                copy.line = "|cff6e7480" .. decolored .. " [filtered: " .. entry.filteredBy .. "]|r"
                 copy.isMatch = false
                 table.insert(out, copy)
             else
@@ -433,13 +433,25 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
             local runCount = 0
             local keywords = {}
             local seenKw = {}
-            local lastTs = entry.timestamp
-            local lastShard = entry.shard
+            local prevTs = nil
+            local runShard = nil
             while i <= total and lines[i].filteredBy do
-                local kw = lines[i].filteredBy
-                runCount = runCount + 1
-                lastTs = lines[i].timestamp or lastTs
-                lastShard = lines[i].shard or lastShard
+                local cur = lines[i]
+                local curTs = cur.timestamp
+                if prevTs and curTs and Store.FindSessionBreak and Store.FindSessionBreak(prevTs, curTs) then
+                    break
+                end
+                if cur.shard and runShard and cur.shard ~= runShard then
+                    break
+                end
+                local kw = cur.filteredBy
+                runCount = runCount + (cur.repeatCount or 1)
+                if curTs then
+                    prevTs = curTs
+                end
+                if cur.shard then
+                    runShard = cur.shard
+                end
                 local kwLower = kw:lower()
                 if not seenKw[kwLower] and #keywords < 3 then
                     seenKw[kwLower] = true
@@ -453,8 +465,8 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 line = string.format("|cff7c8492— %d %s%s · Click to show —|r", runCount, noun, kwLabel),
                 isMatch = false,
                 isFilteredSummary = true,
-                timestamp = lastTs,
-                shard = lastShard,
+                timestamp = prevTs,
+                shard = runShard,
             })
         end
     end
@@ -781,7 +793,8 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
 
     local rawBody = tostring(entry.m or "")
     local linkified = Util.FormatChatText(rawBody)
-    local msgText, isMatch = Util.HighlightText(linkified, searchQuery, "ffd84d")
+    local posQuery = Util.ParseSearchQuery(searchQuery)
+    local msgText, isMatch = Util.HighlightText(linkified, posQuery, "ffd84d")
 
     local line
     if entry.kind == "skill" then
@@ -1304,13 +1317,14 @@ function ChatUI.RenderActiveConversation()
             misc = "c8bfa8",
         }
         local combatMsgs = Store.GetCombatMessages(state.threadSearchQuery)
+        local posCombatQuery = Util.ParseSearchQuery(state.threadSearchQuery)
         local combatStart = math.max(1, #combatMsgs - MAX_RENDERED_MESSAGES + 1)
         for i = combatStart, #combatMsgs do
             local cm = combatMsgs[i]
             local tsPrefix = Util.FormatChatTimestampPrefix(cm.t)
             local rawBody = tostring(cm.m or "")
             local linkified = Util.FormatChatText(rawBody)
-            local msgText, isMatch = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
+            local msgText, isMatch = Util.HighlightText(linkified, posCombatQuery, "ffd84d")
             local hex = COMBAT_KIND_COLORS[cm.kind] or "c8bfa8"
             table.insert(rendered, {
                 line = string.format("%s|cff%s%s|r", tsPrefix, hex, msgText),
@@ -1487,6 +1501,7 @@ function ChatUI.RenderActiveConversation()
             line = line,
             isMatch = isMatch,
             filteredBy = filteredBy,
+            repeatCount = item.repeatCount,
             timestamp = item.t,
             shard = (kind == "channel") and item.sh or nil,
             senderKey = item.playerKey,
@@ -1558,8 +1573,24 @@ function ChatUI.RenderActiveConversation()
                     ui.filteredToggleBtn._label:SetText("|cff9aa4b4" .. filteredCount .. " filtered|r")
                 end
             end
+            ui._threadTitleRightAnchor = ui.filteredToggleBtn
+            ui._threadTitleRightRelTop = "TOPLEFT"
         else
             ui.filteredToggleBtn:Hide()
+            ui._threadTitleRightAnchor = ui.threadSearchBox
+            ui._threadTitleRightRelTop = "TOPLEFT"
+        end
+        if ui.threadTitle and ui.threadHeader then
+            local hasSub = ui.threadSub and ui.threadSub:IsShown() and true or false
+            local rightAnchor = ui._threadTitleRightAnchor or ui.threadSearchBox
+            ui.threadTitle:ClearAllPoints()
+            if hasSub then
+                ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
+                ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, "TOPLEFT", -8, -6)
+            else
+                ui.threadTitle:SetPoint("LEFT", ui.threadHeader, "LEFT", 8, 0)
+                ui.threadTitle:SetPoint("RIGHT", rightAnchor, "LEFT", -8, 0)
+            end
         end
     end
 

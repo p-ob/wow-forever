@@ -794,6 +794,20 @@ function Util.StripChatFormatting(text)
     return s
 end
 
+---Removes only color escape sequences (|cAARRGGBB, |cn...:, |r), preserving hyperlinks and inline textures.
+---@param text? string
+---@return string
+function Util.StripColorFormatting(text)
+    if type(text) ~= "string" or text == "" then
+        return ""
+    end
+    local s = text
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", "")
+    s = s:gsub("|cn[^:]+:", "")
+    s = s:gsub("|r", "")
+    return s
+end
+
 ---@param soundKey? string
 ---@return boolean played
 function Util.PlayAlertSound(soundKey)

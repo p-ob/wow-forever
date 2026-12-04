@@ -303,6 +303,19 @@ return function(T)
 
                 local filteredLimited = ns.Store.GetFeed("all", nil, nil, nil, "-boost", 10)
                 T.assertEqual(#filteredLimited, 1, "limited reverse-scan GetFeed also respects -boost")
+
+                -- System and Combat message queries also respect -word exclusions
+                ns.Store.RecordSystemMessage("system", "You receive loot: [Linen Cloth].", "", nil, 983)
+                ns.Store.RecordSystemMessage("system", "Boost spam notice", "", nil, 984)
+                local sysFiltered = ns.Store.GetSystemMessages("-boost")
+                T.assertEqual(#sysFiltered, 1, "GetSystemMessages excludes -boost without dropping ordinary notices")
+                T.assertTrue(sysFiltered[1].m:find("Linen Cloth", 1, true) ~= nil, "ordinary System notice preserved")
+
+                ns.Store.RecordCombatMessage("xp", "Defias Pillager dies, you gain 320 experience.", 985)
+                ns.Store.RecordCombatMessage("honor", "You gain 50 honor.", 986)
+                local combatFiltered = ns.Store.GetCombatMessages("-honor")
+                T.assertEqual(#combatFiltered, 1, "GetCombatMessages excludes -honor")
+                T.assertTrue(combatFiltered[1].m:find("320 experience", 1, true) ~= nil, "XP notice preserved")
             end,
         },
     })
