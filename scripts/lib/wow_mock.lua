@@ -286,6 +286,8 @@ function Mock.LoadYapperCore()
         "Core/Constants.lua",
         "Core/Util.lua",
         "Core/Store.lua",
+        "Core/Retention.lua",
+        "Core/Migrations.lua",
         "Settings/Store.lua",
         "Analytics/Store.lua",
         "Chat/Store.lua",
@@ -330,7 +332,9 @@ function Mock.LoadYapperChatUI(ns)
         "UI/Widgets.lua",
         "Chat/Window.lua",
         "Chat/Sidebar.lua",
+        "Chat/SidebarMenus.lua",
         "Chat/Messages.lua",
+        "Chat/Party/PartyBar.lua",
     }
     for i = 1, #files do
         Mock.LoadModule(base .. files[i], "Yapper", ns)

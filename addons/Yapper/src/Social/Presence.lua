@@ -33,12 +33,10 @@ local lastFriendsRefreshTime = 0
 local friendsRefreshPending = false
 local friendsRefreshRunning = false
 
+local safeStr = Util.SafeString
+
 ---@param bn? BNetAccountInfo
 ---@return YapperBNetFriendInfo?
-local function safeStr(v)
-    return (not Util.HasSecret(v) and type(v) == "string" and v ~= "") and v or nil
-end
-
 local function extractBNetFriendInfo(bn)
     if type(bn) ~= "table" or type(bn.bnetAccountID) ~= "number" or bn.bnetAccountID <= 0 then
         return nil

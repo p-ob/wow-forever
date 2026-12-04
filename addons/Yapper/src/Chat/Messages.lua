@@ -107,102 +107,26 @@ local function openMessageContextMenu(row)
         },
     }
 
-    local senderPresence = (not isSelf) and Actions.GetPlayerPresence(senderKey, p) or nil
-    local senderOffline = (senderPresence ~= nil) and (senderPresence.status == "offline")
-
-    if not isSelf and state.activeThreadId ~= ("dm:" .. senderKey) then
-        table.insert(items, {
-            label = senderOffline and "Direct Message (Offline)" or "Direct Message (Whisper)",
-            disabled = senderOffline,
-            onClick = function()
-                ChatWindow.OpenDM(senderKey)
-            end,
-        })
-    end
-
-    table.insert(items, {
-        label = "View Profile",
-        onClick = function()
-            if ns.UI and ns.UI.OpenPlayerProfile then
-                ns.UI.OpenPlayerProfile(senderKey)
-            end
-        end,
+    ChatUI.AppendPlayerMenuItems(items, senderKey, {
+        displayName = row.senderName or senderKey,
+        player = p,
+        includeDM = (state.activeThreadId ~= ("dm:" .. senderKey)),
     })
 
-    if not isSelf then
-        local whoDisabled = senderOffline and senderPresence ~= nil and senderPresence.isLive
+    if not isSelf and Store.AddFilterKeyword and Widgets.ShowPromptDialog then
         table.insert(items, {
-            label = whoDisabled and "/who Lookup (Offline)" or "/who Lookup",
-            disabled = whoDisabled,
+            label = "Filter Phrase...",
             onClick = function()
-                Actions.LookupWho(senderKey, Store.GetPlayer(senderKey), function()
-                    ChatWindow.Refresh()
+                Widgets.ShowPromptDialog("Filter Phrase in Public Chat", "", "Add Filter", function(phrase)
+                    if Store.AddFilterKeyword(phrase) then
+                        ChatWindow.Refresh()
+                        if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
+                            ns.UI.SettingsWindow.Refresh()
+                        end
+                    end
                 end)
             end,
         })
-        if Actions.IsCharacterFriend and Actions.AddFriend and Actions.RemoveCharacterFriend then
-            local sp = Store.GetPlayer(senderKey)
-            local isCharFriend = Actions.IsCharacterFriend(senderKey, sp)
-            table.insert(items, {
-                label = isCharFriend and "Remove Friend" or "Add Friend",
-                onClick = function()
-                    if isCharFriend then
-                        Actions.RemoveCharacterFriend(senderKey)
-                    else
-                        Actions.AddFriend(senderKey)
-                    end
-                    ChatWindow.Refresh()
-                end,
-            })
-            if isCharFriend and Actions.SetCharacterFriendNote and Widgets.ShowPromptDialog then
-                local fInfo = Actions.GetFriendInfo and Actions.GetFriendInfo(senderKey, sp) or nil
-                table.insert(items, {
-                    label = "Edit Friend Note",
-                    onClick = function()
-                        Widgets.ShowPromptDialog("Friend Note: " .. (row.senderName or senderKey), fInfo and fInfo.note or "", "Save", function(note)
-                            Actions.SetCharacterFriendNote(senderKey, note)
-                            ChatWindow.Refresh()
-                        end)
-                    end,
-                })
-            end
-        end
-        if Actions.InvitePlayer then
-            table.insert(items, {
-                label = senderOffline and "Invite to Party (Offline)" or "Invite to Party",
-                disabled = senderOffline,
-                onClick = function()
-                    Actions.InvitePlayer(senderKey, Store.GetPlayer(senderKey))
-                end,
-            })
-        end
-        if Actions.IsIgnored and Actions.ToggleIgnore then
-            local sp = Store.GetPlayer(senderKey)
-            local isIgnored = Actions.IsIgnored(senderKey, sp)
-            table.insert(items, {
-                label = isIgnored and "Unignore Player" or "Ignore Player",
-                color = isIgnored and Theme.SUCCESS or Theme.DANGER,
-                onClick = function()
-                    Actions.ToggleIgnore(senderKey, Store.GetPlayer(senderKey))
-                    ChatWindow.Refresh()
-                end,
-            })
-        end
-        if Store.AddFilterKeyword and Widgets.ShowPromptDialog then
-            table.insert(items, {
-                label = "Filter Phrase...",
-                onClick = function()
-                    Widgets.ShowPromptDialog("Filter Phrase in Public Chat", "", "Add Filter", function(phrase)
-                        if Store.AddFilterKeyword(phrase) then
-                            ChatWindow.Refresh()
-                            if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
-                                ns.UI.SettingsWindow.Refresh()
-                            end
-                        end
-                    end)
-                end,
-            })
-        end
     end
 
     table.insert(items, { isDivider = true })
@@ -841,6 +765,46 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
     }
 end
 
+local COMBAT_KIND_COLORS = {
+    xp = "b880ff",
+    honor = "ffaa40",
+    money = "ffd100",
+    loot = "40ff60",
+    misc = "c8bfa8",
+}
+
+---Two-pointer tail merge of up to `limit` items from two timestamp-sorted arrays.
+---@param listA any[]
+---@param listB any[]
+---@param limit integer
+---@param formatA fun(item: any): YapperRenderedLine
+---@param formatB fun(item: any): YapperRenderedLine
+---@param out YapperRenderedLine[]
+local function tailMergeFormatted(listA, listB, limit, formatA, formatB, out)
+    local ai = #listA
+    local bi = #listB
+    local mergedRev = {}
+    while #mergedRev < limit and (ai >= 1 or bi >= 1) do
+        if bi < 1 then
+            table.insert(mergedRev, { isB = false, item = listA[ai] })
+            ai = ai - 1
+        elseif ai < 1 then
+            table.insert(mergedRev, { isB = true, item = listB[bi] })
+            bi = bi - 1
+        elseif (listB[bi].t or 0) >= (listA[ai].t or 0) then
+            table.insert(mergedRev, { isB = true, item = listB[bi] })
+            bi = bi - 1
+        else
+            table.insert(mergedRev, { isB = false, item = listA[ai] })
+            ai = ai - 1
+        end
+    end
+    for i = #mergedRev, 1, -1 do
+        local m = mergedRev[i]
+        table.insert(out, m.isB and formatB(m.item) or formatA(m.item))
+    end
+end
+
 function ChatUI.RenderActiveConversation()
     local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
     local needle = Util.Trim(state.threadSearchQuery):lower()
@@ -901,62 +865,8 @@ function ChatUI.RenderActiveConversation()
         ui.guildRosterBtn:Hide()
     end
 
-    if ui.partyTabBar then
-        ui.partyTabBar:SetShown(isParty)
-        if isParty and activeParty then
-            local subTab = state.partySubTab or "chat"
-            local isChatSub = (subTab == "chat")
-            local isRosterSub = (subTab == "roster")
-            local isLootSub = (subTab == "loot")
-            local isStatsSub = (subTab == "stats")
-
-            local activeMembers = 0
-            for _, m in pairs(activeParty.members or {}) do
-                if not (activeParty.active and m.left) then
-                    activeMembers = activeMembers + 1
-                end
-            end
-            local filters = ChatUI.PARTY_LOOT_FILTERS or {}
-            local filter = filters[state.partyLootFilterIndex] or filters[1]
-            local lootCount = (filter and Store.GetPartyLoot) and #Store.GetPartyLoot(activeParty.id, filter.minQ) or 0
-
-            Widgets.SetTabActive(ui.partyChatTab, isChatSub, "Chat")
-            Widgets.SetTabActive(ui.partyRosterTab, isRosterSub, activeMembers > 0 and ("Roster (" .. activeMembers .. ")") or "Roster")
-            Widgets.SetTabActive(ui.partyLootTab, isLootSub, lootCount > 0 and ("Loot (" .. lootCount .. ")") or "Loot")
-            Widgets.SetTabActive(ui.partyStatsTab, isStatsSub, "Stats")
-
-            if ui.partyLootFilterBtn then
-                ui.partyLootFilterBtn:SetShown(isLootSub)
-                if filter and ui.partyLootFilterBtn._label then
-                    ui.partyLootFilterBtn._label:SetText("|cff" .. filter.hex .. filter.label .. "|r")
-                end
-            end
-            if ui.partyStatsMetricBtn then
-                ui.partyStatsMetricBtn:SetShown(isStatsSub)
-                if isStatsSub and Actions.GetPartyStatMetric and ui.partyStatsMetricBtn._label then
-                    local metric = Actions.GetPartyStatMetric(state.partyStatsMetricKey)
-                    ui.partyStatsMetricBtn._label:SetText("|cff" .. metric.hex .. metric.label .. "|r")
-                end
-            end
-            if ui.partyReadyBtn then
-                ui.partyReadyBtn:SetShown((not isLootSub) and (not isStatsSub) and canManageParty)
-            end
-            if ui.partyPullBtn then
-                ui.partyPullBtn:SetShown((not isLootSub) and (not isStatsSub) and canManageParty)
-            end
-            if ui.partyQuestsBtn then
-                local showQuests = (not isLootSub) and (not isStatsSub) and isLiveParty
-                ui.partyQuestsBtn:SetShown(showQuests)
-                if showQuests then
-                    ui.partyQuestsBtn:ClearAllPoints()
-                    if canManageParty and ui.partyReadyBtn then
-                        ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyReadyBtn, "LEFT", -4, 0)
-                    else
-                        ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyTabBar, "RIGHT", 0, 0)
-                    end
-                end
-            end
-        end
+    if ChatUI.UpdatePartyTabBar then
+        ChatUI.UpdatePartyTabBar(isParty, activeParty, isLiveParty, canManageParty)
     end
 
     if ChatUI.UpdateConversationPaneLayout then
@@ -1312,13 +1222,6 @@ function ChatUI.RenderActiveConversation()
         setThreadHeaderSub("|cff8c96a6XP, honor & combat info|r")
         ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Combat XP & progression feed (read-only)")
 
-        local COMBAT_KIND_COLORS = {
-            xp = "b880ff",
-            honor = "ffaa40",
-            money = "ffd100",
-            loot = "40ff60",
-            misc = "c8bfa8",
-        }
         local combatMsgs = Store.GetCombatMessages(state.threadSearchQuery)
         local posCombatQuery = Util.ParseSearchQuery(state.threadSearchQuery)
         local combatStart = math.max(1, #combatMsgs - MAX_RENDERED_MESSAGES + 1)
@@ -1525,37 +1428,9 @@ function ChatUI.RenderActiveConversation()
     if kind == "all" and not Store.IsChatChannelMuted("System") then
         local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
         if #sysMsgs > 0 then
-            -- Two-pointer tail merge of up to MAX_RENDERED_MESSAGES raw entries before formatting
-            local fi = #feedItems
-            local si = #sysMsgs
-            local mergedRev = {}
-            while #mergedRev < MAX_RENDERED_MESSAGES and (fi >= 1 or si >= 1) do
-                if si < 1 then
-                    table.insert(mergedRev, { isSys = false, item = feedItems[fi] })
-                    fi = fi - 1
-                elseif fi < 1 then
-                    table.insert(mergedRev, { isSys = true, item = sysMsgs[si] })
-                    si = si - 1
-                else
-                    local ft = feedItems[fi].t or 0
-                    local st = sysMsgs[si].t or 0
-                    if st >= ft then
-                        table.insert(mergedRev, { isSys = true, item = sysMsgs[si] })
-                        si = si - 1
-                    else
-                        table.insert(mergedRev, { isSys = false, item = feedItems[fi] })
-                        fi = fi - 1
-                    end
-                end
-            end
-            for i = #mergedRev, 1, -1 do
-                local m = mergedRev[i]
-                if m.isSys then
-                    table.insert(rendered, formatSystemLine(m.item, true, state.threadSearchQuery))
-                else
-                    table.insert(rendered, formatFeedEntry(m.item))
-                end
-            end
+            tailMergeFormatted(feedItems, sysMsgs, MAX_RENDERED_MESSAGES, formatFeedEntry, function(s)
+                return formatSystemLine(s, true, state.threadSearchQuery)
+            end, rendered)
         else
             local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
             for i = feedStart, #feedItems do
@@ -1585,36 +1460,7 @@ function ChatUI.RenderActiveConversation()
                     rawText = rawBody,
                 }
             end
-            local fi = #feedItems
-            local ni = #notices
-            local mergedRev = {}
-            while #mergedRev < MAX_RENDERED_MESSAGES and (fi >= 1 or ni >= 1) do
-                if ni < 1 then
-                    table.insert(mergedRev, { isNotice = false, item = feedItems[fi] })
-                    fi = fi - 1
-                elseif fi < 1 then
-                    table.insert(mergedRev, { isNotice = true, item = notices[ni] })
-                    ni = ni - 1
-                else
-                    local ft = feedItems[fi].t or 0
-                    local nt = notices[ni].t or 0
-                    if nt >= ft then
-                        table.insert(mergedRev, { isNotice = true, item = notices[ni] })
-                        ni = ni - 1
-                    else
-                        table.insert(mergedRev, { isNotice = false, item = feedItems[fi] })
-                        fi = fi - 1
-                    end
-                end
-            end
-            for i = #mergedRev, 1, -1 do
-                local m = mergedRev[i]
-                if m.isNotice then
-                    table.insert(rendered, formatGuildNotice(m.item))
-                else
-                    table.insert(rendered, formatFeedEntry(m.item))
-                end
-            end
+            tailMergeFormatted(feedItems, notices, MAX_RENDERED_MESSAGES, formatFeedEntry, formatGuildNotice, rendered)
         else
             local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
             for i = feedStart, #feedItems do
@@ -1978,174 +1824,10 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.configBannerText:SetJustifyH("LEFT")
     ui.configBannerText:SetWordWrap(false)
 
-    -- Party Sub-tab Bar (Chat | Roster | Loot | Stats + context controls)
-    local partyTabBar = CreateFrame("Frame", nil, rightPane)
-    partyTabBar:SetPoint("TOPLEFT", threadHeader, "BOTTOMLEFT", 0, -4)
-    partyTabBar:SetPoint("TOPRIGHT", threadHeader, "BOTTOMRIGHT", 0, -4)
-    partyTabBar:SetHeight(24)
-    partyTabBar:Hide()
-    ui.partyTabBar = partyTabBar
-
-    ---@param label string
-    ---@param subTab "chat"|"roster"|"loot"|"stats"
-    ---@return YapperTabButton
-    local function createPartySubTab(label, subTab)
-        return Widgets.CreateTabButton(partyTabBar, label, function()
-            state.partySubTab = subTab
-            ChatWindow.Refresh()
-        end)
+    -- Party Sub-tab Bar (built by Chat/Party/PartyBar.lua)
+    if ChatUI.BuildPartyTabBar then
+        ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     end
-
-    ui.partyChatTab = createPartySubTab("Chat", "chat")
-    ui.partyChatTab:SetSize(58, 22)
-    ui.partyChatTab:SetPoint("LEFT", partyTabBar, "LEFT", 0, 0)
-
-    ui.partyRosterTab = createPartySubTab("Roster", "roster")
-    ui.partyRosterTab:SetSize(84, 22)
-    ui.partyRosterTab:SetPoint("LEFT", ui.partyChatTab, "RIGHT", 4, 0)
-
-    ui.partyLootTab = createPartySubTab("Loot", "loot")
-    ui.partyLootTab:SetSize(74, 22)
-    ui.partyLootTab:SetPoint("LEFT", ui.partyRosterTab, "RIGHT", 4, 0)
-
-    ui.partyStatsTab = createPartySubTab("Stats", "stats")
-    ui.partyStatsTab:SetSize(56, 22)
-    ui.partyStatsTab:SetPoint("LEFT", ui.partyLootTab, "RIGHT", 4, 0)
-
-    ui.partyStatsMetricBtn = Widgets.CreateActionButton(partyTabBar, "Damage", function()
-        if Actions.CyclePartyStatMetric then
-            state.partyStatsMetricKey = Actions.CyclePartyStatMetric(state.partyStatsMetricKey)
-            state.expandedPartyStats = {}
-            ChatWindow.Refresh()
-        end
-    end)
-    ui.partyStatsMetricBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyStatsMetricBtn:SetScript("OnClick", function(_, button)
-        if button == "RightButton" and Actions.GetPartyStatMetrics then
-            local metrics = Actions.GetPartyStatMetrics()
-            local curKey = state.partyStatsMetricKey or "damage"
-            ---@type YapperContextMenuItem[]
-            local items = {}
-            for i = 1, #metrics do
-                local m = metrics[i]
-                local active = (m.key == curKey)
-                table.insert(items, {
-                    label = (active and "* " or "   ") .. "|cff" .. m.hex .. m.label .. "|r",
-                    onClick = function()
-                        state.partyStatsMetricKey = m.key
-                        state.expandedPartyStats = {}
-                        ChatWindow.Refresh()
-                    end,
-                })
-            end
-            Widgets.ShowContextMenu("Combat Metric", items)
-        elseif Actions.CyclePartyStatMetric then
-            state.partyStatsMetricKey = Actions.CyclePartyStatMetric(state.partyStatsMetricKey)
-            state.expandedPartyStats = {}
-            ChatWindow.Refresh()
-        end
-    end)
-    ui.partyStatsMetricBtn:SetSize(104, 22)
-    ui.partyStatsMetricBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
-    ui.partyStatsMetricBtn:Hide()
-    Widgets.AttachTooltip(ui.partyStatsMetricBtn, "Combat Stat Metric", "Left-click: cycle metric  ·  Right-click: choose metric directly.")
-
-    ui.partyLootFilterBtn = Widgets.CreateActionButton(partyTabBar, "Uncommon+", function()
-        local filters = ChatUI.PARTY_LOOT_FILTERS or {}
-        if #filters > 0 then
-            state.partyLootFilterIndex = (state.partyLootFilterIndex % #filters) + 1
-            ChatWindow.Refresh()
-        end
-    end)
-    ui.partyLootFilterBtn:SetSize(88, 22)
-    ui.partyLootFilterBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
-    ui.partyLootFilterBtn:Hide()
-    Widgets.AttachTooltip(ui.partyLootFilterBtn, "Loot Quality Filter", "Cycle between Uncommon+ (default), Rare+, and All Loot.")
-
-    ui.partyPullBtn = Widgets.CreateActionButton(partyTabBar, "Pull", function()
-        Actions.DoPullCountdown(10)
-    end)
-    ui.partyPullBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyPullBtn:SetScript("OnClick", function(_, button)
-        if button == "RightButton" then
-            Widgets.ShowContextMenu("Pull Countdown", {
-                { label = "Pull in 5s", onClick = function() Actions.DoPullCountdown(5) end },
-                { label = "Pull in 10s", onClick = function() Actions.DoPullCountdown(10) end },
-                { label = "Pull in 15s", onClick = function() Actions.DoPullCountdown(15) end },
-                { isDivider = true },
-                { label = "Cancel Countdown", color = Theme.DANGER, onClick = function() Actions.DoPullCountdown(0) end },
-            })
-        else
-            Actions.DoPullCountdown(10)
-        end
-    end)
-    ui.partyPullBtn:SetSize(42, 22)
-    ui.partyPullBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
-    ui.partyPullBtn:Hide()
-    Widgets.AttachTooltip(ui.partyPullBtn, "Pull Timer", "Left-click: 10s countdown  ·  Right-click: 5s / 10s / 15s / Cancel.")
-
-    ui.partyReadyBtn = Widgets.CreateActionButton(partyTabBar, "Ready", function()
-        Actions.DoReadyCheck()
-    end)
-    ui.partyReadyBtn:SetSize(48, 22)
-    ui.partyReadyBtn:SetPoint("RIGHT", ui.partyPullBtn, "LEFT", -4, 0)
-    ui.partyReadyBtn:Hide()
-    Widgets.AttachTooltip(ui.partyReadyBtn, "Ready Check", "Start a group ready check and display live responses on Roster cards.")
-
-    ui.partyQuestsBtn = Widgets.CreateActionButton(partyTabBar, "Quests", function()
-        local quests = Actions.GetShareableQuests and Actions.GetShareableQuests() or {}
-        if #quests == 0 then
-            Widgets.ShowContextMenu("Share Quests", {
-                { label = "No shareable quests in your quest log", disabled = true },
-            }, { anchor = ui.partyQuestsBtn })
-            return
-        end
-        local onMapCount = 0
-        for i = 1, #quests do
-            if quests[i].isOnMap then
-                onMapCount = onMapCount + 1
-            end
-        end
-        ---@type YapperContextMenuItem[]
-        local items = {
-            {
-                label = "Share All Shareable Quests (" .. #quests .. ")",
-                color = Theme.GOLD_HIGHLIGHT,
-                onClick = function()
-                    if Actions.ShareAllQuestsWithParty then
-                        Actions.ShareAllQuestsWithParty(false)
-                    end
-                end,
-            },
-        }
-        if onMapCount > 0 and onMapCount < #quests then
-            table.insert(items, {
-                label = "Share Current Zone Quests (" .. onMapCount .. ")",
-                onClick = function()
-                    if Actions.ShareAllQuestsWithParty then
-                        Actions.ShareAllQuestsWithParty(true)
-                    end
-                end,
-            })
-        end
-        table.insert(items, { isDivider = true })
-        for i = 1, math.min(#quests, 15) do
-            local q = quests[i]
-            table.insert(items, {
-                label = q.title .. (q.isOnMap and "  |cff7c8798(Here)|r" or ""),
-                onClick = function()
-                    if Actions.ShareQuestWithParty then
-                        Actions.ShareQuestWithParty(q.questID, q.title)
-                    end
-                end,
-            })
-        end
-        Widgets.ShowContextMenu("Share Quests", items, { anchor = ui.partyQuestsBtn })
-    end)
-    ui.partyQuestsBtn:SetSize(52, 22)
-    ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyReadyBtn, "LEFT", -4, 0)
-    ui.partyQuestsBtn:Hide()
-    Widgets.AttachTooltip(ui.partyQuestsBtn, "Share Quests", "Share all shareable quests or pick an individual quest to share with your group.")
 
     -- Scrollable Message Stream
     local msgWrap = CreateFrame("Frame", nil, rightPane)

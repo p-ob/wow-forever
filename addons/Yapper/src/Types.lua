@@ -605,7 +605,7 @@
 ---@field SetChatWindowShown fun(shown: boolean)
 ---@field SetChatWindowCollapsed fun(collapsed: boolean)
 ---@field SetLastChatThread fun(threadId?: string)
----@field GetMainActiveTab fun(): "chat"|"analytics"
+---@field GetMainActiveTab fun(): "chat"|"friends"|"analytics"
 ---@field SetMainActiveTab fun(tab: string)
 ---@field GetChatCaptureEnter fun(): boolean
 ---@field SetChatCaptureEnter fun(enabled: boolean)
@@ -647,6 +647,12 @@
 ---@field SetRetentionLimits fun(maxPerPlayer?: integer, maxTotal?: integer)
 ---@field GetStorageSummary fun(): integer, integer, integer, integer, integer
 ---@field GetRetentionStats fun(): integer, integer, integer
+-- Retention & Migrations (Core/Retention.lua, Core/Migrations.lua)
+---@field RecountStoredMessages fun()
+---@field PruneOldDailyBuckets fun()
+---@field PrunePlayerMessages fun(p: YapperPlayer, maxPerPlayer: integer)
+---@field PruneGlobalMessageCap fun()
+---@field NormalizeStoredChannels fun()
 -- Analytics (Analytics/Store.lua)
 ---@field GetLeaderboard fun(timeframe?: YapperTimeframe, channelId?: integer, zoneId?: integer, sortMode?: YapperSortMode): YapperLeaderboardEntry[], integer
 ---@field GetChannelsSorted fun(): YapperChannelSummary[]
@@ -931,6 +937,8 @@
 ---@field IsPlayerKnownOffline fun(playerKey: string, player?: YapperPlayer): boolean
 ---@field ParseThreadId fun(threadId?: string): string, string
 ---@field IsChannelCurrentlyJoined fun(channelName: string): boolean
+---@field FocusComposeInput fun()
+---@field AppendPlayerMenuItems fun(items: YapperContextMenuItem[], playerKey: string, opts?: { displayName?: string, player?: YapperPlayer, includeDM?: boolean, dmLabel?: string, dmOfflineLabel?: string, includeInvite?: boolean, includeFriend?: boolean, includeIgnore?: boolean, refreshAfter?: boolean })
 ---@field ClearUnreadForActiveView fun()
 ---@field SelectThread fun(threadId: string)
 ---@field NotifyExternalBadges fun()
@@ -947,9 +955,12 @@
 ---@field BuildSidebar fun(body: Frame): Frame
 ---@field BuildSidebarEntries fun(): YapperChatSidebarEntry[]
 ---@field RenderSidebar fun()
+---@field OpenSidebarContextMenu fun(e?: YapperChatSidebarEntry)
 ---@field UpdateSidebarScrollLayout fun()
 ---@field BuildConversationPane fun(rightPane: Frame)
 ---@field ApplyContentFilter fun(lines: YapperRenderedLine[], mode?: "collapse"|"dim"|"hide", revealFiltered?: boolean): YapperRenderedLine[], integer
+---@field BuildPartyTabBar fun(rightPane: Frame, threadHeader: Frame)
+---@field UpdatePartyTabBar fun(isParty: boolean, activeParty?: YapperPartyThread, isLiveParty: boolean, canManageParty: boolean)
 ---@field BuildPartyRosterPane fun(rightPane: Frame)
 ---@field RenderPartyRoster fun(party?: YapperPartyThread)
 ---@field BuildPartyLootPane fun(rightPane: Frame)

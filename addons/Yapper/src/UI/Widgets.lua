@@ -252,6 +252,24 @@ function Widgets.CreateScrollPane(parent, opts)
     return scroll, child, track, update
 end
 
+---Updates a scroll pane's child height, syncs its scrollbar, and clamps vertical scroll.
+---@param scroll ScrollFrame
+---@param child Frame
+---@param updateFn fun(contentHeight: number): number
+---@param contentHeight number
+---@return number maxScroll
+function Widgets.ApplyScrollHeight(scroll, child, updateFn, contentHeight)
+    local h = math.max(1, contentHeight or 1)
+    child:SetHeight(h)
+    local maxScroll = updateFn(h)
+    local cur = scroll:GetVerticalScroll() or 0
+    if cur > maxScroll then
+        scroll:SetVerticalScroll(maxScroll)
+        updateFn(h)
+    end
+    return maxScroll
+end
+
 ---@param frameName string
 function Widgets.RegisterEscClosable(frameName)
     local special = _G["UISpecialFrames"]
@@ -607,6 +625,33 @@ function Widgets.ShowContextMenu(title, items, anchorOpts)
 
     contextMenu.catcher:Show()
     frame:Show()
+end
+
+---Shows a single-select radio context menu with `"* "` / `"   "` prefixing.
+---@param title string
+---@param options { value?: any, label?: string, color?: YapperRGBA, isDivider?: boolean }[]
+---@param currentValue any
+---@param onSelect fun(value: any, option: { value?: any, label?: string, color?: YapperRGBA, isDivider?: boolean })
+---@param anchorOpts? { anchor?: Frame, upward?: boolean }
+function Widgets.ShowSelectMenu(title, options, currentValue, onSelect, anchorOpts)
+    ---@type YapperContextMenuItem[]
+    local items = {}
+    for i = 1, #options do
+        local opt = options[i]
+        if opt.isDivider then
+            table.insert(items, { isDivider = true })
+        else
+            local selected = (opt.value == currentValue)
+            table.insert(items, {
+                label = (selected and "* " or "   ") .. (opt.label or ""),
+                color = opt.color or (selected and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT),
+                onClick = function()
+                    onSelect(opt.value, opt)
+                end,
+            })
+        end
+    end
+    Widgets.ShowContextMenu(title, items, anchorOpts)
 end
 
 ---@param frame Frame
@@ -1546,7 +1591,7 @@ function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
             if cb then
                 cb(val)
             end
-        end, Theme.BORDER_GOLD)
+        end)
         okBtn:SetSize(74, 22)
         okBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -6, 0)
         promptDialog.okBtn = okBtn

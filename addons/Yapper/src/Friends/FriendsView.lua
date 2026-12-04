@@ -232,21 +232,19 @@ end
 local function showStatusMenu(anchorBtn)
     local curStatus = Actions.GetSelfPresenceStatus()
     local order = { "online", "afk", "dnd", "offline" }
-    ---@type YapperContextMenuItem[]
-    local items = {}
+    local options = {}
     for i = 1, #order do
         local key = order[i]
         local meta = STATUS_META[key]
-        local prefix = (curStatus == key) and "* " or "   "
-        table.insert(items, {
-            label = prefix .. "|cff" .. meta.hex .. meta.label .. "|r",
-            onClick = function()
-                Actions.SetSelfPresenceStatus(key)
-                FriendsView.Refresh()
-            end,
+        table.insert(options, {
+            value = key,
+            label = "|cff" .. meta.hex .. meta.label .. "|r",
         })
     end
-    Widgets.ShowContextMenu("Presence Status", items, { anchor = anchorBtn })
+    Widgets.ShowSelectMenu("Presence Status", options, curStatus, function(key)
+        Actions.SetSelfPresenceStatus(key)
+        FriendsView.Refresh()
+    end, { anchor = anchorBtn })
 end
 
 local function getMaxScroll()
@@ -443,7 +441,7 @@ local function getOrCreateInviteRow(idx)
             Actions.AcceptFriendInvite(row._invite.inviteID)
             FriendsView.Refresh()
         end
-    end, Theme.BORDER_GOLD)
+    end)
     acceptBtn:SetSize(58, 20)
     acceptBtn:SetPoint("RIGHT", declineBtn, "LEFT", -4, 0)
     if acceptBtn._label then

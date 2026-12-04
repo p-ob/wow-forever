@@ -2,6 +2,7 @@
 local _, ns = ...
 
 local Layout = ns.Layout
+local Theme = ns.Theme
 local Util = ns.Util
 local Store = ns.Store
 local Actions = ns.Actions
@@ -190,6 +191,108 @@ local function isThreadCoveredByActiveView(threadId)
         end
     end
     return false
+end
+
+function ChatUI.FocusComposeInput()
+    if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
+        ui.composeInput:SetFocus()
+    end
+end
+
+---Appends standard player social actions (DM, Profile, /who, Friend, Invite, Ignore) to a context menu.
+---@param items YapperContextMenuItem[]
+---@param playerKey string
+---@param opts? { displayName?: string, player?: YapperPlayer, includeDM?: boolean, dmLabel?: string, dmOfflineLabel?: string, includeInvite?: boolean, includeFriend?: boolean, includeIgnore?: boolean, refreshAfter?: boolean }
+function ChatUI.AppendPlayerMenuItems(items, playerKey, opts)
+    opts = opts or {}
+    local p = opts.player or Store.GetPlayer(playerKey)
+    local isSelf = Util.IsSelfPlayer(playerKey, p)
+    local displayName = opts.displayName or (p and p.name) or Util.StripRealm(playerKey)
+    local presence = (not isSelf) and Actions.GetPlayerPresence(playerKey, p) or nil
+    local isOffline = (presence ~= nil) and (presence.status == "offline")
+
+    if opts.includeDM and not isSelf then
+        table.insert(items, {
+            label = isOffline and (opts.dmOfflineLabel or "Direct Message (Offline)") or (opts.dmLabel or "Direct Message (Whisper)"),
+            disabled = isOffline,
+            onClick = function()
+                ChatWindow.OpenDM(playerKey)
+            end,
+        })
+    end
+
+    table.insert(items, {
+        label = "View Profile",
+        onClick = function()
+            if ns.UI and ns.UI.OpenPlayerProfile then
+                ns.UI.OpenPlayerProfile(playerKey)
+            end
+        end,
+    })
+
+    if not isSelf then
+        local whoDisabled = isOffline and presence ~= nil and presence.isLive
+        table.insert(items, {
+            label = whoDisabled and "/who Lookup (Offline)" or "/who Lookup",
+            disabled = whoDisabled,
+            onClick = function()
+                Actions.LookupWho(playerKey, Store.GetPlayer(playerKey), function()
+                    ChatWindow.Refresh()
+                end)
+            end,
+        })
+
+        if opts.includeFriend ~= false and Actions.IsCharacterFriend and Actions.AddFriend and Actions.RemoveCharacterFriend then
+            local sp = Store.GetPlayer(playerKey)
+            local isCharFriend = Actions.IsCharacterFriend(playerKey, sp)
+            table.insert(items, {
+                label = isCharFriend and "Remove Friend" or "Add Friend",
+                onClick = function()
+                    if isCharFriend then
+                        Actions.RemoveCharacterFriend(playerKey)
+                    else
+                        Actions.AddFriend(playerKey)
+                    end
+                    ChatWindow.Refresh()
+                end,
+            })
+            if isCharFriend and Actions.SetCharacterFriendNote and Widgets.ShowPromptDialog then
+                local fInfo = Actions.GetFriendInfo and Actions.GetFriendInfo(playerKey, sp) or nil
+                table.insert(items, {
+                    label = "Edit Friend Note",
+                    onClick = function()
+                        Widgets.ShowPromptDialog("Friend Note: " .. displayName, fInfo and fInfo.note or "", "Save", function(note)
+                            Actions.SetCharacterFriendNote(playerKey, note)
+                            ChatWindow.Refresh()
+                        end)
+                    end,
+                })
+            end
+        end
+
+        if opts.includeInvite ~= false and Actions.InvitePlayer then
+            table.insert(items, {
+                label = isOffline and "Invite to Party (Offline)" or "Invite to Party",
+                disabled = isOffline,
+                onClick = function()
+                    Actions.InvitePlayer(playerKey, Store.GetPlayer(playerKey))
+                end,
+            })
+        end
+
+        if opts.includeIgnore ~= false and Actions.IsIgnored and Actions.ToggleIgnore then
+            local sp = Store.GetPlayer(playerKey)
+            local isIgnored = Actions.IsIgnored(playerKey, sp)
+            table.insert(items, {
+                label = isIgnored and "Unignore Player" or "Ignore Player",
+                color = isIgnored and Theme.SUCCESS or Theme.DANGER,
+                onClick = function()
+                    Actions.ToggleIgnore(playerKey, Store.GetPlayer(playerKey))
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
+    end
 end
 
 function ChatUI.ClearUnreadForActiveView()

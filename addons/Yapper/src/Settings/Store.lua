@@ -5,13 +5,140 @@ local Util = ns.Util
 local Config = ns.Config
 local Store = ns.Store
 
+---@return YapperConfig?
+local function getConfig()
+    local db = Store.GetDB()
+    return db and db.config or nil
+end
+
+---@return YapperChatWindowConfig?
+local function getChatConfig()
+    local cfg = getConfig()
+    return cfg and cfg.chatWindow or nil
+end
+
+---@param getContainer fun(): table?
+---@param field string
+---@param defaultVal boolean
+---@return fun(): boolean getter, fun(enabled: boolean) setter
+local function makeBoolSetting(getContainer, field, defaultVal)
+    local function getter()
+        local container = getContainer()
+        if not container then
+            return defaultVal
+        end
+        if defaultVal then
+            return container[field] ~= false
+        end
+        return container[field] == true
+    end
+    local function setter(enabled)
+        local container = getContainer()
+        if not container then
+            return
+        end
+        container[field] = enabled and true or false
+    end
+    return getter, setter
+end
+
+---@param getContainer fun(): table?
+---@param mapField string
+---@param lowercaseKey? boolean
+---@return fun(key: string): boolean isSet, fun(key: string): boolean toggle
+local function makeMapToggle(getContainer, mapField, lowercaseKey)
+    local function isSet(key)
+        local container = getContainer()
+        if not container or type(container[mapField]) ~= "table" or type(key) ~= "string" or key == "" then
+            return false
+        end
+        local k = lowercaseKey and key:lower() or key
+        return container[mapField][k] and true or false
+    end
+    local function toggle(key)
+        local container = getContainer()
+        if not container or type(key) ~= "string" or key == "" then
+            return false
+        end
+        local map = container[mapField]
+        if type(map) ~= "table" then
+            map = {}
+            container[mapField] = map
+        end
+        local k = lowercaseKey and key:lower() or key
+        if map[k] then
+            map[k] = nil
+            return false
+        end
+        map[k] = true
+        return true
+    end
+    return isSet, toggle
+end
+
+---@param field string
+---@return fun(): string[] getList, fun(): string getText, fun(input: string|string[]|nil): string[] setList
+local function makeKeywordList(field)
+    local function getList()
+        local cw = getChatConfig()
+        local list = cw and cw[field] or nil
+        if type(list) ~= "table" then
+            return {}
+        end
+        return list
+    end
+    local function getText()
+        local list = getList()
+        if #list == 0 then
+            return ""
+        end
+        return table.concat(list, ", ")
+    end
+    local function setList(input)
+        local parsed = Util.ParseKeywordList(input)
+        local cw = getChatConfig()
+        if cw then
+            cw[field] = parsed
+        end
+        return parsed
+    end
+    return getList, getText, setList
+end
+
+---@param target table
+---@param defaultPoint FramePoint
+---@param point? FramePoint
+---@param relativePoint? FramePoint
+---@param x? number
+---@param y? number
+local function applyPosition(target, defaultPoint, point, relativePoint, x, y)
+    target.point = point or defaultPoint
+    target.relativePoint = relativePoint or defaultPoint
+    target.x = math.floor((x or 0) + 0.5)
+    target.y = math.floor((y or 0) + 0.5)
+end
+
+---@param target table
+---@param defaultW number
+---@param defaultH number
+---@param width? number
+---@param height? number
+local function applySize(target, defaultW, defaultH, width, height)
+    target.width = math.floor((width or defaultW) + 0.5)
+    target.height = math.floor((height or defaultH) + 0.5)
+end
+
+-- ============================================================================
+-- Window & Chat Geometry
+-- ============================================================================
+
 ---@return YapperWindowConfig
 function Store.GetWindowConfig()
-    local db = Store.GetDB()
-    if not db then
+    local cfg = getConfig()
+    if not cfg then
         return Store.CreateDefaultWindowConfig()
     end
-    return db.config.window
+    return cfg.window
 end
 
 ---@param point? FramePoint
@@ -19,53 +146,44 @@ end
 ---@param x? number
 ---@param y? number
 function Store.SaveWindowPosition(point, relativePoint, x, y)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cfg = getConfig()
+    if cfg then
+        applyPosition(cfg.window, "CENTER", point, relativePoint, x, y)
     end
-    local cfg = db.config.window
-    cfg.point = point or "CENTER"
-    cfg.relativePoint = relativePoint or "CENTER"
-    cfg.x = math.floor((x or 0) + 0.5)
-    cfg.y = math.floor((y or 0) + 0.5)
 end
 
 ---@param shown boolean
 function Store.SetWindowShown(shown)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cfg = getConfig()
+    if cfg then
+        cfg.window.shown = shown and true or false
     end
-    db.config.window.shown = shown and true or false
 end
 
 ---@param collapsed boolean
 function Store.SetWindowCollapsed(collapsed)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cfg = getConfig()
+    if cfg then
+        cfg.window.collapsed = collapsed and true or false
     end
-    db.config.window.collapsed = collapsed and true or false
 end
 
 ---@param width number
 ---@param height number
 function Store.SaveWindowSize(width, height)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cfg = getConfig()
+    if cfg then
+        applySize(cfg.window, ns.Layout.MAIN_WIDTH, ns.Layout.MAIN_HEIGHT, width, height)
     end
-    db.config.window.width = math.floor((width or ns.Layout.MAIN_WIDTH) + 0.5)
-    db.config.window.height = math.floor((height or ns.Layout.MAIN_HEIGHT) + 0.5)
 end
 
 ---@return YapperChatWindowConfig
 function Store.GetChatWindowConfig()
-    local db = Store.GetDB()
-    if not db then
+    local cw = getChatConfig()
+    if not cw then
         return Store.CreateDefaultChatWindowConfig()
     end
-    return db.config.chatWindow
+    return cw
 end
 
 ---@param point? FramePoint
@@ -73,25 +191,20 @@ end
 ---@param x? number
 ---@param y? number
 function Store.SaveChatWindowPosition(point, relativePoint, x, y)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cw = getChatConfig()
+    if cw then
+        applyPosition(cw, "CENTER", point, relativePoint, x, y)
     end
-    local cfg = db.config.chatWindow
-    cfg.point = point or "CENTER"
-    cfg.relativePoint = relativePoint or "CENTER"
-    cfg.x = math.floor((x or 0) + 0.5)
-    cfg.y = math.floor((y or 0) + 0.5)
 end
 
 ---@return YapperProfileWindowConfig?
 function Store.GetProfileWindowPosition()
-    local db = Store.GetDB()
-    local cfg = db and db.config and db.config.profileWindow or nil
-    if type(cfg) ~= "table" or type(cfg.point) ~= "string" or type(cfg.x) ~= "number" or type(cfg.y) ~= "number" then
+    local cfg = getConfig()
+    local pw = cfg and cfg.profileWindow or nil
+    if type(pw) ~= "table" or type(pw.point) ~= "string" or type(pw.x) ~= "number" or type(pw.y) ~= "number" then
         return nil
     end
-    return cfg
+    return pw
 end
 
 ---@param point? FramePoint
@@ -99,60 +212,52 @@ end
 ---@param x? number
 ---@param y? number
 function Store.SaveProfileWindowPosition(point, relativePoint, x, y)
-    local db = Store.GetDB()
-    if not db then
+    local cfg = getConfig()
+    if not cfg then
         return
     end
-    db.config.profileWindow = {
-        point = point or "TOPLEFT",
-        relativePoint = relativePoint or "TOPLEFT",
-        x = math.floor((x or 0) + 0.5),
-        y = math.floor((y or 0) + 0.5),
-    }
+    local pw = {}
+    applyPosition(pw, "TOPLEFT", point, relativePoint, x, y)
+    cfg.profileWindow = pw
 end
 
 ---@param width number
 ---@param height number
 function Store.SaveChatWindowSize(width, height)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cw = getChatConfig()
+    if cw then
+        applySize(cw, ns.Layout.CHAT_WIDTH, ns.Layout.CHAT_HEIGHT, width, height)
     end
-    db.config.chatWindow.width = math.floor((width or ns.Layout.CHAT_WIDTH) + 0.5)
-    db.config.chatWindow.height = math.floor((height or ns.Layout.CHAT_HEIGHT) + 0.5)
 end
 
 ---@param shown boolean
 function Store.SetChatWindowShown(shown)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cw = getChatConfig()
+    if cw then
+        cw.shown = shown and true or false
     end
-    db.config.chatWindow.shown = shown and true or false
 end
 
 ---@param collapsed boolean
 function Store.SetChatWindowCollapsed(collapsed)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cw = getChatConfig()
+    if cw then
+        cw.collapsed = collapsed and true or false
     end
-    db.config.chatWindow.collapsed = collapsed and true or false
 end
 
 ---@param threadId? string
 function Store.SetLastChatThread(threadId)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cw = getChatConfig()
+    if cw then
+        cw.lastThreadId = threadId
     end
-    db.config.chatWindow.lastThreadId = threadId
 end
 
 ---@return "chat"|"friends"|"analytics"
 function Store.GetMainActiveTab()
-    local db = Store.GetDB()
-    local tab = db and db.config and db.config.chatWindow and db.config.chatWindow.lastTab or nil
+    local cw = getChatConfig()
+    local tab = cw and cw.lastTab or nil
     if tab == "analytics" or tab == "friends" then
         return tab
     end
@@ -161,161 +266,36 @@ end
 
 ---@param tab string
 function Store.SetMainActiveTab(tab)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return
-    end
-    if tab == "chat" or tab == "friends" or tab == "analytics" then
-        db.config.chatWindow.lastTab = tab
+    local cw = getChatConfig()
+    if cw and (tab == "chat" or tab == "friends" or tab == "analytics") then
+        cw.lastTab = tab
     end
 end
 
----@return boolean
-function Store.GetFriendAlertsEnabled()
-    local db = Store.GetDB()
-    if not db or not db.config then
-        return true
-    end
-    return db.config.friendAlerts ~= false
-end
+-- ============================================================================
+-- Boolean Settings & Set-Map Toggles
+-- ============================================================================
 
----@param enabled boolean
-function Store.SetFriendAlertsEnabled(enabled)
-    local db = Store.GetDB()
-    if not db or not db.config then
-        return
-    end
-    db.config.friendAlerts = enabled and true or false
-end
+Store.GetFriendAlertsEnabled, Store.SetFriendAlertsEnabled = makeBoolSetting(getConfig, "friendAlerts", true)
+Store.IsFriendPinned, Store.ToggleFriendPinned = makeMapToggle(getConfig, "pinnedFriends", true)
 
----@param friendKey string
----@return boolean
-function Store.IsFriendPinned(friendKey)
-    local db = Store.GetDB()
-    if not db or not db.config or type(db.config.pinnedFriends) ~= "table" or type(friendKey) ~= "string" or friendKey == "" then
-        return false
-    end
-    return db.config.pinnedFriends[friendKey:lower()] and true or false
-end
+Store.GetChatCaptureEnter, Store.SetChatCaptureEnter = makeBoolSetting(getChatConfig, "captureEnter", true)
+Store.GetCaptureNpcChat, Store.SetCaptureNpcChat = makeBoolSetting(getChatConfig, "captureNpcChat", false)
+Store.GetHighlightMentions, Store.SetHighlightMentions = makeBoolSetting(getChatConfig, "highlightMentions", true)
+Store.GetKeywordAlertSound, Store.SetKeywordAlertSound = makeBoolSetting(getChatConfig, "keywordAlertSound", true)
+Store.GetChatFoldSpam, Store.SetChatFoldSpam = makeBoolSetting(getChatConfig, "foldSpam", true)
+Store.GetHideBlizzardChat, Store.SetHideBlizzardChat = makeBoolSetting(getChatConfig, "hideBlizzardChat", false)
 
----@param friendKey string
----@return boolean nowPinned
-function Store.ToggleFriendPinned(friendKey)
-    local db = Store.GetDB()
-    if not db or not db.config or type(friendKey) ~= "string" or friendKey == "" then
-        return false
-    end
-    db.config.pinnedFriends = db.config.pinnedFriends or {}
-    local k = friendKey:lower()
-    if db.config.pinnedFriends[k] then
-        db.config.pinnedFriends[k] = nil
-        return false
-    end
-    db.config.pinnedFriends[k] = true
-    return true
-end
+Store.GetKeywordAlerts, Store.GetKeywordAlertsText, Store.SetKeywordAlerts = makeKeywordList("keywordAlerts")
+Store.GetFilterKeywords, Store.GetFilterKeywordsText, Store.SetFilterKeywords = makeKeywordList("filterKeywords")
 
----@return boolean
-function Store.GetChatCaptureEnter()
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return true
-    end
-    return db.config.chatWindow.captureEnter ~= false
-end
+Store.IsChatChannelHidden, Store.ToggleChatChannelHidden = makeMapToggle(getChatConfig, "hiddenChannels", false)
+Store.IsChatChannelMuted, Store.ToggleChatChannelMuted = makeMapToggle(getChatConfig, "mutedChannels", false)
+Store.IsChannelMuted, Store.ToggleChannelMuted = makeMapToggle(getConfig, "mutedChannels", false)
 
----@param enabled boolean
-function Store.SetChatCaptureEnter(enabled)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return
-    end
-    db.config.chatWindow.captureEnter = enabled and true or false
-end
-
----@return boolean
-function Store.GetCaptureNpcChat()
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return false
-    end
-    return db.config.chatWindow.captureNpcChat == true
-end
-
----@param enabled boolean
-function Store.SetCaptureNpcChat(enabled)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return
-    end
-    db.config.chatWindow.captureNpcChat = enabled and true or false
-end
-
----@return boolean
-function Store.GetHighlightMentions()
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return true
-    end
-    return db.config.chatWindow.highlightMentions ~= false
-end
-
----@param enabled boolean
-function Store.SetHighlightMentions(enabled)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return
-    end
-    db.config.chatWindow.highlightMentions = enabled and true or false
-end
-
----@return string[]
-function Store.GetKeywordAlerts()
-    local db = Store.GetDB()
-    local list = db and db.config and db.config.chatWindow and db.config.chatWindow.keywordAlerts or nil
-    if type(list) ~= "table" then
-        return {}
-    end
-    return list
-end
-
----@return string
-function Store.GetKeywordAlertsText()
-    local list = Store.GetKeywordAlerts()
-    if #list == 0 then
-        return ""
-    end
-    return table.concat(list, ", ")
-end
-
----@param input string|string[]|nil
----@return string[]
-function Store.SetKeywordAlerts(input)
-    local parsed = Util.ParseKeywordList(input)
-    local db = Store.GetDB()
-    if db and db.config and db.config.chatWindow then
-        db.config.chatWindow.keywordAlerts = parsed
-    end
-    return parsed
-end
-
----@return boolean
-function Store.GetKeywordAlertSound()
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return true
-    end
-    return db.config.chatWindow.keywordAlertSound ~= false
-end
-
----@param enabled boolean
-function Store.SetKeywordAlertSound(enabled)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return
-    end
-    db.config.chatWindow.keywordAlertSound = enabled and true or false
-end
+-- ============================================================================
+-- Keywords, Content Filter & Font Size
+-- ============================================================================
 
 ---@return string[] keywords, string? selfFirstName
 function Store.GetActiveAlertKeywords()
@@ -345,36 +325,6 @@ function Store.IsFilterablePublicChannel(channelName)
     return not NON_FILTERABLE_CHANNELS[channelName:lower()]
 end
 
----@return string[]
-function Store.GetFilterKeywords()
-    local db = Store.GetDB()
-    local list = db and db.config and db.config.chatWindow and db.config.chatWindow.filterKeywords or nil
-    if type(list) ~= "table" then
-        return {}
-    end
-    return list
-end
-
----@return string
-function Store.GetFilterKeywordsText()
-    local list = Store.GetFilterKeywords()
-    if #list == 0 then
-        return ""
-    end
-    return table.concat(list, ", ")
-end
-
----@param input string|string[]|nil
----@return string[]
-function Store.SetFilterKeywords(input)
-    local parsed = Util.ParseKeywordList(input)
-    local db = Store.GetDB()
-    if db and db.config and db.config.chatWindow then
-        db.config.chatWindow.filterKeywords = parsed
-    end
-    return parsed
-end
-
 ---@param phrase string
 ---@return boolean added
 function Store.AddFilterKeyword(phrase)
@@ -395,8 +345,8 @@ end
 
 ---@return "collapse"|"dim"|"hide"
 function Store.GetFilterMode()
-    local db = Store.GetDB()
-    local mode = db and db.config and db.config.chatWindow and db.config.chatWindow.filterMode or nil
+    local cw = getChatConfig()
+    local mode = cw and cw.filterMode or nil
     if mode == "dim" or mode == "hide" or mode == "collapse" then
         return mode
     end
@@ -405,23 +355,23 @@ end
 
 ---@param mode string
 function Store.SetFilterMode(mode)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
+    local cw = getChatConfig()
+    if not cw then
         return
     end
     if mode ~= "collapse" and mode ~= "dim" and mode ~= "hide" then
         mode = "collapse"
     end
-    db.config.chatWindow.filterMode = mode
+    cw.filterMode = mode
 end
 
 ---@return integer
 function Store.GetChatFontSize()
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
+    local cw = getChatConfig()
+    if not cw then
         return 13
     end
-    local sz = db.config.chatWindow.fontSize
+    local sz = cw.fontSize
     if type(sz) ~= "number" or sz < 10 or sz > 18 then
         return 13
     end
@@ -430,104 +380,43 @@ end
 
 ---@param size integer
 function Store.SetChatFontSize(size)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
+    local cw = getChatConfig()
+    if not cw then
         return
     end
-    local clamped = math.max(10, math.min(18, math.floor((size or 13) + 0.5)))
-    db.config.chatWindow.fontSize = clamped
+    cw.fontSize = math.max(10, math.min(18, math.floor((size or 13) + 0.5)))
 end
 
----@param channelName string
----@return boolean
-function Store.IsChatChannelHidden(channelName)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or not db.config.chatWindow.hiddenChannels then
-        return false
-    end
-    return db.config.chatWindow.hiddenChannels[channelName] and true or false
-end
-
----@param channelName string
----@return boolean nowHidden
-function Store.ToggleChatChannelHidden(channelName)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or type(channelName) ~= "string" or channelName == "" then
-        return false
-    end
-    local map = db.config.chatWindow.hiddenChannels
-    if type(map) ~= "table" then
-        map = {}
-        db.config.chatWindow.hiddenChannels = map
-    end
-    if map[channelName] then
-        map[channelName] = nil
-        return false
-    end
-    map[channelName] = true
-    return true
-end
-
----@param channelName string
----@return boolean
-function Store.IsChatChannelMuted(channelName)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or not db.config.chatWindow.mutedChannels or not channelName then
-        return false
-    end
-    return db.config.chatWindow.mutedChannels[channelName] and true or false
-end
-
----@param channelName string
----@return boolean nowMuted
-function Store.ToggleChatChannelMuted(channelName)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or type(channelName) ~= "string" or channelName == "" then
-        return false
-    end
-    local map = db.config.chatWindow.mutedChannels
-    if type(map) ~= "table" then
-        map = {}
-        db.config.chatWindow.mutedChannels = map
-    end
-    if map[channelName] then
-        map[channelName] = nil
-        return false
-    end
-    map[channelName] = true
-    return true
-end
+-- ============================================================================
+-- Sidebar Sections & Per-Character DM State
+-- ============================================================================
 
 ---@param sectionKey string
 ---@return boolean
 function Store.IsChatSectionCollapsed(sectionKey)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or type(db.config.chatWindow.collapsedSections) ~= "table" or type(sectionKey) ~= "string" then
+    local cw = getChatConfig()
+    if not cw or type(cw.collapsedSections) ~= "table" or type(sectionKey) ~= "string" then
         return false
     end
-    return db.config.chatWindow.collapsedSections[sectionKey] and true or false
+    return cw.collapsedSections[sectionKey] and true or false
 end
 
 ---@param sectionKey string
 ---@param collapsed boolean
 function Store.SetChatSectionCollapsed(sectionKey, collapsed)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or type(sectionKey) ~= "string" or sectionKey == "" then
+    local cw = getChatConfig()
+    if not cw or type(sectionKey) ~= "string" or sectionKey == "" then
         return
     end
-    local map = db.config.chatWindow.collapsedSections
+    local map = cw.collapsedSections
     if type(map) ~= "table" then
         if not collapsed then
             return
         end
         map = {}
-        db.config.chatWindow.collapsedSections = map
+        cw.collapsedSections = map
     end
-    if collapsed then
-        map[sectionKey] = true
-    else
-        map[sectionKey] = nil
-    end
+    map[sectionKey] = collapsed and true or nil
 end
 
 ---@param sectionKey string
@@ -547,17 +436,17 @@ end
 
 ---@param partnerKey string
 function Store.DismissDM(partnerKey)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or type(partnerKey) ~= "string" or partnerKey == "" then
+    local cw = getChatConfig()
+    if not cw or type(partnerKey) ~= "string" or partnerKey == "" then
         return
     end
-    if type(db.config.chatWindow.dismissedDMs) ~= "table" then
-        db.config.chatWindow.dismissedDMs = {}
+    if type(cw.dismissedDMs) ~= "table" then
+        cw.dismissedDMs = {}
     end
-    db.config.chatWindow.dismissedDMs[getDismissedDMKey(partnerKey)] = time()
-    -- Closing a DM also unpins it so it doesn't linger as an empty pinned slot
-    if type(db.config.chatWindow.pinnedDMs) == "table" then
-        db.config.chatWindow.pinnedDMs[getDismissedDMKey(partnerKey)] = nil
+    local key = getDismissedDMKey(partnerKey)
+    cw.dismissedDMs[key] = time()
+    if type(cw.pinnedDMs) == "table" then
+        cw.pinnedDMs[key] = nil
     end
     if Store.ClearUnread then
         local unreadKey = (partnerKey:sub(1, 5) == "bnet:") and partnerKey or ("dm:" .. partnerKey)
@@ -567,39 +456,37 @@ end
 
 ---@param partnerKey string
 function Store.UndismissDM(partnerKey)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or type(db.config.chatWindow.dismissedDMs) ~= "table" or type(partnerKey) ~= "string" then
+    local cw = getChatConfig()
+    if not cw or type(cw.dismissedDMs) ~= "table" or type(partnerKey) ~= "string" then
         return
     end
-    db.config.chatWindow.dismissedDMs[getDismissedDMKey(partnerKey)] = nil
+    cw.dismissedDMs[getDismissedDMKey(partnerKey)] = nil
 end
 
 ---@param partnerKey string
 ---@return integer?
 function Store.GetDMDismissedAt(partnerKey)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow or type(db.config.chatWindow.dismissedDMs) ~= "table" or type(partnerKey) ~= "string" then
+    local cw = getChatConfig()
+    if not cw or type(cw.dismissedDMs) ~= "table" or type(partnerKey) ~= "string" then
         return nil
     end
-    return db.config.chatWindow.dismissedDMs[getDismissedDMKey(partnerKey)]
+    return cw.dismissedDMs[getDismissedDMKey(partnerKey)]
 end
 
---- Pinned DMs are stored per character as `owner|partnerkey -> pinOrder`.
---- Lower pinOrder = pinned earlier = shown higher in the sidebar.
 ---@param create boolean
 ---@return table<string, integer>?
 local function getPinnedDMMap(create)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
+    local cw = getChatConfig()
+    if not cw then
         return nil
     end
-    if type(db.config.chatWindow.pinnedDMs) ~= "table" then
+    if type(cw.pinnedDMs) ~= "table" then
         if not create then
             return nil
         end
-        db.config.chatWindow.pinnedDMs = {}
+        cw.pinnedDMs = {}
     end
-    return db.config.chatWindow.pinnedDMs
+    return cw.pinnedDMs
 end
 
 ---@param partnerKey string Player key, or "bnet:<key>" for Battle.net threads
@@ -654,66 +541,43 @@ function Store.ToggleDMPinned(partnerKey)
     return pinned
 end
 
+-- ============================================================================
+-- Minimap, Muted Channels, Timestamps, Sounds, Opacity & Retention
+-- ============================================================================
+
 ---@return YapperMinimapConfig
 function Store.GetMinimapConfig()
-    local db = Store.GetDB()
-    if not db then
+    local cfg = getConfig()
+    if not cfg then
         return { angle = 225, hidden = false }
     end
-    return db.config.minimap
+    return cfg.minimap
 end
 
 ---@param angle number
 function Store.SetMinimapAngle(angle)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cfg = getConfig()
+    if cfg then
+        cfg.minimap.angle = angle
     end
-    db.config.minimap.angle = angle
 end
 
 ---@param hidden boolean
 function Store.SetMinimapHidden(hidden)
-    local db = Store.GetDB()
-    if not db then
-        return
+    local cfg = getConfig()
+    if cfg then
+        cfg.minimap.hidden = hidden and true or false
     end
-    db.config.minimap.hidden = hidden and true or false
-end
-
----@param channelName string
----@return boolean
-function Store.IsChannelMuted(channelName)
-    local db = Store.GetDB()
-    if not db or not channelName then
-        return false
-    end
-    return db.config.mutedChannels[channelName] and true or false
-end
-
----@param channelName string
----@return boolean nowMuted
-function Store.ToggleChannelMuted(channelName)
-    local db = Store.GetDB()
-    if not db or not channelName then
-        return false
-    end
-    if db.config.mutedChannels[channelName] then
-        db.config.mutedChannels[channelName] = nil
-        return false
-    end
-    db.config.mutedChannels[channelName] = true
-    return true
 end
 
 ---@return integer
 function Store.GetMutedChannelCount()
-    local db = Store.GetDB()
-    if not db then
+    local cfg = getConfig()
+    if not cfg or type(cfg.mutedChannels) ~= "table" then
         return 0
     end
     local n = 0
-    for _, muted in pairs(db.config.mutedChannels) do
+    for _, muted in pairs(cfg.mutedChannels) do
         if muted then
             n = n + 1
         end
@@ -743,11 +607,8 @@ end
 
 ---@return string
 function Store.GetChatTimestampMode()
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return "wow"
-    end
-    local mode = db.config.chatWindow.timestampFormat
+    local cw = getChatConfig()
+    local mode = cw and cw.timestampFormat or nil
     if type(mode) ~= "string" or mode == "" then
         return "wow"
     end
@@ -756,43 +617,21 @@ end
 
 ---@param mode string
 function Store.SetChatTimestampMode(mode)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
+    local cw = getChatConfig()
+    if not cw then
         return
     end
-    if type(mode) ~= "string" or mode == "" then
-        db.config.chatWindow.timestampFormat = "wow"
-    else
-        db.config.chatWindow.timestampFormat = mode
-    end
-end
-
----@return boolean
-function Store.GetChatFoldSpam()
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return true
-    end
-    return db.config.chatWindow.foldSpam ~= false
-end
-
----@param enabled boolean
-function Store.SetChatFoldSpam(enabled)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return
-    end
-    db.config.chatWindow.foldSpam = enabled and true or false
+    cw.timestampFormat = (type(mode) == "string" and mode ~= "") and mode or "wow"
 end
 
 ---@return string
 function Store.GetChatAlertSound()
     local defaultSound = (ns.AlertSounds and ns.AlertSounds.DEFAULT) or "tell"
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
+    local cw = getChatConfig()
+    if not cw then
         return defaultSound
     end
-    local val = db.config.chatWindow.alertSound
+    local val = cw.alertSound
     local byKey = ns.AlertSounds and ns.AlertSounds.BY_KEY
     if type(val) == "string" and (not byKey or byKey[val]) then
         return val
@@ -802,14 +641,14 @@ end
 
 ---@param soundKey string
 function Store.SetChatAlertSound(soundKey)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
+    local cw = getChatConfig()
+    if not cw then
         return
     end
     local byKey = ns.AlertSounds and ns.AlertSounds.BY_KEY
     local val = (type(soundKey) == "string" and (not byKey or byKey[soundKey])) and soundKey or "none"
-    db.config.chatWindow.alertSound = val
-    db.config.chatWindow.whisperSound = (val ~= "none")
+    cw.alertSound = val
+    cw.whisperSound = (val ~= "none")
 end
 
 ---@return boolean
@@ -828,31 +667,13 @@ function Store.SetChatWhisperSound(enabled)
     end
 end
 
----@return boolean
-function Store.GetHideBlizzardChat()
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return false
-    end
-    return db.config.chatWindow.hideBlizzardChat == true
-end
-
----@param hidden boolean
-function Store.SetHideBlizzardChat(hidden)
-    local db = Store.GetDB()
-    if not db or not db.config or not db.config.chatWindow then
-        return
-    end
-    db.config.chatWindow.hideBlizzardChat = hidden and true or false
-end
-
 ---@return number
 function Store.GetWindowOpacity()
-    local db = Store.GetDB()
-    if not db or not db.config then
+    local cfg = getConfig()
+    if not cfg then
         return 1.0
     end
-    local alpha = db.config.windowOpacity
+    local alpha = cfg.windowOpacity
     if type(alpha) ~= "number" or alpha < 0.65 or alpha > 1.0 then
         return 1.0
     end
@@ -861,11 +682,10 @@ end
 
 ---@param alpha number
 function Store.SetWindowOpacity(alpha)
-    local db = Store.GetDB()
-    if not db or not db.config then
-        return
+    local cfg = getConfig()
+    if cfg then
+        cfg.windowOpacity = math.max(0.65, math.min(1.0, tonumber(alpha) or 1.0))
     end
-    db.config.windowOpacity = math.max(0.65, math.min(1.0, tonumber(alpha) or 1.0))
 end
 
 ---@param maxPerPlayer? integer

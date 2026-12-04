@@ -43,6 +43,112 @@ function Util.HasSecret(...)
     return false
 end
 
+---@param v any
+---@return string?
+function Util.SafeString(v)
+    if Util.HasSecret(v) or type(v) ~= "string" or v == "" then
+        return nil
+    end
+    return v
+end
+
+---@param v any
+---@return boolean
+function Util.SafeBool(v)
+    if Util.HasSecret(v) then
+        return false
+    end
+    return v and true or false
+end
+
+---@param v any
+---@return number?
+function Util.SafeNumber(v)
+    if Util.HasSecret(v) or type(v) ~= "number" then
+        return nil
+    end
+    return v
+end
+
+---@param raw? string
+---@return string?
+function Util.NormalizeClassToken(raw)
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local upper = raw:upper():gsub("%s+", "")
+    if ns.FALLBACK_CLASS_COLORS and ns.FALLBACK_CLASS_COLORS[upper] then
+        return upper
+    end
+    if _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[upper] then
+        return upper
+    end
+    if _G.LOCALIZED_CLASS_NAMES_MALE then
+        for token, locName in pairs(_G.LOCALIZED_CLASS_NAMES_MALE) do
+            if locName == raw then
+                return token
+            end
+        end
+    end
+    if _G.LOCALIZED_CLASS_NAMES_FEMALE then
+        for token, locName in pairs(_G.LOCALIZED_CLASS_NAMES_FEMALE) do
+            if locName == raw then
+                return token
+            end
+        end
+    end
+    return nil
+end
+
+---Appends `item` to `list` and drops oldest entries if `#list > maxLen`.
+---@param list any[]
+---@param item any
+---@param maxLen integer
+function Util.PushBounded(list, item, maxLen)
+    table.insert(list, item)
+    while #list > maxLen do
+        table.remove(list, 1)
+    end
+end
+
+---Creates a coalescing debouncer backed by `C_Timer.After`.
+---Calling `Trigger()` schedules `fn()` after `delay` seconds (at most one pending timer at a time).
+---@param delay number
+---@param fn fun()
+---@return { Trigger: fun(), Cancel: fun(), IsPending: fun(): boolean }
+function Util.CreateDebouncer(delay, fn)
+    local pending = false
+    local token = 0
+    return {
+        Trigger = function()
+            if pending then
+                return
+            end
+            if not C_Timer or not C_Timer.After or (delay or 0) <= 0 then
+                fn()
+                return
+            end
+            pending = true
+            token = token + 1
+            local myToken = token
+            C_Timer.After(delay, function()
+                if myToken ~= token then
+                    return
+                end
+                pending = false
+                fn()
+            end)
+        end,
+        Cancel = function()
+            pending = false
+            token = token + 1
+        end,
+        IsPending = function()
+            return pending
+        end,
+    }
+end
+
 ---@return string?
 function Util.GetSelfGUID()
     if not selfGuidCache and UnitGUID then

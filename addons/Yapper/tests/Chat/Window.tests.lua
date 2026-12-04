@@ -338,5 +338,36 @@ return function(T)
                 _G.GetLanguageByIndex = nil
             end,
         },
+        {
+            name = "AppendPlayerMenuItems builds player context menu entries with Theme colors cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                ns.Store.RecordMessage("hello", "Borin-Camelot", "General", "General - Durotar", "Player-1001-0000BBBB", 401)
+                local items = {}
+                ChatUI.AppendPlayerMenuItems(items, "Borin-Camelot", {
+                    displayName = "Borin",
+                    includeDM = true,
+                })
+
+                local labels = {}
+                local ignoreItem = nil
+                for i = 1, #items do
+                    labels[items[i].label] = true
+                    if items[i].label == "Ignore Player" then
+                        ignoreItem = items[i]
+                    end
+                end
+                T.assertTrue(labels["Direct Message (Whisper)"], "includes DM action")
+                T.assertTrue(labels["View Profile"], "includes View Profile action")
+                T.assertTrue(labels["/who Lookup"], "includes /who Lookup action")
+                T.assertTrue(labels["Invite to Party"], "includes Invite to Party action")
+                T.assertTrue(ignoreItem ~= nil, "includes Ignore Player action")
+                T.assertEqual(ignoreItem.color, ns.Theme.DANGER, "Ignore Player uses Theme.DANGER")
+            end,
+        },
     })
 end
