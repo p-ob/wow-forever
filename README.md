@@ -71,10 +71,20 @@ If you prefer not to use the script, you can copy `addons\<AddonName>\src` into 
 
 ## Running Tests
 
-Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists, scan for Lua 5.1 incompatibilities, compile every addon `src/*.lua` file under real Lua 5.1 (catching syntax errors and WoW's 60-upvalue / 200-local limits before `/reload`), and run every `addons/*/tests/**/*.tests.lua` unit test suite:
+Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists (including checking for orphaned `src/*.lua` files), scan for Lua 5.1 / WoW: Forever engine incompatibilities, compile every addon `src/*.lua` file under real Lua 5.1 (catching syntax errors and WoW's 60-upvalue / 200-local limits before `/reload`), and run every `addons/*/tests/**/*.tests.lua` unit test suite:
 
 ```powershell
+# Run all checks and unit tests
 .\scripts\test.ps1
+
+# Target a single addon and/or filter by suite or test name
+.\scripts\test.ps1 -Addon Yapper -Filter "Retention"
+
+# Compact output (failures + summary only)
+.\scripts\test.ps1 -Quiet
+
+# Also run headless LuaLS diagnostics (requires lua-language-server on PATH)
+.\scripts\test.ps1 -TypeCheck
 ```
 
 **Prerequisite:** a Lua 5.1 interpreter on `PATH`, named `lua5.1`, `lua51`, `luajit`, or a `lua` whose `-v` reports 5.1. Examples:

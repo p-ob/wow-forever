@@ -40,7 +40,6 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperChatUI()
-                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
                 ns.Store.Init()
                 local ChatUI = ns._ChatUI
 
@@ -69,7 +68,6 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperChatUI()
-                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
                 ns.Store.Init()
                 local ChatUI = ns._ChatUI
                 local ChatWindow = ns.UI.ChatWindow
@@ -145,7 +143,6 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperChatUI()
-                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
                 ns.Store.Init()
                 local ChatUI = ns._ChatUI
                 local ChatWindow = ns.UI.ChatWindow
@@ -179,7 +176,6 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperChatUI()
-                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
                 ns.Store.Init()
                 local ChatUI = ns._ChatUI
 
@@ -303,7 +299,6 @@ return function(T)
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperChatUI()
-                Mock.LoadModule("addons/Yapper/src/Chat/Compose.lua", "Yapper", ns)
                 ns.Store.Init()
                 local ChatUI = ns._ChatUI
 
