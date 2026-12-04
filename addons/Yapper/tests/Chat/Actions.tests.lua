@@ -404,5 +404,59 @@ return function(T)
                 _G.GetLanguageByIndex = nil
             end,
         },
+        {
+            name = "JoinChannel, LeaveChannel, /join, /leave, and GetOnlineGuildMembers work cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local joined, left = {}, {}
+                _G.JoinPermanentChannel = function(name, pass)
+                    table.insert(joined, { name = name, pass = pass })
+                end
+                _G.LeaveChannelByName = function(name)
+                    table.insert(left, name)
+                end
+                _G.GetChannelList = function()
+                    return 4, "world", false, 5, "LookingForGroup 52", false
+                end
+                local origPrint = _G.print
+                _G.print = function() end
+
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/join healerchat secretpw"), "/join with password handled")
+                T.assertEqual(joined[1].name, "healerchat", "channel name parsed")
+                T.assertEqual(joined[1].pass, "secretpw", "password forwarded")
+
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/leave 4"), "/leave by index handled")
+                T.assertEqual(left[1], "world", "resolved channel index 4 -> world")
+
+                T.assertTrue(ns.Actions.LeaveChannel("LFG"), "LeaveChannel resolves alias/sharded channel")
+                T.assertEqual(left[2], "LookingForGroup 52", "leaves raw sharded channel name")
+
+                -- Online guild members sorted alphabetically with class/level/zone
+                _G.IsInGuild = function() return true end
+                _G.GetNumGuildMembers = function() return 3, 2 end
+                _G.GetGuildRosterInfo = function(i)
+                    if i == 1 then return "Zed-Camelot", "Officer", 1, 60, "Rogue", "Orgrimmar", "", "", true, 0, "ROGUE", nil, nil, nil, nil, nil, "Player-1001-0001" end
+                    if i == 2 then return "Offlineguy-Camelot", "Member", 3, 45, "Mage", "Dalaran", "", "", false, 0, "MAGE", nil, nil, nil, nil, nil, "Player-1001-0002" end
+                    if i == 3 then return "Aria-Camelot", "Raider", 2, 60, "Priest", "Ironforge", "", "", true, 0, "PRIEST", nil, nil, nil, nil, nil, "Player-1001-0003" end
+                end
+                ns.Actions.RefreshGuildCache()
+                local online = ns.Actions.GetOnlineGuildMembers()
+                T.assertEqual(#online, 2, "only online guild members included")
+                T.assertEqual(online[1].name, "Aria", "sorted alphabetically (Aria first)")
+                T.assertEqual(online[1].class, "PRIEST", "class preserved")
+                T.assertEqual(online[1].level, 60, "level preserved")
+                T.assertEqual(online[1].zone, "Ironforge", "zone preserved")
+                T.assertEqual(online[2].name, "Zed", "Zed second")
+
+                _G.JoinPermanentChannel = nil
+                _G.LeaveChannelByName = nil
+                _G.GetGuildRosterInfo = nil
+                _G.GetNumGuildMembers = nil
+                _G.print = origPrint
+            end,
+        },
     })
 end

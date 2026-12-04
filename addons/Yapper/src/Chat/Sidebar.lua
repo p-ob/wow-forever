@@ -557,6 +557,20 @@ local function openSidebarContextMenu(e)
                 end,
             })
         end
+        if sectionKey == "world" and Actions.JoinChannel and Widgets.ShowPromptDialog then
+            table.insert(items, {
+                label = "Join / Create Channel...",
+                color = Theme.SUCCESS,
+                onClick = function()
+                    Widgets.ShowPromptDialog("Join or Create Channel (name [password])", "", "Join", function(input)
+                        local chanName, pass = Util.Trim(input):match("^(%S+)%s*(.*)$")
+                        if chanName and chanName ~= "" then
+                            Actions.JoinChannel(chanName, pass ~= "" and pass or nil)
+                        end
+                    end)
+                end,
+            })
+        end
         Widgets.ShowContextMenu(e.label, items)
         return
     end
@@ -718,6 +732,13 @@ local function openSidebarContextMenu(e)
             and chName ~= "Guild"
             and chName ~= "Officer"
 
+        local canLeave = (e.isJoined and true or false)
+            and chName ~= "Local"
+            and chName ~= "System"
+            and chName ~= "Combat"
+            and chName ~= "Guild"
+            and chName ~= "Officer"
+
         ---@type YapperContextMenuItem[]
         local items = {}
         if canJoin then
@@ -726,6 +747,14 @@ local function openSidebarContextMenu(e)
                 color = Theme.SUCCESS,
                 onClick = function()
                     Actions.JoinChannel(chName)
+                end,
+            })
+        elseif canLeave and Actions.LeaveChannel then
+            table.insert(items, {
+                label = "Leave Channel",
+                color = Theme.DANGER,
+                onClick = function()
+                    Actions.LeaveChannel(chName)
                 end,
             })
         end

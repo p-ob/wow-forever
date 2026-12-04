@@ -477,7 +477,17 @@ function Actions.ExecuteSlashCommand(text)
         return true
     end
 
-    -- 4. Safe utility commands (/reload, /rl, /played, /afk, /dnd)
+    -- 4. Safe utility commands (/reload, /rl, /played, /afk, /dnd, /join, /leave)
+    if (cmd == "join" or cmd == "j" or cmd == "channel" or cmd == "chan") and args ~= "" then
+        local chanName, password = args:match("^(%S+)%s*(.*)$")
+        if chanName and chanName ~= "" then
+            return Actions.JoinChannel(chanName, password ~= "" and password or nil)
+        end
+        return false
+    end
+    if (cmd == "leave" or cmd == "chatleave" or cmd == "chatexit") and args ~= "" then
+        return Actions.LeaveChannel(args)
+    end
     if cmd == "afk" or cmd == "away" or cmd == "dnd" or cmd == "busy" then
         if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
             Util.Print("Chat messaging is currently restricted during this encounter.")
@@ -579,21 +589,70 @@ local JOIN_CHANNEL_ALIASES = {
 }
 
 ---@param channelName string
+---@param password? string
 ---@return boolean requested
-function Actions.JoinChannel(channelName)
-    if type(channelName) ~= "string" or channelName == "" then
+function Actions.JoinChannel(channelName, password)
+    if type(channelName) ~= "string" then
         return false
     end
-    local joinTarget = JOIN_CHANNEL_ALIASES[channelName] or channelName
+    local cleanName = Util.Trim(channelName)
+    if cleanName == "" then
+        return false
+    end
+    local joinTarget = JOIN_CHANNEL_ALIASES[cleanName] or cleanName
+    local pass = (type(password) == "string") and Util.Trim(password) or ""
     if JoinPermanentChannel then
         local frameId = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.GetID and DEFAULT_CHAT_FRAME:GetID()) or 1
-        JoinPermanentChannel(joinTarget, "", frameId, false)
+        JoinPermanentChannel(joinTarget, pass, frameId, false)
     elseif JoinChannelByName then
-        JoinChannelByName(joinTarget, "", (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.GetID and DEFAULT_CHAT_FRAME:GetID()) or 1, false)
+        JoinChannelByName(joinTarget, pass, (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.GetID and DEFAULT_CHAT_FRAME:GetID()) or 1, false)
     else
         return false
     end
-    Util.Print("Joining channel #" .. channelName .. "...")
+    Util.Print("Joining channel #" .. cleanName .. "...")
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.6, function()
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
+        end)
+    end
+    return true
+end
+
+---@param channelNameOrIndex string|integer
+---@return boolean requested
+function Actions.LeaveChannel(channelNameOrIndex)
+    if not LeaveChannelByName then
+        return false
+    end
+    local raw = Util.Trim(tostring(channelNameOrIndex or ""))
+    if raw == "" then
+        return false
+    end
+
+    local leaveTarget = nil
+    local numIdx = tonumber(raw)
+    if numIdx and GetChannelList then
+        local list = { GetChannelList() }
+        for i = 1, #list, 3 do
+            if list[i] == numIdx and type(list[i + 1]) == "string" and list[i + 1] ~= "" then
+                leaveTarget = list[i + 1]
+                break
+            end
+        end
+    end
+    if not leaveTarget then
+        local info = Actions.GetJoinedChannelInfo and Actions.GetJoinedChannelInfo(raw) or nil
+        if info and info.rawName then
+            leaveTarget = info.rawName
+        else
+            leaveTarget = JOIN_CHANNEL_ALIASES[raw] or raw
+        end
+    end
+
+    pcall(LeaveChannelByName, leaveTarget)
+    Util.Print("Leaving channel #" .. raw .. "...")
     if C_Timer and C_Timer.After then
         C_Timer.After(0.6, function()
             if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then

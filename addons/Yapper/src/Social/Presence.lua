@@ -178,12 +178,19 @@ end
 
 local guildOnlineCount = 0
 local guildTotalCount = 0
+---@type YapperGuildMember[]
+local onlineGuildMembers = {}
+
+local function compareGuildMemberAsc(a, b)
+    return (a.nameLower or "") < (b.nameLower or "")
+end
 
 function Actions.RefreshGuildCache()
     guildOnlineByGuid = {}
     guildOnlineByName = {}
     guildOnlineCount = 0
     guildTotalCount = 0
+    onlineGuildMembers = {}
 
     if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then
         return
@@ -195,24 +202,41 @@ function Actions.RefreshGuildCache()
     guildTotalCount = total
     local countedOnline = 0
     for i = 1, total do
-        local okRow, fullName, _, _, _, _, _, _, _, online, _, _, _, _, _, _, _, guid = pcall(GetGuildRosterInfo, i)
+        local okRow, fullName, rankName, _, level, _, zone, _, _, online, status, classFile, _, _, _, _, _, guid = pcall(GetGuildRosterInfo, i)
         if okRow and type(fullName) == "string" and fullName ~= "" then
-            if not (hasanysecretvalues and hasanysecretvalues(fullName, online, guid)) then
+            if not (hasanysecretvalues and hasanysecretvalues(fullName, rankName, level, zone, online, status, classFile, guid)) then
                 local isOnline = online and true or false
+                local normKey, shortName = Util.NormalizePlayer(fullName)
                 if isOnline then
                     countedOnline = countedOnline + 1
+                    table.insert(onlineGuildMembers, {
+                        key = normKey,
+                        name = shortName,
+                        nameLower = shortName:lower(),
+                        class = (type(classFile) == "string" and classFile ~= "") and classFile or nil,
+                        level = (type(level) == "number" and level > 0) and level or nil,
+                        zone = (type(zone) == "string" and zone ~= "") and zone or nil,
+                        rankName = (type(rankName) == "string" and rankName ~= "") and rankName or nil,
+                        status = (type(status) == "number") and status or 0,
+                        guid = (type(guid) == "string" and guid ~= "") and guid or nil,
+                    })
                 end
                 if type(guid) == "string" and guid ~= "" then
                     guildOnlineByGuid[guid] = isOnline
                 end
-                local normKey, shortName = Util.NormalizePlayer(fullName)
                 guildOnlineByName[normKey:lower()] = isOnline
                 guildOnlineByName[shortName:lower()] = isOnline
                 guildOnlineByName[fullName:lower()] = isOnline
             end
         end
     end
+    table.sort(onlineGuildMembers, compareGuildMemberAsc)
     guildOnlineCount = (type(onlineTotal) == "number" and onlineTotal > 0) and onlineTotal or countedOnline
+end
+
+---@return YapperGuildMember[]
+function Actions.GetOnlineGuildMembers()
+    return onlineGuildMembers
 end
 
 ---@return boolean

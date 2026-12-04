@@ -211,6 +211,27 @@
 ---@field total integer
 ---@field players table<string, YapperSessionPlayer>
 ---@field dmStatusReplies? table<string, YapperDMStatusReply[]>
+---@field guildNotices? YapperGuildNotice[]
+
+---@class YapperGuildMember
+---@field key string
+---@field name string
+---@field nameLower string
+---@field class? string
+---@field level? integer
+---@field zone? string
+---@field rankName? string
+---@field status? integer
+---@field guid? string
+
+---@class YapperGuildNotice
+---@field t integer
+---@field kind "motd"|"achievement"
+---@field m string
+---@field owner? string
+---@field senderKey? string
+---@field senderName? string
+---@field senderClass? string
 
 ---@class YapperDMStatusReply
 ---@field t integer

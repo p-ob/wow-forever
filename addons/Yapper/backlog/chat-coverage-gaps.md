@@ -82,7 +82,7 @@ Each item has a checkbox. Tick it when the item ships, and note the PR or commit
 - **Proposal:** The header shows `<Guild Name>` · `N online` (from the existing guild presence cache in [Social/Presence.lua](../src/Social/Presence.lua)) and the MOTD (`C_GuildInfo.GetMOTD()`). Consider a dedicated `GUILD` sidebar section (Guild + Officer) above `WORLD`.
 - **Acceptance:** Opening `#Guild` shows the guild name, online count, and MOTD.
 
-### [ ] G4 — Guild MOTD / achievements / login notices not captured · **P3**
+### [x] G4 — Guild MOTD / achievements / login notices not captured · **P3**
 - `GUILD_MOTD` event, `CHAT_MSG_GUILD_ACHIEVEMENT`, and guild member online/offline system lines are not shown in `#Guild`.
 - **Proposal:** Show the MOTD as a pinned or system line in `#Guild`, and show achievements as muted system lines. Login/logout notices can be optional (noisy).
 

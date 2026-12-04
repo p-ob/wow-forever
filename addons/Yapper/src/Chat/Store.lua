@@ -482,6 +482,91 @@ function Store.GetSystemMessages(searchQuery)
     return out
 end
 
+---@param kind "motd"|"achievement"
+---@param text string
+---@param playerName? string
+---@param guid? string
+---@param lineID? integer
+---@return boolean recorded, string? threadId
+function Store.RecordGuildNotice(kind, text, playerName, guid, lineID)
+    local session = Store.GetSession()
+    if not session or type(text) ~= "string" then
+        return false
+    end
+    local trimmed = Util.Trim(text)
+    if trimmed == "" then
+        return false
+    end
+    if Store.IsDuplicateLineID(lineID) then
+        return false
+    end
+
+    local senderKey, senderName, senderClass = nil, nil, nil
+    if type(playerName) == "string" and playerName ~= "" then
+        local normKey, shortName = Util.NormalizePlayer(playerName)
+        senderKey = normKey
+        local existing = Store.GetPlayer(normKey)
+        if not existing and type(guid) == "string" and guid ~= "" then
+            local byGuidKey, byGuidPlayer = Store.FindPlayerByGUID(guid)
+            if byGuidKey and byGuidPlayer then
+                senderKey = byGuidKey
+                existing = byGuidPlayer
+            end
+        end
+        senderName = (existing and existing.name) or shortName
+        senderClass = existing and existing.class or nil
+        if not senderClass and type(guid) == "string" and guid ~= "" then
+            local identity = Util.GetPlayerInfoFromGUID(guid)
+            senderClass = identity and identity.class or nil
+        end
+    end
+
+    session.guildNotices = session.guildNotices or {}
+    table.insert(session.guildNotices, {
+        t = time(),
+        kind = kind,
+        m = trimmed,
+        owner = Util.GetSelfGUID(),
+        senderKey = senderKey,
+        senderName = senderName,
+        senderClass = senderClass,
+    })
+    while #session.guildNotices > 50 do
+        table.remove(session.guildNotices, 1)
+    end
+    return true, "channel:Guild"
+end
+
+---@param searchQuery? string
+---@return YapperGuildNotice[]
+function Store.GetGuildNotices(searchQuery)
+    local session = Store.GetSession()
+    if not session or type(session.guildNotices) ~= "table" then
+        return {}
+    end
+    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
+    local needle = posQuery:lower()
+    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
+    ---@type YapperGuildNotice[]
+    local out = {}
+    for i = 1, #session.guildNotices do
+        local m = session.guildNotices[i]
+        if Store.IsOwnedByCurrentChar(m.owner) then
+            local ok = true
+            if hasSearchFilter then
+                local haystack = (tostring(m.m or "") .. " " .. tostring(m.senderName or "") .. " guild " .. tostring(m.kind or "")):lower()
+                if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
+                    ok = false
+                end
+            end
+            if ok then
+                table.insert(out, m)
+            end
+        end
+    end
+    return out
+end
+
 ---@param kind YapperCombatMessageKind
 ---@param text string
 ---@param lineID? integer
