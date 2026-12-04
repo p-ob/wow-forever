@@ -304,9 +304,25 @@ local function createMockFrame(frameType, name, parent, template)
     end
 
     -- EditBox
-    function frame:SetText(t) self._text = t ~= nil and tostring(t) or "" end
+    local function fireEditBoxTextChanged(self)
+        if self.frameType == "EditBox" and self.scripts["OnTextChanged"] and not self._inOnTextChanged then
+            self._inOnTextChanged = true
+            local ok, err = pcall(self.scripts["OnTextChanged"], self, false)
+            self._inOnTextChanged = false
+            if not ok then
+                error(err, 0)
+            end
+        end
+    end
+    function frame:SetText(t)
+        self._text = t ~= nil and tostring(t) or ""
+        fireEditBoxTextChanged(self)
+    end
     function frame:GetText() return self._text end
-    function frame:Insert(t) self._text = self._text .. tostring(t or "") end
+    function frame:Insert(t)
+        self._text = self._text .. tostring(t or "")
+        fireEditBoxTextChanged(self)
+    end
     function frame:SetFont() end
     function frame:SetFontObject() end
     function frame:SetTextColor() end
@@ -457,7 +473,7 @@ function Mock.FlushTimers(onlyDue)
             local entry = state.timers[i]
             if not entry.cancelled then
                 if (not onlyDue) or (entry.dueAt <= state.now) then
-                    table.insert(runBatch, entry.fn)
+                    table.insert(runBatch, entry)
                 else
                     table.insert(keep, entry)
                 end
@@ -468,7 +484,10 @@ function Mock.FlushTimers(onlyDue)
             break
         end
         for i = 1, #runBatch do
-            runBatch[i]()
+            local entry = runBatch[i]
+            if not entry.cancelled then
+                entry.fn()
+            end
         end
     end
 end

@@ -157,15 +157,15 @@ if (-not $SkipStatic) {
                 Write-Host "  FAIL: ${relPath}:${lineNo} uses Lua 5.2+ goto" -ForegroundColor Red
                 $scanFailures++
             }
-            if ($code -match '\bGetSpellInfo\s*\(') {
+            if ($code -match '(?:(?<!(?:\.|:)\s*)|(?<=\b_G\s*\.\s*))\bGetSpellInfo\s*\(') {
                 Write-Host "  FAIL: ${relPath}:${lineNo} calls removed Classic global GetSpellInfo (use C_Spell.GetSpellInfo)" -ForegroundColor Red
                 $scanFailures++
             }
-            if ($code -match '\bGetContainerItemInfo\s*\(') {
+            if ($code -match '(?:(?<!(?:\.|:)\s*)|(?<=\b_G\s*\.\s*))\bGetContainerItemInfo\s*\(') {
                 Write-Host "  FAIL: ${relPath}:${lineNo} calls removed Classic global GetContainerItemInfo (use C_Container.GetContainerItemInfo)" -ForegroundColor Red
                 $scanFailures++
             }
-            if ($code -match '\bUnitAura\s*\(') {
+            if ($code -match '(?:(?<!(?:\.|:)\s*)|(?<=\b_G\s*\.\s*))\bUnitAura\s*\(') {
                 Write-Host "  FAIL: ${relPath}:${lineNo} calls removed Classic global UnitAura (use C_UnitAuras)" -ForegroundColor Red
                 $scanFailures++
             }
