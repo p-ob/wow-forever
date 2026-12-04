@@ -1,0 +1,331 @@
+---@type string, YapperNS
+local _, ns = ...
+
+local Theme = ns.Theme
+local Util = ns.Util
+local Store = ns.Store
+local Actions = ns.Actions
+local Widgets = ns.Widgets
+local ChatWindow = ns.UI.ChatWindow --[[@as YapperChatWindow]]
+local ChatUI = ns._ChatUI
+local state = ChatUI.state
+
+local PERMANENT_CHANNELS = {
+    Guild = true,
+    Officer = true,
+    General = true,
+    LFG = true,
+    Local = true,
+    LocalDefense = true,
+    System = true,
+    Combat = true,
+    Trade = true,
+    ["Trade (Local)"] = true,
+    ["Trade (Services)"] = true,
+}
+
+local BUILTIN_NON_JOINABLE = {
+    Local = true,
+    System = true,
+    Combat = true,
+    Guild = true,
+    Officer = true,
+}
+
+---@param e YapperChatSidebarEntry
+local function openHeaderMenu(e)
+    local sectionKey = e.sectionKey --[[@as string]]
+    local isCollapsed = e.isCollapsed and true or false
+    ---@type YapperContextMenuItem[]
+    local items = {
+        {
+            label = isCollapsed and "Expand Section" or "Collapse Section",
+            onClick = function()
+                Store.ToggleChatSectionCollapsed(sectionKey)
+                ChatWindow.Refresh()
+            end,
+        },
+    }
+    if e.unread and e.unread > 0 and e.sectionThreadIds and #e.sectionThreadIds > 0 then
+        table.insert(items, {
+            label = "Mark Section as Read",
+            onClick = function()
+                for i = 1, #e.sectionThreadIds do
+                    Store.ClearUnread(e.sectionThreadIds[i])
+                end
+                ChatWindow.Refresh()
+            end,
+        })
+    end
+    if sectionKey == "world" and Actions.JoinChannel and Widgets.ShowPromptDialog then
+        table.insert(items, {
+            label = "Join / Create Channel...",
+            color = Theme.SUCCESS,
+            onClick = function()
+                Widgets.ShowPromptDialog("Join or Create Channel (name [password])", "", "Join", function(input)
+                    local chanName, pass = Util.Trim(input):match("^(%S+)%s*(.*)$")
+                    if chanName and chanName ~= "" then
+                        Actions.JoinChannel(chanName, pass ~= "" and pass or nil)
+                    end
+                end)
+            end,
+        })
+    end
+    Widgets.ShowContextMenu(e.label, items)
+end
+
+---@param e YapperChatSidebarEntry
+local function openDMMenu(e)
+    local dm = e.dm --[[@as YapperDMThreadSummary]]
+    local dmThreadId = e.threadId
+    if dm.isBNet and dm.bnetKey then
+        local bnKey = dm.bnetKey --[[@as string]]
+        local bnInfo = Actions.GetBNetFriendInfo(bnKey, dm.bnetAccountID)
+        local displayName = (bnInfo and bnInfo.displayName) or dm.name
+        local heading = Actions.GetBNetIconMarkup(14) .. " |cff52c8ff" .. displayName .. "|r"
+        ---@type YapperContextMenuItem[]
+        local items = {}
+        if e.unread and e.unread > 0 and dmThreadId then
+            table.insert(items, {
+                label = "Mark as Read",
+                onClick = function()
+                    Store.ClearUnread(dmThreadId)
+                    ChatWindow.Refresh()
+                end,
+            })
+        end
+        table.insert(items, {
+            label = dm.isPinned and "Unpin" or "Pin to Top",
+            onClick = function()
+                Store.ToggleDMPinned("bnet:" .. bnKey)
+                ChatWindow.Refresh()
+            end,
+        })
+        if #items > 0 then
+            table.insert(items, { isDivider = true })
+        end
+        table.insert(items, {
+            label = "Close DM",
+            color = Theme.DANGER,
+            onClick = function()
+                Store.DismissDM("bnet:" .. bnKey)
+                if state.activeThreadId == dmThreadId then
+                    ChatUI.SelectThread("all")
+                    return
+                end
+                ChatWindow.Refresh()
+            end,
+        })
+        Widgets.ShowContextMenu(heading, items)
+        return
+    end
+
+    local dp = Store.GetPlayer(dm.playerKey)
+    local heading = Util.ColorizeName(dm.name, dm.class)
+    ---@type YapperContextMenuItem[]
+    local items = {}
+    ChatUI.AppendPlayerMenuItems(items, dm.playerKey, {
+        displayName = dm.name or dm.playerKey,
+        player = dp,
+        includeDM = false,
+    })
+    if e.unread and e.unread > 0 and dmThreadId then
+        table.insert(items, {
+            label = "Mark as Read",
+            onClick = function()
+                Store.ClearUnread(dmThreadId)
+                ChatWindow.Refresh()
+            end,
+        })
+    end
+    table.insert(items, {
+        label = dm.isPinned and "Unpin" or "Pin to Top",
+        onClick = function()
+            Store.ToggleDMPinned(dm.playerKey)
+            ChatWindow.Refresh()
+        end,
+    })
+    table.insert(items, { isDivider = true })
+    table.insert(items, {
+        label = "Close DM",
+        color = Theme.DANGER,
+        onClick = function()
+            Store.DismissDM(dm.playerKey)
+            if state.activeThreadId == dmThreadId then
+                ChatUI.SelectThread("all")
+            else
+                ChatWindow.Refresh()
+            end
+        end,
+    })
+    Widgets.ShowContextMenu(heading, items)
+end
+
+---@param e YapperChatSidebarEntry
+local function openChannelMenu(e)
+    local chName = e.channelName --[[@as string]]
+    local chThreadId = e.threadId
+    local isHidden = e.isHidden and true or false
+    local isMuted = Store.IsChatChannelMuted(chName)
+    local canJoin = (not e.isJoined) and (not ns.CITY_ONLY_CHANNELS[chName]) and (not BUILTIN_NON_JOINABLE[chName])
+    local canLeave = (e.isJoined and true or false) and (not BUILTIN_NON_JOINABLE[chName])
+
+    ---@type YapperContextMenuItem[]
+    local items = {}
+    if canJoin then
+        table.insert(items, {
+            label = "Join Channel",
+            color = Theme.SUCCESS,
+            onClick = function()
+                Actions.JoinChannel(chName)
+            end,
+        })
+    elseif canLeave and Actions.LeaveChannel then
+        table.insert(items, {
+            label = "Leave Channel",
+            color = Theme.DANGER,
+            onClick = function()
+                Actions.LeaveChannel(chName)
+            end,
+        })
+    end
+    if e.unread and e.unread > 0 and chThreadId then
+        table.insert(items, {
+            label = "Mark as Read",
+            onClick = function()
+                Store.ClearUnread(chThreadId)
+                ChatWindow.Refresh()
+            end,
+        })
+    end
+    table.insert(items, {
+        label = isMuted and "Unmute Channel" or "Mute Channel",
+        color = isMuted and Theme.SUCCESS or Theme.WARNING,
+        onClick = function()
+            local nowMuted = Store.ToggleChatChannelMuted(chName)
+            if nowMuted and chThreadId then
+                Store.ClearUnread(chThreadId)
+            end
+            ChatWindow.Refresh()
+        end,
+    })
+    if not PERMANENT_CHANNELS[chName] then
+        table.insert(items, { isDivider = true })
+        table.insert(items, {
+            label = isHidden and "Unhide Channel" or "Hide Channel",
+            color = isHidden and Theme.SUCCESS or Theme.DANGER,
+            onClick = function()
+                local nowHidden = Store.ToggleChatChannelHidden(chName)
+                if nowHidden and state.activeThreadId == chThreadId and not state.showHiddenChannels then
+                    ChatUI.SelectThread("all")
+                else
+                    ChatWindow.Refresh()
+                end
+            end,
+        })
+    end
+    Widgets.ShowContextMenu("#" .. chName, items)
+end
+
+---@param e YapperChatSidebarEntry
+local function openPartyMenu(e)
+    local party = e.party --[[@as YapperPartyThread]]
+    local partyThreadId = e.threadId
+    local expanded = ChatUI.IsPartyExpanded(party)
+    ---@type YapperContextMenuItem[]
+    local items = {
+        {
+            label = "View Roster & Controls",
+            color = Theme.GOLD_HIGHLIGHT,
+            onClick = function()
+                if ChatWindow.OpenParty then
+                    ChatWindow.OpenParty(party.id, "roster")
+                end
+            end,
+        },
+        {
+            label = "View Loot & Rolls",
+            onClick = function()
+                if ChatWindow.OpenParty then
+                    ChatWindow.OpenParty(party.id, "loot")
+                end
+            end,
+        },
+        { isDivider = true },
+        {
+            label = expanded and "Collapse Members" or "Expand Members",
+            onClick = function()
+                state.expandedParties[party.id] = not expanded
+                ChatWindow.Refresh()
+            end,
+        },
+    }
+    if e.unread and e.unread > 0 and partyThreadId then
+        table.insert(items, {
+            label = "Mark as Read",
+            onClick = function()
+                Store.ClearUnread(partyThreadId)
+                ChatWindow.Refresh()
+            end,
+        })
+    end
+    if e.isArchived then
+        table.insert(items, { isDivider = true })
+        table.insert(items, {
+            label = "Delete from History",
+            color = Theme.DANGER,
+            onClick = function()
+                if Store.DeleteArchivedParty(party.id) then
+                    state.expandedParties[party.id] = nil
+                    if state.activeThreadId == partyThreadId then
+                        ChatUI.SelectThread("all")
+                    else
+                        ChatWindow.Refresh()
+                    end
+                end
+            end,
+        })
+    end
+    Widgets.ShowContextMenu(party.title or (party.isRaid and "Raid" or "Party"), items)
+end
+
+---@param e YapperChatSidebarEntry
+local function openPartyMemberMenu(e)
+    local member = e.member --[[@as YapperPartyMember]]
+    local mp = Store.GetPlayer(member.key)
+    if Util.IsSelfPlayer(member.key, mp) then
+        return
+    end
+    local heading = Util.ColorizeName(member.name or member.key, member.class)
+    ---@type YapperContextMenuItem[]
+    local items = {}
+    ChatUI.AppendPlayerMenuItems(items, member.key, {
+        displayName = member.name or member.key,
+        player = mp,
+        includeDM = true,
+        dmLabel = "Whisper (DM)",
+        dmOfflineLabel = "Whisper (Offline)",
+        includeFriend = false,
+        includeInvite = e.isArchived and true or false,
+        includeIgnore = true,
+    })
+    Widgets.ShowContextMenu(heading, items)
+end
+
+---@param e? YapperChatSidebarEntry
+function ChatUI.OpenSidebarContextMenu(e)
+    if not e then
+        return
+    end
+    if e.kind == "header" and e.sectionKey then
+        openHeaderMenu(e)
+    elseif e.kind == "dm" and e.dm then
+        openDMMenu(e)
+    elseif e.kind == "channel" and e.channelName then
+        openChannelMenu(e)
+    elseif e.kind == "party" and e.party then
+        openPartyMenu(e)
+    elseif e.kind == "party_member" and e.member then
+        openPartyMemberMenu(e)
+    end
+end

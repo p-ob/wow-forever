@@ -53,24 +53,13 @@ end
 
 local function openFilterModeMenu(anchor)
     local cur = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
-    ---@type YapperContextMenuItem[]
-    local items = {}
-    for i = 1, #FILTER_MODE_OPTIONS do
-        local opt = FILTER_MODE_OPTIONS[i]
-        local selected = (opt.value == cur)
-        table.insert(items, {
-            label = (selected and "* " or "   ") .. opt.label,
-            color = selected and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT,
-            onClick = function()
-                Store.SetFilterMode(opt.value)
-                SettingsWindow.Refresh()
-                if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
-                    ns.UI.ChatWindow.Refresh()
-                end
-            end,
-        })
-    end
-    Widgets.ShowContextMenu("Filter Display Mode", items, { anchor = anchor })
+    Widgets.ShowSelectMenu("Filter Display Mode", FILTER_MODE_OPTIONS, cur, function(val)
+        Store.SetFilterMode(val)
+        SettingsWindow.Refresh()
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end, { anchor = anchor })
 end
 
 local ui = {}
@@ -319,33 +308,28 @@ local function openTimestampMenu()
         end
     end
 
-    ---@type YapperContextMenuItem[]
-    local menuItems = {}
+    local options = {}
     for i = 1, #TIMESTAMP_OPTIONS do
         local opt = TIMESTAMP_OPTIONS[i]
         if opt.isDivider then
-            table.insert(menuItems, { isDivider = true })
+            table.insert(options, { isDivider = true })
         else
-            local optVal = opt.value
-            local display = (optVal == "wow") and ("WoW Default" .. wowSuffix) or opt.label
-            local isSelected = (current == optVal)
-            table.insert(menuItems, {
-                label = (isSelected and "* " or "   ") .. display,
-                color = isSelected and { Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1 } or Theme.TEXT_PARCHMENT,
-                onClick = function()
-                    Store.SetChatTimestampMode(optVal)
-                    SettingsWindow.Refresh()
-                    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
-                        ns.UI.ChatWindow.Refresh()
-                    end
-                    if ns.UI and ns.UI.Refresh then
-                        ns.UI.Refresh()
-                    end
-                end,
+            table.insert(options, {
+                value = opt.value,
+                label = (opt.value == "wow") and ("WoW Default" .. wowSuffix) or opt.label,
             })
         end
     end
-    Widgets.ShowContextMenu("Chat Timestamps", menuItems)
+    Widgets.ShowSelectMenu("Chat Timestamps", options, current, function(optVal)
+        Store.SetChatTimestampMode(optVal)
+        SettingsWindow.Refresh()
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
+    end)
 end
 
 local function formatAlertSoundButtonLabel()
@@ -356,30 +340,22 @@ end
 
 local function openAlertSoundMenu()
     local current = Store.GetChatAlertSound()
-    local options = (ns.AlertSounds and ns.AlertSounds.OPTIONS) or {}
-
-    ---@type YapperContextMenuItem[]
-    local menuItems = {}
-    for i = 1, #options do
-        local opt = options[i]
-        local optVal = opt.value
-        local isSelected = (current == optVal)
-        table.insert(menuItems, {
-            label = (isSelected and "* " or "   ") .. opt.label,
-            color = isSelected and { Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1 } or Theme.TEXT_PARCHMENT,
-            onClick = function()
-                Store.SetChatAlertSound(optVal)
-                SettingsWindow.Refresh()
-                if optVal ~= "none" then
-                    Util.PlayAlertSound(optVal)
-                end
-            end,
-        })
-        if optVal == "none" then
-            table.insert(menuItems, { isDivider = true })
+    local rawOptions = (ns.AlertSounds and ns.AlertSounds.OPTIONS) or {}
+    local options = {}
+    for i = 1, #rawOptions do
+        local opt = rawOptions[i]
+        table.insert(options, { value = opt.value, label = opt.label })
+        if opt.value == "none" then
+            table.insert(options, { isDivider = true })
         end
     end
-    Widgets.ShowContextMenu("DM & Party Alert Sound", menuItems)
+    Widgets.ShowSelectMenu("DM & Party Alert Sound", options, current, function(optVal)
+        Store.SetChatAlertSound(optVal)
+        SettingsWindow.Refresh()
+        if optVal ~= "none" then
+            Util.PlayAlertSound(optVal)
+        end
+    end)
 end
 
 local function resetConfirmState()

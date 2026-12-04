@@ -447,11 +447,6 @@ function DetailDrawer.Create(parent, onClose)
     drawerFrame:SetClampedToScreen(true)
     drawerFrame:EnableMouse(true)
     drawerFrame:Hide()
-    drawerFrame:SetScript("OnHide", function()
-        if ui.replyInput then
-            ui.replyInput:ClearFocus()
-        end
-    end)
     Widgets.RegisterEscClosable("YapperDetailFrame")
     ui.drawerFrame = drawerFrame
 
@@ -916,9 +911,6 @@ end
 function DetailDrawer.Hide()
     state.currentPlayerKey = nil
     state.currentZoneId = nil
-    if ui.replyInput then
-        ui.replyInput:ClearFocus()
-    end
     if ui.drawerFrame then
         ui.drawerFrame:Hide()
     end

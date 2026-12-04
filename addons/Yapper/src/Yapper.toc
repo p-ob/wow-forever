@@ -10,6 +10,8 @@
 Core\Constants.lua
 Core\Util.lua
 Core\Store.lua
+Core\Retention.lua
+Core\Migrations.lua
 Settings\Store.lua
 Analytics\Store.lua
 Chat\Store.lua
@@ -31,7 +33,9 @@ Analytics\AnalyticsView.lua
 Chat\Window.lua
 Chat\Compose.lua
 Chat\Sidebar.lua
+Chat\SidebarMenus.lua
 Chat\Messages.lua
+Chat\Party\PartyBar.lua
 Chat\Party\RosterTab.lua
 Chat\Party\LootTab.lua
 Chat\Party\StatsTab.lua

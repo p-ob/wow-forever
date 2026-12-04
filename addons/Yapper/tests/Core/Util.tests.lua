@@ -360,5 +360,63 @@ return function(T)
                 T.assertEqual(utf8Chunks[1] .. utf8Chunks[2], utf8Word, "UTF-8 bytes preserved")
             end,
         },
+        {
+            name = "SafeString, SafeBool, SafeNumber, NormalizeClassToken, PushBounded, and CreateDebouncer work cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                T.assertEqual(ns.Util.SafeString("abc"), "abc", "valid string returned")
+                T.assertNil(ns.Util.SafeString(""), "empty string returns nil")
+                T.assertNil(ns.Util.SafeString(123), "non-string returns nil")
+                T.assertTrue(ns.Util.SafeBool(true), "true stays true")
+                T.assertFalse(ns.Util.SafeBool(nil), "nil becomes false")
+                T.assertEqual(ns.Util.SafeNumber(42), 42, "valid number returned")
+                T.assertNil(ns.Util.SafeNumber("42"), "non-number returns nil")
+
+                T.assertEqual(ns.Util.NormalizeClassToken("warrior"), "WARRIOR", "lowercased class token normalized")
+                T.assertEqual(ns.Util.NormalizeClassToken("Death Knight"), "DEATHKNIGHT", "spaced class token normalized")
+                T.assertNil(ns.Util.NormalizeClassToken(""), "blank class returns nil")
+
+                local ring = {}
+                ns.Util.PushBounded(ring, "a", 2)
+                ns.Util.PushBounded(ring, "b", 2)
+                ns.Util.PushBounded(ring, "c", 2)
+                T.assertEqual(#ring, 2, "PushBounded caps length at 2")
+                T.assertEqual(ring[1], "b", "oldest item evicted")
+                T.assertEqual(ring[2], "c", "newest item kept")
+
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(_, cb)
+                        table.insert(timers, cb)
+                    end,
+                }
+                local function flushTimers()
+                    local q = timers
+                    timers = {}
+                    for i = 1, #q do
+                        q[i]()
+                    end
+                end
+
+                local calls = 0
+                local deb = ns.Util.CreateDebouncer(0.5, function()
+                    calls = calls + 1
+                end)
+                deb.Trigger()
+                deb.Trigger()
+                T.assertTrue(deb.IsPending(), "debouncer pending after trigger")
+                T.assertEqual(calls, 0, "callback deferred until timer fires")
+                flushTimers()
+                T.assertEqual(calls, 1, "coalesced into single callback execution")
+                T.assertFalse(deb.IsPending(), "pending cleared after firing")
+
+                deb.Trigger()
+                deb.Cancel()
+                flushTimers()
+                T.assertEqual(calls, 1, "cancelled debouncer does not fire")
+            end,
+        },
     })
 end

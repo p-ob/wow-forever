@@ -8,45 +8,10 @@ local Store = ns.Store
 local Actions = ns.Actions or {}
 ns.Actions = Actions
 
----@param v any
----@return string?
-local function safeStr(v)
-    if Util.HasSecret(v) or type(v) ~= "string" or v == "" then
-        return nil
-    end
-    return v
-end
-
----@param v any
----@return boolean
-local function safeBool(v)
-    if Util.HasSecret(v) then
-        return false
-    end
-    return v and true or false
-end
-
----@param v any
----@return integer?
-local function safeNum(v)
-    if Util.HasSecret(v) or type(v) ~= "number" then
-        return nil
-    end
-    return v
-end
-
----@param className? string
----@return string?
-local function normalizeClassToken(className)
-    if type(className) ~= "string" or className == "" then
-        return nil
-    end
-    local token = className:upper():gsub("%s+", "")
-    if token == "" then
-        return nil
-    end
-    return token
-end
+local safeStr = Util.SafeString
+local safeBool = Util.SafeBool
+local safeNum = Util.SafeNumber
+local normalizeClassToken = Util.NormalizeClassToken
 
 ---@class YapperFriendRosterEntry
 ---@field isBNet boolean

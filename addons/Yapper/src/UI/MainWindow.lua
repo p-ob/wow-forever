@@ -214,7 +214,7 @@ function MainWindow.SetTab(tab)
     end
 end
 
----@param tab "chat"|"analytics"|"settings"
+---@param tab "chat"|"friends"|"analytics"|"settings"
 function MainWindow.OpenTab(tab)
     if not ui.frame then
         return
@@ -233,7 +233,7 @@ function MainWindow.OpenTab(tab)
     syncEscProxy()
 end
 
----@param tab "chat"|"analytics"|"settings"
+---@param tab "chat"|"friends"|"analytics"|"settings"
 function MainWindow.ToggleTab(tab)
     if not ui.frame then
         return
@@ -254,7 +254,7 @@ function MainWindow.GetFrame()
     return ui.frame
 end
 
----@return "chat"|"analytics"|"settings"
+---@return "chat"|"friends"|"analytics"|"settings"
 function MainWindow.GetActiveTab()
     return state.activeTab
 end
@@ -269,7 +269,7 @@ function MainWindow.IsCollapsed()
     return state.isCollapsed and true or false
 end
 
----@param tab "chat"|"analytics"|"settings"
+---@param tab "chat"|"friends"|"analytics"|"settings"
 ---@return boolean
 function MainWindow.IsTabVisible(tab)
     return (ui.frame and ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab) and true or false
@@ -294,7 +294,7 @@ function MainWindow.ToggleCollapse()
     applyCollapsedState(not state.isCollapsed)
 end
 
----@param tab? "chat"|"analytics"|"settings"
+---@param tab? "chat"|"friends"|"analytics"|"settings"
 function MainWindow.Show(tab)
     if not ui.frame then
         return
