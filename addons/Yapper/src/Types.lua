@@ -970,6 +970,7 @@
 ---@field BuildDisplayLines fun(lines: YapperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string): YapperRenderedLine[]
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()
+---@field UpdateThreadSearchBoxWidth? fun()
 
 ---@class YapperUI
 ---@field MainWindow? YapperMainWindow

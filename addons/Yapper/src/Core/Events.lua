@@ -422,6 +422,12 @@ local function onFriendsEvent(event, friendId)
     end
 end
 
+function HANDLERS.PLAYER_FLAGS_CHANGED(_, unit)
+    if not Util.HasSecret(unit) and unit == "player" then
+        scheduleUIRefresh()
+    end
+end
+
 function HANDLERS.GUILD_ROSTER_UPDATE()
     scheduleGuildCacheRefresh()
 end
