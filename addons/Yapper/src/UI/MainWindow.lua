@@ -29,6 +29,7 @@ local state = {
     expandedHeight = Layout.CHAT_HEIGHT,
     syncingEscProxy = false,
     applyingCollapse = false,
+    isDragging = false,
     isResizing = false,
     resizeTimerPending = false,
     pendingResizeW = nil,
@@ -170,7 +171,8 @@ local function applyCollapsedState(collapsed, skipPersist)
             ui.body:Show()
         end
         if ui.resizeHandle then
-            ui.resizeHandle:Show()
+            local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
+            ui.resizeHandle:SetShown(not locked)
         end
     end
     state.applyingCollapse = false
@@ -349,6 +351,17 @@ function MainWindow.ApplyOpacity()
     end
 end
 
+function MainWindow.ApplyLockState()
+    local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
+    if ui.frame then
+        ui.frame:SetMovable(not locked)
+        ui.frame:SetResizable(not locked)
+    end
+    if ui.resizeHandle then
+        ui.resizeHandle:SetShown((not state.isCollapsed) and (not locked))
+    end
+end
+
 ---@param opts? { fullChat?: boolean }
 function MainWindow.Refresh(opts)
     local isChatOnly = (opts ~= nil and opts.fullChat == false)
@@ -405,9 +418,17 @@ local function buildTitleBar(parent)
     titleBar:EnableMouse(true)
     titleBar:RegisterForDrag("LeftButton")
     titleBar:SetScript("OnDragStart", function()
+        if Store.GetWindowLocked and Store.GetWindowLocked() then
+            return
+        end
+        state.isDragging = true
         ui.frame:StartMoving()
     end)
     titleBar:SetScript("OnDragStop", function()
+        if not state.isDragging then
+            return
+        end
+        state.isDragging = false
         ui.frame:StopMovingOrSizing()
         anchorToBottomLeft()
         if UI.DetailDrawer and UI.DetailDrawer.Reposition then
@@ -719,6 +740,7 @@ function MainWindow.Init()
     end
 
     MainWindow.ApplyOpacity()
+    MainWindow.ApplyLockState()
     MainWindow.UpdateUnreadBadge()
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()

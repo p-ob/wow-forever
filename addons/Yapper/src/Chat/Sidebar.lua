@@ -692,7 +692,13 @@ local function getOrCreateSidebarRow(index)
             Widgets.SetColor(self.bg, Theme.ROW_SIDEBAR_HOVER)
         end
         if GameTooltip then
-            if e.kind == "party" and e.party then
+            if e.kind == "all" then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine("All Chat", Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+                GameTooltip:AddLine("Unified feed of all unmuted channels, DMs, and group chat", 0.78, 0.74, 0.62)
+                GameTooltip:AddLine("Right-click to Mark All as Read", 0.68, 0.64, 0.54)
+                GameTooltip:Show()
+            elseif e.kind == "party" and e.party then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 local statusText = e.isLive and "|cff40ff40Live Group|r" or "|cff8c96a6Archived Party|r"
                 GameTooltip:AddLine((e.party.title or "Party") .. "  (" .. statusText .. ")", Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])

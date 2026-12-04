@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Lock Window toggle** (#34): added a **Lock window position & size** option under **Settings → Interface** that disables title-bar dragging and hides the resize grip (persisted in `YapperDB` across `/reload`).
+- **Sidebar & menu quick actions** (#37): added right-click **Mark All as Read** on **All Chat**, **New Direct Message…** on the **Direct Messages** section header, and **View Combat Stats** on Party/Raid thread context menus.
+
 ### Fixed
 - **Friends presence status reading & switching**: fixed `Actions.GetSelfPresenceStatus()` to unpack the real 8-value `BNGetInfo()` tuple (`isAFK` at slot 5, `isDND` at slot 6, `appearOffline` at slot 8 instead of slots 10–12), updated `Actions.SetSelfPresenceStatus()` to only invoke the `C_BattleNet.Set*` transitions that actually need to change (preventing same-frame Battle.net RPC races), and listened for `PLAYER_FLAGS_CHANGED` on `"player"` to keep the status button synced.
 - **Live `#System` updates for `/dump` & `print()`**: `Actions.HandleDefaultChatAddMessage()` now calls `ChatWindow.OnNewMessage("channel:System", true)` so `/dump` and addon `print()` output renders immediately while viewing `#System` without needing to switch threads.

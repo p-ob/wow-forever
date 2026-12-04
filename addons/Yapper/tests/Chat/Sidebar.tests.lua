@@ -197,5 +197,84 @@ return function(T)
                 T.assertEqual(regularChanCount, 0, "regular channels hidden when WORLD is collapsed")
             end,
         },
+        {
+            name = "Sidebar context menus expose Mark All as Read, New Direct Message, and View Combat Stats",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local lastHeading, lastItems = nil, nil
+                ns.Widgets.ShowContextMenu = function(heading, items)
+                    lastHeading = heading
+                    lastItems = items
+                end
+
+                local promptCallback = nil
+                ns.Widgets.ShowPromptDialog = function(_, _, _, onSubmit)
+                    promptCallback = onSubmit
+                end
+
+                local openedDM = nil
+                ns.UI.ChatWindow.OpenDM = function(playerKey)
+                    openedDM = playerKey
+                end
+
+                local openedPartyId, openedPartyTab = nil, nil
+                ns.UI.ChatWindow.OpenParty = function(partyId, subTab)
+                    openedPartyId = partyId
+                    openedPartyTab = subTab
+                end
+
+                -- 1. All Chat context menu: disabled when 0 unread, enabled & clears all unread when > 0
+                ChatUI.OpenSidebarContextMenu({ kind = "all", label = "All Chat", threadId = "all" })
+                T.assertEqual(lastHeading, "All Chat", "All Chat menu heading")
+                T.assertEqual(#lastItems, 1, "All Chat menu has Mark All as Read item")
+                T.assertTrue(lastItems[1].disabled == true, "Mark All as Read disabled when 0 unread")
+
+                ns.Store.IncrementUnread("channel:Trade")
+                ns.Store.IncrementUnread("bnet:pal#1234")
+                ChatUI.OpenSidebarContextMenu({ kind = "all", label = "All Chat", threadId = "all" })
+                T.assertFalse(lastItems[1].disabled == true, "Mark All as Read enabled when unread > 0")
+                T.assertTrue(lastItems[1].label:find("2", 1, true) ~= nil, "Mark All as Read shows unread count")
+                lastItems[1].onClick()
+                T.assertEqual(ns.Store.GetTotalUnread(), 0, "Mark All as Read clears all unread counts")
+
+                -- 2. DIRECT MESSAGES header menu includes New Direct Message...
+                ChatUI.OpenSidebarContextMenu({ kind = "header", label = "DIRECT MESSAGES", sectionKey = "dms", isCollapsed = false })
+                local newDMItem = nil
+                for i = 1, #lastItems do
+                    if lastItems[i].label == "New Direct Message..." then
+                        newDMItem = lastItems[i]
+                        break
+                    end
+                end
+                T.assertNotNil(newDMItem, "DIRECT MESSAGES header has New Direct Message... action")
+                newDMItem.onClick()
+                T.assertNotNil(promptCallback, "New Direct Message opens prompt dialog")
+                promptCallback("  Thrall  ")
+                T.assertEqual(openedDM, "Thrall-Camelot", "New Direct Message normalizes and opens DM")
+
+                -- 3. Party menu includes View Combat Stats
+                ChatUI.OpenSidebarContextMenu({
+                    kind = "party",
+                    label = "Deadmines",
+                    threadId = "party:p1",
+                    party = { id = "p1", title = "Deadmines", active = true },
+                })
+                local statsItem = nil
+                for i = 1, #lastItems do
+                    if lastItems[i].label == "View Combat Stats" then
+                        statsItem = lastItems[i]
+                        break
+                    end
+                end
+                T.assertNotNil(statsItem, "Party menu includes View Combat Stats")
+                statsItem.onClick()
+                T.assertEqual(openedPartyId, "p1", "View Combat Stats opens matching party id")
+                T.assertEqual(openedPartyTab, "stats", "View Combat Stats opens stats sub-tab")
+            end,
+        },
     })
 end
