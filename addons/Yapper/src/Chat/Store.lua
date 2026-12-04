@@ -489,8 +489,8 @@ end
 ---@param lineID? integer
 ---@return boolean recorded, string? threadId
 function Store.RecordGuildNotice(kind, text, playerName, guid, lineID)
-    local session = Store.GetSession()
-    if not session or type(text) ~= "string" then
+    local db = Store.GetDB()
+    if not db or type(text) ~= "string" then
         return false
     end
     local trimmed = Util.Trim(text)
@@ -521,8 +521,8 @@ function Store.RecordGuildNotice(kind, text, playerName, guid, lineID)
         end
     end
 
-    session.guildNotices = session.guildNotices or {}
-    table.insert(session.guildNotices, {
+    db.guildNotices = db.guildNotices or {}
+    table.insert(db.guildNotices, {
         t = time(),
         kind = kind,
         m = trimmed,
@@ -531,8 +531,8 @@ function Store.RecordGuildNotice(kind, text, playerName, guid, lineID)
         senderName = senderName,
         senderClass = senderClass,
     })
-    while #session.guildNotices > 50 do
-        table.remove(session.guildNotices, 1)
+    while #db.guildNotices > 50 do
+        table.remove(db.guildNotices, 1)
     end
     return true, "channel:Guild"
 end
@@ -540,8 +540,8 @@ end
 ---@param searchQuery? string
 ---@return YapperGuildNotice[]
 function Store.GetGuildNotices(searchQuery)
-    local session = Store.GetSession()
-    if not session or type(session.guildNotices) ~= "table" then
+    local db = Store.GetDB()
+    if not db or type(db.guildNotices) ~= "table" then
         return {}
     end
     local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
@@ -549,8 +549,8 @@ function Store.GetGuildNotices(searchQuery)
     local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
     ---@type YapperGuildNotice[]
     local out = {}
-    for i = 1, #session.guildNotices do
-        local m = session.guildNotices[i]
+    for i = 1, #db.guildNotices do
+        local m = db.guildNotices[i]
         if Store.IsOwnedByCurrentChar(m.owner) then
             local ok = true
             if hasSearchFilter then

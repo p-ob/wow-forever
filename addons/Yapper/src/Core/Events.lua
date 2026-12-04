@@ -498,9 +498,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         local motdText = ...
         if not (hasanysecretvalues and hasanysecretvalues(motdText)) and type(motdText) == "string" then
             local trimmed = Util.Trim(motdText)
-            if trimmed ~= "" and trimmed ~= lastGuildMotdText then
+            if trimmed ~= lastGuildMotdText then
                 lastGuildMotdText = trimmed
-                if Store.RecordGuildNotice then
+                if trimmed ~= "" and Store.RecordGuildNotice then
                     local recorded, threadId = Store.RecordGuildNotice("motd", trimmed)
                     handleRecordedMessage(recorded, threadId, true)
                 end

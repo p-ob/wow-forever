@@ -435,6 +435,9 @@ return function(T)
                 Mock.FireEvent("GUILD_MOTD", "Raid tonight at 8pm!")
                 -- Duplicate identical MOTD ignored
                 Mock.FireEvent("GUILD_MOTD", "Raid tonight at 8pm!")
+                -- Clearing MOTD then restoring previous text records the restored MOTD
+                Mock.FireEvent("GUILD_MOTD", "")
+                Mock.FireEvent("GUILD_MOTD", "Raid tonight at 8pm!")
                 Mock.FireEvent("CHAT_MSG_GUILD_ACHIEVEMENT", "%s has earned the achievement [Level 60]!", "Borin-Camelot", "", "", "", "", 0, 0, "", 0, 991, "Player-1001-0000BBBB")
 
                 -- Secret MOTD dropped safely
@@ -443,12 +446,17 @@ return function(T)
                 _G.hasanysecretvalues = nil
 
                 local notices = ns.Store.GetGuildNotices()
-                T.assertEqual(#notices, 2, "MOTD (deduped) and achievement recorded")
+                T.assertEqual(#notices, 3, "initial MOTD, restored MOTD after clear, and achievement recorded")
                 T.assertEqual(notices[1].kind, "motd", "first is motd")
                 T.assertEqual(notices[1].m, "Raid tonight at 8pm!", "MOTD text")
-                T.assertEqual(notices[2].kind, "achievement", "second is achievement")
-                T.assertEqual(notices[2].m, "Borin has earned the achievement [Level 60]!", "%s substituted with player short name")
+                T.assertEqual(notices[2].kind, "motd", "second is restored motd")
+                T.assertEqual(notices[3].kind, "achievement", "third is achievement")
+                T.assertEqual(notices[3].m, "Borin has earned the achievement [Level 60]!", "%s substituted with player short name")
                 T.assertEqual(#ns.Store.GetLeaderboard("all", nil, nil, "msgs"), 0, "guild notices do not pollute Analytics")
+
+                -- Persisted in YapperDB across /reload (ResetSession preserves guild notices)
+                ns.Store.ResetSession()
+                T.assertEqual(#ns.Store.GetGuildNotices(), 3, "guild notices persist in YapperDB across session reset")
             end,
         },
     })

@@ -1715,15 +1715,21 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.filteredToggleBtn:Hide()
     Widgets.AttachTooltip(ui.filteredToggleBtn, "Filtered Messages", "Click to temporarily show or re-hide messages matched by your Chat filter keywords in this thread.")
 
-    ui.guildRosterBtn = Widgets.CreateActionButton(threadHeader, "Online", function()
+    local GUILD_ROSTER_PAGE_SIZE = 20
+    local function openGuildRosterMenu(page)
         local members = Actions.GetOnlineGuildMembers and Actions.GetOnlineGuildMembers() or {}
-        if #members == 0 then
+        local total = #members
+        if total == 0 then
             return
         end
+        local totalPages = math.max(1, math.ceil(total / GUILD_ROSTER_PAGE_SIZE))
+        local curPage = math.max(1, math.min(totalPages, tonumber(page) or 1))
+        local startIdx = ((curPage - 1) * GUILD_ROSTER_PAGE_SIZE) + 1
+        local endIdx = math.min(total, startIdx + GUILD_ROSTER_PAGE_SIZE - 1)
+
         ---@type YapperContextMenuItem[]
         local items = {}
-        local limit = math.min(#members, 25)
-        for i = 1, limit do
+        for i = startIdx, endIdx do
             local m = members[i]
             local isSelf = Util.IsSelfPlayer(m.key, nil)
             local nameStr = Util.ColorizeName(m.name, m.class)
@@ -1745,14 +1751,35 @@ function ChatUI.BuildConversationPane(rightPane)
                 end,
             })
         end
-        if #members > limit then
+        if totalPages > 1 then
             table.insert(items, { isDivider = true })
-            table.insert(items, {
-                label = string.format("+%d more online...", #members - limit),
-                disabled = true,
-            })
+            if curPage > 1 then
+                table.insert(items, {
+                    label = string.format("< Previous (%d/%d)", curPage - 1, totalPages),
+                    color = Theme.GOLD,
+                    onClick = function()
+                        openGuildRosterMenu(curPage - 1)
+                    end,
+                })
+            end
+            if curPage < totalPages then
+                table.insert(items, {
+                    label = string.format("Next (%d/%d) >", curPage + 1, totalPages),
+                    color = Theme.GOLD,
+                    onClick = function()
+                        openGuildRosterMenu(curPage + 1)
+                    end,
+                })
+            end
         end
-        Widgets.ShowContextMenu("Guild Online (" .. #members .. ")", items, { anchor = ui.guildRosterBtn })
+        local heading = (totalPages > 1)
+            and string.format("Guild Online (%d-%d of %d)", startIdx, endIdx, total)
+            or ("Guild Online (" .. total .. ")")
+        Widgets.ShowContextMenu(heading, items, { anchor = ui.guildRosterBtn })
+    end
+
+    ui.guildRosterBtn = Widgets.CreateActionButton(threadHeader, "Online", function()
+        openGuildRosterMenu(1)
     end)
     ui.guildRosterBtn:SetSize(74, 20)
     ui.guildRosterBtn:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -4, 0)
