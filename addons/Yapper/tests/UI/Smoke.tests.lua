@@ -64,6 +64,20 @@ return function(T)
                 ns.UI.MainWindow.ToggleCollapse()
                 T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "MainWindow expands cleanly")
 
+                -- Exercise Lock Window toggle across collapse/expand
+                ns.Store.SetWindowLocked(true)
+                ns.UI.MainWindow.ApplyLockState()
+                local mainFrame = ns.UI.MainWindow.GetFrame()
+                T.assertFalse(mainFrame:IsMovable(), "MainWindow is not movable when locked")
+                T.assertFalse(mainFrame:IsResizable(), "MainWindow is not resizable when locked")
+                ns.UI.MainWindow.ToggleCollapse()
+                ns.UI.MainWindow.ToggleCollapse()
+                T.assertFalse(mainFrame:IsResizable(), "MainWindow remains locked after expand")
+                ns.Store.SetWindowLocked(false)
+                ns.UI.MainWindow.ApplyLockState()
+                T.assertTrue(mainFrame:IsMovable(), "MainWindow movable restored when unlocked")
+                T.assertTrue(mainFrame:IsResizable(), "MainWindow resizable restored when unlocked")
+
                 -- Exercise Chat threads + Party hub sub-tabs (chat, roster, loot, stats)
                 ns.UI.ChatWindow.OpenDM("Elara Vance-Camelot")
                 local partyTabs = { "chat", "roster", "loot", "stats" }

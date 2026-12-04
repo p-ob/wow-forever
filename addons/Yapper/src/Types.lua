@@ -17,6 +17,7 @@
 ---@field height? integer
 ---@field shown boolean
 ---@field collapsed? boolean
+---@field locked? boolean
 ---@field lastTab? "chat"|"analytics"
 
 ---@class YapperChatWindowConfig
@@ -28,6 +29,7 @@
 ---@field height? integer
 ---@field shown boolean
 ---@field collapsed? boolean
+---@field locked? boolean
 ---@field lastTab? "chat"|"analytics"
 ---@field lastThreadId? string
 ---@field captureEnter? boolean
@@ -645,6 +647,8 @@
 ---@field SetUISoundsEnabled fun(enabled: boolean)
 ---@field GetHideBlizzardChat fun(): boolean
 ---@field SetHideBlizzardChat fun(hidden: boolean)
+---@field GetWindowLocked fun(): boolean
+---@field SetWindowLocked fun(locked: boolean)
 ---@field GetWindowOpacity fun(): number
 ---@field SetWindowOpacity fun(alpha: number)
 ---@field SetRetentionLimits fun(maxPerPlayer?: integer, maxTotal?: integer)

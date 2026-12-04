@@ -286,6 +286,7 @@ Store.GetKeywordAlertSound, Store.SetKeywordAlertSound = makeBoolSetting(getChat
 Store.GetChatFoldSpam, Store.SetChatFoldSpam = makeBoolSetting(getChatConfig, "foldSpam", true)
 Store.GetUISoundsEnabled, Store.SetUISoundsEnabled = makeBoolSetting(getChatConfig, "uiSounds", true)
 Store.GetHideBlizzardChat, Store.SetHideBlizzardChat = makeBoolSetting(getChatConfig, "hideBlizzardChat", false)
+Store.GetWindowLocked, Store.SetWindowLocked = makeBoolSetting(getChatConfig, "locked", false)
 
 Store.GetKeywordAlerts, Store.GetKeywordAlertsText, Store.SetKeywordAlerts = makeKeywordList("keywordAlerts")
 Store.GetFilterKeywords, Store.GetFilterKeywordsText, Store.SetFilterKeywords = makeKeywordList("filterKeywords")

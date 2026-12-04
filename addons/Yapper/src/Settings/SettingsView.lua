@@ -15,7 +15,7 @@ ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
 local MAX_CONTENT_WIDTH = 440
-local BASE_CONTENT_HEIGHT = 606
+local BASE_CONTENT_HEIGHT = 631
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -460,6 +460,10 @@ function SettingsWindow.Refresh()
         ui.uiSoundsCheck.checked = Store.GetUISoundsEnabled()
         ui.uiSoundsCheck.setChecked(ui.uiSoundsCheck.checked)
     end
+    if ui.lockWindowCheck then
+        ui.lockWindowCheck.checked = Store.GetWindowLocked()
+        ui.lockWindowCheck.setChecked(ui.lockWindowCheck.checked)
+    end
     if ui.hideBlizzCheck then
         ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
         ui.hideBlizzCheck.setChecked(ui.hideBlizzCheck.checked)
@@ -877,6 +881,20 @@ function SettingsWindow.Mount(parentPane)
         "Plays subtle WoW interface sounds when opening Yapper, switching tabs, selecting chat threads, or clicking buttons and menus (uses WoW's SFX volume).",
         function(checked)
             Store.SetUISoundsEnabled(checked)
+        end
+    )
+
+    ui.lockWindowCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Lock window position & size",
+        "Lock Window",
+        "Prevents dragging or resizing the Yapper window so you don't accidentally move it during combat.",
+        function(checked)
+            Store.SetWindowLocked(checked)
+            if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ApplyLockState then
+                ns.UI.MainWindow.ApplyLockState()
+            end
         end
     )
 

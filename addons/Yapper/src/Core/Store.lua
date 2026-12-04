@@ -104,6 +104,7 @@ local function createDefaultChatWindowConfig()
         y = 0,
         shown = false,
         collapsed = false,
+        locked = false,
         lastThreadId = nil,
         captureEnter = true,
         fontSize = 13,

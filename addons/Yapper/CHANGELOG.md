@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - **UI interaction sound effects** (#42): added native WoW `SFX` interaction sounds across Yapper (opening/closing/collapsing the main window, Player Profile drawer, and dialogs; switching tabs; clicking buttons, checkboxes, menus, and sidebar threads/sections) via `ns.UISounds` and `Util.PlayUISound`, with a **Play UI interaction sounds** toggle in Settings (enabled by default).
+- **Lock Window toggle** (#34): added a **Lock window position & size** option under **Settings → Interface** that disables title-bar dragging and hides the resize grip (persisted in `YapperDB` across `/reload`).
+- **Sidebar & menu quick actions** (#37): added right-click **Mark All as Read** on **All Chat**, **New Direct Message…** on the **Direct Messages** section header, and **View Combat Stats** on Party/Raid thread context menus.
 
 ### Fixed
 - **Friends presence status reading & switching**: fixed `Actions.GetSelfPresenceStatus()` to unpack the real 8-value `BNGetInfo()` tuple (`isAFK` at slot 5, `isDND` at slot 6, `appearOffline` at slot 8 instead of slots 10–12), updated `Actions.SetSelfPresenceStatus()` to only invoke the `C_BattleNet.Set*` transitions that actually need to change (preventing same-frame Battle.net RPC races), and listened for `PLAYER_FLAGS_CHANGED` on `"player"` to keep the status button synced.
