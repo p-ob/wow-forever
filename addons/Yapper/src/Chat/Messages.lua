@@ -864,6 +864,7 @@ function ChatUI.RenderActiveConversation()
     if ui.guildRosterBtn then
         ui.guildRosterBtn:Hide()
     end
+    ChatUI.UpdateThreadSearchBoxWidth()
 
     if ChatUI.UpdatePartyTabBar then
         ChatUI.UpdatePartyTabBar(isParty, activeParty, isLiveParty, canManageParty)
@@ -1534,9 +1535,11 @@ function ChatUI.UpdateThreadSearchBoxWidth()
     elseif ui.guildRosterBtn and ui.guildRosterBtn:IsShown() then
         extraBtnW = (ui.guildRosterBtn:GetWidth() or 74) + 4
     end
-    local maxFit = math.max(140, math.floor(headerW - 132 - extraBtnW))
+    local hardMax = math.max(64, math.floor(headerW - 82 - extraBtnW))
+    local softMax = math.floor(headerW - 132 - extraBtnW)
     local target = math.floor(headerW * 0.48)
-    local width = math.max(140, math.min(280, maxFit, target))
+    local desired = math.max(140, math.min(280, softMax, target))
+    local width = math.min(hardMax, desired)
     ui.threadSearchBox:SetWidth(width)
 end
 

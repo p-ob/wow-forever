@@ -342,6 +342,10 @@ function Actions.GetSelfPresenceStatus()
     return status, broadcastText, bnetConnected
 end
 
+---@type { afk: boolean, dnd: boolean, offline: boolean, expiresAt: number }?
+local pendingPresenceFlags = nil
+local PENDING_PRESENCE_TTL = 4.0
+
 ---@param status "online"|"afk"|"dnd"|"offline"
 ---@return boolean
 function Actions.SetSelfPresenceStatus(status)
@@ -350,7 +354,9 @@ function Actions.SetSelfPresenceStatus(status)
     end
 
     -- Read current flags so we only send the Battle.net RPCs that actually need to change.
-    -- Firing redundant SetAppearOffline/SetAFK/SetDND calls in the same frame causes BNet races.
+    -- Track in-flight expected flags briefly so rapid toggles (e.g. Appear Offline -> Online
+    -- before Battle.net confirms the first call) still send the reversing RPC cleanly.
+    local now = (GetTime and GetTime()) or 0
     local curAFK, curDND, curOffline = false, false, false
     if BNConnected and BNConnected() and BNGetInfo then
         local okInfo, _, _, _, _, isAFK, isDND, _, appearOffline = pcall(BNGetInfo)
@@ -361,50 +367,76 @@ function Actions.SetSelfPresenceStatus(status)
         end
     end
 
+    if pendingPresenceFlags then
+        if (curAFK == pendingPresenceFlags.afk
+            and curDND == pendingPresenceFlags.dnd
+            and curOffline == pendingPresenceFlags.offline)
+            or now >= pendingPresenceFlags.expiresAt
+        then
+            pendingPresenceFlags = nil
+        else
+            curAFK = pendingPresenceFlags.afk
+            curDND = pendingPresenceFlags.dnd
+            curOffline = pendingPresenceFlags.offline
+        end
+    end
+
+    local wantAFK, wantDND, wantOffline = curAFK, curDND, curOffline
+    local sentOk = false
+
     if status == "offline" then
-        if C_BattleNet.SetAppearOffline then
-            if not curOffline then
-                return pcall(C_BattleNet.SetAppearOffline, true) and true or false
-            end
-            return true
+        if not C_BattleNet.SetAppearOffline then
+            return false
         end
-        return false
-    end
-
-    if curOffline and C_BattleNet.SetAppearOffline then
-        pcall(C_BattleNet.SetAppearOffline, false)
-    end
-
-    if status == "afk" then
-        if curDND and C_BattleNet.SetDND then
-            pcall(C_BattleNet.SetDND, false)
-        end
-        if C_BattleNet.SetAFK then
-            if not curAFK then
-                return pcall(C_BattleNet.SetAFK, true) and true or false
-            end
-            return true
-        end
-    elseif status == "dnd" then
-        if curAFK and C_BattleNet.SetAFK then
-            pcall(C_BattleNet.SetAFK, false)
-        end
-        if C_BattleNet.SetDND then
-            if not curDND then
-                return pcall(C_BattleNet.SetDND, true) and true or false
-            end
-            return true
+        wantOffline = true
+        if not curOffline then
+            sentOk = pcall(C_BattleNet.SetAppearOffline, true) and true or false
+        else
+            sentOk = true
         end
     else
-        if curAFK and C_BattleNet.SetAFK then
-            pcall(C_BattleNet.SetAFK, false)
+        wantOffline = false
+        if curOffline and C_BattleNet.SetAppearOffline then
+            pcall(C_BattleNet.SetAppearOffline, false)
         end
-        if curDND and C_BattleNet.SetDND then
-            pcall(C_BattleNet.SetDND, false)
+
+        if status == "afk" then
+            wantAFK, wantDND = true, false
+            if curDND and C_BattleNet.SetDND then
+                pcall(C_BattleNet.SetDND, false)
+            end
+            if C_BattleNet.SetAFK then
+                sentOk = (not curAFK) and (pcall(C_BattleNet.SetAFK, true) and true or false) or true
+            end
+        elseif status == "dnd" then
+            wantAFK, wantDND = false, true
+            if curAFK and C_BattleNet.SetAFK then
+                pcall(C_BattleNet.SetAFK, false)
+            end
+            if C_BattleNet.SetDND then
+                sentOk = (not curDND) and (pcall(C_BattleNet.SetDND, true) and true or false) or true
+            end
+        else
+            wantAFK, wantDND = false, false
+            if curAFK and C_BattleNet.SetAFK then
+                pcall(C_BattleNet.SetAFK, false)
+            end
+            if curDND and C_BattleNet.SetDND then
+                pcall(C_BattleNet.SetDND, false)
+            end
+            sentOk = true
         end
-        return true
     end
-    return false
+
+    if sentOk then
+        pendingPresenceFlags = {
+            afk = wantAFK,
+            dnd = wantDND,
+            offline = wantOffline,
+            expiresAt = now + PENDING_PRESENCE_TTL,
+        }
+    end
+    return sentOk
 end
 
 ---@param message string

@@ -247,6 +247,18 @@ return function(T)
                 T.assertEqual(statusCalls.afk, nil, "SetAFK not redundantly called when already false")
                 T.assertEqual(ns.Actions.GetSelfPresenceStatus(), "online", "parsed Online status")
 
+                -- Rapid Appear Offline -> Online before BNGetInfo reflects the first async RPC
+                local delayedCalls = {}
+                _G.C_BattleNet.SetAppearOffline = function(v)
+                    table.insert(delayedCalls, v)
+                    -- Intentionally do NOT mutate bnState.offline yet (simulating async BNet delay)
+                end
+                T.assertTrue(ns.Actions.SetSelfPresenceStatus("offline"), "rapid offline request")
+                T.assertTrue(ns.Actions.SetSelfPresenceStatus("online"), "rapid online reversal before BNet confirms")
+                T.assertEqual(#delayedCalls, 2, "both SetAppearOffline(true) and SetAppearOffline(false) sent")
+                T.assertEqual(delayedCalls[1], true, "first RPC set offline")
+                T.assertEqual(delayedCalls[2], false, "second RPC reversed offline despite stale BNGetInfo")
+
                 T.assertTrue(ns.Actions.SetBroadcastMessage("  Raid at 8pm  "), "set broadcast")
                 T.assertEqual(broadcasts[1], "Raid at 8pm", "trimmed broadcast sent")
             end,
