@@ -60,7 +60,7 @@ local function openFilterModeMenu(anchor)
         local selected = (opt.value == cur)
         table.insert(items, {
             label = (selected and "* " or "   ") .. opt.label,
-            color = selected and Theme.GOLD or Theme.TEXT_PARCHMENT,
+            color = selected and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT,
             onClick = function()
                 Store.SetFilterMode(opt.value)
                 SettingsWindow.Refresh()
@@ -763,7 +763,8 @@ function SettingsWindow.Mount(parentPane)
     kwSaveBtn:SetSize(46, 22)
     kwSaveBtn:SetPoint("RIGHT", kwRow, "RIGHT", 0, 0)
 
-    ui.keywordInput = Widgets.CreateTextInput(kwRow, "e.g. BWL, tank, enchant, port", {
+    ui.keywordInput = Widgets.CreateTextInput(kwRow, {
+        placeholder = "e.g. BWL, tank, enchant, port",
         height = 22,
         maxLetters = 200,
         onEnter = function()
@@ -827,7 +828,8 @@ function SettingsWindow.Mount(parentPane)
     filterSaveBtn:SetSize(46, 22)
     filterSaveBtn:SetPoint("RIGHT", filterRow, "RIGHT", 0, 0)
 
-    ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, "e.g. boost, gdkp, wts carry", {
+    ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, {
+        placeholder = "e.g. boost, gdkp, wts carry",
         height = 22,
         maxLetters = 200,
         onEnter = function()

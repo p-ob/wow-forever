@@ -631,6 +631,7 @@
 ---@field IsChannelMuted fun(channelName: string): boolean
 ---@field ToggleChannelMuted fun(channelName: string): boolean
 ---@field GetMutedChannelCount fun(): integer
+---@field GetMutedChannelIds fun(): table<integer, boolean>?
 ---@field GetChatTimestampMode fun(): string
 ---@field SetChatTimestampMode fun(mode: string)
 ---@field GetChatFoldSpam fun(): boolean

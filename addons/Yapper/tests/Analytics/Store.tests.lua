@@ -62,11 +62,14 @@ return function(T)
                 local byRecent = ns.Store.GetLeaderboard("all", nil, nil, "recent")
                 T.assertEqual(byRecent[1].name, "Verbose", "recent sort puts Verbose first")
 
-                -- Muting Trade reduces Spammer from 2 to 1 in unfiltered leaderboard
+                -- Muting Trade reduces Spammer from 2 to 1 in unfiltered leaderboard and GetMessageTotals
                 ns.Store.ToggleChannelMuted("Trade")
                 local mutedBoard, mutedTotal = ns.Store.GetLeaderboard("all", nil, nil, "msgs")
                 T.assertEqual(mutedTotal, 2, "muted Trade excluded from grand total")
                 T.assertEqual(mutedBoard[1].count, 1, "Spammer Trade message excluded")
+                local sessTotal, allTotal = ns.Store.GetMessageTotals()
+                T.assertEqual(sessTotal, 2, "GetMessageTotals session excludes muted Trade")
+                T.assertEqual(allTotal, 2, "GetMessageTotals all-time excludes muted Trade")
 
                 -- Explicit channel filter still shows Trade even when muted
                 local tradeId = ns.Store.GetChannelId("Trade")

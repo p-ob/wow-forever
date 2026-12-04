@@ -484,7 +484,8 @@ end
 ---@return boolean invited
 function Actions.InviteBNetFriend(bnetKey, fallbackAccountID)
     local info = Actions.GetBNetFriendInfo(bnetKey, fallbackAccountID)
-    if not info or not info.isOnline or info.clientProgram ~= "WoW"
+    if not info or not info.isOnline
+        or (info.clientProgram ~= "WoW" and info.clientProgram ~= "WoWC")
         or type(info.characterName) ~= "string" or info.characterName == ""
         or type(info.gameAccountID) ~= "number" or info.gameAccountID <= 0
     then

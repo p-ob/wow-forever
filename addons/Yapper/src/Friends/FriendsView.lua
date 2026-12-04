@@ -114,8 +114,8 @@ local function inviteFriendToParty(entry)
     if not entry or not entry.isOnline then
         return
     end
-    if entry.isBNet and entry.gameAccountID and Actions.InviteBNetFriend then
-        Actions.InviteBNetFriend(entry.gameAccountID)
+    if entry.isBNet and entry.bnetKey and Actions.InviteBNetFriend then
+        Actions.InviteBNetFriend(entry.bnetKey, entry.bnetAccountID)
     elseif entry.playerKey and Actions.InvitePlayer then
         local p = Store.GetPlayer(entry.playerKey)
         Actions.InvitePlayer(entry.playerKey, p)
@@ -855,26 +855,26 @@ function FriendsView.OnSizeChanged()
     end
     local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
     ui.scrollChild:SetWidth(contentW)
-    for i = 1, #state.headerPool do
-        local h = state.headerPool[i]
+    for i = 1, #ui.headerPool do
+        local h = ui.headerPool[i]
         if h:IsShown() then
             h:SetWidth(contentW)
         end
     end
-    for i = 1, #state.friendPool do
-        local r = state.friendPool[i]
+    for i = 1, #ui.friendRowPool do
+        local r = ui.friendRowPool[i]
         if r:IsShown() then
             r:SetWidth(contentW)
         end
     end
-    for i = 1, #state.invitePool do
-        local r = state.invitePool[i]
+    for i = 1, #ui.inviteRowPool do
+        local r = ui.inviteRowPool[i]
         if r:IsShown() then
             r:SetWidth(contentW)
         end
     end
-    for i = 1, #state.ignorePool do
-        local r = state.ignorePool[i]
+    for i = 1, #ui.ignoreRowPool do
+        local r = ui.ignoreRowPool[i]
         if r:IsShown() then
             r:SetWidth(contentW)
         end

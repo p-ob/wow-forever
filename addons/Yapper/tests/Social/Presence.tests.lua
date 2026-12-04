@@ -98,6 +98,7 @@ return function(T)
                 ns.Store.Init()
 
                 local sentBNet = {}
+                local invitedGameAccount = nil
                 _G.BNGetNumFriends = function() return 1 end
                 _G.C_BattleNet = {
                     GetFriendAccountInfo = function()
@@ -105,8 +106,11 @@ return function(T)
                             bnetAccountID = 55,
                             battleTag = "Rasta#1935",
                             accountName = "Rasta",
-                            gameAccountInfo = { isOnline = true, gameAccountID = 88, clientProgram = "WoW" },
+                            gameAccountInfo = { isOnline = true, gameAccountID = 88, clientProgram = "WoWC", characterName = "Rastaman" },
                         }
+                    end,
+                    InviteFriend = function(gaId)
+                        invitedGameAccount = gaId
                     end,
                 }
                 _G.BNSendWhisper = function(id, msg)
@@ -127,6 +131,9 @@ return function(T)
                 T.assertTrue(ns.Actions.SendBNetWhisper("rasta#1935", "hey buddy"), "valid BNet whisper sent")
                 T.assertEqual(sentBNet[1].id, 55, "sent to account 55")
                 T.assertEqual(sentBNet[1].msg, "hey buddy", "sent trimmed message")
+
+                T.assertTrue(ns.Actions.InviteBNetFriend("rasta#1935", 55), "InviteBNetFriend accepts WoWC clientProgram")
+                T.assertEqual(invitedGameAccount, 88, "invited via gameAccountID 88")
             end,
         },
     })
