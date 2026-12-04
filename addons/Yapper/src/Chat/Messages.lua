@@ -897,6 +897,9 @@ function ChatUI.RenderActiveConversation()
     if ui.filteredToggleBtn then
         ui.filteredToggleBtn:Hide()
     end
+    if ui.guildRosterBtn then
+        ui.guildRosterBtn:Hide()
+    end
 
     if ui.partyTabBar then
         ui.partyTabBar:SetShown(isParty)
@@ -1386,6 +1389,14 @@ function ChatUI.RenderActiveConversation()
                 if #gParts > 0 then
                     guildSub = table.concat(gParts, "  |cff5e6775·|r ")
                 end
+                if val == "Guild" and ui.guildRosterBtn and gOnline and gOnline > 0 then
+                    ui.guildRosterBtn:Show()
+                    if ui.guildRosterBtn._label then
+                        ui.guildRosterBtn._label:SetText("|cff40ff40Online (" .. gOnline .. ")|r")
+                    end
+                    ui._threadTitleRightAnchor = ui.guildRosterBtn
+                    ui._threadTitleRightRelTop = "TOPLEFT"
+                end
             end
             if joined then
                 ChatUI.ConfigureComposeBar("input", "Message #" .. val .. " (Enter to send)...", false)
@@ -1551,6 +1562,65 @@ function ChatUI.RenderActiveConversation()
                 table.insert(rendered, formatFeedEntry(feedItems[i]))
             end
         end
+    elseif kind == "channel" and val == "Guild" and Store.GetGuildNotices then
+        local notices = Store.GetGuildNotices(state.threadSearchQuery)
+        if #notices > 0 then
+            local function formatGuildNotice(n)
+                local tsPrefix = Util.FormatChatTimestampPrefix(n.t)
+                local rawBody = tostring(n.m or "")
+                local linkified = Util.FormatChatText(rawBody)
+                local msgText, isMatch = Util.HighlightText(linkified, posSearchQuery, "ffd84d")
+                local line
+                if n.kind == "motd" then
+                    line = string.format("%s|cff80ff80[MOTD]|r |cffd8ccb4%s|r", tsPrefix, msgText)
+                else
+                    line = string.format("%s|cffffd100[Achievement]|r |cffffe580%s|r", tsPrefix, msgText)
+                end
+                return {
+                    line = line,
+                    isMatch = isMatch,
+                    timestamp = n.t,
+                    senderKey = n.senderKey,
+                    senderName = n.senderName,
+                    rawText = rawBody,
+                }
+            end
+            local fi = #feedItems
+            local ni = #notices
+            local mergedRev = {}
+            while #mergedRev < MAX_RENDERED_MESSAGES and (fi >= 1 or ni >= 1) do
+                if ni < 1 then
+                    table.insert(mergedRev, { isNotice = false, item = feedItems[fi] })
+                    fi = fi - 1
+                elseif fi < 1 then
+                    table.insert(mergedRev, { isNotice = true, item = notices[ni] })
+                    ni = ni - 1
+                else
+                    local ft = feedItems[fi].t or 0
+                    local nt = notices[ni].t or 0
+                    if nt >= ft then
+                        table.insert(mergedRev, { isNotice = true, item = notices[ni] })
+                        ni = ni - 1
+                    else
+                        table.insert(mergedRev, { isNotice = false, item = feedItems[fi] })
+                        fi = fi - 1
+                    end
+                end
+            end
+            for i = #mergedRev, 1, -1 do
+                local m = mergedRev[i]
+                if m.isNotice then
+                    table.insert(rendered, formatGuildNotice(m.item))
+                else
+                    table.insert(rendered, formatFeedEntry(m.item))
+                end
+            end
+        else
+            local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
+            for i = feedStart, #feedItems do
+                table.insert(rendered, formatFeedEntry(feedItems[i]))
+            end
+        end
     else
         local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
         for i = feedStart, #feedItems do
@@ -1577,8 +1647,10 @@ function ChatUI.RenderActiveConversation()
             ui._threadTitleRightRelTop = "TOPLEFT"
         else
             ui.filteredToggleBtn:Hide()
-            ui._threadTitleRightAnchor = ui.threadSearchBox
-            ui._threadTitleRightRelTop = "TOPLEFT"
+            if not (ui.guildRosterBtn and ui.guildRosterBtn:IsShown()) then
+                ui._threadTitleRightAnchor = ui.threadSearchBox
+                ui._threadTitleRightRelTop = "TOPLEFT"
+            end
         end
         if ui.threadTitle and ui.threadHeader then
             local hasSub = ui.threadSub and ui.threadSub:IsShown() and true or false
@@ -1642,6 +1714,77 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.filteredToggleBtn:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -4, 0)
     ui.filteredToggleBtn:Hide()
     Widgets.AttachTooltip(ui.filteredToggleBtn, "Filtered Messages", "Click to temporarily show or re-hide messages matched by your Chat filter keywords in this thread.")
+
+    local GUILD_ROSTER_PAGE_SIZE = 20
+    local function openGuildRosterMenu(page)
+        local members = Actions.GetOnlineGuildMembers and Actions.GetOnlineGuildMembers() or {}
+        local total = #members
+        if total == 0 then
+            return
+        end
+        local totalPages = math.max(1, math.ceil(total / GUILD_ROSTER_PAGE_SIZE))
+        local curPage = math.max(1, math.min(totalPages, tonumber(page) or 1))
+        local startIdx = ((curPage - 1) * GUILD_ROSTER_PAGE_SIZE) + 1
+        local endIdx = math.min(total, startIdx + GUILD_ROSTER_PAGE_SIZE - 1)
+
+        ---@type YapperContextMenuItem[]
+        local items = {}
+        for i = startIdx, endIdx do
+            local m = members[i]
+            local isSelf = Util.IsSelfPlayer(m.key, nil)
+            local nameStr = Util.ColorizeName(m.name, m.class)
+            local metaParts = {}
+            if m.level then
+                table.insert(metaParts, tostring(m.level))
+            end
+            if m.zone then
+                table.insert(metaParts, m.zone)
+            end
+            local metaSuffix = (#metaParts > 0) and ("  |cff8c96a6" .. table.concat(metaParts, " · ") .. "|r") or ""
+            table.insert(items, {
+                label = nameStr .. metaSuffix,
+                disabled = isSelf,
+                onClick = function()
+                    if not isSelf then
+                        ChatWindow.OpenDM(m.key)
+                    end
+                end,
+            })
+        end
+        if totalPages > 1 then
+            table.insert(items, { isDivider = true })
+            if curPage > 1 then
+                table.insert(items, {
+                    label = string.format("< Previous (%d/%d)", curPage - 1, totalPages),
+                    color = Theme.GOLD,
+                    onClick = function()
+                        openGuildRosterMenu(curPage - 1)
+                    end,
+                })
+            end
+            if curPage < totalPages then
+                table.insert(items, {
+                    label = string.format("Next (%d/%d) >", curPage + 1, totalPages),
+                    color = Theme.GOLD,
+                    onClick = function()
+                        openGuildRosterMenu(curPage + 1)
+                    end,
+                })
+            end
+        end
+        local heading = (totalPages > 1)
+            and string.format("Guild Online (%d-%d of %d)", startIdx, endIdx, total)
+            or ("Guild Online (" .. total .. ")")
+        Widgets.ShowContextMenu(heading, items, { anchor = ui.guildRosterBtn })
+    end
+
+    ui.guildRosterBtn = Widgets.CreateActionButton(threadHeader, "Online", function()
+        openGuildRosterMenu(1)
+    end)
+    ui.guildRosterBtn:SetSize(74, 20)
+    ui.guildRosterBtn:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -4, 0)
+    ui.guildRosterBtn:Hide()
+    Widgets.AttachTooltip(ui.guildRosterBtn, "Online Guild Members", "Click to view online guild members and jump straight into a DM.")
 
     ui.dmProfileBtn = Widgets.CreateActionButton(threadHeader, "Profile", function()
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)

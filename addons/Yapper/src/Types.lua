@@ -212,6 +212,26 @@
 ---@field players table<string, YapperSessionPlayer>
 ---@field dmStatusReplies? table<string, YapperDMStatusReply[]>
 
+---@class YapperGuildMember
+---@field key string
+---@field name string
+---@field nameLower string
+---@field class? string
+---@field level? integer
+---@field zone? string
+---@field rankName? string
+---@field status? integer
+---@field guid? string
+
+---@class YapperGuildNotice
+---@field t integer
+---@field kind "motd"|"achievement"
+---@field m string
+---@field owner? string
+---@field senderKey? string
+---@field senderName? string
+---@field senderClass? string
+
 ---@class YapperDMStatusReply
 ---@field t integer
 ---@field kind "AFK"|"DND"
@@ -367,6 +387,7 @@
 ---@field zoneToId table<string, integer> Zone name -> interned ID
 ---@field players table<string, YapperPlayer> Normalized "Name-Realm" -> player stats
 ---@field parties YapperPartyThread[] Live & archived party chat threads
+---@field guildNotices? YapperGuildNotice[] Persisted per-character guild MOTD & achievement notices
 ---@field bnetThreads? table<string, YapperBNetThread> Account-wide Battle.net whisper threads
 ---@field systemMessages? YapperSystemMessage[] Per-character system messages (level ups, skills, rep, emotes & system)
 ---@field combatMessages? YapperCombatMessage[] Per-character combat rewards & progression (XP, honor, loot, money, misc)

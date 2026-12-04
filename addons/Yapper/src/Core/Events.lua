@@ -13,6 +13,7 @@ local readyCheckGeneration = 0
 local statsSnapshotPending = false
 local lastStatsSnapshotAt = 0
 local STATS_SNAPSHOT_COOLDOWN_SECONDS = 30
+local lastGuildMotdText = nil
 
 local function runScheduledPartyStatsSnapshot()
     statsSnapshotPending = false
@@ -308,6 +309,8 @@ eventFrame:RegisterEvent("GLOBAL_MOUSE_DOWN")
 eventFrame:RegisterEvent("FRIENDLIST_UPDATE")
 eventFrame:RegisterEvent("IGNORELIST_UPDATE")
 eventFrame:RegisterEvent("GUILD_ROSTER_UPDATE")
+pcall(eventFrame.RegisterEvent, eventFrame, "GUILD_MOTD")
+pcall(eventFrame.RegisterEvent, eventFrame, "CHAT_MSG_GUILD_ACHIEVEMENT")
 eventFrame:RegisterEvent("CHAT_MSG_SYSTEM")
 eventFrame:RegisterEvent("BN_FRIEND_INFO_CHANGED")
 eventFrame:RegisterEvent("BN_FRIEND_LIST_SIZE_CHANGED")
@@ -491,6 +494,35 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         end
     elseif event == "GUILD_ROSTER_UPDATE" then
         scheduleGuildCacheRefresh()
+    elseif event == "GUILD_MOTD" then
+        local motdText = ...
+        if not (hasanysecretvalues and hasanysecretvalues(motdText)) and type(motdText) == "string" then
+            local trimmed = Util.Trim(motdText)
+            if trimmed ~= lastGuildMotdText then
+                lastGuildMotdText = trimmed
+                if trimmed ~= "" and Store.RecordGuildNotice then
+                    local recorded, threadId = Store.RecordGuildNotice("motd", trimmed)
+                    handleRecordedMessage(recorded, threadId, true)
+                end
+            end
+        end
+        scheduleGuildCacheRefresh()
+    elseif event == "CHAT_MSG_GUILD_ACHIEVEMENT" then
+        local text, playerName, _, _, _, _, _, _, _, _, lineID, guid = ...
+        if not (hasanysecretvalues and hasanysecretvalues(text, playerName, lineID, guid)) and type(text) == "string" and text ~= "" then
+            local cleanName = (type(playerName) == "string") and Util.Trim(playerName) or ""
+            local formatted = text
+            if cleanName ~= "" and text:find("%s", 1, true) then
+                local _, shortName = Util.NormalizePlayer(cleanName)
+                local safeName = (shortName or cleanName):gsub("%%", "%%%%")
+                local replaced = text:gsub("%%s", safeName)
+                formatted = replaced
+            end
+            if Store.RecordGuildNotice then
+                local recorded, threadId = Store.RecordGuildNotice("achievement", formatted, playerName, guid, lineID)
+                handleRecordedMessage(recorded, threadId, true)
+            end
+        end
     elseif event == "PLAYER_LEVEL_UP" then
         local level, hpDelta, powerDelta, _, _, strDelta, agiDelta, staDelta, intDelta, spiDelta = ...
         if not (hasanysecretvalues and hasanysecretvalues(level, hpDelta, powerDelta, strDelta, agiDelta, staDelta, intDelta, spiDelta))
