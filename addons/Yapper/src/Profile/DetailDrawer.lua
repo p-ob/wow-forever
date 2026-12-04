@@ -447,6 +447,9 @@ function DetailDrawer.Create(parent, onClose)
     drawerFrame:SetClampedToScreen(true)
     drawerFrame:EnableMouse(true)
     drawerFrame:Hide()
+    drawerFrame:SetScript("OnHide", function()
+        Util.PlayUISound("close")
+    end)
     Widgets.RegisterEscClosable("YapperDetailFrame")
     ui.drawerFrame = drawerFrame
 
@@ -820,6 +823,11 @@ function DetailDrawer.ShowPlayer(playerKey, zoneId, searchQuery, preferredAnchor
         DetailDrawer.Reposition(preferredAnchor)
     end
     ui.drawerFrame:Show()
+    if not wasShown then
+        Util.PlayUISound("open")
+    elseif isNewContext then
+        Util.PlayUISound("select")
+    end
     if not wasShown or isNewContext then
         ui.drawerFrame:Raise()
     end

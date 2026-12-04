@@ -284,6 +284,7 @@ Store.GetCaptureNpcChat, Store.SetCaptureNpcChat = makeBoolSetting(getChatConfig
 Store.GetHighlightMentions, Store.SetHighlightMentions = makeBoolSetting(getChatConfig, "highlightMentions", true)
 Store.GetKeywordAlertSound, Store.SetKeywordAlertSound = makeBoolSetting(getChatConfig, "keywordAlertSound", true)
 Store.GetChatFoldSpam, Store.SetChatFoldSpam = makeBoolSetting(getChatConfig, "foldSpam", true)
+Store.GetUISoundsEnabled, Store.SetUISoundsEnabled = makeBoolSetting(getChatConfig, "uiSounds", true)
 Store.GetHideBlizzardChat, Store.SetHideBlizzardChat = makeBoolSetting(getChatConfig, "hideBlizzardChat", false)
 Store.GetWindowLocked, Store.SetWindowLocked = makeBoolSetting(getChatConfig, "locked", false)
 

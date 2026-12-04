@@ -421,8 +421,10 @@ local function getOrCreateFriendRow(idx)
             return
         end
         if button == "RightButton" then
+            Util.PlayUISound("click")
             showFriendContextMenu(self._entry)
         else
+            Util.PlayUISound("select")
             openDMForFriend(self._entry)
         end
     end)

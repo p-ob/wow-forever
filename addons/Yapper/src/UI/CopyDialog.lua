@@ -2,6 +2,7 @@
 local _, ns = ...
 
 local Theme = ns.Theme
+local Util = ns.Util
 local Widgets = ns.Widgets
 
 ns.UI = ns.UI or {}
@@ -75,6 +76,9 @@ local function buildDialog()
     hint:SetText("Press Ctrl+C to copy (closes automatically)")
 
     dialogFrame:Hide()
+    dialogFrame:SetScript("OnHide", function()
+        Util.PlayUISound("close")
+    end)
     Widgets.RegisterEscClosable("YapperCopyDialog")
 end
 
@@ -103,7 +107,11 @@ function CopyDialog.Show(text, heading)
         dialogFrame:SetSize(360, 96)
     end
     titleFS:SetText(heading or "Copy Link (Ctrl+C)")
+    local wasShown = dialogFrame:IsShown()
     dialogFrame:Show()
+    if not wasShown then
+        Util.PlayUISound("open")
+    end
     editBox:SetText(str)
     editBox:SetFocus()
     editBox:HighlightText()

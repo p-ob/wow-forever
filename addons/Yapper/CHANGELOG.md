@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **UI interaction sound effects** (#42): added native WoW `SFX` interaction sounds across Yapper (opening/closing/collapsing the main window, Player Profile drawer, and dialogs; switching tabs; clicking buttons, checkboxes, menus, and sidebar threads/sections) via `ns.UISounds` and `Util.PlayUISound`, with a **Play UI interaction sounds** toggle in Settings (enabled by default).
 - **Lock Window toggle** (#34): added a **Lock window position & size** option under **Settings → Interface** that disables title-bar dragging and hides the resize grip (persisted in `YapperDB` across `/reload`).
 - **Sidebar & menu quick actions** (#37): added right-click **Mark All as Read** on **All Chat**, **New Direct Message…** on the **Direct Messages** section header, and **View Combat Stats** on Party/Raid thread context menus.
 

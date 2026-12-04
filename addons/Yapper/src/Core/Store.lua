@@ -112,6 +112,7 @@ local function createDefaultChatWindowConfig()
         foldSpam = true,
         whisperSound = true,
         alertSound = (ns.AlertSounds and ns.AlertSounds.DEFAULT) or "tell",
+        uiSounds = true,
         hideBlizzardChat = false,
         hiddenChannels = {},
         mutedChannels = {},
@@ -161,6 +162,9 @@ local function ensureDefaults(target, isFresh)
             target.config.chatWindow.alertSound = defaultAlertSound
         end
         target.config.chatWindow.whisperSound = (target.config.chatWindow.alertSound ~= "none")
+        if target.config.chatWindow.uiSounds == nil then
+            target.config.chatWindow.uiSounds = true
+        end
         if target.config.chatWindow.hideBlizzardChat == nil then
             target.config.chatWindow.hideBlizzardChat = false
         end

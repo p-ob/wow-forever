@@ -418,5 +418,48 @@ return function(T)
                 T.assertEqual(calls, 1, "cancelled debouncer does not fire")
             end,
         },
+        {
+            name = "PlayUISound plays SFX sounds via SOUNDKIT or fallbackId and respects the uiSounds setting",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                local played = {}
+                _G.PlaySound = function(soundId, channel)
+                    table.insert(played, { id = soundId, channel = channel })
+                end
+                _G.SOUNDKIT = {
+                    IG_CHARACTER_INFO_TAB = 9999,
+                }
+
+                T.assertTrue(ns.Util.PlayUISound("tab"), "plays known sound key")
+                T.assertEqual(#played, 1, "recorded 1 sound")
+                T.assertEqual(played[1].id, 9999, "prefers SOUNDKIT lookup when present")
+                T.assertEqual(played[1].channel, "SFX", "plays on SFX channel")
+
+                -- Falls back to numeric ID when key is missing from SOUNDKIT
+                T.assertTrue(ns.Util.PlayUISound("select"), "plays sound via fallbackId")
+                T.assertEqual(played[2].id, ns.UISounds.select.fallbackId, "uses numeric fallbackId")
+                T.assertEqual(played[2].channel, "SFX", "fallback plays on SFX channel")
+
+                -- Unknown or empty keys return false without playing
+                T.assertFalse(ns.Util.PlayUISound("nonexistent"), "unknown key ignored")
+                T.assertFalse(ns.Util.PlayUISound(""), "empty key ignored")
+                T.assertEqual(#played, 2, "no extra sounds played")
+
+                -- Respects Store.GetUISoundsEnabled()
+                ns.Store.SetUISoundsEnabled(false)
+                T.assertFalse(ns.Util.PlayUISound("open"), "muted when UI sounds disabled")
+                T.assertEqual(#played, 2, "no sound played while muted")
+
+                ns.Store.SetUISoundsEnabled(true)
+                T.assertTrue(ns.Util.PlayUISound("open"), "plays again once re-enabled")
+                T.assertEqual(#played, 3, "sound played after re-enabling")
+
+                _G.PlaySound = nil
+                _G.SOUNDKIT = nil
+            end,
+        },
     })
 end
