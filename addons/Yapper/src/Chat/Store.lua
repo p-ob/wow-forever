@@ -60,7 +60,9 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
         end
     end
 
-    local needle = Util.Trim(searchQuery):lower()
+    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
+    local needle = posQuery:lower()
+    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
     local foldWindow = Config.SPAM_FOLD_WINDOW_SECONDS or 120
     local foldSpam = Store.GetChatFoldSpam()
     local todayStart = nil
@@ -114,11 +116,9 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
                 end
             end
 
-            if ok and needle ~= "" then
-                local nameLower = ((p and p.name) or item.playerKey):lower()
-                local textLower = tostring(item.m or ""):lower()
-                local chanLower = Store.GetChannelName(item.c):lower()
-                if not (nameLower:find(needle, 1, true) or textLower:find(needle, 1, true) or chanLower:find(needle, 1, true)) then
+            if ok and hasSearchFilter then
+                local haystack = (((p and p.name) or item.playerKey) .. " " .. tostring(item.m or "") .. " " .. Store.GetChannelName(item.c)):lower()
+                if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
                     ok = false
                 end
             end
@@ -203,11 +203,9 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
             end
         end
 
-        if ok and needle ~= "" then
-            local nameLower = ((p and p.name) or item.playerKey):lower()
-            local textLower = tostring(item.m or ""):lower()
-            local chanLower = Store.GetChannelName(item.c):lower()
-            if not (nameLower:find(needle, 1, true) or textLower:find(needle, 1, true) or chanLower:find(needle, 1, true)) then
+        if ok and hasSearchFilter then
+            local haystack = (((p and p.name) or item.playerKey) .. " " .. tostring(item.m or "") .. " " .. Store.GetChannelName(item.c)):lower()
+            if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
                 ok = false
             end
         end
@@ -461,17 +459,18 @@ function Store.GetSystemMessages(searchQuery)
     if not db or type(db.systemMessages) ~= "table" then
         return {}
     end
-    local needle = Util.Trim(searchQuery):lower()
+    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
+    local needle = posQuery:lower()
+    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
     ---@type YapperSystemMessage[]
     local out = {}
     for i = 1, #db.systemMessages do
         local m = db.systemMessages[i]
         if Store.IsOwnedByCurrentChar(m.owner) then
             local ok = true
-            if needle ~= "" then
-                local textLower = tostring(m.m or ""):lower()
-                local nameLower = tostring(m.senderName or ""):lower()
-                if not (textLower:find(needle, 1, true) or nameLower:find(needle, 1, true) or ("system"):find(needle, 1, true)) then
+            if hasSearchFilter then
+                local haystack = (tostring(m.m or "") .. " " .. tostring(m.senderName or "") .. " system"):lower()
+                if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
                     ok = false
                 end
             end
@@ -521,16 +520,18 @@ function Store.GetCombatMessages(searchQuery)
     if not db or type(db.combatMessages) ~= "table" then
         return {}
     end
-    local needle = Util.Trim(searchQuery):lower()
+    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
+    local needle = posQuery:lower()
+    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
     ---@type YapperCombatMessage[]
     local out = {}
     for i = 1, #db.combatMessages do
         local m = db.combatMessages[i]
         if Store.IsOwnedByCurrentChar(m.owner) then
             local ok = true
-            if needle ~= "" then
-                local textLower = tostring(m.m or ""):lower()
-                if not (textLower:find(needle, 1, true) or ("combat"):find(needle, 1, true)) then
+            if hasSearchFilter then
+                local haystack = (tostring(m.m or "") .. " combat"):lower()
+                if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
                     ok = false
                 end
             end

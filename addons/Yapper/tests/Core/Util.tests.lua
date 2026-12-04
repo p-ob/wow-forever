@@ -300,5 +300,26 @@ return function(T)
                 T.assertEqual(ns.Util.FormatGroupChatTag("BGAlert"), "|cff7ec8e3[BG]|r ", "BGAlert tag")
             end,
         },
+        {
+            name = "ParseSearchQuery and MatchesSearchQuery support positive terms and -word exclusions",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+
+                local pos, exc = ns.Util.ParseSearchQuery("lf tank -boost -GDKP")
+                T.assertEqual(pos, "lf tank", "positive query joined")
+                T.assertEqual(#exc, 2, "2 exclude terms")
+                T.assertEqual(exc[1], "boost", "first exclude lowercased")
+                T.assertEqual(exc[2], "gdkp", "second exclude lowercased")
+
+                T.assertTrue(ns.Util.MatchesSearchQuery("lf tank ubrs", pos:lower(), exc), "matches positive without excludes")
+                T.assertFalse(ns.Util.MatchesSearchQuery("lf tank bwl gdkp", pos:lower(), exc), "rejects when exclude present")
+
+                local posOnly, excOnly = ns.Util.ParseSearchQuery("-wts")
+                T.assertEqual(posOnly, "", "exclude-only has empty positive query")
+                T.assertTrue(ns.Util.MatchesSearchQuery("lfm strat ud", "", excOnly), "keeps non-excluded messages")
+                T.assertFalse(ns.Util.MatchesSearchQuery("wts linen cloth", "", excOnly), "excludes -wts")
+            end,
+        },
     })
 end

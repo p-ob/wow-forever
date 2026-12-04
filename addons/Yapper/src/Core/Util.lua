@@ -794,6 +794,20 @@ function Util.StripChatFormatting(text)
     return s
 end
 
+---Removes only color escape sequences (|cAARRGGBB, |cn...:, |r), preserving hyperlinks and inline textures.
+---@param text? string
+---@return string
+function Util.StripColorFormatting(text)
+    if type(text) ~= "string" or text == "" then
+        return ""
+    end
+    local s = text
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", "")
+    s = s:gsub("|cn[^:]+:", "")
+    s = s:gsub("|r", "")
+    return s
+end
+
 ---@param soundKey? string
 ---@return boolean played
 function Util.PlayAlertSound(soundKey)
@@ -911,4 +925,46 @@ function Util.HighlightAlertKeywords(text, keywords, selfFirstName, colorHex)
     end
     local highlighted = Util.HighlightText(text, matched, colorHex or "ffaa33")
     return highlighted, true, matched
+end
+
+---Parses a chat search query into a positive search string and any `-term` exclusions.
+---Example: `"lf -boost -gdkp"` -> `"lf"`, `{ "boost", "gdkp" }`.
+---@param query? string
+---@return string positiveQuery, string[] excludeTerms
+function Util.ParseSearchQuery(query)
+    local trimmed = Util.Trim(query)
+    if trimmed == "" then
+        return "", {}
+    end
+    local posParts = {}
+    local excludes = {}
+    for token in trimmed:gmatch("%S+") do
+        if token:sub(1, 1) == "-" and #token >= 2 then
+            local term = token:sub(2):lower()
+            if term ~= "" then
+                table.insert(excludes, term)
+            end
+        else
+            table.insert(posParts, token)
+        end
+    end
+    return table.concat(posParts, " "), excludes
+end
+
+---@param haystackLower string
+---@param positiveLower string
+---@param excludeTerms? string[]
+---@return boolean
+function Util.MatchesSearchQuery(haystackLower, positiveLower, excludeTerms)
+    if type(excludeTerms) == "table" then
+        for i = 1, #excludeTerms do
+            if haystackLower:find(excludeTerms[i], 1, true) then
+                return false
+            end
+        end
+    end
+    if positiveLower ~= "" and not haystackLower:find(positiveLower, 1, true) then
+        return false
+    end
+    return true
 end

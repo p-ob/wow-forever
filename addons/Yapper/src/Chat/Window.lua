@@ -69,6 +69,7 @@ local state = {
     activeViewDirty = true,
     lastIncomingDMThreadId = nil,
     lastKeywordSoundAt = 0,
+    showFilteredInThread = {},
 }
 
 ---@diagnostic disable-next-line: missing-fields
@@ -242,6 +243,7 @@ function ChatWindow.ResetState()
     state.expandedPartyLoot = {}
     state.expandedPartyStats = {}
     state.lastIncomingDMThreadId = nil
+    state.showFilteredInThread = {}
     if ui.threadSearchBox then
         ui.threadSearchBox:Clear()
     end

@@ -15,7 +15,7 @@ ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
 local MAX_CONTENT_WIDTH = 440
-local BASE_CONTENT_HEIGHT = 548
+local BASE_CONTENT_HEIGHT = 606
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -33,6 +33,45 @@ local TIMESTAMP_OPTIONS = {
     { value = "%H:%M", label = "15:27  (24h)" },
     { value = "%H:%M:%S", label = "15:27:32  (24h + sec)" },
 }
+
+local FILTER_MODE_OPTIONS = {
+    { value = "collapse", label = "Collapse" },
+    { value = "dim", label = "Dim" },
+    { value = "hide", label = "Hide" },
+}
+
+---@return string
+local function formatFilterModeLabel()
+    local cur = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
+    for i = 1, #FILTER_MODE_OPTIONS do
+        if FILTER_MODE_OPTIONS[i].value == cur then
+            return FILTER_MODE_OPTIONS[i].label
+        end
+    end
+    return "Collapse"
+end
+
+local function openFilterModeMenu(anchor)
+    local cur = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
+    ---@type YapperContextMenuItem[]
+    local items = {}
+    for i = 1, #FILTER_MODE_OPTIONS do
+        local opt = FILTER_MODE_OPTIONS[i]
+        local selected = (opt.value == cur)
+        table.insert(items, {
+            label = (selected and "* " or "   ") .. opt.label,
+            color = selected and Theme.GOLD or Theme.TEXT_PARCHMENT,
+            onClick = function()
+                Store.SetFilterMode(opt.value)
+                SettingsWindow.Refresh()
+                if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                    ns.UI.ChatWindow.Refresh()
+                end
+            end,
+        })
+    end
+    Widgets.ShowContextMenu("Filter Display Mode", items, { anchor = anchor })
+end
 
 local ui = {}
 local state = {
@@ -418,6 +457,16 @@ function SettingsWindow.Refresh()
             ui.keywordInput.placeholder:SetShown(kwText == "")
         end
     end
+    if ui.filterModeDropdown then
+        ui.filterModeDropdown.setValue(formatFilterModeLabel())
+    end
+    if ui.filterKeywordInput and ui.filterKeywordInput.editBox and not ui.filterKeywordInput.editBox:HasFocus() then
+        local fkText = Store.GetFilterKeywordsText()
+        ui.filterKeywordInput.editBox:SetText(fkText)
+        if ui.filterKeywordInput.placeholder then
+            ui.filterKeywordInput.placeholder:SetShown(fkText == "")
+        end
+    end
     if ui.alertSoundDropdown then
         ui.alertSoundDropdown.setValue(formatAlertSoundButtonLabel())
     end
@@ -730,6 +779,70 @@ function SettingsWindow.Mount(parentPane)
         kwRow,
         "Keyword Watchlist",
         "Comma-separated keywords to highlight (and optionally ping) in Trade, LFG, Guild, and Party chat (e.g. BWL, tank, port)."
+    )
+    y = y + 30
+
+    ui.filterModeDropdown, y = createDropdownRow(
+        frame,
+        y + 1,
+        "Filter Display Mode",
+        "Spam / Topic Filter Mode",
+        "Controls how public-channel messages matching your Filter Keywords appear in Chat: Collapse into a clickable summary row, Dim in place, or Hide. Analytics is never affected.",
+        openFilterModeMenu
+    )
+
+    local filterRow = CreateFrame("Frame", nil, frame)
+    filterRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -(y + 2))
+    filterRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -(y + 2))
+    filterRow:SetHeight(24)
+
+    local filterLabel = filterRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    filterLabel:SetPoint("LEFT", filterRow, "LEFT", 2, 0)
+    filterLabel:SetWidth(94)
+    filterLabel:SetJustifyH("LEFT")
+    filterLabel:SetText("Filter Keywords")
+    filterLabel:SetTextColor(0.86, 0.80, 0.68)
+
+    local function saveFilterKeywords()
+        if not ui.filterKeywordInput or not ui.filterKeywordInput.editBox then
+            return
+        end
+        Store.SetFilterKeywords(ui.filterKeywordInput.editBox:GetText() or "")
+        local normalized = Store.GetFilterKeywordsText()
+        ui.filterKeywordInput.editBox:SetText(normalized)
+        if ui.filterKeywordInput.placeholder then
+            ui.filterKeywordInput.placeholder:SetShown(normalized == "")
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end
+
+    local filterSaveBtn = Widgets.CreateActionButton(filterRow, "Save", function()
+        saveFilterKeywords()
+        if ui.filterKeywordInput and ui.filterKeywordInput.editBox then
+            ui.filterKeywordInput.editBox:ClearFocus()
+        end
+    end)
+    filterSaveBtn:SetSize(46, 22)
+    filterSaveBtn:SetPoint("RIGHT", filterRow, "RIGHT", 0, 0)
+
+    ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, "e.g. boost, gdkp, wts carry", {
+        height = 22,
+        maxLetters = 200,
+        onEnter = function()
+            saveFilterKeywords()
+            if ui.filterKeywordInput and ui.filterKeywordInput.editBox then
+                ui.filterKeywordInput.editBox:ClearFocus()
+            end
+        end,
+    })
+    ui.filterKeywordInput:SetPoint("LEFT", filterLabel, "RIGHT", 6, 0)
+    ui.filterKeywordInput:SetPoint("RIGHT", filterSaveBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(
+        filterRow,
+        "Public Chat Filter Keywords",
+        "Comma-separated keywords/phrases to collapse, dim, or hide in public channels (General, Trade, LFG, Local, custom). Never filters DMs, Guild, or Party chat, and never affects Analytics."
     )
     y = y + 30
 

@@ -268,5 +268,38 @@ return function(T)
                 T.assertNil(selfOff, "self name omitted when mentions disabled")
             end,
         },
+        {
+            name = "Public chat filter keywords, display mode, and channel scope persist cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                T.assertEqual(ns.Store.GetFilterMode(), "collapse", "default mode is collapse")
+                ns.Store.SetFilterMode("dim")
+                T.assertEqual(ns.Store.GetFilterMode(), "dim", "dim mode persists")
+                ns.Store.SetFilterMode("hide")
+                T.assertEqual(ns.Store.GetFilterMode(), "hide", "hide mode persists")
+                ns.Store.SetFilterMode("bogus")
+                T.assertEqual(ns.Store.GetFilterMode(), "collapse", "invalid mode falls back to collapse")
+
+                ns.Store.SetFilterKeywords("boost, gdkp")
+                T.assertEqual(ns.Store.GetFilterKeywordsText(), "boost, gdkp", "filter keywords stored")
+                T.assertTrue(ns.Store.AddFilterKeyword("wts carry"), "AddFilterKeyword appends new phrase")
+                T.assertFalse(ns.Store.AddFilterKeyword("BOOST"), "AddFilterKeyword deduplicates case-insensitively")
+                T.assertEqual(ns.Store.GetFilterKeywordsText(), "boost, gdkp, wts carry", "updated filter list")
+
+                -- Public vs private channel scope
+                T.assertTrue(ns.Store.IsFilterablePublicChannel("Trade"), "Trade is filterable")
+                T.assertTrue(ns.Store.IsFilterablePublicChannel("Trade (Services)"), "Trade (Services) is filterable")
+                T.assertTrue(ns.Store.IsFilterablePublicChannel("LFG"), "LFG is filterable")
+                T.assertTrue(ns.Store.IsFilterablePublicChannel("General"), "General is filterable")
+                T.assertFalse(ns.Store.IsFilterablePublicChannel("Whisper"), "Whisper never filtered")
+                T.assertFalse(ns.Store.IsFilterablePublicChannel("Party"), "Party never filtered")
+                T.assertFalse(ns.Store.IsFilterablePublicChannel("Raid"), "Raid never filtered")
+                T.assertFalse(ns.Store.IsFilterablePublicChannel("Guild"), "Guild never filtered")
+                T.assertFalse(ns.Store.IsFilterablePublicChannel("Officer"), "Officer never filtered")
+            end,
+        },
     })
 end
