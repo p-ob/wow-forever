@@ -256,6 +256,12 @@ return function(T)
                 promptCallback("  Thrall  ")
                 T.assertEqual(openedDM, "Thrall-Camelot", "New Direct Message normalizes and opens DM")
 
+                -- Case-insensitive lookup resolves existing stored player key instead of creating a duplicate
+                ns.Store.RecordMessage("lok'tar", "Thrall-Camelot", "Whisper", "Whisper", "Player-1001-0000THRL", 950)
+                openedDM = nil
+                promptCallback("thrall")
+                T.assertEqual(openedDM, "Thrall-Camelot", "New Direct Message resolves existing player key case-insensitively")
+
                 -- 3. Party menu includes View Combat Stats
                 ChatUI.OpenSidebarContextMenu({
                     kind = "party",

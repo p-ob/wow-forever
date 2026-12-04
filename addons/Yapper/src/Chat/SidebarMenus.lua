@@ -78,9 +78,13 @@ local function openHeaderMenu(e)
                 Widgets.ShowPromptDialog("New Direct Message (character name)", "", "Open DM", function(input)
                     local clean = Util.Trim(input)
                     if clean ~= "" then
-                        local playerKey = Util.NormalizePlayer(clean)
-                        if playerKey and playerKey ~= "" then
-                            ChatWindow.OpenDM(playerKey)
+                        local normalizedKey = Util.NormalizePlayer(clean)
+                        local existingKey = Store.FindPlayerByName
+                            and (Store.FindPlayerByName(normalizedKey) or Store.FindPlayerByName(clean))
+                            or nil
+                        local targetKey = existingKey or normalizedKey
+                        if targetKey and targetKey ~= "" then
+                            ChatWindow.OpenDM(targetKey)
                         end
                     end
                 end)
