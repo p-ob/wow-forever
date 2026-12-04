@@ -765,7 +765,6 @@ function SettingsWindow.Mount(parentPane)
 
     ui.keywordInput = Widgets.CreateTextInput(kwRow, {
         placeholder = "e.g. BWL, tank, enchant, port",
-        height = 22,
         maxLetters = 200,
         onEnter = function()
             saveKeywords()
@@ -774,6 +773,7 @@ function SettingsWindow.Mount(parentPane)
             end
         end,
     })
+    ui.keywordInput:SetHeight(22)
     ui.keywordInput:SetPoint("LEFT", kwLabel, "RIGHT", 6, 0)
     ui.keywordInput:SetPoint("RIGHT", kwSaveBtn, "LEFT", -4, 0)
     Widgets.AttachTooltip(
@@ -830,7 +830,6 @@ function SettingsWindow.Mount(parentPane)
 
     ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, {
         placeholder = "e.g. boost, gdkp, wts carry",
-        height = 22,
         maxLetters = 200,
         onEnter = function()
             saveFilterKeywords()
@@ -839,6 +838,7 @@ function SettingsWindow.Mount(parentPane)
             end
         end,
     })
+    ui.filterKeywordInput:SetHeight(22)
     ui.filterKeywordInput:SetPoint("LEFT", filterLabel, "RIGHT", 6, 0)
     ui.filterKeywordInput:SetPoint("RIGHT", filterSaveBtn, "LEFT", -4, 0)
     Widgets.AttachTooltip(
