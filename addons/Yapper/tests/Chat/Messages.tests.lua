@@ -117,5 +117,56 @@ return function(T)
                 T.assertTrue(revealed[3].line:find("[filtered: gdkp]", 1, true) ~= nil, "revealed row annotated")
             end,
         },
+        {
+            name = "BuildConversationPane, RenderActiveConversation, and ReflowMessages render All, Channel, System, DM, and Party threads cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local rightPane = CreateFrame("Frame", nil, UIParent)
+                rightPane:SetSize(560, 420)
+                ChatUI.BuildComposeBar(rightPane)
+                ChatUI.BuildConversationPane(rightPane)
+
+                -- Seed messages across General, System, DM, and active Party
+                Mock.SetGuidInfo("Player-1001-0000BBBB", "Hunter", "HUNTER", "Orc", "Orc", 2, "Borin Ironbrook", "Camelot")
+                ns.Store.RecordMessage("LFM UBRS need tank", "Borin Ironbrook-Camelot", "General", "General - Orgrimmar", "Player-1001-0000BBBB", 501)
+                ns.Store.RecordMessage("hey want to run?", "Borin Ironbrook-Camelot", "Whisper", "Whisper", "Player-1001-0000BBBB", 502)
+                ns.Store.RecordSystemMessage("Your skill in Mining has increased to 150.", "skill")
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local party = ns.Store.SyncActiveParty("Party-MSG-1", true)
+                ns.Store.RecordPartyMessage("ready to pull!", "Borin Ironbrook-Camelot", "Party", "Player-1001-0000BBBB", 503)
+
+                -- Render each thread type and confirm no errors and non-empty display
+                local threads = {
+                    "all",
+                    "channel:General",
+                    "channel:System",
+                    "dm:Borin Ironbrook-Camelot",
+                    "party:" .. party.id,
+                }
+                for i = 1, #threads do
+                    ChatUI.state.activeThreadId = threads[i]
+                    ChatUI.RenderActiveConversation()
+                    T.assertTrue((ChatUI.state.msgDisplayCount or 0) >= 1, "rendered lines for " .. threads[i])
+                end
+
+                -- Search filter highlights matches on rendered rows
+                ChatUI.state.activeThreadId = "channel:General"
+                ChatUI.state.threadSearchQuery = "ubrs"
+                ChatUI.RenderActiveConversation()
+                T.assertTrue((ChatUI.state.msgDisplayCount or 0) >= 1, "matching General message rendered")
+                T.assertTrue(ChatUI.state.msgPool[1].highlight:IsShown(), "matching row highlight is shown")
+                T.assertContains(ChatUI.state.msgPool[1].text:GetText(), "UBRS", "rendered row preserves matched text")
+
+                -- ReflowMessages recalculates layout cleanly on resize
+                ChatUI.ui.msgScroll:SetWidth(640)
+                ChatUI.ReflowMessages()
+                T.assertTrue((ChatUI.state.msgDisplayCount or 0) >= 1, "ReflowMessages keeps rendered rows intact")
+                T.assertTrue((ChatUI.state.msgContentHeight or 0) > 1, "ReflowMessages recalculates content height")
+            end,
+        },
     })
 end

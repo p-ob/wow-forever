@@ -6,10 +6,22 @@
     Requires a Lua 5.1 interpreter on PATH as `lua5.1`, `lua51`, `luajit`, or a `lua` that reports 5.1.
 .PARAMETER SkipStatic
     Skips PowerShell static checks and runs only Lua 5.1 compilation + unit tests.
+.PARAMETER Addon
+    Limits checks and tests to a single addon folder name (e.g. -Addon Yapper).
+.PARAMETER Filter
+    Case-insensitive substring filter applied to test suite and test names (e.g. -Filter Events).
+.PARAMETER Quiet
+    Compact output: suppresses individual PASS lines and prints only failures plus summary.
+.PARAMETER TypeCheck
+    Also runs headless LuaLS diagnostics (`lua-language-server --check`) if installed on PATH.
 #>
 [CmdletBinding()]
 param(
-    [switch]$SkipStatic
+    [switch]$SkipStatic,
+    [string]$Addon,
+    [string]$Filter,
+    [switch]$Quiet,
+    [switch]$TypeCheck
 )
 
 Set-StrictMode -Version Latest
@@ -48,57 +60,146 @@ function Resolve-Lua51 {
     return $null
 }
 
+$addonDirs = @(Get-ChildItem $addonsRoot -Directory | Sort-Object Name)
+if ($Addon) {
+    $addonDirs = @($addonDirs | Where-Object { $_.Name -ieq $Addon })
+    if ($addonDirs.Count -eq 0) {
+        Write-Host "FAIL: Addon '$Addon' not found under $addonsRoot" -ForegroundColor Red
+        exit 1
+    }
+}
+
 $failures = 0
 
 if (-not $SkipStatic) {
     Write-Host "`n=== Static Checks ===" -ForegroundColor Cyan
 
-    # 1. Verify every .toc references only files that exist on disk
-    $tocFiles = @(Get-ChildItem $addonsRoot -Recurse -Filter "*.toc" | Sort-Object FullName)
-    foreach ($toc in $tocFiles) {
-        $addonDir = $toc.DirectoryName
-        $entries = @(Get-Content $toc.FullName | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith("#") })
-        $tocFailures = 0
-        foreach ($entry in $entries) {
-            # TOC entries use backslashes; normalize so the check also works on case-sensitive Unix filesystems.
-            $rel = $entry.Trim().Replace('\', '/')
-            $target = Join-Path $addonDir $rel
-            if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
-                Write-Host "  FAIL: $($toc.Name) references missing file: $rel" -ForegroundColor Red
-                $tocFailures++
+    # 1. Verify every .toc references only files that exist on disk, and no orphaned src/*.lua files exist
+    foreach ($addonDirObj in $addonDirs) {
+        $srcDir = Join-Path $addonDirObj.FullName "src"
+        if (-not (Test-Path $srcDir)) {
+            continue
+        }
+        $tocFiles = @(Get-ChildItem $srcDir -Filter "*.toc" | Sort-Object FullName)
+        $referencedSet = @{}
+
+        foreach ($toc in $tocFiles) {
+            $entries = @(Get-Content $toc.FullName | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith("#") })
+            $tocFailures = 0
+            foreach ($entry in $entries) {
+                # TOC entries use backslashes; normalize so the check also works on case-sensitive Unix filesystems.
+                $rel = $entry.Trim().Replace('\', '/')
+                $referencedSet[$rel.ToLowerInvariant()] = $true
+                $target = Join-Path $srcDir $rel
+                if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+                    Write-Host "  FAIL: $($toc.Name) references missing file: $rel" -ForegroundColor Red
+                    $tocFailures++
+                }
             }
+            if ($tocFailures -eq 0) {
+                Write-Host "  PASS: $($toc.Name) ($($entries.Count) files verified)" -ForegroundColor Green
+            }
+            $failures += $tocFailures
         }
-        if ($tocFailures -eq 0) {
-            Write-Host "  PASS: $($toc.Name) ($($entries.Count) files verified)" -ForegroundColor Green
+
+        # Reverse TOC check: ensure every non-meta .lua file under src/ is listed in at least one .toc
+        if ($tocFiles.Count -gt 0) {
+            $orphanFailures = 0
+            $srcLuaFiles = @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Sort-Object FullName)
+            foreach ($f in $srcLuaFiles) {
+                $relFromSrc = $f.FullName.Substring($srcDir.Length).TrimStart('\', '/').Replace('\', '/')
+                if ($f.Name -ieq "Types.lua") {
+                    continue
+                }
+                $firstLine = (Get-Content $f.FullName -TotalCount 1 -ErrorAction SilentlyContinue)
+                if ($firstLine -and $firstLine -match '^\s*---@meta\b') {
+                    continue
+                }
+                if (-not $referencedSet.ContainsKey($relFromSrc.ToLowerInvariant())) {
+                    Write-Host "  FAIL: $(Get-RelativePath $f.FullName) is not referenced by any .toc in $($addonDirObj.Name)/src" -ForegroundColor Red
+                    $orphanFailures++
+                }
+            }
+            if ($orphanFailures -eq 0) {
+                Write-Host "  PASS: $($addonDirObj.Name) TOC completeness ($($srcLuaFiles.Count) Lua files checked)" -ForegroundColor Green
+            }
+            $failures += $orphanFailures
         }
-        $failures += $tocFailures
     }
 
-    # 2. Scan addon source files for Lua 5.2+ constructs forbidden in WoW Lua 5.1
-    $luaFiles = @(Get-ChildItem $addonsRoot -Recurse -Filter "*.lua" | Where-Object { (Get-RelativePath $_.FullName) -match '^addons/[^/]+/src/' })
+    # 2. Scan addon source files for Lua 5.2+ constructs and WoW: Forever engine gotchas
+    $luaFiles = @()
+    foreach ($addonDirObj in $addonDirs) {
+        $srcDir = Join-Path $addonDirObj.FullName "src"
+        if (Test-Path $srcDir) {
+            $luaFiles += @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Sort-Object FullName)
+        }
+    }
     $scanFailures = 0
     foreach ($f in $luaFiles) {
+        $relPath = Get-RelativePath $f.FullName
         $lines = Get-Content $f.FullName
         $lineNo = 0
         foreach ($raw in $lines) {
             $lineNo++
-            $code = $raw -replace '--.*$', ''
-            $code = $code -replace '"([^"\\]|\\.)*"', '""'
+            $noComment = $raw -replace '--.*$', ''
+            if ($noComment -match 'UNIT_HEALTH_FREQUENT') {
+                Write-Host "  FAIL: ${relPath}:${lineNo} uses removed Classic event UNIT_HEALTH_FREQUENT (use UNIT_HEALTH)" -ForegroundColor Red
+                $scanFailures++
+            }
+            $code = $noComment -replace '"([^"\\]|\\.)*"', '""'
             $code = $code -replace "'([^'\\]|\\.)*'", "''"
             if ($code -match '\btable\.unpack\b') {
-                Write-Host "  FAIL: $(Get-RelativePath $f.FullName):$lineNo uses Lua 5.2+ table.unpack (use unpack)" -ForegroundColor Red
+                Write-Host "  FAIL: ${relPath}:${lineNo} uses Lua 5.2+ table.unpack (use unpack)" -ForegroundColor Red
                 $scanFailures++
             }
             if ($code -match '\bgoto\s+[A-Za-z_]') {
-                Write-Host "  FAIL: $(Get-RelativePath $f.FullName):$lineNo uses Lua 5.2+ goto" -ForegroundColor Red
+                Write-Host "  FAIL: ${relPath}:${lineNo} uses Lua 5.2+ goto" -ForegroundColor Red
+                $scanFailures++
+            }
+            if ($code -match '\bGetSpellInfo\s*\(') {
+                Write-Host "  FAIL: ${relPath}:${lineNo} calls removed Classic global GetSpellInfo (use C_Spell.GetSpellInfo)" -ForegroundColor Red
+                $scanFailures++
+            }
+            if ($code -match '\bGetContainerItemInfo\s*\(') {
+                Write-Host "  FAIL: ${relPath}:${lineNo} calls removed Classic global GetContainerItemInfo (use C_Container.GetContainerItemInfo)" -ForegroundColor Red
+                $scanFailures++
+            }
+            if ($code -match '\bUnitAura\s*\(') {
+                Write-Host "  FAIL: ${relPath}:${lineNo} calls removed Classic global UnitAura (use C_UnitAuras)" -ForegroundColor Red
+                $scanFailures++
+            }
+            if ($code -match '\bWOW_PROJECT_MAINLINE\b') {
+                Write-Host "  FAIL: ${relPath}:${lineNo} references WOW_PROJECT_MAINLINE (WoW: Forever reports Classic project ID; feature-detect APIs instead)" -ForegroundColor Red
                 $scanFailures++
             }
         }
     }
     if ($scanFailures -eq 0) {
-        Write-Host "  PASS: Lua 5.1 compatibility scan ($($luaFiles.Count) files)" -ForegroundColor Green
+        Write-Host "  PASS: Lua 5.1 & WoW: Forever compatibility scan ($($luaFiles.Count) files)" -ForegroundColor Green
     }
     $failures += $scanFailures
+}
+
+if ($TypeCheck) {
+    Write-Host "`n=== LuaLS Type Check ===" -ForegroundColor Cyan
+    $luals = Get-Command "lua-language-server" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $luals) {
+        Write-Host "  SKIP: lua-language-server not found on PATH" -ForegroundColor Yellow
+    } else {
+        Push-Location $repoRoot
+        try {
+            & $luals.Source --check $repoRoot --checklevel=Warning
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "  FAIL: LuaLS reported diagnostics" -ForegroundColor Red
+                $failures++
+            } else {
+                Write-Host "  PASS: LuaLS type check clean" -ForegroundColor Green
+            }
+        } finally {
+            Pop-Location
+        }
+    }
 }
 
 $luaExe = Resolve-Lua51
@@ -110,14 +211,20 @@ if (-not $luaExe) {
 
 # Discover addon source files and test suites here (portable), then hand them to the Lua runner.
 $runnerArgs = @()
-foreach ($addon in @(Get-ChildItem $addonsRoot -Directory | Sort-Object Name)) {
-    $srcDir = Join-Path $addon.FullName "src"
+if ($Quiet) {
+    $runnerArgs += "quiet=1"
+}
+if ($Filter) {
+    $runnerArgs += "filter=$Filter"
+}
+foreach ($addonDirObj in $addonDirs) {
+    $srcDir = Join-Path $addonDirObj.FullName "src"
     if (Test-Path $srcDir) {
         foreach ($f in @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Sort-Object FullName)) {
             $runnerArgs += "compile=$(Get-RelativePath $f.FullName)"
         }
     }
-    $testsDir = Join-Path $addon.FullName "tests"
+    $testsDir = Join-Path $addonDirObj.FullName "tests"
     if (Test-Path $testsDir) {
         foreach ($f in @(Get-ChildItem $testsDir -Recurse -Filter "*.tests.lua" | Sort-Object FullName)) {
             $runnerArgs += "test=$(Get-RelativePath $f.FullName)"
