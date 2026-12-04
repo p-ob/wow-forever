@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Friends presence status reading & switching**: fixed `Actions.GetSelfPresenceStatus()` to unpack the real 8-value `BNGetInfo()` tuple (`isAFK` at slot 5, `isDND` at slot 6, `appearOffline` at slot 8 instead of slots 10–12), updated `Actions.SetSelfPresenceStatus()` to only invoke the `C_BattleNet.Set*` transitions that actually need to change (preventing same-frame Battle.net RPC races), and listened for `PLAYER_FLAGS_CHANGED` on `"player"` to keep the status button synced.
+- **Live `#System` updates for `/dump` & `print()`**: `Actions.HandleDefaultChatAddMessage()` now calls `ChatWindow.OnNewMessage("channel:System", true)` so `/dump` and addon `print()` output renders immediately while viewing `#System` without needing to switch threads.
+
+### Changed
+- **Wider Chat filter input & cleaner search boxes**: scaled the per-thread Chat filter box dynamically with the conversation header width (140–280 px, 22 px tall, instead of a fixed 124×20 px) so the `"Filter (-exclude)..."` placeholder and longer queries no longer truncate; updated `Widgets.CreateSearchBox` to span the full right edge for placeholder text while the clear button is hidden and raised the query limit to 128 characters.
+- **Aligned Friends header controls**: standardized the right-column action buttons (`Online` status, `+ Add`, `Hide/Show Offline`, and `Ignore`) in the Friends tab to a uniform `92` px width so all right-side buttons and adjacent input fields align cleanly.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added

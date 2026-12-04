@@ -178,16 +178,17 @@ return function(T)
                 _G.BNAcceptFriendInvite = function(id) table.insert(accepted, id) end
                 _G.BNDeclineFriendInvite = function(id) table.insert(declined, id) end
                 _G.BNConnected = function() return true end
+                local bnState = { afk = true, dnd = false, offline = false }
                 _G.BNGetInfo = function()
-                    return nil, nil, nil, "LFM UBRS", nil, nil, nil, nil, nil, false, true, false
+                    return nil, "Player#1234", 1, "LFM UBRS", bnState.afk, bnState.dnd, true, bnState.offline
                 end
                 _G.C_BattleNet = {
                     GetFriendInviteInfo = function()
                         return { inviteID = 99, accountName = "Thrall#0001", isBattleTag = true }
                     end,
-                    SetAppearOffline = function(v) statusCalls.offline = v end,
-                    SetAFK = function(v) statusCalls.afk = v end,
-                    SetDND = function(v) statusCalls.dnd = v end,
+                    SetAppearOffline = function(v) statusCalls.offline = v; bnState.offline = v end,
+                    SetAFK = function(v) statusCalls.afk = v; bnState.afk = v end,
+                    SetDND = function(v) statusCalls.dnd = v; bnState.dnd = v end,
                     SetCustomMessage = function(msg)
                         table.insert(broadcasts, msg)
                         return true
@@ -232,6 +233,19 @@ return function(T)
                 T.assertTrue(ns.Actions.SetSelfPresenceStatus("dnd"), "set DND status")
                 T.assertEqual(statusCalls.dnd, true, "SetDND(true) called")
                 T.assertEqual(statusCalls.afk, false, "SetAFK(false) called")
+                T.assertEqual(statusCalls.offline, nil, "SetAppearOffline not redundantly called when already online")
+
+                statusCalls = {}
+                T.assertTrue(ns.Actions.SetSelfPresenceStatus("offline"), "set Appear Offline status")
+                T.assertEqual(statusCalls.offline, true, "SetAppearOffline(true) called")
+                T.assertEqual(ns.Actions.GetSelfPresenceStatus(), "offline", "parsed Appear Offline from BNGetInfo slot 8")
+
+                statusCalls = {}
+                T.assertTrue(ns.Actions.SetSelfPresenceStatus("online"), "return to Online from Appear Offline + DND")
+                T.assertEqual(statusCalls.offline, false, "SetAppearOffline(false) called")
+                T.assertEqual(statusCalls.dnd, false, "SetDND(false) called")
+                T.assertEqual(statusCalls.afk, nil, "SetAFK not redundantly called when already false")
+                T.assertEqual(ns.Actions.GetSelfPresenceStatus(), "online", "parsed Online status")
 
                 T.assertTrue(ns.Actions.SetBroadcastMessage("  Raid at 8pm  "), "set broadcast")
                 T.assertEqual(broadcasts[1], "Raid at 8pm", "trimmed broadcast sent")

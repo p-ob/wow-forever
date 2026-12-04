@@ -60,6 +60,9 @@ local state = {
     lastContentHeight = 1,
     lastBroadcastSynced = nil,
     confirmRemoveKey = nil,
+    optimisticStatus = nil,
+    optimisticStatusUntil = 0,
+    optimisticStatusToken = 0,
 }
 
 ---@param entry YapperFriendRosterEntry
@@ -231,6 +234,9 @@ end
 
 local function showStatusMenu(anchorBtn)
     local curStatus = Actions.GetSelfPresenceStatus()
+    if state.optimisticStatus and (GetTime and GetTime() or 0) < (state.optimisticStatusUntil or 0) then
+        curStatus = state.optimisticStatus
+    end
     local order = { "online", "afk", "dnd", "offline" }
     local options = {}
     for i = 1, #order do
@@ -242,7 +248,21 @@ local function showStatusMenu(anchorBtn)
         })
     end
     Widgets.ShowSelectMenu("Presence Status", options, curStatus, function(key)
-        Actions.SetSelfPresenceStatus(key)
+        if Actions.SetSelfPresenceStatus(key) then
+            state.optimisticStatus = key
+            state.optimisticStatusUntil = (GetTime and GetTime() or 0) + 2.5
+            state.optimisticStatusToken = (state.optimisticStatusToken or 0) + 1
+            local token = state.optimisticStatusToken
+            if C_Timer and C_Timer.After then
+                C_Timer.After(2.6, function()
+                    if token == state.optimisticStatusToken and state.optimisticStatus then
+                        state.optimisticStatus = nil
+                        state.optimisticStatusUntil = 0
+                        FriendsView.Refresh()
+                    end
+                end)
+            end
+        end
         FriendsView.Refresh()
     end, { anchor = anchorBtn })
 end
@@ -635,9 +655,19 @@ function FriendsView.Refresh()
     )
     Widgets.SetTabActive(ui.subTabButtons.ignore, state.subTab == "ignore", string.format("Ignore (%d)", ignoreCount))
 
-    -- Status button
+    -- Status button (optimistically reflects a just-selected status while Battle.net confirms)
+    local displayStatus = selfStatus
+    if state.optimisticStatus then
+        local now = GetTime and GetTime() or 0
+        if selfStatus == state.optimisticStatus or now >= (state.optimisticStatusUntil or 0) then
+            state.optimisticStatus = nil
+            state.optimisticStatusUntil = 0
+        else
+            displayStatus = state.optimisticStatus
+        end
+    end
     if ui.statusBtn and ui.statusBtn._label then
-        local meta = STATUS_META[selfStatus] or STATUS_META.online
+        local meta = STATUS_META[displayStatus] or STATUS_META.online
         ui.statusBtn._label:SetText("   " .. meta.label)
         if ui.statusDot then
             ui.statusDot:SetColorTexture(meta.r, meta.g, meta.b, 1.0)
@@ -921,10 +951,12 @@ function FriendsView.Mount(container, mainFrame)
         prevTab = btn
     end
 
+    local ACTION_BTN_WIDTH = 92
+
     local statusBtn = Widgets.CreateActionButton(subTabBar, "   Online", function(self)
         showStatusMenu(self)
     end)
-    statusBtn:SetSize(86, 22)
+    statusBtn:SetSize(ACTION_BTN_WIDTH, 22)
     statusBtn:SetPoint("RIGHT", subTabBar, "RIGHT", 0, 0)
     local statusDot = statusBtn:CreateTexture(nil, "OVERLAY")
     statusDot:SetSize(8, 8)
@@ -942,7 +974,7 @@ function FriendsView.Mount(container, mainFrame)
     ui.broadcastRow = broadcastRow
 
     local addFriendBtn = Widgets.CreateActionButton(broadcastRow, "+ Add", showAddFriendPrompt)
-    addFriendBtn:SetSize(64, 24)
+    addFriendBtn:SetSize(ACTION_BTN_WIDTH, 24)
     addFriendBtn:SetPoint("RIGHT", broadcastRow, "RIGHT", 0, 0)
     Widgets.AttachTooltip(addFriendBtn, "Add Friend", "Add a character friend by name or send a Battle.net friend request via BattleTag#1234.")
     ui.addFriendBtn = addFriendBtn
@@ -972,7 +1004,7 @@ function FriendsView.Mount(container, mainFrame)
         state.showOffline = not state.showOffline
         FriendsView.Refresh()
     end)
-    offlineToggleBtn:SetSize(86, 24)
+    offlineToggleBtn:SetSize(ACTION_BTN_WIDTH, 24)
     offlineToggleBtn:SetPoint("RIGHT", searchRow, "RIGHT", 0, 0)
     ui.offlineToggleBtn = offlineToggleBtn
 
@@ -999,7 +1031,7 @@ function FriendsView.Mount(container, mainFrame)
             FriendsView.Refresh()
         end
     end)
-    addIgnoreBtn:SetSize(64, 24)
+    addIgnoreBtn:SetSize(ACTION_BTN_WIDTH, 24)
     addIgnoreBtn:SetPoint("RIGHT", ignoreRow, "RIGHT", 0, 0)
 
     local ignoreInput = Widgets.CreateTextInput(ignoreRow, {

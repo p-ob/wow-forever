@@ -555,6 +555,9 @@ function ChatWindow.OnSizeChanged()
     if ChatUI.UpdateSidebarScrollLayout then
         ChatUI.UpdateSidebarScrollLayout()
     end
+    if ChatUI.UpdateThreadSearchBoxWidth then
+        ChatUI.UpdateThreadSearchBoxWidth()
+    end
     if ChatUI.ReflowMessages then
         ChatUI.ReflowMessages()
     else

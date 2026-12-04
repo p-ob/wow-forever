@@ -1511,11 +1511,33 @@ function ChatUI.RenderActiveConversation()
             end
         end
     end
+    ChatUI.UpdateThreadSearchBoxWidth()
 
     local emptyMsg = (kind == "channel")
         and ("No saved messages in #" .. val .. " yet.")
         or "No messages recorded yet."
     renderMessageLines(rendered, emptyMsg, true, liveChannelShard)
+end
+
+function ChatUI.UpdateThreadSearchBoxWidth()
+    if not ui.threadSearchBox or not ui.threadHeader then
+        return
+    end
+    local headerW = ui.threadHeader:GetWidth() or 0
+    if headerW <= 0 then
+        ui.threadSearchBox:SetWidth(180)
+        return
+    end
+    local extraBtnW = 0
+    if ui.filteredToggleBtn and ui.filteredToggleBtn:IsShown() then
+        extraBtnW = (ui.filteredToggleBtn:GetWidth() or 74) + 4
+    elseif ui.guildRosterBtn and ui.guildRosterBtn:IsShown() then
+        extraBtnW = (ui.guildRosterBtn:GetWidth() or 74) + 4
+    end
+    local maxFit = math.max(140, math.floor(headerW - 132 - extraBtnW))
+    local target = math.floor(headerW * 0.48)
+    local width = math.max(140, math.min(280, maxFit, target))
+    ui.threadSearchBox:SetWidth(width)
 end
 
 ---@param rightPane Frame
@@ -1544,8 +1566,8 @@ function ChatUI.BuildConversationPane(rightPane)
             ChatUI.RenderActiveConversation()
         end
     end)
-    ui.threadSearchBox:SetSize(124, 20)
-    ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+    ui.threadSearchBox:SetSize(180, 22)
+    ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -3)
 
     ui.filteredToggleBtn = Widgets.CreateActionButton(threadHeader, "0 filtered", function()
         local tid = state.activeThreadId
@@ -1556,7 +1578,7 @@ function ChatUI.BuildConversationPane(rightPane)
         state.showFilteredInThread[tid] = not state.showFilteredInThread[tid]
         ChatUI.RenderActiveConversation()
     end)
-    ui.filteredToggleBtn:SetSize(74, 20)
+    ui.filteredToggleBtn:SetSize(74, 22)
     ui.filteredToggleBtn:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -4, 0)
     ui.filteredToggleBtn:Hide()
     Widgets.AttachTooltip(ui.filteredToggleBtn, "Filtered Messages", "Click to temporarily show or re-hide messages matched by your Chat filter keywords in this thread.")
@@ -1627,7 +1649,7 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.guildRosterBtn = Widgets.CreateActionButton(threadHeader, "Online", function()
         openGuildRosterMenu(1)
     end)
-    ui.guildRosterBtn:SetSize(74, 20)
+    ui.guildRosterBtn:SetSize(74, 22)
     ui.guildRosterBtn:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -4, 0)
     ui.guildRosterBtn:Hide()
     Widgets.AttachTooltip(ui.guildRosterBtn, "Online Guild Members", "Click to view online guild members and jump straight into a DM.")

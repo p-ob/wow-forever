@@ -150,9 +150,19 @@ return function(T)
                 T.assertFalse(ns.Actions.HandleDefaultChatAddMessage("[DBM] Pull in 5s", nil), "skipped when Blizzard chat visible")
                 T.assertEqual(#ns.Store.GetSystemMessages(), 0, "no system message when visible")
 
-                -- Captures addon/print lines (chatID == nil) when hidden
+                -- Captures addon/print lines (chatID == nil) when hidden and notifies ChatWindow so #System updates live
+                local notifiedThread, notifiedSelf = nil, nil
+                ns.UI = ns.UI or {}
+                ns.UI.ChatWindow = {
+                    OnNewMessage = function(tid, isSelf)
+                        notifiedThread = tid
+                        notifiedSelf = isSelf
+                    end,
+                }
                 ns.Store.SetHideBlizzardChat(true)
                 T.assertTrue(ns.Actions.HandleDefaultChatAddMessage("[DBM] Pull in 5s", nil), "captures addon print when hidden")
+                T.assertEqual(notifiedThread, "channel:System", "marks #System dirty via OnNewMessage")
+                T.assertTrue(notifiedSelf, "passes isSelf=true so addon prints don't trigger unread badges")
 
                 -- Skips Blizzard CHAT_MSG_* lines that carry a numeric chatID
                 T.assertFalse(ns.Actions.HandleDefaultChatAddMessage("Player says: hi", 1), "skips native chatID lines")

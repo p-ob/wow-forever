@@ -421,10 +421,13 @@ function Actions.HandleDefaultChatAddMessage(msg, chatID)
     end
 
     capturingDefaultChat = true
-    local ok, recorded = pcall(Store.RecordSystemMessage, "addon", trimmed, "", nil, nil)
+    local ok, recorded, threadId = pcall(Store.RecordSystemMessage, "addon", trimmed, "", nil, nil)
     capturingDefaultChat = false
 
     if ok and recorded then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnNewMessage then
+            ns.UI.ChatWindow.OnNewMessage(threadId or "channel:System", true, trimmed)
+        end
         if not defaultChatRefreshPending then
             defaultChatRefreshPending = true
             local function doRefresh()
