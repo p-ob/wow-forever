@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### Added
 - **`Friends` tab (`Chat | Friends | Analytics`, `/yap friends`)**:
   - Unified Character (`C_FriendList`) and Battle.net (`C_BattleNet`) friends roster grouped into **Online** and **Offline** sections with live online/pending-invite counts on the tab, search, `Hide Offline` toggle, **Pin to Top / Unpin** favorites (with gold pushpin icons, saved account-wide), one-click **DM** (opens straight in Yapper Chat) and **Inv** buttons, and right-click context menus (**Direct Message**, **Invite to Party**, **View Profile**, **Pin to Top/Unpin**, **Edit Friend Note**, and confirmed **Remove Friend**).
