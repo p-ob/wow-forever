@@ -235,8 +235,10 @@ local function createMockFrame(frameType, name, parent, template)
     function frame:GetRect() return self._left, self._bottom, self._width, self._height end
     function frame:SetClampedToScreen() end
     function frame:SetClampRectInsets() end
-    function frame:SetMovable() end
-    function frame:SetResizable() end
+    function frame:SetMovable(v) self._movable = v and true or false end
+    function frame:IsMovable() return self._movable == true end
+    function frame:SetResizable(v) self._resizable = v and true or false end
+    function frame:IsResizable() return self._resizable == true end
     function frame:SetResizeBounds() end
     function frame:SetMinResize() end
     function frame:SetMaxResize() end

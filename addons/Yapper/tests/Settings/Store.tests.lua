@@ -106,6 +106,11 @@ return function(T)
                 T.assertFalse(ns.Store.GetHideBlizzardChat(), "hide blizzard chat off by default")
                 ns.Store.SetHideBlizzardChat(true)
                 T.assertTrue(ns.Store.GetHideBlizzardChat(), "hide blizzard chat enabled")
+                T.assertFalse(ns.Store.GetWindowLocked(), "window lock off by default")
+                ns.Store.SetWindowLocked(true)
+                T.assertTrue(ns.Store.GetWindowLocked(), "window lock enabled")
+                ns.Store.SetWindowLocked(false)
+                T.assertFalse(ns.Store.GetWindowLocked(), "window lock disabled")
 
                 -- Retention cap pruning & DM eviction protection
                 ns.Store.RecordMessage("secret dm", "Chatter-Camelot", "Whisper", "Whisper", "Player-1001-0000CHAT", 599)

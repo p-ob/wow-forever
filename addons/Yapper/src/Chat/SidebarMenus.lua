@@ -70,8 +70,49 @@ local function openHeaderMenu(e)
                 end)
             end,
         })
+    elseif sectionKey == "dms" and ChatWindow.OpenDM and Widgets.ShowPromptDialog then
+        table.insert(items, {
+            label = "New Direct Message...",
+            color = Theme.SUCCESS,
+            onClick = function()
+                Widgets.ShowPromptDialog("New Direct Message (character name)", "", "Open DM", function(input)
+                    local clean = Util.Trim(input)
+                    if clean ~= "" then
+                        local normalizedKey = Util.NormalizePlayer(clean)
+                        local existingKey = Store.FindPlayerByName
+                            and (Store.FindPlayerByName(normalizedKey) or Store.FindPlayerByName(clean))
+                            or nil
+                        local targetKey = existingKey or normalizedKey
+                        if targetKey and targetKey ~= "" then
+                            ChatWindow.OpenDM(targetKey)
+                        end
+                    end
+                end)
+            end,
+        })
     end
     Widgets.ShowContextMenu(e.label, items)
+end
+
+local function openAllChatMenu()
+    local totalUnread = Store.GetTotalUnread and Store.GetTotalUnread() or 0
+    ---@type YapperContextMenuItem[]
+    local items = {
+        {
+            label = totalUnread > 0 and ("Mark All as Read (" .. tostring(totalUnread) .. ")") or "Mark All as Read",
+            disabled = totalUnread <= 0,
+            onClick = function()
+                if Store.ClearAllUnread then
+                    Store.ClearAllUnread()
+                end
+                if ChatUI.NotifyExternalBadges then
+                    ChatUI.NotifyExternalBadges()
+                end
+                ChatWindow.Refresh()
+            end,
+        },
+    }
+    Widgets.ShowContextMenu("All Chat", items)
 end
 
 ---@param e YapperChatSidebarEntry
@@ -251,6 +292,14 @@ local function openPartyMenu(e)
                 end
             end,
         },
+        {
+            label = "View Combat Stats",
+            onClick = function()
+                if ChatWindow.OpenParty then
+                    ChatWindow.OpenParty(party.id, "stats")
+                end
+            end,
+        },
         { isDivider = true },
         {
             label = expanded and "Collapse Members" or "Expand Members",
@@ -319,6 +368,8 @@ function ChatUI.OpenSidebarContextMenu(e)
     end
     if e.kind == "header" and e.sectionKey then
         openHeaderMenu(e)
+    elseif e.kind == "all" then
+        openAllChatMenu()
     elseif e.kind == "dm" and e.dm then
         openDMMenu(e)
     elseif e.kind == "channel" and e.channelName then
