@@ -968,3 +968,171 @@ function Util.MatchesSearchQuery(haystackLower, positiveLower, excludeTerms)
     end
     return true
 end
+
+---Splits a long outgoing chat message into chunks of at most `maxBytes` (default 255),
+---splitting cleanly on word boundaries without ever breaking WoW hyperlinks or UTF-8 characters.
+---@param text string
+---@param maxBytes? integer
+---@return string[] chunks
+function Util.SplitChatMessage(text, maxBytes)
+    if type(text) ~= "string" then
+        return {}
+    end
+    local trimmed = Util.Trim(text)
+    if trimmed == "" then
+        return {}
+    end
+    local limit = (type(maxBytes) == "number" and maxBytes >= 4) and math.floor(maxBytes) or 255
+    if #trimmed <= limit then
+        return { trimmed }
+    end
+
+    -- Tokenize into atomic pieces: full color+hyperlink escapes, bare hyperlinks, or plain runs
+    local tokens = {}
+    local idx = 1
+    local len = #trimmed
+    while idx <= len do
+        local pipePos = trimmed:find("|", idx, true)
+        if not pipePos then
+            table.insert(tokens, { text = trimmed:sub(idx), atomic = false })
+            break
+        end
+        if pipePos > idx then
+            table.insert(tokens, { text = trimmed:sub(idx, pipePos - 1), atomic = false })
+        end
+        -- Check for |cAARRGGBB|H...|h...|h|r or |cn...:|H...|h...|h|r
+        local code = trimmed:sub(pipePos + 1, pipePos + 1)
+        local endPos = nil
+        if code == "c" then
+            local afterColor
+            if trimmed:sub(pipePos + 2, pipePos + 2) == "n" then
+                local colon = trimmed:find(":", pipePos + 3, true)
+                afterColor = colon and (colon + 1) or nil
+            else
+                afterColor = pipePos + 10
+            end
+            if afterColor and trimmed:sub(afterColor, afterColor + 1) == "|H" then
+                local h1 = trimmed:find("|h", afterColor + 2, true)
+                local h2 = h1 and trimmed:find("|h", h1 + 2, true) or nil
+                if h2 then
+                    local afterH = h2 + 2
+                    if trimmed:sub(afterH, afterH + 1) == "|r" then
+                        endPos = afterH + 1
+                    else
+                        endPos = h2 + 1
+                    end
+                end
+            end
+        elseif code == "H" then
+            local h1 = trimmed:find("|h", pipePos + 2, true)
+            local h2 = h1 and trimmed:find("|h", h1 + 2, true) or nil
+            if h2 then
+                endPos = h2 + 1
+            end
+        end
+
+        if endPos then
+            table.insert(tokens, { text = trimmed:sub(pipePos, endPos), atomic = true })
+            idx = endPos + 1
+        else
+            table.insert(tokens, { text = "|", atomic = false })
+            idx = pipePos + 1
+        end
+    end
+
+    -- Further split non-atomic segments into word/whitespace units
+    local units = {}
+    for i = 1, #tokens do
+        local tok = tokens[i]
+        if tok.atomic then
+            table.insert(units, tok)
+        else
+            local seg = tok.text
+            local pos = 1
+            local segLen = #seg
+            while pos <= segLen do
+                local wsS, wsE = seg:find("%s+", pos)
+                if wsS == pos then
+                    table.insert(units, { text = seg:sub(wsS, wsE), atomic = false, isSpace = true })
+                    pos = wsE + 1
+                elseif wsS then
+                    table.insert(units, { text = seg:sub(pos, wsS - 1), atomic = false })
+                    pos = wsS
+                else
+                    table.insert(units, { text = seg:sub(pos), atomic = false })
+                    break
+                end
+            end
+        end
+    end
+
+    -- Helper to split an oversized plain word without cutting a UTF-8 multibyte character
+    local function splitLongWord(word, maxLen)
+        local parts = {}
+        local p = 1
+        local wLen = #word
+        while p <= wLen do
+            local e = math.min(wLen, p + maxLen - 1)
+            if e < wLen then
+                -- Back up if the next byte is a UTF-8 continuation byte (0x80..0xBF)
+                while e >= p do
+                    local nextByte = word:byte(e + 1)
+                    if nextByte and nextByte >= 128 and nextByte < 192 then
+                        e = e - 1
+                    else
+                        break
+                    end
+                end
+                if e < p then
+                    e = math.min(wLen, p + maxLen - 1)
+                end
+            end
+            table.insert(parts, word:sub(p, e))
+            p = e + 1
+        end
+        return parts
+    end
+
+    local chunks = {}
+    local cur = ""
+
+    local function flush()
+        local c = Util.Trim(cur)
+        if c ~= "" then
+            table.insert(chunks, c)
+        end
+        cur = ""
+    end
+
+    for i = 1, #units do
+        local u = units[i]
+        local piece = u.text
+        if u.isSpace then
+            if cur ~= "" and (#cur + #piece) <= limit then
+                cur = cur .. piece
+            elseif cur ~= "" then
+                flush()
+            end
+        elseif (#cur + #piece) <= limit then
+            cur = cur .. piece
+        else
+            if cur ~= "" then
+                flush()
+            end
+            if #piece <= limit or u.atomic then
+                cur = piece
+            else
+                local subParts = splitLongWord(piece, limit)
+                for j = 1, #subParts do
+                    if j < #subParts then
+                        table.insert(chunks, subParts[j])
+                    else
+                        cur = subParts[j]
+                    end
+                end
+            end
+        end
+    end
+    flush()
+    return chunks
+end

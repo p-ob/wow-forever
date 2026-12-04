@@ -425,10 +425,24 @@ function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID)
     end
 
     if C_BattleNet and C_BattleNet.SendWhisper then
-        local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, trimmed)
-        if ok and sent ~= false then
-            return true
+        if #trimmed <= 255 then
+            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, trimmed)
+            if ok and sent ~= false then
+                return true
+            end
+            return false
         end
+        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(trimmed, 255) or { trimmed:sub(1, 255) }
+        local sentAny = false
+        for i = 1, #chunks do
+            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, chunks[i])
+            if ok and sent ~= false then
+                sentAny = true
+            else
+                break
+            end
+        end
+        return sentAny
     end
     local legacySend = _G["BNSendWhisper"]
     if type(legacySend) == "function" then

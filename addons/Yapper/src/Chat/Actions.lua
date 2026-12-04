@@ -266,8 +266,22 @@ function Actions.SendChat(message, chatType, target, languageID)
     end
 
     if C_ChatInfo and C_ChatInfo.SendChatMessage then
-        local ok = pcall(C_ChatInfo.SendChatMessage, trimmed, chatType, langArg, resolvedTarget and tostring(resolvedTarget) or nil)
-        return ok and true or false
+        local targetStr = resolvedTarget and tostring(resolvedTarget) or nil
+        if #trimmed <= 255 then
+            local ok = pcall(C_ChatInfo.SendChatMessage, trimmed, chatType, langArg, targetStr)
+            return ok and true or false
+        end
+        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(trimmed, 255) or { trimmed:sub(1, 255) }
+        local sentAny = false
+        for i = 1, #chunks do
+            local ok = pcall(C_ChatInfo.SendChatMessage, chunks[i], chatType, langArg, targetStr)
+            if ok then
+                sentAny = true
+            else
+                break
+            end
+        end
+        return sentAny
     end
     return false
 end
