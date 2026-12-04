@@ -322,9 +322,7 @@ function ChatUI.BuildPartyStatsPane(rightPane)
     ui.partyStatsSessionBtn:SetPoint("LEFT", toolbar, "LEFT", 0, 2)
     Widgets.AttachTooltip(ui.partyStatsSessionBtn, "Combat Session", "Switch between Overall, Current fight, or any recorded pull.")
 
-    ui.partyStatsResetBtn = Widgets.CreateActionButton(toolbar, "Reset", function() end)
-    ui.partyStatsResetBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyStatsResetBtn:SetScript("OnClick", function(_, button)
+    ui.partyStatsResetBtn = Widgets.CreateActionButton(toolbar, "Reset", function(_, button)
         if button == "RightButton" then
             local resetInst = Actions.IsResetOnNewInstanceEnabled and Actions.IsResetOnNewInstanceEnabled() or false
             Widgets.ShowContextMenu("Combat Stats Reset", {
@@ -372,13 +370,12 @@ function ChatUI.BuildPartyStatsPane(rightPane)
         Actions.ResetDamageMeter()
         ChatWindow.Refresh()
     end)
+    ui.partyStatsResetBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     ui.partyStatsResetBtn:SetSize(48, 20)
     ui.partyStatsResetBtn:SetPoint("RIGHT", toolbar, "RIGHT", 0, 2)
     Widgets.AttachTooltip(ui.partyStatsResetBtn, "Reset Combat Stats", "Left-click twice: reset sessions  ·  Right-click: auto-reset options.")
 
-    ui.partyStatsShareBtn = Widgets.CreateActionButton(toolbar, "Share", function() end)
-    ui.partyStatsShareBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyStatsShareBtn:SetScript("OnClick", function(_, button)
+    ui.partyStatsShareBtn = Widgets.CreateActionButton(toolbar, "Share", function(_, button)
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
         local party = (kind == "party") and Store.GetPartyById(val) or nil
         local isArchived = (party and not party.active) and true or false
@@ -405,6 +402,7 @@ function ChatUI.BuildPartyStatsPane(rightPane)
             end
         end
     end)
+    ui.partyStatsShareBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     ui.partyStatsShareBtn:SetSize(48, 20)
     ui.partyStatsShareBtn:SetPoint("RIGHT", ui.partyStatsResetBtn, "LEFT", -4, 0)
     Widgets.AttachTooltip(ui.partyStatsShareBtn, "Share Stats", "Left-click: post top 5 to party/raid chat  ·  Right-click: copy summary.")

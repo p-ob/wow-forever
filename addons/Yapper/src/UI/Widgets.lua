@@ -818,7 +818,10 @@ end
 ---@param soundKey? string|false
 ---@return YapperStyledButton
 function Widgets.CreateCloseButton(parent, onClick, soundKey)
-    local key = (soundKey ~= nil) and soundKey or false
+    local key = false
+    if soundKey ~= nil then
+        key = soundKey
+    end
     return Widgets.CreateTitleButton(parent, "x", Theme.CLOSE_HOVER, onClick, key)
 end
 
@@ -949,7 +952,10 @@ function Widgets.CreateTabButton(parent, labelText, onClick, opts)
     btn:SetScript("OnLeave", function(self)
         Widgets.SetTabActive(self, self._isActive)
     end)
-    local tabSound = (opts.sound ~= nil) and opts.sound or "tab"
+    local tabSound = "tab"
+    if opts.sound ~= nil then
+        tabSound = opts.sound
+    end
     btn:SetScript("OnClick", wrapClickSound(onClick, tabSound))
 
     return btn
@@ -1542,15 +1548,11 @@ local promptDialog = {
 
 function Widgets.HidePromptDialog()
     if promptDialog.frame then
-        local wasShown = promptDialog.frame:IsShown()
         if promptDialog.editBox then
             promptDialog.editBox:ClearFocus()
         end
         promptDialog.onSubmit = nil
         promptDialog.frame:Hide()
-        if wasShown then
-            Util.PlayUISound("close")
-        end
     end
 end
 
@@ -1622,6 +1624,9 @@ function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
         promptDialog.okBtn = okBtn
 
         frame:Hide()
+        frame:SetScript("OnHide", function()
+            Util.PlayUISound("close")
+        end)
         Widgets.RegisterEscClosable("YapperPromptDialog")
         promptDialog.frame = frame
     end

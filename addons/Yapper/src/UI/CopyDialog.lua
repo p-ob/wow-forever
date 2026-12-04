@@ -76,6 +76,9 @@ local function buildDialog()
     hint:SetText("Press Ctrl+C to copy (closes automatically)")
 
     dialogFrame:Hide()
+    dialogFrame:SetScript("OnHide", function()
+        Util.PlayUISound("close")
+    end)
     Widgets.RegisterEscClosable("YapperCopyDialog")
 end
 
@@ -116,11 +119,7 @@ end
 
 function CopyDialog.Hide()
     if dialogFrame then
-        local wasShown = dialogFrame:IsShown()
         editBox:ClearFocus()
         dialogFrame:Hide()
-        if wasShown then
-            Util.PlayUISound("close")
-        end
     end
 end

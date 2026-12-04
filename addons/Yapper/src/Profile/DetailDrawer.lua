@@ -447,6 +447,9 @@ function DetailDrawer.Create(parent, onClose)
     drawerFrame:SetClampedToScreen(true)
     drawerFrame:EnableMouse(true)
     drawerFrame:Hide()
+    drawerFrame:SetScript("OnHide", function()
+        Util.PlayUISound("close")
+    end)
     Widgets.RegisterEscClosable("YapperDetailFrame")
     ui.drawerFrame = drawerFrame
 
@@ -917,11 +920,7 @@ function DetailDrawer.Hide()
     state.currentPlayerKey = nil
     state.currentZoneId = nil
     if ui.drawerFrame then
-        local wasShown = ui.drawerFrame:IsShown()
         ui.drawerFrame:Hide()
-        if wasShown then
-            Util.PlayUISound("close")
-        end
     end
 end
 

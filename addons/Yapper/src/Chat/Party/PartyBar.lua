@@ -46,9 +46,7 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     ui.partyStatsTab:SetSize(56, 22)
     ui.partyStatsTab:SetPoint("LEFT", ui.partyLootTab, "RIGHT", 4, 0)
 
-    ui.partyStatsMetricBtn = Widgets.CreateActionButton(partyTabBar, "Damage", function() end)
-    ui.partyStatsMetricBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyStatsMetricBtn:SetScript("OnClick", function(_, button)
+    ui.partyStatsMetricBtn = Widgets.CreateActionButton(partyTabBar, "Damage", function(_, button)
         if button == "RightButton" and Actions.GetPartyStatMetrics then
             local metrics = Actions.GetPartyStatMetrics()
             local curKey = state.partyStatsMetricKey or "damage"
@@ -71,6 +69,7 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
             ChatWindow.Refresh()
         end
     end)
+    ui.partyStatsMetricBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     ui.partyStatsMetricBtn:SetSize(104, 22)
     ui.partyStatsMetricBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
     ui.partyStatsMetricBtn:Hide()
@@ -88,9 +87,7 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     ui.partyLootFilterBtn:Hide()
     Widgets.AttachTooltip(ui.partyLootFilterBtn, "Loot Quality Filter", "Cycle between Uncommon+ (default), Rare+, and All Loot.")
 
-    ui.partyPullBtn = Widgets.CreateActionButton(partyTabBar, "Pull", function() end)
-    ui.partyPullBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyPullBtn:SetScript("OnClick", function(_, button)
+    ui.partyPullBtn = Widgets.CreateActionButton(partyTabBar, "Pull", function(_, button)
         if button == "RightButton" then
             Widgets.ShowContextMenu("Pull Countdown", {
                 { label = "Pull in 5s", onClick = function() Actions.DoPullCountdown(5) end },
@@ -103,6 +100,7 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
             Actions.DoPullCountdown(10)
         end
     end)
+    ui.partyPullBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     ui.partyPullBtn:SetSize(42, 22)
     ui.partyPullBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
     ui.partyPullBtn:Hide()

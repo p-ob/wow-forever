@@ -145,7 +145,8 @@ end
 
 ---@param collapsed boolean
 ---@param skipPersist? boolean
-local function applyCollapsedState(collapsed, skipPersist)
+---@param skipSound? boolean
+local function applyCollapsedState(collapsed, skipPersist, skipSound)
     state.isCollapsed = collapsed and true or false
     if not ui.frame then
         return
@@ -187,7 +188,7 @@ local function applyCollapsedState(collapsed, skipPersist)
     if not state.isCollapsed and not skipPersist then
         notifyActivate(state.activeTab)
     end
-    if not skipPersist and ui.frame:IsShown() then
+    if not skipPersist and not skipSound and ui.frame:IsShown() then
         Util.PlayUISound(state.isCollapsed and "close" or "open")
     end
 end
@@ -225,13 +226,14 @@ function MainWindow.OpenTab(tab)
     if not ui.frame then
         return
     end
-    if not ui.frame:IsShown() then
+    local wasShown = ui.frame:IsShown()
+    if not wasShown then
         ui.frame:Show()
         Store.SetChatWindowShown(true)
         Util.PlayUISound("open")
     end
     if state.isCollapsed then
-        applyCollapsedState(false)
+        applyCollapsedState(false, false, not wasShown)
     end
     MainWindow.SetTab(tab)
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
@@ -294,7 +296,7 @@ function MainWindow.ToggleCollapse()
     if not ui.frame:IsShown() then
         MainWindow.Show()
         if state.isCollapsed then
-            applyCollapsedState(false)
+            applyCollapsedState(false, false, true)
         end
         return
     end
