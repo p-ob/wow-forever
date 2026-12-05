@@ -436,20 +436,9 @@ local function scoreCandidates(list, totals)
                 end
             end
 
-            -- 2. Execution (0-15 pts): low avoidable, or role-appropriate clean play when Avoidable isn't tracked
+            -- 2. Execution (0-15 pts): role-appropriate clean play (aggro control for Tanks, avoidable/positioning for DPS & Healers)
             local execPts = 10
-            if totalAvoid > 0 then
-                local avoidShare = c.avoidable / totalAvoid
-                if c.avoidable == 0 then
-                    execPts = 15
-                elseif avoidShare < 0.15 then
-                    execPts = 11
-                elseif avoidShare < 0.30 then
-                    execPts = 6
-                else
-                    execPts = 0
-                end
-            elseif c.role == "TANK" then
+            if c.role == "TANK" then
                 local expectedAggro = 0.65 / math.max(1, numTanks)
                 if takenShare >= expectedAggro then
                     execPts = 15
@@ -460,6 +449,29 @@ local function scoreCandidates(list, totals)
                 else
                     execPts = 4
                 end
+                if totalAvoid > 0 and c.avoidable > 0 then
+                    local avoidShare = c.avoidable / totalAvoid
+                    if avoidShare >= 0.30 then
+                        execPts = math.max(0, execPts - 10)
+                    elseif avoidShare >= 0.15 then
+                        execPts = math.max(0, execPts - 5)
+                    else
+                        execPts = math.max(0, execPts - 2)
+                    end
+                end
+            elseif totalAvoid > 0 then
+                local avoidShare = c.avoidable / totalAvoid
+                if c.avoidable == 0 then
+                    execPts = 15
+                elseif avoidShare < 0.15 then
+                    execPts = 11
+                elseif avoidShare < 0.30 then
+                    execPts = 6
+                else
+                    execPts = 0
+                end
+            elseif c.damageTaken == 0 then
+                execPts = 15
             elseif avgNonTankTaken > 0 then
                 if c.damageTaken <= (avgNonTankTaken * 0.60) then
                     execPts = 15
@@ -519,7 +531,7 @@ local function scoreCandidates(list, totals)
             c.executionScore = math.floor(execPts + 0.5)
             c.utilityScore = math.floor(utilityPts + 0.5)
             c.survivalScore = survivalPts
-            c.mvpScore = clamp(math.floor(rolePts + execPts + utilityPts + survivalPts + 0.5), 0, 100)
+            c.mvpScore = clamp(c.roleScore + c.executionScore + c.utilityScore + c.survivalScore, 0, 100)
             c.reasons = reasons
         end
     end

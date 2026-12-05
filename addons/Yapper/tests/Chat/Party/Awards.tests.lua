@@ -537,6 +537,10 @@ return function(T)
                 T.assertTrue(byKey["healer"].roleScore >= 50, "solo healer with ~77% healing and 0 deaths earns >= 50 Role")
                 T.assertTrue(byKey["tank"].mvpScore >= 85, "dominant clean solo tank scores at MVP tier (>= 85)")
                 T.assertTrue(byKey["healer"].mvpScore >= 80, "clean solo healer scores at MVP tier (>= 80)")
+                for i = 1, #res.standings do
+                    local s = res.standings[i]
+                    T.assertEqual(s.mvpScore, s.roleScore + s.executionScore + s.utilityScore + s.survivalScore, "mvpScore equals exact sum of displayed pillar scores")
+                end
                 T.assertNotNil(res.totals, "exposes party-wide run totals")
                 T.assertEqual(res.totals.damage, 445300, "sums total party damage")
                 T.assertEqual(res.totals.damageTaken, 79190, "sums total party damage taken")
