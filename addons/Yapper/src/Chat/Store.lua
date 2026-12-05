@@ -995,3 +995,42 @@ function Store.GetTotalUnread()
     end
     return total
 end
+
+---@param threadId string
+---@return integer
+local function unreadThreadPriority(threadId)
+    if threadId:sub(1, 3) == "dm:" or threadId:sub(1, 5) == "bnet:" then
+        return 1
+    elseif threadId:sub(1, 6) == "party:" then
+        return 2
+    elseif threadId:sub(1, 8) == "channel:" then
+        return 3
+    end
+    return 4
+end
+
+---Returns all unread thread IDs (> 0, excluding muted channels), sorted by priority
+---(Direct Messages -> Party/Raid -> Channels -> other) and then thread ID.
+---@return string[]
+function Store.GetUnreadThreads()
+    ---@type string[]
+    local list = {}
+    for threadId, count in pairs(unreadCounts) do
+        if type(threadId) == "string" and threadId ~= "" and type(count) == "number" and count > 0 then
+            local isMuted = (threadId:sub(1, 8) == "channel:")
+                and Store.IsChatChannelMuted
+                and Store.IsChatChannelMuted(threadId:sub(9))
+            if not isMuted then
+                table.insert(list, threadId)
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        local pa, pb = unreadThreadPriority(a), unreadThreadPriority(b)
+        if pa ~= pb then
+            return pa < pb
+        end
+        return a < b
+    end)
+    return list
+end

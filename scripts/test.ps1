@@ -125,6 +125,43 @@ if (-not $SkipStatic) {
             }
             $failures += $orphanFailures
         }
+
+        # Validate Bindings.xml if present (WoW auto-loads it; it must be valid XML and must NOT be listed in a .toc)
+        $bindingsXmlPath = Join-Path $srcDir "Bindings.xml"
+        if (Test-Path -LiteralPath $bindingsXmlPath -PathType Leaf) {
+            $xmlFailures = 0
+            if ($referencedSet.ContainsKey("bindings.xml")) {
+                Write-Host "  FAIL: $($addonDirObj.Name)/src/Bindings.xml must NOT be listed in any .toc (WoW loads Bindings.xml automatically)" -ForegroundColor Red
+                $xmlFailures++
+            }
+            try {
+                [xml]$xmlDoc = Get-Content -LiteralPath $bindingsXmlPath -Raw
+                if (-not $xmlDoc.Bindings) {
+                    Write-Host "  FAIL: $($addonDirObj.Name)/src/Bindings.xml missing root <Bindings> element" -ForegroundColor Red
+                    $xmlFailures++
+                } else {
+                    $bindingNodes = @($xmlDoc.Bindings.SelectNodes("Binding"))
+                    if ($bindingNodes.Count -eq 0) {
+                        Write-Host "  FAIL: $($addonDirObj.Name)/src/Bindings.xml defines no <Binding> entries" -ForegroundColor Red
+                        $xmlFailures++
+                    }
+                    foreach ($node in $bindingNodes) {
+                        $bName = $node.GetAttribute("name")
+                        if (-not $bName -or -not $bName.Trim()) {
+                            Write-Host "  FAIL: $($addonDirObj.Name)/src/Bindings.xml contains a <Binding> without a name attribute" -ForegroundColor Red
+                            $xmlFailures++
+                        }
+                    }
+                    if ($xmlFailures -eq 0) {
+                        Write-Host "  PASS: $($addonDirObj.Name)/src/Bindings.xml ($($bindingNodes.Count) bindings validated)" -ForegroundColor Green
+                    }
+                }
+            } catch {
+                Write-Host "  FAIL: $($addonDirObj.Name)/src/Bindings.xml is not valid XML: $($_.Exception.Message)" -ForegroundColor Red
+                $xmlFailures++
+            }
+            $failures += $xmlFailures
+        }
     }
 
     # 2. Scan addon source files for Lua 5.2+ constructs and WoW: Forever engine gotchas

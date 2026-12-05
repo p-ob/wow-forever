@@ -702,6 +702,7 @@
 ---@field ClearAllChatVisibleUnread fun()
 ---@field GetUnread fun(threadId: string): integer
 ---@field GetTotalUnread fun(): integer
+---@field GetUnreadThreads fun(): string[]
 -- Party Threads & Loot (Party/Store.lua, Party/LootStore.lua)
 ---@field CleanupPartyMembers fun()
 ---@field ArchiveActiveParty fun()
@@ -1057,6 +1058,7 @@
 ---@field Actions YapperActions
 ---@field Widgets YapperWidgets
 ---@field UI YapperUI
+---@field Bindings? YapperBindings
 ---@field _ChatUI YapperChatInternal
 
 ---@type YapperDB
