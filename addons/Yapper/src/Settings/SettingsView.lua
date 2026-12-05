@@ -15,7 +15,7 @@ ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
 local MAX_CONTENT_WIDTH = 440
-local BASE_CONTENT_HEIGHT = 768
+local BOTTOM_PADDING = 14
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -166,7 +166,8 @@ local ui = {}
 local state = {
     confirmResetAll = false,
     confirmToken = 0,
-    contentHeight = BASE_CONTENT_HEIGHT,
+    baseContentHeight = 0,
+    contentHeight = 0,
 }
 
 ---@param list number[]
@@ -612,7 +613,7 @@ function SettingsWindow.Refresh()
         ui.lowerContent:ClearAllPoints()
         ui.lowerContent:SetPoint("TOPLEFT", ui.content, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
         ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.content, "BOTTOMRIGHT", 0, 0)
-        state.contentHeight = BASE_CONTENT_HEIGHT + extra
+        state.contentHeight = state.baseContentHeight + extra
         updateScrollLayout()
     end
     if ui.opacityStepper then
@@ -723,13 +724,13 @@ function SettingsWindow.Mount(parentPane)
     ui.scrollFrame = scrollFrame
 
     local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-    scrollChild:SetSize(MAX_CONTENT_WIDTH, BASE_CONTENT_HEIGHT)
+    scrollChild:SetSize(MAX_CONTENT_WIDTH, 1)
     scrollFrame:SetScrollChild(scrollChild)
     ui.scrollChild = scrollChild
 
     local frame = CreateFrame("Frame", nil, scrollChild)
     frame:SetPoint("TOP", scrollChild, "TOP", 0, 0)
-    frame:SetSize(MAX_CONTENT_WIDTH, BASE_CONTENT_HEIGHT)
+    frame:SetSize(MAX_CONTENT_WIDTH, 1)
     ui.content = frame
 
     ui.scrollTrack = Widgets.CreateScrollbar(parentPane, 6, function(ratio)
@@ -1268,6 +1269,9 @@ function SettingsWindow.Mount(parentPane)
     ui.resetAllBtn:SetSize(btnWidth, 24)
     ui.resetAllBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
     Widgets.AttachTooltip(ui.resetAllBtn, "Reset All Data", "Permanently wipes all saved players, messages, DMs, and past parties from YapperDB (requires two clicks).")
+
+    state.baseContentHeight = ui.lowerContentBaseY + ly + 24 + BOTTOM_PADDING
+    state.contentHeight = state.baseContentHeight
 
     tryRegisterBlizzardAddOnCategory()
     updateScrollLayout()
