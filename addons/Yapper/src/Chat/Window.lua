@@ -397,21 +397,39 @@ function ChatUI.UpdateSidebarToggleButton()
 
     if not collapsed then
         btn:SetSize(22, 20)
-        if btn._label then
-            btn._label:SetText("<")
+        if btn._icon then
+            Widgets.SetChevronDirection(btn._icon, "left")
+            btn._icon:ClearAllPoints()
+            btn._icon:SetPoint("CENTER", btn, "CENTER", -1, 1)
+        end
+        if btn._unreadLabel then
+            btn._unreadLabel:SetText("")
+            btn._unreadLabel:Hide()
         end
         Widgets.SetBorderColor(btn, Theme.BORDER_SUBTLE)
     elseif otherUnread > 0 then
         local countStr = (otherUnread > 99) and "99+" or tostring(otherUnread)
-        btn:SetSize((#countStr >= 3) and 50 or 42, 20)
-        if btn._label then
-            btn._label:SetText("> |cffffd100" .. countStr .. "|r")
+        btn:SetSize((#countStr >= 3) and 48 or 40, 20)
+        if btn._icon then
+            Widgets.SetChevronDirection(btn._icon, "right")
+            btn._icon:ClearAllPoints()
+            btn._icon:SetPoint("LEFT", btn, "LEFT", 7, 0)
+        end
+        if btn._unreadLabel then
+            btn._unreadLabel:SetText(countStr)
+            btn._unreadLabel:Show()
         end
         Widgets.SetBorderColor(btn, Theme.BORDER_GOLD)
     else
         btn:SetSize(22, 20)
-        if btn._label then
-            btn._label:SetText(">")
+        if btn._icon then
+            Widgets.SetChevronDirection(btn._icon, "right")
+            btn._icon:ClearAllPoints()
+            btn._icon:SetPoint("CENTER", btn, "CENTER", 1, 0)
+        end
+        if btn._unreadLabel then
+            btn._unreadLabel:SetText("")
+            btn._unreadLabel:Hide()
         end
         Widgets.SetBorderColor(btn, Theme.BORDER_SUBTLE)
     end

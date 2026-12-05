@@ -14,6 +14,49 @@ function Widgets.SetColor(texture, rgba)
     texture:SetColorTexture(rgba[1], rgba[2], rgba[3], rgba[4])
 end
 
+local CHEVRON_ROTATIONS = {
+    right = 0,
+    down = -math.pi * 0.5,
+    left = math.pi,
+    up = math.pi * 0.5,
+}
+
+---@param texture Texture
+---@param direction "right"|"down"|"left"|"up"
+function Widgets.SetChevronDirection(texture, direction)
+    if not texture then
+        return
+    end
+    texture._chevronDir = direction
+    if texture.SetRotation then
+        texture:SetRotation(CHEVRON_ROTATIONS[direction] or 0)
+    end
+end
+
+---@param parent Frame
+---@param size? number
+---@param direction? "right"|"down"|"left"|"up"
+---@return Texture
+function Widgets.CreateChevronTexture(parent, size, direction)
+    local sz = size or 10
+    local tex = parent:CreateTexture(nil, "OVERLAY")
+    tex:SetSize(sz, sz)
+    tex:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    Widgets.SetChevronDirection(tex, direction or "down")
+    return tex
+end
+
+---@param parent Frame
+---@param size? number
+---@return Texture
+function Widgets.CreateClearIconTexture(parent, size)
+    local sz = size or 11
+    local tex = parent:CreateTexture(nil, "OVERLAY")
+    tex:SetSize(sz, sz)
+    tex:SetTexture("Interface\\Buttons\\UI-StopButton")
+    return tex
+end
+
 ---@param obj FontString|EditBox?
 ---@param size number
 function Widgets.SetFontSize(obj, size)
@@ -1149,16 +1192,21 @@ function Widgets.CreateSearchBox(parent, placeholder, onChanged, debounceSeconds
     clearBtn:SetPoint("RIGHT", box, "RIGHT", -2, 0)
     clearBtn:Hide()
 
-    local clearLabel = clearBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    clearLabel:SetPoint("CENTER", clearBtn, "CENTER", 0, 0)
-    clearLabel:SetText("x")
-    clearLabel:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+    local clearIcon = Widgets.CreateClearIconTexture(clearBtn, 11)
+    clearIcon:SetPoint("CENTER", clearBtn, "CENTER", 0, 0)
+    if clearIcon.SetVertexColor then
+        clearIcon:SetVertexColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.90)
+    end
 
     clearBtn:SetScript("OnEnter", function()
-        clearLabel:SetTextColor(1, 0.85, 0.30)
+        if clearIcon.SetVertexColor then
+            clearIcon:SetVertexColor(1, 0.85, 0.30, 1.0)
+        end
     end)
     clearBtn:SetScript("OnLeave", function()
-        clearLabel:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+        if clearIcon.SetVertexColor then
+            clearIcon:SetVertexColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.90)
+        end
     end)
 
     local editBox = CreateFrame("EditBox", nil, box)

@@ -764,26 +764,32 @@ local function buildChannelFilter(parent, anchorBelow)
     ui.channelButtonText:SetJustifyH("LEFT")
     ui.channelButtonText:SetWordWrap(false)
 
-    ui.channelArrowText = ui.channelButton:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    ui.channelArrowText = Widgets.CreateChevronTexture(ui.channelButton, 10, "down")
     ui.channelArrowText:SetPoint("RIGHT", ui.channelButton, "RIGHT", -6, 0)
-    ui.channelArrowText:SetText("v")
-    ui.channelArrowText:SetTextColor(0.65, 0.72, 0.80)
+    if ui.channelArrowText.SetVertexColor then
+        ui.channelArrowText:SetVertexColor(0.76, 0.68, 0.50, 0.90)
+    end
 
     ui.clearFilterBtn = CreateFrame("Button", nil, ui.channelButton)
     ui.clearFilterBtn:SetSize(18, 18)
     ui.clearFilterBtn:SetPoint("RIGHT", ui.channelButton, "RIGHT", -2, 0)
     ui.clearFilterBtn:Hide()
 
-    local clearFilterLabel = ui.clearFilterBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    clearFilterLabel:SetPoint("CENTER", ui.clearFilterBtn, "CENTER", 0, 0)
-    clearFilterLabel:SetText("x")
-    clearFilterLabel:SetTextColor(0.70, 0.76, 0.84)
+    local clearFilterIcon = Widgets.CreateClearIconTexture(ui.clearFilterBtn, 11)
+    clearFilterIcon:SetPoint("CENTER", ui.clearFilterBtn, "CENTER", 0, 0)
+    if clearFilterIcon.SetVertexColor then
+        clearFilterIcon:SetVertexColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.90)
+    end
 
     ui.clearFilterBtn:SetScript("OnEnter", function()
-        clearFilterLabel:SetTextColor(1, 1, 1)
+        if clearFilterIcon.SetVertexColor then
+            clearFilterIcon:SetVertexColor(1, 0.85, 0.30, 1.0)
+        end
     end)
     ui.clearFilterBtn:SetScript("OnLeave", function()
-        clearFilterLabel:SetTextColor(0.70, 0.76, 0.84)
+        if clearFilterIcon.SetVertexColor then
+            clearFilterIcon:SetVertexColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.90)
+        end
     end)
     ui.clearFilterBtn:SetScript("OnClick", function()
         Util.PlayUISound("click")

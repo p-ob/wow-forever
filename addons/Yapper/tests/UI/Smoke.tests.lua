@@ -205,7 +205,7 @@ return function(T)
 
                 T.assertFalse(cw.IsSidebarCollapsed(), "sidebar starts expanded")
                 T.assertTrue(ui.sidebarWrap:IsShown(), "sidebar frame is shown")
-                T.assertEqual(ui.sidebarToggleBtn._label:GetText(), "<", "expanded toggle button shows <")
+                T.assertEqual(ui.sidebarToggleBtn._icon._chevronDir, "left", "expanded toggle button shows left chevron")
 
                 -- Collapse sidebar via toggle button click
                 local onClick = ui.sidebarToggleBtn:GetScript("OnClick")
@@ -213,15 +213,17 @@ return function(T)
                 T.assertTrue(cw.IsSidebarCollapsed(), "sidebar marked collapsed")
                 T.assertTrue(ns.Store.GetChatSidebarCollapsed(), "collapsed state persisted in Store")
                 T.assertFalse(ui.sidebarWrap:IsShown(), "sidebar frame hidden")
-                T.assertEqual(ui.sidebarToggleBtn._label:GetText(), ">", "collapsed toggle button shows > when no other unreads")
+                T.assertEqual(ui.sidebarToggleBtn._icon._chevronDir, "right", "collapsed toggle button shows right chevron when no other unreads")
+                T.assertFalse(ui.sidebarToggleBtn._unreadLabel:IsShown(), "collapsed toggle button hides unread label when 0 other unreads")
 
                 -- Incoming unread messages update the collapsed toggle button without leaking border textures
                 local initialBorders = ui.sidebarToggleBtn._borders
                 ns._ChatUI.state.activeThreadId = "channel:General"
                 ns.Store.RecordMessage("ping!", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000A111", 9001)
                 cw.OnNewMessage("dm:Alice-Camelot", false, "ping!")
-                T.assertContains(ui.sidebarToggleBtn._label:GetText(), ">", "collapsed toggle button keeps expand chevron")
-                T.assertContains(ui.sidebarToggleBtn._label:GetText(), "1", "collapsed toggle button shows unread count for other thread")
+                T.assertEqual(ui.sidebarToggleBtn._icon._chevronDir, "right", "collapsed toggle button keeps expand chevron")
+                T.assertTrue(ui.sidebarToggleBtn._unreadLabel:IsShown(), "collapsed toggle button shows unread label for other thread")
+                T.assertEqual(ui.sidebarToggleBtn._unreadLabel:GetText(), "1", "collapsed toggle button shows unread count for other thread")
                 T.assertEqual(ui.sidebarToggleBtn._borders, initialBorders, "recolors cached border textures instead of creating new ones")
 
                 -- Toggling sidebar while viewing a party subtab re-renders the active party subtab
@@ -240,7 +242,8 @@ return function(T)
                 T.assertFalse(cw.IsSidebarCollapsed(), "sidebar marked expanded")
                 T.assertFalse(ns.Store.GetChatSidebarCollapsed(), "expanded state persisted in Store")
                 T.assertTrue(ui.sidebarWrap:IsShown(), "sidebar frame shown again")
-                T.assertEqual(ui.sidebarToggleBtn._label:GetText(), "<", "expanded toggle button returns to <")
+                T.assertEqual(ui.sidebarToggleBtn._icon._chevronDir, "left", "expanded toggle button returns to left chevron")
+                T.assertFalse(ui.sidebarToggleBtn._unreadLabel:IsShown(), "expanded toggle button hides unread label")
             end,
         },
         {

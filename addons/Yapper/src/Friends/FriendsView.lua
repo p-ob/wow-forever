@@ -975,9 +975,19 @@ function FriendsView.Mount(container, mainFrame)
     broadcastRow:SetHeight(24)
     ui.broadcastRow = broadcastRow
 
-    local addFriendBtn = Widgets.CreateActionButton(broadcastRow, "+ Add", showAddFriendPrompt)
+    local addFriendBtn = Widgets.CreateActionButton(broadcastRow, "   Add", showAddFriendPrompt)
     addFriendBtn:SetSize(ACTION_BTN_WIDTH, 24)
     addFriendBtn:SetPoint("RIGHT", broadcastRow, "RIGHT", 0, 0)
+    local addFriendIcon = addFriendBtn:CreateTexture(nil, "OVERLAY")
+    addFriendIcon:SetSize(11, 11)
+    addFriendIcon:SetPoint("LEFT", addFriendBtn, "LEFT", 20, 0)
+    addFriendIcon:SetTexture("Interface\\PaperDollInfoFrame\\Character-Plus")
+    if addFriendIcon.SetDesaturated then
+        addFriendIcon:SetDesaturated(true)
+    end
+    if addFriendIcon.SetVertexColor then
+        addFriendIcon:SetVertexColor(1.0, 0.84, 0.20, 1.0)
+    end
     Widgets.AttachTooltip(addFriendBtn, "Add Friend", "Add a character friend by name or send a Battle.net friend request via BattleTag#1234.")
     ui.addFriendBtn = addFriendBtn
 
