@@ -455,5 +455,44 @@ return function(T)
                 T.assertEqual(compose:GetText(), "//", "subsequent intentional double slash is preserved")
             end,
         },
+        {
+            name = "Zone-scoped channels display live zone in header, compose bar, and zone-change dividers on travel",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local curZone = "Elwynn Forest"
+                Mock.Stub("GetRealZoneText", function() return curZone end)
+                Mock.Stub("GetZoneText", function() return curZone end)
+                Mock.Stub("GetChannelList", function()
+                    return 1, "General - " .. curZone, false
+                end)
+
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "Hogger up?", "Borin-Camelot", "", "1. General - Elwynn Forest", "", "", 0, 1, "General - Elwynn Forest", 0, 2001, "Player-1001-0000BBBB")
+                Mock.FlushTimers()
+
+                ns.UI.MainWindow.OpenTab("chat")
+                ns._ChatUI.SelectThread("channel:General")
+                Mock.FlushTimers()
+
+                T.assertContains(ns._ChatUI.ui.threadTitle:GetText(), "Elwynn Forest", "header shows current General zone")
+                T.assertContains(ns._ChatUI.ui.composePlaceholder:GetText(), "General - Elwynn Forest", "compose placeholder shows current General zone")
+
+                -- Travel into Westfall -> header, compose placeholder, and live zone divider update immediately
+                curZone = "Westfall"
+                Mock.FireEvent("ZONE_CHANGED_NEW_AREA")
+                Mock.FlushTimers()
+
+                T.assertContains(ns._ChatUI.ui.threadTitle:GetText(), "Westfall", "header updates to Westfall on travel")
+                T.assertContains(ns._ChatUI.ui.composePlaceholder:GetText(), "General - Westfall", "compose placeholder updates to Westfall")
+                local lastDivider = ns._ChatUI.state.msgPool[2]
+                T.assertNotNil(lastDivider, "live zone divider rendered at bottom of stream")
+                T.assertTrue(lastDivider.isSessionBreak, "live zone row is a divider")
+                T.assertEqual(lastDivider.sessionLabel:GetText(), "Entered Westfall", "live zone divider announces Entered Westfall")
+            end,
+        },
     })
 end

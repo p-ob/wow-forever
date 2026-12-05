@@ -61,11 +61,12 @@ function Actions.GetJoinedChannelInfo(channelName)
         local rawName = list[i + 1]
         local disabled = list[i + 2]
         if type(idx) == "number" and type(rawName) == "string" and not disabled then
-            local norm, _, shard = Util.ParseChannelInfo(rawName, rawName)
+            local norm, zone, shard = Util.ParseChannelInfo(rawName, rawName)
             if norm:lower() == needle or rawName:lower() == needle then
                 return {
                     index = idx,
                     rawName = rawName,
+                    zone = zone,
                     shard = shard,
                 }
             end
