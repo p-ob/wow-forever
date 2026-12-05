@@ -138,20 +138,30 @@ return function(T)
                 T.assertNotNil(mainFrame:GetScript("OnUpdate"), "OnUpdate attached when idle fade is enabled")
                 T.assertEqual(mainFrame:GetAlpha(), 0.40, "fades to idle opacity when unhovered and unfocused")
 
+                -- Hover restores active opacity immediately on the first OnUpdate tick (no 80ms throttle or slow fade-in)
                 hovered = true
-                mw.UpdateFade(0, true)
-                T.assertEqual(mainFrame:GetAlpha(), 0.90, "restores active opacity on hover")
+                local onUpdate = mainFrame:GetScript("OnUpdate")
+                onUpdate(mainFrame, 0.016)
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "restores active opacity immediately on hover")
 
                 hovered = false
                 mw.UpdateFade(0, true)
                 T.assertEqual(mainFrame:GetAlpha(), 0.40, "returns to idle opacity when mouse leaves")
 
-                -- Focusing compose input restores full active opacity even while unhovered
+                -- Focusing compose input restores full active opacity immediately even while unhovered
                 local composeInput = ns._ChatUI.ui.composeInput
                 composeInput:SetFocus()
-                mw.UpdateFade(0, true)
-                T.assertEqual(mainFrame:GetAlpha(), 0.90, "restores active opacity when compose input is focused")
+                onUpdate(mainFrame, 0.016)
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "restores active opacity immediately when compose input is focused")
                 composeInput:ClearFocus()
+
+                -- Simulating Alt+Z (OnHide then OnShow without MainWindow.Show) reattaches the fade updater
+                local onHide = mainFrame:GetScript("OnHide")
+                local onShow = mainFrame:GetScript("OnShow")
+                onHide(mainFrame)
+                T.assertNil(mainFrame:GetScript("OnUpdate"), "OnUpdate detached on hide")
+                onShow(mainFrame)
+                T.assertNotNil(mainFrame:GetScript("OnUpdate"), "OnUpdate reattached on show")
 
                 -- Turning idle opacity back off removes OnUpdate and restores active opacity
                 ns.Store.SetIdleOpacity(nil)
@@ -212,15 +222,28 @@ return function(T)
                 T.assertFalse(ui.sidebarWrap:IsShown(), "sidebar frame hidden")
                 T.assertEqual(ui.sidebarToggleBtn._label:GetText(), ">", "collapsed toggle button shows > when no other unreads")
 
-                -- Incoming unread message in another thread updates the collapsed toggle button with unread badge
+                -- Incoming unread messages update the collapsed toggle button without leaking border textures
+                local initialBorders = ui.sidebarToggleBtn._borders
                 ns._ChatUI.state.activeThreadId = "channel:General"
                 ns.Store.RecordMessage("ping!", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000A111", 9001)
                 cw.OnNewMessage("dm:Alice-Camelot", false, "ping!")
                 T.assertContains(ui.sidebarToggleBtn._label:GetText(), ">", "collapsed toggle button keeps expand chevron")
                 T.assertContains(ui.sidebarToggleBtn._label:GetText(), "1", "collapsed toggle button shows unread count for other thread")
+                T.assertEqual(ui.sidebarToggleBtn._borders, initialBorders, "recolors cached border textures instead of creating new ones")
 
-                -- Re-expanding restores sidebar and clears badge text back to <
+                -- Toggling sidebar while viewing a party subtab re-renders the active party subtab
+                Mock.SetState({ inGroup = true })
+                local activeParty = ns.Store.SyncActiveParty("Party-Sidebar-1", true)
+                cw.OpenParty(activeParty.id, "roster")
+                local renderCalls = 0
+                local origRender = ns._ChatUI.RenderActiveConversation
+                ns._ChatUI.RenderActiveConversation = function()
+                    renderCalls = renderCalls + 1
+                    return origRender()
+                end
                 onClick(ui.sidebarToggleBtn, "LeftButton")
+                ns._ChatUI.RenderActiveConversation = origRender
+                T.assertTrue(renderCalls >= 1, "re-renders active party subtab when toggling sidebar")
                 T.assertFalse(cw.IsSidebarCollapsed(), "sidebar marked expanded")
                 T.assertFalse(ns.Store.GetChatSidebarCollapsed(), "expanded state persisted in Store")
                 T.assertTrue(ui.sidebarWrap:IsShown(), "sidebar frame shown again")

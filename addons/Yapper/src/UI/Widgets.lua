@@ -726,8 +726,21 @@ function Widgets.StylePanel(frame, bgColor, borderColor)
     Widgets.SetColor(bg, bgColor or Theme.CONTROL_BG)
     ---@cast frame YapperStyledFrame
     frame._bg = bg
-    Widgets.AddBorder(frame, borderColor or Theme.BORDER_SUBTLE)
+    frame._borders = Widgets.AddBorder(frame, borderColor or Theme.BORDER_SUBTLE)
     return bg
+end
+
+---@param frame Frame
+---@param color YapperRGBA
+function Widgets.SetBorderColor(frame, color)
+    ---@cast frame YapperStyledFrame
+    local borders = frame and frame._borders or nil
+    if type(borders) ~= "table" or not color then
+        return
+    end
+    for i = 1, #borders do
+        Widgets.SetColor(borders[i], color)
+    end
 end
 
 ---@param name? string

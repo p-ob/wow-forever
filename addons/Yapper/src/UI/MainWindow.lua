@@ -45,7 +45,6 @@ local state = {
 local NAV_TAB_WIDTH = 78
 local RESIZE_THROTTLE_SECONDS = 0.06
 local IDLE_FADE_DELAY = 0.6
-local FADE_IN_SPEED = 5.0
 local FADE_OUT_SPEED = 1.8
 local FADE_POLL_INTERVAL = 0.08
 
@@ -428,18 +427,22 @@ function MainWindow.UpdateFade(elapsed, immediate)
     end
 
     local interactive = isWindowInteractive()
-    local targetAlpha = activeAlpha
     if interactive then
         state.fadeActive = true
         state.fadeIdleElapsed = 0
-        targetAlpha = activeAlpha
-    else
-        local dt = (type(elapsed) == "number" and elapsed > 0) and elapsed or 0
-        state.fadeIdleElapsed = (state.fadeIdleElapsed or 0) + dt
-        if immediate or state.fadeIdleElapsed >= IDLE_FADE_DELAY then
-            state.fadeActive = false
-            targetAlpha = math.min(activeAlpha, idleAlpha)
+        if state.currentAlpha ~= activeAlpha then
+            state.currentAlpha = activeAlpha
+            ui.frame:SetAlpha(activeAlpha)
         end
+        return
+    end
+
+    local targetAlpha = activeAlpha
+    local dt = (type(elapsed) == "number" and elapsed > 0) and elapsed or 0
+    state.fadeIdleElapsed = (state.fadeIdleElapsed or 0) + dt
+    if immediate or state.fadeIdleElapsed >= IDLE_FADE_DELAY then
+        state.fadeActive = false
+        targetAlpha = math.min(activeAlpha, idleAlpha)
     end
 
     local cur = (type(state.currentAlpha) == "number") and state.currentAlpha or activeAlpha
@@ -458,13 +461,8 @@ function MainWindow.UpdateFade(elapsed, immediate)
         return
     end
 
-    local speed = (diff > 0) and FADE_IN_SPEED or FADE_OUT_SPEED
-    local step = speed * elapsed
-    if diff > 0 then
-        cur = math.min(targetAlpha, cur + step)
-    else
-        cur = math.max(targetAlpha, cur - step)
-    end
+    local step = FADE_OUT_SPEED * elapsed
+    cur = math.max(targetAlpha, cur - step)
     state.currentAlpha = cur
     ui.frame:SetAlpha(cur)
 end
@@ -478,6 +476,12 @@ local function onFadeUpdate(_, elapsed)
         if ui.frame then
             ui.frame:SetScript("OnUpdate", nil)
         end
+        return
+    end
+    -- Detect renewed interaction immediately (no polling throttle) so hover/focus snaps to active opacity on the first frame.
+    if (not state.fadeActive or (state.currentAlpha or activeAlpha) < activeAlpha) and isWindowInteractive() then
+        state.fadePollAccum = 0
+        MainWindow.UpdateFade(0, true)
         return
     end
     local targetSteady = state.fadeActive and activeAlpha or math.min(activeAlpha, idleAlpha)
@@ -915,6 +919,13 @@ function MainWindow.Init()
             return
         end
         applyResizeLayout(w, h)
+    end)
+
+    frame:SetScript("OnShow", function()
+        syncFadeUpdater()
+        if Store.GetIdleOpacity and Store.GetIdleOpacity() then
+            MainWindow.UpdateFade(0, true)
+        end
     end)
 
     frame:SetScript("OnHide", function()

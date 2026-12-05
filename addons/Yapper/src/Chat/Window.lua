@@ -389,25 +389,31 @@ function ChatUI.UpdateSidebarToggleButton()
     end
     local collapsed = Store.GetChatSidebarCollapsed and Store.GetChatSidebarCollapsed() or false
     local otherUnread = collapsed and getOtherThreadsUnreadCount() or 0
+    if btn._lastCollapsed == collapsed and btn._lastOtherUnread == otherUnread then
+        return
+    end
+    btn._lastCollapsed = collapsed
+    btn._lastOtherUnread = otherUnread
+
     if not collapsed then
         btn:SetSize(22, 20)
         if btn._label then
             btn._label:SetText("<")
         end
-        Widgets.StylePanel(btn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+        Widgets.SetBorderColor(btn, Theme.BORDER_SUBTLE)
     elseif otherUnread > 0 then
         local countStr = (otherUnread > 99) and "99+" or tostring(otherUnread)
         btn:SetSize((#countStr >= 3) and 50 or 42, 20)
         if btn._label then
             btn._label:SetText("> |cffffd100" .. countStr .. "|r")
         end
-        Widgets.StylePanel(btn, Theme.CONTROL_BG, Theme.BORDER_GOLD)
+        Widgets.SetBorderColor(btn, Theme.BORDER_GOLD)
     else
         btn:SetSize(22, 20)
         if btn._label then
             btn._label:SetText(">")
         end
-        Widgets.StylePanel(btn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+        Widgets.SetBorderColor(btn, Theme.BORDER_SUBTLE)
     end
 end
 
@@ -443,7 +449,12 @@ function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist)
         if ChatUI.UpdateThreadSearchBoxWidth then
             ChatUI.UpdateThreadSearchBoxWidth()
         end
-        if ChatUI.ReflowMessages then
+        local activeKind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or nil
+        if activeKind == "party" and state.partySubTab ~= "chat" then
+            if ChatUI.RenderActiveConversation then
+                ChatUI.RenderActiveConversation()
+            end
+        elseif ChatUI.ReflowMessages then
             ChatUI.ReflowMessages()
         elseif ChatUI.RenderActiveConversation then
             ChatUI.RenderActiveConversation()
