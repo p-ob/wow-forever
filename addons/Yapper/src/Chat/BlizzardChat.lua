@@ -158,6 +158,7 @@ end
 
 local blizzChatHooksInstalled = false
 local applyingBlizzChatVis = false
+local pendingBlizzChatVis = false
 
 ---@param frame any
 ---@param hidden boolean
@@ -167,14 +168,29 @@ local function setBlizzFrameHidden(frame, hidden, toggleHyperlinks)
         return
     end
     if frame.SetAlpha then
-        frame:SetAlpha(hidden and 0 or 1)
+        pcall(frame.SetAlpha, frame, hidden and 0 or 1)
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        pendingBlizzChatVis = true
+        return
     end
     if frame.EnableMouse then
-        frame:EnableMouse(not hidden)
+        pcall(frame.EnableMouse, frame, not hidden)
     end
     if toggleHyperlinks and frame.SetHyperlinksEnabled then
-        frame:SetHyperlinksEnabled(not hidden)
+        pcall(frame.SetHyperlinksEnabled, frame, not hidden)
     end
+end
+
+function Actions.FlushDeferredBlizzardChatVisibility()
+    if not pendingBlizzChatVis then
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+    pendingBlizzChatVis = false
+    Actions.ApplyBlizzardChatVisibility()
 end
 
 function Actions.ApplyBlizzardChatVisibility()
@@ -183,6 +199,9 @@ function Actions.ApplyBlizzardChatVisibility()
     end
     applyingBlizzChatVis = true
     local hidden = Store.GetHideBlizzardChat()
+    if not (InCombatLockdown and InCombatLockdown()) then
+        pendingBlizzChatVis = false
+    end
 
     local maxWindows = tonumber(_G["NUM_CHAT_WINDOWS"]) or 10
     for i = 1, maxWindows do
@@ -439,7 +458,8 @@ function Actions.HandleDefaultChatAddMessage(msg, chatID)
                 end
             end
             if C_Timer and C_Timer.After then
-                C_Timer.After(0, doRefresh)
+                local delay = (ns.Config and ns.Config.REFRESH_THROTTLE_SECONDS) or 0.1
+                C_Timer.After(delay, doRefresh)
             else
                 doRefresh()
             end

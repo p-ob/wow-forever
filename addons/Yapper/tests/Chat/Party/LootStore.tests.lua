@@ -148,5 +148,34 @@ return function(T)
                 T.assertEqual(#active.loot, 200, "list stays bounded at MAX_PARTY_LOOT")
             end,
         },
+        {
+            name = "SyncEncounterLootDrop checks secret values before comparing itemHyperlink",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Molten Core" })
+                ns.Store.SyncActiveParty("Raid-MC")
+
+                -- Simulate a 12.0 secret value whose __eq throws if compared before hasanysecretvalues
+                local secretLink = setmetatable({}, {
+                    __eq = function() error("cannot compare secret value") end,
+                })
+                _G.hasanysecretvalues = function(v) return v == secretLink end
+                _G.C_LootHistory = {
+                    GetSortedInfoForDrop = function()
+                        return { itemHyperlink = secretLink }
+                    end,
+                }
+
+                local ok, updated = pcall(ns.Store.SyncEncounterLootDrop, 663, 1)
+                T.assertTrue(ok, "does not throw on secret itemHyperlink")
+                T.assertFalse(updated, "returns false for secret itemHyperlink")
+
+                _G.hasanysecretvalues = nil
+                _G.C_LootHistory = nil
+            end,
+        },
     })
 end

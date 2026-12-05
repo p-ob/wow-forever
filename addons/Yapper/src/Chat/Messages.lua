@@ -75,7 +75,9 @@ local function openMessageContextMenu(row)
         if cleanCopy == "" then
             return
         end
-        local heading = "|cff" .. Util.GetChannelColor("System") .. "#System|r"
+        local activeKind, activeVal = ChatUI.ParseThreadId(state.activeThreadId)
+        local chanLabel = (activeKind == "channel" and activeVal == "Combat") and "Combat" or "System"
+        local heading = "|cff" .. Util.GetChannelColor(chanLabel) .. "#" .. chanLabel .. "|r"
         ---@type YapperContextMenuItem[]
         local items = {
             {
@@ -1385,6 +1387,10 @@ function ChatUI.RenderActiveConversation()
     local posSearchQuery = Util.ParseSearchQuery(state.threadSearchQuery)
     local filterKeywords = Store.GetFilterKeywords and Store.GetFilterKeywords() or {}
     local hasContentFilter = #filterKeywords > 0
+    local alertKeywords, alertSelfName = nil, nil
+    if posSearchQuery == "" and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
+        alertKeywords, alertSelfName = Store.GetActiveAlertKeywords()
+    end
 
     local function formatFeedEntry(item)
         local p = Store.GetPlayer(item.playerKey)
@@ -1412,9 +1418,8 @@ function ChatUI.RenderActiveConversation()
         local msgText, isMatch
         if posSearchQuery ~= "" then
             msgText, isMatch = Util.HighlightText(rawMsg, posSearchQuery, "ffd84d")
-        elseif not isSelf and not filteredBy and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
-            local keywords, selfName = Store.GetActiveAlertKeywords()
-            msgText, isMatch = Util.HighlightAlertKeywords(rawMsg, keywords, selfName, "ffaa33")
+        elseif not isSelf and not filteredBy and (alertKeywords or alertSelfName) and Util.HighlightAlertKeywords then
+            msgText, isMatch = Util.HighlightAlertKeywords(rawMsg, alertKeywords, alertSelfName, "ffaa33")
         else
             msgText, isMatch = rawMsg, false
         end
@@ -1714,7 +1719,7 @@ function ChatUI.BuildConversationPane(rightPane)
             if curPage > 1 then
                 table.insert(items, {
                     label = string.format("< Previous (%d/%d)", curPage - 1, totalPages),
-                    color = Theme.GOLD,
+                    color = Theme.TEXT_GOLD,
                     onClick = function()
                         openGuildRosterMenu(curPage - 1)
                     end,
@@ -1723,7 +1728,7 @@ function ChatUI.BuildConversationPane(rightPane)
             if curPage < totalPages then
                 table.insert(items, {
                     label = string.format("Next (%d/%d) >", curPage + 1, totalPages),
-                    color = Theme.GOLD,
+                    color = Theme.TEXT_GOLD,
                     onClick = function()
                         openGuildRosterMenu(curPage + 1)
                     end,

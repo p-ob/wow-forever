@@ -431,6 +431,33 @@ return function(T)
                 T.assertEqual(dmWin1:GetAlpha(), 1, "DamageMeterSessionWindow1 alpha restored when setting turned off")
                 T.assertTrue(dmRoot._mouse, "DamageMeter mouse restored when setting turned off")
 
+                -- During combat lockdown, sets alpha only and defers EnableMouse/child walk until combat ends
+                local inCombat = true
+                _G.InCombatLockdown = function() return inCombat end
+                ns.Store.SetHideBlizzardDamageMeter(true)
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+                T.assertEqual(dmRoot:GetAlpha(), 0, "DamageMeter alpha still hidden during combat")
+                T.assertTrue(dmRoot._mouse, "DamageMeter EnableMouse deferred during combat")
+                T.assertEqual(dmChild:GetAlpha(), 1, "child tree walk skipped during combat")
+
+                inCombat = false
+                ns.Actions.FlushDeferredDamageMeterVisibility()
+                T.assertFalse(dmRoot._mouse, "DamageMeter EnableMouse applied after combat")
+                T.assertEqual(dmChild:GetAlpha(), 0, "child tree hidden after combat")
+
+                -- Disabling hiding during combat restores mouse/children once combat ends
+                inCombat = true
+                ns.Store.SetHideBlizzardDamageMeter(false)
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+                T.assertEqual(dmRoot:GetAlpha(), 1, "DamageMeter alpha restored during combat")
+                T.assertFalse(dmRoot._mouse, "DamageMeter EnableMouse restore deferred during combat")
+
+                inCombat = false
+                ns.Actions.FlushDeferredDamageMeterVisibility()
+                T.assertTrue(dmRoot._mouse, "DamageMeter EnableMouse restored after combat")
+                T.assertEqual(dmChild:GetAlpha(), 1, "child tree alpha restored after combat")
+
+                _G.InCombatLockdown = nil
                 _G.DamageMeter = nil
                 _G.DamageMeterSessionWindow1 = nil
                 _G.EditModeManagerFrame = nil

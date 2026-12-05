@@ -73,7 +73,7 @@ local function appendLanguageMenuItems(items)
         local isSelected = (activeId == l.id) or (activeId == nil and l.isDefault)
         table.insert(items, {
             label = (isSelected and "* " or "   ") .. "Language: " .. l.name,
-            color = isSelected and Theme.GOLD or Theme.TEXT_MUTED,
+            color = isSelected and Theme.TEXT_GOLD or Theme.TEXT_MUTED,
             onClick = function()
                 state.spokenLanguageId = l.isDefault and nil or l.id
                 state.spokenLanguageName = l.isDefault and nil or l.name

@@ -458,5 +458,53 @@ return function(T)
                 _G.print = origPrint
             end,
         },
+        {
+            name = "/r routes Battle.net whispers, ignores pinned DM order, and SlashCmdList handlers are pcall-protected",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local sentChat, sentBNet = {}, {}
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return false end,
+                    SendChatMessage = function(msg, ctype, _, target)
+                        table.insert(sentChat, { msg = msg, ctype = ctype, target = target })
+                    end,
+                }
+                local origSendBNet = ns.Actions.SendBNetWhisper
+                ns.Actions.SendBNetWhisper = function(bnetKey, msg, fallbackAccountID)
+                    table.insert(sentBNet, { key = bnetKey, msg = msg, accountID = fallbackAccountID })
+                    return true
+                end
+
+                -- Record older pinned character DM and newer Battle.net DM
+                ns.Store.RecordMessage("old hi", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0001", 10)
+                ns.Store.SetDMPinned("Alice-Camelot", true)
+                Mock.AdvanceTime(1000)
+                ns.Store.RecordBNetMessage("alex#1234", "Alex", "Alex#1234", 42, "bnet hi", false, 1)
+
+                -- /r without ChatEdit_GetLastTellTarget replies to most recent DM (BNet), not pinned Alice
+                _G.ChatEdit_GetLastTellTarget = function() return "" end
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/r omw!"), "/r handled")
+                T.assertEqual(#sentBNet, 1, "sent via SendBNetWhisper instead of character WHISPER")
+                T.assertEqual(sentBNet[1].key, "alex#1234", "targeted most recent BNet DM")
+                T.assertEqual(sentBNet[1].msg, "omw!", "forwarded reply text")
+                T.assertEqual(sentBNet[1].accountID, 42, "forwarded fallback bnetAccountID")
+                T.assertEqual(#sentChat, 0, "did not send character whisper to pinned DM")
+
+                -- Throwing third-party SlashCmdList handler is safely caught by pcall
+                _G.SlashCmdList = {
+                    BROKEN = function() error("boom") end,
+                }
+                _G.SLASH_BROKEN1 = "/broken"
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/broken test"), "throwing slash handler caught cleanly")
+
+                ns.Actions.SendBNetWhisper = origSendBNet
+                _G.ChatEdit_GetLastTellTarget = nil
+                _G.SlashCmdList = nil
+                _G.SLASH_BROKEN1 = nil
+            end,
+        },
     })
 end

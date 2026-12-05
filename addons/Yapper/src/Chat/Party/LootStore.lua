@@ -449,10 +449,13 @@ function Store.SyncEncounterLootDrop(encounterID, lootListKey)
         return false
     end
     local ok, drop = pcall(C_LootHistory.GetSortedInfoForDrop, encounterID, lootListKey)
-    if not ok or type(drop) ~= "table" or type(drop.itemHyperlink) ~= "string" or drop.itemHyperlink == "" then
+    if not ok or type(drop) ~= "table" then
         return false
     end
     if hasanysecretvalues and hasanysecretvalues(drop.itemHyperlink) then
+        return false
+    end
+    if type(drop.itemHyperlink) ~= "string" or drop.itemHyperlink == "" then
         return false
     end
 

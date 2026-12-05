@@ -409,7 +409,7 @@ function Actions.ExecuteSlashCommand(text)
                 hi = tonumber(single) or 100
             end
         end
-        RandomRoll(lo, hi)
+        pcall(RandomRoll, lo, hi)
         return true
     end
 
@@ -423,7 +423,7 @@ function Actions.ExecuteSlashCommand(text)
             return true
         end
         if C_ChatInfo and C_ChatInfo.SendChatMessage then
-            C_ChatInfo.SendChatMessage(args, "EMOTE")
+            pcall(C_ChatInfo.SendChatMessage, args, "EMOTE")
             return true
         end
         return false
@@ -443,22 +443,49 @@ function Actions.ExecuteSlashCommand(text)
         return false
     end
     if (cmd == "r" or cmd == "reply") and args ~= "" then
-        local replyTarget = nil
+        -- Prefer ChatWindow's tracked last-incoming DM (handles both character & Battle.net DMs)
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ResolveReplyThreadId then
+            local threadId = ns.UI.ChatWindow.ResolveReplyThreadId()
+            if type(threadId) == "string" then
+                local bnetKey = threadId:match("^bnet:(.+)$")
+                if bnetKey and bnetKey ~= "" and Actions.SendBNetWhisper then
+                    local thread = Store and Store.GetBNetThread and Store.GetBNetThread(bnetKey) or nil
+                    Actions.SendBNetWhisper(bnetKey, args, thread and thread.lastAccountID or nil)
+                    return true
+                end
+                local dmKey = threadId:match("^dm:(.+)$")
+                if dmKey and dmKey ~= "" then
+                    Actions.SendChat(args, "WHISPER", dmKey)
+                    return true
+                end
+            end
+        end
         if ChatEdit_GetLastTellTarget then
             local lastTell = ChatEdit_GetLastTellTarget()
             if not Util.HasSecret(lastTell) and type(lastTell) == "string" and lastTell ~= "" then
-                replyTarget = lastTell
+                Actions.SendChat(args, "WHISPER", lastTell)
+                return true
             end
         end
-        if not replyTarget and Store and Store.GetDMThreads then
+        if Store and Store.GetDMThreads then
             local dms = Store.GetDMThreads()
-            if dms and dms[1] then
-                replyTarget = dms[1].playerKey or dms[1].name
+            local best = nil
+            if dms then
+                for i = 1, #dms do
+                    local dm = dms[i]
+                    if not best or (dm.lastTime or 0) > (best.lastTime or 0) then
+                        best = dm
+                    end
+                end
             end
-        end
-        if replyTarget then
-            Actions.SendChat(args, "WHISPER", replyTarget)
-            return true
+            if best then
+                if best.isBNet and Actions.SendBNetWhisper then
+                    Actions.SendBNetWhisper(best.bnetKey or best.playerKey, args, best.bnetAccountID)
+                else
+                    Actions.SendChat(args, "WHISPER", best.playerKey or best.name)
+                end
+                return true
+            end
         end
         Util.Print("No recent whisper to reply to.")
         return true
@@ -518,7 +545,7 @@ function Actions.ExecuteSlashCommand(text)
     -- 5. Built-in emotes (/dance, /wave, /cheer, etc.)
     local emoteToken = resolveEmoteToken(slashCmd)
     if emoteToken and DoEmote then
-        DoEmote(emoteToken, args ~= "" and args or nil)
+        pcall(DoEmote, emoteToken, args ~= "" and args or nil)
         return true
     end
 
@@ -526,7 +553,7 @@ function Actions.ExecuteSlashCommand(text)
     local handler = resolveSlashHandler(slashCmd)
     if handler then
         local editBox = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox or nil
-        handler(args, editBox)
+        pcall(handler, args, editBox)
         return true
     end
 

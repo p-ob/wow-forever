@@ -137,16 +137,23 @@ local blizzDamageMeterHiddenOnce = false
 local hookedDamageMeterFrames = {}
 local editModeHookInstalled = false
 
+local pendingBlizzDamageMeterVis = false
+
 ---@param frame any
 ---@param hidden boolean
 ---@param visited table<any, boolean>
-local function setDamageMeterTreeHidden(frame, hidden, visited)
+---@param inCombat boolean
+local function setDamageMeterTreeHidden(frame, hidden, visited, inCombat)
     if not frame or type(frame) ~= "table" or visited[frame] then
         return
     end
     visited[frame] = true
     if frame.SetAlpha then
         pcall(frame.SetAlpha, frame, hidden and 0 or 1)
+    end
+    if inCombat then
+        pendingBlizzDamageMeterVis = true
+        return
     end
     if frame.EnableMouse then
         pcall(frame.EnableMouse, frame, not hidden)
@@ -160,7 +167,7 @@ local function setDamageMeterTreeHidden(frame, hidden, visited)
         end)
         if okKids and type(kids) == "table" then
             for i = 1, #kids do
-                setDamageMeterTreeHidden(kids[i], hidden, visited)
+                setDamageMeterTreeHidden(kids[i], hidden, visited, false)
             end
         end
     end
@@ -222,11 +229,16 @@ function Actions.ApplyBlizzardDamageMeterVisibility()
         end
     end
 
+    local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
+    if not inCombat then
+        pendingBlizzDamageMeterVis = false
+    end
+
     local effectiveHidden = wantHidden and (not isEditModeOpen())
     local frames = collectBlizzardDamageMeterFrames()
     local visited = {}
     for i = 1, #frames do
-        setDamageMeterTreeHidden(frames[i], effectiveHidden, visited)
+        setDamageMeterTreeHidden(frames[i], effectiveHidden, visited, inCombat)
     end
 
     if wantHidden and hooksecurefunc then
@@ -263,10 +275,21 @@ function Actions.ApplyBlizzardDamageMeterVisibility()
         end
     end
 
-    if not wantHidden then
+    if not wantHidden and not inCombat then
         blizzDamageMeterHiddenOnce = false
     end
     applyingBlizzDamageMeterVis = false
+end
+
+function Actions.FlushDeferredDamageMeterVisibility()
+    if not pendingBlizzDamageMeterVis then
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+    pendingBlizzDamageMeterVis = false
+    Actions.ApplyBlizzardDamageMeterVisibility()
 end
 
 ---@return boolean

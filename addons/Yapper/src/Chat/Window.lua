@@ -898,9 +898,17 @@ function ChatWindow.ResolveReplyThreadId()
     end
     if Store.GetDMThreads then
         local dms = Store.GetDMThreads()
-        if dms and dms[1] then
-            local dm = dms[1]
-            return dm.isBNet and ("bnet:" .. (dm.bnetKey or dm.playerKey)) or ("dm:" .. dm.playerKey)
+        local best = nil
+        if dms then
+            for i = 1, #dms do
+                local dm = dms[i]
+                if not best or (dm.lastTime or 0) > (best.lastTime or 0) then
+                    best = dm
+                end
+            end
+        end
+        if best then
+            return best.isBNet and ("bnet:" .. (best.bnetKey or best.playerKey)) or ("dm:" .. best.playerKey)
         end
     end
     return nil
