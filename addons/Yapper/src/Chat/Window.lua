@@ -891,6 +891,47 @@ function ChatWindow.OpenQuickReply()
     return false
 end
 
+---Jumps directly to the next unread conversation thread (prioritizing DMs, then Party/Raid, then Channels),
+---expanding/opening Yapper to the Chat tab if needed. Safe to invoke during combat.
+---@return boolean jumped, string? threadId
+function ChatWindow.JumpToNextUnread()
+    if not Store.GetUnreadThreads then
+        return false, nil
+    end
+    local unread = Store.GetUnreadThreads()
+    if #unread == 0 then
+        return false, nil
+    end
+
+    local targetId = unread[1]
+    if isChatVisible() and #unread > 1 then
+        for i = 1, #unread do
+            if unread[i] ~= state.activeThreadId then
+                targetId = unread[i]
+                break
+            end
+        end
+    end
+
+    local kind, val = ChatUI.ParseThreadId(targetId)
+    if kind == "bnet" and val ~= "" then
+        Store.UndismissDM("bnet:" .. val)
+    elseif kind == "dm" and val ~= "" then
+        Store.UndismissDM(val)
+    elseif kind == "party" then
+        state.partySubTab = "chat"
+    end
+
+    -- Select the target thread before showing Chat so OnActivate does not clear All Chat unreads.
+    if isChatVisible() then
+        ChatUI.SelectThread(targetId)
+    else
+        ChatUI.SelectThread(targetId)
+        ChatWindow.Show()
+    end
+    return true, targetId
+end
+
 function ChatWindow.ToggleCollapse()
     if ns.UI and ns.UI.MainWindow then
         ns.UI.MainWindow.ToggleCollapse()

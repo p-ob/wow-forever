@@ -9,7 +9,7 @@ A modern chat replacement for **World of Warcraft: Forever** (`Interface: 16001`
 
 ## Features
 
-- **Window & Minimap Button (`/yap`)**: Draggable, resizable Classic WoW–styled window with **`Chat`**, **`Friends`**, **`Analytics`**, and **`Settings`** (gear icon) tabs, a persistent unread count badge on `Chat`, **bottom-anchored minimize/collapse (`-`/`+`, double-click title bar, or `Esc`)** that collapses the title bar downward to the bottom edge (pressing `Esc` again when already minimized passes straight through to WoW's Game Menu, while `Esc` closes the **Player Profile** and **Copy** popups), and a draggable **minimap button** with an unread indicator dot (Left-click to toggle Yapper, Shift-click for Analytics, Right-click to minimize/expand).
+- **Window & Minimap Button (`/yap`)**: Draggable, resizable Classic WoW–styled window with **`Chat`**, **`Friends`**, **`Analytics`**, and **`Settings`** (gear icon) tabs, a persistent unread count badge on `Chat`, **bottom-anchored minimize/collapse (`-`/`+`, double-click title bar, or `Esc`)** that collapses the title bar downward to the bottom edge (pressing `Esc` again when already minimized passes straight through to WoW's Game Menu, while `Esc` closes the **Player Profile** and **Copy** popups), a draggable **minimap button** with an unread indicator dot (Left-click to toggle Yapper, Shift-click for Analytics, Right-click to minimize/expand), and native **WoW Keybindings UI (`Bindings.xml`)** actions under the **Yapper** category (**Toggle Yapper Window**, **Minimize / Expand Yapper**, **Open Chat / Friends / Analytics**, and **Jump to Next Unread Thread** — all combat-safe).
 - **Two-Pane Chat (`/yap chat` / `Chat` tab)**:
   - **Left Sidebar**: Pins **All Chat** at the top (right-click to **Mark All as Read**) and organizes conversations into collapsible sections (**Live Group**, **World**, **Trade**, **Direct Messages** with right-click **New Direct Message…**, and **Past Parties** — click any section header to collapse/expand with a right-aligned `-`/`+` indicator, right-click to expand/collapse or **Mark Section as Read**, with persisted collapse state and aggregated unread badges shown on collapsed headers):
     - **Live Group**: Current active Party/Raid/Instance auto-titled by zone or dungeon, expandable with `v`/`>` to show current members with class icons and friend markers (default-collapsed for raids, with raid subgroups and compact raid roster rows in the `Roster` tab; click a member to DM, right-click for options). Includes **Raid Warning** sending for raid leaders/assistants, `/roll` results captured in active Party/Raid threads, **Master Looter / Free for All** loot mode alerts and header badges, and Blizzard **Party Voice** controls.
@@ -70,12 +70,14 @@ Or copy `addons/Yapper/src` into `World of Warcraft\_forever_\Interface\AddOns\Y
 Runtime files live in `src/` (organized by functional area and installed into `_forever_\Interface\AddOns\Yapper`) and unit tests live in `tests/`:
 
 - `src/Yapper.toc` — Addon metadata (`Interface: 16001`, `Category: P-OB`, `IconTexture`, `SavedVariables: YapperDB`) and module load order.
+- `src/Bindings.xml` — Native WoW Keybindings UI definitions under the **Yapper** category (auto-loaded by WoW).
 - `src/Core/` — Foundation modules:
   - `Constants.lua` — Shared configuration defaults, theme palette, layout dimensions, and timeframe definitions.
   - `Util.lua` — Pure utility functions (formatting, native/override chat timestamps, class colors, URL linkification, channel/player normalization, word counting).
   - `Store.lua` — `YapperDB` and session state initialization, channel/zone interning, player identity lookup/rename migration, message recording, Whisper-protected pruning, and reset handlers.
   - `Events.lua` — WoW event bridge with secret-value guards and throttled UI refreshes.
   - `Slash.lua` — `/yap` and `/yapper` slash command router.
+  - `Bindings.lua` — `BINDING_HEADER_YAPPER` / `BINDING_NAME_*` globals and combat-safe keybinding handlers.
 - `src/Social/` — Cross-cutting social & player interaction:
   - `PlayerActions.lua` — Unit token lookup, inspect, whisper, invite, ignore toggle, and `/who` queue.
   - `Presence.lua` — Friends, Battle.net, and guild presence caches, offline tracking, and Battle.net whisper/invite helpers.

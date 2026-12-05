@@ -44,3 +44,4 @@ UI\MainWindow.lua
 UI\MinimapButton.lua
 Core\Events.lua
 Core\Slash.lua
+Core\Bindings.lua
