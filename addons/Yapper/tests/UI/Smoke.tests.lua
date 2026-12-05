@@ -13,7 +13,7 @@ return function(T)
                 T.assertNotNil(ns.UI and ns.UI.MainWindow, "MainWindow loaded")
                 T.assertNotNil(ns.UI and ns.UI.ChatWindow, "ChatWindow loaded")
                 T.assertNotNil(ns.UI and ns.UI.AnalyticsView, "AnalyticsView loaded")
-                T.assertNotNil(ns.UI and ns.UI.FriendsView, "FriendsView loaded")
+                T.assertNotNil(ns.UI and ns.UI.SocialView, "SocialView loaded")
                 T.assertNotNil(ns.UI and ns.UI.SettingsView, "SettingsView loaded")
                 T.assertNotNil(ns.UI and ns.UI.MinimapButton, "MinimapButton loaded")
 
@@ -52,10 +52,17 @@ return function(T)
                 -- Show main window and exercise every primary tab
                 ns.UI.MainWindow.Show()
                 T.assertTrue(ns.UI.MainWindow.IsShown(), "MainWindow is shown")
-                local tabs = { "chat", "friends", "analytics", "settings", "chat" }
+                local tabs = { "chat", "social", "analytics", "settings", "chat" }
                 for i = 1, #tabs do
                     ns.UI.MainWindow.SetTab(tabs[i])
                     T.assertEqual(ns.UI.MainWindow.GetActiveTab(), tabs[i], "switched to tab " .. tabs[i])
+                    if tabs[i] == "social" and ns.UI.SocialView and ns.UI.SocialView.SetSubTab then
+                        local subTabs = { "friends", "guild", "requests", "ignore", "friends" }
+                        for j = 1, #subTabs do
+                            ns.UI.SocialView.SetSubTab(subTabs[j])
+                            T.assertEqual(ns.UI.SocialView.GetSubTab(), subTabs[j], "switched to social sub-tab " .. subTabs[j])
+                        end
+                    end
                     ns.UI.MainWindow.Refresh({ fullChat = true })
                     Mock.FlushTimers()
                 end

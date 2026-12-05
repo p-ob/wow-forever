@@ -20,7 +20,7 @@
 ---@field locked? boolean
 ---@field autoCollapseInCombat? boolean
 ---@field sidebarCollapsed? boolean
----@field lastTab? "chat"|"analytics"
+---@field lastTab? "chat"|"social"|"analytics"
 
 ---@class YapperChatWindowConfig
 ---@field point FramePoint
@@ -34,7 +34,7 @@
 ---@field locked? boolean
 ---@field autoCollapseInCombat? boolean
 ---@field sidebarCollapsed? boolean
----@field lastTab? "chat"|"analytics"
+---@field lastTab? "chat"|"social"|"analytics"
 ---@field lastThreadId? string
 ---@field captureEnter? boolean
 ---@field fontSize? integer
@@ -235,6 +235,38 @@
 ---@field rankName? string
 ---@field status? integer
 ---@field guid? string
+
+---@class YapperGuildRosterEntry
+---@field index integer
+---@field key string
+---@field fullName string
+---@field name string
+---@field nameLower string
+---@field rankName? string
+---@field rankIndex integer
+---@field level? integer
+---@field zone? string
+---@field publicNote? string
+---@field officerNote? string
+---@field isOnline boolean
+---@field isAFK boolean
+---@field isDND boolean
+---@field class? string
+---@field guid? string
+---@field isSelf boolean
+
+---@class YapperGuildRosterSnapshot
+---@field inGuild boolean
+---@field guildName? string
+---@field motd? string
+---@field onlineCount integer
+---@field totalCount integer
+---@field canInvite boolean
+---@field canViewOfficerNote boolean
+---@field canEditPublicNote boolean
+---@field canEditOfficerNote boolean
+---@field online YapperGuildRosterEntry[]
+---@field offline YapperGuildRosterEntry[]
 
 ---@class YapperGuildNotice
 ---@field t integer
@@ -862,6 +894,11 @@
 ---@field RefreshGuildCache fun()
 ---@field CanSpeakInOfficerChat fun(): boolean
 ---@field GetGuildHeaderInfo fun(): string?, integer, integer, string?
+---@field GetGuildRoster fun(): YapperGuildRosterSnapshot
+---@field GetGuildSummaryCounts fun(): integer, integer, boolean
+---@field RequestGuildRoster fun()
+---@field InviteToGuild fun(name: string): boolean
+---@field SetGuildMemberNote fun(guid?: string, note: string, isPublic: boolean): boolean
 ---@field MarkPlayerRecentlyOffline fun(playerKey?: string)
 ---@field ClearPlayerRecentlyOffline fun(playerKey?: string)
 ---@field HandleSystemOfflineMessage fun(text: string): boolean
@@ -1021,6 +1058,7 @@
 ---@field MainWindow? YapperMainWindow
 ---@field AnalyticsView? YapperAnalyticsView
 ---@field ChatWindow? YapperChatWindow
+---@field SocialView? YapperSocialView
 ---@field CopyDialog? YapperCopyDialog
 ---@field DetailDrawer YapperDetailDrawer
 ---@field MinimapButton? YapperMinimapButton
