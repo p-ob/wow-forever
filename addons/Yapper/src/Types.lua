@@ -40,6 +40,9 @@
 ---@field lastThreadId? string
 ---@field captureEnter? boolean
 ---@field fontSize? integer
+---@field fontFamily? string
+---@field fontStyle? "none"|"shadow"|"outline"
+---@field syncBlizzardChannelColors? boolean
 ---@field timestampFormat? string
 ---@field foldSpam? boolean
 ---@field whisperSound? boolean
@@ -621,6 +624,12 @@
 ---@field SetChatCaptureEnter fun(enabled: boolean)
 ---@field GetChatFontSize fun(): integer
 ---@field SetChatFontSize fun(size: integer)
+---@field GetChatFontFamily fun(): string
+---@field SetChatFontFamily fun(fontKey?: string)
+---@field GetChatFontStyle fun(): "none"|"shadow"|"outline"
+---@field SetChatFontStyle fun(style?: string)
+---@field GetSyncBlizzardChannelColors fun(): boolean
+---@field SetSyncBlizzardChannelColors fun(enabled: boolean)
 ---@field IsChatChannelHidden fun(channelName: string): boolean
 ---@field ToggleChatChannelHidden fun(channelName: string): boolean
 ---@field IsChatChannelMuted fun(channelName: string): boolean
@@ -1053,6 +1062,8 @@
 ---@field ZONE_SCOPED_CHANNELS table<string, boolean>
 ---@field CITY_ONLY_CHANNELS table<string, boolean>
 ---@field CHANNEL_COLORS table<string, string>
+---@field CHAT_FONTS { key: string, label: string, path: string }[]
+---@field CHAT_FONT_STYLES { value: "none"|"shadow"|"outline", label: string }[]
 ---@field Util YapperUtil
 ---@field Store YapperStore
 ---@field Actions YapperActions

@@ -142,7 +142,7 @@ local function buildSidebarEntries()
                 kind = "party",
                 threadId = tid,
                 label = label,
-                colorHex = activeParty.isRaid and "ff9c40" or "aaaaff",
+                colorHex = Util.GetChannelColor(activeParty.isRaid and "Raid" or "Party"),
                 unread = liveUnread,
                 isLive = true,
                 isExpanded = expanded,
@@ -653,7 +653,7 @@ local function getOrCreateSidebarRow(index)
     row.pinIcon = pinIcon
 
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    Widgets.SetFontSize(label, math.max(11, math.min(14, Store.GetChatFontSize() - 1)))
+    Widgets.ApplyChatFont(label, math.max(11, math.min(14, Store.GetChatFontSize() - 1)))
     label:SetPoint("LEFT", row, "LEFT", 7, 0)
     label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
     label:SetJustifyH("LEFT")
@@ -1023,7 +1023,7 @@ function ChatUI.RenderSidebar()
                 local textW = row.badge:GetStringWidth() or 10
                 row.badgeFrame:SetWidth(math.max(17, math.ceil(textW) + 7))
             end
-            Widgets.SetFontSize(row.label, 10)
+            Widgets.ApplyChatFont(row.label, 10)
             row.label:SetAlpha(1.0)
             row.label:ClearAllPoints()
             row.label:SetPoint("LEFT", row, "LEFT", 7, 0)
@@ -1050,7 +1050,7 @@ function ChatUI.RenderSidebar()
             row.mutedIcon:Hide()
             row.sectionToggle:Hide()
             row.pinIcon:Hide()
-            Widgets.SetFontSize(row.label, 11)
+            Widgets.ApplyChatFont(row.label, 11)
             row.label:SetAlpha(1.0)
             row.label:ClearAllPoints()
             row.label:SetPoint("LEFT", row, "LEFT", 7, 0)
@@ -1070,7 +1070,7 @@ function ChatUI.RenderSidebar()
             row.mutedIcon:Hide()
             row.sectionToggle:Hide()
             row.pinIcon:Hide()
-            Widgets.SetFontSize(row.label, 11)
+            Widgets.ApplyChatFont(row.label, 11)
             row.label:SetAlpha(0.85)
             row.label:ClearAllPoints()
             row.label:SetPoint("LEFT", row, "LEFT", 9, 0)
@@ -1089,7 +1089,7 @@ function ChatUI.RenderSidebar()
             row.pinIcon:Hide()
             row.expandBtn:Hide()
             row.treeLine:Show()
-            Widgets.SetFontSize(row.label, math.max(11, sideFontSz - 1))
+            Widgets.ApplyChatFont(row.label, math.max(11, sideFontSz - 1))
 
             local hasIcon = Widgets.SetClassIcon(row.classIcon, e.member.class)
             row.classIcon:SetShown(hasIcon)
@@ -1134,7 +1134,7 @@ function ChatUI.RenderSidebar()
             row:EnableMouse(true)
             row.treeLine:Hide()
             row.classIcon:Hide()
-            Widgets.SetFontSize(row.label, sideFontSz)
+            Widgets.ApplyChatFont(row.label, sideFontSz)
             row.label:SetAlpha(1.0)
             row.accent:SetShown(isActive)
             if isActive then

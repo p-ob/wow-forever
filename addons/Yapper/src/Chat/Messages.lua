@@ -75,7 +75,7 @@ local function openMessageContextMenu(row)
         if cleanCopy == "" then
             return
         end
-        local heading = "|cff" .. (ns.CHANNEL_COLORS.System or "ffdf5d") .. "#System|r"
+        local heading = "|cff" .. Util.GetChannelColor("System") .. "#System|r"
         ---@type YapperContextMenuItem[]
         local items = {
             {
@@ -164,7 +164,7 @@ local function getOrCreateMsgRow(index)
     row.hoverBg = hoverBg
 
     local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    Widgets.SetFontSize(text, Store.GetChatFontSize())
+    Widgets.ApplyChatFont(text, Store.GetChatFontSize())
     text:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -3)
     text:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -3)
     text:SetJustifyH("LEFT")
@@ -559,7 +559,7 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.sessionLeftLine:Hide()
             row.sessionRightLine:Hide()
             row.text:Show()
-            Widgets.SetFontSize(row.text, fontSize)
+            Widgets.ApplyChatFont(row.text, fontSize)
             row.text:SetWidth(contentWidth - 8)
             row.text:SetText(entry.line)
             row.highlight:SetShown(entry.isMatch)
@@ -950,7 +950,7 @@ function ChatUI.RenderActiveConversation()
                 isRaidWarn and "Raid Warning (Enter to send)..." or ("Message " .. groupType .. " (Enter to send)..."),
                 canRaidWarn,
                 isRaidWarn and "RW" or groupType,
-                isRaidWarn and ns.CHANNEL_COLORS.RaidWarning or ns.CHANNEL_COLORS[groupType]
+                isRaidWarn and Util.GetChannelColor("RaidWarning") or Util.GetChannelColor(groupType)
             )
         else
             local ts = ChatUI.FormatPartyTimestamp(party.endedAt or party.startedAt)
@@ -1110,6 +1110,9 @@ function ChatUI.RenderActiveConversation()
             ChatUI.ConfigureComposeBar("input", "Whisper " .. partnerName .. " (Enter to send)...", false)
         end
 
+        local syncColors = Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() or false
+        local whisperInHex = syncColors and Util.GetChannelColor("Whisper") or nil
+        local whisperOutHex = syncColors and Util.GetChannelColor("WhisperInform") or "ffb3ff"
         local dmMsgs = Store.GetDMConversation(val)
         local dmStart = math.max(1, #dmMsgs - MAX_RENDERED_MESSAGES + 1)
         for i = dmStart, #dmMsgs do
@@ -1117,11 +1120,14 @@ function ChatUI.RenderActiveConversation()
             local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
             local linkified = Util.FormatChatText(m.m)
             local senderDisplay = m.isOutgoing
-                and "|cffffb3ffYou|r"
+                and ("|cff" .. whisperOutHex .. "You|r")
                 or string.format("|Hyapperplayer:%s|h%s|h", m.senderKey, Util.ColorizeName(m.senderName, m.senderClass))
             local line
             if m.statusKind == "AFK" or m.statusKind == "DND" then
                 line = string.format("%s|cff9a9aa6<%s>|r %s: |cff9a9aa6%s|r", tsPrefix, m.statusKind, senderDisplay, linkified)
+            elseif syncColors then
+                local bodyHex = m.isOutgoing and whisperOutHex or whisperInHex
+                line = string.format("%s%s: |cff%s%s|r", tsPrefix, senderDisplay, bodyHex, linkified)
             else
                 line = string.format("%s%s: %s", tsPrefix, senderDisplay, linkified)
             end
@@ -1186,6 +1192,9 @@ function ChatUI.RenderActiveConversation()
             ChatUI.ConfigureComposeBar("input", "Battle.net whisper " .. displayName .. " (Enter to send)...", false)
         end
 
+        local syncColors = Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() or false
+        local bnetInHex = syncColors and Util.GetChannelColor("BNetWhisper") or "52c8ff"
+        local bnetOutHex = syncColors and Util.GetChannelColor("BNetWhisperInform") or "82d8ff"
         local bnMsgs = Store.GetBNetConversation(val)
         local bnStartIdx = (needle == "") and math.max(1, #bnMsgs - MAX_RENDERED_MESSAGES + 1) or 1
         for i = bnStartIdx, #bnMsgs do
@@ -1197,10 +1206,13 @@ function ChatUI.RenderActiveConversation()
                 local linkified = Util.FormatChatText(body)
                 local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
                 local senderDisplay = m.isOutgoing
-                    and "|cff82d8ffYou|r"
-                    or ("|cff52c8ff" .. displayName .. "|r")
+                    and ("|cff" .. bnetOutHex .. "You|r")
+                    or ("|cff" .. bnetInHex .. displayName .. "|r")
+                local line = syncColors
+                    and string.format("%s%s: |cff%s%s|r", tsPrefix, senderDisplay, m.isOutgoing and bnetOutHex or bnetInHex, msgText)
+                    or string.format("%s%s: %s", tsPrefix, senderDisplay, msgText)
                 table.insert(rendered, {
-                    line = string.format("%s%s: %s", tsPrefix, senderDisplay, msgText),
+                    line = line,
                     isMatch = isHighlight,
                     timestamp = m.t,
                     senderName = m.isOutgoing and "You" or displayName,
@@ -1287,7 +1299,7 @@ function ChatUI.RenderActiveConversation()
                 (isYell and ("Yell nearby" .. langSuffix) or ("Say nearby" .. langSuffix)) .. " (Enter to send)...",
                 true,
                 isYell and "Yell" or "Say",
-                isYell and "ff4c4c" or "f0f0f0"
+                Util.GetChannelColor(isYell and "Yell" or "Say")
             )
             setThreadHeaderSub(nil)
         else
@@ -1849,7 +1861,7 @@ function ChatUI.BuildConversationPane(rightPane)
     end)
 
     ui.threadSub = ui.threadSubWrap:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    Widgets.SetFontSize(ui.threadSub, math.max(11, math.min(14, Store.GetChatFontSize() - 1)))
+    Widgets.ApplyChatFont(ui.threadSub, math.max(11, math.min(14, Store.GetChatFontSize() - 1)))
     ui.threadSub:SetAllPoints(ui.threadSubWrap)
     ui.threadSub:SetJustifyH("LEFT")
     ui.threadSub:SetWordWrap(false)
