@@ -364,5 +364,33 @@ return function(T)
                 T.assertNil(ns2.Store.GetIdleOpacity(), "setting 0 disables idle opacity")
             end,
         },
+        {
+            name = "Chat font family, text outline/shadow, and Blizzard channel color sync persist with safe defaults",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                T.assertEqual(ns.Store.GetChatFontFamily(), "default", "font family defaults to default")
+                T.assertEqual(ns.Store.GetChatFontStyle(), "none", "font style defaults to none")
+                T.assertFalse(ns.Store.GetSyncBlizzardChannelColors(), "Blizzard channel color sync defaults off")
+
+                ns.Store.SetChatFontFamily("arialn")
+                ns.Store.SetChatFontStyle("outline")
+                ns.Store.SetSyncBlizzardChannelColors(true)
+
+                local ns2 = Mock.LoadYapperCore()
+                ns2.Store.Init()
+                T.assertEqual(ns2.Store.GetChatFontFamily(), "arialn", "font family persists across reload")
+                T.assertEqual(ns2.Store.GetChatFontStyle(), "outline", "font style persists across reload")
+                T.assertTrue(ns2.Store.GetSyncBlizzardChannelColors(), "channel color sync persists across reload")
+
+                -- Invalid font style falls back to none; blank font family falls back to default
+                ns2.Store.SetChatFontStyle("bogus")
+                T.assertEqual(ns2.Store.GetChatFontStyle(), "none", "invalid font style falls back to none")
+                ns2.Store.SetChatFontFamily("")
+                T.assertEqual(ns2.Store.GetChatFontFamily(), "default", "blank font family falls back to default")
+            end,
+        },
     })
 end

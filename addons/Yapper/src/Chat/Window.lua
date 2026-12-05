@@ -533,9 +533,9 @@ end
 function ChatWindow.ApplyTypography()
     local sz = Store.GetChatFontSize()
     local sideSz = math.max(11, math.min(14, sz - 1))
-    Widgets.SetFontSize(ui.composeInput, sz)
-    Widgets.SetFontSize(ui.composePlaceholder, sz)
-    Widgets.SetFontSize(ui.threadSub, sideSz)
+    Widgets.ApplyChatFont(ui.composeInput, sz)
+    Widgets.ApplyChatFont(ui.composePlaceholder, sz)
+    Widgets.ApplyChatFont(ui.threadSub, sideSz)
     ChatWindow.Refresh()
 end
 

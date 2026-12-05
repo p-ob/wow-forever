@@ -26,6 +26,53 @@ function Widgets.SetFontSize(obj, size)
     end
 end
 
+---@param obj FontString|EditBox?
+---@param size number
+---@param fontKey? string
+---@param fontStyle? "none"|"shadow"|"outline"
+function Widgets.ApplyChatFont(obj, size, fontKey, fontStyle)
+    if not obj or not obj.SetFont then
+        return
+    end
+    local resolvedKey = fontKey or (ns.Store and ns.Store.GetChatFontFamily and ns.Store.GetChatFontFamily()) or "default"
+    local resolvedStyle = fontStyle or (ns.Store and ns.Store.GetChatFontStyle and ns.Store.GetChatFontStyle()) or "none"
+    local path = (Util.ResolveChatFontPath and Util.ResolveChatFontPath(resolvedKey)) or "Fonts\\FRIZQT__.TTF"
+    local flags = (resolvedStyle == "outline") and "OUTLINE" or ""
+
+    local needsSetFont = true
+    if obj.GetFont then
+        local curPath, curSize, curFlags = obj:GetFont()
+        if curPath == path
+            and type(curSize) == "number" and math.abs(curSize - size) < 0.01
+            and (curFlags or "") == flags
+        then
+            needsSetFont = false
+        end
+    end
+    if needsSetFont then
+        obj:SetFont(path, size, flags)
+    end
+
+    if obj._yapperFontStyle ~= resolvedStyle then
+        obj._yapperFontStyle = resolvedStyle
+        if obj.SetShadowOffset then
+            if resolvedStyle == "shadow" then
+                if obj.SetShadowColor then
+                    obj:SetShadowColor(0, 0, 0, 0.95)
+                end
+                obj:SetShadowOffset(1, -1)
+            elseif resolvedStyle == "outline" then
+                if obj.SetShadowColor then
+                    obj:SetShadowColor(0, 0, 0, 0.85)
+                end
+                obj:SetShadowOffset(1, -1)
+            else
+                obj:SetShadowOffset(0, 0)
+            end
+        end
+    end
+end
+
 ---@class YapperComposeHistory
 ---@field Push fun(self: YapperComposeHistory, text: string)
 ---@field Reset fun(self: YapperComposeHistory)
