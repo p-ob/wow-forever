@@ -494,5 +494,55 @@ return function(T)
                 T.assertEqual(lastDivider.sessionLabel:GetText(), "Entered Westfall", "live zone divider announces Entered Westfall")
             end,
         },
+        {
+            name = "Collapsed Chat tab blinks on unread priority messages (DM, Party, Guild) until marked as read",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local mw = ns.UI.MainWindow
+                mw.OpenTab("chat")
+                mw.ToggleCollapse()
+                T.assertTrue(mw.IsCollapsed(), "starts collapsed")
+                T.assertFalse(mw.IsChatTabBlinking(), "not blinking with no unreads")
+
+                -- Non-priority public channel (General) does not trigger blink
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "LFM Hogger", "Borin-Camelot", "", "1. General", "", "", 0, 1, "General", 0, 3001, "Player-1001-0000BBBB")
+                Mock.FlushTimers()
+                T.assertFalse(ns.Store.HasPriorityUnread(), "General unread is not priority")
+                T.assertFalse(mw.IsChatTabBlinking(), "General message does not blink Chat tab")
+
+                -- Priority Guild message while collapsed starts blinking
+                Mock.FireEvent("CHAT_MSG_GUILD", "inv for UBRS?", "Borin-Camelot", "", "", "", "", 0, 0, "", 0, 3002, "Player-1001-0000BBBB")
+                Mock.FlushTimers()
+                T.assertTrue(ns.Store.HasPriorityUnread(), "Guild unread is priority")
+                T.assertTrue(mw.IsChatTabBlinking(), "Guild message blinks collapsed Chat tab")
+
+                -- Marking Guild as read stops blinking
+                ns.Store.ClearUnread("channel:Guild")
+                mw.UpdateUnreadBadge()
+                T.assertFalse(ns.Store.HasPriorityUnread(), "priority unread cleared")
+                T.assertFalse(mw.IsChatTabBlinking(), "marking read stops blink")
+
+                -- Priority DM starts blinking; expanding stops blink; collapsing again without reading resumes blink
+                Mock.FireEvent("CHAT_MSG_WHISPER", "hey got a sec?", "Elara-Camelot", "", "", "", "", 0, 0, "", 0, 3003, "Player-1001-0000CCCC")
+                Mock.FlushTimers()
+                T.assertTrue(mw.IsChatTabBlinking(), "DM blinks collapsed Chat tab")
+
+                mw.OpenTab("social")
+                T.assertFalse(mw.IsChatTabBlinking(), "expanding stops blink")
+
+                mw.ToggleCollapse()
+                T.assertTrue(mw.IsChatTabBlinking(), "re-collapsing with unread DM resumes blink")
+
+                -- Clearing via ClearAllUnread stops blink
+                ns.Store.ClearAllUnread()
+                mw.UpdateUnreadBadge()
+                T.assertFalse(mw.IsChatTabBlinking(), "ClearAllUnread stops blink")
+            end,
+        },
     })
 end

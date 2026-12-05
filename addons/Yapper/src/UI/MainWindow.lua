@@ -40,6 +40,8 @@ local state = {
     fadeIdleElapsed = 0,
     fadePollAccum = 0,
     currentAlpha = 1.0,
+    chatTabBlinking = false,
+    chatBlinkElapsed = 0,
 }
 
 local NAV_TAB_WIDTH = 78
@@ -99,8 +101,43 @@ local lastChatUnread = nil
 local lastFriendsOnline = nil
 local lastFriendsInvites = nil
 
+local function syncChatTabBlink()
+    local chatBtn = ui.navButtons.chat
+    if not chatBtn or not chatBtn._alertGlow then
+        state.chatTabBlinking = false
+        return
+    end
+    local isVisible = ui.frame and (ui.frame.IsVisible and ui.frame:IsVisible() or ui.frame:IsShown())
+    local shouldBlink = (isVisible and state.isCollapsed
+        and Store.HasPriorityUnread and Store.HasPriorityUnread()) and true or false
+    if shouldBlink == state.chatTabBlinking then
+        return
+    end
+    state.chatTabBlinking = shouldBlink
+    if shouldBlink then
+        state.chatBlinkElapsed = 0
+        chatBtn._alertGlow:SetAlpha(0.55)
+        chatBtn._alertGlow:Show()
+        chatBtn:SetScript("OnUpdate", function(_, dt)
+            state.chatBlinkElapsed = (state.chatBlinkElapsed or 0) + (dt or 0)
+            local wave = 0.5 + 0.5 * math.sin(state.chatBlinkElapsed * 4.5)
+            chatBtn._alertGlow:SetAlpha(0.10 + (0.50 * wave))
+        end)
+    else
+        chatBtn:SetScript("OnUpdate", nil)
+        chatBtn._alertGlow:SetAlpha(0)
+        chatBtn._alertGlow:Hide()
+    end
+end
+
+---@return boolean
+function MainWindow.IsChatTabBlinking()
+    return state.chatTabBlinking and true or false
+end
+
 function MainWindow.UpdateUnreadBadge()
-    if not ui.frame or not ui.frame:IsShown() then
+    if not ui.frame or not (ui.frame.IsVisible and ui.frame:IsVisible() or ui.frame:IsShown()) then
+        syncChatTabBlink()
         return
     end
     local chatBtn = ui.navButtons.chat
@@ -116,6 +153,8 @@ function MainWindow.UpdateUnreadBadge()
             end
         end
     end
+
+    syncChatTabBlink()
 
     local socialBtn = ui.navButtons.social
     if socialBtn and socialBtn._label and ns.Actions and ns.Actions.GetFriendsSummaryCounts then
@@ -251,10 +290,11 @@ function MainWindow.OpenTab(tab)
         Store.SetChatWindowShown(true)
         Util.PlayUISound("open")
     end
-    if state.isCollapsed then
+    local wasCollapsed = state.isCollapsed
+    MainWindow.SetTab(tab)
+    if wasCollapsed then
         applyCollapsedState(false, false, not wasShown)
     end
-    MainWindow.SetTab(tab)
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()
     end
@@ -621,10 +661,11 @@ end
 ---@return YapperTabButton
 local function createNavTab(parent, key, labelText, width)
     local btn = Widgets.CreateTabButton(parent, labelText, function()
-        if state.isCollapsed then
+        local wasCollapsed = state.isCollapsed
+        MainWindow.SetTab(key)
+        if wasCollapsed then
             applyCollapsedState(false)
         end
-        MainWindow.SetTab(key)
     end, { width = width, height = 20, fontObject = "GameFontNormalSmall" })
 
     ui.navButtons[key] = btn
@@ -679,6 +720,12 @@ local function buildTitleBar(parent)
 
     local chatTab = createNavTab(titleBar, "chat", "Chat", NAV_TAB_WIDTH)
     chatTab:SetPoint("LEFT", brandText, "RIGHT", 12, 0)
+    local alertGlow = chatTab:CreateTexture(nil, "OVERLAY")
+    alertGlow:SetAllPoints(chatTab)
+    alertGlow:SetColorTexture(1.00, 0.78, 0.18, 0.55)
+    alertGlow:SetAlpha(0)
+    alertGlow:Hide()
+    chatTab._alertGlow = alertGlow
     Widgets.AttachTooltip(chatTab, "Yapper Chat", "Channels, Direct Messages, and Live/Archived Party threads.")
 
     local socialTab = createNavTab(titleBar, "social", "Social", 88)
@@ -731,8 +778,8 @@ local function buildTitleBar(parent)
 
     local settingsBtn = Widgets.CreateTitleIconButton(titleBar, "Interface\\Buttons\\UI-OptionsButton", Theme.CONTROL_HOVER, function()
         if state.isCollapsed then
-            applyCollapsedState(false)
             MainWindow.SetTab("settings")
+            applyCollapsedState(false)
         elseif state.activeTab == "settings" then
             MainWindow.SetTab(state.previousTab or "chat")
         else
@@ -974,6 +1021,7 @@ function MainWindow.Init()
 
     frame:SetScript("OnShow", function()
         syncFadeUpdater()
+        syncChatTabBlink()
         if Store.GetIdleOpacity and Store.GetIdleOpacity() then
             MainWindow.UpdateFade(0, true)
         end
@@ -982,6 +1030,7 @@ function MainWindow.Init()
     frame:SetScript("OnHide", function()
         state.combatAutoCollapsed = false
         frame:SetScript("OnUpdate", nil)
+        syncChatTabBlink()
         notifyDeactivate(state.activeTab)
         if state.activeTab == "welcome" then
             if Store.SetWelcomeSeen then

@@ -744,6 +744,8 @@
 ---@field ClearAllChatVisibleUnread fun()
 ---@field GetUnread fun(threadId: string): integer
 ---@field GetTotalUnread fun(): integer
+---@field IsPriorityThread fun(threadId: string): boolean
+---@field HasPriorityUnread fun(): boolean
 ---@field GetUnreadThreads fun(): string[]
 -- Party Threads & Loot (Party/Store.lua, Party/LootStore.lua)
 ---@field CleanupPartyMembers fun()
