@@ -1093,6 +1093,22 @@
 ---@field winner YapperPartyAwardCandidate
 ---@field valueText string
 
+---@class YapperPartyAwardsTotals
+---@field damage number
+---@field healing number
+---@field absorbs number
+---@field effectiveHealing number
+---@field damageTaken number
+---@field avoidable number
+---@field nonAvoidableTaken number
+---@field interrupts number
+---@field dispels number
+---@field deaths number
+---@field maxInterrupts number
+---@field maxDispels number
+---@field lootCount integer
+---@field messageCount integer
+
 ---@class YapperPartyAwardsResult
 ---@field hasCombatData boolean
 ---@field hasSecrets boolean
@@ -1101,6 +1117,7 @@
 ---@field mvp? YapperPartyAwardCandidate
 ---@field standings YapperPartyAwardCandidate[]
 ---@field awards YapperPartyAwardEntry[]
+---@field totals? YapperPartyAwardsTotals
 
 ---@class YapperNS
 ---@field addonName string

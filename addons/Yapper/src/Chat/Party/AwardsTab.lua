@@ -11,6 +11,7 @@ local ui = ChatUI.ui
 local state = ChatUI.state
 
 local HERO_HEIGHT = 64
+local TOTALS_HEIGHT = 24
 local SECTION_HEIGHT = 20
 local AWARD_ROW_HEIGHT = 28
 local STANDING_ROW_HEIGHT = 26
@@ -391,6 +392,64 @@ function ChatUI.BuildPartyAwardsPane(rightPane)
         end
     end)
 
+    -- Party-wide Run Totals bar inside scroll child
+    local totalsBar = CreateFrame("Frame", nil, ui.partyAwardsChild)
+    totalsBar:SetHeight(TOTALS_HEIGHT)
+    Widgets.StylePanel(totalsBar, { 0.09, 0.08, 0.07, 0.78 }, Theme.BORDER_SUBTLE)
+    totalsBar:EnableMouse(true)
+    totalsBar:Hide()
+    ui.partyAwardsTotals = totalsBar
+
+    local totalsText = totalsBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.SetFontSize(totalsText, 11)
+    totalsText:SetPoint("LEFT", totalsBar, "LEFT", 8, 0)
+    totalsText:SetPoint("RIGHT", totalsBar, "RIGHT", -8, 0)
+    totalsText:SetJustifyH("CENTER")
+    totalsText:SetWordWrap(false)
+    ui.partyAwardsTotalsText = totalsText
+
+    totalsBar:SetScript("OnEnter", function(self)
+        if not GameTooltip or not self._result or not self._result.totals then
+            return
+        end
+        local t = self._result.totals
+        local fmt = Actions.FormatStatAmount or tostring
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Party Run Totals", 1, 0.84, 0.36)
+        local dur = Actions.FormatStatDuration and Actions.FormatStatDuration(self._result.durationSeconds) or ""
+        if dur ~= "" then
+            GameTooltip:AddDoubleLine("Combat Time:", dur, 0.72, 0.76, 0.84, 0.92, 0.90, 0.84)
+        end
+        if self._result.hasCombatData then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddDoubleLine("Total Damage Done:", fmt(t.damage), 0.72, 0.76, 0.84, 1, 0.42, 0.32)
+            GameTooltip:AddDoubleLine("Total Healing + Absorbs:", fmt(t.effectiveHealing), 0.72, 0.76, 0.84, 0.30, 0.85, 0.40)
+            GameTooltip:AddDoubleLine("Total Damage Taken:", fmt(t.damageTaken), 0.72, 0.76, 0.84, 1, 0.62, 0.26)
+            if t.avoidable > 0 then
+                GameTooltip:AddDoubleLine("Total Avoidable Taken:", fmt(t.avoidable), 0.72, 0.76, 0.84, 1, 0.82, 0.40)
+            end
+            GameTooltip:AddDoubleLine("Total Interrupts:", tostring(math.floor(t.interrupts)), 0.72, 0.76, 0.84, 0.65, 0.55, 0.98)
+            GameTooltip:AddDoubleLine("Total Dispels:", tostring(math.floor(t.dispels)), 0.72, 0.76, 0.84, 0.22, 0.74, 0.97)
+            GameTooltip:AddDoubleLine("Total Deaths:", tostring(math.floor(t.deaths)), 0.72, 0.76, 0.84, t.deaths == 0 and 0.30 or 0.97, t.deaths == 0 and 0.85 or 0.44, t.deaths == 0 and 0.40 or 0.44)
+        end
+        if (t.lootCount or 0) > 0 or (t.messageCount or 0) > 0 then
+            GameTooltip:AddLine(" ")
+            if (t.lootCount or 0) > 0 then
+                GameTooltip:AddDoubleLine("Uncommon+ Loot Drops:", tostring(t.lootCount), 0.72, 0.76, 0.84, 0.75, 0.52, 0.99)
+            end
+            if (t.messageCount or 0) > 0 then
+                GameTooltip:AddDoubleLine("Recent Party Messages:", tostring(t.messageCount), 0.72, 0.76, 0.84, 0.43, 0.91, 0.72)
+            end
+        end
+        GameTooltip:Show()
+    end)
+
+    totalsBar:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
     local emptyText = awardsPane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     emptyText:SetPoint("CENTER", ui.partyAwardsScroll, "CENTER", 0, 0)
     emptyText:SetPoint("LEFT", ui.partyAwardsScroll, "LEFT", 18, 0)
@@ -409,6 +468,9 @@ function ChatUI.RenderPartyAwards(party)
     -- Hide previous pooled items
     if ui.partyAwardsHero then
         ui.partyAwardsHero:Hide()
+    end
+    if ui.partyAwardsTotals then
+        ui.partyAwardsTotals:Hide()
     end
     for i = 1, #state.partyAwardsHeaderPool do
         state.partyAwardsHeaderPool[i]:Hide()
@@ -482,7 +544,37 @@ function ChatUI.RenderPartyAwards(party)
         ui.partyAwardsHeroSub:SetText(reasonStr)
 
         hero:Show()
-        y = y + HERO_HEIGHT + 8
+        y = y + HERO_HEIGHT + 6
+    end
+
+    -- 1b. Party-Wide Run Totals Strip
+    if result.hasCombatData and result.totals and ui.partyAwardsTotals then
+        local t = result.totals
+        local fmt = Actions.FormatStatAmount or tostring
+        local parts = {
+            "|cffff6b52Dmg|r " .. fmt(t.damage),
+            "|cff4cd964Heal|r " .. fmt(t.effectiveHealing),
+            "|cffff9f43Taken|r " .. fmt(t.damageTaken),
+        }
+        if t.interrupts > 0 then
+            table.insert(parts, "|cffa78bfaInt|r " .. tostring(math.floor(t.interrupts)))
+        end
+        if t.dispels > 0 then
+            table.insert(parts, "|cff38bdf8Disp|r " .. tostring(math.floor(t.dispels)))
+        end
+        local deathColor = (t.deaths == 0) and "4cd964" or "f87171"
+        table.insert(parts, "|cff" .. deathColor .. "Deaths|r " .. tostring(math.floor(t.deaths)))
+
+        local totalsBar = ui.partyAwardsTotals
+        totalsBar:ClearAllPoints()
+        totalsBar:SetPoint("TOPLEFT", ui.partyAwardsChild, "TOPLEFT", 2, -y)
+        totalsBar:SetPoint("TOPRIGHT", ui.partyAwardsChild, "TOPRIGHT", -2, -y)
+        totalsBar._result = result
+        ui.partyAwardsTotalsText:SetText("|cff8c96a6Party:|r  " .. table.concat(parts, "  |cff5e6775·|r  "))
+        totalsBar:Show()
+        y = y + TOTALS_HEIGHT + 8
+    elseif result.mvp then
+        y = y + 2
     end
 
     -- 2. Run Awards list (Combat + Cheeky Fun)

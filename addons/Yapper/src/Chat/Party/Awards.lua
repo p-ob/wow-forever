@@ -331,6 +331,9 @@ local function scoreCandidates(list, totals)
     local numHealers = 0
     local numDps = 0
     local totalDpsDamage = 0
+    local maxDpsDamage = 0
+    local totalNonTankTaken = 0
+    local numNonTanks = 0
     local combatantCount = 0
 
     for i = 1, #list do
@@ -341,9 +344,16 @@ local function scoreCandidates(list, totals)
                 numTanks = numTanks + 1
             elseif c.role == "HEALER" then
                 numHealers = numHealers + 1
+                numNonTanks = numNonTanks + 1
+                totalNonTankTaken = totalNonTankTaken + c.damageTaken
             else
                 numDps = numDps + 1
                 totalDpsDamage = totalDpsDamage + c.damage
+                if c.damage > maxDpsDamage then
+                    maxDpsDamage = c.damage
+                end
+                numNonTanks = numNonTanks + 1
+                totalNonTankTaken = totalNonTankTaken + c.damageTaken
             end
         end
     end
@@ -355,6 +365,8 @@ local function scoreCandidates(list, totals)
     local totalDeaths = totals.deaths or 0
     local maxInterrupts = totals.maxInterrupts or 0
     local maxDispels = totals.maxDispels or 0
+    local avgDpsDamage = (numDps > 0) and (totalDpsDamage / numDps) or 0
+    local avgNonTankTaken = (numNonTanks > 0) and (totalNonTankTaken / numNonTanks) or 0
 
     for i = 1, #list do
         local c = list[i]
@@ -369,14 +381,14 @@ local function scoreCandidates(list, totals)
             local reasons = {}
 
             if c.role == "HEALER" then
-                local expectedShare = 1 / math.max(1, numHealers)
+                -- Realistic healer baseline: 75% of group healing+absorbs split across healers (accounts for self-heals/potions)
+                local expectedShare = 0.75 / math.max(1, numHealers)
                 local healShare = (totalEffHeal > 0) and (c.effectiveHealing / totalEffHeal) or 0
                 local ratio = (expectedShare > 0) and (healShare / expectedShare) or 0
-                -- Baseline 40 pts at expected share, scaling up to 48 for carry healing
                 if ratio <= 1 then
-                    rolePts = 40 * ratio
+                    rolePts = 42 * ratio
                 else
-                    rolePts = 40 + math.min(8, (ratio - 1) * 24)
+                    rolePts = 42 + math.min(6, (ratio - 1) * 30)
                 end
                 -- Party survival bonus (up to 12 pts)
                 local groupBonus = 0
@@ -392,16 +404,17 @@ local function scoreCandidates(list, totals)
                     table.insert(reasons, string.format("%.0f%% healing", healShare * 100))
                 end
             elseif c.role == "TANK" then
-                local expectedShare = 1 / math.max(1, numTanks)
+                -- Realistic tank baseline: 55% of non-avoidable damage taken split across tanks (accounts for AoE/cleave)
+                local expectedShare = 0.55 / math.max(1, numTanks)
                 local takenShare = (totalNonAvoid > 0) and (c.nonAvoidableTaken / totalNonAvoid) or 0
                 local ratio = (expectedShare > 0) and (takenShare / expectedShare) or 0
-                -- Aggro / soak job (up to 38 pts)
-                local soakPts = (ratio <= 1) and (36 * ratio) or (36 + math.min(2, (ratio - 1) * 8))
+                -- Aggro / soak job (up to 40 pts)
+                local soakPts = (ratio <= 1) and (34 * ratio) or (34 + math.min(6, (ratio - 1) * 20))
                 -- Tanking survivability bonus (up to 12 pts)
                 local tankSurv = (c.deaths == 0 and 12) or (c.deaths == 1 and 6) or 0
-                -- Tank damage contribution bonus (up to 10 pts)
+                -- Tank damage contribution bonus (up to 8 pts)
                 local dmgShare = (totalDmg > 0) and (c.damage / totalDmg) or 0
-                local tankDmgPts = math.min(10, (dmgShare / 0.20) * 10)
+                local tankDmgPts = math.min(8, (dmgShare / 0.16) * 8)
                 rolePts = clamp(soakPts + tankSurv + tankDmgPts, 0, 60)
                 if takenShare > 0 then
                     table.insert(reasons, string.format("%.0f%% dmg taken", takenShare * 100))
@@ -412,58 +425,66 @@ local function scoreCandidates(list, totals)
                 if c.damage <= 0 then
                     rolePts = 0
                 elseif numDps <= 1 then
-                    rolePts = clamp(42 + math.min(18, dmgShare * 24), 0, 60)
+                    rolePts = clamp(44 + math.min(16, dmgShare * 24), 0, 60)
                 else
-                    local expectedDpsShare = 1 / numDps
-                    local dpsShare = (totalDpsDamage > 0) and (c.damage / totalDpsDamage) or 0
-                    local ratio = (expectedDpsShare > 0) and (dpsShare / expectedDpsShare) or 0
-                    -- Average DPS (ratio 1.0) -> 42 pts; hard carry (1.4+) -> up to 60 pts
-                    if ratio <= 1 then
-                        rolePts = 42 * ratio
-                    else
-                        rolePts = 42 + math.min(18, (ratio - 1) * 45)
-                    end
+                    -- Scale smoothly against top DPS so a real damage lead separates #1 and #2
+                    local rel = (maxDpsDamage > 0) and (c.damage / maxDpsDamage) or 0
+                    local carryBonus = (avgDpsDamage > 0 and c.damage > avgDpsDamage)
+                        and math.min(4, ((c.damage / avgDpsDamage) - 1) * 10)
+                        or 0
+                    rolePts = clamp((56 * rel) + carryBonus, 0, 60)
                 end
-                rolePts = clamp(rolePts, 0, 60)
                 if dmgShare > 0 then
                     table.insert(reasons, string.format("%.0f%% dmg", dmgShare * 100))
                 end
             end
 
             -- Mechanics & Utility (0-25 pts)
+            -- Cap kicks/dispels at 7 pts each so they act as a meaningful tiebreaker without overshadowing kick-less classes
             local intPts = 0
             if c.interrupts > 0 then
-                intPts = math.min(12, c.interrupts * 2.5)
+                intPts = math.min(6, c.interrupts * 1.5)
                 if maxInterrupts > 0 and c.interrupts == maxInterrupts then
-                    intPts = math.min(14, intPts + 2)
+                    intPts = math.min(7, intPts + 1)
                 end
-                table.insert(reasons, c.interrupts .. (c.interrupts == 1 and " kick" or " kicks"))
+                table.insert(reasons, c.interrupts .. (c.interrupts == 1 and " interrupt" or " interrupts"))
             end
 
             local dispPts = 0
             if c.dispels > 0 then
-                dispPts = math.min(10, c.dispels * 2.5)
+                dispPts = math.min(6, c.dispels * 1.5)
                 if maxDispels > 0 and c.dispels == maxDispels then
-                    dispPts = math.min(12, dispPts + 2)
+                    dispPts = math.min(7, dispPts + 1)
                 end
                 table.insert(reasons, c.dispels .. (c.dispels == 1 and " dispel" or " dispels"))
             end
 
-            local avoidPts = 5
+            local cleanPts = 6
             if totalAvoid > 0 then
                 local avoidShare = c.avoidable / totalAvoid
                 if c.avoidable == 0 then
-                    avoidPts = 8
+                    cleanPts = 10
                 elseif avoidShare < 0.15 then
-                    avoidPts = 6
+                    cleanPts = 7
                 elseif avoidShare < 0.30 then
-                    avoidPts = 3
+                    cleanPts = 4
                 else
-                    avoidPts = 0
+                    cleanPts = 0
+                end
+            elseif c.role ~= "TANK" and avgNonTankTaken > 0 then
+                -- When Avoidable isn't tracked (common in Classic), reward clean positioning / low damage taken
+                if c.damageTaken <= (avgNonTankTaken * 0.6) then
+                    cleanPts = 10
+                elseif c.damageTaken <= avgNonTankTaken then
+                    cleanPts = 7
+                elseif c.damageTaken <= (avgNonTankTaken * 1.4) then
+                    cleanPts = 4
+                else
+                    cleanPts = 2
                 end
             end
 
-            local utilityPts = clamp(intPts + dispPts + avoidPts, 0, 25)
+            local utilityPts = clamp(intPts + dispPts + cleanPts, 0, 25)
 
             -- Survivability (0-15 pts)
             local survivalPts = 0
@@ -589,7 +610,7 @@ local function buildAwardsList(list, totals, combatantCount)
             category = "combat",
             hex = "a78bfa",
             winner = topInt,
-            valueText = tostring(math.floor(intVal)) .. (intVal == 1 and " kick" or " kicks"),
+            valueText = tostring(math.floor(intVal)) .. (intVal == 1 and " interrupt" or " interrupts"),
         })
     end
 
@@ -771,6 +792,8 @@ function Actions.ComputePartyAwards(party)
         deaths = 0,
         maxInterrupts = 0,
         maxDispels = 0,
+        lootCount = 0,
+        messageCount = 0,
     }
 
     local metricFields = {
@@ -829,6 +852,7 @@ function Actions.ComputePartyAwards(party)
                     false
                 )
                 c.messages = c.messages + 1
+                totals.messageCount = totals.messageCount + 1
             end
         end
     end
@@ -838,6 +862,9 @@ function Actions.ComputePartyAwards(party)
         local item = party.loot[i]
         if type(item) == "table" then
             local q = (type(item.quality) == "number") and item.quality or 1
+            if q >= 2 then
+                totals.lootCount = totals.lootCount + 1
+            end
             if q >= 2 and type(item.winnerKey) == "string" and item.winnerKey ~= "" then
                 local m = byKey[item.winnerKey]
                 local c = getOrCreateCandidate(
@@ -924,6 +951,7 @@ function Actions.ComputePartyAwards(party)
         mvp = mvp,
         standings = list,
         awards = awards,
+        totals = totals,
     }
 end
 
