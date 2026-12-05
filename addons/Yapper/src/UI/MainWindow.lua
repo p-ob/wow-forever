@@ -978,6 +978,12 @@ function MainWindow.ResetLayout()
         ui.frame:ClearAllPoints()
         ui.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     end
+    if UI.DetailDrawer and UI.DetailDrawer.ResetPosition then
+        UI.DetailDrawer.ResetPosition(ui.frame)
+    end
+    if UI.MinimapButton and UI.MinimapButton.ResetPosition then
+        UI.MinimapButton.ResetPosition()
+    end
 end
 
 -- Top-level ns.UI convenience aliases (preserves compatibility across modules & tests)

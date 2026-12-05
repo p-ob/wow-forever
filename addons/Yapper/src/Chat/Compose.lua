@@ -744,6 +744,27 @@ local BARE_CHANNEL_TYPES = {
     o = "OFFICER", officer = "OFFICER",
 }
 
+---@param chanNum integer
+---@return string? channelName
+local function resolveJoinedChannelNameByIndex(chanNum)
+    if not GetChannelList then
+        return nil
+    end
+    local list = { GetChannelList() }
+    for i = 1, #list, 3 do
+        local idx = list[i]
+        local rawName = list[i + 1]
+        local disabled = list[i + 2]
+        if idx == chanNum and type(rawName) == "string" and not disabled then
+            local norm = Util.ParseChannelInfo(rawName, rawName)
+            if type(norm) == "string" and norm ~= "" then
+                return norm
+            end
+        end
+    end
+    return nil
+end
+
 ---@param trimmed string
 ---@return boolean handled
 local function tryHandleBareChannelSwitch(trimmed)
@@ -781,14 +802,17 @@ local function tryHandleBareChannelSwitch(trimmed)
     end
 
     local desiredChatType = BARE_CHANNEL_TYPES[cmd]
-    local desiredChanNum = nil
+    local desiredChanName = nil
     if not desiredChatType then
         local numStr = cmd:match("^(%d+)$")
         if numStr then
             local n = tonumber(numStr)
             if n and n >= 1 and n <= 20 then
+                desiredChanName = resolveJoinedChannelNameByIndex(n)
+                if not desiredChanName then
+                    return false
+                end
                 desiredChatType = "CHANNEL"
-                desiredChanNum = n
             end
         end
     end
@@ -802,9 +826,12 @@ local function tryHandleBareChannelSwitch(trimmed)
         local targets = Actions.GetAvailableSendTargets()
         for i = 1, #targets do
             local t = targets[i]
-            local match = (desiredChatType == "CHANNEL")
-                and (t.chatType == "CHANNEL" and t.target == desiredChanNum)
-                or (t.chatType == desiredChatType)
+            local match
+            if desiredChatType == "CHANNEL" then
+                match = (t.chatType == "CHANNEL" and t.target == desiredChanName)
+            else
+                match = (t.chatType == desiredChatType)
+            end
             if match then
                 state.allChatTarget = t
                 ChatWindow.Refresh()
@@ -816,7 +843,7 @@ local function tryHandleBareChannelSwitch(trimmed)
 
     -- Outside All Chat: jump to the matching thread
     if desiredChatType == "SAY" or desiredChatType == "YELL" then
-        state.localSendMode = desiredChatType
+        state.localSubMode = desiredChatType
         ChatUI.SelectThread("channel:Local")
         return true
     elseif desiredChatType == "GUILD" then
@@ -834,25 +861,18 @@ local function tryHandleBareChannelSwitch(trimmed)
     elseif desiredChatType == "PARTY" or desiredChatType == "RAID" or desiredChatType == "RAID_WARNING" or desiredChatType == "INSTANCE_CHAT" then
         local active = Store.GetActiveParty and Store.GetActiveParty() or nil
         if active and active.id then
-            if desiredChatType == "RAID_WARNING" and Actions.CanManageGroup and Actions.CanManageGroup() then
-                state.partySendMode = "RAID_WARNING"
+            if desiredChatType == "RAID_WARNING" and Actions.CanSendRaidWarning and Actions.CanSendRaidWarning() then
+                state.groupSendMode = "RAID_WARNING"
             else
-                state.partySendMode = "GROUP"
+                state.groupSendMode = "GROUP"
             end
             ChatUI.SelectThread("party:" .. active.id)
             return true
         end
         return false
-    elseif desiredChatType == "CHANNEL" and desiredChanNum and Actions.GetAvailableSendTargets then
-        local targets = Actions.GetAvailableSendTargets()
-        for i = 1, #targets do
-            local t = targets[i]
-            if t.chatType == "CHANNEL" and t.target == desiredChanNum and t.label then
-                ChatUI.SelectThread("channel:" .. t.label)
-                return true
-            end
-        end
-        return false
+    elseif desiredChatType == "CHANNEL" and desiredChanName then
+        ChatUI.SelectThread("channel:" .. desiredChanName)
+        return true
     end
 
     return false
@@ -874,14 +894,17 @@ local function sendFromComposeBox()
             state.pinnedToBottom = true
             return false
         end
+        local sourceThreadId = state.activeThreadId
         if tryHandleBareChannelSwitch(trimmed) then
             state.whisperAutocomplete = nil
-            state.drafts[state.activeThreadId] = nil
-            ui.composeInput:SetText("")
+            state.drafts[sourceThreadId] = nil
+            if state.activeThreadId == sourceThreadId then
+                ui.composeInput:SetText("")
+            end
             if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
                 ui.composeInput:SetFocus()
             end
-            return false
+            return true
         end
         if ChatFrame_OpenChat then
             state.whisperAutocomplete = nil

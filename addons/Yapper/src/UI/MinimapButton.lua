@@ -98,6 +98,11 @@ function MinimapButton.UpdateUnreadBadge()
     unreadDotFrame:SetShown(Store.GetTotalUnread() > 0)
 end
 
+function MinimapButton.ResetPosition()
+    local cfg = Store.GetMinimapConfig and Store.GetMinimapConfig() or nil
+    positionAtAngle((cfg and cfg.angle) or 220)
+end
+
 ---@return boolean nowShown
 function MinimapButton.Toggle()
     if not buttonFrame then

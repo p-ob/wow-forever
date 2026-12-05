@@ -401,11 +401,15 @@ return function(T)
             end,
         },
         {
-            name = "Bare channel-switch shorthands (/g, /y, /w <name>) switch compose target or open DM without falling through to Blizzard chat",
+            name = "Bare channel-switch shorthands (/g, /2, /y, /rw, /w <name>) switch compose target or open DM cleanly without losing focus or drafts",
             fn = function()
                 Mock.Reset()
-                Mock.SetState({ inGroup = true })
+                Mock.SetState({ inGroup = true, inRaid = true })
+                _G.UnitIsGroupLeader = function() return true end
                 _G.IsInGuild = function() return true end
+                _G.GetChannelList = function()
+                    return 1, "General - Orgrimmar", false, 2, "Trade - City", false
+                end
                 local ns = Mock.LoadYapperChatUI()
                 ns.Store.Init()
 
@@ -413,31 +417,65 @@ return function(T)
                 local openedDM, selectedThread, blizzFallback = nil, nil, nil
                 ns.UI.ChatWindow.OpenDM = function(key) openedDM = key end
                 ns.UI.ChatWindow.Refresh = function() end
-                ChatUI.SelectThread = function(tid) selectedThread = tid end
+                ChatUI.SelectThread = function(tid)
+                    -- Mirror real SelectThread draft save/restore semantics
+                    ChatUI.state.drafts[ChatUI.state.activeThreadId] = ChatUI.ui.composeInput:GetText()
+                    selectedThread = tid
+                    ChatUI.state.activeThreadId = tid
+                    ChatUI.ui.composeInput:SetText(ChatUI.state.drafts[tid] or "")
+                end
                 _G.ChatFrame_OpenChat = function(txt) blizzFallback = txt end
 
                 local parent = CreateFrame("Frame", nil, UIParent)
                 ChatUI.BuildComposeBar(parent)
                 local input = ChatUI.ui.composeInput
                 local onEnter = input:GetScript("OnEnterPressed")
+                local clearFocusCount = 0
+                local origClearFocus = input.ClearFocus
+                input.ClearFocus = function(self)
+                    clearFocusCount = clearFocusCount + 1
+                    if origClearFocus then origClearFocus(self) end
+                end
 
-                -- 1. Bare /g inside All Chat switches sticky allChatTarget to GUILD
+                -- 1. Bare /g inside All Chat switches sticky allChatTarget to GUILD & keeps focus
                 ChatUI.state.activeThreadId = "all"
                 ChatUI.state.allChatTarget = { label = "Say", chatType = "SAY", colorHex = "ffffff" }
                 input:SetText("/g")
                 onEnter(input)
                 T.assertEqual(ChatUI.state.allChatTarget.chatType, "GUILD", "bare /g switches All Chat send target to GUILD")
                 T.assertEqual(input:GetText(), "", "compose input cleared after bare /g")
+                T.assertEqual(clearFocusCount, 0, "bare /g keeps compose focus")
                 T.assertNil(blizzFallback, "did not fall through to Blizzard chat")
 
-                -- 2. Bare /y outside All Chat switches to #Local in YELL mode
+                -- 2. Bare /2 inside All Chat selects Trade (channel #2), not General (#1)
+                input:SetText("/2")
+                onEnter(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "CHANNEL", "bare /2 switches All Chat to CHANNEL")
+                T.assertEqual(ChatUI.state.allChatTarget.target, "Trade", "bare /2 specifically selects Trade")
+
+                -- 3. Bare /y outside All Chat sets localSubMode, clears source draft, and preserves destination draft
                 ChatUI.state.activeThreadId = "channel:General"
+                ChatUI.state.drafts["channel:Local"] = "unsent local draft"
                 input:SetText("/y")
                 onEnter(input)
                 T.assertEqual(selectedThread, "channel:Local", "bare /y selects #Local")
-                T.assertEqual(ChatUI.state.localSendMode, "YELL", "bare /y sets localSendMode to YELL")
+                T.assertEqual(ChatUI.state.localSubMode, "YELL", "bare /y sets localSubMode to YELL")
+                T.assertNil(ChatUI.state.drafts["channel:General"], "source thread draft cleared (no leftover /y)")
+                T.assertEqual(input:GetText(), "unsent local draft", "destination thread draft preserved")
+                T.assertEqual(clearFocusCount, 0, "bare /y keeps compose focus")
 
-                -- 3. Bare /w Alice opens Alice's DM thread
+                -- 4. Bare /2 outside All Chat jumps directly to #Trade
+                input:SetText("/2")
+                onEnter(input)
+                T.assertEqual(selectedThread, "channel:Trade", "bare /2 outside All Chat selects #Trade")
+
+                -- 5. Bare /rw in a raid as leader switches groupSendMode to RAID_WARNING
+                ns.Store.SyncActiveParty("Raid-1")
+                input:SetText("/rw")
+                onEnter(input)
+                T.assertEqual(ChatUI.state.groupSendMode, "RAID_WARNING", "bare /rw sets groupSendMode to RAID_WARNING")
+
+                -- 6. Bare /w Alice opens Alice's DM thread
                 ns.Store.RecordMessage("hi", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0001", 1)
                 input:SetText("/w Alice")
                 onEnter(input)
@@ -445,6 +483,8 @@ return function(T)
                 T.assertNil(blizzFallback, "bare /w did not fall through to Blizzard chat")
 
                 _G.ChatFrame_OpenChat = nil
+                _G.IsInGuild = nil
+                _G.GetChannelList = nil
             end,
         },
     })
