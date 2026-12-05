@@ -119,6 +119,7 @@
 ---@class YapperJoinedChannelInfo
 ---@field index integer
 ---@field rawName string
+---@field zone? string
 ---@field shard? string
 
 ---@class YapperDayBucket
@@ -1049,7 +1050,7 @@
 ---@field RenderPartyStats fun(party?: YapperPartyThread)
 ---@field BuildPartyAwardsPane fun(rightPane: Frame)
 ---@field RenderPartyAwards fun(party?: YapperPartyThread)
----@field BuildDisplayLines fun(lines: YapperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string): YapperRenderedLine[]
+---@field BuildDisplayLines fun(lines: YapperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string, liveZone?: string): YapperRenderedLine[]
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()
 ---@field UpdateThreadSearchBoxWidth? fun()

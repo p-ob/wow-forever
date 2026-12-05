@@ -43,6 +43,55 @@ return function(T)
             end,
         },
         {
+            name = "BuildDisplayLines inserts zone-change dividers and live-zone footer without duplicating current zone",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local base = 1795900000
+                local input = {
+                    { line = "msg 1", isMatch = false, timestamp = base + 100, zone = "Elwynn Forest" },
+                    { line = "msg 2", isMatch = false, timestamp = base + 120, zone = "Elwynn Forest" },
+                    { line = "msg 3", isMatch = false, timestamp = base + 200, zone = "Westfall" },
+                }
+
+                -- Travelling into a new zone ("Redridge Mountains") appends a live zone footer
+                local out = ChatUI.BuildDisplayLines(input, false, nil, "Redridge Mountains")
+                T.assertEqual(#out, 5, "3 messages + Westfall transition + Redridge live footer")
+                T.assertEqual(out[1].line, "msg 1", "line 1 is msg 1")
+                T.assertEqual(out[2].line, "msg 2", "line 2 is msg 2")
+                T.assertTrue(out[3].isSessionBreak and out[3].dividerTone == "zone", "line 3 is zone transition divider")
+                T.assertTrue(out[3].line:find("Entered Westfall", 1, true) ~= nil, "Westfall transition label")
+                T.assertEqual(out[4].line, "msg 3", "line 4 is msg 3")
+                T.assertTrue(out[5].isSessionBreak and out[5].dividerTone == "zone", "line 5 is live zone footer")
+                T.assertEqual(out[5].line, "Entered Redridge Mountains", "live zone footer label")
+
+                -- Staying in the same zone ("Westfall") does not emit a redundant live footer
+                local sameZone = ChatUI.BuildDisplayLines(input, false, nil, "Westfall")
+                T.assertEqual(#sameZone, 4, "no redundant live footer when already in last message's zone")
+
+                -- Empty history with a liveZone still renders the live Entered divider
+                local emptyLive = ChatUI.BuildDisplayLines({}, false, nil, "Westfall")
+                T.assertEqual(#emptyLive, 1, "empty history with liveZone renders 1 divider")
+                T.assertEqual(emptyLive[1].line, "Entered Westfall", "empty history liveZone divider text")
+
+                -- Collapsed filtered runs split at zone boundaries and preserve zone metadata
+                local filteredInput = {
+                    { line = "wts boost", isMatch = false, filteredBy = "boost", timestamp = base + 10, zone = "Elwynn Forest" },
+                    { line = "wts boost 2", isMatch = false, filteredBy = "boost", timestamp = base + 20, zone = "Westfall" },
+                }
+                local collapsed = ChatUI.ApplyContentFilter(filteredInput, "collapse", false)
+                T.assertEqual(#collapsed, 2, "collapsed filtered runs split across zone boundary")
+                T.assertEqual(collapsed[1].zone, "Elwynn Forest", "first summary preserves Elwynn Forest")
+                T.assertEqual(collapsed[2].zone, "Westfall", "second summary preserves Westfall")
+                local collapsedDisplay = ChatUI.BuildDisplayLines(collapsed, false, nil, "Westfall")
+                T.assertEqual(#collapsedDisplay, 3, "transition divider inserted between collapsed runs without redundant Westfall footer")
+                T.assertTrue(collapsedDisplay[2].isSessionBreak and collapsedDisplay[2].dividerTone == "zone", "zone divider between collapsed runs")
+            end,
+        },
+        {
             name = "BuildDisplayLines handles empty input and caps rendered messages to the most recent 140",
             fn = function()
                 Mock.Reset()

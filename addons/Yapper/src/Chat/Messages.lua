@@ -35,9 +35,10 @@ local MAX_RENDERED_MESSAGES = 140
 ---@field line string
 ---@field isMatch boolean
 ---@field isSessionBreak? boolean
----@field dividerTone? "session" | "shard"
+---@field dividerTone? "session" | "shard" | "zone"
 ---@field timestamp? integer
 ---@field shard? string
+---@field zone? string
 ---@field senderKey? string
 ---@field senderName? string
 ---@field rawText? string
@@ -363,6 +364,7 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
             local seenKw = {}
             local prevTs = nil
             local runShard = nil
+            local runZone = nil
             while i <= total and lines[i].filteredBy do
                 local cur = lines[i]
                 local curTs = cur.timestamp
@@ -372,6 +374,9 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 if cur.shard and runShard and cur.shard ~= runShard then
                     break
                 end
+                if cur.zone and runZone and cur.zone ~= runZone then
+                    break
+                end
                 local kw = cur.filteredBy
                 runCount = runCount + (cur.repeatCount or 1)
                 if curTs then
@@ -379,6 +384,9 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 end
                 if cur.shard then
                     runShard = cur.shard
+                end
+                if cur.zone then
+                    runZone = cur.zone
                 end
                 local kwLower = kw:lower()
                 if not seenKw[kwLower] and #keywords < 3 then
@@ -395,6 +403,7 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 isFilteredSummary = true,
                 timestamp = prevTs,
                 shard = runShard,
+                zone = runZone,
             })
         end
     end
@@ -404,20 +413,32 @@ end
 ---@param lines YapperRenderedLine[]
 ---@param includeCurrentFooter? boolean
 ---@param liveShard? string
+---@param liveZone? string
 ---@return YapperRenderedLine[]
-function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard)
+function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
     local totalCount = #lines
     if totalCount == 0 then
+        if liveZone and liveZone ~= "" then
+            return {
+                {
+                    line = "Entered " .. liveZone,
+                    isMatch = false,
+                    isSessionBreak = true,
+                    dividerTone = "zone",
+                },
+            }
+        end
         return {}
     end
 
     local startIdx = math.max(1, totalCount - MAX_RENDERED_MESSAGES + 1)
 
-    -- Insert horizontal session and shard-transition dividers
+    -- Insert horizontal session, shard-transition, and zone-transition dividers
     ---@type YapperRenderedLine[]
     local displayLines = {}
     local prevTs = nil
     local prevShard = nil
+    local prevZone = nil
     for i = startIdx, totalCount do
         local entry = lines[i]
         local curTs = entry.timestamp
@@ -431,6 +452,15 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard)
                     dividerTone = "session",
                 })
             end
+        end
+        if entry.zone and entry.zone ~= prevZone and (prevZone ~= nil or prevTs ~= nil) then
+            local suffix = curTs and (" · " .. Util.FormatMessageTimestamp(curTs)) or ""
+            table.insert(displayLines, {
+                line = "Entered " .. entry.zone .. suffix,
+                isMatch = false,
+                isSessionBreak = true,
+                dividerTone = "zone",
+            })
         end
         if entry.shard and entry.shard ~= prevShard and (prevShard ~= nil or prevTs ~= nil) then
             local shardLabel = Util.FormatShardLabel(entry.shard)
@@ -448,6 +478,9 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard)
         if curTs then
             prevTs = curTs
         end
+        if entry.zone then
+            prevZone = entry.zone
+        end
         if entry.shard then
             prevShard = entry.shard
         end
@@ -464,6 +497,15 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard)
                 dividerTone = "session",
             })
         end
+    end
+
+    if liveZone and liveZone ~= "" and liveZone ~= prevZone then
+        table.insert(displayLines, {
+            line = "Entered " .. liveZone,
+            isMatch = false,
+            isSessionBreak = true,
+            dividerTone = "zone",
+        })
     end
 
     if liveShard and liveShard ~= "" and liveShard ~= prevShard then
@@ -485,12 +527,15 @@ end
 ---@param emptyMessage string
 ---@param includeCurrentFooter? boolean
 ---@param liveShard? string
-local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard)
-    local totalCount = #lines
+---@param liveZone? string
+local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone)
     local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
-    if totalCount == 0 then
+    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
+    local displayCount = #displayLines
+
+    if displayCount == 0 then
         ui.msgEmpty:SetText(emptyMessage)
         ui.msgEmpty:Show()
         for i = 1, #state.msgPool do
@@ -506,9 +551,6 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
     end
 
     ui.msgEmpty:Hide()
-    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard)
-
-    local displayCount = #displayLines
     local yOffset = 2
     local poolIdx = 0
     local fontSize = Store.GetChatFontSize()
@@ -541,6 +583,10 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
                 row.sessionLabel:SetTextColor(0.56, 0.84, 0.94)
                 row.sessionLeftLine:SetColorTexture(0.36, 0.68, 0.78, 0.55)
                 row.sessionRightLine:SetColorTexture(0.36, 0.68, 0.78, 0.55)
+            elseif entry.dividerTone == "zone" then
+                row.sessionLabel:SetTextColor(0.56, 0.88, 0.66)
+                row.sessionLeftLine:SetColorTexture(0.34, 0.66, 0.44, 0.55)
+                row.sessionRightLine:SetColorTexture(0.34, 0.66, 0.44, 0.55)
             else
                 row.sessionLabel:SetTextColor(0.82, 0.71, 0.45)
                 row.sessionLeftLine:SetColorTexture(0.70, 0.56, 0.28, 0.55)
@@ -1288,16 +1334,28 @@ function ChatUI.RenderActiveConversation()
 
     local channelId = nil
     local liveChannelShard = nil
+    local liveChannelZone = nil
+    local isLocationScoped = false
     if kind == "channel" then
         channelId = Store.GetChannelId(val)
         local chanColor = Util.GetChannelColor(val)
         local joinedInfo = (val ~= "Local" and val ~= "Guild" and val ~= "Officer" and val ~= "System")
             and Actions.GetJoinedChannelInfo(val)
             or nil
+        isLocationScoped = (ns.ZONE_SCOPED_CHANNELS and ns.ZONE_SCOPED_CHANNELS[val] and not (ns.CITY_ONLY_CHANNELS and ns.CITY_ONLY_CHANNELS[val])) and true or false
+        if isLocationScoped then
+            local currentZone = Util.SafeString((GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil)
+            if val == "Local" then
+                liveChannelZone = currentZone
+            elseif joinedInfo then
+                liveChannelZone = (joinedInfo.zone and joinedInfo.zone ~= "") and joinedInfo.zone or currentZone
+            end
+        end
         liveChannelShard = joinedInfo and joinedInfo.shard or nil
+        local headerZoneSuffix = liveChannelZone and ("  |cff88d8a0· " .. liveChannelZone .. "|r") or ""
         local headerShardLabel = Util.FormatShardLabel(liveChannelShard)
         local headerShardSuffix = headerShardLabel and ("  |cff72b8cc· " .. headerShardLabel .. "|r") or ""
-        ui.threadTitle:SetText("|cff" .. chanColor .. "#|r " .. val .. headerShardSuffix)
+        ui.threadTitle:SetText("|cff" .. chanColor .. "#|r " .. val .. headerZoneSuffix .. headerShardSuffix)
 
         if val == "Local" then
             local isYell = (state.localSubMode == "YELL")
@@ -1307,12 +1365,14 @@ function ChatUI.RenderActiveConversation()
                 langName, isNonDefaultLang = lName, nonDef
             end
             local langSuffix = (isNonDefaultLang and langName) and (" in " .. langName) or ""
+            local locVerb = isYell and "Yell" or "Say"
+            local locWhere = liveChannelZone and (" in " .. liveChannelZone) or " nearby"
             ChatUI.ConfigureComposeBar(
                 "input",
-                (isYell and ("Yell nearby" .. langSuffix) or ("Say nearby" .. langSuffix)) .. " (Enter to send)...",
+                locVerb .. locWhere .. langSuffix .. " (Enter to send)...",
                 true,
-                isYell and "Yell" or "Say",
-                Util.GetChannelColor(isYell and "Yell" or "Say")
+                locVerb,
+                Util.GetChannelColor(locVerb)
             )
             setThreadHeaderSub(nil)
         else
@@ -1344,7 +1404,8 @@ function ChatUI.RenderActiveConversation()
                 end
             end
             if joined then
-                ChatUI.ConfigureComposeBar("input", "Message #" .. val .. " (Enter to send)...", false)
+                local targetLabel = liveChannelZone and (val .. " - " .. liveChannelZone) or val
+                ChatUI.ConfigureComposeBar("input", "Message #" .. targetLabel .. " (Enter to send)...", false)
                 setThreadHeaderSub(guildSub or (ns.CITY_ONLY_CHANNELS[val] and "|cff8c96a6Capital city channel|r" or nil))
             elseif ns.CITY_ONLY_CHANNELS[val] then
                 ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Capital city channel (read-only outside cities) · Click any name to whisper")
@@ -1456,6 +1517,8 @@ function ChatUI.RenderActiveConversation()
             line = string.format("%s%s%s: %s%s%s", tsPrefix, zoneSuffix, senderLink, langPrefix, msgText, repeatSuffix)
         end
 
+        local entryZone = (isLocationScoped and item.z) and Store.GetZoneName(item.z) or nil
+
         return {
             line = line,
             isMatch = isMatch,
@@ -1463,6 +1526,7 @@ function ChatUI.RenderActiveConversation()
             repeatCount = item.repeatCount,
             timestamp = item.t,
             shard = (kind == "channel") and item.sh or nil,
+            zone = entryZone,
             senderKey = item.playerKey,
             senderName = displayName,
             rawText = rawBody,
@@ -1553,7 +1617,7 @@ function ChatUI.RenderActiveConversation()
     local emptyMsg = (kind == "channel")
         and ("No saved messages in #" .. val .. " yet.")
         or "No messages recorded yet."
-    renderMessageLines(rendered, emptyMsg, true, liveChannelShard)
+    renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone)
 end
 
 function ChatUI.UpdateThreadSearchBoxWidth()
