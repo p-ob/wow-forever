@@ -918,12 +918,16 @@ end
 function Util.GetAvailableChatFonts()
     local list = {}
     local seenPath = {}
+    local seenLabel = {}
     local builtIn = ns.CHAT_FONTS or {}
     for i = 1, #builtIn do
         local f = builtIn[i]
         table.insert(list, { key = f.key, label = f.label, path = f.path })
         if type(f.path) == "string" then
-            seenPath[f.path:lower()] = true
+            seenPath[f.path:gsub("/", "\\"):lower()] = true
+        end
+        if type(f.label) == "string" then
+            seenLabel[f.label:lower()] = true
         end
     end
 
@@ -943,8 +947,11 @@ function Util.GetAvailableChatFonts()
                 for i = 1, #sorted do
                     local name = sorted[i]
                     local okFetch, path = pcall(lsm.Fetch, lsm, "font", name, true)
-                    if okFetch and type(path) == "string" and path ~= "" and not seenPath[path:lower()] then
-                        seenPath[path:lower()] = true
+                    local normPath = (okFetch and type(path) == "string" and path ~= "") and path:gsub("/", "\\"):lower() or nil
+                    local normLabel = name:lower()
+                    if normPath and not seenPath[normPath] and not seenLabel[normLabel] then
+                        seenPath[normPath] = true
+                        seenLabel[normLabel] = true
                         table.insert(list, {
                             key = "lsm:" .. name,
                             label = name,

@@ -398,7 +398,7 @@ local function formatTimestampButtonLabel()
     return Util.FormatMessageTimestamp(time())
 end
 
-local function openTimestampMenu()
+local function openTimestampMenu(anchor)
     local current = Store.GetChatTimestampMode()
     local wowFmt = Util.GetWoWChatTimestampFormat()
     local wowSuffix = " (None)"
@@ -430,7 +430,7 @@ local function openTimestampMenu()
         if ns.UI and ns.UI.Refresh then
             ns.UI.Refresh()
         end
-    end)
+    end, { anchor = anchor })
 end
 
 local function formatAlertSoundButtonLabel()
@@ -439,7 +439,7 @@ local function formatAlertSoundButtonLabel()
     return opt and opt.label or "Off"
 end
 
-local function openAlertSoundMenu()
+local function openAlertSoundMenu(anchor)
     local current = Store.GetChatAlertSound()
     local rawOptions = (ns.AlertSounds and ns.AlertSounds.OPTIONS) or {}
     local options = {}
@@ -456,7 +456,7 @@ local function openAlertSoundMenu()
         if optVal ~= "none" then
             Util.PlayAlertSound(optVal)
         end
-    end)
+    end, { anchor = anchor })
 end
 
 local function resetConfirmState()
@@ -732,6 +732,9 @@ function SettingsWindow.Mount(parentPane)
     ui.content = frame
 
     ui.scrollTrack = Widgets.CreateScrollbar(parentPane, 6, function(ratio)
+        if Widgets.IsContextMenuShown() then
+            Widgets.HideContextMenu()
+        end
         local viewH = scrollFrame:GetHeight() or 300
         local maxScroll = math.max(0, state.contentHeight - viewH)
         local target = ratio * maxScroll
@@ -742,6 +745,9 @@ function SettingsWindow.Mount(parentPane)
     ui.scrollTrack:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", 0, 0)
 
     scrollFrame:SetScript("OnMouseWheel", function(_, delta)
+        if Widgets.IsContextMenuShown() then
+            Widgets.HideContextMenu()
+        end
         local viewH = scrollFrame:GetHeight() or 300
         local maxScroll = math.max(0, state.contentHeight - viewH)
         if maxScroll <= 0 then

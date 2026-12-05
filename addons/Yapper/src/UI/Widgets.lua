@@ -272,6 +272,9 @@ function Widgets.CreateScrollPane(parent, opts)
     end
 
     track = Widgets.CreateScrollbar(parent, trackW, function(ratio)
+        if Widgets.IsContextMenuShown() then
+            Widgets.HideContextMenu()
+        end
         scroll:SetVerticalScroll(ratio * getMaxScroll())
         syncTrack()
     end)
@@ -279,6 +282,9 @@ function Widgets.CreateScrollPane(parent, opts)
     track:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", opts.trackRight or -2, opts.trackBottom or (opts.bottom or 2))
 
     scroll:SetScript("OnMouseWheel", function(self, delta)
+        if Widgets.IsContextMenuShown() then
+            Widgets.HideContextMenu()
+        end
         if opts.onWheel then
             opts.onWheel()
         end
@@ -500,8 +506,12 @@ local function ensureContextMenu()
     catcher:SetFrameStrata("TOOLTIP")
     catcher:SetFrameLevel(90)
     catcher:EnableMouse(true)
+    catcher:EnableMouseWheel(true)
     catcher:RegisterForClicks("AnyDown", "AnyUp")
     catcher:SetScript("OnMouseDown", function()
+        Widgets.HideContextMenu()
+    end)
+    catcher:SetScript("OnMouseWheel", function()
         Widgets.HideContextMenu()
     end)
     catcher:Hide()
@@ -512,6 +522,8 @@ local function ensureContextMenu()
     frame:SetFrameLevel(95)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
+    frame:EnableMouseWheel(true)
+    frame:SetScript("OnMouseWheel", function() end)
     Widgets.StylePanel(frame, Theme.PANEL_BG, Theme.BORDER_GOLD)
     frame:Hide()
     contextMenu.frame = frame
