@@ -75,6 +75,22 @@ local ROLE_LABEL = {
     DAMAGER = "Damage",
 }
 
+---@param classToken? string
+---@param localized? string
+---@return string?
+local function formatClassLabel(classToken, localized)
+    if type(localized) == "string" and localized ~= "" then
+        return localized
+    end
+    if type(classToken) ~= "string" or classToken == "" then
+        return nil
+    end
+    if _G.LOCALIZED_CLASS_NAMES_MALE and _G.LOCALIZED_CLASS_NAMES_MALE[classToken] then
+        return _G.LOCALIZED_CLASS_NAMES_MALE[classToken]
+    end
+    return classToken:sub(1, 1):upper() .. classToken:sub(2):lower()
+end
+
 ---@class YapperPartyMemberCard: Button
 ---@field bg Texture
 ---@field hoverBg Texture
@@ -331,7 +347,8 @@ local function getOrCreateMemberCard(index)
                     GameTooltip:AddLine("<" .. mp.guild .. ">", 0.44, 0.84, 0.54)
                 end
             elseif m.level and m.level > 0 then
-                GameTooltip:AddLine("Lvl " .. m.level .. (m.class and (" " .. m.class) or ""), 0.88, 0.84, 0.72)
+                local clsText = formatClassLabel(m.class, nil)
+                GameTooltip:AddLine("Lvl " .. m.level .. (clsText and (" " .. clsText) or ""), 0.88, 0.84, 0.72)
             end
             if m.role and ROLE_LABEL[m.role] then
                 GameTooltip:AddLine("Role: " .. ROLE_LABEL[m.role], 0.72, 0.84, 0.96)
@@ -860,7 +877,7 @@ function ChatUI.RenderPartyRoster(party)
             if lvl and lvl > 0 then
                 table.insert(subParts, "Lvl " .. lvl)
             end
-            local classLabel = (mp and mp.localizedClass) or cls
+            local classLabel = formatClassLabel(cls, mp and mp.localizedClass or nil)
             if classLabel and classLabel ~= "" then
                 table.insert(subParts, classLabel)
             end
