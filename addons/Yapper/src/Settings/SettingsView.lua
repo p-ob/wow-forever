@@ -483,10 +483,14 @@ local function updateScrollLayout()
     ui.content:SetWidth(contentW)
     ui.content:SetHeight(state.contentHeight)
 
+    local btnWidth = math.max(90, math.floor((contentW - 28 - 8) / 2))
+    if ui.resetLayoutBtn and ui.showWelcomeBtn then
+        ui.resetLayoutBtn:SetWidth(btnWidth)
+        ui.showWelcomeBtn:SetWidth(btnWidth)
+    end
     if ui.resetSessionBtn and ui.resetAllBtn then
-        local btnWidth = math.floor((contentW - 28 - 8) / 2)
-        ui.resetSessionBtn:SetWidth(math.max(90, btnWidth))
-        ui.resetAllBtn:SetWidth(math.max(90, btnWidth))
+        ui.resetSessionBtn:SetWidth(btnWidth)
+        ui.resetAllBtn:SetWidth(btnWidth)
     end
 
     local maxScroll = math.max(0, state.contentHeight - viewH)

@@ -115,6 +115,14 @@ local function updateScrollLayout()
     ui.scrollChild:SetSize(viewW, contentH)
     ui.content:SetSize(contentW, contentH)
 
+    if ui.startBtn and ui.settingsBtn then
+        local availW = math.max(200, contentW - 28 - 8)
+        local settingsW = math.min(130, math.max(96, math.floor(availW * 0.34)))
+        local startW = math.max(100, availW - settingsW)
+        ui.startBtn:SetWidth(startW)
+        ui.settingsBtn:SetWidth(settingsW)
+    end
+
     local maxScroll = math.max(0, state.contentHeight - viewH)
     local cur = math.max(0, math.min(maxScroll, ui.scrollFrame:GetVerticalScroll() or 0))
     ui.scrollFrame:SetVerticalScroll(cur)
@@ -406,9 +414,8 @@ function WelcomeView.Mount(parentPane)
     local settingsBtn = Widgets.CreateActionButton(lowerContent, "Open Settings", function()
         WelcomeView.Complete("settings")
     end)
-    settingsBtn:SetPoint("LEFT", startBtn, "RIGHT", 8, 0)
     settingsBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
-    settingsBtn:SetHeight(28)
+    settingsBtn:SetSize(130, 28)
     ui.settingsBtn = settingsBtn
 
     state.baseContentHeight = ui.lowerContentBaseY + ly + 28 + BOTTOM_PADDING
