@@ -918,6 +918,8 @@ function ChatWindow.JumpToNextUnread()
         Store.UndismissDM("bnet:" .. val)
     elseif kind == "dm" and val ~= "" then
         Store.UndismissDM(val)
+    elseif kind == "party" then
+        state.partySubTab = "chat"
     end
 
     -- Select the target thread before showing Chat so OnActivate does not clear All Chat unreads.

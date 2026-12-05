@@ -133,7 +133,7 @@ return function(T)
             end,
         },
         {
-            name = "JumpToNextUnread prioritizes DMs, Party, then Channels, excludes muted channels, and preserves other unreads",
+            name = "JumpToNextUnread prioritizes DMs, Party, then Channels, excludes muted/trimmed entries, and resets party subtab to chat",
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperFull()
@@ -142,24 +142,33 @@ return function(T)
                 Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
                 Mock.FlushTimers()
 
+                -- Create a real active party so Store.GetPartyById resolves it
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                Mock.FireEvent("GROUP_JOINED", 1, "Party-BIND-1")
+                Mock.FlushTimers()
+                local activeParty = ns.Store.GetActiveParty()
+                T.assertNotNil(activeParty, "active party created")
+                local partyTid = "party:" .. activeParty.id
+
                 -- Start hidden on "all" thread while in combat
                 ns._ChatUI.SelectThread("all")
                 ns.UI.MainWindow.Hide()
                 Mock.Stub("InCombatLockdown", function() return true end)
 
-                -- Seed unread counts across thread types + a muted channel
+                -- Seed unread counts across thread types + a muted channel + a trimmed/nonexistent party
                 ns.Store.ToggleChatChannelMuted("Trade")
                 ns.Store.IncrementUnread("channel:Trade")
+                ns.Store.IncrementUnread("party:Trimmed-Ghost")
                 ns.Store.IncrementUnread("channel:General")
-                ns.Store.IncrementUnread("party:Party-1")
+                ns.Store.IncrementUnread(partyTid)
                 ns.Store.IncrementUnread("dm:elara-camelot")
                 ns.Store.IncrementUnread("bnet:friend#1234")
 
                 local ordered = ns.Store.GetUnreadThreads()
-                T.assertEqual(#ordered, 4, "GetUnreadThreads excludes muted Trade channel")
+                T.assertEqual(#ordered, 4, "GetUnreadThreads excludes muted Trade channel and nonexistent party")
                 T.assertEqual(ordered[1], "bnet:friend#1234", "priority 1: bnet DM")
                 T.assertEqual(ordered[2], "dm:elara-camelot", "priority 1: char DM")
-                T.assertEqual(ordered[3], "party:Party-1", "priority 2: party")
+                T.assertEqual(ordered[3], partyTid, "priority 2: live party")
                 T.assertEqual(ordered[4], "channel:General", "priority 3: channel")
 
                 -- First jump opens Yapper to bnet DM and must NOT clear other unreads via All Chat OnActivate
@@ -171,7 +180,7 @@ return function(T)
                 T.assertEqual(ns._ChatUI.state.activeThreadId, "bnet:friend#1234", "selected bnet DM")
                 T.assertEqual(ns.Store.GetUnread("bnet:friend#1234"), 0, "cleared bnet DM unread")
                 T.assertEqual(ns.Store.GetUnread("dm:elara-camelot"), 1, "preserved char DM unread")
-                T.assertEqual(ns.Store.GetUnread("party:Party-1"), 1, "preserved party unread")
+                T.assertEqual(ns.Store.GetUnread(partyTid), 1, "preserved party unread")
                 T.assertEqual(ns.Store.GetUnread("channel:General"), 1, "preserved General unread")
 
                 -- Subsequent jumps step cleanly through remaining unread threads
@@ -181,16 +190,16 @@ return function(T)
 
                 local ok3, tid3 = _G["Yapper_JumpToNextUnread"]()
                 T.assertTrue(ok3, "third jump succeeded")
-                T.assertEqual(tid3, "party:Party-1", "jumped to party")
+                T.assertEqual(tid3, partyTid, "jumped to live party")
 
                 local ok4, tid4 = _G["Yapper_JumpToNextUnread"]()
                 T.assertTrue(ok4, "fourth jump succeeded")
                 T.assertEqual(tid4, "channel:General", "jumped to General")
 
-                -- When no unmuted unreads remain, returns false cleanly
+                -- When only muted/stale unreads remain, returns false cleanly
                 local ok5, tid5 = _G["Yapper_JumpToNextUnread"]()
-                T.assertFalse(ok5, "returns false when no unread threads remain")
-                T.assertNil(tid5, "returns nil threadId when nothing unread")
+                T.assertFalse(ok5, "returns false when no valid unread threads remain")
+                T.assertNil(tid5, "returns nil threadId when nothing valid is unread")
 
                 -- If active thread AND another thread are both unread while visible, prefers the other thread
                 ns.Store.IncrementUnread("channel:General")
@@ -198,6 +207,19 @@ return function(T)
                 local ok6, tid6 = _G["Yapper_JumpToNextUnread"]()
                 T.assertTrue(ok6, "jumped to other unread thread")
                 T.assertEqual(tid6, "channel:LFG", "skipped already-active channel:General in favor of channel:LFG")
+
+                -- If current party is open on Roster sub-tab while hidden and receives unread messages,
+                -- JumpToNextUnread switches partySubTab back to "chat" to reveal the messages
+                ns.Store.ClearAllUnread()
+                ns.UI.ChatWindow.OpenParty(activeParty.id, "roster")
+                T.assertEqual(ns._ChatUI.state.partySubTab, "roster", "party viewing roster subtab")
+                ns.UI.MainWindow.Hide()
+                ns.Store.IncrementUnread(partyTid)
+                local ok7, tid7 = _G["Yapper_JumpToNextUnread"]()
+                T.assertTrue(ok7, "jumped back to current party")
+                T.assertEqual(tid7, partyTid, "targeted active party thread")
+                T.assertEqual(ns._ChatUI.state.partySubTab, "chat", "switched party subtab from roster back to chat")
+                T.assertEqual(ns.Store.GetUnread(partyTid), 0, "cleared party unread")
             end,
         },
     })

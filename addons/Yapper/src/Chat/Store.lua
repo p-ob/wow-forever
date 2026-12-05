@@ -1009,18 +1009,22 @@ local function unreadThreadPriority(threadId)
     return 4
 end
 
----Returns all unread thread IDs (> 0, excluding muted channels), sorted by priority
----(Direct Messages -> Party/Raid -> Channels -> other) and then thread ID.
+---Returns all unread thread IDs (> 0, excluding muted channels and deleted/trimmed parties),
+---sorted by priority (Direct Messages -> Party/Raid -> Channels -> other) and then thread ID.
 ---@return string[]
 function Store.GetUnreadThreads()
     ---@type string[]
     local list = {}
     for threadId, count in pairs(unreadCounts) do
         if type(threadId) == "string" and threadId ~= "" and type(count) == "number" and count > 0 then
-            local isMuted = (threadId:sub(1, 8) == "channel:")
-                and Store.IsChatChannelMuted
-                and Store.IsChatChannelMuted(threadId:sub(9))
-            if not isMuted then
+            local skip = false
+            if threadId:sub(1, 8) == "channel:" then
+                skip = (Store.IsChatChannelMuted and Store.IsChatChannelMuted(threadId:sub(9))) and true or false
+            elseif threadId:sub(1, 6) == "party:" then
+                local partyId = threadId:sub(7)
+                skip = (partyId == "") or (Store.GetPartyById and Store.GetPartyById(partyId) == nil)
+            end
+            if not skip then
                 table.insert(list, threadId)
             end
         end
