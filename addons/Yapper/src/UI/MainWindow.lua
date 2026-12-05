@@ -670,15 +670,15 @@ local function buildTitleBar(parent)
 
     local chatTab = createNavTab(titleBar, "chat", "Chat", NAV_TAB_WIDTH)
     chatTab:SetPoint("LEFT", brandText, "RIGHT", 12, 0)
-    Widgets.AttachTooltip(chatTab, "Yapper Chat", "Channels, Direct Messages, and Live/Archived Party threads (/yap chat).")
+    Widgets.AttachTooltip(chatTab, "Yapper Chat", "Channels, Direct Messages, and Live/Archived Party threads.")
 
     local friendsTab = createNavTab(titleBar, "friends", "Friends", 88)
     friendsTab:SetPoint("LEFT", chatTab, "RIGHT", 4, 0)
-    Widgets.AttachTooltip(friendsTab, "Yapper Friends", "Character & Battle.net friends, presence status, broadcast, friend requests, and ignore list (/yap friends).")
+    Widgets.AttachTooltip(friendsTab, "Yapper Friends", "Character & Battle.net friends, presence status, broadcast, friend requests, and ignore list.")
 
     local analyticsTab = createNavTab(titleBar, "analytics", "Analytics", NAV_TAB_WIDTH)
     analyticsTab:SetPoint("LEFT", friendsTab, "RIGHT", 4, 0)
-    Widgets.AttachTooltip(analyticsTab, "Yapper Analytics", "Chat leaderboards, zone activity, and Alliance vs. Horde split (/yap analytics).")
+    Widgets.AttachTooltip(analyticsTab, "Yapper Analytics", "Chat leaderboards, zone activity, and Alliance vs. Horde split.")
 
     local closeBtn = Widgets.CreateCloseButton(titleBar, function()
         MainWindow.Hide()

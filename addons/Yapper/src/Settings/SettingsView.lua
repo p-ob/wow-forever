@@ -1026,7 +1026,7 @@ function SettingsWindow.Mount(parentPane)
         y,
         "Show minimap launcher button",
         "Minimap Button",
-        "Toggles the draggable Yapper icon around your minimap (also available via /yap minimap).",
+        "Toggles the draggable Yapper icon around your minimap.",
         function(checked)
             if ns.UI and ns.UI.MinimapButton then
                 if checked then
