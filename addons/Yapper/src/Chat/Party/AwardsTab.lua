@@ -469,7 +469,8 @@ function ChatUI.RenderPartyAwards(party)
         Widgets.SetClassIcon(ui.partyAwardsHeroIcon, m.classFilename)
         local roleLabel = Actions.GetAwardRoleLabel(m.role)
         local roleHex = Actions.GetAwardRoleHex(m.role)
-        local roleTag = "|cff" .. roleHex .. "[" .. roleLabel .. "]|r"
+        local roleIcon = Widgets.FormatRoleIcon and Widgets.FormatRoleIcon(m.role, 14) or ""
+        local roleTag = (roleIcon ~= "" and (roleIcon .. " ") or "") .. "|cff" .. roleHex .. roleLabel .. "|r"
         ui.partyAwardsHeroTitle:SetText("|cffffd100[MVP]|r  " .. Util.ColorizeName(m.name, m.classFilename) .. "  " .. roleTag)
         ui.partyAwardsHeroScore:SetText(tostring(m.mvpScore))
 
@@ -571,8 +572,9 @@ function ChatUI.RenderPartyAwards(party)
 
             Widgets.SetClassIcon(row.icon, c.classFilename)
             local roleLabel = Actions.GetAwardRoleLabel(c.role)
-            row.titleText:SetWidth(66)
-            row.titleText:SetText(string.format("|cff8c96a6#%d|r |cff%s%s|r", i, roleHex, roleLabel))
+            local roleIcon = Widgets.FormatRoleIcon and Widgets.FormatRoleIcon(c.role, 13) or ""
+            row.titleText:SetWidth(78)
+            row.titleText:SetText(string.format("|cff8c96a6#%d|r %s|cff%s%s|r", i, roleIcon ~= "" and (roleIcon .. " ") or "", roleHex, roleLabel))
             local nameTag = Util.ColorizeName(c.name, c.classFilename)
             if i == 1 then
                 nameTag = nameTag .. " |cffffd100[MVP]|r"

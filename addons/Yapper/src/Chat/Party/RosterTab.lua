@@ -44,11 +44,30 @@ local MARKER_BADGE = {
     [8] = "|cfff2f2f2[Skull]|r ",
 }
 
-local ROLE_BADGE = {
-    TANK = "|cff52b8ff[T]|r ",
-    HEALER = "|cff40ff80[H]|r ",
-    DAMAGER = "|cffff6b52[D]|r ",
-}
+local cachedLeaderIcon ---@type string?
+local function getLeaderIcon()
+    if cachedLeaderIcon then
+        return cachedLeaderIcon
+    end
+    if C_Texture and C_Texture.GetAtlasInfo then
+        local candidates = {
+            "UI-HUD-UnitFrame-Player-Group-LeaderIcon",
+            "groupfinder-icon-leader",
+            "UI-Group-LeaderIcon",
+        }
+        for i = 1, #candidates do
+            local ok, info = pcall(C_Texture.GetAtlasInfo, candidates[i])
+            if ok and info and info.width and info.height and info.width > 0 and info.height > 0 then
+                local h = 13
+                local w = math.floor((info.width / info.height) * h + 0.5)
+                cachedLeaderIcon = string.format("|A:%s:%d:%d:0:-1|a ", candidates[i], h, w)
+                return cachedLeaderIcon
+            end
+        end
+    end
+    cachedLeaderIcon = "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:16:16:0:-1|t "
+    return cachedLeaderIcon
+end
 
 local ROLE_LABEL = {
     TANK = "Tank",
@@ -299,7 +318,7 @@ local function getOrCreateMemberCard(index)
             local friendInfo = Actions.GetFriendInfo(m.key, mp)
             local heading = Util.ColorizeName(m.name or m.key, m.class)
             if m.isLeader then
-                heading = "|cffffd100*|r " .. heading
+                heading = getLeaderIcon() .. heading
             end
             if friendInfo then
                 heading = heading .. " " .. Actions.FormatFriendTag(friendInfo)
@@ -812,13 +831,14 @@ function ChatUI.RenderPartyRoster(party)
         if party.active and m.raidTarget and MARKER_BADGE[m.raidTarget] then
             prefix = prefix .. MARKER_BADGE[m.raidTarget]
         end
-        if m.isLeader then
-            prefix = prefix .. "|cffffd100[L]|r "
-        elseif m.isAssistant then
+        if not m.isLeader and m.isAssistant then
             prefix = prefix .. "|cffc0d0ff[A]|r "
         end
-        if m.role and ROLE_BADGE[m.role] then
-            prefix = prefix .. ROLE_BADGE[m.role]
+        if m.role and Widgets.FormatRoleIcon then
+            local roleIcon = Widgets.FormatRoleIcon(m.role, 14)
+            if roleIcon ~= "" then
+                prefix = prefix .. roleIcon .. " "
+            end
         end
         local fPip = (not isSelf) and Actions.FormatFriendPip(friendInfo) or ""
         local mName = m.name or m.key
@@ -861,20 +881,29 @@ function ChatUI.RenderPartyRoster(party)
         end
 
         local rState = party.active and Store.GetMemberReadyState(m.key) or nil
+        local statusTag = nil
         if rState == "ready" then
-            card.readyText:SetText("|cff40ff40OK|r")
+            statusTag = "|cff40ff40OK|r"
         elseif rState == "notready" then
-            card.readyText:SetText("|cffff4d4dX|r")
+            statusTag = "|cffff4d4dX|r"
         elseif rState == "waiting" then
-            card.readyText:SetText("|cffffd100...|r")
+            statusTag = "|cffffd100...|r"
         elseif isDeadOrGhost then
-            card.readyText:SetText(m.isGhost and "|cff9aa4b4GHOST|r" or "|cffff4d4dDEAD|r")
+            statusTag = m.isGhost and "|cff9aa4b4GHOST|r" or "|cffff4d4dDEAD|r"
         elseif voiceState and voiceState.isSpeaking then
-            card.readyText:SetText("|cff40ff40SPK|r")
+            statusTag = "|cff40ff40SPK|r"
         elseif voiceState and voiceState.isMuted then
-            card.readyText:SetText("|cffff5555MUTE|r")
+            statusTag = "|cffff5555MUTE|r"
         elseif voiceState and voiceState.inVoice then
-            card.readyText:SetText("|cff52c8ffVC|r")
+            statusTag = "|cff52c8ffVC|r"
+        end
+        local leaderSuffix = (m.isLeader and not isDeparted) and getLeaderIcon():gsub("%s+$", "") or nil
+        if statusTag and leaderSuffix then
+            card.readyText:SetText(statusTag .. "  " .. leaderSuffix)
+        elseif statusTag then
+            card.readyText:SetText(statusTag)
+        elseif leaderSuffix then
+            card.readyText:SetText(leaderSuffix)
         else
             card.readyText:SetText("")
         end
