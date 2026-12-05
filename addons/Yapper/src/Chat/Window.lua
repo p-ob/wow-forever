@@ -1074,6 +1074,7 @@ function ChatWindow.Mount(parentPane, mainFrame)
                 ui.composeInput:SetFocus()
                 local cur = ui.composeInput:GetText() or ""
                 if cur == "" then
+                    state.lastSlashFocusTime = GetTime()
                     ui.composeInput:SetText("/")
                     if ui.composeInput.SetCursorPosition then
                         ui.composeInput:SetCursorPosition(1)
