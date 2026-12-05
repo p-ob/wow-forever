@@ -407,5 +407,72 @@ return function(T)
                 _G.issecretvalue = nil
             end,
         },
+        {
+            name = "Partial secret metrics defer combat scoring, zero-damage solo DPS gets 0 role points, and non-combat awards remain reportable",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local secretTag = {}
+                _G.issecretvalue = function(v) return v == secretTag end
+
+                -- Readable interrupts alongside secret damage must not score partial live data
+                installMockDamageMeter({
+                    [0] = {
+                        maxAmount = secretTag,
+                        totalAmount = secretTag,
+                        combatSources = {
+                            { sourceGUID = secretTag, name = secretTag, totalAmount = secretTag },
+                        },
+                    },
+                    [5] = makeSession({
+                        { guid = "Player-1-0099", name = "Aria", class = "MAGE", amt = 4 },
+                    }, 90),
+                })
+
+                local partyWithChat = {
+                    id = "party-partial-secret",
+                    title = "Ragefire Chasm",
+                    active = true,
+                    members = {
+                        ["aria"] = { key = "aria", name = "Aria", class = "MAGE", role = "DAMAGER" },
+                    },
+                    messages = {
+                        { senderKey = "aria", senderName = "Aria", senderClass = "MAGE", m = "pulling" },
+                        { senderKey = "aria", senderName = "Aria", senderClass = "MAGE", m = "kick next" },
+                        { senderKey = "aria", senderName = "Aria", senderClass = "MAGE", m = "nice!" },
+                    },
+                    loot = {},
+                }
+
+                local partialRes = ns.Actions.ComputePartyAwards(partyWithChat)
+                T.assertFalse(partialRes.hasCombatData, "does not score partial combat metrics when another metric is secret")
+                T.assertTrue(partialRes.hasSecrets, "flags combat restrictions")
+                T.assertNil(partialRes.mvp, "no combat MVP while restricted")
+                T.assertEqual(#partialRes.awards, 1, "non-combat Chief Yapper award still computed")
+                T.assertEqual(partialRes.awards[1].id, "chief_yapper", "Chief Yapper present")
+
+                -- Non-combat awards remain reportable even while combat metrics are secret
+                local lines, err = ns.Actions.BuildPartyAwardsReportLines(partyWithChat, partialRes)
+                T.assertNil(err, "report succeeds when non-combat awards exist")
+                T.assertTrue(#lines >= 2, "report includes header and Extras line")
+
+                -- Solo DPS with 0 damage (only deaths) gets 0 roleScore
+                _G.issecretvalue = nil
+                installMockDamageMeter({
+                    [9] = makeSession({
+                        { guid = "Player-1-0099", name = "Aria", class = "MAGE", amt = 1 },
+                    }, 90),
+                })
+                local zeroDpsRes = ns.Actions.ComputePartyAwards(partyWithChat)
+                T.assertTrue(zeroDpsRes.hasCombatData, "has combat data from death")
+                T.assertEqual(zeroDpsRes.standings[1].roleScore, 0, "solo DPS with 0 damage gets 0 role points")
+
+                _G.C_DamageMeter = nil
+                _G.Enum = nil
+                _G.issecretvalue = nil
+            end,
+        },
     })
 end

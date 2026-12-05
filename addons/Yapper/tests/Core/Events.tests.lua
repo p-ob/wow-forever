@@ -512,6 +512,21 @@ return function(T)
                 Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
                 T.assertNotNil(ns.Store.GetActiveParty(), "initial login PLAYER_ENTERING_WORLD defers archiving while group state hydrates")
 
+                -- Intervening GROUP_ROSTER_UPDATE (0.1s debouncer) and PARTY_LOOT_METHOD_CHANGED while still hydrating must NOT archive
+                Mock.FireEvent("PARTY_LOOT_METHOD_CHANGED")
+                Mock.FireEvent("GROUP_ROSTER_UPDATE")
+                -- Flush only short (<2s) timers to simulate debouncer firing before the 2s grace timer expires
+                local remaining = {}
+                for i = 1, #timers do
+                    if timers[i].delay < 2.0 then
+                        timers[i].fn()
+                    else
+                        table.insert(remaining, timers[i])
+                    end
+                end
+                timers = remaining
+                T.assertNotNil(ns.Store.GetActiveParty(), "intervening roster/loot-method events during grace period do not archive saved party")
+
                 -- Group state arrives from server before the 2s deferred sync fires
                 inGroup = true
                 Mock.FireEvent("GROUP_JOINED", 1, "Party-1001-9999")

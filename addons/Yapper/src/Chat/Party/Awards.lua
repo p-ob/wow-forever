@@ -235,6 +235,13 @@ local function collectCombatMetrics(party, useArchived)
         end
     end
 
+    -- If any live combat metric is secret/restricted, do not score partial live data
+    if anySecrets then
+        metricData = {}
+        anyLiveSources = false
+        bestDuration = nil
+    end
+
     -- Fall back to saved party.stats snapshot (for archived parties, or if live meter is restricted/empty)
     if (useArchived or not anyLiveSources) and party and type(party.stats) == "table" and Actions.GetArchivedPartyStatsData then
         local savedAny = false
@@ -402,7 +409,9 @@ local function scoreCandidates(list, totals)
             else
                 -- DAMAGER
                 local dmgShare = (totalDmg > 0) and (c.damage / totalDmg) or 0
-                if numDps <= 1 then
+                if c.damage <= 0 then
+                    rolePts = 0
+                elseif numDps <= 1 then
                     rolePts = clamp(42 + math.min(18, dmgShare * 24), 0, 60)
                 else
                     local expectedDpsShare = 1 / numDps
@@ -927,10 +936,10 @@ function Actions.BuildPartyAwardsReportLines(party, result)
     if not res then
         return {}, "No awards available yet."
     end
-    if res.hasSecrets and not res.hasCombatData then
-        return {}, "Combat values are restricted during combat. Wait until combat ends to share."
-    end
     if not res.mvp and #res.awards == 0 then
+        if res.hasSecrets then
+            return {}, "Combat values are restricted during combat. Wait until combat ends to share."
+        end
         return {}, "No combat or party awards recorded yet."
     end
 

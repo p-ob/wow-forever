@@ -82,8 +82,24 @@ local function scheduleUIRefresh(chatMsgOnly)
     end
 end
 
+local loginGroupHydrationPending = false
+local loginGroupHydrationToken = 0
+
+local function isInAnyGroup()
+    return ((IsInRaid and IsInRaid()) or (IsInGroup and IsInGroup())) and true or false
+end
+
+local function syncPartyGuarded()
+    if isInAnyGroup() then
+        loginGroupHydrationPending = false
+        Store.SyncActiveParty()
+    elseif not loginGroupHydrationPending then
+        Store.SyncActiveParty()
+    end
+end
+
 local partySyncDebouncer = Util.CreateDebouncer(Config.REFRESH_THROTTLE_SECONDS, function()
-    Store.SyncActiveParty()
+    syncPartyGuarded()
     scheduleUIRefresh()
 end)
 
@@ -367,15 +383,22 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
     if isInitialLogin and not isReloadingUi then
         Store.RecordSessionStart()
     end
-    local inGroup = (IsInRaid and IsInRaid()) or (IsInGroup and IsInGroup()) or false
-    if isInitialLogin and not isReloadingUi and not inGroup and C_Timer and C_Timer.After then
+    if isInitialLogin and not isReloadingUi and not isInAnyGroup() and C_Timer and C_Timer.After then
         -- On initial login, WoW can hydrate group state slightly after PLAYER_ENTERING_WORLD.
-        -- Wait briefly before archiving a saved active party so rejoining an existing group keeps its thread.
+        -- Guard all party sync paths briefly before archiving a saved active party.
+        loginGroupHydrationPending = true
+        loginGroupHydrationToken = loginGroupHydrationToken + 1
+        local token = loginGroupHydrationToken
         C_Timer.After(2.0, function()
+            if loginGroupHydrationToken ~= token then
+                return
+            end
+            loginGroupHydrationPending = false
             Store.SyncActiveParty()
             scheduleUIRefresh()
         end)
     else
+        loginGroupHydrationPending = false
         Store.SyncActiveParty()
     end
     if C_FriendList and C_FriendList.ShowFriends then
@@ -570,6 +593,7 @@ function HANDLERS.GLOBAL_MOUSE_DOWN()
 end
 
 function HANDLERS.GROUP_JOINED(_, _, partyGUID)
+    loginGroupHydrationPending = false
     if Util.HasSecret(partyGUID) then
         partyGUID = nil
     end
@@ -590,6 +614,7 @@ function HANDLERS.GROUP_JOINED(_, _, partyGUID)
 end
 
 function HANDLERS.GROUP_LEFT()
+    loginGroupHydrationPending = false
     readyCheckGeneration = readyCheckGeneration + 1
     Store.ClearReadyCheck()
     Store.ArchiveActiveParty()
@@ -603,7 +628,7 @@ function HANDLERS.GROUP_LEFT()
 end
 
 function HANDLERS.PARTY_LOOT_METHOD_CHANGED()
-    Store.SyncActiveParty()
+    syncPartyGuarded()
     if ns.Actions and ns.Actions.CheckPartyLootAlert then
         ns.Actions.CheckPartyLootAlert(true)
     end

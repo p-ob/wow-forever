@@ -75,7 +75,7 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
         end
     end)
     ui.partyAwardsAnnounceBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyAwardsAnnounceBtn:SetSize(74, 22)
+    ui.partyAwardsAnnounceBtn:SetSize(68, 22)
     ui.partyAwardsAnnounceBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
     ui.partyAwardsAnnounceBtn:Hide()
     Widgets.AttachTooltip(ui.partyAwardsAnnounceBtn, "Announce Awards", "Left-click: post MVP & top awards to party/raid chat  ·  Right-click: copy recap.")
@@ -202,6 +202,91 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyReadyBtn, "LEFT", -4, 0)
     ui.partyQuestsBtn:Hide()
     Widgets.AttachTooltip(ui.partyQuestsBtn, "Share Quests", "Share all shareable quests or pick an individual quest to share with your group.")
+
+    partyTabBar:SetScript("OnSizeChanged", function()
+        if ChatUI.LayoutPartyTabBar then
+            ChatUI.LayoutPartyTabBar()
+        end
+    end)
+end
+
+local BASE_TAB_WIDTHS = { 52, 80, 70, 52, 60 }
+local BASE_TAB_SUM = 52 + 80 + 70 + 52 + 60
+
+---Responsively sizes the 5 party sub-tabs so they never overlap right-side action buttons at narrow widths.
+function ChatUI.LayoutPartyTabBar()
+    if not ui.partyTabBar or not ui.partyChatTab then
+        return
+    end
+    local barW = ui.partyTabBar:GetWidth() or 0
+    if barW <= 0 then
+        return
+    end
+
+    local isStatsSub = (state.partySubTab == "stats")
+    if ui.partyStatsMetricBtn and isStatsSub then
+        local metricW = (barW < 430) and 86 or 104
+        ui.partyStatsMetricBtn:SetWidth(metricW)
+    end
+
+    local rightW = 0
+    local rightButtons = {
+        ui.partyAwardsAnnounceBtn,
+        ui.partyStatsMetricBtn,
+        ui.partyLootFilterBtn,
+        ui.partyPullBtn,
+        ui.partyReadyBtn,
+        ui.partyQuestsBtn,
+    }
+    local shownRight = 0
+    for i = 1, #rightButtons do
+        local btn = rightButtons[i]
+        if btn and btn:IsShown() then
+            rightW = rightW + (btn:GetWidth() or 0)
+            shownRight = shownRight + 1
+        end
+    end
+    if shownRight > 1 then
+        rightW = rightW + (shownRight - 1) * 4
+    end
+
+    local tabs = {
+        ui.partyChatTab,
+        ui.partyRosterTab,
+        ui.partyLootTab,
+        ui.partyStatsTab,
+        ui.partyAwardsTab,
+    }
+
+    local availW = barW - rightW - (rightW > 0 and 6 or 0)
+    local gap = (availW >= (BASE_TAB_SUM + 16)) and 4 or 2
+    local usableW = math.max(160, availW - (gap * 4))
+    local scale = math.min(1, usableW / BASE_TAB_SUM)
+
+    for i = 1, #tabs do
+        local tab = tabs[i]
+        if tab then
+            local w = math.max(32, math.floor((BASE_TAB_WIDTHS[i] * scale) + 0.5))
+            tab:SetWidth(w)
+            tab:ClearAllPoints()
+            if i == 1 then
+                tab:SetPoint("LEFT", ui.partyTabBar, "LEFT", 0, 0)
+            else
+                tab:SetPoint("LEFT", tabs[i - 1], "RIGHT", gap, 0)
+            end
+        end
+    end
+
+    -- Hide "(N)" count suffixes when Roster/Loot tabs are compressed so labels stay legible
+    local rosterW = ui.partyRosterTab and (ui.partyRosterTab:GetWidth() or 80) or 80
+    local lootW = ui.partyLootTab and (ui.partyLootTab:GetWidth() or 70) or 70
+    local subTab = state.partySubTab or "chat"
+    local activeMembers = state._partyTabMemberCount or 0
+    local lootCount = state._partyTabLootCount or 0
+    local rosterLabel = (activeMembers > 0 and rosterW >= 68) and ("Roster (" .. activeMembers .. ")") or "Roster"
+    local lootLabel = (lootCount > 0 and lootW >= 58) and ("Loot (" .. lootCount .. ")") or "Loot"
+    Widgets.SetTabActive(ui.partyRosterTab, subTab == "roster", rosterLabel)
+    Widgets.SetTabActive(ui.partyLootTab, subTab == "loot", lootLabel)
 end
 
 ---@param isParty boolean
@@ -233,6 +318,8 @@ function ChatUI.UpdatePartyTabBar(isParty, activeParty, isLiveParty, canManagePa
     local filters = ChatUI.PARTY_LOOT_FILTERS or {}
     local filter = filters[state.partyLootFilterIndex] or filters[1]
     local lootCount = (filter and Store.GetPartyLoot) and #Store.GetPartyLoot(activeParty.id, filter.minQ) or 0
+    state._partyTabMemberCount = activeMembers
+    state._partyTabLootCount = lootCount
 
     Widgets.SetTabActive(ui.partyChatTab, isChatSub, "Chat")
     Widgets.SetTabActive(ui.partyRosterTab, isRosterSub, activeMembers > 0 and ("Roster (" .. activeMembers .. ")") or "Roster")
@@ -277,5 +364,9 @@ function ChatUI.UpdatePartyTabBar(isParty, activeParty, isLiveParty, canManagePa
                 ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyTabBar, "RIGHT", 0, 0)
             end
         end
+    end
+
+    if ChatUI.LayoutPartyTabBar then
+        ChatUI.LayoutPartyTabBar()
     end
 end
