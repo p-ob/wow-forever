@@ -82,8 +82,24 @@ local function scheduleUIRefresh(chatMsgOnly)
     end
 end
 
+local loginGroupHydrationPending = false
+local loginGroupHydrationToken = 0
+
+local function isInAnyGroup()
+    return ((IsInRaid and IsInRaid()) or (IsInGroup and IsInGroup())) and true or false
+end
+
+local function syncPartyGuarded()
+    if isInAnyGroup() then
+        loginGroupHydrationPending = false
+        Store.SyncActiveParty()
+    elseif not loginGroupHydrationPending then
+        Store.SyncActiveParty()
+    end
+end
+
 local partySyncDebouncer = Util.CreateDebouncer(Config.REFRESH_THROTTLE_SECONDS, function()
-    Store.SyncActiveParty()
+    syncPartyGuarded()
     scheduleUIRefresh()
 end)
 
@@ -337,7 +353,6 @@ function HANDLERS.ADDON_LOADED(_, loadedName)
         return
     end
     Store.Init()
-    Store.SyncActiveParty()
     if ns.Actions and ns.Actions.RefreshFriendsCache then
         ns.Actions.RefreshFriendsCache()
     end
@@ -368,7 +383,24 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
     if isInitialLogin and not isReloadingUi then
         Store.RecordSessionStart()
     end
-    Store.SyncActiveParty()
+    if isInitialLogin and not isReloadingUi and not isInAnyGroup() and C_Timer and C_Timer.After then
+        -- On initial login, WoW can hydrate group state slightly after PLAYER_ENTERING_WORLD.
+        -- Guard all party sync paths briefly before archiving a saved active party.
+        loginGroupHydrationPending = true
+        loginGroupHydrationToken = loginGroupHydrationToken + 1
+        local token = loginGroupHydrationToken
+        C_Timer.After(2.0, function()
+            if loginGroupHydrationToken ~= token then
+                return
+            end
+            loginGroupHydrationPending = false
+            Store.SyncActiveParty()
+            scheduleUIRefresh()
+        end)
+    else
+        loginGroupHydrationPending = false
+        Store.SyncActiveParty()
+    end
     if C_FriendList and C_FriendList.ShowFriends then
         C_FriendList.ShowFriends()
     end
@@ -546,7 +578,10 @@ function HANDLERS.PLAYER_REGEN_ENABLED()
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatEnded then
         ns.UI.ChatWindow.OnCombatEnded()
     end
-    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats() then
+    if ns.UI and ns.UI.ChatWindow and (
+        (ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats())
+        or (ns.UI.ChatWindow.IsViewingPartyAwards and ns.UI.ChatWindow.IsViewingPartyAwards())
+    ) then
         scheduleUIRefresh()
     end
 end
@@ -558,6 +593,7 @@ function HANDLERS.GLOBAL_MOUSE_DOWN()
 end
 
 function HANDLERS.GROUP_JOINED(_, _, partyGUID)
+    loginGroupHydrationPending = false
     if Util.HasSecret(partyGUID) then
         partyGUID = nil
     end
@@ -578,6 +614,7 @@ function HANDLERS.GROUP_JOINED(_, _, partyGUID)
 end
 
 function HANDLERS.GROUP_LEFT()
+    loginGroupHydrationPending = false
     readyCheckGeneration = readyCheckGeneration + 1
     Store.ClearReadyCheck()
     Store.ArchiveActiveParty()
@@ -591,7 +628,7 @@ function HANDLERS.GROUP_LEFT()
 end
 
 function HANDLERS.PARTY_LOOT_METHOD_CHANGED()
-    Store.SyncActiveParty()
+    syncPartyGuarded()
     if ns.Actions and ns.Actions.CheckPartyLootAlert then
         ns.Actions.CheckPartyLootAlert(true)
     end
@@ -630,11 +667,12 @@ function HANDLERS.READY_CHECK_FINISHED()
 end
 
 function HANDLERS.CHAT_MSG_LOOT(_, text, _, _, _, _, _, _, _, _, _, lineID)
-    if Util.HasSecret(text, lineID) or type(text) ~= "string" then
+    if Util.HasSecret(text) or type(text) ~= "string" then
         return
     end
+    local safeLineID = (not Util.HasSecret(lineID)) and lineID or nil
     local updated = Store.RecordPartyLootChat(text) and true or false
-    local recorded, threadId, isSelf = Store.RecordSystemMessage("loot", text, "", nil, lineID)
+    local recorded, threadId, isSelf = Store.RecordSystemMessage("loot", text, "", nil, safeLineID)
     if recorded then
         handleRecordedMessage(recorded, threadId, isSelf)
     elseif updated then
@@ -814,7 +852,10 @@ local function onDamageMeterEvent()
     then
         ns.Actions.ApplyBlizzardDamageMeterVisibility()
     end
-    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats() then
+    if ns.UI and ns.UI.ChatWindow and (
+        (ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats())
+        or (ns.UI.ChatWindow.IsViewingPartyAwards and ns.UI.ChatWindow.IsViewingPartyAwards())
+    ) then
         scheduleUIRefresh()
     end
 end

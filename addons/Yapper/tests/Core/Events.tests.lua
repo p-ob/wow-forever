@@ -459,5 +459,91 @@ return function(T)
                 T.assertEqual(#ns.Store.GetGuildNotices(), 3, "guild notices persist in YapperDB across session reset")
             end,
         },
+        {
+            name = "Rejoining WoW while still in a party preserves the existing active party thread instead of archiving on ADDON_LOADED",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(delay, fn)
+                        table.insert(timers, { delay = delay, fn = fn })
+                    end,
+                }
+                local function flushTimers()
+                    local q = timers
+                    timers = {}
+                    for i = 1, #q do
+                        q[i].fn()
+                    end
+                end
+
+                -- Pre-seed YapperDB with an active party from before quitting WoW
+                _G.YapperDB = {
+                    parties = {
+                        {
+                            id = "party-saved-1",
+                            ownerGuid = "Player-1001-0000AAAA",
+                            partyGUID = "Party-1001-9999",
+                            title = "The Deadmines",
+                            zone = "The Deadmines",
+                            startedAt = 1700000000,
+                            active = true,
+                            isRaid = false,
+                            members = {},
+                            messages = { { t = 1700000010, senderKey = "borin", senderName = "Borin", m = "brb relogging" } },
+                            loot = {},
+                        },
+                    },
+                }
+
+                -- Simulate fresh WoW login: IsInGroup() is initially false during ADDON_LOADED & PLAYER_ENTERING_WORLD
+                local inGroup = false
+                _G.IsInGroup = function() return inGroup end
+                _G.IsInRaid = function() return false end
+
+                Mock.LoadModule("addons/Yapper/src/Core/Events.lua", "Yapper", ns)
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+
+                local activeAfterLoad = ns.Store.GetActiveParty()
+                T.assertNotNil(activeAfterLoad, "ADDON_LOADED must not prematurely archive saved active party")
+                T.assertEqual(activeAfterLoad.id, "party-saved-1", "preserved saved active party across ADDON_LOADED")
+
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                T.assertNotNil(ns.Store.GetActiveParty(), "initial login PLAYER_ENTERING_WORLD defers archiving while group state hydrates")
+
+                -- Intervening GROUP_ROSTER_UPDATE (0.1s debouncer) and PARTY_LOOT_METHOD_CHANGED while still hydrating must NOT archive
+                Mock.FireEvent("PARTY_LOOT_METHOD_CHANGED")
+                Mock.FireEvent("GROUP_ROSTER_UPDATE")
+                -- Flush only short (<2s) timers to simulate debouncer firing before the 2s grace timer expires
+                local remaining = {}
+                for i = 1, #timers do
+                    if timers[i].delay < 2.0 then
+                        timers[i].fn()
+                    else
+                        table.insert(remaining, timers[i])
+                    end
+                end
+                timers = remaining
+                T.assertNotNil(ns.Store.GetActiveParty(), "intervening roster/loot-method events during grace period do not archive saved party")
+
+                -- Group state arrives from server before the 2s deferred sync fires
+                inGroup = true
+                Mock.FireEvent("GROUP_JOINED", 1, "Party-1001-9999")
+                flushTimers()
+
+                local activeAfterJoin = ns.Store.GetActiveParty()
+                T.assertNotNil(activeAfterJoin, "party remains active")
+                T.assertEqual(activeAfterJoin.id, "party-saved-1", "reused same party thread instead of creating a new one")
+                T.assertEqual(#activeAfterJoin.messages, 1, "retained prior party messages")
+
+                -- Conversely, if player truly left the party while offline, deferred sync archives it cleanly
+                inGroup = false
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                flushTimers()
+                T.assertNil(ns.Store.GetActiveParty(), "archived stale party when still not in group after login hydration")
+                T.assertEqual(#ns.Store.GetArchivedParties(), 1, "saved party moved to Past Parties")
+            end,
+        },
     })
 end

@@ -254,8 +254,17 @@ local function snapshotGroupMembers(thread)
                 sawSecret = true
             elseif type(uName) == "string" and uName ~= "" then
                 local full = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm) or uName
-                local memberKey, displayName = Util.NormalizePlayer(full)
                 local validGuid = (type(guid) == "string" and guid ~= "") and guid or nil
+                -- Prefer GetPlayerInfoByGUID so WoW: Forever surnames are preserved even for non-friends
+                if validGuid and GetPlayerInfoByGUID then
+                    local okG, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, validGuid)
+                    if okG and not Util.HasSecret(infoName, infoRealm) and type(infoName) == "string" and infoName ~= "" then
+                        local bestName = Store.PickBestDisplayName(uName, infoName)
+                        local realm = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or uRealm
+                        full = (type(realm) == "string" and realm ~= "") and (bestName .. "-" .. realm) or bestName
+                    end
+                end
+                local memberKey, displayName = Util.NormalizePlayer(full)
                 if validGuid then
                     local existingKey, existingPlayer = Store.FindPlayerByGUID(validGuid)
                     if existingKey and existingPlayer then

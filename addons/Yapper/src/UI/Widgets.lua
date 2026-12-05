@@ -1564,6 +1564,55 @@ function Widgets.SetClassIcon(texture, classFile)
     return false
 end
 
+local ROLE_ATLAS_CANDIDATES = {
+    TANK = { "roleicon-tiny-tank", "groupfinder-icon-role-large-tank", "UI-LFG-RoleIcon-Tank-Micro" },
+    HEALER = { "roleicon-tiny-healer", "groupfinder-icon-role-large-healer", "UI-LFG-RoleIcon-Healer-Micro" },
+    DAMAGER = { "roleicon-tiny-dps", "groupfinder-icon-role-large-dps", "UI-LFG-RoleIcon-DPS-Micro" },
+}
+
+-- Pixel coordinates inside Interface\LFGFrame\UI-LFG-ICON-PORTRAITROLES (64x64)
+local ROLE_FALLBACK_TEX = {
+    TANK = "0:19:22:41",
+    HEALER = "20:39:1:20",
+    DAMAGER = "20:39:22:41",
+}
+
+local roleIconCache = {}
+
+---Returns an inline WoW role icon markup string (`|A:...|a` or `|T...|t`) for TANK/HEALER/DAMAGER.
+---@param role? string
+---@param size? integer
+---@return string
+function Widgets.FormatRoleIcon(role, size)
+    if role ~= "TANK" and role ~= "HEALER" and role ~= "DAMAGER" then
+        return ""
+    end
+    local sz = size or 14
+    local cacheKey = role .. ":" .. tostring(sz)
+    local cached = roleIconCache[cacheKey]
+    if cached ~= nil then
+        return cached
+    end
+
+    if C_Texture and C_Texture.GetAtlasInfo then
+        local candidates = ROLE_ATLAS_CANDIDATES[role]
+        for i = 1, #candidates do
+            local ok, info = pcall(C_Texture.GetAtlasInfo, candidates[i])
+            if ok and info and info.width and info.height and info.width > 0 and info.height > 0 then
+                local w = math.floor((info.width / info.height) * sz + 0.5)
+                local markup = string.format("|A:%s:%d:%d:0:-1|a", candidates[i], sz, w)
+                roleIconCache[cacheKey] = markup
+                return markup
+            end
+        end
+    end
+
+    local coords = ROLE_FALLBACK_TEX[role]
+    local markup = string.format("|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:%d:%d:0:-1:64:64:%s|t", sz, sz, coords)
+    roleIconCache[cacheKey] = markup
+    return markup
+end
+
 ---@param texture Texture
 ---@param raceFile? string
 ---@param sex? integer

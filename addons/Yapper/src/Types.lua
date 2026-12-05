@@ -938,6 +938,12 @@
 ---@field GetDamageMeterSourceSpells fun(sessionOpt: YapperDamageMeterSessionOption, metricKey?: string, source: YapperDamageMeterSourceRow): YapperDamageMeterSpellRow[]
 ---@field BuildDamageMeterReportLines fun(sessionData?: YapperDamageMeterSessionData, limit?: integer): string[], string?
 ---@field ReportDamageMeterToParty fun(sessionData?: YapperDamageMeterSessionData, limit?: integer): boolean, string?
+-- Party Awards (Party/Awards.lua)
+---@field GetAwardRoleLabel fun(role: string): string
+---@field GetAwardRoleHex fun(role: string): string
+---@field ComputePartyAwards fun(party?: YapperPartyThread): YapperPartyAwardsResult
+---@field BuildPartyAwardsReportLines fun(party?: YapperPartyThread, result?: YapperPartyAwardsResult): string[], string?
+---@field ReportPartyAwardsToParty fun(party?: YapperPartyThread, result?: YapperPartyAwardsResult): boolean, string?
 -- Chat Actions (Chat/Actions.lua)
 ---@field GetJoinedChannelInfo fun(channelName: string): YapperJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): YapperSendTarget[]
@@ -1003,6 +1009,8 @@
 ---@field RenderPartyLoot fun(party?: YapperPartyThread)
 ---@field BuildPartyStatsPane fun(rightPane: Frame)
 ---@field RenderPartyStats fun(party?: YapperPartyThread)
+---@field BuildPartyAwardsPane fun(rightPane: Frame)
+---@field RenderPartyAwards fun(party?: YapperPartyThread)
 ---@field BuildDisplayLines fun(lines: YapperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string): YapperRenderedLine[]
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()
@@ -1043,6 +1051,56 @@
 ---@class YapperUISoundDef
 ---@field soundKitKey string
 ---@field fallbackId integer
+
+---@class YapperPartyAwardCandidate
+---@field key string
+---@field playerKey string
+---@field name string
+---@field classFilename? string
+---@field guid? string
+---@field assignedRole string
+---@field role string
+---@field roleInferred boolean
+---@field isLocalPlayer boolean
+---@field damage number
+---@field healing number
+---@field absorbs number
+---@field effectiveHealing number
+---@field damageTaken number
+---@field avoidable number
+---@field nonAvoidableTaken number
+---@field interrupts number
+---@field dispels number
+---@field deaths number
+---@field messages integer
+---@field lootWins integer
+---@field needWins integer
+---@field highestRoll number
+---@field highestRollItem? string
+---@field roleScore integer
+---@field utilityScore integer
+---@field survivalScore integer
+---@field mvpScore integer
+---@field reasons string[]
+---@field hasCombatData boolean
+
+---@class YapperPartyAwardEntry
+---@field id string
+---@field title string
+---@field subtitle string
+---@field category "combat"|"fun"
+---@field hex string
+---@field winner YapperPartyAwardCandidate
+---@field valueText string
+
+---@class YapperPartyAwardsResult
+---@field hasCombatData boolean
+---@field hasSecrets boolean
+---@field isArchived boolean
+---@field durationSeconds? number
+---@field mvp? YapperPartyAwardCandidate
+---@field standings YapperPartyAwardCandidate[]
+---@field awards YapperPartyAwardEntry[]
 
 ---@class YapperNS
 ---@field addonName string
