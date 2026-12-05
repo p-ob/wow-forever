@@ -169,10 +169,16 @@ local function updateComposeCounter(text)
     end
     local s = type(text) == "string" and text or ""
     local len = #s
-    local isSlash = Util.Trim(s):sub(1, 1) == "/"
-    if len < COMPOSE_COUNTER_THRESHOLD or isSlash then
-        ui.composeCounter:Hide()
-        ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", -7, 1)
+    local hideCounter = (len < COMPOSE_COUNTER_THRESHOLD) or (s:find("^%s*/") ~= nil)
+    if hideCounter then
+        if ui.composeCounterShown ~= false then
+            ui.composeCounterShown = false
+            ui.composeCounter:Hide()
+        end
+        if ui.composeRightInset ~= -7 then
+            ui.composeRightInset = -7
+            ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", -7, 1)
+        end
         return
     end
 
@@ -186,9 +192,16 @@ local function updateComposeCounter(text)
         label = string.format("|cff%s%d (%d msgs)|r", hex, len, nChunks)
     end
     ui.composeCounter:SetText(label)
-    ui.composeCounter:Show()
+    if ui.composeCounterShown ~= true then
+        ui.composeCounterShown = true
+        ui.composeCounter:Show()
+    end
     local w = ui.composeCounter.GetStringWidth and math.ceil(ui.composeCounter:GetStringWidth() or 54) or 54
-    ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", -(w + 12), 1)
+    local rightInset = -(w + 12)
+    if ui.composeRightInset ~= rightInset then
+        ui.composeRightInset = rightInset
+        ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", rightInset, 1)
+    end
 end
 
 ---@param threadId string
@@ -1014,6 +1027,8 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.composeInput = CreateFrame("EditBox", nil, ui.inputWrap)
     ui.composeInput:SetPoint("TOPLEFT", ui.inputWrap, "TOPLEFT", 7, -1)
     ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", -7, 1)
+    ui.composeRightInset = -7
+    ui.composeCounterShown = false
     ui.composeInput:SetFontObject("GameFontHighlight")
     Widgets.ApplyChatFont(ui.composeInput, Store.GetChatFontSize())
     ui.composeInput:SetAutoFocus(false)
@@ -1086,9 +1101,13 @@ function ChatUI.BuildComposeBar(rightPane)
         if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.NotifyInteraction then
             ns.UI.MainWindow.NotifyInteraction()
         end
+        local prevUnread = Store.GetTotalUnread and Store.GetTotalUnread() or 0
         ChatUI.ClearUnreadForActiveView()
-        ChatUI.NotifyExternalBadges()
-        ChatUI.RenderSidebar()
+        local nextUnread = Store.GetTotalUnread and Store.GetTotalUnread() or 0
+        if nextUnread ~= prevUnread then
+            ChatUI.NotifyExternalBadges()
+            ChatUI.RenderSidebar()
+        end
         Widgets.SetColor(ui.inputWrap._bg, Theme.CONTROL_HOVER)
     end)
     ui.composeInput:SetScript("OnEditFocusLost", function()

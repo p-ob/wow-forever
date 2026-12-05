@@ -103,11 +103,42 @@ local partySyncDebouncer = Util.CreateDebouncer(Config.REFRESH_THROTTLE_SECONDS,
     scheduleUIRefresh()
 end)
 
+local lastGuildStateSig = nil
+
+local function buildGuildStateSig()
+    local parts = {}
+    if ns.Actions and ns.Actions.GetGuildHeaderInfo then
+        local gName, gOnline, gTotal, gMotd = ns.Actions.GetGuildHeaderInfo()
+        table.insert(parts, tostring(gName or ""))
+        table.insert(parts, tostring(gOnline or 0))
+        table.insert(parts, tostring(gTotal or 0))
+        table.insert(parts, tostring(gMotd or ""))
+    end
+    if ns.Actions and ns.Actions.CanSpeakInOfficerChat then
+        table.insert(parts, ns.Actions.CanSpeakInOfficerChat() and "1" or "0")
+    end
+    if ns.Actions and ns.Actions.GetOnlineGuildMembers then
+        local members = ns.Actions.GetOnlineGuildMembers()
+        for i = 1, #members do
+            local m = members[i]
+            if m and m.key then
+                table.insert(parts, m.key)
+            end
+        end
+    end
+    return table.concat(parts, "\31")
+end
+
 local guildRefreshDebouncer = Util.CreateDebouncer(GUILD_REFRESH_THROTTLE_SECONDS, function()
     if ns.Actions and ns.Actions.RefreshGuildCache then
         ns.Actions.RefreshGuildCache()
     end
-    scheduleUIRefresh()
+    local socialVisible = ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.IsTabVisible and ns.UI.MainWindow.IsTabVisible("social")
+    local sig = buildGuildStateSig()
+    if socialVisible or sig ~= lastGuildStateSig then
+        lastGuildStateSig = sig
+        scheduleUIRefresh()
+    end
 end)
 
 local function schedulePartySync()

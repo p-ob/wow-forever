@@ -1425,7 +1425,7 @@ function ChatUI.RenderActiveConversation()
         if ChatUI.ValidateAllChatTarget then
             ChatUI.ValidateAllChatTarget()
         end
-        ui.threadTitle:SetText("|cffffd100*|r All Chat")
+        ui.threadTitle:SetText("All Chat")
         setThreadHeaderSub(nil)
         local allLangSuffix = ""
         if (state.allChatTarget.chatType == "SAY" or state.allChatTarget.chatType == "YELL") and ChatUI.GetActiveSpokenLanguage then
