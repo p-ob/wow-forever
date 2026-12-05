@@ -275,7 +275,7 @@ function Actions.ApplyBlizzardDamageMeterVisibility()
         end
     end
 
-    if not wantHidden then
+    if not wantHidden and not inCombat then
         blizzDamageMeterHiddenOnce = false
     end
     applyingBlizzDamageMeterVis = false

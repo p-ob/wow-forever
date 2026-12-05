@@ -445,6 +445,18 @@ return function(T)
                 T.assertFalse(dmRoot._mouse, "DamageMeter EnableMouse applied after combat")
                 T.assertEqual(dmChild:GetAlpha(), 0, "child tree hidden after combat")
 
+                -- Disabling hiding during combat restores mouse/children once combat ends
+                inCombat = true
+                ns.Store.SetHideBlizzardDamageMeter(false)
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+                T.assertEqual(dmRoot:GetAlpha(), 1, "DamageMeter alpha restored during combat")
+                T.assertFalse(dmRoot._mouse, "DamageMeter EnableMouse restore deferred during combat")
+
+                inCombat = false
+                ns.Actions.FlushDeferredDamageMeterVisibility()
+                T.assertTrue(dmRoot._mouse, "DamageMeter EnableMouse restored after combat")
+                T.assertEqual(dmChild:GetAlpha(), 1, "child tree alpha restored after combat")
+
                 _G.InCombatLockdown = nil
                 _G.DamageMeter = nil
                 _G.DamageMeterSessionWindow1 = nil

@@ -720,9 +720,16 @@ function HANDLERS.LOOT_HISTORY_UPDATE_ENCOUNTER(_, encounterID)
     local anyUpdated = false
     for i = 1, #drops do
         local d = drops[i]
-        local listKey = type(d) == "table" and (rawget(d, "lootListKey") or rawget(d, "lootListID")) or nil
-        if not Util.HasSecret(listKey) and type(listKey) == "number" and Store.SyncEncounterLootDrop(encounterID, listKey) then
-            anyUpdated = true
+        if type(d) == "table" then
+            local listKey = rawget(d, "lootListKey")
+            if not Util.HasSecret(listKey) then
+                if listKey == nil then
+                    listKey = rawget(d, "lootListID")
+                end
+                if not Util.HasSecret(listKey) and type(listKey) == "number" and Store.SyncEncounterLootDrop(encounterID, listKey) then
+                    anyUpdated = true
+                end
+            end
         end
     end
     if anyUpdated then

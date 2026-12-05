@@ -449,7 +449,8 @@ function Actions.ExecuteSlashCommand(text)
             if type(threadId) == "string" then
                 local bnetKey = threadId:match("^bnet:(.+)$")
                 if bnetKey and bnetKey ~= "" and Actions.SendBNetWhisper then
-                    Actions.SendBNetWhisper(bnetKey, args)
+                    local thread = Store and Store.GetBNetThread and Store.GetBNetThread(bnetKey) or nil
+                    Actions.SendBNetWhisper(bnetKey, args, thread and thread.lastAccountID or nil)
                     return true
                 end
                 local dmKey = threadId:match("^dm:(.+)$")
@@ -479,7 +480,7 @@ function Actions.ExecuteSlashCommand(text)
             end
             if best then
                 if best.isBNet and Actions.SendBNetWhisper then
-                    Actions.SendBNetWhisper(best.bnetKey or best.playerKey, args)
+                    Actions.SendBNetWhisper(best.bnetKey or best.playerKey, args, best.bnetAccountID)
                 else
                     Actions.SendChat(args, "WHISPER", best.playerKey or best.name)
                 end

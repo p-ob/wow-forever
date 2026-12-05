@@ -473,8 +473,8 @@ return function(T)
                     end,
                 }
                 local origSendBNet = ns.Actions.SendBNetWhisper
-                ns.Actions.SendBNetWhisper = function(bnetKey, msg)
-                    table.insert(sentBNet, { key = bnetKey, msg = msg })
+                ns.Actions.SendBNetWhisper = function(bnetKey, msg, fallbackAccountID)
+                    table.insert(sentBNet, { key = bnetKey, msg = msg, accountID = fallbackAccountID })
                     return true
                 end
 
@@ -490,6 +490,7 @@ return function(T)
                 T.assertEqual(#sentBNet, 1, "sent via SendBNetWhisper instead of character WHISPER")
                 T.assertEqual(sentBNet[1].key, "alex#1234", "targeted most recent BNet DM")
                 T.assertEqual(sentBNet[1].msg, "omw!", "forwarded reply text")
+                T.assertEqual(sentBNet[1].accountID, 42, "forwarded fallback bnetAccountID")
                 T.assertEqual(#sentChat, 0, "did not send character whisper to pinned DM")
 
                 -- Throwing third-party SlashCmdList handler is safely caught by pcall
