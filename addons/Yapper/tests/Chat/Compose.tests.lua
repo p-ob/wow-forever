@@ -487,5 +487,56 @@ return function(T)
                 _G.GetChannelList = nil
             end,
         },
+        {
+            name = "Normal keystrokes under 200 bytes do not re-anchor composeInput and focus skips sidebar rebuild when unread is 0",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local sidebarRenders = 0
+                ChatUI.RenderSidebar = function() sidebarRenders = sidebarRenders + 1 end
+                ChatUI.NotifyExternalBadges = function() end
+                ChatUI.ClearUnreadForActiveView = function()
+                    ns.Store.ClearUnread(ChatUI.state.activeThreadId)
+                end
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                local input = ChatUI.ui.composeInput
+                local onTextChanged = input:GetScript("OnTextChanged")
+                local onFocusGained = input:GetScript("OnEditFocusGained")
+
+                local setPointCalls = 0
+                local origSetPoint = input.SetPoint
+                input.SetPoint = function(self, ...)
+                    setPointCalls = setPointCalls + 1
+                    return origSetPoint(self, ...)
+                end
+
+                -- Normal typing under 200 bytes should never re-anchor the EditBox
+                for _, s in ipairs({ "h", "he", "hel", "hell", "hello guild!" }) do
+                    input:SetText(s)
+                    onTextChanged(input, true)
+                end
+                T.assertEqual(setPointCalls, 0, "no SetPoint calls during normal typing under 200 bytes")
+
+                -- Crossing 200 bytes shows counter and adjusts inset once
+                input:SetText(string.rep("a", 210))
+                onTextChanged(input, true)
+                T.assertEqual(setPointCalls, 1, "SetPoint called once when counter appears")
+
+                -- Focusing with 0 unread skips RenderSidebar
+                onFocusGained(input)
+                T.assertEqual(sidebarRenders, 0, "OnEditFocusGained skips RenderSidebar when no unread cleared")
+
+                -- Focusing with unread present clears it and rebuilds sidebar
+                ChatUI.state.activeThreadId = "channel:Guild"
+                ns.Store.IncrementUnread("channel:Guild")
+                onFocusGained(input)
+                T.assertEqual(sidebarRenders, 1, "OnEditFocusGained rebuilds sidebar when unread was cleared")
+            end,
+        },
     })
 end

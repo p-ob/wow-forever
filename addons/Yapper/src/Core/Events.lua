@@ -103,11 +103,26 @@ local partySyncDebouncer = Util.CreateDebouncer(Config.REFRESH_THROTTLE_SECONDS,
     scheduleUIRefresh()
 end)
 
+local lastGuildHeaderSig = nil
+
 local guildRefreshDebouncer = Util.CreateDebouncer(GUILD_REFRESH_THROTTLE_SECONDS, function()
     if ns.Actions and ns.Actions.RefreshGuildCache then
         ns.Actions.RefreshGuildCache()
     end
-    scheduleUIRefresh()
+    local socialVisible = ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.IsTabVisible and ns.UI.MainWindow.IsTabVisible("social")
+    if socialVisible then
+        scheduleUIRefresh()
+        return
+    end
+    local sig = nil
+    if ns.Actions and ns.Actions.GetGuildHeaderInfo then
+        local gName, gOnline, gTotal, gMotd = ns.Actions.GetGuildHeaderInfo()
+        sig = tostring(gName or "") .. "|" .. tostring(gOnline or 0) .. "|" .. tostring(gTotal or 0) .. "|" .. tostring(gMotd or "")
+    end
+    if sig ~= lastGuildHeaderSig then
+        lastGuildHeaderSig = sig
+        scheduleUIRefresh()
+    end
 end)
 
 local function schedulePartySync()
