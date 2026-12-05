@@ -23,8 +23,8 @@ local ui = {
 }
 
 local state = {
-    activeTab = "chat",       -- "chat" | "friends" | "analytics" | "settings"
-    previousTab = "chat",     -- "chat" | "friends" | "analytics"
+    activeTab = "chat",       -- "chat" | "social" | "analytics" | "settings" | "welcome"
+    previousTab = "chat",     -- "chat" | "social" | "analytics"
     isCollapsed = false,
     expandedWidth = Layout.CHAT_WIDTH,
     expandedHeight = Layout.CHAT_HEIGHT,
@@ -53,8 +53,8 @@ local FADE_POLL_INTERVAL = 0.08
 local function getViewModule(tab)
     if tab == "chat" then
         return UI.ChatWindow
-    elseif tab == "friends" then
-        return UI.FriendsView
+    elseif tab == "social" then
+        return UI.SocialView
     elseif tab == "analytics" then
         return UI.AnalyticsView
     elseif tab == "settings" then
@@ -80,7 +80,7 @@ local function syncEscProxy()
 end
 
 local function updateNavVisuals()
-    local tabs = { "chat", "friends", "analytics" }
+    local tabs = { "chat", "social", "analytics" }
     for i = 1, #tabs do
         local key = tabs[i]
         Widgets.SetTabActive(ui.navButtons[key], state.activeTab == key)
@@ -117,18 +117,18 @@ function MainWindow.UpdateUnreadBadge()
         end
     end
 
-    local friendsBtn = ui.navButtons.friends
-    if friendsBtn and friendsBtn._label and ns.Actions and ns.Actions.GetFriendsSummaryCounts then
+    local socialBtn = ui.navButtons.social
+    if socialBtn and socialBtn._label and ns.Actions and ns.Actions.GetFriendsSummaryCounts then
         local onlineCount, _, pendingInvites = ns.Actions.GetFriendsSummaryCounts()
         if onlineCount ~= lastFriendsOnline or pendingInvites ~= lastFriendsInvites then
             lastFriendsOnline = onlineCount
             lastFriendsInvites = pendingInvites
             if pendingInvites > 0 then
-                friendsBtn._label:SetText("Friends |cffffd100(" .. tostring(pendingInvites) .. "!)|r")
+                socialBtn._label:SetText("Social |cffffd100(" .. tostring(pendingInvites) .. "!)|r")
             elseif onlineCount > 0 then
-                friendsBtn._label:SetText("Friends |cff55e68a(" .. tostring(onlineCount) .. ")|r")
+                socialBtn._label:SetText("Social |cff55e68a(" .. tostring(onlineCount) .. ")|r")
             else
-                friendsBtn._label:SetText("Friends")
+                socialBtn._label:SetText("Social")
             end
         end
     end
@@ -209,9 +209,9 @@ local function applyCollapsedState(collapsed, skipPersist, skipSound, isCombatAu
     end
 end
 
----@param tab "chat"|"friends"|"analytics"|"settings"|"welcome"
+---@param tab "chat"|"social"|"analytics"|"settings"|"welcome"
 function MainWindow.SetTab(tab)
-    if tab ~= "chat" and tab ~= "friends" and tab ~= "analytics" and tab ~= "settings" and tab ~= "welcome" then
+    if tab ~= "chat" and tab ~= "social" and tab ~= "analytics" and tab ~= "settings" and tab ~= "welcome" then
         tab = "chat"
     end
     local prev = state.activeTab
@@ -220,11 +220,11 @@ function MainWindow.SetTab(tab)
         if prev == "welcome" and Store.SetWelcomeSeen then
             Store.SetWelcomeSeen(true)
         end
-        if prev == "chat" or prev == "friends" or prev == "analytics" then
+        if prev == "chat" or prev == "social" or prev == "analytics" then
             state.previousTab = prev
         end
         state.activeTab = tab
-        if tab == "chat" or tab == "friends" or tab == "analytics" then
+        if tab == "chat" or tab == "social" or tab == "analytics" then
             Store.SetMainActiveTab(tab)
         end
     end
@@ -240,7 +240,7 @@ function MainWindow.SetTab(tab)
     end
 end
 
----@param tab "chat"|"friends"|"analytics"|"settings"|"welcome"
+---@param tab "chat"|"social"|"analytics"|"settings"|"welcome"
 function MainWindow.OpenTab(tab)
     if not ui.frame then
         return
@@ -266,7 +266,7 @@ function MainWindow.OpenWelcome()
     MainWindow.OpenTab("welcome")
 end
 
----@param tab "chat"|"friends"|"analytics"|"settings"|"welcome"
+---@param tab "chat"|"social"|"analytics"|"settings"|"welcome"
 function MainWindow.ToggleTab(tab)
     if not ui.frame then
         return
@@ -287,7 +287,7 @@ function MainWindow.GetFrame()
     return ui.frame
 end
 
----@return "chat"|"friends"|"analytics"|"settings"|"welcome"
+---@return "chat"|"social"|"analytics"|"settings"|"welcome"
 function MainWindow.GetActiveTab()
     return state.activeTab
 end
@@ -302,7 +302,7 @@ function MainWindow.IsCollapsed()
     return state.isCollapsed and true or false
 end
 
----@param tab "chat"|"friends"|"analytics"|"settings"|"welcome"
+---@param tab "chat"|"social"|"analytics"|"settings"|"welcome"
 ---@return boolean
 function MainWindow.IsTabVisible(tab)
     return (ui.frame and ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab) and true or false
@@ -327,7 +327,7 @@ function MainWindow.ToggleCollapse()
     applyCollapsedState(not state.isCollapsed)
 end
 
----@param tab? "chat"|"friends"|"analytics"|"settings"
+---@param tab? "chat"|"social"|"analytics"|"settings"
 function MainWindow.Show(tab)
     if not ui.frame then
         return
@@ -615,7 +615,7 @@ function MainWindow.Refresh(opts)
 end
 
 ---@param parent Frame
----@param key "chat"|"friends"|"analytics"
+---@param key "chat"|"social"|"analytics"
 ---@param labelText string
 ---@param width number
 ---@return YapperTabButton
@@ -681,12 +681,33 @@ local function buildTitleBar(parent)
     chatTab:SetPoint("LEFT", brandText, "RIGHT", 12, 0)
     Widgets.AttachTooltip(chatTab, "Yapper Chat", "Channels, Direct Messages, and Live/Archived Party threads.")
 
-    local friendsTab = createNavTab(titleBar, "friends", "Friends", 88)
-    friendsTab:SetPoint("LEFT", chatTab, "RIGHT", 4, 0)
-    Widgets.AttachTooltip(friendsTab, "Yapper Friends", "Character & Battle.net friends, presence status, broadcast, friend requests, and ignore list.")
+    local socialTab = createNavTab(titleBar, "social", "Social", 88)
+    socialTab:SetPoint("LEFT", chatTab, "RIGHT", 4, 0)
+    Widgets.AttachTooltip(
+        socialTab,
+        "Yapper Social",
+        function()
+            local parts = {}
+            if ns.Actions and ns.Actions.GetFriendsSummaryCounts then
+                local onlineF = ns.Actions.GetFriendsSummaryCounts()
+                table.insert(parts, tostring(onlineF) .. " friends online")
+            end
+            if ns.Actions and ns.Actions.GetGuildSummaryCounts then
+                local onlineG, _, inGuild = ns.Actions.GetGuildSummaryCounts()
+                if inGuild then
+                    table.insert(parts, tostring(onlineG) .. " guildmates online")
+                end
+            end
+            local base = "Character & Battle.net friends, Guild roster, presence status, friend requests, and ignore list."
+            if #parts > 0 then
+                return base .. "\n|cff55e68a" .. table.concat(parts, " · ") .. "|r"
+            end
+            return base
+        end
+    )
 
     local analyticsTab = createNavTab(titleBar, "analytics", "Analytics", NAV_TAB_WIDTH)
-    analyticsTab:SetPoint("LEFT", friendsTab, "RIGHT", 4, 0)
+    analyticsTab:SetPoint("LEFT", socialTab, "RIGHT", 4, 0)
     Widgets.AttachTooltip(analyticsTab, "Yapper Analytics", "Chat leaderboards, zone activity, and Alliance vs. Horde split.")
 
     local closeBtn = Widgets.CreateCloseButton(titleBar, function()
@@ -827,10 +848,10 @@ function MainWindow.Init()
     chatPane:SetAllPoints(body)
     ui.panes.chat = chatPane
 
-    local friendsPane = CreateFrame("Frame", nil, body)
-    friendsPane:SetAllPoints(body)
-    friendsPane:Hide()
-    ui.panes.friends = friendsPane
+    local socialPane = CreateFrame("Frame", nil, body)
+    socialPane:SetAllPoints(body)
+    socialPane:Hide()
+    ui.panes.social = socialPane
 
     local analyticsPane = CreateFrame("Frame", nil, body)
     analyticsPane:SetAllPoints(body)
@@ -863,8 +884,8 @@ function MainWindow.Init()
     if UI.ChatWindow and UI.ChatWindow.Mount then
         UI.ChatWindow.Mount(chatPane, frame)
     end
-    if UI.FriendsView and UI.FriendsView.Mount then
-        UI.FriendsView.Mount(friendsPane, frame)
+    if UI.SocialView and UI.SocialView.Mount then
+        UI.SocialView.Mount(socialPane, frame)
     end
     if UI.AnalyticsView and UI.AnalyticsView.Mount then
         UI.AnalyticsView.Mount(analyticsPane, frame)

@@ -131,7 +131,7 @@ local function updateScrollLayout()
     end
 end
 
----@param targetTab? "chat"|"friends"|"analytics"|"settings"
+---@param targetTab? "chat"|"social"|"analytics"|"settings"
 function WelcomeView.Complete(targetTab)
     if Store.SetWelcomeSeen then
         Store.SetWelcomeSeen(true)
@@ -273,7 +273,7 @@ function WelcomeView.Mount(parentPane)
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
     subtitle:SetPoint("RIGHT", header, "RIGHT", 0, 0)
     subtitle:SetJustifyH("LEFT")
-    subtitle:SetText("Modern two-pane chat, Friends hub, Party tools, and server Analytics.")
+    subtitle:SetText("Modern two-pane chat, Social hub (Friends & Guild), Party tools, and Analytics.")
     subtitle:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
 
     y = y + 54
@@ -380,7 +380,7 @@ function WelcomeView.Mount(parentPane)
     local tips = {
         "|cffffd100•|r  Type |cffffd100/yap|r or click the |cffffd100Minimap button|r to toggle Yapper (Shift-click for Analytics, Right-click to minimize).",
         "|cffffd100•|r  Press |cffffd100Esc|r, click |cffffd100-|r, or double-click the title bar to minimize downward to the bottom edge.",
-        "|cffffd100•|r  Use the top tabs for |cffffd100Chat|r, |cffffd100Friends|r, |cffffd100Analytics|r, and the |cffffd100gear icon|r for full Settings.",
+        "|cffffd100•|r  Use the top tabs for |cffffd100Chat|r, |cffffd100Social|r, |cffffd100Analytics|r, and the |cffffd100gear icon|r for full Settings.",
         "|cffffd100•|r  Optional keybindings are available under WoW's |cffffd100Keybindings -> Yapper|r menu.",
     }
 

@@ -10,7 +10,7 @@ _G["BINDING_HEADER_YAPPER"] = "Yapper"
 _G["BINDING_NAME_YAPPER_TOGGLE_WINDOW"] = "Toggle Yapper Window"
 _G["BINDING_NAME_YAPPER_TOGGLE_COLLAPSE"] = "Minimize / Expand Yapper"
 _G["BINDING_NAME_YAPPER_OPEN_CHAT"] = "Open Chat"
-_G["BINDING_NAME_YAPPER_OPEN_FRIENDS"] = "Open Friends"
+_G["BINDING_NAME_YAPPER_OPEN_SOCIAL"] = "Open Social"
 _G["BINDING_NAME_YAPPER_OPEN_ANALYTICS"] = "Open Analytics"
 _G["BINDING_NAME_YAPPER_NEXT_UNREAD"] = "Jump to Next Unread Thread"
 
@@ -55,14 +55,14 @@ function Bindings.OpenChat()
     end
 end
 
----Open/toggle Yapper to the Friends tab (combat-safe).
-function Bindings.OpenFriends()
+---Open/toggle Yapper to the Social tab (combat-safe).
+function Bindings.OpenSocial()
     local ui = ns.UI
     if not ui then
         return
     end
     if ui.MainWindow and ui.MainWindow.ToggleTab then
-        ui.MainWindow.ToggleTab("friends")
+        ui.MainWindow.ToggleTab("social")
     elseif ui.Toggle then
         ui.Toggle()
     end
@@ -95,6 +95,6 @@ end
 _G["Yapper_ToggleWindow"] = Bindings.ToggleWindow
 _G["Yapper_ToggleCollapse"] = Bindings.ToggleCollapse
 _G["Yapper_OpenChat"] = Bindings.OpenChat
-_G["Yapper_OpenFriends"] = Bindings.OpenFriends
+_G["Yapper_OpenSocial"] = Bindings.OpenSocial
 _G["Yapper_OpenAnalytics"] = Bindings.OpenAnalytics
 _G["Yapper_JumpToNextUnread"] = Bindings.JumpToNextUnread

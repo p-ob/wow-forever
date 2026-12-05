@@ -8,8 +8,8 @@
     <Binding name="YAPPER_OPEN_CHAT" category="Yapper">
         if Yapper_OpenChat then Yapper_OpenChat() end
     </Binding>
-    <Binding name="YAPPER_OPEN_FRIENDS" category="Yapper">
-        if Yapper_OpenFriends then Yapper_OpenFriends() end
+    <Binding name="YAPPER_OPEN_SOCIAL" category="Yapper">
+        if Yapper_OpenSocial then Yapper_OpenSocial() end
     </Binding>
     <Binding name="YAPPER_OPEN_ANALYTICS" category="Yapper">
         if Yapper_OpenAnalytics then Yapper_OpenAnalytics() end

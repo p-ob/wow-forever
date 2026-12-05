@@ -276,11 +276,11 @@ function Store.SetLastChatThread(threadId)
     end
 end
 
----@return "chat"|"friends"|"analytics"
+---@return "chat"|"social"|"analytics"
 function Store.GetMainActiveTab()
     local cw = getChatConfig()
     local tab = cw and cw.lastTab or nil
-    if tab == "analytics" or tab == "friends" then
+    if tab == "analytics" or tab == "social" then
         return tab
     end
     return "chat"
@@ -289,7 +289,7 @@ end
 ---@param tab string
 function Store.SetMainActiveTab(tab)
     local cw = getChatConfig()
-    if cw and (tab == "chat" or tab == "friends" or tab == "analytics") then
+    if cw and (tab == "chat" or tab == "social" or tab == "analytics") then
         cw.lastTab = tab
     end
 end

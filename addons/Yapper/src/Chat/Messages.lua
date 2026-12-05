@@ -1738,6 +1738,19 @@ function ChatUI.BuildConversationPane(rightPane)
                 })
             end
         end
+        if ns.UI and ns.UI.MainWindow and ns.UI.SocialView then
+            table.insert(items, { isDivider = true })
+            table.insert(items, {
+                label = "Open Guild Roster...",
+                color = Theme.TEXT_GOLD,
+                onClick = function()
+                    ns.UI.MainWindow.OpenTab("social")
+                    if ns.UI.SocialView.SetSubTab then
+                        ns.UI.SocialView.SetSubTab("guild")
+                    end
+                end,
+            })
+        end
         local heading = (totalPages > 1)
             and string.format("Guild Online (%d-%d of %d)", startIdx, endIdx, total)
             or ("Guild Online (" .. total .. ")")

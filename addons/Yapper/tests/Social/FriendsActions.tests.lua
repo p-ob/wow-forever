@@ -2,7 +2,7 @@
 local Mock = require("wow_mock")
 
 return function(T)
-    T.suite("Friends/Actions", {
+    T.suite("Social/FriendsActions", {
         {
             name = "GetFriendsRoster combines and sorts Battle.net and character friends safely",
             fn = function()
