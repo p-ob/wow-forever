@@ -1078,6 +1078,7 @@
 ---@field highestRoll number
 ---@field highestRollItem? string
 ---@field roleScore integer
+---@field executionScore integer
 ---@field utilityScore integer
 ---@field survivalScore integer
 ---@field mvpScore integer
