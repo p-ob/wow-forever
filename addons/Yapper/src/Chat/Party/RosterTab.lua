@@ -406,7 +406,7 @@ function ChatUI.BuildPartyRosterPane(rightPane)
     leaderBar:Hide()
     ui.partyLeaderBar = leaderBar
 
-    ui.partyLootMethodBtn = Widgets.CreateActionButton(leaderBar, "Group Loot v", function()
+    ui.partyLootMethodBtn = Widgets.CreateActionButton(leaderBar, "Group Loot", function()
         local curId = Actions.GetPartyLootSettings()
         local opts = Actions.GetAvailableLootMethodOptions()
         ---@type YapperContextMenuItem[]
@@ -424,9 +424,10 @@ function ChatUI.BuildPartyRosterPane(rightPane)
     end)
     ui.partyLootMethodBtn:SetSize(102, 20)
     ui.partyLootMethodBtn:SetPoint("LEFT", leaderBar, "LEFT", 4, 0)
+    Widgets.AttachDropdownChevron(ui.partyLootMethodBtn)
     Widgets.AttachTooltip(ui.partyLootMethodBtn, "Loot Method", "Change the party loot distribution method.")
 
-    ui.partyLootThreshBtn = Widgets.CreateActionButton(leaderBar, "Uncommon+ v", function()
+    ui.partyLootThreshBtn = Widgets.CreateActionButton(leaderBar, "Uncommon+", function()
         local _, _, curThresh = Actions.GetPartyLootSettings()
         ---@type YapperContextMenuItem[]
         local items = {}
@@ -444,6 +445,7 @@ function ChatUI.BuildPartyRosterPane(rightPane)
     end)
     ui.partyLootThreshBtn:SetSize(92, 20)
     ui.partyLootThreshBtn:SetPoint("LEFT", ui.partyLootMethodBtn, "RIGHT", 4, 0)
+    Widgets.AttachDropdownChevron(ui.partyLootThreshBtn)
     Widgets.AttachTooltip(ui.partyLootThreshBtn, "Loot Threshold", "Minimum item quality that triggers group loot rolls.")
 
     ui.partyConvertBtn = Widgets.CreateActionButton(leaderBar, "To Raid", function()
@@ -617,10 +619,10 @@ function ChatUI.RenderPartyRoster(party)
     if isLeader then
         local _, methodLabel, _, threshLabel, threshHex = Actions.GetPartyLootSettings()
         if ui.partyLootMethodBtn._label then
-            ui.partyLootMethodBtn._label:SetText(methodLabel .. " v")
+            ui.partyLootMethodBtn._label:SetText(methodLabel)
         end
         if ui.partyLootThreshBtn._label then
-            ui.partyLootThreshBtn._label:SetText("|cff" .. threshHex .. threshLabel .. "|r v")
+            ui.partyLootThreshBtn._label:SetText("|cff" .. threshHex .. threshLabel .. "|r")
         end
         if ui.partyConvertBtn._label then
             ui.partyConvertBtn._label:SetText((party and party.isRaid) and "To Party" or "To Raid")

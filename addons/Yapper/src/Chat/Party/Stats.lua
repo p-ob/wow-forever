@@ -132,6 +132,143 @@ function Actions.EnableDamageMeter()
     return false
 end
 
+local applyingBlizzDamageMeterVis = false
+local blizzDamageMeterHiddenOnce = false
+local hookedDamageMeterFrames = {}
+local editModeHookInstalled = false
+
+---@param frame any
+---@param hidden boolean
+---@param visited table<any, boolean>
+local function setDamageMeterTreeHidden(frame, hidden, visited)
+    if not frame or type(frame) ~= "table" or visited[frame] then
+        return
+    end
+    visited[frame] = true
+    if frame.SetAlpha then
+        pcall(frame.SetAlpha, frame, hidden and 0 or 1)
+    end
+    if frame.EnableMouse then
+        pcall(frame.EnableMouse, frame, not hidden)
+    end
+    if frame.EnableMouseWheel then
+        pcall(frame.EnableMouseWheel, frame, not hidden)
+    end
+    if frame.GetChildren then
+        local okKids, kids = pcall(function()
+            return { frame:GetChildren() }
+        end)
+        if okKids and type(kids) == "table" then
+            for i = 1, #kids do
+                setDamageMeterTreeHidden(kids[i], hidden, visited)
+            end
+        end
+    end
+end
+
+---@return table[]
+local function collectBlizzardDamageMeterFrames()
+    local frames = {}
+    local seen = {}
+    local function add(f)
+        if type(f) == "table" and not seen[f] then
+            seen[f] = true
+            table.insert(frames, f)
+        end
+    end
+    local root = _G["DamageMeter"]
+    add(root)
+    for i = 1, 8 do
+        add(_G["DamageMeterSessionWindow" .. i])
+    end
+    if type(root) == "table" and type(root.sessionWindows) == "table" then
+        for _, win in pairs(root.sessionWindows) do
+            add(win)
+        end
+    end
+    return frames
+end
+
+local function isEditModeOpen()
+    local em = _G["EditModeManagerFrame"]
+    if type(em) == "table" and em.IsShown then
+        local ok, shown = pcall(em.IsShown, em)
+        if ok and shown then
+            return true
+        end
+    end
+    return false
+end
+
+function Actions.ApplyBlizzardDamageMeterVisibility()
+    if applyingBlizzDamageMeterVis then
+        return
+    end
+    local wantHidden = (Store and Store.GetHideBlizzardDamageMeter and Store.GetHideBlizzardDamageMeter()) and true or false
+    if not wantHidden and not blizzDamageMeterHiddenOnce then
+        return
+    end
+
+    applyingBlizzDamageMeterVis = true
+
+    if wantHidden then
+        blizzDamageMeterHiddenOnce = true
+        -- Keep the 12.0 Damage Meter engine recording while its on-screen widget stays hidden
+        if C_CVar and type(C_CVar.GetCVarBool) == "function" then
+            local okVal, enabled = pcall(C_CVar.GetCVarBool, "damageMeterEnabled")
+            if okVal and enabled == false then
+                Actions.EnableDamageMeter()
+            end
+        end
+    end
+
+    local effectiveHidden = wantHidden and (not isEditModeOpen())
+    local frames = collectBlizzardDamageMeterFrames()
+    local visited = {}
+    for i = 1, #frames do
+        setDamageMeterTreeHidden(frames[i], effectiveHidden, visited)
+    end
+
+    if wantHidden and hooksecurefunc then
+        local function reassert()
+            if applyingBlizzDamageMeterVis then
+                return
+            end
+            if not (Store and Store.GetHideBlizzardDamageMeter and Store.GetHideBlizzardDamageMeter()) then
+                return
+            end
+            Actions.ApplyBlizzardDamageMeterVisibility()
+        end
+        for i = 1, #frames do
+            local f = frames[i]
+            if not hookedDamageMeterFrames[f] then
+                hookedDamageMeterFrames[f] = true
+                if f.Show then
+                    pcall(hooksecurefunc, f, "Show", reassert)
+                end
+                if f.SetAlpha then
+                    pcall(hooksecurefunc, f, "SetAlpha", reassert)
+                end
+            end
+        end
+        local em = _G["EditModeManagerFrame"]
+        if not editModeHookInstalled and type(em) == "table" then
+            editModeHookInstalled = true
+            if em.Show then
+                pcall(hooksecurefunc, em, "Show", reassert)
+            end
+            if em.Hide then
+                pcall(hooksecurefunc, em, "Hide", reassert)
+            end
+        end
+    end
+
+    if not wantHidden then
+        blizzDamageMeterHiddenOnce = false
+    end
+    applyingBlizzDamageMeterVis = false
+end
+
 ---@return boolean
 function Actions.ResetDamageMeter()
     local active = Store and Store.GetActiveParty and Store.GetActiveParty() or nil

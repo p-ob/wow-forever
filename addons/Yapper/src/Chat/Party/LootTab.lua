@@ -135,6 +135,14 @@ local function getOrCreateLootRow(index)
     expandLabel:SetTextColor(0.84, 0.76, 0.56)
     row.expandLabel = expandLabel
 
+    local expandArrow = Widgets.CreateChevronTexture(row, 9, "right")
+    expandArrow:SetPoint("LEFT", row, "LEFT", 6, 0)
+    if expandArrow.SetVertexColor then
+        expandArrow:SetVertexColor(0.84, 0.76, 0.56, 0.92)
+    end
+    expandArrow:Hide()
+    row.expandArrow = expandArrow
+
     local icon = row:CreateTexture(nil, "ARTWORK")
     icon:SetSize(22, 22)
     icon:SetPoint("LEFT", row, "LEFT", 18, 0)
@@ -357,8 +365,15 @@ function ChatUI.RenderPartyLoot(party)
 
         row.bg:SetColorTexture(isExpanded and 0.22 or 0, isExpanded and 0.16 or 0, isExpanded and 0.10 or 0, isExpanded and 0.45 or 0)
         row.treeLine:Hide()
-        row.expandLabel:Show()
-        row.expandLabel:SetText(hasRolls and (isExpanded and "v" or ">") or "·")
+        if hasRolls then
+            row.expandLabel:Hide()
+            Widgets.SetChevronDirection(row.expandArrow, isExpanded and "down" or "right")
+            row.expandArrow:Show()
+        else
+            row.expandArrow:Hide()
+            row.expandLabel:Show()
+            row.expandLabel:SetText("·")
+        end
 
         local tex = item.icon
         if not tex and item.itemID and C_Item and C_Item.GetItemIconByID then
@@ -407,6 +422,7 @@ function ChatUI.RenderPartyLoot(party)
                 sub.bg:SetColorTexture(0.08, 0.07, 0.06, 0.55)
                 sub.treeLine:Show()
                 sub.expandLabel:Hide()
+                sub.expandArrow:Hide()
                 sub.icon:Hide()
 
                 sub.itemText:ClearAllPoints()

@@ -338,5 +338,103 @@ return function(T)
                 T.assertEqual(stillA.sources[1].totalAmount, 32000, "party A snapshot unaffected by Party B reset")
             end,
         },
+        {
+            name = "ApplyBlizzardDamageMeterVisibility keeps damageMeterEnabled on while hiding Blizzard widget and respecting Edit Mode",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local cvarVal = "0"
+                _G.C_CVar = {
+                    GetCVarBool = function(name)
+                        if name == "damageMeterEnabled" then
+                            return cvarVal == "1"
+                        end
+                        return false
+                    end,
+                    SetCVar = function(name, val)
+                        if name == "damageMeterEnabled" then
+                            cvarVal = tostring(val)
+                        end
+                    end,
+                }
+
+                local function makeMockDMFrame(children)
+                    local f = {
+                        _alpha = 1,
+                        _mouse = true,
+                        _wheel = true,
+                        _shown = true,
+                    }
+                    function f:SetAlpha(a) self._alpha = a end
+                    function f:GetAlpha() return self._alpha end
+                    function f:EnableMouse(m) self._mouse = m and true or false end
+                    function f:EnableMouseWheel(w) self._wheel = w and true or false end
+                    function f:Show() self._shown = true end
+                    function f:Hide() self._shown = false end
+                    function f:IsShown() return self._shown end
+                    function f:GetChildren()
+                        if children then
+                            return unpack(children)
+                        end
+                    end
+                    return f
+                end
+
+                local dmChild = makeMockDMFrame()
+                local dmRoot = makeMockDMFrame({ dmChild })
+                local dmWin1Bar = makeMockDMFrame()
+                local dmWin1 = makeMockDMFrame({ dmWin1Bar })
+                _G.DamageMeter = dmRoot
+                _G.DamageMeterSessionWindow1 = dmWin1
+
+                local editMode = makeMockDMFrame()
+                editMode:Hide()
+                _G.EditModeManagerFrame = editMode
+
+                -- Default is false: leaves widget untouched
+                T.assertFalse(ns.Store.GetHideBlizzardDamageMeter(), "hideBlizzardDamageMeter defaults to false")
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+                T.assertEqual(cvarVal, "0", "CVar unchanged when setting is off")
+                T.assertEqual(dmRoot:GetAlpha(), 1, "DamageMeter alpha stays 1 when setting is off")
+
+                -- Turning on enables CVar and hides root, window, and children
+                ns.Store.SetHideBlizzardDamageMeter(true)
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+                T.assertEqual(cvarVal, "1", "damageMeterEnabled forced on so Yapper keeps recording")
+                T.assertEqual(dmRoot:GetAlpha(), 0, "DamageMeter alpha set to 0")
+                T.assertEqual(dmChild:GetAlpha(), 0, "DamageMeter child alpha set to 0")
+                T.assertEqual(dmWin1:GetAlpha(), 0, "DamageMeterSessionWindow1 alpha set to 0")
+                T.assertEqual(dmWin1Bar:GetAlpha(), 0, "DamageMeterSessionWindow1 child alpha set to 0")
+                T.assertFalse(dmRoot._mouse, "DamageMeter mouse disabled while hidden")
+                T.assertFalse(dmWin1._mouse, "DamageMeterSessionWindow1 mouse disabled while hidden")
+                T.assertFalse(dmWin1._wheel, "DamageMeterSessionWindow1 wheel disabled while hidden")
+
+                -- Opening Edit Mode temporarily restores visibility
+                editMode:Show()
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+                T.assertEqual(dmRoot:GetAlpha(), 1, "DamageMeter visible during Edit Mode")
+                T.assertEqual(dmWin1:GetAlpha(), 1, "DamageMeterSessionWindow1 visible during Edit Mode")
+                T.assertTrue(dmRoot._mouse, "DamageMeter mouse enabled during Edit Mode")
+
+                -- Closing Edit Mode re-hides it
+                editMode:Hide()
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+                T.assertEqual(dmRoot:GetAlpha(), 0, "DamageMeter hidden again after Edit Mode")
+                T.assertEqual(dmWin1:GetAlpha(), 0, "DamageMeterSessionWindow1 hidden again after Edit Mode")
+
+                -- Turning off setting restores widget visibility
+                ns.Store.SetHideBlizzardDamageMeter(false)
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+                T.assertEqual(dmRoot:GetAlpha(), 1, "DamageMeter alpha restored when setting turned off")
+                T.assertEqual(dmWin1:GetAlpha(), 1, "DamageMeterSessionWindow1 alpha restored when setting turned off")
+                T.assertTrue(dmRoot._mouse, "DamageMeter mouse restored when setting turned off")
+
+                _G.DamageMeter = nil
+                _G.DamageMeterSessionWindow1 = nil
+                _G.EditModeManagerFrame = nil
+            end,
+        },
     })
 end

@@ -286,6 +286,7 @@ Store.GetKeywordAlertSound, Store.SetKeywordAlertSound = makeBoolSetting(getChat
 Store.GetChatFoldSpam, Store.SetChatFoldSpam = makeBoolSetting(getChatConfig, "foldSpam", true)
 Store.GetUISoundsEnabled, Store.SetUISoundsEnabled = makeBoolSetting(getChatConfig, "uiSounds", true)
 Store.GetHideBlizzardChat, Store.SetHideBlizzardChat = makeBoolSetting(getChatConfig, "hideBlizzardChat", false)
+Store.GetHideBlizzardDamageMeter, Store.SetHideBlizzardDamageMeter = makeBoolSetting(getChatConfig, "hideBlizzardDamageMeter", false)
 Store.GetWindowLocked, Store.SetWindowLocked = makeBoolSetting(getChatConfig, "locked", false)
 Store.GetAutoCollapseInCombat, Store.SetAutoCollapseInCombat = makeBoolSetting(getChatConfig, "autoCollapseInCombat", false)
 Store.GetChatSidebarCollapsed, Store.SetChatSidebarCollapsed = makeBoolSetting(getChatConfig, "sidebarCollapsed", false)
