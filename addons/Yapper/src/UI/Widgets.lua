@@ -57,6 +57,25 @@ function Widgets.CreateClearIconTexture(parent, size)
     return tex
 end
 
+---@param btn YapperStyledButton
+---@return Texture chevron
+function Widgets.AttachDropdownChevron(btn)
+    local chevron = Widgets.CreateChevronTexture(btn, 9, "down")
+    chevron:SetPoint("RIGHT", btn, "RIGHT", -7, -1)
+    if chevron.SetVertexColor then
+        chevron:SetVertexColor(1.0, 0.84, 0.24, 0.95)
+    end
+    if btn._label then
+        btn._label:ClearAllPoints()
+        btn._label:SetPoint("LEFT", btn, "LEFT", 10, 0)
+        btn._label:SetPoint("RIGHT", chevron, "LEFT", -4, 0)
+        btn._label:SetJustifyH("LEFT")
+        btn._label:SetWordWrap(false)
+    end
+    btn._chevron = chevron
+    return chevron
+end
+
 ---@param obj FontString|EditBox?
 ---@param size number
 function Widgets.SetFontSize(obj, size)

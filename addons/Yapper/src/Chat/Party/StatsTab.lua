@@ -317,9 +317,10 @@ function ChatUI.BuildPartyStatsPane(rightPane)
     tbDivider:SetHeight(1)
     Widgets.SetColor(tbDivider, Theme.DIVIDER)
 
-    ui.partyStatsSessionBtn = Widgets.CreateActionButton(toolbar, "Overall v", openSessionMenu)
+    ui.partyStatsSessionBtn = Widgets.CreateActionButton(toolbar, "Overall", openSessionMenu)
     ui.partyStatsSessionBtn:SetSize(108, 20)
     ui.partyStatsSessionBtn:SetPoint("LEFT", toolbar, "LEFT", 0, 2)
+    Widgets.AttachDropdownChevron(ui.partyStatsSessionBtn)
     Widgets.AttachTooltip(ui.partyStatsSessionBtn, "Combat Session", "Switch between Overall, Current fight, or any recorded pull.")
 
     ui.partyStatsResetBtn = Widgets.CreateActionButton(toolbar, "Reset", function(_, button)
@@ -438,6 +439,9 @@ function ChatUI.BuildPartyStatsPane(rightPane)
 
     ui.partyStatsEnableBtn = Widgets.CreateActionButton(listWrap, "Enable WoW Damage Meter", function()
         Actions.EnableDamageMeter()
+        if Actions.ApplyBlizzardDamageMeterVisibility then
+            Actions.ApplyBlizzardDamageMeterVisibility()
+        end
         ChatWindow.Refresh()
     end)
     ui.partyStatsEnableBtn:SetSize(170, 24)
@@ -562,7 +566,7 @@ function ChatUI.RenderPartyStats(party)
             if #btnLabel > 13 then
                 btnLabel = btnLabel:sub(1, 12) .. ".."
             end
-            ui.partyStatsSessionBtn._label:SetText(btnLabel .. " v")
+            ui.partyStatsSessionBtn._label:SetText(btnLabel)
         end
 
         if not status.available then

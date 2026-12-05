@@ -583,6 +583,10 @@ function SettingsWindow.Refresh()
         ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
         ui.hideBlizzCheck.setChecked(ui.hideBlizzCheck.checked)
     end
+    if ui.hideBlizzDamageMeterCheck then
+        ui.hideBlizzDamageMeterCheck.checked = Store.GetHideBlizzardDamageMeter()
+        ui.hideBlizzDamageMeterCheck.setChecked(ui.hideBlizzDamageMeterCheck.checked)
+    end
     local showBlizzWarning = false
     if ui.blizzRow and ui.blizzChatStatus and ns.Actions and ns.Actions.AuditBlizzardChatConfig then
         local audit = ns.Actions.AuditBlizzardChatConfig()
@@ -1081,6 +1085,20 @@ function SettingsWindow.Mount(parentPane)
             Store.SetHideBlizzardChat(checked)
             if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
                 ns.Actions.ApplyBlizzardChatVisibility()
+            end
+        end
+    )
+
+    ui.hideBlizzDamageMeterCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Hide Blizzard Damage Meter (keep recording)",
+        "Hide Blizzard Damage Meter",
+        "Ensures WoW's built-in Damage Meter stays enabled for Yapper Party Stats while keeping Blizzard's on-screen widget invisible and click-through (temporarily visible in Edit Mode).",
+        function(checked)
+            Store.SetHideBlizzardDamageMeter(checked)
+            if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
             end
         end
     )

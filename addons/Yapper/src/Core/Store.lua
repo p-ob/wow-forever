@@ -114,6 +114,7 @@ local function createDefaultChatWindowConfig()
         alertSound = (ns.AlertSounds and ns.AlertSounds.DEFAULT) or "tell",
         uiSounds = true,
         hideBlizzardChat = false,
+        hideBlizzardDamageMeter = false,
         hiddenChannels = {},
         mutedChannels = {},
         collapsedSections = {},
@@ -167,6 +168,9 @@ local function ensureDefaults(target, isFresh)
         end
         if target.config.chatWindow.hideBlizzardChat == nil then
             target.config.chatWindow.hideBlizzardChat = false
+        end
+        if target.config.chatWindow.hideBlizzardDamageMeter == nil then
+            target.config.chatWindow.hideBlizzardDamageMeter = false
         end
         if type(target.config.chatWindow.hiddenChannels) ~= "table" then
             target.config.chatWindow.hiddenChannels = {}

@@ -327,6 +327,12 @@ local VOICE_EVENTS = {
 local HANDLERS = {}
 
 function HANDLERS.ADDON_LOADED(_, loadedName)
+    if loadedName == "Blizzard_DamageMeter" then
+        if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+            ns.Actions.ApplyBlizzardDamageMeterVisibility()
+        end
+        return
+    end
     if loadedName ~= addonName then
         return
     end
@@ -389,6 +395,14 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
         if C_Timer and C_Timer.After then
             C_Timer.After(0.5, function()
                 ns.Actions.ApplyBlizzardChatVisibility()
+            end)
+        end
+    end
+    if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+        ns.Actions.ApplyBlizzardDamageMeterVisibility()
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.5, function()
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
             end)
         end
     end
@@ -680,6 +694,9 @@ end
 function HANDLERS.CVAR_UPDATE(_, cvarName)
     if type(cvarName) == "string" then
         local norm = cvarName:lower():gsub("_", "")
+        if norm == "damagemeterenabled" and ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+            ns.Actions.ApplyBlizzardDamageMeterVisibility()
+        end
         if norm == "showtimestamps" or norm == "damagemeterenabled" then
             scheduleUIRefresh()
         end
@@ -792,6 +809,11 @@ local function onLanguageEvent()
 end
 
 local function onDamageMeterEvent()
+    if Store.GetHideBlizzardDamageMeter and Store.GetHideBlizzardDamageMeter()
+        and ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility
+    then
+        ns.Actions.ApplyBlizzardDamageMeterVisibility()
+    end
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats() then
         scheduleUIRefresh()
     end

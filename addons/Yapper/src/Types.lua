@@ -53,6 +53,7 @@
 ---@field alertSound? string
 ---@field uiSounds? boolean
 ---@field hideBlizzardChat? boolean
+---@field hideBlizzardDamageMeter? boolean
 ---@field hiddenChannels? table<string, boolean>
 ---@field mutedChannels? table<string, boolean>
 ---@field collapsedSections? table<string, boolean>
@@ -661,6 +662,8 @@
 ---@field SetUISoundsEnabled fun(enabled: boolean)
 ---@field GetHideBlizzardChat fun(): boolean
 ---@field SetHideBlizzardChat fun(hidden: boolean)
+---@field GetHideBlizzardDamageMeter fun(): boolean
+---@field SetHideBlizzardDamageMeter fun(hidden: boolean)
 ---@field GetWindowLocked fun(): boolean
 ---@field SetWindowLocked fun(locked: boolean)
 ---@field GetAutoCollapseInCombat fun(): boolean
@@ -950,6 +953,7 @@
 ---@field AuditBlizzardChatConfig fun(): YapperChatConfigAudit
 ---@field FixBlizzardChatConfig fun(): boolean
 ---@field ApplyBlizzardChatVisibility fun()
+---@field ApplyBlizzardDamageMeterVisibility fun()
 ---@field HandleBlizzardWhisperActivate fun(editBox: any): boolean
 ---@field InstallWhisperIntercept fun()
 
