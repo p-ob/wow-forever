@@ -474,5 +474,66 @@ return function(T)
                 _G.issecretvalue = nil
             end,
         },
+        {
+            name = "Rebalanced scoring keeps Tank/Healer competitive and rewards a large DPS lead over raw kick count",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local party = {
+                    id = "party-rfk-balance",
+                    title = "Razorfen Kraul",
+                    active = true,
+                    members = {
+                        ["hunter"] = { key = "hunter", name = "Brigadier", class = "HUNTER", guid = "Player-1-0101", role = "DAMAGER" },
+                        ["rogue"] = { key = "rogue", name = "Downstairs", class = "ROGUE", guid = "Player-1-0102", role = "DAMAGER" },
+                        ["mage"] = { key = "mage", name = "Postpone", class = "MAGE", guid = "Player-1-0103", role = "DAMAGER" },
+                        ["tank"] = { key = "tank", name = "Rawand", class = "PALADIN", guid = "Player-1-0104", role = "TANK" },
+                        ["healer"] = { key = "healer", name = "Koloss", class = "PRIEST", guid = "Player-1-0105", role = "HEALER" },
+                    },
+                    messages = {},
+                    loot = {},
+                }
+
+                installMockDamageMeter({
+                    [0] = makeSession({
+                        { guid = "Player-1-0101", name = "Brigadier", class = "HUNTER", amt = 158600 },
+                        { guid = "Player-1-0102", name = "Downstairs", class = "ROGUE", amt = 131700 },
+                        { guid = "Player-1-0103", name = "Postpone", class = "MAGE", amt = 85000 },
+                        { guid = "Player-1-0104", name = "Rawand", class = "PALADIN", amt = 62000 },
+                        { guid = "Player-1-0105", name = "Koloss", class = "PRIEST", amt = 8000 },
+                    }, 900),
+                    [2] = makeSession({
+                        { guid = "Player-1-0105", name = "Koloss", class = "PRIEST", amt = 48000 },
+                        { guid = "Player-1-0104", name = "Rawand", class = "PALADIN", amt = 12000 },
+                        { guid = "Player-1-0102", name = "Downstairs", class = "ROGUE", amt = 2100 },
+                    }, 900),
+                    [7] = makeSession({
+                        { guid = "Player-1-0104", name = "Rawand", class = "PALADIN", amt = 54000 },
+                        { guid = "Player-1-0102", name = "Downstairs", class = "ROGUE", amt = 9680 },
+                        { guid = "Player-1-0103", name = "Postpone", class = "MAGE", amt = 8200 },
+                        { guid = "Player-1-0105", name = "Koloss", class = "PRIEST", amt = 4200 },
+                        { guid = "Player-1-0101", name = "Brigadier", class = "HUNTER", amt = 3110 },
+                    }, 900),
+                    [5] = makeSession({
+                        { guid = "Player-1-0102", name = "Downstairs", class = "ROGUE", amt = 13 },
+                    }, 900),
+                })
+
+                local res = ns.Actions.ComputePartyAwards(party)
+                local byKey = {}
+                for i = 1, #res.standings do
+                    byKey[res.standings[i].key] = res.standings[i]
+                end
+
+                T.assertTrue(byKey["hunter"].mvpScore > byKey["rogue"].mvpScore, "top DPS (+27k dmg, clean positioning) beats #2 DPS despite 13 kicks")
+                T.assertTrue(byKey["tank"].mvpScore >= 75, "clean solo tank soaking ~68% damage scores competitively (>= 75)")
+                T.assertTrue(byKey["healer"].mvpScore >= 75, "clean solo healer with ~77% healing and 0 deaths scores competitively (>= 75)")
+
+                _G.C_DamageMeter = nil
+                _G.Enum = nil
+            end,
+        },
     })
 end
