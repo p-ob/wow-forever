@@ -2,7 +2,7 @@
 ## Title: Yapper
 ## Notes: Persistent chat analytics (Yap Meter) and a dedicated two-pane chat client for channels, DMs, and live/archived party threads.
 ## Author: P-OB
-## Version: 0.6.0
+## Version: 0.7.0
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Yapper\icon.tga
 ## SavedVariables: YapperDB

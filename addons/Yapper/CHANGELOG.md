@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
 ### Added
 - **WoW Keybindings UI integration (`Bindings.xml`)** (#35): added `src/Bindings.xml` and `Core/Bindings.lua` exposing a **Yapper** category in WoW's native Keybindings UI with combat-safe bindings for **Toggle Yapper Window**, **Minimize / Expand Yapper**, **Open Chat**, **Open Friends**, **Open Analytics**, and **Jump to Next Unread Thread** (prioritizing Direct Messages, then Party/Raid, then Channels, excluding muted channels), plus static XML validation in `scripts/test.ps1`.
 - **Font family, text outline/shadow, & Blizzard channel color sync** (#41): added **Font Family** (Friz Quadrata, Arial Narrow, Morpheus, Skurri, plus optional `LibSharedMedia-3.0` fonts), **Text Outline / Shadow** (`None`, `Shadow`, `Outline`), and **Sync channel colors with Blizzard** (`ChatTypeInfo`, with live `UPDATE_CHAT_COLOR` updates and fallback to Yapper defaults) under **Settings → Yapper Chat**, updating the chat stream, sidebar, compose input, and DMs live without `/reload`.
