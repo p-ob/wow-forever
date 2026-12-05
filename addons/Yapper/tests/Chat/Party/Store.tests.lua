@@ -247,5 +247,52 @@ return function(T)
                 T.assertEqual(kaelen.zone, "Elwynn Forest", "party2 zone resolved via C_Map")
             end,
         },
+        {
+            name = "Resolves WoW: Forever surnames for non-friend party members via GetPlayerInfoByGUID",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.UnitExists = function(u) return u == "player" or u == "party1" or u == "party2" end
+                _G.UnitName = function(u)
+                    if u == "player" then return "Aria", "Camelot" end
+                    if u == "party1" then return "Dont", "Camelot" end
+                    if u == "party2" then return "Koloss", "Camelot" end
+                end
+                _G.UnitClass = function(u)
+                    if u == "party1" then return "Mage", "MAGE" end
+                    if u == "party2" then return "Priest", "PRIEST" end
+                    return "Mage", "MAGE"
+                end
+                _G.UnitGUID = function(u)
+                    if u == "player" then return "Player-1001-0000AAAA" end
+                    if u == "party1" then return "Player-1001-0000D001" end
+                    if u == "party2" then return "Player-1001-0000K002" end
+                end
+                _G.GetPlayerInfoByGUID = function(guid)
+                    if guid == "Player-1001-0000D001" then
+                        return "Mage", "MAGE", "Undead", "Scourge", 2, "Dont Panic", "Camelot"
+                    end
+                    if guid == "Player-1001-0000K002" then
+                        return "Priest", "PRIEST", "Undead", "Scourge", 2, "Koloss Boneweaver", "Camelot"
+                    end
+                    return nil
+                end
+
+                local active = ns.Store.SyncActiveParty("Party-SURNAME")
+                T.assertNotNil(active, "active party created")
+                local p1 = active.members["Dont Panic-Camelot"]
+                local p2 = active.members["Koloss Boneweaver-Camelot"]
+                T.assertNotNil(p1, "party1 keyed by full surname from GetPlayerInfoByGUID")
+                T.assertEqual(p1.name, "Dont Panic", "party1 display name includes surname")
+                T.assertNotNil(p2, "party2 keyed by full surname from GetPlayerInfoByGUID")
+                T.assertEqual(p2.name, "Koloss Boneweaver", "party2 display name includes surname")
+                T.assertNil(active.members["Dont-Camelot"], "no first-name-only duplicate for party1")
+                T.assertNil(active.members["Koloss-Camelot"], "no first-name-only duplicate for party2")
+            end,
+        },
     })
 end
