@@ -967,6 +967,19 @@ function MainWindow.Init()
     syncEscProxy()
 end
 
+function MainWindow.ResetLayout()
+    if Store.ResetWindowLayout then
+        Store.ResetWindowLayout()
+    end
+    if ui.frame then
+        applyCollapsedState(false, true)
+        MainWindow.ApplyLockState()
+        ui.frame:SetSize(Layout.CHAT_WIDTH, Layout.CHAT_HEIGHT)
+        ui.frame:ClearAllPoints()
+        ui.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
+end
+
 -- Top-level ns.UI convenience aliases (preserves compatibility across modules & tests)
 UI.Init = MainWindow.Init
 UI.Show = MainWindow.Show

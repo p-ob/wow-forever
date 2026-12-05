@@ -572,6 +572,10 @@ function SettingsWindow.Refresh()
         ui.uiSoundsCheck.checked = Store.GetUISoundsEnabled()
         ui.uiSoundsCheck.setChecked(ui.uiSoundsCheck.checked)
     end
+    if ui.friendAlertsCheck and Store.GetFriendAlertsEnabled then
+        ui.friendAlertsCheck.checked = Store.GetFriendAlertsEnabled()
+        ui.friendAlertsCheck.setChecked(ui.friendAlertsCheck.checked)
+    end
     if ui.lockWindowCheck then
         ui.lockWindowCheck.checked = Store.GetWindowLocked()
         ui.lockWindowCheck.setChecked(ui.lockWindowCheck.checked)
@@ -924,6 +928,7 @@ function SettingsWindow.Mount(parentPane)
                 ui.keywordInput.editBox:ClearFocus()
             end
         end,
+        onBlur = saveKeywords,
     })
     ui.keywordInput:SetHeight(22)
     ui.keywordInput:SetPoint("LEFT", kwLabel, "RIGHT", 6, 0)
@@ -989,6 +994,7 @@ function SettingsWindow.Mount(parentPane)
                 ui.filterKeywordInput.editBox:ClearFocus()
             end
         end,
+        onBlur = saveFilterKeywords,
     })
     ui.filterKeywordInput:SetHeight(22)
     ui.filterKeywordInput:SetPoint("LEFT", filterLabel, "RIGHT", 6, 0)
@@ -1048,6 +1054,19 @@ function SettingsWindow.Mount(parentPane)
         "Plays subtle WoW interface sounds when opening Yapper, switching tabs, selecting chat threads, or clicking buttons and menus (uses WoW's SFX volume).",
         function(checked)
             Store.SetUISoundsEnabled(checked)
+        end
+    )
+
+    ui.friendAlertsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Show Battle.net friend online/offline notices",
+        "Battle.net Friend Alerts",
+        "Posts a subtle line in #System when a Battle.net friend logs online or offline.",
+        function(checked)
+            if Store.SetFriendAlertsEnabled then
+                Store.SetFriendAlertsEnabled(checked)
+            end
         end
     )
 
@@ -1173,7 +1192,26 @@ function SettingsWindow.Mount(parentPane)
         end
     )
 
-    ly = ly + 6
+    ly = ly + 4
+    local resetLayoutBtn = Widgets.CreateActionButton(lowerContent, "Reset Window Position & Size", function()
+        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ResetLayout then
+            ns.UI.MainWindow.ResetLayout()
+        elseif Store.ResetWindowLayout then
+            Store.ResetWindowLayout()
+        end
+        SettingsWindow.Refresh()
+        Util.Print("Window position and size reset to defaults.")
+    end)
+    resetLayoutBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
+    resetLayoutBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    resetLayoutBtn:SetHeight(24)
+    Widgets.AttachTooltip(
+        resetLayoutBtn,
+        "Reset Window Position & Size",
+        "Recenters Yapper to its default size and position, unlocks the window, and resets the Player Profile popup position (keeps all saved chat history and settings)."
+    )
+    ui.resetLayoutBtn = resetLayoutBtn
+    ly = ly + 32
 
     -- Section 3: Storage & Data
     ly = createSectionHeader(lowerContent, ly, "STORAGE & DATA")

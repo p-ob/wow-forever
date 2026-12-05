@@ -400,5 +400,52 @@ return function(T)
                 T.assertEqual(input:GetText(), "/w zzz", "unmatched whisper text left untouched")
             end,
         },
+        {
+            name = "Bare channel-switch shorthands (/g, /y, /w <name>) switch compose target or open DM without falling through to Blizzard chat",
+            fn = function()
+                Mock.Reset()
+                Mock.SetState({ inGroup = true })
+                _G.IsInGuild = function() return true end
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+
+                local ChatUI = ns._ChatUI
+                local openedDM, selectedThread, blizzFallback = nil, nil, nil
+                ns.UI.ChatWindow.OpenDM = function(key) openedDM = key end
+                ns.UI.ChatWindow.Refresh = function() end
+                ChatUI.SelectThread = function(tid) selectedThread = tid end
+                _G.ChatFrame_OpenChat = function(txt) blizzFallback = txt end
+
+                local parent = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(parent)
+                local input = ChatUI.ui.composeInput
+                local onEnter = input:GetScript("OnEnterPressed")
+
+                -- 1. Bare /g inside All Chat switches sticky allChatTarget to GUILD
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.state.allChatTarget = { label = "Say", chatType = "SAY", colorHex = "ffffff" }
+                input:SetText("/g")
+                onEnter(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "GUILD", "bare /g switches All Chat send target to GUILD")
+                T.assertEqual(input:GetText(), "", "compose input cleared after bare /g")
+                T.assertNil(blizzFallback, "did not fall through to Blizzard chat")
+
+                -- 2. Bare /y outside All Chat switches to #Local in YELL mode
+                ChatUI.state.activeThreadId = "channel:General"
+                input:SetText("/y")
+                onEnter(input)
+                T.assertEqual(selectedThread, "channel:Local", "bare /y selects #Local")
+                T.assertEqual(ChatUI.state.localSendMode, "YELL", "bare /y sets localSendMode to YELL")
+
+                -- 3. Bare /w Alice opens Alice's DM thread
+                ns.Store.RecordMessage("hi", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0001", 1)
+                input:SetText("/w Alice")
+                onEnter(input)
+                T.assertEqual(openedDM, "Alice-Camelot", "bare /w Alice opens Alice DM thread")
+                T.assertNil(blizzFallback, "bare /w did not fall through to Blizzard chat")
+
+                _G.ChatFrame_OpenChat = nil
+            end,
+        },
     })
 end

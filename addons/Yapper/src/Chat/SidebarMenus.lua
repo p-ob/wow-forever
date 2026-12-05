@@ -300,6 +300,14 @@ local function openPartyMenu(e)
                 end
             end,
         },
+        {
+            label = "View Awards",
+            onClick = function()
+                if ChatWindow.OpenParty then
+                    ChatWindow.OpenParty(party.id, "awards")
+                end
+            end,
+        },
         { isDivider = true },
         {
             label = expanded and "Collapse Members" or "Expand Members",
