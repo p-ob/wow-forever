@@ -556,7 +556,7 @@ function MainWindow.OnCombatEnded()
         return
     end
     state.combatAutoCollapsed = false
-    if Store.GetRestoreAfterCombat and Store.GetRestoreAfterCombat() and ui.frame and ui.frame:IsShown() and state.isCollapsed then
+    if ui.frame and ui.frame:IsShown() and state.isCollapsed then
         applyCollapsedState(false, true, true, true)
     end
 end

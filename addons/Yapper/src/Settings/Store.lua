@@ -288,7 +288,6 @@ Store.GetUISoundsEnabled, Store.SetUISoundsEnabled = makeBoolSetting(getChatConf
 Store.GetHideBlizzardChat, Store.SetHideBlizzardChat = makeBoolSetting(getChatConfig, "hideBlizzardChat", false)
 Store.GetWindowLocked, Store.SetWindowLocked = makeBoolSetting(getChatConfig, "locked", false)
 Store.GetAutoCollapseInCombat, Store.SetAutoCollapseInCombat = makeBoolSetting(getChatConfig, "autoCollapseInCombat", false)
-Store.GetRestoreAfterCombat, Store.SetRestoreAfterCombat = makeBoolSetting(getChatConfig, "restoreAfterCombat", true)
 Store.GetChatSidebarCollapsed, Store.SetChatSidebarCollapsed = makeBoolSetting(getChatConfig, "sidebarCollapsed", false)
 Store.GetSyncBlizzardChannelColors, Store.SetSyncBlizzardChannelColors = makeBoolSetting(getChatConfig, "syncBlizzardChannelColors", false)
 

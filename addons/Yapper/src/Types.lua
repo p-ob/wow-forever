@@ -19,7 +19,6 @@
 ---@field collapsed? boolean
 ---@field locked? boolean
 ---@field autoCollapseInCombat? boolean
----@field restoreAfterCombat? boolean
 ---@field sidebarCollapsed? boolean
 ---@field lastTab? "chat"|"analytics"
 
@@ -34,7 +33,6 @@
 ---@field collapsed? boolean
 ---@field locked? boolean
 ---@field autoCollapseInCombat? boolean
----@field restoreAfterCombat? boolean
 ---@field sidebarCollapsed? boolean
 ---@field lastTab? "chat"|"analytics"
 ---@field lastThreadId? string
@@ -667,8 +665,6 @@
 ---@field SetWindowLocked fun(locked: boolean)
 ---@field GetAutoCollapseInCombat fun(): boolean
 ---@field SetAutoCollapseInCombat fun(enabled: boolean)
----@field GetRestoreAfterCombat fun(): boolean
----@field SetRestoreAfterCombat fun(enabled: boolean)
 ---@field GetChatSidebarCollapsed fun(): boolean
 ---@field SetChatSidebarCollapsed fun(collapsed: boolean)
 ---@field GetWindowOpacity fun(): number

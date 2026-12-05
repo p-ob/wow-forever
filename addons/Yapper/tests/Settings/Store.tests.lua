@@ -336,7 +336,6 @@ return function(T)
 
                 T.assertNil(ns.Store.GetIdleOpacity(), "idle opacity defaults off (nil)")
                 T.assertFalse(ns.Store.GetAutoCollapseInCombat(), "auto-collapse in combat defaults off")
-                T.assertTrue(ns.Store.GetRestoreAfterCombat(), "restore after combat defaults on")
                 T.assertFalse(ns.Store.GetChatSidebarCollapsed(), "chat sidebar defaults expanded")
 
                 -- Idle opacity clamps to [0.20, 0.90] and clears on 0/nil
@@ -348,7 +347,6 @@ return function(T)
                 T.assertEqual(ns.Store.GetIdleOpacity(), 0.45, "idle opacity stores valid value")
 
                 ns.Store.SetAutoCollapseInCombat(true)
-                ns.Store.SetRestoreAfterCombat(false)
                 ns.Store.SetChatSidebarCollapsed(true)
 
                 -- Reloading preserves all saved values
@@ -356,7 +354,6 @@ return function(T)
                 ns2.Store.Init()
                 T.assertEqual(ns2.Store.GetIdleOpacity(), 0.45, "idle opacity persists across reload")
                 T.assertTrue(ns2.Store.GetAutoCollapseInCombat(), "auto-collapse persists across reload")
-                T.assertFalse(ns2.Store.GetRestoreAfterCombat(), "restore-after-combat persists across reload")
                 T.assertTrue(ns2.Store.GetChatSidebarCollapsed(), "sidebar collapsed persists across reload")
 
                 -- Resetting idle opacity to 0 turns it back off

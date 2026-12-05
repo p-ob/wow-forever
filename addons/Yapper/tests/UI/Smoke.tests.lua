@@ -175,7 +175,6 @@ return function(T)
                 T.assertFalse(mw.IsCollapsed(), "stays expanded when auto-collapse is disabled")
 
                 ns.Store.SetAutoCollapseInCombat(true)
-                ns.Store.SetRestoreAfterCombat(true)
                 Mock.FireEvent("PLAYER_REGEN_DISABLED")
                 T.assertTrue(mw.IsCollapsed(), "auto-collapses on entering combat")
                 T.assertFalse(ns.Store.GetChatWindowConfig().collapsed, "combat auto-collapse does not overwrite persisted collapsed preference")
@@ -183,15 +182,9 @@ return function(T)
                 Mock.FireEvent("PLAYER_REGEN_ENABLED")
                 T.assertFalse(mw.IsCollapsed(), "restores expanded state on leaving combat")
 
-                -- Respects restoreAfterCombat = false
-                ns.Store.SetRestoreAfterCombat(false)
-                Mock.FireEvent("PLAYER_REGEN_DISABLED")
-                T.assertTrue(mw.IsCollapsed(), "auto-collapses again on combat")
-                Mock.FireEvent("PLAYER_REGEN_ENABLED")
-                T.assertTrue(mw.IsCollapsed(), "stays collapsed when restoreAfterCombat is off")
-
-                -- Already manually collapsed before combat is not auto-expanded when restoreAfterCombat is on
-                ns.Store.SetRestoreAfterCombat(true)
+                -- Already manually collapsed before combat is not auto-expanded when leaving combat
+                mw.SetCollapsed(true)
+                T.assertTrue(mw.IsCollapsed(), "manually collapsed before combat")
                 Mock.FireEvent("PLAYER_REGEN_DISABLED")
                 Mock.FireEvent("PLAYER_REGEN_ENABLED")
                 T.assertTrue(mw.IsCollapsed(), "remains collapsed if it was already collapsed before combat")

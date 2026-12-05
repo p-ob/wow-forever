@@ -15,7 +15,7 @@ ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
 local MAX_CONTENT_WIDTH = 440
-local BASE_CONTENT_HEIGHT = 793
+local BASE_CONTENT_HEIGHT = 768
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -578,10 +578,6 @@ function SettingsWindow.Refresh()
         ui.autoCollapseCombatCheck.checked = Store.GetAutoCollapseInCombat()
         ui.autoCollapseCombatCheck.setChecked(ui.autoCollapseCombatCheck.checked)
     end
-    if ui.restoreAfterCombatCheck then
-        ui.restoreAfterCombatCheck.checked = Store.GetRestoreAfterCombat()
-        ui.restoreAfterCombatCheck.setChecked(ui.restoreAfterCombatCheck.checked)
-    end
     if ui.hideBlizzCheck then
         ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
         ui.hideBlizzCheck.setChecked(ui.hideBlizzCheck.checked)
@@ -1068,20 +1064,9 @@ function SettingsWindow.Mount(parentPane)
         y,
         "Auto-collapse window in combat",
         "Auto-Collapse in Combat",
-        "Automatically minimizes Yapper downward to its compact title bar when entering combat.",
+        "Automatically minimizes Yapper downward to its compact title bar when entering combat, and restores it when leaving combat.",
         function(checked)
             Store.SetAutoCollapseInCombat(checked)
-        end
-    )
-
-    ui.restoreAfterCombatCheck, y = createCheckboxRow(
-        frame,
-        y,
-        "Restore window when leaving combat",
-        "Restore After Combat",
-        "Automatically re-expands Yapper when leaving combat if it was auto-collapsed when combat started.",
-        function(checked)
-            Store.SetRestoreAfterCombat(checked)
         end
     )
 
