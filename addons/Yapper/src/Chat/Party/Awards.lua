@@ -447,7 +447,7 @@ local function scoreCandidates(list, totals)
                 if maxInterrupts > 0 and c.interrupts == maxInterrupts then
                     intPts = math.min(7, intPts + 1)
                 end
-                table.insert(reasons, c.interrupts .. (c.interrupts == 1 and " kick" or " kicks"))
+                table.insert(reasons, c.interrupts .. (c.interrupts == 1 and " interrupt" or " interrupts"))
             end
 
             local dispPts = 0
@@ -610,7 +610,7 @@ local function buildAwardsList(list, totals, combatantCount)
             category = "combat",
             hex = "a78bfa",
             winner = topInt,
-            valueText = tostring(math.floor(intVal)) .. (intVal == 1 and " kick" or " kicks"),
+            valueText = tostring(math.floor(intVal)) .. (intVal == 1 and " interrupt" or " interrupts"),
         })
     end
 

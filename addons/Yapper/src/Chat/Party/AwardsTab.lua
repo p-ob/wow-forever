@@ -557,7 +557,7 @@ function ChatUI.RenderPartyAwards(party)
             "|cffff9f43Taken|r " .. fmt(t.damageTaken),
         }
         if t.interrupts > 0 then
-            table.insert(parts, "|cffa78bfaKicks|r " .. tostring(math.floor(t.interrupts)))
+            table.insert(parts, "|cffa78bfaInt|r " .. tostring(math.floor(t.interrupts)))
         end
         if t.dispels > 0 then
             table.insert(parts, "|cff38bdf8Disp|r " .. tostring(math.floor(t.dispels)))
