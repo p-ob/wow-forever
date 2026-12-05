@@ -327,5 +327,42 @@ return function(T)
                 T.assertTrue(ns2.Store.GetUISoundsEnabled(), "UI sounds persists on")
             end,
         },
+        {
+            name = "Idle opacity, combat auto-collapse, and collapsed sidebar settings default safely and persist across reloads",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                T.assertNil(ns.Store.GetIdleOpacity(), "idle opacity defaults off (nil)")
+                T.assertFalse(ns.Store.GetAutoCollapseInCombat(), "auto-collapse in combat defaults off")
+                T.assertTrue(ns.Store.GetRestoreAfterCombat(), "restore after combat defaults on")
+                T.assertFalse(ns.Store.GetChatSidebarCollapsed(), "chat sidebar defaults expanded")
+
+                -- Idle opacity clamps to [0.20, 0.90] and clears on 0/nil
+                ns.Store.SetIdleOpacity(0.10)
+                T.assertEqual(ns.Store.GetIdleOpacity(), 0.20, "idle opacity clamps lower bound to 0.20")
+                ns.Store.SetIdleOpacity(0.95)
+                T.assertEqual(ns.Store.GetIdleOpacity(), 0.90, "idle opacity clamps upper bound to 0.90")
+                ns.Store.SetIdleOpacity(0.45)
+                T.assertEqual(ns.Store.GetIdleOpacity(), 0.45, "idle opacity stores valid value")
+
+                ns.Store.SetAutoCollapseInCombat(true)
+                ns.Store.SetRestoreAfterCombat(false)
+                ns.Store.SetChatSidebarCollapsed(true)
+
+                -- Reloading preserves all saved values
+                local ns2 = Mock.LoadYapperCore()
+                ns2.Store.Init()
+                T.assertEqual(ns2.Store.GetIdleOpacity(), 0.45, "idle opacity persists across reload")
+                T.assertTrue(ns2.Store.GetAutoCollapseInCombat(), "auto-collapse persists across reload")
+                T.assertFalse(ns2.Store.GetRestoreAfterCombat(), "restore-after-combat persists across reload")
+                T.assertTrue(ns2.Store.GetChatSidebarCollapsed(), "sidebar collapsed persists across reload")
+
+                -- Resetting idle opacity to 0 turns it back off
+                ns2.Store.SetIdleOpacity(0)
+                T.assertNil(ns2.Store.GetIdleOpacity(), "setting 0 disables idle opacity")
+            end,
+        },
     })
 end

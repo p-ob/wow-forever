@@ -15,10 +15,11 @@ ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
 local MAX_CONTENT_WIDTH = 440
-local BASE_CONTENT_HEIGHT = 631
+local BASE_CONTENT_HEIGHT = 708
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
+local IDLE_OPACITY_STEPS = { 0, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90 }
 local MAX_TOTAL_STEPS = { 5000, 10000, 25000, 50000, 100000 }
 local MAX_PER_PLAYER_STEPS = { 50, 100, 200, 500, 1000, 2000 }
 
@@ -464,6 +465,14 @@ function SettingsWindow.Refresh()
         ui.lockWindowCheck.checked = Store.GetWindowLocked()
         ui.lockWindowCheck.setChecked(ui.lockWindowCheck.checked)
     end
+    if ui.autoCollapseCombatCheck then
+        ui.autoCollapseCombatCheck.checked = Store.GetAutoCollapseInCombat()
+        ui.autoCollapseCombatCheck.setChecked(ui.autoCollapseCombatCheck.checked)
+    end
+    if ui.restoreAfterCombatCheck then
+        ui.restoreAfterCombatCheck.checked = Store.GetRestoreAfterCombat()
+        ui.restoreAfterCombatCheck.setChecked(ui.restoreAfterCombatCheck.checked)
+    end
     if ui.hideBlizzCheck then
         ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
         ui.hideBlizzCheck.setChecked(ui.hideBlizzCheck.checked)
@@ -499,6 +508,15 @@ function SettingsWindow.Refresh()
     if ui.opacityStepper then
         local pct = math.floor((Store.GetWindowOpacity() * 100) + 0.5)
         ui.opacityStepper.setValue(pct .. "%")
+    end
+    if ui.idleOpacityStepper then
+        local idleAlpha = Store.GetIdleOpacity and Store.GetIdleOpacity() or nil
+        if idleAlpha then
+            local pct = math.floor((idleAlpha * 100) + 0.5)
+            ui.idleOpacityStepper.setValue(pct .. "%")
+        else
+            ui.idleOpacityStepper.setValue("Off")
+        end
     end
 
     local total, maxPer, maxTotal, playerCount, archivedCount = Store.GetStorageSummary()
@@ -898,6 +916,28 @@ function SettingsWindow.Mount(parentPane)
         end
     )
 
+    ui.autoCollapseCombatCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Auto-collapse window in combat",
+        "Auto-Collapse in Combat",
+        "Automatically minimizes Yapper downward to its compact title bar when entering combat.",
+        function(checked)
+            Store.SetAutoCollapseInCombat(checked)
+        end
+    )
+
+    ui.restoreAfterCombatCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Restore window when leaving combat",
+        "Restore After Combat",
+        "Automatically re-expands Yapper when leaving combat if it was auto-collapsed when combat started.",
+        function(checked)
+            Store.SetRestoreAfterCombat(checked)
+        end
+    )
+
     ui.hideBlizzCheck, y = createCheckboxRow(
         frame,
         y,
@@ -957,10 +997,25 @@ function SettingsWindow.Mount(parentPane)
         ly,
         "Window Opacity",
         "Window Opacity",
-        "Adjusts the transparency of Yapper - Chat and Yapper - Analytics (70% – 100%).",
+        "Adjusts the active transparency of Yapper (70% – 100%).",
         function(delta)
             local nextVal = stepValue(OPACITY_STEPS, Store.GetWindowOpacity(), delta)
             Store.SetWindowOpacity(nextVal)
+            applyAllWindowOpacity()
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ui.idleOpacityStepper, ly = createStepperRow(
+        lowerContent,
+        ly,
+        "Idle / Unfocused Opacity",
+        "Idle / Unfocused Opacity",
+        "Smoothly fades Yapper to this opacity (Off, or 20% – 90%) when the mouse is away and no Yapper input is focused, brightening immediately on hover or focus.",
+        function(delta)
+            local cur = (Store.GetIdleOpacity and Store.GetIdleOpacity()) or 0
+            local nextVal = stepValue(IDLE_OPACITY_STEPS, cur, delta)
+            Store.SetIdleOpacity(nextVal > 0 and nextVal or nil)
             applyAllWindowOpacity()
             SettingsWindow.Refresh()
         end

@@ -355,10 +355,124 @@ function ChatWindow.ResetState()
     if ui.composeInput then
         ui.composeInput:SetText("")
     end
+    if ChatUI.ApplySidebarCollapsedState then
+        ChatUI.ApplySidebarCollapsedState(false, false)
+    end
     Store.SetLastChatThread("all")
 end
 
+---@return boolean
+function ChatWindow.HasInputFocus()
+    if ui.composeInput and ui.composeInput.HasFocus and ui.composeInput:HasFocus() then
+        return true
+    end
+    if ui.threadSearchBox and ui.threadSearchBox.editBox and ui.threadSearchBox.editBox.HasFocus and ui.threadSearchBox.editBox:HasFocus() then
+        return true
+    end
+    if ui.partyInviteInput and ui.partyInviteInput.HasFocus and ui.partyInviteInput:HasFocus() then
+        return true
+    end
+    return false
+end
+
+---@return integer
+local function getOtherThreadsUnreadCount()
+    local total = Store.GetTotalUnread and Store.GetTotalUnread() or 0
+    local active = (state.activeThreadId and Store.GetUnread) and Store.GetUnread(state.activeThreadId) or 0
+    return math.max(0, total - active)
+end
+
+function ChatUI.UpdateSidebarToggleButton()
+    local btn = ui.sidebarToggleBtn
+    if not btn then
+        return
+    end
+    local collapsed = Store.GetChatSidebarCollapsed and Store.GetChatSidebarCollapsed() or false
+    local otherUnread = collapsed and getOtherThreadsUnreadCount() or 0
+    if btn._lastCollapsed == collapsed and btn._lastOtherUnread == otherUnread then
+        return
+    end
+    btn._lastCollapsed = collapsed
+    btn._lastOtherUnread = otherUnread
+
+    if not collapsed then
+        btn:SetSize(22, 20)
+        if btn._label then
+            btn._label:SetText("<")
+        end
+        Widgets.SetBorderColor(btn, Theme.BORDER_SUBTLE)
+    elseif otherUnread > 0 then
+        local countStr = (otherUnread > 99) and "99+" or tostring(otherUnread)
+        btn:SetSize((#countStr >= 3) and 50 or 42, 20)
+        if btn._label then
+            btn._label:SetText("> |cffffd100" .. countStr .. "|r")
+        end
+        Widgets.SetBorderColor(btn, Theme.BORDER_GOLD)
+    else
+        btn:SetSize(22, 20)
+        if btn._label then
+            btn._label:SetText(">")
+        end
+        Widgets.SetBorderColor(btn, Theme.BORDER_SUBTLE)
+    end
+end
+
+---@param collapsed boolean
+---@param skipPersist? boolean
+function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist)
+    local isCollapsed = collapsed and true or false
+    if not skipPersist and Store.SetChatSidebarCollapsed then
+        Store.SetChatSidebarCollapsed(isCollapsed)
+    end
+    if ui.sidebarWrap then
+        ui.sidebarWrap:SetShown(not isCollapsed)
+    end
+    if ui.rightPane and ui.body then
+        ui.rightPane:ClearAllPoints()
+        if isCollapsed or not ui.sidebarWrap then
+            ui.rightPane:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 0, 0)
+        else
+            ui.rightPane:SetPoint("TOPLEFT", ui.sidebarWrap, "TOPRIGHT", 6, 0)
+        end
+        ui.rightPane:SetPoint("BOTTOMRIGHT", ui.body, "BOTTOMRIGHT", 0, 0)
+    end
+    ChatUI.UpdateSidebarToggleButton()
+    if isChatVisible() then
+        if not isCollapsed then
+            if ChatUI.UpdateSidebarScrollLayout then
+                ChatUI.UpdateSidebarScrollLayout()
+            end
+            if ChatUI.RenderSidebar then
+                ChatUI.RenderSidebar()
+            end
+        end
+        if ChatUI.UpdateThreadSearchBoxWidth then
+            ChatUI.UpdateThreadSearchBoxWidth()
+        end
+        local activeKind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or nil
+        if activeKind == "party" and state.partySubTab ~= "chat" then
+            if ChatUI.RenderActiveConversation then
+                ChatUI.RenderActiveConversation()
+            end
+        elseif ChatUI.ReflowMessages then
+            ChatUI.ReflowMessages()
+        elseif ChatUI.RenderActiveConversation then
+            ChatUI.RenderActiveConversation()
+        end
+    end
+end
+
+---@return boolean
+function ChatWindow.IsSidebarCollapsed()
+    return (Store.GetChatSidebarCollapsed and Store.GetChatSidebarCollapsed()) and true or false
+end
+
+function ChatWindow.ToggleSidebar()
+    ChatUI.ApplySidebarCollapsedState(not ChatWindow.IsSidebarCollapsed(), false)
+end
+
 function ChatUI.NotifyExternalBadges()
+    ChatUI.UpdateSidebarToggleButton()
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.UpdateUnreadBadge then
         ns.UI.MainWindow.UpdateUnreadBadge()
     elseif ns.UI and ns.UI.UpdateChatUnreadBadge then
@@ -919,12 +1033,15 @@ function ChatWindow.Mount(parentPane, mainFrame)
     end)
 
     local sidebarWrap = ChatUI.BuildSidebar(parentPane)
+    ui.sidebarWrap = sidebarWrap
 
     -- Right Conversation Pane
     local rightPane = CreateFrame("Frame", nil, parentPane)
     rightPane:SetPoint("TOPLEFT", sidebarWrap, "TOPRIGHT", 6, 0)
     rightPane:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", 0, 0)
+    ui.rightPane = rightPane
     ChatUI.BuildConversationPane(rightPane)
+    ChatUI.ApplySidebarCollapsedState(Store.GetChatSidebarCollapsed and Store.GetChatSidebarCollapsed() or false, true)
 
     -- Intercept Blizzard Social/Friends/Unit "Whisper" actions into Yapper Chat
     if Actions.InstallWhisperIntercept then

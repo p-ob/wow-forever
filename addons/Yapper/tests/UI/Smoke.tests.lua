@@ -110,5 +110,145 @@ return function(T)
                 Mock.FlushTimers()
             end,
         },
+        {
+            name = "Idle auto-fade opacity and combat auto-collapse work cleanly without corrupting persisted state",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                mw.Show("chat")
+                local mainFrame = mw.GetFrame()
+                T.assertNotNil(mainFrame, "MainWindow frame exists")
+
+                -- 1. Idle opacity Off: no OnUpdate fade loop, stays at WindowOpacity
+                ns.Store.SetWindowOpacity(0.90)
+                ns.Store.SetIdleOpacity(nil)
+                mw.ApplyOpacity()
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "active opacity applied when idle fade is off")
+                T.assertNil(mainFrame:GetScript("OnUpdate"), "no OnUpdate script when idle fade is off")
+
+                -- 2. Idle opacity On (40%): fades when unhovered/unfocused, restores on hover or compose focus
+                local hovered = false
+                mainFrame.IsMouseOver = function() return hovered end
+                ns.Store.SetIdleOpacity(0.40)
+                mw.ApplyOpacity()
+                T.assertNotNil(mainFrame:GetScript("OnUpdate"), "OnUpdate attached when idle fade is enabled")
+                T.assertEqual(mainFrame:GetAlpha(), 0.40, "fades to idle opacity when unhovered and unfocused")
+
+                -- Hover restores active opacity immediately on the first OnUpdate tick (no 80ms throttle or slow fade-in)
+                hovered = true
+                local onUpdate = mainFrame:GetScript("OnUpdate")
+                onUpdate(mainFrame, 0.016)
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "restores active opacity immediately on hover")
+
+                hovered = false
+                mw.UpdateFade(0, true)
+                T.assertEqual(mainFrame:GetAlpha(), 0.40, "returns to idle opacity when mouse leaves")
+
+                -- Focusing compose input restores full active opacity immediately even while unhovered
+                local composeInput = ns._ChatUI.ui.composeInput
+                composeInput:SetFocus()
+                onUpdate(mainFrame, 0.016)
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "restores active opacity immediately when compose input is focused")
+                composeInput:ClearFocus()
+
+                -- Simulating Alt+Z (OnHide then OnShow without MainWindow.Show) reattaches the fade updater
+                local onHide = mainFrame:GetScript("OnHide")
+                local onShow = mainFrame:GetScript("OnShow")
+                onHide(mainFrame)
+                T.assertNil(mainFrame:GetScript("OnUpdate"), "OnUpdate detached on hide")
+                onShow(mainFrame)
+                T.assertNotNil(mainFrame:GetScript("OnUpdate"), "OnUpdate reattached on show")
+
+                -- Turning idle opacity back off removes OnUpdate and restores active opacity
+                ns.Store.SetIdleOpacity(nil)
+                mw.ApplyOpacity()
+                T.assertNil(mainFrame:GetScript("OnUpdate"), "OnUpdate removed when idle fade disabled")
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "active opacity restored when idle fade disabled")
+
+                -- 3. Auto-collapse in combat
+                T.assertFalse(mw.IsCollapsed(), "starts expanded")
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(mw.IsCollapsed(), "stays expanded when auto-collapse is disabled")
+
+                ns.Store.SetAutoCollapseInCombat(true)
+                ns.Store.SetRestoreAfterCombat(true)
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                T.assertTrue(mw.IsCollapsed(), "auto-collapses on entering combat")
+                T.assertFalse(ns.Store.GetChatWindowConfig().collapsed, "combat auto-collapse does not overwrite persisted collapsed preference")
+
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+                T.assertFalse(mw.IsCollapsed(), "restores expanded state on leaving combat")
+
+                -- Respects restoreAfterCombat = false
+                ns.Store.SetRestoreAfterCombat(false)
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                T.assertTrue(mw.IsCollapsed(), "auto-collapses again on combat")
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(mw.IsCollapsed(), "stays collapsed when restoreAfterCombat is off")
+
+                -- Already manually collapsed before combat is not auto-expanded when restoreAfterCombat is on
+                ns.Store.SetRestoreAfterCombat(true)
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(mw.IsCollapsed(), "remains collapsed if it was already collapsed before combat")
+            end,
+        },
+        {
+            name = "Collapsible chat sidebar hides sidebar, expands conversation pane, persists state, and shows other-thread unread badge",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                local cw = ns.UI.ChatWindow
+                local ui = ns._ChatUI.ui
+                mw.Show("chat")
+
+                T.assertFalse(cw.IsSidebarCollapsed(), "sidebar starts expanded")
+                T.assertTrue(ui.sidebarWrap:IsShown(), "sidebar frame is shown")
+                T.assertEqual(ui.sidebarToggleBtn._label:GetText(), "<", "expanded toggle button shows <")
+
+                -- Collapse sidebar via toggle button click
+                local onClick = ui.sidebarToggleBtn:GetScript("OnClick")
+                onClick(ui.sidebarToggleBtn, "LeftButton")
+                T.assertTrue(cw.IsSidebarCollapsed(), "sidebar marked collapsed")
+                T.assertTrue(ns.Store.GetChatSidebarCollapsed(), "collapsed state persisted in Store")
+                T.assertFalse(ui.sidebarWrap:IsShown(), "sidebar frame hidden")
+                T.assertEqual(ui.sidebarToggleBtn._label:GetText(), ">", "collapsed toggle button shows > when no other unreads")
+
+                -- Incoming unread messages update the collapsed toggle button without leaking border textures
+                local initialBorders = ui.sidebarToggleBtn._borders
+                ns._ChatUI.state.activeThreadId = "channel:General"
+                ns.Store.RecordMessage("ping!", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000A111", 9001)
+                cw.OnNewMessage("dm:Alice-Camelot", false, "ping!")
+                T.assertContains(ui.sidebarToggleBtn._label:GetText(), ">", "collapsed toggle button keeps expand chevron")
+                T.assertContains(ui.sidebarToggleBtn._label:GetText(), "1", "collapsed toggle button shows unread count for other thread")
+                T.assertEqual(ui.sidebarToggleBtn._borders, initialBorders, "recolors cached border textures instead of creating new ones")
+
+                -- Toggling sidebar while viewing a party subtab re-renders the active party subtab
+                Mock.SetState({ inGroup = true })
+                local activeParty = ns.Store.SyncActiveParty("Party-Sidebar-1", true)
+                cw.OpenParty(activeParty.id, "roster")
+                local renderCalls = 0
+                local origRender = ns._ChatUI.RenderActiveConversation
+                ns._ChatUI.RenderActiveConversation = function()
+                    renderCalls = renderCalls + 1
+                    return origRender()
+                end
+                onClick(ui.sidebarToggleBtn, "LeftButton")
+                ns._ChatUI.RenderActiveConversation = origRender
+                T.assertTrue(renderCalls >= 1, "re-renders active party subtab when toggling sidebar")
+                T.assertFalse(cw.IsSidebarCollapsed(), "sidebar marked expanded")
+                T.assertFalse(ns.Store.GetChatSidebarCollapsed(), "expanded state persisted in Store")
+                T.assertTrue(ui.sidebarWrap:IsShown(), "sidebar frame shown again")
+                T.assertEqual(ui.sidebarToggleBtn._label:GetText(), "<", "expanded toggle button returns to <")
+            end,
+        },
     })
 end

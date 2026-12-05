@@ -914,6 +914,9 @@ function ChatUI.BuildComposeBar(rightPane)
     end)
     ui.composeInput:SetScript("OnEditFocusGained", function()
         state.isFocused = true
+        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.NotifyInteraction then
+            ns.UI.MainWindow.NotifyInteraction()
+        end
         ChatUI.ClearUnreadForActiveView()
         ChatUI.NotifyExternalBadges()
         ChatUI.RenderSidebar()

@@ -673,6 +673,36 @@ function ChatUI.ReflowMessages()
     ui.updateMsgScroll(state.msgContentHeight)
 end
 
+---@param hasSub boolean
+---@param rightAnchor? Frame
+---@param rightRelTop? FramePoint
+local function anchorThreadTitle(hasSub, rightAnchor, rightRelTop)
+    if not ui.threadTitle or not ui.threadHeader then
+        return
+    end
+    local rAnchor = rightAnchor or ui._threadTitleRightAnchor or ui.threadSearchBox
+    local rRelTop = rightRelTop or ui._threadTitleRightRelTop or "TOPLEFT"
+    local rRelMid = (rRelTop == "TOPRIGHT") and "RIGHT" or "LEFT"
+    ui.threadTitle:ClearAllPoints()
+    if ui.sidebarToggleBtn then
+        if hasSub then
+            ui.threadTitle:SetPoint("TOPLEFT", ui.sidebarToggleBtn, "TOPRIGHT", 6, -2)
+            ui.threadTitle:SetPoint("TOPRIGHT", rAnchor, rRelTop, -8, -6)
+        else
+            ui.threadTitle:SetPoint("LEFT", ui.sidebarToggleBtn, "RIGHT", 6, 0)
+            ui.threadTitle:SetPoint("RIGHT", rAnchor, rRelMid, -8, 0)
+        end
+    else
+        if hasSub then
+            ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
+            ui.threadTitle:SetPoint("TOPRIGHT", rAnchor, rRelTop, -8, -6)
+        else
+            ui.threadTitle:SetPoint("LEFT", ui.threadHeader, "LEFT", 8, 0)
+            ui.threadTitle:SetPoint("RIGHT", rAnchor, rRelMid, -8, 0)
+        end
+    end
+end
+
 ---@param subText? string
 local function setThreadHeaderSub(subText)
     local hasSub = (type(subText) == "string" and subText ~= "")
@@ -685,19 +715,7 @@ local function setThreadHeaderSub(subText)
     if ui.threadSub then
         ui.threadSub:SetText(hasSub and subText or "")
     end
-    if ui.threadTitle and ui.threadHeader then
-        local rightAnchor = ui._threadTitleRightAnchor or ui.threadSearchBox
-        local rightRelTop = ui._threadTitleRightRelTop or "TOPLEFT"
-        local rightRelMid = (rightRelTop == "TOPRIGHT") and "RIGHT" or "LEFT"
-        ui.threadTitle:ClearAllPoints()
-        if hasSub then
-            ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
-            ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, rightRelTop, -8, -6)
-        else
-            ui.threadTitle:SetPoint("LEFT", ui.threadHeader, "LEFT", 8, 0)
-            ui.threadTitle:SetPoint("RIGHT", rightAnchor, rightRelMid, -8, 0)
-        end
-    end
+    anchorThreadTitle(hasSub)
 end
 
 local SYSTEM_SKILL_COLOR = "7aa2ff"
@@ -906,9 +924,7 @@ function ChatUI.RenderActiveConversation()
         end
         ui._threadTitleRightAnchor = rightAnchor
         ui._threadTitleRightRelTop = rightRelPoint
-        ui.threadTitle:ClearAllPoints()
-        ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
-        ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, rightRelPoint, -8, -6)
+        anchorThreadTitle(true, rightAnchor, rightRelPoint)
     end
 
     ---@type YapperRenderedLine[]
@@ -1501,15 +1517,7 @@ function ChatUI.RenderActiveConversation()
         end
         if ui.threadTitle and ui.threadHeader then
             local hasSub = ui.threadSub and ui.threadSub:IsShown() and true or false
-            local rightAnchor = ui._threadTitleRightAnchor or ui.threadSearchBox
-            ui.threadTitle:ClearAllPoints()
-            if hasSub then
-                ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
-                ui.threadTitle:SetPoint("TOPRIGHT", rightAnchor, "TOPLEFT", -8, -6)
-            else
-                ui.threadTitle:SetPoint("LEFT", ui.threadHeader, "LEFT", 8, 0)
-                ui.threadTitle:SetPoint("RIGHT", rightAnchor, "LEFT", -8, 0)
-            end
+            anchorThreadTitle(hasSub, ui._threadTitleRightAnchor or ui.threadSearchBox, "TOPLEFT")
         end
     end
     ChatUI.UpdateThreadSearchBoxWidth()
@@ -1551,6 +1559,35 @@ function ChatUI.BuildConversationPane(rightPane)
     threadHeader:SetHeight(ChatUI.HEADER_HEIGHT)
     Widgets.StylePanel(threadHeader, Theme.HEADER_BG, Theme.BORDER_SUBTLE)
     ui.threadHeader = threadHeader
+
+    local sidebarToggleBtn = Widgets.CreateActionButton(threadHeader, "<", function()
+        if ChatWindow.ToggleSidebar then
+            ChatWindow.ToggleSidebar()
+        end
+    end)
+    sidebarToggleBtn:SetSize(22, 20)
+    sidebarToggleBtn:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 6, -4)
+    Widgets.AttachTooltip(
+        sidebarToggleBtn,
+        function()
+            local collapsed = Store.GetChatSidebarCollapsed and Store.GetChatSidebarCollapsed() or false
+            return collapsed and "Expand Sidebar" or "Collapse Sidebar"
+        end,
+        function()
+            local collapsed = Store.GetChatSidebarCollapsed and Store.GetChatSidebarCollapsed() or false
+            if not collapsed then
+                return "Hides the left channel/DM sidebar to give the conversation pane full width."
+            end
+            local totalUnread = Store.GetTotalUnread and Store.GetTotalUnread() or 0
+            local activeUnread = (state.activeThreadId and Store.GetUnread) and Store.GetUnread(state.activeThreadId) or 0
+            local otherUnread = math.max(0, totalUnread - activeUnread)
+            if otherUnread > 0 then
+                return "Shows the left channel/DM sidebar (" .. tostring(otherUnread) .. " unread in other threads)."
+            end
+            return "Shows the left channel/DM sidebar."
+        end
+    )
+    ui.sidebarToggleBtn = sidebarToggleBtn
 
     local threadSearchToken = 0
     ui.threadSearchBox = Widgets.CreateSearchBox(threadHeader, "Filter (-exclude)...", function(text)
@@ -1764,7 +1801,7 @@ function ChatUI.BuildConversationPane(rightPane)
     end, "Mute both your microphone and incoming party voice audio.")
 
     ui.threadTitle = threadHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ui.threadTitle:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 8, -6)
+    ui.threadTitle:SetPoint("TOPLEFT", sidebarToggleBtn, "TOPRIGHT", 6, -2)
     ui.threadTitle:SetPoint("TOPRIGHT", ui.threadSearchBox, "TOPLEFT", -8, -6)
     ui.threadTitle:SetJustifyH("LEFT")
     ui.threadTitle:SetWordWrap(false)

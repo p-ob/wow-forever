@@ -35,10 +35,18 @@ local state = {
     resizeTimerPending = false,
     pendingResizeW = nil,
     pendingResizeH = nil,
+    combatAutoCollapsed = false,
+    fadeActive = true,
+    fadeIdleElapsed = 0,
+    fadePollAccum = 0,
+    currentAlpha = 1.0,
 }
 
 local NAV_TAB_WIDTH = 78
 local RESIZE_THROTTLE_SECONDS = 0.06
+local IDLE_FADE_DELAY = 0.6
+local FADE_OUT_SPEED = 1.8
+local FADE_POLL_INTERVAL = 0.08
 
 ---@param tab string
 ---@return table?
@@ -146,8 +154,12 @@ end
 ---@param collapsed boolean
 ---@param skipPersist? boolean
 ---@param skipSound? boolean
-local function applyCollapsedState(collapsed, skipPersist, skipSound)
+---@param isCombatAuto? boolean
+local function applyCollapsedState(collapsed, skipPersist, skipSound, isCombatAuto)
     state.isCollapsed = collapsed and true or false
+    if not isCombatAuto then
+        state.combatAutoCollapsed = false
+    end
     if not ui.frame then
         return
     end
@@ -155,6 +167,8 @@ local function applyCollapsedState(collapsed, skipPersist, skipSound)
     if not skipPersist then
         anchorToBottomLeft()
         Store.SetChatWindowCollapsed(state.isCollapsed)
+    elseif isCombatAuto and ui.frame:IsShown() then
+        anchorToBottomLeft()
     end
 
     state.applyingCollapse = true
@@ -185,7 +199,7 @@ local function applyCollapsedState(collapsed, skipPersist, skipSound)
     MainWindow.UpdateUnreadBadge()
     syncEscProxy()
 
-    if not state.isCollapsed and not skipPersist then
+    if not state.isCollapsed and (not skipPersist or isCombatAuto) and ui.frame:IsShown() then
         notifyActivate(state.activeTab)
     end
     if not skipPersist and not skipSound and ui.frame:IsShown() then
@@ -239,6 +253,7 @@ function MainWindow.OpenTab(tab)
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()
     end
+    MainWindow.ApplyOpacity()
     syncEscProxy()
 end
 
@@ -320,6 +335,7 @@ function MainWindow.Show(tab)
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()
     end
+    MainWindow.ApplyOpacity()
     syncEscProxy()
     if not state.isCollapsed then
         notifyActivate(state.activeTab)
@@ -333,6 +349,7 @@ function MainWindow.Hide()
         return
     end
     local wasShown = ui.frame:IsShown()
+    state.combatAutoCollapsed = false
     notifyDeactivate(state.activeTab)
     ui.frame:Hide()
     Store.SetChatWindowShown(false)
@@ -356,13 +373,191 @@ function MainWindow.Toggle()
     end
 end
 
+---@return boolean
+local function isKeyboardFocusInsideMain()
+    if GetCurrentKeyBoardFocus then
+        local focus = GetCurrentKeyBoardFocus()
+        while focus do
+            if focus == ui.frame then
+                return true
+            end
+            focus = focus.GetParent and focus:GetParent() or nil
+        end
+    end
+    if UI.ChatWindow and UI.ChatWindow.HasInputFocus and UI.ChatWindow.HasInputFocus() then
+        return true
+    end
+    return false
+end
+
+---@return boolean
+local function isWindowInteractive()
+    if state.isDragging or state.isResizing then
+        return true
+    end
+    if ui.frame and ui.frame.IsMouseOver and ui.frame:IsMouseOver() then
+        return true
+    end
+    if Widgets.IsContextMenuShown and Widgets.IsContextMenuShown() then
+        return true
+    end
+    if UI.AnalyticsView and UI.AnalyticsView.IsChannelDropdownShown and UI.AnalyticsView.IsChannelDropdownShown() then
+        return true
+    end
+    if isKeyboardFocusInsideMain() then
+        return true
+    end
+    return false
+end
+
+---@param elapsed? number
+---@param immediate? boolean
+function MainWindow.UpdateFade(elapsed, immediate)
+    if not ui.frame then
+        return
+    end
+    local activeAlpha = Store.GetWindowOpacity()
+    local idleAlpha = Store.GetIdleOpacity and Store.GetIdleOpacity() or nil
+    if not idleAlpha then
+        state.fadeActive = true
+        state.fadeIdleElapsed = 0
+        state.currentAlpha = activeAlpha
+        ui.frame:SetAlpha(activeAlpha)
+        return
+    end
+
+    local interactive = isWindowInteractive()
+    if interactive then
+        state.fadeActive = true
+        state.fadeIdleElapsed = 0
+        if state.currentAlpha ~= activeAlpha then
+            state.currentAlpha = activeAlpha
+            ui.frame:SetAlpha(activeAlpha)
+        end
+        return
+    end
+
+    local targetAlpha = activeAlpha
+    local dt = (type(elapsed) == "number" and elapsed > 0) and elapsed or 0
+    state.fadeIdleElapsed = (state.fadeIdleElapsed or 0) + dt
+    if immediate or state.fadeIdleElapsed >= IDLE_FADE_DELAY then
+        state.fadeActive = false
+        targetAlpha = math.min(activeAlpha, idleAlpha)
+    end
+
+    local cur = (type(state.currentAlpha) == "number") and state.currentAlpha or activeAlpha
+    if immediate or not elapsed or elapsed <= 0 then
+        state.currentAlpha = targetAlpha
+        ui.frame:SetAlpha(targetAlpha)
+        return
+    end
+
+    local diff = targetAlpha - cur
+    if math.abs(diff) <= 0.005 then
+        if cur ~= targetAlpha then
+            state.currentAlpha = targetAlpha
+            ui.frame:SetAlpha(targetAlpha)
+        end
+        return
+    end
+
+    local step = FADE_OUT_SPEED * elapsed
+    cur = math.max(targetAlpha, cur - step)
+    state.currentAlpha = cur
+    ui.frame:SetAlpha(cur)
+end
+
+local function onFadeUpdate(_, elapsed)
+    local dt = (type(elapsed) == "number" and elapsed > 0) and elapsed or 0
+    local activeAlpha = Store.GetWindowOpacity()
+    local idleAlpha = Store.GetIdleOpacity and Store.GetIdleOpacity() or nil
+    if not idleAlpha then
+        MainWindow.UpdateFade(0, true)
+        if ui.frame then
+            ui.frame:SetScript("OnUpdate", nil)
+        end
+        return
+    end
+    -- Detect renewed interaction immediately (no polling throttle) so hover/focus snaps to active opacity on the first frame.
+    if (not state.fadeActive or (state.currentAlpha or activeAlpha) < activeAlpha) and isWindowInteractive() then
+        state.fadePollAccum = 0
+        MainWindow.UpdateFade(0, true)
+        return
+    end
+    local targetSteady = state.fadeActive and activeAlpha or math.min(activeAlpha, idleAlpha)
+    local isTransitioning = math.abs((state.currentAlpha or activeAlpha) - targetSteady) > 0.005
+    if not isTransitioning then
+        state.fadePollAccum = (state.fadePollAccum or 0) + dt
+        if state.fadePollAccum < FADE_POLL_INTERVAL then
+            return
+        end
+        local stepDt = state.fadePollAccum
+        state.fadePollAccum = 0
+        MainWindow.UpdateFade(stepDt, false)
+    else
+        state.fadePollAccum = 0
+        MainWindow.UpdateFade(dt, false)
+    end
+end
+
+local function syncFadeUpdater()
+    if not ui.frame then
+        return
+    end
+    local hasIdleFade = (Store.GetIdleOpacity and Store.GetIdleOpacity() ~= nil) and true or false
+    if hasIdleFade and ui.frame:IsShown() then
+        ui.frame:SetScript("OnUpdate", onFadeUpdate)
+    else
+        ui.frame:SetScript("OnUpdate", nil)
+    end
+end
+
+function MainWindow.NotifyInteraction()
+    if not ui.frame or not ui.frame:IsShown() then
+        return
+    end
+    if Store.GetIdleOpacity and Store.GetIdleOpacity() then
+        state.fadeActive = true
+        state.fadeIdleElapsed = 0
+        local activeAlpha = Store.GetWindowOpacity()
+        state.currentAlpha = activeAlpha
+        ui.frame:SetAlpha(activeAlpha)
+    end
+end
+
 function MainWindow.ApplyOpacity()
     local alpha = Store.GetWindowOpacity()
     if ui.frame then
-        ui.frame:SetAlpha(alpha)
+        syncFadeUpdater()
+        if Store.GetIdleOpacity and Store.GetIdleOpacity() then
+            MainWindow.UpdateFade(0, true)
+        else
+            state.currentAlpha = alpha
+            ui.frame:SetAlpha(alpha)
+        end
     end
     if UI.DetailDrawer and UI.DetailDrawer.ApplyOpacity then
         UI.DetailDrawer.ApplyOpacity()
+    end
+end
+
+function MainWindow.OnCombatStarted()
+    if not (Store.GetAutoCollapseInCombat and Store.GetAutoCollapseInCombat()) then
+        return
+    end
+    if ui.frame and ui.frame:IsShown() and not state.isCollapsed then
+        state.combatAutoCollapsed = true
+        applyCollapsedState(true, true, true, true)
+    end
+end
+
+function MainWindow.OnCombatEnded()
+    if not state.combatAutoCollapsed then
+        return
+    end
+    state.combatAutoCollapsed = false
+    if Store.GetRestoreAfterCombat and Store.GetRestoreAfterCombat() and ui.frame and ui.frame:IsShown() and state.isCollapsed then
+        applyCollapsedState(false, true, true, true)
     end
 end
 
@@ -726,7 +921,16 @@ function MainWindow.Init()
         applyResizeLayout(w, h)
     end)
 
+    frame:SetScript("OnShow", function()
+        syncFadeUpdater()
+        if Store.GetIdleOpacity and Store.GetIdleOpacity() then
+            MainWindow.UpdateFade(0, true)
+        end
+    end)
+
     frame:SetScript("OnHide", function()
+        state.combatAutoCollapsed = false
+        frame:SetScript("OnUpdate", nil)
         notifyDeactivate(state.activeTab)
         Store.SetChatWindowShown(false)
         if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
