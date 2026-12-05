@@ -438,7 +438,7 @@ function ChatUI.BuildPartyAwardsPane(rightPane)
                 GameTooltip:AddDoubleLine("Uncommon+ Loot Drops:", tostring(t.lootCount), 0.72, 0.76, 0.84, 0.75, 0.52, 0.99)
             end
             if (t.messageCount or 0) > 0 then
-                GameTooltip:AddDoubleLine("Party Chat Messages:", tostring(t.messageCount), 0.72, 0.76, 0.84, 0.43, 0.91, 0.72)
+                GameTooltip:AddDoubleLine("Recent Party Messages:", tostring(t.messageCount), 0.72, 0.76, 0.84, 0.43, 0.91, 0.72)
             end
         end
         GameTooltip:Show()

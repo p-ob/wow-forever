@@ -862,6 +862,9 @@ function Actions.ComputePartyAwards(party)
         local item = party.loot[i]
         if type(item) == "table" then
             local q = (type(item.quality) == "number") and item.quality or 1
+            if q >= 2 then
+                totals.lootCount = totals.lootCount + 1
+            end
             if q >= 2 and type(item.winnerKey) == "string" and item.winnerKey ~= "" then
                 local m = byKey[item.winnerKey]
                 local c = getOrCreateCandidate(
@@ -874,7 +877,6 @@ function Actions.ComputePartyAwards(party)
                     false
                 )
                 c.lootWins = c.lootWins + 1
-                totals.lootCount = totals.lootCount + 1
                 if item.winnerRollType == "need" or item.winType == "need" then
                     c.needWins = c.needWins + 1
                 end

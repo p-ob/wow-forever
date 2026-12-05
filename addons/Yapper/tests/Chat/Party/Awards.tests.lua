@@ -528,6 +528,10 @@ return function(T)
                 end
 
                 T.assertTrue(byKey["hunter"].mvpScore > byKey["rogue"].mvpScore, "top DPS (+27k dmg, clean positioning) beats #2 DPS despite 13 kicks")
+                T.assertTrue(byKey["hunter"].roleScore >= 58, "top DPS earns >= 58 Role Impact")
+                T.assertTrue((byKey["hunter"].roleScore - byKey["rogue"].roleScore) >= 8, "top-relative DPS formula separates #1 and #2 by >= 8 Role Impact pts")
+                T.assertTrue(byKey["tank"].roleScore >= 50, "solo tank soaking ~68% damage earns >= 50 Role Impact")
+                T.assertTrue(byKey["healer"].roleScore >= 50, "solo healer with ~77% healing and 0 deaths earns >= 50 Role Impact")
                 T.assertTrue(byKey["tank"].mvpScore >= 75, "clean solo tank soaking ~68% damage scores competitively (>= 75)")
                 T.assertTrue(byKey["healer"].mvpScore >= 75, "clean solo healer with ~77% healing and 0 deaths scores competitively (>= 75)")
                 T.assertNotNil(res.totals, "exposes party-wide run totals")
