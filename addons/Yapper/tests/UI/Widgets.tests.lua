@@ -97,5 +97,49 @@ return function(T)
                 _G.PlaySound = nil
             end,
         },
+        {
+            name = "Select/context menu intercepts mouse wheel and closes when scrolling outside or scrolling a scroll pane",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+                Mock.LoadModule("addons/Yapper/src/UI/Widgets.lua", "Yapper", ns)
+
+                local anchor = CreateFrame("Button", nil, UIParent)
+                ns.Widgets.ShowSelectMenu("Filter Display Mode", {
+                    { value = "collapse", label = "Collapse" },
+                    { value = "dim", label = "Dim" },
+                }, "collapse", function() end, { anchor = anchor })
+
+                T.assertTrue(ns.Widgets.IsContextMenuShown(), "menu is shown")
+                local catcher = _G["YapperContextMenuCatcher"]
+                local menuFrame = _G["YapperContextMenuFrame"]
+                T.assertNotNil(catcher, "catcher created")
+                T.assertNotNil(menuFrame, "menu frame created")
+
+                -- Scrolling directly over the menu frame consumes wheel without closing it
+                local menuWheel = menuFrame:GetScript("OnMouseWheel")
+                T.assertNotNil(menuWheel, "menu frame intercepts mouse wheel")
+                menuWheel(menuFrame, -1)
+                T.assertTrue(ns.Widgets.IsContextMenuShown(), "scrolling over menu keeps it open")
+
+                -- Scrolling outside the menu (on the catcher) dismisses it
+                local catcherWheel = catcher:GetScript("OnMouseWheel")
+                T.assertNotNil(catcherWheel, "catcher intercepts mouse wheel")
+                catcherWheel(catcher, -1)
+                T.assertFalse(ns.Widgets.IsContextMenuShown(), "scrolling outside closes menu")
+
+                -- Scrolling a ScrollPane also closes an open menu
+                local paneParent = CreateFrame("Frame", nil, UIParent)
+                local scroll, _, _, updateScroll = ns.Widgets.CreateScrollPane(paneParent)
+                updateScroll(600)
+                ns.Widgets.ShowSelectMenu("Filter Display Mode", {
+                    { value = "collapse", label = "Collapse" },
+                }, "collapse", function() end, { anchor = anchor })
+                T.assertTrue(ns.Widgets.IsContextMenuShown(), "menu re-opened")
+                scroll:GetScript("OnMouseWheel")(scroll, -1)
+                T.assertFalse(ns.Widgets.IsContextMenuShown(), "scrolling a scroll pane closes menu")
+            end,
+        },
     })
 end
