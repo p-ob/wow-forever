@@ -989,6 +989,37 @@ function Store.GetUnread(threadId)
     return unreadCounts[threadId] or 0
 end
 
+---@param threadId string
+---@return boolean
+function Store.IsPriorityThread(threadId)
+    if type(threadId) ~= "string" or threadId == "" then
+        return false
+    end
+    if threadId:sub(1, 3) == "dm:" or threadId:sub(1, 5) == "bnet:" then
+        return true
+    end
+    if threadId:sub(1, 6) == "party:" then
+        local partyId = threadId:sub(7)
+        return (partyId ~= "") and (not Store.GetPartyById or Store.GetPartyById(partyId) ~= nil)
+    end
+    if threadId == "channel:Guild" or threadId == "channel:Officer" then
+        local chName = threadId:sub(9)
+        return not (Store.IsChatChannelMuted and Store.IsChatChannelMuted(chName))
+    end
+    return false
+end
+
+---Returns true when at least one unread priority thread (DM, Battle.net DM, Party/Raid, or unmuted Guild/Officer) exists.
+---@return boolean
+function Store.HasPriorityUnread()
+    for threadId, count in pairs(unreadCounts) do
+        if type(count) == "number" and count > 0 and Store.IsPriorityThread(threadId) then
+            return true
+        end
+    end
+    return false
+end
+
 ---@return integer
 function Store.GetTotalUnread()
     local total = 0
