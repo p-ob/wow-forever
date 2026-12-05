@@ -102,11 +102,9 @@ return function(T)
                 -- Exercise slash commands end-to-end
                 local runSlash = SlashCmdList["YAPPER"]
                 T.assertNotNil(runSlash, "/yap slash command registered")
-                runSlash("analytics")
-                runSlash("party")
-                runSlash("loot")
+                runSlash("")
                 runSlash("settings")
-                runSlash("chat")
+                runSlash("help")
                 Mock.FlushTimers()
             end,
         },
