@@ -119,7 +119,7 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     ui.partyLootFilterBtn:SetSize(88, 22)
     ui.partyLootFilterBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
     ui.partyLootFilterBtn:Hide()
-    Widgets.AttachTooltip(ui.partyLootFilterBtn, "Loot Quality Filter", "Cycle between Uncommon+ (default), Rare+, and All Loot.")
+    Widgets.AttachTooltip(ui.partyLootFilterBtn, "Loot Quality Filter", "Cycle between Uncommon+ (default), Rare+, and Epic+.")
 
     ui.partyPullBtn = Widgets.CreateActionButton(partyTabBar, "Pull", function(_, button)
         if button == "RightButton" then

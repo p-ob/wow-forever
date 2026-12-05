@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Hide Blizzard Damage Meter (keep recording)**: added a **Hide Blizzard Damage Meter (keep recording)** option under **Settings → Interface** that keeps the `damageMeterEnabled` CVar enabled so Yapper's Party Stats always record while making Blizzard's on-screen `DamageMeter` / `DamageMeterSessionWindow*` frames invisible and click-through (combat-safe via alpha/mouse hooks, and temporarily visible while Edit Mode is open).
 
 ### Fixed
-- **Quality-aware party loot pruning**: raised `MAX_PARTY_LOOT` from `100` to `200` and evicted the oldest lowest-quality item first (Poor → Common → Uncommon → Rare → Epic+) so grey/white trash drops can no longer push Rare/Epic/Uncommon drops out of the Party `Loot` tab, and improved uncached item quality resolution via `C_Item.GetItemQualityByID` and `GetLootRollItemInfo`.
+- **Uncommon+ party loot storage & quality-aware pruning**: party loot now stores only Uncommon (green) or higher drops (switching the Loot tab filter cycle to `Uncommon+` / `Rare+` / `Epic+`), raises `MAX_PARTY_LOOT` to `200`, evicts the oldest lowest-quality item first so Rare/Epic drops are never pushed out by lower-quality drops, and improves uncached item quality resolution via `C_Item.GetItemQualityByID` and `GetLootRollItemInfo`.
 - **Active party preserved across WoW quit & rejoin**: stopped calling `Store.SyncActiveParty()` prematurely during `ADDON_LOADED` (before WoW finishes hydrating group state on login) and deferred initial-login archiving by 2s in `PLAYER_ENTERING_WORLD` when `IsInGroup()` is still `false`, preventing Yapper from archiving a still-live party and creating a duplicate empty thread on relog.
 
 ### Changed

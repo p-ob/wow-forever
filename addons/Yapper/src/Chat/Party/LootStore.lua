@@ -9,6 +9,7 @@ local Store = ns.Store
 -- ============================================================================
 
 local MAX_PARTY_LOOT = 200
+local MIN_STORED_LOOT_QUALITY = 2 -- Uncommon (green) or higher
 local lootSeq = 0
 
 local QUALITY_BY_HEX = {
@@ -169,15 +170,18 @@ end
 ---@param pending? boolean
 ---@param qualityOverride? integer
 ---@param iconOverride? integer|string
----@return YapperPartyLootItem
+---@return YapperPartyLootItem?
 local function createLootEntry(active, itemLink, idOverride, quantity, pending, qualityOverride, iconOverride)
-    active.loot = active.loot or {}
-    lootSeq = lootSeq + 1
-    local now = time()
     local itemName, itemID, quality, icon = parseItemLinkMeta(itemLink)
     if type(qualityOverride) == "number" and qualityOverride >= 0 then
         quality = qualityOverride
     end
+    if (quality or 1) < MIN_STORED_LOOT_QUALITY then
+        return nil
+    end
+    active.loot = active.loot or {}
+    lootSeq = lootSeq + 1
+    local now = time()
     if iconOverride ~= nil and not icon then
         icon = iconOverride
     end
@@ -274,8 +278,7 @@ function Store.RecordPartyLootRollStart(rollID)
             rollIcon = tex
         end
     end
-    createLootEntry(active, link, rollEntryId, qty, true, rollQuality, rollIcon)
-    return true
+    return createLootEntry(active, link, rollEntryId, qty, true, rollQuality, rollIcon) ~= nil
 end
 
 ---@param text string
@@ -307,6 +310,9 @@ function Store.RecordPartyLootChat(text)
         local rk = rollKind:lower()
         if rk == "need" or rk == "greed" or rk == "disenchant" or rk == "transmog" then
             local entry = findMatchingLootEntry(active, itemLink, 30) or createLootEntry(active, itemLink, nil, qty, true)
+            if not entry then
+                return false
+            end
             local dName, pKey, cls = Store.ResolvePartyParticipant(active, roller)
             upsertLootRoll(entry, dName, pKey, cls, rk, tonumber(rollNumStr))
             return true
@@ -325,6 +331,9 @@ function Store.RecordPartyLootChat(text)
         local rk = selKind:lower()
         if rk == "need" or rk == "greed" or rk == "disenchant" or rk == "transmog" then
             local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, true)
+            if not entry then
+                return false
+            end
             local dName, pKey, cls = Store.ResolvePartyParticipant(active, selPlayer)
             upsertLootRoll(entry, dName, pKey, cls, rk, nil)
             return true
@@ -340,6 +349,9 @@ function Store.RecordPartyLootChat(text)
     end
     if passPlayer then
         local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, true)
+        if not entry then
+            return false
+        end
         local dName, pKey, cls = Store.ResolvePartyParticipant(active, passPlayer)
         upsertLootRoll(entry, dName, pKey, cls, "pass", nil)
         return true
@@ -348,6 +360,9 @@ function Store.RecordPartyLootChat(text)
     -- 4. Everyone passed
     if clean:match("^Everyone passed on: __ITEM__") then
         local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, false)
+        if not entry then
+            return false
+        end
         entry.pending = nil
         entry.allPassed = true
         entry.winnerRollType = "all_passed"
@@ -364,6 +379,9 @@ function Store.RecordPartyLootChat(text)
     end
     if winPlayer then
         local entry = findMatchingLootEntry(active, itemLink, 15) or createLootEntry(active, itemLink, nil, qty, false)
+        if not entry then
+            return false
+        end
         local dName, pKey, cls = Store.ResolvePartyParticipant(active, winPlayer)
         entry.pending = nil
         entry.allPassed = nil
@@ -409,6 +427,9 @@ function Store.RecordPartyLootChat(text)
             end
         end
         local entry = createLootEntry(active, itemLink, nil, qty, false)
+        if not entry then
+            return false
+        end
         entry.winnerName = dName
         entry.winnerKey = pKey
         entry.winnerClass = cls
@@ -447,6 +468,9 @@ function Store.SyncEncounterLootDrop(encounterID, lootListKey)
     end
     if not entry then
         entry = createLootEntry(active, drop.itemHyperlink, encEntryId, nil, true)
+        if not entry then
+            return false
+        end
     end
 
     local allPassed = (not Util.HasSecret(drop.allPassed)) and drop.allPassed and true or nil
@@ -530,7 +554,7 @@ function Store.GetPartyLoot(partyId, minQuality)
             end
         end
     end
-    local minQ = minQuality or 0
+    local minQ = math.max(MIN_STORED_LOOT_QUALITY, minQuality or 0)
     ---@type YapperPartyLootItem[]
     local out = {}
     for i = #thread.loot, 1, -1 do

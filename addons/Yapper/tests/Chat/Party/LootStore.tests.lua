@@ -17,6 +17,7 @@ return function(T)
                 T.assertTrue(active ~= nil, "active party created")
 
                 local blueItem = "|cff0070dd|Hitem:5194::::::::20:::::::|h[Taskmaster Axe]|h|r"
+                local greenItem = "|cff1eff00|Hitem:1235::::::::20:::::::|h[Defias Rapier]|h|r"
                 local grayItem = "|cff9d9d9d|Hitem:1234::::::::10:::::::|h[Broken Fang]|h|r"
 
                 -- Simulate full group loot roll sequence
@@ -28,31 +29,32 @@ return function(T)
                 -- Immediate redundant "You receive loot:" echo should be deduplicated
                 T.assertFalse(ns.Store.RecordPartyLootChat("You receive loot: " .. blueItem .. "."), "deduped receive loot echo")
 
-                -- Direct gray loot
-                T.assertTrue(ns.Store.RecordPartyLootChat("Borin Ironbrook receives loot: " .. grayItem .. "x2."), "recorded direct gray loot")
+                -- Direct gray loot is ignored (< Uncommon); green loot is recorded
+                T.assertFalse(ns.Store.RecordPartyLootChat("Borin Ironbrook receives loot: " .. grayItem .. "x2."), "ignores direct gray loot")
+                T.assertTrue(ns.Store.RecordPartyLootChat("Borin Ironbrook receives loot: " .. greenItem .. "x2."), "recorded direct green loot")
 
-                -- Quality filtering (Uncommon+ = 2 default)
-                local uncommonPlus = ns.Store.GetPartyLoot(active.id, 2)
-                T.assertEqual(#uncommonPlus, 1, "Uncommon+ filter returns 1 blue drop")
+                -- Quality filtering (Uncommon+ = 2, Rare+ = 3)
+                local rarePlus = ns.Store.GetPartyLoot(active.id, 3)
+                T.assertEqual(#rarePlus, 1, "Rare+ filter returns 1 blue drop")
 
                 -- Loot winner tally
-                local tally = ns.Store.GetPartyLootTally(active.id, 2)
-                T.assertEqual(#tally, 1, "1 winner in Uncommon+ tally")
-                T.assertEqual(tally[1].count, 1, "winner won 1 item")
-                T.assertEqual(tally[1].needCount, 1, "winner won 1 via Need")
-                local allTally = ns.Store.GetPartyLootTally(active.id, 0)
-                T.assertEqual(#allTally, 2, "2 winners in All Loot tally")
-                T.assertEqual(uncommonPlus[1].itemName, "Taskmaster Axe", "item name parsed")
-                T.assertEqual(uncommonPlus[1].quality, 3, "rare quality parsed from hex")
-                T.assertEqual(uncommonPlus[1].winnerRollType, "need", "winner roll type")
-                T.assertEqual(uncommonPlus[1].winnerRoll, 88, "winner roll value")
-                T.assertEqual(#uncommonPlus[1].rolls, 2, "2 participant rolls recorded")
-                T.assertTrue(uncommonPlus[1].rolls[1].isWinner == true, "winner sorted first")
-                T.assertEqual(uncommonPlus[1].rolls[2].roll, 42, "second roll preserved")
+                local rareTally = ns.Store.GetPartyLootTally(active.id, 3)
+                T.assertEqual(#rareTally, 1, "1 winner in Rare+ tally")
+                T.assertEqual(rareTally[1].count, 1, "winner won 1 item")
+                T.assertEqual(rareTally[1].needCount, 1, "winner won 1 via Need")
+                local uncommonTally = ns.Store.GetPartyLootTally(active.id, 2)
+                T.assertEqual(#uncommonTally, 2, "2 winners in Uncommon+ tally")
+                T.assertEqual(rarePlus[1].itemName, "Taskmaster Axe", "item name parsed")
+                T.assertEqual(rarePlus[1].quality, 3, "rare quality parsed from hex")
+                T.assertEqual(rarePlus[1].winnerRollType, "need", "winner roll type")
+                T.assertEqual(rarePlus[1].winnerRoll, 88, "winner roll value")
+                T.assertEqual(#rarePlus[1].rolls, 2, "2 participant rolls recorded")
+                T.assertTrue(rarePlus[1].rolls[1].isWinner == true, "winner sorted first")
+                T.assertEqual(rarePlus[1].rolls[2].roll, 42, "second roll preserved")
 
-                local allLoot = ns.Store.GetPartyLoot(active.id, 0)
-                T.assertEqual(#allLoot, 2, "All Loot filter returns both blue and gray drops")
-                T.assertEqual(allLoot[1].quantity, 2, "stack quantity parsed on gray drop")
+                local uncommonPlus = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#uncommonPlus, 2, "Uncommon+ filter returns both blue and green drops")
+                T.assertEqual(uncommonPlus[1].quantity, 2, "stack quantity parsed on green drop")
 
                 -- Ready check tracking
                 ns.Store.StartReadyCheck()
@@ -116,7 +118,7 @@ return function(T)
             end,
         },
         {
-            name = "Quality-aware pruning preserves Rare/Uncommon drops when grey/white trash exceeds MAX_PARTY_LOOT",
+            name = "Ignores grey/white loot and uses quality-aware pruning to preserve Rare/Epic drops",
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadYapperCore()
@@ -126,16 +128,22 @@ return function(T)
                 local active = ns.Store.SyncActiveParty("Party-RFK")
 
                 local blueLink = "|cff0070dd|Hitem:6687::::::::30:::::::|h[Corpsemaker]|h|r"
-                T.assertTrue(ns.Store.RecordPartyLootChat("You won: " .. blueLink), "recorded rare boss drop")
+                local whiteLink = "|cffffffff|Hitem:2589::::::::30:::::::|h[Linen Cloth]|h|r"
+                local greyLink = "|cff9d9d9d|Hitem:2934::::::::30:::::::|h[Ruined Pelt]|h|r"
 
-                -- Flood with 220 grey/white trash drops across the rest of the dungeon
+                T.assertTrue(ns.Store.RecordPartyLootChat("You won: " .. blueLink), "recorded rare boss drop")
+                T.assertFalse(ns.Store.RecordPartyLootChat("Borin receives loot: " .. whiteLink), "ignores common white loot")
+                T.assertFalse(ns.Store.RecordPartyLootChat("Borin receives loot: " .. greyLink), "ignores poor grey loot")
+                T.assertEqual(#active.loot, 1, "only Uncommon+ stored")
+
+                -- Flood with 220 green drops across a long raid; Rare boss drop still survives
                 for i = 1, 220 do
-                    local trashLink = string.format("|cff9d9d9d|Hitem:%d::::::::30:::::::|h[Trash %d]|h|r", 90000 + i, i)
-                    ns.Store.RecordPartyLootChat("Borin receives loot: " .. trashLink)
+                    local greenLink = string.format("|cff1eff00|Hitem:%d::::::::30:::::::|h[Green Drop %d]|h|r", 90000 + i, i)
+                    ns.Store.RecordPartyLootChat("Borin receives loot: " .. greenLink)
                 end
 
                 local rares = ns.Store.GetPartyLoot(active.id, 3)
-                T.assertEqual(#rares, 1, "Rare boss drop survives 220 trash drops")
+                T.assertEqual(#rares, 1, "Rare boss drop survives 220 green drops")
                 T.assertEqual(rares[1].itemName, "Corpsemaker", "Corpsemaker preserved")
                 T.assertEqual(#active.loot, 200, "list stays bounded at MAX_PARTY_LOOT")
             end,

@@ -16,7 +16,7 @@ local ROLL_ROW_HEIGHT = 20
 ChatUI.PARTY_LOOT_FILTERS = {
     { minQ = 2, label = "Uncommon+", hex = "1eff00" },
     { minQ = 3, label = "Rare+", hex = "0070dd" },
-    { minQ = 0, label = "All Loot", hex = "e8dcc4" },
+    { minQ = 4, label = "Epic+", hex = "a335ee" },
 }
 
 ---@class YapperPartyLootRow: Button
