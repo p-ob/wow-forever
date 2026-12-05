@@ -201,5 +201,196 @@ return function(T)
                 T.assertEqual(sentCalls[5].kind, "rw", "RAID_WARNING mode uses SendRaidWarning")
             end,
         },
+        {
+            name = "GetWhisperAutocompleteCandidates orders party/raid, online friends/guildmates, recent DMs, and recent chatters with prefix matching and deduplication",
+            fn = function()
+                Mock.Reset()
+                Mock.SetState({ realm = "Camelot", playerName = "Alself", playerGuid = "Player-1001-0000SELF" })
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                -- Tier 1: Active party members (including self, cross-realm, and a player who also appears in friends & DMs)
+                Mock.SetState({ inGroup = true, inRaid = false })
+                local party = ns.Store.SyncActiveParty("Party-AC-1", true)
+                party.members["Alself-Camelot"] = { key = "Alself-Camelot", name = "Alself", guid = "Player-1001-0000SELF" }
+                party.members["Alice-Camelot"] = { key = "Alice-Camelot", name = "Alice" }
+                party.members["Alaric-Camelot"] = { key = "Alaric-Camelot", name = "Alaric" }
+                party.members["Alphonse-OtherRealm"] = { key = "Alphonse-OtherRealm", name = "Alphonse-OtherRealm" }
+                party.members["Algone-Camelot"] = { key = "Algone-Camelot", name = "Algone", left = true }
+
+                -- Tier 2a: Character friends (online + offline + duplicate of party member Alice)
+                local charFriends = {
+                    { name = "Albert", connected = true },
+                    { name = "Alice", connected = true },
+                    { name = "Alina", connected = false },
+                    { name = "Bob", connected = true },
+                }
+                Mock.Stub("C_FriendList", {
+                    GetNumFriends = function() return #charFriends end,
+                    GetFriendInfoByIndex = function(i) return charFriends[i] end,
+                })
+
+                -- Tier 2b: Guild roster (online + offline + self)
+                local guildRows = {
+                    { "Alfred-Camelot", "Member", 1, 60, "Mage", "Stormwind", "", "", true, 0, "MAGE" },
+                    { "Aloysius-Camelot", "Member", 1, 60, "Warrior", "Stormwind", "", "", false, 0, "WARRIOR" },
+                    { "Alself-Camelot", "Leader", 0, 60, "Paladin", "Stormwind", "", "", true, 0, "PALADIN" },
+                }
+                Mock.Stub("IsInGuild", function() return true end)
+                Mock.Stub("GetNumGuildMembers", function() return #guildRows, 2 end)
+                Mock.Stub("GetGuildRosterInfo", function(i)
+                    local r = guildRows[i]
+                    if r then
+                        return unpack(r)
+                    end
+                end)
+                ns.Actions.RefreshGuildCache()
+
+                -- Tier 3a & 3b: Recent DM partners (plus BNet DM which should be skipped) and recent chatters
+                local mockNow = 1000
+                Mock.Stub("time", function() return mockNow end)
+                ns.Store.RecordMessage("older chatter", "Alistair-Camelot", "General", "General", "Player-1001-0000C001", 2001)
+                mockNow = 1010
+                ns.Store.RecordMessage("hey there", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000C002", 2002)
+                mockNow = 1020
+                ns.Store.RecordMessage("newer chatter", "Alan-Camelot", "General", "General", "Player-1001-0000C003", 2003)
+                mockNow = 1030
+                ns.Store.RecordMessage("surname chatter", "Alvar Thornfield-Camelot", "General", "General", "Player-1001-0000C004", 2004)
+                mockNow = 1040
+                ns.Store.RecordMessage("dm ping", "Alex-Camelot", "Whisper", "Whisper", "Player-1001-0000C005", 2005)
+                ns.Store.RecordBNetMessage("alexbnet#1234", "AlexBNet", "AlexBNet#1234", 42, "bnet hi", false, 2006)
+
+                local matches = ChatUI.GetWhisperAutocompleteCandidates("al")
+                local expected = {
+                    "Alaric",              -- Tier 1 (party, alphabetical)
+                    "Alice",               -- Tier 1 (party, deduplicated from friends & DMs)
+                    "Alphonse-OtherRealm", -- Tier 1 (party, cross-realm preserved)
+                    "Albert",              -- Tier 2a (online character friend; offline Alina skipped)
+                    "Alfred",              -- Tier 2b (online guildmate; offline Aloysius & self skipped)
+                    "Alex",                -- Tier 3a (recent character DM; BNet DM skipped)
+                    "Alvar",               -- Tier 3b (most recent chatter, surname stripped to whisper token)
+                    "Alan",                -- Tier 3b (older chatter)
+                    "Alistair",            -- Tier 3b (oldest chatter)
+                }
+                T.assertEqual(#matches, #expected, "exact candidate count excluding self, offline, left, BNet, and non-matching")
+                for i = 1, #expected do
+                    T.assertEqual(matches[i], expected[i], "priority slot " .. i .. " matches " .. expected[i])
+                end
+
+                -- Case-insensitive prefix filtering
+                local crossMatches = ChatUI.GetWhisperAutocompleteCandidates("ALPHONSE-O")
+                T.assertEqual(#crossMatches, 1, "cross-realm prefix matches case-insensitively")
+                T.assertEqual(crossMatches[1], "Alphonse-OtherRealm", "cross-realm target returned")
+
+                local bobMatches = ChatUI.GetWhisperAutocompleteCandidates("bo")
+                T.assertEqual(#bobMatches, 1, "matches non-al friend")
+                T.assertEqual(bobMatches[1], "Bob", "Bob matched")
+
+                T.assertEqual(#ChatUI.GetWhisperAutocompleteCandidates("zzz"), 0, "unmatched prefix returns empty list")
+            end,
+        },
+        {
+            name = "OnTabPressed autocompletes and cycles /w, /whisper, /tell, and /t targets forward and backward, and falls back to target cycling otherwise",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                ChatUI.ui.inputWrap:Show()
+
+                -- Seed 3 matching players in priority order: Alice (party), Albert (friend), Alex (recent chatter)
+                Mock.SetState({ inGroup = true })
+                local party = ns.Store.SyncActiveParty("Party-Tab-1", true)
+                party.members["Alice-Camelot"] = { key = "Alice-Camelot", name = "Alice" }
+
+                Mock.Stub("C_FriendList", {
+                    GetNumFriends = function() return 1 end,
+                    GetFriendInfoByIndex = function() return { name = "Albert", connected = true } end,
+                })
+                ns.Store.RecordMessage("hi", "Alex-Camelot", "General", "General", "Player-1001-0000D001", 3001)
+
+                local input = ChatUI.ui.composeInput
+                local onTab = input:GetScript("OnTabPressed")
+                local onTextChanged = input:GetScript("OnTextChanged")
+
+                local shiftDown = false
+                Mock.Stub("IsShiftKeyDown", function() return shiftDown end)
+
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.state.allChatTarget = { label = "Say", chatType = "SAY", colorHex = "f0f0f0" }
+
+                -- 1. /w al + repeated Tab cycles Alice -> Albert -> Alex -> Alice, without changing All Chat target
+                input:SetText("/w al")
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Alice ", "first Tab completes highest-priority match with trailing space")
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "SAY", "All Chat target unchanged during whisper completion")
+
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Albert ", "second Tab cycles to online friend")
+
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Alex ", "third Tab cycles to recent chatter")
+
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Alice ", "fourth Tab wraps around to first match")
+
+                -- 2. Shift+Tab cycles backward
+                shiftDown = true
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Alex ", "Shift+Tab wraps backward to last match")
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Albert ", "second Shift+Tab steps backward")
+                shiftDown = false
+
+                -- 3. /whisper, /tell, and /t preserve their typed command prefix
+                input:SetText("/whisper al")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(input:GetText(), "/whisper Alice ", "/whisper prefix preserved")
+
+                input:SetText("/tell al")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(input:GetText(), "/tell Alice ", "/tell prefix preserved")
+
+                input:SetText("/t al")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(input:GetText(), "/t Alice ", "/t prefix preserved")
+
+                -- 4. Fallback to CycleComposeTarget when NOT completing a whisper target:
+                --    a) Normal message
+                input:SetText("hello world")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "YELL", "normal text falls back to All Chat target cycling (Say -> Yell)")
+                T.assertEqual(input:GetText(), "hello world", "normal text left untouched")
+
+                --    b) Whisper message body already started (Yell -> Party since inGroup = true)
+                input:SetText("/w Alice hello")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "PARTY", "completed whisper with message body falls back to target cycling (Yell -> Party)")
+                T.assertEqual(input:GetText(), "/w Alice hello", "whisper message body left untouched")
+
+                --    c) Non-whisper slash command (Party -> Say)
+                input:SetText("/say al")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "SAY", "non-whisper slash command falls back to target cycling (Party -> Say)")
+                T.assertEqual(input:GetText(), "/say al", "non-whisper slash command left untouched")
+
+                --    d) Whisper prefix with no matching player (Say -> Yell)
+                input:SetText("/w zzz")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "YELL", "unmatched whisper prefix falls back to target cycling (Say -> Yell)")
+                T.assertEqual(input:GetText(), "/w zzz", "unmatched whisper text left untouched")
+            end,
+        },
     })
 end
