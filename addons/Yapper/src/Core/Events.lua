@@ -122,14 +122,15 @@ end
 ---@param threadId? string
 ---@param isSelf? boolean
 ---@param rawText? string
-local function handleRecordedMessage(recorded, threadId, isSelf, rawText)
+---@param immediate? boolean
+local function handleRecordedMessage(recorded, threadId, isSelf, rawText, immediate)
     if not recorded then
         return
     end
     if threadId and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnNewMessage then
         ns.UI.ChatWindow.OnNewMessage(threadId, isSelf, rawText)
     end
-    if isSelf then
+    if isSelf and immediate ~= false then
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
             ns.UI.ChatWindow.Refresh()
         end
@@ -485,7 +486,7 @@ function HANDLERS.GUILD_MOTD(_, motdText)
             lastGuildMotdText = trimmed
             if trimmed ~= "" and Store.RecordGuildNotice then
                 local recorded, threadId = Store.RecordGuildNotice("motd", trimmed)
-                handleRecordedMessage(recorded, threadId, true)
+                handleRecordedMessage(recorded, threadId, true, nil, false)
             end
         end
     end
@@ -504,7 +505,7 @@ function HANDLERS.CHAT_MSG_GUILD_ACHIEVEMENT(_, text, playerName, _, _, _, _, _,
         end
         if Store.RecordGuildNotice then
             local recorded, threadId = Store.RecordGuildNotice("achievement", formatted, playerName, guid, lineID)
-            handleRecordedMessage(recorded, threadId, true)
+            handleRecordedMessage(recorded, threadId, true, nil, false)
         end
     end
 end
@@ -570,6 +571,12 @@ end
 function HANDLERS.PLAYER_REGEN_ENABLED()
     if ns.Actions and ns.Actions.RestoreDeferredWhoEvent then
         ns.Actions.RestoreDeferredWhoEvent()
+    end
+    if ns.Actions and ns.Actions.FlushDeferredBlizzardChatVisibility then
+        ns.Actions.FlushDeferredBlizzardChatVisibility()
+    end
+    if ns.Actions and ns.Actions.FlushDeferredDamageMeterVisibility then
+        ns.Actions.FlushDeferredDamageMeterVisibility()
     end
     schedulePartyStatsSnapshot()
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OnCombatEnded then
@@ -714,7 +721,7 @@ function HANDLERS.LOOT_HISTORY_UPDATE_ENCOUNTER(_, encounterID)
     for i = 1, #drops do
         local d = drops[i]
         local listKey = type(d) == "table" and (rawget(d, "lootListKey") or rawget(d, "lootListID")) or nil
-        if type(listKey) == "number" and Store.SyncEncounterLootDrop(encounterID, listKey) then
+        if not Util.HasSecret(listKey) and type(listKey) == "number" and Store.SyncEncounterLootDrop(encounterID, listKey) then
             anyUpdated = true
         end
     end
@@ -847,7 +854,8 @@ local function onLanguageEvent()
 end
 
 local function onDamageMeterEvent()
-    if Store.GetHideBlizzardDamageMeter and Store.GetHideBlizzardDamageMeter()
+    if not (InCombatLockdown and InCombatLockdown())
+        and Store.GetHideBlizzardDamageMeter and Store.GetHideBlizzardDamageMeter()
         and ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility
     then
         ns.Actions.ApplyBlizzardDamageMeterVisibility()
@@ -903,7 +911,7 @@ for ev, kind in pairs(SYSTEM_CHAT_EVENTS) do
             return
         end
         local recorded, threadId, isSelf = Store.RecordSystemMessage(kind, text, playerName, guid, lineID)
-        handleRecordedMessage(recorded, threadId, isSelf)
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
     end
 end
 
@@ -913,7 +921,7 @@ for ev, kind in pairs(COMBAT_CHAT_EVENTS) do
             return
         end
         local recorded, threadId, isSelf = Store.RecordCombatMessage(kind, text, lineID)
-        handleRecordedMessage(recorded, threadId, isSelf)
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
     end
 end
 
@@ -926,10 +934,10 @@ for ev, mode in pairs(BOSS_CHAT_EVENTS) do
             local formatted = formatNpcOrBossText(text, senderName, mode)
             if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
                 local threadId = Store.RecordPartySystemMessage("|cffffaa33" .. formatted .. "|r", "BossEmote")
-                handleRecordedMessage(threadId ~= nil, threadId, true)
+                handleRecordedMessage(threadId ~= nil, threadId, true, nil, false)
             else
                 local recorded, threadId, isSelf = Store.RecordSystemMessage("boss", formatted, "", nil, nil)
-                handleRecordedMessage(recorded, threadId, isSelf)
+                handleRecordedMessage(recorded, threadId, isSelf, nil, false)
             end
         end
     end
@@ -944,10 +952,10 @@ for ev, hex in pairs(BG_SYSTEM_EVENTS) do
             local colored = "|cff" .. hex .. text .. "|r"
             if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
                 local threadId = Store.RecordPartySystemMessage(colored, "BGAlert")
-                handleRecordedMessage(threadId ~= nil, threadId, true)
+                handleRecordedMessage(threadId ~= nil, threadId, true, nil, false)
             else
                 local recorded, threadId, isSelf = Store.RecordSystemMessage("bg", colored, "", nil, nil)
-                handleRecordedMessage(recorded, threadId, isSelf)
+                handleRecordedMessage(recorded, threadId, isSelf, nil, false)
             end
         end
     end

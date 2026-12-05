@@ -183,5 +183,41 @@ return function(T)
                 T.assertEqual(sys[1].m, "[DBM] Pull in 5s", "message text preserved")
             end,
         },
+        {
+            name = "ApplyBlizzardChatVisibility defers EnableMouse and SetHyperlinksEnabled during combat lockdown",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperActions()
+                ns.Store.Init()
+
+                local cf1 = {
+                    _alpha = 1,
+                    _mouse = true,
+                    _links = true,
+                    SetAlpha = function(self, a) self._alpha = a end,
+                    EnableMouse = function(self, v) self._mouse = v end,
+                    SetHyperlinksEnabled = function(self, v) self._links = v end,
+                }
+                _G.NUM_CHAT_WINDOWS = 1
+                _G.ChatFrame1 = cf1
+
+                local inCombat = true
+                _G.InCombatLockdown = function() return inCombat end
+                ns.Store.SetHideBlizzardChat(true)
+                ns.Actions.ApplyBlizzardChatVisibility()
+                T.assertEqual(cf1._alpha, 0, "alpha set to 0 during combat")
+                T.assertTrue(cf1._mouse, "EnableMouse deferred during combat")
+                T.assertTrue(cf1._links, "SetHyperlinksEnabled deferred during combat")
+
+                inCombat = false
+                ns.Actions.FlushDeferredBlizzardChatVisibility()
+                T.assertFalse(cf1._mouse, "EnableMouse applied after combat")
+                T.assertFalse(cf1._links, "SetHyperlinksEnabled applied after combat")
+
+                _G.InCombatLockdown = nil
+                _G.NUM_CHAT_WINDOWS = nil
+                _G.ChatFrame1 = nil
+            end,
+        },
     })
 end
