@@ -247,10 +247,13 @@ return function(T)
                 end)
                 ns.Actions.RefreshGuildCache()
 
-                -- Tier 3a & 3b: Recent DM partners (plus BNet DM which should be skipped) and recent chatters
+                -- Tier 3a & 3b: Recent DM partners (plus BNet DM & archived recycled-name key which should be skipped) and recent chatters
                 local mockNow = 1000
                 Mock.Stub("time", function() return mockNow end)
                 ns.Store.RecordMessage("older chatter", "Alistair-Camelot", "General", "General", "Player-1001-0000C001", 2001)
+                mockNow = 1005
+                ns.Store.RecordMessage("old pinned dm", "Alpin-Camelot", "Whisper", "Whisper", "Player-1001-0000C006", 2007)
+                ns.Store.SetDMPinned("Alpin-Camelot", true)
                 mockNow = 1010
                 ns.Store.RecordMessage("hey there", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000C002", 2002)
                 mockNow = 1020
@@ -260,6 +263,10 @@ return function(T)
                 mockNow = 1040
                 ns.Store.RecordMessage("dm ping", "Alex-Camelot", "Whisper", "Whisper", "Player-1001-0000C005", 2005)
                 ns.Store.RecordBNetMessage("alexbnet#1234", "AlexBNet", "AlexBNet#1234", 42, "bnet hi", false, 2006)
+                -- Simulate an archived recycled-name record in Store ("<Name>-<Realm>#<GUID>")
+                local db = ns.Store.GetDB()
+                db.players["Alarchived-Camelot#DEAD"] = { name = "Alarchived", lastSeen = 1050, messages = {} }
+                table.insert(ns.Store.GetChronologicalFeed(), { t = 1050, c = 1, m = "archived", playerKey = "Alarchived-Camelot#DEAD" })
 
                 local matches = ChatUI.GetWhisperAutocompleteCandidates("al")
                 local expected = {
@@ -268,8 +275,9 @@ return function(T)
                     "Alphonse-OtherRealm", -- Tier 1 (party, cross-realm preserved)
                     "Albert",              -- Tier 2a (online character friend; offline Alina skipped)
                     "Alfred",              -- Tier 2b (online guildmate; offline Aloysius & self skipped)
-                    "Alex",                -- Tier 3a (recent character DM; BNet DM skipped)
-                    "Alvar",               -- Tier 3b (most recent chatter, surname stripped to whisper token)
+                    "Alex",                -- Tier 3a (newer unpinned DM sorts before older pinned DM; BNet DM skipped)
+                    "Alpin",               -- Tier 3a (older pinned DM)
+                    "Alvar",               -- Tier 3b (most recent chatter, surname stripped to whisper token; archived #DEAD skipped)
                     "Alan",                -- Tier 3b (older chatter)
                     "Alistair",            -- Tier 3b (oldest chatter)
                 }

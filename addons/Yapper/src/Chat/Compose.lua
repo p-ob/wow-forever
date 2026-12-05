@@ -325,6 +325,10 @@ local function formatWhisperTargetName(rawName, playerKey, player)
     if type(source) ~= "string" or source == "" or Util.HasSecret(source) then
         return nil
     end
+    -- Archived recycled-name records in Store use "<Name>-<Realm>#<GUID>" keys and are not addressable characters.
+    if source:find("#", 1, true) or (type(playerKey) == "string" and playerKey:find("#", 1, true)) then
+        return nil
+    end
     local normKey, display = Util.NormalizePlayer(source)
     local checkKey = (type(playerKey) == "string" and playerKey ~= "") and playerKey or normKey
     if Util.IsSelfPlayer and Util.IsSelfPlayer(checkKey, player) then
@@ -362,6 +366,18 @@ local function compareRecentChatterDesc(a, b)
         return a.lastSeen > b.lastSeen
     end
     return a.token:lower() < b.token:lower()
+end
+
+---@param a YapperDMThreadSummary
+---@param b YapperDMThreadSummary
+---@return boolean
+local function compareDMRecencyDesc(a, b)
+    local ta = a.lastTime or 0
+    local tb = b.lastTime or 0
+    if ta ~= tb then
+        return ta > tb
+    end
+    return (a.playerKey or a.name or ""):lower() < (b.playerKey or b.name or ""):lower()
 end
 
 ---Collects deduplicated player whisper targets matching `prefix` (case-insensitive) in priority order:
@@ -514,16 +530,23 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix)
     end
     flushSortedBatch(guildBatch)
 
-    -- 3a. Recent DM partners (character DMs, preserving recency order)
+    -- 3a. Recent DM partners (character DMs, sorted strictly by recency rather than sidebar pin order)
     if Store.GetDMThreads then
         local dms = Store.GetDMThreads()
         if type(dms) == "table" then
+            ---@type YapperDMThreadSummary[]
+            local charDMs = {}
             for i = 1, #dms do
                 local dm = dms[i]
                 if type(dm) == "table" and not dm.isBNet then
-                    local p = Store.GetPlayer and Store.GetPlayer(dm.playerKey) or nil
-                    addCandidate(dm.playerKey or dm.name, dm.playerKey, p)
+                    table.insert(charDMs, dm)
                 end
+            end
+            table.sort(charDMs, compareDMRecencyDesc)
+            for i = 1, #charDMs do
+                local dm = charDMs[i]
+                local p = Store.GetPlayer and Store.GetPlayer(dm.playerKey) or nil
+                addCandidate(dm.playerKey or dm.name, dm.playerKey, p)
             end
         end
     end
