@@ -419,5 +419,40 @@ return function(T)
                 T.assertEqual(#ns.Store.GetLeaderboard("all"), 1, "saved chat history preserved")
             end,
         },
+        {
+            name = "Welcome seen flag defaults false on fresh install, true on existing DB upgrade, and survives ResetAll",
+            fn = function()
+                -- Fresh install -> welcomeSeen = false
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+                T.assertFalse(ns.Store.HasSeenWelcome(), "fresh install has not seen welcome")
+
+                ns.Store.SetWelcomeSeen(true)
+                T.assertTrue(ns.Store.HasSeenWelcome(), "SetWelcomeSeen(true) updates flag")
+
+                -- Persists across reload
+                local ns2 = Mock.LoadYapperCore()
+                ns2.Store.Init()
+                T.assertTrue(ns2.Store.HasSeenWelcome(), "welcomeSeen persists across reload")
+
+                -- ResetAll preserves welcomeSeen
+                ns2.Store.ResetAll()
+                T.assertTrue(ns2.Store.HasSeenWelcome(), "ResetAll keeps welcomeSeen true")
+
+                -- Existing DB upgrading without welcomeSeen key defaults to true
+                Mock.Reset()
+                _G.YapperDB = {
+                    version = 6,
+                    config = {
+                        chatWindow = { shown = false },
+                    },
+                    players = {},
+                }
+                local ns3 = Mock.LoadYapperCore()
+                ns3.Store.Init()
+                T.assertTrue(ns3.Store.HasSeenWelcome(), "existing DB without welcomeSeen upgrades to true")
+            end,
+        },
     })
 end

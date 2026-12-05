@@ -483,10 +483,14 @@ local function updateScrollLayout()
     ui.content:SetWidth(contentW)
     ui.content:SetHeight(state.contentHeight)
 
+    local btnWidth = math.max(90, math.floor((contentW - 28 - 8) / 2))
+    if ui.resetLayoutBtn and ui.showWelcomeBtn then
+        ui.resetLayoutBtn:SetWidth(btnWidth)
+        ui.showWelcomeBtn:SetWidth(btnWidth)
+    end
     if ui.resetSessionBtn and ui.resetAllBtn then
-        local btnWidth = math.floor((contentW - 28 - 8) / 2)
-        ui.resetSessionBtn:SetWidth(math.max(90, btnWidth))
-        ui.resetAllBtn:SetWidth(math.max(90, btnWidth))
+        ui.resetSessionBtn:SetWidth(btnWidth)
+        ui.resetAllBtn:SetWidth(btnWidth)
     end
 
     local maxScroll = math.max(0, state.contentHeight - viewH)
@@ -1193,7 +1197,9 @@ function SettingsWindow.Mount(parentPane)
     )
 
     ly = ly + 4
-    local resetLayoutBtn = Widgets.CreateActionButton(lowerContent, "Reset Window Position & Size", function()
+    local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
+
+    local resetLayoutBtn = Widgets.CreateActionButton(lowerContent, "Reset Window Layout", function()
         if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ResetLayout then
             ns.UI.MainWindow.ResetLayout()
         elseif Store.ResetWindowLayout then
@@ -1202,15 +1208,30 @@ function SettingsWindow.Mount(parentPane)
         SettingsWindow.Refresh()
         Util.Print("Window position and size reset to defaults.")
     end)
+    resetLayoutBtn:SetSize(btnWidth, 24)
     resetLayoutBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
-    resetLayoutBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
-    resetLayoutBtn:SetHeight(24)
     Widgets.AttachTooltip(
         resetLayoutBtn,
         "Reset Window Position & Size",
         "Recenters Yapper to its default size and position, unlocks the window, and resets the Player Profile popup position (keeps all saved chat history and settings)."
     )
     ui.resetLayoutBtn = resetLayoutBtn
+
+    local showWelcomeBtn = Widgets.CreateActionButton(lowerContent, "Show Welcome", function()
+        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome then
+            ns.UI.MainWindow.OpenWelcome()
+        elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenTab then
+            ns.UI.MainWindow.OpenTab("welcome")
+        end
+    end)
+    showWelcomeBtn:SetSize(btnWidth, 24)
+    showWelcomeBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    Widgets.AttachTooltip(
+        showWelcomeBtn,
+        "Show Welcome Screen",
+        "Re-opens the Yapper Welcome & Quick Setup screen."
+    )
+    ui.showWelcomeBtn = showWelcomeBtn
     ly = ly + 32
 
     -- Section 3: Storage & Data
@@ -1253,7 +1274,6 @@ function SettingsWindow.Mount(parentPane)
 
     -- Reset buttons row
     ly = ly + 8
-    local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
 
     local resetSessionBtn = Widgets.CreateActionButton(lowerContent, "Reset Session", function()
         Store.ResetSession()

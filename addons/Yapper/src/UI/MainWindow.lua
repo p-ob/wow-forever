@@ -59,6 +59,8 @@ local function getViewModule(tab)
         return UI.AnalyticsView
     elseif tab == "settings" then
         return UI.SettingsView
+    elseif tab == "welcome" then
+        return UI.WelcomeView
     end
     return nil
 end
@@ -207,14 +209,17 @@ local function applyCollapsedState(collapsed, skipPersist, skipSound, isCombatAu
     end
 end
 
----@param tab "chat"|"friends"|"analytics"|"settings"
+---@param tab "chat"|"friends"|"analytics"|"settings"|"welcome"
 function MainWindow.SetTab(tab)
-    if tab ~= "chat" and tab ~= "friends" and tab ~= "analytics" and tab ~= "settings" then
+    if tab ~= "chat" and tab ~= "friends" and tab ~= "analytics" and tab ~= "settings" and tab ~= "welcome" then
         tab = "chat"
     end
     local prev = state.activeTab
     if prev ~= tab then
         notifyDeactivate(prev)
+        if prev == "welcome" and Store.SetWelcomeSeen then
+            Store.SetWelcomeSeen(true)
+        end
         if prev == "chat" or prev == "friends" or prev == "analytics" then
             state.previousTab = prev
         end
@@ -235,7 +240,7 @@ function MainWindow.SetTab(tab)
     end
 end
 
----@param tab "chat"|"friends"|"analytics"|"settings"
+---@param tab "chat"|"friends"|"analytics"|"settings"|"welcome"
 function MainWindow.OpenTab(tab)
     if not ui.frame then
         return
@@ -257,13 +262,17 @@ function MainWindow.OpenTab(tab)
     syncEscProxy()
 end
 
----@param tab "chat"|"friends"|"analytics"|"settings"
+function MainWindow.OpenWelcome()
+    MainWindow.OpenTab("welcome")
+end
+
+---@param tab "chat"|"friends"|"analytics"|"settings"|"welcome"
 function MainWindow.ToggleTab(tab)
     if not ui.frame then
         return
     end
     if ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab then
-        if tab == "settings" then
+        if tab == "settings" or tab == "welcome" then
             MainWindow.SetTab(state.previousTab or "chat")
         else
             MainWindow.Hide()
@@ -278,7 +287,7 @@ function MainWindow.GetFrame()
     return ui.frame
 end
 
----@return "chat"|"friends"|"analytics"|"settings"
+---@return "chat"|"friends"|"analytics"|"settings"|"welcome"
 function MainWindow.GetActiveTab()
     return state.activeTab
 end
@@ -293,7 +302,7 @@ function MainWindow.IsCollapsed()
     return state.isCollapsed and true or false
 end
 
----@param tab "chat"|"friends"|"analytics"|"settings"
+---@param tab "chat"|"friends"|"analytics"|"settings"|"welcome"
 ---@return boolean
 function MainWindow.IsTabVisible(tab)
     return (ui.frame and ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab) and true or false
@@ -738,8 +747,9 @@ function MainWindow.Init()
     local initH = math.max(Layout.MIN_CHAT_HEIGHT, math.min(Layout.MAX_CHAT_HEIGHT, cfg.height or Layout.CHAT_HEIGHT))
     state.expandedWidth = initW
     state.expandedHeight = initH
-    state.activeTab = Store.GetMainActiveTab()
-    state.previousTab = state.activeTab
+    local showWelcome = Store.HasSeenWelcome and (not Store.HasSeenWelcome()) or false
+    state.activeTab = showWelcome and "welcome" or Store.GetMainActiveTab()
+    state.previousTab = Store.GetMainActiveTab()
 
     local frame = Widgets.CreateWowFrame("YapperMainFrame", UIParent, Theme.BORDER)
     frame:SetSize(initW, initH)
@@ -790,6 +800,18 @@ function MainWindow.Init()
             return
         end
         if ui.frame and ui.frame:IsShown() and not state.isCollapsed then
+            if state.activeTab == "welcome" then
+                if Store.SetWelcomeSeen then
+                    Store.SetWelcomeSeen(true)
+                end
+                MainWindow.SetTab(state.previousTab or "chat")
+                if C_Timer and C_Timer.After then
+                    C_Timer.After(0, syncEscProxy)
+                else
+                    syncEscProxy()
+                end
+                return
+            end
             applyCollapsedState(true)
         end
     end)
@@ -820,6 +842,11 @@ function MainWindow.Init()
     settingsPane:Hide()
     ui.panes.settings = settingsPane
 
+    local welcomePane = CreateFrame("Frame", nil, body)
+    welcomePane:SetAllPoints(body)
+    welcomePane:Hide()
+    ui.panes.welcome = welcomePane
+
     -- Create standalone Player Profile card anchored to Main when first opened
     if UI.DetailDrawer and UI.DetailDrawer.Create then
         UI.DetailDrawer.Create(frame, function()
@@ -844,6 +871,9 @@ function MainWindow.Init()
     end
     if UI.SettingsView and UI.SettingsView.Mount then
         UI.SettingsView.Mount(settingsPane, frame)
+    end
+    if UI.WelcomeView and UI.WelcomeView.Mount then
+        UI.WelcomeView.Mount(welcomePane, frame)
     end
 
     local function applyResizeLayout(w, h)
@@ -932,6 +962,16 @@ function MainWindow.Init()
         state.combatAutoCollapsed = false
         frame:SetScript("OnUpdate", nil)
         notifyDeactivate(state.activeTab)
+        if state.activeTab == "welcome" then
+            if Store.SetWelcomeSeen then
+                Store.SetWelcomeSeen(true)
+            end
+            state.activeTab = state.previousTab or "chat"
+            for key, pane in pairs(ui.panes) do
+                pane:SetShown(key == state.activeTab)
+            end
+            updateNavVisuals()
+        end
         Store.SetChatWindowShown(false)
         if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
             UI.ChatWindow.SyncEnterBinding()
@@ -944,13 +984,16 @@ function MainWindow.Init()
     end
     updateNavVisuals()
 
-    applyCollapsedState(cfg.collapsed and true or false, true)
+    applyCollapsedState((not showWelcome) and (cfg.collapsed and true or false) or false, true)
 
     -- Preserve open state if either Chat or legacy Analytics window was shown before upgrade
     local legacyCfg = Store.GetWindowConfig and Store.GetWindowConfig() or nil
-    local startShown = cfg.shown or (legacyCfg and legacyCfg.shown and true or false)
+    local startShown = showWelcome or cfg.shown or (legacyCfg and legacyCfg.shown and true or false)
     if startShown then
         frame:Show()
+        if showWelcome then
+            Store.SetChatWindowShown(true)
+        end
         if not state.isCollapsed then
             notifyActivate(state.activeTab)
         end

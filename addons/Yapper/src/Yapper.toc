@@ -42,6 +42,7 @@ Chat\Party\LootTab.lua
 Chat\Party\StatsTab.lua
 Chat\Party\AwardsTab.lua
 Settings\SettingsView.lua
+UI\WelcomeView.lua
 UI\MainWindow.lua
 UI\MinimapButton.lua
 Core\Events.lua
