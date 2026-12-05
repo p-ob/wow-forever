@@ -107,7 +107,8 @@ local function syncChatTabBlink()
         state.chatTabBlinking = false
         return
     end
-    local shouldBlink = (ui.frame and ui.frame:IsShown() and state.isCollapsed
+    local isVisible = ui.frame and (ui.frame.IsVisible and ui.frame:IsVisible() or ui.frame:IsShown())
+    local shouldBlink = (isVisible and state.isCollapsed
         and Store.HasPriorityUnread and Store.HasPriorityUnread()) and true or false
     if shouldBlink == state.chatTabBlinking then
         return
@@ -135,7 +136,7 @@ function MainWindow.IsChatTabBlinking()
 end
 
 function MainWindow.UpdateUnreadBadge()
-    if not ui.frame or not ui.frame:IsShown() then
+    if not ui.frame or not (ui.frame.IsVisible and ui.frame:IsVisible() or ui.frame:IsShown()) then
         syncChatTabBlink()
         return
     end
