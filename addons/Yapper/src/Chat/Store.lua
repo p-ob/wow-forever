@@ -129,6 +129,7 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
                     and prev
                     and prev.playerKey == item.playerKey
                     and prev.c == item.c
+                    and prev.z == item.z
                     and prev.sh == item.sh
                     and (prev.msg and prev.msg.lang) == (item.msg and item.msg.lang)
                     and prev.m == item.m
@@ -217,6 +218,7 @@ function Store.GetFeed(timeframe, channelId, zoneId, factionFilter, searchQuery,
                 and prev
                 and prev.playerKey == item.playerKey
                 and prev.c == item.c
+                and prev.z == item.z
                 and prev.sh == item.sh
                 and (prev.msg and prev.msg.lang) == (item.msg and item.msg.lang)
                 and prev.m == item.m

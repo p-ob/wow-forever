@@ -364,6 +364,7 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
             local seenKw = {}
             local prevTs = nil
             local runShard = nil
+            local runZone = nil
             while i <= total and lines[i].filteredBy do
                 local cur = lines[i]
                 local curTs = cur.timestamp
@@ -373,6 +374,9 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 if cur.shard and runShard and cur.shard ~= runShard then
                     break
                 end
+                if cur.zone and runZone and cur.zone ~= runZone then
+                    break
+                end
                 local kw = cur.filteredBy
                 runCount = runCount + (cur.repeatCount or 1)
                 if curTs then
@@ -380,6 +384,9 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 end
                 if cur.shard then
                     runShard = cur.shard
+                end
+                if cur.zone then
+                    runZone = cur.zone
                 end
                 local kwLower = kw:lower()
                 if not seenKw[kwLower] and #keywords < 3 then
@@ -396,6 +403,7 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 isFilteredSummary = true,
                 timestamp = prevTs,
                 shard = runShard,
+                zone = runZone,
             })
         end
     end
@@ -410,6 +418,16 @@ end
 function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
     local totalCount = #lines
     if totalCount == 0 then
+        if liveZone and liveZone ~= "" then
+            return {
+                {
+                    line = "Entered " .. liveZone,
+                    isMatch = false,
+                    isSessionBreak = true,
+                    dividerTone = "zone",
+                },
+            }
+        end
         return {}
     end
 
@@ -511,11 +529,13 @@ end
 ---@param liveShard? string
 ---@param liveZone? string
 local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone)
-    local totalCount = #lines
     local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
-    if totalCount == 0 then
+    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
+    local displayCount = #displayLines
+
+    if displayCount == 0 then
         ui.msgEmpty:SetText(emptyMessage)
         ui.msgEmpty:Show()
         for i = 1, #state.msgPool do
@@ -531,9 +551,6 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
     end
 
     ui.msgEmpty:Hide()
-    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
-
-    local displayCount = #displayLines
     local yOffset = 2
     local poolIdx = 0
     local fontSize = Store.GetChatFontSize()
