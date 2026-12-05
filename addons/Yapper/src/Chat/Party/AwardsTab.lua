@@ -56,9 +56,10 @@ local function addCandidateTooltipLines(c)
     GameTooltip:AddDoubleLine("Role:", roleSuffix, 0.72, 0.76, 0.84, 0.92, 0.88, 0.78)
     if c.hasCombatData then
         GameTooltip:AddDoubleLine("MVP Score:", string.format("%d / 100", c.mvpScore), 0.72, 0.76, 0.84, 1, 0.84, 0.36)
-        GameTooltip:AddDoubleLine("  Role Impact:", string.format("%d / 60", c.roleScore), 0.62, 0.66, 0.74, 0.9, 0.9, 0.9)
-        GameTooltip:AddDoubleLine("  Mechanics & Utility:", string.format("%d / 25", c.utilityScore), 0.62, 0.66, 0.74, 0.9, 0.9, 0.9)
-        GameTooltip:AddDoubleLine("  Survivability:", string.format("%d / 15", c.survivalScore), 0.62, 0.66, 0.74, 0.9, 0.9, 0.9)
+        GameTooltip:AddDoubleLine("  Role:", string.format("%d / 60", c.roleScore), 0.62, 0.66, 0.74, 0.9, 0.9, 0.9)
+        GameTooltip:AddDoubleLine("  Execution:", string.format("%d / 15", c.executionScore or 0), 0.62, 0.66, 0.74, 0.9, 0.9, 0.9)
+        GameTooltip:AddDoubleLine("  Utility:", string.format("%d / 10", c.utilityScore), 0.62, 0.66, 0.74, 0.9, 0.9, 0.9)
+        GameTooltip:AddDoubleLine("  Survival:", string.format("%d / 15", c.survivalScore), 0.62, 0.66, 0.74, 0.9, 0.9, 0.9)
         GameTooltip:AddLine(" ")
         local fmt = Actions.FormatStatAmount or tostring
         if c.damage > 0 then
@@ -369,7 +370,7 @@ function ChatUI.BuildPartyAwardsPane(rightPane)
         end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Run MVP", 1, 0.84, 0.36)
-        GameTooltip:AddLine("Role-normalized impact across Role, Utility & Survival.", 0.72, 0.76, 0.84)
+        GameTooltip:AddLine("Role-normalized across Role, Execution, Utility & Survival.", 0.72, 0.76, 0.84)
         GameTooltip:AddLine(" ")
         addCandidateTooltipLines(self._candidate)
         GameTooltip:AddLine(" ")

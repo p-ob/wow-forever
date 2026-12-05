@@ -134,6 +134,7 @@ local function getOrCreateCandidate(candidates, key, name, classFilename, guid, 
             highestRoll = 0,
             highestRollItem = nil,
             roleScore = 0,
+            executionScore = 0,
             utilityScore = 0,
             survivalScore = 0,
             mvpScore = 0,
@@ -372,6 +373,7 @@ local function scoreCandidates(list, totals)
         local c = list[i]
         if not c.hasCombatData then
             c.roleScore = 0
+            c.executionScore = 0
             c.utilityScore = 0
             c.survivalScore = 0
             c.mvpScore = 0
@@ -379,55 +381,50 @@ local function scoreCandidates(list, totals)
         else
             local rolePts = 0
             local reasons = {}
+            local dmgShare = (totalDmg > 0) and (c.damage / totalDmg) or 0
+            local healShare = (totalEffHeal > 0) and (c.effectiveHealing / totalEffHeal) or 0
+            local takenShare = (totalNonAvoid > 0) and (c.nonAvoidableTaken / totalNonAvoid) or 0
 
+            -- 1. Role (0-60 pts)
             if c.role == "HEALER" then
-                -- Realistic healer baseline: 75% of group healing+absorbs split across healers (accounts for self-heals/potions)
                 local expectedShare = 0.75 / math.max(1, numHealers)
-                local healShare = (totalEffHeal > 0) and (c.effectiveHealing / totalEffHeal) or 0
                 local ratio = (expectedShare > 0) and (healShare / expectedShare) or 0
                 if ratio <= 1 then
-                    rolePts = 42 * ratio
+                    rolePts = 40 * ratio
                 else
-                    rolePts = 42 + math.min(6, (ratio - 1) * 30)
+                    rolePts = 40 + math.min(6, (ratio - 1) * 30)
                 end
-                -- Party survival bonus (up to 12 pts)
                 local groupBonus = 0
                 if totalDeaths == 0 then
                     groupBonus = 12
+                    if totalNonAvoid > 0 and c.effectiveHealing >= (totalNonAvoid * 0.50) then
+                        groupBonus = 14
+                    end
                 elseif totalDeaths == 1 then
-                    groupBonus = 8
+                    groupBonus = 7
                 elseif totalDeaths == 2 then
-                    groupBonus = 4
+                    groupBonus = 3
                 end
                 rolePts = clamp(rolePts + groupBonus, 0, 60)
                 if healShare > 0 then
                     table.insert(reasons, string.format("%.0f%% healing", healShare * 100))
                 end
             elseif c.role == "TANK" then
-                -- Realistic tank baseline: 55% of non-avoidable damage taken split across tanks (accounts for AoE/cleave)
                 local expectedShare = 0.55 / math.max(1, numTanks)
-                local takenShare = (totalNonAvoid > 0) and (c.nonAvoidableTaken / totalNonAvoid) or 0
                 local ratio = (expectedShare > 0) and (takenShare / expectedShare) or 0
-                -- Aggro / soak job (up to 40 pts)
-                local soakPts = (ratio <= 1) and (34 * ratio) or (34 + math.min(6, (ratio - 1) * 20))
-                -- Tanking survivability bonus (up to 12 pts)
-                local tankSurv = (c.deaths == 0 and 12) or (c.deaths == 1 and 6) or 0
-                -- Tank damage contribution bonus (up to 8 pts)
-                local dmgShare = (totalDmg > 0) and (c.damage / totalDmg) or 0
-                local tankDmgPts = math.min(8, (dmgShare / 0.16) * 8)
-                rolePts = clamp(soakPts + tankSurv + tankDmgPts, 0, 60)
+                local soakPts = (ratio <= 1) and (38 * ratio) or (38 + math.min(8, (ratio - 1) * 24))
+                local tankSurv = (c.deaths == 0 and 14) or (c.deaths == 1 and 7) or 0
+                rolePts = clamp(soakPts + tankSurv, 0, 60)
                 if takenShare > 0 then
                     table.insert(reasons, string.format("%.0f%% dmg taken", takenShare * 100))
                 end
             else
                 -- DAMAGER
-                local dmgShare = (totalDmg > 0) and (c.damage / totalDmg) or 0
                 if c.damage <= 0 then
                     rolePts = 0
                 elseif numDps <= 1 then
                     rolePts = clamp(44 + math.min(16, dmgShare * 24), 0, 60)
                 else
-                    -- Scale smoothly against top DPS so a real damage lead separates #1 and #2
                     local rel = (maxDpsDamage > 0) and (c.damage / maxDpsDamage) or 0
                     local carryBonus = (avgDpsDamage > 0 and c.damage > avgDpsDamage)
                         and math.min(4, ((c.damage / avgDpsDamage) - 1) * 10)
@@ -439,54 +436,87 @@ local function scoreCandidates(list, totals)
                 end
             end
 
-            -- Mechanics & Utility (0-25 pts)
-            -- Cap kicks/dispels at 7 pts each so they act as a meaningful tiebreaker without overshadowing kick-less classes
+            -- 2. Execution (0-15 pts): role-appropriate clean play (aggro control for Tanks, avoidable/positioning for DPS & Healers)
+            local execPts = 10
+            if c.role == "TANK" then
+                local expectedAggro = 0.65 / math.max(1, numTanks)
+                if takenShare >= expectedAggro then
+                    execPts = 15
+                elseif takenShare >= (expectedAggro * 0.80) then
+                    execPts = 12
+                elseif takenShare >= (expectedAggro * 0.60) then
+                    execPts = 8
+                else
+                    execPts = 4
+                end
+                if totalAvoid > 0 and c.avoidable > 0 then
+                    local avoidShare = c.avoidable / totalAvoid
+                    if avoidShare >= 0.30 then
+                        execPts = math.max(0, execPts - 10)
+                    elseif avoidShare >= 0.15 then
+                        execPts = math.max(0, execPts - 5)
+                    else
+                        execPts = math.max(0, execPts - 2)
+                    end
+                end
+            elseif totalAvoid > 0 then
+                local avoidShare = c.avoidable / totalAvoid
+                if c.avoidable == 0 then
+                    execPts = 15
+                elseif avoidShare < 0.15 then
+                    execPts = 11
+                elseif avoidShare < 0.30 then
+                    execPts = 6
+                else
+                    execPts = 0
+                end
+            elseif c.damageTaken == 0 then
+                execPts = 15
+            elseif avgNonTankTaken > 0 then
+                if c.damageTaken <= (avgNonTankTaken * 0.60) then
+                    execPts = 15
+                elseif c.damageTaken <= avgNonTankTaken then
+                    execPts = 11
+                elseif c.damageTaken <= (avgNonTankTaken * 1.40) then
+                    execPts = 6
+                else
+                    execPts = 3
+                end
+            end
+
+            -- 3. Utility (0-10 pts): unified bucket for interrupts, dispels, and hybrid contributions
             local intPts = 0
             if c.interrupts > 0 then
-                intPts = math.min(6, c.interrupts * 1.5)
+                intPts = math.min(7, c.interrupts * 1.5)
                 if maxInterrupts > 0 and c.interrupts == maxInterrupts then
-                    intPts = math.min(7, intPts + 1)
+                    intPts = math.min(8, intPts + 1)
                 end
                 table.insert(reasons, c.interrupts .. (c.interrupts == 1 and " interrupt" or " interrupts"))
             end
 
             local dispPts = 0
             if c.dispels > 0 then
-                dispPts = math.min(6, c.dispels * 1.5)
+                dispPts = math.min(7, c.dispels * 1.5)
                 if maxDispels > 0 and c.dispels == maxDispels then
-                    dispPts = math.min(7, dispPts + 1)
+                    dispPts = math.min(8, dispPts + 1)
                 end
                 table.insert(reasons, c.dispels .. (c.dispels == 1 and " dispel" or " dispels"))
             end
 
-            local cleanPts = 6
-            if totalAvoid > 0 then
-                local avoidShare = c.avoidable / totalAvoid
-                if c.avoidable == 0 then
-                    cleanPts = 10
-                elseif avoidShare < 0.15 then
-                    cleanPts = 7
-                elseif avoidShare < 0.30 then
-                    cleanPts = 4
-                else
-                    cleanPts = 0
-                end
-            elseif c.role ~= "TANK" and avgNonTankTaken > 0 then
-                -- When Avoidable isn't tracked (common in Classic), reward clean positioning / low damage taken
-                if c.damageTaken <= (avgNonTankTaken * 0.6) then
-                    cleanPts = 10
-                elseif c.damageTaken <= avgNonTankTaken then
-                    cleanPts = 7
-                elseif c.damageTaken <= (avgNonTankTaken * 1.4) then
-                    cleanPts = 4
-                else
-                    cleanPts = 2
-                end
+            local hybridPts = 0
+            if c.role == "TANK" then
+                local tankDmg = math.min(6, math.max(0, (dmgShare - 0.08) / 0.10) * 6)
+                local tankHeal = math.min(4, (healShare / 0.15) * 4)
+                hybridPts = tankDmg + tankHeal
+            elseif c.role == "HEALER" then
+                hybridPts = math.min(6, (dmgShare / 0.08) * 6)
+            else
+                hybridPts = math.min(6, (healShare / 0.10) * 6)
             end
 
-            local utilityPts = clamp(intPts + dispPts + cleanPts, 0, 25)
+            local utilityPts = clamp(intPts + dispPts + hybridPts, 0, 10)
 
-            -- Survivability (0-15 pts)
+            -- 4. Survival (0-15 pts)
             local survivalPts = 0
             if c.deaths == 0 then
                 survivalPts = 15
@@ -498,9 +528,10 @@ local function scoreCandidates(list, totals)
             end
 
             c.roleScore = math.floor(rolePts + 0.5)
+            c.executionScore = math.floor(execPts + 0.5)
             c.utilityScore = math.floor(utilityPts + 0.5)
             c.survivalScore = survivalPts
-            c.mvpScore = clamp(math.floor(rolePts + utilityPts + survivalPts + 0.5), 0, 100)
+            c.mvpScore = clamp(c.roleScore + c.executionScore + c.utilityScore + c.survivalScore, 0, 100)
             c.reasons = reasons
         end
     end
