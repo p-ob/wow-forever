@@ -389,5 +389,35 @@ return function(T)
                 T.assertEqual(ns2.Store.GetChatFontFamily(), "default", "blank font family falls back to default")
             end,
         },
+        {
+            name = "ResetWindowLayout restores default geometry, unlocks window, and clears profile position without wiping history",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                ns.Store.RecordMessage("keep me", "Alice-Camelot", "General", "General", "Player-1001-0001", 1)
+                ns.Store.SaveChatWindowPosition("TOPLEFT", "TOPLEFT", 400, -250)
+                ns.Store.SaveChatWindowSize(900, 620)
+                ns.Store.SetChatWindowCollapsed(true)
+                ns.Store.SetWindowLocked(true)
+                ns.Store.SaveProfileWindowPosition("TOPLEFT", "TOPLEFT", 120, -80)
+                ns.Store.SetMinimapAngle(45)
+
+                ns.Store.ResetWindowLayout()
+
+                local cw = ns.Store.GetChatWindowConfig()
+                T.assertEqual(cw.point, "CENTER", "point reset to CENTER")
+                T.assertEqual(cw.x, 0, "x reset to 0")
+                T.assertEqual(cw.y, 0, "y reset to 0")
+                T.assertEqual(cw.width, ns.Layout.CHAT_WIDTH, "width reset to default")
+                T.assertEqual(cw.height, ns.Layout.CHAT_HEIGHT, "height reset to default")
+                T.assertFalse(cw.collapsed, "collapsed reset to false")
+                T.assertFalse(ns.Store.GetWindowLocked(), "window unlocked")
+                T.assertNil(ns.Store.GetProfileWindowPosition(), "profile popup position cleared")
+                T.assertEqual(ns.Store.GetMinimapConfig().angle, 220, "minimap angle reset to 220")
+                T.assertEqual(#ns.Store.GetLeaderboard("all"), 1, "saved chat history preserved")
+            end,
+        },
     })
 end

@@ -230,6 +230,28 @@ function Store.SaveChatWindowSize(width, height)
     end
 end
 
+function Store.ResetWindowLayout()
+    local cfg = getConfig()
+    if not cfg then
+        return
+    end
+    local cw = getChatConfig()
+    if cw then
+        cw.point = "CENTER"
+        cw.relativePoint = "CENTER"
+        cw.x = 0
+        cw.y = 0
+        cw.width = ns.Layout.CHAT_WIDTH
+        cw.height = ns.Layout.CHAT_HEIGHT
+        cw.collapsed = false
+        cw.locked = false
+    end
+    cfg.profileWindow = nil
+    if type(cfg.minimap) == "table" then
+        cfg.minimap.angle = 220
+    end
+end
+
 ---@param shown boolean
 function Store.SetChatWindowShown(shown)
     local cw = getChatConfig()

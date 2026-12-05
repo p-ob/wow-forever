@@ -409,6 +409,15 @@ function DetailDrawer.Reposition(preferredAnchor)
     end
 end
 
+---@param preferredAnchor? Frame
+function DetailDrawer.ResetPosition(preferredAnchor)
+    state.userPositioned = false
+    state.hasBeenPlaced = false
+    if ui.drawerFrame and ui.drawerFrame:IsShown() then
+        DetailDrawer.Reposition(preferredAnchor)
+    end
+end
+
 function DetailDrawer.ApplyOpacity()
     if ui.drawerFrame then
         ui.drawerFrame:SetAlpha(Store.GetWindowOpacity())

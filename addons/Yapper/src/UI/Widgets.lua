@@ -1140,6 +1140,11 @@ function Widgets.CreateTextInput(parent, opts)
             self:ClearFocus()
         end
     end)
+    if opts.onBlur then
+        editBox:SetScript("OnEditFocusLost", function(self)
+            opts.onBlur(self:GetText() or "", self)
+        end)
+    end
 
     wrap.editBox = editBox
     wrap.placeholder = placeholderFS
