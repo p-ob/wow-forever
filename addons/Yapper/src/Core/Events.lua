@@ -508,7 +508,7 @@ end
 
 function HANDLERS.UPDATE_CHAT_COLOR()
     if Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() then
-        scheduleRefresh(true)
+        scheduleUIRefresh()
     end
 end
 

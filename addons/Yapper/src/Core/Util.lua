@@ -907,13 +907,11 @@ local function getBlizzardChannelColorHex(channelName)
     if ns.Actions and ns.Actions.GetJoinedChannelInfo then
         local info = ns.Actions.GetJoinedChannelInfo(channelName)
         if info and type(info.index) == "number" and info.index > 0 then
-            local hex = chatTypeInfoToHex(cti["CHANNEL" .. tostring(info.index)])
-            if hex then
-                return hex
-            end
+            return chatTypeInfoToHex(cti["CHANNEL" .. tostring(info.index)])
+                or chatTypeInfoToHex(cti["CHANNEL"])
         end
     end
-    return chatTypeInfoToHex(cti["CHANNEL"])
+    return nil
 end
 
 ---@return { key: string, label: string, path: string }[]

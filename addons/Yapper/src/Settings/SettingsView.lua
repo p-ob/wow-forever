@@ -75,20 +75,68 @@ local function formatFontFamilyLabel()
     return "WoW Default (Friz Quadrata)"
 end
 
-local function openFontFamilyMenu(anchor)
+local FONT_MENU_PAGE_SIZE = 18
+
+local function openFontFamilyMenu(anchor, page)
     local cur = Store.GetChatFontFamily and Store.GetChatFontFamily() or "default"
     local fonts = Util.GetAvailableChatFonts and Util.GetAvailableChatFonts() or (ns.CHAT_FONTS or {})
-    local options = {}
-    for i = 1, #fonts do
-        options[i] = { value = fonts[i].key, label = fonts[i].label }
-    end
-    Widgets.ShowSelectMenu("Chat Font Family", options, cur, function(val)
-        Store.SetChatFontFamily(val)
-        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
-            ns.UI.ChatWindow.ApplyTypography()
+    local total = #fonts
+    if total <= FONT_MENU_PAGE_SIZE then
+        local options = {}
+        for i = 1, total do
+            options[i] = { value = fonts[i].key, label = fonts[i].label }
         end
-        SettingsWindow.Refresh()
-    end, { anchor = anchor })
+        Widgets.ShowSelectMenu("Chat Font Family", options, cur, function(val)
+            Store.SetChatFontFamily(val)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+                ns.UI.ChatWindow.ApplyTypography()
+            end
+            SettingsWindow.Refresh()
+        end, { anchor = anchor })
+        return
+    end
+
+    local totalPages = math.ceil(total / FONT_MENU_PAGE_SIZE)
+    local curPage = math.max(1, math.min(totalPages, tonumber(page) or 1))
+    local startIdx = ((curPage - 1) * FONT_MENU_PAGE_SIZE) + 1
+    local endIdx = math.min(total, startIdx + FONT_MENU_PAGE_SIZE - 1)
+    ---@type YapperContextMenuItem[]
+    local items = {}
+    for i = startIdx, endIdx do
+        local f = fonts[i]
+        local isSelected = (f.key == cur)
+        table.insert(items, {
+            label = (isSelected and "* " or "   ") .. f.label,
+            color = isSelected and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT,
+            onClick = function()
+                Store.SetChatFontFamily(f.key)
+                if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+                    ns.UI.ChatWindow.ApplyTypography()
+                end
+                SettingsWindow.Refresh()
+            end,
+        })
+    end
+    table.insert(items, { isDivider = true })
+    if curPage > 1 then
+        table.insert(items, {
+            label = "< Previous Page (" .. (curPage - 1) .. "/" .. totalPages .. ")",
+            color = Theme.TEXT_GOLD,
+            onClick = function()
+                openFontFamilyMenu(anchor, curPage - 1)
+            end,
+        })
+    end
+    if curPage < totalPages then
+        table.insert(items, {
+            label = "Next Page (" .. (curPage + 1) .. "/" .. totalPages .. ") >",
+            color = Theme.TEXT_GOLD,
+            onClick = function()
+                openFontFamilyMenu(anchor, curPage + 1)
+            end,
+        })
+    end
+    Widgets.ShowContextMenu("Chat Font Family (" .. curPage .. "/" .. totalPages .. ")", items, { anchor = anchor })
 end
 
 ---@return string

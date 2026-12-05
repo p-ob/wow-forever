@@ -328,6 +328,7 @@ return function(T)
                     GUILD = { r = 0.0, g = 0.5, b = 1.0 },
                     WHISPER = { r = 1.0, g = 0.2, b = 0.4 },
                     WHISPER_INFORM = { r = 0.2, g = 1.0, b = 0.6 },
+                    CHANNEL = { r = 0.9, g = 0.9, b = 0.9 },
                     CHANNEL1 = { r = 0.1, g = 0.9, b = 0.2 },
                 })
 
@@ -342,14 +343,21 @@ return function(T)
                 T.assertEqual(ns.Util.GetChannelColor("General"), "1ae633", "syncs numbered General color from ChatTypeInfo.CHANNEL1")
                 T.assertEqual(ns.Util.GetChannelColor("Whisper"), "ff3366", "syncs Whisper color from ChatTypeInfo")
                 T.assertEqual(ns.Util.GetChannelColor("WhisperInform"), "33ff99", "syncs outgoing Whisper color from ChatTypeInfo")
-                -- Falls back to Yapper default when ChatTypeInfo lacks an entry
+                -- Non-joined channels & synthetic tags (e.g. Roll) must not inherit generic ChatTypeInfo.CHANNEL
                 T.assertEqual(ns.Util.GetChannelColor("Officer"), ns.CHANNEL_COLORS.Officer, "falls back to Yapper color when ChatTypeInfo entry missing")
+                T.assertEqual(ns.Util.GetChannelColor("Roll"), ns.CHANNEL_COLORS.Roll, "Roll tag keeps Yapper default even when ChatTypeInfo.CHANNEL exists")
+                T.assertEqual(ns.Util.GetChannelColor("Trade"), ns.CHANNEL_COLORS.Trade, "unjoined Trade channel keeps Yapper default even when ChatTypeInfo.CHANNEL exists")
 
-                -- DM view applies synced whisper color to rendered whisper lines
+                -- DM view applies synced whisper color to rendered whisper lines, and UPDATE_CHAT_COLOR refreshes cleanly
                 cw.OpenDM("Alice-Camelot")
                 local dmRow = ns._ChatUI.state.msgPool[1]
                 T.assertNotNil(dmRow, "DM row rendered")
                 T.assertContains(dmRow.text:GetText(), "|cffff3366", "DM message reflects synced ChatTypeInfo.WHISPER color")
+
+                _G.ChatTypeInfo.WHISPER = { r = 0.4, g = 0.6, b = 1.0 }
+                Mock.FireEvent("UPDATE_CHAT_COLOR", "WHISPER", 0.4, 0.6, 1.0)
+                Mock.FlushTimers()
+                T.assertContains(dmRow.text:GetText(), "|cff6699ff", "UPDATE_CHAT_COLOR repaints active DM with updated whisper color")
             end,
         },
     })
