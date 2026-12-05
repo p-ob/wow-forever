@@ -143,8 +143,11 @@ function Actions.GetGuildRoster()
     local countedOnline = 0
     for i = 1, total do
         local okRow, fullName, rankName, rankIndex, level, _, zone, publicNote, officerNote, online, status, classFile, _, _, _, _, _, guid = pcall(GetGuildRosterInfo, i)
-        if okRow and type(fullName) == "string" and fullName ~= "" then
-            if not (hasanysecretvalues and hasanysecretvalues(fullName, rankName, rankIndex, level, zone, publicNote, officerNote, online, status, classFile, guid)) then
+        if okRow
+            and not Util.HasSecret(fullName, rankName, rankIndex, level, zone, publicNote, officerNote, online, status, classFile, guid)
+            and type(fullName) == "string"
+            and fullName ~= ""
+        then
                 local isOnline = online and true or false
                 local normKey, shortName = Util.NormalizePlayer(fullName)
                 local cleanPublic = (type(publicNote) == "string" and Util.Trim(publicNote) ~= "") and Util.Trim(publicNote) or nil
@@ -181,7 +184,6 @@ function Actions.GetGuildRoster()
                 else
                     table.insert(result.offline, entry)
                 end
-            end
         end
     end
 

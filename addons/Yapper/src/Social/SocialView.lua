@@ -253,8 +253,8 @@ local function showGuildContextMenu(entry, roster)
                 end,
             })
         end
-        if not entry.isSelf and Actions.GetFriendStatus then
-            local fStatus = Actions.GetFriendStatus(entry.key, entry.guid)
+        if not entry.isSelf and Actions.GetFriendInfo then
+            local fStatus = Actions.GetFriendInfo(entry.key, entry.guid and { guid = entry.guid } or Store.GetPlayer(entry.key))
             if not (fStatus and fStatus.isFriend) and Actions.AddFriend then
                 table.insert(items, {
                     label = "Add Friend",
@@ -1574,7 +1574,7 @@ function SocialView.Mount(container, mainFrame)
         guildHeaderRow,
         "Guild Message of the Day",
         function()
-            return state.lastGuildMotd
+            return state.lastGuildMotd or ""
         end,
         "ANCHOR_BOTTOM"
     )
