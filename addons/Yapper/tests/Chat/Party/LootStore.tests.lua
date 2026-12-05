@@ -115,5 +115,30 @@ return function(T)
                 T.assertEqual(items[1].winnerRoll, 50, "winning roll preserved")
             end,
         },
+        {
+            name = "Quality-aware pruning preserves Rare/Uncommon drops when grey/white trash exceeds MAX_PARTY_LOOT",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Razorfen Kraul" })
+                local active = ns.Store.SyncActiveParty("Party-RFK")
+
+                local blueLink = "|cff0070dd|Hitem:6687::::::::30:::::::|h[Corpsemaker]|h|r"
+                T.assertTrue(ns.Store.RecordPartyLootChat("You won: " .. blueLink), "recorded rare boss drop")
+
+                -- Flood with 220 grey/white trash drops across the rest of the dungeon
+                for i = 1, 220 do
+                    local trashLink = string.format("|cff9d9d9d|Hitem:%d::::::::30:::::::|h[Trash %d]|h|r", 90000 + i, i)
+                    ns.Store.RecordPartyLootChat("Borin receives loot: " .. trashLink)
+                end
+
+                local rares = ns.Store.GetPartyLoot(active.id, 3)
+                T.assertEqual(#rares, 1, "Rare boss drop survives 220 trash drops")
+                T.assertEqual(rares[1].itemName, "Corpsemaker", "Corpsemaker preserved")
+                T.assertEqual(#active.loot, 200, "list stays bounded at MAX_PARTY_LOOT")
+            end,
+        },
     })
 end

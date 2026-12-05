@@ -642,11 +642,12 @@ function HANDLERS.READY_CHECK_FINISHED()
 end
 
 function HANDLERS.CHAT_MSG_LOOT(_, text, _, _, _, _, _, _, _, _, _, lineID)
-    if Util.HasSecret(text, lineID) or type(text) ~= "string" then
+    if Util.HasSecret(text) or type(text) ~= "string" then
         return
     end
+    local safeLineID = (not Util.HasSecret(lineID)) and lineID or nil
     local updated = Store.RecordPartyLootChat(text) and true or false
-    local recorded, threadId, isSelf = Store.RecordSystemMessage("loot", text, "", nil, lineID)
+    local recorded, threadId, isSelf = Store.RecordSystemMessage("loot", text, "", nil, safeLineID)
     if recorded then
         handleRecordedMessage(recorded, threadId, isSelf)
     elseif updated then

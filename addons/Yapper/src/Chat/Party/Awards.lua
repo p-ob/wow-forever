@@ -841,7 +841,7 @@ function Actions.ComputePartyAwards(party)
                     false
                 )
                 c.lootWins = c.lootWins + 1
-                if item.winType == "need" then
+                if item.winnerRollType == "need" or item.winType == "need" then
                     c.needWins = c.needWins + 1
                 end
             end
