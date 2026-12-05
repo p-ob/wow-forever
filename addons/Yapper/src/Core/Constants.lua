@@ -261,6 +261,26 @@ ns.CHANNEL_COLORS = {
     Officer = "40c040",
     System = "ffdf5d",
     Combat = "e87a5a",
+    Say = "f0f0f0",
+    Yell = "ff4c4c",
+    WhisperInform = "ffb3ff",
+    BNetWhisper = "52c8ff",
+    BNetWhisperInform = "82d8ff",
+}
+
+---@type { key: string, label: string, path: string }[]
+ns.CHAT_FONTS = {
+    { key = "default",  label = "WoW Default (Friz Quadrata)", path = "Fonts\\FRIZQT__.TTF" },
+    { key = "arialn",   label = "Arial Narrow",                path = "Fonts\\ARIALN.TTF" },
+    { key = "morpheus", label = "Morpheus",                    path = "Fonts\\MORPHEUS.TTF" },
+    { key = "skurri",   label = "Skurri",                      path = "Fonts\\SKURRI.TTF" },
+}
+
+---@type { value: "none"|"shadow"|"outline", label: string }[]
+ns.CHAT_FONT_STYLES = {
+    { value = "none",    label = "None" },
+    { value = "shadow",  label = "Shadow" },
+    { value = "outline", label = "Outline" },
 }
 
 ---@type YapperAlertSoundOption[]

@@ -250,5 +250,107 @@ return function(T)
                 T.assertEqual(ui.sidebarToggleBtn._label:GetText(), "<", "expanded toggle button returns to <")
             end,
         },
+        {
+            name = "Font family, outline/shadow, and Blizzard ChatTypeInfo color sync apply live across chat stream, sidebar, compose, and DMs",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                local cw = ns.UI.ChatWindow
+                local ui = ns._ChatUI.ui
+                mw.Show("chat")
+
+                -- Seed messages in General and DM so stream + sidebar rows exist
+                ns.Store.RecordMessage("hello general", "Alice-Camelot", "General", "General - Elwynn Forest", "Player-1001-0000A111", 9101)
+                ns.Store.RecordMessage("secret whisper", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000A111", 9102)
+                cw.Refresh()
+
+                -- 1. Built-in font family + outline updates stream, sidebar, and compose live
+                ns.Store.SetChatFontFamily("arialn")
+                ns.Store.SetChatFontStyle("outline")
+                cw.ApplyTypography()
+
+                local pPath, _, pFlags = ui.composePlaceholder:GetFont()
+                T.assertEqual(pPath, "Fonts\\ARIALN.TTF", "compose placeholder updated to Arial Narrow")
+                T.assertEqual(pFlags, "OUTLINE", "compose placeholder received OUTLINE flag")
+
+                local msgRow = ns._ChatUI.state.msgPool[1]
+                T.assertNotNil(msgRow, "chat message row rendered")
+                local mPath, _, mFlags = msgRow.text:GetFont()
+                T.assertEqual(mPath, "Fonts\\ARIALN.TTF", "chat message row updated to Arial Narrow")
+                T.assertEqual(mFlags, "OUTLINE", "chat message row received OUTLINE flag")
+
+                local sideRow = ns._ChatUI.state.sidebarPool[1]
+                T.assertNotNil(sideRow, "sidebar row rendered")
+                local sPath, _, sFlags = sideRow.label:GetFont()
+                T.assertEqual(sPath, "Fonts\\ARIALN.TTF", "sidebar row updated to Arial Narrow")
+                T.assertEqual(sFlags, "OUTLINE", "sidebar row received OUTLINE flag")
+
+                -- Optional LibSharedMedia-3.0 font resolution
+                Mock.Stub("LibStub", function(name)
+                    if name == "LibSharedMedia-3.0" then
+                        return {
+                            List = function(_, mediaType)
+                                if mediaType == "font" then return { "CustomPixel" } end
+                                return {}
+                            end,
+                            Fetch = function(_, mediaType, key)
+                                if mediaType == "font" and key == "CustomPixel" then
+                                    return "Interface\\AddOns\\Fonts\\Pixel.ttf"
+                                end
+                            end,
+                        }
+                    end
+                end)
+                local fonts = ns.Util.GetAvailableChatFonts()
+                local foundLSM = false
+                for i = 1, #fonts do
+                    if fonts[i].key == "lsm:CustomPixel" then
+                        foundLSM = true
+                    end
+                end
+                T.assertTrue(foundLSM, "LibSharedMedia-3.0 fonts surfaced when available")
+                ns.Store.SetChatFontFamily("lsm:CustomPixel")
+                ns.Store.SetChatFontStyle("shadow")
+                cw.ApplyTypography()
+                local lsmPath, _, lsmFlags = msgRow.text:GetFont()
+                T.assertEqual(lsmPath, "Interface\\AddOns\\Fonts\\Pixel.ttf", "LSM font path applied live")
+                T.assertEqual(lsmFlags, "", "shadow style clears OUTLINE flag")
+
+                -- 2. Blizzard ChatTypeInfo channel color sync across All Chat, channels, and DMs
+                Mock.Stub("GetChannelList", function()
+                    return 1, "General - Elwynn Forest", false
+                end)
+                Mock.Stub("ChatTypeInfo", {
+                    GUILD = { r = 0.0, g = 0.5, b = 1.0 },
+                    WHISPER = { r = 1.0, g = 0.2, b = 0.4 },
+                    WHISPER_INFORM = { r = 0.2, g = 1.0, b = 0.6 },
+                    CHANNEL1 = { r = 0.1, g = 0.9, b = 0.2 },
+                })
+
+                -- Off by default -> uses Yapper's built-in ns.CHANNEL_COLORS
+                ns.Store.SetSyncBlizzardChannelColors(false)
+                T.assertEqual(ns.Util.GetChannelColor("Guild"), ns.CHANNEL_COLORS.Guild, "uses Yapper Guild color when sync off")
+                T.assertEqual(ns.Util.GetChannelColor("General"), ns.CHANNEL_COLORS.General, "uses Yapper General color when sync off")
+
+                -- Enabled -> reflects ChatTypeInfo for Guild, numbered General (CHANNEL1), and Whisper DMs
+                ns.Store.SetSyncBlizzardChannelColors(true)
+                T.assertEqual(ns.Util.GetChannelColor("Guild"), "0080ff", "syncs Guild color from ChatTypeInfo")
+                T.assertEqual(ns.Util.GetChannelColor("General"), "1ae633", "syncs numbered General color from ChatTypeInfo.CHANNEL1")
+                T.assertEqual(ns.Util.GetChannelColor("Whisper"), "ff3366", "syncs Whisper color from ChatTypeInfo")
+                T.assertEqual(ns.Util.GetChannelColor("WhisperInform"), "33ff99", "syncs outgoing Whisper color from ChatTypeInfo")
+                -- Falls back to Yapper default when ChatTypeInfo lacks an entry
+                T.assertEqual(ns.Util.GetChannelColor("Officer"), ns.CHANNEL_COLORS.Officer, "falls back to Yapper color when ChatTypeInfo entry missing")
+
+                -- DM view applies synced whisper color to rendered whisper lines
+                cw.OpenDM("Alice-Camelot")
+                local dmRow = ns._ChatUI.state.msgPool[1]
+                T.assertNotNil(dmRow, "DM row rendered")
+                T.assertContains(dmRow.text:GetText(), "|cffff3366", "DM message reflects synced ChatTypeInfo.WHISPER color")
+            end,
+        },
     })
 end

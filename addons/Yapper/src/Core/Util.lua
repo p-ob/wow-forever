@@ -841,11 +841,167 @@ local CUSTOM_CHANNEL_PALETTE = {
     "98b2f2",
 }
 
+local BLIZZARD_CHAT_TYPE_MAP = {
+    Local = "SAY",
+    Say = "SAY",
+    Yell = "YELL",
+    Party = "PARTY",
+    Instance = "INSTANCE_CHAT",
+    Raid = "RAID",
+    RaidWarning = "RAID_WARNING",
+    ["Raid Warning"] = "RAID_WARNING",
+    Guild = "GUILD",
+    Officer = "OFFICER",
+    Whisper = "WHISPER",
+    WhisperInform = "WHISPER_INFORM",
+    BNetWhisper = "BN_WHISPER",
+    BNetWhisperInform = "BN_WHISPER_INFORM",
+    System = "SYSTEM",
+    BossEmote = "RAID_BOSS_EMOTE",
+    BGAlert = "BG_SYSTEM_NEUTRAL",
+    LootAlert = "LOOT",
+    Combat = "COMBAT_XP_GAIN",
+}
+
+---@param info? table
+---@return string?
+local function chatTypeInfoToHex(info)
+    if type(info) ~= "table" then
+        return nil
+    end
+    local r = tonumber(info.r)
+    local g = tonumber(info.g)
+    local b = tonumber(info.b)
+    if not r or not g or not b then
+        return nil
+    end
+    r = math.max(0, math.min(1, r))
+    g = math.max(0, math.min(1, g))
+    b = math.max(0, math.min(1, b))
+    return string.format("%02x%02x%02x", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+end
+
+---@param channelName string
+---@return string?
+local function getBlizzardChannelColorHex(channelName)
+    if not (ns.Store and ns.Store.GetSyncBlizzardChannelColors and ns.Store.GetSyncBlizzardChannelColors()) then
+        return nil
+    end
+    local cti = _G["ChatTypeInfo"]
+    if type(cti) ~= "table" then
+        return nil
+    end
+    local chatType = BLIZZARD_CHAT_TYPE_MAP[channelName]
+    if chatType then
+        local hex = chatTypeInfoToHex(cti[chatType])
+        if hex then
+            return hex
+        end
+        if chatType == "WHISPER_INFORM" then
+            return chatTypeInfoToHex(cti["WHISPER"])
+        elseif chatType == "BN_WHISPER_INFORM" then
+            return chatTypeInfoToHex(cti["BN_WHISPER"])
+        end
+        return nil
+    end
+    if ns.Actions and ns.Actions.GetJoinedChannelInfo then
+        local info = ns.Actions.GetJoinedChannelInfo(channelName)
+        if info and type(info.index) == "number" and info.index > 0 then
+            local hex = chatTypeInfoToHex(cti["CHANNEL" .. tostring(info.index)])
+            if hex then
+                return hex
+            end
+        end
+    end
+    return chatTypeInfoToHex(cti["CHANNEL"])
+end
+
+---@return { key: string, label: string, path: string }[]
+function Util.GetAvailableChatFonts()
+    local list = {}
+    local seenPath = {}
+    local builtIn = ns.CHAT_FONTS or {}
+    for i = 1, #builtIn do
+        local f = builtIn[i]
+        table.insert(list, { key = f.key, label = f.label, path = f.path })
+        if type(f.path) == "string" then
+            seenPath[f.path:lower()] = true
+        end
+    end
+
+    local libStub = _G["LibStub"]
+    if type(libStub) == "function" or (type(libStub) == "table" and getmetatable(libStub) and getmetatable(libStub).__call) then
+        local ok, lsm = pcall(libStub, "LibSharedMedia-3.0", true)
+        if ok and type(lsm) == "table" and type(lsm.List) == "function" and type(lsm.Fetch) == "function" then
+            local okList, names = pcall(lsm.List, lsm, "font")
+            if okList and type(names) == "table" then
+                local sorted = {}
+                for i = 1, #names do
+                    if type(names[i]) == "string" and names[i] ~= "" then
+                        table.insert(sorted, names[i])
+                    end
+                end
+                table.sort(sorted)
+                for i = 1, #sorted do
+                    local name = sorted[i]
+                    local okFetch, path = pcall(lsm.Fetch, lsm, "font", name, true)
+                    if okFetch and type(path) == "string" and path ~= "" and not seenPath[path:lower()] then
+                        seenPath[path:lower()] = true
+                        table.insert(list, {
+                            key = "lsm:" .. name,
+                            label = name,
+                            path = path,
+                        })
+                    end
+                end
+            end
+        end
+    end
+
+    return list
+end
+
+---@param fontKey? string
+---@return string path
+function Util.ResolveChatFontPath(fontKey)
+    local key = (type(fontKey) == "string" and fontKey ~= "") and fontKey or "default"
+    local builtIn = ns.CHAT_FONTS or {}
+    for i = 1, #builtIn do
+        if builtIn[i].key == key then
+            if key == "default" and type(_G["STANDARD_TEXT_FONT"]) == "string" and _G["STANDARD_TEXT_FONT"] ~= "" then
+                return _G["STANDARD_TEXT_FONT"]
+            end
+            return builtIn[i].path
+        end
+    end
+    if key:sub(1, 4) == "lsm:" then
+        local lsmName = key:sub(5)
+        local libStub = _G["LibStub"]
+        if type(libStub) == "function" or (type(libStub) == "table" and getmetatable(libStub) and getmetatable(libStub).__call) then
+            local ok, lsm = pcall(libStub, "LibSharedMedia-3.0", true)
+            if ok and type(lsm) == "table" and type(lsm.Fetch) == "function" then
+                local okFetch, path = pcall(lsm.Fetch, lsm, "font", lsmName, true)
+                if okFetch and type(path) == "string" and path ~= "" then
+                    return path
+                end
+            end
+        end
+    end
+    if type(_G["STANDARD_TEXT_FONT"]) == "string" and _G["STANDARD_TEXT_FONT"] ~= "" then
+        return _G["STANDARD_TEXT_FONT"]
+    end
+    return "Fonts\\FRIZQT__.TTF"
+end
+
 ---@param channelName? string
 ---@return string hex
 function Util.GetChannelColor(channelName)
     if type(channelName) ~= "string" or channelName == "" then
         return "6eb5d8"
+    end
+    local synced = getBlizzardChannelColorHex(channelName)
+    if synced then
+        return synced
     end
     local known = ns.CHANNEL_COLORS[channelName]
     if known then
@@ -880,7 +1036,7 @@ function Util.FormatGroupChatTag(chatType)
     if not label then
         return ""
     end
-    return "|cff" .. (ns.CHANNEL_COLORS[chatType] or "ff7f00") .. "[" .. label .. "]|r "
+    return "|cff" .. Util.GetChannelColor(chatType) .. "[" .. label .. "]|r "
 end
 
 ---@param text? string

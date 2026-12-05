@@ -78,26 +78,26 @@ end
 function Actions.GetAvailableSendTargets()
     ---@type YapperSendTarget[]
     local targets = {
-        { label = "Say", chatType = "SAY", colorHex = "f0f0f0" },
-        { label = "Yell", chatType = "YELL", colorHex = "ff4c4c" },
+        { label = "Say", chatType = "SAY", colorHex = Util.GetChannelColor("Say") },
+        { label = "Yell", chatType = "YELL", colorHex = Util.GetChannelColor("Yell") },
     }
 
     local instanceCat = LE_PARTY_CATEGORY_INSTANCE or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
     if IsInGroup and IsInGroup(instanceCat) then
-        table.insert(targets, { label = "Instance", chatType = "INSTANCE_CHAT", colorHex = "ff7f00" })
+        table.insert(targets, { label = "Instance", chatType = "INSTANCE_CHAT", colorHex = Util.GetChannelColor("Instance") })
     end
     if IsInRaid and IsInRaid() then
-        table.insert(targets, { label = "Raid", chatType = "RAID", colorHex = "ff7f00" })
+        table.insert(targets, { label = "Raid", chatType = "RAID", colorHex = Util.GetChannelColor("Raid") })
         if Actions.CanSendRaidWarning() then
-            table.insert(targets, { label = "Raid Warning", chatType = "RAID_WARNING", colorHex = ns.CHANNEL_COLORS.RaidWarning or "ff4800" })
+            table.insert(targets, { label = "Raid Warning", chatType = "RAID_WARNING", colorHex = Util.GetChannelColor("RaidWarning") })
         end
     elseif IsInGroup and IsInGroup() then
-        table.insert(targets, { label = "Party", chatType = "PARTY", colorHex = "aaaaff" })
+        table.insert(targets, { label = "Party", chatType = "PARTY", colorHex = Util.GetChannelColor("Party") })
     end
     if IsInGuild and IsInGuild() then
-        table.insert(targets, { label = "Guild", chatType = "GUILD", colorHex = "40ff40" })
+        table.insert(targets, { label = "Guild", chatType = "GUILD", colorHex = Util.GetChannelColor("Guild") })
         if Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat() then
-            table.insert(targets, { label = "Officer", chatType = "OFFICER", colorHex = ns.CHANNEL_COLORS.Officer or "40c040" })
+            table.insert(targets, { label = "Officer", chatType = "OFFICER", colorHex = Util.GetChannelColor("Officer") })
         end
     end
 

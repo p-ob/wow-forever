@@ -134,7 +134,7 @@ function ChatUI.OpenAllChatTargetMenu()
     for i = 1, #targets do
         local t = targets[i]
         local isSelected = (t.label == state.allChatTarget.label and t.chatType == state.allChatTarget.chatType)
-        local chHex = ns.CHANNEL_COLORS[t.label] or t.colorHex or Util.GetChannelColor(t.label)
+        local chHex = t.colorHex or Util.GetChannelColor(t.label)
         table.insert(items, {
             label = (isSelected and "* " or "   ") .. t.label,
             color = hexToRGBA(chHex),
@@ -858,7 +858,7 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.composeInput:SetPoint("TOPLEFT", ui.inputWrap, "TOPLEFT", 7, -1)
     ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", -7, 1)
     ui.composeInput:SetFontObject("GameFontHighlight")
-    Widgets.SetFontSize(ui.composeInput, Store.GetChatFontSize())
+    Widgets.ApplyChatFont(ui.composeInput, Store.GetChatFontSize())
     ui.composeInput:SetAutoFocus(false)
     ui.composeInput:SetMaxLetters(COMPOSE_MAX_BYTES)
     if ui.composeInput.SetAltArrowKeyMode then
@@ -872,7 +872,7 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.composeCounter:Hide()
 
     ui.composePlaceholder = ui.inputWrap:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    Widgets.SetFontSize(ui.composePlaceholder, Store.GetChatFontSize())
+    Widgets.ApplyChatFont(ui.composePlaceholder, Store.GetChatFontSize())
     ui.composePlaceholder:SetPoint("LEFT", ui.composeInput, "LEFT", 0, 0)
     ui.composePlaceholder:SetPoint("RIGHT", ui.composeInput, "RIGHT", 0, 0)
     ui.composePlaceholder:SetJustifyH("LEFT")

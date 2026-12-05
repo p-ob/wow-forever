@@ -290,6 +290,7 @@ Store.GetWindowLocked, Store.SetWindowLocked = makeBoolSetting(getChatConfig, "l
 Store.GetAutoCollapseInCombat, Store.SetAutoCollapseInCombat = makeBoolSetting(getChatConfig, "autoCollapseInCombat", false)
 Store.GetRestoreAfterCombat, Store.SetRestoreAfterCombat = makeBoolSetting(getChatConfig, "restoreAfterCombat", true)
 Store.GetChatSidebarCollapsed, Store.SetChatSidebarCollapsed = makeBoolSetting(getChatConfig, "sidebarCollapsed", false)
+Store.GetSyncBlizzardChannelColors, Store.SetSyncBlizzardChannelColors = makeBoolSetting(getChatConfig, "syncBlizzardChannelColors", false)
 
 Store.GetKeywordAlerts, Store.GetKeywordAlertsText, Store.SetKeywordAlerts = makeKeywordList("keywordAlerts")
 Store.GetFilterKeywords, Store.GetFilterKeywordsText, Store.SetFilterKeywords = makeKeywordList("filterKeywords")
@@ -390,6 +391,47 @@ function Store.SetChatFontSize(size)
         return
     end
     cw.fontSize = math.max(10, math.min(18, math.floor((size or 13) + 0.5)))
+end
+
+---@return string
+function Store.GetChatFontFamily()
+    local cw = getChatConfig()
+    local val = cw and cw.fontFamily or nil
+    if type(val) ~= "string" or val == "" then
+        return "default"
+    end
+    return val
+end
+
+---@param fontKey? string
+function Store.SetChatFontFamily(fontKey)
+    local cw = getChatConfig()
+    if not cw then
+        return
+    end
+    cw.fontFamily = (type(fontKey) == "string" and fontKey ~= "") and fontKey or "default"
+end
+
+---@return "none"|"shadow"|"outline"
+function Store.GetChatFontStyle()
+    local cw = getChatConfig()
+    local val = cw and cw.fontStyle or nil
+    if val == "shadow" or val == "outline" or val == "none" then
+        return val
+    end
+    return "none"
+end
+
+---@param style? string
+function Store.SetChatFontStyle(style)
+    local cw = getChatConfig()
+    if not cw then
+        return
+    end
+    if style ~= "none" and style ~= "shadow" and style ~= "outline" then
+        style = "none"
+    end
+    cw.fontStyle = style
 end
 
 -- ============================================================================

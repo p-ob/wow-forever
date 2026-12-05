@@ -506,6 +506,12 @@ function HANDLERS.CHAT_MSG_SYSTEM(_, text, _, _, _, _, _, _, _, _, _, lineID)
     end
 end
 
+function HANDLERS.UPDATE_CHAT_COLOR()
+    if Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() then
+        scheduleRefresh(true)
+    end
+end
+
 function HANDLERS.PLAYER_REGEN_DISABLED()
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OnCombatStarted then
         ns.UI.MainWindow.OnCombatStarted()

@@ -15,7 +15,7 @@ ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
 local MAX_CONTENT_WIDTH = 440
-local BASE_CONTENT_HEIGHT = 708
+local BASE_CONTENT_HEIGHT = 793
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -60,6 +60,57 @@ local function openFilterModeMenu(anchor)
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
             ns.UI.ChatWindow.Refresh()
         end
+    end, { anchor = anchor })
+end
+
+---@return string
+local function formatFontFamilyLabel()
+    local cur = Store.GetChatFontFamily and Store.GetChatFontFamily() or "default"
+    local fonts = Util.GetAvailableChatFonts and Util.GetAvailableChatFonts() or (ns.CHAT_FONTS or {})
+    for i = 1, #fonts do
+        if fonts[i].key == cur then
+            return fonts[i].label
+        end
+    end
+    return "WoW Default (Friz Quadrata)"
+end
+
+local function openFontFamilyMenu(anchor)
+    local cur = Store.GetChatFontFamily and Store.GetChatFontFamily() or "default"
+    local fonts = Util.GetAvailableChatFonts and Util.GetAvailableChatFonts() or (ns.CHAT_FONTS or {})
+    local options = {}
+    for i = 1, #fonts do
+        options[i] = { value = fonts[i].key, label = fonts[i].label }
+    end
+    Widgets.ShowSelectMenu("Chat Font Family", options, cur, function(val)
+        Store.SetChatFontFamily(val)
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+            ns.UI.ChatWindow.ApplyTypography()
+        end
+        SettingsWindow.Refresh()
+    end, { anchor = anchor })
+end
+
+---@return string
+local function formatFontStyleLabel()
+    local cur = Store.GetChatFontStyle and Store.GetChatFontStyle() or "none"
+    local styles = ns.CHAT_FONT_STYLES or {}
+    for i = 1, #styles do
+        if styles[i].value == cur then
+            return styles[i].label
+        end
+    end
+    return "None"
+end
+
+local function openFontStyleMenu(anchor)
+    local cur = Store.GetChatFontStyle and Store.GetChatFontStyle() or "none"
+    Widgets.ShowSelectMenu("Text Outline / Shadow", ns.CHAT_FONT_STYLES or {}, cur, function(val)
+        Store.SetChatFontStyle(val)
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+            ns.UI.ChatWindow.ApplyTypography()
+        end
+        SettingsWindow.Refresh()
     end, { anchor = anchor })
 end
 
@@ -408,6 +459,16 @@ function SettingsWindow.Refresh()
     if ui.fontStepper then
         ui.fontStepper.setValue(Store.GetChatFontSize() .. "pt")
     end
+    if ui.fontFamilyDropdown then
+        ui.fontFamilyDropdown.setValue(formatFontFamilyLabel())
+    end
+    if ui.fontStyleDropdown then
+        ui.fontStyleDropdown.setValue(formatFontStyleLabel())
+    end
+    if ui.syncBlizzColorsCheck then
+        ui.syncBlizzColorsCheck.checked = Store.GetSyncBlizzardChannelColors()
+        ui.syncBlizzColorsCheck.setChecked(ui.syncBlizzColorsCheck.checked)
+    end
     if ui.enterCheck then
         ui.enterCheck.checked = Store.GetChatCaptureEnter()
         ui.enterCheck.setChecked(ui.enterCheck.checked)
@@ -662,6 +723,38 @@ function SettingsWindow.Mount(parentPane)
                 ns.UI.ChatWindow.ApplyTypography()
             end
             SettingsWindow.Refresh()
+        end
+    )
+
+    ui.fontFamilyDropdown, y = createDropdownRow(
+        frame,
+        y,
+        "Font Family",
+        "Chat Font Family",
+        "Choose a built-in WoW font (or LibSharedMedia-3.0 font if installed) for Yapper's chat stream, sidebar, and compose input.",
+        openFontFamilyMenu
+    )
+
+    ui.fontStyleDropdown, y = createDropdownRow(
+        frame,
+        y,
+        "Text Outline / Shadow",
+        "Text Outline / Shadow",
+        "Adds a drop shadow or crisp outline to chat text to improve readability over bright zones or at lower window opacity.",
+        openFontStyleMenu
+    )
+
+    ui.syncBlizzColorsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Sync channel colors with Blizzard",
+        "Sync Blizzard Channel Colors",
+        "Pulls channel, group, and whisper colors from WoW's ChatTypeInfo settings (falling back to Yapper defaults) across All Chat, channels, and DMs.",
+        function(checked)
+            Store.SetSyncBlizzardChannelColors(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
         end
     )
 
