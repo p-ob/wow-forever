@@ -416,5 +416,44 @@ return function(T)
                 T.assertEqual(ns2.UI.MainWindow.GetActiveTab(), "chat", "existing install stays on chat tab")
             end,
         },
+        {
+            name = "Pressing Enter to expand collapsed window then / does not double-enter slash",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local mw = ns.UI.MainWindow
+                mw.OpenTab("chat")
+                mw.ToggleCollapse()
+                T.assertTrue(mw.IsCollapsed(), "starts collapsed")
+
+                local enterBtn = _G["YapperChatEnterFocusBtn"]
+                local slashBtn = _G["YapperChatSlashFocusBtn"]
+                local compose = ns._ChatUI.ui.composeInput
+                T.assertNotNil(enterBtn, "YapperChatEnterFocusBtn exists")
+                T.assertNotNil(slashBtn, "YapperChatSlashFocusBtn exists")
+                T.assertNotNil(compose, "composeInput exists")
+
+                -- 1. First Enter expands collapsed window without focusing compose
+                enterBtn:GetScript("OnClick")(enterBtn, "LeftButton", true)
+                T.assertFalse(mw.IsCollapsed(), "Enter expands collapsed window")
+
+                -- 2. Pressing / triggers slashFocusBtn (sets "/") followed by same-frame WM_CHAR "/" ("//")
+                slashBtn:GetScript("OnClick")(slashBtn, "LeftButton", true)
+                T.assertEqual(compose:GetText(), "/", "slashFocusBtn pre-fills single slash")
+
+                compose:SetText("//")
+                compose:GetScript("OnTextChanged")(compose, true)
+                T.assertEqual(compose:GetText(), "/", "same-frame duplicate WM_CHAR slash collapsed back to single slash")
+
+                -- 3. Typing a deliberate second slash afterward is preserved
+                compose:SetText("//")
+                compose:GetScript("OnTextChanged")(compose, true)
+                T.assertEqual(compose:GetText(), "//", "subsequent intentional double slash is preserved")
+            end,
+        },
     })
 end

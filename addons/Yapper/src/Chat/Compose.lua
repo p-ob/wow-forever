@@ -1039,6 +1039,18 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.composeInput:SetScript("OnTextChanged", function(self, userInput)
         local text = self:GetText() or ""
         if userInput then
+            if state.lastSlashFocusTime and (GetTime() - state.lastSlashFocusTime) < 0.08 then
+                state.lastSlashFocusTime = nil
+                if text == "//" then
+                    self:SetText("/")
+                    if self.SetCursorPosition then
+                        self:SetCursorPosition(1)
+                    end
+                    text = "/"
+                end
+            else
+                state.lastSlashFocusTime = nil
+            end
             state.composeHistory:Reset()
             state.whisperAutocomplete = nil
             state.drafts[state.activeThreadId] = (text ~= "") and text or nil
@@ -1080,6 +1092,7 @@ function ChatUI.BuildComposeBar(rightPane)
         Widgets.SetColor(ui.inputWrap._bg, Theme.CONTROL_HOVER)
     end)
     ui.composeInput:SetScript("OnEditFocusLost", function()
+        state.lastSlashFocusTime = nil
         Widgets.SetColor(ui.inputWrap._bg, Theme.CONTROL_BG)
     end)
 
