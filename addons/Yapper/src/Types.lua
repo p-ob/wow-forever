@@ -954,6 +954,8 @@
 ---@field OpenAllChatTargetMenu fun()
 ---@field OpenLocalModeMenu fun()
 ---@field GetActiveSpokenLanguage fun(): integer?, string?, boolean
+---@field GetWhisperAutocompleteCandidates fun(prefix?: string): string[]
+---@field AutocompleteWhisperTarget fun(reverse?: boolean): boolean
 ---@field CycleComposeTarget fun(reverse?: boolean): boolean
 ---@field SaveCurrentDraft fun()
 ---@field RestoreDraftForThread fun(threadId: string)

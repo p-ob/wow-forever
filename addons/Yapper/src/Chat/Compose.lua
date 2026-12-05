@@ -198,6 +198,7 @@ function ChatUI.RestoreDraftForThread(threadId)
     end
     local draft = state.drafts[threadId] or ""
     state.composeHistory:Reset()
+    state.whisperAutocomplete = nil
     ui.composeInput:SetText(draft)
     ui.composeInput:SetCursorPosition(#draft)
     if ui.composePlaceholder then
@@ -215,6 +216,7 @@ local function stepComposeHistory(direction)
     if not changed or not nextText then
         return
     end
+    state.whisperAutocomplete = nil
     ui.composeInput:SetText(nextText)
     ui.composeInput:SetCursorPosition(#nextText)
     if ui.composePlaceholder then
@@ -292,6 +294,355 @@ function ChatUI.ValidateAllChatTarget()
         end
     end
     state.allChatTarget = targets[1]
+end
+
+local WHISPER_COMMANDS = {
+    w = true,
+    whisper = true,
+    t = true,
+    tell = true,
+}
+
+---@param text? string
+---@return string? cmdPrefix, string? partialName
+local function parseWhisperAutocompleteInput(text)
+    if type(text) ~= "string" then
+        return nil, nil
+    end
+    local leading, rawCmd, spaces, partial = text:match("^(%s*/)(%a+)(%s+)(%S*)$")
+    if not rawCmd or not WHISPER_COMMANDS[rawCmd:lower()] then
+        return nil, nil
+    end
+    return leading .. rawCmd .. spaces, partial or ""
+end
+
+---@param rawName? string
+---@param playerKey? string
+---@param player? YapperPlayer|YapperPartyMember|YapperGuildMember
+---@return string?
+local function formatWhisperTargetName(rawName, playerKey, player)
+    local source = (type(rawName) == "string" and rawName ~= "") and rawName or playerKey
+    if type(source) ~= "string" or source == "" or Util.HasSecret(source) then
+        return nil
+    end
+    -- Archived recycled-name records in Store use "<Name>-<Realm>#<GUID>" keys and are not addressable characters.
+    if source:find("#", 1, true) or (type(playerKey) == "string" and playerKey:find("#", 1, true)) then
+        return nil
+    end
+    local normKey, display = Util.NormalizePlayer(source)
+    local checkKey = (type(playerKey) == "string" and playerKey ~= "") and playerKey or normKey
+    if Util.IsSelfPlayer and Util.IsSelfPlayer(checkKey, player) then
+        return nil
+    end
+    -- /w <target> <message> splits target on whitespace, so strip WoW: Forever surnames
+    -- while preserving any cross-realm "-Realm" suffix.
+    local token = display
+    if token:find("%s") then
+        local first, realmSuffix = token:match("^(%S+)%s+.-(%-[^%s]+)$")
+        if first and realmSuffix then
+            token = first .. realmSuffix
+        else
+            token = token:match("^(%S+)") or token
+        end
+    end
+    if token == "" then
+        return nil
+    end
+    return token
+end
+
+---@param a string
+---@param b string
+---@return boolean
+local function compareNamesAsc(a, b)
+    return a:lower() < b:lower()
+end
+
+---@param a { token: string, lastSeen: integer }
+---@param b { token: string, lastSeen: integer }
+---@return boolean
+local function compareRecentChatterDesc(a, b)
+    if a.lastSeen ~= b.lastSeen then
+        return a.lastSeen > b.lastSeen
+    end
+    return a.token:lower() < b.token:lower()
+end
+
+---@param a YapperDMThreadSummary
+---@param b YapperDMThreadSummary
+---@return boolean
+local function compareDMRecencyDesc(a, b)
+    local ta = a.lastTime or 0
+    local tb = b.lastTime or 0
+    if ta ~= tb then
+        return ta > tb
+    end
+    return (a.playerKey or a.name or ""):lower() < (b.playerKey or b.name or ""):lower()
+end
+
+---Collects deduplicated player whisper targets matching `prefix` (case-insensitive) in priority order:
+--- 1. Current party / raid members
+--- 2. Online character friends & online guildmates
+--- 3. Recent DM partners and recent chatters in Store
+---@param prefix? string
+---@return string[]
+function ChatUI.GetWhisperAutocompleteCandidates(prefix)
+    local needle = (type(prefix) == "string") and prefix:lower() or ""
+    local needleLen = #needle
+    ---@type string[]
+    local results = {}
+    ---@type table<string, boolean>
+    local seen = {}
+
+    local function matchesPrefix(token)
+        if needleLen == 0 then
+            return true
+        end
+        return token:lower():sub(1, needleLen) == needle
+    end
+
+    local function addCandidate(rawName, playerKey, player)
+        local token = formatWhisperTargetName(rawName, playerKey, player)
+        if not token then
+            return
+        end
+        local key = token:lower()
+        if seen[key] or not matchesPrefix(token) then
+            return
+        end
+        seen[key] = true
+        table.insert(results, token)
+    end
+
+    local function collectIntoBatch(batch, rawName, playerKey, player)
+        local token = formatWhisperTargetName(rawName, playerKey, player)
+        if not token then
+            return
+        end
+        local key = token:lower()
+        if seen[key] or not matchesPrefix(token) then
+            return
+        end
+        table.insert(batch, token)
+    end
+
+    local function flushSortedBatch(batch)
+        if #batch == 0 then
+            return
+        end
+        table.sort(batch, compareNamesAsc)
+        for i = 1, #batch do
+            local token = batch[i]
+            local key = token:lower()
+            if not seen[key] then
+                seen[key] = true
+                table.insert(results, token)
+            end
+        end
+    end
+
+    -- 1. Current party / raid members
+    local partyBatch = {}
+    local activeParty = Store.GetActiveParty and Store.GetActiveParty() or nil
+    if activeParty and activeParty.active and type(activeParty.members) == "table" then
+        for memberKey, member in pairs(activeParty.members) do
+            if type(member) == "table" and not member.left then
+                collectIntoBatch(partyBatch, member.key or member.name or memberKey, member.key or memberKey, member)
+            end
+        end
+    end
+    local function collectUnit(unit)
+        if UnitIsUnit and UnitIsUnit(unit, "player") then
+            return
+        end
+        local uName, uRealm = nil, nil
+        if UnitFullName then
+            local ok, n, r = pcall(UnitFullName, unit)
+            if ok then
+                uName, uRealm = n, r
+            end
+        elseif UnitName then
+            local ok, n, r = pcall(UnitName, unit)
+            if ok then
+                uName, uRealm = n, r
+            end
+        end
+        if Util.HasSecret(uName, uRealm) or type(uName) ~= "string" or uName == "" then
+            return
+        end
+        local full = (type(uRealm) == "string" and uRealm ~= "")
+            and (uName .. "-" .. uRealm:gsub("%s+", ""))
+            or uName
+        collectIntoBatch(partyBatch, full)
+    end
+    if IsInRaid and IsInRaid() then
+        local count = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+        for i = 1, count do
+            collectUnit("raid" .. i)
+        end
+    elseif IsInGroup and IsInGroup() then
+        local count = (GetNumSubgroupMembers and GetNumSubgroupMembers())
+            or math.max(0, ((GetNumGroupMembers and GetNumGroupMembers()) or 0) - 1)
+        for i = 1, count do
+            collectUnit("party" .. i)
+        end
+    end
+    flushSortedBatch(partyBatch)
+
+    -- 2a. Online character friends
+    local friendsBatch = {}
+    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+        local okNum, numFriends = pcall(C_FriendList.GetNumFriends)
+        if okNum and type(numFriends) == "number" and numFriends > 0 then
+            for i = 1, numFriends do
+                local okInfo, info = pcall(C_FriendList.GetFriendInfoByIndex, i)
+                if okInfo and type(info) == "table" and Util.SafeBool(info.connected) then
+                    local fName = Util.SafeString(info.name)
+                    if fName then
+                        collectIntoBatch(friendsBatch, fName)
+                    end
+                end
+            end
+        end
+    end
+    flushSortedBatch(friendsBatch)
+
+    -- 2b. Online guildmates
+    local guildBatch = {}
+    local cachedGuild = Actions.GetOnlineGuildMembers and Actions.GetOnlineGuildMembers() or nil
+    if type(cachedGuild) == "table" and #cachedGuild > 0 then
+        for i = 1, #cachedGuild do
+            local gm = cachedGuild[i]
+            if type(gm) == "table" then
+                collectIntoBatch(guildBatch, gm.key or gm.name, gm.key, gm)
+            end
+        end
+    elseif IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+        local okNum, total = pcall(GetNumGuildMembers)
+        if okNum and type(total) == "number" and total > 0 then
+            for i = 1, total do
+                local okRow, fullName, _, _, _, _, _, _, _, online = pcall(GetGuildRosterInfo, i)
+                if okRow and not Util.HasSecret(fullName, online) and online and type(fullName) == "string" and fullName ~= "" then
+                    collectIntoBatch(guildBatch, fullName)
+                end
+            end
+        end
+    end
+    flushSortedBatch(guildBatch)
+
+    -- 3a. Recent DM partners (character DMs, sorted strictly by recency rather than sidebar pin order)
+    if Store.GetDMThreads then
+        local dms = Store.GetDMThreads()
+        if type(dms) == "table" then
+            ---@type YapperDMThreadSummary[]
+            local charDMs = {}
+            for i = 1, #dms do
+                local dm = dms[i]
+                if type(dm) == "table" and not dm.isBNet then
+                    table.insert(charDMs, dm)
+                end
+            end
+            table.sort(charDMs, compareDMRecencyDesc)
+            for i = 1, #charDMs do
+                local dm = charDMs[i]
+                local p = Store.GetPlayer and Store.GetPlayer(dm.playerKey) or nil
+                addCandidate(dm.playerKey or dm.name, dm.playerKey, p)
+            end
+        end
+    end
+
+    -- 3b. Recent chatters in Store (most recent first)
+    local feed = Store.GetChronologicalFeed and Store.GetChronologicalFeed() or nil
+    if type(feed) == "table" then
+        for i = #feed, 1, -1 do
+            local item = feed[i]
+            if type(item) == "table" and type(item.playerKey) == "string" then
+                local p = Store.GetPlayer and Store.GetPlayer(item.playerKey) or nil
+                addCandidate(item.playerKey, item.playerKey, p)
+            end
+        end
+    end
+
+    local db = Store.GetDB and Store.GetDB() or nil
+    if db and type(db.players) == "table" then
+        local extra = {}
+        for playerKey, p in pairs(db.players) do
+            if type(p) == "table" then
+                local token = formatWhisperTargetName(playerKey, playerKey, p)
+                if token then
+                    local key = token:lower()
+                    if not seen[key] and matchesPrefix(token) then
+                        table.insert(extra, { token = token, lastSeen = p.lastSeen or 0 })
+                    end
+                end
+            end
+        end
+        if #extra > 0 then
+            table.sort(extra, compareRecentChatterDesc)
+            for i = 1, #extra do
+                local token = extra[i].token
+                local key = token:lower()
+                if not seen[key] then
+                    seen[key] = true
+                    table.insert(results, token)
+                end
+            end
+        end
+    end
+
+    return results
+end
+
+---Attempts to autocomplete or cycle a `/w`, `/whisper`, `/tell`, or `/t` recipient in the compose box.
+---Returns true if a whisper target was completed/cycled, or false to fall back to target cycling.
+---@param reverse? boolean
+---@return boolean completed
+function ChatUI.AutocompleteWhisperTarget(reverse)
+    if not ui.composeInput then
+        return false
+    end
+    local currentText = ui.composeInput:GetText() or ""
+    local session = state.whisperAutocomplete
+    local step = reverse and -1 or 1
+
+    local cmdPrefix, matches, nextIdx
+    if session and session.lastText == currentText and type(session.matches) == "table" and #session.matches > 0 then
+        cmdPrefix = session.commandPrefix
+        matches = session.matches
+        nextIdx = ((session.index - 1 + step) % #matches) + 1
+    else
+        local parsedCmd, partial = parseWhisperAutocompleteInput(currentText)
+        if not parsedCmd then
+            state.whisperAutocomplete = nil
+            return false
+        end
+        matches = ChatUI.GetWhisperAutocompleteCandidates(partial)
+        if #matches == 0 then
+            state.whisperAutocomplete = nil
+            return false
+        end
+        cmdPrefix = parsedCmd
+        nextIdx = reverse and #matches or 1
+    end
+
+    local nextText = cmdPrefix .. matches[nextIdx] .. " "
+    state.whisperAutocomplete = {
+        commandPrefix = cmdPrefix,
+        matches = matches,
+        index = nextIdx,
+        lastText = nextText,
+    }
+    ui.composeInput:SetText(nextText)
+    ui.composeInput:SetCursorPosition(#nextText)
+    if ui.composePlaceholder then
+        ui.composePlaceholder:SetShown(nextText == "")
+    end
+    updateComposeCounter(nextText)
+    ChatUI.SaveCurrentDraft()
+    if ui.inputWrap and ui.inputWrap:IsShown() then
+        ui.composeInput:SetFocus()
+    end
+    return true
 end
 
 ---Cycles the active compose target (Tab / Shift+Tab):
@@ -392,12 +743,14 @@ local function sendFromComposeBox()
         if Actions.ExecuteSlashCommand and Actions.ExecuteSlashCommand(trimmed) then
             state.composeHistory:Push(text)
             state.composeHistory:Reset()
+            state.whisperAutocomplete = nil
             state.drafts[state.activeThreadId] = nil
             ui.composeInput:SetText("")
             state.pinnedToBottom = true
             return false
         end
         if ChatFrame_OpenChat then
+            state.whisperAutocomplete = nil
             ui.composeInput:SetText("")
             ui.composeInput:ClearFocus()
             state.drafts[state.activeThreadId] = nil
@@ -465,6 +818,7 @@ local function sendFromComposeBox()
     if sent then
         state.composeHistory:Push(text)
         state.composeHistory:Reset()
+        state.whisperAutocomplete = nil
         state.drafts[state.activeThreadId] = nil
         ui.composeInput:SetText("")
         state.pinnedToBottom = true
@@ -529,6 +883,7 @@ function ChatUI.BuildComposeBar(rightPane)
         local text = self:GetText() or ""
         if userInput then
             state.composeHistory:Reset()
+            state.whisperAutocomplete = nil
             state.drafts[state.activeThreadId] = (text ~= "") and text or nil
         end
         ui.composePlaceholder:SetShown(text == "")
@@ -545,7 +900,10 @@ function ChatUI.BuildComposeBar(rightPane)
         self:ClearFocus()
     end)
     ui.composeInput:SetScript("OnTabPressed", function()
-        ChatUI.CycleComposeTarget(IsShiftKeyDown and IsShiftKeyDown() or false)
+        local reverse = IsShiftKeyDown and IsShiftKeyDown() or false
+        if not ChatUI.AutocompleteWhisperTarget(reverse) then
+            ChatUI.CycleComposeTarget(reverse)
+        end
     end)
     ui.composeInput:SetScript("OnEnterPressed", function(self)
         state.lastComposeEnterTime = GetTime()

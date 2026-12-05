@@ -65,6 +65,7 @@ local state = {
     joinableChannelName = nil,
     drafts = {},
     composeHistory = Widgets.CreateComposeHistory(25),
+    whisperAutocomplete = nil,
     dismissedConfigWarning = false,
     isFocused = false,
     activeViewDirty = true,
@@ -342,6 +343,7 @@ function ChatWindow.ResetState()
     state.pinnedToBottom = true
     state.threadSearchQuery = ""
     state.drafts = {}
+    state.whisperAutocomplete = nil
     state.expandedParties = {}
     state.expandedPartyLoot = {}
     state.expandedPartyStats = {}
