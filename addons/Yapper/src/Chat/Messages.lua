@@ -904,6 +904,9 @@ function ChatUI.RenderActiveConversation()
     if ui.partyStatsPane then
         ui.partyStatsPane:SetShown(isParty and (state.partySubTab == "stats"))
     end
+    if ui.partyAwardsPane then
+        ui.partyAwardsPane:SetShown(isParty and (state.partySubTab == "awards"))
+    end
 
     if ui.threadTitle then
         local rightAnchor = ui.threadSearchBox
@@ -1001,6 +1004,11 @@ function ChatUI.RenderActiveConversation()
         elseif state.partySubTab == "stats" then
             if ChatUI.RenderPartyStats then
                 ChatUI.RenderPartyStats(party)
+            end
+            return
+        elseif state.partySubTab == "awards" then
+            if ChatUI.RenderPartyAwards then
+                ChatUI.RenderPartyAwards(party)
             end
             return
         end
@@ -1984,5 +1992,8 @@ function ChatUI.BuildConversationPane(rightPane)
     end
     if ChatUI.BuildPartyStatsPane then
         ChatUI.BuildPartyStatsPane(rightPane)
+    end
+    if ChatUI.BuildPartyAwardsPane then
+        ChatUI.BuildPartyAwardsPane(rightPane)
     end
 end

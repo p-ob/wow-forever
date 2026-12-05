@@ -337,7 +337,6 @@ function HANDLERS.ADDON_LOADED(_, loadedName)
         return
     end
     Store.Init()
-    Store.SyncActiveParty()
     if ns.Actions and ns.Actions.RefreshFriendsCache then
         ns.Actions.RefreshFriendsCache()
     end
@@ -368,7 +367,17 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
     if isInitialLogin and not isReloadingUi then
         Store.RecordSessionStart()
     end
-    Store.SyncActiveParty()
+    local inGroup = (IsInRaid and IsInRaid()) or (IsInGroup and IsInGroup()) or false
+    if isInitialLogin and not isReloadingUi and not inGroup and C_Timer and C_Timer.After then
+        -- On initial login, WoW can hydrate group state slightly after PLAYER_ENTERING_WORLD.
+        -- Wait briefly before archiving a saved active party so rejoining an existing group keeps its thread.
+        C_Timer.After(2.0, function()
+            Store.SyncActiveParty()
+            scheduleUIRefresh()
+        end)
+    else
+        Store.SyncActiveParty()
+    end
     if C_FriendList and C_FriendList.ShowFriends then
         C_FriendList.ShowFriends()
     end
@@ -546,7 +555,10 @@ function HANDLERS.PLAYER_REGEN_ENABLED()
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatEnded then
         ns.UI.ChatWindow.OnCombatEnded()
     end
-    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats() then
+    if ns.UI and ns.UI.ChatWindow and (
+        (ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats())
+        or (ns.UI.ChatWindow.IsViewingPartyAwards and ns.UI.ChatWindow.IsViewingPartyAwards())
+    ) then
         scheduleUIRefresh()
     end
 end
@@ -814,7 +826,10 @@ local function onDamageMeterEvent()
     then
         ns.Actions.ApplyBlizzardDamageMeterVisibility()
     end
-    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats() then
+    if ns.UI and ns.UI.ChatWindow and (
+        (ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats())
+        or (ns.UI.ChatWindow.IsViewingPartyAwards and ns.UI.ChatWindow.IsViewingPartyAwards())
+    ) then
         scheduleUIRefresh()
     end
 end

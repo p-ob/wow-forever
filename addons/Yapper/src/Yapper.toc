@@ -23,6 +23,7 @@ Friends\Actions.lua
 Chat\Party\Actions.lua
 Chat\Party\Voice.lua
 Chat\Party\Stats.lua
+Chat\Party\Awards.lua
 Chat\Actions.lua
 Chat\BlizzardChat.lua
 UI\Widgets.lua
@@ -39,6 +40,7 @@ Chat\Party\PartyBar.lua
 Chat\Party\RosterTab.lua
 Chat\Party\LootTab.lua
 Chat\Party\StatsTab.lua
+Chat\Party\AwardsTab.lua
 Settings\SettingsView.lua
 UI\MainWindow.lua
 UI\MinimapButton.lua

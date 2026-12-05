@@ -14,6 +14,7 @@ local function printHelp()
     print("  |cffffff00/yap analytics|r — Open Yapper to the Analytics tab (leaderboards & zones)")
     print("  |cffffff00/yap party|r — Open Yapper Chat directly to the active party's Roster & controls")
     print("  |cffffff00/yap loot|r — Open Yapper Chat directly to the active party's Loot & Rolls tab")
+    print("  |cffffff00/yap awards|r — Open Yapper Chat directly to the active party's MVP & Awards tab")
     print("  |cffffff00/yap settings|r — Open the Settings tab inside Yapper")
     print("  |cffffff00/yap minimap|r — Show or hide the minimap button")
     print("  |cffffff00/yap top [session|today|7d|all] [n]|r — Print top N yappers to chat")
@@ -239,6 +240,16 @@ local COMMANDS = {
     loot = function()
         if UI.ChatWindow and UI.ChatWindow.OpenParty then
             UI.ChatWindow.OpenParty(nil, "loot")
+        end
+    end,
+    awards = function()
+        if UI.ChatWindow and UI.ChatWindow.OpenParty then
+            UI.ChatWindow.OpenParty(nil, "awards")
+        end
+    end,
+    mvp = function()
+        if UI.ChatWindow and UI.ChatWindow.OpenParty then
+            UI.ChatWindow.OpenParty(nil, "awards")
         end
     end,
     settings = function()

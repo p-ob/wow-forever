@@ -7,7 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Party `Awards` & Role-Normalized MVP tab (`/yap awards`, `/yap mvp`)**: added a 5th Party/Raid sub-tab (`Chat | Roster | Loot | Stats | Awards`) that crowns a role-normalized **Run MVP** (scoring Tanks, Healers, and DPS fairly across Role Impact, Mechanics & Utility, and Survivability, with automatic role inference when group roles aren't assigned), showcases combat & cheeky run awards (*Heavy Hitter*, *Lifesaver*, *Iron Wall*, *Shut It Down*, *Squeaky Clean*, *Untouchable*, *Floor Inspector*, *Fire Enthusiast*, *Loot Goblin*, *Lucky Roller*, and *Chief Yapper*), displays role-normalized MVP standings with hover score breakdowns, works seamlessly on both live groups and archived **Past Parties**, and includes a one-click **Announce** (or **Copy**) button to share the recap in party/raid chat.
 - **Hide Blizzard Damage Meter (keep recording)**: added a **Hide Blizzard Damage Meter (keep recording)** option under **Settings → Interface** that keeps the `damageMeterEnabled` CVar enabled so Yapper's Party Stats always record while making Blizzard's on-screen `DamageMeter` / `DamageMeterSessionWindow*` frames invisible and click-through (combat-safe via alpha/mouse hooks, and temporarily visible while Edit Mode is open).
+
+### Fixed
+- **Active party preserved across WoW quit & rejoin**: stopped calling `Store.SyncActiveParty()` prematurely during `ADDON_LOADED` (before WoW finishes hydrating group state on login) and deferred initial-login archiving by 2s in `PLAYER_ENTERING_WORLD` when `IsInGroup()` is still `false`, preventing Yapper from archiving a still-live party and creating a duplicate empty thread on relog.
 
 ### Changed
 - **Polished Chat channels sidebar**: aligned all channel, `All Chat`, and DM labels on a single vertical left gutter; replaced the full-row unread tint, shifting dot, and bordered gold badge boxes with a flush left-edge unread pip, crisp white unread labels, and softer borderless count pills; added subtle hairline dividers and spacing between sections; replaced ASCII `*`, `v`, and `-` glyphs with circular status dots and rotated WoW chevron arrows; and inset active/hover row highlights with a slimmer scrollbar.
