@@ -507,6 +507,9 @@ function HANDLERS.CHAT_MSG_SYSTEM(_, text, _, _, _, _, _, _, _, _, _, lineID)
 end
 
 function HANDLERS.PLAYER_REGEN_DISABLED()
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OnCombatStarted then
+        ns.UI.MainWindow.OnCombatStarted()
+    end
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatStarted then
         ns.UI.ChatWindow.OnCombatStarted()
     end
@@ -517,6 +520,9 @@ function HANDLERS.PLAYER_REGEN_ENABLED()
         ns.Actions.RestoreDeferredWhoEvent()
     end
     schedulePartyStatsSnapshot()
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OnCombatEnded then
+        ns.UI.MainWindow.OnCombatEnded()
+    end
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatEnded then
         ns.UI.ChatWindow.OnCombatEnded()
     end

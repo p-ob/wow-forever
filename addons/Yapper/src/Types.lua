@@ -18,6 +18,9 @@
 ---@field shown boolean
 ---@field collapsed? boolean
 ---@field locked? boolean
+---@field autoCollapseInCombat? boolean
+---@field restoreAfterCombat? boolean
+---@field sidebarCollapsed? boolean
 ---@field lastTab? "chat"|"analytics"
 
 ---@class YapperChatWindowConfig
@@ -30,6 +33,9 @@
 ---@field shown boolean
 ---@field collapsed? boolean
 ---@field locked? boolean
+---@field autoCollapseInCombat? boolean
+---@field restoreAfterCombat? boolean
+---@field sidebarCollapsed? boolean
 ---@field lastTab? "chat"|"analytics"
 ---@field lastThreadId? string
 ---@field captureEnter? boolean
@@ -73,6 +79,7 @@
 ---@field maxMessagesPerPlayer integer
 ---@field maxTotalMessages integer
 ---@field windowOpacity? number
+---@field idleOpacity? number
 ---@field window YapperWindowConfig
 ---@field chatWindow YapperChatWindowConfig
 ---@field profileWindow? YapperProfileWindowConfig
@@ -649,8 +656,16 @@
 ---@field SetHideBlizzardChat fun(hidden: boolean)
 ---@field GetWindowLocked fun(): boolean
 ---@field SetWindowLocked fun(locked: boolean)
+---@field GetAutoCollapseInCombat fun(): boolean
+---@field SetAutoCollapseInCombat fun(enabled: boolean)
+---@field GetRestoreAfterCombat fun(): boolean
+---@field SetRestoreAfterCombat fun(enabled: boolean)
+---@field GetChatSidebarCollapsed fun(): boolean
+---@field SetChatSidebarCollapsed fun(collapsed: boolean)
 ---@field GetWindowOpacity fun(): number
 ---@field SetWindowOpacity fun(alpha: number)
+---@field GetIdleOpacity fun(): number?
+---@field SetIdleOpacity fun(alpha?: number)
 ---@field SetRetentionLimits fun(maxPerPlayer?: integer, maxTotal?: integer)
 ---@field GetStorageSummary fun(): integer, integer, integer, integer, integer
 ---@field GetRetentionStats fun(): integer, integer, integer
@@ -951,6 +966,8 @@
 ---@field NotifyExternalBadges fun()
 ---@field UpdateConversationPaneLayout fun()
 ---@field UpdateConfigWarningBanner fun()
+---@field ApplySidebarCollapsedState fun(collapsed: boolean, skipPersist?: boolean)
+---@field UpdateSidebarToggleButton fun()
 ---@field OpenAllChatTargetMenu fun()
 ---@field OpenLocalModeMenu fun()
 ---@field GetActiveSpokenLanguage fun(): integer?, string?, boolean

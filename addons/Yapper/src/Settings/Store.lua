@@ -287,6 +287,9 @@ Store.GetChatFoldSpam, Store.SetChatFoldSpam = makeBoolSetting(getChatConfig, "f
 Store.GetUISoundsEnabled, Store.SetUISoundsEnabled = makeBoolSetting(getChatConfig, "uiSounds", true)
 Store.GetHideBlizzardChat, Store.SetHideBlizzardChat = makeBoolSetting(getChatConfig, "hideBlizzardChat", false)
 Store.GetWindowLocked, Store.SetWindowLocked = makeBoolSetting(getChatConfig, "locked", false)
+Store.GetAutoCollapseInCombat, Store.SetAutoCollapseInCombat = makeBoolSetting(getChatConfig, "autoCollapseInCombat", false)
+Store.GetRestoreAfterCombat, Store.SetRestoreAfterCombat = makeBoolSetting(getChatConfig, "restoreAfterCombat", true)
+Store.GetChatSidebarCollapsed, Store.SetChatSidebarCollapsed = makeBoolSetting(getChatConfig, "sidebarCollapsed", false)
 
 Store.GetKeywordAlerts, Store.GetKeywordAlertsText, Store.SetKeywordAlerts = makeKeywordList("keywordAlerts")
 Store.GetFilterKeywords, Store.GetFilterKeywordsText, Store.SetFilterKeywords = makeKeywordList("filterKeywords")
@@ -688,6 +691,38 @@ function Store.SetWindowOpacity(alpha)
     if cfg then
         cfg.windowOpacity = math.max(0.65, math.min(1.0, tonumber(alpha) or 1.0))
     end
+end
+
+---@return number?
+function Store.GetIdleOpacity()
+    local cfg = getConfig()
+    if not cfg then
+        return nil
+    end
+    local alpha = cfg.idleOpacity
+    if type(alpha) ~= "number" or alpha <= 0 then
+        return nil
+    end
+    if alpha < 0.20 then
+        return 0.20
+    elseif alpha > 0.90 then
+        return 0.90
+    end
+    return alpha
+end
+
+---@param alpha? number
+function Store.SetIdleOpacity(alpha)
+    local cfg = getConfig()
+    if not cfg then
+        return
+    end
+    local num = tonumber(alpha)
+    if not num or num <= 0 then
+        cfg.idleOpacity = nil
+        return
+    end
+    cfg.idleOpacity = math.max(0.20, math.min(0.90, num))
 end
 
 ---@param maxPerPlayer? integer
