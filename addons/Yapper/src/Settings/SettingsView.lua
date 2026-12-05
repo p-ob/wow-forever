@@ -347,10 +347,11 @@ local function createDropdownRow(parent, yOffset, label, tooltipTitle, tooltipBo
     btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     Widgets.StylePanel(btn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
-    local chevron = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local chevron = Widgets.CreateChevronTexture(btn, 10, "down")
     chevron:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
-    chevron:SetText("v")
-    chevron:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    if chevron.SetVertexColor then
+        chevron:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 0.92)
+    end
 
     local valueFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     valueFS:SetPoint("LEFT", btn, "LEFT", 7, 0)

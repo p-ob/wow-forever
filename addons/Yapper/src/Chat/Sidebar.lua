@@ -14,7 +14,7 @@ local state = ChatUI.state
 
 local SIDEBAR_ROW_HEIGHT = 24
 local SIDEBAR_MEMBER_HEIGHT = 20
-local SIDEBAR_HEADER_HEIGHT = 18
+local SIDEBAR_HEADER_HEIGHT = 20
 
 local EXCLUDED_SIDEBAR_CHANNELS = {
     Whisper = true,
@@ -80,16 +80,18 @@ local TRADE_SORT_ORDER = {
 ---@class YapperChatSidebarRow: Button
 ---@field bg Texture
 ---@field accent Texture
----@field unreadDot Texture
+---@field divider Texture
+---@field unreadPip Texture
+---@field statusDot Texture
 ---@field treeLine Texture
 ---@field classIcon Texture
 ---@field expandBtn Button
----@field expandLabel FontString
+---@field expandArrow Texture
 ---@field badgeFrame Frame
 ---@field badgeBg Texture
 ---@field badge FontString
 ---@field mutedIcon FontString
----@field sectionToggle FontString
+---@field sectionArrow Texture
 ---@field pinIcon Texture
 ---@field label FontString
 ---@field entry? YapperChatSidebarEntry
@@ -534,6 +536,39 @@ local function openSidebarContextMenu(e)
     end
 end
 
+---@param tex Texture
+---@param expanded boolean
+local function setChevronExpanded(tex, expanded)
+    if tex.SetRotation then
+        tex:SetRotation(expanded and (-math.pi * 0.5) or 0)
+    end
+end
+
+---@param badgeFrame Frame
+---@param badgeBg Texture
+---@param badge FontString
+---@param count integer
+---@param kind "channel"|"dm"|"bnet"|"party"
+local function applyUnreadBadge(badgeFrame, badgeBg, badge, count, kind)
+    if kind == "bnet" then
+        badgeBg:SetColorTexture(0.10, 0.34, 0.58, 0.90)
+        badge:SetTextColor(0.86, 0.95, 1.00)
+    elseif kind == "dm" then
+        badgeBg:SetColorTexture(0.48, 0.14, 0.40, 0.90)
+        badge:SetTextColor(1.00, 0.86, 0.96)
+    elseif kind == "party" then
+        badgeBg:SetColorTexture(0.20, 0.28, 0.56, 0.90)
+        badge:SetTextColor(0.88, 0.92, 1.00)
+    else
+        badgeBg:SetColorTexture(0.48, 0.32, 0.08, 0.88)
+        badge:SetTextColor(1.00, 0.88, 0.56)
+    end
+    local badgeText = (count > 99) and "99+" or tostring(count)
+    badge:SetText(badgeText)
+    local textW = badge:GetStringWidth() or 10
+    badgeFrame:SetWidth(math.max(18, math.ceil(textW) + 9))
+end
+
 ---@param index integer
 ---@return YapperChatSidebarRow
 local function getOrCreateSidebarRow(index)
@@ -546,57 +581,81 @@ local function getOrCreateSidebarRow(index)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(row)
+    bg:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -1)
+    bg:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -2, 1)
     bg:SetColorTexture(0, 0, 0, 0)
     row.bg = bg
 
+    local divider = row:CreateTexture(nil, "ARTWORK")
+    divider:SetPoint("TOPLEFT", row, "TOPLEFT", 8, 2)
+    divider:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, 2)
+    divider:SetHeight(1)
+    Widgets.SetColor(divider, Theme.DIVIDER)
+    divider:Hide()
+    row.divider = divider
+
     local accent = row:CreateTexture(nil, "OVERLAY")
-    accent:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    accent:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    accent:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -3)
+    accent:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 2, 3)
     accent:SetWidth(2)
     Widgets.SetColor(accent, Theme.ACCENT)
     accent:Hide()
     row.accent = accent
 
-    local unreadDot = row:CreateTexture(nil, "OVERLAY")
-    unreadDot:SetSize(7, 7)
-    unreadDot:SetPoint("LEFT", row, "LEFT", 5, 0)
-    unreadDot:SetColorTexture(1.0, 0.80, 0.14, 1.0)
+    local unreadPip = row:CreateTexture(nil, "OVERLAY")
+    unreadPip:SetSize(2, 10)
+    unreadPip:SetPoint("LEFT", row, "LEFT", 2, 0)
+    unreadPip:SetColorTexture(1.0, 0.80, 0.14, 0.95)
+    unreadPip:Hide()
+    row.unreadPip = unreadPip
+
+    local statusDot = row:CreateTexture(nil, "OVERLAY")
+    statusDot:SetSize(6, 6)
+    statusDot:SetPoint("LEFT", row, "LEFT", 10, 0)
+    statusDot:SetColorTexture(1.0, 0.82, 0.18, 1.0)
     if row.CreateMaskTexture then
         local dotMask = row:CreateMaskTexture()
         dotMask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        dotMask:SetAllPoints(unreadDot)
-        unreadDot:AddMaskTexture(dotMask)
+        dotMask:SetAllPoints(statusDot)
+        statusDot:AddMaskTexture(dotMask)
     end
-    unreadDot:Hide()
-    row.unreadDot = unreadDot
+    statusDot:Hide()
+    row.statusDot = statusDot
 
     local treeLine = row:CreateTexture(nil, "ARTWORK")
-    treeLine:SetPoint("TOPLEFT", row, "TOPLEFT", 9, 0)
-    treeLine:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 9, 0)
+    treeLine:SetPoint("TOPLEFT", row, "TOPLEFT", 11, 0)
+    treeLine:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 11, 0)
     treeLine:SetWidth(1)
-    Widgets.SetColor(treeLine, Theme.BORDER_SUBTLE)
+    Widgets.SetColor(treeLine, Theme.DIVIDER)
     treeLine:Hide()
     row.treeLine = treeLine
 
     local classIcon = row:CreateTexture(nil, "OVERLAY")
     classIcon:SetSize(12, 12)
-    classIcon:SetPoint("LEFT", row, "LEFT", 15, 0)
+    classIcon:SetPoint("LEFT", row, "LEFT", 18, 0)
     classIcon:Hide()
     row.classIcon = classIcon
 
     local expandBtn = CreateFrame("Button", nil, row)
-    expandBtn:SetSize(15, 20)
-    expandBtn:SetPoint("LEFT", row, "LEFT", 2, 0)
-    local expandLabel = expandBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    expandLabel:SetPoint("CENTER", expandBtn, "CENTER", 0, 0)
-    expandLabel:SetText("v")
-    expandLabel:SetTextColor(0.82, 0.72, 0.50)
+    expandBtn:SetSize(16, 20)
+    expandBtn:SetPoint("LEFT", row, "LEFT", 4, 0)
+    local expandArrow = expandBtn:CreateTexture(nil, "OVERLAY")
+    expandArrow:SetSize(10, 10)
+    expandArrow:SetPoint("CENTER", expandBtn, "CENTER", 0, 0)
+    expandArrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    if expandArrow.SetVertexColor then
+        expandArrow:SetVertexColor(0.80, 0.70, 0.48, 0.90)
+    end
+    setChevronExpanded(expandArrow, true)
     expandBtn:SetScript("OnEnter", function()
-        expandLabel:SetTextColor(1.0, 0.90, 0.50)
+        if expandArrow.SetVertexColor then
+            expandArrow:SetVertexColor(1.00, 0.90, 0.54, 1.00)
+        end
     end)
     expandBtn:SetScript("OnLeave", function()
-        expandLabel:SetTextColor(0.82, 0.72, 0.50)
+        if expandArrow.SetVertexColor then
+            expandArrow:SetVertexColor(0.80, 0.70, 0.48, 0.90)
+        end
     end)
     expandBtn:SetScript("OnClick", function()
         local e = row.entry
@@ -608,54 +667,56 @@ local function getOrCreateSidebarRow(index)
     end)
     expandBtn:Hide()
     row.expandBtn = expandBtn
-    row.expandLabel = expandLabel
+    row.expandArrow = expandArrow
 
     local badgeFrame = CreateFrame("Frame", nil, row)
-    badgeFrame:SetHeight(14)
+    badgeFrame:SetHeight(15)
     badgeFrame:SetWidth(18)
-    badgeFrame:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    badgeFrame:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     local badgeBg = badgeFrame:CreateTexture(nil, "BACKGROUND")
     badgeBg:SetAllPoints(badgeFrame)
-    badgeBg:SetColorTexture(0.72, 0.46, 0.08, 0.94)
-    Widgets.AddBorder(badgeFrame, Theme.BORDER_GOLD)
+    badgeBg:SetColorTexture(0.48, 0.32, 0.08, 0.88)
     badgeFrame:Hide()
     row.badgeFrame = badgeFrame
     row.badgeBg = badgeBg
 
     local badge = badgeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.ApplyChatFont(badge, 10)
     badge:SetPoint("CENTER", badgeFrame, "CENTER", 0, 0)
     badge:SetJustifyH("CENTER")
-    badge:SetTextColor(1.0, 0.98, 0.90)
+    badge:SetTextColor(1.00, 0.88, 0.56)
     row.badge = badge
 
     local mutedIcon = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    mutedIcon:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    mutedIcon:SetPoint("RIGHT", row, "RIGHT", -7, 0)
     mutedIcon:SetJustifyH("RIGHT")
     mutedIcon:SetText("Zz")
-    mutedIcon:SetTextColor(0.56, 0.78, 1.00, 0.95)
+    mutedIcon:SetTextColor(0.56, 0.78, 1.00, 0.85)
     mutedIcon:Hide()
     row.mutedIcon = mutedIcon
 
-    local sectionToggle = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    sectionToggle:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    sectionToggle:SetJustifyH("RIGHT")
-    sectionToggle:SetText("-")
-    sectionToggle:SetTextColor(0.62, 0.52, 0.32)
-    sectionToggle:Hide()
-    row.sectionToggle = sectionToggle
+    local sectionArrow = row:CreateTexture(nil, "OVERLAY")
+    sectionArrow:SetSize(9, 9)
+    sectionArrow:SetPoint("LEFT", row, "LEFT", 6, 0)
+    sectionArrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    if sectionArrow.SetVertexColor then
+        sectionArrow:SetVertexColor(0.68, 0.56, 0.34, 0.88)
+    end
+    sectionArrow:Hide()
+    row.sectionArrow = sectionArrow
 
     -- Gold pushpin marking pinned DMs
     local pinIcon = row:CreateTexture(nil, "OVERLAY")
-    pinIcon:SetSize(14, 14)
-    pinIcon:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+    pinIcon:SetSize(13, 13)
+    pinIcon:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     pinIcon:SetTexture(ns.Config.PIN_ICON_PATH)
     pinIcon:Hide()
     row.pinIcon = pinIcon
 
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     Widgets.ApplyChatFont(label, math.max(11, math.min(14, Store.GetChatFontSize() - 1)))
-    label:SetPoint("LEFT", row, "LEFT", 7, 0)
-    label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+    label:SetPoint("LEFT", row, "LEFT", 10, 0)
+    label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     label:SetJustifyH("LEFT")
     label:SetWordWrap(false)
     row.label = label
@@ -670,8 +731,8 @@ local function getOrCreateSidebarRow(index)
                 return
             end
             Widgets.SetColor(self.bg, Theme.ROW_SIDEBAR_HOVER)
-            if self.sectionToggle then
-                self.sectionToggle:SetTextColor(1.0, 0.90, 0.52)
+            if self.sectionArrow and self.sectionArrow.SetVertexColor then
+                self.sectionArrow:SetVertexColor(1.0, 0.90, 0.52, 1.0)
             end
             if GameTooltip then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -861,22 +922,16 @@ local function getOrCreateSidebarRow(index)
     row:SetScript("OnLeave", function(self)
         local e = self.entry
         if e and e.kind == "header" then
-            if e.isCollapsed and e.unread and e.unread > 0 then
-                Widgets.SetColor(self.bg, Theme.ROW_UNREAD)
-            else
-                self.bg:SetColorTexture(0, 0, 0, 0)
-            end
-            if self.sectionToggle then
+            self.bg:SetColorTexture(0, 0, 0, 0)
+            if self.sectionArrow and self.sectionArrow.SetVertexColor then
                 if e.isCollapsed then
-                    self.sectionToggle:SetTextColor(0.85, 0.72, 0.44)
+                    self.sectionArrow:SetVertexColor(0.88, 0.74, 0.44, 0.95)
                 else
-                    self.sectionToggle:SetTextColor(0.62, 0.52, 0.32)
+                    self.sectionArrow:SetVertexColor(0.68, 0.56, 0.34, 0.85)
                 end
             end
         elseif e and e.threadId and e.threadId == state.activeThreadId then
             Widgets.SetColor(self.bg, Theme.ROW_ACTIVE)
-        elseif e and e.unread and e.unread > 0 then
-            Widgets.SetColor(self.bg, Theme.ROW_UNREAD)
         else
             self.bg:SetColorTexture(0, 0, 0, 0)
         end
@@ -949,9 +1004,9 @@ function ChatUI.BuildSidebar(body)
     Widgets.StylePanel(sidebarWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
     ui.sidebarScroll, ui.sidebarChild, ui.sidebarTrack, ui.updateSidebarScroll = Widgets.CreateScrollPane(sidebarWrap, {
-        trackWidth = 5,
-        right = -9,
-        childWidth = Layout.CHAT_SIDEBAR_WIDTH - 12,
+        trackWidth = 4,
+        right = -7,
+        childWidth = Layout.CHAT_SIDEBAR_WIDTH - 10,
         wheelStep = 28,
     })
 
@@ -978,114 +1033,121 @@ function ChatUI.RenderSidebar()
         row:SetWidth(width)
 
         if e.kind == "header" then
-            if i > 1 then
-                yOffset = yOffset + 4
+            local showDivider = (i > 1)
+            if showDivider then
+                yOffset = yOffset + 9
                 row:SetPoint("TOPLEFT", ui.sidebarChild, "TOPLEFT", 0, -yOffset)
             end
             local isCollapsed = e.isCollapsed and true or false
             local showCollapsedUnread = isCollapsed and (e.unread ~= nil) and (e.unread > 0)
             row:SetHeight(SIDEBAR_HEADER_HEIGHT)
             row:EnableMouse(e.sectionKey ~= nil)
-            if showCollapsedUnread then
-                Widgets.SetColor(row.bg, Theme.ROW_UNREAD)
-            else
-                row.bg:SetColorTexture(0, 0, 0, 0)
-            end
+            row.bg:SetColorTexture(0, 0, 0, 0)
+            row.divider:SetShown(showDivider)
             row.accent:SetShown(isCollapsed and e.hasActiveThread == true)
-            row.unreadDot:Hide()
+            row.unreadPip:Hide()
+            row.statusDot:Hide()
             row.treeLine:Hide()
             row.classIcon:Hide()
             row.expandBtn:Hide()
             row.mutedIcon:Hide()
             row.pinIcon:Hide()
-            row.sectionToggle:SetShown(e.sectionKey ~= nil)
-            row.sectionToggle:SetText(isCollapsed and "+" or "-")
-            if isCollapsed then
-                row.sectionToggle:SetTextColor(0.85, 0.72, 0.44)
-            else
-                row.sectionToggle:SetTextColor(0.62, 0.52, 0.32)
+            row.sectionArrow:SetShown(e.sectionKey ~= nil)
+            if e.sectionKey ~= nil then
+                setChevronExpanded(row.sectionArrow, not isCollapsed)
+                if row.sectionArrow.SetVertexColor then
+                    if isCollapsed then
+                        row.sectionArrow:SetVertexColor(0.88, 0.74, 0.44, 0.95)
+                    else
+                        row.sectionArrow:SetVertexColor(0.68, 0.56, 0.34, 0.85)
+                    end
+                end
             end
             row.badgeFrame:SetShown(showCollapsedUnread)
             if showCollapsedUnread then
                 row.badgeFrame:ClearAllPoints()
-                row.badgeFrame:SetPoint("RIGHT", row.sectionToggle, "LEFT", -5, 0)
+                row.badgeFrame:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+                local badgeKind = "channel"
                 if e.sectionKey == "dms" and e.isBNetOnlyUnread then
-                    row.badgeBg:SetColorTexture(0.12, 0.44, 0.72, 0.95)
+                    badgeKind = "bnet"
                 elseif e.sectionKey == "dms" then
-                    row.badgeBg:SetColorTexture(0.64, 0.16, 0.52, 0.95)
+                    badgeKind = "dm"
                 elseif e.sectionKey == "live_group" or e.sectionKey == "past_parties" then
-                    row.badgeBg:SetColorTexture(0.24, 0.34, 0.72, 0.95)
-                else
-                    row.badgeBg:SetColorTexture(0.72, 0.46, 0.08, 0.94)
+                    badgeKind = "party"
                 end
-                local badgeText = (e.unread > 99) and "99+" or tostring(e.unread)
-                row.badge:SetText(badgeText)
-                local textW = row.badge:GetStringWidth() or 10
-                row.badgeFrame:SetWidth(math.max(17, math.ceil(textW) + 7))
+                applyUnreadBadge(row.badgeFrame, row.badgeBg, row.badge, e.unread, badgeKind)
             end
             Widgets.ApplyChatFont(row.label, 10)
             row.label:SetAlpha(1.0)
             row.label:ClearAllPoints()
-            row.label:SetPoint("LEFT", row, "LEFT", 7, 0)
+            if e.sectionKey ~= nil then
+                row.label:SetPoint("LEFT", row, "LEFT", 18, 0)
+            else
+                row.label:SetPoint("LEFT", row, "LEFT", 10, 0)
+            end
             if showCollapsedUnread then
                 row.label:SetPoint("RIGHT", row.badgeFrame, "LEFT", -4, 0)
-            elseif e.sectionKey ~= nil then
-                row.label:SetPoint("RIGHT", row.sectionToggle, "LEFT", -4, 0)
             else
-                row.label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+                row.label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
             end
-            local titleColor = showCollapsedUnread and "e8cc84" or "b09458"
+            local titleColor = showCollapsedUnread and "f0d48a" or "a88d56"
             row.label:SetText("|cff" .. titleColor .. e.label .. "|r")
             yOffset = yOffset + SIDEBAR_HEADER_HEIGHT
         elseif e.kind == "hint" then
             row:SetHeight(18)
             row:EnableMouse(false)
             row.bg:SetColorTexture(0, 0, 0, 0)
+            row.divider:Hide()
             row.accent:Hide()
-            row.unreadDot:Hide()
+            row.unreadPip:Hide()
+            row.statusDot:Hide()
             row.treeLine:Hide()
             row.classIcon:Hide()
             row.expandBtn:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
-            row.sectionToggle:Hide()
+            row.sectionArrow:Hide()
             row.pinIcon:Hide()
             Widgets.ApplyChatFont(row.label, 11)
             row.label:SetAlpha(1.0)
             row.label:ClearAllPoints()
-            row.label:SetPoint("LEFT", row, "LEFT", 7, 0)
-            row.label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
-            row.label:SetText("|cff6e6658  " .. e.label .. "|r")
+            row.label:SetPoint("LEFT", row, "LEFT", 10, 0)
+            row.label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+            row.label:SetText("|cff6e6658" .. e.label .. "|r")
             yOffset = yOffset + 18
         elseif e.kind == "hidden_toggle" then
             row:SetHeight(19)
             row:EnableMouse(true)
             row.bg:SetColorTexture(0, 0, 0, 0)
+            row.divider:Hide()
             row.accent:Hide()
-            row.unreadDot:Hide()
+            row.unreadPip:Hide()
+            row.statusDot:Hide()
             row.treeLine:Hide()
             row.classIcon:Hide()
             row.expandBtn:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
-            row.sectionToggle:Hide()
+            row.sectionArrow:Hide()
             row.pinIcon:Hide()
             Widgets.ApplyChatFont(row.label, 11)
             row.label:SetAlpha(0.85)
             row.label:ClearAllPoints()
-            row.label:SetPoint("LEFT", row, "LEFT", 9, 0)
-            row.label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+            row.label:SetPoint("LEFT", row, "LEFT", 10, 0)
+            row.label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
             row.label:SetText("|cff8c96a6" .. e.label .. "|r")
             yOffset = yOffset + 19
         elseif e.kind == "party_member" and e.member then
             row:SetHeight(SIDEBAR_MEMBER_HEIGHT)
             row:EnableMouse(true)
             row.bg:SetColorTexture(0, 0, 0, 0)
+            row.divider:Hide()
             row.accent:Hide()
-            row.unreadDot:Hide()
+            row.unreadPip:Hide()
+            row.statusDot:Hide()
             row.badgeFrame:Hide()
             row.mutedIcon:Hide()
-            row.sectionToggle:Hide()
+            row.sectionArrow:Hide()
             row.pinIcon:Hide()
             row.expandBtn:Hide()
             row.treeLine:Show()
@@ -1095,11 +1157,11 @@ function ChatUI.RenderSidebar()
             row.classIcon:SetShown(hasIcon)
             row.label:ClearAllPoints()
             if hasIcon then
-                row.label:SetPoint("LEFT", row.classIcon, "RIGHT", 4, 0)
+                row.label:SetPoint("LEFT", row.classIcon, "RIGHT", 5, 0)
             else
-                row.label:SetPoint("LEFT", row, "LEFT", 16, 0)
+                row.label:SetPoint("LEFT", row, "LEFT", 18, 0)
             end
-            row.label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+            row.label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
 
             local mp = Store.GetPlayer(e.member.key)
             local isSelf = Util.IsSelfPlayer(e.member.key, mp)
@@ -1130,67 +1192,80 @@ function ChatUI.RenderSidebar()
             local hasUnread = (e.unread ~= nil) and (e.unread > 0)
             local isPartyRow = (e.kind == "party")
             local isMutedChannel = (e.kind == "channel") and (e.channelName ~= nil) and Store.IsChatChannelMuted(e.channelName) or false
+            local showTopDivider = (e.kind == "all" and i > 1)
+            if showTopDivider then
+                yOffset = yOffset + 6
+                row:SetPoint("TOPLEFT", ui.sidebarChild, "TOPLEFT", 0, -yOffset)
+            end
             row:SetHeight(SIDEBAR_ROW_HEIGHT)
             row:EnableMouse(true)
+            row.divider:SetShown(showTopDivider)
             row.treeLine:Hide()
             row.classIcon:Hide()
+            row.sectionArrow:Hide()
             Widgets.ApplyChatFont(row.label, sideFontSz)
             row.label:SetAlpha(1.0)
             row.accent:SetShown(isActive)
             if isActive then
                 Widgets.SetColor(row.bg, Theme.ROW_ACTIVE)
-            elseif hasUnread then
-                Widgets.SetColor(row.bg, Theme.ROW_UNREAD)
             else
                 row.bg:SetColorTexture(0, 0, 0, 0)
             end
 
             row.expandBtn:SetShown(isPartyRow)
             if isPartyRow then
-                row.expandLabel:SetText(e.isExpanded and "v" or ">")
+                setChevronExpanded(row.expandArrow, e.isExpanded and true or false)
             end
 
-            row.unreadDot:SetShown(hasUnread and not isPartyRow)
-            row.sectionToggle:Hide()
+            row.unreadPip:SetShown(hasUnread and not isActive)
             row.badgeFrame:ClearAllPoints()
-            row.badgeFrame:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+            row.badgeFrame:SetPoint("RIGHT", row, "RIGHT", -6, 0)
             row.badgeFrame:SetShown(hasUnread)
             row.mutedIcon:SetShown(isMutedChannel and not hasUnread)
             local isPinnedDM = (e.kind == "dm") and e.dm ~= nil and e.dm.isPinned == true
             row.pinIcon:ClearAllPoints()
             if hasUnread then
-                row.pinIcon:SetPoint("RIGHT", row.badgeFrame, "LEFT", -3, 0)
+                row.pinIcon:SetPoint("RIGHT", row.badgeFrame, "LEFT", -4, 0)
             else
-                row.pinIcon:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+                row.pinIcon:SetPoint("RIGHT", row, "RIGHT", -6, 0)
             end
             row.pinIcon:SetShown(isPinnedDM)
             if hasUnread then
+                local badgeKind = "channel"
                 if e.kind == "dm" and e.dm and e.dm.isBNet then
-                    row.unreadDot:SetColorTexture(0.32, 0.78, 1.00, 1.0)
-                    row.badgeBg:SetColorTexture(0.12, 0.44, 0.72, 0.95)
+                    row.unreadPip:SetColorTexture(0.32, 0.78, 1.00, 0.95)
+                    badgeKind = "bnet"
                 elseif e.kind == "dm" then
-                    row.unreadDot:SetColorTexture(1.00, 0.48, 0.92, 1.0)
-                    row.badgeBg:SetColorTexture(0.64, 0.16, 0.52, 0.95)
+                    row.unreadPip:SetColorTexture(1.00, 0.48, 0.92, 0.95)
+                    badgeKind = "dm"
                 elseif e.kind == "party" then
-                    row.unreadDot:SetColorTexture(0.58, 0.72, 1.00, 1.0)
-                    row.badgeBg:SetColorTexture(0.24, 0.34, 0.72, 0.95)
+                    row.unreadPip:SetColorTexture(0.58, 0.72, 1.00, 0.95)
+                    badgeKind = "party"
                 else
-                    row.unreadDot:SetColorTexture(1.00, 0.80, 0.14, 1.0)
-                    row.badgeBg:SetColorTexture(0.72, 0.46, 0.08, 0.94)
+                    row.unreadPip:SetColorTexture(1.00, 0.80, 0.18, 0.95)
+                    badgeKind = "channel"
                 end
-                local badgeText = (e.unread > 99) and "99+" or tostring(e.unread)
-                row.badge:SetText(badgeText)
-                local textW = row.badge:GetStringWidth() or 10
-                row.badgeFrame:SetWidth(math.max(17, math.ceil(textW) + 7))
+                applyUnreadBadge(row.badgeFrame, row.badgeBg, row.badge, e.unread, badgeKind)
             end
 
+            local showStatusDot = (e.kind == "party" and e.isLive) or (e.kind == "all")
+            row.statusDot:SetShown(showStatusDot)
+            row.statusDot:ClearAllPoints()
             row.label:ClearAllPoints()
             if isPartyRow then
-                row.label:SetPoint("LEFT", row.expandBtn, "RIGHT", 1, 0)
-            elseif hasUnread then
-                row.label:SetPoint("LEFT", row.unreadDot, "RIGHT", 4, 0)
+                if e.isLive then
+                    row.statusDot:SetPoint("LEFT", row.expandBtn, "RIGHT", 1, 0)
+                    row.statusDot:SetColorTexture(0.28, 0.92, 0.45, 1.0)
+                    row.label:SetPoint("LEFT", row.statusDot, "RIGHT", 5, 0)
+                else
+                    row.label:SetPoint("LEFT", row.expandBtn, "RIGHT", 2, 0)
+                end
+            elseif e.kind == "all" then
+                row.statusDot:SetPoint("LEFT", row, "LEFT", 10, 0)
+                row.statusDot:SetColorTexture(1.00, 0.82, 0.18, 1.0)
+                row.label:SetPoint("LEFT", row.statusDot, "RIGHT", 6, 0)
             else
-                row.label:SetPoint("LEFT", row, "LEFT", 7, 0)
+                row.label:SetPoint("LEFT", row, "LEFT", 10, 0)
             end
             if isPinnedDM then
                 row.label:SetPoint("RIGHT", row.pinIcon, "LEFT", -4, 0)
@@ -1199,23 +1274,24 @@ function ChatUI.RenderSidebar()
             elseif isMutedChannel then
                 row.label:SetPoint("RIGHT", row.mutedIcon, "LEFT", -4, 0)
             else
-                row.label:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+                row.label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
             end
 
             local displayText = e.label
             if e.kind == "party" and e.isLive then
-                displayText = "|cff40ff40*|r |cff" .. (e.colorHex or "aaaaff") .. e.label .. "|r"
+                displayText = "|cff" .. (e.colorHex or "aaaaff") .. e.label .. "|r"
             elseif e.kind == "party" and e.isArchived then
                 displayText = "|cff8892a0" .. e.label .. "|r"
             elseif e.kind == "channel" then
-                local nameColor = hasUnread and "ffffff" or ((e.isJoined and not isMutedChannel) and "dfd4be" or "8f8778")
+                local nameColor = (hasUnread or isActive) and "ffffff" or ((e.isJoined and not isMutedChannel) and "d4c8b0" or "8a8172")
                 local suffix = e.isHidden and " |cff6e6658(hidden)|r" or ""
                 displayText = "|cff" .. (e.colorHex or "6eb5d8") .. "#|r |cff" .. nameColor .. e.label .. "|r" .. suffix
                 if not isActive and not hasUnread and (not e.isJoined or e.isHidden or isMutedChannel) then
                     row.label:SetAlpha((e.isHidden or isMutedChannel) and 0.56 or 0.62)
                 end
             elseif e.kind == "all" then
-                displayText = "|cffffd100*|r " .. e.label
+                local allColor = isActive and "ffffff" or "e6dbc4"
+                displayText = "|cff" .. allColor .. e.label .. "|r"
             elseif e.kind == "dm" and e.dm then
                 if e.dm.isBNet and e.dm.bnetKey then
                     local bnInfo = Actions.GetBNetFriendInfo(e.dm.bnetKey, e.dm.bnetAccountID)

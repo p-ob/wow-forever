@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Polished Chat channels sidebar**: aligned all channel, `All Chat`, and DM labels on a single vertical left gutter; replaced the full-row unread tint, shifting dot, and bordered gold badge boxes with a flush left-edge unread pip, crisp white unread labels, and softer borderless count pills; added subtle hairline dividers and spacing between sections; replaced ASCII `*`, `v`, and `-` glyphs with circular status dots and rotated WoW chevron arrows; and inset active/hover row highlights with a slimmer scrollbar.
+- **Native WoW icons for UI controls**: replaced ASCII `v`, `<`/`>`, `x`, and `+` glyphs with shared WoW icon textures across dropdown chevrons (Analytics & Settings), the Chat sidebar collapse toggle (now a flat dark-gold chevron button with unread count), search/filter clear buttons, and the Friends `Add` button.
+
 ## [0.7.0] - 2026-12-04
 
 ### Added

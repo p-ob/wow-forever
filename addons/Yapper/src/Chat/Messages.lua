@@ -1572,13 +1572,43 @@ function ChatUI.BuildConversationPane(rightPane)
     Widgets.StylePanel(threadHeader, Theme.HEADER_BG, Theme.BORDER_SUBTLE)
     ui.threadHeader = threadHeader
 
-    local sidebarToggleBtn = Widgets.CreateActionButton(threadHeader, "<", function()
+    local sidebarToggleBtn = CreateFrame("Button", nil, threadHeader) --[[@as YapperStyledButton]]
+    sidebarToggleBtn:SetSize(22, 20)
+    sidebarToggleBtn:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 6, -3)
+    Widgets.StylePanel(sidebarToggleBtn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local toggleIcon = Widgets.CreateChevronTexture(sidebarToggleBtn, 10, "left")
+    toggleIcon:SetPoint("CENTER", sidebarToggleBtn, "CENTER", -1, 1)
+    if toggleIcon.SetVertexColor then
+        toggleIcon:SetVertexColor(0.84, 0.72, 0.44, 0.95)
+    end
+    sidebarToggleBtn._icon = toggleIcon
+
+    local toggleUnread = sidebarToggleBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    toggleUnread:SetPoint("LEFT", toggleIcon, "RIGHT", 3, 0)
+    toggleUnread:SetJustifyH("LEFT")
+    toggleUnread:SetTextColor(1.0, 0.84, 0.25)
+    toggleUnread:Hide()
+    sidebarToggleBtn._unreadLabel = toggleUnread
+
+    sidebarToggleBtn:SetScript("OnEnter", function(self)
+        Widgets.SetColor(self._bg, Theme.CONTROL_HOVER)
+        if self._icon and self._icon.SetVertexColor then
+            self._icon:SetVertexColor(1.0, 0.90, 0.54, 1.0)
+        end
+    end)
+    sidebarToggleBtn:SetScript("OnLeave", function(self)
+        Widgets.SetColor(self._bg, Theme.CONTROL_BG)
+        if self._icon and self._icon.SetVertexColor then
+            self._icon:SetVertexColor(0.84, 0.72, 0.44, 0.95)
+        end
+    end)
+    sidebarToggleBtn:SetScript("OnClick", function()
+        Util.PlayUISound("click")
         if ChatWindow.ToggleSidebar then
             ChatWindow.ToggleSidebar()
         end
     end)
-    sidebarToggleBtn:SetSize(22, 20)
-    sidebarToggleBtn:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 6, -4)
     Widgets.AttachTooltip(
         sidebarToggleBtn,
         function()
