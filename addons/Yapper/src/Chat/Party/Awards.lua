@@ -792,6 +792,8 @@ function Actions.ComputePartyAwards(party)
         deaths = 0,
         maxInterrupts = 0,
         maxDispels = 0,
+        lootCount = 0,
+        messageCount = 0,
     }
 
     local metricFields = {
@@ -850,6 +852,7 @@ function Actions.ComputePartyAwards(party)
                     false
                 )
                 c.messages = c.messages + 1
+                totals.messageCount = totals.messageCount + 1
             end
         end
     end
@@ -871,6 +874,7 @@ function Actions.ComputePartyAwards(party)
                     false
                 )
                 c.lootWins = c.lootWins + 1
+                totals.lootCount = totals.lootCount + 1
                 if item.winnerRollType == "need" or item.winType == "need" then
                     c.needWins = c.needWins + 1
                 end
@@ -945,6 +949,7 @@ function Actions.ComputePartyAwards(party)
         mvp = mvp,
         standings = list,
         awards = awards,
+        totals = totals,
     }
 end
 

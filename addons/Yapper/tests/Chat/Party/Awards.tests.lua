@@ -530,6 +530,12 @@ return function(T)
                 T.assertTrue(byKey["hunter"].mvpScore > byKey["rogue"].mvpScore, "top DPS (+27k dmg, clean positioning) beats #2 DPS despite 13 kicks")
                 T.assertTrue(byKey["tank"].mvpScore >= 75, "clean solo tank soaking ~68% damage scores competitively (>= 75)")
                 T.assertTrue(byKey["healer"].mvpScore >= 75, "clean solo healer with ~77% healing and 0 deaths scores competitively (>= 75)")
+                T.assertNotNil(res.totals, "exposes party-wide run totals")
+                T.assertEqual(res.totals.damage, 445300, "sums total party damage")
+                T.assertEqual(res.totals.damageTaken, 79190, "sums total party damage taken")
+                T.assertEqual(res.totals.effectiveHealing, 62100, "sums total party healing+absorbs")
+                T.assertEqual(res.totals.interrupts, 13, "sums total party interrupts")
+                T.assertEqual(res.totals.deaths, 0, "sums total party deaths")
 
                 _G.C_DamageMeter = nil
                 _G.Enum = nil
