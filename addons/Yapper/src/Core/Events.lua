@@ -234,14 +234,14 @@ local SYSTEM_CHAT_EVENTS = {
     CHAT_MSG_SKILL = "skill",
     CHAT_MSG_EMOTE = "emote",
     CHAT_MSG_TEXT_EMOTE = "text_emote",
-    CHAT_MSG_COMBAT_FACTION_CHANGE = "rep",
-    CHAT_MSG_MONEY = "money",
 }
 
 ---@type table<string, YapperCombatMessageKind>
 local COMBAT_CHAT_EVENTS = {
     CHAT_MSG_COMBAT_XP_GAIN = "xp",
     CHAT_MSG_COMBAT_HONOR_GAIN = "honor",
+    CHAT_MSG_COMBAT_FACTION_CHANGE = "rep",
+    CHAT_MSG_MONEY = "money",
     CHAT_MSG_COMBAT_MISC_INFO = "misc",
 }
 
@@ -679,9 +679,9 @@ function HANDLERS.CHAT_MSG_LOOT(_, text, _, _, _, _, _, _, _, _, _, lineID)
     end
     local safeLineID = (not Util.HasSecret(lineID)) and lineID or nil
     local updated = Store.RecordPartyLootChat(text) and true or false
-    local recorded, threadId, isSelf = Store.RecordSystemMessage("loot", text, "", nil, safeLineID)
+    local recorded, threadId, isSelf = Store.RecordCombatMessage("loot", text, safeLineID)
     if recorded then
-        handleRecordedMessage(recorded, threadId, isSelf)
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
     elseif updated then
         scheduleUIRefresh()
     end

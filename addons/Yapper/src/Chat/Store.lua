@@ -615,7 +615,7 @@ function Store.GetCombatMessages(searchQuery)
         if Store.IsOwnedByCurrentChar(m.owner) then
             local ok = true
             if hasSearchFilter then
-                local haystack = (tostring(m.m or "") .. " combat"):lower()
+                local haystack = (tostring(m.m or "") .. " combat rewards"):lower()
                 if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
                     ok = false
                 end

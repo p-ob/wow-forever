@@ -350,7 +350,7 @@
 
 ---@alias YapperSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system" | "addon" | "boss" | "bg" | "npc"
 
----@alias YapperCombatMessageKind "xp" | "honor" | "misc"
+---@alias YapperCombatMessageKind "xp" | "honor" | "rep" | "loot" | "money" | "misc"
 
 ---@class YapperCombatMessage
 ---@field t integer Unix timestamp
@@ -402,8 +402,8 @@
 ---@field parties YapperPartyThread[] Live & archived party chat threads
 ---@field guildNotices? YapperGuildNotice[] Persisted per-character guild MOTD & achievement notices
 ---@field bnetThreads? table<string, YapperBNetThread> Account-wide Battle.net whisper threads
----@field systemMessages? YapperSystemMessage[] Per-character system messages (level ups, skills, rep, emotes & system)
----@field combatMessages? YapperCombatMessage[] Per-character combat rewards & progression (XP, honor, loot, money, misc)
+---@field systemMessages? YapperSystemMessage[] Per-character system messages (level ups, skills, emotes & system)
+---@field combatMessages? YapperCombatMessage[] Per-character rewards & progression messages (XP, honor, rep, loot, money, misc)
 ---@field sessions? integer[] Login timestamps for session dividers in chat
 ---@field totalMessages integer Total stored messages across all player ring buffers
 

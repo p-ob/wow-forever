@@ -265,7 +265,7 @@ local function openChannelMenu(e)
             end,
         })
     end
-    Widgets.ShowContextMenu("#" .. chName, items)
+    Widgets.ShowContextMenu("#" .. (e.label or chName), items)
 end
 
 ---@param e YapperChatSidebarEntry
