@@ -76,8 +76,10 @@ local function openMessageContextMenu(row)
             return
         end
         local activeKind, activeVal = ChatUI.ParseThreadId(state.activeThreadId)
-        local chanLabel = (activeKind == "channel" and activeVal == "Combat") and "Combat" or "System"
-        local heading = "|cff" .. Util.GetChannelColor(chanLabel) .. "#" .. chanLabel .. "|r"
+        local isRewards = (activeKind == "channel" and activeVal == "Combat")
+        local chanColor = Util.GetChannelColor(isRewards and "Combat" or "System")
+        local chanLabel = isRewards and "Rewards" or "System"
+        local heading = "|cff" .. chanColor .. "#" .. chanLabel .. "|r"
         ---@type YapperContextMenuItem[]
         local items = {
             {
@@ -788,6 +790,7 @@ end
 local COMBAT_KIND_COLORS = {
     xp = "b880ff",
     honor = "ffaa40",
+    rep = "7aa2ff",
     money = "ffd100",
     loot = "40ff60",
     misc = "c8bfa8",
@@ -1242,7 +1245,7 @@ function ChatUI.RenderActiveConversation()
     if kind == "channel" and val == "System" then
         local chanColor = Util.GetChannelColor("System")
         ui.threadTitle:SetText("|cff" .. chanColor .. "#|r System")
-        setThreadHeaderSub("|cff8c96a6Loot, money, level ups, skills, rep & emotes|r")
+        setThreadHeaderSub("|cff8c96a6Level ups, skills, emotes, /roll & system notices|r")
         ChatUI.ConfigureComposeBar("input", "Type /roll, /me, or /command...", false)
 
         local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
@@ -1251,15 +1254,15 @@ function ChatUI.RenderActiveConversation()
             table.insert(rendered, formatSystemLine(sysMsgs[i], false, state.threadSearchQuery))
         end
 
-        renderMessageLines(rendered, "No system messages recorded yet.\nLoot, money, level ups, skill ups, rep, emotes, and /roll results will appear here.", true)
+        renderMessageLines(rendered, "No system messages recorded yet.\nLevel ups, skill ups, emotes, /roll results, and system notices will appear here.", true)
         return
     end
 
     if kind == "channel" and val == "Combat" then
         local chanColor = Util.GetChannelColor("Combat")
-        ui.threadTitle:SetText("|cff" .. chanColor .. "#|r Combat")
-        setThreadHeaderSub("|cff8c96a6XP, honor & combat info|r")
-        ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Combat XP & progression feed (read-only)")
+        ui.threadTitle:SetText("|cff" .. chanColor .. "#|r Rewards")
+        setThreadHeaderSub("|cff8c96a6XP, loot, money, rep & honor|r")
+        ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Rewards & progression feed (read-only)")
 
         local combatMsgs = Store.GetCombatMessages(state.threadSearchQuery)
         local posCombatQuery = Util.ParseSearchQuery(state.threadSearchQuery)
@@ -1279,7 +1282,7 @@ function ChatUI.RenderActiveConversation()
             })
         end
 
-        renderMessageLines(rendered, "No combat messages recorded yet.\nXP, honor, and combat info will appear here.", true)
+        renderMessageLines(rendered, "No rewards recorded yet.\nXP, loot, money, reputation, and honor will appear here.", true)
         return
     end
 

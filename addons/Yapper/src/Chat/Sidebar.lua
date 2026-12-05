@@ -258,13 +258,17 @@ local function buildSidebarEntries()
         return a < b
     end)
 
+    local CHANNEL_DISPLAY_LABELS = {
+        Combat = "Rewards",
+    }
+
     local function appendChannelRow(name, isHidden)
         local tid = "channel:" .. name
         table.insert(entries, {
             kind = "channel",
             threadId = tid,
             channelName = name,
-            label = name,
+            label = CHANNEL_DISPLAY_LABELS[name] or name,
             colorHex = Util.GetChannelColor(name),
             unread = Store.GetUnread(tid),
             isJoined = joinedSet[name:lower()] and true or false,
@@ -890,11 +894,11 @@ local function getOrCreateSidebarRow(index)
                 GameTooltip:Show()
             elseif e.kind == "channel" and e.channelName then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:AddLine("#" .. e.channelName, Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+                GameTooltip:AddLine("#" .. (e.label or e.channelName), Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
                 if e.channelName == "System" then
-                    GameTooltip:AddLine("System feed · Level ups, skills, rep, emotes & system", 0.78, 0.74, 0.62)
+                    GameTooltip:AddLine("System feed · Level ups, skills, emotes & system", 0.78, 0.74, 0.62)
                 elseif e.channelName == "Combat" then
-                    GameTooltip:AddLine("Combat feed · XP, honor, loot & money (read-only)", 0.78, 0.74, 0.62)
+                    GameTooltip:AddLine("Rewards feed · XP, loot, money, rep & honor (read-only)", 0.78, 0.74, 0.62)
                 elseif e.isJoined then
                     local joinedInfo = Actions.GetJoinedChannelInfo(e.channelName)
                     local shardLabel = joinedInfo and Util.FormatShardLabel(joinedInfo.shard) or nil
