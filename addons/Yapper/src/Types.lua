@@ -87,6 +87,7 @@
 ---@field profileWindow? YapperProfileWindowConfig
 ---@field minimap YapperMinimapConfig
 ---@field mutedChannels table<string, boolean>
+---@field welcomeSeen? boolean
 
 ---@class YapperMessage
 ---@field t integer Unix timestamp
@@ -1025,6 +1026,7 @@
 ---@field MinimapButton? YapperMinimapButton
 ---@field SettingsWindow? YapperSettingsWindow
 ---@field SettingsView? YapperSettingsWindow
+---@field WelcomeView? YapperWelcomeView
 ---@field Init fun()
 ---@field Refresh fun()
 ---@field Show fun()

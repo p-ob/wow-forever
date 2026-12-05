@@ -199,6 +199,9 @@ local function ensureDefaults(target, isFresh)
     if type(target.config.mutedChannels) ~= "table" then
         target.config.mutedChannels = {}
     end
+    if target.config.welcomeSeen == nil then
+        target.config.welcomeSeen = (not isFresh) and true or false
+    end
 
     target.channels = target.channels or {}
     target.channelToId = target.channelToId or {}
@@ -1150,6 +1153,7 @@ function Store.ResetAll()
     local windowCfg = db and db.config and db.config.window or createDefaultWindowConfig()
     local chatWindowCfg = db and db.config and db.config.chatWindow or createDefaultChatWindowConfig()
     local minimapCfg = db and db.config and db.config.minimap
+    local welcomeSeen = db and db.config and db.config.welcomeSeen
     ---@diagnostic disable-next-line: missing-fields
     YapperDB = {}
     db = YapperDB
@@ -1159,6 +1163,7 @@ function Store.ResetAll()
     if minimapCfg then
         db.config.minimap = minimapCfg
     end
+    db.config.welcomeSeen = (welcomeSeen ~= false)
     chronologicalFeed = {}
     playersByGuid = {}
     whisperPartnerKeys = {}

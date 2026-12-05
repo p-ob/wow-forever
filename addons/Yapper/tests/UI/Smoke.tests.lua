@@ -354,5 +354,60 @@ return function(T)
                 T.assertContains(dmRow.text:GetText(), "|cff6699ff", "UPDATE_CHAT_COLOR repaints active DM with updated whisper color")
             end,
         },
+        {
+            name = "Fresh install opens Welcome screen, Esc dismisses it permanently, and existing installs skip it",
+            fn = function()
+                -- 1. Fresh install auto-opens on Welcome tab
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local mw = ns.UI.MainWindow
+                T.assertTrue(mw.IsShown(), "fresh install opens MainWindow automatically")
+                T.assertEqual(mw.GetActiveTab(), "welcome", "fresh install starts on welcome tab")
+                T.assertFalse(ns.Store.HasSeenWelcome(), "welcomeSeen remains false until dismissed")
+
+                -- 2. Pressing Esc (hiding YapperMainEscProxy) dismisses Welcome into Chat and marks seen
+                local escProxy = _G["YapperMainEscProxy"]
+                T.assertNotNil(escProxy, "YapperMainEscProxy exists")
+                escProxy:Hide()
+                Mock.FlushTimers()
+                T.assertTrue(ns.Store.HasSeenWelcome(), "Esc marks welcomeSeen = true")
+                T.assertEqual(mw.GetActiveTab(), "chat", "Esc transitions from welcome to chat")
+                T.assertFalse(mw.IsCollapsed(), "Esc on welcome dismisses welcome without collapsing window")
+
+                -- 3. Re-opening Welcome via OpenWelcome and completing via WelcomeView.Complete
+                mw.OpenWelcome()
+                T.assertEqual(mw.GetActiveTab(), "welcome", "OpenWelcome switches to welcome tab")
+                ns.UI.WelcomeView.Complete("settings")
+                T.assertEqual(mw.GetActiveTab(), "settings", "Complete('settings') transitions to settings")
+                T.assertTrue(ns.Store.HasSeenWelcome(), "Complete keeps welcomeSeen = true")
+
+                -- 4. Closing window via Hide while on Welcome also marks seen and restores chat tab
+                ns.Store.SetWelcomeSeen(false)
+                mw.OpenWelcome()
+                mw.Hide()
+                T.assertTrue(ns.Store.HasSeenWelcome(), "closing window on welcome marks welcomeSeen = true")
+                T.assertEqual(mw.GetActiveTab(), "chat", "closing window on welcome resets activeTab to chat")
+
+                -- 5. Existing DB on boot does not auto-open Welcome
+                Mock.Reset()
+                _G.YapperDB = {
+                    version = 6,
+                    config = {
+                        chatWindow = { shown = false },
+                    },
+                    players = {},
+                }
+                local ns2 = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+                T.assertFalse(ns2.UI.MainWindow.IsShown(), "existing install respects shown=false and does not auto-open")
+                T.assertEqual(ns2.UI.MainWindow.GetActiveTab(), "chat", "existing install stays on chat tab")
+            end,
+        },
     })
 end

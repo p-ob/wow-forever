@@ -838,3 +838,5 @@ function Store.GetRetentionStats()
     end
     return db.totalMessages or 0, db.config.maxMessagesPerPlayer, db.config.maxTotalMessages
 end
+
+Store.HasSeenWelcome, Store.SetWelcomeSeen = makeBoolSetting(getConfig, "welcomeSeen", true)
