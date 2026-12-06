@@ -519,8 +519,9 @@ function ChatUI.RenderPartyAwards(party)
     local rowIdx = 0
 
     -- 1. Hero MVP Card
-    if result.mvp and ui.partyAwardsHero then
-        local m = result.mvp
+    local mvp = result.mvp
+    if mvp and ui.partyAwardsHero then
+        local m = mvp
         local hero = ui.partyAwardsHero
         hero:ClearAllPoints()
         hero:SetPoint("TOPLEFT", ui.partyAwardsChild, "TOPLEFT", 2, -y)
@@ -549,8 +550,9 @@ function ChatUI.RenderPartyAwards(party)
     end
 
     -- 1b. Party-Wide Run Totals Strip
-    if result.hasCombatData and result.totals and ui.partyAwardsTotals then
-        local t = result.totals
+    local totals = result.totals
+    if result.hasCombatData and totals and ui.partyAwardsTotals then
+        local t = totals
         local fmt = Actions.FormatStatAmount or tostring
         local parts = {
             "|cffff6b52Dmg|r " .. fmt(t.damage),

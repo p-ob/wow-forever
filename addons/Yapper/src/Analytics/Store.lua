@@ -154,9 +154,6 @@ local function getPlayerStatsForFilter(playerKey, p, timeframe, channelId, zoneI
     return count, math.floor((avgWords * count) + 0.5)
 end
 
----@param timeframe? YapperTimeframe
----@param channelId? integer
----@param zoneId? integer
 local function compareLeaderboardWords(a, b)
     if a.periodWords ~= b.periodWords then
         return a.periodWords > b.periodWords

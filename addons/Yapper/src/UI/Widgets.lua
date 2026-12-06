@@ -27,7 +27,7 @@ function Widgets.SetChevronDirection(texture, direction)
     if not texture then
         return
     end
-    texture._chevronDir = direction
+    (texture --[[@as table]])._chevronDir = direction
     if texture.SetRotation then
         texture:SetRotation(CHEVRON_ROTATIONS[direction] or 0)
     end
@@ -115,8 +115,9 @@ function Widgets.ApplyChatFont(obj, size, fontKey, fontStyle)
         obj:SetFont(path, size, flags)
     end
 
-    if obj._yapperFontStyle ~= resolvedStyle then
-        obj._yapperFontStyle = resolvedStyle
+    local objTbl = obj --[[@as table]]
+    if objTbl._yapperFontStyle ~= resolvedStyle then
+        objTbl._yapperFontStyle = resolvedStyle
         if obj.SetShadowOffset then
             if resolvedStyle == "shadow" then
                 if obj.SetShadowColor then
@@ -915,7 +916,7 @@ end
 ---@param parent Frame
 ---@param symbol string
 ---@param hoverColor? YapperRGBA
----@param onClick fun(self: YapperStyledButton)
+---@param onClick fun(self: YapperStyledButton, button?: string)
 ---@param soundKey? string|false
 ---@return YapperStyledButton
 function Widgets.CreateTitleButton(parent, symbol, hoverColor, onClick, soundKey)
@@ -952,6 +953,7 @@ end
 ---@param soundKey? string|false
 ---@return YapperStyledButton
 function Widgets.CreateCloseButton(parent, onClick, soundKey)
+    ---@type string|false
     local key = false
     if soundKey ~= nil then
         key = soundKey
@@ -962,7 +964,7 @@ end
 ---@param parent Frame
 ---@param texturePath string
 ---@param hoverColor? YapperRGBA
----@param onClick fun(self: YapperStyledButton)
+---@param onClick fun(self: YapperStyledButton, button?: string)
 ---@param soundKey? string|false
 ---@return YapperStyledButton
 function Widgets.CreateTitleIconButton(parent, texturePath, hoverColor, onClick, soundKey)
@@ -997,7 +999,7 @@ end
 
 ---@param parent Frame
 ---@param text string
----@param onClick fun(self: YapperStyledButton)
+---@param onClick fun(self: YapperStyledButton, button?: string)
 ---@param soundKey? string|false
 ---@return YapperStyledButton
 function Widgets.CreateActionButton(parent, text, onClick, soundKey)
@@ -1096,11 +1098,11 @@ function Widgets.CreateTabButton(parent, labelText, onClick, opts)
 end
 
 ---@param parent Frame
----@param opts? { placeholder?: string, maxLetters?: integer, onEnter?: fun(text: string, editBox: EditBox), onEscape?: fun(editBox: EditBox), onChanged?: fun(text: string) }
----@return Frame wrapper
+---@param opts? { placeholder?: string, maxLetters?: integer, onEnter?: fun(text: string, editBox: EditBox), onEscape?: fun(editBox: EditBox), onChanged?: fun(text: string), onBlur?: fun(text: string, editBox: EditBox) }
+---@return YapperTextInput wrapper
 function Widgets.CreateTextInput(parent, opts)
     opts = opts or {}
-    local wrap = CreateFrame("Frame", nil, parent)
+    local wrap = CreateFrame("Frame", nil, parent) --[[@as YapperTextInput]]
     Widgets.StylePanel(wrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
     local editBox = CreateFrame("EditBox", nil, wrap)

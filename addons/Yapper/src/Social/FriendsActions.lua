@@ -24,6 +24,7 @@ local normalizeClassToken = Util.NormalizeClassToken
 ---@field clientProgram? string
 ---@field characterName? string
 ---@field playerKey? string
+---@field _sortName? string
 ---@field guid? string
 ---@field class? string
 ---@field level? integer

@@ -744,6 +744,7 @@ function Actions.EchoChatLink(playerKey, player, msg)
     end)
     Actions._echoingToBlizzard = false
     if Store.GetHideBlizzardChat and Store.GetHideBlizzardChat() and UIErrorsFrame and UIErrorsFrame.AddMessage then
+        ---@diagnostic disable-next-line: redundant-parameter
         UIErrorsFrame:AddMessage("Echoed to Blizzard chat (unhide in Yapper Settings to view/Report).", 1, 0.84, 0.25)
     end
 end

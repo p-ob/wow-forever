@@ -118,6 +118,7 @@
 ---@field playerKey string
 ---@field msg YapperMessage
 ---@field repeatCount? integer
+---@field _oldestT? integer
 
 ---@class YapperJoinedChannelInfo
 ---@field index integer
@@ -189,7 +190,8 @@
 
 ---@class YapperPlayer
 ---@field name string Display name
----@field guid? string Last known player GUID (for metadata backfills)
+---@field guid? string
+---@field bnetAccountID? integer Last known player GUID (for metadata backfills)
 ---@field class? string English class token (e.g. "MAGE")
 ---@field localizedClass? string Localized class name
 ---@field race? string English race token (e.g. "NightElf", "Scourge")
@@ -239,6 +241,7 @@
 ---@field rankName? string
 ---@field status? integer
 ---@field guid? string
+---@field bnetAccountID? integer
 
 ---@class YapperGuildRosterEntry
 ---@field index integer
@@ -257,6 +260,7 @@
 ---@field isDND boolean
 ---@field class? string
 ---@field guid? string
+---@field bnetAccountID? integer
 ---@field isSelf boolean
 
 ---@class YapperGuildRosterSnapshot
@@ -295,6 +299,7 @@
 ---@field name string
 ---@field class? string
 ---@field guid? string
+---@field bnetAccountID? integer
 ---@field race? string
 ---@field sex? integer
 ---@field level? integer
@@ -343,10 +348,12 @@
 ---@field winnerKey? string
 ---@field winnerClass? string
 ---@field winnerRollType? string
+---@field winType? string
 ---@field winnerRoll? integer
 ---@field allPassed? boolean
 ---@field rolls YapperPartyLootRoll[]
 ---@field pending? boolean
+---@field _rollsDirty? boolean
 
 ---@class YapperPartyMessage
 ---@field t integer
@@ -354,7 +361,9 @@
 ---@field senderName string
 ---@field senderClass? string
 ---@field chatType? string
+---@field kind? string
 ---@field m string
+---@field _preReset? boolean
 
 ---@class YapperPartyThread
 ---@field id string
@@ -577,11 +586,39 @@
 
 ---@class YapperStyledFrame: Frame
 ---@field _bg Texture
+---@field _borders? Texture[]
 
 ---@class YapperStyledButton: Button
 ---@field _bg Texture
 ---@field _label? FontString
 ---@field _icon? Texture
+---@field _accent? Texture
+---@field _chevron? Texture
+---@field _unreadLabel? FontString
+---@field _isActive? boolean
+
+---@class YapperTextInput: Frame
+---@field _bg Texture
+---@field editBox EditBox
+---@field placeholder FontString
+---@field GetText fun(self: YapperTextInput): string
+---@field SetText fun(self: YapperTextInput, text: string)
+---@field SetFocus fun(self: YapperTextInput)
+---@field ClearFocus fun(self: YapperTextInput)
+---@field HasFocus fun(self: YapperTextInput): boolean
+---@field SetEnabled fun(self: YapperTextInput, enabled: boolean)
+---@field HighlightText fun(self: YapperTextInput)
+
+---@class YapperFriendInvite
+---@field inviteID integer
+---@field accountName string
+---@field isBattleTag? boolean
+
+---@class YapperFriendsRoster
+---@field online YapperFriendRosterEntry[]
+---@field offline YapperFriendRosterEntry[]
+---@field onlineCount integer
+---@field totalCount integer
 
 ---@class YapperSearchBox: Frame
 ---@field _bg Texture
@@ -597,11 +634,14 @@
 ---@field _onScroll? fun(ratio: number)
 ---@field _dragging? boolean
 ---@field _dragOffset? number
+---@field _lastRatio? number
 
 ---@class YapperTabButton: Button
 ---@field _bg Texture
 ---@field _accent Texture
 ---@field _label FontString
+---@field _isActive? boolean
+---@field _alertGlow? Texture
 
 ---@class YapperDropdownButton: Button
 ---@field _bg Texture
@@ -730,7 +770,7 @@
 ---@field ComputeFactionSplit fun(entries: YapperLeaderboardEntry[]): YapperFactionSplit
 ---@field FindPlayer fun(query: string): string?, YapperPlayer?
 -- Chat & Unread (Chat/Store.lua)
----@field GetFeed fun(timeframe?: YapperTimeframe, channelId?: integer, zoneId?: integer, factionFilter?: YapperFaction, searchQuery?: string): YapperFeedItem[]
+---@field GetFeed fun(timeframe?: YapperTimeframe, channelId?: integer, zoneId?: integer, factionFilter?: YapperFaction, searchQuery?: string, limit?: integer): YapperFeedItem[]
 ---@field GetPlayerConversation fun(playerKey: string, zoneId?: integer): YapperDrawerMessage[], integer
 ---@field RecordBNetMessage fun(bnetKey: string, displayName: string, battleTag?: string, bnetAccountID?: integer, text: string, isOutgoing: boolean, lineID?: integer): boolean, string?, boolean?
 ---@field GetBNetThread fun(bnetKey: string): YapperBNetThread?
@@ -759,10 +799,38 @@
 ---@field ReorderChatChannel fun(channelName: string, targetSection: "world"|"trade", orderedVisibleNames: string[])
 ---@field HasCustomSidebarOrder fun(): boolean
 ---@field ResetChatSidebarOrder fun()
+---@field HasSeenWelcome fun(): boolean
+---@field SetWelcomeSeen fun(seen: boolean)
+---@field ResetWindowLayout fun()
+---@field GetCaptureNpcChat fun(): boolean
+---@field SetCaptureNpcChat fun(enabled: boolean)
+---@field GetHighlightMentions fun(): boolean
+---@field SetHighlightMentions fun(enabled: boolean)
+---@field GetKeywordAlerts fun(): string[]
+---@field GetKeywordAlertsText fun(): string
+---@field SetKeywordAlerts fun(raw: string): string[]
+---@field GetActiveAlertKeywords fun(): string[], string?
+---@field GetKeywordAlertSound fun(): boolean
+---@field SetKeywordAlertSound fun(enabled: boolean)
+---@field GetFilterMode fun(): "collapse"|"dim"|"hide"
+---@field SetFilterMode fun(mode: string)
+---@field GetFilterKeywords fun(): string[]
+---@field GetFilterKeywordsText fun(): string
+---@field SetFilterKeywords fun(raw: string|string[]): string[]
+---@field AddFilterKeyword fun(phrase: string): boolean
+---@field IsFilterablePublicChannel fun(channelName?: string): boolean
+---@field GetFriendAlertsEnabled fun(): boolean
+---@field SetFriendAlertsEnabled fun(enabled: boolean)
+---@field IsFriendPinned fun(pinKey?: string): boolean
+---@field ToggleFriendPinned fun(pinKey?: string): boolean
+---@field GetMessageTotals fun(): integer, integer
+---@field GetGuildNotices fun(searchQuery?: string): YapperGuildNotice[]
+---@field RecordGuildNotice fun(kind: string, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?
+---@field RecordDMStatusReply fun(kind: string, playerName: string, text: string, guid?: string, lineID?: integer): boolean, string?
 -- Party Threads & Loot (Party/Store.lua, Party/LootStore.lua)
 ---@field CleanupPartyMembers fun()
 ---@field ArchiveActiveParty fun()
----@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean): YapperPartyThread?
+---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean): YapperPartyThread?, boolean?
 ---@field RecordPartyMessage fun(senderKey: string, senderName: string, senderClass?: string, text: string, chatType?: string, lineID?: integer): string?
 ---@field RecordPartySystemMessage fun(text: string, chatType?: string): string?
 ---@field RecordPartyRollChat fun(text: string): boolean
@@ -776,7 +844,7 @@
 ---@field RecordPartyLootChat fun(text: string): boolean
 ---@field SyncEncounterLootDrop fun(encounterID: integer, lootListKey: integer): boolean
 ---@field GetPartyLoot fun(partyId?: string, minQuality?: integer): YapperPartyLootItem[]
----@field GetPartyLootTally fun(partyId?: string, minQuality?: integer): YapperPartyLootTallyEntry[]
+---@field GetPartyLootTally fun(partyId?: string, minQuality?: integer, preloadedItems?: YapperPartyLootItem[]): YapperPartyLootTallyEntry[]
 ---@field ClearPartyLoot fun(partyId?: string): boolean
 ---@field ResetPartyRunData fun(partyId?: string): boolean
 ---@field StartReadyCheck fun()
@@ -991,7 +1059,7 @@
 ---@field GetDamageMeterSessions fun(): YapperDamageMeterSessionOption[]
 ---@field ResolveDamageMeterSession fun(sessionKey?: string): YapperDamageMeterSessionOption
 ---@field GetDamageMeterSessionData fun(sessionOpt: YapperDamageMeterSessionOption, metricKey?: string): YapperDamageMeterSessionData?
----@field GetDamageMeterSourceSpells fun(sessionOpt: YapperDamageMeterSessionOption, metricKey?: string, source: YapperDamageMeterSourceRow): YapperDamageMeterSpellRow[]
+---@field GetDamageMeterSourceSpells fun(sessionOpt: YapperDamageMeterSessionOption, metricKey?: string, source: YapperDamageMeterSourceRow, maxSpells?: integer): YapperDamageMeterSpellRow[]
 ---@field BuildDamageMeterReportLines fun(sessionData?: YapperDamageMeterSessionData, limit?: integer): string[], string?
 ---@field ReportDamageMeterToParty fun(sessionData?: YapperDamageMeterSessionData, limit?: integer): boolean, string?
 -- Party Awards (Party/Awards.lua)
@@ -1003,21 +1071,54 @@
 -- Chat Actions (Chat/Actions.lua)
 ---@field GetJoinedChannelInfo fun(channelName: string): YapperJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): YapperSendTarget[]
----@field SendChat fun(message: string, chatType: string, target?: string|integer): boolean
+---@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer): boolean
 ---@field ExecuteSlashCommand fun(text: string): boolean
 ---@field SendWhisper fun(playerKey: string, player?: YapperPlayer, text: string): boolean
 ---@field SendGroupChat fun(text: string): boolean
 ---@field CanSendRaidWarning fun(): boolean
 ---@field SendRaidWarning fun(text: string): boolean
----@field JoinChannel fun(channelName: string): boolean
+---@field JoinChannel fun(channelName: string, password?: string): boolean
 ---@field EchoChatLink fun(playerKey: string, player?: YapperPlayer, msg?: YapperMessage|YapperPartyMessage)
 -- Blizzard Chat (Chat/BlizzardChat.lua)
+---@field _echoingToBlizzard? boolean
 ---@field AuditBlizzardChatConfig fun(): YapperChatConfigAudit
 ---@field FixBlizzardChatConfig fun(): boolean
 ---@field ApplyBlizzardChatVisibility fun()
+---@field FlushDeferredBlizzardChatVisibility fun()
 ---@field ApplyBlizzardDamageMeterVisibility fun()
+---@field FlushDeferredDamageMeterVisibility fun()
 ---@field HandleBlizzardWhisperActivate fun(editBox: any): boolean
 ---@field InstallWhisperIntercept fun()
+---@field InstallDefaultChatCapture fun()
+---@field HandleDefaultChatAddMessage fun(msg?: any, chatID?: any): boolean
+-- Spoken Languages & Guild Online (Chat/Actions.lua)
+---@field GetKnownLanguages fun(): YapperSpokenLanguage[]
+---@field GetDefaultLanguage fun(): string?, integer?
+---@field IsDefaultLanguage fun(languageID?: integer, languageName?: string): boolean
+---@field CanUnderstandLanguage fun(languageID?: integer, languageName?: string): boolean
+---@field LeaveChannel fun(channelName: string): boolean
+---@field GetOnlineGuildMembers fun(): YapperGuildMember[]
+-- Social / Friends Actions (Social/FriendsActions.lua, Social/PlayerActions.lua)
+---@field RestoreDeferredWhoEvent fun()
+---@field ResolveStatSourcePlayerKey fun(src?: YapperDamageMeterSourceRow, party?: YapperPartyThread): string?
+---@field GetFriendsRoster fun(query?: string, includeOffline?: boolean): YapperFriendsRoster
+---@field GetFriendsSummaryCounts fun(): integer, integer, integer
+---@field AddFriend fun(input: string, note?: string): boolean, string?
+---@field RemoveCharacterFriend fun(name: string): boolean
+---@field RemoveBNetFriend fun(bnetAccountID: integer): boolean
+---@field SetCharacterFriendNote fun(name: string, note: string): boolean
+---@field SetBNetFriendNote fun(bnetAccountID: integer, note: string): boolean
+---@field IsCharacterFriend fun(playerKey: string, player?: YapperPlayer): boolean
+---@field GetFriendInvites fun(): YapperFriendInvite[]
+---@field AcceptFriendInvite fun(inviteID: integer): boolean
+---@field DeclineFriendInvite fun(inviteID: integer): boolean
+---@field GetIgnoreList fun(): { name: string }[]
+---@field GetIgnoreCount fun(): integer
+---@field AddIgnoreByName fun(name: string): boolean
+---@field RemoveIgnore fun(name: string): boolean
+---@field GetSelfPresenceStatus fun(): "online"|"afk"|"dnd"|"offline", string, boolean
+---@field SetSelfPresenceStatus fun(status: "online"|"afk"|"dnd"|"offline"): boolean
+---@field SetBroadcastMessage fun(text: string): boolean
 
 ---@class YapperChatInternal
 ---@field ui table<string, any>
@@ -1071,6 +1172,10 @@
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()
 ---@field UpdateThreadSearchBoxWidth? fun()
+---@field ValidateAllChatTarget? fun()
+---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
+---@field ConsumePendingSend? fun(threadId: string, text: string): boolean
+---@field LayoutPartyTabBar? fun()
 
 ---@class YapperUI
 ---@field MainWindow? YapperMainWindow
@@ -1116,6 +1221,7 @@
 ---@field name string
 ---@field classFilename? string
 ---@field guid? string
+---@field bnetAccountID? integer
 ---@field assignedRole string
 ---@field role string
 ---@field roleInferred boolean

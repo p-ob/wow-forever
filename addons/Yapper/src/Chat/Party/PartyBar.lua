@@ -8,7 +8,7 @@ local Widgets = ns.Widgets
 local ChatUI = ns._ChatUI
 local ui = ChatUI.ui
 local state = ChatUI.state
-local ChatWindow = ns.UI.ChatWindow
+local ChatWindow = ns.UI.ChatWindow --[[@as YapperChatWindow]]
 
 ---@param rightPane Frame
 ---@param threadHeader Frame

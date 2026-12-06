@@ -938,10 +938,10 @@ function MainWindow.Init()
         UI.AnalyticsView.Mount(analyticsPane, frame)
     end
     if UI.SettingsView and UI.SettingsView.Mount then
-        UI.SettingsView.Mount(settingsPane, frame)
+        UI.SettingsView.Mount(settingsPane)
     end
     if UI.WelcomeView and UI.WelcomeView.Mount then
-        UI.WelcomeView.Mount(welcomePane, frame)
+        UI.WelcomeView.Mount(welcomePane)
     end
 
     local function applyResizeLayout(w, h)

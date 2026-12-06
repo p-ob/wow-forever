@@ -431,7 +431,7 @@ local function buildOutOfZoneHint(party)
     local myZoneLower = myZone:lower()
     local awayCount = 0
     for key, m in pairs(party.members) do
-        if type(m) == "table" and not m.left and not m.offline and not Util.IsSelfPlayer(key, m) then
+        if type(m) == "table" and not m.left and not m.offline and not Util.IsSelfPlayer(key, m --[[@as YapperPlayer]]) then
             local mZone = Util.SafeString(m.zone)
             if mZone and mZone ~= "" and mZone:lower() ~= myZoneLower then
                 awayCount = awayCount + 1
@@ -492,7 +492,7 @@ function ChatUI.RenderPartyStats(party)
         if ui.partyStatsShareBtn then
             ui.partyStatsShareBtn:ClearAllPoints()
             ui.partyStatsShareBtn:SetPoint("RIGHT", ui.partyStatsToolbar, "RIGHT", 0, 2)
-            ui.partyStatsShareBtn:SetShown(hasAnySaved and #data.sources > 0)
+            ui.partyStatsShareBtn:SetShown(hasAnySaved and data ~= nil and #data.sources > 0)
             if ui.partyStatsShareBtn._label then
                 ui.partyStatsShareBtn._label:SetText("Copy")
             end
@@ -569,7 +569,7 @@ function ChatUI.RenderPartyStats(party)
 
     local outOfZoneHint = isLiveParty and buildOutOfZoneHint(party) or nil
 
-    if #sources == 0 then
+    if not data or #sources == 0 then
         local emptyMsg
         if isArchivedParty then
             emptyMsg = "No " .. Actions.GetPartyStatMetric(state.partyStatsMetricKey).label:lower() .. " was recorded in this archived run."

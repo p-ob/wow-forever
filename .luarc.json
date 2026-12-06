@@ -1,6 +1,17 @@
 {
   "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
   "runtime.version": "Lua 5.1",
+  "runtime.builtin": {
+    "basic": "disable",
+    "debug": "disable",
+    "io": "disable",
+    "math": "disable",
+    "os": "disable",
+    "package": "disable",
+    "string": "disable",
+    "table": "disable",
+    "utf8": "disable"
+  },
   "workspace.checkThirdParty": false,
   "workspace.useGitIgnore": false,
   "workspace.ignoreDir": [
@@ -10,6 +21,30 @@
     "docs",
     "tools",
     "build",
-    "dist"
-  ]
+    "dist",
+    "types"
+  ],
+  "workspace.library": [
+    "types"
+  ],
+  "diagnostics.globals": [
+    "SlashCmdList",
+    "InspectUnit",
+    "ChatFrame_SendTell",
+    "ToggleCharacter",
+    "FriendsFrame",
+    "SetItemRef",
+    "ChatEdit_InsertLink",
+    "LE_PARTY_CATEGORY_INSTANCE",
+    "ChatFrame_OpenChat",
+    "GetChatTimestampFormat",
+    "DEFAULT_CHAT_FRAME",
+    "GetUnitName",
+    "UIErrorsFrame",
+    "ReloadUI",
+    "ChatEdit_GetActiveWindow",
+    "ChatEdit_GetLastTellTarget",
+    "ChatFrame_ReplyTell"
+  ],
+  "type.weakUnionCheck": true
 }

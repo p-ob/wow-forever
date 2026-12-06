@@ -1011,8 +1011,9 @@ function Actions.BuildPartyAwardsReportLines(party, result)
     local headerMeta = title .. (durText ~= "" and (", " .. durText) or "")
 
     local lines = {}
-    if res.mvp then
-        local m = res.mvp
+    local mvp = res.mvp
+    if mvp then
+        local m = mvp
         local roleLabel = Actions.GetAwardRoleLabel(m.role)
         local why = (#m.reasons > 0) and (": " .. table.concat(m.reasons, ", ")) or ""
         table.insert(lines, string.format(

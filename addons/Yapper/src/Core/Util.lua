@@ -80,18 +80,21 @@ function Util.NormalizeClassToken(raw)
     if ns.FALLBACK_CLASS_COLORS and ns.FALLBACK_CLASS_COLORS[upper] then
         return upper
     end
-    if _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[upper] then
+    local raidColors = _G["RAID_CLASS_COLORS"]
+    if raidColors and raidColors[upper] then
         return upper
     end
-    if _G.LOCALIZED_CLASS_NAMES_MALE then
-        for token, locName in pairs(_G.LOCALIZED_CLASS_NAMES_MALE) do
+    local locMale = _G["LOCALIZED_CLASS_NAMES_MALE"]
+    if locMale then
+        for token, locName in pairs(locMale) do
             if locName == raw then
                 return token
             end
         end
     end
-    if _G.LOCALIZED_CLASS_NAMES_FEMALE then
-        for token, locName in pairs(_G.LOCALIZED_CLASS_NAMES_FEMALE) do
+    local locFemale = _G["LOCALIZED_CLASS_NAMES_FEMALE"]
+    if locFemale then
+        for token, locName in pairs(locFemale) do
             if locName == raw then
                 return token
             end
@@ -1189,7 +1192,7 @@ function Util.MatchAlertKeyword(text, keywords, selfFirstName)
     if hasSelf and matchesKeywordInPlain(plainLower, selfFirstName) then
         return selfFirstName
     end
-    if hasKw then
+    if hasKw and keywords then
         for i = 1, #keywords do
             local kw = keywords[i]
             if type(kw) == "string" and matchesKeywordInPlain(plainLower, kw) then
