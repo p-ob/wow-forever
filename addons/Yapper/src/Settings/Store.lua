@@ -970,33 +970,57 @@ function Store.ReorderChatChannel(channelName, targetSection, orderedVisibleName
         cw.channelOrder[otherSection] = cleanedOther
     end
 
-    local nextOrder = {}
-    local seen = {}
+    local orderedVisible = {}
+    local visibleSet = {}
     if type(orderedVisibleNames) == "table" then
         for i = 1, #orderedVisibleNames do
             local n = orderedVisibleNames[i]
-            if type(n) == "string" and n ~= "" and not seen[n] then
-                seen[n] = true
-                table.insert(nextOrder, n)
+            if type(n) == "string" and n ~= "" and not visibleSet[n] then
+                visibleSet[n] = true
+                table.insert(orderedVisible, n)
             end
         end
     end
-    if not seen[channelName] then
-        seen[channelName] = true
-        table.insert(nextOrder, channelName)
+    if not visibleSet[channelName] then
+        visibleSet[channelName] = true
+        table.insert(orderedVisible, channelName)
     end
-    -- Preserve any previously saved channels in targetSection that aren't currently visible (e.g. Officer)
+
+    -- Merge reordered visible channels into the slots previously occupied by visible channels,
+    -- retaining unseen channels (e.g. Officer on an alt) in their original saved slots.
     local prevList = cw.channelOrder[targetSection]
-    if type(prevList) == "table" then
+    local merged = {}
+    local mergedSeen = {}
+    local visIdx = 1
+    if type(prevList) == "table" and #prevList > 0 then
         for i = 1, #prevList do
-            local n = prevList[i]
-            if type(n) == "string" and n ~= "" and not seen[n] then
-                seen[n] = true
-                table.insert(nextOrder, n)
+            local existing = prevList[i]
+            if type(existing) == "string" and existing ~= "" and not mergedSeen[existing] then
+                if visibleSet[existing] then
+                    if visIdx <= #orderedVisible then
+                        local nextVis = orderedVisible[visIdx]
+                        visIdx = visIdx + 1
+                        if not mergedSeen[nextVis] then
+                            mergedSeen[nextVis] = true
+                            table.insert(merged, nextVis)
+                        end
+                    end
+                else
+                    mergedSeen[existing] = true
+                    table.insert(merged, existing)
+                end
             end
         end
     end
-    cw.channelOrder[targetSection] = nextOrder
+    while visIdx <= #orderedVisible do
+        local nextVis = orderedVisible[visIdx]
+        visIdx = visIdx + 1
+        if not mergedSeen[nextVis] then
+            mergedSeen[nextVis] = true
+            table.insert(merged, nextVis)
+        end
+    end
+    cw.channelOrder[targetSection] = merged
 end
 
 ---@return boolean

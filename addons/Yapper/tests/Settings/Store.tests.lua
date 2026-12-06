@@ -474,13 +474,23 @@ return function(T)
                 T.assertEqual(moved[2], "world", "world shifted to index 2")
                 T.assertTrue(ns.Store.HasCustomSidebarOrder(), "custom section order detected")
 
+                -- Reorder visible channels while an unseen channel ("Officer") occupies slot 2 -> Officer keeps slot 2
+                ns.Store.ReorderChatChannel("General", "world", { "Guild", "Officer", "General", "LFG" })
+                ns.Store.ReorderChatChannel("LFG", "world", { "Guild", "LFG", "General" })
+                local preservedOrder = ns.Store.GetChatChannelOrder("world")
+                T.assertEqual(preservedOrder[1], "Guild", "Guild stays at slot 1")
+                T.assertEqual(preservedOrder[2], "Officer", "unseen Officer retains its saved slot 2")
+                T.assertEqual(preservedOrder[3], "LFG", "LFG placed at slot 3")
+                T.assertEqual(preservedOrder[4], "General", "General placed at slot 4")
+
                 -- Reorder channels within world and move Trade into world
                 ns.Store.ReorderChatChannel("LFG", "world", { "LFG", "Guild", "General" })
                 ns.Store.ReorderChatChannel("Trade", "world", { "Trade", "LFG", "Guild", "General" })
                 T.assertEqual(ns.Store.GetChatChannelSection("Trade", "trade"), "world", "Trade moved into world section")
                 local worldOrder = ns.Store.GetChatChannelOrder("world")
                 T.assertEqual(worldOrder[1], "Trade", "Trade placed first in world")
-                T.assertEqual(worldOrder[2], "LFG", "LFG placed second in world")
+                T.assertEqual(worldOrder[2], "Officer", "unseen Officer stays at slot 2")
+                T.assertEqual(worldOrder[3], "LFG", "LFG placed third in world")
 
                 -- Persists across reload
                 local ns2 = Mock.LoadYapperCore()

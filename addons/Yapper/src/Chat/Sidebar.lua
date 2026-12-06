@@ -347,9 +347,6 @@ local function buildSidebarEntries()
     end
 
     local function appendTradeSection()
-        if #tradeNames == 0 then
-            return
-        end
         local tradeCollapsed = Store.IsChatSectionCollapsed("trade")
         local tradeUnread = 0
         local tradeHasActive = false
