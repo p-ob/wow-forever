@@ -100,7 +100,7 @@ local function createDefaultChatWindowConfig()
     return {
         point = "CENTER",
         relativePoint = "CENTER",
-        x = 180,
+        x = 0,
         y = 0,
         shown = false,
         collapsed = false,

@@ -417,10 +417,12 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
     end
     if Store.HasSeenWelcome and not Store.HasSeenWelcome() then
         local function openWelcomeIfUnseen()
-            if Store.HasSeenWelcome and not Store.HasSeenWelcome()
-                and ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome
-            then
-                ns.UI.MainWindow.OpenWelcome()
+            if Store.HasSeenWelcome and not Store.HasSeenWelcome() then
+                if ns.UI and ns.UI.WelcomeView and ns.UI.WelcomeView.Show then
+                    ns.UI.WelcomeView.Show()
+                elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome then
+                    ns.UI.MainWindow.OpenWelcome()
+                end
             end
         end
         if C_Timer and C_Timer.After then

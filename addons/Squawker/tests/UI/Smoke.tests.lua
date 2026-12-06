@@ -362,9 +362,9 @@ return function(T)
             end,
         },
         {
-            name = "Fresh install opens Welcome screen, Esc dismisses it permanently, and existing installs skip it",
+            name = "Fresh install opens standalone Welcome dialog, Recommended preset applies cleanly, and existing installs skip it",
             fn = function()
-                -- 1. Fresh install auto-opens on Welcome tab
+                -- 1. Fresh install auto-opens standalone centered Welcome window (MainWindow stays closed)
                 Mock.Reset()
                 local ns = Mock.LoadSquawkerFull()
                 Mock.FireEvent("ADDON_LOADED", "Squawker")
@@ -372,32 +372,38 @@ return function(T)
                 Mock.FlushTimers()
 
                 local mw = ns.UI.MainWindow
-                T.assertTrue(mw.IsShown(), "fresh install opens MainWindow automatically")
-                T.assertEqual(mw.GetActiveTab(), "welcome", "fresh install starts on welcome tab")
+                local wv = ns.UI.WelcomeView
+                T.assertTrue(wv.IsShown(), "fresh install opens standalone Welcome dialog automatically")
+                T.assertFalse(mw.IsShown(), "MainWindow stays hidden while Welcome dialog is open")
                 T.assertFalse(ns.Store.HasSeenWelcome(), "welcomeSeen remains false until dismissed")
 
-                -- 2. Pressing Esc (hiding SquawkerMainEscProxy) dismisses Welcome into Chat and marks seen
-                local escProxy = _G["SquawkerMainEscProxy"]
-                T.assertNotNil(escProxy, "SquawkerMainEscProxy exists")
-                escProxy:Hide()
+                -- 2. Apply Recommended Settings preset (minimap visible, bottom-left dock, hide Blizzard chat & Damage Meter)
+                ns.Store.SetMinimapHidden(true)
+                wv.ApplyRecommendedSettings()
+                T.assertFalse(ns.Store.GetMinimapConfig().hidden, "recommended preset enables minimap button")
+                local cwCfg = ns.Store.GetChatWindowConfig()
+                T.assertEqual(cwCfg.point, "BOTTOMLEFT", "recommended preset docks main window to BOTTOMLEFT")
+                T.assertEqual(cwCfg.relativePoint, "BOTTOMLEFT", "recommended preset relativePoint is BOTTOMLEFT")
+                T.assertTrue(ns.Store.GetHideBlizzardChat(), "recommended preset hides Blizzard default chat")
+                T.assertTrue(ns.Store.GetHideBlizzardDamageMeter(), "recommended preset hides Blizzard Damage Meter")
+                T.assertTrue(ns.Store.GetChatCaptureEnter(), "recommended preset enables Enter/Slash/Reply capture")
+
+                -- 3. Pressing Esc (hiding SquawkerWelcomeFrame) dismisses Welcome and marks seen
+                local welcomeFrame = _G["SquawkerWelcomeFrame"]
+                T.assertNotNil(welcomeFrame, "SquawkerWelcomeFrame exists")
+                welcomeFrame:Hide()
                 Mock.FlushTimers()
+                T.assertFalse(wv.IsShown(), "Esc hides standalone Welcome dialog")
                 T.assertTrue(ns.Store.HasSeenWelcome(), "Esc marks welcomeSeen = true")
-                T.assertEqual(mw.GetActiveTab(), "chat", "Esc transitions from welcome to chat")
-                T.assertFalse(mw.IsCollapsed(), "Esc on welcome dismisses welcome without collapsing window")
 
-                -- 3. Re-opening Welcome via OpenWelcome and completing via WelcomeView.Complete
+                -- 4. Re-opening Welcome via OpenWelcome and completing via WelcomeView.Complete
                 mw.OpenWelcome()
-                T.assertEqual(mw.GetActiveTab(), "welcome", "OpenWelcome switches to welcome tab")
-                ns.UI.WelcomeView.Complete("settings")
-                T.assertEqual(mw.GetActiveTab(), "settings", "Complete('settings') transitions to settings")
+                T.assertTrue(wv.IsShown(), "OpenWelcome opens standalone Welcome dialog")
+                wv.Complete("settings")
+                T.assertFalse(wv.IsShown(), "Complete closes Welcome dialog")
+                T.assertTrue(mw.IsShown(), "Complete opens MainWindow")
+                T.assertEqual(mw.GetActiveTab(), "settings", "Complete('settings') opens Settings tab")
                 T.assertTrue(ns.Store.HasSeenWelcome(), "Complete keeps welcomeSeen = true")
-
-                -- 4. Closing window via Hide while on Welcome also marks seen and restores chat tab
-                ns.Store.SetWelcomeSeen(false)
-                mw.OpenWelcome()
-                mw.Hide()
-                T.assertTrue(ns.Store.HasSeenWelcome(), "closing window on welcome marks welcomeSeen = true")
-                T.assertEqual(mw.GetActiveTab(), "chat", "closing window on welcome resets activeTab to chat")
 
                 -- 5. Existing DB on boot does not auto-open Welcome
                 Mock.Reset()
@@ -412,6 +418,7 @@ return function(T)
                 Mock.FireEvent("ADDON_LOADED", "Squawker")
                 Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
                 Mock.FlushTimers()
+                T.assertFalse(ns2.UI.WelcomeView.IsShown(), "existing install does not auto-open Welcome dialog")
                 T.assertFalse(ns2.UI.MainWindow.IsShown(), "existing install respects shown=false and does not auto-open")
                 T.assertEqual(ns2.UI.MainWindow.GetActiveTab(), "chat", "existing install stays on chat tab")
             end,

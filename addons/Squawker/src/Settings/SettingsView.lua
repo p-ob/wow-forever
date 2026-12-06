@@ -1218,10 +1218,10 @@ function SettingsWindow.Mount(parentPane)
     ui.resetLayoutBtn = resetLayoutBtn
 
     local showWelcomeBtn = Widgets.CreateActionButton(lowerContent, "Show Welcome", function()
-        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome then
+        if ns.UI and ns.UI.WelcomeView and ns.UI.WelcomeView.Show then
+            ns.UI.WelcomeView.Show()
+        elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome then
             ns.UI.MainWindow.OpenWelcome()
-        elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenTab then
-            ns.UI.MainWindow.OpenTab("welcome")
         end
     end)
     showWelcomeBtn:SetSize(btnWidth, 24)

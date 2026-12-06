@@ -3,41 +3,41 @@ local _, ns = ...
 
 local Config = ns.Config
 local Theme = ns.Theme
-local Util = ns.Util
 local Store = ns.Store
 local Widgets = ns.Widgets
+local Util = ns.Util
 
-ns.UI = ns.UI or {}
 ---@class SquawkerWelcomeView
 local WelcomeView = {}
+ns.UI = ns.UI or {}
 ns.UI.WelcomeView = WelcomeView
 
-local MAX_CONTENT_WIDTH = 460
-local BOTTOM_PADDING = 14
-local BLIZZ_WARNING_HEIGHT = 28
+local WINDOW_WIDTH = 500
+local BASE_WINDOW_HEIGHT = 486
+local BLIZZ_WARNING_HEIGHT = 30
+local TITLE_HEIGHT = 30
 
 local ui = {}
 local state = {
-    baseContentHeight = 0,
-    contentHeight = 0,
-    lastBlizzWarningShown = nil,
+    lastBlizzWarningShown = false,
+    recommendedApplied = false,
 }
 
 ---@param parent Frame
 ---@param yOffset number
----@param text string
+---@param title string
 ---@return number nextY
-local function createSectionHeader(parent, yOffset, text)
+local function createSectionHeader(parent, yOffset, title)
     local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
-    fs:SetText(text)
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -yOffset)
+    fs:SetText(title)
     fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
 
     local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -(yOffset + 14))
-    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -(yOffset + 14))
+    line:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -(yOffset + 15))
+    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -(yOffset + 15))
     line:SetHeight(1)
-    Widgets.SetColor(line, Theme.BORDER_SUBTLE)
+    Widgets.SetColor(line, Theme.DIVIDER)
 
     return yOffset + 22
 end
@@ -48,11 +48,11 @@ end
 ---@param tooltipTitle string
 ---@param tooltipBody string
 ---@param onToggle fun(checked: boolean)
----@return table rowCtrl, number nextY
+---@return { button: Button, setChecked: fun(val: boolean), checked: boolean }, number nextY
 local function createCheckboxRow(parent, yOffset, label, tooltipTitle, tooltipBody, onToggle)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
-    btn:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -yOffset)
+    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -yOffset)
+    btn:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -yOffset)
     btn:SetHeight(24)
 
     local hover = btn:CreateTexture(nil, "BACKGROUND")
@@ -85,6 +85,11 @@ local function createCheckboxRow(parent, yOffset, label, tooltipTitle, tooltipBo
             check:SetShown(val and true or false)
         end,
     }
+    local function setChecked(val)
+        ctrl.checked = val and true or false
+        check:SetShown(ctrl.checked)
+    end
+    ctrl.setChecked = setChecked
 
     btn:SetScript("OnEnter", function()
         hover:Show()
@@ -93,41 +98,65 @@ local function createCheckboxRow(parent, yOffset, label, tooltipTitle, tooltipBo
         hover:Hide()
     end)
     btn:SetScript("OnClick", function()
-        Util.PlayUISound("click")
-        ctrl.checked = not ctrl.checked
-        ctrl.setChecked(ctrl.checked)
+        Util.PlayUISound("checkbox")
+        setChecked(not ctrl.checked)
         onToggle(ctrl.checked)
     end)
-
     Widgets.AttachTooltip(btn, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
+
     return ctrl, yOffset + 26
 end
 
-local function updateScrollLayout()
-    if not ui.scrollFrame or not ui.scrollChild or not ui.content then
+local function updateWindowHeight()
+    if not ui.frame then
         return
     end
-    local viewW = math.max(240, ui.scrollFrame:GetWidth() or MAX_CONTENT_WIDTH)
-    local viewH = math.max(120, ui.scrollFrame:GetHeight() or 300)
-    local contentW = math.min(MAX_CONTENT_WIDTH, viewW)
-    local contentH = math.max(state.contentHeight, viewH)
+    local extra = state.lastBlizzWarningShown and BLIZZ_WARNING_HEIGHT or 0
+    ui.frame:SetHeight(BASE_WINDOW_HEIGHT + extra)
+end
 
-    ui.scrollChild:SetSize(viewW, contentH)
-    ui.content:SetSize(contentW, contentH)
-
-    if ui.startBtn and ui.settingsBtn then
-        local availW = math.max(200, contentW - 28 - 8)
-        local settingsW = math.min(130, math.max(96, math.floor(availW * 0.34)))
-        local startW = math.max(100, availW - settingsW)
-        ui.startBtn:SetWidth(startW)
-        ui.settingsBtn:SetWidth(settingsW)
+---Applies the recommended setup preset: show minimap button, dock main window to bottom-left,
+---hide Blizzard default chat & Damage Meter (while keeping recording), and capture Enter/Slash/Reply keys.
+function WelcomeView.ApplyRecommendedSettings()
+    if Store.SetMinimapHidden then
+        Store.SetMinimapHidden(false)
+    end
+    if ns.UI and ns.UI.MinimapButton and ns.UI.MinimapButton.Show then
+        ns.UI.MinimapButton.Show()
     end
 
-    local maxScroll = math.max(0, state.contentHeight - viewH)
-    local cur = math.max(0, math.min(maxScroll, ui.scrollFrame:GetVerticalScroll() or 0))
-    ui.scrollFrame:SetVerticalScroll(cur)
-    if ui.scrollTrack then
-        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, cur)
+    if Store.SaveChatWindowPosition then
+        Store.SaveChatWindowPosition("BOTTOMLEFT", "BOTTOMLEFT", 18, 18)
+    end
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ApplySavedPosition then
+        ns.UI.MainWindow.ApplySavedPosition()
+    end
+
+    if Store.SetHideBlizzardChat then
+        Store.SetHideBlizzardChat(true)
+    end
+    if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
+        ns.Actions.ApplyBlizzardChatVisibility()
+    end
+
+    if Store.SetHideBlizzardDamageMeter then
+        Store.SetHideBlizzardDamageMeter(true)
+    end
+    if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+        ns.Actions.ApplyBlizzardDamageMeterVisibility()
+    end
+
+    if Store.SetChatCaptureEnter then
+        Store.SetChatCaptureEnter(true)
+    end
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
+        ns.UI.ChatWindow.SyncEnterBinding()
+    end
+
+    state.recommendedApplied = true
+    WelcomeView.Refresh()
+    if ns.UI and ns.UI.SettingsView and ns.UI.SettingsView.Refresh then
+        ns.UI.SettingsView.Refresh()
     end
 end
 
@@ -136,39 +165,45 @@ function WelcomeView.Complete(targetTab)
     if Store.SetWelcomeSeen then
         Store.SetWelcomeSeen(true)
     end
-    if Store.SetChatWindowShown then
-        Store.SetChatWindowShown(true)
+    if ui.frame and ui.frame:IsShown() then
+        ui.frame:Hide()
     end
     local dest = targetTab or "chat"
-    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.SetTab then
-        ns.UI.MainWindow.SetTab(dest)
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenTab then
+        ns.UI.MainWindow.OpenTab(dest)
+    elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Show then
+        ns.UI.MainWindow.Show(dest)
     end
 end
 
 function WelcomeView.Refresh()
-    if not ui.parentPane then
+    if not ui.frame then
         return
     end
-    if ui.hideBlizzCheck then
-        ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
-        ui.hideBlizzCheck.setChecked(ui.hideBlizzCheck.checked)
+    if ui.hideBlizzCheck and Store.GetHideBlizzardChat then
+        ui.hideBlizzCheck.setChecked(Store.GetHideBlizzardChat())
     end
-    if ui.captureEnterCheck then
-        ui.captureEnterCheck.checked = Store.GetChatCaptureEnter()
-        ui.captureEnterCheck.setChecked(ui.captureEnterCheck.checked)
+    if ui.captureEnterCheck and Store.GetChatCaptureEnter then
+        ui.captureEnterCheck.setChecked(Store.GetChatCaptureEnter())
     end
-    if ui.hideBlizzDamageMeterCheck then
-        ui.hideBlizzDamageMeterCheck.checked = Store.GetHideBlizzardDamageMeter()
-        ui.hideBlizzDamageMeterCheck.setChecked(ui.hideBlizzDamageMeterCheck.checked)
+    if ui.hideBlizzDamageMeterCheck and Store.GetHideBlizzardDamageMeter then
+        ui.hideBlizzDamageMeterCheck.setChecked(Store.GetHideBlizzardDamageMeter())
+    end
+    if ui.recommendedBtn and ui.recommendedBtn._label then
+        if state.recommendedApplied then
+            ui.recommendedBtn._label:SetText("|cff4cd964Recommended Settings Applied|r")
+        else
+            ui.recommendedBtn._label:SetText("|cffffd100Use Recommended Settings|r")
+        end
     end
 
     local showBlizzWarning = false
-    if ui.blizzRow and ui.blizzChatStatus and ns.Actions and ns.Actions.AuditBlizzardChatConfig then
-        local audit = ns.Actions.AuditBlizzardChatConfig()
-        if audit.hasIssues then
+    if ui.blizzRow and ui.blizzChatStatus then
+        local audit = ns.Actions and ns.Actions.AuditBlizzardChatConfig and ns.Actions.AuditBlizzardChatConfig() or nil
+        if audit and audit.hasIssues then
             showBlizzWarning = true
-            ui.blizzChatStatus:SetText("|cffffb84d! " .. audit.summary .. "|r")
             ui.blizzRow._auditSummary = audit.summary
+            ui.blizzChatStatus:SetText("|cffffaa33!|r " .. (audit.summary or "Blizzard chat settings need attention"))
             ui.blizzRow:Show()
             if ui.blizzChatFixBtn then
                 ui.blizzChatFixBtn:Show()
@@ -182,82 +217,88 @@ function WelcomeView.Refresh()
         end
     end
 
-    if ui.lowerContent and ui.lowerContentBaseY and ui.content and state.lastBlizzWarningShown ~= showBlizzWarning then
+    if ui.lowerContent and ui.lowerContentBaseY and state.lastBlizzWarningShown ~= showBlizzWarning then
         state.lastBlizzWarningShown = showBlizzWarning
         local extra = showBlizzWarning and BLIZZ_WARNING_HEIGHT or 0
         ui.lowerContent:ClearAllPoints()
-        ui.lowerContent:SetPoint("TOPLEFT", ui.content, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
-        ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.content, "BOTTOMRIGHT", 0, 0)
-        state.contentHeight = state.baseContentHeight + extra
-        updateScrollLayout()
+        ui.lowerContent:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
+        ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.body, "BOTTOMRIGHT", 0, 0)
+        updateWindowHeight()
     end
 end
 
-function WelcomeView.OnActivate()
-    WelcomeView.Refresh()
-    updateScrollLayout()
-end
-
-function WelcomeView.OnDeactivate()
-    Widgets.HideContextMenu()
-end
-
-function WelcomeView.OnSizeChanged()
-    updateScrollLayout()
-end
-
----@param parentPane Frame
-function WelcomeView.Mount(parentPane)
-    if ui.parentPane then
+local function buildFrame()
+    if ui.frame then
         return
     end
-    ui.parentPane = parentPane
 
-    local scrollFrame = CreateFrame("ScrollFrame", nil, parentPane)
-    scrollFrame:SetPoint("TOPLEFT", parentPane, "TOPLEFT", 0, 0)
-    scrollFrame:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", -10, 0)
-    scrollFrame:EnableMouseWheel(true)
-    ui.scrollFrame = scrollFrame
-
-    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-    scrollChild:SetSize(MAX_CONTENT_WIDTH, 1)
-    scrollFrame:SetScrollChild(scrollChild)
-    ui.scrollChild = scrollChild
-
-    local frame = CreateFrame("Frame", nil, scrollChild)
-    frame:SetPoint("TOP", scrollChild, "TOP", 0, 0)
-    frame:SetSize(MAX_CONTENT_WIDTH, 1)
-    ui.content = frame
-
-    ui.scrollTrack = Widgets.CreateScrollbar(parentPane, 6, function(ratio)
-        local viewH = scrollFrame:GetHeight() or 300
-        local maxScroll = math.max(0, state.contentHeight - viewH)
-        local target = ratio * maxScroll
-        scrollFrame:SetVerticalScroll(target)
-        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, target)
+    local frame = Widgets.CreateWowFrame("SquawkerWelcomeFrame", UIParent, Theme.BORDER_GOLD)
+    frame:SetSize(WINDOW_WIDTH, BASE_WINDOW_HEIGHT)
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameLevel(24)
+    frame:SetClampedToScreen(true)
+    frame:SetMovable(true)
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", function(self)
+        self:StartMoving()
     end)
-    ui.scrollTrack:SetPoint("TOPRIGHT", parentPane, "TOPRIGHT", 0, 0)
-    ui.scrollTrack:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", 0, 0)
-
-    scrollFrame:SetScript("OnMouseWheel", function(_, delta)
-        local viewH = scrollFrame:GetHeight() or 300
-        local maxScroll = math.max(0, state.contentHeight - viewH)
-        local cur = scrollFrame:GetVerticalScroll() or 0
-        local nextScroll = math.max(0, math.min(maxScroll, cur - (delta * 32)))
-        scrollFrame:SetVerticalScroll(nextScroll)
-        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, nextScroll)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
     end)
+    frame:Hide()
+    frame:SetScript("OnHide", function()
+        if UIParent and UIParent.IsShown and not UIParent:IsShown() then
+            return
+        end
+        if Store.SetWelcomeSeen then
+            Store.SetWelcomeSeen(true)
+        end
+    end)
+    Widgets.RegisterEscClosable("SquawkerWelcomeFrame")
+    ui.frame = frame
 
-    local y = 12
+    -- Title bar
+    local titleBar = CreateFrame("Frame", nil, frame)
+    titleBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -6)
+    titleBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
+    titleBar:SetHeight(TITLE_HEIGHT)
+    Widgets.StylePanel(titleBar, Theme.HEADER_BG, Theme.BORDER_SUBTLE)
+
+    local brandIcon = titleBar:CreateTexture(nil, "ARTWORK")
+    brandIcon:SetSize(18, 18)
+    brandIcon:SetPoint("LEFT", titleBar, "LEFT", 8, 0)
+    brandIcon:SetTexture(Config.ICON_PATH)
+    brandIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    local barTitle = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    barTitle:SetPoint("LEFT", brandIcon, "RIGHT", 6, 0)
+    barTitle:SetText("Squawker — Quick Setup")
+    barTitle:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+
+    local closeBtn = Widgets.CreateCloseButton(titleBar, function()
+        WelcomeView.Complete("chat")
+    end)
+    closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
+    Widgets.AttachTooltip(closeBtn, "Close Welcome", "Dismisses Welcome and opens Squawker.")
+
+    -- Body container
+    local body = CreateFrame("Frame", nil, frame)
+    body:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -(TITLE_HEIGHT + 10))
+    body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 10)
+    ui.body = body
+
+    local y = 8
 
     -- Intro header
-    local header = CreateFrame("Frame", nil, frame)
-    header:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -y)
-    header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -y)
+    local header = CreateFrame("Frame", nil, body)
+    header:SetPoint("TOPLEFT", body, "TOPLEFT", 18, -y)
+    header:SetPoint("TOPRIGHT", body, "TOPRIGHT", -18, -y)
     header:SetHeight(44)
 
     local icon = header:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(36, 36)
+    icon:SetSize(38, 38)
     icon:SetPoint("LEFT", header, "LEFT", 0, 0)
     icon:SetTexture(Config.ICON_PATH)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -279,10 +320,25 @@ function WelcomeView.Mount(parentPane)
     y = y + 54
 
     -- Section 1: Quick Setup
-    y = createSectionHeader(frame, y, "QUICK SETUP")
+    y = createSectionHeader(body, y, "QUICK SETUP")
+
+    local recBtn = Widgets.CreateActionButton(body, "|cffffd100Use Recommended Settings|r", function()
+        WelcomeView.ApplyRecommendedSettings()
+    end)
+    recBtn:SetPoint("TOPLEFT", body, "TOPLEFT", 18, -y)
+    recBtn:SetPoint("TOPRIGHT", body, "TOPRIGHT", -18, -y)
+    recBtn:SetHeight(26)
+    Widgets.StylePanel(recBtn, Theme.TAB_ACTIVE, Theme.BORDER_GOLD)
+    Widgets.AttachTooltip(
+        recBtn,
+        "Apply Recommended Settings",
+        "Shows the minimap button, docks Squawker to the bottom-left corner, enables Enter / Slash / Reply capture, and hides Blizzard's default chat frame & Damage Meter (while keeping combat recording active)."
+    )
+    ui.recommendedBtn = recBtn
+    y = y + 34
 
     ui.hideBlizzCheck, y = createCheckboxRow(
-        frame,
+        body,
         y,
         "Hide Blizzard default chat frame",
         "Hide Blizzard Chat Frame",
@@ -296,7 +352,7 @@ function WelcomeView.Mount(parentPane)
     )
 
     ui.captureEnterCheck, y = createCheckboxRow(
-        frame,
+        body,
         y,
         "Capture Enter, / & Reply keys for Squawker",
         "Capture Chat Keys",
@@ -310,7 +366,7 @@ function WelcomeView.Mount(parentPane)
     )
 
     ui.hideBlizzDamageMeterCheck, y = createCheckboxRow(
-        frame,
+        body,
         y,
         "Hide Blizzard Damage Meter (keep recording)",
         "Hide Blizzard Damage Meter",
@@ -323,9 +379,9 @@ function WelcomeView.Mount(parentPane)
         end
     )
 
-    local blizzRow = CreateFrame("Frame", nil, frame)
-    blizzRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -y)
-    blizzRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -y)
+    local blizzRow = CreateFrame("Frame", nil, body)
+    blizzRow:SetPoint("TOPLEFT", body, "TOPLEFT", 18, -y)
+    blizzRow:SetPoint("TOPRIGHT", body, "TOPRIGHT", -18, -y)
     blizzRow:SetHeight(24)
     blizzRow:EnableMouse(true)
     blizzRow:Hide()
@@ -361,9 +417,9 @@ function WelcomeView.Mount(parentPane)
     ui.blizzChatStatus:SetWordWrap(false)
 
     -- Lower container shifts down dynamically when the Blizzard chat warning row is shown
-    local lowerContent = CreateFrame("Frame", nil, frame)
-    lowerContent:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
-    lowerContent:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    local lowerContent = CreateFrame("Frame", nil, body)
+    lowerContent:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -y)
+    lowerContent:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
     ui.lowerContent = lowerContent
     ui.lowerContentBaseY = y
 
@@ -373,8 +429,8 @@ function WelcomeView.Mount(parentPane)
     ly = createSectionHeader(lowerContent, ly, "QUICK TIPS")
 
     local tipsBox = CreateFrame("Frame", nil, lowerContent)
-    tipsBox:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
-    tipsBox:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    tipsBox:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 18, -ly)
+    tipsBox:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -18, -ly)
     Widgets.StylePanel(tipsBox, Theme.ROW_BG, Theme.BORDER_SUBTLE)
 
     local tips = {
@@ -393,18 +449,18 @@ function WelcomeView.Mount(parentPane)
         line:SetWordWrap(true)
         line:SetText(tips[i])
         line:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-        tipY = tipY + 26
+        tipY = tipY + 28
     end
     local tipsHeight = tipY + 4
     tipsBox:SetHeight(tipsHeight)
     ly = ly + tipsHeight + 14
 
-    -- Primary CTA row
+    -- Bottom CTA row
     local startBtn = Widgets.CreateActionButton(lowerContent, "Get Started", function()
         WelcomeView.Complete("chat")
     end)
-    startBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
-    startBtn:SetSize(280, 28)
+    startBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 18, -ly)
+    startBtn:SetSize(316, 28)
     Widgets.StylePanel(startBtn, Theme.TAB_ACTIVE, Theme.BORDER_GOLD)
     if startBtn._label then
         startBtn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
@@ -414,15 +470,34 @@ function WelcomeView.Mount(parentPane)
     local settingsBtn = Widgets.CreateActionButton(lowerContent, "Open Settings", function()
         WelcomeView.Complete("settings")
     end)
-    settingsBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
-    settingsBtn:SetSize(130, 28)
+    settingsBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -18, -ly)
+    settingsBtn:SetSize(128, 28)
     ui.settingsBtn = settingsBtn
 
-    state.baseContentHeight = ui.lowerContentBaseY + ly + 28 + BOTTOM_PADDING
-    state.contentHeight = state.baseContentHeight
-    updateScrollLayout()
+    updateWindowHeight()
+end
+
+function WelcomeView.Show()
+    buildFrame()
+    state.recommendedApplied = false
+    WelcomeView.Refresh()
+    ui.frame:ClearAllPoints()
+    ui.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    ui.frame:Show()
+    Util.PlayUISound("open")
+end
+
+function WelcomeView.Hide()
+    if ui.frame and ui.frame:IsShown() then
+        ui.frame:Hide()
+    end
+end
+
+---@return boolean
+function WelcomeView.IsShown()
+    return (ui.frame and ui.frame:IsShown()) and true or false
 end
 
 function WelcomeView.Init()
-    -- Mounted inside MainWindow during MainWindow.Init()
+    buildFrame()
 end

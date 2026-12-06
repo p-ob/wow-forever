@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 - **Renamed addon to Squawker**: renamed from Yapper to **Squawker** (`Squawker.toc`, `SquawkerDB`, `/squawk` slash command, and `SQUAWKER_*` keybindings) to avoid naming/folder collisions on CurseForge.
+- **Standalone centered Welcome dialog with "Use Recommended Settings"**: moved the first-time Welcome & Quick Setup screen into its own centered modal-style window (`SquawkerWelcomeFrame`, separate from the main window) and added a one-click **Use Recommended Settings** preset (shows the minimap button, docks the main window to the bottom-left corner, enables Enter/Slash/Reply capture, and hides Blizzard's default chat frame and Damage Meter while keeping recording active).
 
 ### Fixed
 - **First-time Welcome screen dismissed during login**: deferred opening the Welcome screen until `0.5s` after `PLAYER_ENTERING_WORLD` (instead of during `ADDON_LOADED` on the loading screen) and ignored `UIParent`-hidden `OnHide` events so Blizzard's loading-screen `CloseAllWindows()` / `UIParent` transitions can no longer auto-dismiss Welcome before you enter the world.
