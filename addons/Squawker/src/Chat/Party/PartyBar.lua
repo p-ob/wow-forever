@@ -26,6 +26,10 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     local function createPartySubTab(label, subTab)
         return Widgets.CreateTabButton(partyTabBar, label, function()
             state.partySubTab = subTab
+            if subTab == "chat" then
+                ChatUI.ClearUnreadForActiveView()
+                ChatUI.NotifyExternalBadges()
+            end
             ChatWindow.Refresh()
         end)
     end
@@ -210,6 +214,45 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     end)
 end
 
+---Updates the party Chat tab label and blink for unread party messages received while on another sub-tab.
+---@param isChatSub boolean
+local function syncPartyChatTab(isChatSub)
+    local tab = ui.partyChatTab
+    if not tab then
+        return
+    end
+    local unread = (not isChatSub and state.activeThreadId) and Store.GetUnread(state.activeThreadId) or 0
+    local label = "Chat"
+    if unread > 0 and (tab:GetWidth() or 0) >= 50 then
+        label = "Chat " .. (unread > 9 and "9+" or tostring(unread))
+    end
+    Widgets.SetTabActive(tab, isChatSub, label)
+
+    if not tab._unreadGlow then
+        local glow = tab:CreateTexture(nil, "OVERLAY")
+        glow:SetAllPoints(tab)
+        glow:SetColorTexture(1.00, 0.78, 0.18, 0.55)
+        glow:Hide()
+        tab._unreadGlow = glow
+    end
+    local blinking = unread > 0
+    if blinking == (tab._unreadBlinking or false) then
+        return
+    end
+    tab._unreadBlinking = blinking
+    if blinking then
+        local elapsed = 0
+        tab._unreadGlow:Show()
+        tab:SetScript("OnUpdate", function(_, dt)
+            elapsed = elapsed + (dt or 0)
+            tab._unreadGlow:SetAlpha(0.10 + (0.50 * (0.5 + 0.5 * math.sin(elapsed * 4.5))))
+        end)
+    else
+        tab:SetScript("OnUpdate", nil)
+        tab._unreadGlow:Hide()
+    end
+end
+
 local BASE_TAB_WIDTHS = { 52, 80, 70, 52, 60 }
 local BASE_TAB_SUM = 52 + 80 + 70 + 52 + 60
 
@@ -285,6 +328,7 @@ function ChatUI.LayoutPartyTabBar()
     local lootCount = state._partyTabLootCount or 0
     local rosterLabel = (activeMembers > 0 and rosterW >= 68) and ("Roster (" .. activeMembers .. ")") or "Roster"
     local lootLabel = (lootCount > 0 and lootW >= 58) and ("Loot (" .. lootCount .. ")") or "Loot"
+    syncPartyChatTab(subTab == "chat")
     Widgets.SetTabActive(ui.partyRosterTab, subTab == "roster", rosterLabel)
     Widgets.SetTabActive(ui.partyLootTab, subTab == "loot", lootLabel)
 end
@@ -321,7 +365,7 @@ function ChatUI.UpdatePartyTabBar(isParty, activeParty, isLiveParty, canManagePa
     state._partyTabMemberCount = activeMembers
     state._partyTabLootCount = lootCount
 
-    Widgets.SetTabActive(ui.partyChatTab, isChatSub, "Chat")
+    syncPartyChatTab(isChatSub)
     Widgets.SetTabActive(ui.partyRosterTab, isRosterSub, activeMembers > 0 and ("Roster (" .. activeMembers .. ")") or "Roster")
     Widgets.SetTabActive(ui.partyLootTab, isLootSub, lootCount > 0 and ("Loot (" .. lootCount .. ")") or "Loot")
     Widgets.SetTabActive(ui.partyStatsTab, isStatsSub, "Stats")
