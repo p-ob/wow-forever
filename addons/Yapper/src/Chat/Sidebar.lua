@@ -579,7 +579,14 @@ local REORDERABLE_SECTIONS = {
     past_parties = true,
 }
 
+local DRAG_THRESHOLD_PX = 4
+
 local drag = {
+    pending = false,
+    pendingEntry = nil,
+    startX = 0,
+    startY = 0,
+    suppressNextClick = false,
     active = false,
     kind = nil, -- "section" | "channel"
     sectionKey = nil,
@@ -590,6 +597,30 @@ local drag = {
     targetChannelOrder = nil,
 }
 
+local function getScaledCursorPosition()
+    local scale = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    local cx, cy = 0, 0
+    if GetCursorPosition then
+        cx, cy = GetCursorPosition()
+        cx = cx / scale
+        cy = cy / scale
+    end
+    return cx, cy
+end
+
+local function isDraggableEntry(e)
+    if not e then
+        return false
+    end
+    if e.kind == "header" and e.sectionKey and REORDERABLE_SECTIONS[e.sectionKey] then
+        return true
+    end
+    if e.kind == "channel" and not e.isHidden and e.channelName and (e.channelSection == "world" or e.channelSection == "trade") then
+        return true
+    end
+    return false
+end
+
 local function ensureDragWidgets()
     if not ui.sidebarDropLine and ui.sidebarChild then
         local line = ui.sidebarChild:CreateTexture(nil, "OVERLAY")
@@ -597,6 +628,12 @@ local function ensureDragWidgets()
         Widgets.SetColor(line, Theme.ACCENT)
         line:Hide()
         ui.sidebarDropLine = line
+    end
+    if not ui.sidebarDragWatcher then
+        local watcher = CreateFrame("Frame", "YapperSidebarDragWatcher", UIParent)
+        watcher:SetSize(1, 1)
+        watcher:Hide()
+        ui.sidebarDragWatcher = watcher
     end
     if not ui.sidebarDragGhost then
         local ghost = CreateFrame("Frame", "YapperSidebarDragGhost", UIParent)
@@ -619,13 +656,7 @@ local function updateSidebarDragVisuals(dt)
     if not drag.active or not ui.sidebarChild or not ui.sidebarScroll then
         return
     end
-    local scale = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-    local cx, cy = 0, 0
-    if GetCursorPosition then
-        cx, cy = GetCursorPosition()
-        cx = cx / scale
-        cy = cy / scale
-    end
+    local cx, cy = getScaledCursorPosition()
     if ui.sidebarDragGhost then
         ui.sidebarDragGhost:ClearAllPoints()
         ui.sidebarDragGhost:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cx + 12, cy - 6)
@@ -815,9 +846,7 @@ end
 
 ---@param commit boolean
 local function finishSidebarDrag(commit)
-    if not drag.active then
-        return
-    end
+    local wasActive = drag.active
     local kind = drag.kind
     local secKey = drag.sectionKey
     local targetSecIdx = drag.targetSectionIndex
@@ -825,6 +854,8 @@ local function finishSidebarDrag(commit)
     local targetChSec = drag.targetChannelSection
     local targetChOrder = drag.targetChannelOrder
 
+    drag.pending = false
+    drag.pendingEntry = nil
     drag.active = false
     drag.kind = nil
     drag.sectionKey = nil
@@ -834,15 +865,18 @@ local function finishSidebarDrag(commit)
     drag.targetChannelSection = nil
     drag.targetChannelOrder = nil
 
+    if ui.sidebarDragWatcher then
+        ui.sidebarDragWatcher:SetScript("OnUpdate", nil)
+        ui.sidebarDragWatcher:Hide()
+    end
     if ui.sidebarDragGhost then
-        ui.sidebarDragGhost:SetScript("OnUpdate", nil)
         ui.sidebarDragGhost:Hide()
     end
     if ui.sidebarDropLine then
         ui.sidebarDropLine:Hide()
     end
 
-    if commit then
+    if wasActive and commit then
         if kind == "section" and secKey and targetSecIdx and Store.MoveChatSection then
             Store.MoveChatSection(secKey, targetSecIdx)
             Util.PlayUISound("click")
@@ -856,10 +890,13 @@ local function finishSidebarDrag(commit)
 end
 
 ---@param e YapperChatSidebarEntry
-local function startSidebarDrag(e)
+local function activateSidebarDrag(e)
     if not e then
         return
     end
+    drag.pending = false
+    drag.pendingEntry = nil
+    drag.suppressNextClick = true
     if e.kind == "header" and e.sectionKey and REORDERABLE_SECTIONS[e.sectionKey] then
         drag.active = true
         drag.kind = "section"
@@ -878,11 +915,39 @@ local function startSidebarDrag(e)
         local text = (drag.kind == "channel") and ("# " .. (e.label or e.channelName)) or (e.label or "")
         ui.sidebarDragGhost._label:SetText(text)
         ui.sidebarDragGhost:Show()
-        ui.sidebarDragGhost:SetScript("OnUpdate", function(_, dt)
-            updateSidebarDragVisuals(dt)
-        end)
     end
     updateSidebarDragVisuals(0)
+end
+
+---@param e YapperChatSidebarEntry
+local function beginPendingSidebarDrag(e)
+    if not isDraggableEntry(e) then
+        return
+    end
+    ensureDragWidgets()
+    drag.pending = true
+    drag.pendingEntry = e
+    drag.suppressNextClick = false
+    drag.startX, drag.startY = getScaledCursorPosition()
+
+    if ui.sidebarDragWatcher then
+        ui.sidebarDragWatcher:Show()
+        ui.sidebarDragWatcher:SetScript("OnUpdate", function(_, dt)
+            local down = IsMouseButtonDown and IsMouseButtonDown("LeftButton")
+            if not down then
+                finishSidebarDrag(drag.active)
+                return
+            end
+            if drag.pending then
+                local cx, cy = getScaledCursorPosition()
+                if math.abs(cx - drag.startX) >= DRAG_THRESHOLD_PX or math.abs(cy - drag.startY) >= DRAG_THRESHOLD_PX then
+                    activateSidebarDrag(drag.pendingEntry)
+                end
+            elseif drag.active then
+                updateSidebarDragVisuals(dt)
+            end
+        end)
+    end
 end
 
 ---@param e YapperChatSidebarEntry
@@ -935,12 +1000,15 @@ local function getOrCreateSidebarRow(index)
 
     row = CreateFrame("Button", nil, ui.sidebarChild) --[[@as YapperChatSidebarRow]]
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row:RegisterForDrag("LeftButton")
-    row:SetScript("OnDragStart", function(self)
-        startSidebarDrag(self.entry)
+    row:SetScript("OnMouseDown", function(self, button)
+        if button == "LeftButton" then
+            beginPendingSidebarDrag(self.entry)
+        end
     end)
-    row:SetScript("OnDragStop", function()
-        finishSidebarDrag(true)
+    row:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" and (drag.active or drag.pending) then
+            finishSidebarDrag(drag.active)
+        end
     end)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
@@ -1303,6 +1371,10 @@ local function getOrCreateSidebarRow(index)
         end
     end)
     row:SetScript("OnClick", function(self, button)
+        if button == "LeftButton" and drag.suppressNextClick then
+            drag.suppressNextClick = false
+            return
+        end
         local e = self.entry
         if not e then
             return
