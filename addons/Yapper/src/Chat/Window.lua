@@ -46,8 +46,6 @@ local state = {
     confirmPartyResetToken = 0,
     confirmPartyReinvite = false,
     confirmPartyReinviteToken = 0,
-    confirmStatsReset = false,
-    confirmStatsResetToken = 0,
     threadSearchQuery = "",
     localSubMode = "SAY",
     spokenLanguageId = nil,
@@ -321,7 +319,6 @@ function ChatUI.SelectThread(threadId)
         state.confirmPartyLeave = false
         state.confirmPartyReset = false
         state.confirmPartyReinvite = false
-        state.confirmStatsReset = false
         state.pinnedToBottom = true
         state.threadSearchQuery = ""
         if ui.threadSearchBox then
@@ -343,7 +340,6 @@ function ChatWindow.ResetState()
     state.confirmPartyLeave = false
     state.confirmPartyReset = false
     state.confirmPartyReinvite = false
-    state.confirmStatsReset = false
     state.pinnedToBottom = true
     state.threadSearchQuery = ""
     state.drafts = {}

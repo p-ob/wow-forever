@@ -1067,6 +1067,12 @@ function ChatUI.RenderActiveConversation()
             ui.partyLeaveBtn._label:SetText(state.confirmPartyLeave and "|cffff5555Sure?|r" or "Leave")
         end
     end
+    if ui.partyResetBtn then
+        ui.partyResetBtn:SetShown(isLiveParty)
+        if ui.partyResetBtn._label then
+            ui.partyResetBtn._label:SetText(state.confirmPartyReset and "|cffff5555Sure?|r" or "Reset")
+        end
+    end
     if ui.partyVoiceBtn then
         ui.partyVoiceBtn:SetShown(showPartyVoice)
         if ui.partyVoiceBtn._label then
@@ -1134,6 +1140,8 @@ function ChatUI.RenderActiveConversation()
                 rightAnchor = ui.partyVoiceDeafBtn
             elseif showPartyVoice and ui.partyVoiceBtn then
                 rightAnchor = ui.partyVoiceBtn
+            elseif isLiveParty and ui.partyResetBtn then
+                rightAnchor = ui.partyResetBtn
             elseif isLiveParty and ui.partyLeaveBtn then
                 rightAnchor = ui.partyLeaveBtn
             else
@@ -2060,13 +2068,95 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.partyLeaveBtn:Hide()
     Widgets.AttachTooltip(ui.partyLeaveBtn, "Leave Party", "Click twice to leave your current group.")
 
+    local function resetPartyRunNow()
+        state.confirmPartyReset = false
+        state.expandedPartyLoot = {}
+        state.expandedPartyStats = {}
+        state.partyStatsSessionKey = "overall"
+        state.lastPartyAwardsResult = nil
+        if Actions.ResetPartyRun then
+            Actions.ResetPartyRun()
+        end
+        ChatWindow.Refresh()
+    end
+
+    ui.partyResetBtn = Widgets.CreateActionButton(threadHeader, "Reset", function(_, button)
+        if button == "RightButton" then
+            local resetInst = Actions.IsResetOnNewInstanceEnabled and Actions.IsResetOnNewInstanceEnabled() or false
+            Widgets.ShowContextMenu("Reset Party Run", {
+                {
+                    label = "Reset Whole Run (Stats, Loot & Awards)",
+                    color = Theme.DANGER,
+                    onClick = resetPartyRunNow,
+                },
+                { isDivider = true },
+                {
+                    label = "Reset Combat Stats Only",
+                    onClick = function()
+                        state.confirmPartyReset = false
+                        state.expandedPartyStats = {}
+                        state.partyStatsSessionKey = "overall"
+                        state.lastPartyAwardsResult = nil
+                        if Actions.ResetDamageMeter then
+                            Actions.ResetDamageMeter()
+                        end
+                        ChatWindow.Refresh()
+                    end,
+                },
+                {
+                    label = "Reset Loot Only",
+                    onClick = function()
+                        state.confirmPartyReset = false
+                        state.expandedPartyLoot = {}
+                        state.lastPartyAwardsResult = nil
+                        if Store.ClearPartyLoot then
+                            Store.ClearPartyLoot()
+                        end
+                        ChatWindow.Refresh()
+                    end,
+                },
+                { isDivider = true },
+                {
+                    label = (resetInst and "[x] " or "[ ] ") .. "Auto-reset on New Instance",
+                    onClick = function()
+                        if Actions.SetResetOnNewInstanceEnabled then
+                            Actions.SetResetOnNewInstanceEnabled(not resetInst)
+                        end
+                    end,
+                },
+            })
+            return
+        end
+        if not state.confirmPartyReset then
+            state.confirmPartyReset = true
+            state.confirmPartyResetToken = (state.confirmPartyResetToken or 0) + 1
+            local token = state.confirmPartyResetToken
+            ChatWindow.Refresh()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(4, function()
+                    if state.confirmPartyReset and state.confirmPartyResetToken == token then
+                        state.confirmPartyReset = false
+                        ChatWindow.Refresh()
+                    end
+                end)
+            end
+            return
+        end
+        resetPartyRunNow()
+    end)
+    ui.partyResetBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    ui.partyResetBtn:SetSize(46, 20)
+    ui.partyResetBtn:SetPoint("RIGHT", ui.partyLeaveBtn, "LEFT", -4, 0)
+    ui.partyResetBtn:Hide()
+    Widgets.AttachTooltip(ui.partyResetBtn, "Reset Party Run", "Left-click twice: reset stats, loot & awards (keeps chat)  ·  Right-click: granular reset & auto-reset options.")
+
     ui.partyVoiceBtn = Widgets.CreateActionButton(threadHeader, "Voice", function()
         if Actions.TogglePartyVoice then
             Actions.TogglePartyVoice()
         end
     end)
     ui.partyVoiceBtn:SetSize(44, 20)
-    ui.partyVoiceBtn:SetPoint("RIGHT", ui.partyLeaveBtn, "LEFT", -4, 0)
+    ui.partyVoiceBtn:SetPoint("RIGHT", ui.partyResetBtn, "LEFT", -4, 0)
     ui.partyVoiceBtn:Hide()
     Widgets.AttachTooltip(ui.partyVoiceBtn, function()
         if Actions.IsInPartyVoice and Actions.IsInPartyVoice() then

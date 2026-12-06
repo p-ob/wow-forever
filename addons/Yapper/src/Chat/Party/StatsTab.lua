@@ -323,59 +323,6 @@ function ChatUI.BuildPartyStatsPane(rightPane)
     Widgets.AttachDropdownChevron(ui.partyStatsSessionBtn)
     Widgets.AttachTooltip(ui.partyStatsSessionBtn, "Combat Session", "Switch between Overall, Current fight, or any recorded pull.")
 
-    ui.partyStatsResetBtn = Widgets.CreateActionButton(toolbar, "Reset", function(_, button)
-        if button == "RightButton" then
-            local resetInst = Actions.IsResetOnNewInstanceEnabled and Actions.IsResetOnNewInstanceEnabled() or false
-            Widgets.ShowContextMenu("Combat Stats Reset", {
-                {
-                    label = "Reset Combat Stats Now",
-                    color = Theme.DANGER,
-                    onClick = function()
-                        state.confirmStatsReset = false
-                        state.expandedPartyStats = {}
-                        state.partyStatsSessionKey = "overall"
-                        Actions.ResetDamageMeter()
-                        ChatWindow.Refresh()
-                    end,
-                },
-                { isDivider = true },
-                {
-                    label = (resetInst and "[x] " or "[ ] ") .. "Auto-reset on New Instance",
-                    onClick = function()
-                        if Actions.SetResetOnNewInstanceEnabled then
-                            Actions.SetResetOnNewInstanceEnabled(not resetInst)
-                        end
-                    end,
-                },
-            })
-            return
-        end
-        if not state.confirmStatsReset then
-            state.confirmStatsReset = true
-            state.confirmStatsResetToken = (state.confirmStatsResetToken or 0) + 1
-            local token = state.confirmStatsResetToken
-            ChatWindow.Refresh()
-            if C_Timer and C_Timer.After then
-                C_Timer.After(4, function()
-                    if state.confirmStatsResetToken == token and state.confirmStatsReset then
-                        state.confirmStatsReset = false
-                        ChatWindow.Refresh()
-                    end
-                end)
-            end
-            return
-        end
-        state.confirmStatsReset = false
-        state.expandedPartyStats = {}
-        state.partyStatsSessionKey = "overall"
-        Actions.ResetDamageMeter()
-        ChatWindow.Refresh()
-    end)
-    ui.partyStatsResetBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyStatsResetBtn:SetSize(48, 20)
-    ui.partyStatsResetBtn:SetPoint("RIGHT", toolbar, "RIGHT", 0, 2)
-    Widgets.AttachTooltip(ui.partyStatsResetBtn, "Reset Combat Stats", "Left-click twice: reset sessions  ·  Right-click: auto-reset options.")
-
     ui.partyStatsShareBtn = Widgets.CreateActionButton(toolbar, "Share", function(_, button)
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
         local party = (kind == "party") and Store.GetPartyById(val) or nil
@@ -405,7 +352,7 @@ function ChatUI.BuildPartyStatsPane(rightPane)
     end)
     ui.partyStatsShareBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     ui.partyStatsShareBtn:SetSize(48, 20)
-    ui.partyStatsShareBtn:SetPoint("RIGHT", ui.partyStatsResetBtn, "LEFT", -4, 0)
+    ui.partyStatsShareBtn:SetPoint("RIGHT", toolbar, "RIGHT", 0, 2)
     Widgets.AttachTooltip(ui.partyStatsShareBtn, "Share Stats", "Left-click: post top 5 to party/raid chat  ·  Right-click: copy summary.")
 
     local summaryText = toolbar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -530,10 +477,6 @@ function ChatUI.RenderPartyStats(party)
     local isLiveParty = (party and party.active) and true or false
     local isArchivedParty = (party and not isLiveParty) and true or false
 
-    if ui.partyStatsResetBtn and ui.partyStatsResetBtn._label then
-        ui.partyStatsResetBtn._label:SetText(state.confirmStatsReset and "|cffff5555Sure?|r" or "Reset")
-    end
-
     local sessionOpt = nil
     local data = nil
 
@@ -543,9 +486,6 @@ function ChatUI.RenderPartyStats(party)
             if ui.partyStatsSessionBtn._label then
                 ui.partyStatsSessionBtn._label:SetText("|cff8c96a6Run Overall|r")
             end
-        end
-        if ui.partyStatsResetBtn then
-            ui.partyStatsResetBtn:Hide()
         end
         data = Actions.GetArchivedPartyStatsData(party, state.partyStatsMetricKey)
         local hasAnySaved = (data ~= nil)
@@ -568,12 +508,9 @@ function ChatUI.RenderPartyStats(party)
         if ui.partyStatsSessionBtn then
             ui.partyStatsSessionBtn:Enable()
         end
-        if ui.partyStatsResetBtn then
-            ui.partyStatsResetBtn:Show()
-        end
         if ui.partyStatsShareBtn then
             ui.partyStatsShareBtn:ClearAllPoints()
-            ui.partyStatsShareBtn:SetPoint("RIGHT", ui.partyStatsResetBtn, "LEFT", -4, 0)
+            ui.partyStatsShareBtn:SetPoint("RIGHT", ui.partyStatsToolbar, "RIGHT", 0, 2)
             ui.partyStatsShareBtn:Show()
             if ui.partyStatsShareBtn._label then
                 ui.partyStatsShareBtn._label:SetText("Share")

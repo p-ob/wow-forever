@@ -624,3 +624,15 @@ function Store.GetPartyLootTally(partyId, minQuality, preloadedItems)
     table.sort(out, compareLootTally)
     return out
 end
+
+---Clears all recorded loot items for a party thread (defaults to the active party).
+---@param partyId? string
+---@return boolean cleared
+function Store.ClearPartyLoot(partyId)
+    local thread = partyId and Store.GetPartyById(partyId) or Store.GetActiveParty()
+    if not thread then
+        return false
+    end
+    thread.loot = {}
+    return true
+end

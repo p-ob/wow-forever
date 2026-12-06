@@ -370,6 +370,7 @@
 ---@field messages YapperPartyMessage[]
 ---@field loot? YapperPartyLootItem[]
 ---@field stats? YapperPartyStatsSnapshot
+---@field runResetAt? integer Timestamp of last whole-party run reset (excludes earlier messages from awards)
 
 ---@class YapperBNetMessage
 ---@field t integer
@@ -776,6 +777,8 @@
 ---@field SyncEncounterLootDrop fun(encounterID: integer, lootListKey: integer): boolean
 ---@field GetPartyLoot fun(partyId?: string, minQuality?: integer): YapperPartyLootItem[]
 ---@field GetPartyLootTally fun(partyId?: string, minQuality?: integer): YapperPartyLootTallyEntry[]
+---@field ClearPartyLoot fun(partyId?: string): boolean
+---@field ResetPartyRunData fun(partyId?: string): boolean
 ---@field StartReadyCheck fun()
 ---@field SetMemberReadyState fun(unitOrName?: string, isReady: boolean)
 ---@field ClearReadyCheck fun()
@@ -977,6 +980,7 @@
 ---@field GetDamageMeterStatus fun(): YapperDamageMeterStatus
 ---@field EnableDamageMeter fun(): boolean
 ---@field ResetDamageMeter fun(): boolean
+---@field ResetPartyRun fun(partyId?: string): boolean
 ---@field IsResetOnNewInstanceEnabled fun(): boolean
 ---@field SetResetOnNewInstanceEnabled fun(enabled: boolean): boolean
 ---@field SnapshotActivePartyStats fun(party?: YapperPartyThread): boolean
