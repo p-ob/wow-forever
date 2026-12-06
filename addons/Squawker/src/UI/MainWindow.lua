@@ -1010,13 +1010,13 @@ function MainWindow.Init()
     end)
 
     frame:SetScript("OnHide", function()
+        frame:SetScript("OnUpdate", nil)
+        notifyDeactivate(state.activeTab)
         if UIParent and UIParent.IsShown and not UIParent:IsShown() then
             return
         end
         state.combatAutoCollapsed = false
-        frame:SetScript("OnUpdate", nil)
         syncChatTabBlink()
-        notifyDeactivate(state.activeTab)
         Store.SetChatWindowShown(false)
         if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
             UI.ChatWindow.SyncEnterBinding()

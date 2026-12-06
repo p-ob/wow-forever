@@ -364,16 +364,21 @@ return function(T)
         {
             name = "Fresh install opens standalone Welcome dialog, Recommended preset applies cleanly, and existing installs skip it",
             fn = function()
-                -- 1. Fresh install auto-opens standalone centered Welcome window (MainWindow stays closed)
+                -- 1. Fresh install defers standalone Welcome dialog until 0.5s after PLAYER_ENTERING_WORLD
                 Mock.Reset()
                 local ns = Mock.LoadSquawkerFull()
                 Mock.FireEvent("ADDON_LOADED", "Squawker")
-                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
-                Mock.FlushTimers()
-
                 local mw = ns.UI.MainWindow
                 local wv = ns.UI.WelcomeView
-                T.assertTrue(wv.IsShown(), "fresh install opens standalone Welcome dialog automatically")
+                T.assertFalse(wv.IsShown(), "Welcome stays hidden during ADDON_LOADED")
+                T.assertFalse(mw.IsShown(), "MainWindow stays hidden during ADDON_LOADED")
+
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.AdvanceTime(0.25, true)
+                T.assertFalse(wv.IsShown(), "Welcome stays hidden before 0.5s delay elapses")
+                Mock.AdvanceTime(0.30, true)
+
+                T.assertTrue(wv.IsShown(), "fresh install opens standalone Welcome dialog after 0.5s delay")
                 T.assertFalse(mw.IsShown(), "MainWindow stays hidden while Welcome dialog is open")
                 T.assertFalse(ns.Store.HasSeenWelcome(), "welcomeSeen remains false until dismissed")
 
@@ -421,6 +426,15 @@ return function(T)
                 T.assertFalse(ns2.UI.WelcomeView.IsShown(), "existing install does not auto-open Welcome dialog")
                 T.assertFalse(ns2.UI.MainWindow.IsShown(), "existing install respects shown=false and does not auto-open")
                 T.assertEqual(ns2.UI.MainWindow.GetActiveTab(), "chat", "existing install stays on chat tab")
+
+                -- 6. Marking welcomeSeen before the 0.5s callback fires suppresses auto-open
+                Mock.Reset()
+                local ns3 = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                ns3.Store.SetWelcomeSeen(true)
+                Mock.AdvanceTime(0.60, true)
+                T.assertFalse(ns3.UI.WelcomeView.IsShown(), "marking welcomeSeen before delay prevents Welcome auto-open")
             end,
         },
         {
