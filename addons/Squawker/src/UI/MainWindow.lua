@@ -1057,6 +1057,13 @@ function MainWindow.ApplySavedPosition()
         return
     end
     local cfg = Store.GetChatWindowConfig()
+    local w = math.max(Layout.MIN_CHAT_WIDTH, math.min(Layout.MAX_CHAT_WIDTH, cfg.width or Layout.CHAT_WIDTH))
+    local h = math.max(Layout.MIN_CHAT_HEIGHT, math.min(Layout.MAX_CHAT_HEIGHT, cfg.height or Layout.CHAT_HEIGHT))
+    state.expandedWidth = w
+    state.expandedHeight = h
+    if not state.isCollapsed then
+        ui.frame:SetSize(w, h)
+    end
     ui.frame:ClearAllPoints()
     ui.frame:SetPoint(
         cfg.point or "CENTER",

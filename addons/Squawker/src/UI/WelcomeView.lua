@@ -12,15 +12,14 @@ local WelcomeView = {}
 ns.UI = ns.UI or {}
 ns.UI.WelcomeView = WelcomeView
 
-local WINDOW_WIDTH = 500
-local BASE_WINDOW_HEIGHT = 486
+local WINDOW_WIDTH = 480
+local BASE_WINDOW_HEIGHT = 314
 local BLIZZ_WARNING_HEIGHT = 30
 local TITLE_HEIGHT = 30
 
 local ui = {}
 local state = {
     lastBlizzWarningShown = false,
-    recommendedApplied = false,
 }
 
 ---@param parent Frame
@@ -43,68 +42,39 @@ local function createSectionHeader(parent, yOffset, title)
 end
 
 ---@param parent Frame
----@param yOffset number
 ---@param label string
----@param tooltipTitle string
----@param tooltipBody string
----@param onToggle fun(checked: boolean)
----@return { button: Button, setChecked: fun(val: boolean), checked: boolean }, number nextY
-local function createCheckboxRow(parent, yOffset, label, tooltipTitle, tooltipBody, onToggle)
-    local btn = CreateFrame("Button", nil, parent)
-    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -yOffset)
-    btn:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -yOffset)
-    btn:SetHeight(24)
-
-    local hover = btn:CreateTexture(nil, "BACKGROUND")
-    hover:SetAllPoints(btn)
-    hover:SetColorTexture(0.75, 0.62, 0.35, 0.10)
-    hover:Hide()
-
-    local box = CreateFrame("Frame", nil, btn)
-    box:SetSize(14, 14)
-    box:SetPoint("LEFT", btn, "LEFT", 2, 0)
-    Widgets.StylePanel(box, Theme.CONTROL_BG, Theme.BORDER)
-
-    local check = box:CreateTexture(nil, "OVERLAY")
-    check:SetPoint("TOPLEFT", box, "TOPLEFT", 3, -3)
-    check:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -3, 3)
-    Widgets.SetColor(check, Theme.ACCENT)
-    check:Hide()
+---@param isPrimary boolean
+---@param onClick fun()
+---@return SquawkerStyledButton
+local function createDialogButton(parent, label, isPrimary, onClick)
+    local btn = CreateFrame("Button", nil, parent) --[[@as SquawkerStyledButton]]
+    btn:SetHeight(28)
+    local normalBg = isPrimary and Theme.TAB_ACTIVE or Theme.CONTROL_BG
+    local hoverBg = isPrimary and { 0.34, 0.16, 0.10, 0.98 } or Theme.CONTROL_HOVER
+    local border = isPrimary and Theme.BORDER_GOLD or Theme.BORDER
+    Widgets.StylePanel(btn, normalBg, border)
 
     local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("LEFT", box, "RIGHT", 8, 0)
-    fs:SetPoint("RIGHT", btn, "RIGHT", -4, 0)
-    fs:SetJustifyH("LEFT")
+    fs:SetPoint("CENTER", btn, "CENTER", 0, 0)
     fs:SetText(label)
-    fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-
-    local ctrl = {
-        button = btn,
-        checked = false,
-        setChecked = function(val)
-            check:SetShown(val and true or false)
-        end,
-    }
-    local function setChecked(val)
-        ctrl.checked = val and true or false
-        check:SetShown(ctrl.checked)
+    if isPrimary then
+        fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    else
+        fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
     end
-    ctrl.setChecked = setChecked
+    btn._label = fs
 
-    btn:SetScript("OnEnter", function()
-        hover:Show()
+    btn:SetScript("OnEnter", function(self)
+        Widgets.SetColor(self._bg, hoverBg)
     end)
-    btn:SetScript("OnLeave", function()
-        hover:Hide()
+    btn:SetScript("OnLeave", function(self)
+        Widgets.SetColor(self._bg, normalBg)
     end)
     btn:SetScript("OnClick", function()
-        Util.PlayUISound("checkbox")
-        setChecked(not ctrl.checked)
-        onToggle(ctrl.checked)
+        Util.PlayUISound("click")
+        onClick()
     end)
-    Widgets.AttachTooltip(btn, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
-
-    return ctrl, yOffset + 26
+    return btn
 end
 
 local function updateWindowHeight()
@@ -125,8 +95,36 @@ function WelcomeView.ApplyRecommendedSettings()
         ns.UI.MinimapButton.Show()
     end
 
+    local layout = ns.Layout
+    local minW = (layout and layout.MIN_CHAT_WIDTH) or 420
+    local minH = (layout and layout.MIN_CHAT_HEIGHT) or 280
+    local maxW = (layout and layout.MAX_CHAT_WIDTH) or 900
+    local maxH = (layout and layout.MAX_CHAT_HEIGHT) or 800
+    local recW = 640
+    local recH = 420
+    if UIParent and UIParent.GetWidth and UIParent.GetHeight then
+        local sw = UIParent:GetWidth() or 0
+        local sh = UIParent:GetHeight() or 0
+        if sw > 0 then
+            recW = math.max(minW, math.min(math.min(740, maxW), math.floor(sw * 0.34)))
+        end
+        if sh > 0 then
+            recH = math.max(minH, math.min(math.min(460, maxH), math.floor(sh * 0.42)))
+        end
+    end
+    local actionBar = _G["MainActionBar"] or _G["MainMenuBar"]
+    if actionBar and actionBar.GetLeft then
+        local okLeft, barLeft = pcall(actionBar.GetLeft, actionBar)
+        if okLeft and type(barLeft) == "number" and barLeft > (minW + 84) then
+            recW = math.max(minW, math.min(math.min(720, maxW), math.floor(barLeft - 84)))
+        end
+    end
+
+    if Store.SaveChatWindowSize then
+        Store.SaveChatWindowSize(recW, recH)
+    end
     if Store.SaveChatWindowPosition then
-        Store.SaveChatWindowPosition("BOTTOMLEFT", "BOTTOMLEFT", 18, 18)
+        Store.SaveChatWindowPosition("BOTTOMLEFT", "BOTTOMLEFT", 0, 0)
     end
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ApplySavedPosition then
         ns.UI.MainWindow.ApplySavedPosition()
@@ -153,8 +151,10 @@ function WelcomeView.ApplyRecommendedSettings()
         ns.UI.ChatWindow.SyncEnterBinding()
     end
 
-    state.recommendedApplied = true
-    WelcomeView.Refresh()
+    if ns.Actions and ns.Actions.FixBlizzardChatConfig then
+        ns.Actions.FixBlizzardChatConfig()
+    end
+
     if ns.UI and ns.UI.SettingsView and ns.UI.SettingsView.Refresh then
         ns.UI.SettingsView.Refresh()
     end
@@ -179,22 +179,6 @@ end
 function WelcomeView.Refresh()
     if not ui.frame then
         return
-    end
-    if ui.hideBlizzCheck and Store.GetHideBlizzardChat then
-        ui.hideBlizzCheck.setChecked(Store.GetHideBlizzardChat())
-    end
-    if ui.captureEnterCheck and Store.GetChatCaptureEnter then
-        ui.captureEnterCheck.setChecked(Store.GetChatCaptureEnter())
-    end
-    if ui.hideBlizzDamageMeterCheck and Store.GetHideBlizzardDamageMeter then
-        ui.hideBlizzDamageMeterCheck.setChecked(Store.GetHideBlizzardDamageMeter())
-    end
-    if ui.recommendedBtn and ui.recommendedBtn._label then
-        if state.recommendedApplied then
-            ui.recommendedBtn._label:SetText("|cff4cd964Recommended Settings Applied|r")
-        else
-            ui.recommendedBtn._label:SetText("|cffffd100Use Recommended Settings|r")
-        end
     end
 
     local showBlizzWarning = false
@@ -274,14 +258,14 @@ local function buildFrame()
 
     local barTitle = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     barTitle:SetPoint("LEFT", brandIcon, "RIGHT", 6, 0)
-    barTitle:SetText("Squawker — Quick Setup")
+    barTitle:SetText("Welcome to Squawker")
     barTitle:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
 
     local closeBtn = Widgets.CreateCloseButton(titleBar, function()
         WelcomeView.Complete("chat")
     end)
     closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
-    Widgets.AttachTooltip(closeBtn, "Close Welcome", "Dismisses Welcome and opens Squawker.")
+    Widgets.AttachTooltip(closeBtn, "Dismiss Welcome", "Closes Welcome and opens Squawker.")
 
     -- Body container
     local body = CreateFrame("Frame", nil, frame)
@@ -319,66 +303,7 @@ local function buildFrame()
 
     y = y + 54
 
-    -- Section 1: Quick Setup
-    y = createSectionHeader(body, y, "QUICK SETUP")
-
-    local recBtn = Widgets.CreateActionButton(body, "|cffffd100Use Recommended Settings|r", function()
-        WelcomeView.ApplyRecommendedSettings()
-    end)
-    recBtn:SetPoint("TOPLEFT", body, "TOPLEFT", 18, -y)
-    recBtn:SetPoint("TOPRIGHT", body, "TOPRIGHT", -18, -y)
-    recBtn:SetHeight(26)
-    Widgets.StylePanel(recBtn, Theme.TAB_ACTIVE, Theme.BORDER_GOLD)
-    Widgets.AttachTooltip(
-        recBtn,
-        "Apply Recommended Settings",
-        "Shows the minimap button, docks Squawker to the bottom-left corner, enables Enter / Slash / Reply capture, and hides Blizzard's default chat frame & Damage Meter (while keeping combat recording active)."
-    )
-    ui.recommendedBtn = recBtn
-    y = y + 34
-
-    ui.hideBlizzCheck, y = createCheckboxRow(
-        body,
-        y,
-        "Hide Blizzard default chat frame",
-        "Hide Blizzard Chat Frame",
-        "Makes WoW's default chat frames invisible and click-through while keeping all chat channels subscribed for Squawker.",
-        function(checked)
-            Store.SetHideBlizzardChat(checked)
-            if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
-                ns.Actions.ApplyBlizzardChatVisibility()
-            end
-        end
-    )
-
-    ui.hideBlizzDamageMeterCheck, y = createCheckboxRow(
-        body,
-        y,
-        "Hide Blizzard Damage Meter (keep recording)",
-        "Hide Blizzard Damage Meter",
-        "Keeps WoW's built-in Damage Meter recording for Squawker Party Stats & MVP Awards while hiding Blizzard's on-screen widget.",
-        function(checked)
-            Store.SetHideBlizzardDamageMeter(checked)
-            if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
-                ns.Actions.ApplyBlizzardDamageMeterVisibility()
-            end
-        end
-    )
-
-    ui.captureEnterCheck, y = createCheckboxRow(
-        body,
-        y,
-        "Capture Enter, / & Reply keys for Squawker",
-        "Capture Chat Keys",
-        "Pressing Enter expands Squawker and focuses the compose box; / starts a slash command; your WoW Reply key jumps to your last incoming DM.",
-        function(checked)
-            Store.SetChatCaptureEnter(checked)
-            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
-                ns.UI.ChatWindow.SyncEnterBinding()
-            end
-        end
-    )
-
+    -- Optional Blizzard General Chat warning row
     local blizzRow = CreateFrame("Frame", nil, body)
     blizzRow:SetPoint("TOPLEFT", body, "TOPLEFT", 18, -y)
     blizzRow:SetPoint("TOPRIGHT", body, "TOPRIGHT", -18, -y)
@@ -423,9 +348,9 @@ local function buildFrame()
     ui.lowerContent = lowerContent
     ui.lowerContentBaseY = y
 
-    local ly = 8
+    local ly = 4
 
-    -- Section 2: Quick Tips
+    -- Quick Tips
     ly = createSectionHeader(lowerContent, ly, "QUICK TIPS")
 
     local tipsBox = CreateFrame("Frame", nil, lowerContent)
@@ -453,33 +378,35 @@ local function buildFrame()
     end
     local tipsHeight = tipY + 4
     tipsBox:SetHeight(tipsHeight)
-    ly = ly + tipsHeight + 14
+    ly = ly + tipsHeight + 16
 
-    -- Bottom CTA row
-    local startBtn = Widgets.CreateActionButton(lowerContent, "Get Started", function()
+    -- Bottom action row: anchored flush to the bottom of the dialog
+    local recBtn = createDialogButton(body, "Use Recommended Settings", true, function()
+        WelcomeView.ApplyRecommendedSettings()
         WelcomeView.Complete("chat")
     end)
-    startBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 18, -ly)
-    startBtn:SetSize(316, 28)
-    Widgets.StylePanel(startBtn, Theme.TAB_ACTIVE, Theme.BORDER_GOLD)
-    if startBtn._label then
-        startBtn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-    end
-    ui.startBtn = startBtn
+    recBtn:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 18, 6)
+    recBtn:SetWidth(292)
+    Widgets.AttachTooltip(
+        recBtn,
+        "Use Recommended Settings",
+        "Shows the minimap button, docks Squawker to the bottom-left corner, hides Blizzard's default chat frame & Damage Meter (while keeping combat recording), and enables Enter / Slash / Reply capture."
+    )
+    ui.recommendedBtn = recBtn
 
-    local settingsBtn = Widgets.CreateActionButton(lowerContent, "Open Settings", function()
-        WelcomeView.Complete("settings")
+    local dismissBtn = createDialogButton(body, "Dismiss", false, function()
+        WelcomeView.Complete("chat")
     end)
-    settingsBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -18, -ly)
-    settingsBtn:SetSize(128, 28)
-    ui.settingsBtn = settingsBtn
+    dismissBtn:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -18, 6)
+    dismissBtn:SetWidth(130)
+    Widgets.AttachTooltip(dismissBtn, "Dismiss", "Keep current settings and open Squawker.")
+    ui.dismissBtn = dismissBtn
 
     updateWindowHeight()
 end
 
 function WelcomeView.Show()
     buildFrame()
-    state.recommendedApplied = false
     WelcomeView.Refresh()
     ui.frame:ClearAllPoints()
     ui.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
