@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+
+# Only run tests & LuaLS lint when addon, test, or lint config files are staged
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+if ! printf '%s\n' "$STAGED" | grep -qE '^(addons/|\.luarc\.json|scripts/lint\.ps1|scripts/test\.ps1)'; then
+    exit 0
+fi
+
+if command -v pwsh >/dev/null 2>&1; then
+    PS="pwsh"
+elif command -v powershell.exe >/dev/null 2>&1; then
+    PS="powershell.exe"
+elif command -v powershell >/dev/null 2>&1; then
+    PS="powershell"
+else
+    echo "pre-commit: PowerShell (pwsh/powershell) not found; cannot run tests/lint." >&2
+    exit 1
+fi
+
+echo "pre-commit: running tests and LuaLS lint..."
+"$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+"$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/lint.ps1
