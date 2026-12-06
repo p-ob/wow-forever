@@ -840,3 +840,194 @@ function Store.GetRetentionStats()
 end
 
 Store.HasSeenWelcome, Store.SetWelcomeSeen = makeBoolSetting(getConfig, "welcomeSeen", true)
+
+-- ============================================================================
+-- Sidebar Section & Channel Ordering (Drag-and-Drop)
+-- ============================================================================
+
+local DEFAULT_SECTION_ORDER = { "world", "trade", "dms", "past_parties" }
+local VALID_SECTION_KEYS = {
+    world = true,
+    trade = true,
+    dms = true,
+    past_parties = true,
+}
+local VALID_CHANNEL_SECTIONS = {
+    world = true,
+    trade = true,
+}
+
+---@param raw? string[]
+---@return string[]
+local function normalizeSectionOrder(raw)
+    local out = {}
+    local seen = {}
+    if type(raw) == "table" then
+        for i = 1, #raw do
+            local k = raw[i]
+            if type(k) == "string" and VALID_SECTION_KEYS[k] and not seen[k] then
+                seen[k] = true
+                table.insert(out, k)
+            end
+        end
+    end
+    for i = 1, #DEFAULT_SECTION_ORDER do
+        local k = DEFAULT_SECTION_ORDER[i]
+        if not seen[k] then
+            seen[k] = true
+            table.insert(out, k)
+        end
+    end
+    return out
+end
+
+---@return string[]
+function Store.GetChatSectionOrder()
+    local cw = getChatConfig()
+    return normalizeSectionOrder(cw and cw.sectionOrder or nil)
+end
+
+---@param order string[]
+---@return string[]
+function Store.SetChatSectionOrder(order)
+    local normalized = normalizeSectionOrder(order)
+    local cw = getChatConfig()
+    if cw then
+        cw.sectionOrder = normalized
+    end
+    return normalized
+end
+
+---@param sectionKey string
+---@param targetIndex integer
+---@return string[]
+function Store.MoveChatSection(sectionKey, targetIndex)
+    local order = Store.GetChatSectionOrder()
+    if not VALID_SECTION_KEYS[sectionKey] then
+        return order
+    end
+    local curIdx = nil
+    for i = 1, #order do
+        if order[i] == sectionKey then
+            curIdx = i
+            break
+        end
+    end
+    if not curIdx then
+        return order
+    end
+    table.remove(order, curIdx)
+    local dest = math.max(1, math.min(#order + 1, math.floor(tonumber(targetIndex) or 1)))
+    table.insert(order, dest, sectionKey)
+    return Store.SetChatSectionOrder(order)
+end
+
+---@param channelName string
+---@param defaultSection "world"|"trade"
+---@return "world"|"trade"
+function Store.GetChatChannelSection(channelName, defaultSection)
+    local cw = getChatConfig()
+    if cw and type(cw.channelSections) == "table" and type(channelName) == "string" then
+        local override = cw.channelSections[channelName]
+        if VALID_CHANNEL_SECTIONS[override] then
+            return override
+        end
+    end
+    return defaultSection
+end
+
+---@param sectionKey "world"|"trade"
+---@return string[]
+function Store.GetChatChannelOrder(sectionKey)
+    local cw = getChatConfig()
+    if cw and type(cw.channelOrder) == "table" and type(cw.channelOrder[sectionKey]) == "table" then
+        return cw.channelOrder[sectionKey]
+    end
+    return {}
+end
+
+---@param channelName string
+---@param targetSection "world"|"trade"
+---@param orderedVisibleNames string[]
+function Store.ReorderChatChannel(channelName, targetSection, orderedVisibleNames)
+    local cw = getChatConfig()
+    if not cw or type(channelName) ~= "string" or channelName == "" or not VALID_CHANNEL_SECTIONS[targetSection] then
+        return
+    end
+    cw.channelSections = (type(cw.channelSections) == "table") and cw.channelSections or {}
+    cw.channelSections[channelName] = targetSection
+
+    cw.channelOrder = (type(cw.channelOrder) == "table") and cw.channelOrder or {}
+    local otherSection = (targetSection == "world") and "trade" or "world"
+    if type(cw.channelOrder[otherSection]) == "table" then
+        local cleanedOther = {}
+        for i = 1, #cw.channelOrder[otherSection] do
+            local n = cw.channelOrder[otherSection][i]
+            if n ~= channelName then
+                table.insert(cleanedOther, n)
+            end
+        end
+        cw.channelOrder[otherSection] = cleanedOther
+    end
+
+    local nextOrder = {}
+    local seen = {}
+    if type(orderedVisibleNames) == "table" then
+        for i = 1, #orderedVisibleNames do
+            local n = orderedVisibleNames[i]
+            if type(n) == "string" and n ~= "" and not seen[n] then
+                seen[n] = true
+                table.insert(nextOrder, n)
+            end
+        end
+    end
+    if not seen[channelName] then
+        seen[channelName] = true
+        table.insert(nextOrder, channelName)
+    end
+    -- Preserve any previously saved channels in targetSection that aren't currently visible (e.g. Officer)
+    local prevList = cw.channelOrder[targetSection]
+    if type(prevList) == "table" then
+        for i = 1, #prevList do
+            local n = prevList[i]
+            if type(n) == "string" and n ~= "" and not seen[n] then
+                seen[n] = true
+                table.insert(nextOrder, n)
+            end
+        end
+    end
+    cw.channelOrder[targetSection] = nextOrder
+end
+
+---@return boolean
+function Store.HasCustomSidebarOrder()
+    local cw = getChatConfig()
+    if not cw then
+        return false
+    end
+    if type(cw.channelSections) == "table" and next(cw.channelSections) ~= nil then
+        return true
+    end
+    if type(cw.channelOrder) == "table" and next(cw.channelOrder) ~= nil then
+        return true
+    end
+    if type(cw.sectionOrder) == "table" then
+        local order = normalizeSectionOrder(cw.sectionOrder)
+        for i = 1, #DEFAULT_SECTION_ORDER do
+            if order[i] ~= DEFAULT_SECTION_ORDER[i] then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function Store.ResetChatSidebarOrder()
+    local cw = getChatConfig()
+    if not cw then
+        return
+    end
+    cw.sectionOrder = nil
+    cw.channelOrder = nil
+    cw.channelSections = nil
+end

@@ -91,6 +91,17 @@ local function openHeaderMenu(e)
             end,
         })
     end
+    if Store.HasCustomSidebarOrder and Store.HasCustomSidebarOrder() and Store.ResetChatSidebarOrder then
+        table.insert(items, { isDivider = true })
+        table.insert(items, {
+            label = "Reset Sidebar Order",
+            color = Theme.WARNING,
+            onClick = function()
+                Store.ResetChatSidebarOrder()
+                ChatWindow.Refresh()
+            end,
+        })
+    end
     Widgets.ShowContextMenu(e.label, items)
 end
 
@@ -112,6 +123,17 @@ local function openAllChatMenu()
             end,
         },
     }
+    if Store.HasCustomSidebarOrder and Store.HasCustomSidebarOrder() and Store.ResetChatSidebarOrder then
+        table.insert(items, { isDivider = true })
+        table.insert(items, {
+            label = "Reset Sidebar Order",
+            color = Theme.WARNING,
+            onClick = function()
+                Store.ResetChatSidebarOrder()
+                ChatWindow.Refresh()
+            end,
+        })
+    end
     Widgets.ShowContextMenu("All Chat", items)
 end
 

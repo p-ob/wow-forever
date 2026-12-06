@@ -76,6 +76,7 @@ local TRADE_SORT_ORDER = {
 ---@field member? YapperPartyMember
 ---@field dm? YapperDMThreadSummary
 ---@field channelName? string
+---@field channelSection? "world"|"trade"
 
 ---@class YapperChatSidebarRow: Button
 ---@field bg Texture
@@ -229,45 +230,59 @@ local function buildSidebarEntries()
     ---@type string[]
     local hiddenNames = {}
 
+    local function sortChannelList(list, sectionKey, fallbackMap)
+        local customOrder = Store.GetChatChannelOrder and Store.GetChatChannelOrder(sectionKey) or {}
+        local customRank = {}
+        for i = 1, #customOrder do
+            customRank[customOrder[i]] = i
+        end
+        table.sort(list, function(a, b)
+            local ca, cb = customRank[a], customRank[b]
+            if ca and cb and ca ~= cb then
+                return ca < cb
+            elseif ca and not cb then
+                return true
+            elseif cb and not ca then
+                return false
+            end
+            local oa = fallbackMap[a] or 99
+            local ob = fallbackMap[b] or 99
+            if oa ~= ob then
+                return oa < ob
+            end
+            return a < b
+        end)
+    end
+
     for i = 1, #channelNames do
         local name = channelNames[i]
         if (not PERMANENT_CHANNELS[name]) and Store.IsChatChannelHidden(name) then
             table.insert(hiddenNames, name)
-        elseif ns.CITY_ONLY_CHANNELS[name] then
-            table.insert(tradeNames, name)
         else
-            table.insert(regularNames, name)
+            local defaultSec = ns.CITY_ONLY_CHANNELS[name] and "trade" or "world"
+            local targetSec = Store.GetChatChannelSection and Store.GetChatChannelSection(name, defaultSec) or defaultSec
+            if targetSec == "trade" then
+                table.insert(tradeNames, name)
+            else
+                table.insert(regularNames, name)
+            end
         end
     end
 
-    table.sort(regularNames, function(a, b)
-        local oa = REGULAR_SORT_ORDER[a] or 99
-        local ob = REGULAR_SORT_ORDER[b] or 99
-        if oa ~= ob then
-            return oa < ob
-        end
-        return a < b
-    end)
-
-    table.sort(tradeNames, function(a, b)
-        local oa = TRADE_SORT_ORDER[a] or 99
-        local ob = TRADE_SORT_ORDER[b] or 99
-        if oa ~= ob then
-            return oa < ob
-        end
-        return a < b
-    end)
+    sortChannelList(regularNames, "world", REGULAR_SORT_ORDER)
+    sortChannelList(tradeNames, "trade", TRADE_SORT_ORDER)
 
     local CHANNEL_DISPLAY_LABELS = {
         Combat = "Rewards",
     }
 
-    local function appendChannelRow(name, isHidden)
+    local function appendChannelRow(name, isHidden, sectionKey)
         local tid = "channel:" .. name
         table.insert(entries, {
             kind = "channel",
             threadId = tid,
             channelName = name,
+            channelSection = sectionKey,
             label = CHANNEL_DISPLAY_LABELS[name] or name,
             colorHex = Util.GetChannelColor(name),
             unread = Store.GetUnread(tid),
@@ -276,60 +291,65 @@ local function buildSidebarEntries()
         })
     end
 
-    local worldCollapsed = Store.IsChatSectionCollapsed("world")
-    local worldUnread = 0
-    local worldHasActive = false
-    ---@type string[]
-    local worldThreadIds = {}
-    for i = 1, #regularNames do
-        local tid = "channel:" .. regularNames[i]
-        worldUnread = worldUnread + Store.GetUnread(tid)
-        if state.activeThreadId == tid then
-            worldHasActive = true
-        end
-        table.insert(worldThreadIds, tid)
-    end
-    for i = 1, #hiddenNames do
-        local tid = "channel:" .. hiddenNames[i]
-        worldUnread = worldUnread + Store.GetUnread(tid)
-        if state.activeThreadId == tid then
-            worldHasActive = true
-        end
-        table.insert(worldThreadIds, tid)
-    end
-
-    table.insert(entries, {
-        kind = "header",
-        label = "WORLD",
-        sectionKey = "world",
-        isCollapsed = worldCollapsed,
-        unread = worldUnread,
-        hasActiveThread = worldHasActive,
-        sectionThreadIds = worldThreadIds,
-    })
-    if not worldCollapsed then
+    local function appendWorldSection()
+        local worldCollapsed = Store.IsChatSectionCollapsed("world")
+        local worldUnread = 0
+        local worldHasActive = false
+        ---@type string[]
+        local worldThreadIds = {}
         for i = 1, #regularNames do
-            appendChannelRow(regularNames[i], false)
+            local tid = "channel:" .. regularNames[i]
+            worldUnread = worldUnread + Store.GetUnread(tid)
+            if state.activeThreadId == tid then
+                worldHasActive = true
+            end
+            table.insert(worldThreadIds, tid)
         end
-        if #hiddenNames > 0 then
-            if state.showHiddenChannels then
-                for i = 1, #hiddenNames do
-                    appendChannelRow(hiddenNames[i], true)
+        for i = 1, #hiddenNames do
+            local tid = "channel:" .. hiddenNames[i]
+            worldUnread = worldUnread + Store.GetUnread(tid)
+            if state.activeThreadId == tid then
+                worldHasActive = true
+            end
+            table.insert(worldThreadIds, tid)
+        end
+
+        table.insert(entries, {
+            kind = "header",
+            label = "WORLD",
+            sectionKey = "world",
+            isCollapsed = worldCollapsed,
+            unread = worldUnread,
+            hasActiveThread = worldHasActive,
+            sectionThreadIds = worldThreadIds,
+        })
+        if not worldCollapsed then
+            for i = 1, #regularNames do
+                appendChannelRow(regularNames[i], false, "world")
+            end
+            if #hiddenNames > 0 then
+                if state.showHiddenChannels then
+                    for i = 1, #hiddenNames do
+                        appendChannelRow(hiddenNames[i], true, "world")
+                    end
+                    table.insert(entries, {
+                        kind = "hidden_toggle",
+                        label = string.format("- Hide %d hidden", #hiddenNames),
+                    })
+                else
+                    table.insert(entries, {
+                        kind = "hidden_toggle",
+                        label = string.format("+ %d hidden", #hiddenNames),
+                    })
                 end
-                table.insert(entries, {
-                    kind = "hidden_toggle",
-                    label = string.format("- Hide %d hidden", #hiddenNames),
-                })
-            else
-                table.insert(entries, {
-                    kind = "hidden_toggle",
-                    label = string.format("+ %d hidden", #hiddenNames),
-                })
             end
         end
     end
 
-    if #tradeNames > 0 then
+    local function appendTradeSection()
+        if #tradeNames == 0 then
+            return
+        end
         local tradeCollapsed = Store.IsChatSectionCollapsed("trade")
         local tradeUnread = 0
         local tradeHasActive = false
@@ -354,139 +374,144 @@ local function buildSidebarEntries()
         })
         if not tradeCollapsed then
             for i = 1, #tradeNames do
-                appendChannelRow(tradeNames[i], false)
+                appendChannelRow(tradeNames[i], false, "trade")
             end
         end
     end
 
     -- 3. Direct Messages (Character Whispers + Battle.net Whispers)
-    local dmThreads = Store.GetDMThreads()
-    local dmRows = {}
-    local hasActiveDM = false
-    for i = 1, math.min(#dmThreads, 25) do
-        local dm = dmThreads[i]
-        local tid = (dm.isBNet and dm.bnetKey) and ("bnet:" .. dm.bnetKey) or ("dm:" .. dm.playerKey)
-        if tid == state.activeThreadId then
-            hasActiveDM = true
+    local function appendDMsSection()
+        local dmThreads = Store.GetDMThreads()
+        local dmRows = {}
+        local hasActiveDM = false
+        for i = 1, math.min(#dmThreads, 25) do
+            local dm = dmThreads[i]
+            local tid = (dm.isBNet and dm.bnetKey) and ("bnet:" .. dm.bnetKey) or ("dm:" .. dm.playerKey)
+            if tid == state.activeThreadId then
+                hasActiveDM = true
+            end
+            table.insert(dmRows, {
+                kind = "dm",
+                threadId = tid,
+                label = dm.name,
+                unread = Store.GetUnread(tid),
+                dm = dm,
+            })
         end
-        table.insert(dmRows, {
-            kind = "dm",
-            threadId = tid,
-            label = dm.name,
-            unread = Store.GetUnread(tid),
-            dm = dm,
+
+        -- Ensure a net-new active DM (before the first whisper is sent) still appears in the sidebar
+        if not hasActiveDM and type(state.activeThreadId) == "string" then
+            local activeKind, activeVal = ChatUI.ParseThreadId(state.activeThreadId)
+            if activeKind == "dm" and activeVal ~= "" then
+                local p = Store.GetPlayer(activeVal)
+                local _, fallbackName = Util.NormalizePlayer(activeVal)
+                local name = (p and p.name) or fallbackName
+                local isPinned = Store.IsDMPinned(activeVal)
+                ---@type YapperDMThreadSummary
+                local syntheticDM = {
+                    playerKey = activeVal,
+                    name = name,
+                    class = p and p.class or nil,
+                    lastTime = 0,
+                    lastText = "",
+                    unread = Store.GetUnread(state.activeThreadId),
+                    isPinned = isPinned,
+                }
+                local insertIdx = 1
+                if not isPinned then
+                    while insertIdx <= #dmRows and dmRows[insertIdx].dm and dmRows[insertIdx].dm.isPinned do
+                        insertIdx = insertIdx + 1
+                    end
+                end
+                table.insert(dmRows, insertIdx, {
+                    kind = "dm",
+                    threadId = state.activeThreadId,
+                    label = name,
+                    unread = Store.GetUnread(state.activeThreadId),
+                    dm = syntheticDM,
+                })
+            elseif activeKind == "bnet" and activeVal ~= "" then
+                local thread = Store.GetBNetThread(activeVal)
+                local bnInfo = Actions.GetBNetFriendInfo(activeVal, thread and thread.lastAccountID or nil)
+                local name = (bnInfo and bnInfo.displayName) or (thread and thread.name) or activeVal
+                local isPinned = Store.IsDMPinned("bnet:" .. activeVal)
+                ---@type YapperDMThreadSummary
+                local syntheticBNet = {
+                    playerKey = "bnet:" .. activeVal,
+                    name = name,
+                    lastTime = 0,
+                    lastText = "",
+                    unread = Store.GetUnread(state.activeThreadId),
+                    isBNet = true,
+                    bnetKey = activeVal,
+                    bnetAccountID = (bnInfo and bnInfo.bnetAccountID) or (thread and thread.lastAccountID) or nil,
+                    battleTag = (bnInfo and bnInfo.battleTag) or (thread and thread.battleTag) or nil,
+                    isPinned = isPinned,
+                }
+                local insertIdx = 1
+                if not isPinned then
+                    while insertIdx <= #dmRows and dmRows[insertIdx].dm and dmRows[insertIdx].dm.isPinned do
+                        insertIdx = insertIdx + 1
+                    end
+                end
+                table.insert(dmRows, insertIdx, {
+                    kind = "dm",
+                    threadId = state.activeThreadId,
+                    label = name,
+                    unread = Store.GetUnread(state.activeThreadId),
+                    dm = syntheticBNet,
+                })
+            end
+        end
+
+        local dmsCollapsed = Store.IsChatSectionCollapsed("dms")
+        local dmUnread = 0
+        local dmBNetUnread = 0
+        local dmHasActive = false
+        ---@type string[]
+        local dmThreadIds = {}
+        for i = 1, #dmRows do
+            local r = dmRows[i]
+            local u = r.unread or 0
+            dmUnread = dmUnread + u
+            if r.dm and r.dm.isBNet then
+                dmBNetUnread = dmBNetUnread + u
+            end
+            if r.threadId == state.activeThreadId then
+                dmHasActive = true
+            end
+            if r.threadId then
+                table.insert(dmThreadIds, r.threadId)
+            end
+        end
+
+        table.insert(entries, {
+            kind = "header",
+            label = "DIRECT MESSAGES",
+            sectionKey = "dms",
+            isCollapsed = dmsCollapsed,
+            unread = dmUnread,
+            isBNetOnlyUnread = (dmUnread > 0 and dmBNetUnread == dmUnread),
+            hasActiveThread = dmHasActive,
+            sectionThreadIds = dmThreadIds,
         })
-    end
-
-    -- Ensure a net-new active DM (before the first whisper is sent) still appears in the sidebar
-    if not hasActiveDM and type(state.activeThreadId) == "string" then
-        local activeKind, activeVal = ChatUI.ParseThreadId(state.activeThreadId)
-        if activeKind == "dm" and activeVal ~= "" then
-            local p = Store.GetPlayer(activeVal)
-            local _, fallbackName = Util.NormalizePlayer(activeVal)
-            local name = (p and p.name) or fallbackName
-            local isPinned = Store.IsDMPinned(activeVal)
-            ---@type YapperDMThreadSummary
-            local syntheticDM = {
-                playerKey = activeVal,
-                name = name,
-                class = p and p.class or nil,
-                lastTime = 0,
-                lastText = "",
-                unread = Store.GetUnread(state.activeThreadId),
-                isPinned = isPinned,
-            }
-            local insertIdx = 1
-            if not isPinned then
-                while insertIdx <= #dmRows and dmRows[insertIdx].dm and dmRows[insertIdx].dm.isPinned do
-                    insertIdx = insertIdx + 1
+        if not dmsCollapsed then
+            if #dmRows == 0 then
+                table.insert(entries, { kind = "hint", label = "No whispers yet" })
+            else
+                for i = 1, #dmRows do
+                    table.insert(entries, dmRows[i])
                 end
-            end
-            table.insert(dmRows, insertIdx, {
-                kind = "dm",
-                threadId = state.activeThreadId,
-                label = name,
-                unread = Store.GetUnread(state.activeThreadId),
-                dm = syntheticDM,
-            })
-        elseif activeKind == "bnet" and activeVal ~= "" then
-            local thread = Store.GetBNetThread(activeVal)
-            local bnInfo = Actions.GetBNetFriendInfo(activeVal, thread and thread.lastAccountID or nil)
-            local name = (bnInfo and bnInfo.displayName) or (thread and thread.name) or activeVal
-            local isPinned = Store.IsDMPinned("bnet:" .. activeVal)
-            ---@type YapperDMThreadSummary
-            local syntheticBNet = {
-                playerKey = "bnet:" .. activeVal,
-                name = name,
-                lastTime = 0,
-                lastText = "",
-                unread = Store.GetUnread(state.activeThreadId),
-                isBNet = true,
-                bnetKey = activeVal,
-                bnetAccountID = (bnInfo and bnInfo.bnetAccountID) or (thread and thread.lastAccountID) or nil,
-                battleTag = (bnInfo and bnInfo.battleTag) or (thread and thread.battleTag) or nil,
-                isPinned = isPinned,
-            }
-            local insertIdx = 1
-            if not isPinned then
-                while insertIdx <= #dmRows and dmRows[insertIdx].dm and dmRows[insertIdx].dm.isPinned do
-                    insertIdx = insertIdx + 1
-                end
-            end
-            table.insert(dmRows, insertIdx, {
-                kind = "dm",
-                threadId = state.activeThreadId,
-                label = name,
-                unread = Store.GetUnread(state.activeThreadId),
-                dm = syntheticBNet,
-            })
-        end
-    end
-
-    local dmsCollapsed = Store.IsChatSectionCollapsed("dms")
-    local dmUnread = 0
-    local dmBNetUnread = 0
-    local dmHasActive = false
-    ---@type string[]
-    local dmThreadIds = {}
-    for i = 1, #dmRows do
-        local r = dmRows[i]
-        local u = r.unread or 0
-        dmUnread = dmUnread + u
-        if r.dm and r.dm.isBNet then
-            dmBNetUnread = dmBNetUnread + u
-        end
-        if r.threadId == state.activeThreadId then
-            dmHasActive = true
-        end
-        if r.threadId then
-            table.insert(dmThreadIds, r.threadId)
-        end
-    end
-
-    table.insert(entries, {
-        kind = "header",
-        label = "DIRECT MESSAGES",
-        sectionKey = "dms",
-        isCollapsed = dmsCollapsed,
-        unread = dmUnread,
-        isBNetOnlyUnread = (dmUnread > 0 and dmBNetUnread == dmUnread),
-        hasActiveThread = dmHasActive,
-        sectionThreadIds = dmThreadIds,
-    })
-    if not dmsCollapsed then
-        if #dmRows == 0 then
-            table.insert(entries, { kind = "hint", label = "No whispers yet" })
-        else
-            for i = 1, #dmRows do
-                table.insert(entries, dmRows[i])
             end
         end
     end
 
     -- 4. Past Parties (Archived)
-    local archived = Store.GetArchivedParties()
-    if #archived > 0 then
+    local function appendPastPartiesSection()
+        local archived = Store.GetArchivedParties()
+        if #archived == 0 then
+            return
+        end
         local pastCollapsed = Store.IsChatSectionCollapsed("past_parties")
         local pastHasActive = false
         for i = 1, #archived do
@@ -530,7 +555,334 @@ local function buildSidebarEntries()
         end
     end
 
+    local sectionBuilders = {
+        world = appendWorldSection,
+        trade = appendTradeSection,
+        dms = appendDMsSection,
+        past_parties = appendPastPartiesSection,
+    }
+    local sectionOrder = Store.GetChatSectionOrder and Store.GetChatSectionOrder() or { "world", "trade", "dms", "past_parties" }
+    for i = 1, #sectionOrder do
+        local builder = sectionBuilders[sectionOrder[i]]
+        if builder then
+            builder()
+        end
+    end
+
     return entries
+end
+
+local REORDERABLE_SECTIONS = {
+    world = true,
+    trade = true,
+    dms = true,
+    past_parties = true,
+}
+
+local drag = {
+    active = false,
+    kind = nil, -- "section" | "channel"
+    sectionKey = nil,
+    channelName = nil,
+    sourceSection = nil,
+    targetSectionIndex = nil,
+    targetChannelSection = nil,
+    targetChannelOrder = nil,
+}
+
+local function ensureDragWidgets()
+    if not ui.sidebarDropLine and ui.sidebarChild then
+        local line = ui.sidebarChild:CreateTexture(nil, "OVERLAY")
+        line:SetHeight(2)
+        Widgets.SetColor(line, Theme.ACCENT)
+        line:Hide()
+        ui.sidebarDropLine = line
+    end
+    if not ui.sidebarDragGhost then
+        local ghost = CreateFrame("Frame", "YapperSidebarDragGhost", UIParent)
+        ghost:SetFrameStrata("TOOLTIP")
+        ghost:SetSize(136, 22)
+        ghost:EnableMouse(false)
+        Widgets.StylePanel(ghost, Theme.DROPDOWN_BG, Theme.BORDER_GOLD)
+        local label = ghost:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("LEFT", ghost, "LEFT", 8, 0)
+        label:SetPoint("RIGHT", ghost, "RIGHT", -8, 0)
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+        ghost._label = label
+        ghost:Hide()
+        ui.sidebarDragGhost = ghost
+    end
+end
+
+local function updateSidebarDragVisuals(dt)
+    if not drag.active or not ui.sidebarChild or not ui.sidebarScroll then
+        return
+    end
+    local scale = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    local cx, cy = 0, 0
+    if GetCursorPosition then
+        cx, cy = GetCursorPosition()
+        cx = cx / scale
+        cy = cy / scale
+    end
+    if ui.sidebarDragGhost then
+        ui.sidebarDragGhost:ClearAllPoints()
+        ui.sidebarDragGhost:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cx + 12, cy - 6)
+    end
+
+    -- Edge auto-scroll when dragging near top/bottom of the sidebar scroll viewport
+    local scrollTop = ui.sidebarScroll.GetTop and ui.sidebarScroll:GetTop() or nil
+    local scrollBottom = ui.sidebarScroll.GetBottom and ui.sidebarScroll:GetBottom() or nil
+    if scrollTop and scrollBottom and dt and dt > 0 then
+        local curScroll = ui.sidebarScroll:GetVerticalScroll() or 0
+        local viewH = ui.sidebarScroll:GetHeight() or 1
+        local maxScroll = math.max(0, (state.sidebarContentHeight or 1) - viewH)
+        if maxScroll > 0 then
+            if cy > (scrollTop - 18) and curScroll > 0 then
+                local nextS = math.max(0, curScroll - (dt * 160))
+                ui.sidebarScroll:SetVerticalScroll(nextS)
+                if ui.updateSidebarScroll then
+                    ui.updateSidebarScroll(state.sidebarContentHeight or 1)
+                end
+            elseif cy < (scrollBottom + 18) and curScroll < maxScroll then
+                local nextS = math.min(maxScroll, curScroll + (dt * 160))
+                ui.sidebarScroll:SetVerticalScroll(nextS)
+                if ui.updateSidebarScroll then
+                    ui.updateSidebarScroll(state.sidebarContentHeight or 1)
+                end
+            end
+        end
+    end
+
+    local childTop = ui.sidebarChild.GetTop and ui.sidebarChild:GetTop() or nil
+    if not childTop then
+        return
+    end
+    local childY = childTop - cy
+    local renderedCount = state.sidebarRenderedCount or 0
+    local dropY = nil
+
+    if drag.kind == "section" then
+        local blocks = {}
+        for i = 1, renderedCount do
+            local r = state.sidebarPool[i]
+            local e = r and r.entry or nil
+            if r and e and e.kind == "header" and e.sectionKey and REORDERABLE_SECTIONS[e.sectionKey] then
+                table.insert(blocks, {
+                    sectionKey = e.sectionKey,
+                    topY = r._topY or 0,
+                    bottomY = r._bottomY or 0,
+                })
+            end
+        end
+        for i = 1, #blocks do
+            local nextTop = (i < #blocks) and blocks[i + 1].topY or (state.sidebarContentHeight or blocks[i].bottomY)
+            blocks[i].bottomY = math.max(blocks[i].bottomY, nextTop)
+        end
+        if #blocks > 0 then
+            local slotIdx = #blocks + 1
+            dropY = blocks[#blocks].bottomY - 2
+            for i = 1, #blocks do
+                local mid = (blocks[i].topY + blocks[i].bottomY) * 0.5
+                if childY < mid then
+                    slotIdx = i
+                    dropY = blocks[i].topY - 2
+                    break
+                end
+            end
+            -- Map rendered block slot back into the full 4-section order
+            local fullOrder = Store.GetChatSectionOrder and Store.GetChatSectionOrder() or { "world", "trade", "dms", "past_parties" }
+            local withoutDragged = {}
+            for i = 1, #fullOrder do
+                if fullOrder[i] ~= drag.sectionKey then
+                    table.insert(withoutDragged, fullOrder[i])
+                end
+            end
+            if slotIdx > #blocks then
+                drag.targetSectionIndex = #withoutDragged + 1
+            else
+                local anchorKey = blocks[slotIdx].sectionKey
+                if anchorKey == drag.sectionKey then
+                    local nextBlock = blocks[slotIdx + 1]
+                    anchorKey = nextBlock and nextBlock.sectionKey or nil
+                end
+                local mapped = #withoutDragged + 1
+                if anchorKey then
+                    for i = 1, #withoutDragged do
+                        if withoutDragged[i] == anchorKey then
+                            mapped = i
+                            break
+                        end
+                    end
+                end
+                drag.targetSectionIndex = mapped
+            end
+        end
+    elseif drag.kind == "channel" then
+        local secChannels = { world = {}, trade = {} }
+        local secHeaders = {}
+        local candidates = {}
+        for i = 1, renderedCount do
+            local r = state.sidebarPool[i]
+            local e = r and r.entry or nil
+            if r and e then
+                if e.kind == "header" and (e.sectionKey == "world" or e.sectionKey == "trade") then
+                    secHeaders[e.sectionKey] = { topY = r._topY or 0, bottomY = r._bottomY or 0 }
+                elseif e.kind == "channel" and not e.isHidden and e.channelName and (e.channelSection == "world" or e.channelSection == "trade") then
+                    table.insert(secChannels[e.channelSection], e.channelName)
+                    table.insert(candidates, {
+                        section = e.channelSection,
+                        name = e.channelName,
+                        topY = r._topY or 0,
+                        bottomY = r._bottomY or 0,
+                    })
+                end
+            end
+        end
+
+        local bestSection = drag.sourceSection or "world"
+        local insertBeforeName = nil
+        local bestDist = math.huge
+
+        for i = 1, #candidates do
+            local c = candidates[i]
+            local mid = (c.topY + c.bottomY) * 0.5
+            local d = math.abs(childY - mid)
+            if d < bestDist then
+                bestDist = d
+                bestSection = c.section
+                if childY < mid then
+                    insertBeforeName = c.name
+                    dropY = c.topY
+                else
+                    insertBeforeName = nil
+                    -- Find next channel in same section
+                    for j = i + 1, #candidates do
+                        if candidates[j].section == c.section then
+                            insertBeforeName = candidates[j].name
+                            break
+                        end
+                    end
+                    dropY = c.bottomY
+                end
+            end
+        end
+
+        -- Allow dropping directly onto a collapsed or empty WORLD/TRADE header
+        for secKey, hdr in pairs(secHeaders) do
+            local mid = (hdr.topY + hdr.bottomY) * 0.5
+            local d = math.abs(childY - mid)
+            if d < bestDist then
+                bestDist = d
+                bestSection = secKey
+                insertBeforeName = secChannels[secKey][1]
+                dropY = hdr.bottomY
+            end
+        end
+
+        local nextOrder = {}
+        local list = secChannels[bestSection] or {}
+        local inserted = false
+        for i = 1, #list do
+            local n = list[i]
+            if n ~= drag.channelName then
+                if insertBeforeName and n == insertBeforeName and not inserted then
+                    table.insert(nextOrder, drag.channelName)
+                    inserted = true
+                end
+                table.insert(nextOrder, n)
+            end
+        end
+        if not inserted then
+            table.insert(nextOrder, drag.channelName)
+        end
+        drag.targetChannelSection = bestSection
+        drag.targetChannelOrder = nextOrder
+    end
+
+    if ui.sidebarDropLine then
+        if dropY then
+            ui.sidebarDropLine:ClearAllPoints()
+            ui.sidebarDropLine:SetPoint("TOPLEFT", ui.sidebarChild, "TOPLEFT", 4, -math.max(1, dropY))
+            ui.sidebarDropLine:SetPoint("TOPRIGHT", ui.sidebarChild, "TOPRIGHT", -4, -math.max(1, dropY))
+            ui.sidebarDropLine:Show()
+        else
+            ui.sidebarDropLine:Hide()
+        end
+    end
+end
+
+---@param commit boolean
+local function finishSidebarDrag(commit)
+    if not drag.active then
+        return
+    end
+    local kind = drag.kind
+    local secKey = drag.sectionKey
+    local targetSecIdx = drag.targetSectionIndex
+    local chName = drag.channelName
+    local targetChSec = drag.targetChannelSection
+    local targetChOrder = drag.targetChannelOrder
+
+    drag.active = false
+    drag.kind = nil
+    drag.sectionKey = nil
+    drag.channelName = nil
+    drag.sourceSection = nil
+    drag.targetSectionIndex = nil
+    drag.targetChannelSection = nil
+    drag.targetChannelOrder = nil
+
+    if ui.sidebarDragGhost then
+        ui.sidebarDragGhost:SetScript("OnUpdate", nil)
+        ui.sidebarDragGhost:Hide()
+    end
+    if ui.sidebarDropLine then
+        ui.sidebarDropLine:Hide()
+    end
+
+    if commit then
+        if kind == "section" and secKey and targetSecIdx and Store.MoveChatSection then
+            Store.MoveChatSection(secKey, targetSecIdx)
+            Util.PlayUISound("click")
+            ChatUI.RenderSidebar()
+        elseif kind == "channel" and chName and targetChSec and targetChOrder and Store.ReorderChatChannel then
+            Store.ReorderChatChannel(chName, targetChSec, targetChOrder)
+            Util.PlayUISound("click")
+            ChatUI.RenderSidebar()
+        end
+    end
+end
+
+---@param e YapperChatSidebarEntry
+local function startSidebarDrag(e)
+    if not e then
+        return
+    end
+    if e.kind == "header" and e.sectionKey and REORDERABLE_SECTIONS[e.sectionKey] then
+        drag.active = true
+        drag.kind = "section"
+        drag.sectionKey = e.sectionKey
+    elseif e.kind == "channel" and not e.isHidden and e.channelName and (e.channelSection == "world" or e.channelSection == "trade") then
+        drag.active = true
+        drag.kind = "channel"
+        drag.channelName = e.channelName
+        drag.sourceSection = e.channelSection
+    else
+        return
+    end
+
+    ensureDragWidgets()
+    if ui.sidebarDragGhost then
+        local text = (drag.kind == "channel") and ("# " .. (e.label or e.channelName)) or (e.label or "")
+        ui.sidebarDragGhost._label:SetText(text)
+        ui.sidebarDragGhost:Show()
+        ui.sidebarDragGhost:SetScript("OnUpdate", function(_, dt)
+            updateSidebarDragVisuals(dt)
+        end)
+    end
+    updateSidebarDragVisuals(0)
 end
 
 ---@param e YapperChatSidebarEntry
@@ -583,6 +935,13 @@ local function getOrCreateSidebarRow(index)
 
     row = CreateFrame("Button", nil, ui.sidebarChild) --[[@as YapperChatSidebarRow]]
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:RegisterForDrag("LeftButton")
+    row:SetScript("OnDragStart", function(self)
+        startSidebarDrag(self.entry)
+    end)
+    row:SetScript("OnDragStop", function()
+        finishSidebarDrag(true)
+    end)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -1)
@@ -1013,6 +1372,9 @@ function ChatUI.BuildSidebar(body)
         childWidth = Layout.CHAT_SIDEBAR_WIDTH - 10,
         wheelStep = 28,
     })
+    sidebarWrap:SetScript("OnHide", function()
+        finishSidebarDrag(false)
+    end)
 
     return sidebarWrap
 end
@@ -1036,10 +1398,12 @@ function ChatUI.RenderSidebar()
         row:SetPoint("TOPLEFT", ui.sidebarChild, "TOPLEFT", 0, -yOffset)
         row:SetWidth(width)
 
+        local rowTop = yOffset
         if e.kind == "header" then
             local showDivider = (i > 1)
             if showDivider then
                 yOffset = yOffset + 9
+                rowTop = yOffset
                 row:SetPoint("TOPLEFT", ui.sidebarChild, "TOPLEFT", 0, -yOffset)
             end
             local isCollapsed = e.isCollapsed and true or false
@@ -1327,9 +1691,12 @@ function ChatUI.RenderSidebar()
 
             yOffset = yOffset + SIDEBAR_ROW_HEIGHT
         end
+        row._topY = rowTop
+        row._bottomY = yOffset
         row:Show()
     end
 
+    state.sidebarRenderedCount = #entries
     for i = #entries + 1, #state.sidebarPool do
         state.sidebarPool[i].entry = nil
         state.sidebarPool[i]:Hide()

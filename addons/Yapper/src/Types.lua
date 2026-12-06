@@ -59,6 +59,9 @@
 ---@field collapsedSections? table<string, boolean>
 ---@field dismissedDMs? table<string, integer>
 ---@field pinnedDMs? table<string, integer>
+---@field sectionOrder? string[]
+---@field channelOrder? table<string, string[]>
+---@field channelSections? table<string, "world"|"trade">
 
 ---@class YapperChatConfigAudit
 ---@field hasIssues boolean
@@ -747,6 +750,14 @@
 ---@field IsPriorityThread fun(threadId: string): boolean
 ---@field HasPriorityUnread fun(): boolean
 ---@field GetUnreadThreads fun(): string[]
+---@field GetChatSectionOrder fun(): string[]
+---@field SetChatSectionOrder fun(order: string[]): string[]
+---@field MoveChatSection fun(sectionKey: string, targetIndex: integer): string[]
+---@field GetChatChannelSection fun(channelName: string, defaultSection: "world"|"trade"): "world"|"trade"
+---@field GetChatChannelOrder fun(sectionKey: "world"|"trade"): string[]
+---@field ReorderChatChannel fun(channelName: string, targetSection: "world"|"trade", orderedVisibleNames: string[])
+---@field HasCustomSidebarOrder fun(): boolean
+---@field ResetChatSidebarOrder fun()
 -- Party Threads & Loot (Party/Store.lua, Party/LootStore.lua)
 ---@field CleanupPartyMembers fun()
 ---@field ArchiveActiveParty fun()

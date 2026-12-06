@@ -454,5 +454,47 @@ return function(T)
                 T.assertTrue(ns3.Store.HasSeenWelcome(), "existing DB without welcomeSeen upgrades to true")
             end,
         },
+        {
+            name = "Sidebar section and channel drag-and-drop ordering persists across reloads and resets cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+
+                T.assertFalse(ns.Store.HasCustomSidebarOrder(), "default sidebar order is not customized")
+                local defOrder = ns.Store.GetChatSectionOrder()
+                T.assertEqual(defOrder[1], "world", "default 1st section is world")
+                T.assertEqual(defOrder[2], "trade", "default 2nd section is trade")
+                T.assertEqual(defOrder[3], "dms", "default 3rd section is dms")
+                T.assertEqual(defOrder[4], "past_parties", "default 4th section is past_parties")
+
+                -- Move DMs to top
+                local moved = ns.Store.MoveChatSection("dms", 1)
+                T.assertEqual(moved[1], "dms", "dms moved to index 1")
+                T.assertEqual(moved[2], "world", "world shifted to index 2")
+                T.assertTrue(ns.Store.HasCustomSidebarOrder(), "custom section order detected")
+
+                -- Reorder channels within world and move Trade into world
+                ns.Store.ReorderChatChannel("LFG", "world", { "LFG", "Guild", "General" })
+                ns.Store.ReorderChatChannel("Trade", "world", { "Trade", "LFG", "Guild", "General" })
+                T.assertEqual(ns.Store.GetChatChannelSection("Trade", "trade"), "world", "Trade moved into world section")
+                local worldOrder = ns.Store.GetChatChannelOrder("world")
+                T.assertEqual(worldOrder[1], "Trade", "Trade placed first in world")
+                T.assertEqual(worldOrder[2], "LFG", "LFG placed second in world")
+
+                -- Persists across reload
+                local ns2 = Mock.LoadYapperCore()
+                ns2.Store.Init()
+                T.assertEqual(ns2.Store.GetChatSectionOrder()[1], "dms", "section order persists across reload")
+                T.assertEqual(ns2.Store.GetChatChannelSection("Trade", "trade"), "world", "channel section override persists")
+                T.assertEqual(ns2.Store.GetChatChannelOrder("world")[1], "Trade", "channel order persists across reload")
+
+                -- Reset restores defaults
+                ns2.Store.ResetChatSidebarOrder()
+                T.assertFalse(ns2.Store.HasCustomSidebarOrder(), "reset clears custom flag")
+                T.assertEqual(ns2.Store.GetChatSectionOrder()[1], "world", "section order reset to world first")
+                T.assertEqual(ns2.Store.GetChatChannelSection("Trade", "trade"), "trade", "Trade returns to default trade section")
+            end,
+        },
     })
 end
