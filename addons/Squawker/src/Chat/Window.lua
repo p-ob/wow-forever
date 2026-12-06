@@ -298,7 +298,18 @@ function ChatUI.AppendPlayerMenuItems(items, playerKey, opts)
     end
 end
 
+---True when a party thread is open on a sub-tab other than Chat, so its messages are not being read.
+---@return boolean
+local function isPartyChatHidden()
+    return state.partySubTab ~= "chat"
+        and ChatUI.ParseThreadId ~= nil
+        and ChatUI.ParseThreadId(state.activeThreadId) == "party"
+end
+
 function ChatUI.ClearUnreadForActiveView()
+    if isPartyChatHidden() then
+        return
+    end
     if state.activeThreadId == "all" then
         Store.ClearAllChatVisibleUnread()
     else
@@ -746,6 +757,7 @@ function ChatWindow.OnNewMessage(threadId, isSelf, rawText)
     end
     local isMutedChannel = (threadId:sub(1, 8) == "channel:") and Store.IsChatChannelMuted(threadId:sub(9)) or false
     local isActivelyReading = isChatFocused() and covered
+        and not (threadId == state.activeThreadId and isPartyChatHidden())
     local playedAlert = false
     if not isSelf and not isActivelyReading and not isMutedChannel then
         Store.IncrementUnread(threadId)

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Party Chat sub-tab unread indicator**: when a party message arrives while another party sub-tab (Roster, Loot, Stats, Awards) is open, the **Chat** sub-tab now blinks and shows an unread count (`9+` past nine, when there is room) until you switch back to it.
+
 ## [1.0.1] - 2026-12-06
 
 ### Changed

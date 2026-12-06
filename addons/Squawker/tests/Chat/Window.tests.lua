@@ -64,6 +64,37 @@ return function(T)
             end,
         },
         {
+            name = "OnNewMessage counts party chat as unread while a non-Chat party sub-tab is open and keeps it until Chat is selected",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+                local ChatWindow = ns.UI.ChatWindow
+
+                ChatUI.ui.frame = { IsShown = function() return true end }
+                ChatUI.state.isCollapsed = false
+                ChatUI.state.isFocused = true
+                ChatUI.state.activeThreadId = "party:p1"
+
+                ChatUI.state.partySubTab = "chat"
+                ChatWindow.OnNewMessage("party:p1", false)
+                T.assertEqual(ns.Store.GetUnread("party:p1"), 0, "no unread while reading Chat sub-tab")
+
+                ChatUI.state.partySubTab = "roster"
+                ChatWindow.OnNewMessage("party:p1", false)
+                ChatWindow.OnNewMessage("party:p1", false)
+                T.assertEqual(ns.Store.GetUnread("party:p1"), 2, "unread counted on Roster sub-tab")
+
+                ChatUI.ClearUnreadForActiveView()
+                T.assertEqual(ns.Store.GetUnread("party:p1"), 2, "focus/click does not clear unread on Roster sub-tab")
+
+                ChatUI.state.partySubTab = "chat"
+                ChatUI.ClearUnreadForActiveView()
+                T.assertEqual(ns.Store.GetUnread("party:p1"), 0, "returning to Chat clears unread")
+            end,
+        },
+        {
             name = "OnNewMessage plays alert sound for unread DM, BNet, and Party threads only when not actively reading",
             fn = function()
                 Mock.Reset()

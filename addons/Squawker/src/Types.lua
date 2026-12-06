@@ -642,6 +642,8 @@
 ---@field _label FontString
 ---@field _isActive? boolean
 ---@field _alertGlow? Texture
+---@field _unreadGlow? Texture
+---@field _unreadBlinking? boolean
 
 ---@class SquawkerDropdownButton: Button
 ---@field _bg Texture
