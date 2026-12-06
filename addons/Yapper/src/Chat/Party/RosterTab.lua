@@ -85,8 +85,9 @@ local function formatClassLabel(classToken, localized)
     if type(classToken) ~= "string" or classToken == "" then
         return nil
     end
-    if _G.LOCALIZED_CLASS_NAMES_MALE and _G.LOCALIZED_CLASS_NAMES_MALE[classToken] then
-        return _G.LOCALIZED_CLASS_NAMES_MALE[classToken]
+    local locMale = _G["LOCALIZED_CLASS_NAMES_MALE"]
+    if locMale and locMale[classToken] then
+        return locMale[classToken]
     end
     return classToken:sub(1, 1):upper() .. classToken:sub(2):lower()
 end
@@ -102,6 +103,7 @@ end
 ---@field readyText FontString
 ---@field member? YapperPartyMember
 ---@field party? YapperPartyThread
+---@field _lastCompact? boolean
 
 ---@param party YapperPartyThread
 ---@param member YapperPartyMember
@@ -407,8 +409,11 @@ local function getOrCreateMemberCard(index)
     return card
 end
 
+---@class YapperPartyRosterHeader: Frame
+---@field _label FontString
+
 ---@param index integer
----@return Frame
+---@return YapperPartyRosterHeader
 local function getOrCreateSubgroupHeader(index)
     state.partyRosterHeaderPool = state.partyRosterHeaderPool or {}
     local hdr = state.partyRosterHeaderPool[index]

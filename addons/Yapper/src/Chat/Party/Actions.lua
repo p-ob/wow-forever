@@ -158,8 +158,10 @@ function Actions.CheckPartyLootAlert(isChangeEvent)
         if UIErrorsFrame and UIErrorsFrame.AddMessage then
             local plain = string.format("Yapper: %s%s%s (%s)", verb, methodLabel, who, threshLabel)
             if methodId == 2 then
+                ---@diagnostic disable-next-line: redundant-parameter
                 UIErrorsFrame:AddMessage(plain, 1.0, 0.30, 0.30)
             else
+                ---@diagnostic disable-next-line: redundant-parameter
                 UIErrorsFrame:AddMessage(plain, 1.0, 0.72, 0.30)
             end
         end

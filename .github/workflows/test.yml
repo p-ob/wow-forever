@@ -6,11 +6,13 @@ on:
     paths:
       - "addons/**"
       - "scripts/**"
+      - ".luarc.json"
       - ".github/workflows/test.yml"
   pull_request:
     paths:
       - "addons/**"
       - "scripts/**"
+      - ".luarc.json"
       - ".github/workflows/test.yml"
   workflow_dispatch:
 
@@ -37,3 +39,43 @@ jobs:
       - name: Run tests
         shell: pwsh
         run: ./scripts/test.ps1
+
+  lint:
+    name: LuaLS Lint (0 Warnings)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      LUALS_VERSION: "3.19.2"
+      WOW_API_VERSION: "0.22.3"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache LuaLS & WoW API annotations
+        id: cache-lint-tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/luals
+            /tmp/wow-api
+          key: luals-${{ env.LUALS_VERSION }}-wowapi-${{ env.WOW_API_VERSION }}
+
+      - name: Download LuaLS & WoW API annotations
+        if: steps.cache-lint-tools.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/luals /tmp/wow-api
+          curl -fsSL "https://github.com/LuaLS/lua-language-server/releases/download/${LUALS_VERSION}/lua-language-server-${LUALS_VERSION}-linux-x64.tar.gz" \
+            | tar -xz -C /tmp/luals
+          curl -fsSL "https://github.com/Ketho/vscode-wow-api/archive/refs/tags/${WOW_API_VERSION}.tar.gz" \
+            | tar -xz --strip-components=1 -C /tmp/wow-api "vscode-wow-api-${WOW_API_VERSION}/Annotations/Core"
+
+      - name: Download WoW Forever API types
+        run: |
+          mkdir -p types
+          curl -fsSL "https://raw.githubusercontent.com/Atraeau/WoW-Addons/main/types/WowForeverAPI.lua" -o types/WowForeverAPI.lua
+
+      - name: Run LuaLS lint (fail on any warning)
+        shell: pwsh
+        run: |
+          ./scripts/lint.ps1 `
+            -LuaLSPath /tmp/luals/bin/lua-language-server `
+            -WowApiDir /tmp/wow-api/Annotations/Core

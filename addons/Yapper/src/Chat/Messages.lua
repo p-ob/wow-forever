@@ -187,9 +187,11 @@ end
 ---@field sessionRightLine Texture
 ---@field sessionLabel FontString
 ---@field isSessionBreak? boolean
+---@field isFilteredSummary? boolean
 ---@field senderKey? string
 ---@field senderName? string
 ---@field rawText? string
+---@field filteredBy? string
 ---@field isBNet? boolean
 ---@field bnetKey? string
 ---@field msgRef? YapperMessage|YapperPartyMessage|YapperBNetMessage
@@ -207,6 +209,9 @@ end
 ---@field senderKey? string
 ---@field senderName? string
 ---@field rawText? string
+---@field repeatCount? integer
+---@field filteredBy? string
+---@field isFilteredSummary? boolean
 ---@field isBNet? boolean
 ---@field bnetKey? string
 ---@field msgRef? YapperMessage|YapperPartyMessage|YapperBNetMessage
@@ -407,7 +412,7 @@ local function getOrCreateMsgRow(index)
         end,
         onPlayerClick = function(self, pKey, button)
             if button == "RightButton" then
-                openMessageContextMenu(self)
+                openMessageContextMenu(self --[[@as YapperChatMsgRow]])
                 return
             end
             if IsShiftKeyDown and IsShiftKeyDown() then
@@ -438,7 +443,7 @@ local function getOrCreateMsgRow(index)
             return
         end
         if button == "RightButton" and (self.senderKey or self.isBNet or self.rawText) then
-            openMessageContextMenu(self)
+            openMessageContextMenu(self --[[@as YapperChatMsgRow]])
         end
     end)
 
@@ -553,10 +558,12 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 if cur.zone then
                     runZone = cur.zone
                 end
-                local kwLower = kw:lower()
-                if not seenKw[kwLower] and #keywords < 3 then
-                    seenKw[kwLower] = true
-                    table.insert(keywords, kw)
+                if kw then
+                    local kwLower = kw:lower()
+                    if not seenKw[kwLower] and #keywords < 3 then
+                        seenKw[kwLower] = true
+                        table.insert(keywords, kw)
+                    end
                 end
                 i = i + 1
             end
@@ -1266,6 +1273,7 @@ function ChatUI.RenderActiveConversation()
                 end
                 local tag = Util.FormatGroupChatTag(m.chatType)
                 local line
+                ---@type string?
                 local rowSenderKey = m.senderKey
                 if rowSenderKey == "" then
                     rowSenderKey = nil

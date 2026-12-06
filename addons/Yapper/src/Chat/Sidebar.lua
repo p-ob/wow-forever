@@ -88,6 +88,8 @@ local TRADE_SORT_ORDER = {
 ---@field classIcon Texture
 ---@field expandBtn Button
 ---@field expandArrow Texture
+---@field _topY? number
+---@field _bottomY? number
 ---@field badgeFrame Frame
 ---@field badgeBg Texture
 ---@field badge FontString

@@ -25,6 +25,7 @@ ChatUI.PARTY_LOOT_FILTERS = {
 ---@field divider Texture
 ---@field treeLine Texture
 ---@field expandLabel FontString
+---@field expandArrow? Texture
 ---@field icon Texture
 ---@field itemText FontString
 ---@field outcomeText FontString

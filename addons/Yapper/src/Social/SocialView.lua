@@ -1083,7 +1083,7 @@ function SocialView.Refresh()
     ui.scrollChild:SetWidth(contentW)
     local yOffset = 0
 
-    if state.subTab == "friends" then
+    if state.subTab == "friends" and roster then
         local needle = Util.Trim(state.searchQuery):lower()
         local matchedOnline = {}
         for i = 1, #roster.online do
@@ -1162,6 +1162,7 @@ function SocialView.Refresh()
                 if row._lastAnchorKey ~= anchorKey then
                     row._lastAnchorKey = anchorKey
                     row._invBtn:SetShown(canInvite)
+                    ---@type Region
                     local rightAnchor = canInvite and row._invBtn or row._dmBtn
                     if row._pinIcon then
                         row._pinIcon:ClearAllPoints()
@@ -1332,7 +1333,7 @@ function SocialView.Refresh()
             ui.footerText:SetText(string.format("%d online · %d guild members", guildRoster.onlineCount, guildRoster.totalCount))
             ui.hintText:SetText("Click to DM · Right-click for options")
         end
-    elseif state.subTab == "requests" then
+    elseif state.subTab == "requests" and invites then
         for i = 1, #invites do
             local inv = invites[i]
             local row = getOrCreateInviteRow(i)
@@ -1353,7 +1354,7 @@ function SocialView.Refresh()
         end
         ui.footerText:SetText(string.format("%d pending request%s", #invites, #invites == 1 and "" or "s"))
         ui.hintText:SetText("Accept or decline incoming Battle.net invites")
-    else
+    elseif ignores then
         for i = 1, #ignores do
             local ig = ignores[i]
             local row = getOrCreateIgnoreRow(i)
