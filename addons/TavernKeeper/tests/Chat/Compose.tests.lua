@@ -1,0 +1,542 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+return function(T)
+    T.suite("Chat/Compose", {
+        {
+            name = "BuildComposeBar tracks per-thread drafts, byte counter thresholds, and compose history navigation",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+
+                ChatUI.state.activeThreadId = "channel:General"
+                local input = ChatUI.ui.composeInput
+                local onTextChanged = input:GetScript("OnTextChanged")
+                local onArrowPressed = input:GetScript("OnArrowPressed")
+
+                -- Typing a short draft hides placeholder and keeps byte counter hidden
+                input:SetText("hello world")
+                onTextChanged(input, true)
+                T.assertFalse(ChatUI.ui.composePlaceholder:IsShown(), "placeholder hidden when text present")
+                T.assertFalse(ChatUI.ui.composeCounter:IsShown(), "counter hidden under 200 bytes")
+                T.assertEqual(ChatUI.state.drafts["channel:General"], "hello world", "draft stored for active thread")
+
+                -- Switching threads restores empty draft and preserves original thread draft
+                ChatUI.state.activeThreadId = "channel:Trade"
+                ChatUI.RestoreDraftForThread("channel:Trade")
+                T.assertEqual(input:GetText(), "", "Trade starts with empty draft")
+                T.assertTrue(ChatUI.ui.composePlaceholder:IsShown(), "placeholder shown when empty")
+
+                -- 210-byte draft shows amber N/255 counter
+                local medium = string.rep("a", 210)
+                input:SetText(medium)
+                onTextChanged(input, true)
+                T.assertTrue(ChatUI.ui.composeCounter:IsShown(), "counter visible at 210 bytes")
+                T.assertContains(ChatUI.ui.composeCounter:GetText(), "210/255", "counter shows byte count out of 255")
+
+                -- >255-byte draft shows multi-message chunk count
+                local longMsg = string.rep("word ", 70)
+                input:SetText(longMsg)
+                onTextChanged(input, true)
+                T.assertTrue(ChatUI.ui.composeCounter:IsShown(), "counter visible over 255 bytes")
+                T.assertContains(ChatUI.ui.composeCounter:GetText(), "msgs)", "counter shows multi-message chunk count")
+
+                -- Slash commands suppress the byte counter even when long
+                input:SetText("/macro " .. string.rep("x", 220))
+                onTextChanged(input, true)
+                T.assertFalse(ChatUI.ui.composeCounter:IsShown(), "counter hidden for slash commands")
+
+                -- Restoring original thread brings back its draft
+                ChatUI.state.activeThreadId = "channel:General"
+                ChatUI.RestoreDraftForThread("channel:General")
+                T.assertEqual(input:GetText(), "hello world", "General draft restored")
+
+                -- Arrow UP/DOWN navigates compose history and restores stashed draft
+                ChatUI.state.composeHistory:Push("older msg")
+                ChatUI.state.composeHistory:Push("newer msg")
+                onArrowPressed(input, "UP")
+                T.assertEqual(input:GetText(), "newer msg", "UP loads newest sent message")
+                onArrowPressed(input, "UP")
+                T.assertEqual(input:GetText(), "older msg", "second UP loads older message")
+                onArrowPressed(input, "DOWN")
+                T.assertEqual(input:GetText(), "newer msg", "DOWN moves forward")
+                onArrowPressed(input, "DOWN")
+                T.assertEqual(input:GetText(), "hello world", "DOWN past end restores stashed draft")
+            end,
+        },
+        {
+            name = "ConfigureComposeBar switches cleanly between writable, target-cycle, and readonly/joinable modes",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+
+                -- Readonly archive without join button
+                ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Archived party thread", nil)
+                T.assertFalse(ChatUI.ui.inputWrap:IsShown(), "input hidden in readonly mode")
+                T.assertTrue(ChatUI.ui.readOnlyBar:IsShown(), "readonly bar shown")
+                T.assertFalse(ChatUI.ui.readOnlyJoinBtn:IsShown(), "join button hidden when not joinable")
+                T.assertEqual(ChatUI.ui.readOnlyText:GetText(), "Archived party thread", "readonly label set")
+
+                -- Readonly unjoined channel with join button
+                ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Not joined to #Trade", "Trade")
+                T.assertTrue(ChatUI.ui.readOnlyJoinBtn:IsShown(), "join button shown for joinable channel")
+                T.assertEqual(ChatUI.state.joinableChannelName, "Trade", "joinable channel stored")
+
+                -- Writable with target cycle button
+                ChatUI.ConfigureComposeBar("write", "Message All Chat...", true, "Guild", "40ff40")
+                T.assertFalse(ChatUI.ui.readOnlyBar:IsShown(), "readonly bar hidden in write mode")
+                T.assertTrue(ChatUI.ui.inputWrap:IsShown(), "input shown in write mode")
+                T.assertTrue(ChatUI.ui.targetCycleBtn:IsShown(), "target cycle button shown")
+                T.assertContains(ChatUI.ui.targetCycleBtn._label:GetText(), "Guild", "target cycle label updated")
+                T.assertEqual(ChatUI.ui.composePlaceholder:GetText(), "Message All Chat...", "placeholder updated")
+            end,
+        },
+        {
+            name = "ValidateAllChatTarget falls back to first available target when previous target is no longer available",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                ChatUI.state.allChatTarget = { label = "Guild", chatType = "GUILD", colorHex = "40ff40" }
+                -- Not in a guild -> Guild is not in GetAvailableSendTargets
+                ChatUI.ValidateAllChatTarget()
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "SAY", "falls back to Say when Guild unavailable")
+            end,
+        },
+        {
+            name = "OnEnterPressed routes slash commands, public channels, System guard, DMs, and Raid Warning cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                local input = ChatUI.ui.composeInput
+                local onEnter = input:GetScript("OnEnterPressed")
+
+                local sentCalls = {}
+                ns.Actions.SendChat = function(msg, chatType, target, langId)
+                    table.insert(sentCalls, { kind = "chat", msg = msg, chatType = chatType, target = target, langId = langId })
+                    return true
+                end
+                ns.Actions.SendRaidWarning = function(msg)
+                    table.insert(sentCalls, { kind = "rw", msg = msg })
+                    return true
+                end
+                ns.Actions.SendGroupChat = function(msg)
+                    table.insert(sentCalls, { kind = "group", msg = msg })
+                    return true
+                end
+                ns.Actions.SendWhisper = function(key, _, msg)
+                    table.insert(sentCalls, { kind = "whisper", key = key, msg = msg })
+                    return true
+                end
+
+                local handedOffSlash = nil
+                Mock.Stub("ChatFrame_OpenChat", function(cmd)
+                    handedOffSlash = cmd
+                end)
+
+                -- 1. Protected slash command hands off to ChatFrame_OpenChat
+                ChatUI.state.activeThreadId = "channel:General"
+                input:SetText("/cast Hearthstone")
+                onEnter(input)
+                T.assertEqual(handedOffSlash, "/cast Hearthstone", "protected slash handed off to default chat")
+                T.assertEqual(input:GetText(), "", "input cleared after handoff")
+
+                -- 2. Custom channel send
+                input:SetText("LFM Deadmines")
+                onEnter(input)
+                T.assertEqual(#sentCalls, 1, "channel message sent")
+                T.assertEqual(sentCalls[1].chatType, "CHANNEL", "CHANNEL chatType")
+                T.assertEqual(sentCalls[1].target, "General", "General target")
+                T.assertEqual(input:GetText(), "", "input cleared after send")
+
+                -- 3. Guild and Officer channels
+                ChatUI.state.activeThreadId = "channel:Guild"
+                input:SetText("hey guild")
+                onEnter(input)
+                T.assertEqual(sentCalls[2].chatType, "GUILD", "GUILD chatType")
+
+                ChatUI.state.activeThreadId = "channel:Officer"
+                input:SetText("officer note")
+                onEnter(input)
+                T.assertEqual(sentCalls[3].chatType, "OFFICER", "OFFICER chatType")
+
+                -- 4. System channel blocks plain text (command-only)
+                local printed = {}
+                Mock.Stub("print", function(m) table.insert(printed, tostring(m)) end)
+                ChatUI.state.activeThreadId = "channel:System"
+                input:SetText("plain text in system")
+                onEnter(input)
+                T.assertEqual(#sentCalls, 3, "plain text not sent in System channel")
+                T.assertContains(printed[#printed], "command-only", "System channel explains command-only rule")
+
+                -- 5. Active party thread sends group chat or raid warning based on groupSendMode
+                Mock.SetState({ inGroup = true, inRaid = true })
+                local party = ns.Store.SyncActiveParty("Raid-Compose-1", true)
+                ChatUI.state.activeThreadId = "party:" .. party.id
+                ChatUI.state.groupSendMode = "GROUP"
+                input:SetText("pulling in 3")
+                onEnter(input)
+                T.assertEqual(sentCalls[4].kind, "group", "GROUP mode uses SendGroupChat")
+
+                ChatUI.state.groupSendMode = "RAID_WARNING"
+                input:SetText("STACK ON STAR")
+                onEnter(input)
+                T.assertEqual(sentCalls[5].kind, "rw", "RAID_WARNING mode uses SendRaidWarning")
+            end,
+        },
+        {
+            name = "GetWhisperAutocompleteCandidates orders party/raid, online friends/guildmates, recent DMs, and recent chatters with prefix matching and deduplication",
+            fn = function()
+                Mock.Reset()
+                Mock.SetState({ realm = "Camelot", playerName = "Alself", playerGuid = "Player-1001-0000SELF" })
+                local ns = Mock.LoadTavernKeeperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                -- Tier 1: Active party members (including self, cross-realm, and a player who also appears in friends & DMs)
+                Mock.SetState({ inGroup = true, inRaid = false })
+                local party = ns.Store.SyncActiveParty("Party-AC-1", true)
+                party.members["Alself-Camelot"] = { key = "Alself-Camelot", name = "Alself", guid = "Player-1001-0000SELF" }
+                party.members["Alice-Camelot"] = { key = "Alice-Camelot", name = "Alice" }
+                party.members["Alaric-Camelot"] = { key = "Alaric-Camelot", name = "Alaric" }
+                party.members["Alphonse-OtherRealm"] = { key = "Alphonse-OtherRealm", name = "Alphonse-OtherRealm" }
+                party.members["Algone-Camelot"] = { key = "Algone-Camelot", name = "Algone", left = true }
+
+                -- Tier 2a: Character friends (online + offline + duplicate of party member Alice)
+                local charFriends = {
+                    { name = "Albert", connected = true },
+                    { name = "Alice", connected = true },
+                    { name = "Alina", connected = false },
+                    { name = "Bob", connected = true },
+                }
+                Mock.Stub("C_FriendList", {
+                    GetNumFriends = function() return #charFriends end,
+                    GetFriendInfoByIndex = function(i) return charFriends[i] end,
+                })
+
+                -- Tier 2b: Guild roster (online + offline + self)
+                local guildRows = {
+                    { "Alfred-Camelot", "Member", 1, 60, "Mage", "Stormwind", "", "", true, 0, "MAGE" },
+                    { "Aloysius-Camelot", "Member", 1, 60, "Warrior", "Stormwind", "", "", false, 0, "WARRIOR" },
+                    { "Alself-Camelot", "Leader", 0, 60, "Paladin", "Stormwind", "", "", true, 0, "PALADIN" },
+                }
+                Mock.Stub("IsInGuild", function() return true end)
+                Mock.Stub("GetNumGuildMembers", function() return #guildRows, 2 end)
+                Mock.Stub("GetGuildRosterInfo", function(i)
+                    local r = guildRows[i]
+                    if r then
+                        return unpack(r)
+                    end
+                end)
+                ns.Actions.RefreshGuildCache()
+
+                -- Tier 3a & 3b: Recent DM partners (plus BNet DM & archived recycled-name key which should be skipped) and recent chatters
+                local mockNow = 1000
+                Mock.Stub("time", function() return mockNow end)
+                ns.Store.RecordMessage("older chatter", "Alistair-Camelot", "General", "General", "Player-1001-0000C001", 2001)
+                mockNow = 1005
+                ns.Store.RecordMessage("old pinned dm", "Alpin-Camelot", "Whisper", "Whisper", "Player-1001-0000C006", 2007)
+                ns.Store.SetDMPinned("Alpin-Camelot", true)
+                mockNow = 1010
+                ns.Store.RecordMessage("hey there", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000C002", 2002)
+                mockNow = 1020
+                ns.Store.RecordMessage("newer chatter", "Alan-Camelot", "General", "General", "Player-1001-0000C003", 2003)
+                mockNow = 1030
+                ns.Store.RecordMessage("surname chatter", "Alvar Thornfield-Camelot", "General", "General", "Player-1001-0000C004", 2004)
+                mockNow = 1040
+                ns.Store.RecordMessage("dm ping", "Alex-Camelot", "Whisper", "Whisper", "Player-1001-0000C005", 2005)
+                ns.Store.RecordBNetMessage("alexbnet#1234", "AlexBNet", "AlexBNet#1234", 42, "bnet hi", false, 2006)
+                -- Simulate an archived recycled-name record in Store ("<Name>-<Realm>#<GUID>")
+                local db = ns.Store.GetDB()
+                db.players["Alarchived-Camelot#DEAD"] = { name = "Alarchived", lastSeen = 1050, messages = {} }
+                table.insert(ns.Store.GetChronologicalFeed(), { t = 1050, c = 1, m = "archived", playerKey = "Alarchived-Camelot#DEAD" })
+
+                local matches = ChatUI.GetWhisperAutocompleteCandidates("al")
+                local expected = {
+                    "Alaric",              -- Tier 1 (party, alphabetical)
+                    "Alice",               -- Tier 1 (party, deduplicated from friends & DMs)
+                    "Alphonse-OtherRealm", -- Tier 1 (party, cross-realm preserved)
+                    "Albert",              -- Tier 2a (online character friend; offline Alina skipped)
+                    "Alfred",              -- Tier 2b (online guildmate; offline Aloysius & self skipped)
+                    "Alex",                -- Tier 3a (newer unpinned DM sorts before older pinned DM; BNet DM skipped)
+                    "Alpin",               -- Tier 3a (older pinned DM)
+                    "Alvar",               -- Tier 3b (most recent chatter, surname stripped to whisper token; archived #DEAD skipped)
+                    "Alan",                -- Tier 3b (older chatter)
+                    "Alistair",            -- Tier 3b (oldest chatter)
+                }
+                T.assertEqual(#matches, #expected, "exact candidate count excluding self, offline, left, BNet, and non-matching")
+                for i = 1, #expected do
+                    T.assertEqual(matches[i], expected[i], "priority slot " .. i .. " matches " .. expected[i])
+                end
+
+                -- Case-insensitive prefix filtering
+                local crossMatches = ChatUI.GetWhisperAutocompleteCandidates("ALPHONSE-O")
+                T.assertEqual(#crossMatches, 1, "cross-realm prefix matches case-insensitively")
+                T.assertEqual(crossMatches[1], "Alphonse-OtherRealm", "cross-realm target returned")
+
+                local bobMatches = ChatUI.GetWhisperAutocompleteCandidates("bo")
+                T.assertEqual(#bobMatches, 1, "matches non-al friend")
+                T.assertEqual(bobMatches[1], "Bob", "Bob matched")
+
+                T.assertEqual(#ChatUI.GetWhisperAutocompleteCandidates("zzz"), 0, "unmatched prefix returns empty list")
+            end,
+        },
+        {
+            name = "OnTabPressed autocompletes and cycles /w, /whisper, /tell, and /t targets forward and backward, and falls back to target cycling otherwise",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                ChatUI.ui.inputWrap:Show()
+
+                -- Seed 3 matching players in priority order: Alice (party), Albert (friend), Alex (recent chatter)
+                Mock.SetState({ inGroup = true })
+                local party = ns.Store.SyncActiveParty("Party-Tab-1", true)
+                party.members["Alice-Camelot"] = { key = "Alice-Camelot", name = "Alice" }
+
+                Mock.Stub("C_FriendList", {
+                    GetNumFriends = function() return 1 end,
+                    GetFriendInfoByIndex = function() return { name = "Albert", connected = true } end,
+                })
+                ns.Store.RecordMessage("hi", "Alex-Camelot", "General", "General", "Player-1001-0000D001", 3001)
+
+                local input = ChatUI.ui.composeInput
+                local onTab = input:GetScript("OnTabPressed")
+                local onTextChanged = input:GetScript("OnTextChanged")
+
+                local shiftDown = false
+                Mock.Stub("IsShiftKeyDown", function() return shiftDown end)
+
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.state.allChatTarget = { label = "Say", chatType = "SAY", colorHex = "f0f0f0" }
+
+                -- 1. /w al + repeated Tab cycles Alice -> Albert -> Alex -> Alice, without changing All Chat target
+                input:SetText("/w al")
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Alice ", "first Tab completes highest-priority match with trailing space")
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "SAY", "All Chat target unchanged during whisper completion")
+
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Albert ", "second Tab cycles to online friend")
+
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Alex ", "third Tab cycles to recent chatter")
+
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Alice ", "fourth Tab wraps around to first match")
+
+                -- 2. Shift+Tab cycles backward
+                shiftDown = true
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Alex ", "Shift+Tab wraps backward to last match")
+                onTab(input)
+                T.assertEqual(input:GetText(), "/w Albert ", "second Shift+Tab steps backward")
+                shiftDown = false
+
+                -- 3. /whisper, /tell, and /t preserve their typed command prefix
+                input:SetText("/whisper al")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(input:GetText(), "/whisper Alice ", "/whisper prefix preserved")
+
+                input:SetText("/tell al")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(input:GetText(), "/tell Alice ", "/tell prefix preserved")
+
+                input:SetText("/t al")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(input:GetText(), "/t Alice ", "/t prefix preserved")
+
+                -- 4. Fallback to CycleComposeTarget when NOT completing a whisper target:
+                --    a) Normal message
+                input:SetText("hello world")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "YELL", "normal text falls back to All Chat target cycling (Say -> Yell)")
+                T.assertEqual(input:GetText(), "hello world", "normal text left untouched")
+
+                --    b) Whisper message body already started (Yell -> Party since inGroup = true)
+                input:SetText("/w Alice hello")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "PARTY", "completed whisper with message body falls back to target cycling (Yell -> Party)")
+                T.assertEqual(input:GetText(), "/w Alice hello", "whisper message body left untouched")
+
+                --    c) Non-whisper slash command (Party -> Say)
+                input:SetText("/say al")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "SAY", "non-whisper slash command falls back to target cycling (Party -> Say)")
+                T.assertEqual(input:GetText(), "/say al", "non-whisper slash command left untouched")
+
+                --    d) Whisper prefix with no matching player (Say -> Yell)
+                input:SetText("/w zzz")
+                onTextChanged(input, true)
+                onTab(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "YELL", "unmatched whisper prefix falls back to target cycling (Say -> Yell)")
+                T.assertEqual(input:GetText(), "/w zzz", "unmatched whisper text left untouched")
+            end,
+        },
+        {
+            name = "Bare channel-switch shorthands (/g, /2, /y, /rw, /w <name>) switch compose target or open DM cleanly without losing focus or drafts",
+            fn = function()
+                Mock.Reset()
+                Mock.SetState({ inGroup = true, inRaid = true })
+                _G.UnitIsGroupLeader = function() return true end
+                _G.IsInGuild = function() return true end
+                _G.GetChannelList = function()
+                    return 1, "General - Orgrimmar", false, 2, "Trade - City", false
+                end
+                local ns = Mock.LoadTavernKeeperChatUI()
+                ns.Store.Init()
+
+                local ChatUI = ns._ChatUI
+                local openedDM, selectedThread, blizzFallback = nil, nil, nil
+                ns.UI.ChatWindow.OpenDM = function(key) openedDM = key end
+                ns.UI.ChatWindow.Refresh = function() end
+                ChatUI.SelectThread = function(tid)
+                    -- Mirror real SelectThread draft save/restore semantics
+                    ChatUI.state.drafts[ChatUI.state.activeThreadId] = ChatUI.ui.composeInput:GetText()
+                    selectedThread = tid
+                    ChatUI.state.activeThreadId = tid
+                    ChatUI.ui.composeInput:SetText(ChatUI.state.drafts[tid] or "")
+                end
+                _G.ChatFrame_OpenChat = function(txt) blizzFallback = txt end
+
+                local parent = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(parent)
+                local input = ChatUI.ui.composeInput
+                local onEnter = input:GetScript("OnEnterPressed")
+                local clearFocusCount = 0
+                local origClearFocus = input.ClearFocus
+                input.ClearFocus = function(self)
+                    clearFocusCount = clearFocusCount + 1
+                    if origClearFocus then origClearFocus(self) end
+                end
+
+                -- 1. Bare /g inside All Chat switches sticky allChatTarget to GUILD & keeps focus
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.state.allChatTarget = { label = "Say", chatType = "SAY", colorHex = "ffffff" }
+                input:SetText("/g")
+                onEnter(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "GUILD", "bare /g switches All Chat send target to GUILD")
+                T.assertEqual(input:GetText(), "", "compose input cleared after bare /g")
+                T.assertEqual(clearFocusCount, 0, "bare /g keeps compose focus")
+                T.assertNil(blizzFallback, "did not fall through to Blizzard chat")
+
+                -- 2. Bare /2 inside All Chat selects Trade (channel #2), not General (#1)
+                input:SetText("/2")
+                onEnter(input)
+                T.assertEqual(ChatUI.state.allChatTarget.chatType, "CHANNEL", "bare /2 switches All Chat to CHANNEL")
+                T.assertEqual(ChatUI.state.allChatTarget.target, "Trade", "bare /2 specifically selects Trade")
+
+                -- 3. Bare /y outside All Chat sets localSubMode, clears source draft, and preserves destination draft
+                ChatUI.state.activeThreadId = "channel:General"
+                ChatUI.state.drafts["channel:Local"] = "unsent local draft"
+                input:SetText("/y")
+                onEnter(input)
+                T.assertEqual(selectedThread, "channel:Local", "bare /y selects #Local")
+                T.assertEqual(ChatUI.state.localSubMode, "YELL", "bare /y sets localSubMode to YELL")
+                T.assertNil(ChatUI.state.drafts["channel:General"], "source thread draft cleared (no leftover /y)")
+                T.assertEqual(input:GetText(), "unsent local draft", "destination thread draft preserved")
+                T.assertEqual(clearFocusCount, 0, "bare /y keeps compose focus")
+
+                -- 4. Bare /2 outside All Chat jumps directly to #Trade
+                input:SetText("/2")
+                onEnter(input)
+                T.assertEqual(selectedThread, "channel:Trade", "bare /2 outside All Chat selects #Trade")
+
+                -- 5. Bare /rw in a raid as leader switches groupSendMode to RAID_WARNING
+                ns.Store.SyncActiveParty("Raid-1")
+                input:SetText("/rw")
+                onEnter(input)
+                T.assertEqual(ChatUI.state.groupSendMode, "RAID_WARNING", "bare /rw sets groupSendMode to RAID_WARNING")
+
+                -- 6. Bare /w Alice opens Alice's DM thread
+                ns.Store.RecordMessage("hi", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0001", 1)
+                input:SetText("/w Alice")
+                onEnter(input)
+                T.assertEqual(openedDM, "Alice-Camelot", "bare /w Alice opens Alice DM thread")
+                T.assertNil(blizzFallback, "bare /w did not fall through to Blizzard chat")
+
+                _G.ChatFrame_OpenChat = nil
+                _G.IsInGuild = nil
+                _G.GetChannelList = nil
+            end,
+        },
+        {
+            name = "Normal keystrokes under 200 bytes do not re-anchor composeInput and focus skips sidebar rebuild when unread is 0",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local sidebarRenders = 0
+                ChatUI.RenderSidebar = function() sidebarRenders = sidebarRenders + 1 end
+                ChatUI.NotifyExternalBadges = function() end
+                ChatUI.ClearUnreadForActiveView = function()
+                    ns.Store.ClearUnread(ChatUI.state.activeThreadId)
+                end
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                local input = ChatUI.ui.composeInput
+                local onTextChanged = input:GetScript("OnTextChanged")
+                local onFocusGained = input:GetScript("OnEditFocusGained")
+
+                local setPointCalls = 0
+                local origSetPoint = input.SetPoint
+                input.SetPoint = function(self, ...)
+                    setPointCalls = setPointCalls + 1
+                    return origSetPoint(self, ...)
+                end
+
+                -- Normal typing under 200 bytes should never re-anchor the EditBox
+                for _, s in ipairs({ "h", "he", "hel", "hell", "hello guild!" }) do
+                    input:SetText(s)
+                    onTextChanged(input, true)
+                end
+                T.assertEqual(setPointCalls, 0, "no SetPoint calls during normal typing under 200 bytes")
+
+                -- Crossing 200 bytes shows counter and adjusts inset once
+                input:SetText(string.rep("a", 210))
+                onTextChanged(input, true)
+                T.assertEqual(setPointCalls, 1, "SetPoint called once when counter appears")
+
+                -- Focusing with 0 unread skips RenderSidebar
+                onFocusGained(input)
+                T.assertEqual(sidebarRenders, 0, "OnEditFocusGained skips RenderSidebar when no unread cleared")
+
+                -- Focusing with unread present clears it and rebuilds sidebar
+                ChatUI.state.activeThreadId = "channel:Guild"
+                ns.Store.IncrementUnread("channel:Guild")
+                onFocusGained(input)
+                T.assertEqual(sidebarRenders, 1, "OnEditFocusGained rebuilds sidebar when unread was cleared")
+            end,
+        },
+    })
+end

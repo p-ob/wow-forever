@@ -1,0 +1,815 @@
+---@diagnostic disable: undefined-global, undefined-field, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+return function(T)
+    T.suite("UI/Smoke", {
+        {
+            name = "Full TavernKeeper.toc loads cleanly, initializes all views, processes live events, and renders every tab without error",
+            fn = function()
+                Mock.Reset()
+                local ns, loadedFiles = Mock.LoadTavernKeeperFull()
+                T.assertTrue(#loadedFiles >= 35, "loaded all Lua files from TavernKeeper.toc")
+                T.assertNotNil(ns.Store, "Store loaded")
+                T.assertNotNil(ns.UI and ns.UI.MainWindow, "MainWindow loaded")
+                T.assertNotNil(ns.UI and ns.UI.ChatWindow, "ChatWindow loaded")
+                T.assertNotNil(ns.UI and ns.UI.AnalyticsView, "AnalyticsView loaded")
+                T.assertNotNil(ns.UI and ns.UI.SocialView, "SocialView loaded")
+                T.assertNotNil(ns.UI and ns.UI.SettingsView, "SettingsView loaded")
+                T.assertNotNil(ns.UI and ns.UI.MinimapButton, "MinimapButton loaded")
+
+                -- Boot lifecycle
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                -- Seed realistic live traffic (public, DM, guild, system, combat, party, loot, and a secret payload)
+                Mock.SetGuidInfo("Player-1001-0000BBBB", "Hunter", "HUNTER", "Orc", "Orc", 2, "Borin Ironbrook", "Camelot")
+                Mock.SetGuidInfo("Player-1001-0000CCCC", "Mage", "MAGE", "Human", "Human", 3, "Elara Vance", "Camelot")
+                Mock.Stub("IsInGuild", function() return true end)
+                Mock.Stub("GetGuildInfo", function() return "Knights of Camelot" end)
+
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "LFM UBRS need tank https://example.com", "Borin Ironbrook-Camelot", "", "5. LookingForGroup 52", "", "", 0, 5, "LookingForGroup 52", 0, 1001, "Player-1001-0000BBBB")
+                Mock.FireEvent("CHAT_MSG_CHANNEL", Mock.SECRET, "Borin Ironbrook-Camelot", "", "1. General", "", "", 0, 1, "General", 0, 1002, "Player-1001-0000BBBB")
+                Mock.FireEvent("CHAT_MSG_WHISPER", "got room for a mage?", "Elara Vance-Camelot", "", "", "", "", 0, 0, "", 0, 1003, "Player-1001-0000CCCC")
+                Mock.FireEvent("CHAT_MSG_GUILD", "raid invites in 10m", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 1004, "Player-1001-0000BBBB")
+                Mock.FireEvent("GUILD_MOTD", "Raid tonight at 8pm!")
+                Mock.FireEvent("CHAT_MSG_SKILL", "Your skill in Herbalism has increased to 75.", "", "", "", "", "", 0, 0, "", 0, 1005, "")
+                Mock.FireEvent("CHAT_MSG_COMBAT_XP_GAIN", "Defias Pillager dies, you gain 250 experience.", "", "", "", "", "", 0, 0, "", 0, 1006, "")
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                Mock.SetUnit("party1", { name = "Borin", class = "HUNTER", guid = "Player-1001-0000BBBB" })
+                Mock.FireEvent("GROUP_JOINED", 1, "Party-SMOKE-1")
+                Mock.FireEvent("CHAT_MSG_PARTY", "omw to entrance", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 1007, "Player-1001-0000BBBB")
+                Mock.FireEvent("READY_CHECK", "Aria")
+                Mock.FireEvent("READY_CHECK_CONFIRM", "party1", true)
+                Mock.FireEvent("CHAT_MSG_LOOT", "You won: |cff0070dd|Hitem:5194::::::::20:::::::|h[Taskmaster Axe]|h|r")
+                Mock.FlushTimers()
+
+                local activeParty = ns.Store.GetActiveParty()
+                T.assertNotNil(activeParty, "active party created from GROUP_JOINED")
+                T.assertNil(ns.Store.GetChannelId("General"), "Mock.SECRET channel message dropped safely")
+
+                -- Show main window and exercise every primary tab
+                ns.UI.MainWindow.Show()
+                T.assertTrue(ns.UI.MainWindow.IsShown(), "MainWindow is shown")
+                local tabs = { "chat", "social", "analytics", "settings", "chat" }
+                for i = 1, #tabs do
+                    ns.UI.MainWindow.SetTab(tabs[i])
+                    T.assertEqual(ns.UI.MainWindow.GetActiveTab(), tabs[i], "switched to tab " .. tabs[i])
+                    if tabs[i] == "social" and ns.UI.SocialView and ns.UI.SocialView.SetSubTab then
+                        local subTabs = { "friends", "guild", "requests", "ignore", "friends" }
+                        for j = 1, #subTabs do
+                            ns.UI.SocialView.SetSubTab(subTabs[j])
+                            T.assertEqual(ns.UI.SocialView.GetSubTab(), subTabs[j], "switched to social sub-tab " .. subTabs[j])
+                        end
+                    end
+                    ns.UI.MainWindow.Refresh({ fullChat = true })
+                    Mock.FlushTimers()
+                end
+                ns.UI.MainWindow.ToggleCollapse()
+                T.assertTrue(ns.UI.MainWindow.IsCollapsed(), "MainWindow collapses cleanly")
+                ns.UI.MainWindow.ToggleCollapse()
+                T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "MainWindow expands cleanly")
+
+                -- Exercise Lock Window toggle across collapse/expand
+                ns.Store.SetWindowLocked(true)
+                ns.UI.MainWindow.ApplyLockState()
+                local mainFrame = ns.UI.MainWindow.GetFrame()
+                T.assertFalse(mainFrame:IsMovable(), "MainWindow is not movable when locked")
+                T.assertFalse(mainFrame:IsResizable(), "MainWindow is not resizable when locked")
+                ns.UI.MainWindow.ToggleCollapse()
+                ns.UI.MainWindow.ToggleCollapse()
+                T.assertFalse(mainFrame:IsResizable(), "MainWindow remains locked after expand")
+                ns.Store.SetWindowLocked(false)
+                ns.UI.MainWindow.ApplyLockState()
+                T.assertTrue(mainFrame:IsMovable(), "MainWindow movable restored when unlocked")
+                T.assertTrue(mainFrame:IsResizable(), "MainWindow resizable restored when unlocked")
+
+                -- Exercise Chat threads + Party hub sub-tabs (chat, roster, loot, stats)
+                ns.UI.ChatWindow.OpenDM("Elara Vance-Camelot")
+                local partyTabs = { "chat", "roster", "loot", "stats" }
+                for i = 1, #partyTabs do
+                    ns.UI.ChatWindow.OpenParty(activeParty.id, partyTabs[i])
+                    Mock.FlushTimers()
+                end
+
+                -- Exercise DetailDrawer, CopyDialog, and MinimapButton
+                if ns.UI.DetailDrawer and ns.UI.DetailDrawer.Show then
+                    ns.UI.DetailDrawer.Show("Borin Ironbrook-Camelot")
+                    ns.UI.DetailDrawer.Hide()
+                end
+                if ns.UI.CopyDialog and ns.UI.CopyDialog.Show then
+                    ns.UI.CopyDialog.Show("https://example.com")
+                    ns.UI.CopyDialog.Hide()
+                end
+                ns.UI.MinimapButton.UpdateUnreadBadge()
+                ns.UI.MinimapButton.Toggle()
+                ns.UI.MinimapButton.Toggle()
+
+                -- Exercise slash commands end-to-end
+                local runSlash = SlashCmdList["TAVERNKEEPER"]
+                T.assertNotNil(runSlash, "/tk slash command registered")
+                runSlash("")
+                runSlash("settings")
+                runSlash("help")
+                Mock.FlushTimers()
+            end,
+        },
+        {
+            name = "Idle auto-fade opacity and combat auto-collapse work cleanly without corrupting persisted state",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                mw.Show("chat")
+                local mainFrame = mw.GetFrame()
+                T.assertNotNil(mainFrame, "MainWindow frame exists")
+
+                -- 1. Idle opacity Off: no OnUpdate fade loop, stays at WindowOpacity
+                ns.Store.SetWindowOpacity(0.90)
+                ns.Store.SetIdleOpacity(nil)
+                mw.ApplyOpacity()
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "active opacity applied when idle fade is off")
+                T.assertNil(mainFrame:GetScript("OnUpdate"), "no OnUpdate script when idle fade is off")
+
+                -- 2. Idle opacity On (40%): fades when unhovered/unfocused, restores on hover or compose focus
+                local hovered = false
+                mainFrame.IsMouseOver = function() return hovered end
+                ns.Store.SetIdleOpacity(0.40)
+                mw.ApplyOpacity()
+                T.assertNotNil(mainFrame:GetScript("OnUpdate"), "OnUpdate attached when idle fade is enabled")
+                T.assertEqual(mainFrame:GetAlpha(), 0.40, "fades to idle opacity when unhovered and unfocused")
+
+                -- Hover restores active opacity immediately on the first OnUpdate tick (no 80ms throttle or slow fade-in)
+                hovered = true
+                local onUpdate = mainFrame:GetScript("OnUpdate")
+                onUpdate(mainFrame, 0.016)
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "restores active opacity immediately on hover")
+
+                hovered = false
+                mw.UpdateFade(0, true)
+                T.assertEqual(mainFrame:GetAlpha(), 0.40, "returns to idle opacity when mouse leaves")
+
+                -- Focusing compose input restores full active opacity immediately even while unhovered
+                local composeInput = ns._ChatUI.ui.composeInput
+                composeInput:SetFocus()
+                onUpdate(mainFrame, 0.016)
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "restores active opacity immediately when compose input is focused")
+                composeInput:ClearFocus()
+
+                -- Simulating Alt+Z (OnHide then OnShow without MainWindow.Show) reattaches the fade updater
+                local onHide = mainFrame:GetScript("OnHide")
+                local onShow = mainFrame:GetScript("OnShow")
+                onHide(mainFrame)
+                T.assertNil(mainFrame:GetScript("OnUpdate"), "OnUpdate detached on hide")
+                onShow(mainFrame)
+                T.assertNotNil(mainFrame:GetScript("OnUpdate"), "OnUpdate reattached on show")
+
+                -- Turning idle opacity back off removes OnUpdate and restores active opacity
+                ns.Store.SetIdleOpacity(nil)
+                mw.ApplyOpacity()
+                T.assertNil(mainFrame:GetScript("OnUpdate"), "OnUpdate removed when idle fade disabled")
+                T.assertEqual(mainFrame:GetAlpha(), 0.90, "active opacity restored when idle fade disabled")
+
+                -- 3. Auto-collapse in combat
+                T.assertFalse(mw.IsCollapsed(), "starts expanded")
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(mw.IsCollapsed(), "stays expanded when auto-collapse is disabled")
+
+                ns.Store.SetAutoCollapseInCombat(true)
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                T.assertTrue(mw.IsCollapsed(), "auto-collapses on entering combat")
+                T.assertFalse(ns.Store.GetChatWindowConfig().collapsed, "combat auto-collapse does not overwrite persisted collapsed preference")
+
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+                T.assertFalse(mw.IsCollapsed(), "restores expanded state on leaving combat")
+
+                -- Already manually collapsed before combat is not auto-expanded when leaving combat
+                mw.SetCollapsed(true)
+                T.assertTrue(mw.IsCollapsed(), "manually collapsed before combat")
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(mw.IsCollapsed(), "remains collapsed if it was already collapsed before combat")
+            end,
+        },
+        {
+            name = "Collapsible chat sidebar hides sidebar, expands conversation pane, persists state, and shows other-thread unread badge",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                local cw = ns.UI.ChatWindow
+                local ui = ns._ChatUI.ui
+                mw.Show("chat")
+
+                T.assertFalse(cw.IsSidebarCollapsed(), "sidebar starts expanded")
+                T.assertTrue(ui.sidebarWrap:IsShown(), "sidebar frame is shown")
+                T.assertEqual(ui.sidebarToggleBtn._icon._chevronDir, "left", "expanded toggle button shows left chevron")
+
+                -- Collapse sidebar via toggle button click
+                local onClick = ui.sidebarToggleBtn:GetScript("OnClick")
+                onClick(ui.sidebarToggleBtn, "LeftButton")
+                T.assertTrue(cw.IsSidebarCollapsed(), "sidebar marked collapsed")
+                T.assertTrue(ns.Store.GetChatSidebarCollapsed(), "collapsed state persisted in Store")
+                T.assertFalse(ui.sidebarWrap:IsShown(), "sidebar frame hidden")
+                T.assertEqual(ui.sidebarToggleBtn._icon._chevronDir, "right", "collapsed toggle button shows right chevron when no other unreads")
+                T.assertFalse(ui.sidebarToggleBtn._unreadLabel:IsShown(), "collapsed toggle button hides unread label when 0 other unreads")
+
+                -- Incoming unread messages update the collapsed toggle button without leaking border textures
+                local initialBorders = ui.sidebarToggleBtn._borders
+                ns._ChatUI.state.activeThreadId = "channel:General"
+                ns.Store.RecordMessage("ping!", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000A111", 9001)
+                cw.OnNewMessage("dm:Alice-Camelot", false, "ping!")
+                T.assertEqual(ui.sidebarToggleBtn._icon._chevronDir, "right", "collapsed toggle button keeps expand chevron")
+                T.assertTrue(ui.sidebarToggleBtn._unreadLabel:IsShown(), "collapsed toggle button shows unread label for other thread")
+                T.assertEqual(ui.sidebarToggleBtn._unreadLabel:GetText(), "1", "collapsed toggle button shows unread count for other thread")
+                T.assertEqual(ui.sidebarToggleBtn._borders, initialBorders, "recolors cached border textures instead of creating new ones")
+
+                -- Toggling sidebar while viewing a party subtab re-renders the active party subtab
+                Mock.SetState({ inGroup = true })
+                local activeParty = ns.Store.SyncActiveParty("Party-Sidebar-1", true)
+                cw.OpenParty(activeParty.id, "roster")
+                local renderCalls = 0
+                local origRender = ns._ChatUI.RenderActiveConversation
+                ns._ChatUI.RenderActiveConversation = function()
+                    renderCalls = renderCalls + 1
+                    return origRender()
+                end
+                onClick(ui.sidebarToggleBtn, "LeftButton")
+                ns._ChatUI.RenderActiveConversation = origRender
+                T.assertTrue(renderCalls >= 1, "re-renders active party subtab when toggling sidebar")
+                T.assertFalse(cw.IsSidebarCollapsed(), "sidebar marked expanded")
+                T.assertFalse(ns.Store.GetChatSidebarCollapsed(), "expanded state persisted in Store")
+                T.assertTrue(ui.sidebarWrap:IsShown(), "sidebar frame shown again")
+                T.assertEqual(ui.sidebarToggleBtn._icon._chevronDir, "left", "expanded toggle button returns to left chevron")
+                T.assertFalse(ui.sidebarToggleBtn._unreadLabel:IsShown(), "expanded toggle button hides unread label")
+            end,
+        },
+        {
+            name = "Font family, outline/shadow, and Blizzard ChatTypeInfo color sync apply live across chat stream, sidebar, compose, and DMs",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                local cw = ns.UI.ChatWindow
+                local ui = ns._ChatUI.ui
+                mw.Show("chat")
+
+                -- Seed messages in General and DM so stream + sidebar rows exist
+                ns.Store.RecordMessage("hello general", "Alice-Camelot", "General", "General - Elwynn Forest", "Player-1001-0000A111", 9101)
+                ns.Store.RecordMessage("secret whisper", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000A111", 9102)
+                cw.Refresh()
+
+                -- 1. Built-in font family + outline updates stream, sidebar, and compose live
+                ns.Store.SetChatFontFamily("arialn")
+                ns.Store.SetChatFontStyle("outline")
+                cw.ApplyTypography()
+
+                local pPath, _, pFlags = ui.composePlaceholder:GetFont()
+                T.assertEqual(pPath, "Fonts\\ARIALN.TTF", "compose placeholder updated to Arial Narrow")
+                T.assertEqual(pFlags, "OUTLINE", "compose placeholder received OUTLINE flag")
+
+                local msgRow = ns._ChatUI.state.msgPool[1]
+                T.assertNotNil(msgRow, "chat message row rendered")
+                local mPath, _, mFlags = msgRow.text:GetFont()
+                T.assertEqual(mPath, "Fonts\\ARIALN.TTF", "chat message row updated to Arial Narrow")
+                T.assertEqual(mFlags, "OUTLINE", "chat message row received OUTLINE flag")
+
+                local sideRow = ns._ChatUI.state.sidebarPool[1]
+                T.assertNotNil(sideRow, "sidebar row rendered")
+                local sPath, _, sFlags = sideRow.label:GetFont()
+                T.assertEqual(sPath, "Fonts\\ARIALN.TTF", "sidebar row updated to Arial Narrow")
+                T.assertEqual(sFlags, "OUTLINE", "sidebar row received OUTLINE flag")
+
+                -- Optional LibSharedMedia-3.0 font resolution
+                Mock.Stub("LibStub", function(name)
+                    if name == "LibSharedMedia-3.0" then
+                        return {
+                            List = function(_, mediaType)
+                                if mediaType == "font" then return { "CustomPixel" } end
+                                return {}
+                            end,
+                            Fetch = function(_, mediaType, key)
+                                if mediaType == "font" and key == "CustomPixel" then
+                                    return "Interface\\AddOns\\Fonts\\Pixel.ttf"
+                                end
+                            end,
+                        }
+                    end
+                end)
+                local fonts = ns.Util.GetAvailableChatFonts()
+                local foundLSM = false
+                for i = 1, #fonts do
+                    if fonts[i].key == "lsm:CustomPixel" then
+                        foundLSM = true
+                    end
+                end
+                T.assertTrue(foundLSM, "LibSharedMedia-3.0 fonts surfaced when available")
+                ns.Store.SetChatFontFamily("lsm:CustomPixel")
+                ns.Store.SetChatFontStyle("shadow")
+                cw.ApplyTypography()
+                local lsmPath, _, lsmFlags = msgRow.text:GetFont()
+                T.assertEqual(lsmPath, "Interface\\AddOns\\Fonts\\Pixel.ttf", "LSM font path applied live")
+                T.assertEqual(lsmFlags, "", "shadow style clears OUTLINE flag")
+
+                -- 2. Blizzard ChatTypeInfo channel color sync across All Chat, channels, and DMs
+                Mock.Stub("GetChannelList", function()
+                    return 1, "General - Elwynn Forest", false
+                end)
+                Mock.Stub("ChatTypeInfo", {
+                    GUILD = { r = 0.0, g = 0.5, b = 1.0 },
+                    WHISPER = { r = 1.0, g = 0.2, b = 0.4 },
+                    WHISPER_INFORM = { r = 0.2, g = 1.0, b = 0.6 },
+                    CHANNEL = { r = 0.9, g = 0.9, b = 0.9 },
+                    CHANNEL1 = { r = 0.1, g = 0.9, b = 0.2 },
+                })
+
+                -- Off by default -> uses TavernKeeper's built-in ns.CHANNEL_COLORS
+                ns.Store.SetSyncBlizzardChannelColors(false)
+                T.assertEqual(ns.Util.GetChannelColor("Guild"), ns.CHANNEL_COLORS.Guild, "uses TavernKeeper Guild color when sync off")
+                T.assertEqual(ns.Util.GetChannelColor("General"), ns.CHANNEL_COLORS.General, "uses TavernKeeper General color when sync off")
+
+                -- Enabled -> reflects ChatTypeInfo for Guild, numbered General (CHANNEL1), and Whisper DMs
+                ns.Store.SetSyncBlizzardChannelColors(true)
+                T.assertEqual(ns.Util.GetChannelColor("Guild"), "0080ff", "syncs Guild color from ChatTypeInfo")
+                T.assertEqual(ns.Util.GetChannelColor("General"), "1ae633", "syncs numbered General color from ChatTypeInfo.CHANNEL1")
+                T.assertEqual(ns.Util.GetChannelColor("Whisper"), "ff3366", "syncs Whisper color from ChatTypeInfo")
+                T.assertEqual(ns.Util.GetChannelColor("WhisperInform"), "33ff99", "syncs outgoing Whisper color from ChatTypeInfo")
+                -- Non-joined channels & synthetic tags (e.g. Roll) must not inherit generic ChatTypeInfo.CHANNEL
+                T.assertEqual(ns.Util.GetChannelColor("Officer"), ns.CHANNEL_COLORS.Officer, "falls back to TavernKeeper color when ChatTypeInfo entry missing")
+                T.assertEqual(ns.Util.GetChannelColor("Roll"), ns.CHANNEL_COLORS.Roll, "Roll tag keeps TavernKeeper default even when ChatTypeInfo.CHANNEL exists")
+                T.assertEqual(ns.Util.GetChannelColor("Trade"), ns.CHANNEL_COLORS.Trade, "unjoined Trade channel keeps TavernKeeper default even when ChatTypeInfo.CHANNEL exists")
+
+                -- DM view applies synced whisper color to rendered whisper lines, and UPDATE_CHAT_COLOR refreshes cleanly
+                cw.OpenDM("Alice-Camelot")
+                local dmRow = ns._ChatUI.state.msgPool[1]
+                T.assertNotNil(dmRow, "DM row rendered")
+                T.assertContains(dmRow.text:GetText(), "|cffff3366", "DM message reflects synced ChatTypeInfo.WHISPER color")
+
+                _G.ChatTypeInfo.WHISPER = { r = 0.4, g = 0.6, b = 1.0 }
+                Mock.FireEvent("UPDATE_CHAT_COLOR", "WHISPER", 0.4, 0.6, 1.0)
+                Mock.FlushTimers()
+                T.assertContains(dmRow.text:GetText(), "|cff6699ff", "UPDATE_CHAT_COLOR repaints active DM with updated whisper color")
+            end,
+        },
+        {
+            name = "Fresh install opens Welcome screen, Esc dismisses it permanently, and existing installs skip it",
+            fn = function()
+                -- 1. Fresh install auto-opens on Welcome tab
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local mw = ns.UI.MainWindow
+                T.assertTrue(mw.IsShown(), "fresh install opens MainWindow automatically")
+                T.assertEqual(mw.GetActiveTab(), "welcome", "fresh install starts on welcome tab")
+                T.assertFalse(ns.Store.HasSeenWelcome(), "welcomeSeen remains false until dismissed")
+
+                -- 2. Pressing Esc (hiding TavernKeeperMainEscProxy) dismisses Welcome into Chat and marks seen
+                local escProxy = _G["TavernKeeperMainEscProxy"]
+                T.assertNotNil(escProxy, "TavernKeeperMainEscProxy exists")
+                escProxy:Hide()
+                Mock.FlushTimers()
+                T.assertTrue(ns.Store.HasSeenWelcome(), "Esc marks welcomeSeen = true")
+                T.assertEqual(mw.GetActiveTab(), "chat", "Esc transitions from welcome to chat")
+                T.assertFalse(mw.IsCollapsed(), "Esc on welcome dismisses welcome without collapsing window")
+
+                -- 3. Re-opening Welcome via OpenWelcome and completing via WelcomeView.Complete
+                mw.OpenWelcome()
+                T.assertEqual(mw.GetActiveTab(), "welcome", "OpenWelcome switches to welcome tab")
+                ns.UI.WelcomeView.Complete("settings")
+                T.assertEqual(mw.GetActiveTab(), "settings", "Complete('settings') transitions to settings")
+                T.assertTrue(ns.Store.HasSeenWelcome(), "Complete keeps welcomeSeen = true")
+
+                -- 4. Closing window via Hide while on Welcome also marks seen and restores chat tab
+                ns.Store.SetWelcomeSeen(false)
+                mw.OpenWelcome()
+                mw.Hide()
+                T.assertTrue(ns.Store.HasSeenWelcome(), "closing window on welcome marks welcomeSeen = true")
+                T.assertEqual(mw.GetActiveTab(), "chat", "closing window on welcome resets activeTab to chat")
+
+                -- 5. Existing DB on boot does not auto-open Welcome
+                Mock.Reset()
+                _G.TavernKeeperDB = {
+                    version = 6,
+                    config = {
+                        chatWindow = { shown = false },
+                    },
+                    players = {},
+                }
+                local ns2 = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+                T.assertFalse(ns2.UI.MainWindow.IsShown(), "existing install respects shown=false and does not auto-open")
+                T.assertEqual(ns2.UI.MainWindow.GetActiveTab(), "chat", "existing install stays on chat tab")
+            end,
+        },
+        {
+            name = "Pressing Enter to expand collapsed window then / does not double-enter slash",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local mw = ns.UI.MainWindow
+                mw.OpenTab("chat")
+                mw.ToggleCollapse()
+                T.assertTrue(mw.IsCollapsed(), "starts collapsed")
+
+                local enterBtn = _G["TavernKeeperChatEnterFocusBtn"]
+                local slashBtn = _G["TavernKeeperChatSlashFocusBtn"]
+                local compose = ns._ChatUI.ui.composeInput
+                T.assertNotNil(enterBtn, "TavernKeeperChatEnterFocusBtn exists")
+                T.assertNotNil(slashBtn, "TavernKeeperChatSlashFocusBtn exists")
+                T.assertNotNil(compose, "composeInput exists")
+
+                -- 1. First Enter expands collapsed window without focusing compose
+                enterBtn:GetScript("OnClick")(enterBtn, "LeftButton", true)
+                T.assertFalse(mw.IsCollapsed(), "Enter expands collapsed window")
+
+                -- 2. Pressing / triggers slashFocusBtn (sets "/") followed by same-frame WM_CHAR "/" ("//")
+                slashBtn:GetScript("OnClick")(slashBtn, "LeftButton", true)
+                T.assertEqual(compose:GetText(), "/", "slashFocusBtn pre-fills single slash")
+
+                compose:SetText("//")
+                compose:GetScript("OnTextChanged")(compose, true)
+                T.assertEqual(compose:GetText(), "/", "same-frame duplicate WM_CHAR slash collapsed back to single slash")
+
+                -- 3. Typing a deliberate second slash afterward is preserved
+                compose:SetText("//")
+                compose:GetScript("OnTextChanged")(compose, true)
+                T.assertEqual(compose:GetText(), "//", "subsequent intentional double slash is preserved")
+            end,
+        },
+        {
+            name = "Zone-scoped channels display live zone in header, compose bar, and zone-change dividers on travel",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local curZone = "Elwynn Forest"
+                Mock.Stub("GetRealZoneText", function() return curZone end)
+                Mock.Stub("GetZoneText", function() return curZone end)
+                Mock.Stub("GetChannelList", function()
+                    return 1, "General - " .. curZone, false
+                end)
+
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "Hogger up?", "Borin-Camelot", "", "1. General - Elwynn Forest", "", "", 0, 1, "General - Elwynn Forest", 0, 2001, "Player-1001-0000BBBB")
+                Mock.FlushTimers()
+
+                ns.UI.MainWindow.OpenTab("chat")
+                ns._ChatUI.SelectThread("channel:General")
+                Mock.FlushTimers()
+
+                T.assertContains(ns._ChatUI.ui.threadTitle:GetText(), "Elwynn Forest", "header shows current General zone")
+                T.assertContains(ns._ChatUI.ui.composePlaceholder:GetText(), "General - Elwynn Forest", "compose placeholder shows current General zone")
+
+                -- Travel into Westfall -> header, compose placeholder, and live zone divider update immediately
+                curZone = "Westfall"
+                Mock.FireEvent("ZONE_CHANGED_NEW_AREA")
+                Mock.FlushTimers()
+
+                T.assertContains(ns._ChatUI.ui.threadTitle:GetText(), "Westfall", "header updates to Westfall on travel")
+                T.assertContains(ns._ChatUI.ui.composePlaceholder:GetText(), "General - Westfall", "compose placeholder updates to Westfall")
+                local lastDivider = ns._ChatUI.state.msgPool[2]
+                T.assertNotNil(lastDivider, "live zone divider rendered at bottom of stream")
+                T.assertTrue(lastDivider.isSessionBreak, "live zone row is a divider")
+                T.assertEqual(lastDivider.sessionLabel:GetText(), "Entered Westfall", "live zone divider announces Entered Westfall")
+            end,
+        },
+        {
+            name = "Collapsed Chat tab blinks on unread priority messages (DM, Party, Guild) until marked as read",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local mw = ns.UI.MainWindow
+                mw.OpenTab("chat")
+                mw.ToggleCollapse()
+                T.assertTrue(mw.IsCollapsed(), "starts collapsed")
+                T.assertFalse(mw.IsChatTabBlinking(), "not blinking with no unreads")
+
+                -- Non-priority public channel (General) does not trigger blink
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "LFM Hogger", "Borin-Camelot", "", "1. General", "", "", 0, 1, "General", 0, 3001, "Player-1001-0000BBBB")
+                Mock.FlushTimers()
+                T.assertFalse(ns.Store.HasPriorityUnread(), "General unread is not priority")
+                T.assertFalse(mw.IsChatTabBlinking(), "General message does not blink Chat tab")
+
+                -- Priority Guild message while collapsed starts blinking
+                Mock.FireEvent("CHAT_MSG_GUILD", "inv for UBRS?", "Borin-Camelot", "", "", "", "", 0, 0, "", 0, 3002, "Player-1001-0000BBBB")
+                Mock.FlushTimers()
+                T.assertTrue(ns.Store.HasPriorityUnread(), "Guild unread is priority")
+                T.assertTrue(mw.IsChatTabBlinking(), "Guild message blinks collapsed Chat tab")
+
+                -- Marking Guild as read stops blinking
+                ns.Store.ClearUnread("channel:Guild")
+                mw.UpdateUnreadBadge()
+                T.assertFalse(ns.Store.HasPriorityUnread(), "priority unread cleared")
+                T.assertFalse(mw.IsChatTabBlinking(), "marking read stops blink")
+
+                -- Priority DM starts blinking; expanding stops blink; collapsing again without reading resumes blink
+                Mock.FireEvent("CHAT_MSG_WHISPER", "hey got a sec?", "Elara-Camelot", "", "", "", "", 0, 0, "", 0, 3003, "Player-1001-0000CCCC")
+                Mock.FlushTimers()
+                T.assertTrue(mw.IsChatTabBlinking(), "DM blinks collapsed Chat tab")
+
+                mw.OpenTab("social")
+                T.assertFalse(mw.IsChatTabBlinking(), "expanding stops blink")
+
+                mw.ToggleCollapse()
+                T.assertTrue(mw.IsChatTabBlinking(), "re-collapsing with unread DM resumes blink")
+
+                -- Clearing via ClearAllUnread stops blink
+                ns.Store.ClearAllUnread()
+                mw.UpdateUnreadBadge()
+                T.assertFalse(mw.IsChatTabBlinking(), "ClearAllUnread stops blink")
+            end,
+        },
+        {
+            name = "Sidebar BuildSidebarEntries honors custom section order and cross-section channel ordering",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                ns.Store.MoveChatSection("dms", 1)
+                ns.Store.ReorderChatChannel("Trade", "world", { "Trade", "LFG", "General" })
+
+                local entries = ns._ChatUI.BuildSidebarEntries()
+                -- First entry is All Chat (pinned), then DIRECT MESSAGES header before WORLD header
+                T.assertEqual(entries[1].kind, "all", "All Chat remains pinned at index 1")
+                local dmsHeaderIdx, worldHeaderIdx, tradeRowIdx, lfgRowIdx = nil, nil, nil, nil
+                for i = 1, #entries do
+                    local e = entries[i]
+                    if e.kind == "header" and e.sectionKey == "dms" then
+                        dmsHeaderIdx = i
+                    elseif e.kind == "header" and e.sectionKey == "world" then
+                        worldHeaderIdx = i
+                    elseif e.kind == "channel" and e.channelName == "Trade" then
+                        tradeRowIdx = i
+                        T.assertEqual(e.channelSection, "world", "Trade row tagged in world section")
+                    elseif e.kind == "channel" and e.channelName == "LFG" then
+                        lfgRowIdx = i
+                    end
+                end
+                T.assertNotNil(dmsHeaderIdx, "DIRECT MESSAGES header present")
+                T.assertNotNil(worldHeaderIdx, "WORLD header present")
+                T.assertTrue(dmsHeaderIdx < worldHeaderIdx, "DIRECT MESSAGES ordered above WORLD")
+                T.assertNotNil(tradeRowIdx, "Trade channel present")
+                T.assertNotNil(lfgRowIdx, "LFG channel present")
+                T.assertTrue(tradeRowIdx > worldHeaderIdx and tradeRowIdx < lfgRowIdx, "Trade ordered before LFG inside WORLD")
+            end,
+        },
+        {
+            name = "Optimistic local echo renders sent messages immediately and reconciles without duplicates on server echo",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                Mock.Stub("IsInGuild", function() return true end)
+                Mock.Stub("C_ChatInfo", {
+                    SendChatMessage = function() end,
+                    InChatMessagingLockdown = function() return false end,
+                })
+
+                ns.UI.MainWindow.OpenTab("chat")
+                ns._ChatUI.SelectThread("channel:Guild")
+                Mock.FlushTimers()
+
+                -- Send a guild message -> renders immediately before server echo arrives
+                local input = ns._ChatUI.ui.composeInput
+                input:SetText("hello guild instant!")
+                input:GetScript("OnEnterPressed")(input)
+
+                T.assertEqual(#ns._ChatUI.state.pendingSends, 1, "1 pending send queued")
+                local row1 = ns._ChatUI.state.msgPool[1]
+                T.assertNotNil(row1, "pending message rendered immediately")
+                T.assertContains(row1.text:GetText(), "hello guild instant!", "pending message text visible immediately")
+
+                -- Server echo arrives -> pending entry consumed, still only 1 message rendered (no duplicate)
+                Mock.FireEvent("CHAT_MSG_GUILD", "hello guild instant!", "Aria Thornfield-Camelot", "", "", "", "", 0, 0, "", 0, 4001, Mock.GetState().playerGuid)
+                Mock.FlushTimers()
+
+                T.assertEqual(#ns._ChatUI.state.pendingSends, 0, "pending send reconciled and cleared on server echo")
+                T.assertEqual(ns._ChatUI.state.msgDisplayCount, 1, "only 1 message rendered after server confirmation (no duplicate)")
+            end,
+        },
+        {
+            name = "Party member deduplication merges duplicate self and same-name realm variants",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadTavernKeeperCore()
+                ns.Store.Init()
+                Mock.SetState({ inGroup = true, zoneName = "Desolace" })
+                local active = ns.Store.SyncActiveParty("Party-DEDUPE-1", true)
+                T.assertNotNil(active, "party created")
+
+                -- Simulate two entries with the same full display name (e.g. realm-suffix / missing-GUID variants)
+                active.members["Rawand Wriggling"] = {
+                    key = "Rawand Wriggling",
+                    name = "Rawand Wriggling",
+                    class = "PALADIN",
+                }
+                active.members["Rawand Wriggling-Camelot"] = {
+                    key = "Rawand Wriggling-Camelot",
+                    name = "Rawand Wriggling",
+                    class = "PALADIN",
+                    guid = Mock.GetState().playerGuid,
+                }
+
+                ns.Store.CleanupPartyMembers()
+                local sorted = ns.Store.GetSortedPartyMembers(active, true)
+                local rawandCount = 0
+                for i = 1, #sorted do
+                    if sorted[i].name == "Rawand Wriggling" then
+                        rawandCount = rawandCount + 1
+                    end
+                end
+                T.assertEqual(rawandCount, 1, "duplicate Rawand Wriggling entries merged into 1")
+            end,
+        },
+        {
+            name = "Party Stats shows out-of-zone hint when live party members are in another zone",
+            fn = function()
+                Mock.Reset()
+                Mock.Stub("C_DamageMeter", {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return {} end,
+                    GetCombatSessionFromType = function() return nil end,
+                    GetCombatSessionFromID = function() return nil end,
+                })
+                Mock.Stub("C_CVar", {
+                    GetCVarBool = function(name)
+                        return name == "damageMeterEnabled"
+                    end,
+                })
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_LOGIN")
+                Mock.SetState({ inGroup = true, zoneName = "Desolace" })
+
+                ns.UI.MainWindow.Show("chat")
+                local active = ns.Store.SyncActiveParty("Party-ZONE-HINT-1", true)
+                T.assertNotNil(active, "live party created")
+
+                -- Add 1 online member in another zone, 1 offline member in another zone, 1 departed member in another zone
+                active.members["Bob-Camelot"] = {
+                    key = "Bob-Camelot",
+                    name = "Bob",
+                    class = "WARRIOR",
+                    zone = "Ironforge",
+                }
+                active.members["Cara-Camelot"] = {
+                    key = "Cara-Camelot",
+                    name = "Cara",
+                    class = "PRIEST",
+                    zone = "Stormwind City",
+                    offline = true,
+                }
+                active.members["Dan-Camelot"] = {
+                    key = "Dan-Camelot",
+                    name = "Dan",
+                    class = "MAGE",
+                    zone = "Darnassus",
+                    left = true,
+                }
+
+                -- 1. Empty state includes out-of-zone hint counting only online, non-departed away members
+                ns._ChatUI.RenderPartyStats(active)
+                local ui = ns._ChatUI.ui
+                T.assertTrue(ui.partyStatsEmpty:IsShown(), "empty state shown when no combat data")
+                T.assertContains(ui.partyStatsEmpty:GetText(), "1 party member is in another zone", "empty state shows out-of-zone hint for 1 away member")
+
+                -- 2. Non-empty state shows footer range note below stat rows
+                local origGetData = ns.Actions.GetDamageMeterSessionData
+                ns.Actions.GetDamageMeterSessionData = function()
+                    return {
+                        metric = ns.Actions.GetPartyStatMetric("damage"),
+                        totalAmount = 12000,
+                        durationSeconds = 30,
+                        sources = {
+                            {
+                                name = "Aria Thornfield",
+                                classFilename = "MAGE",
+                                totalAmount = 12000,
+                                amountPerSecond = 400,
+                                isLocalPlayer = true,
+                            },
+                        },
+                    }
+                end
+
+                ns._ChatUI.RenderPartyStats(active)
+                T.assertNotNil(ui.partyStatsRangeNote, "range note created below stat rows")
+                T.assertTrue(ui.partyStatsRangeNote:IsShown(), "range note shown when member is out of zone")
+                T.assertContains(ui.partyStatsRangeNote:GetText(), "1 party member is in another zone", "range note reports 1 away member")
+
+                -- 3. Same zone hides the range note
+                active.members["Bob-Camelot"].zone = "Desolace"
+                ns._ChatUI.RenderPartyStats(active)
+                T.assertFalse(ui.partyStatsRangeNote:IsShown(), "range note hidden when all online members are in same zone")
+
+                ns.Actions.GetDamageMeterSessionData = origGetData
+            end,
+        },
+        {
+            name = "Party header Reset clears combat stats, loot, and awards cutoff while preserving chat history",
+            fn = function()
+                Mock.Reset()
+                local meterResetCalls = 0
+                Mock.Stub("C_DamageMeter", {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return {} end,
+                    GetCombatSessionFromType = function() return nil end,
+                    GetCombatSessionFromID = function() return nil end,
+                    ResetAllCombatSessions = function() meterResetCalls = meterResetCalls + 1 end,
+                })
+                Mock.Stub("C_CVar", {
+                    GetCVarBool = function(name)
+                        return name == "damageMeterEnabled"
+                    end,
+                })
+
+                local ns = Mock.LoadTavernKeeperFull()
+                Mock.FireEvent("ADDON_LOADED", "TavernKeeper")
+                Mock.FireEvent("PLAYER_LOGIN")
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+
+                ns.UI.MainWindow.Show("chat")
+                local active = ns.Store.SyncActiveParty("Party-RESET-RUN-1", true)
+                T.assertNotNil(active, "live party created")
+                ns._ChatUI.SelectThread("party:" .. active.id)
+
+                -- Seed chat message, loot item, and saved stats snapshot before reset
+                ns.Store.RecordPartyMessage("Bob-Camelot", "Bob", "WARRIOR", "ready to pull!", "PARTY")
+                active.loot = {
+                    {
+                        id = 1,
+                        itemLink = "|cff0070dd|Hitem:5191::::::::18:::::::|h[Cruel Barb]|h|r",
+                        itemName = "Cruel Barb",
+                        quality = 3,
+                        winnerKey = "Bob-Camelot",
+                        winnerName = "Bob",
+                        winnerClass = "WARRIOR",
+                    },
+                }
+                active.stats = { capturedAt = time(), metrics = {} }
+
+                local beforeAwards = ns.Actions.ComputePartyAwards(active)
+                T.assertEqual(beforeAwards.totals.messageCount, 1, "pre-reset message counted in awards")
+                T.assertEqual(beforeAwards.totals.lootCount, 1, "pre-reset loot counted in awards")
+
+                -- First click arms confirmation without resetting yet
+                local resetBtn = ns._ChatUI.ui.partyResetBtn
+                T.assertNotNil(resetBtn, "party header Reset button exists")
+                T.assertTrue(resetBtn:IsShown(), "party header Reset button shown on live party")
+                resetBtn:GetScript("OnClick")(resetBtn, "LeftButton")
+                T.assertTrue(ns._ChatUI.state.confirmPartyReset, "first click arms confirmPartyReset")
+                T.assertEqual(meterResetCalls, 0, "meter not reset on first click")
+                T.assertEqual(#active.loot, 1, "loot not cleared on first click")
+
+                -- Second click resets stats, loot, and awards cutoff while keeping chat log
+                resetBtn:GetScript("OnClick")(resetBtn, "LeftButton")
+                T.assertFalse(ns._ChatUI.state.confirmPartyReset, "second click disarms confirmPartyReset")
+                T.assertEqual(meterResetCalls, 1, "C_DamageMeter.ResetAllCombatSessions called")
+                T.assertEqual(#active.loot, 0, "party loot cleared")
+                T.assertNil(active.stats, "saved party stats snapshot cleared")
+                T.assertEqual(#active.messages, 1, "party chat history preserved")
+
+                local afterAwards = ns.Actions.ComputePartyAwards(active)
+                T.assertEqual(afterAwards.totals.messageCount, 0, "pre-reset chat messages excluded from awards")
+                T.assertEqual(afterAwards.totals.lootCount, 0, "loot count zero after reset")
+
+                -- New message sent after reset IS counted in awards
+                ns.Store.RecordPartyMessage("Bob-Camelot", "Bob", "WARRIOR", "new run let's go!", "PARTY")
+                local postAwards = ns.Actions.ComputePartyAwards(active)
+                T.assertEqual(postAwards.totals.messageCount, 1, "post-reset message counted in awards")
+                T.assertEqual(#active.messages, 2, "chat log holds both pre- and post-reset messages")
+            end,
+        },
+    })
+end

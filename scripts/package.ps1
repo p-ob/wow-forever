@@ -6,7 +6,7 @@
     using POSIX forward-slash entry paths (CurseForge & macOS/Linux/Windows compatible).
     Excludes IDE-only files such as Types.lua.
 .EXAMPLE
-    .\scripts\package.ps1 Yapper
+    .\scripts\package.ps1 TavernKeeper
     .\scripts\package.ps1 -All
 #>
 [CmdletBinding(DefaultParameterSetName = "Single")]

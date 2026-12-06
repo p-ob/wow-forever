@@ -1,0 +1,20 @@
+<Bindings>
+    <Binding name="TAVERNKEEPER_TOGGLE_WINDOW" header="TAVERNKEEPER" category="TavernKeeper">
+        if TavernKeeper_ToggleWindow then TavernKeeper_ToggleWindow() end
+    </Binding>
+    <Binding name="TAVERNKEEPER_TOGGLE_COLLAPSE" category="TavernKeeper">
+        if TavernKeeper_ToggleCollapse then TavernKeeper_ToggleCollapse() end
+    </Binding>
+    <Binding name="TAVERNKEEPER_OPEN_CHAT" category="TavernKeeper">
+        if TavernKeeper_OpenChat then TavernKeeper_OpenChat() end
+    </Binding>
+    <Binding name="TAVERNKEEPER_OPEN_SOCIAL" category="TavernKeeper">
+        if TavernKeeper_OpenSocial then TavernKeeper_OpenSocial() end
+    </Binding>
+    <Binding name="TAVERNKEEPER_OPEN_ANALYTICS" category="TavernKeeper">
+        if TavernKeeper_OpenAnalytics then TavernKeeper_OpenAnalytics() end
+    </Binding>
+    <Binding name="TAVERNKEEPER_NEXT_UNREAD" category="TavernKeeper">
+        if TavernKeeper_JumpToNextUnread then TavernKeeper_JumpToNextUnread() end
+    </Binding>
+</Bindings>

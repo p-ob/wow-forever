@@ -1,0 +1,1316 @@
+---@meta
+-- LuaLS type definitions for TavernKeeper (not loaded by WoW at runtime).
+
+---@alias TavernKeeperTimeframe "session" | "today" | "7d" | "all"
+---@alias TavernKeeperViewMode "players" | "zones"
+---@alias TavernKeeperSortMode "msgs" | "words" | "recent"
+---@alias TavernKeeperFaction "Alliance" | "Horde"
+---@alias TavernKeeperRGB number[]
+---@alias TavernKeeperRGBA number[]
+
+---@class TavernKeeperWindowConfig
+---@field point FramePoint
+---@field relativePoint FramePoint
+---@field x integer
+---@field y integer
+---@field width? integer
+---@field height? integer
+---@field shown boolean
+---@field collapsed? boolean
+---@field locked? boolean
+---@field autoCollapseInCombat? boolean
+---@field sidebarCollapsed? boolean
+---@field lastTab? "chat"|"social"|"analytics"
+
+---@class TavernKeeperChatWindowConfig
+---@field point FramePoint
+---@field relativePoint FramePoint
+---@field x integer
+---@field y integer
+---@field width? integer
+---@field height? integer
+---@field shown boolean
+---@field collapsed? boolean
+---@field locked? boolean
+---@field autoCollapseInCombat? boolean
+---@field sidebarCollapsed? boolean
+---@field lastTab? "chat"|"social"|"analytics"
+---@field lastThreadId? string
+---@field captureEnter? boolean
+---@field fontSize? integer
+---@field fontFamily? string
+---@field fontStyle? "none"|"shadow"|"outline"
+---@field syncBlizzardChannelColors? boolean
+---@field timestampFormat? string
+---@field foldSpam? boolean
+---@field whisperSound? boolean
+---@field captureNpcChat? boolean
+---@field highlightMentions? boolean
+---@field keywordAlerts? string[]
+---@field keywordAlertSound? boolean
+---@field filterKeywords? string[]
+---@field filterMode? "collapse"|"dim"|"hide"
+---@field alertSound? string
+---@field uiSounds? boolean
+---@field hideBlizzardChat? boolean
+---@field hideBlizzardDamageMeter? boolean
+---@field hiddenChannels? table<string, boolean>
+---@field mutedChannels? table<string, boolean>
+---@field collapsedSections? table<string, boolean>
+---@field dismissedDMs? table<string, integer>
+---@field pinnedDMs? table<string, integer>
+---@field sectionOrder? string[]
+---@field channelOrder? table<string, string[]>
+---@field channelSections? table<string, "world"|"trade">
+
+---@class TavernKeeperChatConfigAudit
+---@field hasIssues boolean
+---@field missingMessages string[]
+---@field missingMessageGroups string[]
+---@field missingChannels string[]
+---@field summary string
+
+---@class TavernKeeperMinimapConfig
+---@field angle number
+---@field hidden boolean
+
+---@class TavernKeeperProfileWindowConfig
+---@field point FramePoint
+---@field relativePoint FramePoint
+---@field x integer
+---@field y integer
+
+---@class TavernKeeperConfig
+---@field maxMessagesPerPlayer integer
+---@field maxTotalMessages integer
+---@field windowOpacity? number
+---@field idleOpacity? number
+---@field window TavernKeeperWindowConfig
+---@field chatWindow TavernKeeperChatWindowConfig
+---@field profileWindow? TavernKeeperProfileWindowConfig
+---@field minimap TavernKeeperMinimapConfig
+---@field mutedChannels table<string, boolean>
+---@field welcomeSeen? boolean
+
+---@class TavernKeeperMessage
+---@field t integer Unix timestamp
+---@field c integer Interned channel ID
+---@field z? integer Optional interned zone ID (for zone-scoped channels)
+---@field sh? string Optional chat-channel shard identifier (e.g. "52", "English 52")
+---@field to? string Optional normalized recipient key (for outgoing whispers)
+---@field owner? string Optional character GUID that sent/received this private message
+---@field lang? string Optional non-default spoken language name (for Say/Yell)
+---@field langUnknown? boolean True when the player does not understand `lang`
+---@field m string Raw message text
+
+---@class TavernKeeperSpokenLanguage
+---@field name string
+---@field id? integer
+---@field isDefault boolean
+
+---@class TavernKeeperFeedItem
+---@field t integer
+---@field c integer
+---@field z? integer
+---@field sh? string
+---@field to? string
+---@field m string
+---@field playerKey string
+---@field msg TavernKeeperMessage
+---@field repeatCount? integer
+---@field _oldestT? integer
+
+---@class TavernKeeperJoinedChannelInfo
+---@field index integer
+---@field rawName string
+---@field zone? string
+---@field shard? string
+
+---@class TavernKeeperDayBucket
+---@field total integer
+---@field words? integer
+---@field channels table<integer, integer>
+---@field zones? table<integer, integer>
+
+---@class TavernKeeperPlayerIdentity
+---@field class? string English class token (e.g. "MAGE")
+---@field localizedClass? string Localized class name (e.g. "Mage")
+---@field race? string English race token (e.g. "NightElf", "Scourge")
+---@field localizedRace? string Localized race name (e.g. "Night Elf", "Undead")
+---@field sex? integer 2 = Male, 3 = Female
+---@field faction? TavernKeeperFaction
+
+---@class TavernKeeperFriendStatus
+---@field isFriend boolean
+---@field isBNet boolean
+---@field online? boolean
+---@field bnetOnline? boolean
+---@field bnetKey? string
+---@field bnetCharacter? string
+---@field note? string
+---@field battleTag? string
+---@field accountName? string
+
+---@class TavernKeeperPlayerPresence
+---@field status "online" | "offline" | "unknown"
+---@field isLive boolean
+---@field bnetOnline? boolean
+---@field bnetKey? string
+---@field bnetCharacter? string
+---@field isGuild? boolean
+---@field friendInfo? TavernKeeperFriendStatus
+---@field detail? string
+
+---@class TavernKeeperBNetFriendInfo
+---@field bnetKey string
+---@field bnetAccountID integer
+---@field battleTag? string
+---@field accountName? string
+---@field displayName string
+---@field isOnline boolean
+---@field isAFK boolean
+---@field isDND boolean
+---@field note? string
+---@field clientProgram? string
+---@field characterName? string
+---@field classFilename? string
+---@field areaName? string
+---@field realmName? string
+---@field gameAccountID? integer
+---@field richPresence? string
+
+---@class TavernKeeperWhoUpdate
+---@field level? integer
+---@field guild? string
+---@field area? string
+---@field class? string
+---@field localizedClass? string
+---@field localizedRace? string
+---@field sex? integer
+
+---@class TavernKeeperPlayer
+---@field name string Display name
+---@field guid? string
+---@field bnetAccountID? integer Last known player GUID (for metadata backfills)
+---@field class? string English class token (e.g. "MAGE")
+---@field localizedClass? string Localized class name
+---@field race? string English race token (e.g. "NightElf", "Scourge")
+---@field localizedRace? string Localized race name
+---@field sex? integer 2 = Male, 3 = Female
+---@field faction? TavernKeeperFaction
+---@field level? integer Last known level (from /who)
+---@field guild? string Last known guild name (from /who)
+---@field lastArea? string Last known live zone (from /who)
+---@field lastWhoAt? integer Unix timestamp of last /who update
+---@field bnetKey? string Persisted Battle.net friend key (e.g. "name#1234")
+---@field bnetBattleTag? string Persisted BattleTag
+---@field bnetAccountName? string Persisted clean Battle.net account name
+---@field previousNames? string[] Prior character names recorded for this GUID before a rename
+---@field total integer All-time message count
+---@field chars integer All-time character count
+---@field words integer All-time word count
+---@field firstSeen integer Unix timestamp
+---@field lastSeen integer Unix timestamp
+---@field channels table<integer, integer> Channel ID -> message count
+---@field zones? table<integer, integer> Zone ID -> message count
+---@field daily table<string, TavernKeeperDayBucket> YYYY-MM-DD -> daily bucket
+---@field messages TavernKeeperMessage[] Rolling buffer of recent messages (oldest -> newest)
+
+---@class TavernKeeperSessionPlayer
+---@field total integer
+---@field chars integer
+---@field words integer
+---@field channels table<integer, integer>
+---@field zones table<integer, integer>
+---@field lastLineID? integer
+---@field lastMessage? TavernKeeperMessage
+
+---@class TavernKeeperSession
+---@field startedAt integer
+---@field total integer
+---@field players table<string, TavernKeeperSessionPlayer>
+---@field dmStatusReplies? table<string, TavernKeeperDMStatusReply[]>
+
+---@class TavernKeeperGuildMember
+---@field key string
+---@field name string
+---@field nameLower string
+---@field class? string
+---@field level? integer
+---@field zone? string
+---@field rankName? string
+---@field status? integer
+---@field guid? string
+---@field bnetAccountID? integer
+
+---@class TavernKeeperGuildRosterEntry
+---@field index integer
+---@field key string
+---@field fullName string
+---@field name string
+---@field nameLower string
+---@field rankName? string
+---@field rankIndex integer
+---@field level? integer
+---@field zone? string
+---@field publicNote? string
+---@field officerNote? string
+---@field isOnline boolean
+---@field isAFK boolean
+---@field isDND boolean
+---@field class? string
+---@field guid? string
+---@field bnetAccountID? integer
+---@field isSelf boolean
+
+---@class TavernKeeperGuildRosterSnapshot
+---@field inGuild boolean
+---@field guildName? string
+---@field motd? string
+---@field onlineCount integer
+---@field totalCount integer
+---@field canInvite boolean
+---@field canViewOfficerNote boolean
+---@field canEditPublicNote boolean
+---@field canEditOfficerNote boolean
+---@field online TavernKeeperGuildRosterEntry[]
+---@field offline TavernKeeperGuildRosterEntry[]
+
+---@class TavernKeeperGuildNotice
+---@field t integer
+---@field kind "motd"|"achievement"
+---@field m string
+---@field owner? string
+---@field senderKey? string
+---@field senderName? string
+---@field senderClass? string
+
+---@class TavernKeeperDMStatusReply
+---@field t integer
+---@field kind "AFK"|"DND"
+---@field senderKey string
+---@field senderName string
+---@field senderClass? string
+---@field m string
+---@field owner? string
+
+---@class TavernKeeperPartyMember
+---@field key string
+---@field name string
+---@field class? string
+---@field guid? string
+---@field bnetAccountID? integer
+---@field race? string
+---@field sex? integer
+---@field level? integer
+---@field isLeader? boolean
+---@field isAssistant? boolean
+---@field subgroup? integer Raid subgroup (1-8)
+---@field raidTarget? integer
+---@field role? "TANK"|"HEALER"|"DAMAGER"
+---@field isDead? boolean
+---@field isGhost? boolean
+---@field zone? string
+---@field left? boolean
+---@field offline? boolean
+
+---@class TavernKeeperPartyLootTallyEntry
+---@field key string
+---@field name string
+---@field class? string
+---@field count integer
+---@field needCount integer
+---@field greedCount integer
+
+---@class TavernKeeperShareableQuest
+---@field questID number
+---@field title string
+---@field isOnMap boolean
+
+---@class TavernKeeperPartyLootRoll
+---@field playerName string
+---@field playerKey? string
+---@field playerClass? string
+---@field rollType "need"|"greed"|"disenchant"|"pass"|"transmog"
+---@field roll? integer
+---@field isWinner? boolean
+
+---@class TavernKeeperPartyLootItem
+---@field id string
+---@field t integer
+---@field itemLink string
+---@field itemName string
+---@field itemID? integer
+---@field quality integer
+---@field icon? integer|string
+---@field quantity? integer
+---@field winnerName? string
+---@field winnerKey? string
+---@field winnerClass? string
+---@field winnerRollType? string
+---@field winType? string
+---@field winnerRoll? integer
+---@field allPassed? boolean
+---@field rolls TavernKeeperPartyLootRoll[]
+---@field pending? boolean
+---@field _rollsDirty? boolean
+
+---@class TavernKeeperPartyMessage
+---@field t integer
+---@field senderKey string
+---@field senderName string
+---@field senderClass? string
+---@field chatType? string
+---@field kind? string
+---@field m string
+---@field _preReset? boolean
+
+---@class TavernKeeperPartyThread
+---@field id string
+---@field ownerGuid? string Character GUID that participated in this group
+---@field partyGUID? string
+---@field title string
+---@field zone string
+---@field startedAt integer
+---@field endedAt? integer
+---@field active boolean
+---@field isRaid? boolean
+---@field members table<string, TavernKeeperPartyMember>
+---@field messages TavernKeeperPartyMessage[]
+---@field loot? TavernKeeperPartyLootItem[]
+---@field stats? TavernKeeperPartyStatsSnapshot
+---@field runResetAt? integer Timestamp of last whole-party run reset (excludes earlier messages from awards)
+
+---@class TavernKeeperBNetMessage
+---@field t integer
+---@field m string
+---@field isOutgoing boolean
+
+---@class TavernKeeperBNetThread
+---@field key string
+---@field battleTag? string
+---@field name string
+---@field lastAccountID? integer
+---@field lastTime integer
+---@field messages TavernKeeperBNetMessage[]
+
+---@alias TavernKeeperSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system" | "addon" | "boss" | "bg" | "npc"
+
+---@alias TavernKeeperCombatMessageKind "xp" | "honor" | "rep" | "loot" | "money" | "misc"
+
+---@class TavernKeeperCombatMessage
+---@field t integer Unix timestamp
+---@field kind TavernKeeperCombatMessageKind
+---@field m string Message text
+---@field owner? string Character GUID that observed this message
+
+---@class TavernKeeperSystemMessage
+---@field t integer Unix timestamp
+---@field kind TavernKeeperSystemMessageKind
+---@field m string Message text
+---@field owner? string Character GUID that observed this message
+---@field senderKey? string Normalized playerKey (for emotes)
+---@field senderName? string Display name (for emotes)
+---@field senderClass? string English class token (for emotes, if known)
+
+---@class TavernKeeperDMThreadSummary
+---@field playerKey string
+---@field name string
+---@field class? string
+---@field lastTime integer
+---@field lastText string
+---@field unread integer
+---@field isBNet? boolean
+---@field bnetKey? string
+---@field battleTag? string
+---@field bnetAccountID? integer
+---@field isPinned? boolean
+---@field pinOrder? integer
+
+---@class TavernKeeperDMMessage
+---@field t integer
+---@field senderKey string
+---@field senderName string
+---@field senderClass? string
+---@field isOutgoing boolean
+---@field statusKind? "AFK"|"DND"
+---@field m string
+---@field msg? TavernKeeperMessage
+
+---@class TavernKeeperDB
+---@field version integer
+---@field config TavernKeeperConfig
+---@field channels string[] Interned channel ID -> channel name
+---@field channelToId table<string, integer> Channel name -> interned ID
+---@field zones string[] Interned zone ID -> zone name
+---@field zoneToId table<string, integer> Zone name -> interned ID
+---@field players table<string, TavernKeeperPlayer> Normalized "Name-Realm" -> player stats
+---@field parties TavernKeeperPartyThread[] Live & archived party chat threads
+---@field guildNotices? TavernKeeperGuildNotice[] Persisted per-character guild MOTD & achievement notices
+---@field bnetThreads? table<string, TavernKeeperBNetThread> Account-wide Battle.net whisper threads
+---@field systemMessages? TavernKeeperSystemMessage[] Per-character system messages (level ups, skills, emotes & system)
+---@field combatMessages? TavernKeeperCombatMessage[] Per-character rewards & progression messages (XP, honor, rep, loot, money, misc)
+---@field sessions? integer[] Login timestamps for session dividers in chat
+---@field totalMessages integer Total stored messages across all player ring buffers
+
+---@class TavernKeeperLeaderboardEntry
+---@field key string
+---@field name string
+---@field class? string
+---@field race? string
+---@field sex? integer
+---@field faction? TavernKeeperFaction
+---@field count integer
+---@field periodWords integer
+---@field totalAll integer
+---@field chars integer
+---@field words integer
+---@field firstSeen? integer
+---@field lastSeen? integer
+---@field rank? integer
+---@field player TavernKeeperPlayer
+
+---@class TavernKeeperChannelSummary
+---@field id integer
+---@field name string
+---@field total integer
+
+---@class TavernKeeperBreakdownItem
+---@field id integer
+---@field name string
+---@field count integer
+---@field rank? integer
+
+---@class TavernKeeperFactionSplit
+---@field alliance integer
+---@field horde integer
+---@field unknown integer
+---@field total integer
+
+---@class TavernKeeperConfigConstants
+---@field VERSION integer
+---@field DEFAULT_MAX_PER_PLAYER integer
+---@field DEFAULT_MAX_TOTAL_MESSAGES integer
+---@field MAX_FEED_MESSAGES integer
+---@field MAX_ARCHIVED_PARTIES integer
+---@field MAX_PARTY_MESSAGES integer
+---@field MAX_RAID_MESSAGES integer
+---@field MAX_SYSTEM_MESSAGES integer
+---@field MAX_COMBAT_MESSAGES integer
+---@field SPAM_FOLD_WINDOW_SECONDS integer
+---@field DAILY_RETENTION_DAYS integer
+---@field REFRESH_THROTTLE_SECONDS number
+---@field MAX_RECENT_LINE_IDS integer
+---@field ICON_PATH string
+---@field PIN_ICON_PATH string
+
+---@class TavernKeeperTimeframesConstants
+---@field ORDER TavernKeeperTimeframe[]
+---@field LABELS table<TavernKeeperTimeframe, string>
+---@field VALID table<string, boolean>
+
+---@class TavernKeeperSortModesConstants
+---@field ORDER TavernKeeperSortMode[]
+---@field LABELS table<TavernKeeperSortMode, string>
+
+---@class TavernKeeperTheme
+---@field PANEL_BG TavernKeeperRGBA
+---@field DRAWER_BG TavernKeeperRGBA
+---@field HEADER_BG TavernKeeperRGBA
+---@field CONTROL_BG TavernKeeperRGBA
+---@field CONTROL_HOVER TavernKeeperRGBA
+---@field DROPDOWN_BG TavernKeeperRGBA
+---@field TAB_IDLE TavernKeeperRGBA
+---@field TAB_HOVER TavernKeeperRGBA
+---@field TAB_ACTIVE TavernKeeperRGBA
+---@field BORDER TavernKeeperRGBA
+---@field BORDER_SUBTLE TavernKeeperRGBA
+---@field BORDER_GOLD TavernKeeperRGBA
+---@field DROPDOWN_BORDER TavernKeeperRGBA
+---@field ACCENT TavernKeeperRGBA
+---@field SCROLL_TRACK TavernKeeperRGBA
+---@field SCROLL_THUMB TavernKeeperRGBA
+---@field SCROLL_THUMB_HOVER TavernKeeperRGBA
+---@field ROW_BG TavernKeeperRGBA
+---@field ROW_HOVER TavernKeeperRGBA
+---@field ROW_ACTIVE TavernKeeperRGBA
+---@field ROW_UNREAD TavernKeeperRGBA
+---@field ROW_SIDEBAR_HOVER TavernKeeperRGBA
+---@field ROW_MATCH TavernKeeperRGBA
+---@field DANGER TavernKeeperRGBA
+---@field SUCCESS TavernKeeperRGBA
+---@field WARNING TavernKeeperRGBA
+---@field GOLD_HIGHLIGHT TavernKeeperRGBA
+---@field DIVIDER TavernKeeperRGBA
+---@field CLOSE_HOVER TavernKeeperRGBA
+---@field DEFAULT_CLASS_COLOR TavernKeeperRGB
+---@field ALLIANCE_BAR TavernKeeperRGBA
+---@field HORDE_BAR TavernKeeperRGBA
+---@field ALLIANCE_TEXT TavernKeeperRGB
+---@field HORDE_TEXT TavernKeeperRGB
+---@field TEXT_GOLD TavernKeeperRGB
+---@field TEXT_PARCHMENT TavernKeeperRGB
+---@field TEXT_MUTED TavernKeeperRGB
+---@field STATUSBAR_TEXTURE string
+---@field PANEL_BG_TEXTURE string
+---@field PANEL_EDGE_TEXTURE string
+---@field HEADER_BG_TEXTURE string
+---@field SEARCH_ICON_TEXTURE string
+
+---@class TavernKeeperLayout
+---@field MAIN_WIDTH integer
+---@field MAIN_HEIGHT integer
+---@field MIN_MAIN_WIDTH integer
+---@field MAX_MAIN_WIDTH integer
+---@field MIN_MAIN_HEIGHT integer
+---@field MAX_MAIN_HEIGHT integer
+---@field CHAT_WIDTH integer
+---@field CHAT_HEIGHT integer
+---@field MIN_CHAT_WIDTH integer
+---@field MAX_CHAT_WIDTH integer
+---@field MIN_CHAT_HEIGHT integer
+---@field MAX_CHAT_HEIGHT integer
+---@field CHAT_SIDEBAR_WIDTH integer
+---@field DETAIL_WIDTH integer
+---@field DETAIL_HEIGHT integer
+---@field TITLE_HEIGHT integer
+---@field TABS_HEIGHT integer
+---@field FILTER_HEIGHT integer
+---@field SEARCH_HEIGHT integer
+---@field FACTION_BAR_HEIGHT integer
+---@field ROW_HEIGHT integer
+---@field ROW_GAP integer
+---@field ROW_PITCH integer
+---@field VISIBLE_ROWS integer
+---@field DRAWER_GAP integer
+
+---@class TavernKeeperStyledFrame: Frame
+---@field _bg Texture
+---@field _borders? Texture[]
+
+---@class TavernKeeperStyledButton: Button
+---@field _bg Texture
+---@field _label? FontString
+---@field _icon? Texture
+---@field _accent? Texture
+---@field _chevron? Texture
+---@field _unreadLabel? FontString
+---@field _isActive? boolean
+
+---@class TavernKeeperTextInput: Frame
+---@field _bg Texture
+---@field editBox EditBox
+---@field placeholder FontString
+---@field GetText fun(self: TavernKeeperTextInput): string
+---@field SetText fun(self: TavernKeeperTextInput, text: string)
+---@field SetFocus fun(self: TavernKeeperTextInput)
+---@field ClearFocus fun(self: TavernKeeperTextInput)
+---@field HasFocus fun(self: TavernKeeperTextInput): boolean
+---@field SetEnabled fun(self: TavernKeeperTextInput, enabled: boolean)
+---@field HighlightText fun(self: TavernKeeperTextInput)
+
+---@class TavernKeeperFriendInvite
+---@field inviteID integer
+---@field accountName string
+---@field isBattleTag? boolean
+
+---@class TavernKeeperFriendsRoster
+---@field online TavernKeeperFriendRosterEntry[]
+---@field offline TavernKeeperFriendRosterEntry[]
+---@field onlineCount integer
+---@field totalCount integer
+
+---@class TavernKeeperSearchBox: Frame
+---@field _bg Texture
+---@field editBox EditBox
+---@field placeholder FontString
+---@field clearBtn Button
+---@field SetPlaceholder fun(self: TavernKeeperSearchBox, text: string)
+---@field Clear fun(self: TavernKeeperSearchBox)
+---@field GetText fun(self: TavernKeeperSearchBox): string
+
+---@class TavernKeeperScrollbarTrack: Frame
+---@field _thumb Texture
+---@field _onScroll? fun(ratio: number)
+---@field _dragging? boolean
+---@field _dragOffset? number
+---@field _lastRatio? number
+
+---@class TavernKeeperTabButton: Button
+---@field _bg Texture
+---@field _accent Texture
+---@field _label FontString
+---@field _isActive? boolean
+---@field _alertGlow? Texture
+
+---@class TavernKeeperDropdownButton: Button
+---@field _bg Texture
+---@field _text FontString
+---@field _channelId? integer
+---@field _channelName? string
+---@field _muteBtn? Button
+---@field _muteLabel? FontString
+
+---@class TavernKeeperRowButton: Button
+---@field bar Texture
+---@field selectedAccent Texture
+---@field classIcon Texture
+---@field friendIcon Texture
+---@field rankText FontString
+---@field nameText FontString
+---@field countText FontString
+---@field entry? TavernKeeperLeaderboardEntry
+---@field zoneEntry? TavernKeeperBreakdownItem
+---@field rank? integer
+---@field barR? number
+---@field barG? number
+---@field barB? number
+---@field isSelected? boolean
+
+---@class TavernKeeperDetailMsgItem: Button
+---@field text FontString
+---@field highlight Texture
+---@field hoverBg Texture
+---@field divider Texture
+---@field msgEntry? TavernKeeperMessage
+---@field _hoveringLink? boolean
+---@field _lastLinkClick? number
+
+---@class TavernKeeperDrawerMessage
+---@field msg TavernKeeperMessage
+---@field isOutgoingDM boolean
+
+---@class TavernKeeperStore
+-- Settings (Store/Settings.lua)
+---@field GetWindowConfig fun(): TavernKeeperWindowConfig
+---@field SaveWindowPosition fun(point?: FramePoint, relativePoint?: FramePoint, x?: number, y?: number)
+---@field SetWindowShown fun(shown: boolean)
+---@field SetWindowCollapsed fun(collapsed: boolean)
+---@field SaveWindowSize fun(width: number, height: number)
+---@field GetChatWindowConfig fun(): TavernKeeperChatWindowConfig
+---@field SaveChatWindowPosition fun(point?: FramePoint, relativePoint?: FramePoint, x?: number, y?: number)
+---@field GetProfileWindowPosition fun(): TavernKeeperProfileWindowConfig?
+---@field SaveProfileWindowPosition fun(point?: FramePoint, relativePoint?: FramePoint, x?: number, y?: number)
+---@field SaveChatWindowSize fun(width: number, height: number)
+---@field SetChatWindowShown fun(shown: boolean)
+---@field SetChatWindowCollapsed fun(collapsed: boolean)
+---@field SetLastChatThread fun(threadId?: string)
+---@field GetMainActiveTab fun(): "chat"|"friends"|"analytics"
+---@field SetMainActiveTab fun(tab: string)
+---@field GetChatCaptureEnter fun(): boolean
+---@field SetChatCaptureEnter fun(enabled: boolean)
+---@field GetChatFontSize fun(): integer
+---@field SetChatFontSize fun(size: integer)
+---@field GetChatFontFamily fun(): string
+---@field SetChatFontFamily fun(fontKey?: string)
+---@field GetChatFontStyle fun(): "none"|"shadow"|"outline"
+---@field SetChatFontStyle fun(style?: string)
+---@field GetSyncBlizzardChannelColors fun(): boolean
+---@field SetSyncBlizzardChannelColors fun(enabled: boolean)
+---@field IsChatChannelHidden fun(channelName: string): boolean
+---@field ToggleChatChannelHidden fun(channelName: string): boolean
+---@field IsChatChannelMuted fun(channelName: string): boolean
+---@field ToggleChatChannelMuted fun(channelName: string): boolean
+---@field IsChatSectionCollapsed fun(sectionKey: string): boolean
+---@field SetChatSectionCollapsed fun(sectionKey: string, collapsed: boolean)
+---@field ToggleChatSectionCollapsed fun(sectionKey: string): boolean
+---@field DismissDM fun(partnerKey: string)
+---@field UndismissDM fun(partnerKey: string)
+---@field GetDMPinOrder fun(partnerKey: string): integer?
+---@field IsDMPinned fun(partnerKey: string): boolean
+---@field SetDMPinned fun(partnerKey: string, pinned: boolean)
+---@field ToggleDMPinned fun(partnerKey: string): boolean
+---@field GetDMDismissedAt fun(partnerKey: string): integer?
+---@field GetMinimapConfig fun(): TavernKeeperMinimapConfig
+---@field SetMinimapAngle fun(angle: number)
+---@field SetMinimapHidden fun(hidden: boolean)
+---@field IsChannelMuted fun(channelName: string): boolean
+---@field ToggleChannelMuted fun(channelName: string): boolean
+---@field GetMutedChannelCount fun(): integer
+---@field GetMutedChannelIds fun(): table<integer, boolean>?
+---@field GetChatTimestampMode fun(): string
+---@field SetChatTimestampMode fun(mode: string)
+---@field GetChatFoldSpam fun(): boolean
+---@field SetChatFoldSpam fun(enabled: boolean)
+---@field GetChatAlertSound fun(): string
+---@field SetChatAlertSound fun(soundKey: string)
+---@field GetChatWhisperSound fun(): boolean
+---@field SetChatWhisperSound fun(enabled: boolean)
+---@field GetUISoundsEnabled fun(): boolean
+---@field SetUISoundsEnabled fun(enabled: boolean)
+---@field GetHideBlizzardChat fun(): boolean
+---@field SetHideBlizzardChat fun(hidden: boolean)
+---@field GetHideBlizzardDamageMeter fun(): boolean
+---@field SetHideBlizzardDamageMeter fun(hidden: boolean)
+---@field GetWindowLocked fun(): boolean
+---@field SetWindowLocked fun(locked: boolean)
+---@field GetAutoCollapseInCombat fun(): boolean
+---@field SetAutoCollapseInCombat fun(enabled: boolean)
+---@field GetChatSidebarCollapsed fun(): boolean
+---@field SetChatSidebarCollapsed fun(collapsed: boolean)
+---@field GetWindowOpacity fun(): number
+---@field SetWindowOpacity fun(alpha: number)
+---@field GetIdleOpacity fun(): number?
+---@field SetIdleOpacity fun(alpha?: number)
+---@field SetRetentionLimits fun(maxPerPlayer?: integer, maxTotal?: integer)
+---@field GetStorageSummary fun(): integer, integer, integer, integer, integer
+---@field GetRetentionStats fun(): integer, integer, integer
+-- Retention & Migrations (Core/Retention.lua, Core/Migrations.lua)
+---@field RecountStoredMessages fun()
+---@field PruneOldDailyBuckets fun()
+---@field PrunePlayerMessages fun(p: TavernKeeperPlayer, maxPerPlayer: integer)
+---@field PruneGlobalMessageCap fun()
+---@field NormalizeStoredChannels fun()
+-- Analytics (Analytics/Store.lua)
+---@field GetLeaderboard fun(timeframe?: TavernKeeperTimeframe, channelId?: integer, zoneId?: integer, sortMode?: TavernKeeperSortMode): TavernKeeperLeaderboardEntry[], integer
+---@field GetChannelsSorted fun(): TavernKeeperChannelSummary[]
+---@field GetPlayerChannelBreakdown fun(playerKey: string, timeframe?: TavernKeeperTimeframe): TavernKeeperBreakdownItem[]
+---@field GetPlayerZoneBreakdown fun(playerKey: string, timeframe?: TavernKeeperTimeframe): TavernKeeperBreakdownItem[]
+---@field GetZonesBreakdown fun(timeframe?: TavernKeeperTimeframe): TavernKeeperBreakdownItem[], integer
+---@field ComputeFactionSplit fun(entries: TavernKeeperLeaderboardEntry[]): TavernKeeperFactionSplit
+---@field FindPlayer fun(query: string): string?, TavernKeeperPlayer?
+-- Chat & Unread (Chat/Store.lua)
+---@field GetFeed fun(timeframe?: TavernKeeperTimeframe, channelId?: integer, zoneId?: integer, factionFilter?: TavernKeeperFaction, searchQuery?: string, limit?: integer): TavernKeeperFeedItem[]
+---@field GetPlayerConversation fun(playerKey: string, zoneId?: integer): TavernKeeperDrawerMessage[], integer
+---@field RecordBNetMessage fun(bnetKey: string, displayName: string, battleTag?: string, bnetAccountID?: integer, text: string, isOutgoing: boolean, lineID?: integer): boolean, string?, boolean?
+---@field GetBNetThread fun(bnetKey: string): TavernKeeperBNetThread?
+---@field GetBNetConversation fun(bnetKey: string): TavernKeeperBNetMessage[]
+---@field RecordSystemMessage fun(kind: TavernKeeperSystemMessageKind, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?, boolean?
+---@field GetSystemMessages fun(searchQuery?: string): TavernKeeperSystemMessage[]
+---@field RecordCombatMessage fun(kind: TavernKeeperCombatMessageKind, text: string, lineID?: integer): boolean, string?, boolean?
+---@field GetCombatMessages fun(searchQuery?: string): TavernKeeperCombatMessage[]
+---@field GetDMThreads fun(): TavernKeeperDMThreadSummary[]
+---@field GetDMConversation fun(partnerKey: string): TavernKeeperDMMessage[]
+---@field IncrementUnread fun(threadId: string)
+---@field ClearUnread fun(threadId: string)
+---@field RenameUnreadThread fun(oldThreadId: string, newThreadId: string)
+---@field ClearAllUnread fun()
+---@field ClearAllChatVisibleUnread fun()
+---@field GetUnread fun(threadId: string): integer
+---@field GetTotalUnread fun(): integer
+---@field IsPriorityThread fun(threadId: string): boolean
+---@field HasPriorityUnread fun(): boolean
+---@field GetUnreadThreads fun(): string[]
+---@field GetChatSectionOrder fun(): string[]
+---@field SetChatSectionOrder fun(order: string[]): string[]
+---@field MoveChatSection fun(sectionKey: string, targetIndex: integer): string[]
+---@field GetChatChannelSection fun(channelName: string, defaultSection: "world"|"trade"): "world"|"trade"
+---@field GetChatChannelOrder fun(sectionKey: "world"|"trade"): string[]
+---@field ReorderChatChannel fun(channelName: string, targetSection: "world"|"trade", orderedVisibleNames: string[])
+---@field HasCustomSidebarOrder fun(): boolean
+---@field ResetChatSidebarOrder fun()
+---@field HasSeenWelcome fun(): boolean
+---@field SetWelcomeSeen fun(seen: boolean)
+---@field ResetWindowLayout fun()
+---@field GetCaptureNpcChat fun(): boolean
+---@field SetCaptureNpcChat fun(enabled: boolean)
+---@field GetHighlightMentions fun(): boolean
+---@field SetHighlightMentions fun(enabled: boolean)
+---@field GetKeywordAlerts fun(): string[]
+---@field GetKeywordAlertsText fun(): string
+---@field SetKeywordAlerts fun(raw: string): string[]
+---@field GetActiveAlertKeywords fun(): string[], string?
+---@field GetKeywordAlertSound fun(): boolean
+---@field SetKeywordAlertSound fun(enabled: boolean)
+---@field GetFilterMode fun(): "collapse"|"dim"|"hide"
+---@field SetFilterMode fun(mode: string)
+---@field GetFilterKeywords fun(): string[]
+---@field GetFilterKeywordsText fun(): string
+---@field SetFilterKeywords fun(raw: string|string[]): string[]
+---@field AddFilterKeyword fun(phrase: string): boolean
+---@field IsFilterablePublicChannel fun(channelName?: string): boolean
+---@field GetFriendAlertsEnabled fun(): boolean
+---@field SetFriendAlertsEnabled fun(enabled: boolean)
+---@field IsFriendPinned fun(pinKey?: string): boolean
+---@field ToggleFriendPinned fun(pinKey?: string): boolean
+---@field GetMessageTotals fun(): integer, integer
+---@field GetGuildNotices fun(searchQuery?: string): TavernKeeperGuildNotice[]
+---@field RecordGuildNotice fun(kind: string, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?
+---@field RecordDMStatusReply fun(kind: string, playerName: string, text: string, guid?: string, lineID?: integer): boolean, string?
+-- Party Threads & Loot (Party/Store.lua, Party/LootStore.lua)
+---@field CleanupPartyMembers fun()
+---@field ArchiveActiveParty fun()
+---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean): TavernKeeperPartyThread?, boolean?
+---@field RecordPartyMessage fun(senderKey: string, senderName: string, senderClass?: string, text: string, chatType?: string, lineID?: integer): string?
+---@field RecordPartySystemMessage fun(text: string, chatType?: string): string?
+---@field RecordPartyRollChat fun(text: string): boolean
+---@field GetActiveParty fun(): TavernKeeperPartyThread?
+---@field GetArchivedParties fun(): TavernKeeperPartyThread[]
+---@field GetPartyById fun(partyId: string): TavernKeeperPartyThread?
+---@field DeleteArchivedParty fun(partyId: string): boolean
+---@field ResolvePartyParticipant fun(active: TavernKeeperPartyThread, rawName: string): string, string?, string?
+---@field GetSortedPartyMembers fun(thread: TavernKeeperPartyThread, includeLeft?: boolean): TavernKeeperPartyMember[]
+---@field RecordPartyLootRollStart fun(rollID: integer): boolean
+---@field RecordPartyLootChat fun(text: string): boolean
+---@field SyncEncounterLootDrop fun(encounterID: integer, lootListKey: integer): boolean
+---@field GetPartyLoot fun(partyId?: string, minQuality?: integer): TavernKeeperPartyLootItem[]
+---@field GetPartyLootTally fun(partyId?: string, minQuality?: integer, preloadedItems?: TavernKeeperPartyLootItem[]): TavernKeeperPartyLootTallyEntry[]
+---@field ClearPartyLoot fun(partyId?: string): boolean
+---@field ResetPartyRunData fun(partyId?: string): boolean
+---@field StartReadyCheck fun()
+---@field SetMemberReadyState fun(unitOrName?: string, isReady: boolean)
+---@field ClearReadyCheck fun()
+---@field IsReadyCheckActive fun(): boolean
+---@field GetMemberReadyState fun(memberKey: string): "waiting"|"ready"|"notready"|nil
+
+---@class TavernKeeperMemberVoiceState
+---@field inVoice boolean
+---@field isSpeaking boolean
+---@field isMuted boolean
+---@field memberID integer
+
+---@class TavernKeeperPartyStatMetric
+---@field key string
+---@field label string
+---@field short string
+---@field enumKey string
+---@field fallback integer
+---@field hex string
+---@field showRate boolean
+
+---@class TavernKeeperDamageMeterStatus
+---@field supported boolean
+---@field available boolean
+---@field enabled boolean
+---@field canEnable boolean
+---@field failureReason? string
+
+---@class TavernKeeperDamageMeterSessionOption
+---@field key string
+---@field kind "type"|"id"
+---@field sessionType? integer
+---@field sessionID? number
+---@field label string
+---@field durationSeconds? number
+
+---@class TavernKeeperPartyStatsSpellSnapshot
+---@field spellID? number
+---@field name string
+---@field icon? any
+---@field totalAmount number
+---@field amountPerSecond? number
+---@field overkillAmount? number
+---@field isAvoidable? boolean
+---@field isDeadly? boolean
+
+---@class TavernKeeperPartyStatsSourceSnapshot
+---@field key string
+---@field playerKey? string
+---@field name string
+---@field classFilename? string
+---@field specIconID? number
+---@field totalAmount number
+---@field amountPerSecond? number
+---@field isLocalPlayer? boolean
+---@field deathTimeSeconds? number
+---@field spells? TavernKeeperPartyStatsSpellSnapshot[]
+
+---@class TavernKeeperPartyStatsMetricSnapshot
+---@field maxAmount number
+---@field totalAmount number
+---@field durationSeconds? number
+---@field sources TavernKeeperPartyStatsSourceSnapshot[]
+
+---@class TavernKeeperPartyStatsSnapshot
+---@field updatedAt integer
+---@field durationSeconds? number
+---@field metrics table<string, TavernKeeperPartyStatsMetricSnapshot>
+
+---@class TavernKeeperDamageMeterSourceRow
+---@field rank integer
+---@field key string
+---@field playerKey? string
+---@field sourceGUID? any
+---@field sourceCreatureID? any
+---@field name? any
+---@field classFilename? string
+---@field specIconID? number
+---@field totalAmount? any
+---@field amountPerSecond? any
+---@field isLocalPlayer boolean
+---@field deathRecapID? number
+---@field deathTimeSeconds? number
+---@field guidIsSecret boolean
+---@field nameIsSecret boolean
+---@field amountIsSecret boolean
+---@field rateIsSecret boolean
+---@field archivedSpells? TavernKeeperPartyStatsSpellSnapshot[]
+
+---@class TavernKeeperDamageMeterSpellRow
+---@field spellID? number
+---@field name string
+---@field icon? any
+---@field totalAmount? any
+---@field amountPerSecond? any
+---@field maxAmount? any
+---@field sourceTotal? any
+---@field overkillAmount? number
+---@field isAvoidable boolean
+---@field isDeadly boolean
+---@field amountIsSecret boolean
+---@field rateIsSecret boolean
+---@field archivedSpells? TavernKeeperPartyStatsSpellSnapshot[]
+
+---@class TavernKeeperDamageMeterSessionData
+---@field metric TavernKeeperPartyStatMetric
+---@field session TavernKeeperDamageMeterSessionOption
+---@field durationSeconds? number
+---@field maxAmount? any
+---@field totalAmount? any
+---@field maxIsSecret boolean
+---@field totalIsSecret boolean
+---@field hasSecrets boolean
+---@field sources TavernKeeperDamageMeterSourceRow[]
+
+---@class TavernKeeperActions
+-- PlayerActions (Social/PlayerActions.lua)
+---@field FindUnitToken fun(playerKey: string, displayName?: string, playerGuid?: string): UnitToken?
+---@field HydratePlayerInfo fun(playerKey: string): TavernKeeperPlayer?
+---@field InspectPlayer fun(playerKey: string, player?: TavernKeeperPlayer)
+---@field WhisperPlayer fun(playerKey: string, player?: TavernKeeperPlayer)
+---@field InvitePlayer fun(playerKey: string, player?: TavernKeeperPlayer)
+---@field IsIgnored fun(playerKey: string, player?: TavernKeeperPlayer): boolean
+---@field ToggleIgnore fun(playerKey: string, player?: TavernKeeperPlayer): boolean
+---@field IsWhoPending fun(): boolean
+---@field LookupWho fun(playerKey: string, player?: TavernKeeperPlayer, onComplete?: fun(found: boolean, info?: WhoInfo)): boolean
+---@field OnWhoListUpdate fun()
+-- Presence (Social/Presence.lua)
+---@field RefreshFriendsCache fun()
+---@field RefreshGuildCache fun()
+---@field CanSpeakInOfficerChat fun(): boolean
+---@field GetGuildHeaderInfo fun(): string?, integer, integer, string?
+---@field GetGuildRoster fun(): TavernKeeperGuildRosterSnapshot
+---@field GetGuildSummaryCounts fun(): integer, integer, boolean
+---@field RequestGuildRoster fun()
+---@field InviteToGuild fun(name: string): boolean
+---@field SetGuildMemberNote fun(guid?: string, note: string, isPublic: boolean): boolean
+---@field MarkPlayerRecentlyOffline fun(playerKey?: string)
+---@field ClearPlayerRecentlyOffline fun(playerKey?: string)
+---@field HandleSystemOfflineMessage fun(text: string): boolean
+---@field ScheduleFriendsCacheRefresh fun(onDone?: fun())
+---@field ResolveBNetSender fun(bnetAccountID: integer, fallbackName?: string): string, string, string?
+---@field GetBNetFriendInfo fun(bnetKey: string, fallbackAccountID?: integer): TavernKeeperBNetFriendInfo?
+---@field FindBNetFriendByName fun(nameOrTag: string): TavernKeeperBNetFriendInfo?
+---@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer): boolean
+---@field InviteBNetFriend fun(bnetKey: string, fallbackAccountID?: integer): boolean
+---@field GetFriendInfo fun(playerKey?: string, player?: TavernKeeperPlayer): TavernKeeperFriendStatus?
+---@field GetPlayerPresence fun(playerKey?: string, player?: TavernKeeperPlayer): TavernKeeperPlayerPresence
+---@field IsFriend fun(playerKey?: string, player?: TavernKeeperPlayer): boolean
+---@field GetBNetIconMarkup fun(size?: integer): string
+---@field FormatFriendTag fun(info?: TavernKeeperFriendStatus): string
+---@field FormatFriendPip fun(info?: TavernKeeperFriendStatus): string
+-- Party Actions (Party/Actions.lua)
+---@field IsSelfGroupLeader fun(): boolean
+---@field CanManageGroup fun(): boolean
+---@field GetPartyLootSettings fun(): integer, string, integer, string, string, string?
+---@field FormatLootWarningBadge fun(): string?, boolean
+---@field CheckPartyLootAlert fun(isChangeEvent?: boolean): boolean
+---@field ResetPartyLootAlert fun()
+---@field GetAvailableLootMethodOptions fun(): { id: integer, label: string }[]
+---@field SetPartyLootMethod fun(methodId: integer, lootMasterName?: string): boolean
+---@field SetPartyLootThreshold fun(threshold: integer): boolean
+---@field PromoteMemberToLeader fun(memberKey: string, memberName?: string, memberGuid?: string): boolean
+---@field SetMemberAssistant fun(memberKey: string, memberName?: string, memberGuid?: string, promote: boolean): boolean
+---@field SetMemberRaidMarker fun(memberKey: string, memberName?: string, memberGuid?: string, markerIndex: integer): boolean
+---@field DoReadyCheck fun(): boolean
+---@field DoPullCountdown fun(seconds: integer): boolean
+---@field ToggleRaidConversion fun(): boolean
+---@field ResetAllInstances fun(): boolean
+---@field LeaveGroup fun(): boolean
+---@field SetPartyRole fun(role: "TANK"|"HEALER"|"DAMAGER"|"NONE", memberKey?: string, memberName?: string, memberGuid?: string): boolean
+---@field GetReinviteCandidates fun(party?: TavernKeeperPartyThread): TavernKeeperPartyMember[]
+---@field ReinvitePartyMembers fun(party?: TavernKeeperPartyThread): integer
+---@field GetShareableQuests fun(): TavernKeeperShareableQuest[]
+---@field ShareQuestWithParty fun(questID: number, questTitle?: string): boolean
+---@field ShareAllQuestsWithParty fun(onlyCurrentMap?: boolean): integer
+-- Party Voice (Party/Voice.lua)
+---@field IsVoiceAvailable fun(): boolean
+---@field GetPartyVoiceChannel fun(): VoiceChatChannel?
+---@field IsInPartyVoice fun(): boolean
+---@field IsVoiceJoinPending fun(): boolean
+---@field IsVoiceMuted fun(): boolean
+---@field IsVoiceDeafened fun(): boolean
+---@field JoinPartyVoice fun(): boolean
+---@field LeavePartyVoice fun(): boolean
+---@field TogglePartyVoice fun(): boolean
+---@field ToggleVoiceMuted fun(): boolean
+---@field ToggleVoiceDeafened fun(): boolean
+---@field ClearVoiceState fun()
+---@field SyncVoiceState fun()
+---@field OnVoiceEvent fun(event: string, ...: any)
+---@field GetPartyVoiceMemberCount fun(): integer
+---@field GetMemberVoiceState fun(guid?: string): TavernKeeperMemberVoiceState?
+---@field ToggleVoiceMemberMuted fun(guid?: string): boolean
+-- Party Stats (Party/Stats.lua)
+---@field GetPartyStatMetrics fun(): TavernKeeperPartyStatMetric[]
+---@field GetPartyStatMetric fun(metricKey?: string): TavernKeeperPartyStatMetric
+---@field CyclePartyStatMetric fun(currentKey?: string): string
+---@field GetDamageMeterStatus fun(): TavernKeeperDamageMeterStatus
+---@field EnableDamageMeter fun(): boolean
+---@field ResetDamageMeter fun(): boolean
+---@field ResetPartyRun fun(partyId?: string): boolean
+---@field IsResetOnNewInstanceEnabled fun(): boolean
+---@field SetResetOnNewInstanceEnabled fun(enabled: boolean): boolean
+---@field SnapshotActivePartyStats fun(party?: TavernKeeperPartyThread): boolean
+---@field GetArchivedPartyStatsData fun(party?: TavernKeeperPartyThread, metricKey?: string): TavernKeeperDamageMeterSessionData?
+---@field GetArchivedSourceSpells fun(source?: TavernKeeperDamageMeterSourceRow): TavernKeeperDamageMeterSpellRow[]
+---@field FormatStatAmount fun(amount: number): string
+---@field FormatStatDuration fun(seconds?: number): string
+---@field GetDamageMeterSessions fun(): TavernKeeperDamageMeterSessionOption[]
+---@field ResolveDamageMeterSession fun(sessionKey?: string): TavernKeeperDamageMeterSessionOption
+---@field GetDamageMeterSessionData fun(sessionOpt: TavernKeeperDamageMeterSessionOption, metricKey?: string): TavernKeeperDamageMeterSessionData?
+---@field GetDamageMeterSourceSpells fun(sessionOpt: TavernKeeperDamageMeterSessionOption, metricKey?: string, source: TavernKeeperDamageMeterSourceRow, maxSpells?: integer): TavernKeeperDamageMeterSpellRow[]
+---@field BuildDamageMeterReportLines fun(sessionData?: TavernKeeperDamageMeterSessionData, limit?: integer): string[], string?
+---@field ReportDamageMeterToParty fun(sessionData?: TavernKeeperDamageMeterSessionData, limit?: integer): boolean, string?
+-- Party Awards (Party/Awards.lua)
+---@field GetAwardRoleLabel fun(role: string): string
+---@field GetAwardRoleHex fun(role: string): string
+---@field ComputePartyAwards fun(party?: TavernKeeperPartyThread): TavernKeeperPartyAwardsResult
+---@field BuildPartyAwardsReportLines fun(party?: TavernKeeperPartyThread, result?: TavernKeeperPartyAwardsResult): string[], string?
+---@field ReportPartyAwardsToParty fun(party?: TavernKeeperPartyThread, result?: TavernKeeperPartyAwardsResult): boolean, string?
+-- Chat Actions (Chat/Actions.lua)
+---@field GetJoinedChannelInfo fun(channelName: string): TavernKeeperJoinedChannelInfo?
+---@field GetAvailableSendTargets fun(): TavernKeeperSendTarget[]
+---@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer): boolean
+---@field ExecuteSlashCommand fun(text: string): boolean
+---@field SendWhisper fun(playerKey: string, player?: TavernKeeperPlayer, text: string): boolean
+---@field SendGroupChat fun(text: string): boolean
+---@field CanSendRaidWarning fun(): boolean
+---@field SendRaidWarning fun(text: string): boolean
+---@field JoinChannel fun(channelName: string, password?: string): boolean
+---@field EchoChatLink fun(playerKey: string, player?: TavernKeeperPlayer, msg?: TavernKeeperMessage|TavernKeeperPartyMessage)
+-- Blizzard Chat (Chat/BlizzardChat.lua)
+---@field _echoingToBlizzard? boolean
+---@field AuditBlizzardChatConfig fun(): TavernKeeperChatConfigAudit
+---@field FixBlizzardChatConfig fun(): boolean
+---@field ApplyBlizzardChatVisibility fun()
+---@field FlushDeferredBlizzardChatVisibility fun()
+---@field ApplyBlizzardDamageMeterVisibility fun()
+---@field FlushDeferredDamageMeterVisibility fun()
+---@field HandleBlizzardWhisperActivate fun(editBox: any): boolean
+---@field InstallWhisperIntercept fun()
+---@field InstallDefaultChatCapture fun()
+---@field HandleDefaultChatAddMessage fun(msg?: any, chatID?: any): boolean
+-- Spoken Languages & Guild Online (Chat/Actions.lua)
+---@field GetKnownLanguages fun(): TavernKeeperSpokenLanguage[]
+---@field GetDefaultLanguage fun(): string?, integer?
+---@field IsDefaultLanguage fun(languageID?: integer, languageName?: string): boolean
+---@field CanUnderstandLanguage fun(languageID?: integer, languageName?: string): boolean
+---@field LeaveChannel fun(channelName: string): boolean
+---@field GetOnlineGuildMembers fun(): TavernKeeperGuildMember[]
+-- Social / Friends Actions (Social/FriendsActions.lua, Social/PlayerActions.lua)
+---@field RestoreDeferredWhoEvent fun()
+---@field ResolveStatSourcePlayerKey fun(src?: TavernKeeperDamageMeterSourceRow, party?: TavernKeeperPartyThread): string?
+---@field GetFriendsRoster fun(query?: string, includeOffline?: boolean): TavernKeeperFriendsRoster
+---@field GetFriendsSummaryCounts fun(): integer, integer, integer
+---@field AddFriend fun(input: string, note?: string): boolean, string?
+---@field RemoveCharacterFriend fun(name: string): boolean
+---@field RemoveBNetFriend fun(bnetAccountID: integer): boolean
+---@field SetCharacterFriendNote fun(name: string, note: string): boolean
+---@field SetBNetFriendNote fun(bnetAccountID: integer, note: string): boolean
+---@field IsCharacterFriend fun(playerKey: string, player?: TavernKeeperPlayer): boolean
+---@field GetFriendInvites fun(): TavernKeeperFriendInvite[]
+---@field AcceptFriendInvite fun(inviteID: integer): boolean
+---@field DeclineFriendInvite fun(inviteID: integer): boolean
+---@field GetIgnoreList fun(): { name: string }[]
+---@field GetIgnoreCount fun(): integer
+---@field AddIgnoreByName fun(name: string): boolean
+---@field RemoveIgnore fun(name: string): boolean
+---@field GetSelfPresenceStatus fun(): "online"|"afk"|"dnd"|"offline", string, boolean
+---@field SetSelfPresenceStatus fun(status: "online"|"afk"|"dnd"|"offline"): boolean
+---@field SetBroadcastMessage fun(text: string): boolean
+
+---@class TavernKeeperChatInternal
+---@field ui table<string, any>
+---@field state table<string, any>
+---@field HEADER_HEIGHT integer
+---@field COMPACT_HEADER_HEIGHT integer
+---@field COMPOSE_HEIGHT integer
+---@field PARTY_LOOT_FILTERS? { minQ: integer, label: string, hex: string }[]
+---@field IsPartyExpanded fun(party: TavernKeeperPartyThread): boolean
+---@field FormatPartyTimestamp fun(ts?: integer): string
+---@field IsPlayerKnownOffline fun(playerKey: string, player?: TavernKeeperPlayer): boolean
+---@field ParseThreadId fun(threadId?: string): string, string
+---@field IsChannelCurrentlyJoined fun(channelName: string): boolean
+---@field FocusComposeInput fun()
+---@field AppendPlayerMenuItems fun(items: TavernKeeperContextMenuItem[], playerKey: string, opts?: { displayName?: string, player?: TavernKeeperPlayer, includeDM?: boolean, dmLabel?: string, dmOfflineLabel?: string, includeInvite?: boolean, includeFriend?: boolean, includeIgnore?: boolean, refreshAfter?: boolean })
+---@field ClearUnreadForActiveView fun()
+---@field SelectThread fun(threadId: string)
+---@field NotifyExternalBadges fun()
+---@field UpdateConversationPaneLayout fun()
+---@field UpdateConfigWarningBanner fun()
+---@field ApplySidebarCollapsedState fun(collapsed: boolean, skipPersist?: boolean)
+---@field UpdateSidebarToggleButton fun()
+---@field OpenAllChatTargetMenu fun()
+---@field OpenLocalModeMenu fun()
+---@field GetActiveSpokenLanguage fun(): integer?, string?, boolean
+---@field GetWhisperAutocompleteCandidates fun(prefix?: string): string[]
+---@field AutocompleteWhisperTarget fun(reverse?: boolean): boolean
+---@field CycleComposeTarget fun(reverse?: boolean): boolean
+---@field SaveCurrentDraft fun()
+---@field RestoreDraftForThread fun(threadId: string)
+---@field ConfigureComposeBar fun(mode: string, placeholderText?: string, showCycleBtn?: boolean, cycleLabel?: string, cycleColorHex?: string, readOnlyMessage?: string, joinChannelName?: string)
+---@field BuildComposeBar fun(rightPane: Frame)
+---@field BuildSidebar fun(body: Frame): Frame
+---@field BuildSidebarEntries fun(): TavernKeeperChatSidebarEntry[]
+---@field RenderSidebar fun()
+---@field OpenSidebarContextMenu fun(e?: TavernKeeperChatSidebarEntry)
+---@field UpdateSidebarScrollLayout fun()
+---@field BuildConversationPane fun(rightPane: Frame)
+---@field ApplyContentFilter fun(lines: TavernKeeperRenderedLine[], mode?: "collapse"|"dim"|"hide", revealFiltered?: boolean): TavernKeeperRenderedLine[], integer
+---@field BuildPartyTabBar fun(rightPane: Frame, threadHeader: Frame)
+---@field UpdatePartyTabBar fun(isParty: boolean, activeParty?: TavernKeeperPartyThread, isLiveParty: boolean, canManageParty: boolean)
+---@field BuildPartyRosterPane fun(rightPane: Frame)
+---@field RenderPartyRoster fun(party?: TavernKeeperPartyThread)
+---@field BuildPartyLootPane fun(rightPane: Frame)
+---@field RenderPartyLoot fun(party?: TavernKeeperPartyThread)
+---@field BuildPartyStatsPane fun(rightPane: Frame)
+---@field RenderPartyStats fun(party?: TavernKeeperPartyThread)
+---@field BuildPartyAwardsPane fun(rightPane: Frame)
+---@field RenderPartyAwards fun(party?: TavernKeeperPartyThread)
+---@field BuildDisplayLines fun(lines: TavernKeeperRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string, liveZone?: string): TavernKeeperRenderedLine[]
+---@field RenderActiveConversation fun()
+---@field ReflowMessages fun()
+---@field UpdateThreadSearchBoxWidth? fun()
+---@field ValidateAllChatTarget? fun()
+---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
+---@field ConsumePendingSend? fun(threadId: string, text: string): boolean
+---@field LayoutPartyTabBar? fun()
+
+---@class TavernKeeperUI
+---@field MainWindow? TavernKeeperMainWindow
+---@field AnalyticsView? TavernKeeperAnalyticsView
+---@field ChatWindow? TavernKeeperChatWindow
+---@field SocialView? TavernKeeperSocialView
+---@field CopyDialog? TavernKeeperCopyDialog
+---@field DetailDrawer TavernKeeperDetailDrawer
+---@field MinimapButton? TavernKeeperMinimapButton
+---@field SettingsWindow? TavernKeeperSettingsWindow
+---@field SettingsView? TavernKeeperSettingsWindow
+---@field WelcomeView? TavernKeeperWelcomeView
+---@field Init fun()
+---@field Refresh fun()
+---@field Show fun()
+---@field Hide fun()
+---@field Toggle fun()
+---@field ToggleCollapse fun()
+---@field ApplyOpacity fun()
+---@field OpenPlayerProfile fun(playerKey: string)
+---@field ClearSelection fun()
+---@field ResetFilters fun()
+---@field UpdateChatUnreadBadge fun()
+
+---@class TavernKeeperAlertSoundOption
+---@field value string
+---@field label string
+---@field soundKitKey? string
+---@field fallbackId? integer
+
+---@class TavernKeeperAlertSoundsConstants
+---@field DEFAULT string
+---@field OPTIONS TavernKeeperAlertSoundOption[]
+---@field BY_KEY table<string, TavernKeeperAlertSoundOption>
+
+---@class TavernKeeperUISoundDef
+---@field soundKitKey string
+---@field fallbackId integer
+
+---@class TavernKeeperPartyAwardCandidate
+---@field key string
+---@field playerKey string
+---@field name string
+---@field classFilename? string
+---@field guid? string
+---@field bnetAccountID? integer
+---@field assignedRole string
+---@field role string
+---@field roleInferred boolean
+---@field isLocalPlayer boolean
+---@field damage number
+---@field healing number
+---@field absorbs number
+---@field effectiveHealing number
+---@field damageTaken number
+---@field avoidable number
+---@field nonAvoidableTaken number
+---@field interrupts number
+---@field dispels number
+---@field deaths number
+---@field messages integer
+---@field lootWins integer
+---@field needWins integer
+---@field highestRoll number
+---@field highestRollItem? string
+---@field roleScore integer
+---@field executionScore integer
+---@field utilityScore integer
+---@field survivalScore integer
+---@field mvpScore integer
+---@field reasons string[]
+---@field hasCombatData boolean
+
+---@class TavernKeeperPartyAwardEntry
+---@field id string
+---@field title string
+---@field subtitle string
+---@field category "combat"|"fun"
+---@field hex string
+---@field winner TavernKeeperPartyAwardCandidate
+---@field valueText string
+
+---@class TavernKeeperPartyAwardsTotals
+---@field damage number
+---@field healing number
+---@field absorbs number
+---@field effectiveHealing number
+---@field damageTaken number
+---@field avoidable number
+---@field nonAvoidableTaken number
+---@field interrupts number
+---@field dispels number
+---@field deaths number
+---@field maxInterrupts number
+---@field maxDispels number
+---@field lootCount integer
+---@field messageCount integer
+
+---@class TavernKeeperPartyAwardsResult
+---@field hasCombatData boolean
+---@field hasSecrets boolean
+---@field isArchived boolean
+---@field durationSeconds? number
+---@field mvp? TavernKeeperPartyAwardCandidate
+---@field standings TavernKeeperPartyAwardCandidate[]
+---@field awards TavernKeeperPartyAwardEntry[]
+---@field totals? TavernKeeperPartyAwardsTotals
+
+---@class TavernKeeperNS
+---@field addonName string
+---@field Config TavernKeeperConfigConstants
+---@field Timeframes TavernKeeperTimeframesConstants
+---@field SortModes TavernKeeperSortModesConstants
+---@field AlertSounds TavernKeeperAlertSoundsConstants
+---@field UISounds table<string, TavernKeeperUISoundDef>
+---@field Theme TavernKeeperTheme
+---@field Layout TavernKeeperLayout
+---@field FALLBACK_CLASS_COLORS table<string, TavernKeeperRGB>
+---@field RACE_TO_FACTION table<string, TavernKeeperFaction>
+---@field RACE_ATLAS_KEYS table<string, string>
+---@field CLASSIC_RACE_TCOORDS table<string, table<string, number[]>>
+---@field CLASSIC_CLASS_TCOORDS table<string, number[]>
+---@field FACTION_FALLBACK_ICONS table<TavernKeeperFaction, string>
+---@field ZONE_SCOPED_CHANNELS table<string, boolean>
+---@field CITY_ONLY_CHANNELS table<string, boolean>
+---@field CHANNEL_COLORS table<string, string>
+---@field CHAT_FONTS { key: string, label: string, path: string }[]
+---@field CHAT_FONT_STYLES { value: "none"|"shadow"|"outline", label: string }[]
+---@field Util TavernKeeperUtil
+---@field Store TavernKeeperStore
+---@field Actions TavernKeeperActions
+---@field Widgets TavernKeeperWidgets
+---@field UI TavernKeeperUI
+---@field Bindings? TavernKeeperBindings
+---@field _ChatUI TavernKeeperChatInternal
+
+---@type TavernKeeperDB
+TavernKeeperDB = TavernKeeperDB
