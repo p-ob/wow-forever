@@ -196,22 +196,31 @@ local function dedupePartyMembers(thread)
     local nameDeletes = {}
     for key, m in pairs(thread.members) do
         local nameLower = (type(m.name) == "string" and m.name ~= "") and m.name:lower() or key:lower()
-        local prevKey = byName[nameLower]
-        if not prevKey then
-            byName[nameLower] = key
+        local bucket = byName[nameLower]
+        if not bucket then
+            byName[nameLower] = { key }
         else
-            local prev = thread.members[prevKey]
-            local guidConflict = prev and prev.guid and m.guid and (prev.guid ~= m.guid)
-            local classOk = prev and ((not prev.class) or (not m.class) or (prev.class == m.class))
-            if prev and (not guidConflict) and classOk then
-                if preferSecond(prev, m) then
-                    mergeInto(m, prev)
-                    nameDeletes[prevKey] = true
-                    byName[nameLower] = key
-                else
-                    mergeInto(prev, m)
-                    nameDeletes[key] = true
+            local matchedIdx = nil
+            for i = 1, #bucket do
+                local prevKey = bucket[i]
+                local prev = thread.members[prevKey]
+                local guidConflict = prev and prev.guid and m.guid and (prev.guid ~= m.guid)
+                local classOk = prev and ((not prev.class) or (not m.class) or (prev.class == m.class))
+                if prev and (not guidConflict) and classOk then
+                    matchedIdx = i
+                    if preferSecond(prev, m) then
+                        mergeInto(m, prev)
+                        nameDeletes[prevKey] = true
+                        bucket[i] = key
+                    else
+                        mergeInto(prev, m)
+                        nameDeletes[key] = true
+                    end
+                    break
                 end
+            end
+            if not matchedIdx then
+                table.insert(bucket, key)
             end
         end
     end

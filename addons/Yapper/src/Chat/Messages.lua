@@ -31,6 +31,35 @@ local function pruneExpiredPendingSends()
     return removed
 end
 
+local schedulePendingPrune
+
+schedulePendingPrune = function(delay)
+    if not (C_Timer and C_Timer.After) or state.pendingPruneTimer then
+        return
+    end
+    state.pendingPruneTimer = true
+    C_Timer.After(delay or (PENDING_SEND_TTL + 0.1), function()
+        state.pendingPruneTimer = false
+        local removed = pruneExpiredPendingSends()
+        if removed and ChatUI.RenderActiveConversation then
+            ChatUI.RenderActiveConversation()
+        end
+        local list = state.pendingSends
+        if type(list) == "table" and #list > 0 then
+            local now = GetTime and GetTime() or 0
+            local earliest = nil
+            for i = 1, #list do
+                local t = list[i].sentAt or 0
+                if not earliest or t < earliest then
+                    earliest = t
+                end
+            end
+            local remaining = (earliest and now > 0) and math.max(0.1, (PENDING_SEND_TTL - (now - earliest)) + 0.1) or (PENDING_SEND_TTL + 0.1)
+            schedulePendingPrune(remaining)
+        end
+    end)
+end
+
 ---@param threadId string
 ---@param text string
 ---@param channelName? string
@@ -53,15 +82,7 @@ function ChatUI.AddPendingSend(threadId, text, channelName, langName)
         sentAt = GetTime and GetTime() or 0,
         timestamp = time and time() or 0,
     })
-    if C_Timer and C_Timer.After and not state.pendingPruneTimer then
-        state.pendingPruneTimer = true
-        C_Timer.After(PENDING_SEND_TTL + 0.1, function()
-            state.pendingPruneTimer = false
-            if pruneExpiredPendingSends() and ChatUI.RenderActiveConversation then
-                ChatUI.RenderActiveConversation()
-            end
-        end)
-    end
+    schedulePendingPrune(PENDING_SEND_TTL + 0.1)
 end
 
 ---@param threadId string
@@ -69,27 +90,20 @@ end
 ---@return boolean consumed
 function ChatUI.ConsumePendingSend(threadId, rawText)
     local list = state.pendingSends
-    if type(list) ~= "table" or #list == 0 then
+    if type(list) ~= "table" or #list == 0 or type(rawText) ~= "string" then
         return false
     end
     pruneExpiredPendingSends()
-    local needle = (type(rawText) == "string") and Util.Trim(rawText:gsub("^%[To [^%]]+%]%s*", "")) or nil
-    local fallbackIdx = nil
+    local needle = Util.Trim(rawText)
+    if needle == "" then
+        return false
+    end
     for i = 1, #list do
         local p = list[i]
-        if p.threadId == threadId then
-            if needle and p.text == needle then
-                table.remove(list, i)
-                return true
-            end
-            if not fallbackIdx then
-                fallbackIdx = i
-            end
+        if p.threadId == threadId and p.text == needle then
+            table.remove(list, i)
+            return true
         end
-    end
-    if fallbackIdx then
-        table.remove(list, fallbackIdx)
-        return true
     end
     return false
 end
@@ -125,7 +139,7 @@ local function appendPendingLines(rendered, kind, val, liveZone)
         if kind == "all" then
             if p.threadId:sub(1, 8) == "channel:" then
                 matches = not (Store.IsChatChannelMuted and Store.IsChatChannelMuted(p.threadId:sub(9)))
-            else
+            elseif p.threadId:sub(1, 3) == "dm:" or p.threadId:sub(1, 6) == "party:" then
                 matches = true
             end
         elseif kind == "channel" then
