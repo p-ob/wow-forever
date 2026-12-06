@@ -117,6 +117,22 @@ try {
     } else {
         $cfgObj | Add-Member -NotePropertyName "workspace.library" -NotePropertyValue @($libs)
     }
+    $builtinDisable = [ordered]@{
+        basic   = "disable"
+        debug   = "disable"
+        io      = "disable"
+        math    = "disable"
+        os      = "disable"
+        package = "disable"
+        string  = "disable"
+        table   = "disable"
+        utf8    = "disable"
+    }
+    if ($cfgObj.PSObject.Properties["runtime.builtin"]) {
+        $cfgObj."runtime.builtin" = $builtinDisable
+    } else {
+        $cfgObj | Add-Member -NotePropertyName "runtime.builtin" -NotePropertyValue $builtinDisable
+    }
     $cfgObj | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $tmpConfig -Encoding utf8
 
     Write-Host "=== LuaLS Diagnostics ($CheckLevel+) ===" -ForegroundColor Cyan
