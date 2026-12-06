@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-06
+
 ### Changed
 - **Renamed addon to TavernKeeper**: renamed from Yapper to **TavernKeeper** (`TavernKeeper.toc`, `TavernKeeperDB`, `/tk` slash command, and `TAVERNKEEPER_*` keybindings) to avoid naming/folder collisions on CurseForge.
 

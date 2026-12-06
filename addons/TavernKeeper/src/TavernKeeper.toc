@@ -2,7 +2,7 @@
 ## Title: TavernKeeper
 ## Notes: Modern two-pane chat replacement with persistent channels, DMs & Battle.net whispers, Social hub (Friends & Guild), Party/Raid tools (Roster, Loot, Damage Meter Stats & MVP Awards, Voice), and server chat analytics.
 ## Author: P-OB
-## Version: 1.0.0
+## Version: 1.0.1
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\TavernKeeper\icon.tga
 ## SavedVariables: TavernKeeperDB
