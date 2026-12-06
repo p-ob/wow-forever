@@ -1,10 +1,10 @@
 # Squawker
 
-A modern chat window for **World of Warcraft: Forever** that keeps your channels, whispers, friends, and groups in one tidy messenger, with built-in party and raid tools and stats about who's chatting on your server.
+A modern chat window for **World of Warcraft: Forever** that brings your channels, whispers, friends, and groups together in one place, with party and raid tools and stats about who's chatting on your server.
 
 ## Highlights
 
-- **All your chat in one place.** Channels, guild, whispers, and Battle.net messages live in a two-pane window. Your history is still there after `/reload` or a relog.
+- **All your chat in one place.** Channels, guild, whispers, and Battle.net messages together. Your chat history is saved to your computer, so it's there next time you log in.
 - **Better groups.** Roster, loot rolls, combat stats, and fun end-of-run awards for your party or raid.
 - **Friends and guild at a glance.** Browse, search, and message friends and guildmates without opening other windows.
 - **See who's talking.** Leaderboards show the most active chatters on your server.
@@ -19,8 +19,6 @@ A modern chat window for **World of Warcraft: Forever** that keeps your channels
 
 ### Chat
 
-The left side lists your conversations; the right side shows the selected one.
-
 - **All Chat** combines everything into one feed.
 - **Channels** such as General, Trade, LFG, Guild, and Officer are grouped into sections you can collapse and drag into the order you like. Right-click a channel to join, leave, mute, hide, or mark it as read.
 - **Direct Messages** include character whispers and Battle.net whispers in the same thread. Pin the ones you care about so they stay on top.
@@ -34,7 +32,6 @@ Handy things you can do in a conversation:
 - Click links to items, spells, quests, and achievements, and click web links to copy them.
 - Right-click a message to copy it or look up the sender.
 - Quiet noisy channels by folding repeated messages, or by collapsing, dimming, or hiding messages that match phrases you choose.
-- Long messages are split automatically so they never get cut off.
 - Use your usual slash commands (`/s`, `/y`, `/p`, `/w`, `/r`, `/roll`, `/me`, and more) right from the message box. Press `Tab` to cycle whisper targets and the up and down arrows to recall what you sent earlier.
 
 ### Party and Raid Tools
@@ -85,8 +82,8 @@ Open Settings with the gear icon or `/squawk settings`. Some of the options you 
 - **Typing:** Use `Enter` or `/` to jump straight into the message box, and your Reply key to answer the last whisper.
 - **Alerts:** Sounds for whispers and party messages, name and keyword highlighting, and Battle.net friend online and offline notices.
 - **Noise control:** Fold repeated messages, filter public channels by phrase, and capture or skip NPC dialogue.
-- **Behavior:** Auto-collapse in combat, lock the window position, show or hide the minimap button, and hide the default Blizzard chat and damage meter windows (damage meter data keeps recording).
-- **Chat health check:** Squawker warns you if Blizzard's chat settings are missing channels or message types, and can fix them with one click.
+- **Behavior:** Auto-collapse in combat, lock the window position, show or hide the minimap button, and hide the default Blizzard chat and damage meter windows.
+- **Chat check:** Squawker warns you if some of your channels or message types are turned off in WoW's chat settings, and can fix them with one click.
 - **Data:** Choose how much history to keep, and reset your session or all saved data.
 
 ## Window Controls
@@ -105,7 +102,7 @@ Open Settings with the gear icon or `/squawk settings`. Some of the options you 
 
 ## Your Data
 
-Squawker saves your chat history on your computer. Public channel history and server statistics are shared across your characters, while whispers, groups, guild chat, and system messages stay with the character they belong to. To keep things light, it limits how much message text it stores (by default 200 messages per player and 25,000 overall, both adjustable in Settings) and removes public chatter before private whispers when trimming. Use **Settings → Reset All Data** to start over.
+Your chat history is saved on your computer. Public channel history and server stats are shared across your characters, while whispers, groups, and guild chat stay with the character they belong to. Older messages are cleared out automatically once you hit a size limit (adjustable in Settings), with public chatter removed before whispers. Use **Settings → Reset All Data** to start over.
 
 ## Installation
 
