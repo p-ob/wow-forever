@@ -656,6 +656,17 @@ return function(T)
             name = "Party Stats shows out-of-zone hint when live party members are in another zone",
             fn = function()
                 Mock.Reset()
+                Mock.Stub("C_DamageMeter", {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return {} end,
+                    GetCombatSessionFromType = function() return nil end,
+                    GetCombatSessionFromID = function() return nil end,
+                })
+                Mock.Stub("C_CVar", {
+                    GetCVarBool = function(name)
+                        return name == "damageMeterEnabled"
+                    end,
+                })
                 local ns = Mock.LoadYapperFull()
                 Mock.FireEvent("ADDON_LOADED", "Yapper")
                 Mock.FireEvent("PLAYER_LOGIN")
