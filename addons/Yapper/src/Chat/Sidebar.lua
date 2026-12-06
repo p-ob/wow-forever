@@ -817,11 +817,11 @@ local function updateSidebarDragVisuals(dt)
         local inserted = false
         for i = 1, #list do
             local n = list[i]
+            if insertBeforeName and n == insertBeforeName and not inserted then
+                table.insert(nextOrder, drag.channelName)
+                inserted = true
+            end
             if n ~= drag.channelName then
-                if insertBeforeName and n == insertBeforeName and not inserted then
-                    table.insert(nextOrder, drag.channelName)
-                    inserted = true
-                end
                 table.insert(nextOrder, n)
             end
         end
