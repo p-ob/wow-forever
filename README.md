@@ -13,7 +13,7 @@ A suite of addons for **World of Warcraft: Forever**.
 
 | Addon | Description | Slash Commands |
 | --- | --- | --- |
-| [`Yapper`](addons/Yapper/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, party & raid tools (roster, loot rolls, voice), and server chat analytics. | `/yap`, `/yap settings`, `/yap help` |
+| [`Yapper`](addons/Yapper/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, Social hub (Friends & Guild), party & raid tools (roster, loot rolls, combat stats, MVP awards, voice), and server chat analytics. | `/yap`, `/yap settings`, `/yap help` |
 | [`helloworld`](addons/helloworld/README.md) | Minimal starter addon that prints a greeting on login and via slash command. | `/hw`, `/helloworld` |
 
 ## Installation & Local Development

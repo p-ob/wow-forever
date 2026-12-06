@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-05
+
+First stable **1.0.0** release of **Yapper** for World of Warcraft: Forever (`Interface: 16001`)!
+
+### Highlights
+- **Complete Two-Pane Chat Client**: Persistent channels (`All Chat`, `World`, `Trade`, `Guild`, `Officer`, `#Rewards`, `#System`), two-way character & Battle.net DMs, optimistic local echo, drag-and-drop sidebar reordering, collapsible compact mode, priority unread pulse, zone & shard dividers, spam folding, keyword watchlists & public topic filters, `Tab` whisper-target autocomplete, and native WoW Keybindings UI support.
+- **Integrated Party & Raid Hub**: Live and archived group threads with **`Chat | Roster | Loot | Stats | Awards`** sub-tabs — featuring live `C_DamageMeter` combat stats with spell breakdowns and out-of-zone hints, role-normalized **Run MVP** & combat/cheeky **Awards**, Need/Greed/Pass roll histories, Blizzard Party Voice controls, ready checks, pull timers, quest sharing, and a whole-party header **Reset** button.
+- **Social Hub (`Friends | Guild | Requests | Ignore`)**: Unified Character & Battle.net friends with pinned favorites, presence status & broadcast bar, and a full searchable Guild roster with MOTD, online/offline toggle, and permission-gated invites & note editing.
+- **Analytics & Player Profiles**: Server chat leaderboards (`Msgs`, `Words`, `Recent`), zone breakdowns, clickable Alliance vs. Horde split bar, and draggable player dossiers.
+- **Onboarding & Documentation**: First-time Welcome & Quick Setup screen, comprehensive Settings panel, 12.0 secret-value & combat-taint safety throughout, and updated documentation in `README.md`.
+
 ## [0.8.0] - 2026-12-05
 
 ### Added
