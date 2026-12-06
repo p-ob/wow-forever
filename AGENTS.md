@@ -80,6 +80,7 @@ Use `scripts/query-api.ps1` to look up exact WoW: Forever APIs offline:
   .\scripts\install.ps1 -List              # List addons in this repo
   .\scripts\test.ps1                       # Run TOC checks, Lua 5.1 compile checks, and all addon tests
   .\scripts\lint.ps1                       # Run LuaLS diagnostics across addons/ (must exit with 0 warnings)
+  git config core.hooksPath .githooks      # Enable the pre-commit hook (runs test.ps1 + lint.ps1 on staged addon changes)
   ```
 - **In-game debug commands:**
   - `/reload` — reload Lua edits (new files or `.toc` changes require restarting the client)
