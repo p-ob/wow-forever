@@ -652,5 +652,89 @@ return function(T)
                 T.assertEqual(rawandCount, 1, "duplicate Rawand Wriggling entries merged into 1")
             end,
         },
+        {
+            name = "Party Stats shows out-of-zone hint when live party members are in another zone",
+            fn = function()
+                Mock.Reset()
+                Mock.Stub("C_DamageMeter", {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return {} end,
+                    GetCombatSessionFromType = function() return nil end,
+                    GetCombatSessionFromID = function() return nil end,
+                })
+                Mock.Stub("C_CVar", {
+                    GetCVarBool = function(name)
+                        return name == "damageMeterEnabled"
+                    end,
+                })
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_LOGIN")
+                Mock.SetState({ inGroup = true, zoneName = "Desolace" })
+
+                ns.UI.MainWindow.Show("chat")
+                local active = ns.Store.SyncActiveParty("Party-ZONE-HINT-1", true)
+                T.assertNotNil(active, "live party created")
+
+                -- Add 1 online member in another zone, 1 offline member in another zone, 1 departed member in another zone
+                active.members["Bob-Camelot"] = {
+                    key = "Bob-Camelot",
+                    name = "Bob",
+                    class = "WARRIOR",
+                    zone = "Ironforge",
+                }
+                active.members["Cara-Camelot"] = {
+                    key = "Cara-Camelot",
+                    name = "Cara",
+                    class = "PRIEST",
+                    zone = "Stormwind City",
+                    offline = true,
+                }
+                active.members["Dan-Camelot"] = {
+                    key = "Dan-Camelot",
+                    name = "Dan",
+                    class = "MAGE",
+                    zone = "Darnassus",
+                    left = true,
+                }
+
+                -- 1. Empty state includes out-of-zone hint counting only online, non-departed away members
+                ns._ChatUI.RenderPartyStats(active)
+                local ui = ns._ChatUI.ui
+                T.assertTrue(ui.partyStatsEmpty:IsShown(), "empty state shown when no combat data")
+                T.assertContains(ui.partyStatsEmpty:GetText(), "1 party member is in another zone", "empty state shows out-of-zone hint for 1 away member")
+
+                -- 2. Non-empty state shows footer range note below stat rows
+                local origGetData = ns.Actions.GetDamageMeterSessionData
+                ns.Actions.GetDamageMeterSessionData = function()
+                    return {
+                        metric = ns.Actions.GetPartyStatMetric("damage"),
+                        totalAmount = 12000,
+                        durationSeconds = 30,
+                        sources = {
+                            {
+                                name = "Aria Thornfield",
+                                classFilename = "MAGE",
+                                totalAmount = 12000,
+                                amountPerSecond = 400,
+                                isLocalPlayer = true,
+                            },
+                        },
+                    }
+                end
+
+                ns._ChatUI.RenderPartyStats(active)
+                T.assertNotNil(ui.partyStatsRangeNote, "range note created below stat rows")
+                T.assertTrue(ui.partyStatsRangeNote:IsShown(), "range note shown when member is out of zone")
+                T.assertContains(ui.partyStatsRangeNote:GetText(), "1 party member is in another zone", "range note reports 1 away member")
+
+                -- 3. Same zone hides the range note
+                active.members["Bob-Camelot"].zone = "Desolace"
+                ns._ChatUI.RenderPartyStats(active)
+                T.assertFalse(ui.partyStatsRangeNote:IsShown(), "range note hidden when all online members are in same zone")
+
+                ns.Actions.GetDamageMeterSessionData = origGetData
+            end,
+        },
     })
 end
