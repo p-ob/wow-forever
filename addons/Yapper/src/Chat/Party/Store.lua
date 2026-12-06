@@ -111,7 +111,8 @@ local function dedupePartyMembers(thread)
 
     for key, m in pairs(thread.members) do
         local p = db and db.players and db.players[key] or nil
-        if Util.IsSelfPlayer(key, p) then
+        local selfCheckObj = (type(m.guid) == "string" and m.guid ~= "") and m or p
+        if Util.IsSelfPlayer(key, selfCheckObj) then
             if not selfWinnerKey then
                 selfWinnerKey = key
             else
@@ -187,6 +188,34 @@ local function dedupePartyMembers(thread)
     end
 
     for key in pairs(shortDeletes) do
+        thread.members[key] = nil
+    end
+
+    -- 3. Merge duplicate entries sharing the same lowercase display name (e.g. realm-suffix / missing-GUID variants)
+    local byName = {}
+    local nameDeletes = {}
+    for key, m in pairs(thread.members) do
+        local nameLower = (type(m.name) == "string" and m.name ~= "") and m.name:lower() or key:lower()
+        local prevKey = byName[nameLower]
+        if not prevKey then
+            byName[nameLower] = key
+        else
+            local prev = thread.members[prevKey]
+            local guidConflict = prev and prev.guid and m.guid and (prev.guid ~= m.guid)
+            local classOk = prev and ((not prev.class) or (not m.class) or (prev.class == m.class))
+            if prev and (not guidConflict) and classOk then
+                if preferSecond(prev, m) then
+                    mergeInto(m, prev)
+                    nameDeletes[prevKey] = true
+                    byName[nameLower] = key
+                else
+                    mergeInto(prev, m)
+                    nameDeletes[key] = true
+                end
+            end
+        end
+    end
+    for key in pairs(nameDeletes) do
         thread.members[key] = nil
     end
 end

@@ -12,6 +12,157 @@ local ui = ChatUI.ui
 local state = ChatUI.state
 
 local MAX_RENDERED_MESSAGES = 140
+local PENDING_SEND_TTL = 5.0
+
+local function pruneExpiredPendingSends()
+    local list = state.pendingSends
+    if type(list) ~= "table" or #list == 0 then
+        return false
+    end
+    local now = GetTime and GetTime() or 0
+    local removed = false
+    for i = #list, 1, -1 do
+        local p = list[i]
+        if not p or (now > 0 and (now - (p.sentAt or 0)) >= PENDING_SEND_TTL) then
+            table.remove(list, i)
+            removed = true
+        end
+    end
+    return removed
+end
+
+---@param threadId string
+---@param text string
+---@param channelName? string
+---@param langName? string
+function ChatUI.AddPendingSend(threadId, text, channelName, langName)
+    if type(threadId) ~= "string" or threadId == "" or type(text) ~= "string" then
+        return
+    end
+    local clean = Util.Trim(text)
+    if clean == "" then
+        return
+    end
+    state.pendingSends = state.pendingSends or {}
+    pruneExpiredPendingSends()
+    table.insert(state.pendingSends, {
+        threadId = threadId,
+        text = clean,
+        channelName = channelName,
+        lang = langName,
+        sentAt = GetTime and GetTime() or 0,
+        timestamp = time and time() or 0,
+    })
+    if C_Timer and C_Timer.After and not state.pendingPruneTimer then
+        state.pendingPruneTimer = true
+        C_Timer.After(PENDING_SEND_TTL + 0.1, function()
+            state.pendingPruneTimer = false
+            if pruneExpiredPendingSends() and ChatUI.RenderActiveConversation then
+                ChatUI.RenderActiveConversation()
+            end
+        end)
+    end
+end
+
+---@param threadId string
+---@param rawText? string
+---@return boolean consumed
+function ChatUI.ConsumePendingSend(threadId, rawText)
+    local list = state.pendingSends
+    if type(list) ~= "table" or #list == 0 then
+        return false
+    end
+    pruneExpiredPendingSends()
+    local needle = (type(rawText) == "string") and Util.Trim(rawText:gsub("^%[To [^%]]+%]%s*", "")) or nil
+    local fallbackIdx = nil
+    for i = 1, #list do
+        local p = list[i]
+        if p.threadId == threadId then
+            if needle and p.text == needle then
+                table.remove(list, i)
+                return true
+            end
+            if not fallbackIdx then
+                fallbackIdx = i
+            end
+        end
+    end
+    if fallbackIdx then
+        table.remove(list, fallbackIdx)
+        return true
+    end
+    return false
+end
+
+---@param rendered YapperRenderedLine[]
+---@param kind string
+---@param val string
+---@param liveZone? string
+local function appendPendingLines(rendered, kind, val, liveZone)
+    local list = state.pendingSends
+    if type(list) ~= "table" or #list == 0 then
+        return
+    end
+    pruneExpiredPendingSends()
+    if #list == 0 then
+        return
+    end
+
+    local selfFull = Util.GetSelfIdentity and Util.GetSelfIdentity() or nil
+    local _, selfShort = Util.NormalizePlayer(selfFull or "You")
+    local selfClass = nil
+    if UnitClass then
+        local _, cls = UnitClass("player")
+        if type(cls) == "string" and cls ~= "" and not Util.HasSecret(cls) then
+            selfClass = cls
+        end
+    end
+    local selfName = Util.ColorizeName(selfShort or "You", selfClass)
+
+    for i = 1, #list do
+        local p = list[i]
+        local matches = false
+        if kind == "all" then
+            if p.threadId:sub(1, 8) == "channel:" then
+                matches = not (Store.IsChatChannelMuted and Store.IsChatChannelMuted(p.threadId:sub(9)))
+            else
+                matches = true
+            end
+        elseif kind == "channel" then
+            matches = (p.threadId == ("channel:" .. val))
+        elseif kind == "dm" then
+            matches = (p.threadId == ("dm:" .. val))
+        elseif kind == "bnet" then
+            matches = (p.threadId == ("bnet:" .. val))
+        elseif kind == "party" then
+            matches = (p.threadId == ("party:" .. val))
+        end
+
+        if matches then
+            local tsPrefix = Util.FormatChatTimestampPrefix(p.timestamp)
+            local formatted = Util.FormatChatText(p.text)
+            local langPrefix = (type(p.lang) == "string" and p.lang ~= "") and ("|cff76d6b8[" .. p.lang .. "]|r ") or ""
+            local line
+            if kind == "dm" or kind == "bnet" then
+                local senderTag = (kind == "bnet") and "|cff52c8ffYou|r" or "|cffd49bffYou|r"
+                line = string.format("%s%s: |cffb5aea0%s|r", tsPrefix, senderTag, formatted)
+            elseif kind == "all" then
+                local chName = p.channelName or (p.threadId:sub(1, 8) == "channel:" and p.threadId:sub(9) or "Chat")
+                local chColor = Util.GetChannelColor(chName)
+                line = string.format("%s|cff%s[%s]|r %s: %s|cffb5aea0%s|r", tsPrefix, chColor, chName, selfName, langPrefix, formatted)
+            else
+                line = string.format("%s%s: %s|cffb5aea0%s|r", tsPrefix, selfName, langPrefix, formatted)
+            end
+            table.insert(rendered, {
+                line = line,
+                isMatch = false,
+                timestamp = p.timestamp,
+                zone = (kind == "channel") and liveZone or nil,
+                rawText = p.text,
+            })
+        end
+    end
+end
 
 ---@class YapperChatMsgRow: Button
 ---@field text FontString
@@ -1115,6 +1266,9 @@ function ChatUI.RenderActiveConversation()
         local emptyMsg = party.active
             and "No messages in this party yet.\nType below to chat with your group!"
             or "No messages match your filter in this archived party."
+        if party.active then
+            appendPendingLines(rendered, "party", party.id)
+        end
         renderMessageLines(rendered, emptyMsg, party.active and true or false)
         return
     end
@@ -1201,6 +1355,7 @@ function ChatUI.RenderActiveConversation()
             })
         end
 
+        appendPendingLines(rendered, "dm", val)
         renderMessageLines(rendered, "No whispers with " .. partnerName .. " yet.\nType below to start a private conversation.", true)
         return
     end
@@ -1283,6 +1438,7 @@ function ChatUI.RenderActiveConversation()
             end
         end
 
+        appendPendingLines(rendered, "bnet", val)
         renderMessageLines(rendered, "No Battle.net whispers with " .. displayName .. " yet.\nType below to send a message.", true)
         return
     end
@@ -1617,6 +1773,7 @@ function ChatUI.RenderActiveConversation()
     local emptyMsg = (kind == "channel")
         and ("No saved messages in #" .. val .. " yet.")
         or "No messages recorded yet."
+    appendPendingLines(rendered, kind, val, liveChannelZone)
     renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone)
 end
 

@@ -844,7 +844,7 @@ function HANDLERS.CHAT_MSG_WHISPER_INFORM(_, text, targetName, _, _, _, _, _, _,
         or text
 
     local recorded, threadId, _, isSelf = Store.RecordMessage(formatted, selfFullName, "Whisper", "Whisper", myGuid, lineID, targetKeyNormalized)
-    handleRecordedMessage(recorded, threadId, isSelf)
+    handleRecordedMessage(recorded, threadId, isSelf, text)
 end
 
 local function onStatusReplyEvent(event, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
@@ -868,7 +868,7 @@ local function onBNetWhisperEvent(event, text, playerName, _, _, _, _, _, _, _, 
     local bnetKey, displayName, battleTag = ns.Actions.ResolveBNetSender(bnSenderID, playerName)
     local isOutgoing = (event == "CHAT_MSG_BN_WHISPER_INFORM")
     local recorded, threadId, isSelf = Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnSenderID, text, isOutgoing, lineID)
-    handleRecordedMessage(recorded, threadId, isSelf)
+    handleRecordedMessage(recorded, threadId, isSelf, text)
 end
 HANDLERS.CHAT_MSG_BN_WHISPER = onBNetWhisperEvent
 HANDLERS.CHAT_MSG_BN_WHISPER_INFORM = onBNetWhisperEvent
