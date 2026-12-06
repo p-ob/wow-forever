@@ -544,5 +544,42 @@ return function(T)
                 T.assertFalse(mw.IsChatTabBlinking(), "ClearAllUnread stops blink")
             end,
         },
+        {
+            name = "Sidebar BuildSidebarEntries honors custom section order and cross-section channel ordering",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                ns.Store.MoveChatSection("dms", 1)
+                ns.Store.ReorderChatChannel("Trade", "world", { "Trade", "LFG", "General" })
+
+                local entries = ns._ChatUI.BuildSidebarEntries()
+                -- First entry is All Chat (pinned), then DIRECT MESSAGES header before WORLD header
+                T.assertEqual(entries[1].kind, "all", "All Chat remains pinned at index 1")
+                local dmsHeaderIdx, worldHeaderIdx, tradeRowIdx, lfgRowIdx = nil, nil, nil, nil
+                for i = 1, #entries do
+                    local e = entries[i]
+                    if e.kind == "header" and e.sectionKey == "dms" then
+                        dmsHeaderIdx = i
+                    elseif e.kind == "header" and e.sectionKey == "world" then
+                        worldHeaderIdx = i
+                    elseif e.kind == "channel" and e.channelName == "Trade" then
+                        tradeRowIdx = i
+                        T.assertEqual(e.channelSection, "world", "Trade row tagged in world section")
+                    elseif e.kind == "channel" and e.channelName == "LFG" then
+                        lfgRowIdx = i
+                    end
+                end
+                T.assertNotNil(dmsHeaderIdx, "DIRECT MESSAGES header present")
+                T.assertNotNil(worldHeaderIdx, "WORLD header present")
+                T.assertTrue(dmsHeaderIdx < worldHeaderIdx, "DIRECT MESSAGES ordered above WORLD")
+                T.assertNotNil(tradeRowIdx, "Trade channel present")
+                T.assertNotNil(lfgRowIdx, "LFG channel present")
+                T.assertTrue(tradeRowIdx > worldHeaderIdx and tradeRowIdx < lfgRowIdx, "Trade ordered before LFG inside WORLD")
+            end,
+        },
     })
 end
