@@ -738,6 +738,9 @@ function ChatWindow.OnNewMessage(threadId, isSelf, rawText)
     if not threadId or threadId == "" then
         return
     end
+    if isSelf and ChatUI.ConsumePendingSend then
+        ChatUI.ConsumePendingSend(threadId, rawText)
+    end
     local covered = isThreadCoveredByActiveView(threadId)
     if covered then
         state.activeViewDirty = true

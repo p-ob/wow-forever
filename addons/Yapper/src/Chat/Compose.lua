@@ -933,17 +933,44 @@ local function sendFromComposeBox()
 
     local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
     local sent = false
+    local pendingThreadId = nil
+    local pendingChannelName = nil
+    local pendingLangName = nil
 
     if kind == "all" then
         ChatUI.ValidateAllChatTarget()
-        if state.allChatTarget.chatType == "RAID_WARNING" then
+        local ct = state.allChatTarget.chatType
+        if ct == "RAID_WARNING" then
             sent = Actions.SendRaidWarning(text)
+            local ap = Store.GetActiveParty and Store.GetActiveParty() or nil
+            pendingThreadId = ap and ("party:" .. ap.id) or nil
+            pendingChannelName = "Raid"
         else
-            local langId = nil
-            if state.allChatTarget.chatType == "SAY" or state.allChatTarget.chatType == "YELL" then
-                langId = ChatUI.GetActiveSpokenLanguage()
+            local langId, langName, isNonDefault = nil, nil, false
+            if ct == "SAY" or ct == "YELL" then
+                langId, langName, isNonDefault = ChatUI.GetActiveSpokenLanguage()
             end
-            sent = Actions.SendChat(text, state.allChatTarget.chatType, state.allChatTarget.target, langId)
+            sent = Actions.SendChat(text, ct, state.allChatTarget.target, langId)
+            if isNonDefault and langName then
+                pendingLangName = langName
+            end
+            if ct == "SAY" or ct == "YELL" then
+                pendingThreadId = "channel:Local"
+                pendingChannelName = (ct == "YELL") and "Yell" or "Say"
+            elseif ct == "GUILD" then
+                pendingThreadId = "channel:Guild"
+                pendingChannelName = "Guild"
+            elseif ct == "OFFICER" then
+                pendingThreadId = "channel:Officer"
+                pendingChannelName = "Officer"
+            elseif ct == "PARTY" or ct == "RAID" or ct == "INSTANCE_CHAT" then
+                local ap = Store.GetActiveParty and Store.GetActiveParty() or nil
+                pendingThreadId = ap and ("party:" .. ap.id) or nil
+                pendingChannelName = (ct == "RAID") and "Raid" or ((ct == "INSTANCE_CHAT") and "Instance" or "Party")
+            elseif ct == "CHANNEL" and state.allChatTarget.label then
+                pendingThreadId = "channel:" .. state.allChatTarget.label
+                pendingChannelName = state.allChatTarget.label
+            end
         end
     elseif kind == "dm" then
         local partner = Store.GetPlayer(val)
@@ -952,6 +979,8 @@ local function sendFromComposeBox()
             return false
         end
         sent = Actions.SendWhisper(val, partner, text)
+        pendingThreadId = state.activeThreadId
+        pendingChannelName = "Whisper"
     elseif kind == "bnet" then
         local thread = Store.GetBNetThread(val)
         local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
@@ -960,6 +989,8 @@ local function sendFromComposeBox()
             return false
         end
         sent = Actions.SendBNetWhisper(val, text, thread and thread.lastAccountID or nil)
+        pendingThreadId = state.activeThreadId
+        pendingChannelName = "Whisper"
     elseif kind == "party" then
         local party = Store.GetPartyById(val)
         if party and party.active then
@@ -968,20 +999,33 @@ local function sendFromComposeBox()
             else
                 sent = Actions.SendGroupChat(text)
             end
+            pendingThreadId = state.activeThreadId
+            pendingChannelName = party.isRaid and "Raid" or "Party"
         end
     elseif kind == "channel" then
         if val == "Local" then
-            local langId = ChatUI.GetActiveSpokenLanguage()
+            local langId, langName, isNonDefault = ChatUI.GetActiveSpokenLanguage()
             sent = Actions.SendChat(text, state.localSubMode, nil, langId)
+            pendingThreadId = "channel:Local"
+            pendingChannelName = (state.localSubMode == "YELL") and "Yell" or "Say"
+            if isNonDefault and langName then
+                pendingLangName = langName
+            end
         elseif val == "Guild" then
             sent = Actions.SendChat(text, "GUILD")
+            pendingThreadId = "channel:Guild"
+            pendingChannelName = "Guild"
         elseif val == "Officer" then
             sent = Actions.SendChat(text, "OFFICER")
+            pendingThreadId = "channel:Officer"
+            pendingChannelName = "Officer"
         elseif val == "System" then
             Util.Print("System channel is command-only — start with / (e.g. /roll, /me, /dance).")
             return false
         else
             sent = Actions.SendChat(text, "CHANNEL", val)
+            pendingThreadId = "channel:" .. val
+            pendingChannelName = val
         end
     end
 
@@ -992,6 +1036,16 @@ local function sendFromComposeBox()
         state.drafts[state.activeThreadId] = nil
         ui.composeInput:SetText("")
         state.pinnedToBottom = true
+        if pendingThreadId and ChatUI.AddPendingSend then
+            local trimmedText = Util.Trim(text)
+            local chunks = (#trimmedText > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmedText, 255) or { trimmedText }
+            for i = 1, #chunks do
+                ChatUI.AddPendingSend(pendingThreadId, chunks[i], pendingChannelName, pendingLangName)
+            end
+            if ui.msgScroll and ChatUI.RenderActiveConversation then
+                ChatUI.RenderActiveConversation()
+            end
+        end
     end
 end
 

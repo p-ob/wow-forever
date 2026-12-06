@@ -581,5 +581,76 @@ return function(T)
                 T.assertTrue(tradeRowIdx > worldHeaderIdx and tradeRowIdx < lfgRowIdx, "Trade ordered before LFG inside WORLD")
             end,
         },
+        {
+            name = "Optimistic local echo renders sent messages immediately and reconciles without duplicates on server echo",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                Mock.Stub("IsInGuild", function() return true end)
+                Mock.Stub("C_ChatInfo", {
+                    SendChatMessage = function() end,
+                    InChatMessagingLockdown = function() return false end,
+                })
+
+                ns.UI.MainWindow.OpenTab("chat")
+                ns._ChatUI.SelectThread("channel:Guild")
+                Mock.FlushTimers()
+
+                -- Send a guild message -> renders immediately before server echo arrives
+                local input = ns._ChatUI.ui.composeInput
+                input:SetText("hello guild instant!")
+                input:GetScript("OnEnterPressed")(input)
+
+                T.assertEqual(#ns._ChatUI.state.pendingSends, 1, "1 pending send queued")
+                local row1 = ns._ChatUI.state.msgPool[1]
+                T.assertNotNil(row1, "pending message rendered immediately")
+                T.assertContains(row1.text:GetText(), "hello guild instant!", "pending message text visible immediately")
+
+                -- Server echo arrives -> pending entry consumed, still only 1 message rendered (no duplicate)
+                Mock.FireEvent("CHAT_MSG_GUILD", "hello guild instant!", "Aria Thornfield-Camelot", "", "", "", "", 0, 0, "", 0, 4001, Mock.GetState().playerGuid)
+                Mock.FlushTimers()
+
+                T.assertEqual(#ns._ChatUI.state.pendingSends, 0, "pending send reconciled and cleared on server echo")
+                T.assertEqual(ns._ChatUI.state.msgDisplayCount, 1, "only 1 message rendered after server confirmation (no duplicate)")
+            end,
+        },
+        {
+            name = "Party member deduplication merges duplicate self and same-name realm variants",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadYapperCore()
+                ns.Store.Init()
+                Mock.SetState({ inGroup = true, zoneName = "Desolace" })
+                local active = ns.Store.SyncActiveParty("Party-DEDUPE-1", true)
+                T.assertNotNil(active, "party created")
+
+                -- Simulate two entries with the same full display name (e.g. realm-suffix / missing-GUID variants)
+                active.members["Rawand Wriggling"] = {
+                    key = "Rawand Wriggling",
+                    name = "Rawand Wriggling",
+                    class = "PALADIN",
+                }
+                active.members["Rawand Wriggling-Camelot"] = {
+                    key = "Rawand Wriggling-Camelot",
+                    name = "Rawand Wriggling",
+                    class = "PALADIN",
+                    guid = Mock.GetState().playerGuid,
+                }
+
+                ns.Store.CleanupPartyMembers()
+                local sorted = ns.Store.GetSortedPartyMembers(active, true)
+                local rawandCount = 0
+                for i = 1, #sorted do
+                    if sorted[i].name == "Rawand Wriggling" then
+                        rawandCount = rawandCount + 1
+                    end
+                end
+                T.assertEqual(rawandCount, 1, "duplicate Rawand Wriggling entries merged into 1")
+            end,
+        },
     })
 end
