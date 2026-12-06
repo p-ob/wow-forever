@@ -100,7 +100,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $typesDir "WowForeverAPI.lua"))) {
     & (Join-Path $PSScriptRoot "query-api.ps1") -Update
 }
 
-$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("yapper-luals-" + [System.Guid]::NewGuid().ToString("N"))
+$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("wow-luals-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 $tmpConfig = Join-Path $tempDir "luarc.json"
 $checkOut = Join-Path $tempDir "check.json"

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       addon:
-        description: "Addon folder name to release (e.g. Yapper)"
+        description: "Addon folder name to release (e.g. Squawker)"
         required: true
         type: string
 

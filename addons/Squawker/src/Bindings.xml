@@ -1,0 +1,20 @@
+<Bindings>
+    <Binding name="SQUAWKER_TOGGLE_WINDOW" header="SQUAWKER" category="Squawker">
+        if Squawker_ToggleWindow then Squawker_ToggleWindow() end
+    </Binding>
+    <Binding name="SQUAWKER_TOGGLE_COLLAPSE" category="Squawker">
+        if Squawker_ToggleCollapse then Squawker_ToggleCollapse() end
+    </Binding>
+    <Binding name="SQUAWKER_OPEN_CHAT" category="Squawker">
+        if Squawker_OpenChat then Squawker_OpenChat() end
+    </Binding>
+    <Binding name="SQUAWKER_OPEN_SOCIAL" category="Squawker">
+        if Squawker_OpenSocial then Squawker_OpenSocial() end
+    </Binding>
+    <Binding name="SQUAWKER_OPEN_ANALYTICS" category="Squawker">
+        if Squawker_OpenAnalytics then Squawker_OpenAnalytics() end
+    </Binding>
+    <Binding name="SQUAWKER_NEXT_UNREAD" category="Squawker">
+        if Squawker_JumpToNextUnread then Squawker_JumpToNextUnread() end
+    </Binding>
+</Bindings>

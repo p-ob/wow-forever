@@ -3,7 +3,7 @@
 local Mock = {}
 
 ---Sentinel value recognized automatically by default `issecretvalue` / `hasanysecretvalues`.
-Mock.SECRET = "__YAPPER_MOCK_SECRET__"
+Mock.SECRET = "__SQUAWKER_MOCK_SECRET__"
 
 local NIL_SENTINEL = {}
 local stubbedGlobals = {}
@@ -430,7 +430,7 @@ function Mock.Reset()
     state.guidInfo[state.playerGuid] = {
         "Paladin", "PALADIN", "Undead", "Scourge", 2, "Aria Thornfield", "Camelot"
     }
-    _G.YapperDB = nil
+    _G.SquawkerDB = nil
     _G.SlashCmdList = {}
     _G.UISpecialFrames = {}
     _G.DEFAULT_CHAT_FRAME = {
@@ -783,10 +783,10 @@ function Mock.LoadAddonFromTOC(tocPath, addonName, ns)
     return ns, loaded
 end
 
----Creates a fresh Yapper namespace loaded with Constants, Util, and Store (plus optional split modules).
-function Mock.LoadYapperCore()
+---Creates a fresh Squawker namespace loaded with Constants, Util, and Store (plus optional split modules).
+function Mock.LoadSquawkerCore()
     local ns = {}
-    local base = "addons/Yapper/src/"
+    local base = "addons/Squawker/src/"
     local files = {
         "Core/Constants.lua",
         "Core/Util.lua",
@@ -803,16 +803,16 @@ function Mock.LoadYapperCore()
         local f = io.open(base .. files[i], "r")
         if f then
             f:close()
-            Mock.LoadModule(base .. files[i], "Yapper", ns)
+            Mock.LoadModule(base .. files[i], "Squawker", ns)
         end
     end
     return ns
 end
 
----Loads Yapper's Actions modules into an existing namespace (or a fresh core namespace).
-function Mock.LoadYapperActions(ns)
-    ns = ns or Mock.LoadYapperCore()
-    local base = "addons/Yapper/src/"
+---Loads Squawker's Actions modules into an existing namespace (or a fresh core namespace).
+function Mock.LoadSquawkerActions(ns)
+    ns = ns or Mock.LoadSquawkerCore()
+    local base = "addons/Squawker/src/"
     local files = {
         "Social/PlayerActions.lua",
         "Social/Presence.lua",
@@ -826,15 +826,15 @@ function Mock.LoadYapperActions(ns)
         "Chat/BlizzardChat.lua",
     }
     for i = 1, #files do
-        Mock.LoadModule(base .. files[i], "Yapper", ns)
+        Mock.LoadModule(base .. files[i], "Squawker", ns)
     end
     return ns
 end
 
----Loads Yapper's Chat UI modules (Widgets + Window/Compose/Sidebar/Messages) without creating frames.
-function Mock.LoadYapperChatUI(ns)
-    ns = ns or Mock.LoadYapperActions()
-    local base = "addons/Yapper/src/"
+---Loads Squawker's Chat UI modules (Widgets + Window/Compose/Sidebar/Messages) without creating frames.
+function Mock.LoadSquawkerChatUI(ns)
+    ns = ns or Mock.LoadSquawkerActions()
+    local base = "addons/Squawker/src/"
     local files = {
         "UI/Widgets.lua",
         "Chat/Window.lua",
@@ -845,14 +845,14 @@ function Mock.LoadYapperChatUI(ns)
         "Chat/Party/PartyBar.lua",
     }
     for i = 1, #files do
-        Mock.LoadModule(base .. files[i], "Yapper", ns)
+        Mock.LoadModule(base .. files[i], "Squawker", ns)
     end
     return ns
 end
 
----Loads the entire Yapper addon in exact `Yapper.toc` order.
-function Mock.LoadYapperFull(ns)
-    return Mock.LoadAddonFromTOC("addons/Yapper/src/Yapper.toc", "Yapper", ns)
+---Loads the entire Squawker addon in exact `Squawker.toc` order.
+function Mock.LoadSquawkerFull(ns)
+    return Mock.LoadAddonFromTOC("addons/Squawker/src/Squawker.toc", "Squawker", ns)
 end
 
 return Mock
