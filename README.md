@@ -13,7 +13,7 @@ A suite of addons for **World of Warcraft: Forever**.
 
 | Addon | Description | Slash Commands |
 | --- | --- | --- |
-| [`TavernKeeper`](addons/TavernKeeper/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, Social hub (Friends & Guild), party & raid tools (roster, loot rolls, combat stats, MVP awards, voice), and server chat analytics. | `/tk`, `/tk settings`, `/tk help` |
+| [`Squawker`](addons/Squawker/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, Social hub (Friends & Guild), party & raid tools (roster, loot rolls, combat stats, MVP awards, voice), and server chat analytics. | `/squawk`, `/squawk settings`, `/squawk help` |
 | [`helloworld`](addons/helloworld/README.md) | Minimal starter addon that prints a greeting on login and via slash command. | `/hw`, `/helloworld` |
 
 ## Installation & Local Development

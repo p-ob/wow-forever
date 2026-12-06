@@ -1,0 +1,1340 @@
+---@type string, SquawkerNS
+local _, ns = ...
+
+local Config = ns.Config
+local Layout = ns.Layout
+local Theme = ns.Theme
+local Util = ns.Util
+local Store = ns.Store
+local Widgets = ns.Widgets
+
+ns.UI = ns.UI or {}
+---@class SquawkerSettingsWindow
+local SettingsWindow = {}
+ns.UI.SettingsWindow = SettingsWindow
+ns.UI.SettingsView = SettingsWindow
+
+local MAX_CONTENT_WIDTH = 440
+local BOTTOM_PADDING = 14
+local BLIZZ_WARNING_HEIGHT = 26
+local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
+local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
+local IDLE_OPACITY_STEPS = { 0, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90 }
+local MAX_TOTAL_STEPS = { 5000, 10000, 25000, 50000, 100000 }
+local MAX_PER_PLAYER_STEPS = { 50, 100, 200, 500, 1000, 2000 }
+
+local TIMESTAMP_OPTIONS = {
+    { value = "wow", label = "WoW Default" },
+    { isDivider = true },
+    { value = "none", label = "None" },
+    { value = "%I:%M", label = "03:27  (12h)" },
+    { value = "%I:%M:%S", label = "03:27:32  (12h + sec)" },
+    { value = "%I:%M %p", label = "03:27 PM  (12h AM/PM)" },
+    { value = "%I:%M:%S %p", label = "03:27:32 PM  (12h AM/PM + sec)" },
+    { value = "%H:%M", label = "15:27  (24h)" },
+    { value = "%H:%M:%S", label = "15:27:32  (24h + sec)" },
+}
+
+local FILTER_MODE_OPTIONS = {
+    { value = "collapse", label = "Collapse" },
+    { value = "dim", label = "Dim" },
+    { value = "hide", label = "Hide" },
+}
+
+---@return string
+local function formatFilterModeLabel()
+    local cur = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
+    for i = 1, #FILTER_MODE_OPTIONS do
+        if FILTER_MODE_OPTIONS[i].value == cur then
+            return FILTER_MODE_OPTIONS[i].label
+        end
+    end
+    return "Collapse"
+end
+
+local function openFilterModeMenu(anchor)
+    local cur = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
+    Widgets.ShowSelectMenu("Filter Display Mode", FILTER_MODE_OPTIONS, cur, function(val)
+        Store.SetFilterMode(val)
+        SettingsWindow.Refresh()
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end, { anchor = anchor })
+end
+
+---@return string
+local function formatFontFamilyLabel()
+    local cur = Store.GetChatFontFamily and Store.GetChatFontFamily() or "default"
+    local fonts = Util.GetAvailableChatFonts and Util.GetAvailableChatFonts() or (ns.CHAT_FONTS or {})
+    for i = 1, #fonts do
+        if fonts[i].key == cur then
+            return fonts[i].label
+        end
+    end
+    return "WoW Default (Friz Quadrata)"
+end
+
+local FONT_MENU_PAGE_SIZE = 18
+
+local function openFontFamilyMenu(anchor, page)
+    local cur = Store.GetChatFontFamily and Store.GetChatFontFamily() or "default"
+    local fonts = Util.GetAvailableChatFonts and Util.GetAvailableChatFonts() or (ns.CHAT_FONTS or {})
+    local total = #fonts
+    if total <= FONT_MENU_PAGE_SIZE then
+        local options = {}
+        for i = 1, total do
+            options[i] = { value = fonts[i].key, label = fonts[i].label }
+        end
+        Widgets.ShowSelectMenu("Chat Font Family", options, cur, function(val)
+            Store.SetChatFontFamily(val)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+                ns.UI.ChatWindow.ApplyTypography()
+            end
+            SettingsWindow.Refresh()
+        end, { anchor = anchor })
+        return
+    end
+
+    local totalPages = math.ceil(total / FONT_MENU_PAGE_SIZE)
+    local curPage = math.max(1, math.min(totalPages, tonumber(page) or 1))
+    local startIdx = ((curPage - 1) * FONT_MENU_PAGE_SIZE) + 1
+    local endIdx = math.min(total, startIdx + FONT_MENU_PAGE_SIZE - 1)
+    ---@type SquawkerContextMenuItem[]
+    local items = {}
+    for i = startIdx, endIdx do
+        local f = fonts[i]
+        local isSelected = (f.key == cur)
+        table.insert(items, {
+            label = (isSelected and "* " or "   ") .. f.label,
+            color = isSelected and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT,
+            onClick = function()
+                Store.SetChatFontFamily(f.key)
+                if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+                    ns.UI.ChatWindow.ApplyTypography()
+                end
+                SettingsWindow.Refresh()
+            end,
+        })
+    end
+    table.insert(items, { isDivider = true })
+    if curPage > 1 then
+        table.insert(items, {
+            label = "< Previous Page (" .. (curPage - 1) .. "/" .. totalPages .. ")",
+            color = Theme.TEXT_GOLD,
+            onClick = function()
+                openFontFamilyMenu(anchor, curPage - 1)
+            end,
+        })
+    end
+    if curPage < totalPages then
+        table.insert(items, {
+            label = "Next Page (" .. (curPage + 1) .. "/" .. totalPages .. ") >",
+            color = Theme.TEXT_GOLD,
+            onClick = function()
+                openFontFamilyMenu(anchor, curPage + 1)
+            end,
+        })
+    end
+    Widgets.ShowContextMenu("Chat Font Family (" .. curPage .. "/" .. totalPages .. ")", items, { anchor = anchor })
+end
+
+---@return string
+local function formatFontStyleLabel()
+    local cur = Store.GetChatFontStyle and Store.GetChatFontStyle() or "none"
+    local styles = ns.CHAT_FONT_STYLES or {}
+    for i = 1, #styles do
+        if styles[i].value == cur then
+            return styles[i].label
+        end
+    end
+    return "None"
+end
+
+local function openFontStyleMenu(anchor)
+    local cur = Store.GetChatFontStyle and Store.GetChatFontStyle() or "none"
+    Widgets.ShowSelectMenu("Text Outline / Shadow", ns.CHAT_FONT_STYLES or {}, cur, function(val)
+        Store.SetChatFontStyle(val)
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+            ns.UI.ChatWindow.ApplyTypography()
+        end
+        SettingsWindow.Refresh()
+    end, { anchor = anchor })
+end
+
+local ui = {}
+local state = {
+    confirmResetAll = false,
+    confirmToken = 0,
+    baseContentHeight = 0,
+    contentHeight = 0,
+}
+
+---@param list number[]
+---@param current number
+---@param delta integer
+---@return number
+local function stepValue(list, current, delta)
+    local bestIdx = 1
+    local bestDiff = math.huge
+    for i = 1, #list do
+        local d = math.abs(list[i] - current)
+        if d < bestDiff then
+            bestDiff = d
+            bestIdx = i
+        end
+    end
+    local nextIdx = math.max(1, math.min(#list, bestIdx + delta))
+    return list[nextIdx]
+end
+
+local function applyAllWindowOpacity()
+    if ns.UI and ns.UI.ApplyOpacity then
+        ns.UI.ApplyOpacity()
+    end
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyOpacity then
+        ns.UI.ChatWindow.ApplyOpacity()
+    end
+end
+
+---@param parent Frame
+---@param yOffset number
+---@param text string
+---@return number nextY
+local function createSectionHeader(parent, yOffset, text)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
+    fs:SetText(text)
+    fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -(yOffset + 14))
+    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -(yOffset + 14))
+    line:SetHeight(1)
+    Widgets.SetColor(line, Theme.BORDER_SUBTLE)
+
+    return yOffset + 22
+end
+
+---@param parent Frame
+---@param yOffset number
+---@param label string
+---@param tooltipTitle string
+---@param tooltipBody string
+---@param onToggle fun(checked: boolean)
+---@return table rowCtrl, number nextY
+local function createCheckboxRow(parent, yOffset, label, tooltipTitle, tooltipBody, onToggle)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
+    btn:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -yOffset)
+    btn:SetHeight(24)
+
+    local hover = btn:CreateTexture(nil, "BACKGROUND")
+    hover:SetAllPoints(btn)
+    hover:SetColorTexture(0.75, 0.62, 0.35, 0.10)
+    hover:Hide()
+
+    local box = CreateFrame("Frame", nil, btn)
+    box:SetSize(14, 14)
+    box:SetPoint("LEFT", btn, "LEFT", 2, 0)
+    Widgets.StylePanel(box, Theme.CONTROL_BG, Theme.BORDER)
+
+    local check = box:CreateTexture(nil, "OVERLAY")
+    check:SetPoint("TOPLEFT", box, "TOPLEFT", 3, -3)
+    check:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -3, 3)
+    Widgets.SetColor(check, Theme.ACCENT)
+    check:Hide()
+
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    fs:SetPoint("RIGHT", btn, "RIGHT", -4, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetText(label)
+    fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+
+    local ctrl = {
+        checked = false,
+        setChecked = function(val)
+            check:SetShown(val and true or false)
+        end,
+    }
+
+    btn:SetScript("OnEnter", function()
+        hover:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        hover:Hide()
+    end)
+    btn:SetScript("OnClick", function()
+        ctrl.checked = not ctrl.checked
+        ctrl.setChecked(ctrl.checked)
+        onToggle(ctrl.checked)
+        Util.PlayUISound(ctrl.checked and "checkOn" or "checkOff")
+    end)
+    Widgets.AttachTooltip(btn, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
+
+    return ctrl, yOffset + 25
+end
+
+---@param parent Frame
+---@param yOffset number
+---@param label string
+---@param tooltipTitle string
+---@param tooltipBody string
+---@param onStep fun(delta: integer)
+---@return table rowCtrl, number nextY
+local function createStepperRow(parent, yOffset, label, tooltipTitle, tooltipBody, onStep)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
+    row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -yOffset)
+    row:SetHeight(24)
+    row:EnableMouse(true)
+    Widgets.AttachTooltip(row, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
+
+    local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", row, "LEFT", 2, 0)
+    fs:SetText(label)
+    fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+
+    local plusBtn = Widgets.CreateTitleButton(row, "+", Theme.CONTROL_HOVER, function()
+        onStep(1)
+    end)
+    plusBtn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+
+    local valueBox = CreateFrame("Frame", nil, row)
+    valueBox:SetSize(64, 20)
+    valueBox:SetPoint("RIGHT", plusBtn, "LEFT", -3, 0)
+    Widgets.StylePanel(valueBox, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local valueFS = valueBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    valueFS:SetAllPoints(valueBox)
+    valueFS:SetJustifyH("CENTER")
+    valueFS:SetTextColor(1, 0.94, 0.78)
+
+    local minusBtn = Widgets.CreateTitleButton(row, "-", Theme.CONTROL_HOVER, function()
+        onStep(-1)
+    end)
+    minusBtn:SetPoint("RIGHT", valueBox, "LEFT", -3, 0)
+
+    local ctrl = {
+        setValue = function(text)
+            valueFS:SetText(text)
+        end,
+    }
+
+    return ctrl, yOffset + 27
+end
+
+---@param parent Frame
+---@param yOffset number
+---@param label string
+---@param tooltipTitle string
+---@param tooltipBody string
+---@param onClick fun()
+---@return table rowCtrl, number nextY
+local function createDropdownRow(parent, yOffset, label, tooltipTitle, tooltipBody, onClick)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
+    row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -yOffset)
+    row:SetHeight(24)
+
+    local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", row, "LEFT", 2, 0)
+    fs:SetText(label)
+    fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+
+    local btn = CreateFrame("Button", nil, row)
+    btn:SetSize(164, 21)
+    btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    Widgets.StylePanel(btn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local chevron = Widgets.CreateChevronTexture(btn, 10, "down")
+    chevron:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+    if chevron.SetVertexColor then
+        chevron:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 0.92)
+    end
+
+    local valueFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    valueFS:SetPoint("LEFT", btn, "LEFT", 7, 0)
+    valueFS:SetPoint("RIGHT", chevron, "LEFT", -4, 0)
+    valueFS:SetJustifyH("LEFT")
+    valueFS:SetWordWrap(false)
+    valueFS:SetTextColor(1, 0.94, 0.78)
+
+    btn:SetScript("OnEnter", function()
+        Widgets.SetColor(btn._bg, Theme.CONTROL_HOVER)
+    end)
+    btn:SetScript("OnLeave", function()
+        Widgets.SetColor(btn._bg, Theme.CONTROL_BG)
+    end)
+    btn:SetScript("OnClick", onClick)
+    Widgets.AttachTooltip(btn, tooltipTitle, tooltipBody, "ANCHOR_RIGHT")
+
+    local ctrl = {
+        setValue = function(text)
+            valueFS:SetText(text)
+        end,
+    }
+    return ctrl, yOffset + 30
+end
+
+local function formatTimestampButtonLabel()
+    local mode = Store.GetChatTimestampMode()
+    if mode == "wow" then
+        local wowFmt = Util.GetWoWChatTimestampFormat()
+        if wowFmt then
+            local sample = Util.FormatMessageTimestamp(time())
+            return "WoW Default (" .. sample .. ")"
+        end
+        return "WoW Default (None)"
+    end
+    if mode == "none" then
+        return "None"
+    end
+    for i = 1, #TIMESTAMP_OPTIONS do
+        local opt = TIMESTAMP_OPTIONS[i]
+        if opt.value == mode then
+            return opt.label:gsub("%s+%([^%)]+%)$", "")
+        end
+    end
+    return Util.FormatMessageTimestamp(time())
+end
+
+local function openTimestampMenu(anchor)
+    local current = Store.GetChatTimestampMode()
+    local wowFmt = Util.GetWoWChatTimestampFormat()
+    local wowSuffix = " (None)"
+    if wowFmt then
+        local ok, sample = pcall(date, Util.Trim(wowFmt), time())
+        if ok and type(sample) == "string" and sample ~= "" then
+            wowSuffix = " (" .. Util.Trim(sample) .. ")"
+        end
+    end
+
+    local options = {}
+    for i = 1, #TIMESTAMP_OPTIONS do
+        local opt = TIMESTAMP_OPTIONS[i]
+        if opt.isDivider then
+            table.insert(options, { isDivider = true })
+        else
+            table.insert(options, {
+                value = opt.value,
+                label = (opt.value == "wow") and ("WoW Default" .. wowSuffix) or opt.label,
+            })
+        end
+    end
+    Widgets.ShowSelectMenu("Chat Timestamps", options, current, function(optVal)
+        Store.SetChatTimestampMode(optVal)
+        SettingsWindow.Refresh()
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
+    end, { anchor = anchor })
+end
+
+local function formatAlertSoundButtonLabel()
+    local current = Store.GetChatAlertSound()
+    local opt = ns.AlertSounds and ns.AlertSounds.BY_KEY and ns.AlertSounds.BY_KEY[current] or nil
+    return opt and opt.label or "Off"
+end
+
+local function openAlertSoundMenu(anchor)
+    local current = Store.GetChatAlertSound()
+    local rawOptions = (ns.AlertSounds and ns.AlertSounds.OPTIONS) or {}
+    local options = {}
+    for i = 1, #rawOptions do
+        local opt = rawOptions[i]
+        table.insert(options, { value = opt.value, label = opt.label })
+        if opt.value == "none" then
+            table.insert(options, { isDivider = true })
+        end
+    end
+    Widgets.ShowSelectMenu("DM & Party Alert Sound", options, current, function(optVal)
+        Store.SetChatAlertSound(optVal)
+        SettingsWindow.Refresh()
+        if optVal ~= "none" then
+            Util.PlayAlertSound(optVal)
+        end
+    end, { anchor = anchor })
+end
+
+local function resetConfirmState()
+    state.confirmResetAll = false
+    if ui.resetAllBtn and ui.resetAllBtn._label then
+        ui.resetAllBtn._label:SetText("Reset All Data")
+        ui.resetAllBtn._label:SetTextColor(1, 0.82, 0)
+    end
+end
+
+local function updateScrollLayout()
+    if not ui.scrollFrame or not ui.scrollChild or not ui.content then
+        return
+    end
+    local viewW = ui.scrollFrame:GetWidth() or MAX_CONTENT_WIDTH
+    local viewH = ui.scrollFrame:GetHeight() or 300
+    local contentW = math.max(280, math.min(MAX_CONTENT_WIDTH, viewW))
+
+    ui.scrollChild:SetWidth(math.max(1, viewW))
+    ui.scrollChild:SetHeight(math.max(viewH, state.contentHeight))
+
+    ui.content:SetWidth(contentW)
+    ui.content:SetHeight(state.contentHeight)
+
+    local btnWidth = math.max(90, math.floor((contentW - 28 - 8) / 2))
+    if ui.resetLayoutBtn and ui.showWelcomeBtn then
+        ui.resetLayoutBtn:SetWidth(btnWidth)
+        ui.showWelcomeBtn:SetWidth(btnWidth)
+    end
+    if ui.resetSessionBtn and ui.resetAllBtn then
+        ui.resetSessionBtn:SetWidth(btnWidth)
+        ui.resetAllBtn:SetWidth(btnWidth)
+    end
+
+    local maxScroll = math.max(0, state.contentHeight - viewH)
+    local curScroll = ui.scrollFrame:GetVerticalScroll() or 0
+    if curScroll > maxScroll then
+        curScroll = maxScroll
+        ui.scrollFrame:SetVerticalScroll(curScroll)
+    end
+    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, curScroll)
+end
+
+function SettingsWindow.Refresh()
+    if not ui.parentPane or not ui.parentPane:IsShown() then
+        return
+    end
+    if ns.UI and ns.UI.MainWindow and not ns.UI.MainWindow.IsTabVisible("settings") then
+        return
+    end
+
+    if ui.fontStepper then
+        ui.fontStepper.setValue(Store.GetChatFontSize() .. "pt")
+    end
+    if ui.fontFamilyDropdown then
+        ui.fontFamilyDropdown.setValue(formatFontFamilyLabel())
+    end
+    if ui.fontStyleDropdown then
+        ui.fontStyleDropdown.setValue(formatFontStyleLabel())
+    end
+    if ui.syncBlizzColorsCheck then
+        ui.syncBlizzColorsCheck.checked = Store.GetSyncBlizzardChannelColors()
+        ui.syncBlizzColorsCheck.setChecked(ui.syncBlizzColorsCheck.checked)
+    end
+    if ui.enterCheck then
+        ui.enterCheck.checked = Store.GetChatCaptureEnter()
+        ui.enterCheck.setChecked(ui.enterCheck.checked)
+    end
+    if ui.foldSpamCheck then
+        ui.foldSpamCheck.checked = Store.GetChatFoldSpam()
+        ui.foldSpamCheck.setChecked(ui.foldSpamCheck.checked)
+    end
+    if ui.npcChatCheck then
+        ui.npcChatCheck.checked = Store.GetCaptureNpcChat()
+        ui.npcChatCheck.setChecked(ui.npcChatCheck.checked)
+    end
+    if ui.mentionsCheck then
+        ui.mentionsCheck.checked = Store.GetHighlightMentions()
+        ui.mentionsCheck.setChecked(ui.mentionsCheck.checked)
+    end
+    if ui.keywordSoundCheck then
+        ui.keywordSoundCheck.checked = Store.GetKeywordAlertSound()
+        ui.keywordSoundCheck.setChecked(ui.keywordSoundCheck.checked)
+    end
+    if ui.keywordInput and ui.keywordInput.editBox and not ui.keywordInput.editBox:HasFocus() then
+        local kwText = Store.GetKeywordAlertsText()
+        ui.keywordInput.editBox:SetText(kwText)
+        if ui.keywordInput.placeholder then
+            ui.keywordInput.placeholder:SetShown(kwText == "")
+        end
+    end
+    if ui.filterModeDropdown then
+        ui.filterModeDropdown.setValue(formatFilterModeLabel())
+    end
+    if ui.filterKeywordInput and ui.filterKeywordInput.editBox and not ui.filterKeywordInput.editBox:HasFocus() then
+        local fkText = Store.GetFilterKeywordsText()
+        ui.filterKeywordInput.editBox:SetText(fkText)
+        if ui.filterKeywordInput.placeholder then
+            ui.filterKeywordInput.placeholder:SetShown(fkText == "")
+        end
+    end
+    if ui.alertSoundDropdown then
+        ui.alertSoundDropdown.setValue(formatAlertSoundButtonLabel())
+    end
+    if ui.timestampDropdown then
+        ui.timestampDropdown.setValue(formatTimestampButtonLabel())
+    end
+
+    if ui.minimapCheck then
+        local miniCfg = Store.GetMinimapConfig()
+        ui.minimapCheck.checked = not (miniCfg and miniCfg.hidden)
+        ui.minimapCheck.setChecked(ui.minimapCheck.checked)
+    end
+    if ui.uiSoundsCheck then
+        ui.uiSoundsCheck.checked = Store.GetUISoundsEnabled()
+        ui.uiSoundsCheck.setChecked(ui.uiSoundsCheck.checked)
+    end
+    if ui.friendAlertsCheck and Store.GetFriendAlertsEnabled then
+        ui.friendAlertsCheck.checked = Store.GetFriendAlertsEnabled()
+        ui.friendAlertsCheck.setChecked(ui.friendAlertsCheck.checked)
+    end
+    if ui.lockWindowCheck then
+        ui.lockWindowCheck.checked = Store.GetWindowLocked()
+        ui.lockWindowCheck.setChecked(ui.lockWindowCheck.checked)
+    end
+    if ui.autoCollapseCombatCheck then
+        ui.autoCollapseCombatCheck.checked = Store.GetAutoCollapseInCombat()
+        ui.autoCollapseCombatCheck.setChecked(ui.autoCollapseCombatCheck.checked)
+    end
+    if ui.hideBlizzCheck then
+        ui.hideBlizzCheck.checked = Store.GetHideBlizzardChat()
+        ui.hideBlizzCheck.setChecked(ui.hideBlizzCheck.checked)
+    end
+    if ui.hideBlizzDamageMeterCheck then
+        ui.hideBlizzDamageMeterCheck.checked = Store.GetHideBlizzardDamageMeter()
+        ui.hideBlizzDamageMeterCheck.setChecked(ui.hideBlizzDamageMeterCheck.checked)
+    end
+    local showBlizzWarning = false
+    if ui.blizzRow and ui.blizzChatStatus and ns.Actions and ns.Actions.AuditBlizzardChatConfig then
+        local audit = ns.Actions.AuditBlizzardChatConfig()
+        if audit.hasIssues then
+            showBlizzWarning = true
+            ui.blizzChatStatus:SetText("|cffffb84d! " .. audit.summary .. "|r")
+            ui.blizzRow._auditSummary = audit.summary
+            ui.blizzRow:Show()
+            if ui.blizzChatFixBtn then
+                ui.blizzChatFixBtn:Show()
+            end
+        else
+            ui.blizzRow._auditSummary = nil
+            ui.blizzRow:Hide()
+            if ui.blizzChatFixBtn then
+                ui.blizzChatFixBtn:Hide()
+            end
+        end
+    end
+    if ui.lowerContent and ui.lowerContentBaseY and ui.content and state.lastBlizzWarningShown ~= showBlizzWarning then
+        state.lastBlizzWarningShown = showBlizzWarning
+        local extra = showBlizzWarning and BLIZZ_WARNING_HEIGHT or 0
+        ui.lowerContent:ClearAllPoints()
+        ui.lowerContent:SetPoint("TOPLEFT", ui.content, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
+        ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.content, "BOTTOMRIGHT", 0, 0)
+        state.contentHeight = state.baseContentHeight + extra
+        updateScrollLayout()
+    end
+    if ui.opacityStepper then
+        local pct = math.floor((Store.GetWindowOpacity() * 100) + 0.5)
+        ui.opacityStepper.setValue(pct .. "%")
+    end
+    if ui.idleOpacityStepper then
+        local idleAlpha = Store.GetIdleOpacity and Store.GetIdleOpacity() or nil
+        if idleAlpha then
+            local pct = math.floor((idleAlpha * 100) + 0.5)
+            ui.idleOpacityStepper.setValue(pct .. "%")
+        else
+            ui.idleOpacityStepper.setValue("Off")
+        end
+    end
+
+    local total, maxPer, maxTotal, playerCount, archivedCount = Store.GetStorageSummary()
+    if ui.storageStats then
+        ui.storageStats:SetText(string.format(
+            "|cffc8bfa8Saved:|r %d / %d msgs  ·  %d players  ·  %d past parties",
+            total,
+            maxTotal,
+            playerCount,
+            archivedCount
+        ))
+    end
+    if ui.maxTotalStepper then
+        ui.maxTotalStepper.setValue(tostring(maxTotal))
+    end
+    if ui.maxPerPlayerStepper then
+        ui.maxPerPlayerStepper.setValue(tostring(maxPer))
+    end
+end
+
+function SettingsWindow.Show()
+    if ns.UI and ns.UI.MainWindow then
+        ns.UI.MainWindow.OpenTab("settings")
+    end
+end
+
+function SettingsWindow.Hide()
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.GetActiveTab() == "settings" then
+        ns.UI.MainWindow.ToggleTab("settings")
+    end
+end
+
+function SettingsWindow.Toggle()
+    if ns.UI and ns.UI.MainWindow then
+        ns.UI.MainWindow.ToggleTab("settings")
+    end
+end
+
+function SettingsWindow.OnActivate()
+    resetConfirmState()
+    SettingsWindow.Refresh()
+    updateScrollLayout()
+end
+
+function SettingsWindow.OnDeactivate()
+    Widgets.HideContextMenu()
+    resetConfirmState()
+end
+
+function SettingsWindow.OnSizeChanged()
+    updateScrollLayout()
+end
+
+local function tryRegisterBlizzardAddOnCategory()
+    local blizzSettings = _G["Settings"]
+    if type(blizzSettings) ~= "table" or not blizzSettings.RegisterCanvasLayoutCategory or not blizzSettings.RegisterAddOnCategory then
+        return
+    end
+    local canvas = CreateFrame("Frame")
+    local title = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", canvas, "TOPLEFT", 16, -16)
+    title:SetText("Squawker")
+
+    local desc = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    desc:SetText("Configure Squawker Chat, window opacity, minimap launcher, and storage limits.")
+
+    local openBtn = CreateFrame("Button", nil, canvas, "UIPanelButtonTemplate")
+    openBtn:SetSize(180, 26)
+    openBtn:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
+    openBtn:SetText("Open Squawker Settings")
+    openBtn:SetScript("OnClick", function()
+        SettingsWindow.Show()
+    end)
+
+    local ok, category = pcall(blizzSettings.RegisterCanvasLayoutCategory, canvas, "Squawker")
+    if ok and category then
+        pcall(blizzSettings.RegisterAddOnCategory, category)
+    end
+end
+
+---@param parentPane Frame
+function SettingsWindow.Mount(parentPane)
+    if ui.parentPane then
+        return
+    end
+
+    ui.parentPane = parentPane
+
+    local scrollFrame = CreateFrame("ScrollFrame", nil, parentPane)
+    scrollFrame:SetPoint("TOPLEFT", parentPane, "TOPLEFT", 0, 0)
+    scrollFrame:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", -10, 0)
+    scrollFrame:EnableMouseWheel(true)
+    ui.scrollFrame = scrollFrame
+
+    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
+    scrollChild:SetSize(MAX_CONTENT_WIDTH, 1)
+    scrollFrame:SetScrollChild(scrollChild)
+    ui.scrollChild = scrollChild
+
+    local frame = CreateFrame("Frame", nil, scrollChild)
+    frame:SetPoint("TOP", scrollChild, "TOP", 0, 0)
+    frame:SetSize(MAX_CONTENT_WIDTH, 1)
+    ui.content = frame
+
+    ui.scrollTrack = Widgets.CreateScrollbar(parentPane, 6, function(ratio)
+        if Widgets.IsContextMenuShown() then
+            Widgets.HideContextMenu()
+        end
+        local viewH = scrollFrame:GetHeight() or 300
+        local maxScroll = math.max(0, state.contentHeight - viewH)
+        local target = ratio * maxScroll
+        scrollFrame:SetVerticalScroll(target)
+        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, target)
+    end)
+    ui.scrollTrack:SetPoint("TOPRIGHT", parentPane, "TOPRIGHT", 0, 0)
+    ui.scrollTrack:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", 0, 0)
+
+    scrollFrame:SetScript("OnMouseWheel", function(_, delta)
+        if Widgets.IsContextMenuShown() then
+            Widgets.HideContextMenu()
+        end
+        local viewH = scrollFrame:GetHeight() or 300
+        local maxScroll = math.max(0, state.contentHeight - viewH)
+        if maxScroll <= 0 then
+            return
+        end
+        local cur = scrollFrame:GetVerticalScroll() or 0
+        local nextScroll = math.max(0, math.min(maxScroll, cur - (delta * 36)))
+        scrollFrame:SetVerticalScroll(nextScroll)
+        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, nextScroll)
+    end)
+
+    local y = 4
+
+    -- Section 1: Squawker Chat
+    y = createSectionHeader(frame, y, "SQUAWKER CHAT")
+
+    ui.fontStepper, y = createStepperRow(
+        frame,
+        y,
+        "Chat Font Size",
+        "Chat Font Size",
+        "Adjusts message stream, sidebar, and compose input text size (11pt – 18pt).",
+        function(delta)
+            local nextVal = stepValue(FONT_STEPS, Store.GetChatFontSize(), delta)
+            Store.SetChatFontSize(nextVal)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyTypography then
+                ns.UI.ChatWindow.ApplyTypography()
+            end
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ui.fontFamilyDropdown, y = createDropdownRow(
+        frame,
+        y,
+        "Font Family",
+        "Chat Font Family",
+        "Choose a built-in WoW font (or LibSharedMedia-3.0 font if installed) for Squawker's chat stream, sidebar, and compose input.",
+        openFontFamilyMenu
+    )
+
+    ui.fontStyleDropdown, y = createDropdownRow(
+        frame,
+        y,
+        "Text Outline / Shadow",
+        "Text Outline / Shadow",
+        "Adds a drop shadow or crisp outline to chat text to improve readability over bright zones or at lower window opacity.",
+        openFontStyleMenu
+    )
+
+    ui.syncBlizzColorsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Sync channel colors with Blizzard",
+        "Sync Blizzard Channel Colors",
+        "Pulls channel, group, and whisper colors from WoW's ChatTypeInfo settings (falling back to Squawker defaults) across All Chat, channels, and DMs.",
+        function(checked)
+            Store.SetSyncBlizzardChannelColors(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
+        end
+    )
+
+    ui.enterCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Capture Enter, / & Reply keys for Squawker Chat",
+        "Capture Enter, / & Reply Keys",
+        "When enabled and Squawker is open, pressing Enter expands Squawker if minimized (and focuses its input when expanded), pressing / opens Squawker's input pre-filled with /, and pressing your Reply keybind (default R) jumps straight to your last whisper.",
+        function(checked)
+            Store.SetChatCaptureEnter(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
+                ns.UI.ChatWindow.SyncEnterBinding()
+            end
+        end
+    )
+
+    ui.foldSpamCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Fold consecutive duplicate spam (x2, x3...)",
+        "Fold Duplicate Spam",
+        "Collapses back-to-back identical messages from the same player within 2 minutes into a single line with a repeat counter.",
+        function(checked)
+            Store.SetChatFoldSpam(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
+        end
+    )
+
+    ui.npcChatCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Capture NPC dialogue in #System",
+        "Capture NPC Dialogue",
+        "Records NPC say, yell, emote, and whisper lines into #System (useful when Blizzard's default chat frame is hidden).",
+        function(checked)
+            Store.SetCaptureNpcChat(checked)
+        end
+    )
+
+    ui.mentionsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Highlight mentions of your character name",
+        "Mention Highlighting",
+        "Highlights incoming chat messages that mention your character's name.",
+        function(checked)
+            Store.SetHighlightMentions(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
+        end
+    )
+
+    ui.keywordSoundCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Play alert sound on mention / keyword match",
+        "Mention & Keyword Alert Sound",
+        "Plays your selected alert sound (throttled to once every 3 seconds) when a message matches your character name or watchlist keywords.",
+        function(checked)
+            Store.SetKeywordAlertSound(checked)
+        end
+    )
+
+    -- Keyword Watchlist input row
+    local kwRow = CreateFrame("Frame", nil, frame)
+    kwRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -(y + 2))
+    kwRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -(y + 2))
+    kwRow:SetHeight(24)
+
+    local kwLabel = kwRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    kwLabel:SetPoint("LEFT", kwRow, "LEFT", 2, 0)
+    kwLabel:SetWidth(94)
+    kwLabel:SetJustifyH("LEFT")
+    kwLabel:SetText("Watch Keywords")
+    kwLabel:SetTextColor(0.86, 0.80, 0.68)
+
+    local function saveKeywords()
+        if not ui.keywordInput or not ui.keywordInput.editBox then
+            return
+        end
+        Store.SetKeywordAlerts(ui.keywordInput.editBox:GetText() or "")
+        local normalized = Store.GetKeywordAlertsText()
+        ui.keywordInput.editBox:SetText(normalized)
+        if ui.keywordInput.placeholder then
+            ui.keywordInput.placeholder:SetShown(normalized == "")
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end
+
+    local kwSaveBtn = Widgets.CreateActionButton(kwRow, "Save", function()
+        saveKeywords()
+        if ui.keywordInput and ui.keywordInput.editBox then
+            ui.keywordInput.editBox:ClearFocus()
+        end
+    end)
+    kwSaveBtn:SetSize(46, 22)
+    kwSaveBtn:SetPoint("RIGHT", kwRow, "RIGHT", 0, 0)
+
+    ui.keywordInput = Widgets.CreateTextInput(kwRow, {
+        placeholder = "e.g. BWL, tank, enchant, port",
+        maxLetters = 200,
+        onEnter = function()
+            saveKeywords()
+            if ui.keywordInput and ui.keywordInput.editBox then
+                ui.keywordInput.editBox:ClearFocus()
+            end
+        end,
+        onBlur = saveKeywords,
+    })
+    ui.keywordInput:SetHeight(22)
+    ui.keywordInput:SetPoint("LEFT", kwLabel, "RIGHT", 6, 0)
+    ui.keywordInput:SetPoint("RIGHT", kwSaveBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(
+        kwRow,
+        "Keyword Watchlist",
+        "Comma-separated keywords to highlight (and optionally ping) in Trade, LFG, Guild, and Party chat (e.g. BWL, tank, port)."
+    )
+    y = y + 30
+
+    ui.filterModeDropdown, y = createDropdownRow(
+        frame,
+        y + 1,
+        "Filter Display Mode",
+        "Spam / Topic Filter Mode",
+        "Controls how public-channel messages matching your Filter Keywords appear in Chat: Collapse into a clickable summary row, Dim in place, or Hide. Analytics is never affected.",
+        openFilterModeMenu
+    )
+
+    local filterRow = CreateFrame("Frame", nil, frame)
+    filterRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -(y + 2))
+    filterRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -(y + 2))
+    filterRow:SetHeight(24)
+
+    local filterLabel = filterRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    filterLabel:SetPoint("LEFT", filterRow, "LEFT", 2, 0)
+    filterLabel:SetWidth(94)
+    filterLabel:SetJustifyH("LEFT")
+    filterLabel:SetText("Filter Keywords")
+    filterLabel:SetTextColor(0.86, 0.80, 0.68)
+
+    local function saveFilterKeywords()
+        if not ui.filterKeywordInput or not ui.filterKeywordInput.editBox then
+            return
+        end
+        Store.SetFilterKeywords(ui.filterKeywordInput.editBox:GetText() or "")
+        local normalized = Store.GetFilterKeywordsText()
+        ui.filterKeywordInput.editBox:SetText(normalized)
+        if ui.filterKeywordInput.placeholder then
+            ui.filterKeywordInput.placeholder:SetShown(normalized == "")
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end
+
+    local filterSaveBtn = Widgets.CreateActionButton(filterRow, "Save", function()
+        saveFilterKeywords()
+        if ui.filterKeywordInput and ui.filterKeywordInput.editBox then
+            ui.filterKeywordInput.editBox:ClearFocus()
+        end
+    end)
+    filterSaveBtn:SetSize(46, 22)
+    filterSaveBtn:SetPoint("RIGHT", filterRow, "RIGHT", 0, 0)
+
+    ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, {
+        placeholder = "e.g. boost, gdkp, wts carry",
+        maxLetters = 200,
+        onEnter = function()
+            saveFilterKeywords()
+            if ui.filterKeywordInput and ui.filterKeywordInput.editBox then
+                ui.filterKeywordInput.editBox:ClearFocus()
+            end
+        end,
+        onBlur = saveFilterKeywords,
+    })
+    ui.filterKeywordInput:SetHeight(22)
+    ui.filterKeywordInput:SetPoint("LEFT", filterLabel, "RIGHT", 6, 0)
+    ui.filterKeywordInput:SetPoint("RIGHT", filterSaveBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(
+        filterRow,
+        "Public Chat Filter Keywords",
+        "Comma-separated keywords/phrases to collapse, dim, or hide in public channels (General, Trade, LFG, Local, custom). Never filters DMs, Guild, or Party chat, and never affects Analytics."
+    )
+    y = y + 30
+
+    ui.alertSoundDropdown, y = createDropdownRow(
+        frame,
+        y + 3,
+        "DM & Party Sound",
+        "DM & Party Alert Sound",
+        "Plays an alert sound when an incoming Direct Message or Party message arrives while you are not actively reading that thread. Selecting a sound plays a preview.",
+        openAlertSoundMenu
+    )
+
+    ui.timestampDropdown, y = createDropdownRow(
+        frame,
+        y + 3,
+        "Chat Timestamps",
+        "Chat Timestamps",
+        "Choose whether Squawker follows WoW's native Chat Timestamps setting or uses a custom override format.",
+        openTimestampMenu
+    )
+
+    -- Section 2: Interface
+    y = createSectionHeader(frame, y, "INTERFACE")
+
+    ui.minimapCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Show minimap launcher button",
+        "Minimap Button",
+        "Toggles the draggable Squawker icon around your minimap.",
+        function(checked)
+            if ns.UI and ns.UI.MinimapButton then
+                if checked then
+                    ns.UI.MinimapButton.Show()
+                else
+                    ns.UI.MinimapButton.Hide()
+                end
+            else
+                Store.SetMinimapHidden(not checked)
+            end
+        end
+    )
+
+    ui.uiSoundsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Play UI interaction sounds",
+        "UI Interaction Sounds",
+        "Plays subtle WoW interface sounds when opening Squawker, switching tabs, selecting chat threads, or clicking buttons and menus (uses WoW's SFX volume).",
+        function(checked)
+            Store.SetUISoundsEnabled(checked)
+        end
+    )
+
+    ui.friendAlertsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Show Battle.net friend online/offline notices",
+        "Battle.net Friend Alerts",
+        "Posts a subtle line in #System when a Battle.net friend logs online or offline.",
+        function(checked)
+            if Store.SetFriendAlertsEnabled then
+                Store.SetFriendAlertsEnabled(checked)
+            end
+        end
+    )
+
+    ui.lockWindowCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Lock window position & size",
+        "Lock Window",
+        "Prevents dragging or resizing the Squawker window so you don't accidentally move it during combat.",
+        function(checked)
+            Store.SetWindowLocked(checked)
+            if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ApplyLockState then
+                ns.UI.MainWindow.ApplyLockState()
+            end
+        end
+    )
+
+    ui.autoCollapseCombatCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Auto-collapse window in combat",
+        "Auto-Collapse in Combat",
+        "Automatically minimizes Squawker downward to its compact title bar when entering combat, and restores it when leaving combat.",
+        function(checked)
+            Store.SetAutoCollapseInCombat(checked)
+        end
+    )
+
+    ui.hideBlizzCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Hide Blizzard default chat frame",
+        "Hide Blizzard Chat Frame",
+        "Makes WoW's default chat frames invisible and click-through while keeping all chat channels subscribed for Squawker.",
+        function(checked)
+            Store.SetHideBlizzardChat(checked)
+            if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
+                ns.Actions.ApplyBlizzardChatVisibility()
+            end
+        end
+    )
+
+    ui.hideBlizzDamageMeterCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Hide Blizzard Damage Meter (keep recording)",
+        "Hide Blizzard Damage Meter",
+        "Ensures WoW's built-in Damage Meter stays enabled for Squawker Party Stats while keeping Blizzard's on-screen widget invisible and click-through (temporarily visible in Edit Mode).",
+        function(checked)
+            Store.SetHideBlizzardDamageMeter(checked)
+            if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+            end
+        end
+    )
+
+    local blizzRow = CreateFrame("Frame", nil, frame)
+    blizzRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -y)
+    blizzRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -y)
+    blizzRow:SetHeight(22)
+    blizzRow:EnableMouse(true)
+    blizzRow:Hide()
+    Widgets.AttachTooltip(
+        blizzRow,
+        "Blizzard General Chat Warning",
+        function()
+            return blizzRow._auditSummary
+        end,
+        "ANCHOR_RIGHT"
+    )
+    ui.blizzRow = blizzRow
+
+    ui.blizzChatFixBtn = Widgets.CreateActionButton(blizzRow, "Fix", function()
+        if ns.Actions and ns.Actions.FixBlizzardChatConfig then
+            ns.Actions.FixBlizzardChatConfig()
+            SettingsWindow.Refresh()
+        end
+    end)
+    ui.blizzChatFixBtn:SetSize(42, 20)
+    ui.blizzChatFixBtn:SetPoint("RIGHT", blizzRow, "RIGHT", 0, 0)
+    ui.blizzChatFixBtn:Hide()
+    Widgets.AttachTooltip(ui.blizzChatFixBtn, "Restore Blizzard Chat Config", "Re-enables missing channels & message types on Blizzard's General tab so Squawker receives everything.")
+
+    ui.blizzChatStatus = blizzRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.blizzChatStatus:SetPoint("LEFT", blizzRow, "LEFT", 2, 0)
+    ui.blizzChatStatus:SetPoint("RIGHT", ui.blizzChatFixBtn, "LEFT", -6, 0)
+    ui.blizzChatStatus:SetJustifyH("LEFT")
+    ui.blizzChatStatus:SetWordWrap(false)
+
+    local lowerContent = CreateFrame("Frame", nil, frame)
+    lowerContent:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
+    lowerContent:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    ui.lowerContent = lowerContent
+    ui.lowerContentBaseY = y
+
+    local ly = 0
+    ui.opacityStepper, ly = createStepperRow(
+        lowerContent,
+        ly,
+        "Window Opacity",
+        "Window Opacity",
+        "Adjusts the active transparency of Squawker (70% – 100%).",
+        function(delta)
+            local nextVal = stepValue(OPACITY_STEPS, Store.GetWindowOpacity(), delta)
+            Store.SetWindowOpacity(nextVal)
+            applyAllWindowOpacity()
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ui.idleOpacityStepper, ly = createStepperRow(
+        lowerContent,
+        ly,
+        "Idle / Unfocused Opacity",
+        "Idle / Unfocused Opacity",
+        "Smoothly fades Squawker to this opacity (Off, or 20% – 90%) when the mouse is away and no Squawker input is focused, brightening immediately on hover or focus.",
+        function(delta)
+            local cur = (Store.GetIdleOpacity and Store.GetIdleOpacity()) or 0
+            local nextVal = stepValue(IDLE_OPACITY_STEPS, cur, delta)
+            Store.SetIdleOpacity(nextVal > 0 and nextVal or nil)
+            applyAllWindowOpacity()
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ly = ly + 4
+    local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
+
+    local resetLayoutBtn = Widgets.CreateActionButton(lowerContent, "Reset Window Layout", function()
+        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ResetLayout then
+            ns.UI.MainWindow.ResetLayout()
+        elseif Store.ResetWindowLayout then
+            Store.ResetWindowLayout()
+        end
+        SettingsWindow.Refresh()
+        Util.Print("Window position and size reset to defaults.")
+    end)
+    resetLayoutBtn:SetSize(btnWidth, 24)
+    resetLayoutBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
+    Widgets.AttachTooltip(
+        resetLayoutBtn,
+        "Reset Window Position & Size",
+        "Recenters Squawker to its default size and position, unlocks the window, and resets the Player Profile popup position (keeps all saved chat history and settings)."
+    )
+    ui.resetLayoutBtn = resetLayoutBtn
+
+    local showWelcomeBtn = Widgets.CreateActionButton(lowerContent, "Show Welcome", function()
+        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome then
+            ns.UI.MainWindow.OpenWelcome()
+        elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenTab then
+            ns.UI.MainWindow.OpenTab("welcome")
+        end
+    end)
+    showWelcomeBtn:SetSize(btnWidth, 24)
+    showWelcomeBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    Widgets.AttachTooltip(
+        showWelcomeBtn,
+        "Show Welcome Screen",
+        "Re-opens the Squawker Welcome & Quick Setup screen."
+    )
+    ui.showWelcomeBtn = showWelcomeBtn
+    ly = ly + 32
+
+    -- Section 3: Storage & Data
+    ly = createSectionHeader(lowerContent, ly, "STORAGE & DATA")
+
+    ui.storageStats = lowerContent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.storageStats:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 16, -ly)
+    ui.storageStats:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -16, -ly)
+    ui.storageStats:SetJustifyH("LEFT")
+    ui.storageStats:SetWordWrap(false)
+    ly = ly + 20
+
+    ui.maxTotalStepper, ly = createStepperRow(
+        lowerContent,
+        ly,
+        "Max Saved Messages (Total)",
+        "Global Message Cap",
+        "Maximum saved messages kept across all players before oldest entries are pruned.",
+        function(delta)
+            local _, _, curTotal = Store.GetRetentionStats()
+            local nextVal = stepValue(MAX_TOTAL_STEPS, curTotal, delta)
+            Store.SetRetentionLimits(nil, nextVal)
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ui.maxPerPlayerStepper, ly = createStepperRow(
+        lowerContent,
+        ly,
+        "Max Saved Messages (Per Player)",
+        "Per-Player Message Cap",
+        "Maximum recent messages stored per player dossier.",
+        function(delta)
+            local _, curPer = Store.GetRetentionStats()
+            local nextVal = stepValue(MAX_PER_PLAYER_STEPS, curPer, delta)
+            Store.SetRetentionLimits(nextVal, nil)
+            SettingsWindow.Refresh()
+        end
+    )
+
+    -- Reset buttons row
+    ly = ly + 8
+
+    local resetSessionBtn = Widgets.CreateActionButton(lowerContent, "Reset Session", function()
+        Store.ResetSession()
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
+        SettingsWindow.Refresh()
+        Util.Print("Session counters cleared.")
+    end)
+    resetSessionBtn:SetSize(btnWidth, 24)
+    resetSessionBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
+    Widgets.AttachTooltip(resetSessionBtn, "Reset Session", "Clears only the current Session counters while keeping all saved history intact.")
+    ui.resetSessionBtn = resetSessionBtn
+
+    ui.resetAllBtn = Widgets.CreateActionButton(lowerContent, "Reset All Data", function()
+        if not state.confirmResetAll then
+            state.confirmResetAll = true
+            state.confirmToken = state.confirmToken + 1
+            local token = state.confirmToken
+            if ui.resetAllBtn._label then
+                ui.resetAllBtn._label:SetText("Click Again to Wipe")
+                ui.resetAllBtn._label:SetTextColor(1.0, 0.35, 0.32)
+            end
+            if C_Timer and C_Timer.After then
+                C_Timer.After(4, function()
+                    if state.confirmResetAll and state.confirmToken == token then
+                        resetConfirmState()
+                    end
+                end)
+            end
+            return
+        end
+
+        resetConfirmState()
+        Store.ResetAll()
+        if ns.UI and ns.UI.ResetFilters then
+            ns.UI.ResetFilters()
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ResetState then
+            ns.UI.ChatWindow.ResetState()
+        end
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+        SettingsWindow.Refresh()
+        Util.Print("All saved Squawker data wiped.")
+    end)
+    ui.resetAllBtn:SetSize(btnWidth, 24)
+    ui.resetAllBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    Widgets.AttachTooltip(ui.resetAllBtn, "Reset All Data", "Permanently wipes all saved players, messages, DMs, and past parties from SquawkerDB (requires two clicks).")
+
+    state.baseContentHeight = ui.lowerContentBaseY + ly + 24 + BOTTOM_PADDING
+    state.contentHeight = state.baseContentHeight
+
+    tryRegisterBlizzardAddOnCategory()
+    updateScrollLayout()
+end
+
+function SettingsWindow.Init()
+    -- Mounted inside MainWindow during MainWindow.Init()
+end

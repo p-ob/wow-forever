@@ -13,8 +13,8 @@
          (falling back to commits touching `addons/<AddonName>/` since the previous `<AddonName>-v*` tag).
       5. Runs `gh release create <AddonName>-v<Version>` (which atomically creates the git tag and GitHub Release).
 .EXAMPLE
-    # Preview what would be released for TavernKeeper without publishing
-    .\scripts\release.ps1 -AddonName TavernKeeper -DryRun
+    # Preview what would be released for Squawker without publishing
+    .\scripts\release.ps1 -AddonName Squawker -DryRun
 
     # Preview what changed between HEAD~1 and HEAD
     .\scripts\release.ps1 -BaseRef HEAD~1 -HeadRef HEAD -DryRun

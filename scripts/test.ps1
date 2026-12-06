@@ -7,7 +7,7 @@
 .PARAMETER SkipStatic
     Skips PowerShell static checks and runs only Lua 5.1 compilation + unit tests.
 .PARAMETER Addon
-    Limits checks and tests to a single addon folder name (e.g. -Addon TavernKeeper).
+    Limits checks and tests to a single addon folder name (e.g. -Addon Squawker).
 .PARAMETER Filter
     Case-insensitive substring filter applied to test suite and test names (e.g. -Filter Events).
 .PARAMETER Quiet

@@ -1,0 +1,1066 @@
+---@type string, SquawkerNS
+local addonName, ns = ...
+
+local Config = ns.Config
+local Util = ns.Util
+local Store = ns.Store
+
+local refreshPending = false
+local refreshFullChat = false
+local readyCheckGeneration = 0
+local statsSnapshotPending = false
+local lastStatsSnapshotAt = 0
+local STATS_SNAPSHOT_COOLDOWN_SECONDS = 30
+local GUILD_REFRESH_THROTTLE_SECONDS = 2.0
+local lastGuildMotdText = nil
+
+local sharedRefreshOpts = { fullChat = false }
+
+local function runScheduledPartyStatsSnapshot()
+    statsSnapshotPending = false
+    lastStatsSnapshotAt = time and time() or 0
+    if ns.Actions and ns.Actions.SnapshotActivePartyStats then
+        ns.Actions.SnapshotActivePartyStats()
+    end
+end
+
+local function schedulePartyStatsSnapshot()
+    if statsSnapshotPending then
+        return
+    end
+    local now = time and time() or 0
+    if C_Timer and C_Timer.After and lastStatsSnapshotAt > 0 and (now - lastStatsSnapshotAt) < STATS_SNAPSHOT_COOLDOWN_SECONDS then
+        return
+    end
+    statsSnapshotPending = true
+    if C_Timer and C_Timer.After then
+        C_Timer.After(2.0, runScheduledPartyStatsSnapshot)
+    else
+        runScheduledPartyStatsSnapshot()
+    end
+end
+
+local function runScheduledUIRefresh()
+    local fullChat = refreshFullChat
+    refreshPending = false
+    refreshFullChat = false
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Refresh then
+        sharedRefreshOpts.fullChat = fullChat
+        ns.UI.MainWindow.Refresh(sharedRefreshOpts)
+        return
+    end
+    if ns.UI and ns.UI.Refresh then
+        ns.UI.Refresh()
+    end
+    if ns.UI and ns.UI.ChatWindow then
+        if fullChat and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        elseif ns.UI.ChatWindow.RefreshPending then
+            ns.UI.ChatWindow.RefreshPending()
+        elseif ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end
+    if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
+        ns.UI.SettingsWindow.Refresh()
+    end
+end
+
+---@param chatMsgOnly? boolean
+local function scheduleUIRefresh(chatMsgOnly)
+    if not chatMsgOnly then
+        refreshFullChat = true
+    end
+    if refreshPending then
+        return
+    end
+    refreshPending = true
+    if C_Timer and C_Timer.After then
+        C_Timer.After(Config.REFRESH_THROTTLE_SECONDS, runScheduledUIRefresh)
+    else
+        runScheduledUIRefresh()
+    end
+end
+
+local loginGroupHydrationPending = false
+local loginGroupHydrationToken = 0
+
+local function isInAnyGroup()
+    return ((IsInRaid and IsInRaid()) or (IsInGroup and IsInGroup())) and true or false
+end
+
+local function syncPartyGuarded()
+    if isInAnyGroup() then
+        loginGroupHydrationPending = false
+        Store.SyncActiveParty()
+    elseif not loginGroupHydrationPending then
+        Store.SyncActiveParty()
+    end
+end
+
+local partySyncDebouncer = Util.CreateDebouncer(Config.REFRESH_THROTTLE_SECONDS, function()
+    syncPartyGuarded()
+    scheduleUIRefresh()
+end)
+
+local lastGuildStateSig = nil
+
+local function buildGuildStateSig()
+    local parts = {}
+    if ns.Actions and ns.Actions.GetGuildHeaderInfo then
+        local gName, gOnline, gTotal, gMotd = ns.Actions.GetGuildHeaderInfo()
+        table.insert(parts, tostring(gName or ""))
+        table.insert(parts, tostring(gOnline or 0))
+        table.insert(parts, tostring(gTotal or 0))
+        table.insert(parts, tostring(gMotd or ""))
+    end
+    if ns.Actions and ns.Actions.CanSpeakInOfficerChat then
+        table.insert(parts, ns.Actions.CanSpeakInOfficerChat() and "1" or "0")
+    end
+    if ns.Actions and ns.Actions.GetOnlineGuildMembers then
+        local members = ns.Actions.GetOnlineGuildMembers()
+        for i = 1, #members do
+            local m = members[i]
+            if m and m.key then
+                table.insert(parts, m.key)
+            end
+        end
+    end
+    return table.concat(parts, "\31")
+end
+
+local guildRefreshDebouncer = Util.CreateDebouncer(GUILD_REFRESH_THROTTLE_SECONDS, function()
+    if ns.Actions and ns.Actions.RefreshGuildCache then
+        ns.Actions.RefreshGuildCache()
+    end
+    local socialVisible = ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.IsTabVisible and ns.UI.MainWindow.IsTabVisible("social")
+    local sig = buildGuildStateSig()
+    if socialVisible or sig ~= lastGuildStateSig then
+        lastGuildStateSig = sig
+        scheduleUIRefresh()
+    end
+end)
+
+local function schedulePartySync()
+    partySyncDebouncer.Trigger()
+end
+
+local function scheduleGuildCacheRefresh()
+    guildRefreshDebouncer.Trigger()
+end
+
+---@param recorded boolean
+---@param threadId? string
+---@param isSelf? boolean
+---@param rawText? string
+---@param immediate? boolean
+local function handleRecordedMessage(recorded, threadId, isSelf, rawText, immediate)
+    if not recorded then
+        return
+    end
+    if threadId and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnNewMessage then
+        ns.UI.ChatWindow.OnNewMessage(threadId, isSelf, rawText)
+    end
+    if isSelf and immediate ~= false then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+        return
+    end
+    scheduleUIRefresh(true)
+end
+
+---@return string?
+local function getCurrentZoneName()
+    local zone = (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil
+    return Util.SafeString(zone)
+end
+
+---@param channelLabel string
+---@param text any
+---@param playerName any
+---@param languageName any
+---@param languageID any
+---@param lineID any
+---@param guid any
+local function recordLocalChat(channelLabel, text, playerName, languageName, languageID, lineID, guid)
+    if Util.HasSecret(text, playerName, languageName, languageID, lineID, guid) then
+        return
+    end
+    local zone = getCurrentZoneName()
+    local baseName = zone and (channelLabel .. " - " .. zone) or channelLabel
+    local langTag = nil
+    local langUnknown = false
+    if type(languageName) == "string" and languageName ~= "" then
+        local isDefault = ns.Actions and ns.Actions.IsDefaultLanguage and ns.Actions.IsDefaultLanguage(languageID, languageName) or false
+        if not isDefault then
+            langTag = languageName
+            if ns.Actions and ns.Actions.CanUnderstandLanguage then
+                langUnknown = not ns.Actions.CanUnderstandLanguage(languageID, languageName)
+            end
+        end
+    end
+    local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, baseName, baseName, guid, lineID, nil, nil, langTag, langUnknown)
+    handleRecordedMessage(recorded, threadId, isSelf, text)
+end
+
+---@param text string
+---@param senderName? string
+---@param mode string
+---@return string
+local function formatNpcOrBossText(text, senderName, mode)
+    local cleanName = (type(senderName) == "string") and Util.Trim(senderName) or ""
+    if mode == "emote" then
+        if cleanName ~= "" and text:find("%s", 1, true) then
+            local safeName = cleanName:gsub("%%", "%%%%")
+            local replaced = text:gsub("%%s", safeName)
+            return replaced
+        elseif cleanName ~= "" then
+            return cleanName .. " " .. text
+        end
+        return text
+    end
+    if cleanName ~= "" then
+        if mode == "whisper" or mode == "whispers" then
+            return cleanName .. " whispers: " .. text
+        elseif mode == "yells" then
+            return cleanName .. " yells: " .. text
+        end
+        return cleanName .. " says: " .. text
+    end
+    return text
+end
+
+-- ============================================================================
+-- Event Tables
+-- ============================================================================
+
+---@type table<string, string>
+local SIMPLE_CHAT_EVENTS = {
+    CHAT_MSG_WHISPER = "Whisper",
+    CHAT_MSG_PARTY = "Party",
+    CHAT_MSG_PARTY_LEADER = "Party",
+    CHAT_MSG_INSTANCE_CHAT = "Instance",
+    CHAT_MSG_INSTANCE_CHAT_LEADER = "Instance",
+    CHAT_MSG_RAID = "Raid",
+    CHAT_MSG_RAID_LEADER = "Raid",
+    CHAT_MSG_RAID_WARNING = "Raid",
+    CHAT_MSG_GUILD = "Guild",
+    CHAT_MSG_OFFICER = "Officer",
+}
+
+---@type table<string, string>
+local GROUP_CHAT_SUBTYPES = {
+    CHAT_MSG_RAID_WARNING = "RaidWarning",
+}
+
+---@type table<string, string>
+local LOCAL_CHAT_EVENTS = {
+    CHAT_MSG_SAY = "Local",
+    CHAT_MSG_YELL = "Local",
+}
+
+---@type table<string, SquawkerSystemMessageKind>
+local SYSTEM_CHAT_EVENTS = {
+    CHAT_MSG_SKILL = "skill",
+    CHAT_MSG_EMOTE = "emote",
+    CHAT_MSG_TEXT_EMOTE = "text_emote",
+}
+
+---@type table<string, SquawkerCombatMessageKind>
+local COMBAT_CHAT_EVENTS = {
+    CHAT_MSG_COMBAT_XP_GAIN = "xp",
+    CHAT_MSG_COMBAT_HONOR_GAIN = "honor",
+    CHAT_MSG_COMBAT_FACTION_CHANGE = "rep",
+    CHAT_MSG_MONEY = "money",
+    CHAT_MSG_COMBAT_MISC_INFO = "misc",
+}
+
+---@type table<string, string>
+local BOSS_CHAT_EVENTS = {
+    CHAT_MSG_RAID_BOSS_EMOTE = "emote",
+    CHAT_MSG_RAID_BOSS_WHISPER = "whisper",
+}
+
+---@type table<string, string>
+local BG_SYSTEM_EVENTS = {
+    CHAT_MSG_BG_SYSTEM_ALLIANCE = "4a9eff",
+    CHAT_MSG_BG_SYSTEM_HORDE = "ff4d4d",
+    CHAT_MSG_BG_SYSTEM_NEUTRAL = "ffd100",
+}
+
+---@type table<string, string>
+local NPC_CHAT_EVENTS = {
+    CHAT_MSG_MONSTER_SAY = "says",
+    CHAT_MSG_MONSTER_YELL = "yells",
+    CHAT_MSG_MONSTER_EMOTE = "emote",
+    CHAT_MSG_MONSTER_WHISPER = "whispers",
+}
+
+---@type string[]
+local FRIENDS_EVENTS = {
+    "FRIENDLIST_UPDATE",
+    "IGNORELIST_UPDATE",
+    "BN_FRIEND_INFO_CHANGED",
+    "BN_FRIEND_LIST_SIZE_CHANGED",
+    "BN_FRIEND_ACCOUNT_ONLINE",
+    "BN_FRIEND_ACCOUNT_OFFLINE",
+    "BN_FRIEND_INVITE_ADDED",
+    "BN_FRIEND_INVITE_LIST_INITIALIZED",
+    "BN_FRIEND_INVITE_REMOVED",
+    "BN_CUSTOM_MESSAGE_CHANGED",
+    "BN_INFO_CHANGED",
+}
+
+---@type string[]
+local PARTY_SYNC_EVENTS = {
+    "GROUP_ROSTER_UPDATE",
+    "PARTY_LEADER_CHANGED",
+    "RAID_TARGET_UPDATE",
+    "UNIT_CONNECTION",
+    "ZONE_CHANGED_NEW_AREA",
+    "PLAYER_ROLES_ASSIGNED",
+}
+
+---@type string[]
+local CHANNEL_WINDOW_EVENTS = {
+    "CHANNEL_UI_UPDATE",
+    "CHAT_MSG_CHANNEL_NOTICE",
+    "UPDATE_CHAT_WINDOWS",
+    "UPDATE_FLOATING_CHAT_WINDOWS",
+}
+
+---@type string[]
+local LANGUAGE_EVENTS = {
+    "LANGUAGE_LIST_CHANGED",
+    "ALTERNATIVE_DEFAULT_LANGUAGE_CHANGED",
+    "CAN_PLAYER_SPEAK_LANGUAGE_CHANGED",
+}
+
+---@type string[]
+local DAMAGE_METER_EVENTS = {
+    "DAMAGE_METER_COMBAT_SESSION_UPDATED",
+    "DAMAGE_METER_CURRENT_SESSION_UPDATED",
+    "DAMAGE_METER_RESET",
+}
+
+---@type string[]
+local VOICE_EVENTS = {
+    "VOICE_CHAT_CHANNEL_JOINED",
+    "VOICE_CHAT_CHANNEL_ACTIVATED",
+    "VOICE_CHAT_CHANNEL_DEACTIVATED",
+    "VOICE_CHAT_CHANNEL_REMOVED",
+    "VOICE_CHAT_CHANNEL_MEMBER_ADDED",
+    "VOICE_CHAT_CHANNEL_MEMBER_REMOVED",
+    "VOICE_CHAT_CHANNEL_MEMBER_ACTIVE_STATE_CHANGED",
+    "VOICE_CHAT_CHANNEL_MEMBER_GUID_UPDATED",
+    "VOICE_CHAT_CHANNEL_MEMBER_SPEAKING_STATE_CHANGED",
+    "VOICE_CHAT_CHANNEL_MEMBER_MUTE_FOR_ALL_CHANGED",
+    "VOICE_CHAT_CHANNEL_MEMBER_MUTE_FOR_ME_CHANGED",
+    "VOICE_CHAT_CHANNEL_MEMBER_SILENCED_CHANGED",
+    "VOICE_CHAT_MUTED_CHANGED",
+    "VOICE_CHAT_DEAFENED_CHANGED",
+    "VOICE_CHAT_SILENCED_CHANGED",
+    "VOICE_CHAT_PENDING_CHANNEL_JOIN_STATE",
+    "VOICE_CHAT_LOGIN",
+    "VOICE_CHAT_LOGOUT",
+    "VOICE_CHAT_CONNECTION_SUCCESS",
+}
+
+-- ============================================================================
+-- Named Event Handlers
+-- ============================================================================
+
+---@type table<string, fun(event: string, ...: any)>
+local HANDLERS = {}
+
+function HANDLERS.ADDON_LOADED(_, loadedName)
+    if loadedName == "Blizzard_DamageMeter" then
+        if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+            ns.Actions.ApplyBlizzardDamageMeterVisibility()
+        end
+        return
+    end
+    if loadedName ~= addonName then
+        return
+    end
+    Store.Init()
+    if ns.Actions and ns.Actions.RefreshFriendsCache then
+        ns.Actions.RefreshFriendsCache()
+    end
+    if ns.Actions and ns.Actions.RefreshGuildCache then
+        ns.Actions.RefreshGuildCache()
+    end
+    if ns.Actions and ns.Actions.SyncVoiceState then
+        ns.Actions.SyncVoiceState()
+    end
+    if ns.Actions and ns.Actions.InstallDefaultChatCapture then
+        ns.Actions.InstallDefaultChatCapture()
+    end
+    if ns.UI and ns.UI.Init then
+        ns.UI.Init()
+    end
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Init then
+        ns.UI.ChatWindow.Init()
+    end
+    if ns.UI and ns.UI.MinimapButton and ns.UI.MinimapButton.Init then
+        ns.UI.MinimapButton.Init()
+    end
+    if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Init then
+        ns.UI.SettingsWindow.Init()
+    end
+end
+
+function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
+    if isInitialLogin and not isReloadingUi then
+        Store.RecordSessionStart()
+    end
+    if Store.HasSeenWelcome and not Store.HasSeenWelcome() then
+        local function openWelcomeIfUnseen()
+            if Store.HasSeenWelcome and not Store.HasSeenWelcome()
+                and ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome
+            then
+                ns.UI.MainWindow.OpenWelcome()
+            end
+        end
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.5, openWelcomeIfUnseen)
+        else
+            openWelcomeIfUnseen()
+        end
+    end
+    if isInitialLogin and not isReloadingUi and not isInAnyGroup() and C_Timer and C_Timer.After then
+        -- On initial login, WoW can hydrate group state slightly after PLAYER_ENTERING_WORLD.
+        -- Guard all party sync paths briefly before archiving a saved active party.
+        loginGroupHydrationPending = true
+        loginGroupHydrationToken = loginGroupHydrationToken + 1
+        local token = loginGroupHydrationToken
+        C_Timer.After(2.0, function()
+            if loginGroupHydrationToken ~= token then
+                return
+            end
+            loginGroupHydrationPending = false
+            Store.SyncActiveParty()
+            scheduleUIRefresh()
+        end)
+    else
+        loginGroupHydrationPending = false
+        Store.SyncActiveParty()
+    end
+    if C_FriendList and C_FriendList.ShowFriends then
+        C_FriendList.ShowFriends()
+    end
+    if IsInGuild and IsInGuild() and C_GuildInfo and C_GuildInfo.GuildRoster then
+        C_GuildInfo.GuildRoster()
+    end
+    if ns.Actions and ns.Actions.RefreshFriendsCache then
+        ns.Actions.RefreshFriendsCache()
+    end
+    if ns.Actions and ns.Actions.RefreshGuildCache then
+        ns.Actions.RefreshGuildCache()
+    end
+    if ns.Actions and ns.Actions.SyncVoiceState then
+        ns.Actions.SyncVoiceState()
+    end
+    if ns.Actions and ns.Actions.InstallDefaultChatCapture then
+        ns.Actions.InstallDefaultChatCapture()
+    end
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
+        ns.UI.ChatWindow.SyncEnterBinding()
+    end
+    if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
+        ns.Actions.ApplyBlizzardChatVisibility()
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.5, function()
+                ns.Actions.ApplyBlizzardChatVisibility()
+            end)
+        end
+    end
+    if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+        ns.Actions.ApplyBlizzardDamageMeterVisibility()
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.5, function()
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
+            end)
+        end
+    end
+    scheduleUIRefresh()
+end
+
+local function onFriendsEvent(event, friendId)
+    if (event == "BN_FRIEND_ACCOUNT_ONLINE" or event == "BN_FRIEND_ACCOUNT_OFFLINE")
+        and Store.GetFriendAlertsEnabled and Store.GetFriendAlertsEnabled()
+        and Store.RecordSystemMessage
+    then
+        if not Util.HasSecret(friendId) and type(friendId) == "number" and C_BattleNet and C_BattleNet.GetAccountInfoByID then
+            local okInfo, info = pcall(C_BattleNet.GetAccountInfoByID, friendId)
+            if okInfo and type(info) == "table" then
+                local accName = Util.SafeString(info.accountName)
+                local tag = Util.SafeString(info.battleTag)
+                local rawName = (accName and not accName:find("|K", 1, true))
+                    and accName
+                    or (tag and (tag:match("^([^#]+)") or tag) or nil)
+                if rawName then
+                    local verb = (event == "BN_FRIEND_ACCOUNT_ONLINE") and "has come online." or "has gone offline."
+                    Store.RecordSystemMessage("system", "|cff52c8ff" .. rawName .. "|r " .. verb)
+                end
+            end
+        end
+    end
+    if ns.Actions and ns.Actions.ScheduleFriendsCacheRefresh then
+        ns.Actions.ScheduleFriendsCacheRefresh(scheduleUIRefresh)
+    else
+        scheduleUIRefresh()
+    end
+end
+
+function HANDLERS.PLAYER_FLAGS_CHANGED(_, unit)
+    if not Util.HasSecret(unit) and unit == "player" then
+        scheduleUIRefresh()
+    end
+end
+
+function HANDLERS.GUILD_ROSTER_UPDATE()
+    scheduleGuildCacheRefresh()
+end
+
+function HANDLERS.GUILD_MOTD(_, motdText)
+    if not Util.HasSecret(motdText) and type(motdText) == "string" then
+        local trimmed = Util.Trim(motdText)
+        if trimmed ~= lastGuildMotdText then
+            lastGuildMotdText = trimmed
+            if trimmed ~= "" and Store.RecordGuildNotice then
+                local recorded, threadId = Store.RecordGuildNotice("motd", trimmed)
+                handleRecordedMessage(recorded, threadId, true, nil, false)
+            end
+        end
+    end
+    scheduleGuildCacheRefresh()
+end
+
+function HANDLERS.CHAT_MSG_GUILD_ACHIEVEMENT(_, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
+    if not Util.HasSecret(text, playerName, lineID, guid) and type(text) == "string" and text ~= "" then
+        local cleanName = (type(playerName) == "string") and Util.Trim(playerName) or ""
+        local formatted = text
+        if cleanName ~= "" and text:find("%s", 1, true) then
+            local _, shortName = Util.NormalizePlayer(cleanName)
+            local safeName = (shortName or cleanName):gsub("%%", "%%%%")
+            local replaced = text:gsub("%%s", safeName)
+            formatted = replaced
+        end
+        if Store.RecordGuildNotice then
+            local recorded, threadId = Store.RecordGuildNotice("achievement", formatted, playerName, guid, lineID)
+            handleRecordedMessage(recorded, threadId, true, nil, false)
+        end
+    end
+end
+
+function HANDLERS.PLAYER_LEVEL_UP(_, level, hpDelta, powerDelta, _, _, strDelta, agiDelta, staDelta, intDelta, spiDelta)
+    if Util.HasSecret(level, hpDelta, powerDelta, strDelta, agiDelta, staDelta, intDelta, spiDelta)
+        or type(level) ~= "number"
+    then
+        return
+    end
+    local gains = {}
+    if type(hpDelta) == "number" and hpDelta > 0 then table.insert(gains, "+" .. hpDelta .. " HP") end
+    if type(powerDelta) == "number" and powerDelta > 0 then table.insert(gains, "+" .. powerDelta .. " MP") end
+    if type(strDelta) == "number" and strDelta > 0 then table.insert(gains, "+" .. strDelta .. " Str") end
+    if type(agiDelta) == "number" and agiDelta > 0 then table.insert(gains, "+" .. agiDelta .. " Agi") end
+    if type(staDelta) == "number" and staDelta > 0 then table.insert(gains, "+" .. staDelta .. " Sta") end
+    if type(intDelta) == "number" and intDelta > 0 then table.insert(gains, "+" .. intDelta .. " Int") end
+    if type(spiDelta) == "number" and spiDelta > 0 then table.insert(gains, "+" .. spiDelta .. " Spi") end
+    local suffix = (#gains > 0) and (" (" .. table.concat(gains, ", ") .. ")") or ""
+    local msg = string.format("Congratulations! You reached level %d!%s", level, suffix)
+    local recorded, threadId, isSelf = Store.RecordSystemMessage("level", msg, "", nil, nil)
+    handleRecordedMessage(recorded, threadId, isSelf)
+end
+
+function HANDLERS.CHAT_MSG_SYSTEM(_, text, _, _, _, _, _, _, _, _, _, lineID)
+    if Util.HasSecret(text, lineID) or type(text) ~= "string" or text == "" then
+        return
+    end
+    local handled = false
+    if ns.Actions and ns.Actions.HandleSystemOfflineMessage and ns.Actions.HandleSystemOfflineMessage(text) then
+        handled = true
+    end
+    local inGroupRoll = Store.RecordPartyRollChat and Store.RecordPartyRollChat(text) or false
+    if inGroupRoll then
+        handled = true
+    elseif not text:find("have reached level", 1, true) then
+        local recorded, threadId, isSelf = Store.RecordSystemMessage("system", text, "", nil, lineID)
+        if recorded then
+            handleRecordedMessage(recorded, threadId, isSelf)
+            handled = false
+        end
+    end
+    if handled then
+        scheduleUIRefresh()
+    end
+end
+
+function HANDLERS.UPDATE_CHAT_COLOR()
+    if Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() then
+        scheduleUIRefresh()
+    end
+end
+
+function HANDLERS.PLAYER_REGEN_DISABLED()
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OnCombatStarted then
+        ns.UI.MainWindow.OnCombatStarted()
+    end
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatStarted then
+        ns.UI.ChatWindow.OnCombatStarted()
+    end
+end
+
+function HANDLERS.PLAYER_REGEN_ENABLED()
+    if ns.Actions and ns.Actions.RestoreDeferredWhoEvent then
+        ns.Actions.RestoreDeferredWhoEvent()
+    end
+    if ns.Actions and ns.Actions.FlushDeferredBlizzardChatVisibility then
+        ns.Actions.FlushDeferredBlizzardChatVisibility()
+    end
+    if ns.Actions and ns.Actions.FlushDeferredDamageMeterVisibility then
+        ns.Actions.FlushDeferredDamageMeterVisibility()
+    end
+    schedulePartyStatsSnapshot()
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OnCombatEnded then
+        ns.UI.MainWindow.OnCombatEnded()
+    end
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnCombatEnded then
+        ns.UI.ChatWindow.OnCombatEnded()
+    end
+    if ns.UI and ns.UI.ChatWindow and (
+        (ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats())
+        or (ns.UI.ChatWindow.IsViewingPartyAwards and ns.UI.ChatWindow.IsViewingPartyAwards())
+    ) then
+        scheduleUIRefresh()
+    end
+end
+
+function HANDLERS.GLOBAL_MOUSE_DOWN()
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnGlobalMouseDown then
+        ns.UI.ChatWindow.OnGlobalMouseDown()
+    end
+end
+
+function HANDLERS.GROUP_JOINED(_, _, partyGUID)
+    loginGroupHydrationPending = false
+    if Util.HasSecret(partyGUID) then
+        partyGUID = nil
+    end
+    local active, isNewParty = Store.SyncActiveParty(partyGUID)
+    if isNewParty and ns.Actions and ns.Actions.ResetDamageMeter then
+        ns.Actions.ResetDamageMeter()
+    end
+    if ns.Actions and ns.Actions.SyncVoiceState then
+        ns.Actions.SyncVoiceState()
+    end
+    if active and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnPartyJoined then
+        ns.UI.ChatWindow.OnPartyJoined(active)
+    end
+    if ns.Actions and ns.Actions.CheckPartyLootAlert then
+        ns.Actions.CheckPartyLootAlert(false)
+    end
+    scheduleUIRefresh()
+end
+
+function HANDLERS.GROUP_LEFT()
+    loginGroupHydrationPending = false
+    readyCheckGeneration = readyCheckGeneration + 1
+    Store.ClearReadyCheck()
+    Store.ArchiveActiveParty()
+    if ns.Actions and ns.Actions.ResetPartyLootAlert then
+        ns.Actions.ResetPartyLootAlert()
+    end
+    if ns.Actions and ns.Actions.ClearVoiceState then
+        ns.Actions.ClearVoiceState()
+    end
+    scheduleUIRefresh()
+end
+
+function HANDLERS.PARTY_LOOT_METHOD_CHANGED()
+    syncPartyGuarded()
+    if ns.Actions and ns.Actions.CheckPartyLootAlert then
+        ns.Actions.CheckPartyLootAlert(true)
+    end
+    scheduleUIRefresh()
+end
+
+function HANDLERS.READY_CHECK(_, initiator)
+    readyCheckGeneration = readyCheckGeneration + 1
+    Store.StartReadyCheck()
+    if not Util.HasSecret(initiator) and type(initiator) == "string" and initiator ~= "" then
+        Store.SetMemberReadyState(initiator, true)
+    end
+    scheduleUIRefresh()
+end
+
+function HANDLERS.READY_CHECK_CONFIRM(_, unitTarget, isReady)
+    if not Util.HasSecret(unitTarget, isReady) and type(unitTarget) == "string" then
+        Store.SetMemberReadyState(unitTarget, isReady and true or false)
+    end
+    scheduleUIRefresh()
+end
+
+function HANDLERS.READY_CHECK_FINISHED()
+    local finishedGen = readyCheckGeneration
+    if C_Timer and C_Timer.After then
+        C_Timer.After(6, function()
+            if readyCheckGeneration == finishedGen then
+                Store.ClearReadyCheck()
+                scheduleUIRefresh()
+            end
+        end)
+    else
+        Store.ClearReadyCheck()
+    end
+    scheduleUIRefresh()
+end
+
+function HANDLERS.CHAT_MSG_LOOT(_, text, _, _, _, _, _, _, _, _, _, lineID)
+    if Util.HasSecret(text) or type(text) ~= "string" then
+        return
+    end
+    local safeLineID = (not Util.HasSecret(lineID)) and lineID or nil
+    local updated = Store.RecordPartyLootChat(text) and true or false
+    local recorded, threadId, isSelf = Store.RecordCombatMessage("loot", text, safeLineID)
+    if recorded then
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+    elseif updated then
+        scheduleUIRefresh()
+    end
+end
+
+function HANDLERS.START_LOOT_ROLL(_, rollID)
+    if not Util.HasSecret(rollID) and type(rollID) == "number" then
+        if Store.RecordPartyLootRollStart(rollID) then
+            scheduleUIRefresh()
+        end
+    end
+end
+
+function HANDLERS.LOOT_HISTORY_UPDATE_DROP(_, encounterID, lootListKey)
+    if not Util.HasSecret(encounterID, lootListKey)
+        and type(encounterID) == "number"
+        and type(lootListKey) == "number"
+    then
+        if Store.SyncEncounterLootDrop(encounterID, lootListKey) then
+            scheduleUIRefresh()
+        end
+    end
+end
+
+function HANDLERS.LOOT_HISTORY_UPDATE_ENCOUNTER(_, encounterID)
+    if Util.HasSecret(encounterID)
+        or type(encounterID) ~= "number"
+        or not (C_LootHistory and C_LootHistory.GetSortedDropsForEncounter)
+    then
+        return
+    end
+    local ok, drops = pcall(C_LootHistory.GetSortedDropsForEncounter, encounterID)
+    if not ok or type(drops) ~= "table" then
+        return
+    end
+    local anyUpdated = false
+    for i = 1, #drops do
+        local d = drops[i]
+        if type(d) == "table" then
+            local listKey = rawget(d, "lootListKey")
+            if not Util.HasSecret(listKey) then
+                if listKey == nil then
+                    listKey = rawget(d, "lootListID")
+                end
+                if not Util.HasSecret(listKey) and type(listKey) == "number" and Store.SyncEncounterLootDrop(encounterID, listKey) then
+                    anyUpdated = true
+                end
+            end
+        end
+    end
+    if anyUpdated then
+        scheduleUIRefresh()
+    end
+end
+
+function HANDLERS.UPDATE_BINDINGS()
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
+        ns.UI.ChatWindow.SyncEnterBinding()
+    end
+end
+
+function HANDLERS.CVAR_UPDATE(_, cvarName)
+    if type(cvarName) == "string" then
+        local norm = cvarName:lower():gsub("_", "")
+        if norm == "damagemeterenabled" and ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+            ns.Actions.ApplyBlizzardDamageMeterVisibility()
+        end
+        if norm == "showtimestamps" or norm == "damagemeterenabled" then
+            scheduleUIRefresh()
+        end
+    end
+end
+
+function HANDLERS.UNIT_FLAGS(_, unit)
+    if not Util.HasSecret(unit)
+        and type(unit) == "string"
+        and (unit == "player" or unit:sub(1, 5) == "party" or unit:sub(1, 4) == "raid")
+    then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyRoster and ns.UI.ChatWindow.IsViewingPartyRoster() then
+            schedulePartySync()
+        end
+    end
+end
+
+function HANDLERS.CHAT_MSG_CHANNEL(_, text, playerName, _, channelName, _, _, _, _, channelBaseName, _, lineID, guid)
+    if Util.HasSecret(text, playerName, channelName, channelBaseName, lineID, guid) then
+        return
+    end
+    local hasBase = type(channelBaseName) == "string" and Util.Trim(channelBaseName) ~= ""
+    local hasFull = type(channelName) == "string" and Util.Trim(channelName) ~= ""
+    if not hasBase and not hasFull then
+        return
+    end
+    local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID)
+    handleRecordedMessage(recorded, threadId, isSelf, text)
+end
+
+function HANDLERS.CHAT_MSG_WHISPER_INFORM(_, text, targetName, _, _, _, _, _, _, _, _, lineID)
+    local selfFullName, myGuid = Util.GetSelfIdentity()
+    if Util.HasSecret(text, targetName, lineID) or type(text) ~= "string" then
+        return
+    end
+    local existingSelfKey = Store.FindPlayerByGUID(myGuid)
+    if existingSelfKey then
+        selfFullName = existingSelfKey
+    end
+    if type(selfFullName) ~= "string" or selfFullName == "" then
+        return
+    end
+
+    local selfKey = Util.NormalizePlayer(selfFullName)
+    local targetDisplay = targetName
+    local targetKeyNormalized = nil
+    if type(targetName) == "string" and targetName ~= "" then
+        local targetKey, shortTarget = Util.NormalizePlayer(targetName)
+        if targetKey:lower() == selfKey:lower() then
+            return
+        end
+        local resolvedKey = Store.FindPlayerByName and Store.FindPlayerByName(targetKey) or nil
+        if not resolvedKey then
+            resolvedKey = Store.FindPlayerByName and Store.FindPlayerByName(shortTarget) or nil
+        end
+        targetKeyNormalized = resolvedKey or targetKey
+        targetDisplay = shortTarget
+    end
+
+    local formatted = (type(targetDisplay) == "string" and targetDisplay ~= "")
+        and ("[To " .. targetDisplay .. "] " .. text)
+        or text
+
+    local recorded, threadId, _, isSelf = Store.RecordMessage(formatted, selfFullName, "Whisper", "Whisper", myGuid, lineID, targetKeyNormalized)
+    handleRecordedMessage(recorded, threadId, isSelf, text)
+end
+
+local function onStatusReplyEvent(event, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
+    if Util.HasSecret(text, playerName, lineID, guid) then
+        return
+    end
+    local kind = (event == "CHAT_MSG_AFK") and "AFK" or "DND"
+    local recorded, threadId = Store.RecordDMStatusReply(kind, playerName, text, guid, lineID)
+    handleRecordedMessage(recorded, threadId, true)
+end
+HANDLERS.CHAT_MSG_AFK = onStatusReplyEvent
+HANDLERS.CHAT_MSG_DND = onStatusReplyEvent
+
+local function onBNetWhisperEvent(event, text, playerName, _, _, _, _, _, _, _, _, lineID, _, bnSenderID)
+    if Util.HasSecret(text, playerName, lineID, bnSenderID) then
+        return
+    end
+    if type(text) ~= "string" or type(bnSenderID) ~= "number" or bnSenderID <= 0 then
+        return
+    end
+    local bnetKey, displayName, battleTag = ns.Actions.ResolveBNetSender(bnSenderID, playerName)
+    local isOutgoing = (event == "CHAT_MSG_BN_WHISPER_INFORM")
+    local recorded, threadId, isSelf = Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnSenderID, text, isOutgoing, lineID)
+    handleRecordedMessage(recorded, threadId, isSelf, text)
+end
+HANDLERS.CHAT_MSG_BN_WHISPER = onBNetWhisperEvent
+HANDLERS.CHAT_MSG_BN_WHISPER_INFORM = onBNetWhisperEvent
+
+function HANDLERS.WHO_LIST_UPDATE()
+    if ns.Actions and ns.Actions.OnWhoListUpdate then
+        ns.Actions.OnWhoListUpdate()
+    end
+end
+
+-- Group-bound family handlers
+local function onChannelWindowEvent()
+    if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
+        ns.Actions.ApplyBlizzardChatVisibility()
+    end
+    scheduleUIRefresh()
+end
+
+local function onLanguageEvent()
+    scheduleUIRefresh()
+end
+
+local function onDamageMeterEvent()
+    if not (InCombatLockdown and InCombatLockdown())
+        and Store.GetHideBlizzardDamageMeter and Store.GetHideBlizzardDamageMeter()
+        and ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility
+    then
+        ns.Actions.ApplyBlizzardDamageMeterVisibility()
+    end
+    if ns.UI and ns.UI.ChatWindow and (
+        (ns.UI.ChatWindow.IsViewingPartyStats and ns.UI.ChatWindow.IsViewingPartyStats())
+        or (ns.UI.ChatWindow.IsViewingPartyAwards and ns.UI.ChatWindow.IsViewingPartyAwards())
+    ) then
+        scheduleUIRefresh()
+    end
+end
+
+local function onVoiceEvent(event, ...)
+    if ns.Actions and ns.Actions.OnVoiceEvent then
+        ns.Actions.OnVoiceEvent(event, ...)
+    end
+    if event == "VOICE_CHAT_CHANNEL_MEMBER_SPEAKING_STATE_CHANGED" then
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.IsViewingPartyRoster and ns.UI.ChatWindow.IsViewingPartyRoster() then
+            scheduleUIRefresh()
+        end
+    else
+        scheduleUIRefresh()
+    end
+end
+
+for i = 1, #FRIENDS_EVENTS do HANDLERS[FRIENDS_EVENTS[i]] = onFriendsEvent end
+for i = 1, #PARTY_SYNC_EVENTS do HANDLERS[PARTY_SYNC_EVENTS[i]] = schedulePartySync end
+for i = 1, #CHANNEL_WINDOW_EVENTS do HANDLERS[CHANNEL_WINDOW_EVENTS[i]] = onChannelWindowEvent end
+for i = 1, #LANGUAGE_EVENTS do HANDLERS[LANGUAGE_EVENTS[i]] = onLanguageEvent end
+for i = 1, #DAMAGE_METER_EVENTS do HANDLERS[DAMAGE_METER_EVENTS[i]] = onDamageMeterEvent end
+for i = 1, #VOICE_EVENTS do HANDLERS[VOICE_EVENTS[i]] = onVoiceEvent end
+
+for ev, chan in pairs(SIMPLE_CHAT_EVENTS) do
+    local subtype = GROUP_CHAT_SUBTYPES[ev]
+    HANDLERS[ev] = function(_, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
+        if Util.HasSecret(text, playerName, lineID, guid) then
+            return
+        end
+        local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, chan, chan, guid, lineID, nil, subtype)
+        handleRecordedMessage(recorded, threadId, isSelf, text)
+    end
+end
+
+for ev, label in pairs(LOCAL_CHAT_EVENTS) do
+    HANDLERS[ev] = function(_, text, playerName, languageName, _, _, _, _, _, _, languageID, lineID, guid)
+        recordLocalChat(label, text, playerName, languageName, languageID, lineID, guid)
+    end
+end
+
+for ev, kind in pairs(SYSTEM_CHAT_EVENTS) do
+    HANDLERS[ev] = function(_, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
+        if Util.HasSecret(text, playerName, lineID, guid) then
+            return
+        end
+        local recorded, threadId, isSelf = Store.RecordSystemMessage(kind, text, playerName, guid, lineID)
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+    end
+end
+
+for ev, kind in pairs(COMBAT_CHAT_EVENTS) do
+    HANDLERS[ev] = function(_, text, _, _, _, _, _, _, _, _, _, lineID)
+        if Util.HasSecret(text, lineID) then
+            return
+        end
+        local recorded, threadId, isSelf = Store.RecordCombatMessage(kind, text, lineID)
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+    end
+end
+
+for ev, mode in pairs(BOSS_CHAT_EVENTS) do
+    HANDLERS[ev] = function(_, text, senderName, _, _, _, _, _, _, _, _, lineID, guid)
+        if Util.HasSecret(text, senderName, lineID, guid) then
+            return
+        end
+        if type(text) == "string" and text ~= "" and not Store.IsDuplicateLineID(lineID) then
+            local formatted = formatNpcOrBossText(text, senderName, mode)
+            if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
+                local threadId = Store.RecordPartySystemMessage("|cffffaa33" .. formatted .. "|r", "BossEmote")
+                handleRecordedMessage(threadId ~= nil, threadId, true, nil, false)
+            else
+                local recorded, threadId, isSelf = Store.RecordSystemMessage("boss", formatted, "", nil, nil)
+                handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+            end
+        end
+    end
+end
+
+for ev, hex in pairs(BG_SYSTEM_EVENTS) do
+    HANDLERS[ev] = function(_, text, _, _, _, _, _, _, _, _, _, lineID)
+        if Util.HasSecret(text, lineID) then
+            return
+        end
+        if type(text) == "string" and text ~= "" and not Store.IsDuplicateLineID(lineID) then
+            local colored = "|cff" .. hex .. text .. "|r"
+            if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
+                local threadId = Store.RecordPartySystemMessage(colored, "BGAlert")
+                handleRecordedMessage(threadId ~= nil, threadId, true, nil, false)
+            else
+                local recorded, threadId, isSelf = Store.RecordSystemMessage("bg", colored, "", nil, nil)
+                handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+            end
+        end
+    end
+end
+
+for ev, mode in pairs(NPC_CHAT_EVENTS) do
+    HANDLERS[ev] = function(_, text, senderName, _, _, _, _, _, _, _, _, lineID, guid)
+        if not (Store.GetCaptureNpcChat and Store.GetCaptureNpcChat()) then
+            return
+        end
+        if Util.HasSecret(text, senderName, lineID, guid) then
+            return
+        end
+        if type(text) == "string" and text ~= "" then
+            local formatted = formatNpcOrBossText(text, senderName, mode)
+            local recorded, threadId, isSelf = Store.RecordSystemMessage("npc", formatted, "", nil, lineID)
+            handleRecordedMessage(recorded, threadId, isSelf)
+        end
+    end
+end
+
+-- ============================================================================
+-- Frame Registration & Dispatch
+-- ============================================================================
+
+local SAFE_REGISTER_EVENTS = {
+    GUILD_MOTD = true,
+    CHAT_MSG_GUILD_ACHIEVEMENT = true,
+    UNIT_FLAGS = true,
+    PLAYER_ROLES_ASSIGNED = true,
+    LANGUAGE_LIST_CHANGED = true,
+    ALTERNATIVE_DEFAULT_LANGUAGE_CHANGED = true,
+    CAN_PLAYER_SPEAK_LANGUAGE_CHANGED = true,
+    DAMAGE_METER_COMBAT_SESSION_UPDATED = true,
+    DAMAGE_METER_CURRENT_SESSION_UPDATED = true,
+    DAMAGE_METER_RESET = true,
+}
+for ev in pairs(BOSS_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
+for ev in pairs(BG_SYSTEM_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
+for ev in pairs(NPC_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
+
+local eventFrame = CreateFrame("Frame")
+for ev in pairs(HANDLERS) do
+    if SAFE_REGISTER_EVENTS[ev] then
+        pcall(eventFrame.RegisterEvent, eventFrame, ev)
+    else
+        eventFrame:RegisterEvent(ev)
+    end
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+    local handler = HANDLERS[event]
+    if handler then
+        handler(event, ...)
+    end
+end)
