@@ -415,6 +415,20 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
     if isInitialLogin and not isReloadingUi then
         Store.RecordSessionStart()
     end
+    if Store.HasSeenWelcome and not Store.HasSeenWelcome() then
+        local function openWelcomeIfUnseen()
+            if Store.HasSeenWelcome and not Store.HasSeenWelcome()
+                and ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome
+            then
+                ns.UI.MainWindow.OpenWelcome()
+            end
+        end
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.5, openWelcomeIfUnseen)
+        else
+            openWelcomeIfUnseen()
+        end
+    end
     if isInitialLogin and not isReloadingUi and not isInAnyGroup() and C_Timer and C_Timer.After then
         -- On initial login, WoW can hydrate group state slightly after PLAYER_ENTERING_WORLD.
         -- Guard all party sync paths briefly before archiving a saved active party.

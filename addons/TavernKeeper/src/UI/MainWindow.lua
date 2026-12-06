@@ -815,9 +815,8 @@ function MainWindow.Init()
     local initH = math.max(Layout.MIN_CHAT_HEIGHT, math.min(Layout.MAX_CHAT_HEIGHT, cfg.height or Layout.CHAT_HEIGHT))
     state.expandedWidth = initW
     state.expandedHeight = initH
-    local showWelcome = Store.HasSeenWelcome and (not Store.HasSeenWelcome()) or false
-    state.activeTab = showWelcome and "welcome" or Store.GetMainActiveTab()
-    state.previousTab = Store.GetMainActiveTab()
+    state.activeTab = Store.GetMainActiveTab()
+    state.previousTab = state.activeTab
 
     local frame = Widgets.CreateWowFrame("TavernKeeperMainFrame", UIParent, Theme.BORDER)
     frame:SetSize(initW, initH)
@@ -847,6 +846,9 @@ function MainWindow.Init()
     ui.escProxy:Hide()
     ui.escProxy:SetScript("OnHide", function()
         if state.syncingEscProxy then
+            return
+        end
+        if UIParent and UIParent.IsShown and not UIParent:IsShown() then
             return
         end
         if Widgets.IsContextMenuShown and Widgets.IsContextMenuShown() then
@@ -1028,6 +1030,9 @@ function MainWindow.Init()
     end)
 
     frame:SetScript("OnHide", function()
+        if UIParent and UIParent.IsShown and not UIParent:IsShown() then
+            return
+        end
         state.combatAutoCollapsed = false
         frame:SetScript("OnUpdate", nil)
         syncChatTabBlink()
@@ -1054,16 +1059,13 @@ function MainWindow.Init()
     end
     updateNavVisuals()
 
-    applyCollapsedState((not showWelcome) and (cfg.collapsed and true or false) or false, true)
+    applyCollapsedState(cfg.collapsed and true or false, true)
 
     -- Preserve open state if either Chat or legacy Analytics window was shown before upgrade
     local legacyCfg = Store.GetWindowConfig and Store.GetWindowConfig() or nil
-    local startShown = showWelcome or cfg.shown or (legacyCfg and legacyCfg.shown and true or false)
+    local startShown = (cfg.shown and true or false) or (legacyCfg and legacyCfg.shown and true or false)
     if startShown then
         frame:Show()
-        if showWelcome then
-            Store.SetChatWindowShown(true)
-        end
         if not state.isCollapsed then
             notifyActivate(state.activeTab)
         end

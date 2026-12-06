@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - **Renamed addon to TavernKeeper**: renamed from Yapper to **TavernKeeper** (`TavernKeeper.toc`, `TavernKeeperDB`, `/tk` slash command, and `TAVERNKEEPER_*` keybindings) to avoid naming/folder collisions on CurseForge.
 
+### Fixed
+- **First-time Welcome screen dismissed during login**: deferred opening the Welcome screen until `0.5s` after `PLAYER_ENTERING_WORLD` (instead of during `ADDON_LOADED` on the loading screen) and ignored `UIParent`-hidden `OnHide` events so Blizzard's loading-screen `CloseAllWindows()` / `UIParent` transitions can no longer auto-dismiss Welcome before you enter the world.
+
 ## [1.0.0] - 2026-12-05
 
 First stable **1.0.0** release of **TavernKeeper** for World of Warcraft: Forever (`Interface: 16001`)!
