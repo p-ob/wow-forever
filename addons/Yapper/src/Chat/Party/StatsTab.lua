@@ -472,6 +472,33 @@ local function applySourceIcon(tex, classFile, specIconID)
 end
 
 ---@param party YapperPartyThread?
+---@return string?
+local function buildOutOfZoneHint(party)
+    if not party or not party.active or not party.members then
+        return nil
+    end
+    local myZone = Util.SafeString((GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil)
+    if not myZone or myZone == "" then
+        return nil
+    end
+    local myZoneLower = myZone:lower()
+    local awayCount = 0
+    for key, m in pairs(party.members) do
+        if type(m) == "table" and not m.left and not m.offline and not Util.IsSelfPlayer(key, m) then
+            local mZone = Util.SafeString(m.zone)
+            if mZone and mZone ~= "" and mZone:lower() ~= myZoneLower then
+                awayCount = awayCount + 1
+            end
+        end
+    end
+    if awayCount <= 0 then
+        return nil
+    end
+    local noun = awayCount == 1 and "party member is" or "party members are"
+    return string.format("%d %s in another zone — combat stats only record when fighting together.", awayCount, noun)
+end
+
+---@param party YapperPartyThread?
 function ChatUI.RenderPartyStats(party)
     if not ui.partyStatsChild then
         return
@@ -485,6 +512,9 @@ function ChatUI.RenderPartyStats(party)
 
     local function showEmpty(msg, showEnableBtn)
         hideAllRows()
+        if ui.partyStatsRangeNote then
+            ui.partyStatsRangeNote:Hide()
+        end
         ui.partyStatsEmpty:SetText(msg)
         ui.partyStatsEmpty:Show()
         if ui.partyStatsEnableBtn then
@@ -600,6 +630,8 @@ function ChatUI.RenderPartyStats(party)
         end
     end
 
+    local outOfZoneHint = isLiveParty and buildOutOfZoneHint(party) or nil
+
     if #sources == 0 then
         local emptyMsg
         if isArchivedParty then
@@ -608,6 +640,9 @@ function ChatUI.RenderPartyStats(party)
             emptyMsg = "No combat data recorded yet.\nIf Blizzard's Damage Meter is disabled, click below to enable it."
         else
             emptyMsg = "No " .. Actions.GetPartyStatMetric(state.partyStatsMetricKey).label:lower() .. " recorded for " .. ((sessionOpt and sessionOpt.label) or "this session") .. " yet.\nEnter combat to populate live party stats."
+        end
+        if outOfZoneHint then
+            emptyMsg = emptyMsg .. "\n\n|cffe0b868" .. outOfZoneHint .. "|r"
         end
         showEmpty(emptyMsg, (not isArchivedParty) and status.canEnable)
         return
@@ -801,6 +836,27 @@ function ChatUI.RenderPartyStats(party)
 
     for i = poolIdx + 1, #state.partyStatsPool do
         state.partyStatsPool[i]:Hide()
+    end
+
+    if outOfZoneHint then
+        if not ui.partyStatsRangeNote then
+            local note = ui.partyStatsChild:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            note:SetJustifyH("LEFT")
+            note:SetWordWrap(true)
+            ui.partyStatsRangeNote = note
+        end
+        ui.partyStatsRangeNote:ClearAllPoints()
+        ui.partyStatsRangeNote:SetPoint("TOPLEFT", ui.partyStatsChild, "TOPLEFT", 10, -(y + 8))
+        ui.partyStatsRangeNote:SetPoint("TOPRIGHT", ui.partyStatsChild, "TOPRIGHT", -10, -(y + 8))
+        ui.partyStatsRangeNote:SetText("|cffe0b868" .. outOfZoneHint .. "|r")
+        ui.partyStatsRangeNote:Show()
+        local noteH = ui.partyStatsRangeNote:GetStringHeight() or 0
+        if noteH < 14 then
+            noteH = 14
+        end
+        y = y + 8 + noteH + 4
+    elseif ui.partyStatsRangeNote then
+        ui.partyStatsRangeNote:Hide()
     end
 
     local totalH = math.max(1, y + 6)
