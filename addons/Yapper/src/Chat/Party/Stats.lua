@@ -305,6 +305,15 @@ function Actions.ResetDamageMeter()
     return false
 end
 
+---Resets the whole active party run: Blizzard Damage Meter sessions, saved stats snapshot, loot, and awards cutoff.
+---@param partyId? string
+---@return boolean ok
+function Actions.ResetPartyRun(partyId)
+    local cleared = Store and Store.ResetPartyRunData and Store.ResetPartyRunData(partyId) or false
+    local meterReset = Actions.ResetDamageMeter and Actions.ResetDamageMeter() or false
+    return cleared or meterReset
+end
+
 ---@return boolean
 function Actions.IsResetOnNewInstanceEnabled()
     if C_CVar and type(C_CVar.GetCVarBool) == "function" then

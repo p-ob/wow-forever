@@ -965,3 +965,23 @@ function Store.GetMemberReadyState(memberKey)
     end
     return readyCheckByKey[memberKey:lower()]
 end
+
+---Resets run-scoped party data (loot, stats snapshot, and award message cutoff) while preserving chat history.
+---@param partyId? string
+---@return boolean reset
+function Store.ResetPartyRunData(partyId)
+    local thread = partyId and Store.GetPartyById(partyId) or Store.GetActiveParty()
+    if not thread then
+        return false
+    end
+    thread.loot = {}
+    thread.stats = nil
+    thread.runResetAt = time()
+    for i = 1, #(thread.messages or {}) do
+        local msg = thread.messages[i]
+        if type(msg) == "table" then
+            msg._preReset = true
+        end
+    end
+    return true
+end

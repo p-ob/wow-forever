@@ -736,5 +736,80 @@ return function(T)
                 ns.Actions.GetDamageMeterSessionData = origGetData
             end,
         },
+        {
+            name = "Party header Reset clears combat stats, loot, and awards cutoff while preserving chat history",
+            fn = function()
+                Mock.Reset()
+                local meterResetCalls = 0
+                Mock.Stub("C_DamageMeter", {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return {} end,
+                    GetCombatSessionFromType = function() return nil end,
+                    GetCombatSessionFromID = function() return nil end,
+                    ResetAllCombatSessions = function() meterResetCalls = meterResetCalls + 1 end,
+                })
+                Mock.Stub("C_CVar", {
+                    GetCVarBool = function(name)
+                        return name == "damageMeterEnabled"
+                    end,
+                })
+
+                local ns = Mock.LoadYapperFull()
+                Mock.FireEvent("ADDON_LOADED", "Yapper")
+                Mock.FireEvent("PLAYER_LOGIN")
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+
+                ns.UI.MainWindow.Show("chat")
+                local active = ns.Store.SyncActiveParty("Party-RESET-RUN-1", true)
+                T.assertNotNil(active, "live party created")
+                ns._ChatUI.SelectThread("party:" .. active.id)
+
+                -- Seed chat message, loot item, and saved stats snapshot before reset
+                ns.Store.RecordPartyMessage("Bob-Camelot", "Bob", "WARRIOR", "ready to pull!", "PARTY")
+                active.loot = {
+                    {
+                        id = 1,
+                        itemLink = "|cff0070dd|Hitem:5191::::::::18:::::::|h[Cruel Barb]|h|r",
+                        itemName = "Cruel Barb",
+                        quality = 3,
+                        winnerKey = "Bob-Camelot",
+                        winnerName = "Bob",
+                        winnerClass = "WARRIOR",
+                    },
+                }
+                active.stats = { capturedAt = time(), metrics = {} }
+
+                local beforeAwards = ns.Actions.ComputePartyAwards(active)
+                T.assertEqual(beforeAwards.totals.messageCount, 1, "pre-reset message counted in awards")
+                T.assertEqual(beforeAwards.totals.lootCount, 1, "pre-reset loot counted in awards")
+
+                -- First click arms confirmation without resetting yet
+                local resetBtn = ns._ChatUI.ui.partyResetBtn
+                T.assertNotNil(resetBtn, "party header Reset button exists")
+                T.assertTrue(resetBtn:IsShown(), "party header Reset button shown on live party")
+                resetBtn:GetScript("OnClick")(resetBtn, "LeftButton")
+                T.assertTrue(ns._ChatUI.state.confirmPartyReset, "first click arms confirmPartyReset")
+                T.assertEqual(meterResetCalls, 0, "meter not reset on first click")
+                T.assertEqual(#active.loot, 1, "loot not cleared on first click")
+
+                -- Second click resets stats, loot, and awards cutoff while keeping chat log
+                resetBtn:GetScript("OnClick")(resetBtn, "LeftButton")
+                T.assertFalse(ns._ChatUI.state.confirmPartyReset, "second click disarms confirmPartyReset")
+                T.assertEqual(meterResetCalls, 1, "C_DamageMeter.ResetAllCombatSessions called")
+                T.assertEqual(#active.loot, 0, "party loot cleared")
+                T.assertNil(active.stats, "saved party stats snapshot cleared")
+                T.assertEqual(#active.messages, 1, "party chat history preserved")
+
+                local afterAwards = ns.Actions.ComputePartyAwards(active)
+                T.assertEqual(afterAwards.totals.messageCount, 0, "pre-reset chat messages excluded from awards")
+                T.assertEqual(afterAwards.totals.lootCount, 0, "loot count zero after reset")
+
+                -- New message sent after reset IS counted in awards
+                ns.Store.RecordPartyMessage("Bob-Camelot", "Bob", "WARRIOR", "new run let's go!", "PARTY")
+                local postAwards = ns.Actions.ComputePartyAwards(active)
+                T.assertEqual(postAwards.totals.messageCount, 1, "post-reset message counted in awards")
+                T.assertEqual(#active.messages, 2, "chat log holds both pre- and post-reset messages")
+            end,
+        },
     })
 end

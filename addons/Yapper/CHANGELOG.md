@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Whole-party `Reset` button in Party header**: moved `Reset` from the Party **Stats** toolbar up to the Party header (next to `Leave`), allowing a quick double-click (`Sure?`) to reset the entire run's combat stats, loot, and Awards/MVP cutoff while keeping Party Chat history intact, plus a right-click menu for granular resets (*Combat Stats Only*, *Loot Only*) and the *Auto-reset on New Instance* toggle.
 - **Out-of-zone party stats hint**: the Party **Stats** tab now displays a subtle hint whenever online party members are in a different zone/instance, clarifying that WoW only records combat stats when fighting together.
 - **Optimistic local echo for sent messages**: pressing `Enter` to send in any channel, DM, Battle.net DM, or Party/Raid thread now displays your message immediately in the chat stream at subtle pending opacity and seamlessly reconciles it when WoW's server echo arrives (eliminating the perceived server round-trip pause, with automatic 5s expiry if the server drops a message).
 - **Drag-and-drop sidebar reordering** (#75): drag section headers (`WORLD`, `TRADE`, `DIRECT MESSAGES`, `PAST PARTIES`) to reorder sidebar sections (keeping **All Chat** and active **Live Group** pinned at the top), and drag channel rows to reorder channels within or across `WORLD` and `TRADE` with a floating ghost pill, gold insertion line, edge auto-scroll, persistent ordering in `YapperDB`, and a right-click **Reset Sidebar Order** action.

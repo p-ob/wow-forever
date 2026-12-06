@@ -863,10 +863,14 @@ function Actions.ComputePartyAwards(party)
         end
     end
 
-    -- Fold in party chat message counts (Chief Yapper)
+    -- Fold in party chat message counts (Chief Yapper), honoring any run reset cutoff
+    local resetAt = (type(party.runResetAt) == "number" and party.runResetAt > 0) and party.runResetAt or nil
     for i = 1, #(party.messages or {}) do
         local msg = party.messages[i]
-        if type(msg) == "table" and msg.kind ~= "system" and msg.kind ~= "roll" and msg.kind ~= "loot" then
+        local afterReset = (type(msg) == "table")
+            and (not msg._preReset)
+            and ((not resetAt) or (type(msg.t) ~= "number") or (msg.t >= resetAt))
+        if afterReset and msg.kind ~= "system" and msg.kind ~= "roll" and msg.kind ~= "loot" then
             local sKey = msg.senderKey
             if (not sKey or sKey == "") and type(msg.senderName) == "string" and msg.senderName ~= "" then
                 sKey = Util.NormalizePlayer(msg.senderName)
