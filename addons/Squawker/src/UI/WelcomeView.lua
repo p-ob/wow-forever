@@ -351,20 +351,6 @@ local function buildFrame()
         end
     )
 
-    ui.captureEnterCheck, y = createCheckboxRow(
-        body,
-        y,
-        "Capture Enter, / & Reply keys for Squawker",
-        "Capture Chat Keys",
-        "Pressing Enter expands Squawker and focuses the compose box; / starts a slash command; your WoW Reply key jumps to your last incoming DM.",
-        function(checked)
-            Store.SetChatCaptureEnter(checked)
-            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
-                ns.UI.ChatWindow.SyncEnterBinding()
-            end
-        end
-    )
-
     ui.hideBlizzDamageMeterCheck, y = createCheckboxRow(
         body,
         y,
@@ -375,6 +361,20 @@ local function buildFrame()
             Store.SetHideBlizzardDamageMeter(checked)
             if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
                 ns.Actions.ApplyBlizzardDamageMeterVisibility()
+            end
+        end
+    )
+
+    ui.captureEnterCheck, y = createCheckboxRow(
+        body,
+        y,
+        "Capture Enter, / & Reply keys for Squawker",
+        "Capture Chat Keys",
+        "Pressing Enter expands Squawker and focuses the compose box; / starts a slash command; your WoW Reply key jumps to your last incoming DM.",
+        function(checked)
+            Store.SetChatCaptureEnter(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
+                ns.UI.ChatWindow.SyncEnterBinding()
             end
         end
     )
