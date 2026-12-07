@@ -35,7 +35,6 @@ local ui = {
     topBar = nil,
     guildBtn = nil,
     officerBtn = nil,
-    openInChatBtn = nil,
     feedPanel = nil,
     scrollFrame = nil,
     scrollChild = nil,
@@ -279,8 +278,20 @@ function GuildChatTab.Refresh(guildRoster)
         state.channel = "Guild"
     end
 
+    if ui.topBar then
+        ui.topBar:SetShown(canOfficer)
+    end
     if ui.officerBtn then
         ui.officerBtn:SetShown(canOfficer)
+    end
+    if ui.feedPanel and ui.composeRow then
+        ui.feedPanel:ClearAllPoints()
+        if canOfficer and ui.topBar then
+            ui.feedPanel:SetPoint("TOPLEFT", ui.topBar, "BOTTOMLEFT", 0, -5)
+        else
+            ui.feedPanel:SetPoint("TOPLEFT", ui.container, "TOPLEFT", 0, 0)
+        end
+        ui.feedPanel:SetPoint("BOTTOMRIGHT", ui.composeRow, "TOPRIGHT", 0, 5)
     end
 
     local guildUnread = Store.GetUnread and Store.GetUnread("channel:Guild") or 0
@@ -475,19 +486,7 @@ function GuildChatTab.Mount(container, mainFrame)
     officerBtn:SetPoint("LEFT", guildBtn, "RIGHT", 4, 0)
     officerBtn:Hide()
     ui.officerBtn = officerBtn
-
-    local openInChatBtn = Widgets.CreateActionButton(topBar, "Open in Chat", function()
-        if UI.MainWindow and UI.MainWindow.SetTab then
-            UI.MainWindow.SetTab("chat")
-        end
-        if ns._ChatUI and ns._ChatUI.SelectThread then
-            ns._ChatUI.SelectThread("channel:" .. state.channel)
-        end
-    end)
-    openInChatBtn:SetSize(92, 20)
-    openInChatBtn:SetPoint("RIGHT", topBar, "RIGHT", 0, 0)
-    Widgets.AttachTooltip(openInChatBtn, "Open in Chat Tab", "Jump to this channel in the main Chat view.")
-    ui.openInChatBtn = openInChatBtn
+    topBar:Hide()
 
     -- Bottom compose row
     local composeRow = CreateFrame("Frame", nil, container)

@@ -50,6 +50,7 @@ local ui = {
     inviteBtn = nil,
     subTabBar = nil,
     subTabButtons = {},
+    openInChatBtn = nil,
     rosterPane = nil,
     chatPane = nil,
     bankPane = nil,
@@ -660,6 +661,7 @@ function GuildView.Refresh(guildRoster)
     if ui.chatPane then ui.chatPane:SetShown(isChat) end
     if ui.bankPane then ui.bankPane:SetShown(isBank) end
     if ui.infoPane then ui.infoPane:SetShown(isInfo) end
+    if ui.openInChatBtn then ui.openInChatBtn:SetShown(isChat) end
 
     if isChat then
         if UI.GuildChatTab and UI.GuildChatTab.Refresh then
@@ -945,6 +947,21 @@ function GuildView.Mount(container, mainFrame)
         ui.subTabButtons[def.key] = btn
         prevTab = btn
     end
+
+    local openInChatBtn = Widgets.CreateActionButton(subTabBar, "Open in Chat", function()
+        local ch = (UI.GuildChatTab and UI.GuildChatTab.GetChannel and UI.GuildChatTab.GetChannel()) or "Guild"
+        if UI.MainWindow and UI.MainWindow.SetTab then
+            UI.MainWindow.SetTab("chat")
+        end
+        if ns._ChatUI and ns._ChatUI.SelectThread then
+            ns._ChatUI.SelectThread("channel:" .. ch)
+        end
+    end)
+    openInChatBtn:SetSize(92, 20)
+    openInChatBtn:SetPoint("RIGHT", subTabBar, "RIGHT", 0, 0)
+    openInChatBtn:Hide()
+    Widgets.AttachTooltip(openInChatBtn, "Open in Chat Tab", "Jump to this channel in the main Chat view.")
+    ui.openInChatBtn = openInChatBtn
 
     -- Content panes anchored below subTabBar
     local function createPane()
