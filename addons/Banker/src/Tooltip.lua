@@ -42,11 +42,9 @@ function Tooltip.ExtractItemID(tooltip, data)
         if not ns.Scanner.IsSecret(id) and type(id) == "number" and id > 0 then
             return id
         end
-        if data.hyperlink ~= nil then
-            local fromDataLink = itemIDFromLink(data.hyperlink)
-            if fromDataLink then
-                return fromDataLink
-            end
+        local fromDataLink = itemIDFromLink(data.hyperlink)
+        if fromDataLink then
+            return fromDataLink
         end
     end
 

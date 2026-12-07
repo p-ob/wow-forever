@@ -321,7 +321,8 @@ return function(T)
                     end,
                 }
                 ns.Tooltip.OnTooltipItem(fakeTooltip, { id = secretToken })
-                T.assertEqual(added, 0, "skips tooltip line when tooltip item data is secret")
+                ns.Tooltip.OnTooltipItem(fakeTooltip, { id = secretToken, hyperlink = secretToken })
+                T.assertEqual(added, 0, "skips tooltip line when tooltip item data or hyperlink is secret")
             end,
         },
     })
