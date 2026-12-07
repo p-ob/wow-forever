@@ -6,6 +6,8 @@
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Squawker\icon.tga
 ## SavedVariables: SquawkerDB
+## OptionalDeps: LibSharedMedia-3.0
+## X-Website: https://github.com/p-ob/wow-forever
 
 Core\Constants.lua
 Core\Util.lua

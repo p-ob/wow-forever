@@ -79,7 +79,7 @@ Use [`scripts/test.ps1`](scripts/test.ps1) to validate `.toc` file lists (includ
 .\scripts\test.ps1
 
 # Target a single addon and/or filter by suite or test name
-.\scripts\test.ps1 -Addon Squaker -Filter "Retention"
+.\scripts\test.ps1 -Addon Squawker -Filter "Retention"
 
 # Compact output (failures + summary only)
 .\scripts\test.ps1 -Quiet

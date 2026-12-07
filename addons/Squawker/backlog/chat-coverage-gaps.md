@@ -1,6 +1,6 @@
 # Squawker Backlog: Chat Coverage Gaps (Raid, Guild, Other Chat Types)
 
-> **Status:** Open · **Created:** 2026-11-29 · **Scope:** `addons/Squawker/src`
+> **Status:** Completed (Archived — all P1/P2 items and G5 shipped; only optional P3 items `R6` and `O5` remain) · **Created:** 2026-11-29 · **Scope:** `addons/Squawker/src`
 >
 > Squawker's "Party" layer is really a general **Group** layer: it already handles Party, Raid, and Instance chat, rosters, and leader tools. This file tracks the **gaps** found in an audit of raid, guild, and other chat coverage.
 
@@ -86,8 +86,8 @@ Each item has a checkbox. Tick it when the item ships, and note the PR or commit
 - `GUILD_MOTD` event, `CHAT_MSG_GUILD_ACHIEVEMENT`, and guild member online/offline system lines are not shown in `#Guild`.
 - **Proposal:** Show the MOTD as a pinned or system line in `#Guild`, and show achievements as muted system lines. Login/logout notices can be optional (noisy).
 
-### [ ] G5 — (Decision) Full Guild hub? · **P3 / Won't-do candidate**
-- WoW's built-in Guild UI already covers roster, ranks, notes, and bank. **Recommendation:** don't build a Guild hub unless there's a specific need. Revisit only if G1–G3 leave obvious holes.
+### [x] G5 — Full Guild hub · **P3** *(Shipped in #90 / PR #92)*
+- Implemented a four-view Guild hub (`Roster | Chat | Bank | Info`) inside the **Social → Guild** tab with roster sorting and officer controls, embedded Guild/Officer chat, live + cached Guild Bank viewer with search and logs, and MOTD/Info/Event Log.
 
 ---
 

@@ -93,9 +93,9 @@ return function(T)
                 T.assertTrue(mainFrame:IsMovable(), "MainWindow movable restored when unlocked")
                 T.assertTrue(mainFrame:IsResizable(), "MainWindow resizable restored when unlocked")
 
-                -- Exercise Chat threads + Party hub sub-tabs (chat, roster, loot, stats)
+                -- Exercise Chat threads + Party hub sub-tabs (chat, roster, loot, stats, awards)
                 ns.UI.ChatWindow.OpenDM("Elara Vance-Camelot")
-                local partyTabs = { "chat", "roster", "loot", "stats" }
+                local partyTabs = { "chat", "roster", "loot", "stats", "awards" }
                 for i = 1, #partyTabs do
                     ns.UI.ChatWindow.OpenParty(activeParty.id, partyTabs[i])
                     Mock.FlushTimers()

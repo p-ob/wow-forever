@@ -759,12 +759,12 @@ local function buildAwardsList(list, totals, combatantCount)
         })
     end
 
-    -- 11. Chief Yapper (Most party chat messages, >= 3)
+    -- 11. Chief Squawker (Most party chat messages, >= 3)
     local topYap, yapVal = findBest(function(c) return c.messages end, 2)
     if topYap and yapVal >= 3 then
         table.insert(awards, {
             id = "chief_squawker",
-            title = "Chief Yapper",
+            title = "Chief Squawker",
             subtitle = "Most party chat messages",
             category = "fun",
             hex = "6ee7b7",
@@ -863,7 +863,7 @@ function Actions.ComputePartyAwards(party)
         end
     end
 
-    -- Fold in party chat message counts (Chief Yapper), honoring any run reset cutoff
+    -- Fold in party chat message counts (Chief Squawker), honoring any run reset cutoff
     local resetAt = (type(party.runResetAt) == "number" and party.runResetAt > 0) and party.runResetAt or nil
     for i = 1, #(party.messages or {}) do
         local msg = party.messages[i]
