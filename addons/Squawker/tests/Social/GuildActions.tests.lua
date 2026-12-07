@@ -257,6 +257,40 @@ return function(T)
 
                 local formatted = ns.Actions.FormatGuildMoney(123456)
                 T.assertTrue(formatted:find("12g", 1, true) ~= nil and formatted:find("34s", 1, true) ~= nil and formatted:find("56c", 1, true) ~= nil, "money formatted cleanly")
+
+                -- Revoking view permission clears cached items & logs for that tab
+                ns.Actions.SetAtGuildBank(true)
+                Mock.Stub("GetGuildBankTabInfo", function(tab)
+                    if tab == 1 then return "Consumables", 134830, false end
+                    if tab == 2 then return "Officer Vault", 134831, false end
+                    return nil
+                end)
+                local revoked = ns.Actions.CaptureGuildBankSnapshot()
+                T.assertEqual(#revoked.tabs[1].items, 0, "revoked tab items cleared")
+                T.assertNil(revoked.itemLogs[1], "revoked tab item logs cleared")
+
+                -- Confirmed-empty hydrated tab replaces stale items even when another tab is selected
+                Mock.Stub("GetGuildBankTabInfo", function(tab)
+                    if tab == 1 then return "Consumables", 134830, true end
+                    if tab == 2 then return "Mats", 134831, true end
+                    return nil
+                end)
+                local tab1HasItem = true
+                Mock.Stub("GetGuildBankItemInfo", function(tab, slot)
+                    if tab == 1 and slot == 1 and tab1HasItem then
+                        return 134830, 5
+                    end
+                    return nil
+                end)
+                Mock.Stub("GetCurrentGuildBankTab", function() return 1 end)
+                local hydrated = ns.Actions.CaptureGuildBankSnapshot()
+                T.assertEqual(#hydrated.tabs[1].items, 1, "tab 1 hydrated with 1 item")
+
+                -- Now tab 1 is emptied and user switches to tab 2; tab 1 was already hydrated so empty state wins
+                tab1HasItem = false
+                Mock.Stub("GetCurrentGuildBankTab", function() return 2 end)
+                local emptied = ns.Actions.CaptureGuildBankSnapshot()
+                T.assertEqual(#emptied.tabs[1].items, 0, "hydrated empty tab replaces stale cached items")
             end,
         },
     })

@@ -14,6 +14,8 @@ local MAX_GUILDBANK_LOG_ENTRIES = 50
 local MAX_GUILD_EVENT_LOG_ENTRIES = 100
 
 local isAtGuildBank = false
+---@type table<integer, boolean>
+local hydratedBankTabs = {}
 
 ---@param years? number
 ---@param months? number
@@ -570,6 +572,14 @@ end
 ---@param open boolean
 function Actions.SetAtGuildBank(open)
     isAtGuildBank = open and true or false
+    hydratedBankTabs = {}
+end
+
+---@param tab integer
+function Actions.MarkGuildBankTabHydrated(tab)
+    if type(tab) == "number" and tab >= 1 and tab <= MAX_GUILDBANK_TABS then
+        hydratedBankTabs[tab] = true
+    end
 end
 
 function Actions.QueryAllGuildBankTabs()
@@ -721,11 +731,12 @@ function Actions.CaptureGuildBankSnapshot()
                     })
                 end
             end
-            if #items == 0 and currentTab and currentTab ~= tab and existing and existing.tabs and existing.tabs[tab] and #(existing.tabs[tab].items or {}) > 0 then
+            if currentTab == tab or #items > 0 then
+                hydratedBankTabs[tab] = true
+            end
+            if #items == 0 and not hydratedBankTabs[tab] and existing and existing.tabs and existing.tabs[tab] and #(existing.tabs[tab].items or {}) > 0 then
                 items = existing.tabs[tab].items
             end
-        elseif existing and existing.tabs and existing.tabs[tab] then
-            items = existing.tabs[tab].items or {}
         end
 
         tabs[tab] = {

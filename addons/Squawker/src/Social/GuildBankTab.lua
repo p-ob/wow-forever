@@ -380,7 +380,7 @@ function GuildBankTab.Refresh(_guildRoster)
 
         for ti = startTab, endTab do
             local t = tabs[ti]
-            if t and t.items then
+            if t and t.canView and t.items then
                 for j = 1, #t.items do
                     local it = t.items[j]
                     if needle == "" or (it.name and it.name:lower():find(needle, 1, true)) then
@@ -489,7 +489,8 @@ function GuildBankTab.Refresh(_guildRoster)
         end
     else
         local tabIdx = (state.selectedTab > 0) and state.selectedTab or 1
-        local tLog = (snap.itemLogs and snap.itemLogs[tabIdx]) or {}
+        local selectedTabObj = tabs[tabIdx]
+        local tLog = (selectedTabObj and selectedTabObj.canView and snap.itemLogs and snap.itemLogs[tabIdx]) or {}
         for i = 1, #tLog do
             local entry = tLog[i]
             rowCount = rowCount + 1

@@ -1055,6 +1055,7 @@
 ---@field IsGuildBankAvailable fun(): boolean
 ---@field IsAtGuildBank fun(): boolean
 ---@field SetAtGuildBank fun(open: boolean)
+---@field MarkGuildBankTabHydrated fun(tab: integer)
 ---@field QueryAllGuildBankTabs fun()
 ---@field CaptureGuildBankSnapshot fun(): SquawkerGuildBankSnapshot?
 ---@field GetGuildBankData fun(): SquawkerGuildBankSnapshot?

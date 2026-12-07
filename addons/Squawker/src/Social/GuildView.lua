@@ -588,7 +588,17 @@ end
 
 ---@return boolean
 function GuildView.IsViewingGuildChat()
-    return (ui.container and ui.container:IsShown() and state.guildTab == "chat") and true or false
+    if state.guildTab ~= "chat" or not ui.container then
+        return false
+    end
+    local isVis = ui.container.IsVisible and ui.container:IsVisible() or ui.container:IsShown()
+    if not isVis then
+        return false
+    end
+    if UI.MainWindow and UI.MainWindow.IsTabVisible and not UI.MainWindow.IsTabVisible("social") then
+        return false
+    end
+    return true
 end
 
 function GuildView.OnGuildChatMessage()
@@ -950,11 +960,11 @@ function GuildView.Mount(container, mainFrame)
 
     local openInChatBtn = Widgets.CreateActionButton(subTabBar, "Open in Chat", function()
         local ch = (UI.GuildChatTab and UI.GuildChatTab.GetChannel and UI.GuildChatTab.GetChannel()) or "Guild"
-        if UI.MainWindow and UI.MainWindow.SetTab then
-            UI.MainWindow.SetTab("chat")
-        end
         if ns._ChatUI and ns._ChatUI.SelectThread then
             ns._ChatUI.SelectThread("channel:" .. ch)
+        end
+        if UI.MainWindow and UI.MainWindow.SetTab then
+            UI.MainWindow.SetTab("chat")
         end
     end)
     openInChatBtn:SetSize(92, 20)

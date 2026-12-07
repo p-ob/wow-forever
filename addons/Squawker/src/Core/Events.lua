@@ -172,10 +172,12 @@ local function handleRecordedMessage(recorded, threadId, isSelf, rawText, immedi
     if threadId and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnNewMessage then
         ns.UI.ChatWindow.OnNewMessage(threadId, isSelf, rawText)
     end
-    if (threadId == "channel:Guild" or threadId == "channel:Officer")
-        and ns.UI and ns.UI.GuildView and ns.UI.GuildView.IsViewingGuildChat and ns.UI.GuildView.IsViewingGuildChat()
-    then
-        ns.UI.GuildView.OnGuildChatMessage()
+    if threadId == "channel:Guild" or threadId == "channel:Officer" then
+        if ns.UI and ns.UI.GuildView and ns.UI.GuildView.IsViewingGuildChat and ns.UI.GuildView.IsViewingGuildChat() then
+            ns.UI.GuildView.OnGuildChatMessage()
+        elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.IsTabVisible and ns.UI.MainWindow.IsTabVisible("social") then
+            scheduleUIRefresh(false)
+        end
     end
     if isSelf and immediate ~= false then
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then

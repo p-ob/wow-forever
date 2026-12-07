@@ -290,14 +290,14 @@ function GuildInfoTab.Mount(container, mainFrame)
 
     local infoEditBtn = Widgets.CreateActionButton(infoCard, "Edit", function()
         local cur = (state.lastRoster and state.lastRoster.infoText) or ""
-        Widgets.ShowPromptDialog("Edit Guild Info", cur, "Save", function(newInfo)
+        Widgets.ShowMultilinePromptDialog("Edit Guild Info", cur, "Save", function(newInfo)
             if Actions.SetGuildInfoText and Actions.SetGuildInfoText(newInfo) then
                 if Actions.RequestGuildRoster then
                     Actions.RequestGuildRoster()
                 end
                 refreshParent()
             end
-        end)
+        end, 500)
     end)
     infoEditBtn:SetSize(48, 18)
     infoEditBtn:SetPoint("TOPRIGHT", infoCard, "TOPRIGHT", -6, -5)

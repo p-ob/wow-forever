@@ -275,6 +275,10 @@ function GuildChatTab.Refresh(guildRoster)
         or (Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat())
         or false
     if not canOfficer and state.channel == "Officer" then
+        if ui.composeInput then
+            state.drafts["Officer"] = ui.composeInput:GetText() or ""
+            ui.composeInput:SetText(state.drafts["Guild"] or "")
+        end
         state.channel = "Guild"
     end
 
@@ -297,9 +301,11 @@ function GuildChatTab.Refresh(guildRoster)
     local guildUnread = Store.GetUnread and Store.GetUnread("channel:Guild") or 0
     local officerUnread = Store.GetUnread and Store.GetUnread("channel:Officer") or 0
 
-    -- Clear unread for the actively viewed guild channel
+    -- Clear unread for the actively viewed guild channel (ancestor-aware)
     local activeThreadId = "channel:" .. state.channel
-    if Store.ClearUnread and ui.container:IsShown() then
+    local isVis = ui.container and (ui.container.IsVisible and ui.container:IsVisible() or ui.container:IsShown())
+    local socialVisible = (not UI.MainWindow) or (not UI.MainWindow.IsTabVisible) or UI.MainWindow.IsTabVisible("social")
+    if Store.ClearUnread and isVis and socialVisible then
         local hadUnread = (state.channel == "Guild" and guildUnread > 0) or (state.channel == "Officer" and officerUnread > 0)
         if hadUnread then
             Store.ClearUnread(activeThreadId)
@@ -530,7 +536,8 @@ function GuildChatTab.Mount(container, mainFrame)
     end)
     if Widgets.RegisterLinkInsertTarget then
         Widgets.RegisterLinkInsertTarget(composeInput.editBox, function()
-            return (ui.container and ui.container:IsShown()) and true or false
+            local isVis = ui.container and (ui.container.IsVisible and ui.container:IsVisible() or ui.container:IsShown())
+            return isVis and true or false
         end)
     end
     ui.composeInput = composeInput
