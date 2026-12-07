@@ -7,11 +7,12 @@
 
     For each addon queued for release:
       1. Reads `## Version:` from `addons/<AddonName>/src/<AddonName>.toc`.
-      2. Checks whether tag `<AddonName>-v<Version>` already exists.
-      3. Packages `dist/<AddonName>-<Version>.zip` via `scripts/package.ps1`.
-      4. Generates release notes from the matching `## [<Version>]` section in `addons/<AddonName>/CHANGELOG.md`
+      2. When auto-detecting changed addons (no `-AddonName`), skips any addon with `## X-AutoRelease: false` in its `.toc`.
+      3. Checks whether tag `<AddonName>-v<Version>` already exists.
+      4. Packages `dist/<AddonName>-<Version>.zip` via `scripts/package.ps1`.
+      5. Generates release notes from the matching `## [<Version>]` section in `addons/<AddonName>/CHANGELOG.md`
          (falling back to commits touching `addons/<AddonName>/` since the previous `<AddonName>-v*` tag).
-      5. Runs `gh release create <AddonName>-v<Version>` (which atomically creates the git tag and GitHub Release).
+      6. Runs `gh release create <AddonName>-v<Version>` (which atomically creates the git tag and GitHub Release).
 .EXAMPLE
     # Preview what would be released for Squawker without publishing
     .\scripts\release.ps1 -AddonName Squawker -DryRun
@@ -67,6 +68,21 @@ function Get-AddonVersion([string]$name) {
         throw "Invalid '## Version:' value '$ver' in $tocPath"
     }
     return $ver
+}
+
+function Test-AutoReleaseEnabled([string]$name) {
+    $tocPath = Join-Path (Join-Path (Join-Path $addonsRoot $name) "src") "$name.toc"
+    if (-not (Test-Path -LiteralPath $tocPath)) {
+        return $true
+    }
+    $line = Get-Content -LiteralPath $tocPath | Where-Object { $_ -match '^##\s*X-AutoRelease:\s*(.+)$' } | Select-Object -First 1
+    if ($line -and $line -match '^##\s*X-AutoRelease:\s*(.+)$') {
+        $val = $Matches[1].Trim()
+        if ($val -match '^(false|0|no)$') {
+            return $false
+        }
+    }
+    return $true
 }
 
 function Test-TagExists([string]$tag) {
@@ -208,10 +224,14 @@ if ($AddonName) {
     $candidateAddons = @(Get-ChangedAddons $BaseRef $HeadRef)
 }
 
-# 2. Filter to addons whose <Addon>-v<Version> tag does not yet exist
+# 2. Filter to addons eligible for release whose <Addon>-v<Version> tag does not yet exist
 $toRelease = [System.Collections.Generic.List[PSCustomObject]]::new()
 foreach ($name in $candidateAddons) {
     $ver = Get-AddonVersion $name
+    if (-not $AddonName -and -not (Test-AutoReleaseEnabled $name)) {
+        Write-Host "Skipping $name ($ver): X-AutoRelease is disabled in $name.toc." -ForegroundColor Yellow
+        continue
+    }
     $tag = "$name-v$ver"
     if (Test-TagExists $tag) {
         Write-Host "Skipping $name ($ver): tag '$tag' already exists." -ForegroundColor Yellow

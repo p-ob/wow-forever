@@ -92,6 +92,7 @@ Use `scripts/query-api.ps1` to look up exact WoW: Forever APIs offline:
 
 - **Never bump `## Version:` in any `.toc` file, cut a versioned heading (e.g. `## [0.6.0]`) in `CHANGELOG.md`, create release git tags, or run `scripts/release.ps1` without `-DryRun` unless the human developer explicitly requests and approves it.**
 - Pushing a `## Version:` change in `addons/<AddonName>/src/<AddonName>.toc` to `main` automatically triggers `.github/workflows/release.yml` to tag and publish a public GitHub Release (using the matching version section in `addons/<AddonName>/CHANGELOG.md` as release notes, falling back to git commits if none is found).
+- To opt an addon out of push-triggered auto-releases (e.g. for new/WIP addons before their first public release), add `## X-AutoRelease: false` to `addons/<AddonName>/src/<AddonName>.toc`. `scripts/release.ps1` skips it during automatic push checks while still allowing explicit manual releases (`-AddonName <AddonName>` / `workflow_dispatch`).
 - During normal feature work or bug fixes, document notable changes under `## [Unreleased]` in `addons/<AddonName>/CHANGELOG.md` and leave `## Version:` in the `.toc` untouched.
 - Only after the human developer explicitly consents to cutting a release and confirms the target version:
   1. Promote the entries under `## [Unreleased]` in `addons/<AddonName>/CHANGELOG.md` into a new `## [<Version>] - YYYY-MM-DD` section (leaving an empty `## [Unreleased]` heading above it).
