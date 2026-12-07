@@ -262,19 +262,76 @@
 ---@field guid? string
 ---@field bnetAccountID? integer
 ---@field isSelf boolean
+---@field lastOnlineDays? number
+---@field lastOnlineText? string
 
 ---@class SquawkerGuildRosterSnapshot
 ---@field inGuild boolean
 ---@field guildName? string
 ---@field motd? string
+---@field infoText? string
 ---@field onlineCount integer
 ---@field totalCount integer
 ---@field canInvite boolean
 ---@field canViewOfficerNote boolean
 ---@field canEditPublicNote boolean
 ---@field canEditOfficerNote boolean
+---@field canEditMotd boolean
+---@field canEditGuildInfo boolean
+---@field canPromote boolean
+---@field canDemote boolean
+---@field canRemove boolean
+---@field canSpeakOfficer boolean
 ---@field online SquawkerGuildRosterEntry[]
 ---@field offline SquawkerGuildRosterEntry[]
+
+---@class SquawkerGuildEventEntry
+---@field eventType string
+---@field player1? string
+---@field player2? string
+---@field rank? string
+---@field ageText? string
+
+---@class SquawkerGuildBankItem
+---@field slot integer
+---@field itemID? integer
+---@field link? string
+---@field name string
+---@field quality integer
+---@field icon? integer|string
+---@field count integer
+
+---@class SquawkerGuildBankTab
+---@field index integer
+---@field name string
+---@field icon? integer|string
+---@field canView boolean
+---@field items SquawkerGuildBankItem[]
+
+---@class SquawkerGuildBankLogEntry
+---@field kind string
+---@field playerName? string
+---@field itemLink? string
+---@field count? integer
+---@field tab1? integer
+---@field tab2? integer
+---@field ageText? string
+
+---@class SquawkerGuildBankMoneyLogEntry
+---@field kind string
+---@field playerName? string
+---@field amount integer
+---@field ageText? string
+
+---@class SquawkerGuildBankSnapshot
+---@field guildKey string
+---@field guildName string
+---@field updatedAt integer
+---@field money integer
+---@field tabs SquawkerGuildBankTab[]
+---@field itemLogs table<integer, SquawkerGuildBankLogEntry[]>
+---@field moneyLog SquawkerGuildBankMoneyLogEntry[]
+---@field isLive? boolean
 
 ---@class SquawkerGuildNotice
 ---@field t integer
@@ -447,6 +504,7 @@
 ---@field players table<string, SquawkerPlayer> Normalized "Name-Realm" -> player stats
 ---@field parties SquawkerPartyThread[] Live & archived party chat threads
 ---@field guildNotices? SquawkerGuildNotice[] Persisted per-character guild MOTD & achievement notices
+---@field guildBanks? table<string, SquawkerGuildBankSnapshot> Cached guild bank snapshots keyed by "GuildName@Realm"
 ---@field bnetThreads? table<string, SquawkerBNetThread> Account-wide Battle.net whisper threads
 ---@field systemMessages? SquawkerSystemMessage[] Per-character system messages (level ups, skills, emotes & system)
 ---@field combatMessages? SquawkerCombatMessage[] Per-character rewards & progression messages (XP, honor, rep, loot, money, misc)
@@ -986,6 +1044,21 @@
 ---@field RequestGuildRoster fun()
 ---@field InviteToGuild fun(name: string): boolean
 ---@field SetGuildMemberNote fun(guid?: string, note: string, isPublic: boolean): boolean
+---@field PromoteGuildMember fun(name: string): boolean
+---@field DemoteGuildMember fun(name: string): boolean
+---@field RemoveGuildMember fun(name: string, guid?: string): boolean
+---@field SetGuildMOTD fun(motd: string): boolean
+---@field SetGuildInfoText fun(text: string): boolean
+---@field RequestGuildEventLog fun()
+---@field GetGuildEventLog fun(): SquawkerGuildEventEntry[]
+---@field GetCurrentGuildKey fun(): string?, string?
+---@field IsGuildBankAvailable fun(): boolean
+---@field IsAtGuildBank fun(): boolean
+---@field SetAtGuildBank fun(open: boolean)
+---@field QueryAllGuildBankTabs fun()
+---@field CaptureGuildBankSnapshot fun(): SquawkerGuildBankSnapshot?
+---@field GetGuildBankData fun(): SquawkerGuildBankSnapshot?
+---@field FormatGuildMoney fun(copper?: number): string
 ---@field MarkPlayerRecentlyOffline fun(playerKey?: string)
 ---@field ClearPlayerRecentlyOffline fun(playerKey?: string)
 ---@field HandleSystemOfflineMessage fun(text: string): boolean
@@ -1184,6 +1257,10 @@
 ---@field AnalyticsView? SquawkerAnalyticsView
 ---@field ChatWindow? SquawkerChatWindow
 ---@field SocialView? SquawkerSocialView
+---@field GuildView? SquawkerGuildView
+---@field GuildChatTab? SquawkerGuildChatTab
+---@field GuildBankTab? SquawkerGuildBankTab
+---@field GuildInfoTab? SquawkerGuildInfoTab
 ---@field CopyDialog? SquawkerCopyDialog
 ---@field DetailDrawer SquawkerDetailDrawer
 ---@field MinimapButton? SquawkerMinimapButton

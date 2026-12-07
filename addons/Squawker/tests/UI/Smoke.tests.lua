@@ -61,6 +61,14 @@ return function(T)
                         for j = 1, #subTabs do
                             ns.UI.SocialView.SetSubTab(subTabs[j])
                             T.assertEqual(ns.UI.SocialView.GetSubTab(), subTabs[j], "switched to social sub-tab " .. subTabs[j])
+                            if subTabs[j] == "guild" and ns.UI.GuildView and ns.UI.GuildView.SetGuildTab then
+                                local guildTabs = { "roster", "chat", "bank", "info", "roster" }
+                                for k = 1, #guildTabs do
+                                    ns.UI.GuildView.SetGuildTab(guildTabs[k])
+                                    T.assertEqual(ns.UI.GuildView.GetGuildTab(), guildTabs[k], "switched to guild sub-tab " .. guildTabs[k])
+                                    ns.UI.SocialView.Refresh()
+                                end
+                            end
                         end
                     end
                     ns.UI.MainWindow.Refresh({ fullChat = true })

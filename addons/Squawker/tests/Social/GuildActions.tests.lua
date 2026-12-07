@@ -100,5 +100,164 @@ return function(T)
                 T.assertFalse(ns.Actions.InviteToGuild("   "), "blank guild invite rejected")
             end,
         },
+        {
+            name = "Last online, officer management actions, MOTD/Info editing, and Guild Event Log respect permissions",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+
+                Mock.Stub("IsInGuild", function() return true end)
+                Mock.Stub("GetGuildInfo", function() return "Knights of Camelot" end)
+                Mock.Stub("GetNumGuildMembers", function() return 2, 1 end)
+                Mock.Stub("GetGuildRosterInfo", function(i)
+                    if i == 1 then
+                        return "Aldric-Camelot", "Officer", 1, 60, "Paladin", "Ironforge", "", "", true, 0, "PALADIN", 0, 0, false, false, 0, "Player-1001-0002"
+                    elseif i == 2 then
+                        return "Borin-Camelot", "Member", 3, 54, "Hunter", "Tanaris", "", "", false, 0, "HUNTER", 0, 0, false, false, 0, "Player-1001-0004"
+                    end
+                    return nil
+                end)
+                Mock.Stub("GetGuildRosterLastOnline", function(i)
+                    if i == 2 then
+                        return 0, 0, 3, 4
+                    end
+                    return 0, 0, 0, 0
+                end)
+
+                local promoted, demoted, removedGuid, savedMotd, savedInfo
+                local allowAll = false
+                Mock.Stub("CanGuildPromote", function() return allowAll end)
+                Mock.Stub("CanGuildDemote", function() return allowAll end)
+                Mock.Stub("CanGuildRemove", function() return allowAll end)
+                Mock.Stub("CanEditMOTD", function() return allowAll end)
+                Mock.Stub("CanEditGuildInfo", function() return allowAll end)
+                Mock.Stub("C_GuildInfo", {
+                    GetMOTD = function() return "Initial MOTD" end,
+                    GetInfoText = function() return "Raid Tue/Thu" end,
+                    Promote = function(n) promoted = n end,
+                    Demote = function(n) demoted = n end,
+                    RemoveFromGuild = function(g) removedGuid = g end,
+                    SetMOTD = function(m) savedMotd = m end,
+                    SetInfoText = function(t) savedInfo = t end,
+                })
+
+                local roster = ns.Actions.GetGuildRoster()
+                T.assertEqual(roster.infoText, "Raid Tue/Thu", "info text read")
+                T.assertEqual(roster.offline[1].lastOnlineText, "3d ago", "offline last online formatted")
+                T.assertFalse(roster.canPromote, "cannot promote without permission")
+                T.assertFalse(ns.Actions.PromoteGuildMember("Borin"), "promote blocked")
+                T.assertFalse(ns.Actions.DemoteGuildMember("Borin"), "demote blocked")
+                T.assertFalse(ns.Actions.RemoveGuildMember("Borin", "Player-1001-0004"), "remove blocked")
+                T.assertFalse(ns.Actions.SetGuildMOTD("New MOTD"), "MOTD edit blocked")
+                T.assertFalse(ns.Actions.SetGuildInfoText("New Info"), "Info edit blocked")
+
+                allowAll = true
+                local officerRoster = ns.Actions.GetGuildRoster()
+                T.assertTrue(officerRoster.canPromote and officerRoster.canDemote and officerRoster.canRemove, "officer permissions detected")
+                T.assertTrue(officerRoster.canEditMotd and officerRoster.canEditGuildInfo, "edit permissions detected")
+                T.assertTrue(ns.Actions.PromoteGuildMember("Borin"), "promote succeeds")
+                T.assertEqual(promoted, "Borin", "promoted name passed")
+                T.assertTrue(ns.Actions.DemoteGuildMember("Borin"), "demote succeeds")
+                T.assertEqual(demoted, "Borin", "demoted name passed")
+                T.assertTrue(ns.Actions.RemoveGuildMember("Borin", "Player-1001-0004"), "remove succeeds")
+                T.assertEqual(removedGuid, "Player-1001-0004", "removed GUID passed")
+                T.assertTrue(ns.Actions.SetGuildMOTD("  New MOTD  "), "MOTD edit succeeds")
+                T.assertEqual(savedMotd, "New MOTD", "trimmed MOTD saved")
+                T.assertTrue(ns.Actions.SetGuildInfoText("Updated Info"), "Info edit succeeds")
+                T.assertEqual(savedInfo, "Updated Info", "info text saved")
+
+                -- Guild Event Log
+                Mock.Stub("GetNumGuildEvents", function() return 3 end)
+                Mock.Stub("GetGuildEventInfo", function(i)
+                    if i == 1 then return "join", "Borin-Camelot", nil, nil, 0, 0, 2, 0 end
+                    if i == 2 then return Mock.SECRET, "Secret", nil, nil, 0, 0, 0, 1 end
+                    if i == 3 then return "promote", "Aldric-Camelot", "Borin-Camelot", "Raider", 0, 0, 0, 3 end
+                    return nil
+                end)
+                local log = ns.Actions.GetGuildEventLog()
+                T.assertEqual(#log, 2, "secret event skipped, 2 valid events returned newest-first")
+                T.assertEqual(log[1].eventType, "promote", "newest event first")
+                T.assertEqual(log[1].player1, "Aldric", "realm stripped from player1")
+                T.assertEqual(log[1].player2, "Borin", "realm stripped from player2")
+                T.assertEqual(log[1].rank, "Raider", "rank preserved")
+                T.assertEqual(log[1].ageText, "3h ago", "age formatted")
+                T.assertEqual(log[2].eventType, "join", "older event second")
+            end,
+        },
+        {
+            name = "Guild Bank snapshot captures live tabs, items, money, and logs and persists cached view",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                Mock.Stub("IsInGuild", function() return true end)
+                Mock.Stub("GetGuildInfo", function() return "Knights of Camelot" end)
+                Mock.Stub("GetRealmName", function() return "Camelot" end)
+                Mock.Stub("C_GuildBank", { IsGuildBankEnabled = function() return true end })
+                Mock.Stub("GetGuildBankMoney", function() return 123456 end)
+                Mock.Stub("GetNumGuildBankTabs", function() return 2 end)
+                Mock.Stub("GetCurrentGuildBankTab", function() return 1 end)
+                Mock.Stub("GetGuildBankTabInfo", function(tab)
+                    if tab == 1 then return "Consumables", 134830, true end
+                    if tab == 2 then return "Officer Vault", 134831, false end
+                    return nil
+                end)
+                Mock.Stub("GetGuildBankItemInfo", function(tab, slot)
+                    if tab == 1 and slot == 1 then
+                        return 134830, 10
+                    end
+                    return nil
+                end)
+                Mock.Stub("GetGuildBankItemLink", function(tab, slot)
+                    if tab == 1 and slot == 1 then
+                        return "|cff1eff00|Hitem:13446::::::::60:::::::|h[Major Healing Potion]|h|r"
+                    end
+                    return nil
+                end)
+                Mock.Stub("GetNumGuildBankTransactions", function(tab) return tab == 1 and 1 or 0 end)
+                Mock.Stub("GetGuildBankTransaction", function(tab, i)
+                    if tab == 1 and i == 1 then
+                        return "deposit", "Aldric-Camelot", "|cff1eff00|Hitem:13446::::::::60:::::::|h[Major Healing Potion]|h|r", 10, nil, nil, 0, 0, 0, 2
+                    end
+                    return nil
+                end)
+                Mock.Stub("GetNumGuildBankMoneyTransactions", function() return 1 end)
+                Mock.Stub("GetGuildBankMoneyTransaction", function(i)
+                    if i == 1 then
+                        return "deposit", "Aria-Camelot", 50000, 0, 0, 1, 0
+                    end
+                    return nil
+                end)
+
+                T.assertTrue(ns.Actions.IsGuildBankAvailable(), "guild bank enabled")
+                T.assertNil(ns.Actions.CaptureGuildBankSnapshot(), "cannot capture while not at bank")
+
+                ns.Actions.SetAtGuildBank(true)
+                local snap = ns.Actions.CaptureGuildBankSnapshot()
+                T.assertNotNil(snap, "snapshot captured while at bank")
+                T.assertEqual(snap.money, 123456, "gold captured in copper")
+                T.assertEqual(#snap.tabs, 2, "2 tabs captured")
+                T.assertEqual(snap.tabs[1].name, "Consumables", "tab 1 name")
+                T.assertTrue(snap.tabs[1].canView, "tab 1 viewable")
+                T.assertEqual(#snap.tabs[1].items, 1, "tab 1 has 1 item stack")
+                T.assertEqual(snap.tabs[1].items[1].name, "Major Healing Potion", "item name parsed from link")
+                T.assertEqual(snap.tabs[1].items[1].quality, 2, "uncommon quality parsed")
+                T.assertEqual(snap.tabs[1].items[1].count, 10, "stack count captured")
+                T.assertFalse(snap.tabs[2].canView, "tab 2 restricted")
+                T.assertEqual(#snap.itemLogs[1], 1, "tab 1 item log captured")
+                T.assertEqual(#snap.moneyLog, 1, "money log captured")
+
+                -- Leaving the bank preserves cached snapshot with isLive = false
+                ns.Actions.SetAtGuildBank(false)
+                local cached = ns.Actions.GetGuildBankData()
+                T.assertNotNil(cached, "cached snapshot retrievable away from bank")
+                T.assertFalse(cached.isLive, "marked cached when away from bank")
+                T.assertEqual(cached.tabs[1].items[1].name, "Major Healing Potion", "cached item intact")
+
+                local formatted = ns.Actions.FormatGuildMoney(123456)
+                T.assertTrue(formatted:find("12g", 1, true) ~= nil and formatted:find("34s", 1, true) ~= nil and formatted:find("56c", 1, true) ~= nil, "money formatted cleanly")
+            end,
+        },
     })
 end

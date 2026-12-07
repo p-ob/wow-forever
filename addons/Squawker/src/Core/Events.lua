@@ -145,8 +145,19 @@ local function schedulePartySync()
     partySyncDebouncer.Trigger()
 end
 
+local guildBankSyncDebouncer = Util.CreateDebouncer(0.35, function()
+    if ns.Actions and ns.Actions.CaptureGuildBankSnapshot then
+        ns.Actions.CaptureGuildBankSnapshot()
+    end
+    scheduleUIRefresh()
+end)
+
 local function scheduleGuildCacheRefresh()
     guildRefreshDebouncer.Trigger()
+end
+
+local function scheduleGuildBankSync()
+    guildBankSyncDebouncer.Trigger()
 end
 
 ---@param recorded boolean
@@ -160,6 +171,11 @@ local function handleRecordedMessage(recorded, threadId, isSelf, rawText, immedi
     end
     if threadId and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnNewMessage then
         ns.UI.ChatWindow.OnNewMessage(threadId, isSelf, rawText)
+    end
+    if (threadId == "channel:Guild" or threadId == "channel:Officer")
+        and ns.UI and ns.UI.GuildView and ns.UI.GuildView.IsViewingGuildChat and ns.UI.GuildView.IsViewingGuildChat()
+    then
+        ns.UI.GuildView.OnGuildChatMessage()
     end
     if isSelf and immediate ~= false then
         if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
@@ -525,6 +541,40 @@ end
 function HANDLERS.GUILD_ROSTER_UPDATE()
     scheduleGuildCacheRefresh()
 end
+
+function HANDLERS.GUILD_EVENT_LOG_UPDATE()
+    scheduleUIRefresh()
+end
+
+function HANDLERS.GUILDBANKFRAME_OPENED()
+    if ns.Actions and ns.Actions.SetAtGuildBank then
+        ns.Actions.SetAtGuildBank(true)
+    end
+    if ns.Actions and ns.Actions.QueryAllGuildBankTabs then
+        ns.Actions.QueryAllGuildBankTabs()
+    end
+    scheduleGuildBankSync()
+end
+
+function HANDLERS.GUILDBANKFRAME_CLOSED()
+    if ns.Actions and ns.Actions.CaptureGuildBankSnapshot then
+        ns.Actions.CaptureGuildBankSnapshot()
+    end
+    if ns.Actions and ns.Actions.SetAtGuildBank then
+        ns.Actions.SetAtGuildBank(false)
+    end
+    scheduleUIRefresh()
+end
+
+local function onGuildBankDataChanged()
+    if ns.Actions and ns.Actions.IsAtGuildBank and ns.Actions.IsAtGuildBank() then
+        scheduleGuildBankSync()
+    end
+end
+HANDLERS.GUILDBANKBAGSLOTS_CHANGED = onGuildBankDataChanged
+HANDLERS.GUILDBANK_UPDATE_TABS = onGuildBankDataChanged
+HANDLERS.GUILDBANK_UPDATE_MONEY = onGuildBankDataChanged
+HANDLERS.GUILDBANKLOG_UPDATE = onGuildBankDataChanged
 
 function HANDLERS.GUILD_MOTD(_, motdText)
     if not Util.HasSecret(motdText) and type(motdText) == "string" then
@@ -1037,6 +1087,13 @@ end
 
 local SAFE_REGISTER_EVENTS = {
     GUILD_MOTD = true,
+    GUILD_EVENT_LOG_UPDATE = true,
+    GUILDBANKFRAME_OPENED = true,
+    GUILDBANKFRAME_CLOSED = true,
+    GUILDBANKBAGSLOTS_CHANGED = true,
+    GUILDBANK_UPDATE_TABS = true,
+    GUILDBANK_UPDATE_MONEY = true,
+    GUILDBANKLOG_UPDATE = true,
     CHAT_MSG_GUILD_ACHIEVEMENT = true,
     UNIT_FLAGS = true,
     PLAYER_ROLES_ASSIGNED = true,

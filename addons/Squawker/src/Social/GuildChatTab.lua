@@ -1,0 +1,586 @@
+---@type string, SquawkerNS
+local _, ns = ...
+
+local Theme = ns.Theme
+local Util = ns.Util
+local Store = ns.Store
+local Actions = ns.Actions
+local Widgets = ns.Widgets
+
+ns.UI = ns.UI or {}
+local UI = ns.UI
+
+---@class SquawkerGuildChatTab
+local GuildChatTab = {}
+UI.GuildChatTab = GuildChatTab
+
+local MAX_RENDERED_LINES = 120
+local LINE_PAD_Y = 3
+local COMPOSE_HEIGHT = 26
+
+local TOOLTIP_LINK_TYPES = {
+    item = true,
+    spell = true,
+    enchant = true,
+    quest = true,
+    achievement = true,
+    talent = true,
+    glyph = true,
+    currency = true,
+}
+
+local ui = {
+    container = nil,
+    mainFrame = nil,
+    topBar = nil,
+    guildBtn = nil,
+    officerBtn = nil,
+    openInChatBtn = nil,
+    feedPanel = nil,
+    scrollFrame = nil,
+    scrollChild = nil,
+    scrollTrack = nil,
+    jumpBtn = nil,
+    emptyText = nil,
+    composeRow = nil,
+    composeInput = nil,
+    sendBtn = nil,
+    linePool = {},
+}
+
+local state = {
+    channel = "Guild", -- "Guild" | "Officer"
+    pinnedToBottom = true,
+    lastContentHeight = 1,
+    composeHistory = Widgets.CreateComposeHistory(25),
+    drafts = {},
+}
+
+local function getMaxScroll()
+    if not ui.scrollFrame then
+        return 0
+    end
+    local viewH = ui.scrollFrame:GetHeight() or 1
+    return math.max(0, state.lastContentHeight - viewH)
+end
+
+local function updateScrollbar()
+    if not ui.scrollFrame or not ui.scrollTrack then
+        return
+    end
+    local viewH = math.max(1, ui.scrollFrame:GetHeight() or 1)
+    local cur = ui.scrollFrame:GetVerticalScroll() or 0
+    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.lastContentHeight, cur)
+    local maxScroll = getMaxScroll()
+    if ui.jumpBtn then
+        ui.jumpBtn:SetShown(maxScroll > 20 and (maxScroll - cur) > 24)
+    end
+end
+
+local function scrollToBottom()
+    if not ui.scrollFrame then
+        return
+    end
+    state.pinnedToBottom = true
+    ui.scrollFrame:SetVerticalScroll(getMaxScroll())
+    updateScrollbar()
+end
+
+local function handleHyperlinkClick(link, text, button)
+    if type(link) ~= "string" or link == "" then
+        return
+    end
+    local url = link:match("^squawkerurl:(.*)$")
+    if url then
+        if UI.CopyDialog and UI.CopyDialog.Show then
+            UI.CopyDialog.Show(url)
+        end
+        return
+    end
+    if IsModifiedClick and IsModifiedClick("CHATLINK") and ui.composeInput and ui.composeInput.editBox and ui.composeInput:HasFocus() then
+        ui.composeInput.editBox:Insert(text or link)
+        return
+    end
+    if SetItemRef then
+        pcall(SetItemRef, link, text, button)
+    end
+end
+
+local function handleHyperlinkEnter(self, link)
+    if not GameTooltip or type(link) ~= "string" then
+        return
+    end
+    local linkType = link:match("^([^:]+):")
+    if linkType and TOOLTIP_LINK_TYPES[linkType] then
+        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+        pcall(GameTooltip.SetHyperlink, GameTooltip, link)
+        GameTooltip:Show()
+    end
+end
+
+local function handleHyperlinkLeave()
+    if GameTooltip then
+        GameTooltip:Hide()
+    end
+end
+
+---@param playerKey? string
+---@param displayName? string
+local function showLineContextMenu(playerKey, displayName)
+    if not playerKey or playerKey == "" then
+        return
+    end
+    local p = Store.GetPlayer(playerKey)
+    local isSelf = Util.IsSelfPlayer(playerKey, p)
+    local name = displayName or (p and p.name) or Util.StripRealm(playerKey)
+    ---@type SquawkerContextMenuItem[]
+    local items = {}
+
+    if not isSelf then
+        table.insert(items, {
+            label = "Direct Message",
+            color = Theme.GOLD_HIGHLIGHT,
+            onClick = function()
+                if UI.ChatWindow and UI.ChatWindow.OpenDM then
+                    UI.ChatWindow.OpenDM(playerKey)
+                end
+            end,
+        })
+        table.insert(items, {
+            label = "Invite to Party",
+            onClick = function()
+                if Actions.InvitePlayer then
+                    Actions.InvitePlayer(playerKey, p)
+                end
+            end,
+        })
+    end
+    table.insert(items, {
+        label = "View Profile",
+        onClick = function()
+            if UI.DetailDrawer and UI.DetailDrawer.ShowPlayer then
+                UI.DetailDrawer.ShowPlayer(playerKey, nil, "", ui.mainFrame)
+            end
+        end,
+    })
+    Widgets.ShowContextMenu(Util.ColorizeName(name, p and p.class or nil), items)
+end
+
+---@param idx integer
+local function getOrCreateLine(idx)
+    local row = ui.linePool[idx]
+    if row then
+        return row
+    end
+    row = CreateFrame("Frame", nil, ui.scrollChild)
+    row:EnableMouse(true)
+    if row.SetHyperlinksEnabled then
+        row:SetHyperlinksEnabled(true)
+    end
+
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(row)
+    bg:SetColorTexture(0, 0, 0, 0)
+    row._bg = bg
+
+    local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -LINE_PAD_Y)
+    fs:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -LINE_PAD_Y)
+    fs:SetJustifyH("LEFT")
+    fs:SetJustifyV("TOP")
+    fs:SetWordWrap(true)
+    row._text = fs
+
+    row:SetScript("OnHyperlinkClick", function(_, link, text, button)
+        handleHyperlinkClick(link, text, button)
+    end)
+    row:SetScript("OnHyperlinkEnter", handleHyperlinkEnter)
+    row:SetScript("OnHyperlinkLeave", handleHyperlinkLeave)
+    row:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" and self._playerKey then
+            Util.PlayUISound("click")
+            showLineContextMenu(self._playerKey, self._senderName)
+        end
+    end)
+    row:SetScript("OnEnter", function(self)
+        if self._playerKey then
+            self._bg:SetColorTexture(0.18, 0.14, 0.10, 0.45)
+        end
+    end)
+    row:SetScript("OnLeave", function(self)
+        self._bg:SetColorTexture(0, 0, 0, 0)
+    end)
+
+    ui.linePool[idx] = row
+    return row
+end
+
+local function hideLinePool()
+    for i = 1, #ui.linePool do
+        ui.linePool[i]._playerKey = nil
+        ui.linePool[i]._senderName = nil
+        ui.linePool[i]:Hide()
+    end
+end
+
+local function sendCurrentMessage()
+    if not ui.composeInput then
+        return
+    end
+    local text = ui.composeInput:GetText() or ""
+    local trimmed = Util.Trim(text)
+    if trimmed == "" then
+        return
+    end
+    local chatType = (state.channel == "Officer") and "OFFICER" or "GUILD"
+    if Actions.SendChat and Actions.SendChat(trimmed, chatType) then
+        state.composeHistory:Push(trimmed)
+        state.composeHistory:Reset()
+        state.drafts[state.channel] = ""
+        ui.composeInput:SetText("")
+        state.pinnedToBottom = true
+    end
+end
+
+---@param channel "Guild"|"Officer"
+function GuildChatTab.SetChannel(channel)
+    if channel ~= "Guild" and channel ~= "Officer" then
+        channel = "Guild"
+    end
+    if ui.composeInput then
+        state.drafts[state.channel] = ui.composeInput:GetText() or ""
+    end
+    state.channel = channel
+    state.pinnedToBottom = true
+    if ui.composeInput then
+        ui.composeInput:SetText(state.drafts[channel] or "")
+    end
+    if UI.SocialView and UI.SocialView.Refresh then
+        UI.SocialView.Refresh()
+    end
+end
+
+---@return "Guild"|"Officer"
+function GuildChatTab.GetChannel()
+    return state.channel
+end
+
+---@param guildRoster? SquawkerGuildRosterSnapshot
+---@return string footerText, string hintText
+function GuildChatTab.Refresh(guildRoster)
+    if not ui.container then
+        return "Guild Chat", ""
+    end
+
+    local canOfficer = (guildRoster and guildRoster.canSpeakOfficer)
+        or (Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat())
+        or false
+    if not canOfficer and state.channel == "Officer" then
+        state.channel = "Guild"
+    end
+
+    if ui.officerBtn then
+        ui.officerBtn:SetShown(canOfficer)
+    end
+
+    local guildUnread = Store.GetUnread and Store.GetUnread("channel:Guild") or 0
+    local officerUnread = Store.GetUnread and Store.GetUnread("channel:Officer") or 0
+
+    -- Clear unread for the actively viewed guild channel
+    local activeThreadId = "channel:" .. state.channel
+    if Store.ClearUnread and ui.container:IsShown() then
+        local hadUnread = (state.channel == "Guild" and guildUnread > 0) or (state.channel == "Officer" and officerUnread > 0)
+        if hadUnread then
+            Store.ClearUnread(activeThreadId)
+            if state.channel == "Guild" then guildUnread = 0 else officerUnread = 0 end
+            if UI.MainWindow and UI.MainWindow.UpdateUnreadBadge then
+                UI.MainWindow.UpdateUnreadBadge()
+            end
+        end
+    end
+
+    Widgets.SetTabActive(
+        ui.guildBtn,
+        state.channel == "Guild",
+        guildUnread > 0 and string.format("Guild |cffffd100(%d)|r", guildUnread) or "Guild"
+    )
+    if ui.officerBtn then
+        Widgets.SetTabActive(
+            ui.officerBtn,
+            state.channel == "Officer",
+            officerUnread > 0 and string.format("Officer |cffffd100(%d)|r", officerUnread) or "Officer"
+        )
+    end
+
+    -- Update compose placeholder
+    if ui.composeInput and ui.composeInput.placeholder then
+        ui.composeInput.placeholder:SetText(
+            state.channel == "Officer" and "Message Officer chat..." or "Message Guild chat..."
+        )
+    end
+
+    -- Gather messages
+    local channelId = Store.GetChannelId and Store.GetChannelId(state.channel) or nil
+    local feedItems = channelId and Store.GetFeed and Store.GetFeed("all", channelId, nil, nil, nil, MAX_RENDERED_LINES) or {}
+
+    ---@type { t: integer, text: string, playerKey?: string, senderName?: string }[]
+    local lines = {}
+    local chanHex = Util.GetChannelColor and Util.GetChannelColor(state.channel) or "40ff40"
+
+    for i = 1, #feedItems do
+        local item = feedItems[i]
+        local p = Store.GetPlayer and Store.GetPlayer(item.playerKey) or nil
+        local senderName = (p and p.name) or Util.StripRealm(item.playerKey or "")
+        local senderClass = p and p.class or nil
+        local ts = Util.FormatMessageTimestamp and Util.FormatMessageTimestamp(item.t) or ""
+        local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
+        local body = Util.FormatChatText and Util.FormatChatText(item.m or "") or (item.m or "")
+        local repeatTag = (item.repeatCount and item.repeatCount > 1)
+            and (" |cff8c96a6(x" .. tostring(item.repeatCount) .. ")|r")
+            or ""
+        local formatted = tsPrefix
+            .. Util.ColorizeName(senderName, senderClass)
+            .. ": |cff" .. chanHex .. body .. "|r"
+            .. repeatTag
+        table.insert(lines, {
+            t = item.t or 0,
+            text = formatted,
+            playerKey = item.playerKey,
+            senderName = senderName,
+        })
+    end
+
+    if state.channel == "Guild" and Store.GetGuildNotices then
+        local notices = Store.GetGuildNotices()
+        for i = 1, #notices do
+            local n = notices[i]
+            local ts = Util.FormatMessageTimestamp and Util.FormatMessageTimestamp(n.t) or ""
+            local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
+            local body = Util.FormatChatText and Util.FormatChatText(n.m or "") or (n.m or "")
+            local formatted
+            if n.kind == "motd" then
+                formatted = tsPrefix .. "|cff80ff80[MOTD]|r " .. body
+            else
+                formatted = tsPrefix .. "|cffffd100[Guild]|r " .. body
+            end
+            table.insert(lines, {
+                t = n.t or 0,
+                text = formatted,
+                playerKey = n.senderKey,
+                senderName = n.senderName,
+            })
+        end
+        table.sort(lines, function(a, b)
+            return (a.t or 0) < (b.t or 0)
+        end)
+        while #lines > MAX_RENDERED_LINES do
+            table.remove(lines, 1)
+        end
+    end
+
+    hideLinePool()
+    local contentW = math.max(200, (ui.scrollFrame:GetWidth() or 340) - 4)
+    ui.scrollChild:SetWidth(contentW)
+    local fontSize = (Store.GetChatFontSize and Store.GetChatFontSize()) or 13
+    local yOffset = 0
+
+    for i = 1, #lines do
+        local entry = lines[i]
+        local row = getOrCreateLine(i)
+        row._playerKey = entry.playerKey
+        row._senderName = entry.senderName
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", ui.scrollChild, "TOPLEFT", 0, -yOffset)
+        row:SetWidth(contentW)
+        Widgets.ApplyChatFont(row._text, fontSize)
+        row._text:SetWidth(math.max(120, contentW - 12))
+        row._text:SetText(entry.text)
+        local textH = row._text:GetStringHeight() or (fontSize + 4)
+        local rowH = math.max(fontSize + 6, math.ceil(textH) + (LINE_PAD_Y * 2))
+        row:SetHeight(rowH)
+        row:Show()
+        yOffset = yOffset + rowH
+    end
+
+    if #lines == 0 then
+        ui.emptyText:SetText(
+            state.channel == "Officer"
+                and "No Officer chat messages yet.\nType below to send a message."
+                or "No Guild chat messages yet.\nType below to say hello!"
+        )
+        ui.emptyText:Show()
+    else
+        ui.emptyText:Hide()
+    end
+
+    state.lastContentHeight = math.max(1, yOffset)
+    ui.scrollChild:SetHeight(state.lastContentHeight)
+    if state.pinnedToBottom then
+        ui.scrollFrame:SetVerticalScroll(getMaxScroll())
+    else
+        local maxScroll = getMaxScroll()
+        if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
+            ui.scrollFrame:SetVerticalScroll(maxScroll)
+        end
+    end
+    updateScrollbar()
+
+    return string.format("%s Chat · %d message%s", state.channel, #lines, #lines == 1 and "" or "s"),
+        "Enter to send · Right-click sender for options"
+end
+
+function GuildChatTab.OnActivate()
+    state.pinnedToBottom = true
+end
+
+function GuildChatTab.OnDeactivate()
+    if ui.composeInput then
+        state.drafts[state.channel] = ui.composeInput:GetText() or ""
+        ui.composeInput:ClearFocus()
+    end
+end
+
+function GuildChatTab.OnSizeChanged()
+    if not ui.container or not ui.container:IsShown() then
+        return
+    end
+    GuildChatTab.Refresh()
+end
+
+---@param container Frame
+---@param mainFrame Frame
+function GuildChatTab.Mount(container, mainFrame)
+    if ui.container then
+        return
+    end
+    ui.container = container
+    ui.mainFrame = mainFrame
+
+    -- Top bar: Guild / Officer channel toggle + Open in Chat button
+    local topBar = CreateFrame("Frame", nil, container)
+    topBar:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
+    topBar:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, 0)
+    topBar:SetHeight(22)
+    ui.topBar = topBar
+
+    local guildBtn = Widgets.CreateTabButton(topBar, "Guild", function()
+        GuildChatTab.SetChannel("Guild")
+    end, { width = 76, height = 20 })
+    guildBtn:SetPoint("LEFT", topBar, "LEFT", 0, 0)
+    ui.guildBtn = guildBtn
+
+    local officerBtn = Widgets.CreateTabButton(topBar, "Officer", function()
+        GuildChatTab.SetChannel("Officer")
+    end, { width = 78, height = 20 })
+    officerBtn:SetPoint("LEFT", guildBtn, "RIGHT", 4, 0)
+    officerBtn:Hide()
+    ui.officerBtn = officerBtn
+
+    local openInChatBtn = Widgets.CreateActionButton(topBar, "Open in Chat", function()
+        if UI.MainWindow and UI.MainWindow.SetTab then
+            UI.MainWindow.SetTab("chat")
+        end
+        if ns._ChatUI and ns._ChatUI.SelectThread then
+            ns._ChatUI.SelectThread("channel:" .. state.channel)
+        end
+    end)
+    openInChatBtn:SetSize(92, 20)
+    openInChatBtn:SetPoint("RIGHT", topBar, "RIGHT", 0, 0)
+    Widgets.AttachTooltip(openInChatBtn, "Open in Chat Tab", "Jump to this channel in the main Chat view.")
+    ui.openInChatBtn = openInChatBtn
+
+    -- Bottom compose row
+    local composeRow = CreateFrame("Frame", nil, container)
+    composeRow:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 0, 0)
+    composeRow:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0)
+    composeRow:SetHeight(COMPOSE_HEIGHT)
+    ui.composeRow = composeRow
+
+    local sendBtn = Widgets.CreateActionButton(composeRow, "Send", sendCurrentMessage)
+    sendBtn:SetSize(58, COMPOSE_HEIGHT)
+    sendBtn:SetPoint("RIGHT", composeRow, "RIGHT", 0, 0)
+    ui.sendBtn = sendBtn
+
+    local composeInput = Widgets.CreateTextInput(composeRow, {
+        placeholder = "Message Guild chat...",
+        maxLetters = 510,
+        onEnter = function()
+            sendCurrentMessage()
+        end,
+    })
+    composeInput:SetPoint("TOPLEFT", composeRow, "TOPLEFT", 0, 0)
+    composeInput:SetPoint("BOTTOMRIGHT", sendBtn, "BOTTOMLEFT", -4, 0)
+    composeInput.editBox:SetScript("OnKeyDown", function(self, key)
+        if key == "UP" then
+            local nextText, changed = state.composeHistory:Step(-1, self:GetText() or "")
+            if changed and nextText then
+                self:SetText(nextText)
+                if self.SetCursorPosition then
+                    self:SetCursorPosition(#nextText)
+                end
+            end
+        elseif key == "DOWN" then
+            local nextText, changed = state.composeHistory:Step(1, self:GetText() or "")
+            if changed and nextText then
+                self:SetText(nextText)
+                if self.SetCursorPosition then
+                    self:SetCursorPosition(#nextText)
+                end
+            end
+        end
+    end)
+    if Widgets.RegisterLinkInsertTarget then
+        Widgets.RegisterLinkInsertTarget(composeInput.editBox, function()
+            return (ui.container and ui.container:IsShown()) and true or false
+        end)
+    end
+    ui.composeInput = composeInput
+
+    -- Message feed panel
+    local feedPanel = CreateFrame("Frame", nil, container)
+    feedPanel:SetPoint("TOPLEFT", topBar, "BOTTOMLEFT", 0, -5)
+    feedPanel:SetPoint("BOTTOMRIGHT", composeRow, "TOPRIGHT", 0, 5)
+    Widgets.StylePanel(feedPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
+    ui.feedPanel = feedPanel
+
+    local scrollFrame = CreateFrame("ScrollFrame", nil, feedPanel)
+    scrollFrame:SetPoint("TOPLEFT", feedPanel, "TOPLEFT", 4, -4)
+    scrollFrame:SetPoint("BOTTOMRIGHT", feedPanel, "BOTTOMRIGHT", -16, 4)
+    scrollFrame:EnableMouseWheel(true)
+    ui.scrollFrame = scrollFrame
+
+    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
+    scrollChild:SetSize(300, 1)
+    scrollFrame:SetScrollChild(scrollChild)
+    ui.scrollChild = scrollChild
+
+    ui.scrollTrack = Widgets.CreateScrollbar(feedPanel, 10, function(fraction)
+        local maxScroll = getMaxScroll()
+        local target = math.floor((fraction * maxScroll) + 0.5)
+        scrollFrame:SetVerticalScroll(target)
+        state.pinnedToBottom = (maxScroll - target) <= 8
+        updateScrollbar()
+    end)
+    ui.scrollTrack:SetPoint("TOPRIGHT", feedPanel, "TOPRIGHT", -3, -4)
+    ui.scrollTrack:SetPoint("BOTTOMRIGHT", feedPanel, "BOTTOMRIGHT", -3, 4)
+
+    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = getMaxScroll()
+        local cur = self:GetVerticalScroll() or 0
+        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * 36)))
+        self:SetVerticalScroll(nextVal)
+        state.pinnedToBottom = (maxScroll - nextVal) <= 8
+        updateScrollbar()
+    end)
+
+    local jumpBtn = Widgets.CreateActionButton(feedPanel, "Latest", scrollToBottom)
+    jumpBtn:SetSize(64, 20)
+    jumpBtn:SetPoint("BOTTOMRIGHT", feedPanel, "BOTTOMRIGHT", -20, 6)
+    jumpBtn:Hide()
+    ui.jumpBtn = jumpBtn
+
+    ui.emptyText = feedPanel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.emptyText:SetPoint("CENTER", scrollFrame, "CENTER", 0, 0)
+    ui.emptyText:SetJustifyH("CENTER")
+    ui.emptyText:Hide()
+end
