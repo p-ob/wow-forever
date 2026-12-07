@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Info:** added an **Info** view displaying the full Message of the Day and Guild Information (with officer editing) alongside the **Guild Event Log**.
 - **Party Chat sub-tab unread indicator**: when a party message arrives while another party sub-tab (Roster, Loot, Stats, Awards) is open, the **Chat** sub-tab now blinks and shows an unread count (`9+` past nine, when there is room) until you switch back to it.
 
+### Fixed
+- **Party Awards rename leftover**: renamed the `"Chief Yapper"` award display title to `"Chief Squawker"` to match its `"chief_squawker"` ID.
+
 ## [1.0.1] - 2026-12-06
 
 ### Changed
