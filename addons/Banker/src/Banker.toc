@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Banker
+## Notes: Displays how many of an item are in your bank on item tooltips.
+## Author: P-OB
+## Version: 0.1.0
+## X-AutoRelease: false
+## Category: P-OB
+## IconTexture: Interface\AddOns\Banker\icon.tga
+## SavedVariablesPerCharacter: BankerCharDB
+
+Store.lua
+Scanner.lua
+Tooltip.lua
+Events.lua

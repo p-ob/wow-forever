@@ -13,6 +13,7 @@ A suite of addons for **World of Warcraft: Forever**.
 
 | Addon | Description | Slash Commands |
 | --- | --- | --- |
+| [`Banker`](addons/Banker/README.md) | Lightweight tooltip addon that displays how many of an item are in your current character's bank. | — |
 | [`Squawker`](addons/Squawker/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, Social hub (Friends & Guild), party & raid tools (roster, loot rolls, combat stats, MVP awards, voice), and server chat analytics. | `/squawk`, `/squawk settings`, `/squawk help` |
 | [`helloworld`](addons/helloworld/README.md) | Minimal starter addon that prints a greeting on login and via slash command. | `/hw`, `/helloworld` |
 
@@ -98,7 +99,7 @@ Run it with `pwsh ./scripts/test.ps1` on Linux/macOS.
 ### Continuous Integration & Automated Releases
 
 - [`.github/workflows/test.yml`](.github/workflows/test.yml) runs `scripts/test.ps1` on `ubuntu-latest` for pushes to `main` and pull requests that touch `addons/**`, `scripts/**`, or the workflow itself. It can also be triggered manually from the Actions tab.
-- [`.github/workflows/release.yml`](.github/workflows/release.yml) automatically tags and publishes a GitHub Release whenever a `.toc` file's `## Version:` is bumped on `main` (e.g. `Squaker-v0.5.0`), gating on `scripts/test.ps1`, attaching the packaged `.zip` from `scripts/package.ps1`, and pulling release notes from the matching `## [<Version>]` section in `addons/<AddonName>/CHANGELOG.md` (falling back to commits touching that addon if no matching changelog entry exists). You can also trigger it manually via **Actions → Release → Run workflow** for any addon, or preview locally with `.\scripts\release.ps1 -AddonName Squaker -DryRun`.
+- [`.github/workflows/release.yml`](.github/workflows/release.yml) automatically tags and publishes a GitHub Release whenever a `.toc` file's `## Version:` is bumped on `main` (e.g. `Squawker-v0.5.0`), gating on `scripts/test.ps1`, attaching the packaged `.zip` from `scripts/package.ps1`, and pulling release notes from the matching `## [<Version>]` section in `addons/<AddonName>/CHANGELOG.md` (falling back to commits touching that addon if no matching changelog entry exists). To prevent an addon from auto-releasing on push to `main` (for example, while it is still a work in progress), add `## X-AutoRelease: false` to its `.toc` file — manual releases via **Actions → Release → Run workflow** or `.\scripts\release.ps1 -AddonName <AddonName>` still work, and removing that line re-enables auto-releases. You can preview any release locally with `.\scripts\release.ps1 -AddonName Squawker -DryRun`.
 
 ## Useful In-Game Commands
 
