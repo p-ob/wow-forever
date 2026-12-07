@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Feature-rich Guild Hub (`Roster | Chat | Bank | Info`)** (#90): upgraded the **Social → Guild** tab into a four-view guild hub:
+  - **Roster:** added sort options (`Rank`, `Name`, `Level`, `Zone`, `Last Online`), offline "last online" durations, and permission-gated officer actions (`Promote`, `Demote`, and two-step confirmed `Remove from Guild`).
+  - **Chat:** embedded live **Guild** and **Officer** chat with inline compose, Shift-click item linking, compose history, clickable links, and a quick **Open in Chat** button.
+  - **Bank:** added a Guild Bank viewer (items across tabs with search and tooltips, guild gold balance, and Money/Item transaction logs) that updates live at a vault and automatically caches a read-only snapshot for browsing anywhere.
+  - **Info:** added an **Info** view displaying the full Message of the Day and Guild Information (with officer editing) alongside the **Guild Event Log**.
 - **Party Chat sub-tab unread indicator**: when a party message arrives while another party sub-tab (Roster, Loot, Stats, Awards) is open, the **Chat** sub-tab now blinks and shows an unread count (`9+` past nine, when there is room) until you switch back to it.
 
 ## [1.0.1] - 2026-12-06

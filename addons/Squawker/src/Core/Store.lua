@@ -209,6 +209,7 @@ local function ensureDefaults(target, isFresh)
     target.zoneToId = target.zoneToId or {}
     target.players = target.players or {}
     target.parties = target.parties or {}
+    target.guildBanks = target.guildBanks or {}
     target.bnetThreads = target.bnetThreads or {}
     target.systemMessages = target.systemMessages or {}
     target.combatMessages = target.combatMessages or {}
@@ -1139,6 +1140,33 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         ns.Actions.ClearPlayerRecentlyOffline(playerKey)
     end
     return true, threadId, normChannel, isSelfMsg
+end
+
+---@param guildKey string
+---@param snapshot SquawkerGuildBankSnapshot
+function Store.SaveGuildBankSnapshot(guildKey, snapshot)
+    if not db or type(guildKey) ~= "string" or guildKey == "" or type(snapshot) ~= "table" then
+        return
+    end
+    db.guildBanks = db.guildBanks or {}
+    db.guildBanks[guildKey] = snapshot
+end
+
+---@param guildKey string
+---@return SquawkerGuildBankSnapshot?
+function Store.GetGuildBankSnapshot(guildKey)
+    if not db or type(db.guildBanks) ~= "table" or type(guildKey) ~= "string" or guildKey == "" then
+        return nil
+    end
+    return db.guildBanks[guildKey]
+end
+
+---@param guildKey string
+function Store.ClearGuildBankSnapshot(guildKey)
+    if not db or type(db.guildBanks) ~= "table" or type(guildKey) ~= "string" or guildKey == "" then
+        return
+    end
+    db.guildBanks[guildKey] = nil
 end
 
 function Store.ResetSession()

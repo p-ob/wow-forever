@@ -37,13 +37,7 @@ local ui = {
     searchRow = nil,
     searchBox = nil,
     offlineToggleBtn = nil,
-    guildHeaderRow = nil,
-    guildTitleText = nil,
-    guildMotdText = nil,
-    guildInviteBtn = nil,
-    guildSearchRow = nil,
-    guildSearchBox = nil,
-    guildOfflineToggleBtn = nil,
+    guildPane = nil,
     ignoreRow = nil,
     ignoreInput = nil,
     ignorePlaceholder = nil,
@@ -56,7 +50,6 @@ local ui = {
     hintText = nil,
     headerPool = {},
     friendRowPool = {},
-    guildRowPool = {},
     inviteRowPool = {},
     ignoreRowPool = {},
 }
@@ -65,9 +58,6 @@ local state = {
     subTab = "friends", -- "friends" | "guild" | "requests" | "ignore"
     searchQuery = "",
     showOffline = true,
-    guildSearchQuery = "",
-    guildShowOffline = false,
-    lastGuildMotd = nil,
     lastContentHeight = 1,
     lastBroadcastSynced = nil,
     confirmRemoveKey = nil,
@@ -150,178 +140,6 @@ local function openNotePrompt(entry)
         end
         SocialView.Refresh()
     end)
-end
-
----@param entry SquawkerGuildRosterEntry
----@param needle string
----@return boolean
-local function guildMatchesSearch(entry, needle)
-    if needle == "" then
-        return true
-    end
-    if entry.nameLower and entry.nameLower:find(needle, 1, true) then
-        return true
-    end
-    if entry.class and entry.class:lower():find(needle, 1, true) then
-        return true
-    end
-    if entry.rankName and entry.rankName:lower():find(needle, 1, true) then
-        return true
-    end
-    if entry.zone and entry.zone:lower():find(needle, 1, true) then
-        return true
-    end
-    if entry.publicNote and entry.publicNote:lower():find(needle, 1, true) then
-        return true
-    end
-    if entry.officerNote and entry.officerNote:lower():find(needle, 1, true) then
-        return true
-    end
-    return false
-end
-
----@param entry SquawkerGuildRosterEntry
-local function openDMForGuildMember(entry)
-    if not entry or entry.isSelf or not entry.key then
-        return
-    end
-    if UI.ChatWindow and UI.ChatWindow.OpenDM then
-        UI.ChatWindow.OpenDM(entry.key)
-    end
-end
-
----@param entry SquawkerGuildRosterEntry
-local function inviteGuildMemberToParty(entry)
-    if not entry or entry.isSelf or not entry.isOnline or not entry.key then
-        return
-    end
-    if Actions.InvitePlayer then
-        local p = Store.GetPlayer(entry.key)
-        Actions.InvitePlayer(entry.key, p)
-    end
-end
-
-local function showInviteToGuildPrompt()
-    Widgets.ShowPromptDialog("Invite Player to Guild", "", "Invite", function(text)
-        if Actions.InviteToGuild and Actions.InviteToGuild(text) then
-            Util.Print("Sent guild invite to " .. Util.Trim(text) .. ".")
-        end
-    end)
-end
-
----@param entry SquawkerGuildRosterEntry
----@param roster? SquawkerGuildRosterSnapshot
-local function showGuildContextMenu(entry, roster)
-    if not entry then
-        return
-    end
-    ---@type SquawkerContextMenuItem[]
-    local items = {}
-
-    if not entry.isSelf then
-        table.insert(items, {
-            label = "Direct Message",
-            color = Theme.GOLD_HIGHLIGHT,
-            onClick = function()
-                openDMForGuildMember(entry)
-            end,
-        })
-        if entry.isOnline then
-            table.insert(items, {
-                label = "Invite to Party",
-                onClick = function()
-                    inviteGuildMemberToParty(entry)
-                end,
-            })
-        end
-    end
-
-    if entry.key then
-        table.insert(items, {
-            label = "View Profile",
-            onClick = function()
-                if UI.DetailDrawer and UI.DetailDrawer.ShowPlayer then
-                    UI.DetailDrawer.ShowPlayer(entry.key, nil, "", ui.mainFrame)
-                end
-            end,
-        })
-        if not entry.isSelf and Actions.LookupWho then
-            table.insert(items, {
-                label = "/who Lookup",
-                onClick = function()
-                    Actions.LookupWho(entry.name)
-                end,
-            })
-        end
-        if not entry.isSelf and Actions.GetFriendInfo then
-            local fStatus = Actions.GetFriendInfo(entry.key, entry.guid and { guid = entry.guid } or Store.GetPlayer(entry.key))
-            if not (fStatus and fStatus.isFriend) and Actions.AddFriend then
-                table.insert(items, {
-                    label = "Add Friend",
-                    onClick = function()
-                        Actions.AddFriend(entry.name)
-                        SocialView.Refresh()
-                    end,
-                })
-            end
-        end
-    end
-
-    if roster and entry.guid then
-        local hasNoteActions = roster.canEditPublicNote or roster.canEditOfficerNote
-        if hasNoteActions and #items > 0 then
-            table.insert(items, { isDivider = true })
-        end
-        if roster.canEditPublicNote then
-            table.insert(items, {
-                label = entry.publicNote and "Edit Public Note" or "Set Public Note",
-                onClick = function()
-                    Widgets.ShowPromptDialog("Public Note: " .. entry.name, entry.publicNote or "", "Save", function(newNote)
-                        if Actions.SetGuildMemberNote and Actions.SetGuildMemberNote(entry.guid, newNote, true) then
-                            if Actions.RequestGuildRoster then
-                                Actions.RequestGuildRoster()
-                            end
-                            SocialView.Refresh()
-                        end
-                    end)
-                end,
-            })
-        end
-        if roster.canEditOfficerNote then
-            table.insert(items, {
-                label = entry.officerNote and "Edit Officer Note" or "Set Officer Note",
-                onClick = function()
-                    Widgets.ShowPromptDialog("Officer Note: " .. entry.name, entry.officerNote or "", "Save", function(newNote)
-                        if Actions.SetGuildMemberNote and Actions.SetGuildMemberNote(entry.guid, newNote, false) then
-                            if Actions.RequestGuildRoster then
-                                Actions.RequestGuildRoster()
-                            end
-                            SocialView.Refresh()
-                        end
-                    end)
-                end,
-            })
-        end
-    end
-
-    if not entry.isSelf and entry.key and Actions.ToggleIgnore then
-        table.insert(items, { isDivider = true })
-        local isIgnored = Actions.IsIgnored and Actions.IsIgnored(entry.key) or false
-        table.insert(items, {
-            label = isIgnored and "Unignore" or "Ignore",
-            color = isIgnored and Theme.SUCCESS or Theme.DANGER,
-            onClick = function()
-                Actions.ToggleIgnore(entry.key)
-                SocialView.Refresh()
-            end,
-        })
-    end
-
-    local heading = Util.ColorizeName(entry.name, entry.class)
-    if entry.rankName then
-        heading = heading .. "  |cff9c8f78(" .. entry.rankName .. ")|r"
-    end
-    Widgets.ShowContextMenu(heading, items)
 end
 
 ---@param entry SquawkerFriendRosterEntry
@@ -617,127 +435,6 @@ local function getOrCreateFriendRow(idx)
 end
 
 ---@param idx integer
-local function getOrCreateGuildRow(idx)
-    local row = ui.guildRowPool[idx]
-    if row then
-        return row
-    end
-    row = CreateFrame("Button", nil, ui.scrollChild)
-    row:SetHeight(ROW_HEIGHT)
-    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-
-    local bg = row:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(row)
-    row._bg = bg
-
-    local div = row:CreateTexture(nil, "ARTWORK")
-    div:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 0)
-    div:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 0)
-    div:SetHeight(1)
-    Widgets.SetColor(div, Theme.BORDER_SUBTLE)
-    div:SetAlpha(0.45)
-
-    local dot = row:CreateTexture(nil, "OVERLAY")
-    dot:SetSize(8, 8)
-    dot:SetPoint("LEFT", row, "LEFT", 8, 0)
-    dot:SetTexture("Interface\\COMMON\\Indicator-Green")
-    row._dot = dot
-
-    local icon = row:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(16, 16)
-    icon:SetPoint("LEFT", dot, "RIGHT", 6, 0)
-    row._icon = icon
-
-    local dmBtn = Widgets.CreateActionButton(row, "DM", function()
-        if row._entry then
-            openDMForGuildMember(row._entry)
-        end
-    end)
-    dmBtn:SetSize(36, 20)
-    dmBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    row._dmBtn = dmBtn
-
-    local invBtn = Widgets.CreateActionButton(row, "Inv", function()
-        if row._entry then
-            inviteGuildMemberToParty(row._entry)
-        end
-    end)
-    invBtn:SetSize(34, 20)
-    invBtn:SetPoint("RIGHT", dmBtn, "LEFT", -4, 0)
-    row._invBtn = invBtn
-
-    local nameText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    nameText:SetPoint("TOPLEFT", icon, "TOPRIGHT", 6, -4)
-    nameText:SetPoint("RIGHT", invBtn, "LEFT", -6, 0)
-    nameText:SetJustifyH("LEFT")
-    nameText:SetWordWrap(false)
-    row._nameText = nameText
-
-    local subText = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    subText:SetPoint("TOPLEFT", nameText, "BOTTOMLEFT", 0, -2)
-    subText:SetPoint("RIGHT", invBtn, "LEFT", -6, 0)
-    subText:SetJustifyH("LEFT")
-    subText:SetWordWrap(false)
-    row._subText = subText
-
-    row:SetScript("OnEnter", function(self)
-        Widgets.SetColor(self._bg, Theme.CONTROL_HOVER)
-        if GameTooltip and self._entry then
-            local e = self._entry
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(Util.ColorizeName(e.name, e.class), 1, 1, 1)
-            if e.rankName then
-                GameTooltip:AddLine("Rank: " .. e.rankName, 0.85, 0.78, 0.58)
-            end
-            if e.level then
-                local lvlLine = "Level " .. tostring(e.level)
-                if e.zone then
-                    lvlLine = lvlLine .. "  ·  " .. e.zone
-                end
-                GameTooltip:AddLine(lvlLine, 0.80, 0.84, 0.90)
-            elseif e.zone then
-                GameTooltip:AddLine("Zone: " .. e.zone, 0.80, 0.84, 0.90)
-            end
-            if e.publicNote then
-                GameTooltip:AddLine("Note: " .. e.publicNote, 0.95, 0.82, 0.42, true)
-            end
-            if e.officerNote then
-                GameTooltip:AddLine("Officer Note: " .. e.officerNote, 0.54, 0.72, 1.0, true)
-            end
-            GameTooltip:AddLine(" ")
-            if e.isSelf then
-                GameTooltip:AddLine("Right-click: Options", 0.45, 0.82, 0.65)
-            else
-                GameTooltip:AddLine("Left-click: Direct Message · Right-click: Options", 0.45, 0.82, 0.65)
-            end
-            GameTooltip:Show()
-        end
-    end)
-    row:SetScript("OnLeave", function(self)
-        local alt = self._altRow
-        self._bg:SetColorTexture(alt and 0.11 or 0.08, alt and 0.09 or 0.07, alt and 0.07 or 0.05, 0.55)
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-    row:SetScript("OnClick", function(self, button)
-        if not self._entry then
-            return
-        end
-        if button == "RightButton" then
-            Util.PlayUISound("click")
-            showGuildContextMenu(self._entry, self._roster)
-        elseif not self._entry.isSelf then
-            Util.PlayUISound("select")
-            openDMForGuildMember(self._entry)
-        end
-    end)
-
-    ui.guildRowPool[idx] = row
-    return row
-end
-
----@param idx integer
 local function getOrCreateInviteRow(idx)
     local row = ui.inviteRowPool[idx]
     if row then
@@ -826,11 +523,6 @@ local function hideAllPools()
         ui.friendRowPool[i]._entry = nil
         ui.friendRowPool[i]:Hide()
     end
-    for i = 1, #ui.guildRowPool do
-        ui.guildRowPool[i]._entry = nil
-        ui.guildRowPool[i]._roster = nil
-        ui.guildRowPool[i]:Hide()
-    end
     for i = 1, #ui.inviteRowPool do
         ui.inviteRowPool[i]._invite = nil
         ui.inviteRowPool[i]:Hide()
@@ -909,35 +601,6 @@ local function formatFriendSubtitle(entry)
     return base
 end
 
----@param entry SquawkerGuildRosterEntry
----@return string
-local function formatGuildSubtitle(entry)
-    local parts = {}
-    if entry.level then
-        table.insert(parts, "Lv " .. tostring(entry.level))
-    end
-    if entry.isOnline then
-        if entry.zone then
-            table.insert(parts, entry.zone)
-        end
-    else
-        table.insert(parts, "Offline")
-    end
-    local base = table.concat(parts, " · ")
-    local notes = {}
-    if entry.publicNote then
-        table.insert(notes, "|cffe6c873[" .. entry.publicNote .. "]|r")
-    end
-    if entry.officerNote then
-        table.insert(notes, "|cff7aa2ff[" .. entry.officerNote .. "]|r")
-    end
-    if #notes > 0 then
-        local noteStr = table.concat(notes, " ")
-        return (base ~= "") and (base .. "  " .. noteStr) or noteStr
-    end
-    return base
-end
-
 local function updateLayoutAnchors()
     if not ui.listPanel or not ui.broadcastRow or not ui.searchRow or not ui.ignoreRow then
         return
@@ -947,25 +610,23 @@ local function updateLayoutAnchors()
     local isIgnore = (state.subTab == "ignore")
     ui.broadcastRow:SetShown(isFriends)
     ui.searchRow:SetShown(isFriends)
-    if ui.guildHeaderRow then
-        ui.guildHeaderRow:SetShown(isGuild)
-    end
-    if ui.guildSearchRow then
-        ui.guildSearchRow:SetShown(isGuild)
-    end
     ui.ignoreRow:SetShown(isIgnore)
-
-    ui.listPanel:ClearAllPoints()
-    if isFriends then
-        ui.listPanel:SetPoint("TOPLEFT", ui.searchRow, "BOTTOMLEFT", 0, -6)
-    elseif isGuild and ui.guildSearchRow then
-        ui.listPanel:SetPoint("TOPLEFT", ui.guildSearchRow, "BOTTOMLEFT", 0, -6)
-    elseif isIgnore then
-        ui.listPanel:SetPoint("TOPLEFT", ui.ignoreRow, "BOTTOMLEFT", 0, -6)
-    else
-        ui.listPanel:SetPoint("TOPLEFT", ui.subTabBar, "BOTTOMLEFT", 0, -6)
+    ui.listPanel:SetShown(not isGuild)
+    if ui.guildPane then
+        ui.guildPane:SetShown(isGuild)
     end
-    ui.listPanel:SetPoint("BOTTOMRIGHT", ui.bodyFrame, "BOTTOMRIGHT", 0, 22)
+
+    if not isGuild then
+        ui.listPanel:ClearAllPoints()
+        if isFriends then
+            ui.listPanel:SetPoint("TOPLEFT", ui.searchRow, "BOTTOMLEFT", 0, -6)
+        elseif isIgnore then
+            ui.listPanel:SetPoint("TOPLEFT", ui.ignoreRow, "BOTTOMLEFT", 0, -6)
+        else
+            ui.listPanel:SetPoint("TOPLEFT", ui.subTabBar, "BOTTOMLEFT", 0, -6)
+        end
+        ui.listPanel:SetPoint("BOTTOMRIGHT", ui.bodyFrame, "BOTTOMRIGHT", 0, 22)
+    end
 end
 
 ---@param subTab "friends"|"guild"|"requests"|"ignore"
@@ -1071,9 +732,6 @@ function SocialView.Refresh()
 
     if ui.offlineToggleBtn and ui.offlineToggleBtn._label then
         ui.offlineToggleBtn._label:SetText(state.showOffline and "Hide Offline" or "Show Offline")
-    end
-    if ui.guildOfflineToggleBtn and ui.guildOfflineToggleBtn._label then
-        ui.guildOfflineToggleBtn._label:SetText(state.guildShowOffline and "Hide Offline" or "Show Offline")
     end
 
     updateLayoutAnchors()
@@ -1197,142 +855,12 @@ function SocialView.Refresh()
         ui.footerText:SetText(string.format("%d online · %d total friends", roster.onlineCount, roster.totalCount))
         ui.hintText:SetText("Click to DM · Right-click for options")
     elseif state.subTab == "guild" then
-        if not guildRoster or not guildRoster.inGuild then
-            state.lastGuildMotd = nil
-            if ui.guildTitleText then
-                ui.guildTitleText:SetText("|cff8c96a6Not in a guild|r")
-            end
-            if ui.guildMotdText then
-                ui.guildMotdText:SetText("")
-            end
-            if ui.guildInviteBtn then
-                ui.guildInviteBtn:Hide()
-            end
-            ui.emptyText:SetText("You are not currently in a guild.")
-            ui.emptyText:Show()
-            ui.footerText:SetText("No guild")
-            ui.hintText:SetText("")
-        else
-            state.lastGuildMotd = guildRoster.motd
-            if ui.guildTitleText then
-                local gTitle = guildRoster.guildName and ("|cffffd100<" .. guildRoster.guildName .. ">|r") or "|cffffd100Guild|r"
-                local counts = string.format("  |cff55e68a%d|r|cff8c96a6/%d online|r", guildRoster.onlineCount, guildRoster.totalCount)
-                ui.guildTitleText:SetText(gTitle .. counts)
-            end
-            if ui.guildMotdText then
-                if guildRoster.motd and guildRoster.motd ~= "" then
-                    ui.guildMotdText:SetText("|cff80ff80MOTD:|r " .. guildRoster.motd)
-                else
-                    ui.guildMotdText:SetText("|cff6e6658No guild message of the day|r")
-                end
-            end
-            if ui.guildInviteBtn then
-                ui.guildInviteBtn:SetShown(guildRoster.canInvite and true or false)
-            end
-
-            local needle = Util.Trim(state.guildSearchQuery):lower()
-            local matchedOnline = {}
-            for i = 1, #guildRoster.online do
-                if guildMatchesSearch(guildRoster.online[i], needle) then
-                    table.insert(matchedOnline, guildRoster.online[i])
-                end
-            end
-            local matchedOffline = {}
-            if state.guildShowOffline or needle ~= "" then
-                for i = 1, #guildRoster.offline do
-                    if guildMatchesSearch(guildRoster.offline[i], needle) then
-                        table.insert(matchedOffline, guildRoster.offline[i])
-                    end
-                end
-            end
-
-            local headerIdx = 0
-            local rowIdx = 0
-
-            local function renderGuildGroup(title, list)
-                if #list == 0 then
-                    return
-                end
-                headerIdx = headerIdx + 1
-                local h = getOrCreateHeader(headerIdx)
-                h:ClearAllPoints()
-                h:SetPoint("TOPLEFT", ui.scrollChild, "TOPLEFT", 0, -yOffset)
-                h:SetWidth(contentW)
-                h._label:SetText(title)
-                h:Show()
-                yOffset = yOffset + HEADER_HEIGHT
-
-                for i = 1, #list do
-                    local e = list[i]
-                    rowIdx = rowIdx + 1
-                    local row = getOrCreateGuildRow(rowIdx)
-                    row._entry = e
-                    row._roster = guildRoster
-                    row._altRow = (i % 2 == 0)
-                    row._bg:SetColorTexture(row._altRow and 0.11 or 0.08, row._altRow and 0.09 or 0.07, row._altRow and 0.07 or 0.05, 0.55)
-                    row:ClearAllPoints()
-                    row:SetPoint("TOPLEFT", ui.scrollChild, "TOPLEFT", 0, -yOffset)
-                    row:SetWidth(contentW)
-
-                    local stKey = (not e.isOnline) and "offline" or (e.isDND and "dnd" or (e.isAFK and "afk" or "online"))
-                    local meta = STATUS_META[stKey]
-                    row._dot:SetColorTexture(meta.r, meta.g, meta.b, 1.0)
-                    Widgets.SetClassIcon(row._icon, e.class)
-
-                    local titleStr = e.isOnline
-                        and Util.ColorizeName(e.name, e.class)
-                        or ("|cff8c96a6" .. e.name .. "|r")
-                    if e.isOnline and e.isDND then
-                        titleStr = titleStr .. " |cfff05454[DND]|r"
-                    elseif e.isOnline and e.isAFK then
-                        titleStr = titleStr .. " |cfff0b840[AFK]|r"
-                    end
-                    if e.rankName then
-                        titleStr = titleStr .. "  |cff9c8f78· " .. e.rankName .. "|r"
-                    end
-                    row._nameText:SetText(titleStr)
-                    row._subText:SetText(formatGuildSubtitle(e))
-
-                    local showDM = not e.isSelf
-                    local showInv = (not e.isSelf) and e.isOnline
-                    local anchorKey = (showDM and 2 or 0) + (showInv and 1 or 0)
-                    if row._lastAnchorKey ~= anchorKey then
-                        row._lastAnchorKey = anchorKey
-                        row._dmBtn:SetShown(showDM)
-                        row._invBtn:SetShown(showInv)
-                        row._nameText:ClearAllPoints()
-                        row._nameText:SetPoint("TOPLEFT", row._icon, "TOPRIGHT", 6, -4)
-                        row._subText:ClearAllPoints()
-                        row._subText:SetPoint("TOPLEFT", row._nameText, "BOTTOMLEFT", 0, -2)
-                        if showInv then
-                            row._nameText:SetPoint("RIGHT", row._invBtn, "LEFT", -6, 0)
-                            row._subText:SetPoint("RIGHT", row._invBtn, "LEFT", -6, 0)
-                        elseif showDM then
-                            row._nameText:SetPoint("RIGHT", row._dmBtn, "LEFT", -6, 0)
-                            row._subText:SetPoint("RIGHT", row._dmBtn, "LEFT", -6, 0)
-                        else
-                            row._nameText:SetPoint("RIGHT", row, "RIGHT", -8, 0)
-                            row._subText:SetPoint("RIGHT", row, "RIGHT", -8, 0)
-                        end
-                    end
-
-                    row:Show()
-                    yOffset = yOffset + ROW_HEIGHT
-                end
-            end
-
-            renderGuildGroup("ONLINE (" .. #matchedOnline .. ")", matchedOnline)
-            renderGuildGroup("OFFLINE (" .. #matchedOffline .. ")", matchedOffline)
-
-            if rowIdx == 0 then
-                ui.emptyText:SetText(needle ~= "" and ("No guild members match '" .. Util.Trim(state.guildSearchQuery) .. "'.") or "No online guild members right now.")
-                ui.emptyText:Show()
-            else
-                ui.emptyText:Hide()
-            end
-            ui.footerText:SetText(string.format("%d online · %d guild members", guildRoster.onlineCount, guildRoster.totalCount))
-            ui.hintText:SetText("Click to DM · Right-click for options")
+        if UI.GuildView and UI.GuildView.Refresh then
+            local footer, hint = UI.GuildView.Refresh(guildRoster)
+            ui.footerText:SetText(footer or "")
+            ui.hintText:SetText(hint or "")
         end
+        return
     elseif state.subTab == "requests" and invites then
         for i = 1, #invites do
             local inv = invites[i]
@@ -1395,6 +923,9 @@ function SocialView.OnActivate()
     if Actions.RefreshGuildCache then
         Actions.RefreshGuildCache()
     end
+    if state.subTab == "guild" and UI.GuildView and UI.GuildView.OnActivate then
+        UI.GuildView.OnActivate()
+    end
     SocialView.Refresh()
 end
 
@@ -1408,13 +939,22 @@ function SocialView.OnDeactivate()
     if ui.searchBox and ui.searchBox.editBox then
         ui.searchBox.editBox:ClearFocus()
     end
-    if ui.guildSearchBox and ui.guildSearchBox.editBox then
-        ui.guildSearchBox.editBox:ClearFocus()
+    if UI.GuildView and UI.GuildView.OnDeactivate then
+        UI.GuildView.OnDeactivate()
     end
 end
 
 function SocialView.OnSizeChanged()
-    if not ui.bodyFrame or not ui.bodyFrame:IsShown() or not ui.scrollFrame or not ui.scrollChild then
+    if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
+        return
+    end
+    if state.subTab == "guild" then
+        if UI.GuildView and UI.GuildView.OnSizeChanged then
+            UI.GuildView.OnSizeChanged()
+        end
+        return
+    end
+    if not ui.scrollFrame or not ui.scrollChild then
         return
     end
     local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
@@ -1427,12 +967,6 @@ function SocialView.OnSizeChanged()
     end
     for i = 1, #ui.friendRowPool do
         local r = ui.friendRowPool[i]
-        if r:IsShown() then
-            r:SetWidth(contentW)
-        end
-    end
-    for i = 1, #ui.guildRowPool do
-        local r = ui.guildRowPool[i]
         if r:IsShown() then
             r:SetWidth(contentW)
         end
@@ -1563,77 +1097,15 @@ function SocialView.Mount(container, mainFrame)
     ui.searchBox:SetPoint("TOPLEFT", searchRow, "TOPLEFT", 0, 0)
     ui.searchBox:SetPoint("BOTTOMRIGHT", offlineToggleBtn, "BOTTOMLEFT", -6, 0)
 
-    -- Row 2 (Guild): Guild info + MOTD banner + optional Invite button
-    local guildHeaderRow = CreateFrame("Frame", nil, container)
-    guildHeaderRow:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -6)
-    guildHeaderRow:SetPoint("TOPRIGHT", subTabBar, "BOTTOMRIGHT", 0, -6)
-    guildHeaderRow:SetHeight(34)
-    Widgets.StylePanel(guildHeaderRow, Theme.ROW_BG, Theme.BORDER_SUBTLE)
-    guildHeaderRow:EnableMouse(true)
-    guildHeaderRow:Hide()
-    Widgets.AttachTooltip(
-        guildHeaderRow,
-        "Guild Message of the Day",
-        function()
-            return state.lastGuildMotd or ""
-        end,
-        "ANCHOR_BOTTOM"
-    )
-    ui.guildHeaderRow = guildHeaderRow
-
-    local guildInviteBtn = Widgets.CreateActionButton(guildHeaderRow, "   Invite", showInviteToGuildPrompt)
-    guildInviteBtn:SetSize(ACTION_BTN_WIDTH, 22)
-    guildInviteBtn:SetPoint("RIGHT", guildHeaderRow, "RIGHT", -5, 0)
-    local guildInvIcon = guildInviteBtn:CreateTexture(nil, "OVERLAY")
-    guildInvIcon:SetSize(11, 11)
-    guildInvIcon:SetPoint("LEFT", guildInviteBtn, "LEFT", 14, 0)
-    guildInvIcon:SetTexture("Interface\\PaperDollInfoFrame\\Character-Plus")
-    if guildInvIcon.SetDesaturated then
-        guildInvIcon:SetDesaturated(true)
+    -- Guild Hub Pane (delegated to GuildView)
+    local guildPane = CreateFrame("Frame", nil, container)
+    guildPane:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -6)
+    guildPane:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 22)
+    guildPane:Hide()
+    ui.guildPane = guildPane
+    if UI.GuildView and UI.GuildView.Mount then
+        UI.GuildView.Mount(guildPane, mainFrame)
     end
-    if guildInvIcon.SetVertexColor then
-        guildInvIcon:SetVertexColor(1.0, 0.84, 0.20, 1.0)
-    end
-    guildInviteBtn:Hide()
-    Widgets.AttachTooltip(guildInviteBtn, "Invite to Guild", "Invite a player by character name to join your guild.")
-    ui.guildInviteBtn = guildInviteBtn
-
-    local guildTitleText = guildHeaderRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    guildTitleText:SetPoint("TOPLEFT", guildHeaderRow, "TOPLEFT", 8, -4)
-    guildTitleText:SetPoint("RIGHT", guildInviteBtn, "LEFT", -6, 0)
-    guildTitleText:SetJustifyH("LEFT")
-    guildTitleText:SetWordWrap(false)
-    ui.guildTitleText = guildTitleText
-
-    local guildMotdText = guildHeaderRow:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    guildMotdText:SetPoint("TOPLEFT", guildTitleText, "BOTTOMLEFT", 0, -2)
-    guildMotdText:SetPoint("RIGHT", guildInviteBtn, "LEFT", -6, 0)
-    guildMotdText:SetJustifyH("LEFT")
-    guildMotdText:SetWordWrap(false)
-    ui.guildMotdText = guildMotdText
-
-    -- Row 3 (Guild): Search + Offline toggle
-    local guildSearchRow = CreateFrame("Frame", nil, container)
-    guildSearchRow:SetPoint("TOPLEFT", guildHeaderRow, "BOTTOMLEFT", 0, -6)
-    guildSearchRow:SetPoint("TOPRIGHT", guildHeaderRow, "BOTTOMRIGHT", 0, -6)
-    guildSearchRow:SetHeight(24)
-    guildSearchRow:Hide()
-    ui.guildSearchRow = guildSearchRow
-
-    local guildOfflineToggleBtn = Widgets.CreateActionButton(guildSearchRow, "Show Offline", function()
-        state.guildShowOffline = not state.guildShowOffline
-        SocialView.Refresh()
-    end)
-    guildOfflineToggleBtn:SetSize(ACTION_BTN_WIDTH, 24)
-    guildOfflineToggleBtn:SetPoint("RIGHT", guildSearchRow, "RIGHT", 0, 0)
-    ui.guildOfflineToggleBtn = guildOfflineToggleBtn
-
-    ui.guildSearchBox = Widgets.CreateSearchBox(guildSearchRow, "Search guild member, rank, zone, note...", function(text)
-        state.guildSearchQuery = text or ""
-        SocialView.Refresh()
-    end)
-    ui.guildSearchBox:SetPoint("TOPLEFT", guildSearchRow, "TOPLEFT", 0, 0)
-    ui.guildSearchBox:SetPoint("BOTTOMRIGHT", guildOfflineToggleBtn, "BOTTOMLEFT", -6, 0)
 
     -- Row 2 (Ignore): Add Ignore input + button
     local ignoreRow = CreateFrame("Frame", nil, container)

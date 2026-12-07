@@ -30,6 +30,10 @@ Chat\BlizzardChat.lua
 UI\Widgets.lua
 UI\CopyDialog.lua
 Profile\DetailDrawer.lua
+Social\GuildChatTab.lua
+Social\GuildBankTab.lua
+Social\GuildInfoTab.lua
+Social\GuildView.lua
 Social\SocialView.lua
 Analytics\AnalyticsView.lua
 Chat\Window.lua

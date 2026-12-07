@@ -1841,3 +1841,142 @@ function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
     promptDialog.editBox:SetFocus()
     promptDialog.editBox:HighlightText()
 end
+
+local multilinePromptDialog = {
+    frame = nil,
+    titleFS = nil,
+    scrollFrame = nil,
+    editBox = nil,
+    countFS = nil,
+    okBtn = nil,
+    onSubmit = nil,
+    maxLetters = 500,
+}
+
+function Widgets.HideMultilinePromptDialog()
+    if multilinePromptDialog.frame then
+        if multilinePromptDialog.editBox then
+            multilinePromptDialog.editBox:ClearFocus()
+        end
+        multilinePromptDialog.onSubmit = nil
+        multilinePromptDialog.frame:Hide()
+    end
+end
+
+---@param title string
+---@param initialText? string
+---@param okLabel? string
+---@param onSubmit fun(text: string)
+---@param maxLetters? integer
+function Widgets.ShowMultilinePromptDialog(title, initialText, okLabel, onSubmit, maxLetters)
+    local limit = (type(maxLetters) == "number" and maxLetters > 0) and maxLetters or 500
+    if not multilinePromptDialog.frame then
+        local frame = Widgets.CreateWowFrame("SquawkerMultilinePromptDialog", UIParent, Theme.BORDER_GOLD)
+        frame:SetSize(380, 230)
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+        frame:SetFrameStrata("DIALOG")
+        frame:SetMovable(true)
+        frame:SetClampedToScreen(true)
+        frame:EnableMouse(true)
+
+        local header = Widgets.CreateHeaderBar(frame, 24)
+        header:EnableMouse(true)
+        header:RegisterForDrag("LeftButton")
+        header:SetScript("OnDragStart", function() frame:StartMoving() end)
+        header:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
+
+        local titleFS = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        titleFS:SetPoint("LEFT", header, "LEFT", 8, 0)
+        titleFS:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        multilinePromptDialog.titleFS = titleFS
+
+        local closeBtn = Widgets.CreateCloseButton(header, Widgets.HideMultilinePromptDialog)
+        closeBtn:SetPoint("RIGHT", header, "RIGHT", -3, 0)
+
+        local inputWrap = CreateFrame("Frame", nil, frame)
+        inputWrap:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -34)
+        inputWrap:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 44)
+        Widgets.StylePanel(inputWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+        local scrollFrame = CreateFrame("ScrollFrame", nil, inputWrap)
+        scrollFrame:SetPoint("TOPLEFT", inputWrap, "TOPLEFT", 6, -6)
+        scrollFrame:SetPoint("BOTTOMRIGHT", inputWrap, "BOTTOMRIGHT", -6, 6)
+        scrollFrame:EnableMouseWheel(true)
+        multilinePromptDialog.scrollFrame = scrollFrame
+
+        local editBox = CreateFrame("EditBox", nil, scrollFrame)
+        editBox:SetWidth(340)
+        editBox:SetHeight(140)
+        editBox:SetFontObject("GameFontHighlightSmall")
+        editBox:SetMultiLine(true)
+        editBox:SetAutoFocus(false)
+        editBox:SetMaxLetters(limit)
+        editBox:SetScript("OnEscapePressed", Widgets.HideMultilinePromptDialog)
+        editBox:SetScript("OnTextChanged", function(self)
+            local txt = self:GetText() or ""
+            if multilinePromptDialog.countFS then
+                multilinePromptDialog.countFS:SetText(string.format("%d/%d", #txt, multilinePromptDialog.maxLetters))
+            end
+        end)
+        scrollFrame:SetScrollChild(editBox)
+        scrollFrame:SetScript("OnMouseDown", function()
+            editBox:SetFocus()
+        end)
+        scrollFrame:SetScript("OnMouseWheel", function(self, delta)
+            local cur = self:GetVerticalScroll() or 0
+            local nextVal = math.max(0, cur - (delta * 24))
+            self:SetVerticalScroll(nextVal)
+        end)
+        multilinePromptDialog.editBox = editBox
+
+        local countFS = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        countFS:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 16)
+        multilinePromptDialog.countFS = countFS
+
+        local cancelBtn = Widgets.CreateActionButton(frame, "Cancel", Widgets.HideMultilinePromptDialog, false)
+        cancelBtn:SetSize(74, 22)
+        cancelBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 12)
+
+        local okBtn = Widgets.CreateActionButton(frame, "Save", function()
+            local cb = multilinePromptDialog.onSubmit
+            local val = multilinePromptDialog.editBox and (multilinePromptDialog.editBox:GetText() or "") or ""
+            Widgets.HideMultilinePromptDialog()
+            if cb then
+                cb(val)
+            end
+        end, false)
+        okBtn:SetSize(74, 22)
+        okBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -6, 0)
+        multilinePromptDialog.okBtn = okBtn
+
+        frame:Hide()
+        frame:SetScript("OnHide", function()
+            Util.PlayUISound("close")
+        end)
+        Widgets.RegisterEscClosable("SquawkerMultilinePromptDialog")
+        multilinePromptDialog.frame = frame
+    end
+
+    multilinePromptDialog.maxLetters = limit
+    multilinePromptDialog.editBox:SetMaxLetters(limit)
+    multilinePromptDialog.onSubmit = onSubmit
+    multilinePromptDialog.titleFS:SetText(title or "Edit")
+    if multilinePromptDialog.okBtn and multilinePromptDialog.okBtn._label then
+        multilinePromptDialog.okBtn._label:SetText(okLabel or "Save")
+    end
+    local wasShown = multilinePromptDialog.frame:IsShown()
+    multilinePromptDialog.frame:Show()
+    multilinePromptDialog.frame:Raise()
+    if not wasShown then
+        Util.PlayUISound("open")
+    end
+    local initStr = tostring(initialText or "")
+    multilinePromptDialog.editBox:SetText(initStr)
+    if multilinePromptDialog.countFS then
+        multilinePromptDialog.countFS:SetText(string.format("%d/%d", #initStr, limit))
+    end
+    if multilinePromptDialog.scrollFrame then
+        multilinePromptDialog.scrollFrame:SetVerticalScroll(0)
+    end
+    multilinePromptDialog.editBox:SetFocus()
+end
