@@ -17,6 +17,9 @@ UI.SocialView = SocialView
 local ROW_HEIGHT = 38
 local HEADER_HEIGHT = 22
 local SIMPLE_ROW_HEIGHT = 28
+local SIDEBAR_WIDTH = 144
+local SIDEBAR_ROW_HEIGHT = 24
+local SIDEBAR_HEADER_HEIGHT = 18
 
 local STATUS_META = {
     online = { label = "Online", hex = "40e87a", r = 0.25, g = 0.91, b = 0.48 },
@@ -28,8 +31,14 @@ local STATUS_META = {
 local ui = {
     bodyFrame = nil,
     mainFrame = nil,
-    subTabButtons = {},
+    sidebarPanel = nil,
+    sidebarScroll = nil,
+    sidebarScrollChild = nil,
+    contentArea = nil,
+    sidebarItems = {},
+    guildSectionHeader = nil,
     statusBtn = nil,
+    statusDot = nil,
     broadcastRow = nil,
     broadcastInput = nil,
     broadcastPlaceholder = nil,
@@ -59,6 +68,7 @@ local state = {
     searchQuery = "",
     showOffline = true,
     lastContentHeight = 1,
+    sidebarContentHeight = 1,
     lastBroadcastSynced = nil,
     confirmRemoveKey = nil,
     optimisticStatus = nil,
@@ -274,6 +284,17 @@ local function getMaxScroll()
     end
     local viewH = ui.scrollFrame:GetHeight() or 1
     return math.max(0, state.lastContentHeight - viewH)
+end
+
+local function clampSidebarScroll()
+    if not ui.sidebarScroll then
+        return
+    end
+    local viewH = ui.sidebarScroll:GetHeight() or 1
+    local maxScroll = math.max(0, (state.sidebarContentHeight or 1) - viewH)
+    if (ui.sidebarScroll:GetVerticalScroll() or 0) > maxScroll then
+        ui.sidebarScroll:SetVerticalScroll(maxScroll)
+    end
 end
 
 local function updateScrollbar()
@@ -601,8 +622,63 @@ local function formatFriendSubtitle(entry)
     return base
 end
 
+---@class SquawkerSocialSidebarButton: Button
+---@field _isActive? boolean
+---@field _dimmed? boolean
+---@field _bg? Texture
+---@field _accent? Texture
+---@field _label? FontString
+---@field _badge? FontString
+
+---@param btn? SquawkerSocialSidebarButton
+---@param isActive boolean
+---@param badgeText? string
+---@param highlightBadge? boolean
+---@param dimmed? boolean
+local function updateSidebarItemVisual(btn, isActive, badgeText, highlightBadge, dimmed)
+    if not btn then
+        return
+    end
+    btn._isActive = isActive
+    btn._dimmed = dimmed and true or false
+    if btn._accent then
+        btn._accent:SetShown(isActive)
+    end
+    if btn._bg then
+        if isActive then
+            Widgets.SetColor(btn._bg, Theme.ROW_ACTIVE)
+        else
+            btn._bg:SetColorTexture(0, 0, 0, 0)
+        end
+    end
+    if btn._label then
+        if isActive then
+            btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        elseif dimmed then
+            btn._label:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+        else
+            btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+        end
+    end
+    if btn._badge then
+        if badgeText and badgeText ~= "" then
+            btn._badge:SetText(badgeText)
+            if highlightBadge then
+                btn._badge:SetTextColor(Theme.GOLD_HIGHLIGHT[1], Theme.GOLD_HIGHLIGHT[2], Theme.GOLD_HIGHLIGHT[3])
+            elseif isActive then
+                btn._badge:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+            else
+                btn._badge:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+            end
+            btn._badge:Show()
+        else
+            btn._badge:Hide()
+        end
+    end
+end
+
 local function updateLayoutAnchors()
-    if not ui.listPanel or not ui.broadcastRow or not ui.searchRow or not ui.ignoreRow then
+    if not ui.listPanel or not ui.broadcastRow or not ui.searchRow or not ui.ignoreRow or not ui.contentArea then
         return
     end
     local isFriends = (state.subTab == "friends")
@@ -623,9 +699,9 @@ local function updateLayoutAnchors()
         elseif isIgnore then
             ui.listPanel:SetPoint("TOPLEFT", ui.ignoreRow, "BOTTOMLEFT", 0, -6)
         else
-            ui.listPanel:SetPoint("TOPLEFT", ui.subTabBar, "BOTTOMLEFT", 0, -6)
+            ui.listPanel:SetPoint("TOPLEFT", ui.contentArea, "TOPLEFT", 0, 0)
         end
-        ui.listPanel:SetPoint("BOTTOMRIGHT", ui.bodyFrame, "BOTTOMRIGHT", 0, 22)
+        ui.listPanel:SetPoint("BOTTOMRIGHT", ui.contentArea, "BOTTOMRIGHT", 0, 0)
     end
 end
 
@@ -688,19 +764,54 @@ function SocialView.Refresh()
     end
     local ignoreCount = ignores and #ignores or (Actions.GetIgnoreCount and Actions.GetIgnoreCount() or 0)
 
-    -- Update sub-tab labels & active state
-    Widgets.SetTabActive(ui.subTabButtons.friends, state.subTab == "friends", string.format("Friends (%d)", friendsOnlineCount))
-    Widgets.SetTabActive(
-        ui.subTabButtons.guild,
-        state.subTab == "guild",
-        inGuild and string.format("Guild (%d)", guildOnlineCount) or "Guild"
-    )
-    Widgets.SetTabActive(
-        ui.subTabButtons.requests,
+    -- Update left sidebar items & active state
+    local activeGuildTab = (UI.GuildView and UI.GuildView.GetGuildTab and UI.GuildView.GetGuildTab()) or "roster"
+    local unreadGuild = 0
+    if Store.GetUnread then
+        unreadGuild = (Store.GetUnread("channel:Guild") or 0) + (Store.GetUnread("channel:Officer") or 0)
+    end
+    if ui.guildSectionHeader then
+        local c = inGuild and Theme.TEXT_GOLD or Theme.TEXT_MUTED
+        ui.guildSectionHeader:SetTextColor(c[1], c[2], c[3])
+    end
+
+    updateSidebarItemVisual(ui.sidebarItems["friends"], state.subTab == "friends", tostring(friendsOnlineCount), false, false)
+    updateSidebarItemVisual(
+        ui.sidebarItems["requests"],
         state.subTab == "requests",
-        inviteCount > 0 and string.format("Requests |cffffd100(%d)|r", inviteCount) or "Requests (0)"
+        tostring(inviteCount),
+        inviteCount > 0,
+        false
     )
-    Widgets.SetTabActive(ui.subTabButtons.ignore, state.subTab == "ignore", string.format("Ignore (%d)", ignoreCount))
+    updateSidebarItemVisual(ui.sidebarItems["ignore"], state.subTab == "ignore", tostring(ignoreCount), false, false)
+    updateSidebarItemVisual(
+        ui.sidebarItems["guild:roster"],
+        state.subTab == "guild" and activeGuildTab == "roster",
+        inGuild and tostring(guildOnlineCount) or nil,
+        false,
+        not inGuild
+    )
+    updateSidebarItemVisual(
+        ui.sidebarItems["guild:chat"],
+        state.subTab == "guild" and activeGuildTab == "chat",
+        (inGuild and unreadGuild > 0) and tostring(unreadGuild) or nil,
+        unreadGuild > 0,
+        not inGuild
+    )
+    updateSidebarItemVisual(
+        ui.sidebarItems["guild:bank"],
+        state.subTab == "guild" and activeGuildTab == "bank",
+        nil,
+        false,
+        not inGuild
+    )
+    updateSidebarItemVisual(
+        ui.sidebarItems["guild:info"],
+        state.subTab == "guild" and activeGuildTab == "info",
+        nil,
+        false,
+        not inGuild
+    )
 
     -- Status button (optimistically reflects a just-selected status while Battle.net confirms)
     local displayStatus = selfStatus
@@ -948,6 +1059,7 @@ function SocialView.OnSizeChanged()
     if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
         return
     end
+    clampSidebarScroll()
     if state.subTab == "guild" then
         if UI.GuildView and UI.GuildView.OnSizeChanged then
             UI.GuildView.OnSizeChanged()
@@ -995,41 +1107,161 @@ function SocialView.Mount(container, mainFrame)
     ui.bodyFrame = container
     ui.mainFrame = mainFrame
 
-    -- Top bar: sub-tabs + presence status picker
-    local subTabBar = CreateFrame("Frame", nil, container)
-    subTabBar:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
-    subTabBar:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, 0)
-    subTabBar:SetHeight(24)
-    ui.subTabBar = subTabBar
+    -- Left sidebar rail: scrollable People + Guild navigation above bottom presence status picker
+    local sidebarPanel = CreateFrame("Frame", nil, container)
+    sidebarPanel:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
+    sidebarPanel:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 0, 22)
+    sidebarPanel:SetWidth(SIDEBAR_WIDTH)
+    Widgets.StylePanel(sidebarPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
+    ui.sidebarPanel = sidebarPanel
 
-    local subDefs = {
-        { key = "friends", label = "Friends", width = 86 },
-        { key = "guild", label = "Guild", width = 74 },
-        { key = "requests", label = "Requests", width = 78 },
-        { key = "ignore", label = "Ignore", width = 62 },
-    }
-    local prevTab = nil
-    for i = 1, #subDefs do
-        local def = subDefs[i]
-        local btn = Widgets.CreateTabButton(subTabBar, def.label, function()
-            SocialView.SetSubTab(def.key)
-        end, { width = def.width, height = 22 })
-        if prevTab then
-            btn:SetPoint("LEFT", prevTab, "RIGHT", 4, 0)
-        else
-            btn:SetPoint("LEFT", subTabBar, "LEFT", 0, 0)
-        end
-        ui.subTabButtons[def.key] = btn
-        prevTab = btn
+    local sidebarScroll = CreateFrame("ScrollFrame", nil, sidebarPanel)
+    sidebarScroll:SetPoint("TOPLEFT", sidebarPanel, "TOPLEFT", 0, -2)
+    sidebarScroll:SetPoint("BOTTOMRIGHT", sidebarPanel, "BOTTOMRIGHT", 0, 36)
+    sidebarScroll:EnableMouseWheel(true)
+    ui.sidebarScroll = sidebarScroll
+
+    local sidebarScrollChild = CreateFrame("Frame", nil, sidebarScroll)
+    sidebarScrollChild:SetWidth(SIDEBAR_WIDTH)
+    sidebarScroll:SetScrollChild(sidebarScrollChild)
+    ui.sidebarScrollChild = sidebarScrollChild
+
+    local sideY = 4
+    local function addSectionHeader(title)
+        local hdr = sidebarScrollChild:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        hdr:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 10, -sideY)
+        hdr:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -8, -sideY)
+        hdr:SetHeight(SIDEBAR_HEADER_HEIGHT)
+        hdr:SetJustifyH("LEFT")
+        hdr:SetText(title)
+        hdr:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        sideY = sideY + SIDEBAR_HEADER_HEIGHT + 2
+        return hdr
     end
 
-    local ACTION_BTN_WIDTH = 86
+    local function addSidebarItem(key, labelText, onClick)
+        local btn = CreateFrame("Button", nil, sidebarScrollChild)
+        btn:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 4, -sideY)
+        btn:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -4, -sideY)
+        btn:SetHeight(SIDEBAR_ROW_HEIGHT)
 
-    local statusBtn = Widgets.CreateActionButton(subTabBar, "   Online", function(self)
+        local bg = btn:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(btn)
+        bg:SetColorTexture(0, 0, 0, 0)
+        btn._bg = bg
+
+        local accent = btn:CreateTexture(nil, "ARTWORK")
+        accent:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -2)
+        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 2)
+        accent:SetWidth(3)
+        Widgets.SetColor(accent, Theme.ACCENT)
+        accent:Hide()
+        btn._accent = accent
+
+        local badge = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        badge:SetPoint("RIGHT", btn, "RIGHT", -7, 0)
+        badge:SetJustifyH("RIGHT")
+        badge:Hide()
+        btn._badge = badge
+
+        local lbl = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        lbl:SetPoint("LEFT", btn, "LEFT", 10, 0)
+        lbl:SetPoint("RIGHT", badge, "LEFT", -6, 0)
+        lbl:SetJustifyH("LEFT")
+        lbl:SetWordWrap(false)
+        lbl:SetText(labelText)
+        btn._label = lbl
+
+        btn:SetScript("OnEnter", function(self)
+            if not self._isActive and self._bg then
+                Widgets.SetColor(self._bg, Theme.ROW_SIDEBAR_HOVER)
+            end
+        end)
+        btn:SetScript("OnLeave", function(self)
+            if not self._isActive and self._bg then
+                self._bg:SetColorTexture(0, 0, 0, 0)
+            end
+        end)
+        btn:SetScript("OnClick", function()
+            Util.PlayUISound("click")
+            onClick()
+        end)
+
+        ui.sidebarItems[key] = btn
+        sideY = sideY + SIDEBAR_ROW_HEIGHT + 2
+        return btn
+    end
+
+    addSectionHeader("PEOPLE")
+    addSidebarItem("friends", "Friends", function()
+        SocialView.SetSubTab("friends")
+    end)
+    addSidebarItem("requests", "Requests", function()
+        SocialView.SetSubTab("requests")
+    end)
+    addSidebarItem("ignore", "Ignore", function()
+        SocialView.SetSubTab("ignore")
+    end)
+
+    sideY = sideY + 4
+    local sideDiv = sidebarScrollChild:CreateTexture(nil, "ARTWORK")
+    sideDiv:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 8, -sideY)
+    sideDiv:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -8, -sideY)
+    sideDiv:SetHeight(1)
+    Widgets.SetColor(sideDiv, Theme.DIVIDER)
+    sideY = sideY + 8
+
+    ui.guildSectionHeader = addSectionHeader("GUILD")
+    local guildNavDefs = {
+        { key = "roster", label = "Roster" },
+        { key = "chat", label = "Chat" },
+        { key = "bank", label = "Bank" },
+        { key = "info", label = "Info" },
+    }
+    for i = 1, #guildNavDefs do
+        local def = guildNavDefs[i]
+        addSidebarItem("guild:" .. def.key, def.label, function()
+            local wasGuild = (state.subTab == "guild")
+            state.subTab = "guild"
+            state.confirmRemoveKey = nil
+            if not wasGuild and Actions.RequestGuildRoster then
+                Actions.RequestGuildRoster()
+            end
+            if UI.GuildView and UI.GuildView.SetGuildTab then
+                UI.GuildView.SetGuildTab(def.key)
+            else
+                SocialView.Refresh()
+            end
+        end)
+    end
+
+    state.sidebarContentHeight = math.max(1, sideY + 4)
+    sidebarScrollChild:SetHeight(state.sidebarContentHeight)
+    sidebarScroll:SetScript("OnMouseWheel", function(self, delta)
+        local viewH = self:GetHeight() or 1
+        local maxScroll = math.max(0, (state.sidebarContentHeight or 1) - viewH)
+        if maxScroll <= 0 then
+            self:SetVerticalScroll(0)
+            return
+        end
+        local cur = self:GetVerticalScroll() or 0
+        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * SIDEBAR_ROW_HEIGHT)))
+        self:SetVerticalScroll(nextVal)
+    end)
+
+    -- Bottom of sidebar: Presence status picker
+    local statusDiv = sidebarPanel:CreateTexture(nil, "ARTWORK")
+    statusDiv:SetPoint("BOTTOMLEFT", sidebarPanel, "BOTTOMLEFT", 8, 34)
+    statusDiv:SetPoint("BOTTOMRIGHT", sidebarPanel, "BOTTOMRIGHT", -8, 34)
+    statusDiv:SetHeight(1)
+    Widgets.SetColor(statusDiv, Theme.DIVIDER)
+
+    local statusBtn = Widgets.CreateActionButton(sidebarPanel, "   Online", function(self)
         showStatusMenu(self)
     end)
-    statusBtn:SetSize(ACTION_BTN_WIDTH, 22)
-    statusBtn:SetPoint("RIGHT", subTabBar, "RIGHT", 0, 0)
+    statusBtn:SetPoint("BOTTOMLEFT", sidebarPanel, "BOTTOMLEFT", 6, 6)
+    statusBtn:SetPoint("BOTTOMRIGHT", sidebarPanel, "BOTTOMRIGHT", -6, 6)
+    statusBtn:SetHeight(22)
     local statusDot = statusBtn:CreateTexture(nil, "OVERLAY")
     statusDot:SetSize(8, 8)
     statusDot:SetPoint("LEFT", statusBtn, "LEFT", 10, 0)
@@ -1038,10 +1270,18 @@ function SocialView.Mount(container, mainFrame)
     Widgets.AttachTooltip(statusBtn, "Presence Status", "Switch your Battle.net status (Online, AFK, DND, or Appear Offline).")
     ui.statusBtn = statusBtn
 
-    -- Row 2 (Friends): Broadcast input + Add Friend button
-    local broadcastRow = CreateFrame("Frame", nil, container)
-    broadcastRow:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -6)
-    broadcastRow:SetPoint("TOPRIGHT", subTabBar, "BOTTOMRIGHT", 0, -6)
+    -- Right content area
+    local contentArea = CreateFrame("Frame", nil, container)
+    contentArea:SetPoint("TOPLEFT", sidebarPanel, "TOPRIGHT", 6, 0)
+    contentArea:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 22)
+    ui.contentArea = contentArea
+
+    local ACTION_BTN_WIDTH = 86
+
+    -- Row 1 (Friends): Broadcast input + Add Friend button
+    local broadcastRow = CreateFrame("Frame", nil, contentArea)
+    broadcastRow:SetPoint("TOPLEFT", contentArea, "TOPLEFT", 0, 0)
+    broadcastRow:SetPoint("TOPRIGHT", contentArea, "TOPRIGHT", 0, 0)
     broadcastRow:SetHeight(24)
     ui.broadcastRow = broadcastRow
 
@@ -1075,8 +1315,8 @@ function SocialView.Mount(container, mainFrame)
     broadcastInput:SetPoint("BOTTOMRIGHT", addFriendBtn, "BOTTOMLEFT", -6, 0)
     ui.broadcastInput = broadcastInput
 
-    -- Row 3 (Friends): Search + Offline toggle
-    local searchRow = CreateFrame("Frame", nil, container)
+    -- Row 2 (Friends): Search + Offline toggle
+    local searchRow = CreateFrame("Frame", nil, contentArea)
     searchRow:SetPoint("TOPLEFT", broadcastRow, "BOTTOMLEFT", 0, -6)
     searchRow:SetPoint("TOPRIGHT", broadcastRow, "BOTTOMRIGHT", 0, -6)
     searchRow:SetHeight(24)
@@ -1098,19 +1338,18 @@ function SocialView.Mount(container, mainFrame)
     ui.searchBox:SetPoint("BOTTOMRIGHT", offlineToggleBtn, "BOTTOMLEFT", -6, 0)
 
     -- Guild Hub Pane (delegated to GuildView)
-    local guildPane = CreateFrame("Frame", nil, container)
-    guildPane:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -6)
-    guildPane:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 22)
+    local guildPane = CreateFrame("Frame", nil, contentArea)
+    guildPane:SetAllPoints(contentArea)
     guildPane:Hide()
     ui.guildPane = guildPane
     if UI.GuildView and UI.GuildView.Mount then
         UI.GuildView.Mount(guildPane, mainFrame)
     end
 
-    -- Row 2 (Ignore): Add Ignore input + button
-    local ignoreRow = CreateFrame("Frame", nil, container)
-    ignoreRow:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -6)
-    ignoreRow:SetPoint("TOPRIGHT", subTabBar, "BOTTOMRIGHT", 0, -6)
+    -- Row 1 (Ignore): Add Ignore input + button
+    local ignoreRow = CreateFrame("Frame", nil, contentArea)
+    ignoreRow:SetPoint("TOPLEFT", contentArea, "TOPLEFT", 0, 0)
+    ignoreRow:SetPoint("TOPRIGHT", contentArea, "TOPRIGHT", 0, 0)
     ignoreRow:SetHeight(24)
     ignoreRow:Hide()
     ui.ignoreRow = ignoreRow
@@ -1142,7 +1381,7 @@ function SocialView.Mount(container, mainFrame)
     ui.ignoreInput = ignoreInput
 
     -- List panel + scroll frame
-    local listPanel = CreateFrame("Frame", nil, container)
+    local listPanel = CreateFrame("Frame", nil, contentArea)
     Widgets.StylePanel(listPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
     ui.listPanel = listPanel
 
