@@ -32,6 +32,8 @@ local ui = {
     bodyFrame = nil,
     mainFrame = nil,
     sidebarPanel = nil,
+    sidebarScroll = nil,
+    sidebarScrollChild = nil,
     contentArea = nil,
     sidebarItems = {},
     guildSectionHeader = nil,
@@ -66,6 +68,7 @@ local state = {
     searchQuery = "",
     showOffline = true,
     lastContentHeight = 1,
+    sidebarContentHeight = 1,
     lastBroadcastSynced = nil,
     confirmRemoveKey = nil,
     optimisticStatus = nil,
@@ -281,6 +284,17 @@ local function getMaxScroll()
     end
     local viewH = ui.scrollFrame:GetHeight() or 1
     return math.max(0, state.lastContentHeight - viewH)
+end
+
+local function clampSidebarScroll()
+    if not ui.sidebarScroll then
+        return
+    end
+    local viewH = ui.sidebarScroll:GetHeight() or 1
+    local maxScroll = math.max(0, (state.sidebarContentHeight or 1) - viewH)
+    if (ui.sidebarScroll:GetVerticalScroll() or 0) > maxScroll then
+        ui.sidebarScroll:SetVerticalScroll(maxScroll)
+    end
 end
 
 local function updateScrollbar()
@@ -1045,6 +1059,7 @@ function SocialView.OnSizeChanged()
     if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
         return
     end
+    clampSidebarScroll()
     if state.subTab == "guild" then
         if UI.GuildView and UI.GuildView.OnSizeChanged then
             UI.GuildView.OnSizeChanged()
@@ -1092,7 +1107,7 @@ function SocialView.Mount(container, mainFrame)
     ui.bodyFrame = container
     ui.mainFrame = mainFrame
 
-    -- Left sidebar rail: People + Guild navigation + bottom presence status picker
+    -- Left sidebar rail: scrollable People + Guild navigation above bottom presence status picker
     local sidebarPanel = CreateFrame("Frame", nil, container)
     sidebarPanel:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
     sidebarPanel:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 0, 22)
@@ -1100,11 +1115,22 @@ function SocialView.Mount(container, mainFrame)
     Widgets.StylePanel(sidebarPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
     ui.sidebarPanel = sidebarPanel
 
-    local sideY = 6
+    local sidebarScroll = CreateFrame("ScrollFrame", nil, sidebarPanel)
+    sidebarScroll:SetPoint("TOPLEFT", sidebarPanel, "TOPLEFT", 0, -2)
+    sidebarScroll:SetPoint("BOTTOMRIGHT", sidebarPanel, "BOTTOMRIGHT", 0, 36)
+    sidebarScroll:EnableMouseWheel(true)
+    ui.sidebarScroll = sidebarScroll
+
+    local sidebarScrollChild = CreateFrame("Frame", nil, sidebarScroll)
+    sidebarScrollChild:SetWidth(SIDEBAR_WIDTH)
+    sidebarScroll:SetScrollChild(sidebarScrollChild)
+    ui.sidebarScrollChild = sidebarScrollChild
+
+    local sideY = 4
     local function addSectionHeader(title)
-        local hdr = sidebarPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        hdr:SetPoint("TOPLEFT", sidebarPanel, "TOPLEFT", 10, -sideY)
-        hdr:SetPoint("TOPRIGHT", sidebarPanel, "TOPRIGHT", -8, -sideY)
+        local hdr = sidebarScrollChild:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        hdr:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 10, -sideY)
+        hdr:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -8, -sideY)
         hdr:SetHeight(SIDEBAR_HEADER_HEIGHT)
         hdr:SetJustifyH("LEFT")
         hdr:SetText(title)
@@ -1114,9 +1140,9 @@ function SocialView.Mount(container, mainFrame)
     end
 
     local function addSidebarItem(key, labelText, onClick)
-        local btn = CreateFrame("Button", nil, sidebarPanel)
-        btn:SetPoint("TOPLEFT", sidebarPanel, "TOPLEFT", 4, -sideY)
-        btn:SetPoint("TOPRIGHT", sidebarPanel, "TOPRIGHT", -4, -sideY)
+        local btn = CreateFrame("Button", nil, sidebarScrollChild)
+        btn:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 4, -sideY)
+        btn:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -4, -sideY)
         btn:SetHeight(SIDEBAR_ROW_HEIGHT)
 
         local bg = btn:CreateTexture(nil, "BACKGROUND")
@@ -1178,9 +1204,9 @@ function SocialView.Mount(container, mainFrame)
     end)
 
     sideY = sideY + 4
-    local sideDiv = sidebarPanel:CreateTexture(nil, "ARTWORK")
-    sideDiv:SetPoint("TOPLEFT", sidebarPanel, "TOPLEFT", 8, -sideY)
-    sideDiv:SetPoint("TOPRIGHT", sidebarPanel, "TOPRIGHT", -8, -sideY)
+    local sideDiv = sidebarScrollChild:CreateTexture(nil, "ARTWORK")
+    sideDiv:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 8, -sideY)
+    sideDiv:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -8, -sideY)
     sideDiv:SetHeight(1)
     Widgets.SetColor(sideDiv, Theme.DIVIDER)
     sideY = sideY + 8
@@ -1208,6 +1234,20 @@ function SocialView.Mount(container, mainFrame)
             end
         end)
     end
+
+    state.sidebarContentHeight = math.max(1, sideY + 4)
+    sidebarScrollChild:SetHeight(state.sidebarContentHeight)
+    sidebarScroll:SetScript("OnMouseWheel", function(self, delta)
+        local viewH = self:GetHeight() or 1
+        local maxScroll = math.max(0, (state.sidebarContentHeight or 1) - viewH)
+        if maxScroll <= 0 then
+            self:SetVerticalScroll(0)
+            return
+        end
+        local cur = self:GetVerticalScroll() or 0
+        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * SIDEBAR_ROW_HEIGHT)))
+        self:SetVerticalScroll(nextVal)
+    end)
 
     -- Bottom of sidebar: Presence status picker
     local statusDiv = sidebarPanel:CreateTexture(nil, "ARTWORK")
