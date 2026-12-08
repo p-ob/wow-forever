@@ -10,5 +10,8 @@
 
 Store.lua
 Scanner.lua
+GuildBankScanner.lua
 Tooltip.lua
+Depositor.lua
+BankButton.lua
 Events.lua

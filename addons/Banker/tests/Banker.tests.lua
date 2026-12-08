@@ -7,7 +7,22 @@ local function loadBanker()
     _G.issecretvalue = nil
     _G.C_Bank = nil
     _G.C_Container = nil
+    _G.C_GuildBank = nil
     _G.C_Item = nil
+    _G.C_Timer = nil
+    _G.IsInGuild = nil
+    _G.GetGuildInfo = nil
+    _G.GetRealmName = nil
+    _G.GetNumGuildBankTabs = nil
+    _G.GetGuildBankTabInfo = nil
+    _G.GetCurrentGuildBankTab = nil
+    _G.QueryGuildBankTab = nil
+    _G.GetGuildBankItemInfo = nil
+    _G.GetGuildBankItemLink = nil
+    _G.BankFrame = nil
+    _G.DEFAULT_CHAT_FRAME = nil
+    _G.SlashCmdList = {}
+    _G.SLASH_BANKER1 = nil
     _G.TooltipDataProcessor = nil
     _G.GameTooltip = nil
     _G.ItemRefTooltip = nil
@@ -16,6 +31,12 @@ local function loadBanker()
     _G.Enum = {
         BankType = { Character = 0, Account = 2 },
         BagIndex = {
+            Backpack = 0,
+            Bag_1 = 1,
+            Bag_2 = 2,
+            Bag_3 = 3,
+            Bag_4 = 4,
+            ReagentBag = 5,
             Characterbanktab = -2,
             CharacterBankTab_1 = 6,
             CharacterBankTab_2 = 7,
@@ -25,7 +46,39 @@ local function loadBanker()
 
     local registeredEvents = {}
     local onEventHandler = nil
-    _G.CreateFrame = function()
+    _G.CreateFrame = function(frameType)
+        if frameType == "Button" then
+            local scripts = {}
+            local btn = {
+                text = "",
+                enabled = true,
+                shown = false,
+                frameLevel = 1,
+                scripts = scripts,
+                SetSize = function() end,
+                SetPoint = function() end,
+                SetFrameLevel = function(self, level)
+                    self.frameLevel = level
+                end,
+                SetText = function(self, text)
+                    self.text = text
+                end,
+                SetEnabled = function(self, enabled)
+                    self.enabled = enabled
+                end,
+                Show = function(self)
+                    self.shown = true
+                end,
+                Hide = function(self)
+                    self.shown = false
+                end,
+                SetScript = function(_, scriptType, fn)
+                    scripts[scriptType] = fn
+                end,
+            }
+            return btn
+        end
+
         return {
             RegisterEvent = function(_, ev)
                 registeredEvents[ev] = true
@@ -41,7 +94,10 @@ local function loadBanker()
     local ns = {}
     Mock.LoadModule("addons/Banker/src/Store.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Scanner.lua", "Banker", ns)
+    Mock.LoadModule("addons/Banker/src/GuildBankScanner.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Tooltip.lua", "Banker", ns)
+    Mock.LoadModule("addons/Banker/src/Depositor.lua", "Banker", ns)
+    Mock.LoadModule("addons/Banker/src/BankButton.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Events.lua", "Banker", ns)
 
     local function fireEvent(event, ...)
@@ -323,6 +379,615 @@ return function(T)
                 ns.Tooltip.OnTooltipItem(fakeTooltip, { id = secretToken })
                 ns.Tooltip.OnTooltipItem(fakeTooltip, { id = secretToken, hyperlink = secretToken })
                 T.assertEqual(added, 0, "skips tooltip line when tooltip item data or hyperlink is secret")
+            end,
+        },
+        {
+            name = "Depositor finds matching bag items, skips locked items, and deposits into character bank",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function()
+                        return { 6 }
+                    end,
+                }
+                _G.C_Item = {
+                    GetItemMaxStackSizeByID = function()
+                        return 20
+                    end,
+                }
+
+                local containers = {
+                    -- Player bags
+                    [0] = {
+                        numSlots = 4,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 12, isLocked = false, itemName = "Linen Cloth" },
+                            [2] = { itemID = 9999, stackCount = 1, isLocked = false, itemName = "Hearthstone" },
+                            [3] = { itemID = 2589, stackCount = 5, isLocked = true, itemName = "Linen Cloth" },
+                        },
+                    },
+                    [1] = {
+                        numSlots = 4,
+                        slots = {
+                            [2] = { itemID = 4306, stackCount = 8, isLocked = false, itemName = "Silk Cloth" },
+                        },
+                    },
+                    -- Character bank tab 1
+                    [6] = {
+                        numSlots = 4,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 10, isLocked = false, itemName = "Linen Cloth" },
+                            [2] = { itemID = 4306, stackCount = 20, isLocked = false, itemName = "Silk Cloth" },
+                        },
+                    },
+                }
+
+                local usedCalls = {}
+                local messages = {}
+                _G.DEFAULT_CHAT_FRAME = {
+                    AddMessage = function(_, msg)
+                        messages[#messages + 1] = msg
+                    end,
+                }
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot, unitToken, bankType, reagentBankOpen)
+                        usedCalls[#usedCalls + 1] = {
+                            bagID = bagID,
+                            slot = slot,
+                            unitToken = unitToken,
+                            bankType = bankType,
+                            reagentBankOpen = reagentBankOpen,
+                        }
+                        containers[bagID].slots[slot] = nil
+                    end,
+                }
+
+                -- Closed bank returns no matches
+                T.assertEqual(#ns.Depositor.FindMatchingBagSlots(), 0, "returns no matches while bank is closed")
+
+                fireEvent("BANKFRAME_OPENED")
+                local matches = ns.Depositor.FindMatchingBagSlots()
+                T.assertEqual(#matches, 2, "finds two unlocked matching stacks")
+                T.assertEqual(matches[1].itemID, 2589, "first match is Linen Cloth")
+                T.assertEqual(matches[2].itemID, 4306, "second match is Silk Cloth")
+
+                local doneStacks, doneItems, doneSkipped = nil, nil, nil
+                local started = ns.Depositor.DepositMatching(function(s, i, skipped)
+                    doneStacks, doneItems, doneSkipped = s, i, skipped
+                end)
+
+                T.assertTrue(started, "starts deposit run")
+                T.assertEqual(#usedCalls, 2, "deposits both matching stacks")
+                T.assertEqual(usedCalls[1].bagID, 0, "first call uses backpack")
+                T.assertEqual(usedCalls[1].slot, 1, "first call uses slot 1")
+                T.assertEqual(usedCalls[1].bankType, _G.Enum.BankType.Character, "targets character bank")
+                T.assertEqual(usedCalls[2].bagID, 1, "second call uses bag 1")
+                T.assertEqual(usedCalls[2].slot, 2, "second call uses slot 2")
+                T.assertEqual(doneStacks, 2, "reports 2 deposited stacks")
+                T.assertEqual(doneItems, 20, "reports 20 deposited items")
+                T.assertEqual(doneSkipped, 0, "reports 0 skipped")
+                T.assertTrue(#messages > 0, "prints summary message to chat")
+            end,
+        },
+        {
+            name = "Depositor stops cleanly when bank is full except for partial stacks with room",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function()
+                        return { 6 }
+                    end,
+                }
+                _G.C_Item = {
+                    GetItemMaxStackSizeByID = function()
+                        return 20
+                    end,
+                }
+
+                local containers = {
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 5, isLocked = false }, -- bank has partial stack (15/20)
+                            [2] = { itemID = 4306, stackCount = 5, isLocked = false }, -- bank stack is full (20/20), 0 free slots
+                        },
+                    },
+                    [6] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 15, isLocked = false },
+                            [2] = { itemID = 4306, stackCount = 20, isLocked = false },
+                        },
+                    },
+                }
+
+                local usedSlots = {}
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot)
+                        usedSlots[#usedSlots + 1] = bagID .. ":" .. slot
+                        containers[bagID].slots[slot] = nil
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+                local doneStacks, doneItems, doneSkipped = nil, nil, nil
+                ns.Depositor.DepositMatching(function(s, i, skipped)
+                    doneStacks, doneItems, doneSkipped = s, i, skipped
+                end)
+
+                T.assertEqual(#usedSlots, 1, "only deposits item that fits in partial bank stack")
+                T.assertEqual(usedSlots[1], "0:1", "deposits Linen Cloth into partial stack")
+                T.assertEqual(doneStacks, 1, "reports 1 deposited stack")
+                T.assertEqual(doneItems, 5, "reports 5 deposited items")
+                T.assertEqual(doneSkipped, 1, "reports 1 skipped due to full bank")
+            end,
+        },
+        {
+            name = "Depositor cancels queued steps immediately when bank closes",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function()
+                        return { 6 }
+                    end,
+                }
+                local pendingTimer = nil
+                _G.C_Timer = {
+                    After = function(_, fn)
+                        pendingTimer = fn
+                    end,
+                }
+
+                local containers = {
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 10, isLocked = false },
+                            [2] = { itemID = 2589, stackCount = 5, isLocked = false },
+                        },
+                    },
+                    [6] = {
+                        numSlots = 4,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 5, isLocked = false },
+                        },
+                    },
+                }
+
+                local moveCount = 0
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot)
+                        moveCount = moveCount + 1
+                        containers[bagID].slots[slot] = nil
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+                ns.Depositor.DepositMatching()
+                T.assertEqual(moveCount, 1, "processes first item immediately")
+                T.assertTrue(ns.Depositor.IsDepositing(), "remains in depositing state while timer is queued")
+                T.assertTrue(type(pendingTimer) == "function", "schedules next deposit step via C_Timer")
+
+                -- Close the bank before the timer fires
+                fireEvent("BANKFRAME_CLOSED")
+                T.assertFalse(ns.Depositor.IsDepositing(), "clears depositing state on bank close")
+
+                -- Firing the stale timer callback must NOT call UseContainerItem
+                pendingTimer()
+                T.assertEqual(moveCount, 1, "does not deposit after bank closes")
+            end,
+        },
+        {
+            name = "BankButton updates count/enabled state on BankFrame and /banker deposit triggers deposit",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+
+                _G.BankFrame = {
+                    GetFrameLevel = function()
+                        return 10
+                    end,
+                }
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function()
+                        return { 6 }
+                    end,
+                }
+
+                local containers = {
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 6, isLocked = false, itemName = "Linen Cloth" },
+                        },
+                    },
+                    [6] = {
+                        numSlots = 4,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 4, isLocked = false, itemName = "Linen Cloth" },
+                        },
+                    },
+                }
+
+                local moved = 0
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot)
+                        moved = moved + 1
+                        containers[bagID].slots[slot] = nil
+                    end,
+                }
+
+                fireEvent("ADDON_LOADED", "Banker")
+                T.assertEqual(_G.SLASH_BANKER1, "/banker", "registers /banker slash command")
+
+                fireEvent("BANKFRAME_OPENED")
+                local btn = ns.BankButton.GetButton()
+                T.assertTrue(btn ~= nil, "creates Deposit Matching button on BankFrame")
+                T.assertTrue(btn.shown, "shows button when bank is open")
+                T.assertTrue(btn.enabled, "enables button when matching items exist")
+                T.assertEqual(btn.text, "Deposit Matching (1)", "displays matching stack count")
+
+                -- Trigger via slash command
+                _G.SlashCmdList["BANKER"]("deposit")
+                T.assertEqual(moved, 1, "/banker deposit moves matching item")
+                T.assertFalse(btn.enabled, "disables button once no matching items remain")
+                T.assertEqual(btn.text, "Deposit Matching", "clears count when 0 matches remain")
+
+                fireEvent("BANKFRAME_CLOSED")
+                T.assertFalse(btn.shown, "hides button when bank closes")
+            end,
+        },
+        {
+            name = "GuildBankScanner queries viewable tabs, caches per guild, and Tooltip shows In Guild Bank only when > 0",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+
+                local postCallFn = nil
+                _G.TooltipDataProcessor = {
+                    AddTooltipPostCall = function(dataType, fn)
+                        if dataType == _G.Enum.TooltipDataType.Item then
+                            postCallFn = fn
+                        end
+                    end,
+                }
+
+                local inGuild = true
+                local guildName = "Knights of Camelot"
+                _G.IsInGuild = function()
+                    return inGuild
+                end
+                _G.GetGuildInfo = function()
+                    return guildName
+                end
+                _G.GetRealmName = function()
+                    return "Forever"
+                end
+                _G.C_GuildBank = {
+                    IsGuildBankEnabled = function()
+                        return true
+                    end,
+                }
+                _G.GetNumGuildBankTabs = function()
+                    return 3
+                end
+                _G.GetGuildBankTabInfo = function(tab)
+                    if tab == 3 then
+                        return "Officers", 123, false -- not viewable
+                    end
+                    return "Tab " .. tostring(tab), 123, true
+                end
+                _G.GetCurrentGuildBankTab = function()
+                    return 1
+                end
+
+                local queriedTabs = {}
+                _G.QueryGuildBankTab = function(tab)
+                    queriedTabs[#queriedTabs + 1] = tab
+                end
+
+                local gbSlots = {
+                    [1] = {
+                        [1] = { texture = 111, count = 20, link = "|cffffffff|Hitem:2589::::::::60:::::::|h[Linen Cloth]|h|r" },
+                        [2] = { texture = 111, count = 5, link = "|cffffffff|Hitem:2589::::::::60:::::::|h[Linen Cloth]|h|r" },
+                    },
+                    [2] = {
+                        [1] = { texture = 222, count = 10, link = "|cffffffff|Hitem:2589::::::::60:::::::|h[Linen Cloth]|h|r" },
+                    },
+                    [3] = {
+                        [1] = { texture = 333, count = 99, link = "|cffffffff|Hitem:2589::::::::60:::::::|h[Linen Cloth]|h|r" },
+                    },
+                }
+
+                _G.GetGuildBankItemInfo = function(tab, slot)
+                    local entry = gbSlots[tab] and gbSlots[tab][slot]
+                    if entry then
+                        return entry.texture, entry.count
+                    end
+                    return nil, 0
+                end
+                _G.GetGuildBankItemLink = function(tab, slot)
+                    local entry = gbSlots[tab] and gbSlots[tab][slot]
+                    return entry and entry.link or nil
+                end
+
+                fireEvent("ADDON_LOADED", "Banker")
+                fireEvent("GUILDBANKFRAME_OPENED")
+                -- Sequential tab queries: tab 1 queried on open, tab 2 after tab 1 completes
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED")
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED")
+
+                T.assertEqual(#queriedTabs, 2, "queries only viewable guild bank tabs")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 35, "sums stacks across viewable tabs and skips unviewable tab 3")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(9999), 0, "returns 0 for item not in guild bank")
+
+                -- Tooltip shows In Bank + In Guild Bank for item present in guild bank
+                local doubleLines = {}
+                local fakeTooltip = {
+                    AddDoubleLine = function(_, left, right, lr, lg, lb, rr, rg, rb)
+                        doubleLines[#doubleLines + 1] = {
+                            left = left,
+                            right = right,
+                            lr = lr,
+                            lg = lg,
+                            lb = lb,
+                            rr = rr,
+                            rg = rg,
+                            rb = rb,
+                        }
+                    end,
+                }
+
+                postCallFn(fakeTooltip, { id = 2589 })
+                T.assertEqual(#doubleLines, 2, "adds both In Bank and In Guild Bank lines when guild count > 0")
+                T.assertEqual(doubleLines[2].left, "In Guild Bank", "sets In Guild Bank label")
+                T.assertEqual(doubleLines[2].right, "35", "sets right-aligned guild bank count")
+                T.assertEqual(doubleLines[2].lg, 1.0, "uses guild-green label color")
+
+                -- Item with 0 in guild bank omits In Guild Bank line
+                postCallFn(fakeTooltip, { id = 9999 })
+                T.assertEqual(#doubleLines, 3, "omits In Guild Bank line when guild bank count is 0")
+
+                -- Switching guilds isolates cached counts
+                guildName = "Other Guild"
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 0, "does not show previous guild's items after switching guilds")
+
+                -- Leaving guild returns 0
+                guildName = "Knights of Camelot"
+                inGuild = false
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 0, "returns 0 when not in a guild")
+
+                fireEvent("GUILDBANKFRAME_CLOSED")
+                T.assertFalse(ns.GuildBankScanner.IsGuildBankOpen(), "clears guild bank open flag on close")
+            end,
+        },
+        {
+            name = "Depositor stale timer callback does not clobber a newer deposit run",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function()
+                        return { 6 }
+                    end,
+                }
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(_, fn)
+                        timers[#timers + 1] = fn
+                    end,
+                }
+
+                local containers = {
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 10, isLocked = false },
+                            [2] = { itemID = 2589, stackCount = 5, isLocked = false },
+                        },
+                    },
+                    [6] = {
+                        numSlots = 4,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 5, isLocked = false },
+                        },
+                    },
+                }
+
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot)
+                        containers[bagID].slots[slot] = nil
+                    end,
+                }
+
+                -- Start run 1, then close bank before timer 1 fires
+                fireEvent("BANKFRAME_OPENED")
+                ns.Depositor.DepositMatching()
+                local staleTimer = timers[1]
+                fireEvent("BANKFRAME_CLOSED")
+
+                -- Reopen bank and start run 2 with a fresh item
+                containers[0].slots[1] = { itemID = 2589, stackCount = 4, isLocked = false }
+                containers[0].slots[2] = { itemID = 2589, stackCount = 3, isLocked = false }
+                fireEvent("BANKFRAME_OPENED")
+                T.assertTrue(ns.Depositor.DepositMatching(), "starts second deposit run")
+                T.assertTrue(ns.Depositor.IsDepositing(), "second run is active")
+
+                -- Firing run 1's stale timer must NOT clear run 2's depositing state
+                staleTimer()
+                T.assertTrue(ns.Depositor.IsDepositing(), "stale timer does not cancel active newer run")
+            end,
+        },
+        {
+            name = "Depositor counts only actually transferred quantity on partial merge and GetDepositPreview reflects capacity",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function()
+                        return { 6 }
+                    end,
+                }
+                _G.C_Item = {
+                    GetItemMaxStackSizeByID = function()
+                        return 20
+                    end,
+                }
+
+                local containers = {
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 10, isLocked = false, itemName = "Linen Cloth" }, -- only 1 can fit
+                            [2] = { itemID = 4306, stackCount = 5, isLocked = false, itemName = "Silk Cloth" },   -- 0 can fit
+                        },
+                    },
+                    [6] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 19, isLocked = false }, -- 1 room left
+                            [2] = { itemID = 4306, stackCount = 20, isLocked = false }, -- 0 room left, 0 free slots
+                        },
+                    },
+                }
+
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot)
+                        -- Simulate partial merge: only 1 of 10 Linen Cloth moves into bank slot 1
+                        if bagID == 0 and slot == 1 then
+                            containers[0].slots[1].stackCount = 9
+                            containers[6].slots[1].stackCount = 20
+                        end
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+
+                local preview, skippedPreview = ns.Depositor.GetDepositPreview()
+                T.assertEqual(#preview, 1, "capacity-aware preview includes only stacks that can move")
+                T.assertEqual(preview[1].itemID, 2589, "preview includes Linen Cloth")
+                T.assertEqual(preview[1].stackCount, 1, "preview reports only the 1 item that fits")
+                T.assertEqual(skippedPreview, 2, "preview notes both partial overflow and full-bank skip")
+
+                local doneStacks, doneItems, doneSkipped = nil, nil, nil
+                ns.Depositor.DepositMatching(function(s, i, skipped)
+                    doneStacks, doneItems, doneSkipped = s, i, skipped
+                end)
+
+                T.assertEqual(doneStacks, 1, "counts 1 stack with transferred items")
+                T.assertEqual(doneItems, 1, "counts only the 1 actually transferred item, not all 10")
+                T.assertEqual(doneSkipped, 2, "records full bank for remaining items")
+            end,
+        },
+        {
+            name = "GuildBankScanner clears tabs that lose view permission and updates emptied tabs only after query completes",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.IsInGuild = function() return true end
+                _G.GetGuildInfo = function() return "Knights" end
+                _G.GetRealmName = function() return "Forever" end
+                _G.C_GuildBank = { IsGuildBankEnabled = function() return true end }
+                _G.GetNumGuildBankTabs = function() return 2 end
+                _G.GetCurrentGuildBankTab = function() return 1 end
+                _G.QueryGuildBankTab = function() end
+
+                local tab2Viewable = true
+                _G.GetGuildBankTabInfo = function(tab)
+                    if tab == 2 then
+                        return "Tab 2", 123, tab2Viewable
+                    end
+                    return "Tab 1", 123, true
+                end
+
+                local gbSlots = {
+                    [1] = { [1] = { texture = 1, count = 10, link = "|Hitem:2589|h[Linen]|h" } },
+                    [2] = { [1] = { texture = 1, count = 20, link = "|Hitem:4306|h[Silk]|h" } },
+                }
+                _G.GetGuildBankItemInfo = function(tab, slot)
+                    local e = gbSlots[tab] and gbSlots[tab][slot]
+                    return e and e.texture or nil, e and e.count or 0
+                end
+                _G.GetGuildBankItemLink = function(tab, slot)
+                    local e = gbSlots[tab] and gbSlots[tab][slot]
+                    return e and e.link or nil
+                end
+
+                -- Initial visit caches both tabs
+                fireEvent("GUILDBANKFRAME_OPENED")
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED") -- tab 1 done
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED") -- tab 2 done
+                fireEvent("GUILDBANKFRAME_CLOSED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 10, "caches tab 1 Linen")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 20, "caches tab 2 Silk")
+
+                -- Reopen when both tabs are empty before server data arrives:
+                -- selected tab 1 must NOT be wiped before GUILDBANKBAGSLOTS_CHANGED!
+                gbSlots[1] = {}
+                gbSlots[2] = {}
+                fireEvent("GUILDBANKFRAME_OPENED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 10, "retains cached tab 1 while query is pending")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 20, "retains cached tab 2 while query is pending")
+
+                -- Tab 1 query completes (confirmed empty) -> tab 1 cleared, tab 2 still retained
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 0, "clears confirmed-empty tab 1 after query completes")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 20, "still retains pending tab 2")
+
+                -- Tab 2 query completes (confirmed empty) -> non-selected tab 2 cleared!
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 0, "clears confirmed-empty non-selected tab 2 after query completes")
+                fireEvent("GUILDBANKFRAME_CLOSED")
+
+                -- Re-seed tab 2, then lose view permission on tab 2 -> must clear stale cache
+                ns.Store.SetGuildBankTabItems("Knights@Forever", 2, { [4306] = 15 })
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 15, "seeded tab 2 count")
+                tab2Viewable = false
+                fireEvent("GUILDBANKFRAME_OPENED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 0, "clears cached snapshot when tab loses view permission")
             end,
         },
     })
