@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
 ### Added
 - **Feature-rich Guild Hub (`Roster | Chat | Bank | Info`)** (#90): upgraded the **Social → Guild** tab into a four-view guild hub:
   - **Roster:** added sort options (`Rank`, `Name`, `Level`, `Zone`, `Last Online`), offline "last online" durations, and permission-gated officer actions (`Promote`, `Demote`, and two-step confirmed `Remove from Guild`).
