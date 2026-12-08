@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Party Awards rename leftover**: renamed the `"Chief Yapper"` award display title to `"Chief Squawker"` to match its `"chief_squawker"` ID.
 - **Concurrent Home vs. Instance group separation** (#95): tracked Home (`LE_PARTY_CATEGORY_HOME`) and Instance (`LE_PARTY_CATEGORY_INSTANCE`) groups independently so queuing into a dungeon or battleground no longer clobbers an active Home party, routed `/i` vs. `/p` messages and Leave actions to the appropriate party category, and handled `LEAVE_PARTY_CONFIRMATION`.
 - **Localized loot and `/roll` chat parsing** (#96): derived Lua patterns (supporting reordered `%N$s`/`%N$d` positional specifiers) from Blizzard's localized `LOOT_ROLL_*`, `LOOT_ITEM*`, and `RANDOM_ROLL_RESULT` global strings with English fallbacks so non-English clients capture loot rolls, winners, receipts, and `/roll` results.
+- **Hidden addon channel notices** (#102): filtered `CHAT_MSG_CHANNEL_NOTICE` events through `Util.IsHiddenAddonChannel()` so background addon sync channels (e.g. `CKH1L...`) no longer spam `Left channel:` / `Joined channel:` entries in `#System` and `All Chat`.
 
 ### Changed
 - **Social left sidebar navigation**: replaced the stacked horizontal sub-tab bars in **Social** (`Friends | Guild | Requests | Ignore`) and **Guild** (`Roster | Chat | Bank | Info`) with a single grouped left sidebar (`People` and `Guild`) matching the **Chat** tab, with the presence status selector anchored at the bottom of the rail.
