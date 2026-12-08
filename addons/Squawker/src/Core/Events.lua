@@ -1080,12 +1080,15 @@ function HANDLERS.CHAT_MSG_CHANNEL_NOTICE(_, noticeType, _, _, channelString, _,
     if not Util.HasSecret(noticeType, channelString, channelNumber, channelName) and type(noticeType) == "string" then
         local info = NOTABLE_CHANNEL_NOTICES[noticeType]
         if info then
-            local label = (type(channelString) == "string" and Util.Trim(channelString) ~= "")
-                and Util.Trim(channelString)
-                or ((type(channelName) == "string" and Util.Trim(channelName) ~= "") and Util.Trim(channelName) or "")
-            local msgText = (label ~= "") and (info.verb .. ": " .. label) or info.verb
-            local recorded, threadId, isSelf = Store.RecordSystemMessage(info.kind, msgText, "", nil, nil)
-            handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+            local normChannel = Util.NormalizeChannelName(channelName, channelString)
+            if not Util.IsHiddenAddonChannel(normChannel) then
+                local label = (type(channelString) == "string" and Util.Trim(channelString) ~= "")
+                    and Util.Trim(channelString)
+                    or ((type(channelName) == "string" and Util.Trim(channelName) ~= "") and Util.Trim(channelName) or "")
+                local msgText = (label ~= "") and (info.verb .. ": " .. label) or info.verb
+                local recorded, threadId, isSelf = Store.RecordSystemMessage(info.kind, msgText, "", nil, nil)
+                handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+            end
         end
     end
     onChannelWindowEvent()

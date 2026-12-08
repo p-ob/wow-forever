@@ -581,5 +581,28 @@ return function(T)
                 T.assertTrue(sys[6].m:find("5. SecretChan", 1, true) ~= nil, "channel notice includes channel label")
             end,
         },
+        {
+            name = "CHAT_MSG_CHANNEL_NOTICE suppresses hidden addon sync channels",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                Mock.LoadModule("addons/Squawker/src/Core/Events.lua", "Squawker", ns)
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+
+                -- Hidden hash/addon sync channels should be ignored
+                Mock.FireEvent("CHAT_MSG_CHANNEL_NOTICE", "YOU_LEFT", "", "", "9. CKH1L12655286Z1443", "", "", 0, 9, "CKH1L12655286Z1443")
+                Mock.FireEvent("CHAT_MSG_CHANNEL_NOTICE", "YOU_LEFT", "", "", "8. CKH1L2141704Z1443", "", "", 0, 8, "")
+                Mock.FireEvent("CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", "", "8. xtensionxtooltip2", "", "", 0, 8, "xtensionxtooltip2")
+
+                -- Normal channels should still be recorded
+                Mock.FireEvent("CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", "", "1. General - Desolace", "", "", 0, 1, "General - Desolace")
+                Mock.FireEvent("CHAT_MSG_CHANNEL_NOTICE", "YOU_LEFT", "", "", "4. World", "", "", 0, 4, "World")
+
+                local sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 2, "only non-hidden channel notices recorded")
+                T.assertEqual(sys[1].m, "Joined channel: 1. General - Desolace", "normal join recorded")
+                T.assertEqual(sys[2].m, "Left channel: 4. World", "normal leave recorded")
+            end,
+        },
     })
 end
