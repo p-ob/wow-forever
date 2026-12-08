@@ -898,14 +898,22 @@ local function sendFromComposeBox()
         return false
     end
     if trimmed:sub(1, 1) == "/" then
-        if Actions.ExecuteSlashCommand and Actions.ExecuteSlashCommand(trimmed) then
-            state.composeHistory:Push(text)
-            state.composeHistory:Reset()
-            state.whisperAutocomplete = nil
-            state.drafts[state.activeThreadId] = nil
-            ui.composeInput:SetText("")
-            state.pinnedToBottom = true
-            return false
+        if Actions.ExecuteSlashCommand then
+            local handled, unsentSlash = Actions.ExecuteSlashCommand(trimmed)
+            if handled then
+                state.composeHistory:Push(text)
+                state.composeHistory:Reset()
+                state.whisperAutocomplete = nil
+                if type(unsentSlash) == "string" and unsentSlash ~= "" then
+                    state.drafts[state.activeThreadId] = unsentSlash
+                    ui.composeInput:SetText(unsentSlash)
+                else
+                    state.drafts[state.activeThreadId] = nil
+                    ui.composeInput:SetText("")
+                end
+                state.pinnedToBottom = true
+                return false
+            end
         end
         local sourceThreadId = state.activeThreadId
         if tryHandleBareChannelSwitch(trimmed) then

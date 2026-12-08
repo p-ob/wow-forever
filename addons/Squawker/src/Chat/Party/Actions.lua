@@ -225,7 +225,10 @@ function Actions.SetPartyLootMethod(methodId, lootMasterName)
     end
     local master = lootMasterName
     if methodId == 2 and (type(master) ~= "string" or master == "") then
-        local selfName = UnitName and UnitName("player") or nil
+        local selfName = nil
+        if UnitName then
+            selfName = UnitName("player")
+        end
         if not Util.HasSecret(selfName) and type(selfName) == "string" and selfName ~= "" then
             master = selfName
         end

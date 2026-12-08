@@ -108,6 +108,7 @@ local function extractBNetFriendInfo(bn, friendIndex)
         classFilename = rawClass,
         areaName = ga and safeStr(ga.areaName) or nil,
         realmName = ga and (safeStr(ga.realmDisplayName) or safeStr(ga.realmName)) or nil,
+        playerGuid = ga and safeStr(ga.playerGuid) or nil,
         gameAccountID = (ga and not Util.HasSecret(ga.gameAccountID) and type(ga.gameAccountID) == "number") and ga.gameAccountID or nil,
         wowProjectID = (ga and not Util.HasSecret(ga.wowProjectID) and type(ga.wowProjectID) == "number") and ga.wowProjectID or nil,
         richPresence = ga and safeStr(ga.richPresence) or nil,
@@ -166,9 +167,8 @@ function Actions.RefreshFriendsCache()
                             bnetByKey[parsed.bnetKey] = parsed
                             bnetById[parsed.bnetAccountID] = parsed
 
-                            local ga = (type(bn.gameAccountInfo) == "table") and bn.gameAccountInfo or nil
-                            local pGuid = ga and ga.playerGuid or nil
-                            if type(pGuid) == "string" and pGuid ~= "" and not (hasanysecretvalues and hasanysecretvalues(pGuid)) then
+                            local pGuid = parsed.playerGuid
+                            if pGuid then
                                 ---@type SquawkerFriendStatus
                                 local bnStatus = {
                                     isFriend = true,

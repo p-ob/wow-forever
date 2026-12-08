@@ -1055,7 +1055,6 @@ end
 
 function ChatUI.RenderActiveConversation()
     local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
-    local needle = Util.Trim(state.threadSearchQuery):lower()
 
     if kind == "party" and not Store.GetPartyById(val) then
         state.activeThreadId = "all"
@@ -1274,14 +1273,16 @@ function ChatUI.RenderActiveConversation()
             return
         end
 
+        local posPartyQuery, excludePartyTerms = Util.ParseSearchQuery(state.threadSearchQuery)
+        local partyNeedle = posPartyQuery:lower()
+        local hasPartyFilter = (partyNeedle ~= "") or (#excludePartyTerms > 0)
         local msgs = party.messages or {}
-        local startIdx = (needle == "") and math.max(1, #msgs - MAX_RENDERED_MESSAGES + 1) or 1
+        local startIdx = hasPartyFilter and 1 or math.max(1, #msgs - MAX_RENDERED_MESSAGES + 1)
         for i = startIdx, #msgs do
             local m = msgs[i]
             local body = tostring(m.m or "")
-            local matchesSearch = (needle == "")
-                or body:lower():find(needle, 1, true)
-                or (m.senderName or ""):lower():find(needle, 1, true)
+            local matchesSearch = (not hasPartyFilter)
+                or Util.MatchesSearchQuery((body .. " " .. (m.senderName or "")):lower(), partyNeedle, excludePartyTerms)
             if matchesSearch then
                 local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
                 local sp = Store.GetPlayer(m.senderKey)
@@ -1293,8 +1294,8 @@ function ChatUI.RenderActiveConversation()
                     or (fPip .. string.format("|Hsquawkerplayer:%s|h%s|h", m.senderKey, coloredSender))
                 local linkified = Util.FormatChatText(body)
                 local msgText, isHighlight
-                if state.threadSearchQuery ~= "" then
-                    msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
+                if posPartyQuery ~= "" then
+                    msgText, isHighlight = Util.HighlightText(linkified, posPartyQuery, "ffd84d")
                 elseif not isSelf and m.senderKey ~= "" and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
                     local keywords, selfName = Store.GetActiveAlertKeywords()
                     msgText, isHighlight = Util.HighlightAlertKeywords(linkified, keywords, selfName, "ffaa33")
@@ -1477,16 +1478,19 @@ function ChatUI.RenderActiveConversation()
         local syncColors = Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() or false
         local bnetInHex = syncColors and Util.GetChannelColor("BNetWhisper") or "52c8ff"
         local bnetOutHex = syncColors and Util.GetChannelColor("BNetWhisperInform") or "82d8ff"
+        local posBNetQuery, excludeBNetTerms = Util.ParseSearchQuery(state.threadSearchQuery)
+        local bnetNeedle = posBNetQuery:lower()
+        local hasBNetFilter = (bnetNeedle ~= "") or (#excludeBNetTerms > 0)
         local bnMsgs = Store.GetBNetConversation(val)
-        local bnStartIdx = (needle == "") and math.max(1, #bnMsgs - MAX_RENDERED_MESSAGES + 1) or 1
+        local bnStartIdx = hasBNetFilter and 1 or math.max(1, #bnMsgs - MAX_RENDERED_MESSAGES + 1)
         for i = bnStartIdx, #bnMsgs do
             local m = bnMsgs[i]
             local body = tostring(m.m or "")
-            local matchesSearch = (needle == "") or body:lower():find(needle, 1, true)
+            local matchesSearch = (not hasBNetFilter) or Util.MatchesSearchQuery(body:lower(), bnetNeedle, excludeBNetTerms)
             if matchesSearch then
                 local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
                 local linkified = Util.FormatChatText(body)
-                local msgText, isHighlight = Util.HighlightText(linkified, state.threadSearchQuery, "ffd84d")
+                local msgText, isHighlight = Util.HighlightText(linkified, posBNetQuery, "ffd84d")
                 local senderDisplay = m.isOutgoing
                     and ("|cff" .. bnetOutHex .. "You|r")
                     or ("|cff" .. bnetInHex .. displayName .. "|r")

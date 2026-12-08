@@ -177,6 +177,7 @@
 ---@field classFilename? string
 ---@field areaName? string
 ---@field realmName? string
+---@field playerGuid? string
 ---@field gameAccountID? integer
 ---@field wowProjectID? integer
 ---@field richPresence? string
@@ -1150,7 +1151,7 @@
 ---@field GetJoinedChannelInfo fun(channelName: string): SquawkerJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): SquawkerSendTarget[]
 ---@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer, allowLeadingSlash?: boolean): boolean, string?
----@field ExecuteSlashCommand fun(text: string): boolean
+---@field ExecuteSlashCommand fun(text: string): boolean, string?
 ---@field SendWhisper fun(playerKey: string, player?: SquawkerPlayer, text: string): boolean, string?
 ---@field SendGroupChat fun(text: string): boolean, string?
 ---@field CanSendRaidWarning fun(): boolean

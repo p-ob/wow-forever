@@ -552,13 +552,19 @@ return function(T)
                 T.assertTrue(ns.Actions.ExecuteSlashCommand("/who 60 mage"), "/who handled natively")
                 T.assertEqual(whoSent[1], "60 mage", "sent /who query")
 
-                -- Partial multi-chunk failure returns unsent remainder
+                -- Partial multi-chunk failure returns unsent remainder (both direct and via slash shorthand)
                 callCount = 0
                 failOnCall = 2
                 local longMsg = string.rep("hello ", 55)
                 local okSent, remainder = ns.Actions.SendChat(longMsg, "SAY")
                 T.assertTrue(okSent, "partial send reports sent=true")
                 T.assertTrue(type(remainder) == "string" and #remainder > 0, "returns unsent remainder on chunk 2 failure")
+
+                callCount = 0
+                failOnCall = 2
+                local okSlash, slashRemainder = ns.Actions.ExecuteSlashCommand("/w Alice " .. longMsg)
+                T.assertTrue(okSlash, "partial shorthand send handled")
+                T.assertTrue(type(slashRemainder) == "string" and slashRemainder:sub(1, 9) == "/w Alice ", "preserves /w target prefix on partial shorthand failure")
 
                 _G.print = origPrint
             end,

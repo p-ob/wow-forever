@@ -441,15 +441,19 @@ function Actions.ExecuteSlashCommand(text)
     end
 
     -- 3. Chat channel shorthands (/s, /y, /p, /ra, /rw, /i, /bg, /g, /o, /w, /r, /1../9)
-    if cmd == "rw" and args ~= "" then
-        Actions.SendRaidWarning(args, true)
+    local function withRemainder(prefix, _, remainder)
+        if type(remainder) == "string" and remainder ~= "" then
+            return true, prefix .. " " .. remainder
+        end
         return true
+    end
+    if cmd == "rw" and args ~= "" then
+        return withRemainder("/" .. cmd, Actions.SendRaidWarning(args, true))
     end
     if (cmd == "w" or cmd == "whisper" or cmd == "t" or cmd == "tell") and args ~= "" then
         local target, msg = args:match("^(%S+)%s+(.+)$")
         if target and msg then
-            Actions.SendChat(msg, "WHISPER", target, nil, true)
-            return true
+            return withRemainder("/" .. cmd .. " " .. target, Actions.SendChat(msg, "WHISPER", target, nil, true))
         end
         return false
     end
@@ -461,21 +465,18 @@ function Actions.ExecuteSlashCommand(text)
                 local bnetKey = threadId:match("^bnet:(.+)$")
                 if bnetKey and bnetKey ~= "" and Actions.SendBNetWhisper then
                     local thread = Store and Store.GetBNetThread and Store.GetBNetThread(bnetKey) or nil
-                    Actions.SendBNetWhisper(bnetKey, args, thread and thread.lastAccountID or nil, true)
-                    return true
+                    return withRemainder("/" .. cmd, Actions.SendBNetWhisper(bnetKey, args, thread and thread.lastAccountID or nil, true))
                 end
                 local dmKey = threadId:match("^dm:(.+)$")
                 if dmKey and dmKey ~= "" then
-                    Actions.SendChat(args, "WHISPER", dmKey, nil, true)
-                    return true
+                    return withRemainder("/" .. cmd, Actions.SendChat(args, "WHISPER", dmKey, nil, true))
                 end
             end
         end
         if ChatEdit_GetLastTellTarget then
             local lastTell = ChatEdit_GetLastTellTarget()
             if not Util.HasSecret(lastTell) and type(lastTell) == "string" and lastTell ~= "" then
-                Actions.SendChat(args, "WHISPER", lastTell, nil, true)
-                return true
+                return withRemainder("/" .. cmd, Actions.SendChat(args, "WHISPER", lastTell, nil, true))
             end
         end
         if Store and Store.GetDMThreads then
@@ -491,11 +492,10 @@ function Actions.ExecuteSlashCommand(text)
             end
             if best then
                 if best.isBNet and Actions.SendBNetWhisper then
-                    Actions.SendBNetWhisper(best.bnetKey or best.playerKey, args, best.bnetAccountID, true)
+                    return withRemainder("/" .. cmd, Actions.SendBNetWhisper(best.bnetKey or best.playerKey, args, best.bnetAccountID, true))
                 else
-                    Actions.SendChat(args, "WHISPER", best.playerKey or best.name, nil, true)
+                    return withRemainder("/" .. cmd, Actions.SendChat(args, "WHISPER", best.playerKey or best.name, nil, true))
                 end
-                return true
             end
         end
         Util.Print("No recent whisper to reply to.")
@@ -505,14 +505,12 @@ function Actions.ExecuteSlashCommand(text)
     if chanNumStr and args ~= "" then
         local chanNum = tonumber(chanNumStr)
         if chanNum and chanNum >= 1 and chanNum <= 20 then
-            Actions.SendChat(args, "CHANNEL", chanNum, nil, true)
-            return true
+            return withRemainder("/" .. cmd, Actions.SendChat(args, "CHANNEL", chanNum, nil, true))
         end
     end
     local shorthandType = CHAT_SHORTHANDS[cmd]
     if shorthandType and args ~= "" then
-        Actions.SendChat(args, shorthandType, nil, nil, true)
-        return true
+        return withRemainder("/" .. cmd, Actions.SendChat(args, shorthandType, nil, nil, true))
     end
 
     -- 4. Safe utility commands (/reload, /rl, /played, /afk, /dnd, /join, /leave, /who, /inv)
