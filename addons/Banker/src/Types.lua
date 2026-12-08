@@ -23,6 +23,7 @@ BankerCharDB = nil
 ---@field HasScannedBank fun(): boolean
 ---@field GetCachedItemIDs fun(): integer[]
 ---@field SetGuildBankTabItems fun(guildKey: string, tabIndex: integer, items: table<integer, integer>, scannedAt?: integer)
+---@field ClearGuildBankTab fun(guildKey: string, tabIndex: integer)
 ---@field PruneGuildBankTabs fun(guildKey: string, maxTabs: integer)
 ---@field GetGuildBankCount fun(guildKey: string, itemID: integer): integer
 ---@field Reset fun()
@@ -47,6 +48,7 @@ BankerCharDB = nil
 ---@field GetCurrentGuildKey fun(): string?
 ---@field QueryAllTabs fun()
 ---@field ScanGuildBank fun(): boolean
+---@field OnGuildBankSlotsChanged fun()
 ---@field GetGuildBankCount fun(itemID: integer): integer
 
 ---@class BankerTooltip
@@ -69,6 +71,7 @@ BankerCharDB = nil
 ---@class BankerDepositor
 ---@field GetPlayerBagIDs fun(): integer[]
 ---@field FindMatchingBagSlots fun(): BankerDepositEntry[]
+---@field GetDepositPreview fun(): BankerDepositEntry[], integer
 ---@field IsDepositing fun(): boolean
 ---@field Cancel fun()
 ---@field DepositMatching fun(onComplete?: fun(depositedStacks: integer, depositedItems: integer, skippedFull: integer)): boolean

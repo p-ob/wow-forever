@@ -741,6 +741,9 @@ return function(T)
 
                 fireEvent("ADDON_LOADED", "Banker")
                 fireEvent("GUILDBANKFRAME_OPENED")
+                -- Sequential tab queries: tab 1 queried on open, tab 2 after tab 1 completes
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED")
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED")
 
                 T.assertEqual(#queriedTabs, 2, "queries only viewable guild bank tabs")
                 T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 35, "sums stacks across viewable tabs and skips unviewable tab 3")
@@ -784,6 +787,207 @@ return function(T)
 
                 fireEvent("GUILDBANKFRAME_CLOSED")
                 T.assertFalse(ns.GuildBankScanner.IsGuildBankOpen(), "clears guild bank open flag on close")
+            end,
+        },
+        {
+            name = "Depositor stale timer callback does not clobber a newer deposit run",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function()
+                        return { 6 }
+                    end,
+                }
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(_, fn)
+                        timers[#timers + 1] = fn
+                    end,
+                }
+
+                local containers = {
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 10, isLocked = false },
+                            [2] = { itemID = 2589, stackCount = 5, isLocked = false },
+                        },
+                    },
+                    [6] = {
+                        numSlots = 4,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 5, isLocked = false },
+                        },
+                    },
+                }
+
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot)
+                        containers[bagID].slots[slot] = nil
+                    end,
+                }
+
+                -- Start run 1, then close bank before timer 1 fires
+                fireEvent("BANKFRAME_OPENED")
+                ns.Depositor.DepositMatching()
+                local staleTimer = timers[1]
+                fireEvent("BANKFRAME_CLOSED")
+
+                -- Reopen bank and start run 2 with a fresh item
+                containers[0].slots[1] = { itemID = 2589, stackCount = 4, isLocked = false }
+                containers[0].slots[2] = { itemID = 2589, stackCount = 3, isLocked = false }
+                fireEvent("BANKFRAME_OPENED")
+                T.assertTrue(ns.Depositor.DepositMatching(), "starts second deposit run")
+                T.assertTrue(ns.Depositor.IsDepositing(), "second run is active")
+
+                -- Firing run 1's stale timer must NOT clear run 2's depositing state
+                staleTimer()
+                T.assertTrue(ns.Depositor.IsDepositing(), "stale timer does not cancel active newer run")
+            end,
+        },
+        {
+            name = "Depositor counts only actually transferred quantity on partial merge and GetDepositPreview reflects capacity",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function()
+                        return { 6 }
+                    end,
+                }
+                _G.C_Item = {
+                    GetItemMaxStackSizeByID = function()
+                        return 20
+                    end,
+                }
+
+                local containers = {
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 10, isLocked = false, itemName = "Linen Cloth" }, -- only 1 can fit
+                            [2] = { itemID = 4306, stackCount = 5, isLocked = false, itemName = "Silk Cloth" },   -- 0 can fit
+                        },
+                    },
+                    [6] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 19, isLocked = false }, -- 1 room left
+                            [2] = { itemID = 4306, stackCount = 20, isLocked = false }, -- 0 room left, 0 free slots
+                        },
+                    },
+                }
+
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot)
+                        -- Simulate partial merge: only 1 of 10 Linen Cloth moves into bank slot 1
+                        if bagID == 0 and slot == 1 then
+                            containers[0].slots[1].stackCount = 9
+                            containers[6].slots[1].stackCount = 20
+                        end
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+
+                local preview, skippedPreview = ns.Depositor.GetDepositPreview()
+                T.assertEqual(#preview, 1, "capacity-aware preview includes only stacks that can move")
+                T.assertEqual(preview[1].itemID, 2589, "preview includes Linen Cloth")
+                T.assertEqual(preview[1].stackCount, 1, "preview reports only the 1 item that fits")
+                T.assertEqual(skippedPreview, 2, "preview notes both partial overflow and full-bank skip")
+
+                local doneStacks, doneItems, doneSkipped = nil, nil, nil
+                ns.Depositor.DepositMatching(function(s, i, skipped)
+                    doneStacks, doneItems, doneSkipped = s, i, skipped
+                end)
+
+                T.assertEqual(doneStacks, 1, "counts 1 stack with transferred items")
+                T.assertEqual(doneItems, 1, "counts only the 1 actually transferred item, not all 10")
+                T.assertEqual(doneSkipped, 2, "records full bank for remaining items")
+            end,
+        },
+        {
+            name = "GuildBankScanner clears tabs that lose view permission and updates emptied tabs only after query completes",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.IsInGuild = function() return true end
+                _G.GetGuildInfo = function() return "Knights" end
+                _G.GetRealmName = function() return "Forever" end
+                _G.C_GuildBank = { IsGuildBankEnabled = function() return true end }
+                _G.GetNumGuildBankTabs = function() return 2 end
+                _G.GetCurrentGuildBankTab = function() return 1 end
+                _G.QueryGuildBankTab = function() end
+
+                local tab2Viewable = true
+                _G.GetGuildBankTabInfo = function(tab)
+                    if tab == 2 then
+                        return "Tab 2", 123, tab2Viewable
+                    end
+                    return "Tab 1", 123, true
+                end
+
+                local gbSlots = {
+                    [1] = { [1] = { texture = 1, count = 10, link = "|Hitem:2589|h[Linen]|h" } },
+                    [2] = { [1] = { texture = 1, count = 20, link = "|Hitem:4306|h[Silk]|h" } },
+                }
+                _G.GetGuildBankItemInfo = function(tab, slot)
+                    local e = gbSlots[tab] and gbSlots[tab][slot]
+                    return e and e.texture or nil, e and e.count or 0
+                end
+                _G.GetGuildBankItemLink = function(tab, slot)
+                    local e = gbSlots[tab] and gbSlots[tab][slot]
+                    return e and e.link or nil
+                end
+
+                -- Initial visit caches both tabs
+                fireEvent("GUILDBANKFRAME_OPENED")
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED") -- tab 1 done
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED") -- tab 2 done
+                fireEvent("GUILDBANKFRAME_CLOSED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 10, "caches tab 1 Linen")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 20, "caches tab 2 Silk")
+
+                -- Reopen when both tabs are empty before server data arrives:
+                -- selected tab 1 must NOT be wiped before GUILDBANKBAGSLOTS_CHANGED!
+                gbSlots[1] = {}
+                gbSlots[2] = {}
+                fireEvent("GUILDBANKFRAME_OPENED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 10, "retains cached tab 1 while query is pending")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 20, "retains cached tab 2 while query is pending")
+
+                -- Tab 1 query completes (confirmed empty) -> tab 1 cleared, tab 2 still retained
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 0, "clears confirmed-empty tab 1 after query completes")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 20, "still retains pending tab 2")
+
+                -- Tab 2 query completes (confirmed empty) -> non-selected tab 2 cleared!
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 0, "clears confirmed-empty non-selected tab 2 after query completes")
+                fireEvent("GUILDBANKFRAME_CLOSED")
+
+                -- Re-seed tab 2, then lose view permission on tab 2 -> must clear stale cache
+                ns.Store.SetGuildBankTabItems("Knights@Forever", 2, { [4306] = 15 })
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 15, "seeded tab 2 count")
+                tab2Viewable = false
+                fireEvent("GUILDBANKFRAME_OPENED")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 0, "clears cached snapshot when tab loses view permission")
             end,
         },
     })

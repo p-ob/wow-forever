@@ -138,6 +138,20 @@ function Store.SetGuildBankTabItems(guildKey, tabIndex, items, scannedAt)
 end
 
 ---@param guildKey string
+---@param tabIndex integer
+function Store.ClearGuildBankTab(guildKey, tabIndex)
+    if type(guildKey) ~= "string" or guildKey == "" or type(tabIndex) ~= "number" then
+        return
+    end
+    local db = Store.Init()
+    local record = db.guildBanks[guildKey]
+    if type(record) ~= "table" or type(record.tabs) ~= "table" then
+        return
+    end
+    record.tabs[tabIndex] = nil
+end
+
+---@param guildKey string
 ---@param maxTabs integer
 function Store.PruneGuildBankTabs(guildKey, maxTabs)
     if type(guildKey) ~= "string" or guildKey == "" or type(maxTabs) ~= "number" then

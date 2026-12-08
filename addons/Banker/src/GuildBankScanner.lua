@@ -11,6 +11,10 @@ local MAX_GUILDBANK_SLOTS_PER_TAB = 98
 local guildBankOpen = false
 ---@type table<integer, boolean>
 local hydratedTabs = {}
+---@type integer[]
+local queryQueue = {}
+---@type integer?
+local pendingQueryTab = nil
 
 ---@return boolean
 function GuildBankScanner.IsGuildBankAvailable()
@@ -33,11 +37,15 @@ end
 function GuildBankScanner.SetGuildBankOpen(open)
     guildBankOpen = open == true
     hydratedTabs = {}
+    queryQueue = {}
+    pendingQueryTab = nil
 end
 
 function GuildBankScanner.ResetSession()
     guildBankOpen = false
     hydratedTabs = {}
+    queryQueue = {}
+    pendingQueryTab = nil
 end
 
 ---@return string?
@@ -118,17 +126,41 @@ local function getNumTabs()
 end
 
 ---@param tab integer
----@return boolean
-local function isTabViewable(tab)
+---@return "viewable"|"denied"|"unknown"
+local function getTabViewableState(tab)
     local getTabInfo = _G.GetGuildBankTabInfo
     if type(getTabInfo) ~= "function" then
-        return true
+        return "viewable"
     end
     local ok, _, _, isViewable = pcall(getTabInfo, tab)
     if not ok or ns.Scanner.IsSecret(isViewable) then
-        return false
+        return "unknown"
     end
-    return isViewable == true
+    if isViewable == true then
+        return "viewable"
+    end
+    return "denied"
+end
+
+local function queryNextTab()
+    if not guildBankOpen or pendingQueryTab ~= nil then
+        return
+    end
+
+    local queryTab = _G.QueryGuildBankTab
+    if type(queryTab) ~= "function" then
+        queryQueue = {}
+        return
+    end
+
+    while #queryQueue > 0 do
+        local nextTab = table.remove(queryQueue, 1)
+        if getTabViewableState(nextTab) == "viewable" then
+            pendingQueryTab = nextTab
+            pcall(queryTab, nextTab)
+            return
+        end
+    end
 end
 
 function GuildBankScanner.QueryAllTabs()
@@ -139,17 +171,17 @@ function GuildBankScanner.QueryAllTabs()
         return
     end
 
-    local queryTab = _G.QueryGuildBankTab
-    if type(queryTab) ~= "function" then
-        return
-    end
+    queryQueue = {}
+    pendingQueryTab = nil
 
     local numTabs = getNumTabs()
     for tab = 1, numTabs do
-        if isTabViewable(tab) then
-            pcall(queryTab, tab)
+        if getTabViewableState(tab) == "viewable" then
+            queryQueue[#queryQueue + 1] = tab
         end
     end
+
+    queryNextTab()
 end
 
 ---@return boolean
@@ -174,18 +206,13 @@ function GuildBankScanner.ScanGuildBank()
         return false
     end
 
-    local currentTab = nil
-    local getCurrentTab = _G.GetCurrentGuildBankTab
-    if type(getCurrentTab) == "function" then
-        local okCur, cur = pcall(getCurrentTab)
-        if okCur and not ns.Scanner.IsSecret(cur) and type(cur) == "number" then
-            currentTab = cur
-        end
-    end
-
     local scannedAny = false
     for tab = 1, numTabs do
-        if isTabViewable(tab) then
+        local viewState = getTabViewableState(tab)
+        if viewState == "denied" then
+            hydratedTabs[tab] = nil
+            ns.Store.ClearGuildBankTab(guildKey, tab)
+        elseif viewState == "viewable" then
             local tabCounts = {}
             local foundItem = false
 
@@ -209,7 +236,7 @@ function GuildBankScanner.ScanGuildBank()
                 end
             end
 
-            if foundItem or currentTab == tab then
+            if foundItem then
                 hydratedTabs[tab] = true
             end
 
@@ -222,6 +249,28 @@ function GuildBankScanner.ScanGuildBank()
 
     ns.Store.PruneGuildBankTabs(guildKey, numTabs)
     return scannedAny
+end
+
+function GuildBankScanner.OnGuildBankSlotsChanged()
+    if not guildBankOpen then
+        return
+    end
+
+    if pendingQueryTab ~= nil then
+        hydratedTabs[pendingQueryTab] = true
+        pendingQueryTab = nil
+    else
+        local getCurrentTab = _G.GetCurrentGuildBankTab
+        if type(getCurrentTab) == "function" then
+            local okCur, cur = pcall(getCurrentTab)
+            if okCur and not ns.Scanner.IsSecret(cur) and type(cur) == "number" and cur >= 1 and cur <= MAX_GUILDBANK_TABS then
+                hydratedTabs[cur] = true
+            end
+        end
+    end
+
+    GuildBankScanner.ScanGuildBank()
+    queryNextTab()
 end
 
 ---@param itemID integer

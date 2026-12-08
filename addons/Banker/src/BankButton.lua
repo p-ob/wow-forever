@@ -56,10 +56,18 @@ local function showButtonTooltip(button)
         tooltip:AddLine(" ")
         tooltip:AddLine("Depositing matching items...", 0.7, 0.7, 0.7)
     else
-        local matches = ns.Depositor.FindMatchingBagSlots()
+        local matches, skippedFull = ns.Depositor.GetDepositPreview()
         tooltip:AddLine(" ")
         if #matches == 0 then
-            tooltip:AddLine("No matching items in your bags.", 0.6, 0.6, 0.6)
+            if skippedFull > 0 then
+                local stackWord = skippedFull == 1 and "stack" or "stacks"
+                tooltip:AddLine(
+                    string.format("Bank is full — %d matching %s cannot fit.", skippedFull, stackWord),
+                    1.0, 0.5, 0.0
+                )
+            else
+                tooltip:AddLine("No matching items in your bags.", 0.6, 0.6, 0.6)
+            end
         else
             local summary, totalItems = summarizeMatches(matches)
             local stackWord = #matches == 1 and "stack" or "stacks"
@@ -86,6 +94,14 @@ local function showButtonTooltip(button)
                 tooltip:AddLine(
                     string.format("...and %d more item types", #summary - MAX_PREVIEW_ITEMS),
                     0.7, 0.7, 0.7
+                )
+            end
+
+            if skippedFull > 0 then
+                local fullWord = skippedFull == 1 and "stack" or "stacks"
+                tooltip:AddLine(
+                    string.format("Bank full: %d matching %s won't fully fit.", skippedFull, fullWord),
+                    1.0, 0.5, 0.0
                 )
             end
         end
@@ -161,7 +177,7 @@ function BankButton.Refresh()
             btn:SetEnabled(false)
         end
     else
-        local matches = ns.Depositor.FindMatchingBagSlots()
+        local matches = ns.Depositor.GetDepositPreview()
         if #matches > 0 then
             btn:SetText(string.format("Deposit Matching (%d)", #matches))
             if type(btn.SetEnabled) == "function" then

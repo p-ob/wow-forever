@@ -175,6 +175,73 @@ function Depositor.FindMatchingBagSlots()
     return matches
 end
 
+---@return BankerDepositEntry[] readyEntries, integer skippedFullCount
+function Depositor.GetDepositPreview()
+    if not ns.Scanner.IsBankOpen() then
+        return {}, 0
+    end
+
+    local matches = Depositor.FindMatchingBagSlots()
+    if #matches == 0 then
+        return {}, 0
+    end
+
+    local _, freeSlots, partialRoom, unknownMaxStack = inspectBankState()
+    local remainingFree = freeSlots
+    local remainingPartial = {}
+    for itemID, room in pairs(partialRoom) do
+        remainingPartial[itemID] = room
+    end
+
+    local ready = {}
+    local skippedFull = 0
+
+    for i = 1, #matches do
+        local entry = matches[i]
+        local itemID = entry.itemID
+        local qty = entry.stackCount
+
+        local partialAvail = remainingPartial[itemID] or 0
+        local fromPartial = qty
+        if fromPartial > partialAvail then
+            fromPartial = partialAvail
+        end
+        remainingPartial[itemID] = partialAvail - fromPartial
+
+        local leftover = qty - fromPartial
+        local depositable = fromPartial
+
+        if leftover > 0 then
+            if remainingFree > 0 then
+                remainingFree = remainingFree - 1
+                depositable = qty
+                local maxStack = getMaxStackSize(itemID)
+                if maxStack and maxStack > leftover then
+                    remainingPartial[itemID] = (remainingPartial[itemID] or 0) + (maxStack - leftover)
+                end
+            elseif unknownMaxStack[itemID] then
+                depositable = qty
+            end
+        end
+
+        if depositable > 0 then
+            ready[#ready + 1] = {
+                bagID = entry.bagID,
+                slot = entry.slot,
+                itemID = entry.itemID,
+                stackCount = depositable,
+                itemName = entry.itemName,
+                hyperlink = entry.hyperlink,
+            }
+        end
+        if depositable < qty then
+            skippedFull = skippedFull + 1
+        end
+    end
+
+    return ready, skippedFull
+end
+
 ---@return boolean
 function Depositor.IsDepositing()
     return isDepositing
@@ -228,9 +295,9 @@ local function reportResult(depositedStacks, depositedItems, skippedFull)
     printMessage(msg)
 end
 
----@param bankType any
 ---@param bagID integer
 ---@param slot integer
+---@param bankType any
 ---@return boolean
 local function moveSlotToBank(bagID, slot, bankType)
     local cContainer = _G.C_Container
@@ -240,6 +307,34 @@ local function moveSlotToBank(bagID, slot, bankType)
 
     local ok = pcall(cContainer.UseContainerItem, bagID, slot, nil, bankType, false)
     return ok == true
+end
+
+---@param bagID integer
+---@param slot integer
+---@return integer? itemID, integer stackCount, boolean isLocked
+local function readSlotState(bagID, slot)
+    local cContainer = _G.C_Container
+    if type(cContainer) ~= "table" or type(cContainer.GetContainerItemInfo) ~= "function" then
+        return nil, 0, false
+    end
+
+    local info = cContainer.GetContainerItemInfo(bagID, slot)
+    if type(info) ~= "table" or ns.Scanner.IsSecret(info) then
+        return nil, 0, false
+    end
+
+    local itemID = info.itemID
+    if ns.Scanner.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
+        return nil, 0, false
+    end
+
+    local qty = 1
+    if not ns.Scanner.IsSecret(info.stackCount) and type(info.stackCount) == "number" and info.stackCount > 0 then
+        qty = info.stackCount
+    end
+
+    local locked = not ns.Scanner.IsSecret(info.isLocked) and info.isLocked == true
+    return itemID, qty, locked
 end
 
 ---@param onComplete? fun(depositedStacks: integer, depositedItems: integer, skippedFull: integer)
@@ -277,11 +372,44 @@ function Depositor.DepositMatching(onComplete)
     local depositedStacks = 0
     local depositedItems = 0
     local skippedFull = 0
+    ---@type { bagID: integer, slot: integer, itemID: integer, beforeQty: integer }?
+    local pendingMove = nil
+
+    local function confirmPendingMove()
+        if not pendingMove then
+            return
+        end
+        local move = pendingMove
+        pendingMove = nil
+
+        local afterItemID, afterQty = readSlotState(move.bagID, move.slot)
+        local movedQty = 0
+        if afterItemID == nil or afterItemID ~= move.itemID then
+            movedQty = move.beforeQty
+        elseif afterQty < move.beforeQty then
+            movedQty = move.beforeQty - afterQty
+        end
+
+        if movedQty > 0 then
+            depositedStacks = depositedStacks + 1
+            depositedItems = depositedItems + movedQty
+        end
+        if movedQty < move.beforeQty then
+            local _, freeSlots, partialRoom, unknownMaxStack = inspectBankState()
+            local canStillFit = freeSlots > 0
+                or (partialRoom[move.itemID] or 0) > 0
+                or unknownMaxStack[move.itemID] == true
+            if not canStillFit then
+                skippedFull = skippedFull + 1
+            end
+        end
+    end
 
     local function finish()
         if runId ~= activeRunId then
             return
         end
+        confirmPendingMove()
         isDepositing = false
         if ns.Scanner.IsBankOpen() then
             ns.Scanner.ScanBank()
@@ -305,13 +433,18 @@ function Depositor.DepositMatching(onComplete)
     end
 
     local function step()
-        if runId ~= activeRunId or not ns.Scanner.IsBankOpen() then
+        if runId ~= activeRunId then
+            return
+        end
+        if not ns.Scanner.IsBankOpen() then
             isDepositing = false
             if ns.BankButton and type(ns.BankButton.Refresh) == "function" then
                 ns.BankButton.Refresh()
             end
             return
         end
+
+        confirmPendingMove()
 
         if index > #queue then
             finish()
@@ -321,34 +454,23 @@ function Depositor.DepositMatching(onComplete)
         local entry = queue[index]
         index = index + 1
 
-        local cContainer = _G.C_Container
-        local currentInfo = type(cContainer) == "table"
-            and type(cContainer.GetContainerItemInfo) == "function"
-            and cContainer.GetContainerItemInfo(entry.bagID, entry.slot)
-            or nil
+        local currentItemID, currentQty, currentLocked = readSlotState(entry.bagID, entry.slot)
+        local movedThisTick = false
 
-        if type(currentInfo) == "table"
-            and not ns.Scanner.IsSecret(currentInfo)
-            and not ns.Scanner.IsSecret(currentInfo.itemID)
-            and currentInfo.itemID == entry.itemID
-            and not ns.Scanner.IsSecret(currentInfo.isLocked)
-            and not currentInfo.isLocked
-        then
+        if currentItemID == entry.itemID and not currentLocked and currentQty > 0 then
             local _, freeSlots, partialRoom, unknownMaxStack = inspectBankState()
             local canFit = freeSlots > 0
                 or (partialRoom[entry.itemID] or 0) > 0
                 or unknownMaxStack[entry.itemID] == true
             if canFit then
                 if moveSlotToBank(entry.bagID, entry.slot, characterBankType) then
-                    depositedStacks = depositedStacks + 1
-                    local qty = entry.stackCount
-                    if not ns.Scanner.IsSecret(currentInfo.stackCount)
-                        and type(currentInfo.stackCount) == "number"
-                        and currentInfo.stackCount > 0
-                    then
-                        qty = currentInfo.stackCount
-                    end
-                    depositedItems = depositedItems + qty
+                    pendingMove = {
+                        bagID = entry.bagID,
+                        slot = entry.slot,
+                        itemID = entry.itemID,
+                        beforeQty = currentQty,
+                    }
+                    movedThisTick = true
                 end
             else
                 skippedFull = skippedFull + 1
@@ -357,6 +479,8 @@ function Depositor.DepositMatching(onComplete)
 
         if index <= #queue then
             scheduleNext(step)
+        elseif movedThisTick then
+            scheduleNext(finish)
         else
             finish()
         end

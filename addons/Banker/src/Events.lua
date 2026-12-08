@@ -51,7 +51,11 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "GUILDBANKFRAME_CLOSED" then
         ns.GuildBankScanner.ScanGuildBank()
         ns.GuildBankScanner.SetGuildBankOpen(false)
-    elseif event == "GUILDBANKBAGSLOTS_CHANGED" or event == "GUILDBANK_UPDATE_TABS" then
+    elseif event == "GUILDBANKBAGSLOTS_CHANGED" then
+        if ns.GuildBankScanner.IsGuildBankOpen() then
+            ns.GuildBankScanner.OnGuildBankSlotsChanged()
+        end
+    elseif event == "GUILDBANK_UPDATE_TABS" then
         if ns.GuildBankScanner.IsGuildBankOpen() then
             ns.GuildBankScanner.ScanGuildBank()
         end
