@@ -11,4 +11,6 @@
 Store.lua
 Scanner.lua
 Tooltip.lua
+Depositor.lua
+BankButton.lua
 Events.lua

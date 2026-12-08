@@ -1,12 +1,17 @@
 # Banker
 
-A lightweight addon for **World of Warcraft: Forever** that shows how many of an item you have in your bank right on its tooltip.
+A lightweight addon for **World of Warcraft: Forever** that shows how many of an item you have in your bank on its tooltip, and lets you deposit matching bag items in one click.
 
 ## What It Does
 
-- Hover over any item — in your bags, a loot window, a vendor, the auction house, or a chat link — to see **In Bank** and the quantity stored in your current character's bank.
-- Items you have banked are highlighted in gold and white, while items with `0` in your bank appear in a subtle muted gray.
-- Remembers your bank contents between sessions and refreshes automatically whenever you visit your bank or log in.
+- **Tooltip bank counts:** Hover over any item — in your bags, a loot window, a vendor, the auction house, or a chat link — to see **In Bank** and the quantity stored in your current character's bank. Items you have banked are highlighted in gold and white, while items with `0` appear in muted gray.
+- **One-click Deposit Matching:** When your bank is open, click the **Deposit Matching** button at the top of the bank window (or run `/banker deposit`) to move any items from your bags that you already have stored in your character bank. Hover over the button to preview which items will be deposited before clicking.
+- **Automatic sync:** Remembers your bank contents between sessions and refreshes automatically whenever you visit your bank or log in.
+
+## Slash Commands
+
+- `/banker` or `/banker deposit` — Deposit matching items from your bags while your bank is open.
+- `/banker help` — Show available commands.
 
 ## Getting Started
 

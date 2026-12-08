@@ -39,8 +39,32 @@ BankerCharDB = nil
 ---@field IsInitialized fun(): boolean
 ---@field ResetForTest fun()
 
+---@class BankerDepositEntry
+---@field bagID integer
+---@field slot integer
+---@field itemID integer
+---@field stackCount integer
+---@field itemName? string
+---@field hyperlink? string
+
+---@class BankerDepositor
+---@field GetPlayerBagIDs fun(): integer[]
+---@field FindMatchingBagSlots fun(): BankerDepositEntry[]
+---@field IsDepositing fun(): boolean
+---@field Cancel fun()
+---@field DepositMatching fun(onComplete?: fun(depositedStacks: integer, depositedItems: integer, skippedFull: integer)): boolean
+---@field RegisterSlashCommand fun()
+
+---@class BankerBankButton
+---@field EnsureButton fun(): any
+---@field Refresh fun()
+---@field GetButton fun(): any
+---@field ResetForTest fun()
+
 ---@class BankerNS
 ---@field Store BankerStore
 ---@field Scanner BankerScanner
 ---@field Tooltip BankerTooltip
+---@field Depositor BankerDepositor
+---@field BankButton BankerBankButton
 ---@field Events Frame
