@@ -753,14 +753,18 @@ function HANDLERS.GLOBAL_MOUSE_DOWN()
     end
 end
 
-function HANDLERS.GROUP_JOINED(_, _, partyGUID)
+function HANDLERS.GROUP_JOINED(_, category, partyGUID)
     loginGroupHydrationPending = false
+    if Util.HasSecret(category) or type(category) ~= "number" then
+        category = nil
+    end
     if Util.HasSecret(partyGUID) then
         partyGUID = nil
     end
-    local active, isNewParty = Store.SyncActiveParty(partyGUID)
-    if isNewParty and ns.Actions and ns.Actions.ResetDamageMeter then
-        ns.Actions.ResetDamageMeter()
+    local active, isNewParty = Store.SyncActiveParty(partyGUID, false, category)
+    local preferredActive = Store.GetActiveParty and Store.GetActiveParty() or nil
+    if isNewParty and active and active == preferredActive and ns.Actions and ns.Actions.ResetDamageMeter then
+        ns.Actions.ResetDamageMeter(active.id)
     end
     if ns.Actions and ns.Actions.SyncVoiceState then
         ns.Actions.SyncVoiceState()
@@ -774,18 +778,37 @@ function HANDLERS.GROUP_JOINED(_, _, partyGUID)
     scheduleUIRefresh()
 end
 
-function HANDLERS.GROUP_LEFT()
+function HANDLERS.GROUP_LEFT(_, category)
     loginGroupHydrationPending = false
-    readyCheckGeneration = readyCheckGeneration + 1
-    Store.ClearReadyCheck()
-    Store.ArchiveActiveParty()
-    if ns.Actions and ns.Actions.ResetPartyLootAlert then
-        ns.Actions.ResetPartyLootAlert()
+    if Util.HasSecret(category) or type(category) ~= "number" then
+        category = nil
     end
-    if ns.Actions and ns.Actions.ClearVoiceState then
-        ns.Actions.ClearVoiceState()
+    Store.ArchiveActiveParty(category)
+    local remaining = Store.GetActiveParty and Store.GetActiveParty() or nil
+    if not remaining then
+        readyCheckGeneration = readyCheckGeneration + 1
+        Store.ClearReadyCheck()
+        if ns.Actions and ns.Actions.ResetPartyLootAlert then
+            ns.Actions.ResetPartyLootAlert()
+        end
+        if ns.Actions and ns.Actions.ClearVoiceState then
+            ns.Actions.ClearVoiceState()
+        end
+    else
+        if ns.Actions and ns.Actions.SyncVoiceState then
+            ns.Actions.SyncVoiceState()
+        end
+        if ns.Actions and ns.Actions.CheckPartyLootAlert then
+            ns.Actions.CheckPartyLootAlert(false)
+        end
     end
     scheduleUIRefresh()
+end
+
+function HANDLERS.LEAVE_PARTY_CONFIRMATION(_, reason)
+    if ns.Actions and ns.Actions.HandleLeavePartyConfirmation then
+        ns.Actions.HandleLeavePartyConfirmation(reason)
+    end
 end
 
 function HANDLERS.PARTY_LOOT_METHOD_CHANGED()
@@ -1187,6 +1210,7 @@ local SAFE_REGISTER_EVENTS = {
     DAMAGE_METER_COMBAT_SESSION_UPDATED = true,
     DAMAGE_METER_CURRENT_SESSION_UPDATED = true,
     DAMAGE_METER_RESET = true,
+    LEAVE_PARTY_CONFIRMATION = true,
 }
 for ev in pairs(BOSS_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
 for ev in pairs(BG_SYSTEM_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end

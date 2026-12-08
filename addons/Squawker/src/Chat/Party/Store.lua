@@ -498,15 +498,95 @@ local function trimArchivedParties()
     end
 end
 
-function Store.ArchiveActiveParty()
+---@return integer
+local function getHomeCategory()
+    return _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
+end
+
+---@return integer
+local function getInstanceCategory()
+    return _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+end
+
+---@return boolean inHome, boolean inInstance, boolean homeRaid, boolean instanceRaid
+local function getActiveGroupCategories()
+    local homeCat = getHomeCategory()
+    local instCat = getInstanceCategory()
+    local inHome = false
+    local inInstance = false
+    local usedActiveCats = false
+
+    if C_PartyInfo and type(C_PartyInfo.GetActiveCategories) == "function" then
+        local ok, cats = pcall(C_PartyInfo.GetActiveCategories)
+        if ok and type(cats) == "table" then
+            usedActiveCats = true
+            for i = 1, #cats do
+                local c = cats[i]
+                if not Util.HasSecret(c) then
+                    if c == homeCat then
+                        inHome = true
+                    elseif c == instCat then
+                        inInstance = true
+                    end
+                end
+            end
+        end
+    end
+
+    if not usedActiveCats and IsInGroup then
+        local h = IsInGroup(homeCat) and true or false
+        local inst = IsInGroup(instCat) and true or false
+        -- Guard against category-unaware mocks (`IsInGroup = function() return true end`)
+        if h and inst and IsInGroup(999) then
+            inHome = true
+            inInstance = false
+        else
+            inHome = h
+            inInstance = inst
+        end
+    end
+
+    local homeRaid = false
+    local instanceRaid = false
+    if IsInRaid then
+        local hRaid = IsInRaid(homeCat) and true or false
+        local iRaid = IsInRaid(instCat) and true or false
+        if hRaid and iRaid and IsInRaid(999) then
+            if not inHome and not inInstance then
+                inHome = true
+            end
+            homeRaid = inHome
+            instanceRaid = inInstance
+        else
+            homeRaid = hRaid
+            instanceRaid = iRaid
+            if homeRaid then
+                inHome = true
+            end
+            if instanceRaid then
+                inInstance = true
+            end
+        end
+    end
+
+    return inHome, inInstance, homeRaid, instanceRaid
+end
+
+---@param category? integer
+function Store.ArchiveActiveParty(category)
     local db = Store.GetDB()
     if not db or not db.parties then
         return
     end
+    local homeCat = getHomeCategory()
     local now = time()
     for i = #db.parties, 1, -1 do
         local thread = db.parties[i]
-        if thread.active and Store.IsOwnedByCurrentChar(thread.ownerGuid) then
+        local threadCat = thread.category or homeCat
+        if thread.active
+            and Store.IsOwnedByCurrentChar(thread.ownerGuid)
+            and (category == nil or threadCat == category)
+        then
             if ns.Actions and ns.Actions.SnapshotActivePartyStats then
                 ns.Actions.SnapshotActivePartyStats(thread)
             end
@@ -524,35 +604,27 @@ function Store.ArchiveActiveParty()
     trimArchivedParties()
 end
 
----@param partyGUID? string
----@param forceCreate? boolean
----@return SquawkerPartyThread?
-function Store.SyncActiveParty(partyGUID, forceCreate)
-    local db = Store.GetDB()
-    if not db then
-        return nil
-    end
-    db.parties = db.parties or {}
-
-    local inRaid = (IsInRaid and IsInRaid()) and true or false
-    local inGroup = inRaid or ((IsInGroup and IsInGroup()) and true or false)
-    if not inGroup and not forceCreate then
-        Store.ArchiveActiveParty()
-        return nil
-    end
-
-    local validGuid = (type(partyGUID) == "string" and partyGUID ~= "") and partyGUID or nil
+---@param db SquawkerDB
+---@param cat integer
+---@param isRaid boolean
+---@param validGuid? string
+---@param shouldSnapshot boolean
+---@return SquawkerPartyThread thread, boolean createdNew
+local function syncCategoryThread(db, cat, isRaid, validGuid, shouldSnapshot)
+    local homeCat = getHomeCategory()
+    local instCat = getInstanceCategory()
     ---@type SquawkerPartyThread?
     local active = nil
     for i = #db.parties, 1, -1 do
-        if db.parties[i].active and Store.IsOwnedByCurrentChar(db.parties[i].ownerGuid) then
-            active = db.parties[i]
+        local t = db.parties[i]
+        if t.active and Store.IsOwnedByCurrentChar(t.ownerGuid) and (t.category or homeCat) == cat then
+            active = t
             break
         end
     end
 
     if active and validGuid and active.partyGUID and active.partyGUID ~= validGuid then
-        Store.ArchiveActiveParty()
+        Store.ArchiveActiveParty(cat)
         active = nil
     end
 
@@ -561,39 +633,105 @@ function Store.SyncActiveParty(partyGUID, forceCreate)
     if not active then
         createdNew = true
         local now = time()
-        local fallbackLabel = inRaid and "Raid" or "Party"
+        local fallbackLabel = (cat == instCat) and "Instance" or (isRaid and "Raid" or "Party")
         active = {
             id = tostring(now) .. "-" .. tostring(math.random(1000, 9999)),
             ownerGuid = Util.GetSelfGUID(),
             partyGUID = validGuid,
+            category = cat,
             title = zoneName or fallbackLabel,
             zone = zoneName or fallbackLabel,
             startedAt = now,
             active = true,
-            isRaid = inRaid,
+            isRaid = isRaid,
             members = {},
             messages = {},
             loot = {},
         }
         table.insert(db.parties, active)
     else
-        active.isRaid = inRaid
+        active.category = cat
+        active.isRaid = isRaid
         if not active.ownerGuid then
             active.ownerGuid = Util.GetSelfGUID()
         end
         if validGuid and not active.partyGUID then
             active.partyGUID = validGuid
         end
-        if zoneName then
-            if isInstanceDungeon or active.zone == "Party" or active.zone == "Raid" then
+        if shouldSnapshot and zoneName then
+            if isInstanceDungeon or active.zone == "Party" or active.zone == "Raid" or active.zone == "Instance" then
                 active.zone = zoneName
                 active.title = zoneName
             end
         end
     end
 
-    snapshotGroupMembers(active)
+    if shouldSnapshot then
+        snapshotGroupMembers(active)
+    end
     return active, createdNew
+end
+
+---@param partyGUID? string
+---@param forceCreate? boolean
+---@param category? integer
+---@return SquawkerPartyThread?, boolean
+function Store.SyncActiveParty(partyGUID, forceCreate, category)
+    local db = Store.GetDB()
+    if not db then
+        return nil, false
+    end
+    db.parties = db.parties or {}
+
+    local homeCat = getHomeCategory()
+    local instCat = getInstanceCategory()
+    local inHome, inInstance, homeRaid, instanceRaid = getActiveGroupCategories()
+    local validGuid = (type(partyGUID) == "string" and partyGUID ~= "") and partyGUID or nil
+
+    if category == homeCat or category == instCat then
+        local inThisCat
+        local isRaidThisCat
+        if category == instCat then
+            inThisCat = inInstance
+            isRaidThisCat = instanceRaid
+        else
+            inThisCat = inHome
+            isRaidThisCat = homeRaid
+        end
+        if not inThisCat and not forceCreate then
+            Store.ArchiveActiveParty(category)
+            return nil, false
+        end
+        local shouldSnapshot = (category == instCat) or (not inInstance)
+        return syncCategoryThread(db, category, isRaidThisCat, validGuid, shouldSnapshot)
+    end
+
+    if not inHome and not inInstance and not forceCreate then
+        Store.ArchiveActiveParty()
+        return nil, false
+    end
+
+    if not inHome and not forceCreate then
+        Store.ArchiveActiveParty(homeCat)
+    end
+    if not inInstance then
+        Store.ArchiveActiveParty(instCat)
+    end
+
+    local instThread, instCreated = nil, false
+    if inInstance then
+        instThread, instCreated = syncCategoryThread(db, instCat, instanceRaid, (not inHome) and validGuid or nil, true)
+    end
+
+    local homeThread, homeCreated = nil, false
+    if inHome or forceCreate then
+        homeThread, homeCreated = syncCategoryThread(db, homeCat, homeRaid, (not inInstance) and validGuid or nil, not inInstance)
+    end
+
+    if instThread then
+        return instThread, instCreated or homeCreated
+    end
+    return homeThread, homeCreated
 end
 
 ---@param senderKey string
@@ -604,11 +742,22 @@ end
 ---@param lineID? integer
 ---@return string? threadId
 function Store.RecordPartyMessage(senderKey, senderName, senderClass, text, chatType, lineID)
-    local active = Store.GetActiveParty() or Store.SyncActiveParty(nil, true)
+    local homeCat = getHomeCategory()
+    local instCat = getInstanceCategory()
+    local preferredCat = (chatType == "Instance") and instCat or homeCat
+    local active = Store.GetActiveParty(preferredCat)
+        or Store.SyncActiveParty(nil, true, preferredCat)
     if not active then
         return nil
     end
-    if IsInRaid and IsInRaid() and not active.isRaid then
+    local _, _, homeRaid, instanceRaid = getActiveGroupCategories()
+    local isRaidForActive
+    if (active.category or homeCat) == instCat then
+        isRaidForActive = instanceRaid
+    else
+        isRaidForActive = homeRaid
+    end
+    if isRaidForActive and not active.isRaid then
         active.isRaid = true
     end
     local db = Store.GetDB()
@@ -705,7 +854,16 @@ function Store.RecordPartyRollChat(text)
     if not active then
         return false
     end
-    local rollerRaw, rollStr, minStr, maxStr = text:match("^(.+) rolls (%d+) %((%d+)%-(%d+)%)$")
+    local rollerRaw, rollStr, minStr, maxStr = nil, nil, nil, nil
+    if Util.MatchGlobalString then
+        local ok, r1, r2, r3, r4 = Util.MatchGlobalString(text, "RANDOM_ROLL_RESULT")
+        if ok and r1 and r2 and r3 and r4 then
+            rollerRaw, rollStr, minStr, maxStr = r1, r2, r3, r4
+        end
+    end
+    if not rollerRaw then
+        rollerRaw, rollStr, minStr, maxStr = text:match("^(.+) rolls (%d+) %((%d+)%-(%d+)%)$")
+    end
     if not rollerRaw or not rollStr then
         return false
     end
@@ -715,18 +873,72 @@ function Store.RecordPartyRollChat(text)
     return Store.RecordPartySystemMessage(formatted, "Roll") ~= nil
 end
 
+---@param category? integer
 ---@return SquawkerPartyThread?
-function Store.GetActiveParty()
+function Store.GetActiveParty(category)
     local db = Store.GetDB()
     if not db or not db.parties then
         return nil
     end
+    local homeCat = getHomeCategory()
+    local instCat = getInstanceCategory()
+    if category ~= nil then
+        for i = #db.parties, 1, -1 do
+            local t = db.parties[i]
+            if t.active and Store.IsOwnedByCurrentChar(t.ownerGuid) and (t.category or homeCat) == category then
+                return t
+            end
+        end
+        return nil
+    end
+    ---@type SquawkerPartyThread?
+    local homeFallback = nil
     for i = #db.parties, 1, -1 do
-        if db.parties[i].active and Store.IsOwnedByCurrentChar(db.parties[i].ownerGuid) then
-            return db.parties[i]
+        local t = db.parties[i]
+        if t.active and Store.IsOwnedByCurrentChar(t.ownerGuid) then
+            if (t.category or homeCat) == instCat then
+                return t
+            elseif not homeFallback then
+                homeFallback = t
+            end
         end
     end
-    return nil
+    return homeFallback
+end
+
+---@return SquawkerPartyThread[]
+function Store.GetActiveParties()
+    local db = Store.GetDB()
+    if not db or not db.parties then
+        return {}
+    end
+    local homeCat = getHomeCategory()
+    local instCat = getInstanceCategory()
+    ---@type SquawkerPartyThread?
+    local instThread = nil
+    ---@type SquawkerPartyThread?
+    local homeThread = nil
+    for i = #db.parties, 1, -1 do
+        local t = db.parties[i]
+        if t.active and Store.IsOwnedByCurrentChar(t.ownerGuid) then
+            if (t.category or homeCat) == instCat then
+                if not instThread then
+                    instThread = t
+                end
+            elseif not homeThread then
+                homeThread = t
+            end
+        end
+    end
+    ---@type SquawkerPartyThread[]
+    local list = {}
+    if instThread then
+        table.insert(list, instThread)
+    end
+    if homeThread then
+        table.insert(list, homeThread)
+    end
+    return list
 end
 
 ---@return SquawkerPartyThread[]

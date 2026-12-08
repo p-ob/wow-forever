@@ -296,17 +296,21 @@ function Actions.FlushDeferredDamageMeterVisibility()
     Actions.ApplyBlizzardDamageMeterVisibility()
 end
 
+---@param partyId? string
 ---@return boolean
-function Actions.ResetDamageMeter()
-    local active = Store and Store.GetActiveParty and Store.GetActiveParty() or nil
-    if active then
-        active.stats = nil
+function Actions.ResetDamageMeter(partyId)
+    local preferredActive = Store and Store.GetActiveParty and Store.GetActiveParty() or nil
+    local target = (type(partyId) == "string" and partyId ~= "" and Store and Store.GetPartyById and Store.GetPartyById(partyId))
+        or preferredActive
+    if target then
+        target.stats = nil
     end
-    if C_DamageMeter and type(C_DamageMeter.ResetAllCombatSessions) == "function" then
+    local shouldResetBlizzard = (not partyId) or (target == preferredActive)
+    if shouldResetBlizzard and C_DamageMeter and type(C_DamageMeter.ResetAllCombatSessions) == "function" then
         local ok = pcall(C_DamageMeter.ResetAllCombatSessions)
         return ok and true or false
     end
-    return false
+    return target ~= nil
 end
 
 ---Resets the whole active party run: Blizzard Damage Meter sessions, saved stats snapshot, loot, and awards cutoff.
@@ -314,7 +318,7 @@ end
 ---@return boolean ok
 function Actions.ResetPartyRun(partyId)
     local cleared = Store and Store.ResetPartyRunData and Store.ResetPartyRunData(partyId) or false
-    local meterReset = Actions.ResetDamageMeter and Actions.ResetDamageMeter() or false
+    local meterReset = Actions.ResetDamageMeter and Actions.ResetDamageMeter(partyId) or false
     return cleared or meterReset
 end
 

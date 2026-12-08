@@ -391,12 +391,100 @@ function Actions.ResetAllInstances()
     return false
 end
 
-function Actions.LeaveGroup()
+---@param category? integer
+---@return integer?
+local function resolveLeaveCategory(category)
+    local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
+    local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+    if category == homeCat or category == instCat then
+        return category
+    end
+    if C_PartyInfo and type(C_PartyInfo.GetActiveCategories) == "function" then
+        local ok, cats = pcall(C_PartyInfo.GetActiveCategories)
+        if ok and type(cats) == "table" then
+            local hasHome, hasInst = false, false
+            for i = 1, #cats do
+                local c = cats[i]
+                if not Util.HasSecret(c) then
+                    if c == instCat then
+                        hasInst = true
+                    elseif c == homeCat then
+                        hasHome = true
+                    end
+                end
+            end
+            if hasInst then
+                return instCat
+            elseif hasHome then
+                return homeCat
+            end
+        end
+    end
+    if IsInGroup then
+        local inInst = IsInGroup(instCat) and true or false
+        local inHome = IsInGroup(homeCat) and true or false
+        if inInst and inHome and IsInGroup(999) then
+            return homeCat
+        end
+        if inInst then
+            return instCat
+        elseif inHome then
+            return homeCat
+        end
+    end
+    return nil
+end
+
+---@type integer?
+local pendingLeaveCategory = nil
+
+---@param category? integer
+---@return boolean
+function Actions.LeaveGroup(category)
     if C_PartyInfo and C_PartyInfo.LeaveParty then
-        local ok = pcall(C_PartyInfo.LeaveParty)
+        local targetCat = resolveLeaveCategory(category)
+        pendingLeaveCategory = targetCat
+        local ok
+        if targetCat ~= nil then
+            ok = pcall(C_PartyInfo.LeaveParty, targetCat)
+        else
+            ok = pcall(C_PartyInfo.LeaveParty)
+        end
         return ok and true or false
     end
     return false
+end
+
+---@param category? integer
+---@return boolean
+function Actions.ConfirmLeaveGroup(category)
+    if C_PartyInfo and C_PartyInfo.ConfirmLeaveParty then
+        local targetCat = resolveLeaveCategory(category or pendingLeaveCategory)
+        pendingLeaveCategory = nil
+        local ok
+        if targetCat ~= nil then
+            ok = pcall(C_PartyInfo.ConfirmLeaveParty, targetCat)
+        else
+            ok = pcall(C_PartyInfo.ConfirmLeaveParty)
+        end
+        return ok and true or false
+    end
+    return false
+end
+
+---@param reason? integer
+function Actions.HandleLeavePartyConfirmation(reason)
+    if Util.HasSecret(reason) then
+        return
+    end
+    -- Blizzard's UIParent displays StaticPopup ("CONFIRM_LEAVE_INSTANCE_PARTY" / "CONFIRM_LEAVE_PARTY")
+    -- when LEAVE_PARTY_CONFIRMATION fires; surface a brief hint if StaticPopup is not visible.
+    local popupVisible = _G["StaticPopup_Visible"]
+    local hasPopup = type(popupVisible) == "function"
+        and (popupVisible("CONFIRM_LEAVE_INSTANCE_PARTY") or popupVisible("CONFIRM_LEAVE_PARTY"))
+    if not hasPopup then
+        Util.Print("Leaving this group requires confirmation in Blizzard's dialog.")
+    end
 end
 
 ---@param role "TANK"|"HEALER"|"DAMAGER"|"NONE"

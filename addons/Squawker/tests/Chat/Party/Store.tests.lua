@@ -294,5 +294,135 @@ return function(T)
                 T.assertNil(active.members["Koloss-Camelot"], "no first-name-only duplicate for party2")
             end,
         },
+        {
+            name = "Separates concurrent Home and Instance groups without clobbering Home party (#95)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                local activeCats = { 1 }
+                _G.LE_PARTY_CATEGORY_HOME = 1
+                _G.LE_PARTY_CATEGORY_INSTANCE = 2
+                _G.C_PartyInfo = {
+                    GetActiveCategories = function() return activeCats end,
+                    LeaveParty = function(cat)
+                        _G._lastLeaveCat = cat
+                    end,
+                }
+                _G.IsInGroup = function(cat)
+                    if cat == 1 then return activeCats[1] == 1 or activeCats[2] == 1 end
+                    if cat == 2 then return activeCats[1] == 2 or activeCats[2] == 2 end
+                    if cat == nil then return #activeCats > 0 end
+                    return false
+                end
+                _G.IsInRaid = function() return false end
+
+                -- 1. Join Home party
+                Mock.SetUnit("party1", { name = "Borin", class = "WARRIOR", guid = "Player-1001-0000HOME" })
+                local home = ns.Store.SyncActiveParty("Home-GUID-1", false, 1)
+                T.assertNotNil(home, "Home party created")
+                T.assertEqual(home.category, 1, "Home thread has category=1")
+                ns.Store.RecordPartyMessage("Borin-Camelot", "Borin", "WARRIOR", "queue popped!", "Party")
+
+                -- 2. Enter Instance group while still in Home party
+                activeCats = { 1, 2 }
+                Mock.SetState({ zoneName = "Warsong Gulch" })
+                local inst = ns.Store.SyncActiveParty("Inst-GUID-2", false, 2)
+                T.assertNotNil(inst, "Instance party created")
+                T.assertEqual(inst.category, 2, "Instance thread has category=2")
+                T.assertTrue(home.active == true, "Home party stays active while in Instance group")
+                T.assertEqual(#ns.Store.GetActiveParties(), 2, "both Home and Instance threads active")
+                T.assertEqual(ns.Store.GetActiveParty(1), home, "GetActiveParty(HOME) returns Home thread")
+                T.assertEqual(ns.Store.GetActiveParty(2), inst, "GetActiveParty(INSTANCE) returns Instance thread")
+                T.assertEqual(ns.Store.GetActiveParty(), inst, "GetActiveParty() prefers Instance thread")
+
+                -- Instance chat routes to Instance thread; Party chat routes to Home thread
+                ns.Store.RecordPartyMessage("Stranger-Realm", "Stranger", "MAGE", "inc farm", "Instance")
+                ns.Store.RecordPartyMessage("Borin-Camelot", "Borin", "WARRIOR", "nice game", "Party")
+                T.assertEqual(#inst.messages, 1, "Instance message routed to Instance thread")
+                T.assertEqual(#home.messages, 2, "Party message routed to Home thread")
+
+                -- 3. Leave Instance group: only Instance archives, Home survives!
+                activeCats = { 1 }
+                ns.Store.ArchiveActiveParty(2)
+                T.assertTrue(inst.active == false, "Instance thread archived")
+                T.assertTrue(home.active == true, "Home thread still active after leaving Instance")
+                T.assertEqual(ns.Store.GetActiveParty(), home, "GetActiveParty() falls back to Home thread")
+
+                -- 4. Actions.LeaveGroup passes explicit category
+                ns.Actions.LeaveGroup(2)
+                T.assertEqual(_G._lastLeaveCat, 2, "LeaveGroup forwards explicit instance category")
+                ns.Actions.LeaveGroup()
+                T.assertEqual(_G._lastLeaveCat, 1, "LeaveGroup defaults to active home category")
+
+                -- 5. SyncActiveParty for inactive Instance category while Home is active does not create phantom Instance thread
+                local phantomInst = ns.Store.SyncActiveParty("Inst-Phantom", false, 2)
+                T.assertNil(phantomInst, "SyncActiveParty(INSTANCE) returns nil when only Home is active")
+
+                -- 6. SendGroupChat with unavailable explicit category returns false instead of falling through
+                local sentMsgs = {}
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return false end,
+                    SendChatMessage = function(msg, ctype)
+                        table.insert(sentMsgs, { msg = msg, ctype = ctype })
+                    end,
+                }
+                activeCats = { 2 }
+                local sentHome = ns.Actions.SendGroupChat("secret home msg", 1)
+                T.assertFalse(sentHome, "SendGroupChat(HOME) returns false when only Instance is active")
+                T.assertEqual(#sentMsgs, 0, "did not leak Home message to Instance chat")
+
+                -- 7. ResetPartyRun(home.id) while Instance is also active only resets Home, not Instance
+                activeCats = { 1, 2 }
+                local inst2 = ns.Store.SyncActiveParty("Inst-GUID-3", false, 2)
+                home.stats = { capturedAt = 1, metrics = { damage = { total = 100 } } }
+                inst2.stats = { capturedAt = 2, metrics = { damage = { total = 500 } } }
+                local blizzResetCalls = 0
+                _G.C_DamageMeter = {
+                    ResetAllCombatSessions = function()
+                        blizzResetCalls = blizzResetCalls + 1
+                    end,
+                }
+                ns.Actions.ResetPartyRun(home.id)
+                T.assertNil(home.stats, "Home thread stats cleared")
+                T.assertNotNil(inst2.stats, "Instance thread stats preserved when resetting Home")
+                T.assertEqual(blizzResetCalls, 0, "Blizzard combat sessions not wiped when resetting non-preferred Home thread")
+
+                -- 8. RecordPartyMessage for unhydrated Instance does not append to Home
+                activeCats = { 1 }
+                ns.Store.ArchiveActiveParty(2)
+                local homeCountBefore = #home.messages
+                ns.Store.RecordPartyMessage("Stranger2-Realm", "Stranger2", "ROGUE", "bg callout", "Instance")
+                T.assertEqual(#home.messages, homeCountBefore, "Instance message did not pollute Home thread")
+                T.assertNotNil(ns.Store.GetActiveParty(2), "created Instance thread for Instance chat")
+
+                _G._lastLeaveCat = nil
+                _G.C_PartyInfo = nil
+                _G.C_ChatInfo = nil
+                _G.C_DamageMeter = nil
+            end,
+        },
+        {
+            name = "RecordPartyRollChat parses localized RANDOM_ROLL_RESULT including reordered positional args (#96)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local active = ns.Store.SyncActiveParty("Party-ROLL-LOC")
+                _G.RANDOM_ROLL_RESULT = "%2$d (%3$d-%4$d) gewuerfelt von %1$s"
+
+                local ok = ns.Store.RecordPartyRollChat("88 (1-100) gewuerfelt von Borin")
+                T.assertTrue(ok, "localized reordered /roll parsed")
+                T.assertEqual(#active.messages, 1, "roll message recorded")
+                T.assertTrue(active.messages[1].m:find("Borin", 1, true) ~= nil, "roller name extracted from %1$s")
+                T.assertTrue(active.messages[1].m:find("88", 1, true) ~= nil, "roll value extracted from %2$d")
+                T.assertTrue(active.messages[1].m:find("(1-100)", 1, true) ~= nil, "min-max extracted from %3$d-%4$d")
+
+                _G.RANDOM_ROLL_RESULT = nil
+            end,
+        },
     })
 end

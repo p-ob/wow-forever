@@ -177,5 +177,48 @@ return function(T)
                 _G.C_LootHistory = nil
             end,
         },
+        {
+            name = "RecordPartyLootChat parses localized Blizzard global strings with reordered positional args (#96)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local active = ns.Store.SyncActiveParty("Party-LOC-LOOT")
+                local itemLink = "|cff0070dd|Hitem:5194::::::::20:::::::|h[Taskmaster Axe]|h|r"
+
+                _G.LOOT_ROLL_NEED = "%s wuerfelt Bedarf auf: %s"
+                _G.LOOT_ROLL_ROLLED_NEED = "%3$s wuerfelt Bedarf (%1$d) fuer %2$s"
+                _G.LOOT_ROLL_WON = "%1$s gewinnt: %2$s"
+                _G.LOOT_ROLL_ALL_PASSED = "Alle passen auf: %s"
+                _G.LOOT_ITEM = "%s erhaelt Beute: %s."
+
+                T.assertTrue(ns.Store.RecordPartyLootChat("Borin wuerfelt Bedarf auf: " .. itemLink), "localized Need selection parsed")
+                T.assertTrue(ns.Store.RecordPartyLootChat("Borin wuerfelt Bedarf (96) fuer " .. itemLink), "localized reordered Need roll parsed")
+                T.assertTrue(ns.Store.RecordPartyLootChat("Borin gewinnt: " .. itemLink), "localized winner parsed")
+
+                local loot = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#loot, 1, "single loot entry tracked")
+                T.assertEqual(loot[1].winnerName, "Borin", "winner resolved from localized LOOT_ROLL_WON")
+                T.assertEqual(loot[1].winnerRoll, 96, "winning roll number resolved from reordered %1$d")
+                T.assertEqual(loot[1].winnerRollType, "need", "winning roll type is need")
+
+                local itemLink2 = "|cff1eff00|Hitem:5195::::::::20:::::::|h[Green Boots]|h|r"
+                T.assertTrue(ns.Store.RecordPartyLootChat("Alle passen auf: " .. itemLink2), "localized all-passed parsed")
+
+                local itemLink3 = "|cff0070dd|Hitem:5196::::::::20:::::::|h[Blue Helm]|h|r"
+                T.assertTrue(ns.Store.RecordPartyLootChat("Kaelen erhaelt Beute: " .. itemLink3 .. "."), "localized direct loot receipt parsed")
+
+                local allLoot = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#allLoot, 3, "all 3 localized loot entries recorded")
+
+                _G.LOOT_ROLL_NEED = nil
+                _G.LOOT_ROLL_ROLLED_NEED = nil
+                _G.LOOT_ROLL_WON = nil
+                _G.LOOT_ROLL_ALL_PASSED = nil
+                _G.LOOT_ITEM = nil
+            end,
+        },
     })
 end

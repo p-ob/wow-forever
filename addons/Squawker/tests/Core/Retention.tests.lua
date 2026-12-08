@@ -142,5 +142,119 @@ return function(T)
                 T.assertEqual(borin.messages[5].m, "b pub 40", "Borin newest surviving public is #40")
             end,
         },
+        {
+            name = "PruneInactivePlayers removes stale low-count passersby while protecting active, whisper, BNet, and high-count players (#97)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                local now = Mock.GetState().now
+                local staleTs = now - (120 * 86400)
+                local db = ns.Store.GetDB()
+
+                -- Stale low-count passerby with 0 stored messages -> should be pruned
+                db.players["Passerby-Camelot"] = {
+                    name = "Passerby",
+                    total = 2,
+                    lastSeen = staleTs,
+                    channels = {},
+                    messages = {},
+                }
+                -- Stale high-count chatter -> kept for all-time leaderboards
+                db.players["Veteran-Camelot"] = {
+                    name = "Veteran",
+                    total = 25,
+                    lastSeen = staleTs,
+                    channels = {},
+                    messages = {},
+                }
+                -- Stale low-count player who still has a stored message -> kept
+                db.players["HasMsg-Camelot"] = {
+                    name = "HasMsg",
+                    total = 1,
+                    lastSeen = staleTs,
+                    channels = {},
+                    messages = { { t = staleTs, c = 1, m = "hello" } },
+                }
+                -- Stale BNet-linked player -> kept
+                db.players["BNetPal-Camelot"] = {
+                    name = "BNetPal",
+                    total = 1,
+                    lastSeen = staleTs,
+                    bnetKey = "pal#1234",
+                    channels = {},
+                    messages = {},
+                }
+                -- Recent low-count player -> kept
+                db.players["Recent-Camelot"] = {
+                    name = "Recent",
+                    total = 1,
+                    lastSeen = now - 3600,
+                    channels = {},
+                    messages = {},
+                }
+                -- Stale low-count outgoing whisper recipient (referenced via sender m.to) -> kept
+                db.channels[1] = "Whisper"
+                db.channelToId["Whisper"] = 1
+                db.players["Aria-Camelot"] = {
+                    name = "Aria",
+                    total = 2,
+                    lastSeen = now,
+                    channels = { [1] = 2 },
+                    messages = {
+                        { t = staleTs, c = 1, to = "WhisperTarget-Camelot", m = "hey there" },
+                        { t = staleTs, c = 1, m = "[To LegacyPal] old dm" },
+                    },
+                }
+                db.players["WhisperTarget-Camelot"] = {
+                    name = "WhisperTarget",
+                    total = 0,
+                    lastSeen = staleTs,
+                    channels = {},
+                    messages = {},
+                }
+                db.players["LegacyPal-Camelot"] = {
+                    name = "LegacyPal",
+                    total = 0,
+                    lastSeen = staleTs,
+                    channels = {},
+                    messages = {},
+                }
+
+                local removed = ns.Store.PruneInactivePlayers(90, 3)
+                T.assertEqual(removed, 1, "only stale low-count passerby pruned")
+                T.assertNil(db.players["Passerby-Camelot"], "Passerby removed")
+                T.assertNotNil(db.players["Veteran-Camelot"], "Veteran preserved")
+                T.assertNotNil(db.players["HasMsg-Camelot"], "player with stored messages preserved")
+                T.assertNotNil(db.players["BNetPal-Camelot"], "BNet-linked player preserved")
+                T.assertNotNil(db.players["Recent-Camelot"], "recent player preserved")
+                T.assertNotNil(db.players["WhisperTarget-Camelot"], "outgoing m.to whisper recipient preserved")
+                T.assertNotNil(db.players["LegacyPal-Camelot"], "legacy [To Name] whisper recipient preserved")
+            end,
+        },
+        {
+            name = "playersWithMessages index tracks message-bearing players and clears when emptied (#97)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                ns.Store.RecordMessage("msg 1", "Alice-Camelot", "General", "General - Durotar", "Player-1001-0000A1", 601)
+                Mock.AdvanceTime(1)
+                ns.Store.RecordMessage("msg 2", "Borin-Camelot", "General", "General - Durotar", "Player-1001-0000B1", 602)
+
+                local idx = ns.Store.GetPlayersWithMessages()
+                T.assertTrue(idx["Alice-Camelot"] == true, "Alice indexed")
+                T.assertTrue(idx["Borin-Camelot"] == true, "Borin indexed")
+
+                local db = ns.Store.GetDB()
+                db.config.maxTotalMessages = 1
+                ns.Store.PruneGlobalMessageCap()
+
+                T.assertNil(idx["Alice-Camelot"], "Alice removed from index once her messages are evicted")
+                T.assertTrue(idx["Borin-Camelot"] == true, "Borin remains indexed")
+            end,
+        },
     })
 end

@@ -25,6 +25,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **12.0 secret-value, combat-lockdown, and link-parsing hardening**: guarded `SetIgnoreParentAlpha`, `damageMeterEnabled` CVar updates, `CVAR_UPDATE`, `Ambiguate`, and group leader/assistant/loot-method checks against combat lockdown and secret values; switched Guild/Friends cache builders to per-field secret guards so one secret optional field no longer drops an entire row; parsed modern `|cnIQ<N>:` item links in Guild Bank; and filtered system/roll/loot notices cleanly in Party Awards.
 - **Battle.net multi-account, flavor, and offline-status handling**: selected the best online matching-flavor WoW game account for Battle.net friends, prevented cross-flavor party invites across different WoW versions, and added an in-game AFK/DND fallback when Battle.net is disconnected.
 - **Party Awards rename leftover**: renamed the `"Chief Yapper"` award display title to `"Chief Squawker"` to match its `"chief_squawker"` ID.
+- **Concurrent Home vs. Instance group separation** (#95): tracked Home (`LE_PARTY_CATEGORY_HOME`) and Instance (`LE_PARTY_CATEGORY_INSTANCE`) groups independently so queuing into a dungeon or battleground no longer clobbers an active Home party, routed `/i` vs. `/p` messages and Leave actions to the appropriate party category, and handled `LEAVE_PARTY_CONFIRMATION`.
+- **Localized loot and `/roll` chat parsing** (#96): derived Lua patterns (supporting reordered `%N$s`/`%N$d` positional specifiers) from Blizzard's localized `LOOT_ROLL_*`, `LOOT_ITEM*`, and `RANDOM_ROLL_RESULT` global strings with English fallbacks so non-English clients capture loot rolls, winners, receipts, and `/roll` results.
+
+### Changed
+- **Scalable player retention & cached Analytics totals** (#97): indexed message-bearing players so `PruneGlobalMessageCap` skips historical zero-message records, safely pruned long-inactive low-count passersby (90+ days, ≤3 messages, no stored history/whispers/Battle.net link) on startup, memoized `Store.GetMessageTotals()` with invalidation on new messages and mute toggles, and excluded muted-channel-only players from `GetZonesBreakdown()`.
 
 ## [1.0.1] - 2026-12-06
 
