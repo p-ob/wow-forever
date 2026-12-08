@@ -604,5 +604,36 @@ return function(T)
                 T.assertEqual(sys[2].m, "Left channel: 4. World", "normal leave recorded")
             end,
         },
+        {
+            name = "CHAT_MSG_TRADESKILLS and CHAT_MSG_OPENING filter out other players' crafts and openings",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                Mock.LoadModule("addons/Squawker/src/Core/Events.lua", "Squawker", ns)
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+
+                -- Nearby players' crafts and openings should be ignored
+                Mock.FireEvent("CHAT_MSG_TRADESKILLS", "John Porknugget creates Light Armor Kit.", "", "", "", "", "", 0, 0, "", 0, 2001, nil)
+                Mock.FireEvent("CHAT_MSG_TRADESKILLS", "Whooty Wacker creates Cured Thick Hide.", "Whooty Wacker-Camelot", "", "", "", "", 0, 0, "", 0, 2002, "Player-1001-99999999")
+                Mock.FireEvent("CHAT_MSG_OPENING", "Sneaky Gobxlin performs Pick Lock on Heavy Junkbox.", "", "", "", "", "", 0, 0, "", 0, 2003, nil)
+
+                -- Local player's own crafts and openings should be recorded
+                Mock.FireEvent("CHAT_MSG_TRADESKILLS", "You create Light Armor Kit.", "", "", "", "", "", 0, 0, "", 0, 2004, nil)
+                Mock.FireEvent("CHAT_MSG_OPENING", "You perform Pick Lock on Heavy Junkbox.", "", "", "", "", "", 0, 0, "", 0, 2005, nil)
+
+                -- Localized first-person global string should also match
+                local prevGlobal = _G["TRADESKILL_LOG_FIRSTPERSON"]
+                _G["TRADESKILL_LOG_FIRSTPERSON"] = "Ihr stellt %s her."
+                Mock.FireEvent("CHAT_MSG_TRADESKILLS", "Hans stellt Leichtes Ruestungsset her.", "", "", "", "", "", 0, 0, "", 0, 2006, nil)
+                Mock.FireEvent("CHAT_MSG_TRADESKILLS", "Ihr stellt Leichtes Ruestungsset her.", "", "", "", "", "", 0, 0, "", 0, 2007, nil)
+                _G["TRADESKILL_LOG_FIRSTPERSON"] = prevGlobal
+
+                local sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 3, "only self tradeskill/opening messages recorded")
+                T.assertEqual(sys[1].m, "You create Light Armor Kit.", "self craft recorded")
+                T.assertEqual(sys[2].m, "You perform Pick Lock on Heavy Junkbox.", "self opening recorded")
+                T.assertEqual(sys[3].m, "Ihr stellt Leichtes Ruestungsset her.", "localized self craft recorded")
+            end,
+        },
     })
 end
