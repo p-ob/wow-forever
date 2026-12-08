@@ -1119,9 +1119,54 @@ for ev, label in pairs(LOCAL_CHAT_EVENTS) do
     end
 end
 
+local SELF_TRADESKILL_GLOBALS = {
+    "TRADESKILL_LOG_FIRSTPERSON",
+    "LOOT_ITEM_CREATED_SELF",
+    "LOOT_ITEM_CREATED_SELF_MULTIPLE",
+    "OPEN_LOCK_SELF",
+    "SPELLPERFORMGOSELF",
+    "SPELLPERFORMGOSELFTARGETTED",
+    "SPELLCASTGOSELF",
+    "SPELLCASTGOSELFTARGETTED",
+}
+
+---@param text? string
+---@param playerName? string
+---@param guid? string
+---@return boolean
+local function isSelfTradeskillOrOpening(text, playerName, guid)
+    if type(guid) == "string" and guid ~= "" then
+        local selfGuid = Util.GetSelfGUID()
+        if selfGuid then
+            return guid == selfGuid
+        end
+    end
+    if type(playerName) == "string" and playerName ~= "" then
+        local normKey = Util.NormalizePlayer(playerName)
+        return Util.IsSelfPlayer(normKey)
+    end
+    if type(text) ~= "string" or text == "" then
+        return false
+    end
+    if Util.MatchGlobalString then
+        for i = 1, #SELF_TRADESKILL_GLOBALS do
+            if Util.MatchGlobalString(text, SELF_TRADESKILL_GLOBALS[i]) then
+                return true
+            end
+        end
+    end
+    if text:match("^You create:?%s+") or text:match("^You perform%s+") or text:match("^You cast%s+") then
+        return true
+    end
+    return false
+end
+
 for ev, kind in pairs(SYSTEM_CHAT_EVENTS) do
     HANDLERS[ev] = function(_, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
         if Util.HasSecret(text, playerName, lineID, guid) then
+            return
+        end
+        if kind == "tradeskill" and not isSelfTradeskillOrOpening(text, playerName, guid) then
             return
         end
         local recorded, threadId, isSelf = Store.RecordSystemMessage(kind, text, playerName, guid, lineID)
