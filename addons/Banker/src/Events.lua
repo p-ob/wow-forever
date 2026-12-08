@@ -11,6 +11,10 @@ frame:RegisterEvent("BANKFRAME_CLOSED")
 frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("BANK_TABS_CHANGED")
+frame:RegisterEvent("GUILDBANKFRAME_OPENED")
+frame:RegisterEvent("GUILDBANKFRAME_CLOSED")
+frame:RegisterEvent("GUILDBANKBAGSLOTS_CHANGED")
+frame:RegisterEvent("GUILDBANK_UPDATE_TABS")
 
 frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
@@ -39,6 +43,17 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if ns.Scanner.IsBankOpen() then
             ns.Scanner.ScanBank()
             ns.BankButton.Refresh()
+        end
+    elseif event == "GUILDBANKFRAME_OPENED" then
+        ns.GuildBankScanner.SetGuildBankOpen(true)
+        ns.GuildBankScanner.QueryAllTabs()
+        ns.GuildBankScanner.ScanGuildBank()
+    elseif event == "GUILDBANKFRAME_CLOSED" then
+        ns.GuildBankScanner.ScanGuildBank()
+        ns.GuildBankScanner.SetGuildBankOpen(false)
+    elseif event == "GUILDBANKBAGSLOTS_CHANGED" or event == "GUILDBANK_UPDATE_TABS" then
+        if ns.GuildBankScanner.IsGuildBankOpen() then
+            ns.GuildBankScanner.ScanGuildBank()
         end
     end
 end)

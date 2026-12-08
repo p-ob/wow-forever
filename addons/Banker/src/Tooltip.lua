@@ -61,6 +61,7 @@ end
 local COLOR_ACTIVE_LABEL_R, COLOR_ACTIVE_LABEL_G, COLOR_ACTIVE_LABEL_B = 1.0, 0.82, 0.0
 local COLOR_ACTIVE_VALUE_R, COLOR_ACTIVE_VALUE_G, COLOR_ACTIVE_VALUE_B = 1.0, 1.0, 1.0
 local COLOR_EMPTY_R, COLOR_EMPTY_G, COLOR_EMPTY_B = 0.6, 0.6, 0.6
+local COLOR_GUILD_LABEL_R, COLOR_GUILD_LABEL_G, COLOR_GUILD_LABEL_B = 0.25, 1.0, 0.25
 
 ---@param count integer
 ---@return string
@@ -69,6 +70,12 @@ function Tooltip.FormatLine(count)
         return "|cffffd100In Bank:|r " .. tostring(count)
     end
     return "|cff999999In Bank: 0|r"
+end
+
+---@param count integer
+---@return string
+function Tooltip.FormatGuildLine(count)
+    return "|cff40ff40In Guild Bank:|r " .. tostring(count)
 end
 
 ---@param tooltip any
@@ -107,6 +114,20 @@ function Tooltip.OnTooltipItem(tooltip, data)
         end
     else
         tooltip:AddLine(Tooltip.FormatLine(count), 1, 1, 1)
+    end
+
+    local guildCount = ns.GuildBankScanner and ns.GuildBankScanner.GetGuildBankCount(itemID) or 0
+    if guildCount > 0 then
+        if hasDoubleLine then
+            tooltip:AddDoubleLine(
+                "In Guild Bank",
+                tostring(guildCount),
+                COLOR_GUILD_LABEL_R, COLOR_GUILD_LABEL_G, COLOR_GUILD_LABEL_B,
+                COLOR_ACTIVE_VALUE_R, COLOR_ACTIVE_VALUE_G, COLOR_ACTIVE_VALUE_B
+            )
+        else
+            tooltip:AddLine(Tooltip.FormatGuildLine(guildCount), 1, 1, 1)
+        end
     end
 end
 

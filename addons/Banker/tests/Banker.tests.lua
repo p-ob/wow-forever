@@ -7,8 +7,18 @@ local function loadBanker()
     _G.issecretvalue = nil
     _G.C_Bank = nil
     _G.C_Container = nil
+    _G.C_GuildBank = nil
     _G.C_Item = nil
     _G.C_Timer = nil
+    _G.IsInGuild = nil
+    _G.GetGuildInfo = nil
+    _G.GetRealmName = nil
+    _G.GetNumGuildBankTabs = nil
+    _G.GetGuildBankTabInfo = nil
+    _G.GetCurrentGuildBankTab = nil
+    _G.QueryGuildBankTab = nil
+    _G.GetGuildBankItemInfo = nil
+    _G.GetGuildBankItemLink = nil
     _G.BankFrame = nil
     _G.DEFAULT_CHAT_FRAME = nil
     _G.SlashCmdList = {}
@@ -84,6 +94,7 @@ local function loadBanker()
     local ns = {}
     Mock.LoadModule("addons/Banker/src/Store.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Scanner.lua", "Banker", ns)
+    Mock.LoadModule("addons/Banker/src/GuildBankScanner.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Tooltip.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Depositor.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/BankButton.lua", "Banker", ns)
@@ -653,6 +664,126 @@ return function(T)
 
                 fireEvent("BANKFRAME_CLOSED")
                 T.assertFalse(btn.shown, "hides button when bank closes")
+            end,
+        },
+        {
+            name = "GuildBankScanner queries viewable tabs, caches per guild, and Tooltip shows In Guild Bank only when > 0",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+
+                local postCallFn = nil
+                _G.TooltipDataProcessor = {
+                    AddTooltipPostCall = function(dataType, fn)
+                        if dataType == _G.Enum.TooltipDataType.Item then
+                            postCallFn = fn
+                        end
+                    end,
+                }
+
+                local inGuild = true
+                local guildName = "Knights of Camelot"
+                _G.IsInGuild = function()
+                    return inGuild
+                end
+                _G.GetGuildInfo = function()
+                    return guildName
+                end
+                _G.GetRealmName = function()
+                    return "Forever"
+                end
+                _G.C_GuildBank = {
+                    IsGuildBankEnabled = function()
+                        return true
+                    end,
+                }
+                _G.GetNumGuildBankTabs = function()
+                    return 3
+                end
+                _G.GetGuildBankTabInfo = function(tab)
+                    if tab == 3 then
+                        return "Officers", 123, false -- not viewable
+                    end
+                    return "Tab " .. tostring(tab), 123, true
+                end
+                _G.GetCurrentGuildBankTab = function()
+                    return 1
+                end
+
+                local queriedTabs = {}
+                _G.QueryGuildBankTab = function(tab)
+                    queriedTabs[#queriedTabs + 1] = tab
+                end
+
+                local gbSlots = {
+                    [1] = {
+                        [1] = { texture = 111, count = 20, link = "|cffffffff|Hitem:2589::::::::60:::::::|h[Linen Cloth]|h|r" },
+                        [2] = { texture = 111, count = 5, link = "|cffffffff|Hitem:2589::::::::60:::::::|h[Linen Cloth]|h|r" },
+                    },
+                    [2] = {
+                        [1] = { texture = 222, count = 10, link = "|cffffffff|Hitem:2589::::::::60:::::::|h[Linen Cloth]|h|r" },
+                    },
+                    [3] = {
+                        [1] = { texture = 333, count = 99, link = "|cffffffff|Hitem:2589::::::::60:::::::|h[Linen Cloth]|h|r" },
+                    },
+                }
+
+                _G.GetGuildBankItemInfo = function(tab, slot)
+                    local entry = gbSlots[tab] and gbSlots[tab][slot]
+                    if entry then
+                        return entry.texture, entry.count
+                    end
+                    return nil, 0
+                end
+                _G.GetGuildBankItemLink = function(tab, slot)
+                    local entry = gbSlots[tab] and gbSlots[tab][slot]
+                    return entry and entry.link or nil
+                end
+
+                fireEvent("ADDON_LOADED", "Banker")
+                fireEvent("GUILDBANKFRAME_OPENED")
+
+                T.assertEqual(#queriedTabs, 2, "queries only viewable guild bank tabs")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 35, "sums stacks across viewable tabs and skips unviewable tab 3")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(9999), 0, "returns 0 for item not in guild bank")
+
+                -- Tooltip shows In Bank + In Guild Bank for item present in guild bank
+                local doubleLines = {}
+                local fakeTooltip = {
+                    AddDoubleLine = function(_, left, right, lr, lg, lb, rr, rg, rb)
+                        doubleLines[#doubleLines + 1] = {
+                            left = left,
+                            right = right,
+                            lr = lr,
+                            lg = lg,
+                            lb = lb,
+                            rr = rr,
+                            rg = rg,
+                            rb = rb,
+                        }
+                    end,
+                }
+
+                postCallFn(fakeTooltip, { id = 2589 })
+                T.assertEqual(#doubleLines, 2, "adds both In Bank and In Guild Bank lines when guild count > 0")
+                T.assertEqual(doubleLines[2].left, "In Guild Bank", "sets In Guild Bank label")
+                T.assertEqual(doubleLines[2].right, "35", "sets right-aligned guild bank count")
+                T.assertEqual(doubleLines[2].lg, 1.0, "uses guild-green label color")
+
+                -- Item with 0 in guild bank omits In Guild Bank line
+                postCallFn(fakeTooltip, { id = 9999 })
+                T.assertEqual(#doubleLines, 3, "omits In Guild Bank line when guild bank count is 0")
+
+                -- Switching guilds isolates cached counts
+                guildName = "Other Guild"
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 0, "does not show previous guild's items after switching guilds")
+
+                -- Leaving guild returns 0
+                guildName = "Knights of Camelot"
+                inGuild = false
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 0, "returns 0 when not in a guild")
+
+                fireEvent("GUILDBANKFRAME_CLOSED")
+                T.assertFalse(ns.GuildBankScanner.IsGuildBankOpen(), "clears guild bank open flag on close")
             end,
         },
     })
