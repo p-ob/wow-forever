@@ -263,7 +263,13 @@ local function renderSummary(playerKey, player)
         ui.whoBtn._label:SetText(Actions.IsWhoPending() and "..." or "/who")
     end
     local canWho = (not isOffline) or (presence ~= nil and not presence.isLive)
-    local canWhisper = (not isSelf) and (not isOffline)
+    local canBNetWhisper = isOffline
+        and presence ~= nil
+        and presence.bnetOnline == true
+        and type(presence.bnetKey) == "string"
+        and presence.bnetKey ~= ""
+        and (ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OpenBNetDM ~= nil)
+    local canWhisper = (not isSelf) and ((not isOffline) or canBNetWhisper)
     local canInspect = isSelf or (not isOffline)
     Widgets.SetActionButtonEnabled(ui.whoBtn, canWho)
     Widgets.SetActionButtonEnabled(ui.whisperBtn, canWhisper)
@@ -609,6 +615,9 @@ function DetailDrawer.Create(parent, onClose)
         local p = Store.GetPlayer(state.currentPlayerKey)
         local pr = Actions.GetPlayerPresence(state.currentPlayerKey, p)
         if pr.status == "offline" then
+            if pr.bnetOnline and pr.bnetKey and ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OpenBNetDM then
+                ns.UI.ChatWindow.OpenBNetDM(pr.bnetKey)
+            end
             return
         end
         if IsShiftKeyDown and IsShiftKeyDown() then
@@ -628,8 +637,8 @@ function DetailDrawer.Create(parent, onClose)
             local p = state.currentPlayerKey and Store.GetPlayer(state.currentPlayerKey) or nil
             local pr = state.currentPlayerKey and Actions.GetPlayerPresence(state.currentPlayerKey, p) or nil
             if pr and pr.status == "offline" then
-                if pr.bnetOnline then
-                    return "This character is offline (friend is online on Battle.net)."
+                if pr.bnetOnline and pr.bnetKey then
+                    return "This character is offline — click to send a Battle.net whisper."
                 end
                 return "Unavailable while this player is offline."
             end

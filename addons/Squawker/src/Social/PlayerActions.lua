@@ -273,7 +273,7 @@ end
 ---@param playerKey string
 ---@param player? SquawkerPlayer
 function Actions.WhisperPlayer(playerKey, player)
-    local target = (player and player.name) or playerKey
+    local target = Util.ResolveTargetName(playerKey, player)
     if ChatFrame_SendTell then
         ChatFrame_SendTell(target)
     end
@@ -282,9 +282,9 @@ end
 ---@param playerKey string
 ---@param player? SquawkerPlayer
 function Actions.InvitePlayer(playerKey, player)
-    local target = (player and player.name) or playerKey
+    local target = Util.ResolveTargetName(playerKey, player)
     if C_PartyInfo and C_PartyInfo.InviteUnit then
-        C_PartyInfo.InviteUnit(target)
+        pcall(C_PartyInfo.InviteUnit, target)
     end
 end
 
@@ -295,12 +295,23 @@ function Actions.IsIgnored(playerKey, player)
     if not (C_FriendList and C_FriendList.IsIgnored) then
         return false
     end
-    local displayName = (player and player.name) or playerKey
-    if C_FriendList.IsIgnored(displayName) then
+    local target = Util.ResolveTargetName(playerKey, player)
+    local ok1, res1 = pcall(C_FriendList.IsIgnored, target)
+    if ok1 and Util.SafeBool(res1) then
         return true
     end
-    if displayName ~= playerKey and C_FriendList.IsIgnored(playerKey) then
-        return true
+    if target ~= playerKey then
+        local ok2, res2 = pcall(C_FriendList.IsIgnored, playerKey)
+        if ok2 and Util.SafeBool(res2) then
+            return true
+        end
+    end
+    local displayName = (player and player.name) or nil
+    if displayName and displayName ~= target and displayName ~= playerKey then
+        local ok3, res3 = pcall(C_FriendList.IsIgnored, displayName)
+        if ok3 and Util.SafeBool(res3) then
+            return true
+        end
     end
     return false
 end
@@ -313,10 +324,15 @@ function Actions.ToggleIgnore(playerKey, player)
         return false
     end
     local displayName = (player and player.name) or playerKey
+    local target = Util.ResolveTargetName(playerKey, player)
     if Actions.IsIgnored(playerKey, player) then
         if C_FriendList.DelIgnore then
-            if not C_FriendList.DelIgnore(displayName) and displayName ~= playerKey then
-                C_FriendList.DelIgnore(playerKey)
+            local ok1, removed = pcall(C_FriendList.DelIgnore, target)
+            if (not ok1 or not Util.SafeBool(removed)) and target ~= playerKey then
+                pcall(C_FriendList.DelIgnore, playerKey)
+            end
+            if (not ok1 or not Util.SafeBool(removed)) and displayName ~= target and displayName ~= playerKey then
+                pcall(C_FriendList.DelIgnore, displayName)
             end
         end
         Util.Print("Removed " .. Util.ColorizeName(displayName, player and player.class) .. " from ignore list.")
@@ -324,7 +340,7 @@ function Actions.ToggleIgnore(playerKey, player)
     end
 
     if C_FriendList.AddIgnore then
-        C_FriendList.AddIgnore(displayName)
+        pcall(C_FriendList.AddIgnore, target)
         Util.Print("Added " .. Util.ColorizeName(displayName, player and player.class) .. " to ignore list.")
         return true
     end
@@ -353,7 +369,7 @@ function Actions.LookupWho(playerKey, player, onComplete)
     local shortName = Util.StripRealm(displayName)
 
     local suppressedFriends = false
-    if FriendsFrame and not FriendsFrame:IsShown() and not InCombatLockdown() then
+    if FriendsFrame and not FriendsFrame:IsShown() and not (InCombatLockdown and InCombatLockdown()) then
         FriendsFrame:UnregisterEvent("WHO_LIST_UPDATE")
         suppressedFriends = true
     end

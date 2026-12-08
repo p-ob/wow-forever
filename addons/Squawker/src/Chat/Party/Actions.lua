@@ -27,7 +27,7 @@ local LOOT_THRESHOLD_INFO = {
 ---@return boolean
 function Actions.IsSelfGroupLeader()
     if UnitIsGroupLeader then
-        return UnitIsGroupLeader("player") and true or false
+        return Util.SafeBool(UnitIsGroupLeader("player"))
     end
     return false
 end
@@ -38,7 +38,7 @@ function Actions.CanManageGroup()
         return true
     end
     if IsInRaid and IsInRaid() and UnitIsGroupAssistant then
-        return UnitIsGroupAssistant("player") and true or false
+        return Util.SafeBool(UnitIsGroupAssistant("player"))
     end
     return false
 end
@@ -74,9 +74,9 @@ function Actions.GetPartyLootSettings()
     local masterLooterName = nil
     if C_PartyInfo and C_PartyInfo.GetLootMethod then
         local ok, m, mlPartyID, mlRaidID = pcall(C_PartyInfo.GetLootMethod)
-        if ok and type(m) == "number" then
+        if ok and not Util.HasSecret(m) and type(m) == "number" then
             methodId = m
-            if methodId == 2 then
+            if methodId == 2 and not Util.HasSecret(mlPartyID, mlRaidID) then
                 masterLooterName = resolveMasterLooterName(mlPartyID, mlRaidID)
             end
         end
@@ -85,7 +85,7 @@ function Actions.GetPartyLootSettings()
     local getThresh = _G["GetLootThreshold"]
     if type(getThresh) == "function" then
         local ok, t = pcall(getThresh)
-        if ok and type(t) == "number" and LOOT_THRESHOLD_INFO[t] then
+        if ok and not Util.HasSecret(t) and type(t) == "number" and LOOT_THRESHOLD_INFO[t] then
             thresholdId = t
         end
     end
@@ -225,7 +225,13 @@ function Actions.SetPartyLootMethod(methodId, lootMasterName)
     end
     local master = lootMasterName
     if methodId == 2 and (type(master) ~= "string" or master == "") then
-        master = (UnitName and UnitName("player")) or nil
+        local selfName = nil
+        if UnitName then
+            selfName = UnitName("player")
+        end
+        if not Util.HasSecret(selfName) and type(selfName) == "string" and selfName ~= "" then
+            master = selfName
+        end
     end
     local ok, res = pcall(C_PartyInfo.SetLootMethod, methodId, master)
     return ok and (res ~= false)
@@ -259,8 +265,8 @@ function Actions.PromoteMemberToLeader(memberKey, memberName, memberGuid)
     local target = nil
     if unit and UnitName then
         local uName, uRealm = UnitName(unit)
-        if not (hasanysecretvalues and hasanysecretvalues(uName, uRealm)) and type(uName) == "string" and uName ~= "" then
-            target = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm) or uName
+        if not Util.HasSecret(uName, uRealm) and type(uName) == "string" and uName ~= "" then
+            target = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm:gsub("%s+", "")) or uName
         end
     end
     target = target or memberName or memberKey

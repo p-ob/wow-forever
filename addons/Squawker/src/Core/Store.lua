@@ -1058,6 +1058,7 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
     end
 
     local cleanLang = (type(langName) == "string" and langName ~= "") and langName or nil
+    local msgSubtype = (normChannel == "Local" and groupChatType == "Yell") and "Yell" or nil
     local msgRecord = {
         t = now,
         c = channelId,
@@ -1067,6 +1068,7 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         owner = PRIVATE_CHANNELS[normChannel] and Util.GetSelfGUID() or nil,
         lang = cleanLang,
         langUnknown = (cleanLang and langUnknown) and true or nil,
+        sub = msgSubtype,
         m = text,
     }
     table.insert(p.messages, msgRecord)

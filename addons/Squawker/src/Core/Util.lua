@@ -820,7 +820,7 @@ function Util.NormalizePlayer(playerName)
 
     if Ambiguate then
         local ok, shortName = pcall(Ambiguate, playerName, "short")
-        if ok and type(shortName) == "string" and shortName ~= "" then
+        if ok and not Util.HasSecret(shortName) and type(shortName) == "string" and shortName ~= "" then
             -- Never let Ambiguate strip a WoW: Forever surname (first + last name)
             local hadSurname = display:find(" ", 1, true) ~= nil
             local keptSurname = shortName:find(" ", 1, true) ~= nil
@@ -831,6 +831,27 @@ function Util.NormalizePlayer(playerName)
     end
 
     return key, display
+end
+
+---Returns the best target string for WoW social APIs (whisper, invite, ignore),
+---preserving the `-Realm` suffix for cross-realm players while using the clean
+---display name for same-realm players.
+---@param playerKey string
+---@param player? SquawkerPlayer
+---@return string
+function Util.ResolveTargetName(playerKey, player)
+    if type(playerKey) == "string" and playerKey ~= "" then
+        local namePart, realmPart = playerKey:match("^([^%-]+)%-(.+)$")
+        if namePart and realmPart and realmPart ~= "" then
+            local ownRealm = getOwnRealmCompact()
+            local cleanRealm = realmPart:gsub("%s+", "")
+            if ownRealm ~= "" and cleanRealm:lower() ~= ownRealm:lower() then
+                return namePart .. "-" .. cleanRealm
+            end
+            return (player and player.name) or namePart
+        end
+    end
+    return (player and player.name) or playerKey
 end
 
 local CUSTOM_CHANNEL_PALETTE = {

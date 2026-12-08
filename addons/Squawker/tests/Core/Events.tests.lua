@@ -414,10 +414,12 @@ return function(T)
                 local feed = ns.Store.GetFeed("all", localId)
                 T.assertEqual(#feed, 3, "3 local messages recorded")
                 T.assertNil(feed[1].msg.lang, "default Common left untagged")
+                T.assertNil(feed[1].msg.sub, "SAY leaves subtype nil")
                 T.assertEqual(feed[2].msg.lang, "Darnassian", "non-default Darnassian tagged")
                 T.assertNil(feed[2].msg.langUnknown, "understood language not marked unknown")
                 T.assertEqual(feed[3].msg.lang, "Orcish", "unknown Orcish tagged")
                 T.assertTrue(feed[3].msg.langUnknown, "unknown language marked langUnknown")
+                T.assertEqual(feed[3].msg.sub, "Yell", "YELL preserves sub = 'Yell'")
 
                 _G.GetDefaultLanguage = nil
                 _G.GetNumLanguages = nil
@@ -543,6 +545,40 @@ return function(T)
                 flushTimers()
                 T.assertNil(ns.Store.GetActiveParty(), "archived stale party when still not in group after login hydration")
                 T.assertEqual(#ns.Store.GetArchivedParties(), 1, "saved party moved to Past Parties")
+            end,
+        },
+        {
+            name = "Currency, ignored, BNet offline, tradeskill, achievement, restricted, and channel notice events are captured",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                Mock.LoadModule("addons/Squawker/src/Core/Events.lua", "Squawker", ns)
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+
+                Mock.FireEvent("CHAT_MSG_CURRENCY", "You receive currency: [Badge of Justice] x2.", "", "", "", "", "", 0, 0, "", 0, 1001, nil)
+                local rewards = ns.Store.GetCombatMessages()
+                T.assertEqual(#rewards, 1, "currency recorded in #Rewards")
+                T.assertEqual(rewards[1].kind, "currency", "currency kind")
+
+                Mock.FireEvent("CHAT_MSG_IGNORED", "", "Grumpy-Camelot", "", "", "", "", 0, 0, "", 0, 1002, nil)
+                Mock.FireEvent("CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE", "", "Alex", "", "", "", "", 0, 0, "", 0, 1003, nil)
+                Mock.FireEvent("CHAT_MSG_ACHIEVEMENT", "%s has earned [Explorer]!", "Borin-Camelot", "", "", "", "", 0, 0, "", 0, 1004, "Player-1001-0000BBBB")
+                Mock.FireEvent("CHAT_MSG_TRADESKILLS", "You create: [Heavy Runecloth Bandage].", "", "", "", "", "", 0, 0, "", 0, 1005, nil)
+                Mock.FireEvent("CHAT_MSG_RESTRICTED", "Trial accounts cannot whisper.", "", "", "", "", "", 0, 0, "", 0, 1006, nil)
+                Mock.FireEvent("CHAT_MSG_CHANNEL_NOTICE", "WRONG_PASSWORD", "", "", "5. SecretChan", "", "", 0, 5, "SecretChan")
+
+                local sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 6, "6 system messages recorded")
+                T.assertEqual(sys[1].kind, "warning", "ignored is warning")
+                T.assertTrue(sys[1].m:find("Grumpy is ignoring you", 1, true) ~= nil, "ignored text formatted")
+                T.assertEqual(sys[2].kind, "warning", "BNet offline is warning")
+                T.assertTrue(sys[2].m:find("Alex is offline on Battle.net", 1, true) ~= nil, "BNet offline text formatted")
+                T.assertEqual(sys[3].kind, "achievement", "nearby achievement kind")
+                T.assertEqual(sys[3].m, "Borin has earned [Explorer]!", "achievement %s substituted")
+                T.assertEqual(sys[4].kind, "tradeskill", "tradeskill kind")
+                T.assertEqual(sys[5].kind, "warning", "restricted kind")
+                T.assertEqual(sys[6].kind, "warning", "wrong password notice is warning")
+                T.assertTrue(sys[6].m:find("5. SecretChan", 1, true) ~= nil, "channel notice includes channel label")
             end,
         },
     })

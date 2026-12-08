@@ -101,6 +101,7 @@
 ---@field owner? string Optional character GUID that sent/received this private message
 ---@field lang? string Optional non-default spoken language name (for Say/Yell)
 ---@field langUnknown? boolean True when the player does not understand `lang`
+---@field sub? string Optional channel subtype (e.g. "Yell")
 ---@field m string Raw message text
 
 ---@class SquawkerSpokenLanguage
@@ -176,7 +177,9 @@
 ---@field classFilename? string
 ---@field areaName? string
 ---@field realmName? string
+---@field playerGuid? string
 ---@field gameAccountID? integer
+---@field wowProjectID? integer
 ---@field richPresence? string
 
 ---@class SquawkerWhoUpdate
@@ -451,9 +454,9 @@
 ---@field lastTime integer
 ---@field messages SquawkerBNetMessage[]
 
----@alias SquawkerSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system" | "addon" | "boss" | "bg" | "npc"
+---@alias SquawkerSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system" | "addon" | "boss" | "bg" | "npc" | "achievement" | "tradeskill" | "warning"
 
----@alias SquawkerCombatMessageKind "xp" | "honor" | "rep" | "loot" | "money" | "misc"
+---@alias SquawkerCombatMessageKind "xp" | "honor" | "rep" | "loot" | "money" | "currency" | "misc"
 
 ---@class SquawkerCombatMessage
 ---@field t integer Unix timestamp
@@ -1067,7 +1070,7 @@
 ---@field ResolveBNetSender fun(bnetAccountID: integer, fallbackName?: string): string, string, string?
 ---@field GetBNetFriendInfo fun(bnetKey: string, fallbackAccountID?: integer): SquawkerBNetFriendInfo?
 ---@field FindBNetFriendByName fun(nameOrTag: string): SquawkerBNetFriendInfo?
----@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer): boolean
+---@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer, allowLeadingSlash?: boolean): boolean, string?
 ---@field InviteBNetFriend fun(bnetKey: string, fallbackAccountID?: integer): boolean
 ---@field GetFriendInfo fun(playerKey?: string, player?: SquawkerPlayer): SquawkerFriendStatus?
 ---@field GetPlayerPresence fun(playerKey?: string, player?: SquawkerPlayer): SquawkerPlayerPresence
@@ -1147,12 +1150,12 @@
 -- Chat Actions (Chat/Actions.lua)
 ---@field GetJoinedChannelInfo fun(channelName: string): SquawkerJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): SquawkerSendTarget[]
----@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer): boolean
----@field ExecuteSlashCommand fun(text: string): boolean
----@field SendWhisper fun(playerKey: string, player?: SquawkerPlayer, text: string): boolean
----@field SendGroupChat fun(text: string): boolean
+---@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer, allowLeadingSlash?: boolean): boolean, string?
+---@field ExecuteSlashCommand fun(text: string): boolean, string?
+---@field SendWhisper fun(playerKey: string, player?: SquawkerPlayer, text: string): boolean, string?
+---@field SendGroupChat fun(text: string): boolean, string?
 ---@field CanSendRaidWarning fun(): boolean
----@field SendRaidWarning fun(text: string): boolean
+---@field SendRaidWarning fun(text: string, allowLeadingSlash?: boolean): boolean, string?
 ---@field JoinChannel fun(channelName: string, password?: string): boolean
 ---@field EchoChatLink fun(playerKey: string, player?: SquawkerPlayer, msg?: SquawkerMessage|SquawkerPartyMessage)
 -- Blizzard Chat (Chat/BlizzardChat.lua)

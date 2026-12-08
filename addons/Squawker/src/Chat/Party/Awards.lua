@@ -870,7 +870,9 @@ function Actions.ComputePartyAwards(party)
         local afterReset = (type(msg) == "table")
             and (not msg._preReset)
             and ((not resetAt) or (type(msg.t) ~= "number") or (msg.t >= resetAt))
-        if afterReset and msg.kind ~= "system" and msg.kind ~= "roll" and msg.kind ~= "loot" then
+        local isSystemNotice = (msg.kind == "system" or msg.kind == "roll" or msg.kind == "loot")
+            or (msg.chatType == "LootAlert" or msg.chatType == "Roll" or msg.chatType == "BossEmote" or msg.chatType == "BGAlert")
+        if afterReset and not isSystemNotice then
             local sKey = msg.senderKey
             if (not sKey or sKey == "") and type(msg.senderName) == "string" and msg.senderName ~= "" then
                 sKey = Util.NormalizePlayer(msg.senderName)
@@ -912,7 +914,7 @@ function Actions.ComputePartyAwards(party)
                     false
                 )
                 c.lootWins = c.lootWins + 1
-                if item.winnerRollType == "need" or item.winType == "need" then
+                if item.winnerRollType == "need" then
                     c.needWins = c.needWins + 1
                 end
             end
