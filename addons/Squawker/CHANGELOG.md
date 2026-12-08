@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Localized loot and `/roll` chat parsing** (#96): derived Lua patterns (supporting reordered `%N$s`/`%N$d` positional specifiers) from Blizzard's localized `LOOT_ROLL_*`, `LOOT_ITEM*`, and `RANDOM_ROLL_RESULT` global strings with English fallbacks so non-English clients capture loot rolls, winners, receipts, and `/roll` results.
 
 ### Changed
+- **Social left sidebar navigation**: replaced the stacked horizontal sub-tab bars in **Social** (`Friends | Guild | Requests | Ignore`) and **Guild** (`Roster | Chat | Bank | Info`) with a single grouped left sidebar (`People` and `Guild`) matching the **Chat** tab, with the presence status selector anchored at the bottom of the rail.
 - **Scalable player retention & cached Analytics totals** (#97): indexed message-bearing players so `PruneGlobalMessageCap` skips historical zero-message records, safely pruned long-inactive low-count passersby (90+ days, ≤3 messages, no stored history/whispers/Battle.net link) on startup, memoized `Store.GetMessageTotals()` with invalidation on new messages and mute toggles, and excluded muted-channel-only players from `GetZonesBreakdown()`.
 
 ## [1.0.1] - 2026-12-06

@@ -48,8 +48,6 @@ local ui = {
     titleText = nil,
     motdText = nil,
     inviteBtn = nil,
-    subTabBar = nil,
-    subTabButtons = {},
     openInChatBtn = nil,
     rosterPane = nil,
     chatPane = nil,
@@ -618,7 +616,6 @@ function GuildView.Refresh(guildRoster)
     if not guildRoster or not guildRoster.inGuild then
         state.lastMotd = nil
         if ui.headerRow then ui.headerRow:Hide() end
-        if ui.subTabBar then ui.subTabBar:Hide() end
         if ui.rosterPane then ui.rosterPane:Hide() end
         if ui.chatPane then ui.chatPane:Hide() end
         if ui.bankPane then ui.bankPane:Hide() end
@@ -629,7 +626,6 @@ function GuildView.Refresh(guildRoster)
 
     if ui.notInGuildPanel then ui.notInGuildPanel:Hide() end
     if ui.headerRow then ui.headerRow:Show() end
-    if ui.subTabBar then ui.subTabBar:Show() end
 
     state.lastMotd = guildRoster.motd
     if ui.titleText then
@@ -644,34 +640,44 @@ function GuildView.Refresh(guildRoster)
             ui.motdText:SetText("|cff6e6658No guild message of the day|r")
         end
     end
-    if ui.inviteBtn then
-        ui.inviteBtn:SetShown(guildRoster.canInvite and true or false)
-    end
-
-    -- Update Guild sub-tab buttons
-    local unreadGuild = 0
-    if Store.GetUnread then
-        unreadGuild = (Store.GetUnread("channel:Guild") or 0) + (Store.GetUnread("channel:Officer") or 0)
-    end
-    Widgets.SetTabActive(ui.subTabButtons.roster, state.guildTab == "roster", "Roster")
-    Widgets.SetTabActive(
-        ui.subTabButtons.chat,
-        state.guildTab == "chat",
-        unreadGuild > 0 and string.format("Chat |cffffd100(%d)|r", unreadGuild) or "Chat"
-    )
-    Widgets.SetTabActive(ui.subTabButtons.bank, state.guildTab == "bank", "Bank")
-    Widgets.SetTabActive(ui.subTabButtons.info, state.guildTab == "info", "Info")
 
     local isRoster = (state.guildTab == "roster")
     local isChat = (state.guildTab == "chat")
     local isBank = (state.guildTab == "bank")
     local isInfo = (state.guildTab == "info")
 
+    local showInvite = guildRoster.canInvite and true or false
+    if ui.inviteBtn then
+        ui.inviteBtn:SetShown(showInvite)
+    end
+    if ui.openInChatBtn then
+        ui.openInChatBtn:ClearAllPoints()
+        if showInvite and ui.inviteBtn then
+            ui.openInChatBtn:SetPoint("RIGHT", ui.inviteBtn, "LEFT", -4, 0)
+        elseif ui.headerRow then
+            ui.openInChatBtn:SetPoint("RIGHT", ui.headerRow, "RIGHT", -5, 0)
+        end
+        ui.openInChatBtn:SetShown(isChat)
+    end
+    if ui.titleText and ui.motdText and ui.headerRow then
+        local rightTarget = isChat and ui.openInChatBtn or (showInvite and ui.inviteBtn or nil)
+        ui.titleText:ClearAllPoints()
+        ui.titleText:SetPoint("TOPLEFT", ui.headerRow, "TOPLEFT", 8, -4)
+        ui.motdText:ClearAllPoints()
+        ui.motdText:SetPoint("TOPLEFT", ui.titleText, "BOTTOMLEFT", 0, -2)
+        if rightTarget then
+            ui.titleText:SetPoint("RIGHT", rightTarget, "LEFT", -6, 0)
+            ui.motdText:SetPoint("RIGHT", rightTarget, "LEFT", -6, 0)
+        else
+            ui.titleText:SetPoint("RIGHT", ui.headerRow, "RIGHT", -8, 0)
+            ui.motdText:SetPoint("RIGHT", ui.headerRow, "RIGHT", -8, 0)
+        end
+    end
+
     if ui.rosterPane then ui.rosterPane:SetShown(isRoster) end
     if ui.chatPane then ui.chatPane:SetShown(isChat) end
     if ui.bankPane then ui.bankPane:SetShown(isBank) end
     if ui.infoPane then ui.infoPane:SetShown(isInfo) end
-    if ui.openInChatBtn then ui.openInChatBtn:SetShown(isChat) end
 
     if isChat then
         if UI.GuildChatTab and UI.GuildChatTab.Refresh then
@@ -930,35 +936,7 @@ function GuildView.Mount(container, mainFrame)
     motdText:SetWordWrap(false)
     ui.motdText = motdText
 
-    -- Guild sub-tab bar: Roster | Chat | Bank | Info
-    local subTabBar = CreateFrame("Frame", nil, container)
-    subTabBar:SetPoint("TOPLEFT", headerRow, "BOTTOMLEFT", 0, -5)
-    subTabBar:SetPoint("TOPRIGHT", headerRow, "BOTTOMRIGHT", 0, -5)
-    subTabBar:SetHeight(22)
-    ui.subTabBar = subTabBar
-
-    local subDefs = {
-        { key = "roster", label = "Roster", width = 66 },
-        { key = "chat", label = "Chat", width = 68 },
-        { key = "bank", label = "Bank", width = 58 },
-        { key = "info", label = "Info", width = 56 },
-    }
-    local prevTab = nil
-    for i = 1, #subDefs do
-        local def = subDefs[i]
-        local btn = Widgets.CreateTabButton(subTabBar, def.label, function()
-            GuildView.SetGuildTab(def.key)
-        end, { width = def.width, height = 20 })
-        if prevTab then
-            btn:SetPoint("LEFT", prevTab, "RIGHT", 4, 0)
-        else
-            btn:SetPoint("LEFT", subTabBar, "LEFT", 0, 0)
-        end
-        ui.subTabButtons[def.key] = btn
-        prevTab = btn
-    end
-
-    local openInChatBtn = Widgets.CreateActionButton(subTabBar, "Open in Chat", function()
+    local openInChatBtn = Widgets.CreateActionButton(headerRow, "Open in Chat", function()
         local ch = (UI.GuildChatTab and UI.GuildChatTab.GetChannel and UI.GuildChatTab.GetChannel()) or "Guild"
         if ns._ChatUI and ns._ChatUI.SelectThread then
             ns._ChatUI.SelectThread("channel:" .. ch)
@@ -967,16 +945,16 @@ function GuildView.Mount(container, mainFrame)
             UI.MainWindow.SetTab("chat")
         end
     end)
-    openInChatBtn:SetSize(92, 20)
-    openInChatBtn:SetPoint("RIGHT", subTabBar, "RIGHT", 0, 0)
+    openInChatBtn:SetSize(92, 22)
+    openInChatBtn:SetPoint("RIGHT", headerRow, "RIGHT", -5, 0)
     openInChatBtn:Hide()
     Widgets.AttachTooltip(openInChatBtn, "Open in Chat Tab", "Jump to this channel in the main Chat view.")
     ui.openInChatBtn = openInChatBtn
 
-    -- Content panes anchored below subTabBar
+    -- Content panes anchored directly below headerRow (navigation lives in SocialView's left sidebar)
     local function createPane()
         local p = CreateFrame("Frame", nil, container)
-        p:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -5)
+        p:SetPoint("TOPLEFT", headerRow, "BOTTOMLEFT", 0, -6)
         p:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0)
         p:Hide()
         return p
