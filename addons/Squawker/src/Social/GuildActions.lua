@@ -297,23 +297,30 @@ function Actions.GetGuildRoster()
     for i = 1, total do
         local okRow, fullName, rankName, rankIndex, level, _, zone, publicNote, officerNote, online, status, classFile, _, _, _, _, _, guid = pcall(GetGuildRosterInfo, i)
         if okRow
-            and not Util.HasSecret(fullName, rankName, rankIndex, level, zone, publicNote, officerNote, online, status, classFile, guid)
+            and not Util.HasSecret(fullName)
             and type(fullName) == "string"
             and fullName ~= ""
         then
-                local isOnline = online and true or false
+                local isOnline = Util.SafeBool(online)
                 local normKey, shortName = Util.NormalizePlayer(fullName)
-                local cleanPublic = (type(publicNote) == "string" and Util.Trim(publicNote) ~= "") and Util.Trim(publicNote) or nil
-                local cleanOfficer = (result.canViewOfficerNote and type(officerNote) == "string" and Util.Trim(officerNote) ~= "")
-                    and Util.Trim(officerNote)
+                local safeRankName = Util.SafeString(rankName)
+                local safeRankIndex = (not Util.HasSecret(rankIndex) and type(rankIndex) == "number") and rankIndex or 99
+                local safeLevel = (not Util.HasSecret(level) and type(level) == "number" and level > 0) and level or nil
+                local safeZone = Util.SafeString(zone)
+                local safePublic = Util.SafeString(publicNote)
+                local safeOfficer = Util.SafeString(officerNote)
+                local safeClass = Util.SafeString(classFile)
+                local cleanPublic = (safePublic and Util.Trim(safePublic) ~= "") and Util.Trim(safePublic) or nil
+                local cleanOfficer = (result.canViewOfficerNote and safeOfficer and Util.Trim(safeOfficer) ~= "")
+                    and Util.Trim(safeOfficer)
                     or nil
-                local statusNum = (type(status) == "number") and status or 0
-                local cleanGuid = (type(guid) == "string" and guid ~= "") and guid or nil
+                local statusNum = (not Util.HasSecret(status) and type(status) == "number") and status or 0
+                local cleanGuid = Util.SafeString(guid)
 
                 local lastOnlineDays, lastOnlineText = nil, nil
                 if not isOnline and GetGuildRosterLastOnline then
                     local okLast, yrs, mos, dys, hrs = pcall(GetGuildRosterLastOnline, i)
-                    if okLast then
+                    if okLast and not Util.HasSecret(yrs, mos, dys, hrs) then
                         lastOnlineDays, lastOnlineText = formatLastOnline(yrs, mos, dys, hrs)
                     end
                 end
@@ -325,16 +332,16 @@ function Actions.GetGuildRoster()
                     fullName = fullName,
                     name = shortName,
                     nameLower = shortName:lower(),
-                    rankName = (type(rankName) == "string" and rankName ~= "") and rankName or nil,
-                    rankIndex = (type(rankIndex) == "number") and rankIndex or 99,
-                    level = (type(level) == "number" and level > 0) and level or nil,
-                    zone = (type(zone) == "string" and zone ~= "") and zone or nil,
+                    rankName = safeRankName,
+                    rankIndex = safeRankIndex,
+                    level = safeLevel,
+                    zone = safeZone,
                     publicNote = cleanPublic,
                     officerNote = cleanOfficer,
                     isOnline = isOnline,
                     isAFK = (statusNum == 1),
                     isDND = (statusNum == 2),
-                    class = (type(classFile) == "string" and classFile ~= "") and classFile or nil,
+                    class = safeClass,
                     guid = cleanGuid,
                     isSelf = Util.IsSelfPlayer(normKey, cleanGuid and { guid = cleanGuid } or nil),
                     lastOnlineDays = lastOnlineDays,
@@ -624,18 +631,23 @@ local function parseItemLinkMeta(link)
     end
     local itemID = tonumber(link:match("item:(%d+)"))
     local name = link:match("%[(.-)%]")
-    local colorHex = link:match("|c%x%x(%x%x%x%x%x%x)")
     local quality = 1
-    if colorHex then
-        local lower = colorHex:lower()
-        if lower == "9d9d9d" then quality = 0
-        elseif lower == "ffffff" then quality = 1
-        elseif lower == "1eff00" then quality = 2
-        elseif lower == "0070dd" then quality = 3
-        elseif lower == "a335ee" then quality = 4
-        elseif lower == "ff8000" then quality = 5
-        elseif lower == "e6cc80" then quality = 6
-        elseif lower == "00ccff" then quality = 7
+    local namedIQ = tonumber(link:match("|cnIQ(%d+):"))
+    if namedIQ then
+        quality = namedIQ
+    else
+        local colorHex = link:match("|c%x%x(%x%x%x%x%x%x)")
+        if colorHex then
+            local lower = colorHex:lower()
+            if lower == "9d9d9d" then quality = 0
+            elseif lower == "ffffff" then quality = 1
+            elseif lower == "1eff00" then quality = 2
+            elseif lower == "0070dd" then quality = 3
+            elseif lower == "a335ee" then quality = 4
+            elseif lower == "ff8000" then quality = 5
+            elseif lower == "e6cc80" then quality = 6
+            elseif lower == "00ccff" then quality = 7
+            end
         end
     end
     if itemID and C_Item and C_Item.GetItemInfo then

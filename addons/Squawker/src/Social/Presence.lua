@@ -36,21 +36,45 @@ local friendsRefreshRunning = false
 local safeStr = Util.SafeString
 
 ---@param bn? BNetAccountInfo
+---@param friendIndex? integer
 ---@return SquawkerBNetFriendInfo?
-local function extractBNetFriendInfo(bn)
-    if type(bn) ~= "table" or type(bn.bnetAccountID) ~= "number" or bn.bnetAccountID <= 0 then
+local function extractBNetFriendInfo(bn, friendIndex)
+    if type(bn) ~= "table" or Util.HasSecret(bn.bnetAccountID) or type(bn.bnetAccountID) ~= "number" or bn.bnetAccountID <= 0 then
         return nil
     end
-    local tag = (type(bn.battleTag) == "string" and bn.battleTag ~= "") and bn.battleTag or nil
-    local accName = (type(bn.accountName) == "string" and bn.accountName ~= "") and bn.accountName or nil
-    local note = (type(bn.note) == "string" and bn.note ~= "") and bn.note or nil
-    if hasanysecretvalues and hasanysecretvalues(tag, accName, note) then
-        return nil
-    end
+    local tag = safeStr(bn.battleTag)
+    local accName = safeStr(bn.accountName)
+    local note = safeStr(bn.note)
 
     local ga = (type(bn.gameAccountInfo) == "table") and bn.gameAccountInfo or nil
-    local gameOnline = (ga and ga.isOnline) and true or false
-    local isOnline = (not bn.appearOffline) and gameOnline
+    local ownProjectID = (type(_G["WOW_PROJECT_ID"]) == "number") and _G["WOW_PROJECT_ID"] or nil
+    if friendIndex and C_BattleNet and C_BattleNet.GetFriendNumGameAccounts and C_BattleNet.GetFriendGameAccountInfo then
+        local okGA, numGA = pcall(C_BattleNet.GetFriendNumGameAccounts, friendIndex)
+        if okGA and type(numGA) == "number" and numGA > 1 then
+            local bestGA = ga
+            local bestScore = -1
+            for gi = 1, numGA do
+                local okSub, subGA = pcall(C_BattleNet.GetFriendGameAccountInfo, friendIndex, gi)
+                if okSub and type(subGA) == "table" and Util.SafeBool(subGA.isOnline) then
+                    local prog = safeStr(subGA.clientProgram)
+                    local proj = (not Util.HasSecret(subGA.wowProjectID) and type(subGA.wowProjectID) == "number") and subGA.wowProjectID or nil
+                    local score = 0
+                    if prog == "WoW" or prog == "WoWC" then
+                        score = (ownProjectID and proj == ownProjectID) and 3 or 2
+                    elseif prog then
+                        score = 1
+                    end
+                    if score > bestScore then
+                        bestScore = score
+                        bestGA = subGA
+                    end
+                end
+            end
+            ga = bestGA
+        end
+    end
+    local gameOnline = (ga and Util.SafeBool(ga.isOnline)) and true or false
+    local isOnline = (not Util.SafeBool(bn.appearOffline)) and gameOnline
 
     local cleanDisplay = nil
     if accName and not accName:find("|K", 1, true) then
@@ -76,15 +100,16 @@ local function extractBNetFriendInfo(bn)
         accountName = accName,
         displayName = cleanDisplay or ("Battle.net #" .. tostring(bn.bnetAccountID)),
         isOnline = isOnline,
-        isAFK = bn.isAFK and true or false,
-        isDND = bn.isDND and true or false,
+        isAFK = Util.SafeBool(bn.isAFK),
+        isDND = Util.SafeBool(bn.isDND),
         note = note,
         clientProgram = ga and safeStr(ga.clientProgram) or nil,
         characterName = ga and safeStr(ga.characterName) or nil,
         classFilename = rawClass,
         areaName = ga and safeStr(ga.areaName) or nil,
         realmName = ga and (safeStr(ga.realmDisplayName) or safeStr(ga.realmName)) or nil,
-        gameAccountID = (ga and not Util.HasSecret(ga.gameAccountID)) and ga.gameAccountID or nil,
+        gameAccountID = (ga and not Util.HasSecret(ga.gameAccountID) and type(ga.gameAccountID) == "number") and ga.gameAccountID or nil,
+        wowProjectID = (ga and not Util.HasSecret(ga.wowProjectID) and type(ga.wowProjectID) == "number") and ga.wowProjectID or nil,
         richPresence = ga and safeStr(ga.richPresence) or nil,
     }
     return info
@@ -108,23 +133,24 @@ function Actions.RefreshFriendsCache()
             local num = C_FriendList.GetNumFriends() or 0
             for i = 1, num do
                 local info = C_FriendList.GetFriendInfoByIndex(i)
-                if info and type(info.name) == "string" and info.name ~= "" then
-                    if not (hasanysecretvalues and hasanysecretvalues(info.name, info.guid, info.notes)) then
-                        ---@type SquawkerFriendStatus
-                        local status = {
-                            isFriend = true,
-                            isBNet = false,
-                            online = info.connected and true or false,
-                            note = (type(info.notes) == "string" and info.notes ~= "") and info.notes or nil,
-                        }
-                        if type(info.guid) == "string" and info.guid ~= "" then
-                            friendsByGuid[info.guid] = status
-                        end
-                        local normKey, shortName = Util.NormalizePlayer(info.name)
-                        friendsByName[normKey:lower()] = status
-                        friendsByName[shortName:lower()] = status
-                        friendsByName[info.name:lower()] = status
+                local fName = info and safeStr(info.name) or nil
+                if info and fName then
+                    local fGuid = safeStr(info.guid)
+                    local fNote = safeStr(info.notes)
+                    ---@type SquawkerFriendStatus
+                    local status = {
+                        isFriend = true,
+                        isBNet = false,
+                        online = Util.SafeBool(info.connected),
+                        note = fNote,
+                    }
+                    if fGuid then
+                        friendsByGuid[fGuid] = status
                     end
+                    local normKey, shortName = Util.NormalizePlayer(fName)
+                    friendsByName[normKey:lower()] = status
+                    friendsByName[shortName:lower()] = status
+                    friendsByName[fName:lower()] = status
                 end
             end
         end
@@ -135,7 +161,7 @@ function Actions.RefreshFriendsCache()
                 for i = 1, numBN do
                     local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
                     if okInfo and bn then
-                        local parsed = extractBNetFriendInfo(bn)
+                        local parsed = extractBNetFriendInfo(bn, i)
                         if parsed then
                             bnetByKey[parsed.bnetKey] = parsed
                             bnetById[parsed.bnetAccountID] = parsed
@@ -201,31 +227,35 @@ function Actions.RefreshGuildCache()
     local countedOnline = 0
     for i = 1, total do
         local okRow, fullName, rankName, _, level, _, zone, _, _, online, status, classFile, _, _, _, _, _, guid = pcall(GetGuildRosterInfo, i)
-        if okRow and type(fullName) == "string" and fullName ~= "" then
-            if not (hasanysecretvalues and hasanysecretvalues(fullName, rankName, level, zone, online, status, classFile, guid)) then
-                local isOnline = online and true or false
-                local normKey, shortName = Util.NormalizePlayer(fullName)
-                if isOnline then
-                    countedOnline = countedOnline + 1
-                    table.insert(onlineGuildMembers, {
-                        key = normKey,
-                        name = shortName,
-                        nameLower = shortName:lower(),
-                        class = (type(classFile) == "string" and classFile ~= "") and classFile or nil,
-                        level = (type(level) == "number" and level > 0) and level or nil,
-                        zone = (type(zone) == "string" and zone ~= "") and zone or nil,
-                        rankName = (type(rankName) == "string" and rankName ~= "") and rankName or nil,
-                        status = (type(status) == "number") and status or 0,
-                        guid = (type(guid) == "string" and guid ~= "") and guid or nil,
-                    })
-                end
-                if type(guid) == "string" and guid ~= "" then
-                    guildOnlineByGuid[guid] = isOnline
-                end
-                guildOnlineByName[normKey:lower()] = isOnline
-                guildOnlineByName[shortName:lower()] = isOnline
-                guildOnlineByName[fullName:lower()] = isOnline
+        if okRow and not Util.HasSecret(fullName) and type(fullName) == "string" and fullName ~= "" then
+            local isOnline = Util.SafeBool(online)
+            local normKey, shortName = Util.NormalizePlayer(fullName)
+            local safeClass = safeStr(classFile)
+            local safeLevel = (not Util.HasSecret(level) and type(level) == "number" and level > 0) and level or nil
+            local safeZone = safeStr(zone)
+            local safeRank = safeStr(rankName)
+            local safeStatus = (not Util.HasSecret(status) and type(status) == "number") and status or 0
+            local safeGuid = safeStr(guid)
+            if isOnline then
+                countedOnline = countedOnline + 1
+                table.insert(onlineGuildMembers, {
+                    key = normKey,
+                    name = shortName,
+                    nameLower = shortName:lower(),
+                    class = safeClass,
+                    level = safeLevel,
+                    zone = safeZone,
+                    rankName = safeRank,
+                    status = safeStatus,
+                    guid = safeGuid,
+                })
             end
+            if safeGuid then
+                guildOnlineByGuid[safeGuid] = isOnline
+            end
+            guildOnlineByName[normKey:lower()] = isOnline
+            guildOnlineByName[shortName:lower()] = isOnline
+            guildOnlineByName[fullName:lower()] = isOnline
         end
     end
     table.sort(onlineGuildMembers, compareGuildMemberAsc)
@@ -420,13 +450,14 @@ end
 ---@param bnetKey string
 ---@param text string
 ---@param fallbackAccountID? integer
----@return boolean sent
-function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID)
+---@param allowLeadingSlash? boolean
+---@return boolean sent, string? unsentRemainder
+function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID, allowLeadingSlash)
     local trimmed = Util.Trim(text)
     if trimmed == "" then
         return false
     end
-    if trimmed:sub(1, 1) == "/" then
+    if not allowLeadingSlash and trimmed:sub(1, 1) == "/" then
         Util.Print("Slash commands must be entered in WoW's default chat box.")
         return false
     end
@@ -455,16 +486,24 @@ function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID)
             return false
         end
         local chunks = Util.SplitChatMessage and Util.SplitChatMessage(trimmed, 255) or { trimmed:sub(1, 255) }
-        local sentAny = false
+        local sentCount = 0
         for i = 1, #chunks do
             local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, chunks[i])
             if ok and sent ~= false then
-                sentAny = true
+                sentCount = sentCount + 1
             else
                 break
             end
         end
-        return sentAny
+        if sentCount > 0 and sentCount < #chunks then
+            local remainderParts = {}
+            for i = sentCount + 1, #chunks do
+                table.insert(remainderParts, chunks[i])
+            end
+            Util.Print(string.format("Only sent %d of %d message parts; the remaining text was kept in the input box.", sentCount, #chunks))
+            return true, table.concat(remainderParts, " ")
+        end
+        return sentCount > 0
     end
     local legacySend = _G["BNSendWhisper"]
     if type(legacySend) == "function" then
@@ -482,12 +521,17 @@ end
 ---@return boolean invited
 function Actions.InviteBNetFriend(bnetKey, fallbackAccountID)
     local info = Actions.GetBNetFriendInfo(bnetKey, fallbackAccountID)
+    local ownProjectID = (type(_G["WOW_PROJECT_ID"]) == "number") and _G["WOW_PROJECT_ID"] or nil
     if not info or not info.isOnline
         or (info.clientProgram ~= "WoW" and info.clientProgram ~= "WoWC")
         or type(info.characterName) ~= "string" or info.characterName == ""
         or type(info.gameAccountID) ~= "number" or info.gameAccountID <= 0
     then
         Util.Print("This Battle.net friend is not currently online in World of Warcraft.")
+        return false
+    end
+    if ownProjectID and type(info.wowProjectID) == "number" and info.wowProjectID ~= ownProjectID then
+        Util.Print("This Battle.net friend is playing a different version of World of Warcraft.")
         return false
     end
     if C_BattleNet and C_BattleNet.InviteFriend then

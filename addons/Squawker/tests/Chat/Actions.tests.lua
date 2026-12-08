@@ -506,5 +506,62 @@ return function(T)
                 _G.SLASH_BROKEN1 = nil
             end,
         },
+        {
+            name = "/bg shorthand, leading slash after shorthand, partial multi-chunk remainder, and native /inv & /who",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                local sent, invited, whoSent = {}, {}, {}
+                local failOnCall = nil
+                local callCount = 0
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return false end,
+                    SendChatMessage = function(msg, ctype, _, target)
+                        callCount = callCount + 1
+                        if failOnCall and callCount == failOnCall then
+                            error("throttled")
+                        end
+                        table.insert(sent, { msg = msg, ctype = ctype, target = target })
+                    end,
+                }
+                _G.C_PartyInfo = {
+                    InviteUnit = function(target) table.insert(invited, target) end,
+                }
+                _G.C_FriendList = {
+                    SetWhoToUi = function() end,
+                    SendWho = function(q) table.insert(whoSent, q) end,
+                }
+                local origPrint = _G.print
+                _G.print = function() end
+
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/bg inc farm"), "/bg shorthand handled")
+                T.assertEqual(sent[1].ctype, "INSTANCE_CHAT", "/bg maps to INSTANCE_CHAT")
+                T.assertEqual(sent[1].msg, "inc farm", "/bg message body")
+
+                -- Leading slash allowed after explicit shorthand, still blocked on direct SendChat
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/g /r/wow is cool"), "leading slash allowed after /g")
+                T.assertEqual(sent[2].ctype, "GUILD", "sent to GUILD")
+                T.assertEqual(sent[2].msg, "/r/wow is cool", "leading slash preserved")
+                T.assertFalse(ns.Actions.SendChat("/r/wow is cool", "GUILD"), "direct SendChat still rejects leading slash")
+
+                -- Native /inv and /who
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/inv Borin"), "/inv handled natively")
+                T.assertEqual(invited[1], "Borin", "invited Borin")
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/who 60 mage"), "/who handled natively")
+                T.assertEqual(whoSent[1], "60 mage", "sent /who query")
+
+                -- Partial multi-chunk failure returns unsent remainder
+                callCount = 0
+                failOnCall = 2
+                local longMsg = string.rep("hello ", 55)
+                local okSent, remainder = ns.Actions.SendChat(longMsg, "SAY")
+                T.assertTrue(okSent, "partial send reports sent=true")
+                T.assertTrue(type(remainder) == "string" and #remainder > 0, "returns unsent remainder on chunk 2 failure")
+
+                _G.print = origPrint
+            end,
+        },
     })
 end

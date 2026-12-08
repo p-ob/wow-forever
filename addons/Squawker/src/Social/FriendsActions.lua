@@ -83,6 +83,32 @@ function Actions.GetFriendsRoster()
                     local accName = safeStr(bn.accountName)
                     local note = safeStr(bn.note)
                     local ga = (type(bn.gameAccountInfo) == "table") and bn.gameAccountInfo or nil
+                    local ownProjectID = (type(_G["WOW_PROJECT_ID"]) == "number") and _G["WOW_PROJECT_ID"] or nil
+                    if C_BattleNet.GetFriendNumGameAccounts and C_BattleNet.GetFriendGameAccountInfo then
+                        local okGA, numGA = pcall(C_BattleNet.GetFriendNumGameAccounts, i)
+                        if okGA and type(numGA) == "number" and numGA > 1 then
+                            local bestGA = ga
+                            local bestScore = -1
+                            for gi = 1, numGA do
+                                local okSub, subGA = pcall(C_BattleNet.GetFriendGameAccountInfo, i, gi)
+                                if okSub and type(subGA) == "table" and safeBool(subGA.isOnline) then
+                                    local prog = safeStr(subGA.clientProgram)
+                                    local proj = safeNum(subGA.wowProjectID)
+                                    local score = 0
+                                    if prog == "WoW" or prog == "WoWC" then
+                                        score = (ownProjectID and proj == ownProjectID) and 3 or 2
+                                    elseif prog then
+                                        score = 1
+                                    end
+                                    if score > bestScore then
+                                        bestScore = score
+                                        bestGA = subGA
+                                    end
+                                end
+                            end
+                            ga = bestGA
+                        end
+                    end
                     local gameOnline = ga and safeBool(ga.isOnline) or false
                     local isOnline = (not safeBool(bn.appearOffline)) and gameOnline
 
@@ -100,6 +126,7 @@ function Actions.GetFriendsRoster()
                     local richPresence = ga and safeStr(ga.richPresence) or nil
                     local pGuid = ga and safeStr(ga.playerGuid) or nil
                     local gameAccountID = ga and safeNum(ga.gameAccountID) or nil
+                    local wowProjectID = ga and safeNum(ga.wowProjectID) or nil
                     local level = ga and safeNum(ga.characterLevel) or nil
                     local rawClass = ga and safeStr(rawget(ga, "classFilename")) or nil
                     if not rawClass and ga then
@@ -107,7 +134,8 @@ function Actions.GetFriendsRoster()
                     end
 
                     local bnetKey = tag and tag:lower() or ("id:" .. tostring(bn.bnetAccountID))
-                    local isInWoW = isOnline and (clientProgram == "WoW" or clientProgram == "WoWC")
+                    local sameFlavor = (not ownProjectID) or (not wowProjectID) or (wowProjectID == ownProjectID)
+                    local isInWoW = isOnline and (clientProgram == "WoW" or clientProgram == "WoWC") and sameFlavor
                     local playerKey = nil
                     if charName then
                         local fullChar = (realmName and realmName ~= "") and (charName .. "-" .. realmName:gsub("%s+", "")) or charName
@@ -350,8 +378,38 @@ local PENDING_PRESENCE_TTL = 4.0
 ---@param status "online"|"afk"|"dnd"|"offline"
 ---@return boolean
 function Actions.SetSelfPresenceStatus(status)
-    if not C_BattleNet then
-        return false
+    local bnetConnected = (BNConnected and BNConnected()) and true or false
+    if not bnetConnected or not C_BattleNet then
+        if status == "offline" then
+            return false
+        end
+        if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+            return false
+        end
+        if not (C_ChatInfo and C_ChatInfo.SendChatMessage) then
+            return false
+        end
+        local curInGameAFK = (UnitIsAFK and safeBool(UnitIsAFK("player"))) or false
+        local curInGameDND = (UnitIsDND and safeBool(UnitIsDND("player"))) or false
+        if status == "afk" then
+            if not curInGameAFK then
+                return pcall(C_ChatInfo.SendChatMessage, "", "AFK") and true or false
+            end
+            return true
+        elseif status == "dnd" then
+            if not curInGameDND then
+                return pcall(C_ChatInfo.SendChatMessage, "", "DND") and true or false
+            end
+            return true
+        else
+            if curInGameAFK then
+                pcall(C_ChatInfo.SendChatMessage, "", "AFK")
+            end
+            if curInGameDND then
+                pcall(C_ChatInfo.SendChatMessage, "", "DND")
+            end
+            return true
+        end
     end
 
     -- Read current flags so we only send the Battle.net RPCs that actually need to change.

@@ -161,5 +161,44 @@ return function(T)
                 T.assertEqual(inspected, "party1", "InspectUnit called on party1")
             end,
         },
+        {
+            name = "Cross-realm whisper, invite, and ignore preserve -Realm suffix while same-realm uses clean name",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                local tells, invites, ignores = {}, {}, {}
+                _G.ChatFrame_SendTell = function(target) table.insert(tells, target) end
+                _G.C_PartyInfo = {
+                    InviteUnit = function(target) table.insert(invites, target) end,
+                }
+                _G.C_FriendList = {
+                    IsIgnored = function() return false end,
+                    AddIgnore = function(target) table.insert(ignores, target) end,
+                }
+                local origPrint = _G.print
+                _G.print = function() end
+
+                -- Same realm ("Camelot") -> clean name
+                ns.Actions.WhisperPlayer("Borin-Camelot", { name = "Borin" })
+                ns.Actions.InvitePlayer("Borin-Camelot", { name = "Borin" })
+                ns.Actions.ToggleIgnore("Borin-Camelot", { name = "Borin" })
+                T.assertEqual(tells[1], "Borin", "same-realm whisper uses clean name")
+                T.assertEqual(invites[1], "Borin", "same-realm invite uses clean name")
+                T.assertEqual(ignores[1], "Borin", "same-realm ignore uses clean name")
+
+                -- Cross realm ("OtherRealm") -> preserves -OtherRealm
+                ns.Actions.WhisperPlayer("Kael-OtherRealm", { name = "Kael" })
+                ns.Actions.InvitePlayer("Kael-OtherRealm", { name = "Kael" })
+                ns.Actions.ToggleIgnore("Kael-OtherRealm", { name = "Kael" })
+                T.assertEqual(tells[2], "Kael-OtherRealm", "cross-realm whisper preserves realm")
+                T.assertEqual(invites[2], "Kael-OtherRealm", "cross-realm invite preserves realm")
+                T.assertEqual(ignores[2], "Kael-OtherRealm", "cross-realm ignore preserves realm")
+
+                _G.ChatFrame_SendTell = nil
+                _G.print = origPrint
+            end,
+        },
     })
 end

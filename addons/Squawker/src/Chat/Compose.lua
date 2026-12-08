@@ -866,7 +866,7 @@ local function tryHandleBareChannelSwitch(trimmed)
         end
         return false
     elseif desiredChatType == "OFFICER" then
-        if C_GuildInfo and C_GuildInfo.IsGuildOfficer and C_GuildInfo.IsGuildOfficer() then
+        if Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat() then
             ChatUI.SelectThread("channel:Officer")
             return true
         end
@@ -933,6 +933,7 @@ local function sendFromComposeBox()
 
     local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
     local sent = false
+    local unsentRemainder = nil
     local pendingThreadId = nil
     local pendingChannelName = nil
     local pendingLangName = nil
@@ -941,7 +942,7 @@ local function sendFromComposeBox()
         ChatUI.ValidateAllChatTarget()
         local ct = state.allChatTarget.chatType
         if ct == "RAID_WARNING" then
-            sent = Actions.SendRaidWarning(text)
+            sent, unsentRemainder = Actions.SendRaidWarning(text)
             local ap = Store.GetActiveParty and Store.GetActiveParty() or nil
             pendingThreadId = ap and ("party:" .. ap.id) or nil
             pendingChannelName = "Raid"
@@ -950,7 +951,7 @@ local function sendFromComposeBox()
             if ct == "SAY" or ct == "YELL" then
                 langId, langName, isNonDefault = ChatUI.GetActiveSpokenLanguage()
             end
-            sent = Actions.SendChat(text, ct, state.allChatTarget.target, langId)
+            sent, unsentRemainder = Actions.SendChat(text, ct, state.allChatTarget.target, langId)
             if isNonDefault and langName then
                 pendingLangName = langName
             end
@@ -978,7 +979,7 @@ local function sendFromComposeBox()
             Util.Print(((partner and partner.name) or val) .. " is currently offline.")
             return false
         end
-        sent = Actions.SendWhisper(val, partner, text)
+        sent, unsentRemainder = Actions.SendWhisper(val, partner, text)
         pendingThreadId = state.activeThreadId
         pendingChannelName = "Whisper"
     elseif kind == "bnet" then
@@ -988,16 +989,16 @@ local function sendFromComposeBox()
             Util.Print((bnInfo.displayName or val) .. " is currently offline on Battle.net.")
             return false
         end
-        sent = Actions.SendBNetWhisper(val, text, thread and thread.lastAccountID or nil)
+        sent, unsentRemainder = Actions.SendBNetWhisper(val, text, thread and thread.lastAccountID or nil)
         pendingThreadId = state.activeThreadId
         pendingChannelName = "Whisper"
     elseif kind == "party" then
         local party = Store.GetPartyById(val)
         if party and party.active then
             if state.groupSendMode == "RAID_WARNING" then
-                sent = Actions.SendRaidWarning(text)
+                sent, unsentRemainder = Actions.SendRaidWarning(text)
             else
-                sent = Actions.SendGroupChat(text)
+                sent, unsentRemainder = Actions.SendGroupChat(text)
             end
             pendingThreadId = state.activeThreadId
             pendingChannelName = party.isRaid and "Raid" or "Party"
@@ -1005,25 +1006,25 @@ local function sendFromComposeBox()
     elseif kind == "channel" then
         if val == "Local" then
             local langId, langName, isNonDefault = ChatUI.GetActiveSpokenLanguage()
-            sent = Actions.SendChat(text, state.localSubMode, nil, langId)
+            sent, unsentRemainder = Actions.SendChat(text, state.localSubMode, nil, langId)
             pendingThreadId = "channel:Local"
             pendingChannelName = (state.localSubMode == "YELL") and "Yell" or "Say"
             if isNonDefault and langName then
                 pendingLangName = langName
             end
         elseif val == "Guild" then
-            sent = Actions.SendChat(text, "GUILD")
+            sent, unsentRemainder = Actions.SendChat(text, "GUILD")
             pendingThreadId = "channel:Guild"
             pendingChannelName = "Guild"
         elseif val == "Officer" then
-            sent = Actions.SendChat(text, "OFFICER")
+            sent, unsentRemainder = Actions.SendChat(text, "OFFICER")
             pendingThreadId = "channel:Officer"
             pendingChannelName = "Officer"
         elseif val == "System" then
             Util.Print("System channel is command-only — start with / (e.g. /roll, /me, /dance).")
             return false
         else
-            sent = Actions.SendChat(text, "CHANNEL", val)
+            sent, unsentRemainder = Actions.SendChat(text, "CHANNEL", val)
             pendingThreadId = "channel:" .. val
             pendingChannelName = val
         end
@@ -1033,13 +1034,23 @@ local function sendFromComposeBox()
         state.composeHistory:Push(text)
         state.composeHistory:Reset()
         state.whisperAutocomplete = nil
-        state.drafts[state.activeThreadId] = nil
-        ui.composeInput:SetText("")
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" then
+            state.drafts[state.activeThreadId] = unsentRemainder
+            ui.composeInput:SetText(unsentRemainder)
+        else
+            state.drafts[state.activeThreadId] = nil
+            ui.composeInput:SetText("")
+        end
         state.pinnedToBottom = true
         if pendingThreadId and ChatUI.AddPendingSend then
             local trimmedText = Util.Trim(text)
             local chunks = (#trimmedText > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmedText, 255) or { trimmedText }
-            for i = 1, #chunks do
+            local sentChunkCount = #chunks
+            if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
+                local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
+                sentChunkCount = math.max(1, #chunks - #remChunks)
+            end
+            for i = 1, sentChunkCount do
                 ChatUI.AddPendingSend(pendingThreadId, chunks[i], pendingChannelName, pendingLangName)
             end
             if ui.msgScroll and ChatUI.RenderActiveConversation then
@@ -1063,7 +1074,11 @@ function ChatUI.BuildComposeBar(rightPane)
         if kind == "channel" and val == "Local" then
             ChatUI.OpenLocalModeMenu()
         elseif kind == "party" then
-            state.groupSendMode = (state.groupSendMode == "RAID_WARNING") and "GROUP" or "RAID_WARNING"
+            if Actions.CanSendRaidWarning and Actions.CanSendRaidWarning() then
+                state.groupSendMode = (state.groupSendMode == "RAID_WARNING") and "GROUP" or "RAID_WARNING"
+            else
+                state.groupSendMode = "GROUP"
+            end
             ChatUI.RenderActiveConversation()
         else
             ChatUI.OpenAllChatTargetMenu()

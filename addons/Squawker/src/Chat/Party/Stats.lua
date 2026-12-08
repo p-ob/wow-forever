@@ -218,20 +218,24 @@ function Actions.ApplyBlizzardDamageMeterVisibility()
 
     applyingBlizzDamageMeterVis = true
 
+    local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
+    if not inCombat then
+        pendingBlizzDamageMeterVis = false
+    end
+
     if wantHidden then
         blizzDamageMeterHiddenOnce = true
         -- Keep the 12.0 Damage Meter engine recording while its on-screen widget stays hidden
         if C_CVar and type(C_CVar.GetCVarBool) == "function" then
             local okVal, enabled = pcall(C_CVar.GetCVarBool, "damageMeterEnabled")
             if okVal and enabled == false then
-                Actions.EnableDamageMeter()
+                if inCombat then
+                    pendingBlizzDamageMeterVis = true
+                else
+                    Actions.EnableDamageMeter()
+                end
             end
         end
-    end
-
-    local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
-    if not inCombat then
-        pendingBlizzDamageMeterVis = false
     end
 
     local effectiveHidden = wantHidden and (not isEditModeOpen())

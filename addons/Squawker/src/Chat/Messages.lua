@@ -981,6 +981,12 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
         line = string.format("%s%s|cff7ec8e3[BG]|r %s", tsPrefix, tag, msgText)
     elseif entry.kind == "npc" then
         line = string.format("%s%s|cfffff299%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "tradeskill" then
+        line = string.format("%s%s|cff9ec5ff%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "achievement" then
+        line = string.format("%s%s|cffffd100[Achievement]|r |cffffe580%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "warning" then
+        line = string.format("%s%s|cffff6b6b%s|r", tsPrefix, tag, msgText)
     elseif entry.kind == "emote" and entry.senderKey and entry.senderKey ~= "" then
         local p = Store.GetPlayer(entry.senderKey)
         local displayName = entry.senderName or (p and p.name) or entry.senderKey
@@ -1010,6 +1016,7 @@ local COMBAT_KIND_COLORS = {
     honor = "ffaa40",
     rep = "7aa2ff",
     money = "ffd100",
+    currency = "4fd1c5",
     loot = "40ff60",
     misc = "c8bfa8",
 }
@@ -1104,7 +1111,32 @@ function ChatUI.RenderActiveConversation()
             ui.partyVoiceDeafBtn._label:SetText(voiceDeaf and "|cffff5555Deaf|r" or "Deaf")
         end
     end
-    ui.threadSearchBox:SetShown((not isDM) and (not isParty))
+    local showThreadSearch = (not isParty) or (state.partySubTab == "chat")
+    ui.threadSearchBox:SetShown(showThreadSearch)
+    if showThreadSearch and ui.threadSearchBox and ui.threadHeader then
+        ui.threadSearchBox:ClearAllPoints()
+        if isDM and ui.dmWhoBtn then
+            ui.threadSearchBox:SetPoint("RIGHT", ui.dmWhoBtn, "LEFT", -6, 0)
+        elseif isParty then
+            local partyAnchor = nil
+            if inPartyVoice and ui.partyVoiceDeafBtn then
+                partyAnchor = ui.partyVoiceDeafBtn
+            elseif showPartyVoice and ui.partyVoiceBtn then
+                partyAnchor = ui.partyVoiceBtn
+            elseif isLiveParty and ui.partyResetBtn then
+                partyAnchor = ui.partyResetBtn
+            elseif isLiveParty and ui.partyLeaveBtn then
+                partyAnchor = ui.partyLeaveBtn
+            end
+            if partyAnchor then
+                ui.threadSearchBox:SetPoint("RIGHT", partyAnchor, "LEFT", -6, 0)
+            else
+                ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -3)
+            end
+        else
+            ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -3)
+        end
+    end
     if ui.filteredToggleBtn then
         ui.filteredToggleBtn:Hide()
     end
@@ -1140,9 +1172,7 @@ function ChatUI.RenderActiveConversation()
     if ui.threadTitle then
         local rightAnchor = ui.threadSearchBox
         local rightRelPoint = "TOPLEFT"
-        if isDM then
-            rightAnchor = ui.dmWhoBtn
-        elseif isParty then
+        if isParty and not showThreadSearch then
             if inPartyVoice and ui.partyVoiceDeafBtn then
                 rightAnchor = ui.partyVoiceDeafBtn
             elseif showPartyVoice and ui.partyVoiceBtn then
@@ -1356,33 +1386,41 @@ function ChatUI.RenderActiveConversation()
         local syncColors = Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() or false
         local whisperInHex = syncColors and Util.GetChannelColor("Whisper") or nil
         local whisperOutHex = syncColors and Util.GetChannelColor("WhisperInform") or "ffb3ff"
+        local posDMQuery, excludeDMTerms = Util.ParseSearchQuery(state.threadSearchQuery)
+        local dmNeedle = posDMQuery:lower()
+        local hasDMFilter = (dmNeedle ~= "") or (#excludeDMTerms > 0)
         local dmMsgs = Store.GetDMConversation(val)
-        local dmStart = math.max(1, #dmMsgs - MAX_RENDERED_MESSAGES + 1)
+        local dmStart = hasDMFilter and 1 or math.max(1, #dmMsgs - MAX_RENDERED_MESSAGES + 1)
         for i = dmStart, #dmMsgs do
             local m = dmMsgs[i]
-            local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
-            local linkified = Util.FormatChatText(m.m)
-            local senderDisplay = m.isOutgoing
-                and ("|cff" .. whisperOutHex .. "You|r")
-                or string.format("|Hsquawkerplayer:%s|h%s|h", m.senderKey, Util.ColorizeName(m.senderName, m.senderClass))
-            local line
-            if m.statusKind == "AFK" or m.statusKind == "DND" then
-                line = string.format("%s|cff9a9aa6<%s>|r %s: |cff9a9aa6%s|r", tsPrefix, m.statusKind, senderDisplay, linkified)
-            elseif syncColors then
-                local bodyHex = m.isOutgoing and whisperOutHex or whisperInHex
-                line = string.format("%s%s: |cff%s%s|r", tsPrefix, senderDisplay, bodyHex, linkified)
-            else
-                line = string.format("%s%s: %s", tsPrefix, senderDisplay, linkified)
+            local rawBody = tostring(m.m or "")
+            local matchesDM = (not hasDMFilter) or Util.MatchesSearchQuery(rawBody:lower(), dmNeedle, excludeDMTerms)
+            if matchesDM then
+                local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
+                local linkified = Util.FormatChatText(rawBody)
+                local msgText, isMatch = Util.HighlightText(linkified, posDMQuery, "ffd84d")
+                local senderDisplay = m.isOutgoing
+                    and ("|cff" .. whisperOutHex .. "You|r")
+                    or string.format("|Hsquawkerplayer:%s|h%s|h", m.senderKey, Util.ColorizeName(m.senderName, m.senderClass))
+                local line
+                if m.statusKind == "AFK" or m.statusKind == "DND" then
+                    line = string.format("%s|cff9a9aa6<%s>|r %s: |cff9a9aa6%s|r", tsPrefix, m.statusKind, senderDisplay, msgText)
+                elseif syncColors then
+                    local bodyHex = m.isOutgoing and whisperOutHex or whisperInHex
+                    line = string.format("%s%s: |cff%s%s|r", tsPrefix, senderDisplay, bodyHex, msgText)
+                else
+                    line = string.format("%s%s: %s", tsPrefix, senderDisplay, msgText)
+                end
+                table.insert(rendered, {
+                    line = line,
+                    isMatch = isMatch,
+                    timestamp = m.t,
+                    senderKey = m.senderKey,
+                    senderName = m.isOutgoing and "You" or m.senderName,
+                    rawText = rawBody,
+                    msgRef = m.msg,
+                })
             end
-            table.insert(rendered, {
-                line = line,
-                isMatch = false,
-                timestamp = m.t,
-                senderKey = m.senderKey,
-                senderName = m.isOutgoing and "You" or m.senderName,
-                rawText = m.m,
-                msgRef = m.msg,
-            })
         end
 
         appendPendingLines(rendered, "dm", val)
@@ -1688,10 +1726,17 @@ function ChatUI.RenderActiveConversation()
             end
         end
 
+        local isYell = (chName == "Local" and item.msg and item.msg.sub == "Yell")
+        local yellHex = isYell and Util.GetChannelColor("Yell") or nil
+        if isYell and yellHex and not (item.msg and item.msg.langUnknown) then
+            msgText = "|cff" .. yellHex .. msgText .. "|r"
+        end
+
         local line
         if kind == "all" then
-            local chColor = Util.GetChannelColor(chName)
-            line = string.format("%s|cff%s[%s]|r %s: %s%s%s", tsPrefix, chColor, chName, senderLink, langPrefix, msgText, repeatSuffix)
+            local tagName = isYell and "Yell" or chName
+            local chColor = isYell and yellHex or Util.GetChannelColor(chName)
+            line = string.format("%s|cff%s[%s]|r %s: %s%s%s", tsPrefix, chColor, tagName, senderLink, langPrefix, msgText, repeatSuffix)
         else
             local zoneSuffix = ""
             if item.z then
@@ -1700,7 +1745,8 @@ function ChatUI.RenderActiveConversation()
                     zoneSuffix = "|cff7c8798(" .. zName .. ")|r "
                 end
             end
-            line = string.format("%s%s%s: %s%s%s", tsPrefix, zoneSuffix, senderLink, langPrefix, msgText, repeatSuffix)
+            local yellPrefix = (isYell and yellHex) and ("|cff" .. yellHex .. "[Yell]|r ") or ""
+            line = string.format("%s%s%s%s: %s%s%s", tsPrefix, zoneSuffix, yellPrefix, senderLink, langPrefix, msgText, repeatSuffix)
         end
 
         local entryZone = (isLocationScoped and item.z) and Store.GetZoneName(item.z) or nil
@@ -1818,14 +1864,35 @@ function ChatUI.UpdateThreadSearchBoxWidth()
     end
     local extraBtnW = 0
     if ui.filteredToggleBtn and ui.filteredToggleBtn:IsShown() then
-        extraBtnW = (ui.filteredToggleBtn:GetWidth() or 74) + 4
+        extraBtnW = extraBtnW + (ui.filteredToggleBtn:GetWidth() or 74) + 4
     elseif ui.guildRosterBtn and ui.guildRosterBtn:IsShown() then
-        extraBtnW = (ui.guildRosterBtn:GetWidth() or 74) + 4
+        extraBtnW = extraBtnW + (ui.guildRosterBtn:GetWidth() or 74) + 4
+    end
+    if ui.dmProfileBtn and ui.dmProfileBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.dmProfileBtn:GetWidth() or 54) + 4
+    end
+    if ui.dmWhoBtn and ui.dmWhoBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.dmWhoBtn:GetWidth() or 42) + 6
+    end
+    if ui.partyLeaveBtn and ui.partyLeaveBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.partyLeaveBtn:GetWidth() or 48) + 4
+    end
+    if ui.partyResetBtn and ui.partyResetBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.partyResetBtn:GetWidth() or 48) + 4
+    end
+    if ui.partyVoiceBtn and ui.partyVoiceBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.partyVoiceBtn:GetWidth() or 48) + 4
+    end
+    if ui.partyVoiceMuteBtn and ui.partyVoiceMuteBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.partyVoiceMuteBtn:GetWidth() or 42) + 4
+    end
+    if ui.partyVoiceDeafBtn and ui.partyVoiceDeafBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.partyVoiceDeafBtn:GetWidth() or 42) + 4
     end
     local hardMax = math.max(64, math.floor(headerW - 82 - extraBtnW))
     local softMax = math.floor(headerW - 132 - extraBtnW)
     local target = math.floor(headerW * 0.48)
-    local desired = math.max(140, math.min(280, softMax, target))
+    local desired = math.max(96, math.min(280, softMax, target))
     local width = math.min(hardMax, desired)
     ui.threadSearchBox:SetWidth(width)
 end

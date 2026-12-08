@@ -201,7 +201,8 @@ end
 ---@param languageID any
 ---@param lineID any
 ---@param guid any
-local function recordLocalChat(channelLabel, text, playerName, languageName, languageID, lineID, guid)
+---@param subtype? string
+local function recordLocalChat(channelLabel, text, playerName, languageName, languageID, lineID, guid, subtype)
     if Util.HasSecret(text, playerName, languageName, languageID, lineID, guid) then
         return
     end
@@ -218,7 +219,7 @@ local function recordLocalChat(channelLabel, text, playerName, languageName, lan
             end
         end
     end
-    local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, baseName, baseName, guid, lineID, nil, nil, langTag, langUnknown)
+    local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, baseName, baseName, guid, lineID, nil, subtype, langTag, langUnknown)
     handleRecordedMessage(recorded, threadId, isSelf, text)
 end
 
@@ -278,11 +279,20 @@ local LOCAL_CHAT_EVENTS = {
     CHAT_MSG_YELL = "Local",
 }
 
+---@type table<string, string>
+local LOCAL_CHAT_SUBTYPES = {
+    CHAT_MSG_YELL = "Yell",
+}
+
 ---@type table<string, SquawkerSystemMessageKind>
 local SYSTEM_CHAT_EVENTS = {
     CHAT_MSG_SKILL = "skill",
     CHAT_MSG_EMOTE = "emote",
     CHAT_MSG_TEXT_EMOTE = "text_emote",
+    CHAT_MSG_TRADESKILLS = "tradeskill",
+    CHAT_MSG_OPENING = "tradeskill",
+    CHAT_MSG_RESTRICTED = "warning",
+    CHAT_MSG_FILTERED = "warning",
 }
 
 ---@type table<string, SquawkerCombatMessageKind>
@@ -291,6 +301,7 @@ local COMBAT_CHAT_EVENTS = {
     CHAT_MSG_COMBAT_HONOR_GAIN = "honor",
     CHAT_MSG_COMBAT_FACTION_CHANGE = "rep",
     CHAT_MSG_MONEY = "money",
+    CHAT_MSG_CURRENCY = "currency",
     CHAT_MSG_COMBAT_MISC_INFO = "misc",
 }
 
@@ -343,7 +354,6 @@ local PARTY_SYNC_EVENTS = {
 ---@type string[]
 local CHANNEL_WINDOW_EVENTS = {
     "CHANNEL_UI_UPDATE",
-    "CHAT_MSG_CHANNEL_NOTICE",
     "UPDATE_CHAT_WINDOWS",
     "UPDATE_FLOATING_CHAT_WINDOWS",
 }
@@ -609,6 +619,51 @@ function HANDLERS.CHAT_MSG_GUILD_ACHIEVEMENT(_, text, playerName, _, _, _, _, _,
     end
 end
 
+function HANDLERS.CHAT_MSG_ACHIEVEMENT(_, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
+    if not Util.HasSecret(text, playerName, lineID, guid) and type(text) == "string" and text ~= "" then
+        local cleanName = (type(playerName) == "string") and Util.Trim(playerName) or ""
+        local formatted = text
+        if cleanName ~= "" and text:find("%s", 1, true) then
+            local _, shortName = Util.NormalizePlayer(cleanName)
+            local safeName = (shortName or cleanName):gsub("%%", "%%%%")
+            local replaced = text:gsub("%%s", safeName)
+            formatted = replaced
+        end
+        local recorded, threadId, isSelf = Store.RecordSystemMessage("achievement", formatted, playerName, guid, lineID)
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+    end
+end
+
+function HANDLERS.CHAT_MSG_IGNORED(_, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
+    if Util.HasSecret(text, playerName, lineID, guid) then
+        return
+    end
+    local cleanName = (type(playerName) == "string") and Util.Trim(playerName) or ""
+    local shortName = nil
+    if cleanName ~= "" then
+        local _, s = Util.NormalizePlayer(cleanName)
+        shortName = s
+    end
+    local display = shortName or cleanName
+    local msgText = (type(text) == "string" and Util.Trim(text) ~= "" and Util.Trim(text) ~= cleanName)
+        and Util.Trim(text)
+        or (display ~= "" and (display .. " is ignoring you.") or "That player is ignoring you.")
+    local recorded, threadId, isSelf = Store.RecordSystemMessage("warning", msgText, "", nil, lineID)
+    handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+end
+
+function HANDLERS.CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE(_, text, playerName, _, _, _, _, _, _, _, _, lineID)
+    if Util.HasSecret(text, playerName, lineID) then
+        return
+    end
+    local cleanName = (type(playerName) == "string") and Util.Trim(playerName) or ""
+    local msgText = (type(text) == "string" and Util.Trim(text) ~= "")
+        and Util.Trim(text)
+        or (cleanName ~= "" and (cleanName .. " is offline on Battle.net.") or "That Battle.net friend is currently offline.")
+    local recorded, threadId, isSelf = Store.RecordSystemMessage("warning", msgText, "", nil, lineID)
+    handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+end
+
 function HANDLERS.PLAYER_LEVEL_UP(_, level, hpDelta, powerDelta, _, _, strDelta, agiDelta, staDelta, intDelta, spiDelta)
     if Util.HasSecret(level, hpDelta, powerDelta, strDelta, agiDelta, staDelta, intDelta, spiDelta)
         or type(level) ~= "number"
@@ -843,7 +898,7 @@ function HANDLERS.UPDATE_BINDINGS()
 end
 
 function HANDLERS.CVAR_UPDATE(_, cvarName)
-    if type(cvarName) == "string" then
+    if not Util.HasSecret(cvarName) and type(cvarName) == "string" then
         local norm = cvarName:lower():gsub("_", "")
         if norm == "damagemeterenabled" and ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
             ns.Actions.ApplyBlizzardDamageMeterVisibility()
@@ -987,6 +1042,32 @@ local function onVoiceEvent(event, ...)
     end
 end
 
+local NOTABLE_CHANNEL_NOTICES = {
+    YOU_JOINED = { kind = "system", verb = "Joined channel" },
+    YOU_LEFT = { kind = "system", verb = "Left channel" },
+    WRONG_PASSWORD = { kind = "warning", verb = "Wrong password for channel" },
+    BANNED = { kind = "warning", verb = "You are banned from channel" },
+    NOT_MEMBER = { kind = "warning", verb = "You are not a member of channel" },
+    THROTTLED = { kind = "warning", verb = "Your messages are being throttled in channel" },
+    INVALID_NAME = { kind = "warning", verb = "Invalid channel name" },
+    MUTED = { kind = "warning", verb = "You do not have permission to speak in channel" },
+}
+
+function HANDLERS.CHAT_MSG_CHANNEL_NOTICE(_, noticeType, _, _, channelString, _, _, _, channelNumber, channelName)
+    if not Util.HasSecret(noticeType, channelString, channelNumber, channelName) and type(noticeType) == "string" then
+        local info = NOTABLE_CHANNEL_NOTICES[noticeType]
+        if info then
+            local label = (type(channelString) == "string" and Util.Trim(channelString) ~= "")
+                and Util.Trim(channelString)
+                or ((type(channelName) == "string" and Util.Trim(channelName) ~= "") and Util.Trim(channelName) or "")
+            local msgText = (label ~= "") and (info.verb .. ": " .. label) or info.verb
+            local recorded, threadId, isSelf = Store.RecordSystemMessage(info.kind, msgText, "", nil, nil)
+            handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+        end
+    end
+    onChannelWindowEvent()
+end
+
 for i = 1, #FRIENDS_EVENTS do HANDLERS[FRIENDS_EVENTS[i]] = onFriendsEvent end
 for i = 1, #PARTY_SYNC_EVENTS do HANDLERS[PARTY_SYNC_EVENTS[i]] = schedulePartySync end
 for i = 1, #CHANNEL_WINDOW_EVENTS do HANDLERS[CHANNEL_WINDOW_EVENTS[i]] = onChannelWindowEvent end
@@ -1006,8 +1087,9 @@ for ev, chan in pairs(SIMPLE_CHAT_EVENTS) do
 end
 
 for ev, label in pairs(LOCAL_CHAT_EVENTS) do
+    local subtype = LOCAL_CHAT_SUBTYPES[ev]
     HANDLERS[ev] = function(_, text, playerName, languageName, _, _, _, _, _, _, languageID, lineID, guid)
-        recordLocalChat(label, text, playerName, languageName, languageID, lineID, guid)
+        recordLocalChat(label, text, playerName, languageName, languageID, lineID, guid, subtype)
     end
 end
 

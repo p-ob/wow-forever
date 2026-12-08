@@ -13,8 +13,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Bank:** added a Guild Bank viewer (items across tabs with search and tooltips, guild gold balance, and Money/Item transaction logs) that updates live at a vault and automatically caches a read-only snapshot for browsing anywhere.
   - **Info:** added an **Info** view displaying the full Message of the Day and Guild Information (with officer editing) alongside the **Guild Event Log**.
 - **Party Chat sub-tab unread indicator**: when a party message arrives while another party sub-tab (Roster, Loot, Stats, Awards) is open, the **Chat** sub-tab now blinks and shows an unread count (`9+` past nine, when there is room) until you switch back to it.
+- **Expanded chat event capture**: added `#Rewards` capture for currency gains (`CHAT_MSG_CURRENCY`) and `#System` capture for whisper-ignore rejections (`CHAT_MSG_IGNORED`), offline Battle.net whisper notices (`CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE`), nearby achievements (`CHAT_MSG_ACHIEVEMENT`), tradeskill/opening output (`CHAT_MSG_TRADESKILLS`, `CHAT_MSG_OPENING`), chat restriction/filter warnings (`CHAT_MSG_RESTRICTED`, `CHAT_MSG_FILTERED`), and notable channel notices (`CHAT_MSG_CHANNEL_NOTICE`).
+- **Search on Character DMs & Party Chat**: enabled the conversation filter box on Character DMs and the Party **Chat** sub-tab (matching Battle.net DMs and Channels).
+- **Native `/bg`, `/who`, and `/inv` slash commands**: added `/bg <msg>`, `/who <query>`, and `/inv <name>` / `/invite <name>` support directly in Squawker's compose box.
+- **Profile Battle.net Whisper for offline characters**: clicking **Whisper** on a Player Profile whose character is offline now opens a Battle.net DM when that friend is online on Battle.net.
 
 ### Fixed
+- **Say vs. Yell distinction in `#Local` and `All Chat`**: preserved Yell metadata on recorded `CHAT_MSG_YELL` messages so yells keep their red `[Yell]` tag and coloring after echo instead of rendering like Say.
+- **Cross-realm social actions & Party promotion**: preserved `-Realm` suffixes for cross-realm whispers, party invites, and ignore toggles, and normalized realm spaces consistently in Party leader/assistant promotion.
+- **Compose leading `/` after shorthands & partial multi-chunk sends**: allowed message bodies beginning with `/` after explicit shorthands (e.g. `/g /r/wow`), and preserved unsent text in the compose box with a warning if a multi-part (>255 byte) send fails partway through.
+- **12.0 secret-value, combat-lockdown, and link-parsing hardening**: guarded `SetIgnoreParentAlpha`, `damageMeterEnabled` CVar updates, `CVAR_UPDATE`, `Ambiguate`, and group leader/assistant/loot-method checks against combat lockdown and secret values; switched Guild/Friends cache builders to per-field secret guards so one secret optional field no longer drops an entire row; parsed modern `|cnIQ<N>:` item links in Guild Bank; and filtered system/roll/loot notices cleanly in Party Awards.
+- **Battle.net multi-account, flavor, and offline-status handling**: selected the best online matching-flavor WoW game account for Battle.net friends, prevented cross-flavor party invites across different WoW versions, and added an in-game AFK/DND fallback when Battle.net is disconnected.
 - **Party Awards rename leftover**: renamed the `"Chief Yapper"` award display title to `"Chief Squawker"` to match its `"chief_squawker"` ID.
 
 ## [1.0.1] - 2026-12-06

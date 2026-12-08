@@ -210,7 +210,11 @@ function Actions.ApplyBlizzardChatVisibility()
             setBlizzFrameHidden(cf, hidden, true)
             local eb = _G["ChatFrame" .. i .. "EditBox"]
             if eb and eb.SetIgnoreParentAlpha then
-                eb:SetIgnoreParentAlpha(hidden and true or false)
+                if InCombatLockdown and InCombatLockdown() then
+                    pendingBlizzChatVis = true
+                else
+                    pcall(eb.SetIgnoreParentAlpha, eb, hidden and true or false)
+                end
             end
         end
         setBlizzFrameHidden(_G["ChatFrame" .. i .. "Tab"], hidden, false)
