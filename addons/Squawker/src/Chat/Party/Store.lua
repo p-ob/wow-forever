@@ -689,8 +689,15 @@ function Store.SyncActiveParty(partyGUID, forceCreate, category)
     local validGuid = (type(partyGUID) == "string" and partyGUID ~= "") and partyGUID or nil
 
     if category == homeCat or category == instCat then
-        local inThisCat = (category == instCat) and inInstance or inHome
-        local isRaidThisCat = (category == instCat) and instanceRaid or homeRaid
+        local inThisCat
+        local isRaidThisCat
+        if category == instCat then
+            inThisCat = inInstance
+            isRaidThisCat = instanceRaid
+        else
+            inThisCat = inHome
+            isRaidThisCat = homeRaid
+        end
         if not inThisCat and not forceCreate then
             Store.ArchiveActiveParty(category)
             return nil, false
@@ -739,13 +746,17 @@ function Store.RecordPartyMessage(senderKey, senderName, senderClass, text, chat
     local instCat = getInstanceCategory()
     local preferredCat = (chatType == "Instance") and instCat or homeCat
     local active = Store.GetActiveParty(preferredCat)
-        or Store.GetActiveParty()
         or Store.SyncActiveParty(nil, true, preferredCat)
     if not active then
         return nil
     end
     local _, _, homeRaid, instanceRaid = getActiveGroupCategories()
-    local isRaidForActive = ((active.category or homeCat) == instCat) and instanceRaid or homeRaid
+    local isRaidForActive
+    if (active.category or homeCat) == instCat then
+        isRaidForActive = instanceRaid
+    else
+        isRaidForActive = homeRaid
+    end
     if isRaidForActive and not active.isRaid then
         active.isRaid = true
     end

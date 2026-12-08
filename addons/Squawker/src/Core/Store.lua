@@ -504,10 +504,10 @@ function Store.Init()
     if db.totalMessages > db.config.maxTotalMessages and Store.PruneGlobalMessageCap then
         Store.PruneGlobalMessageCap()
     end
+    rebuildChronologicalFeed()
     if Store.PruneInactivePlayers then
         Store.PruneInactivePlayers()
     end
-    rebuildChronologicalFeed()
     if Store.InvalidateAnalyticsTotalsCache then
         Store.InvalidateAnalyticsTotalsCache()
     end

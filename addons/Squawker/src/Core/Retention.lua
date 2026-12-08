@@ -42,10 +42,37 @@ function Store.PruneInactivePlayers(maxAgeDays, maxTotalThreshold)
     local whisperId = db.channelToId and db.channelToId["Whisper"] or nil
     local whisperPartners = Store.GetWhisperPartnerKeys and Store.GetWhisperPartnerKeys() or nil
 
+    -- Build a protected set of outgoing whisper recipients (including legacy "[To Name]" entries),
+    -- because outgoing whispers are stored on the sender record rather than the recipient's channels.
+    ---@type table<string, boolean>
+    local protectedRecipients = {}
+    ---@type table<string, boolean>
+    local protectedRecipientNamesLower = {}
+    for _, p in pairs(db.players) do
+        if type(p.messages) == "table" then
+            for i = 1, #p.messages do
+                local m = p.messages[i]
+                if type(m.to) == "string" and m.to ~= "" then
+                    protectedRecipients[m.to] = true
+                    protectedRecipientNamesLower[m.to:lower()] = true
+                elseif whisperId ~= nil and m.c == whisperId and type(m.m) == "string" then
+                    local legacyTo = m.m:match("^%[To ([^%]]+)%]")
+                    if legacyTo and legacyTo ~= "" then
+                        protectedRecipientNamesLower[legacyTo:lower()] = true
+                    end
+                end
+            end
+        end
+    end
+
     local toRemove = {}
     for playerKey, p in pairs(db.players) do
         local hasStoredMsgs = type(p.messages) == "table" and #p.messages > 0
+        local nameLower = (type(p.name) == "string" and p.name ~= "") and p.name:lower() or nil
         local isWhisperPartner = (whisperPartners and whisperPartners[playerKey])
+            or protectedRecipients[playerKey]
+            or protectedRecipientNamesLower[playerKey:lower()]
+            or (nameLower ~= nil and protectedRecipientNamesLower[nameLower])
             or (whisperId ~= nil and type(p.channels) == "table" and (p.channels[whisperId] or 0) > 0)
         local isBNetLinked = (p.bnetKey ~= nil) or (p.bnetAccountID ~= nil)
         local lastSeen = (type(p.lastSeen) == "number") and p.lastSeen or 0

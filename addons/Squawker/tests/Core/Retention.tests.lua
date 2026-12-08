@@ -194,6 +194,33 @@ return function(T)
                     channels = {},
                     messages = {},
                 }
+                -- Stale low-count outgoing whisper recipient (referenced via sender m.to) -> kept
+                db.channels[1] = "Whisper"
+                db.channelToId["Whisper"] = 1
+                db.players["Aria-Camelot"] = {
+                    name = "Aria",
+                    total = 2,
+                    lastSeen = now,
+                    channels = { [1] = 2 },
+                    messages = {
+                        { t = staleTs, c = 1, to = "WhisperTarget-Camelot", m = "hey there" },
+                        { t = staleTs, c = 1, m = "[To LegacyPal] old dm" },
+                    },
+                }
+                db.players["WhisperTarget-Camelot"] = {
+                    name = "WhisperTarget",
+                    total = 0,
+                    lastSeen = staleTs,
+                    channels = {},
+                    messages = {},
+                }
+                db.players["LegacyPal-Camelot"] = {
+                    name = "LegacyPal",
+                    total = 0,
+                    lastSeen = staleTs,
+                    channels = {},
+                    messages = {},
+                }
 
                 local removed = ns.Store.PruneInactivePlayers(90, 3)
                 T.assertEqual(removed, 1, "only stale low-count passerby pruned")
@@ -202,6 +229,8 @@ return function(T)
                 T.assertNotNil(db.players["HasMsg-Camelot"], "player with stored messages preserved")
                 T.assertNotNil(db.players["BNetPal-Camelot"], "BNet-linked player preserved")
                 T.assertNotNil(db.players["Recent-Camelot"], "recent player preserved")
+                T.assertNotNil(db.players["WhisperTarget-Camelot"], "outgoing m.to whisper recipient preserved")
+                T.assertNotNil(db.players["LegacyPal-Camelot"], "legacy [To Name] whisper recipient preserved")
             end,
         },
         {

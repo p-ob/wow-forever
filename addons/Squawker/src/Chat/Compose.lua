@@ -875,7 +875,7 @@ local function tryHandleBareChannelSwitch(trimmed)
         local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
         local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
         local targetCat = (desiredChatType == "INSTANCE_CHAT") and instCat or homeCat
-        local active = (Store.GetActiveParty and (Store.GetActiveParty(targetCat) or Store.GetActiveParty())) or nil
+        local active = Store.GetActiveParty and Store.GetActiveParty(targetCat) or nil
         if active and active.id then
             if desiredChatType == "RAID_WARNING" and Actions.CanSendRaidWarning and Actions.CanSendRaidWarning() then
                 state.groupSendMode = "RAID_WARNING"

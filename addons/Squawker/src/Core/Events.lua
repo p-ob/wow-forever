@@ -762,8 +762,9 @@ function HANDLERS.GROUP_JOINED(_, category, partyGUID)
         partyGUID = nil
     end
     local active, isNewParty = Store.SyncActiveParty(partyGUID, false, category)
-    if isNewParty and ns.Actions and ns.Actions.ResetDamageMeter then
-        ns.Actions.ResetDamageMeter()
+    local preferredActive = Store.GetActiveParty and Store.GetActiveParty() or nil
+    if isNewParty and active and active == preferredActive and ns.Actions and ns.Actions.ResetDamageMeter then
+        ns.Actions.ResetDamageMeter(active.id)
     end
     if ns.Actions and ns.Actions.SyncVoiceState then
         ns.Actions.SyncVoiceState()

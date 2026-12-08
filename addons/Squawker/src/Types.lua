@@ -1134,7 +1134,7 @@
 ---@field CyclePartyStatMetric fun(currentKey?: string): string
 ---@field GetDamageMeterStatus fun(): SquawkerDamageMeterStatus
 ---@field EnableDamageMeter fun(): boolean
----@field ResetDamageMeter fun(): boolean
+---@field ResetDamageMeter fun(partyId?: string): boolean
 ---@field ResetPartyRun fun(partyId?: string): boolean
 ---@field IsResetOnNewInstanceEnabled fun(): boolean
 ---@field SetResetOnNewInstanceEnabled fun(enabled: boolean): boolean

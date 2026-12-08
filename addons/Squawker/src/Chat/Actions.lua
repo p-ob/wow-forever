@@ -608,12 +608,16 @@ function Actions.SendGroupChat(text, category)
         if IsInGroup and IsInGroup(instanceCat) then
             return Actions.SendChat(text, "INSTANCE_CHAT")
         end
+        Util.Print("You are no longer in an active instance group.")
+        return false
     elseif category == homeCat then
         if IsInRaid and IsInRaid(homeCat) then
             return Actions.SendChat(text, "RAID")
         elseif IsInGroup and IsInGroup(homeCat) then
             return Actions.SendChat(text, "PARTY")
         end
+        Util.Print("You are no longer in an active home group.")
+        return false
     end
     if IsInGroup and IsInGroup(instanceCat) then
         return Actions.SendChat(text, "INSTANCE_CHAT")

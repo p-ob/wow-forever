@@ -2157,14 +2157,29 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.partyLeaveBtn:Hide()
     Widgets.AttachTooltip(ui.partyLeaveBtn, "Leave Party", "Click twice to leave your current group.")
 
+    local function getViewedActivePartyId()
+        if type(state.activeThreadId) ~= "string" then
+            return nil
+        end
+        local tKind, tVal = ChatUI.ParseThreadId(state.activeThreadId)
+        if tKind == "party" and tVal ~= "" then
+            local viewedParty = Store.GetPartyById and Store.GetPartyById(tVal) or nil
+            if viewedParty and viewedParty.active then
+                return viewedParty.id
+            end
+        end
+        return nil
+    end
+
     local function resetPartyRunNow()
         state.confirmPartyReset = false
         state.expandedPartyLoot = {}
         state.expandedPartyStats = {}
         state.partyStatsSessionKey = "overall"
         state.lastPartyAwardsResult = nil
+        local viewedPartyId = getViewedActivePartyId()
         if Actions.ResetPartyRun then
-            Actions.ResetPartyRun()
+            Actions.ResetPartyRun(viewedPartyId)
         end
         ChatWindow.Refresh()
     end
@@ -2187,7 +2202,7 @@ function ChatUI.BuildConversationPane(rightPane)
                         state.partyStatsSessionKey = "overall"
                         state.lastPartyAwardsResult = nil
                         if Actions.ResetDamageMeter then
-                            Actions.ResetDamageMeter()
+                            Actions.ResetDamageMeter(getViewedActivePartyId())
                         end
                         ChatWindow.Refresh()
                     end,
@@ -2199,7 +2214,7 @@ function ChatUI.BuildConversationPane(rightPane)
                         state.expandedPartyLoot = {}
                         state.lastPartyAwardsResult = nil
                         if Store.ClearPartyLoot then
-                            Store.ClearPartyLoot()
+                            Store.ClearPartyLoot(getViewedActivePartyId())
                         end
                         ChatWindow.Refresh()
                     end,
