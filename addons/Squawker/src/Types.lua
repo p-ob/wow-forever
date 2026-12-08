@@ -429,6 +429,7 @@
 ---@field id string
 ---@field ownerGuid? string Character GUID that participated in this group
 ---@field partyGUID? string
+---@field category? integer Party category (1 = Home, 2 = Instance)
 ---@field title string
 ---@field zone string
 ---@field startedAt integer
@@ -560,6 +561,8 @@
 ---@field MAX_COMBAT_MESSAGES integer
 ---@field SPAM_FOLD_WINDOW_SECONDS integer
 ---@field DAILY_RETENTION_DAYS integer
+---@field INACTIVE_PLAYER_RETENTION_DAYS integer
+---@field INACTIVE_PLAYER_MAX_MSGS integer
 ---@field REFRESH_THROTTLE_SECONDS number
 ---@field MAX_RECENT_LINE_IDS integer
 ---@field ICON_PATH string
@@ -823,6 +826,8 @@
 ---@field PruneOldDailyBuckets fun()
 ---@field PrunePlayerMessages fun(p: SquawkerPlayer, maxPerPlayer: integer)
 ---@field PruneGlobalMessageCap fun()
+---@field PruneInactivePlayers fun(maxAgeDays?: integer, maxTotalThreshold?: integer): integer
+---@field InvalidateAnalyticsTotalsCache fun()
 ---@field NormalizeStoredChannels fun()
 -- Analytics (Analytics/Store.lua)
 ---@field GetLeaderboard fun(timeframe?: SquawkerTimeframe, channelId?: integer, zoneId?: integer, sortMode?: SquawkerSortMode): SquawkerLeaderboardEntry[], integer
@@ -892,12 +897,13 @@
 ---@field RecordDMStatusReply fun(kind: string, playerName: string, text: string, guid?: string, lineID?: integer): boolean, string?
 -- Party Threads & Loot (Party/Store.lua, Party/LootStore.lua)
 ---@field CleanupPartyMembers fun()
----@field ArchiveActiveParty fun()
----@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean): SquawkerPartyThread?, boolean?
+---@field ArchiveActiveParty fun(category?: integer)
+---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean, category?: integer): SquawkerPartyThread?, boolean?
 ---@field RecordPartyMessage fun(senderKey: string, senderName: string, senderClass?: string, text: string, chatType?: string, lineID?: integer): string?
 ---@field RecordPartySystemMessage fun(text: string, chatType?: string): string?
 ---@field RecordPartyRollChat fun(text: string): boolean
----@field GetActiveParty fun(): SquawkerPartyThread?
+---@field GetActiveParty fun(category?: integer): SquawkerPartyThread?
+---@field GetActiveParties fun(): SquawkerPartyThread[]
 ---@field GetArchivedParties fun(): SquawkerPartyThread[]
 ---@field GetPartyById fun(partyId: string): SquawkerPartyThread?
 ---@field DeleteArchivedParty fun(partyId: string): boolean
@@ -1095,7 +1101,9 @@
 ---@field DoPullCountdown fun(seconds: integer): boolean
 ---@field ToggleRaidConversion fun(): boolean
 ---@field ResetAllInstances fun(): boolean
----@field LeaveGroup fun(): boolean
+---@field LeaveGroup fun(category?: integer): boolean
+---@field ConfirmLeaveGroup fun(category?: integer): boolean
+---@field HandleLeavePartyConfirmation fun(reason?: integer)
 ---@field SetPartyRole fun(role: "TANK"|"HEALER"|"DAMAGER"|"NONE", memberKey?: string, memberName?: string, memberGuid?: string): boolean
 ---@field GetReinviteCandidates fun(party?: SquawkerPartyThread): SquawkerPartyMember[]
 ---@field ReinvitePartyMembers fun(party?: SquawkerPartyThread): integer
@@ -1153,7 +1161,7 @@
 ---@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer, allowLeadingSlash?: boolean): boolean, string?
 ---@field ExecuteSlashCommand fun(text: string): boolean, string?
 ---@field SendWhisper fun(playerKey: string, player?: SquawkerPlayer, text: string): boolean, string?
----@field SendGroupChat fun(text: string): boolean, string?
+---@field SendGroupChat fun(text: string, category?: integer): boolean, string?
 ---@field CanSendRaidWarning fun(): boolean
 ---@field SendRaidWarning fun(text: string, allowLeadingSlash?: boolean): boolean, string?
 ---@field JoinChannel fun(channelName: string, password?: string): boolean

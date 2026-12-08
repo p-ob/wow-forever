@@ -319,7 +319,17 @@ Store.GetFilterKeywords, Store.GetFilterKeywordsText, Store.SetFilterKeywords = 
 
 Store.IsChatChannelHidden, Store.ToggleChatChannelHidden = makeMapToggle(getChatConfig, "hiddenChannels", false)
 Store.IsChatChannelMuted, Store.ToggleChatChannelMuted = makeMapToggle(getChatConfig, "mutedChannels", false)
-Store.IsChannelMuted, Store.ToggleChannelMuted = makeMapToggle(getConfig, "mutedChannels", false)
+local isChannelMuted, rawToggleChannelMuted = makeMapToggle(getConfig, "mutedChannels", false)
+Store.IsChannelMuted = isChannelMuted
+---@param key? string
+---@return boolean
+function Store.ToggleChannelMuted(key)
+    local res = rawToggleChannelMuted(key)
+    if Store.InvalidateAnalyticsTotalsCache then
+        Store.InvalidateAnalyticsTotalsCache()
+    end
+    return res
+end
 
 -- ============================================================================
 -- Keywords, Content Filter & Font Size

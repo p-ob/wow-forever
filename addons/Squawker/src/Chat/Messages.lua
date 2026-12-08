@@ -2140,7 +2140,17 @@ function ChatUI.BuildConversationPane(rightPane)
             return
         end
         state.confirmPartyLeave = false
-        Actions.LeaveGroup()
+        local leaveCategory = nil
+        if type(state.activeThreadId) == "string" then
+            local tKind, tVal = ChatUI.ParseThreadId(state.activeThreadId)
+            if tKind == "party" and tVal ~= "" then
+                local viewedParty = Store.GetPartyById and Store.GetPartyById(tVal) or nil
+                if viewedParty and viewedParty.active and type(viewedParty.category) == "number" then
+                    leaveCategory = viewedParty.category
+                end
+            end
+        end
+        Actions.LeaveGroup(leaveCategory)
     end)
     ui.partyLeaveBtn:SetSize(48, 20)
     ui.partyLeaveBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)

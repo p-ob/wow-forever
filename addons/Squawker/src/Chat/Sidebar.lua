@@ -122,39 +122,61 @@ local function buildSidebarEntries()
         end
     end
 
-    -- 1. Active Live Party / Raid
-    local activeParty = Store.GetActiveParty()
-    if activeParty then
-        local tid = "party:" .. activeParty.id
-        local prefix = activeParty.isRaid and "Raid" or "Party"
-        local label = (activeParty.title and activeParty.title ~= "" and activeParty.title ~= prefix)
-            and (prefix .. " · " .. activeParty.title)
-            or prefix
-        local expanded = ChatUI.IsPartyExpanded(activeParty)
+    -- 1. Active Live Party / Raid (supports concurrent Home + Instance groups)
+    local activeParties = (Store.GetActiveParties and Store.GetActiveParties()) or {}
+    if #activeParties == 0 then
+        local fallbackActive = Store.GetActiveParty()
+        if fallbackActive then
+            activeParties = { fallbackActive }
+        end
+    end
+    if #activeParties > 0 then
+        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
         local liveCollapsed = Store.IsChatSectionCollapsed("live_group")
-        local liveUnread = Store.GetUnread(tid)
+        local liveUnread = 0
+        local liveHasActive = false
+        ---@type string[]
+        local liveThreadIds = {}
+        for i = 1, #activeParties do
+            local tid = "party:" .. activeParties[i].id
+            liveUnread = liveUnread + Store.GetUnread(tid)
+            if state.activeThreadId == tid then
+                liveHasActive = true
+            end
+            table.insert(liveThreadIds, tid)
+        end
         table.insert(entries, {
             kind = "header",
-            label = "LIVE GROUP",
+            label = (#activeParties > 1) and "LIVE GROUPS" or "LIVE GROUP",
             sectionKey = "live_group",
             isCollapsed = liveCollapsed,
             unread = liveUnread,
-            hasActiveThread = (state.activeThreadId == tid),
-            sectionThreadIds = { tid },
+            hasActiveThread = liveHasActive,
+            sectionThreadIds = liveThreadIds,
         })
         if not liveCollapsed then
-            table.insert(entries, {
-                kind = "party",
-                threadId = tid,
-                label = label,
-                colorHex = Util.GetChannelColor(activeParty.isRaid and "Raid" or "Party"),
-                unread = liveUnread,
-                isLive = true,
-                isExpanded = expanded,
-                party = activeParty,
-            })
-            if expanded then
-                appendPartyMembers(activeParty, true)
+            for i = 1, #activeParties do
+                local activeParty = activeParties[i]
+                local tid = "party:" .. activeParty.id
+                local isInst = (activeParty.category == instCat)
+                local prefix = isInst and "Instance" or (activeParty.isRaid and "Raid" or "Party")
+                local label = (activeParty.title and activeParty.title ~= "" and activeParty.title ~= prefix)
+                    and (prefix .. " · " .. activeParty.title)
+                    or prefix
+                local expanded = ChatUI.IsPartyExpanded(activeParty)
+                table.insert(entries, {
+                    kind = "party",
+                    threadId = tid,
+                    label = label,
+                    colorHex = Util.GetChannelColor(isInst and "Instance" or (activeParty.isRaid and "Raid" or "Party")),
+                    unread = Store.GetUnread(tid),
+                    isLive = true,
+                    isExpanded = expanded,
+                    party = activeParty,
+                })
+                if expanded then
+                    appendPartyMembers(activeParty, true)
+                end
             end
         end
     end

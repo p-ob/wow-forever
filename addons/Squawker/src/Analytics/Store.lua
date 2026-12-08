@@ -20,10 +20,29 @@ local function sumUnmutedChannels(channelsMap, mutedIds)
     return sum
 end
 
+---@type boolean
+local totalsCacheDirty = true
+---@type SquawkerDB?
+local totalsCacheDb = nil
+---@type SquawkerSession?
+local totalsCacheSession = nil
+---@type integer
+local cachedSessionTotal = 0
+---@type integer
+local cachedAllTotal = 0
+
+function Store.InvalidateAnalyticsTotalsCache()
+    totalsCacheDirty = true
+end
+
 ---@return integer sessionTotal, integer allTotal
 function Store.GetMessageTotals()
     local db = Store.GetDB()
     local session = Store.GetSession()
+    if not totalsCacheDirty and totalsCacheDb == db and totalsCacheSession == session then
+        return cachedSessionTotal, cachedAllTotal
+    end
+
     local mutedIds = Store.GetMutedChannelIds and Store.GetMutedChannelIds() or nil
     local sessionTotal = 0
     local allTotal = 0
@@ -53,6 +72,11 @@ function Store.GetMessageTotals()
         end
     end
 
+    totalsCacheDb = db
+    totalsCacheSession = session
+    cachedSessionTotal = sessionTotal
+    cachedAllTotal = allTotal
+    totalsCacheDirty = false
     return sessionTotal, allTotal
 end
 
@@ -446,6 +470,7 @@ function Store.GetZonesBreakdown(timeframe)
         return {}, 0
     end
     local session = Store.GetSession()
+    local mutedIds = Store.GetMutedChannelIds and Store.GetMutedChannelIds() or nil
 
     ---@type table<integer, integer>
     local totals = {}
@@ -456,9 +481,11 @@ function Store.GetZonesBreakdown(timeframe)
             for playerKey, sp in pairs(session.players) do
                 local p = db.players[playerKey]
                 if p and not Util.IsSelfPlayer(playerKey, p) and sp.zones then
-                    for zid, cnt in pairs(sp.zones) do
-                        totals[zid] = (totals[zid] or 0) + cnt
-                        grandTotal = grandTotal + cnt
+                    if not mutedIds or sumUnmutedChannels(sp.channels, mutedIds) > 0 then
+                        for zid, cnt in pairs(sp.zones) do
+                            totals[zid] = (totals[zid] or 0) + cnt
+                            grandTotal = grandTotal + cnt
+                        end
                     end
                 end
             end
@@ -470,7 +497,7 @@ function Store.GetZonesBreakdown(timeframe)
             if not Util.IsSelfPlayer(playerKey, p) then
                 if timeframe == "today" then
                     local bucket = p.daily and p.daily[todayKey]
-                    if bucket and bucket.zones then
+                    if bucket and bucket.zones and (not mutedIds or sumUnmutedChannels(bucket.channels, mutedIds) > 0) then
                         for zid, cnt in pairs(bucket.zones) do
                             totals[zid] = (totals[zid] or 0) + cnt
                             grandTotal = grandTotal + cnt
@@ -480,7 +507,7 @@ function Store.GetZonesBreakdown(timeframe)
                     if p.daily then
                         for i = 1, #last7Keys do
                             local bucket = p.daily[last7Keys[i]]
-                            if bucket and bucket.zones then
+                            if bucket and bucket.zones and (not mutedIds or sumUnmutedChannels(bucket.channels, mutedIds) > 0) then
                                 for zid, cnt in pairs(bucket.zones) do
                                     totals[zid] = (totals[zid] or 0) + cnt
                                     grandTotal = grandTotal + cnt
@@ -488,7 +515,7 @@ function Store.GetZonesBreakdown(timeframe)
                             end
                         end
                     end
-                elseif p.zones then
+                elseif p.zones and (not mutedIds or sumUnmutedChannels(p.channels, mutedIds) > 0) then
                     for zid, cnt in pairs(p.zones) do
                         totals[zid] = (totals[zid] or 0) + cnt
                         grandTotal = grandTotal + cnt

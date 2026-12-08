@@ -872,7 +872,10 @@ local function tryHandleBareChannelSwitch(trimmed)
         end
         return false
     elseif desiredChatType == "PARTY" or desiredChatType == "RAID" or desiredChatType == "RAID_WARNING" or desiredChatType == "INSTANCE_CHAT" then
-        local active = Store.GetActiveParty and Store.GetActiveParty() or nil
+        local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
+        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+        local targetCat = (desiredChatType == "INSTANCE_CHAT") and instCat or homeCat
+        local active = (Store.GetActiveParty and (Store.GetActiveParty(targetCat) or Store.GetActiveParty())) or nil
         if active and active.id then
             if desiredChatType == "RAID_WARNING" and Actions.CanSendRaidWarning and Actions.CanSendRaidWarning() then
                 state.groupSendMode = "RAID_WARNING"
@@ -1006,10 +1009,11 @@ local function sendFromComposeBox()
             if state.groupSendMode == "RAID_WARNING" then
                 sent, unsentRemainder = Actions.SendRaidWarning(text)
             else
-                sent, unsentRemainder = Actions.SendGroupChat(text)
+                sent, unsentRemainder = Actions.SendGroupChat(text, party.category)
             end
             pendingThreadId = state.activeThreadId
-            pendingChannelName = party.isRaid and "Raid" or "Party"
+            local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+            pendingChannelName = (party.category == instCat) and "Instance" or (party.isRaid and "Raid" or "Party")
         end
     elseif kind == "channel" then
         if val == "Local" then

@@ -32,6 +32,8 @@ local playersByGuid = {}
 ---@type table<string, boolean>
 local whisperPartnerKeys = {}
 ---@type table<string, boolean>
+local playersWithMessages = {}
+---@type table<string, boolean>
 local backfillPending = {}
 ---@type table<integer, boolean>
 local activeChannelIds = {}
@@ -346,6 +348,7 @@ local function rebuildChronologicalFeed()
     chronologicalFeed = {}
     playersByGuid = {}
     whisperPartnerKeys = {}
+    playersWithMessages = {}
     backfillPending = {}
     activeChannelIds = {}
     if not db then
@@ -356,7 +359,8 @@ local function rebuildChronologicalFeed()
         if whisperId and p.channels and p.channels[whisperId] then
             whisperPartnerKeys[playerKey] = true
         end
-        if type(p.messages) == "table" then
+        if type(p.messages) == "table" and #p.messages > 0 then
+            playersWithMessages[playerKey] = true
             for i = 1, #p.messages do
                 local m = p.messages[i]
                 if m.c then
@@ -392,6 +396,24 @@ end
 ---@return table<string, boolean>
 function Store.GetWhisperPartnerKeys()
     return whisperPartnerKeys
+end
+
+---@return table<string, boolean>
+function Store.GetPlayersWithMessages()
+    return playersWithMessages
+end
+
+---@param playerKey string
+---@param hasMessages boolean
+function Store.MarkPlayerHasMessages(playerKey, hasMessages)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return
+    end
+    if hasMessages then
+        playersWithMessages[playerKey] = true
+    else
+        playersWithMessages[playerKey] = nil
+    end
 end
 
 ---@param playerKey string
@@ -482,7 +504,13 @@ function Store.Init()
     if db.totalMessages > db.config.maxTotalMessages and Store.PruneGlobalMessageCap then
         Store.PruneGlobalMessageCap()
     end
+    if Store.PruneInactivePlayers then
+        Store.PruneInactivePlayers()
+    end
     rebuildChronologicalFeed()
+    if Store.InvalidateAnalyticsTotalsCache then
+        Store.InvalidateAnalyticsTotalsCache()
+    end
     Store.CleanupPartyMembers()
 end
 
@@ -808,6 +836,13 @@ function Store.RenamePlayerKey(oldKey, newKey, newDisplayName, recordPreviousNam
         whisperPartnerKeys[oldKey] = nil
         whisperPartnerKeys[newKey] = true
     end
+    if playersWithMessages[oldKey] then
+        playersWithMessages[oldKey] = nil
+        playersWithMessages[newKey] = true
+    end
+    if Store.InvalidateAnalyticsTotalsCache then
+        Store.InvalidateAnalyticsTotalsCache()
+    end
 
     -- Move session bucket if present
     if session.players[oldKey] then
@@ -1072,6 +1107,7 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         m = text,
     }
     table.insert(p.messages, msgRecord)
+    playersWithMessages[playerKey] = true
     if type(lineID) == "number" and lineID > 0 then
         sessionMessageLineIDs[msgRecord] = lineID
     end
@@ -1137,6 +1173,9 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         threadId = "dm:" .. dmPartner
     end
 
+    if Store.InvalidateAnalyticsTotalsCache then
+        Store.InvalidateAnalyticsTotalsCache()
+    end
     local isSelfMsg = Util.IsSelfPlayer(playerKey, p)
     if not isSelfMsg and ns.Actions and ns.Actions.ClearPlayerRecentlyOffline then
         ns.Actions.ClearPlayerRecentlyOffline(playerKey)
@@ -1177,6 +1216,9 @@ function Store.ResetSession()
         total = 0,
         players = {},
     }
+    if Store.InvalidateAnalyticsTotalsCache then
+        Store.InvalidateAnalyticsTotalsCache()
+    end
 end
 
 function Store.ResetAll()
@@ -1197,6 +1239,7 @@ function Store.ResetAll()
     chronologicalFeed = {}
     playersByGuid = {}
     whisperPartnerKeys = {}
+    playersWithMessages = {}
     backfillPending = {}
     activeChannelIds = {}
     if Store.ClearAllUnread then

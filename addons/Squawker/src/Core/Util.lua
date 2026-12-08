@@ -1447,3 +1447,110 @@ function Util.SplitChatMessage(text, maxBytes)
     flush()
     return chunks
 end
+
+---@class SquawkerCompiledGlobalPattern
+---@field pattern string
+---@field order integer[]
+---@field maxSlot integer
+
+---@type table<string, SquawkerCompiledGlobalPattern>
+local compiledGlobalPatterns = {}
+
+---@param raw string
+---@return SquawkerCompiledGlobalPattern
+local function compileGlobalPattern(raw)
+    local cached = compiledGlobalPatterns[raw]
+    if cached then
+        return cached
+    end
+    local parts = { "^" }
+    local order = {}
+    local maxSlot = 0
+    local seq = 0
+    local i = 1
+    local len = #raw
+    while i <= len do
+        local ch = raw:sub(i, i)
+        if ch == "%" then
+            local nextCh = raw:sub(i + 1, i + 1)
+            if nextCh == "%" then
+                table.insert(parts, "%%")
+                i = i + 2
+            elseif nextCh == "s" then
+                seq = seq + 1
+                table.insert(parts, "(.+)")
+                table.insert(order, seq)
+                if seq > maxSlot then
+                    maxSlot = seq
+                end
+                i = i + 2
+            elseif nextCh == "d" then
+                seq = seq + 1
+                table.insert(parts, "(%d+)")
+                table.insert(order, seq)
+                if seq > maxSlot then
+                    maxSlot = seq
+                end
+                i = i + 2
+            else
+                local posStr, spec = raw:match("^%%(%d+)%$([sd])", i)
+                if posStr and spec then
+                    local slot = tonumber(posStr) or (seq + 1)
+                    table.insert(parts, (spec == "d") and "(%d+)" or "(.+)")
+                    table.insert(order, slot)
+                    if slot > maxSlot then
+                        maxSlot = slot
+                    end
+                    i = i + #posStr + 3
+                else
+                    table.insert(parts, "%%")
+                    i = i + 1
+                end
+            end
+        else
+            local escaped = ch:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+            if i == len and ch == "." then
+                table.insert(parts, "%.?")
+            else
+                table.insert(parts, escaped)
+            end
+            i = i + 1
+        end
+    end
+    table.insert(parts, "$")
+    local entry = {
+        pattern = table.concat(parts),
+        order = order,
+        maxSlot = maxSlot,
+    }
+    compiledGlobalPatterns[raw] = entry
+    return entry
+end
+
+---Matches `text` against a Blizzard localized global format string (supporting `%s`, `%d`, and `%N$s`/`%N$d`).
+---Returns `true` followed by captured values in logical format-argument order, or `false` if unmatched.
+---@param text string
+---@param globalName string
+---@return boolean matched, ...
+function Util.MatchGlobalString(text, globalName)
+    if type(text) ~= "string" or text == "" or type(globalName) ~= "string" then
+        return false
+    end
+    local raw = _G[globalName]
+    if type(raw) ~= "string" or raw == "" then
+        return false
+    end
+    local compiled = compileGlobalPattern(raw)
+    if compiled.maxSlot == 0 then
+        return text:match(compiled.pattern) ~= nil
+    end
+    local caps = { text:match(compiled.pattern) }
+    if #caps == 0 then
+        return false
+    end
+    local ordered = {}
+    for i = 1, #compiled.order do
+        ordered[compiled.order[i]] = caps[i]
+    end
+    return true, unpack(ordered, 1, compiled.maxSlot)
+end

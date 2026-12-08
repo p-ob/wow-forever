@@ -126,5 +126,47 @@ return function(T)
                 T.assertNil(ns.Store.FindPlayer("   "), "blank query returns nil")
             end,
         },
+        {
+            name = "GetMessageTotals caches results and invalidates on new messages and mute toggles; GetZonesBreakdown excludes muted-only players (#97)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                ns.Store.RecordMessage("hi stormwind", "Alice-Camelot", "General", "General - Stormwind City", "Player-1001-0000A1", 1)
+                ns.Store.RecordMessage("wts mats", "Borin-Camelot", "Trade", "Trade - City", "Player-1001-0000B1", 2)
+
+                local s1, a1 = ns.Store.GetMessageTotals()
+                T.assertEqual(s1, 2, "initial sessionTotal=2")
+                T.assertEqual(a1, 2, "initial allTotal=2")
+
+                -- Second call returns cached values
+                local s2, a2 = ns.Store.GetMessageTotals()
+                T.assertEqual(s2, 2, "cached sessionTotal=2")
+                T.assertEqual(a2, 2, "cached allTotal=2")
+
+                -- Muting Trade invalidates cache and updates totals + zones breakdown
+                ns.Store.ToggleChannelMuted("Trade")
+                local s3, a3 = ns.Store.GetMessageTotals()
+                T.assertEqual(s3, 1, "sessionTotal drops to 1 after muting Trade")
+                T.assertEqual(a3, 1, "allTotal drops to 1 after muting Trade")
+
+                local zones, zTotal = ns.Store.GetZonesBreakdown("all")
+                T.assertEqual(zTotal, 1, "GetZonesBreakdown excludes Trade-only muted player")
+                T.assertEqual(#zones, 1, "only Stormwind City zone included")
+
+                -- Recording a new unmuted message invalidates cache
+                ns.Store.RecordMessage("another general msg", "Alice-Camelot", "General", "General - Stormwind City", "Player-1001-0000A1", 3)
+                local s4, a4 = ns.Store.GetMessageTotals()
+                T.assertEqual(s4, 2, "sessionTotal invalidated and incremented to 2")
+                T.assertEqual(a4, 2, "allTotal invalidated and incremented to 2")
+
+                -- Unmuting Trade invalidates cache again
+                ns.Store.ToggleChannelMuted("Trade")
+                local s5, a5 = ns.Store.GetMessageTotals()
+                T.assertEqual(s5, 3, "sessionTotal restored to 3 after unmuting Trade")
+                T.assertEqual(a5, 3, "allTotal restored to 3 after unmuting Trade")
+            end,
+        },
     })
 end

@@ -281,6 +281,37 @@ function Store.RecordPartyLootRollStart(rollID)
     return createLootEntry(active, link, rollEntryId, qty, true, rollQuality, rollIcon) ~= nil
 end
 
+local ROLL_RESULT_GLOBALS = {
+    { "LOOT_ROLL_ROLLED_NEED", "need" },
+    { "LOOT_ROLL_ROLLED_GREED", "greed" },
+    { "LOOT_ROLL_ROLLED_DE", "disenchant" },
+    { "LOOT_ROLL_ROLLED_TRANSMOG", "transmog" },
+}
+
+local SELF_SELECT_GLOBALS = {
+    { "LOOT_ROLL_NEED_SELF", "need" },
+    { "LOOT_ROLL_GREED_SELF", "greed" },
+    { "LOOT_ROLL_DISENCHANT_SELF", "disenchant" },
+    { "LOOT_ROLL_TRANSMOG_SELF", "transmog" },
+}
+
+local OTHER_SELECT_GLOBALS = {
+    { "LOOT_ROLL_NEED", "need" },
+    { "LOOT_ROLL_GREED", "greed" },
+    { "LOOT_ROLL_DISENCHANT", "disenchant" },
+    { "LOOT_ROLL_TRANSMOG", "transmog" },
+}
+
+local OTHER_PASS_GLOBALS = {
+    "LOOT_ROLL_PASSED_AUTO",
+    "LOOT_ROLL_PASSED_AUTO_FEMALE",
+    "LOOT_ROLL_PASSED",
+}
+
+local function isItemToken(v)
+    return type(v) == "string" and (v == "__ITEM__" or v == "__ITEM__.")
+end
+
 ---@param text string
 ---@return boolean recorded
 function Store.RecordPartyLootChat(text)
@@ -305,47 +336,116 @@ function Store.RecordPartyLootChat(text)
     clean = Util.Trim(clean)
 
     -- 1. Numeric roll result: "Need Roll - 94 for __ITEM__ by PlayerName"
-    local rollKind, rollNumStr, roller = clean:match("^(%a+) Roll %- (%d+) for __ITEM__ by (.+)$")
-    if rollKind and rollNumStr and roller then
-        local rk = rollKind:lower()
-        if rk == "need" or rk == "greed" or rk == "disenchant" or rk == "transmog" then
-            local entry = findMatchingLootEntry(active, itemLink, 30) or createLootEntry(active, itemLink, nil, qty, true)
-            if not entry then
-                return false
+    local rollTypeMatched, rollNumMatched, rollerMatched = nil, nil, nil
+    if Util.MatchGlobalString then
+        for i = 1, #ROLL_RESULT_GLOBALS do
+            local ok, rNum, rItem, rPlayer = Util.MatchGlobalString(clean, ROLL_RESULT_GLOBALS[i][1])
+            if ok and rNum and isItemToken(rItem) and rPlayer then
+                rollTypeMatched = ROLL_RESULT_GLOBALS[i][2]
+                rollNumMatched = tonumber(rNum)
+                rollerMatched = rPlayer
+                break
             end
-            local dName, pKey, cls = Store.ResolvePartyParticipant(active, roller)
-            upsertLootRoll(entry, dName, pKey, cls, rk, tonumber(rollNumStr))
-            return true
         end
+    end
+    if not rollTypeMatched then
+        local rollKind, rollNumStr, roller = clean:match("^(%a+) Roll %- (%d+) for __ITEM__ by (.+)$")
+        if rollKind and rollNumStr and roller then
+            local rk = rollKind:lower()
+            if rk == "need" or rk == "greed" or rk == "disenchant" or rk == "transmog" then
+                rollTypeMatched = rk
+                rollNumMatched = tonumber(rollNumStr)
+                rollerMatched = roller
+            end
+        end
+    end
+    if rollTypeMatched and rollNumMatched and rollerMatched then
+        local entry = findMatchingLootEntry(active, itemLink, 30) or createLootEntry(active, itemLink, nil, qty, true)
+        if not entry then
+            return false
+        end
+        local dName, pKey, cls = Store.ResolvePartyParticipant(active, rollerMatched)
+        upsertLootRoll(entry, dName, pKey, cls, rollTypeMatched, rollNumMatched)
+        return true
     end
 
     -- 2. Roll selection: "You have selected Need for: __ITEM__" / "Name has selected Greed for: __ITEM__"
-    local selKind = clean:match("^You have selected (%a+) for: __ITEM__")
-    local selPlayer = nil
-    if selKind then
-        selPlayer = "You"
-    else
-        selPlayer, selKind = clean:match("^(.+) has selected (%a+) for: __ITEM__")
-    end
-    if selPlayer and selKind then
-        local rk = selKind:lower()
-        if rk == "need" or rk == "greed" or rk == "disenchant" or rk == "transmog" then
-            local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, true)
-            if not entry then
-                return false
+    local selPlayer, selType = nil, nil
+    if Util.MatchGlobalString then
+        for i = 1, #SELF_SELECT_GLOBALS do
+            local ok, rItem = Util.MatchGlobalString(clean, SELF_SELECT_GLOBALS[i][1])
+            if ok and isItemToken(rItem) then
+                selPlayer = "You"
+                selType = SELF_SELECT_GLOBALS[i][2]
+                break
             end
-            local dName, pKey, cls = Store.ResolvePartyParticipant(active, selPlayer)
-            upsertLootRoll(entry, dName, pKey, cls, rk, nil)
-            return true
         end
+        if not selPlayer then
+            for i = 1, #OTHER_SELECT_GLOBALS do
+                local ok, rPlayer, rItem = Util.MatchGlobalString(clean, OTHER_SELECT_GLOBALS[i][1])
+                if ok and rPlayer and isItemToken(rItem) then
+                    selPlayer = rPlayer
+                    selType = OTHER_SELECT_GLOBALS[i][2]
+                    break
+                end
+            end
+        end
+    end
+    if not selPlayer then
+        local selKind = clean:match("^You have selected (%a+) for: __ITEM__")
+        if selKind then
+            selPlayer = "You"
+        else
+            selPlayer, selKind = clean:match("^(.+) has selected (%a+) for: __ITEM__")
+        end
+        if selPlayer and selKind then
+            local rk = selKind:lower()
+            if rk == "need" or rk == "greed" or rk == "disenchant" or rk == "transmog" then
+                selType = rk
+            else
+                selPlayer = nil
+            end
+        end
+    end
+    if selPlayer and selType then
+        local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, true)
+        if not entry then
+            return false
+        end
+        local dName, pKey, cls = Store.ResolvePartyParticipant(active, selPlayer)
+        upsertLootRoll(entry, dName, pKey, cls, selType, nil)
+        return true
     end
 
     -- 3. Pass: "You passed on: __ITEM__" / "Name passed on: __ITEM__" / "Name automatically passed on: __ITEM__"
     local passPlayer = nil
-    if clean:match("^You passed on: __ITEM__") or clean:match("^You automatically passed on: __ITEM__") then
-        passPlayer = "You"
-    else
-        passPlayer = clean:match("^(.+) automatically passed on: __ITEM__") or clean:match("^(.+) passed on: __ITEM__")
+    if Util.MatchGlobalString then
+        local okSelf, itemSelf = Util.MatchGlobalString(clean, "LOOT_ROLL_PASSED_SELF")
+        if okSelf and isItemToken(itemSelf) then
+            passPlayer = "You"
+        end
+        if not passPlayer then
+            local okSelfAuto, itemSelfAuto = Util.MatchGlobalString(clean, "LOOT_ROLL_PASSED_SELF_AUTO")
+            if okSelfAuto and isItemToken(itemSelfAuto) then
+                passPlayer = "You"
+            end
+        end
+        if not passPlayer then
+            for i = 1, #OTHER_PASS_GLOBALS do
+                local okOther, rPlayer, rItem = Util.MatchGlobalString(clean, OTHER_PASS_GLOBALS[i])
+                if okOther and rPlayer and isItemToken(rItem) then
+                    passPlayer = rPlayer
+                    break
+                end
+            end
+        end
+    end
+    if not passPlayer then
+        if clean:match("^You passed on: __ITEM__") or clean:match("^You automatically passed on: __ITEM__") then
+            passPlayer = "You"
+        else
+            passPlayer = clean:match("^(.+) automatically passed on: __ITEM__") or clean:match("^(.+) passed on: __ITEM__")
+        end
     end
     if passPlayer then
         local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, true)
@@ -358,7 +458,17 @@ function Store.RecordPartyLootChat(text)
     end
 
     -- 4. Everyone passed
-    if clean:match("^Everyone passed on: __ITEM__") then
+    local allPassed = false
+    if Util.MatchGlobalString then
+        local okAll, itemAll = Util.MatchGlobalString(clean, "LOOT_ROLL_ALL_PASSED")
+        if okAll and isItemToken(itemAll) then
+            allPassed = true
+        end
+    end
+    if not allPassed and clean:match("^Everyone passed on: __ITEM__") then
+        allPassed = true
+    end
+    if allPassed then
         local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, false)
         if not entry then
             return false
@@ -372,10 +482,23 @@ function Store.RecordPartyLootChat(text)
 
     -- 5. Roll winner: "You won: __ITEM__" / "You have won: __ITEM__" / "Name won: __ITEM__"
     local winPlayer = nil
-    if clean:match("^You won: __ITEM__") or clean:match("^You have won: __ITEM__") then
-        winPlayer = "You"
-    else
-        winPlayer = clean:match("^(.+) won: __ITEM__")
+    if Util.MatchGlobalString then
+        local okSelfWin, itemSelfWin = Util.MatchGlobalString(clean, "LOOT_ROLL_YOU_WON")
+        if okSelfWin and isItemToken(itemSelfWin) then
+            winPlayer = "You"
+        else
+            local okWin, rPlayer, rItem = Util.MatchGlobalString(clean, "LOOT_ROLL_WON")
+            if okWin and rPlayer and isItemToken(rItem) then
+                winPlayer = rPlayer
+            end
+        end
+    end
+    if not winPlayer then
+        if clean:match("^You won: __ITEM__") or clean:match("^You have won: __ITEM__") then
+            winPlayer = "You"
+        else
+            winPlayer = clean:match("^(.+) won: __ITEM__")
+        end
     end
     if winPlayer then
         local entry = findMatchingLootEntry(active, itemLink, 15) or createLootEntry(active, itemLink, nil, qty, false)
@@ -410,10 +533,36 @@ function Store.RecordPartyLootChat(text)
 
     -- 6. Direct loot receipt: "You receive loot: __ITEM__" / "Name receives loot: __ITEM__"
     local looter = nil
-    if clean:match("^You receive loot: __ITEM__") then
-        looter = "You"
-    else
-        looter = clean:match("^(.+) receives loot: __ITEM__")
+    if Util.MatchGlobalString then
+        local okSelfLoot, itemSelfLoot = Util.MatchGlobalString(clean, "LOOT_ITEM_SELF")
+        if okSelfLoot and isItemToken(itemSelfLoot) then
+            looter = "You"
+        end
+        if not looter then
+            local okSelfMult, itemSelfMult = Util.MatchGlobalString(text, "LOOT_ITEM_SELF_MULTIPLE")
+            if okSelfMult and itemSelfMult == itemLink then
+                looter = "You"
+            end
+        end
+        if not looter then
+            local okOtherLoot, rPlayer, rItem = Util.MatchGlobalString(clean, "LOOT_ITEM")
+            if okOtherLoot and rPlayer and isItemToken(rItem) then
+                looter = rPlayer
+            end
+        end
+        if not looter then
+            local okOtherMult, rPlayer, rItem = Util.MatchGlobalString(text, "LOOT_ITEM_MULTIPLE")
+            if okOtherMult and rPlayer and rItem == itemLink then
+                looter = rPlayer
+            end
+        end
+    end
+    if not looter then
+        if clean:match("^You receive loot: __ITEM__") then
+            looter = "You"
+        else
+            looter = clean:match("^(.+) receives loot: __ITEM__")
+        end
     end
     if looter then
         local dName, pKey, cls = Store.ResolvePartyParticipant(active, looter)

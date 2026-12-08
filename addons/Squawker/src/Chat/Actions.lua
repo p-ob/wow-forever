@@ -599,9 +599,22 @@ function Actions.SendWhisper(playerKey, player, text)
 end
 
 ---@param text string
+---@param category? integer
 ---@return boolean sent, string? unsentRemainder
-function Actions.SendGroupChat(text)
-    local instanceCat = LE_PARTY_CATEGORY_INSTANCE or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+function Actions.SendGroupChat(text, category)
+    local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
+    local instanceCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+    if category == instanceCat then
+        if IsInGroup and IsInGroup(instanceCat) then
+            return Actions.SendChat(text, "INSTANCE_CHAT")
+        end
+    elseif category == homeCat then
+        if IsInRaid and IsInRaid(homeCat) then
+            return Actions.SendChat(text, "RAID")
+        elseif IsInGroup and IsInGroup(homeCat) then
+            return Actions.SendChat(text, "PARTY")
+        end
+    end
     if IsInGroup and IsInGroup(instanceCat) then
         return Actions.SendChat(text, "INSTANCE_CHAT")
     elseif IsInRaid and IsInRaid() then
