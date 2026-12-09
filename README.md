@@ -15,6 +15,7 @@ A suite of addons for **World of Warcraft: Forever**.
 | --- | --- | --- |
 | [`Banker`](addons/Banker/README.md) | Lightweight bank helper that shows `In Bank` and `In Guild Bank` counts on item tooltips and adds a one-click **Deposit Matching** button to your bank. | `/banker`, `/banker deposit`, `/banker help` |
 | [`Squawker`](addons/Squawker/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, Social hub (Friends & Guild), party & raid tools (roster, loot rolls, combat stats, MVP awards, voice), and server chat analytics. | `/squawk`, `/squawk settings`, `/squawk help` |
+| [`Tanker`](addons/Tanker/README.md) | Secret-safe threat meter, pack aggro tracker, tank buff/stance watchdog, and healer watch HUD built for WoW: Forever. | `/tanker`, `/tk` |
 | [`helloworld`](addons/helloworld/README.md) | Minimal starter addon that prints a greeting on login and via slash command. | `/hw`, `/helloworld` |
 
 ## Installation & Local Development
