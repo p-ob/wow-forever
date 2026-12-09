@@ -377,7 +377,6 @@ function Depositor.DepositMatching(onComplete)
 
         local afterItemID, afterQty, afterLocked = ns.Util.ReadContainerSlot(move.bagID, move.slot)
         if afterItemID == move.itemID
-            and afterQty == move.beforeQty
             and afterLocked
             and hasAsyncTimer()
             and move.waitedTicks < MAX_LOCK_WAIT_TICKS
@@ -475,6 +474,12 @@ function Depositor.DepositMatching(onComplete)
             local canFit = remainingFree > 0
                 or (remainingPartial[entry.itemID] or 0) > 0
                 or remainingUnknown[entry.itemID] == true
+            if not canFit then
+                syncBankCapacity()
+                canFit = remainingFree > 0
+                    or (remainingPartial[entry.itemID] or 0) > 0
+                    or remainingUnknown[entry.itemID] == true
+            end
             if canFit then
                 if moveSlotToBank(entry.bagID, entry.slot, characterBankType) then
                     pendingMove = {

@@ -17,6 +17,7 @@ local queryQueue = {}
 ---@type integer?
 local pendingQueryTab = nil
 local queryToken = 0
+local queryTimedOutThisVisit = false
 
 ---@type string?
 local cachedGuildKey = nil
@@ -51,6 +52,7 @@ function GuildBankScanner.SetGuildBankOpen(open)
     queryQueue = {}
     pendingQueryTab = nil
     queryToken = queryToken + 1
+    queryTimedOutThisVisit = false
     if guildBankOpen then
         GuildBankScanner.InvalidateGuildKey()
     end
@@ -62,6 +64,7 @@ function GuildBankScanner.ResetSession()
     queryQueue = {}
     pendingQueryTab = nil
     queryToken = queryToken + 1
+    queryTimedOutThisVisit = false
     GuildBankScanner.InvalidateGuildKey()
 end
 
@@ -73,12 +76,13 @@ function GuildBankScanner.GetCurrentGuildKey()
 
     local isInGuild = _G.IsInGuild
     if type(isInGuild) ~= "function" then
-        cachedGuildKey = nil
-        hasCachedGuildKey = true
         return nil
     end
     local okInGuild, inGuild = pcall(isInGuild)
-    if not okInGuild or ns.Util.IsSecret(inGuild) or not inGuild then
+    if not okInGuild or ns.Util.IsSecret(inGuild) then
+        return nil
+    end
+    if not inGuild then
         cachedGuildKey = nil
         hasCachedGuildKey = true
         return nil
@@ -86,14 +90,10 @@ function GuildBankScanner.GetCurrentGuildKey()
 
     local getGuildInfo = _G.GetGuildInfo
     if type(getGuildInfo) ~= "function" then
-        cachedGuildKey = nil
-        hasCachedGuildKey = true
         return nil
     end
     local okName, guildName = pcall(getGuildInfo, "player")
     if not okName or ns.Util.IsSecret(guildName) or type(guildName) ~= "string" or guildName == "" then
-        cachedGuildKey = nil
-        hasCachedGuildKey = true
         return nil
     end
 
@@ -224,6 +224,7 @@ local function queryNextTab()
                     if not guildBankOpen or queryToken ~= token or pendingQueryTab ~= nextTab then
                         return
                     end
+                    queryTimedOutThisVisit = true
                     pendingQueryTab = nil
                     GuildBankScanner.ScanTab(nextTab)
                     queryNextTab()
@@ -245,6 +246,7 @@ function GuildBankScanner.QueryAllTabs()
     queryQueue = {}
     pendingQueryTab = nil
     queryToken = queryToken + 1
+    queryTimedOutThisVisit = false
 
     local numTabs = getNumTabs()
     for tab = 1, numTabs do
@@ -328,21 +330,31 @@ function GuildBankScanner.OnGuildBankSlotsChanged()
 
     if pendingQueryTab ~= nil then
         targetTab = pendingQueryTab
-        hydratedTabs[targetTab] = true
         pendingQueryTab = nil
         queryToken = queryToken + 1
+        if queryTimedOutThisVisit then
+            -- After a timeout, an untagged event may be a late reply for the timed-out tab.
+            -- Refresh readable tabs without marking pendingQueryTab hydrated (avoids wiping
+            -- its cached snapshot if it is still empty/unloaded).
+            GuildBankScanner.ScanGuildBank()
+            queryNextTab()
+            return
+        end
+        hydratedTabs[targetTab] = true
     else
         local getCurrentTab = _G.GetCurrentGuildBankTab
         if type(getCurrentTab) == "function" then
             local okCur, cur = pcall(getCurrentTab)
             if okCur and not ns.Util.IsSecret(cur) and type(cur) == "number" and cur >= 1 and cur <= MAX_GUILDBANK_TABS then
                 targetTab = cur
-                hydratedTabs[cur] = true
+                if not queryTimedOutThisVisit then
+                    hydratedTabs[cur] = true
+                end
             end
         end
     end
 
-    if targetTab ~= nil then
+    if targetTab ~= nil and not queryTimedOutThisVisit then
         GuildBankScanner.ScanTab(targetTab)
     else
         GuildBankScanner.ScanGuildBank()

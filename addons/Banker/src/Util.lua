@@ -79,7 +79,7 @@ function Util.ReadContainerSlot(bagID, slot)
         qty = stackCount
     end
 
-    local isLocked = not Util.IsSecret(info.isLocked) and info.isLocked == true
+    local isLocked = Util.IsSecret(info.isLocked) or info.isLocked == true
 
     local itemName = nil
     if not Util.IsSecret(info.itemName) and type(info.itemName) == "string" and info.itemName ~= "" then

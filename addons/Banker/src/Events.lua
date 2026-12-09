@@ -4,30 +4,28 @@ local addonName, ns = ...
 local frame = CreateFrame("Frame")
 ns.Events = frame
 
-local bankRefreshPending = false
+local buttonRefreshPending = false
 
-local function scheduleBankRefresh()
+local function scheduleButtonRefresh()
     if not ns.Scanner.IsBankOpen() then
         return
     end
 
     local cTimer = _G.C_Timer
     if type(cTimer) == "table" and type(cTimer.After) == "function" then
-        if bankRefreshPending then
+        if buttonRefreshPending then
             return
         end
-        bankRefreshPending = true
+        buttonRefreshPending = true
         cTimer.After(0, function()
-            bankRefreshPending = false
+            buttonRefreshPending = false
             if ns.Scanner.IsBankOpen() then
-                ns.Scanner.ScanBank()
                 ns.BankButton.Refresh()
             end
         end)
         return
     end
 
-    ns.Scanner.ScanBank()
     ns.BankButton.Refresh()
 end
 
@@ -61,12 +59,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             ns.GuildBankScanner.InvalidateGuildKey()
         end
     elseif event == "BANKFRAME_OPENED" then
-        bankRefreshPending = false
+        buttonRefreshPending = false
         ns.Scanner.SetBankOpen(true)
         ns.Scanner.ScanBank()
         ns.BankButton.Refresh()
     elseif event == "BANKFRAME_CLOSED" then
-        bankRefreshPending = false
+        buttonRefreshPending = false
         ns.Depositor.Cancel()
         ns.Scanner.SetBankOpen(false)
         ns.BankButton.Refresh()
@@ -75,7 +73,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         or event == "BANK_TABS_CHANGED"
     then
         if ns.Scanner.IsBankOpen() then
-            scheduleBankRefresh()
+            ns.Scanner.ScanBank()
+            scheduleButtonRefresh()
         end
     elseif event == "GUILDBANKFRAME_OPENED" then
         ns.GuildBankScanner.SetGuildBankOpen(true)

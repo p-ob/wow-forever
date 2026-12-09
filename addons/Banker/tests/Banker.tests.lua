@@ -1059,10 +1059,11 @@ return function(T)
                 T.assertTrue(started, "starts deposit run")
                 T.assertEqual(#timers, 1, "schedules first confirmation tick")
 
-                -- Tick 1: still locked in flight -> must wait, not finish with 0
+                -- Tick 1: still locked in flight (even if stackCount partially changed) -> must wait
+                containers[0].slots[1].stackCount = 6
                 local t1 = table.remove(timers, 1)
                 t1()
-                T.assertTrue(ns.Depositor.IsDepositing(), "keeps waiting while slot is locked")
+                T.assertTrue(ns.Depositor.IsDepositing(), "keeps waiting while slot is locked even after partial stackCount change")
                 T.assertEqual(doneStacks, nil, "does not prematurely complete")
                 T.assertEqual(#timers, 1, "schedules retry tick")
 
@@ -1162,19 +1163,24 @@ return function(T)
                 local bankSlots = {
                     [1] = { itemID = 2589, stackCount = 15 },
                 }
-                local scanReads = 0
                 _G.C_Container = {
                     GetContainerNumSlots = function(bagID)
                         return bagID == 6 and 2 or 0
                     end,
                     GetContainerItemInfo = function(bagID, slot)
                         if bagID == 6 then
-                            scanReads = scanReads + 1
                             return bankSlots[slot]
                         end
                         return nil
                     end,
                 }
+
+                local buttonRefreshes = 0
+                local origRefresh = ns.BankButton.Refresh
+                ns.BankButton.Refresh = function()
+                    buttonRefreshes = buttonRefreshes + 1
+                    origRefresh()
+                end
 
                 local timers = {}
                 _G.C_Timer = {
@@ -1185,28 +1191,32 @@ return function(T)
 
                 fireEvent("BANKFRAME_OPENED")
                 T.assertEqual(ns.Store.GetCachedCount(2589), 15, "caches initial bank scan")
-                scanReads = 0
+                buttonRefreshes = 0
 
-                -- Burst of 4 events in one frame should schedule only 1 coalesced refresh
+                -- Burst of 4 events in one frame should scan immediately and coalesce button refresh
                 bankSlots[1] = { itemID = 2589, stackCount = 20 }
                 fireEvent("PLAYERBANKSLOTS_CHANGED", 1)
                 fireEvent("PLAYERBANKSLOTS_CHANGED", 2)
                 fireEvent("BAG_UPDATE_DELAYED")
                 fireEvent("BANK_TABS_CHANGED")
-                T.assertEqual(#timers, 1, "coalesces bank refresh burst into a single timer")
-                T.assertEqual(scanReads, 0, "defers scan until coalesced timer fires")
+                T.assertEqual(ns.Store.GetCachedCount(2589), 20, "captures updated bank count synchronously before close")
+                T.assertEqual(#timers, 1, "coalesces BankButton.Refresh burst into a single timer")
+                T.assertEqual(buttonRefreshes, 0, "defers button refresh until coalesced timer fires")
 
                 timers[1]()
-                T.assertEqual(ns.Store.GetCachedCount(2589), 20, "applies updated bank count once timer fires")
+                T.assertEqual(buttonRefreshes, 1, "runs BankButton.Refresh once when coalesced timer fires")
 
+                -- Slot change right before BANKFRAME_CLOSED is still saved even if timer never runs
+                bankSlots[1] = { itemID = 2589, stackCount = 25 }
+                fireEvent("PLAYERBANKSLOTS_CHANGED", 1)
                 -- Simulate client unloading bank slots before BANKFRAME_CLOSED fires
                 bankSlots[1] = nil
                 fireEvent("BANKFRAME_CLOSED")
-                T.assertEqual(ns.Store.GetCachedCount(2589), 20, "retains cached bank count on BANKFRAME_CLOSED")
+                T.assertEqual(ns.Store.GetCachedCount(2589), 25, "retains latest bank count captured before BANKFRAME_CLOSED")
             end,
         },
         {
-            name = "GuildBankScanner scans only changed tab and advances past stalled queries on timeout",
+            name = "GuildBankScanner scans only changed tab normally and protects cached tabs after timeout",
             fn = function()
                 local ns, _, fireEvent = loadBanker()
                 fireEvent("ADDON_LOADED", "Banker")
@@ -1247,25 +1257,129 @@ return function(T)
                     end,
                 }
 
+                -- Normal visit (no timeout): GUILDBANKBAGSLOTS_CHANGED scans only the hydrated tab
                 fireEvent("GUILDBANKFRAME_OPENED")
                 T.assertEqual(#queriedTabs, 1, "queries tab 1 first")
-                T.assertEqual(queriedTabs[1], 1, "first query is tab 1")
-                T.assertEqual(#timers, 1, "schedules stall timeout for tab 1")
-
-                -- Reset read counters, then fire timeout for stalled tab 1 -> should advance to tab 2
                 tabReadCounts[1] = 0
                 tabReadCounts[2] = 0
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED") -- tab 1 completes -> queries tab 2
+                T.assertTrue(tabReadCounts[1] > 0, "scans tab 1 when tab 1 completes")
+                T.assertEqual(tabReadCounts[2], 0, "does not rescan tab 2 when tab 1 completes")
+
+                tabReadCounts[1] = 0
+                tabReadCounts[2] = 0
+                fireEvent("GUILDBANKBAGSLOTS_CHANGED") -- tab 2 completes
+                T.assertEqual(tabReadCounts[1], 0, "does not rescan tab 1 when tab 2 completes")
+                T.assertTrue(tabReadCounts[2] > 0, "scans tab 2 when tab 2 completes")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 9, "caches tab 2 count")
+                fireEvent("GUILDBANKFRAME_CLOSED")
+
+                -- Reopen with tab 1 stalled and tab 2 not yet loaded (empty slots)
+                queriedTabs = {}
+                timers = {}
+                gbSlots[1] = {}
+                gbSlots[2] = {}
+                fireEvent("GUILDBANKFRAME_OPENED")
+                T.assertEqual(#timers, 1, "schedules stall timeout for tab 1")
+
+                -- Tab 1 times out -> advances to tab 2
                 timers[1]()
                 T.assertEqual(#queriedTabs, 2, "advances to tab 2 after tab 1 query times out")
                 T.assertEqual(queriedTabs[2], 2, "second query is tab 2")
 
-                -- Now tab 2 responds via GUILDBANKBAGSLOTS_CHANGED -> must only scan tab 2, not tab 1
-                tabReadCounts[1] = 0
-                tabReadCounts[2] = 0
+                -- Late reply for tab 1 arrives while tab 2 is still empty -> must NOT wipe cached tab 2!
+                gbSlots[1] = { [1] = { texture = 1, count = 12, link = "|Hitem:2589|h[Linen]|h" } }
                 fireEvent("GUILDBANKBAGSLOTS_CHANGED")
-                T.assertEqual(tabReadCounts[1], 0, "does not rescan tab 1 when tab 2 updates")
-                T.assertTrue(tabReadCounts[2] > 0, "scans tab 2 when tab 2 updates")
-                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 9, "caches tab 2 count")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 12, "picks up late reply items for tab 1")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 9, "does not wipe cached tab 2 on untagged event after timeout")
+            end,
+        },
+        {
+            name = "Secret isLocked skips slot, Depositor rechecks freed capacity mid-run, and GuildBankScanner retries nil guild name",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                -- 1) Secret isLocked must be treated as locked (skipped)
+                local SECRET = { __secret = true }
+                _G.issecretvalue = function(v)
+                    return v == SECRET
+                end
+                _G.C_Bank = { FetchPurchasedBankTabIDs = function() return { 6 } end }
+                _G.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }
+
+                local containers = {
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 5, isLocked = SECRET },
+                            [2] = { itemID = 2589, stackCount = 4, isLocked = false },
+                        },
+                    },
+                    [6] = {
+                        numSlots = 1,
+                        slots = {
+                            [1] = { itemID = 2589, stackCount = 20, isLocked = false }, -- bank full initially
+                        },
+                    },
+                }
+
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    UseContainerItem = function(bagID, slot)
+                        -- Move into bank slot 2 once space exists
+                        if containers[6].numSlots >= 2 and containers[6].slots[2] == nil then
+                            containers[6].slots[2] = containers[bagID].slots[slot]
+                            containers[bagID].slots[slot] = nil
+                        end
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+                local matches = ns.Depositor.FindMatchingBagSlots()
+                T.assertEqual(#matches, 1, "skips bag slot whose isLocked is a secret value")
+                T.assertEqual(matches[1].slot, 2, "keeps unlocked bag slot")
+
+                -- 2) Depositor rechecks live bank capacity before skipping if space opens mid-run
+                containers[0].slots[1] = { itemID = 2589, stackCount = 5, isLocked = false }
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(_, fn)
+                        timers[#timers + 1] = fn
+                    end,
+                }
+
+                local doneStacks, doneItems, doneSkipped
+                ns.Depositor.DepositMatching(function(s, i, skipped)
+                    doneStacks, doneItems, doneSkipped = s, i, skipped
+                end)
+                -- Slot 1 was skipped because bank was full (1/1); now a second bank slot becomes free before slot 2 runs
+                containers[6].numSlots = 2
+                while #timers > 0 do
+                    local fn = table.remove(timers, 1)
+                    fn()
+                end
+                T.assertEqual(doneStacks, 1, "rechecks live capacity and deposits slot 2 once space opens")
+                T.assertEqual(doneItems, 4, "deposits all 4 items from slot 2")
+                T.assertEqual(doneSkipped, 1, "counts only slot 1 as skipped")
+
+                -- 3) GuildBankScanner does not cache temporary nil from GetGuildInfo("player")
+                _G.issecretvalue = nil
+                local loadedGuildName = nil
+                _G.IsInGuild = function() return true end
+                _G.GetGuildInfo = function() return loadedGuildName end
+                _G.GetRealmName = function() return "Forever" end
+
+                ns.Store.SetGuildBankTabItems("Knights@Forever", 1, { [2589] = 33 })
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 0, "returns 0 while GetGuildInfo is not yet loaded")
+
+                loadedGuildName = "Knights"
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 33, "retries and resolves guild key once GetGuildInfo loads")
             end,
         },
         {
