@@ -93,7 +93,12 @@ local function readThreatSituation(unit, mobUnit)
     if type(fn) ~= "function" then
         return nil, false
     end
-    local status = mobUnit and fn(unit, mobUnit) or fn(unit)
+    local status
+    if mobUnit ~= nil then
+        status = fn(unit, mobUnit)
+    else
+        status = fn(unit)
+    end
     if ns.Util.IsSecret(status) then
         return nil, true
     end
@@ -218,17 +223,13 @@ function Threat.GetTargetThreatSnapshot()
             local unit = units[i]
             local isPlayer = (unit == "player") or (ns.Util.SafeUnitIsUnit(unit, "player") == true)
             if shouldValuesBeSecret(unit, "target") then
-                if isPlayer then
-                    fellBackToSecret = true
-                    break
-                end
+                fellBackToSecret = true
+                break
             else
                 local isTanking, status, scaledPct, rawPct, rawVal = detailedFn(unit, "target")
                 if ns.Util.HasAnySecret(isTanking, status, scaledPct, rawPct, rawVal) then
-                    if isPlayer then
-                        fellBackToSecret = true
-                        break
-                    end
+                    fellBackToSecret = true
+                    break
                 elseif status ~= nil or scaledPct ~= nil or rawVal ~= nil then
                     local rawThreat = type(rawVal) == "number" and math.floor(rawVal / 100 + 0.5) or 0
                     local name = ns.Util.SafeUnitName(unit) or (isPlayer and "You" or unit)
@@ -279,7 +280,7 @@ function Threat.GetTargetThreatSnapshot()
             if playerEntry and playerEntry.isTanking and secondEntry and not secondEntry.isPlayer then
                 leadRaw = playerEntry.rawThreat - secondEntry.rawThreat
                 secondPct = secondEntry.scaledPct
-            elseif playerEntry and tankEntry and not playerEntry.isPlayer then
+            elseif playerEntry and tankEntry and not playerEntry.isTanking and not tankEntry.isPlayer then
                 gapToTankRaw = tankEntry.rawThreat - playerEntry.rawThreat
             end
 

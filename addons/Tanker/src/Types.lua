@@ -126,6 +126,7 @@ TankerDB = nil
 ---@class TankerUI
 ---@field Init fun()
 ---@field Refresh fun()
+---@field OnTargetChanged fun()
 ---@field ToggleVisible fun()
 ---@field SetVisible fun(visible: boolean)
 ---@field IsVisible fun(): boolean

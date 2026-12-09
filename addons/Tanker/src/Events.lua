@@ -54,6 +54,7 @@ frame:RegisterEvent("UNIT_AURA")
 frame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 frame:RegisterEvent("UNIT_POWER_UPDATE")
 frame:RegisterEvent("UNIT_MAXPOWER")
+frame:RegisterEvent("UNIT_CONNECTION")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
@@ -75,8 +76,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PLAYER_REGEN_ENABLED" then
         stopCombatTicker()
         ns.UI.Refresh()
-    elseif event == "PLAYER_TARGET_CHANGED"
-        or event == "GROUP_ROSTER_UPDATE"
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        ns.UI.OnTargetChanged()
+    elseif event == "GROUP_ROSTER_UPDATE"
         or event == "UPDATE_SHAPESHIFT_FORM"
     then
         ns.UI.Refresh()
@@ -94,7 +96,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if arg1 == "player" or (type(arg1) == "string" and (string.sub(arg1, 1, 5) == "party" or string.sub(arg1, 1, 4) == "raid")) then
             scheduleRefresh()
         end
-    elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
+    elseif event == "UNIT_POWER_UPDATE"
+        or event == "UNIT_MAXPOWER"
+        or event == "UNIT_CONNECTION"
+    then
         if type(arg1) == "string" and (string.sub(arg1, 1, 5) == "party" or string.sub(arg1, 1, 4) == "raid") then
             scheduleRefresh()
         end

@@ -18,7 +18,8 @@ local HEALER_BAR_HEIGHT = 18
 local ALERT_THROTTLE_SECONDS = 3.0
 
 local mainFrame = nil
-local userHidden = false
+---@type "auto"|"show"|"hide"
+local manualVisibility = "auto"
 ---@type TankerTestMode
 local testMode = "off"
 local lastTargetStatus = nil
@@ -459,7 +460,7 @@ function UI.Refresh()
     end
 
     -- Decide visibility
-    if userHidden and testMode == "off" then
+    if testMode == "off" and manualVisibility == "hide" then
         f:Hide()
         return
     end
@@ -471,6 +472,7 @@ function UI.Refresh()
     local showPackStrip = db.showPackStrip and (pack.engaged > 0)
 
     local shouldShow = (testMode ~= "off")
+        or (manualVisibility == "show")
         or (not db.hideOutOfCombat)
         or inCombat
         or showWatchdogBanner
@@ -704,14 +706,23 @@ function UI.Refresh()
     f:SetHeight(yOffset + 3)
 end
 
+function UI.OnTargetChanged()
+    lastTargetStatus = nil
+    UI.Refresh()
+end
+
 function UI.ToggleVisible()
-    userHidden = not userHidden
+    if UI.IsVisible() then
+        manualVisibility = "hide"
+    else
+        manualVisibility = "show"
+    end
     UI.Refresh()
 end
 
 ---@param visible boolean
 function UI.SetVisible(visible)
-    userHidden = not visible
+    manualVisibility = visible and "show" or "hide"
     UI.Refresh()
 end
 
@@ -737,8 +748,8 @@ function UI.SetTestMode(mode)
         mode = "off"
     end
     testMode = mode
-    if mode ~= "off" then
-        userHidden = false
+    if mode ~= "off" and manualVisibility == "hide" then
+        manualVisibility = "auto"
     end
     UI.Refresh()
 end
@@ -766,6 +777,7 @@ function UI.ResetPosition()
     db.relPoint = "CENTER"
     db.x = 320
     db.y = -40
+    manualVisibility = "auto"
     if mainFrame then
         mainFrame:ClearAllPoints()
         mainFrame:SetPoint(db.point, _G.UIParent, db.relPoint, db.x, db.y)
@@ -779,7 +791,7 @@ end
 
 function UI.ResetForTest()
     mainFrame = nil
-    userHidden = false
+    manualVisibility = "auto"
     testMode = "off"
     lastTargetStatus = nil
     lastAlertAt = 0
