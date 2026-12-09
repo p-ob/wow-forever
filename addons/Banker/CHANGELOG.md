@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Custom **Banker** addon logo (`assets/logo.png`) and in-game `64×64` icon (`src/icon.tga`), replacing the placeholder icon.
 - Initial **Banker** addon showing a right-aligned `In Bank` count on item tooltips for the current character (highlighted in gold/white when banked, muted gray when `0`).
 - Per-character bank caching updated on bank open, slot changes, bank close, and login.
 - One-click **Deposit Matching** button on the bank window (with live match count and hover item preview) plus `/banker deposit` slash command to move bag items that already exist in your character bank.
