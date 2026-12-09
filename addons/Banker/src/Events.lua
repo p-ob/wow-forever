@@ -4,8 +4,34 @@ local addonName, ns = ...
 local frame = CreateFrame("Frame")
 ns.Events = frame
 
+local buttonRefreshPending = false
+
+local function scheduleButtonRefresh()
+    if not ns.Scanner.IsBankOpen() then
+        return
+    end
+
+    local cTimer = _G.C_Timer
+    if type(cTimer) == "table" and type(cTimer.After) == "function" then
+        if buttonRefreshPending then
+            return
+        end
+        buttonRefreshPending = true
+        cTimer.After(0, function()
+            buttonRefreshPending = false
+            if ns.Scanner.IsBankOpen() then
+                ns.BankButton.Refresh()
+            end
+        end)
+        return
+    end
+
+    ns.BankButton.Refresh()
+end
+
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+frame:RegisterEvent("PLAYER_GUILD_UPDATE")
 frame:RegisterEvent("BANKFRAME_OPENED")
 frame:RegisterEvent("BANKFRAME_CLOSED")
 frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
@@ -23,17 +49,23 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
         ns.Store.Init()
         ns.Tooltip.Init()
-        ns.Depositor.RegisterSlashCommand()
+        ns.Commands.Register()
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.Store.Init()
+        ns.GuildBankScanner.InvalidateGuildKey()
         ns.Scanner.RefreshFromLiveCounts()
+    elseif event == "PLAYER_GUILD_UPDATE" then
+        if arg1 == nil or arg1 == "player" then
+            ns.GuildBankScanner.InvalidateGuildKey()
+        end
     elseif event == "BANKFRAME_OPENED" then
+        buttonRefreshPending = false
         ns.Scanner.SetBankOpen(true)
         ns.Scanner.ScanBank()
         ns.BankButton.Refresh()
     elseif event == "BANKFRAME_CLOSED" then
+        buttonRefreshPending = false
         ns.Depositor.Cancel()
-        ns.Scanner.ScanBank()
         ns.Scanner.SetBankOpen(false)
         ns.BankButton.Refresh()
     elseif event == "PLAYERBANKSLOTS_CHANGED"
@@ -42,14 +74,13 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     then
         if ns.Scanner.IsBankOpen() then
             ns.Scanner.ScanBank()
-            ns.BankButton.Refresh()
+            scheduleButtonRefresh()
         end
     elseif event == "GUILDBANKFRAME_OPENED" then
         ns.GuildBankScanner.SetGuildBankOpen(true)
         ns.GuildBankScanner.QueryAllTabs()
         ns.GuildBankScanner.ScanGuildBank()
     elseif event == "GUILDBANKFRAME_CLOSED" then
-        ns.GuildBankScanner.ScanGuildBank()
         ns.GuildBankScanner.SetGuildBankOpen(false)
     elseif event == "GUILDBANKBAGSLOTS_CHANGED" then
         if ns.GuildBankScanner.IsGuildBankOpen() then

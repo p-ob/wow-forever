@@ -7,6 +7,7 @@ ns.GuildBankScanner = GuildBankScanner
 
 local MAX_GUILDBANK_TABS = 8
 local MAX_GUILDBANK_SLOTS_PER_TAB = 98
+local QUERY_TIMEOUT_SECONDS = 2.0
 
 local guildBankOpen = false
 ---@type table<integer, boolean>
@@ -15,13 +16,19 @@ local hydratedTabs = {}
 local queryQueue = {}
 ---@type integer?
 local pendingQueryTab = nil
+local queryToken = 0
+local queryTimedOutThisVisit = false
+
+---@type string?
+local cachedGuildKey = nil
+local hasCachedGuildKey = false
 
 ---@return boolean
 function GuildBankScanner.IsGuildBankAvailable()
     local cGuildBank = _G.C_GuildBank
     if type(cGuildBank) == "table" and type(cGuildBank.IsGuildBankEnabled) == "function" then
         local ok, enabled = pcall(cGuildBank.IsGuildBankEnabled)
-        if ok and not ns.Scanner.IsSecret(enabled) then
+        if ok and not ns.Util.IsSecret(enabled) then
             return enabled == true
         end
     end
@@ -33,12 +40,22 @@ function GuildBankScanner.IsGuildBankOpen()
     return guildBankOpen
 end
 
+function GuildBankScanner.InvalidateGuildKey()
+    cachedGuildKey = nil
+    hasCachedGuildKey = false
+end
+
 ---@param open boolean
 function GuildBankScanner.SetGuildBankOpen(open)
     guildBankOpen = open == true
     hydratedTabs = {}
     queryQueue = {}
     pendingQueryTab = nil
+    queryToken = queryToken + 1
+    queryTimedOutThisVisit = false
+    if guildBankOpen then
+        GuildBankScanner.InvalidateGuildKey()
+    end
 end
 
 function GuildBankScanner.ResetSession()
@@ -46,16 +63,28 @@ function GuildBankScanner.ResetSession()
     hydratedTabs = {}
     queryQueue = {}
     pendingQueryTab = nil
+    queryToken = queryToken + 1
+    queryTimedOutThisVisit = false
+    GuildBankScanner.InvalidateGuildKey()
 end
 
 ---@return string?
 function GuildBankScanner.GetCurrentGuildKey()
+    if hasCachedGuildKey then
+        return cachedGuildKey
+    end
+
     local isInGuild = _G.IsInGuild
     if type(isInGuild) ~= "function" then
         return nil
     end
     local okInGuild, inGuild = pcall(isInGuild)
-    if not okInGuild or ns.Scanner.IsSecret(inGuild) or not inGuild then
+    if not okInGuild or ns.Util.IsSecret(inGuild) then
+        return nil
+    end
+    if not inGuild then
+        cachedGuildKey = nil
+        hasCachedGuildKey = true
         return nil
     end
 
@@ -64,7 +93,7 @@ function GuildBankScanner.GetCurrentGuildKey()
         return nil
     end
     local okName, guildName = pcall(getGuildInfo, "player")
-    if not okName or ns.Scanner.IsSecret(guildName) or type(guildName) ~= "string" or guildName == "" then
+    if not okName or ns.Util.IsSecret(guildName) or type(guildName) ~= "string" or guildName == "" then
         return nil
     end
 
@@ -72,41 +101,18 @@ function GuildBankScanner.GetCurrentGuildKey()
     local getRealmName = _G.GetRealmName
     if type(getRealmName) == "function" then
         local okRealm, rawRealm = pcall(getRealmName)
-        if okRealm and not ns.Scanner.IsSecret(rawRealm) and type(rawRealm) == "string" and rawRealm ~= "" then
+        if okRealm and not ns.Util.IsSecret(rawRealm) and type(rawRealm) == "string" and rawRealm ~= "" then
             realmName = rawRealm
         end
     end
 
     if realmName then
-        return guildName .. "@" .. realmName
+        cachedGuildKey = guildName .. "@" .. realmName
+    else
+        cachedGuildKey = guildName
     end
-    return guildName
-end
-
----@param link any
----@return integer?
-local function extractItemID(link)
-    if ns.Scanner.IsSecret(link) or type(link) ~= "string" or link == "" then
-        return nil
-    end
-
-    local cItem = _G.C_Item
-    if type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" then
-        local itemID = cItem.GetItemInfoInstant(link)
-        if not ns.Scanner.IsSecret(itemID) and type(itemID) == "number" and itemID > 0 then
-            return itemID
-        end
-    end
-
-    local matched = string.match(link, "item:(%d+)")
-    if matched then
-        local parsed = tonumber(matched)
-        if type(parsed) == "number" and parsed > 0 then
-            return parsed
-        end
-    end
-
-    return nil
+    hasCachedGuildKey = true
+    return cachedGuildKey
 end
 
 ---@return integer
@@ -116,7 +122,7 @@ local function getNumTabs()
         return 0
     end
     local ok, n = pcall(getNumGuildBankTabs)
-    if not ok or ns.Scanner.IsSecret(n) or type(n) ~= "number" or n <= 0 then
+    if not ok or ns.Util.IsSecret(n) or type(n) ~= "number" or n <= 0 then
         return 0
     end
     if n > MAX_GUILDBANK_TABS then
@@ -133,13 +139,64 @@ local function getTabViewableState(tab)
         return "viewable"
     end
     local ok, _, _, isViewable = pcall(getTabInfo, tab)
-    if not ok or ns.Scanner.IsSecret(isViewable) then
+    if not ok or ns.Util.IsSecret(isViewable) then
         return "unknown"
     end
     if isViewable == true then
         return "viewable"
     end
     return "denied"
+end
+
+---@param guildKey string
+---@param tab integer
+---@param getItemInfo fun(tab: integer, slot: integer): any, any
+---@param getItemLink fun(tab: integer, slot: integer): any
+---@return boolean scanned
+local function scanSingleTab(guildKey, tab, getItemInfo, getItemLink)
+    local viewState = getTabViewableState(tab)
+    if viewState == "denied" then
+        hydratedTabs[tab] = nil
+        ns.Store.ClearGuildBankTab(guildKey, tab)
+        return false
+    end
+    if viewState ~= "viewable" then
+        return false
+    end
+
+    local tabCounts = {}
+    local foundItem = false
+
+    for slot = 1, MAX_GUILDBANK_SLOTS_PER_TAB do
+        local okInfo, texture, count = pcall(getItemInfo, tab, slot)
+        if okInfo
+            and not ns.Util.IsSecret(texture)
+            and not ns.Util.IsSecret(count)
+            and texture ~= nil
+            and type(count) == "number"
+            and count > 0
+        then
+            local okLink, link = pcall(getItemLink, tab, slot)
+            if okLink then
+                local itemID = ns.Util.ExtractItemIDFromLink(link)
+                if itemID then
+                    tabCounts[itemID] = (tabCounts[itemID] or 0) + count
+                    foundItem = true
+                end
+            end
+        end
+    end
+
+    if foundItem then
+        hydratedTabs[tab] = true
+    end
+
+    if hydratedTabs[tab] then
+        ns.Store.SetGuildBankTabItems(guildKey, tab, tabCounts)
+        return true
+    end
+
+    return false
 end
 
 local function queryNextTab()
@@ -157,7 +214,22 @@ local function queryNextTab()
         local nextTab = table.remove(queryQueue, 1)
         if getTabViewableState(nextTab) == "viewable" then
             pendingQueryTab = nextTab
+            queryToken = queryToken + 1
+            local token = queryToken
             pcall(queryTab, nextTab)
+
+            local cTimer = _G.C_Timer
+            if type(cTimer) == "table" and type(cTimer.After) == "function" then
+                cTimer.After(QUERY_TIMEOUT_SECONDS, function()
+                    if not guildBankOpen or queryToken ~= token or pendingQueryTab ~= nextTab then
+                        return
+                    end
+                    queryTimedOutThisVisit = true
+                    pendingQueryTab = nil
+                    GuildBankScanner.ScanTab(nextTab)
+                    queryNextTab()
+                end)
+            end
             return
         end
     end
@@ -173,6 +245,8 @@ function GuildBankScanner.QueryAllTabs()
 
     queryQueue = {}
     pendingQueryTab = nil
+    queryToken = queryToken + 1
+    queryTimedOutThisVisit = false
 
     local numTabs = getNumTabs()
     for tab = 1, numTabs do
@@ -182,6 +256,35 @@ function GuildBankScanner.QueryAllTabs()
     end
 
     queryNextTab()
+end
+
+---@param tab integer
+---@return boolean
+function GuildBankScanner.ScanTab(tab)
+    if not guildBankOpen or not GuildBankScanner.IsGuildBankAvailable() then
+        return false
+    end
+    if type(tab) ~= "number" or tab < 1 or tab > MAX_GUILDBANK_TABS then
+        return false
+    end
+
+    local guildKey = GuildBankScanner.GetCurrentGuildKey()
+    if not guildKey then
+        return false
+    end
+
+    local getItemInfo = _G.GetGuildBankItemInfo
+    local getItemLink = _G.GetGuildBankItemLink
+    if type(getItemInfo) ~= "function" or type(getItemLink) ~= "function" then
+        return false
+    end
+
+    local numTabs = getNumTabs()
+    if numTabs <= 0 or tab > numTabs then
+        return false
+    end
+
+    return scanSingleTab(guildKey, tab, getItemInfo, getItemLink)
 end
 
 ---@return boolean
@@ -208,42 +311,8 @@ function GuildBankScanner.ScanGuildBank()
 
     local scannedAny = false
     for tab = 1, numTabs do
-        local viewState = getTabViewableState(tab)
-        if viewState == "denied" then
-            hydratedTabs[tab] = nil
-            ns.Store.ClearGuildBankTab(guildKey, tab)
-        elseif viewState == "viewable" then
-            local tabCounts = {}
-            local foundItem = false
-
-            for slot = 1, MAX_GUILDBANK_SLOTS_PER_TAB do
-                local okInfo, texture, count = pcall(getItemInfo, tab, slot)
-                if okInfo
-                    and not ns.Scanner.IsSecret(texture)
-                    and not ns.Scanner.IsSecret(count)
-                    and texture ~= nil
-                    and type(count) == "number"
-                    and count > 0
-                then
-                    local okLink, link = pcall(getItemLink, tab, slot)
-                    if okLink then
-                        local itemID = extractItemID(link)
-                        if itemID then
-                            tabCounts[itemID] = (tabCounts[itemID] or 0) + count
-                            foundItem = true
-                        end
-                    end
-                end
-            end
-
-            if foundItem then
-                hydratedTabs[tab] = true
-            end
-
-            if hydratedTabs[tab] then
-                ns.Store.SetGuildBankTabItems(guildKey, tab, tabCounts)
-                scannedAny = true
-            end
+        if scanSingleTab(guildKey, tab, getItemInfo, getItemLink) then
+            scannedAny = true
         end
     end
 
@@ -256,27 +325,48 @@ function GuildBankScanner.OnGuildBankSlotsChanged()
         return
     end
 
+    ---@type integer?
+    local targetTab = nil
+
     if pendingQueryTab ~= nil then
-        hydratedTabs[pendingQueryTab] = true
+        targetTab = pendingQueryTab
         pendingQueryTab = nil
+        queryToken = queryToken + 1
+        if queryTimedOutThisVisit then
+            -- After a timeout, an untagged event may be a late reply for the timed-out tab.
+            -- Refresh readable tabs without marking pendingQueryTab hydrated (avoids wiping
+            -- its cached snapshot if it is still empty/unloaded).
+            GuildBankScanner.ScanGuildBank()
+            queryNextTab()
+            return
+        end
+        hydratedTabs[targetTab] = true
     else
         local getCurrentTab = _G.GetCurrentGuildBankTab
         if type(getCurrentTab) == "function" then
             local okCur, cur = pcall(getCurrentTab)
-            if okCur and not ns.Scanner.IsSecret(cur) and type(cur) == "number" and cur >= 1 and cur <= MAX_GUILDBANK_TABS then
-                hydratedTabs[cur] = true
+            if okCur and not ns.Util.IsSecret(cur) and type(cur) == "number" and cur >= 1 and cur <= MAX_GUILDBANK_TABS then
+                targetTab = cur
+                if not queryTimedOutThisVisit then
+                    hydratedTabs[cur] = true
+                end
             end
         end
     end
 
-    GuildBankScanner.ScanGuildBank()
+    if targetTab ~= nil and not queryTimedOutThisVisit then
+        GuildBankScanner.ScanTab(targetTab)
+    else
+        GuildBankScanner.ScanGuildBank()
+    end
+
     queryNextTab()
 end
 
 ---@param itemID integer
 ---@return integer
 function GuildBankScanner.GetGuildBankCount(itemID)
-    if ns.Scanner.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
+    if ns.Util.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
         return 0
     end
 

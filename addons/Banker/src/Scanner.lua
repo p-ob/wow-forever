@@ -12,8 +12,7 @@ local liveBankReliable = false
 ---@param value any
 ---@return boolean
 function Scanner.IsSecret(value)
-    local check = _G.issecretvalue
-    return check ~= nil and check(value) == true
+    return ns.Util.IsSecret(value)
 end
 
 ---@return boolean
@@ -37,16 +36,6 @@ function Scanner.ResetSession()
     liveBankReliable = false
 end
 
----@param list integer[]
----@param seen table<integer, boolean>
----@param bagID any
-local function appendBagID(list, seen, bagID)
-    if type(bagID) == "number" and not Scanner.IsSecret(bagID) and not seen[bagID] then
-        seen[bagID] = true
-        list[#list + 1] = bagID
-    end
-end
-
 ---@return integer[]
 function Scanner.GetCharacterBankBagIDs()
     local bagIDs = {}
@@ -61,17 +50,17 @@ function Scanner.GetCharacterBankBagIDs()
         local ok, tabIDs = pcall(cBank.FetchPurchasedBankTabIDs, enum.BankType.Character)
         if ok and type(tabIDs) == "table" then
             for i = 1, #tabIDs do
-                appendBagID(bagIDs, seen, tabIDs[i])
+                ns.Util.AppendBagID(bagIDs, seen, tabIDs[i])
             end
         end
     end
 
     if #bagIDs == 0 and type(enum) == "table" and type(enum.BagIndex) == "table" then
         local bagIndex = enum.BagIndex
-        appendBagID(bagIDs, seen, bagIndex.Bank)
-        appendBagID(bagIDs, seen, bagIndex.Characterbanktab)
+        ns.Util.AppendBagID(bagIDs, seen, bagIndex.Bank)
+        ns.Util.AppendBagID(bagIDs, seen, bagIndex.Characterbanktab)
         for tab = 1, 9 do
-            appendBagID(bagIDs, seen, bagIndex["CharacterBankTab_" .. tab])
+            ns.Util.AppendBagID(bagIDs, seen, bagIndex["CharacterBankTab_" .. tab])
         end
     end
 
@@ -102,17 +91,9 @@ function Scanner.ScanBank()
         if not Scanner.IsSecret(numSlots) and type(numSlots) == "number" and numSlots > 0 then
             foundSlots = true
             for slot = 1, numSlots do
-                local info = cContainer.GetContainerItemInfo(bagID, slot)
-                if type(info) == "table" and not Scanner.IsSecret(info) then
-                    local itemID = info.itemID
-                    local stackCount = info.stackCount
-                    if not Scanner.IsSecret(itemID) and type(itemID) == "number" and itemID > 0 then
-                        local qty = 1
-                        if not Scanner.IsSecret(stackCount) and type(stackCount) == "number" and stackCount > 0 then
-                            qty = stackCount
-                        end
-                        counts[itemID] = (counts[itemID] or 0) + qty
-                    end
+                local itemID, qty = ns.Util.ReadContainerSlot(bagID, slot)
+                if itemID then
+                    counts[itemID] = (counts[itemID] or 0) + qty
                 end
             end
         end

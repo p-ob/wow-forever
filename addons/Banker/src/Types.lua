@@ -14,6 +14,19 @@
 ---@type BankerCharDB?
 BankerCharDB = nil
 
+---@class BankerUtil
+---@field IsSecret fun(value: any): boolean
+---@field AppendBagID fun(list: integer[], seen: table<integer, boolean>, bagID: any)
+---@field ExtractItemIDFromLink fun(link: any): integer?
+---@field ReadContainerSlot fun(bagID: integer, slot: integer): integer?, integer, boolean, string?, string?, boolean
+---@field GetMaxStackSize fun(itemID: integer): integer?
+---@field Pluralize fun(count: integer, singular: string, plural?: string): string
+---@field PrintMessage fun(message: string)
+---@field ResetCache fun()
+
+---@class BankerCommands
+---@field Register fun()
+
 ---@class BankerStore
 ---@field Init fun(): BankerCharDB
 ---@field GetDB fun(): BankerCharDB
@@ -46,7 +59,9 @@ BankerCharDB = nil
 ---@field SetGuildBankOpen fun(open: boolean)
 ---@field ResetSession fun()
 ---@field GetCurrentGuildKey fun(): string?
+---@field InvalidateGuildKey fun()
 ---@field QueryAllTabs fun()
+---@field ScanTab fun(tab: integer): boolean
 ---@field ScanGuildBank fun(): boolean
 ---@field OnGuildBankSlotsChanged fun()
 ---@field GetGuildBankCount fun(itemID: integer): integer
@@ -84,10 +99,12 @@ BankerCharDB = nil
 ---@field ResetForTest fun()
 
 ---@class BankerNS
+---@field Util BankerUtil
 ---@field Store BankerStore
 ---@field Scanner BankerScanner
 ---@field GuildBankScanner BankerGuildBankScanner
 ---@field Tooltip BankerTooltip
 ---@field Depositor BankerDepositor
 ---@field BankButton BankerBankButton
+---@field Commands BankerCommands
 ---@field Events Frame

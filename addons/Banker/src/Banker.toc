@@ -8,10 +8,12 @@
 ## IconTexture: Interface\AddOns\Banker\icon.tga
 ## SavedVariablesPerCharacter: BankerCharDB
 
+Util.lua
 Store.lua
 Scanner.lua
 GuildBankScanner.lua
 Tooltip.lua
 Depositor.lua
 BankButton.lua
+Commands.lua
 Events.lua

@@ -7,42 +7,16 @@ ns.Tooltip = Tooltip
 
 local initialized = false
 
----@param link any
----@return integer?
-local function itemIDFromLink(link)
-    if ns.Scanner.IsSecret(link) or type(link) ~= "string" then
-        return nil
-    end
-
-    local cItem = _G.C_Item
-    if type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" then
-        local itemID = cItem.GetItemInfoInstant(link)
-        if not ns.Scanner.IsSecret(itemID) and type(itemID) == "number" and itemID > 0 then
-            return itemID
-        end
-    end
-
-    local matched = string.match(link, "item:(%d+)")
-    if matched then
-        local parsed = tonumber(matched)
-        if type(parsed) == "number" and parsed > 0 then
-            return parsed
-        end
-    end
-
-    return nil
-end
-
 ---@param tooltip any
 ---@param data? table
 ---@return integer?
 function Tooltip.ExtractItemID(tooltip, data)
-    if type(data) == "table" and not ns.Scanner.IsSecret(data) then
+    if type(data) == "table" and not ns.Util.IsSecret(data) then
         local id = data.id
-        if not ns.Scanner.IsSecret(id) and type(id) == "number" and id > 0 then
+        if not ns.Util.IsSecret(id) and type(id) == "number" and id > 0 then
             return id
         end
-        local fromDataLink = itemIDFromLink(data.hyperlink)
+        local fromDataLink = ns.Util.ExtractItemIDFromLink(data.hyperlink)
         if fromDataLink then
             return fromDataLink
         end
@@ -51,7 +25,7 @@ function Tooltip.ExtractItemID(tooltip, data)
     if type(tooltip) == "table" and type(tooltip.GetItem) == "function" then
         local ok, _, link = pcall(tooltip.GetItem, tooltip)
         if ok then
-            return itemIDFromLink(link)
+            return ns.Util.ExtractItemIDFromLink(link)
         end
     end
 
