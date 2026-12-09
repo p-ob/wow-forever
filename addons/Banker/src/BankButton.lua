@@ -60,7 +60,7 @@ local function showButtonTooltip(button)
         tooltip:AddLine(" ")
         if #matches == 0 then
             if skippedFull > 0 then
-                local stackWord = skippedFull == 1 and "stack" or "stacks"
+                local stackWord = ns.Util.Pluralize(skippedFull, "stack")
                 tooltip:AddLine(
                     string.format("Bank is full — %d matching %s cannot fit.", skippedFull, stackWord),
                     1.0, 0.5, 0.0
@@ -70,8 +70,8 @@ local function showButtonTooltip(button)
             end
         else
             local summary, totalItems = summarizeMatches(matches)
-            local stackWord = #matches == 1 and "stack" or "stacks"
-            local itemWord = totalItems == 1 and "item" or "items"
+            local stackWord = ns.Util.Pluralize(#matches, "stack")
+            local itemWord = ns.Util.Pluralize(totalItems, "item")
             tooltip:AddLine(
                 string.format("Ready to deposit: %d %s (%d %s)", totalItems, itemWord, #matches, stackWord),
                 0.2, 1.0, 0.2
@@ -98,7 +98,7 @@ local function showButtonTooltip(button)
             end
 
             if skippedFull > 0 then
-                local fullWord = skippedFull == 1 and "stack" or "stacks"
+                local fullWord = ns.Util.Pluralize(skippedFull, "stack")
                 tooltip:AddLine(
                     string.format("Bank full: %d matching %s won't fully fit.", skippedFull, fullWord),
                     1.0, 0.5, 0.0

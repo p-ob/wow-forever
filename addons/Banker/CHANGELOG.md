@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Deduplicated shared secret-value, bag/slot, link-parsing, and formatting helpers into `Util.lua`, and moved `/banker` slash command registration into `Commands.lua`.
+- Improved **Deposit Matching** reliability under network latency by waiting for locked in-flight bag slots to settle before confirming counts, respecting `C_Bank.IsItemAllowedInBankType`, tracking bank capacity incrementally, memoizing max stack sizes, and avoiding redundant bank scans in `GetDepositPreview()`.
+- Improved **Guild Bank** and **Bank** scanning performance and safety by coalescing rapid bank-slot event bursts, scanning only the updated guild bank tab on `GUILDBANKBAGSLOTS_CHANGED`, adding a query stall timeout, caching the active guild key across tooltip hovers, and skipping risky cache-wiping scans on `BANKFRAME_CLOSED` / `GUILDBANKFRAME_CLOSED`.
+
 ### Added
 
 - Initial **Banker** addon showing a right-aligned `In Bank` count on item tooltips for the current character (highlighted in gold/white when banked, muted gray when `0`).
