@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: Tanker
+## Notes: Secret-safe threat meter, pack aggro tracker, tank buff watchdog, and healer watch.
+## Author: P-OB
+## Version: 0.1.0
+## X-AutoRelease: false
+## Category: P-OB
+## IconTexture: Interface\AddOns\Tanker\icon.tga
+## SavedVariables: TankerDB
+
+Util.lua
+Store.lua
+Threat.lua
+Watchdog.lua
+HealerWatch.lua
+UI.lua
+Commands.lua
+Events.lua

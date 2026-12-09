@@ -1,0 +1,666 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+local function makeMockTexture()
+    return {
+        color = nil,
+        SetAllPoints = function() end,
+        SetPoint = function() end,
+        SetHeight = function() end,
+        SetWidth = function() end,
+        SetColorTexture = function(self, r, g, b, a)
+            self.color = { r, g, b, a }
+        end,
+    }
+end
+
+local function makeMockFontString()
+    return {
+        text = "",
+        shown = true,
+        SetPoint = function() end,
+        ClearAllPoints = function() end,
+        SetJustifyH = function() end,
+        SetText = function(self, text)
+            self.text = tostring(text or "")
+        end,
+        Show = function(self)
+            self.shown = true
+        end,
+        Hide = function(self)
+            self.shown = false
+        end,
+        IsShown = function(self)
+            return self.shown
+        end,
+    }
+end
+
+local function makeMockWidget()
+    local scripts = {}
+    local obj = {
+        shown = true,
+        width = 0,
+        height = 0,
+        scale = 1.0,
+        mouseEnabled = true,
+        minVal = 0,
+        maxVal = 100,
+        value = 0,
+        statusColor = nil,
+        scripts = scripts,
+        events = {},
+        SetWidth = function(self, w) self.width = w end,
+        SetHeight = function(self, h) self.height = h end,
+        SetScale = function(self, s) self.scale = s end,
+        SetClampedToScreen = function() end,
+        SetMovable = function() end,
+        EnableMouse = function(self, enabled) self.mouseEnabled = enabled end,
+        RegisterForDrag = function() end,
+        SetPoint = function() end,
+        ClearAllPoints = function() end,
+        GetPoint = function() return "CENTER", nil, "CENTER", 100, -20 end,
+        StartMoving = function() end,
+        StopMovingOrSizing = function() end,
+        SetStatusBarTexture = function() end,
+        SetMinMaxValues = function(self, lo, hi)
+            self.minVal = lo
+            self.maxVal = hi
+        end,
+        SetValue = function(self, v) self.value = v end,
+        SetStatusBarColor = function(self, r, g, b, a)
+            self.statusColor = { r, g, b, a }
+        end,
+        CreateTexture = function() return makeMockTexture() end,
+        CreateFontString = function() return makeMockFontString() end,
+        Show = function(self) self.shown = true end,
+        Hide = function(self) self.shown = false end,
+        IsShown = function(self) return self.shown end,
+        RegisterEvent = function(self, ev) self.events[ev] = true end,
+        SetScript = function(_, scriptType, fn) scripts[scriptType] = fn end,
+    }
+    return obj
+end
+
+---@return TankerNS, string[], any
+local function loadTanker()
+    Mock.Reset()
+    _G.TankerDB = nil
+    _G.issecretvalue = nil
+    _G.hasanysecretvalues = nil
+    _G.C_Secrets = nil
+    _G.C_NamePlate = nil
+    _G.C_UnitAuras = nil
+    _G.C_Timer = nil
+    _G.UnitExists = nil
+    _G.UnitCanAttack = nil
+    _G.UnitIsDead = nil
+    _G.UnitIsDeadOrGhost = nil
+    _G.UnitIsConnected = nil
+    _G.UnitIsFriend = nil
+    _G.UnitIsUnit = nil
+    _G.UnitName = nil
+    _G.UnitClass = nil
+    _G.UnitAffectingCombat = nil
+    _G.InCombatLockdown = nil
+    _G.IsInGroup = nil
+    _G.IsInRaid = nil
+    _G.GetNumGroupMembers = nil
+    _G.UnitGroupRolesAssigned = nil
+    _G.UnitDetailedThreatSituation = nil
+    _G.UnitThreatSituation = nil
+    _G.GetThreatStatusColor = nil
+    _G.UnitPower = nil
+    _G.UnitPowerMax = nil
+    _G.GetShapeshiftFormID = nil
+    _G.GetShapeshiftForm = nil
+    _G.PlaySound = nil
+    _G.SOUNDKIT = { RAID_WARNING = 8959, READY_CHECK = 8960 }
+    _G.GetTime = function() return 100 end
+    _G.RAID_CLASS_COLORS = nil
+    _G.UIParent = {}
+    _G.SlashCmdList = {}
+    _G.SLASH_TANKER1 = nil
+    _G.SLASH_TANKER2 = nil
+
+    local printed = {}
+    _G.DEFAULT_CHAT_FRAME = {
+        AddMessage = function(_, msg)
+            printed[#printed + 1] = msg
+        end,
+    }
+
+    ---@type any
+    local eventFrame = nil
+    _G.CreateFrame = function(_, name)
+        local w = makeMockWidget()
+        if not name and not eventFrame then
+            eventFrame = w
+        end
+        return w
+    end
+
+    local ns = {}
+    Mock.LoadModule("addons/Tanker/src/Util.lua", "Tanker", ns)
+    Mock.LoadModule("addons/Tanker/src/Store.lua", "Tanker", ns)
+    Mock.LoadModule("addons/Tanker/src/Threat.lua", "Tanker", ns)
+    Mock.LoadModule("addons/Tanker/src/Watchdog.lua", "Tanker", ns)
+    Mock.LoadModule("addons/Tanker/src/HealerWatch.lua", "Tanker", ns)
+    Mock.LoadModule("addons/Tanker/src/UI.lua", "Tanker", ns)
+    Mock.LoadModule("addons/Tanker/src/Commands.lua", "Tanker", ns)
+    eventFrame = nil
+    Mock.LoadModule("addons/Tanker/src/Events.lua", "Tanker", ns)
+
+    ns.Store.Init()
+    ns.Commands.Register()
+
+    return ns, printed, eventFrame
+end
+
+local SECRET_TOKEN = {}
+
+return function(T)
+    T.suite("Tanker Threat Engine", {
+        {
+            name = "sorts party threat entries and calculates tank lead over #2",
+            fn = function()
+                local ns = loadTanker()
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 3 end
+                _G.UnitExists = function(u)
+                    return u == "target" or u == "player" or u == "party1" or u == "party2"
+                end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitIsUnit = function(a, b) return a == b end
+                _G.UnitName = function(u)
+                    local map = { target = "Onyxia", player = "Uther", party1 = "Jaina", party2 = "Valeera" }
+                    return map[u]
+                end
+                _G.UnitClass = function(u)
+                    local map = { player = "PALADIN", party1 = "MAGE", party2 = "ROGUE" }
+                    return map[u], map[u]
+                end
+                _G.UnitDetailedThreatSituation = function(u)
+                    if u == "player" then
+                        return true, 3, 100, 100, 1000000
+                    elseif u == "party1" then
+                        return false, 1, 82, 82, 820000
+                    elseif u == "party2" then
+                        return false, 0, 55, 55, 550000
+                    end
+                    return nil
+                end
+
+                local snap = ns.Threat.GetTargetThreatSnapshot()
+                T.assertTrue(snap.hasTarget, "has target")
+                T.assertEqual(snap.mode, "detailed", "detailed mode")
+                T.assertEqual(#snap.entries, 3, "three threat entries")
+                T.assertEqual(snap.entries[1].name, "Uther", "tank first")
+                T.assertEqual(snap.entries[2].name, "Jaina", "second highest threat")
+                T.assertEqual(snap.entries[3].name, "Valeera", "third highest threat")
+                T.assertEqual(snap.leadRaw, 1800, "calculates raw threat lead over #2")
+                T.assertEqual(snap.secondPct, 82, "reports #2 scaled percentage")
+                T.assertEqual(snap.status, 3, "player status is tanking")
+            end,
+        },
+        {
+            name = "falls back to coarse mode when C_Secrets marks threat values secret",
+            fn = function()
+                local ns = loadTanker()
+                _G.C_Secrets = {
+                    ShouldUnitThreatValuesBeSecret = function() return true end,
+                    ShouldUnitThreatStateBeSecret = function() return false end,
+                }
+                _G.UnitExists = function(u) return u == "target" or u == "targettarget" end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitName = function(u)
+                    if u == "target" then return "Ragnaros" end
+                    if u == "targettarget" then return "Uther" end
+                    return nil
+                end
+                _G.UnitClass = function() return "Paladin", "PALADIN" end
+                _G.UnitThreatSituation = function() return 2 end
+
+                local snap = ns.Threat.GetTargetThreatSnapshot()
+                T.assertTrue(snap.hasTarget, "has target")
+                T.assertEqual(snap.mode, "coarse", "switches to coarse mode")
+                T.assertEqual(snap.status, 2, "reads coarse status")
+                T.assertEqual(snap.statusLabel, "Losing Aggro", "formats losing aggro label")
+                T.assertEqual(snap.targetOfTarget, "Uther", "shows target of target")
+                T.assertFalse(snap.stateSecret, "coarse state is readable")
+            end,
+        },
+        {
+            name = "falls back safely when UnitDetailedThreatSituation returns secret values",
+            fn = function()
+                local ns = loadTanker()
+                _G.issecretvalue = function(v) return v == SECRET_TOKEN end
+                _G.UnitExists = function(u) return u == "target" or u == "player" end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitName = function() return "Boss" end
+                _G.UnitDetailedThreatSituation = function()
+                    return SECRET_TOKEN, SECRET_TOKEN, SECRET_TOKEN, SECRET_TOKEN, SECRET_TOKEN
+                end
+                _G.UnitThreatSituation = function() return 3 end
+
+                local snap = ns.Threat.GetTargetThreatSnapshot()
+                T.assertEqual(snap.mode, "coarse", "falls back to coarse mode on secret return")
+                T.assertEqual(snap.status, 3, "reads coarse tanking state")
+                T.assertEqual(snap.statusLabel, "Tanking", "tanking label")
+            end,
+        },
+        {
+            name = "handles fully restricted threat state without errors",
+            fn = function()
+                local ns = loadTanker()
+                _G.C_Secrets = {
+                    ShouldUnitThreatValuesBeSecret = function() return true end,
+                    ShouldUnitThreatStateBeSecret = function() return true end,
+                }
+                _G.UnitExists = function(u) return u == "target" end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitName = function() return "Boss" end
+
+                local snap = ns.Threat.GetTargetThreatSnapshot()
+                T.assertEqual(snap.mode, "coarse", "coarse mode when restricted")
+                T.assertTrue(snap.stateSecret, "flags stateSecret")
+                T.assertEqual(snap.statusLabel, "Restricted", "restricted label")
+            end,
+        },
+        {
+            name = "scans nearby nameplates for pack aggro while skipping current target",
+            fn = function()
+                local ns = loadTanker()
+                _G.C_NamePlate = {
+                    GetNamePlates = function()
+                        return {
+                            { namePlateUnitToken = "nameplate1" },
+                            { namePlateUnitToken = "nameplate2" },
+                            { namePlateUnitToken = "nameplate3" },
+                            { namePlateUnitToken = "nameplate4" },
+                            { namePlateUnitToken = "nameplate5" },
+                            { namePlateUnitToken = "nameplate6" },
+                        }
+                    end,
+                }
+                _G.UnitExists = function() return true end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitIsUnit = function(u1, u2) return u1 == "nameplate1" and u2 == "target" end
+                _G.UnitAffectingCombat = function(u) return u ~= "nameplate6" end
+                _G.C_Secrets = {
+                    CanCompareUnitTokens = function() return true end,
+                    ShouldUnitThreatStateBeSecret = function(_, mob) return mob == "nameplate5" end,
+                }
+                _G.UnitThreatSituation = function(_, mob)
+                    if mob == "nameplate2" then return 3 end
+                    if mob == "nameplate3" then return 2 end
+                    if mob == "nameplate4" then return 0 end
+                    return nil
+                end
+
+                local pack = ns.Threat.ScanPackAggro()
+                T.assertEqual(pack.engaged, 4, "counts 4 off-target combat mobs")
+                T.assertEqual(pack.secure, 1, "1 secure")
+                T.assertEqual(pack.slipping, 1, "1 slipping")
+                T.assertEqual(pack.loose, 1, "1 loose")
+                T.assertEqual(pack.secretCount, 1, "1 secret")
+            end,
+        },
+        {
+            name = "computes gapToTankRaw when another group member is tanking",
+            fn = function()
+                local ns = loadTanker()
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitExists = function(u) return u == "target" or u == "player" or u == "party1" end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitIsUnit = function(a, b) return a == b end
+                _G.UnitName = function(u)
+                    local map = { target = "Onyxia", player = "Jaina", party1 = "Uther" }
+                    return map[u]
+                end
+                _G.UnitClass = function(u)
+                    return u == "player" and "Mage" or "Paladin", u == "player" and "MAGE" or "PALADIN"
+                end
+                _G.UnitDetailedThreatSituation = function(u)
+                    if u == "party1" then
+                        return true, 3, 100, 100, 1000000
+                    elseif u == "player" then
+                        return false, 1, 75, 75, 750000
+                    end
+                    return nil
+                end
+
+                local snap = ns.Threat.GetTargetThreatSnapshot()
+                T.assertEqual(snap.mode, "detailed", "detailed mode")
+                T.assertEqual(snap.gapToTankRaw, 2500, "computes gap to tank for non-tanking player")
+                T.assertEqual(snap.leadRaw, nil, "leadRaw is nil when not tanking")
+            end,
+        },
+        {
+            name = "falls back to coarse mode when any group member has secret threat values",
+            fn = function()
+                local ns = loadTanker()
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitExists = function(u) return u == "target" or u == "player" or u == "party1" end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitIsUnit = function(a, b) return a == b end
+                _G.UnitName = function() return "Unit" end
+                _G.C_Secrets = {
+                    ShouldUnitThreatValuesBeSecret = function(u) return u == "party1" end,
+                    ShouldUnitThreatStateBeSecret = function() return false end,
+                }
+                _G.UnitDetailedThreatSituation = function(u)
+                    if u == "player" then
+                        return true, 3, 100, 100, 500000
+                    end
+                    return nil
+                end
+                _G.UnitThreatSituation = function() return 3 end
+
+                local snap = ns.Threat.GetTargetThreatSnapshot()
+                T.assertEqual(snap.mode, "coarse", "falls back to coarse instead of incomplete ranking")
+                T.assertEqual(snap.status, 3, "preserves coarse status")
+            end,
+        },
+        {
+            name = "preserves nil and secret mob threat results without falling back to global threat",
+            fn = function()
+                local ns = loadTanker()
+                _G.issecretvalue = function(v) return v == SECRET_TOKEN end
+                _G.C_NamePlate = {
+                    GetNamePlates = function()
+                        return {
+                            { namePlateUnitToken = "nameplate1" }, -- nil mob threat, out of combat (must NOT use global 3)
+                            { namePlateUnitToken = "nameplate2" }, -- secret mob threat, in combat
+                        }
+                    end,
+                }
+                _G.UnitExists = function() return true end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitIsUnit = function() return false end
+                _G.UnitAffectingCombat = function(u) return u == "nameplate2" end
+                _G.UnitThreatSituation = function(_, mob)
+                    if mob == nil then return 3 end
+                    if mob == "nameplate1" then return nil end
+                    if mob == "nameplate2" then return SECRET_TOKEN end
+                    return nil
+                end
+
+                local pack = ns.Threat.ScanPackAggro()
+                T.assertEqual(pack.engaged, 1, "only combat mob is engaged")
+                T.assertEqual(pack.secure, 0, "nil mob threat does not fall back to global status 3")
+                T.assertEqual(pack.secretCount, 1, "secret mob threat counted as secret")
+            end,
+        },
+        {
+            name = "evaluates role-aware threat transition alerts",
+            fn = function()
+                local ns = loadTanker()
+                T.assertEqual(ns.Threat.EvaluateAlert(3, 2, "tank"), "warning", "tank 3->2 warns")
+                T.assertEqual(ns.Threat.EvaluateAlert(2, 1, "tank"), "danger", "tank 2->1 danger")
+                T.assertEqual(ns.Threat.EvaluateAlert(3, 0, "tank"), "danger", "tank 3->0 danger")
+                T.assertEqual(ns.Threat.EvaluateAlert(2, 3, "tank"), nil, "tank recovery no alert")
+
+                T.assertEqual(ns.Threat.EvaluateAlert(0, 1, "dps"), "warning", "dps 0->1 warns")
+                T.assertEqual(ns.Threat.EvaluateAlert(1, 2, "dps"), "danger", "dps 1->2 danger")
+                T.assertEqual(ns.Threat.EvaluateAlert(2, 0, "dps"), nil, "dps drop no alert")
+            end,
+        },
+    })
+
+    T.suite("Tanker Watchdog & Healer Watch", {
+        {
+            name = "detects missing and active Righteous Fury for Paladins",
+            fn = function()
+                local ns = loadTanker()
+                _G.UnitClass = function() return "Paladin", "PALADIN" end
+                local rfActive = false
+                _G.C_UnitAuras = {
+                    GetPlayerAuraBySpellID = function(id)
+                        if id == 25780 and rfActive then
+                            return { spellId = 25780 }
+                        end
+                        return nil
+                    end,
+                }
+
+                local state = ns.Watchdog.Check()
+                T.assertTrue(state.applicable, "paladin is applicable")
+                T.assertTrue(state.missing, "RF missing when absent")
+                T.assertEqual(state.label, "Righteous Fury Missing", "missing label")
+
+                rfActive = true
+                state = ns.Watchdog.Check()
+                T.assertTrue(state.active, "RF active")
+                T.assertFalse(state.missing, "RF not missing")
+            end,
+        },
+        {
+            name = "suppresses false warnings when auras are secret",
+            fn = function()
+                local ns = loadTanker()
+                _G.UnitClass = function() return "Paladin", "PALADIN" end
+                _G.C_Secrets = {
+                    ShouldAurasBeSecret = function() return true end,
+                }
+
+                local state = ns.Watchdog.Check()
+                T.assertTrue(state.applicable, "applicable")
+                T.assertTrue(state.secret, "flagged secret")
+                T.assertFalse(state.missing, "does not warn when secret")
+            end,
+        },
+        {
+            name = "checks Warrior Defensive Stance and Druid Bear Form",
+            fn = function()
+                local ns = loadTanker()
+                _G.UnitClass = function() return "Warrior", "WARRIOR" end
+                _G.GetShapeshiftFormID = function() return 17 end
+                T.assertTrue(ns.Watchdog.Check().missing, "warrior battle stance warns")
+
+                _G.GetShapeshiftFormID = function() return 18 end
+                T.assertFalse(ns.Watchdog.Check().missing, "warrior defensive stance ok")
+
+                _G.UnitClass = function() return "Druid", "DRUID" end
+                _G.GetShapeshiftFormID = function() return 8 end
+                T.assertFalse(ns.Watchdog.Check().missing, "druid dire bear ok")
+            end,
+        },
+        {
+            name = "tracks assigned healers, sorts aggro and lowest mana first, and detects drinking",
+            fn = function()
+                local ns = loadTanker()
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 3 end
+                _G.UnitExists = function(u) return u == "party1" or u == "party2" end
+                _G.UnitIsUnit = function() return false end
+                _G.UnitIsConnected = function() return true end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitName = function(u) return u == "party1" and "Elune" or "Anduin" end
+                _G.UnitClass = function() return "Priest", "PRIEST" end
+                _G.UnitGroupRolesAssigned = function() return "HEALER" end
+                _G.UnitPower = function(u) return u == "party1" and 400 or 900 end
+                _G.UnitPowerMax = function() return 1000 end
+                _G.UnitThreatSituation = function(u) return u == "party2" and 3 or 0 end
+                _G.C_UnitAuras = {
+                    GetAuraDataBySpellName = function(u, name)
+                        if u == "party1" and name == "Drink" then
+                            return { name = "Drink" }
+                        end
+                        return nil
+                    end,
+                }
+
+                local healers = ns.HealerWatch.GetWatchedHealers()
+                T.assertEqual(#healers, 2, "two healers tracked")
+                T.assertEqual(healers[1].name, "Anduin", "healer with aggro sorts first")
+                T.assertTrue(healers[1].hasAggro, "flags healer aggro")
+                T.assertEqual(healers[2].name, "Elune", "second healer")
+                T.assertEqual(healers[2].manaPct, 40, "calculates mana pct")
+                T.assertTrue(healers[2].isDrinking, "detects drinking")
+            end,
+        },
+        {
+            name = "auto-detects lone healer class in 5-man party and handles secret mana",
+            fn = function()
+                local ns = loadTanker()
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 3 end
+                _G.UnitExists = function(u) return u == "party1" or u == "party2" end
+                _G.UnitIsUnit = function() return false end
+                _G.UnitIsConnected = function() return true end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitGroupRolesAssigned = function() return "NONE" end
+                _G.UnitName = function(u) return u == "party1" and "Malfurion" or "Stabby" end
+                _G.UnitClass = function(u)
+                    return u == "party1" and "Druid" or "Rogue", u == "party1" and "DRUID" or "ROGUE"
+                end
+                _G.UnitPower = function() return 750 end
+                _G.UnitPowerMax = function() return 1000 end
+
+                local healers = ns.HealerWatch.GetWatchedHealers()
+                T.assertEqual(#healers, 1, "auto-detects lone healer class")
+                T.assertEqual(healers[1].name, "Malfurion", "druid detected")
+                T.assertEqual(healers[1].manaPct, 75, "reads mana pct")
+
+                _G.C_Secrets = {
+                    ShouldUnitPowerBeSecret = function() return true end,
+                }
+                healers = ns.HealerWatch.GetWatchedHealers()
+                T.assertEqual(#healers, 1, "still tracks healer when mana secret")
+                T.assertTrue(healers[1].manaSecret, "marks mana secret")
+                T.assertEqual(healers[1].manaPct, nil, "manaPct nil when secret")
+            end,
+        },
+    })
+
+    T.suite("Tanker UI & Slash Commands", {
+        {
+            name = "supports test modes, role changes, healer pinning, scale, and reset",
+            fn = function()
+                local ns, printed = loadTanker()
+                ns.UI.Init()
+
+                ns.Commands.Handle("test detailed")
+                T.assertEqual(ns.UI.GetTestMode(), "detailed", "detailed test mode")
+                T.assertTrue(ns.UI.IsVisible(), "visible in detailed test mode")
+
+                ns.Commands.Handle("test coarse")
+                T.assertEqual(ns.UI.GetTestMode(), "coarse", "coarse test mode")
+                T.assertTrue(ns.UI.IsVisible(), "visible in coarse test mode")
+
+                ns.Commands.Handle("role dps")
+                T.assertEqual(ns.Store.GetRoleSetting(), "dps", "role setting dps")
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "dps", "effective role dps")
+
+                ns.Commands.Handle("healer Elune")
+                T.assertEqual(ns.Store.GetPinnedHealer(), "Elune", "pinned healer set")
+
+                ns.Commands.Handle("healer clear")
+                T.assertEqual(ns.Store.GetPinnedHealer(), nil, "pinned healer cleared")
+
+                ns.Commands.Handle("scale 1.25")
+                T.assertEqual(ns.Store.GetDB().scale, 1.25, "scale updated")
+
+                ns.Commands.Handle("reset")
+                T.assertEqual(ns.Store.GetRoleSetting(), "auto", "role reset to auto")
+                T.assertEqual(ns.UI.GetTestMode(), "off", "test mode reset to off")
+                T.assertTrue(#printed > 0, "printed command feedback")
+            end,
+        },
+        {
+            name = "keeps manually shown HUD visible out of combat and toggles from actual visibility",
+            fn = function()
+                local ns = loadTanker()
+                ns.UI.Init()
+
+                -- Default hideOutOfCombat=true hides frame out of combat
+                T.assertFalse(ns.UI.IsVisible(), "auto-hidden out of combat by default")
+
+                ns.Commands.Handle("show")
+                T.assertTrue(ns.UI.IsVisible(), "/tanker show keeps HUD visible out of combat")
+
+                ns.Commands.Handle("toggle")
+                T.assertFalse(ns.UI.IsVisible(), "/tanker toggle hides visible HUD")
+
+                ns.Commands.Handle("toggle")
+                T.assertTrue(ns.UI.IsVisible(), "/tanker toggle shows hidden HUD out of combat")
+            end,
+        },
+        {
+            name = "resets saved target threat status on target change to prevent false aggro alarms",
+            fn = function()
+                local ns, _, eventFrame = loadTanker()
+                local soundCount = 0
+                _G.PlaySound = function()
+                    soundCount = soundCount + 1
+                end
+                _G.InCombatLockdown = function() return true end
+                _G.UnitExists = function(u) return u == "target" or u == "player" end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitClass = function() return "Paladin", "PALADIN" end
+                _G.UnitName = function() return "Mob" end
+
+                local currentStatus = 3
+                _G.UnitDetailedThreatSituation = function()
+                    return currentStatus == 3, currentStatus, 100, 100, 500000
+                end
+
+                ns.UI.Init()
+                T.assertEqual(soundCount, 0, "initial status does not alert")
+
+                -- Switching target to a mob with status 0 must not trigger lost-aggro alarm
+                currentStatus = 0
+                eventFrame.scripts["OnEvent"](eventFrame, "PLAYER_TARGET_CHANGED")
+                T.assertEqual(soundCount, 0, "target change resets previous status without false alert")
+            end,
+        },
+        {
+            name = "refreshes healer watch on UNIT_CONNECTION for group members",
+            fn = function()
+                local ns, _, eventFrame = loadTanker()
+                T.assertTrue(eventFrame.events["UNIT_CONNECTION"] == true, "registers UNIT_CONNECTION")
+
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitExists = function(u) return u == "party1" end
+                _G.UnitIsUnit = function() return false end
+                _G.UnitGroupRolesAssigned = function() return "HEALER" end
+                _G.UnitName = function() return "Elune" end
+                _G.UnitClass = function() return "Priest", "PRIEST" end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitPower = function() return 400 end
+                _G.UnitPowerMax = function() return 1000 end
+
+                local connected = true
+                _G.UnitIsConnected = function() return connected end
+
+                ns.UI.Init()
+                ns.Commands.Handle("show")
+                local f = ns.UI.GetFrame()
+                T.assertEqual(f.healerBar.rightText.text, "40%", "shows live mana while connected")
+
+                connected = false
+                eventFrame.scripts["OnEvent"](eventFrame, "UNIT_CONNECTION", "party1")
+                T.assertEqual(f.healerBar.rightText.text, "OFFLINE", "updates to OFFLINE on UNIT_CONNECTION")
+            end,
+        },
+    })
+end
