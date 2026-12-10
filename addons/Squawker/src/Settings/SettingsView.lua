@@ -596,6 +596,15 @@ function SettingsWindow.Refresh()
         ui.hideBlizzDamageMeterCheck.checked = Store.GetHideBlizzardDamageMeter()
         ui.hideBlizzDamageMeterCheck.setChecked(ui.hideBlizzDamageMeterCheck.checked)
     end
+    if ui.autoAcceptSharedQuestsCheck then
+        ui.autoAcceptSharedQuestsCheck.checked = Store.GetAutoAcceptSharedQuests()
+        ui.autoAcceptSharedQuestsCheck.setChecked(ui.autoAcceptSharedQuestsCheck.checked)
+    end
+    if ui.autoResetInstanceCheck then
+        local resetInst = ns.Actions and ns.Actions.IsResetOnNewInstanceEnabled and ns.Actions.IsResetOnNewInstanceEnabled() or false
+        ui.autoResetInstanceCheck.checked = resetInst
+        ui.autoResetInstanceCheck.setChecked(resetInst)
+    end
     local showBlizzWarning = false
     if ui.blizzRow and ui.blizzChatStatus and ns.Actions and ns.Actions.AuditBlizzardChatConfig then
         local audit = ns.Actions.AuditBlizzardChatConfig()
@@ -771,8 +780,8 @@ function SettingsWindow.Mount(parentPane)
 
     local y = 4
 
-    -- Section 1: Squawker Chat
-    y = createSectionHeader(frame, y, "SQUAWKER CHAT")
+    -- Section 1: Chat & Appearance
+    y = createSectionHeader(frame, y, "CHAT & APPEARANCE")
 
     ui.fontStepper, y = createStepperRow(
         frame,
@@ -808,9 +817,18 @@ function SettingsWindow.Mount(parentPane)
         openFontStyleMenu
     )
 
-    ui.syncBlizzColorsCheck, y = createCheckboxRow(
+    ui.timestampDropdown, y = createDropdownRow(
         frame,
         y,
+        "Chat Timestamps",
+        "Chat Timestamps",
+        "Choose whether Squawker follows WoW's native Chat Timestamps setting or uses a custom override format.",
+        openTimestampMenu
+    )
+
+    ui.syncBlizzColorsCheck, y = createCheckboxRow(
+        frame,
+        y + 2,
         "Sync channel colors with Blizzard",
         "Sync Blizzard Channel Colors",
         "Pulls channel, group, and whisper colors from WoW's ChatTypeInfo settings (falling back to Squawker defaults) across All Chat, channels, and DMs.",
@@ -836,6 +854,20 @@ function SettingsWindow.Mount(parentPane)
         end
     )
 
+    ui.npcChatCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Capture NPC dialogue in #System",
+        "Capture NPC Dialogue",
+        "Records NPC say, yell, emote, and whisper lines into #System (useful when Blizzard's default chat frame is hidden).",
+        function(checked)
+            Store.SetCaptureNpcChat(checked)
+        end
+    )
+
+    -- Section 2: Alerts & Filters
+    y = createSectionHeader(frame, y, "ALERTS & FILTERS")
+
     ui.foldSpamCheck, y = createCheckboxRow(
         frame,
         y,
@@ -847,17 +879,6 @@ function SettingsWindow.Mount(parentPane)
             if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
                 ns.UI.ChatWindow.Refresh()
             end
-        end
-    )
-
-    ui.npcChatCheck, y = createCheckboxRow(
-        frame,
-        y,
-        "Capture NPC dialogue in #System",
-        "Capture NPC Dialogue",
-        "Records NPC say, yell, emote, and whisper lines into #System (useful when Blizzard's default chat frame is hidden).",
-        function(checked)
-            Store.SetCaptureNpcChat(checked)
         end
     )
 
@@ -1019,17 +1040,48 @@ function SettingsWindow.Mount(parentPane)
         openAlertSoundMenu
     )
 
-    ui.timestampDropdown, y = createDropdownRow(
+    ui.friendAlertsCheck, y = createCheckboxRow(
         frame,
-        y + 3,
-        "Chat Timestamps",
-        "Chat Timestamps",
-        "Choose whether Squawker follows WoW's native Chat Timestamps setting or uses a custom override format.",
-        openTimestampMenu
+        y + 2,
+        "Show Battle.net friend online/offline notices",
+        "Battle.net Friend Alerts",
+        "Posts a subtle line in #System when a Battle.net friend logs online or offline.",
+        function(checked)
+            if Store.SetFriendAlertsEnabled then
+                Store.SetFriendAlertsEnabled(checked)
+            end
+        end
     )
 
-    -- Section 2: Interface
-    y = createSectionHeader(frame, y, "INTERFACE")
+    -- Section 3: Party & Group
+    y = createSectionHeader(frame, y, "PARTY & GROUP")
+
+    ui.autoAcceptSharedQuestsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Auto-accept quests shared by party",
+        "Auto-Accept Shared Quests",
+        "Automatically accepts quests shared by party or raid members (including escort quest confirmations). Hold Shift when a quest arrives to bypass.",
+        function(checked)
+            Store.SetAutoAcceptSharedQuests(checked)
+        end
+    )
+
+    ui.autoResetInstanceCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Auto-reset party stats on new instance",
+        "Auto-Reset on New Instance",
+        "Automatically clears combat stats when entering a new dungeon or raid instance.",
+        function(checked)
+            if ns.Actions and ns.Actions.SetResetOnNewInstanceEnabled then
+                ns.Actions.SetResetOnNewInstanceEnabled(checked)
+            end
+        end
+    )
+
+    -- Section 4: Window & Blizzard UI
+    y = createSectionHeader(frame, y, "WINDOW & BLIZZARD UI")
 
     ui.minimapCheck, y = createCheckboxRow(
         frame,
@@ -1058,19 +1110,6 @@ function SettingsWindow.Mount(parentPane)
         "Plays subtle WoW interface sounds when opening Squawker, switching tabs, selecting chat threads, or clicking buttons and menus (uses WoW's SFX volume).",
         function(checked)
             Store.SetUISoundsEnabled(checked)
-        end
-    )
-
-    ui.friendAlertsCheck, y = createCheckboxRow(
-        frame,
-        y,
-        "Show Battle.net friend online/offline notices",
-        "Battle.net Friend Alerts",
-        "Posts a subtle line in #System when a Battle.net friend logs online or offline.",
-        function(checked)
-            if Store.SetFriendAlertsEnabled then
-                Store.SetFriendAlertsEnabled(checked)
-            end
         end
     )
 

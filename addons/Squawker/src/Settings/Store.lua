@@ -299,6 +299,7 @@ end
 -- ============================================================================
 
 Store.GetFriendAlertsEnabled, Store.SetFriendAlertsEnabled = makeBoolSetting(getConfig, "friendAlerts", true)
+Store.GetAutoAcceptSharedQuests, Store.SetAutoAcceptSharedQuests = makeBoolSetting(getConfig, "autoAcceptSharedQuests", false)
 Store.IsFriendPinned, Store.ToggleFriendPinned = makeMapToggle(getConfig, "pinnedFriends", true)
 
 Store.GetChatCaptureEnter, Store.SetChatCaptureEnter = makeBoolSetting(getChatConfig, "captureEnter", true)

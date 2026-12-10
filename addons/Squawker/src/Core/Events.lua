@@ -1236,6 +1236,30 @@ for ev, mode in pairs(NPC_CHAT_EVENTS) do
     end
 end
 
+HANDLERS.QUEST_DETAIL = function()
+    if ns.Actions and ns.Actions.HandleQuestDetail then
+        ns.Actions.HandleQuestDetail()
+    end
+end
+
+HANDLERS.QUEST_ACCEPT_CONFIRM = function(_, name, questTitle)
+    if Util.HasSecret(name, questTitle) then
+        return
+    end
+    if ns.Actions and ns.Actions.HandleQuestAcceptConfirm then
+        ns.Actions.HandleQuestAcceptConfirm(name, questTitle)
+    end
+end
+
+HANDLERS.UI_INFO_MESSAGE = function(_, _, message)
+    if Util.HasSecret(message) then
+        return
+    end
+    if ns.Actions and ns.Actions.HandleQuestPushInfoMessage then
+        ns.Actions.HandleQuestPushInfoMessage(message)
+    end
+end
+
 -- ============================================================================
 -- Frame Registration & Dispatch
 -- ============================================================================
@@ -1259,6 +1283,9 @@ local SAFE_REGISTER_EVENTS = {
     DAMAGE_METER_CURRENT_SESSION_UPDATED = true,
     DAMAGE_METER_RESET = true,
     LEAVE_PARTY_CONFIRMATION = true,
+    QUEST_DETAIL = true,
+    QUEST_ACCEPT_CONFIRM = true,
+    UI_INFO_MESSAGE = true,
 }
 for ev in pairs(BOSS_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
 for ev in pairs(BG_SYSTEM_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end

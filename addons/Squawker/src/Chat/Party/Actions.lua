@@ -561,8 +561,31 @@ local lastQuestShareAt = 0
 local REINVITE_COOLDOWN_SEC = 10
 local QUEST_SHARE_COOLDOWN_SEC = 4
 local INVITE_STAGGER_SEC = 0.25
-local QUEST_SHARE_STAGGER_SEC = 0.35
+local QUEST_SHARE_STAGGER_SEC = 0.60
+local QUEST_SHARE_SETTLE_SEC = 0.80
+local QUEST_SHARE_RETRY_DELAY_SEC = 2.50
+local QUEST_SHARE_MAX_RETRIES = 2
 local MAX_QUEST_SHARE_BATCH = 10
+
+local shareSessionToken = 0
+---@type { token: integer, queue: SquawkerShareableQuest[], index: integer, pushedInPass: SquawkerShareableQuest[], retryQueue: SquawkerShareableQuest[], retrySeen: table<number, boolean>, retriesLeft: integer, prevSelected?: number }?
+local shareSession = nil
+
+---@param msg string
+---@return boolean
+local function isQuestPushBusyMessage(msg)
+    if type(msg) ~= "string" or msg == "" then
+        return false
+    end
+    local tmpl = _G["ERR_QUEST_PUSH_BUSY_S"]
+    if type(tmpl) == "string" and tmpl ~= "" then
+        local pat = "^" .. tmpl:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", ".+") .. "$"
+        if msg:match(pat) then
+            return true
+        end
+    end
+    return msg:lower():find("is busy", 1, true) ~= nil
+end
 
 ---@param party? SquawkerPartyThread
 ---@return integer invitedCount
@@ -680,6 +703,10 @@ function Actions.ShareAllQuestsWithParty(onlyCurrentMap)
         Util.Print("Join a party or raid before sharing quests.")
         return 0
     end
+    if shareSession ~= nil then
+        Util.Print("A quest share batch is already in progress.")
+        return 0
+    end
     local now = (GetTime and GetTime()) or (time and time()) or 0
     if lastQuestShareAt > 0 and (now - lastQuestShareAt) < QUEST_SHARE_COOLDOWN_SEC then
         Util.Print("Please wait a moment before sharing quests again.")
@@ -711,37 +738,194 @@ function Actions.ShareAllQuestsWithParty(onlyCurrentMap)
     lastQuestShareAt = now
     local prevSelected = (type(C_QuestLog.GetSelectedQuest) == "function") and select(2, pcall(C_QuestLog.GetSelectedQuest)) or nil
 
-    local function pushOne(idx)
+    shareSessionToken = shareSessionToken + 1
+    local token = shareSessionToken
+    local session = {
+        token = token,
+        queue = toShare,
+        index = 1,
+        pushedInPass = {},
+        retryQueue = {},
+        retrySeen = {},
+        retriesLeft = QUEST_SHARE_MAX_RETRIES,
+        prevSelected = (type(prevSelected) == "number" and prevSelected > 0) and prevSelected or nil,
+    }
+    shareSession = session
+
+    local function restoreSelected()
+        if session.prevSelected then
+            pcall(C_QuestLog.SetSelectedQuest, session.prevSelected)
+        end
+    end
+
+    local runNext
+    runNext = function()
+        if shareSession ~= session or session.token ~= token then
+            return
+        end
         if not (IsInGroup and IsInGroup()) then
+            restoreSelected()
+            shareSession = nil
             return
         end
-        local q = toShare[idx]
+        local q = session.queue[session.index]
         if not q then
+            restoreSelected()
+            shareSession = nil
             return
         end
+        table.insert(session.pushedInPass, q)
+        session.index = session.index + 1
         local okSel = pcall(C_QuestLog.SetSelectedQuest, q.questID)
         if okSel then
             pcall(pushFn)
         end
-        if idx == #toShare and type(prevSelected) == "number" and prevSelected > 0 then
-            pcall(C_QuestLog.SetSelectedQuest, prevSelected)
+
+        if session.index <= #session.queue then
+            C_Timer.After(QUEST_SHARE_STAGGER_SEC, runNext)
+        else
+            restoreSelected()
+            C_Timer.After(QUEST_SHARE_SETTLE_SEC, function()
+                if shareSession ~= session or session.token ~= token then
+                    return
+                end
+                if #session.retryQueue > 0 and session.retriesLeft > 0 and IsInGroup and IsInGroup() then
+                    local retryCount = #session.retryQueue
+                    session.queue = session.retryQueue
+                    session.index = 1
+                    session.pushedInPass = {}
+                    session.retryQueue = {}
+                    session.retrySeen = {}
+                    session.retriesLeft = session.retriesLeft - 1
+                    Util.Print(string.format("Some party members were busy — retrying %d %s shortly.", retryCount, retryCount == 1 and "quest" or "quests"))
+                    C_Timer.After(QUEST_SHARE_RETRY_DELAY_SEC, runNext)
+                else
+                    shareSession = nil
+                end
+            end)
         end
     end
 
-    if C_Timer and C_Timer.After and #toShare > 1 then
-        pushOne(1)
-        for i = 2, #toShare do
-            local idx = i
-            C_Timer.After((idx - 1) * QUEST_SHARE_STAGGER_SEC, function()
-                pushOne(idx)
-            end)
-        end
+    if C_Timer and C_Timer.After then
+        runNext()
     else
         for i = 1, #toShare do
-            pushOne(i)
+            if not (IsInGroup and IsInGroup()) then
+                break
+            end
+            local okSel = pcall(C_QuestLog.SetSelectedQuest, toShare[i].questID)
+            if okSel then
+                pcall(pushFn)
+            end
         end
+        restoreSelected()
+        shareSession = nil
     end
 
     Util.Print(string.format("Sharing %d %s with party.", #toShare, #toShare == 1 and "quest" or "quests"))
     return #toShare
+end
+
+---@param message? string
+---@return boolean queuedRetry
+function Actions.HandleQuestPushInfoMessage(message)
+    local session = shareSession
+    if not session or #session.pushedInPass == 0 then
+        return false
+    end
+    if Util.HasSecret(message) or type(message) ~= "string" or message == "" then
+        return false
+    end
+    if not isQuestPushBusyMessage(message) then
+        return false
+    end
+    local queuedAny = false
+    for i = 1, #session.pushedInPass do
+        local q = session.pushedInPass[i]
+        if q and not session.retrySeen[q.questID] then
+            session.retrySeen[q.questID] = true
+            table.insert(session.retryQueue, q)
+            queuedAny = true
+        end
+    end
+    return queuedAny
+end
+
+---@return boolean accepted
+function Actions.HandleQuestDetail()
+    if not (Store and Store.GetAutoAcceptSharedQuests and Store.GetAutoAcceptSharedQuests()) then
+        return false
+    end
+    if IsShiftKeyDown and IsShiftKeyDown() then
+        return false
+    end
+    if not (IsInGroup and IsInGroup()) then
+        return false
+    end
+    if QuestGetAutoAccept and QuestGetAutoAccept() then
+        return false
+    end
+    if not (UnitExists and UnitExists("questnpc")) then
+        return false
+    end
+    local isPlayer = UnitIsPlayer and UnitIsPlayer("questnpc") or false
+    local inParty = UnitInParty and UnitInParty("questnpc") or false
+    local inRaid = UnitInRaid and UnitInRaid("questnpc") or false
+    if Util.HasSecret(isPlayer, inParty, inRaid) then
+        return false
+    end
+    if not (isPlayer and (inParty or inRaid)) then
+        return false
+    end
+    local acceptFn = _G["AcceptQuest"]
+    if type(acceptFn) ~= "function" then
+        return false
+    end
+    ---@type string?
+    local title = (GetTitleText and GetTitleText()) or nil
+    if Util.HasSecret(title) or type(title) ~= "string" or title == "" then
+        title = nil
+    end
+    local ok = pcall(acceptFn)
+    if ok then
+        Util.Print(title and ("Auto-accepted shared quest: " .. title) or "Auto-accepted shared quest.")
+        return true
+    end
+    return false
+end
+
+---@param name? string
+---@param questTitle? string
+---@return boolean accepted
+function Actions.HandleQuestAcceptConfirm(name, questTitle)
+    if not (Store and Store.GetAutoAcceptSharedQuests and Store.GetAutoAcceptSharedQuests()) then
+        return false
+    end
+    if IsShiftKeyDown and IsShiftKeyDown() then
+        return false
+    end
+    if not (IsInGroup and IsInGroup()) then
+        return false
+    end
+    if Util.HasSecret(name, questTitle) then
+        return false
+    end
+    local confirmFn = _G["ConfirmAcceptQuest"]
+    if type(confirmFn) ~= "function" then
+        return false
+    end
+    local ok = pcall(confirmFn)
+    if ok then
+        local hidePopup = _G["StaticPopup_Hide"]
+        if type(hidePopup) == "function" then
+            pcall(hidePopup, "QUEST_ACCEPT")
+        end
+        if type(questTitle) == "string" and questTitle ~= "" then
+            Util.Print("Auto-accepted shared quest: " .. questTitle)
+        else
+            Util.Print("Auto-accepted shared quest.")
+        end
+        return true
+    end
+    return false
 end
