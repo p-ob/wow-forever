@@ -19,10 +19,10 @@ local DEFAULTS = {
     maxRows = 5,
     scale = 1.0,
     pinnedHealer = nil,
-    point = "CENTER",
+    point = "TOP",
     relPoint = "CENTER",
     x = 320,
-    y = -40,
+    y = 30,
 }
 
 ---@param db table
