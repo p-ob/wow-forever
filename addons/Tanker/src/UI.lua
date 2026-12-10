@@ -255,8 +255,15 @@ local function getRoleAwareStatusColor(status, role)
     return 0.85, 0.18, 0.16
 end
 
+---@param point? string
+---@return boolean
+local function isTopAnchor(point)
+    return point == "TOP" or point == "TOPLEFT" or point == "TOPRIGHT"
+end
+
 ---@param frame any
-local function anchorToTopLeft(frame)
+---@param requireBounds? boolean
+local function anchorToTopLeft(frame, requireBounds)
     local curDB = ns.Store.GetDB()
     local uiParent = _G.UIParent
     if type(frame.GetLeft) == "function"
@@ -268,8 +275,17 @@ local function anchorToTopLeft(frame)
         local top = frame:GetTop()
         local uiTop = uiParent:GetTop()
         if type(left) == "number" and type(top) == "number" and type(uiTop) == "number" then
+            local frameScale = type(frame.GetEffectiveScale) == "function" and frame:GetEffectiveScale() or 1
+            local parentScale = type(uiParent.GetEffectiveScale) == "function" and uiParent:GetEffectiveScale() or 1
+            if type(frameScale) ~= "number" or frameScale <= 0 then
+                frameScale = 1
+            end
+            if type(parentScale) ~= "number" or parentScale <= 0 then
+                parentScale = 1
+            end
+            local uiTopInFrameSpace = uiTop * (parentScale / frameScale)
             local offsetX = math.floor(left + 0.5)
-            local offsetY = math.floor((top - uiTop) + 0.5)
+            local offsetY = math.floor((top - uiTopInFrameSpace) + 0.5)
             frame:ClearAllPoints()
             frame:SetPoint("TOPLEFT", uiParent, "TOPLEFT", offsetX, offsetY)
             curDB.point = "TOPLEFT"
@@ -279,11 +295,23 @@ local function anchorToTopLeft(frame)
             return
         end
     end
+    if requireBounds then
+        return
+    end
     local point, _, relPoint, x, y = frame:GetPoint()
     curDB.point = point or "TOP"
     curDB.relPoint = relPoint or "CENTER"
     curDB.x = x or 0
     curDB.y = y or 0
+end
+
+---@param frame any
+local function normalizeTopAnchorIfNeeded(frame)
+    local curDB = ns.Store.GetDB()
+    if isTopAnchor(curDB.point) then
+        return
+    end
+    anchorToTopLeft(frame, true)
 end
 
 ---@return TankerThreatSnapshot, TankerPackSummary, TankerWatchdogState, TankerHealerEntry[]
@@ -807,20 +835,23 @@ local function ensureFrame()
     f.lockBtn = lockBtn
     syncLockButton(f)
 
+    local titleText = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    titleText:SetPoint("LEFT", headerIconFrame, "RIGHT", 5, 0)
+    if type(titleText.SetWidth) == "function" then
+        titleText:SetWidth(108)
+    end
+    titleText:SetJustifyH("LEFT")
+    styleFontString(titleText)
+    titleText:SetText("Tanker")
+    f.titleText = titleText
+
     local summaryText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    summaryText:SetPoint("LEFT", titleText, "RIGHT", 4, 0)
     summaryText:SetPoint("RIGHT", lockBtn, "LEFT", -5, 0)
     summaryText:SetJustifyH("RIGHT")
     styleFontString(summaryText)
     summaryText:SetText("")
     f.summaryText = summaryText
-
-    local titleText = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    titleText:SetPoint("LEFT", headerIconFrame, "RIGHT", 5, 0)
-    titleText:SetPoint("RIGHT", summaryText, "LEFT", -6, 0)
-    titleText:SetJustifyH("LEFT")
-    styleFontString(titleText)
-    titleText:SetText("Tanker")
-    f.titleText = titleText
 
     -- Watchdog banner (crimson-bronze accent + framed spell icon)
     local watchdogFrame = CreateFrame("Frame", nil, f)
@@ -1044,7 +1075,7 @@ function UI.Refresh()
         end
         state.lastHealerAggro = healerAggroNow
 
-        local looseNow = pack.loose or 0
+        local looseNow = (role == "tank") and (pack.loose or 0) or 0
         if looseNow > 0 and state.lastPackLoose == 0 and not alertKind then
             alertKind = "warning"
         end
@@ -1062,6 +1093,13 @@ function UI.Refresh()
     if state.testMode == "off" and state.manualVisibility == "hide" then
         updateDangerPulse(f, "none")
         f:Hide()
+        local tooltip = _G.GameTooltip
+        if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
+            local owner = tooltip:GetOwner()
+            if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
+                hideTooltip()
+            end
+        end
         return
     end
 
@@ -1081,10 +1119,18 @@ function UI.Refresh()
     if not shouldShow then
         updateDangerPulse(f, "none")
         f:Hide()
+        local tooltip = _G.GameTooltip
+        if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
+            local owner = tooltip:GetOwner()
+            if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
+                hideTooltip()
+            end
+        end
         return
     end
 
     f:Show()
+    normalizeTopAnchorIfNeeded(f)
 
     -- Header title with native WoW role icon
     local roleIcon = ns.Util.FormatRoleIcon(role == "tank" and "TANK" or "DAMAGER", 13)
@@ -1114,37 +1160,32 @@ function UI.Refresh()
         f.summaryText:SetText(inCombat and "|cffe6d2a2In Combat|r" or "|cffada085Standby|r")
     end
 
-    -- Border color & urgency pulse
+    -- Border color & urgency pulse (evaluate independent urgency sources by priority)
     local borderR, borderG, borderB = THEME.BORDER[1], THEME.BORDER[2], THEME.BORDER[3]
     ---@type "none"|"danger"|"warning"
     local pulseMode = "none"
 
-    if showHealerStrip and healers[1].hasAggro then
+    local healerHasAggro = showHealerStrip and healers[1].hasAggro == true
+    local targetStatus = (snapshot.hasTarget and type(snapshot.status) == "number") and snapshot.status or nil
+    local targetDanger = (role == "tank" and targetStatus ~= nil and targetStatus <= 1)
+        or (role == "dps" and targetStatus ~= nil and targetStatus >= 2)
+    local tankPackLoose = (role == "tank" and showPackStrip and (pack.loose or 0) > 0)
+    local tankTargetSlipping = (role == "tank" and targetStatus == 2)
+    local dpsHighThreat = (role == "dps" and targetStatus == 1)
+
+    if healerHasAggro or targetDanger or tankPackLoose then
         borderR, borderG, borderB = THEME.DANGER[1], THEME.DANGER[2], THEME.DANGER[3]
         pulseMode = "danger"
-    elseif role == "tank" and snapshot.hasTarget and type(snapshot.status) == "number" then
-        if snapshot.status <= 1 then
-            borderR, borderG, borderB = THEME.DANGER[1], THEME.DANGER[2], THEME.DANGER[3]
-            pulseMode = "danger"
-        elseif snapshot.status == 2 then
-            borderR, borderG, borderB = THEME.WARNING[1], THEME.WARNING[2], THEME.WARNING[3]
-            pulseMode = "warning"
-        end
-    elseif role == "dps" and snapshot.hasTarget and type(snapshot.status) == "number" then
-        if snapshot.status >= 2 then
-            borderR, borderG, borderB = THEME.DANGER[1], THEME.DANGER[2], THEME.DANGER[3]
-            pulseMode = "danger"
-        elseif snapshot.status == 1 then
-            borderR, borderG, borderB = 0.98, 0.78, 0.16
-        end
-    elseif pack.loose > 0 then
-        borderR, borderG, borderB = THEME.DANGER[1], THEME.DANGER[2], THEME.DANGER[3]
-        pulseMode = "danger"
+    elseif tankTargetSlipping then
+        borderR, borderG, borderB = THEME.WARNING[1], THEME.WARNING[2], THEME.WARNING[3]
+        pulseMode = "warning"
     elseif showWatchdogBanner then
         borderR, borderG, borderB = THEME.WARNING[1], THEME.WARNING[2], THEME.WARNING[3]
         if inCombat or state.testMode ~= "off" then
             pulseMode = "warning"
         end
+    elseif dpsHighThreat then
+        borderR, borderG, borderB = 0.98, 0.78, 0.16
     end
     setBorderColor(f, borderR, borderG, borderB)
     updateDangerPulse(f, pulseMode)
@@ -1342,6 +1383,25 @@ function UI.Refresh()
     end
 
     f:SetHeight(yOffset + 5)
+
+    -- Refresh or hide an already-visible tooltip owned by Tanker strips
+    local tooltip = _G.GameTooltip
+    if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
+        local owner = tooltip:GetOwner()
+        if owner == f.healerBar then
+            if showHealerStrip then
+                showHealerTooltip(f.healerBar)
+            else
+                hideTooltip()
+            end
+        elseif owner == f.packFrame then
+            if showPackStrip then
+                showPackTooltip(f.packFrame)
+            else
+                hideTooltip()
+            end
+        end
+    end
 end
 
 function UI.OnTargetChanged()

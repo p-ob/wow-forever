@@ -767,5 +767,130 @@ return function(T)
                 T.assertTrue(string.find(f.packFrame.text.text, "Elune", 1, true) ~= nil, "pack strip names mob target")
             end,
         },
+        {
+            name = "converts scaled drag stop and legacy CENTER anchors to top-left in frame coordinates",
+            fn = function()
+                local ns = loadTanker()
+                _G.TankerDB = { point = "CENTER", relPoint = "CENTER", x = 320, y = -40, scale = 1.25 }
+                ns.Store.Init()
+                _G.UIParent = {
+                    GetTop = function() return 1000 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                }
+
+                ns.UI.Init()
+                local f = ns.UI.GetFrame()
+                f.GetLeft = function() return 400 end
+                f.GetTop = function() return 700 end
+                f.GetEffectiveScale = function() return 1.25 end
+
+                -- Showing the frame normalizes legacy CENTER anchor using effective scale
+                -- uiTopInFrameSpace = 1000 * (1.0 / 1.25) = 800; offsetY = 700 - 800 = -100
+                ns.Commands.Handle("show")
+                local db = ns.Store.GetDB()
+                T.assertEqual(db.point, "TOPLEFT", "normalizes legacy CENTER anchor to TOPLEFT")
+                T.assertEqual(db.x, 400, "preserves left offset in frame space")
+                T.assertEqual(db.y, -100, "converts UIParent top into scaled frame space")
+            end,
+        },
+        {
+            name = "pulses danger for loose pack mobs while tanking target, and suppresses loose-pack alarms in DPS role",
+            fn = function()
+                local ns = loadTanker()
+                local sounds = {}
+                _G.PlaySound = function(id) sounds[#sounds + 1] = id end
+                _G.InCombatLockdown = function() return true end
+                _G.UnitExists = function(u) return u == "target" or u == "player" or u == "nameplate1" end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitIsUnit = function(a, b) return a == b end
+                _G.UnitAffectingCombat = function() return true end
+                _G.UnitName = function(u) return u == "nameplate1" and "Add" or "Boss" end
+                _G.UnitClass = function() return "Paladin", "PALADIN" end
+                _G.C_NamePlate = {
+                    GetNamePlates = function() return { { namePlateUnitToken = "nameplate1" } } end,
+                }
+                _G.UnitDetailedThreatSituation = function()
+                    return true, 3, 100, 100, 500000
+                end
+                _G.UnitThreatSituation = function(_, mob)
+                    if mob == "nameplate1" then return 0 end
+                    return 3
+                end
+
+                ns.UI.Init()
+                local f = ns.UI.GetFrame()
+                T.assertTrue(f.glowEdges[1]:IsShown(), "loose off-target mob activates danger glow even when tanking target (status 3)")
+                T.assertEqual(#sounds, 1, "tank role fires warning alert for loose pack mob")
+
+                -- Switching to DPS role must not fire loose-pack alarms or danger glow for tanked mobs
+                sounds = {}
+                ns.Store.SetRoleSetting("dps")
+                _G.UnitDetailedThreatSituation = function()
+                    return false, 0, 20, 20, 100000
+                end
+                ns.UI.Refresh()
+                T.assertFalse(f.glowEdges[1]:IsShown(), "DPS role does not pulse danger for player-relative loose pack mobs")
+                T.assertEqual(#sounds, 0, "DPS role does not fire loose-pack audio alert")
+            end,
+        },
+        {
+            name = "refreshes visible strip tooltips on combat updates and hides them when data clears",
+            fn = function()
+                local ns = loadTanker()
+                _G.InCombatLockdown = function() return true end
+                _G.IsInGroup = function() return true end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitExists = function(u) return u == "party1" end
+                _G.UnitIsUnit = function() return false end
+                _G.UnitIsConnected = function() return true end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitGroupRolesAssigned = function() return "HEALER" end
+                _G.UnitName = function() return "Elune" end
+                _G.UnitClass = function() return "Priest", "PRIEST" end
+                local mana = 400
+                _G.UnitPower = function() return mana end
+                _G.UnitPowerMax = function() return 1000 end
+
+                local tipOwner = nil
+                local tipShown = false
+                local tipLines = {}
+                _G.GameTooltip = {
+                    SetOwner = function(_, owner)
+                        tipOwner = owner
+                        tipLines = {}
+                    end,
+                    GetOwner = function() return tipOwner end,
+                    IsShown = function() return tipShown end,
+                    SetText = function(_, text) tipLines[#tipLines + 1] = text end,
+                    AddDoubleLine = function(_, l, r) tipLines[#tipLines + 1] = l .. " " .. r end,
+                    AddLine = function(_, text) tipLines[#tipLines + 1] = text end,
+                    Show = function() tipShown = true end,
+                    Hide = function() tipShown = false end,
+                }
+
+                ns.UI.Init()
+                local f = ns.UI.GetFrame()
+                f.healerBar.scripts["OnEnter"](f.healerBar)
+                T.assertTrue(tipShown, "healer tooltip shown on hover")
+                T.assertTrue(string.find(tipLines[2] or "", "40%%") ~= nil, "initial tooltip shows 40% mana")
+
+                mana = 200
+                ns.UI.Refresh()
+                T.assertTrue(tipShown, "tooltip remains shown while healer strip visible")
+                T.assertTrue(string.find(tipLines[2] or "", "20%%") ~= nil, "live refresh updates visible healer tooltip to 20%")
+
+                -- Hide healer strip -> tooltip owned by healerBar should hide
+                ns.Store.GetDB().showHealerWatch = false
+                ns.UI.Refresh()
+                T.assertFalse(tipShown, "hides tooltip when its strip disappears")
+
+                -- Foreign tooltip must not be hidden
+                tipOwner = {}
+                tipShown = true
+                ns.UI.Refresh()
+                T.assertTrue(tipShown, "leaves tooltips owned by other frames untouched")
+            end,
+        },
     })
 end
