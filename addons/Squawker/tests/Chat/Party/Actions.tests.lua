@@ -321,24 +321,36 @@ return function(T)
                 T.assertEqual(#pushed, 1, "first quest pushed immediately")
                 T.assertEqual(pushed[1], 201, "pushed quest 201 first")
 
-                -- Advance stagger timer to push quest 202, then simulate party member busy on 202
+                -- Second Share All while session is still active is rejected even after cooldown elapses
+                now = 510
+                T.assertEqual(ns.Actions.ShareAllQuestsWithParty(false), 0, "rejects overlapping Share All while batch is active")
+
+                -- Advance stagger timer to push quest 202, then simulate delayed busy message
                 pendingTimers[1].fn()
                 T.assertEqual(#pushed, 2, "second quest pushed on stagger timer")
                 T.assertEqual(pushed[2], 202, "pushed quest 202 second")
                 T.assertEqual(selectedQuest, 777, "selected quest restored after pass")
 
                 local queued = ns.Actions.HandleQuestPushInfoMessage("Bob is busy.")
-                T.assertTrue(queued, "busy message queues current quest for retry")
-                -- Duplicate busy message for same quest in same pass does not duplicate retry entry
-                T.assertFalse(ns.Actions.HandleQuestPushInfoMessage("Alice is busy."), "duplicate busy for same quest deduplicated")
+                T.assertTrue(queued, "busy message conservatively queues ambiguous pushed quests for retry")
+                -- Duplicate busy message in same pass does not duplicate retry entries
+                T.assertFalse(ns.Actions.HandleQuestPushInfoMessage("Alice is busy."), "duplicate busy in same pass deduplicated")
 
-                -- Settle timer schedules retry timer, which re-pushes only quest 202
+                -- Settle timer schedules retry timer, which conservatively re-pushes both 201 and 202
                 pendingTimers[2].fn()
                 T.assertEqual(#pendingTimers, 3, "retry delay timer scheduled after settle")
                 pendingTimers[3].fn()
-                T.assertEqual(#pushed, 3, "busy quest 202 retried")
-                T.assertEqual(pushed[3], 202, "retried quest is 202")
+                T.assertEqual(#pushed, 3, "first candidate quest 201 retried")
+                T.assertEqual(pushed[3], 201, "retried quest 201 first")
+                pendingTimers[4].fn()
+                T.assertEqual(#pushed, 4, "second candidate quest 202 retried")
+                T.assertEqual(pushed[4], 202, "retried quest 202 second")
                 T.assertEqual(selectedQuest, 777, "selected quest restored after retry pass")
+
+                -- Final settle clears session cleanly so a new batch is allowed
+                pendingTimers[5].fn()
+                now = 520
+                T.assertEqual(ns.Actions.ShareAllQuestsWithParty(false), 2, "allows new batch after active session settles")
             end,
         },
         {

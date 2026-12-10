@@ -568,7 +568,7 @@ local QUEST_SHARE_MAX_RETRIES = 2
 local MAX_QUEST_SHARE_BATCH = 10
 
 local shareSessionToken = 0
----@type { token: integer, queue: SquawkerShareableQuest[], index: integer, retryQueue: SquawkerShareableQuest[], retrySeen: table<number, boolean>, currentQuest?: SquawkerShareableQuest, retriesLeft: integer, prevSelected?: number }?
+---@type { token: integer, queue: SquawkerShareableQuest[], index: integer, pushedInPass: SquawkerShareableQuest[], retryQueue: SquawkerShareableQuest[], retrySeen: table<number, boolean>, retriesLeft: integer, prevSelected?: number }?
 local shareSession = nil
 
 ---@param msg string
@@ -703,6 +703,10 @@ function Actions.ShareAllQuestsWithParty(onlyCurrentMap)
         Util.Print("Join a party or raid before sharing quests.")
         return 0
     end
+    if shareSession ~= nil then
+        Util.Print("A quest share batch is already in progress.")
+        return 0
+    end
     local now = (GetTime and GetTime()) or (time and time()) or 0
     if lastQuestShareAt > 0 and (now - lastQuestShareAt) < QUEST_SHARE_COOLDOWN_SEC then
         Util.Print("Please wait a moment before sharing quests again.")
@@ -740,9 +744,9 @@ function Actions.ShareAllQuestsWithParty(onlyCurrentMap)
         token = token,
         queue = toShare,
         index = 1,
+        pushedInPass = {},
         retryQueue = {},
         retrySeen = {},
-        currentQuest = nil,
         retriesLeft = QUEST_SHARE_MAX_RETRIES,
         prevSelected = (type(prevSelected) == "number" and prevSelected > 0) and prevSelected or nil,
     }
@@ -770,7 +774,7 @@ function Actions.ShareAllQuestsWithParty(onlyCurrentMap)
             shareSession = nil
             return
         end
-        session.currentQuest = q
+        table.insert(session.pushedInPass, q)
         session.index = session.index + 1
         local okSel = pcall(C_QuestLog.SetSelectedQuest, q.questID)
         if okSel then
@@ -789,9 +793,9 @@ function Actions.ShareAllQuestsWithParty(onlyCurrentMap)
                     local retryCount = #session.retryQueue
                     session.queue = session.retryQueue
                     session.index = 1
+                    session.pushedInPass = {}
                     session.retryQueue = {}
                     session.retrySeen = {}
-                    session.currentQuest = nil
                     session.retriesLeft = session.retriesLeft - 1
                     Util.Print(string.format("Some party members were busy — retrying %d %s shortly.", retryCount, retryCount == 1 and "quest" or "quests"))
                     C_Timer.After(QUEST_SHARE_RETRY_DELAY_SEC, runNext)
@@ -826,8 +830,7 @@ end
 ---@return boolean queuedRetry
 function Actions.HandleQuestPushInfoMessage(message)
     local session = shareSession
-    local q = session and session.currentQuest or nil
-    if not session or not q then
+    if not session or #session.pushedInPass == 0 then
         return false
     end
     if Util.HasSecret(message) or type(message) ~= "string" or message == "" then
@@ -836,12 +839,16 @@ function Actions.HandleQuestPushInfoMessage(message)
     if not isQuestPushBusyMessage(message) then
         return false
     end
-    if not session.retrySeen[q.questID] then
-        session.retrySeen[q.questID] = true
-        table.insert(session.retryQueue, q)
-        return true
+    local queuedAny = false
+    for i = 1, #session.pushedInPass do
+        local q = session.pushedInPass[i]
+        if q and not session.retrySeen[q.questID] then
+            session.retrySeen[q.questID] = true
+            table.insert(session.retryQueue, q)
+            queuedAny = true
+        end
     end
-    return false
+    return queuedAny
 end
 
 ---@return boolean accepted
