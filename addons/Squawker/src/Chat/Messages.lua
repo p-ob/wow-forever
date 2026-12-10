@@ -905,19 +905,20 @@ local function anchorThreadTitle(hasSub, rightAnchor, rightRelTop)
     local rAnchor = rightAnchor or ui._threadTitleRightAnchor or ui.threadSearchBox
     local rRelTop = rightRelTop or ui._threadTitleRightRelTop or "TOPLEFT"
     local rRelMid = (rRelTop == "TOPRIGHT") and "RIGHT" or "LEFT"
+    local rTopY = (rRelTop == "TOPRIGHT") and -8 or -3
     ui.threadTitle:ClearAllPoints()
     if ui.sidebarToggleBtn then
         if hasSub then
-            ui.threadTitle:SetPoint("TOPLEFT", ui.sidebarToggleBtn, "TOPRIGHT", 6, -2)
-            ui.threadTitle:SetPoint("TOPRIGHT", rAnchor, rRelTop, -8, -6)
+            ui.threadTitle:SetPoint("TOPLEFT", ui.sidebarToggleBtn, "TOPRIGHT", 6, -3)
+            ui.threadTitle:SetPoint("TOPRIGHT", rAnchor, rRelTop, -8, rTopY)
         else
             ui.threadTitle:SetPoint("LEFT", ui.sidebarToggleBtn, "RIGHT", 6, 0)
             ui.threadTitle:SetPoint("RIGHT", rAnchor, rRelMid, -8, 0)
         end
     else
         if hasSub then
-            ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -6)
-            ui.threadTitle:SetPoint("TOPRIGHT", rAnchor, rRelTop, -8, -6)
+            ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -8)
+            ui.threadTitle:SetPoint("TOPRIGHT", rAnchor, rRelTop, -8, rTopY)
         else
             ui.threadTitle:SetPoint("LEFT", ui.threadHeader, "LEFT", 8, 0)
             ui.threadTitle:SetPoint("RIGHT", rAnchor, rRelMid, -8, 0)
@@ -938,6 +939,9 @@ local function setThreadHeaderSub(subText)
         ui.threadSub:SetText(hasSub and subText or "")
     end
     anchorThreadTitle(hasSub)
+    if ChatUI.UpdateThreadSearchBoxWidth then
+        ChatUI.UpdateThreadSearchBoxWidth()
+    end
 end
 
 local SYSTEM_SKILL_COLOR = "7aa2ff"
@@ -1074,27 +1078,15 @@ function ChatUI.RenderActiveConversation()
 
     ui.dmProfileBtn:SetShown(isDM)
     ui.dmWhoBtn:SetShown(isDM)
-    if ui.partyLeaveBtn then
-        ui.partyLeaveBtn:SetShown(isLiveParty)
-        if ui.partyLeaveBtn._label then
-            ui.partyLeaveBtn._label:SetText(state.confirmPartyLeave and "|cffff5555Sure?|r" or "Leave")
-        end
-    end
-    if ui.partyResetBtn then
-        ui.partyResetBtn:SetShown(isLiveParty)
-        if ui.partyResetBtn._label then
-            ui.partyResetBtn._label:SetText(state.confirmPartyReset and "|cffff5555Sure?|r" or "Reset")
-        end
-    end
-    if ui.partyVoiceBtn then
-        ui.partyVoiceBtn:SetShown(showPartyVoice)
-        if ui.partyVoiceBtn._label then
+    if ui.partyActionsBtn then
+        ui.partyActionsBtn:SetShown(isLiveParty)
+        if ui.partyActionsBtn._label then
             if inPartyVoice then
-                ui.partyVoiceBtn._label:SetText("|cff40ff40Voice|r")
+                ui.partyActionsBtn._label:SetText("|cff40ff40Group|r")
             elseif voicePending then
-                ui.partyVoiceBtn._label:SetText("|cffffd100...|r")
+                ui.partyActionsBtn._label:SetText("|cffffd100Group|r")
             else
-                ui.partyVoiceBtn._label:SetText("Voice")
+                ui.partyActionsBtn._label:SetText("Group")
             end
         end
     end
@@ -1110,30 +1102,53 @@ function ChatUI.RenderActiveConversation()
             ui.partyVoiceDeafBtn._label:SetText(voiceDeaf and "|cffff5555Deaf|r" or "Deaf")
         end
     end
-    local showThreadSearch = (not isParty) or (state.partySubTab == "chat")
+
+    local partyAnchor = nil
+    if isParty then
+        if inPartyVoice and ui.partyVoiceDeafBtn then
+            partyAnchor = ui.partyVoiceDeafBtn
+        elseif isLiveParty and ui.partyActionsBtn then
+            partyAnchor = ui.partyActionsBtn
+        end
+    end
+
+    local isPartyChat = isParty and (state.partySubTab == "chat")
+    local hasSearchQuery = type(state.threadSearchQuery) == "string" and state.threadSearchQuery ~= ""
+    if not isPartyChat and not hasSearchQuery then
+        state.partySearchOpen = false
+    end
+    local showPartySearchBtn = isPartyChat and (not state.partySearchOpen) and (not hasSearchQuery)
+    local showThreadSearch = (not isParty) or (isPartyChat and (state.partySearchOpen or hasSearchQuery))
+
+    if ui.partySearchBtn then
+        ui.partySearchBtn:SetShown(showPartySearchBtn)
+        if showPartySearchBtn and ui.threadHeader then
+            ui.partySearchBtn:ClearAllPoints()
+            if partyAnchor then
+                ui.partySearchBtn:SetPoint("RIGHT", partyAnchor, "LEFT", -4, 0)
+            else
+                ui.partySearchBtn:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -5)
+            end
+        end
+    end
+
+    ui.threadSearchBox._alwaysShowClear = isPartyChat and state.partySearchOpen and true or false
+    if ui.threadSearchBox.clearBtn then
+        ui.threadSearchBox.clearBtn:SetShown(hasSearchQuery or ui.threadSearchBox._alwaysShowClear)
+    end
     ui.threadSearchBox:SetShown(showThreadSearch)
     if showThreadSearch and ui.threadSearchBox and ui.threadHeader then
         ui.threadSearchBox:ClearAllPoints()
         if isDM and ui.dmWhoBtn then
             ui.threadSearchBox:SetPoint("RIGHT", ui.dmWhoBtn, "LEFT", -6, 0)
         elseif isParty then
-            local partyAnchor = nil
-            if inPartyVoice and ui.partyVoiceDeafBtn then
-                partyAnchor = ui.partyVoiceDeafBtn
-            elseif showPartyVoice and ui.partyVoiceBtn then
-                partyAnchor = ui.partyVoiceBtn
-            elseif isLiveParty and ui.partyResetBtn then
-                partyAnchor = ui.partyResetBtn
-            elseif isLiveParty and ui.partyLeaveBtn then
-                partyAnchor = ui.partyLeaveBtn
-            end
             if partyAnchor then
                 ui.threadSearchBox:SetPoint("RIGHT", partyAnchor, "LEFT", -6, 0)
             else
-                ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -3)
+                ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -5)
             end
         else
-            ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -3)
+            ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -5)
         end
     end
     if ui.filteredToggleBtn then
@@ -1172,14 +1187,10 @@ function ChatUI.RenderActiveConversation()
         local rightAnchor = ui.threadSearchBox
         local rightRelPoint = "TOPLEFT"
         if isParty and not showThreadSearch then
-            if inPartyVoice and ui.partyVoiceDeafBtn then
-                rightAnchor = ui.partyVoiceDeafBtn
-            elseif showPartyVoice and ui.partyVoiceBtn then
-                rightAnchor = ui.partyVoiceBtn
-            elseif isLiveParty and ui.partyResetBtn then
-                rightAnchor = ui.partyResetBtn
-            elseif isLiveParty and ui.partyLeaveBtn then
-                rightAnchor = ui.partyLeaveBtn
+            if showPartySearchBtn and ui.partySearchBtn then
+                rightAnchor = ui.partySearchBtn
+            elseif partyAnchor then
+                rightAnchor = partyAnchor
             else
                 rightAnchor = ui.threadHeader
                 rightRelPoint = "TOPRIGHT"
@@ -1866,7 +1877,12 @@ function ChatUI.UpdateThreadSearchBoxWidth()
         ui.threadSearchBox:SetWidth(180)
         return
     end
+    local leftChromeW = 8
+    if ui.sidebarToggleBtn and ui.sidebarToggleBtn:IsShown() then
+        leftChromeW = 6 + (ui.sidebarToggleBtn:GetWidth() or 22) + 6
+    end
     local extraBtnW = 0
+    local hasRightNeighbor = false
     if ui.filteredToggleBtn and ui.filteredToggleBtn:IsShown() then
         extraBtnW = extraBtnW + (ui.filteredToggleBtn:GetWidth() or 74) + 4
     elseif ui.guildRosterBtn and ui.guildRosterBtn:IsShown() then
@@ -1874,29 +1890,44 @@ function ChatUI.UpdateThreadSearchBoxWidth()
     end
     if ui.dmProfileBtn and ui.dmProfileBtn:IsShown() then
         extraBtnW = extraBtnW + (ui.dmProfileBtn:GetWidth() or 54) + 4
+        hasRightNeighbor = true
     end
     if ui.dmWhoBtn and ui.dmWhoBtn:IsShown() then
-        extraBtnW = extraBtnW + (ui.dmWhoBtn:GetWidth() or 42) + 6
+        extraBtnW = extraBtnW + (ui.dmWhoBtn:GetWidth() or 42) + 4
+        hasRightNeighbor = true
     end
-    if ui.partyLeaveBtn and ui.partyLeaveBtn:IsShown() then
-        extraBtnW = extraBtnW + (ui.partyLeaveBtn:GetWidth() or 48) + 4
-    end
-    if ui.partyResetBtn and ui.partyResetBtn:IsShown() then
-        extraBtnW = extraBtnW + (ui.partyResetBtn:GetWidth() or 48) + 4
-    end
-    if ui.partyVoiceBtn and ui.partyVoiceBtn:IsShown() then
-        extraBtnW = extraBtnW + (ui.partyVoiceBtn:GetWidth() or 48) + 4
+    if ui.partyActionsBtn and ui.partyActionsBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.partyActionsBtn:GetWidth() or 52) + 4
+        hasRightNeighbor = true
     end
     if ui.partyVoiceMuteBtn and ui.partyVoiceMuteBtn:IsShown() then
-        extraBtnW = extraBtnW + (ui.partyVoiceMuteBtn:GetWidth() or 42) + 4
+        extraBtnW = extraBtnW + (ui.partyVoiceMuteBtn:GetWidth() or 44) + 4
+        hasRightNeighbor = true
     end
     if ui.partyVoiceDeafBtn and ui.partyVoiceDeafBtn:IsShown() then
-        extraBtnW = extraBtnW + (ui.partyVoiceDeafBtn:GetWidth() or 42) + 4
+        extraBtnW = extraBtnW + (ui.partyVoiceDeafBtn:GetWidth() or 40) + 4
+        hasRightNeighbor = true
     end
-    local hardMax = math.max(64, math.floor(headerW - 82 - extraBtnW))
-    local softMax = math.floor(headerW - 132 - extraBtnW)
-    local target = math.floor(headerW * 0.48)
-    local desired = math.max(96, math.min(280, softMax, target))
+    local rightChromeW = 6 + extraBtnW + (hasRightNeighbor and 2 or 0)
+    local titleGap = 8
+    local availW = headerW - leftChromeW - titleGap - rightChromeW
+
+    local measuredTitleW = 0
+    if ui.threadTitle then
+        if ui.threadTitle.GetUnboundedStringWidth then
+            measuredTitleW = ui.threadTitle:GetUnboundedStringWidth() or 0
+        elseif ui.threadTitle.GetStringWidth then
+            measuredTitleW = ui.threadTitle:GetStringWidth() or 0
+        end
+    end
+    local minTitleW = (measuredTitleW > 0)
+        and math.max(96, math.ceil(measuredTitleW) + 4)
+        or (hasRightNeighbor and 160 or 110)
+
+    local hardMax = math.max(64, math.floor(availW - 80))
+    local softMax = math.floor(availW - minTitleW)
+    local target = math.floor(headerW * 0.36)
+    local desired = math.max(96, math.min(240, softMax, target))
     local width = math.min(hardMax, desired)
     ui.threadSearchBox:SetWidth(width)
 end
@@ -1912,7 +1943,7 @@ function ChatUI.BuildConversationPane(rightPane)
 
     local sidebarToggleBtn = CreateFrame("Button", nil, threadHeader) --[[@as SquawkerStyledButton]]
     sidebarToggleBtn:SetSize(22, 20)
-    sidebarToggleBtn:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 6, -3)
+    sidebarToggleBtn:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 6, -5)
     Widgets.StylePanel(sidebarToggleBtn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
     local toggleIcon = Widgets.CreateChevronTexture(sidebarToggleBtn, 10, "left")
@@ -1986,8 +2017,59 @@ function ChatUI.BuildConversationPane(rightPane)
             ChatUI.RenderActiveConversation()
         end
     end)
-    ui.threadSearchBox:SetSize(180, 22)
-    ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -3)
+    ui.threadSearchBox:SetSize(180, 20)
+    ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -5)
+    if ui.threadSearchBox.editBox and ui.threadSearchBox.editBox.HookScript then
+        ui.threadSearchBox.editBox:HookScript("OnEditFocusLost", function(self)
+            if state.partySearchOpen and (self:GetText() or "") == "" and (state.threadSearchQuery or "") == "" then
+                state.partySearchOpen = false
+                ChatUI.RenderActiveConversation()
+            end
+        end)
+    end
+    if ui.threadSearchBox.clearBtn and ui.threadSearchBox.clearBtn.HookScript then
+        ui.threadSearchBox.clearBtn:HookScript("OnClick", function()
+            if state.partySearchOpen then
+                state.threadSearchQuery = ""
+                state.partySearchOpen = false
+                ChatUI.RenderActiveConversation()
+            end
+        end)
+    end
+
+    local partySearchBtn = CreateFrame("Button", nil, threadHeader) --[[@as SquawkerStyledButton]]
+    partySearchBtn:SetSize(22, 20)
+    partySearchBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -5)
+    Widgets.StylePanel(partySearchBtn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+    local partySearchIcon = partySearchBtn:CreateTexture(nil, "ARTWORK")
+    partySearchIcon:SetSize(11, 11)
+    partySearchIcon:SetPoint("CENTER", partySearchBtn, "CENTER", 0, 0)
+    partySearchIcon:SetTexture(Theme.SEARCH_ICON_TEXTURE)
+    partySearchIcon:SetVertexColor(0.84, 0.72, 0.44, 0.92)
+    partySearchBtn._icon = partySearchIcon
+    partySearchBtn:SetScript("OnEnter", function(self)
+        Widgets.SetColor(self._bg, Theme.CONTROL_HOVER)
+        if self._icon and self._icon.SetVertexColor then
+            self._icon:SetVertexColor(1.0, 0.88, 0.40, 1.0)
+        end
+    end)
+    partySearchBtn:SetScript("OnLeave", function(self)
+        Widgets.SetColor(self._bg, Theme.CONTROL_BG)
+        if self._icon and self._icon.SetVertexColor then
+            self._icon:SetVertexColor(0.84, 0.72, 0.44, 0.92)
+        end
+    end)
+    partySearchBtn:SetScript("OnClick", function()
+        Util.PlayUISound("click")
+        state.partySearchOpen = true
+        ChatUI.RenderActiveConversation()
+        if ui.threadSearchBox and ui.threadSearchBox.editBox then
+            ui.threadSearchBox.editBox:SetFocus()
+        end
+    end)
+    partySearchBtn:Hide()
+    Widgets.AttachTooltip(partySearchBtn, "Filter Party Chat", "Click to search or filter messages in this party (use -word to exclude).")
+    ui.partySearchBtn = partySearchBtn
 
     ui.filteredToggleBtn = Widgets.CreateActionButton(threadHeader, "0 filtered", function()
         local tid = state.activeThreadId
@@ -1998,7 +2080,7 @@ function ChatUI.BuildConversationPane(rightPane)
         state.showFilteredInThread[tid] = not state.showFilteredInThread[tid]
         ChatUI.RenderActiveConversation()
     end)
-    ui.filteredToggleBtn:SetSize(74, 22)
+    ui.filteredToggleBtn:SetSize(74, 20)
     ui.filteredToggleBtn:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -4, 0)
     ui.filteredToggleBtn:Hide()
     Widgets.AttachTooltip(ui.filteredToggleBtn, "Filtered Messages", "Click to temporarily show or re-hide messages matched by your Chat filter keywords in this thread.")
@@ -2082,7 +2164,7 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.guildRosterBtn = Widgets.CreateActionButton(threadHeader, "Online", function()
         openGuildRosterMenu(1)
     end)
-    ui.guildRosterBtn:SetSize(74, 22)
+    ui.guildRosterBtn:SetSize(74, 20)
     ui.guildRosterBtn:SetPoint("RIGHT", ui.threadSearchBox, "LEFT", -4, 0)
     ui.guildRosterBtn:Hide()
     Widgets.AttachTooltip(ui.guildRosterBtn, "Online Guild Members", "Click to view online guild members and jump straight into a DM.")
@@ -2093,7 +2175,7 @@ function ChatUI.BuildConversationPane(rightPane)
             ns.UI.OpenPlayerProfile(val)
         end
     end)
-    ui.dmProfileBtn:SetSize(54, 20)
+    ui.dmProfileBtn:SetSize(54, 22)
     ui.dmProfileBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
     ui.dmProfileBtn:Hide()
     Widgets.AttachTooltip(ui.dmProfileBtn, "Player Profile", "Open this player's standalone profile & history window.")
@@ -2109,7 +2191,7 @@ function ChatUI.BuildConversationPane(rightPane)
             end
         end
     end)
-    ui.dmWhoBtn:SetSize(42, 20)
+    ui.dmWhoBtn:SetSize(42, 22)
     ui.dmWhoBtn:SetPoint("RIGHT", ui.dmProfileBtn, "LEFT", -4, 0)
     ui.dmWhoBtn:Hide()
     Widgets.AttachTooltip(ui.dmWhoBtn, "Live /who", function()
@@ -2123,41 +2205,7 @@ function ChatUI.BuildConversationPane(rightPane)
         return "Query this player's level, guild, and current zone."
     end)
 
-    ui.partyLeaveBtn = Widgets.CreateActionButton(threadHeader, "Leave", function()
-        if not state.confirmPartyLeave then
-            state.confirmPartyLeave = true
-            state.confirmPartyLeaveToken = (state.confirmPartyLeaveToken or 0) + 1
-            local token = state.confirmPartyLeaveToken
-            ChatWindow.Refresh()
-            if C_Timer and C_Timer.After then
-                C_Timer.After(4, function()
-                    if state.confirmPartyLeave and state.confirmPartyLeaveToken == token then
-                        state.confirmPartyLeave = false
-                        ChatWindow.Refresh()
-                    end
-                end)
-            end
-            return
-        end
-        state.confirmPartyLeave = false
-        local leaveCategory = nil
-        if type(state.activeThreadId) == "string" then
-            local tKind, tVal = ChatUI.ParseThreadId(state.activeThreadId)
-            if tKind == "party" and tVal ~= "" then
-                local viewedParty = Store.GetPartyById and Store.GetPartyById(tVal) or nil
-                if viewedParty and viewedParty.active and type(viewedParty.category) == "number" then
-                    leaveCategory = viewedParty.category
-                end
-            end
-        end
-        Actions.LeaveGroup(leaveCategory)
-    end)
-    ui.partyLeaveBtn:SetSize(48, 20)
-    ui.partyLeaveBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
-    ui.partyLeaveBtn:Hide()
-    Widgets.AttachTooltip(ui.partyLeaveBtn, "Leave Party", "Click twice to leave your current group.")
-
-    local function getViewedActivePartyId()
+    local function getViewedActiveParty()
         if type(state.activeThreadId) ~= "string" then
             return nil
         end
@@ -2165,7 +2213,7 @@ function ChatUI.BuildConversationPane(rightPane)
         if tKind == "party" and tVal ~= "" then
             local viewedParty = Store.GetPartyById and Store.GetPartyById(tVal) or nil
             if viewedParty and viewedParty.active then
-                return viewedParty.id
+                return viewedParty
             end
         end
         return nil
@@ -2177,112 +2225,144 @@ function ChatUI.BuildConversationPane(rightPane)
         state.expandedPartyStats = {}
         state.partyStatsSessionKey = "overall"
         state.lastPartyAwardsResult = nil
-        local viewedPartyId = getViewedActivePartyId()
+        local viewedParty = getViewedActiveParty()
         if Actions.ResetPartyRun then
-            Actions.ResetPartyRun(viewedPartyId)
+            Actions.ResetPartyRun(viewedParty and viewedParty.id or nil)
         end
         ChatWindow.Refresh()
     end
 
-    ui.partyResetBtn = Widgets.CreateActionButton(threadHeader, "Reset", function(_, button)
-        if button == "RightButton" then
-            local resetInst = Actions.IsResetOnNewInstanceEnabled and Actions.IsResetOnNewInstanceEnabled() or false
-            Widgets.ShowContextMenu("Reset Party Run", {
-                {
-                    label = "Reset Whole Run (Stats, Loot & Awards)",
-                    color = Theme.DANGER,
-                    onClick = resetPartyRunNow,
-                },
-                { isDivider = true },
-                {
-                    label = "Reset Combat Stats Only",
-                    onClick = function()
-                        state.confirmPartyReset = false
-                        state.expandedPartyStats = {}
-                        state.partyStatsSessionKey = "overall"
-                        state.lastPartyAwardsResult = nil
-                        if Actions.ResetDamageMeter then
-                            Actions.ResetDamageMeter(getViewedActivePartyId())
-                        end
-                        ChatWindow.Refresh()
-                    end,
-                },
-                {
-                    label = "Reset Loot Only",
-                    onClick = function()
-                        state.confirmPartyReset = false
-                        state.expandedPartyLoot = {}
-                        state.lastPartyAwardsResult = nil
-                        if Store.ClearPartyLoot then
-                            Store.ClearPartyLoot(getViewedActivePartyId())
-                        end
-                        ChatWindow.Refresh()
-                    end,
-                },
-                { isDivider = true },
-                {
-                    label = (resetInst and "[x] " or "[ ] ") .. "Auto-reset on New Instance",
-                    onClick = function()
-                        if Actions.SetResetOnNewInstanceEnabled then
-                            Actions.SetResetOnNewInstanceEnabled(not resetInst)
-                        end
-                    end,
-                },
-            })
-            return
-        end
-        if not state.confirmPartyReset then
-            state.confirmPartyReset = true
-            state.confirmPartyResetToken = (state.confirmPartyResetToken or 0) + 1
-            local token = state.confirmPartyResetToken
-            ChatWindow.Refresh()
-            if C_Timer and C_Timer.After then
-                C_Timer.After(4, function()
-                    if state.confirmPartyReset and state.confirmPartyResetToken == token then
-                        state.confirmPartyReset = false
-                        ChatWindow.Refresh()
-                    end
-                end)
-            end
-            return
-        end
-        resetPartyRunNow()
-    end)
-    ui.partyResetBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyResetBtn:SetSize(46, 20)
-    ui.partyResetBtn:SetPoint("RIGHT", ui.partyLeaveBtn, "LEFT", -4, 0)
-    ui.partyResetBtn:Hide()
-    Widgets.AttachTooltip(ui.partyResetBtn, "Reset Party Run", "Left-click twice: reset stats, loot & awards (keeps chat)  ·  Right-click: granular reset & auto-reset options.")
+    local function leaveViewedPartyNow()
+        state.confirmPartyLeave = false
+        local viewedParty = getViewedActiveParty()
+        local leaveCategory = (viewedParty and type(viewedParty.category) == "number") and viewedParty.category or nil
+        Actions.LeaveGroup(leaveCategory)
+    end
 
-    ui.partyVoiceBtn = Widgets.CreateActionButton(threadHeader, "Voice", function()
-        if Actions.TogglePartyVoice then
-            Actions.TogglePartyVoice()
+    ---@return SquawkerContextMenuItem[]
+    function ChatUI.BuildPartyActionsMenuItems()
+        local viewedParty = getViewedActiveParty()
+        local isRaid = (viewedParty and viewedParty.isRaid) and true or false
+        local voiceAvailable = Actions.IsVoiceAvailable and Actions.IsVoiceAvailable() or false
+        local inVoice = voiceAvailable and Actions.IsInPartyVoice and Actions.IsInPartyVoice() or false
+        local voicePending = voiceAvailable and (not inVoice) and Actions.IsVoiceJoinPending and Actions.IsVoiceJoinPending() or false
+        local voiceMuted = inVoice and Actions.IsVoiceMuted and Actions.IsVoiceMuted() or false
+        local voiceDeaf = inVoice and Actions.IsVoiceDeafened and Actions.IsVoiceDeafened() or false
+        local resetInst = Actions.IsResetOnNewInstanceEnabled and Actions.IsResetOnNewInstanceEnabled() or false
+
+        ---@type SquawkerContextMenuItem[]
+        local items = {}
+
+        if voiceAvailable then
+            if inVoice then
+                local count = Actions.GetPartyVoiceMemberCount and Actions.GetPartyVoiceMemberCount() or 0
+                local suffix = count > 0 and (" (" .. count .. ")") or ""
+                table.insert(items, {
+                    label = "|cff40ff40Leave Party Voice" .. suffix .. "|r",
+                    onClick = function()
+                        if Actions.TogglePartyVoice then
+                            Actions.TogglePartyVoice()
+                        end
+                    end,
+                })
+                table.insert(items, {
+                    label = voiceMuted and "Unmute Microphone" or "Mute Microphone",
+                    onClick = function()
+                        if Actions.ToggleVoiceMuted then
+                            Actions.ToggleVoiceMuted()
+                        end
+                    end,
+                })
+                table.insert(items, {
+                    label = voiceDeaf and "Undeafen Voice" or "Deafen Voice",
+                    onClick = function()
+                        if Actions.ToggleVoiceDeafened then
+                            Actions.ToggleVoiceDeafened()
+                        end
+                    end,
+                })
+            elseif voicePending then
+                table.insert(items, {
+                    label = "|cffffd100Connecting to Voice...|r",
+                    disabled = true,
+                })
+            else
+                table.insert(items, {
+                    label = "Join Party Voice",
+                    onClick = function()
+                        if Actions.TogglePartyVoice then
+                            Actions.TogglePartyVoice()
+                        end
+                    end,
+                })
+            end
+            table.insert(items, { isDivider = true })
         end
+
+        table.insert(items, {
+            label = "Reset Whole Run (Stats, Loot & Awards)",
+            color = Theme.GOLD_HIGHLIGHT,
+            onClick = resetPartyRunNow,
+        })
+        table.insert(items, {
+            label = "Reset Combat Stats Only",
+            onClick = function()
+                state.confirmPartyReset = false
+                state.expandedPartyStats = {}
+                state.partyStatsSessionKey = "overall"
+                state.lastPartyAwardsResult = nil
+                local vp = getViewedActiveParty()
+                if Actions.ResetDamageMeter then
+                    Actions.ResetDamageMeter(vp and vp.id or nil)
+                end
+                ChatWindow.Refresh()
+            end,
+        })
+        table.insert(items, {
+            label = "Reset Loot Only",
+            onClick = function()
+                state.confirmPartyReset = false
+                state.expandedPartyLoot = {}
+                state.lastPartyAwardsResult = nil
+                local vp = getViewedActiveParty()
+                if Store.ClearPartyLoot then
+                    Store.ClearPartyLoot(vp and vp.id or nil)
+                end
+                ChatWindow.Refresh()
+            end,
+        })
+        table.insert(items, {
+            label = (resetInst and "[x] " or "[ ] ") .. "Auto-reset on New Instance",
+            onClick = function()
+                if Actions.SetResetOnNewInstanceEnabled then
+                    Actions.SetResetOnNewInstanceEnabled(not resetInst)
+                end
+            end,
+        })
+        table.insert(items, { isDivider = true })
+        table.insert(items, {
+            label = isRaid and "Leave Raid" or "Leave Party",
+            color = Theme.DANGER,
+            onClick = leaveViewedPartyNow,
+        })
+        return items
+    end
+
+    ui.partyActionsBtn = Widgets.CreateActionButton(threadHeader, "Group", function()
+        Widgets.ShowContextMenu("Group Actions", ChatUI.BuildPartyActionsMenuItems(), { anchor = ui.partyActionsBtn })
     end)
-    ui.partyVoiceBtn:SetSize(44, 20)
-    ui.partyVoiceBtn:SetPoint("RIGHT", ui.partyResetBtn, "LEFT", -4, 0)
-    ui.partyVoiceBtn:Hide()
-    Widgets.AttachTooltip(ui.partyVoiceBtn, function()
-        if Actions.IsInPartyVoice and Actions.IsInPartyVoice() then
-            return "Party Voice (Connected)"
-        end
-        return "Join Party Voice"
-    end, function()
-        if Actions.IsInPartyVoice and Actions.IsInPartyVoice() then
-            local count = Actions.GetPartyVoiceMemberCount and Actions.GetPartyVoiceMemberCount() or 0
-            local suffix = count > 0 and (" (" .. count .. " in channel)") or ""
-            return "Click to leave your party's Blizzard Voice channel" .. suffix .. "."
-        end
-        return "Join your active party or raid's Blizzard Voice channel."
-    end)
+    ui.partyActionsBtn:SetSize(54, 22)
+    ui.partyActionsBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+    ui.partyActionsBtn:Hide()
+    Widgets.AttachTooltip(ui.partyActionsBtn, "Group Actions", "Party voice chat, reset stats/loot/awards, or leave group.")
 
     ui.partyVoiceMuteBtn = Widgets.CreateActionButton(threadHeader, "Mute", function()
         if Actions.ToggleVoiceMuted then
             Actions.ToggleVoiceMuted()
         end
     end)
-    ui.partyVoiceMuteBtn:SetSize(44, 20)
-    ui.partyVoiceMuteBtn:SetPoint("RIGHT", ui.partyVoiceBtn, "LEFT", -4, 0)
+    ui.partyVoiceMuteBtn:SetSize(44, 22)
+    ui.partyVoiceMuteBtn:SetPoint("RIGHT", ui.partyActionsBtn, "LEFT", -4, 0)
     ui.partyVoiceMuteBtn:Hide()
     Widgets.AttachTooltip(ui.partyVoiceMuteBtn, function()
         return (Actions.IsVoiceMuted and Actions.IsVoiceMuted()) and "Unmute Microphone" or "Mute Microphone"
@@ -2293,7 +2373,7 @@ function ChatUI.BuildConversationPane(rightPane)
             Actions.ToggleVoiceDeafened()
         end
     end)
-    ui.partyVoiceDeafBtn:SetSize(40, 20)
+    ui.partyVoiceDeafBtn:SetSize(40, 22)
     ui.partyVoiceDeafBtn:SetPoint("RIGHT", ui.partyVoiceMuteBtn, "LEFT", -4, 0)
     ui.partyVoiceDeafBtn:Hide()
     Widgets.AttachTooltip(ui.partyVoiceDeafBtn, function()
@@ -2301,8 +2381,8 @@ function ChatUI.BuildConversationPane(rightPane)
     end, "Mute both your microphone and incoming party voice audio.")
 
     ui.threadTitle = threadHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ui.threadTitle:SetPoint("TOPLEFT", sidebarToggleBtn, "TOPRIGHT", 6, -2)
-    ui.threadTitle:SetPoint("TOPRIGHT", ui.threadSearchBox, "TOPLEFT", -8, -6)
+    ui.threadTitle:SetPoint("TOPLEFT", sidebarToggleBtn, "TOPRIGHT", 6, -3)
+    ui.threadTitle:SetPoint("TOPRIGHT", ui.threadSearchBox, "TOPLEFT", -8, -3)
     ui.threadTitle:SetJustifyH("LEFT")
     ui.threadTitle:SetWordWrap(false)
 

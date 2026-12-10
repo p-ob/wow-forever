@@ -1209,7 +1209,7 @@ function Widgets.CreateSearchBox(parent, placeholder, onChanged, debounceSeconds
 
     local searchIcon = box:CreateTexture(nil, "ARTWORK")
     searchIcon:SetSize(11, 11)
-    searchIcon:SetPoint("LEFT", box, "LEFT", 6, -1)
+    searchIcon:SetPoint("LEFT", box, "LEFT", 6, 0)
     searchIcon:SetTexture(Theme.SEARCH_ICON_TEXTURE)
     searchIcon:SetVertexColor(0.75, 0.66, 0.46, 0.85)
 
@@ -1253,7 +1253,7 @@ function Widgets.CreateSearchBox(parent, placeholder, onChanged, debounceSeconds
     local function syncVisuals(text)
         local hasText = (text ~= nil and text ~= "")
         placeholderFS:SetShown(not hasText)
-        clearBtn:SetShown(hasText)
+        clearBtn:SetShown(hasText or (box._alwaysShowClear == true))
     end
 
     local delay = (debounceSeconds == nil) and 0.12 or debounceSeconds
@@ -1294,11 +1294,11 @@ function Widgets.CreateSearchBox(parent, placeholder, onChanged, debounceSeconds
         self:ClearFocus()
     end)
     editBox:SetScript("OnEditFocusGained", function()
-        Widgets.SetColor(box._bg, Theme.CONTROL_HOVER)
+        Widgets.SetBorderColor(box, Theme.BORDER_GOLD)
         searchIcon:SetVertexColor(1.0, 0.82, 0.0, 1.0)
     end)
     editBox:SetScript("OnEditFocusLost", function()
-        Widgets.SetColor(box._bg, Theme.CONTROL_BG)
+        Widgets.SetBorderColor(box, Theme.BORDER_SUBTLE)
         searchIcon:SetVertexColor(0.75, 0.66, 0.46, 0.85)
     end)
 

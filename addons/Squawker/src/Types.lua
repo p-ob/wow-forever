@@ -689,6 +689,7 @@
 ---@field editBox EditBox
 ---@field placeholder FontString
 ---@field clearBtn Button
+---@field _alwaysShowClear? boolean
 ---@field SetPlaceholder fun(self: SquawkerSearchBox, text: string)
 ---@field Clear fun(self: SquawkerSearchBox)
 ---@field GetText fun(self: SquawkerSearchBox): string
@@ -1259,6 +1260,7 @@
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()
 ---@field UpdateThreadSearchBoxWidth? fun()
+---@field BuildPartyActionsMenuItems? fun(): SquawkerContextMenuItem[]
 ---@field ValidateAllChatTarget? fun()
 ---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
 ---@field ConsumePendingSend? fun(threadId: string, text: string): boolean

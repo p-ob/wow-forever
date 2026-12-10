@@ -812,18 +812,24 @@ return function(T)
                 T.assertEqual(beforeAwards.totals.messageCount, 1, "pre-reset message counted in awards")
                 T.assertEqual(beforeAwards.totals.lootCount, 1, "pre-reset loot counted in awards")
 
-                -- First click arms confirmation without resetting yet
-                local resetBtn = ns._ChatUI.ui.partyResetBtn
-                T.assertNotNil(resetBtn, "party header Reset button exists")
-                T.assertTrue(resetBtn:IsShown(), "party header Reset button shown on live party")
-                resetBtn:GetScript("OnClick")(resetBtn, "LeftButton")
-                T.assertTrue(ns._ChatUI.state.confirmPartyReset, "first click arms confirmPartyReset")
-                T.assertEqual(meterResetCalls, 0, "meter not reset on first click")
-                T.assertEqual(#active.loot, 1, "loot not cleared on first click")
+                -- Group actions menu button is shown on live party and includes Reset Whole Run
+                local actionsBtn = ns._ChatUI.ui.partyActionsBtn
+                T.assertNotNil(actionsBtn, "party header Group actions button exists")
+                T.assertTrue(actionsBtn:IsShown(), "party header Group actions button shown on live party")
+                local menuItems = ns._ChatUI.BuildPartyActionsMenuItems()
+                local resetItem = nil
+                for i = 1, #menuItems do
+                    if type(menuItems[i].label) == "string" and menuItems[i].label:find("Reset Whole Run", 1, true) then
+                        resetItem = menuItems[i]
+                        break
+                    end
+                end
+                T.assertNotNil(resetItem, "Group actions menu includes Reset Whole Run")
+                T.assertEqual(meterResetCalls, 0, "meter not reset before clicking Reset Whole Run")
+                T.assertEqual(#active.loot, 1, "loot not cleared before clicking Reset Whole Run")
 
-                -- Second click resets stats, loot, and awards cutoff while keeping chat log
-                resetBtn:GetScript("OnClick")(resetBtn, "LeftButton")
-                T.assertFalse(ns._ChatUI.state.confirmPartyReset, "second click disarms confirmPartyReset")
+                -- Triggering Reset Whole Run resets stats, loot, and awards cutoff while keeping chat log
+                resetItem.onClick()
                 T.assertEqual(meterResetCalls, 1, "C_DamageMeter.ResetAllCombatSessions called")
                 T.assertEqual(#active.loot, 0, "party loot cleared")
                 T.assertNil(active.stats, "saved party stats snapshot cleared")
