@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Placed the **Deposit Matching** bank button cleanly to the left of the bank Search box and raised its frame level above `BankFrame.NineSlice` / `TitleContainer` so it is never hidden behind the 12.0 bank frame chrome.
+
 ### Changed
 
 - Deduplicated shared secret-value, bag/slot, link-parsing, and formatting helpers into `Util.lua`, and moved `/banker` slash command registration into `Commands.lua`.
