@@ -4,15 +4,15 @@ A lightweight, tank-focused threat and group awareness HUD for **World of Warcra
 
 ## What It Shows
 
-- **Target Threat Meter:** Displays a sorted, class-colored threat list for your current target and highlights your lead over #2 in the header so you know at a glance whether a mob is locked down.
-- **Automatic Safe Mode:** In encounters where detailed threat numbers are restricted, Tanker automatically switches to a clean color-coded aggro status bar (`Tanking`, `Losing Aggro`, `High Threat`, `Safe`) along with who currently has aggro.
-- **Pack Aggro Strip:** While fighting multiple mobs, shows how many nearby off-target enemies are **secure**, **slipping**, or **loose** so you can catch stray mobs before they reach your healer.
+- **Target Threat Meter:** Displays a sorted, class-colored threat list with class icons for your current target, highlights your lead over #2 in the header, and pins your own bar at the bottom if you fall outside the visible rows.
+- **Automatic Safe Mode:** In encounters where detailed threat numbers are restricted, Tanker automatically switches to a clean color-coded aggro status bar (`Tanking`, `Losing Aggro`, `High Threat`, `Safe`) showing the class-colored player who currently has aggro.
+- **Pack Aggro Strip:** While fighting multiple mobs, displays a segmented color bar for off-target enemies and calls out any loose mob and who it is targeting (hover for the full mob breakdown).
 - **Tank Buff & Stance Watchdog:** Shows a clear reminder banner when your threat buff or stance is missing (Righteous Fury for Paladins, Defensive Stance for Warriors, Bear / Dire Bear Form for Druids).
-- **Healer Watch:** Tracks your group healer's mana percentage, drinking state, and alerts immediately if a healer pulls aggro.
+- **Healer Watch:** Tracks your group healer's mana percentage, drinking state, and alerts immediately with sound and a pulsing border if a healer pulls aggro (hover to see all watched healers).
 
 ## Using Tanker
 
-Drag the Tanker window anywhere on screen while unlocked (positions save automatically). By default, it hides out of combat unless a tank buff is missing or your group's healer is low on mana, drinking, or dead.
+Drag the Tanker window anywhere on screen while unlocked (positions save automatically), or click the lock button in the top-right corner of the title bar. By default, it hides out of combat unless a tank buff is missing or your group's healer is low on mana, drinking, or dead.
 
 ### Slash Commands
 

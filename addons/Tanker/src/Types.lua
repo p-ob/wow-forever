@@ -60,12 +60,21 @@ TankerDB = nil
 ---@field playerGlobalStatus? integer
 ---@field stateSecret boolean
 
+---@class TankerPackMob
+---@field unit string
+---@field name string
+---@field state "secure"|"slipping"|"loose"|"secret"
+---@field targetName? string
+---@field targetClass? string
+
 ---@class TankerPackSummary
 ---@field engaged integer
 ---@field secure integer
 ---@field slipping integer
 ---@field loose integer
 ---@field secretCount integer
+---@field mobs? TankerPackMob[]
+---@field firstLoose? TankerPackMob
 
 ---@class TankerWatchdogState
 ---@field applicable boolean
@@ -94,6 +103,10 @@ TankerDB = nil
 ---@field SafeUnitClass fun(unit: string): string?
 ---@field SafeUnitIsUnit fun(unit1: string, unit2: string): boolean?
 ---@field GetClassColor fun(classFile?: string): number, number, number
+---@field ColorText fun(text: string, r: number, g: number, b: number): string
+---@field ClassColorText fun(text: string, classFile?: string): string
+---@field SetClassIcon fun(texture: any, classFile?: string): boolean
+---@field FormatRoleIcon fun(role?: string, size?: integer): string
 ---@field GetThreatColor fun(status?: integer): number, number, number
 ---@field FormatNumber fun(value?: number): string
 ---@field FormatPercent fun(value?: number): string

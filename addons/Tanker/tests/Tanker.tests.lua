@@ -4,10 +4,20 @@ local Mock = require("wow_mock")
 local function makeMockTexture()
     return {
         color = nil,
+        shown = true,
+        alpha = 1,
         SetAllPoints = function() end,
         SetPoint = function() end,
+        ClearAllPoints = function() end,
         SetHeight = function() end,
         SetWidth = function() end,
+        SetTexture = function() end,
+        SetTexCoord = function() end,
+        SetVertexColor = function() end,
+        SetAlpha = function(self, a) self.alpha = a end,
+        Show = function(self) self.shown = true end,
+        Hide = function(self) self.shown = false end,
+        IsShown = function(self) return self.shown end,
         SetColorTexture = function(self, r, g, b, a)
             self.color = { r, g, b, a }
         end,
@@ -21,6 +31,8 @@ local function makeMockFontString()
         SetPoint = function() end,
         ClearAllPoints = function() end,
         SetJustifyH = function() end,
+        SetTextColor = function() end,
+        SetWordWrap = function() end,
         SetText = function(self, text)
             self.text = tostring(text or "")
         end,
@@ -660,6 +672,99 @@ return function(T)
                 connected = false
                 eventFrame.scripts["OnEvent"](eventFrame, "UNIT_CONNECTION", "party1")
                 T.assertEqual(f.healerBar.rightText.text, "OFFLINE", "updates to OFFLINE on UNIT_CONNECTION")
+            end,
+        },
+        {
+            name = "pins player row below maxRows when player falls outside top threat entries",
+            fn = function()
+                local ns = loadTanker()
+                _G.InCombatLockdown = function() return true end
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 4 end
+                _G.UnitExists = function(u)
+                    return u == "target" or u == "player" or u == "party1" or u == "party2" or u == "party3"
+                end
+                _G.UnitCanAttack = function() return true end
+                _G.UnitIsDead = function() return false end
+                _G.UnitIsUnit = function(a, b) return a == b end
+                _G.UnitName = function(u)
+                    local map = { target = "Onyxia", player = "You", party1 = "Tank", party2 = "Mage", party3 = "Rogue" }
+                    return map[u]
+                end
+                _G.UnitClass = function(u)
+                    local map = { player = "WARRIOR", party1 = "PALADIN", party2 = "MAGE", party3 = "ROGUE" }
+                    return map[u], map[u]
+                end
+                _G.UnitDetailedThreatSituation = function(u)
+                    if u == "party1" then return true, 3, 100, 100, 1000000 end
+                    if u == "party2" then return false, 1, 80, 80, 800000 end
+                    if u == "party3" then return false, 0, 60, 60, 600000 end
+                    if u == "player" then return false, 0, 30, 30, 300000 end
+                    return nil
+                end
+
+                ns.Store.GetDB().maxRows = 2
+                ns.UI.Init()
+                local f = ns.UI.GetFrame()
+                T.assertTrue(f.pinnedDivider:IsShown(), "shows divider before pinned player row")
+                T.assertTrue(f.pinnedRow:IsShown(), "pins player row when rank > maxRows")
+                T.assertTrue(string.find(f.pinnedRow.leftText.text, "4%.", 1) ~= nil, "shows player's actual rank #4")
+            end,
+        },
+        {
+            name = "captures loose pack mob target and triggers audio alerts on healer aggro or loose mob",
+            fn = function()
+                local ns = loadTanker()
+                local sounds = {}
+                _G.PlaySound = function(id) sounds[#sounds + 1] = id end
+                _G.InCombatLockdown = function() return true end
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitExists = function(u)
+                    return u == "party1" or u == "nameplate1" or u == "nameplate1target"
+                end
+                _G.UnitCanAttack = function(_, u) return u == "nameplate1" end
+                _G.UnitIsDead = function() return false end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitIsConnected = function() return true end
+                _G.UnitIsUnit = function() return false end
+                _G.UnitAffectingCombat = function() return true end
+                _G.UnitGroupRolesAssigned = function(u) return u == "party1" and "HEALER" or "TANK" end
+                _G.UnitName = function(u)
+                    if u == "nameplate1" then return "Defias Pillager" end
+                    if u == "nameplate1target" or u == "party1" then return "Elune" end
+                    return "Player"
+                end
+                _G.UnitClass = function(u)
+                    if u == "party1" or u == "nameplate1target" then return "Priest", "PRIEST" end
+                    return "Paladin", "PALADIN"
+                end
+                _G.UnitPower = function() return 600 end
+                _G.UnitPowerMax = function() return 1000 end
+                _G.C_NamePlate = {
+                    GetNamePlates = function()
+                        return { { namePlateUnitToken = "nameplate1" } }
+                    end,
+                }
+                _G.UnitThreatSituation = function(unit, mob)
+                    if unit == "party1" then return 3 end
+                    if mob == "nameplate1" then return 0 end
+                    return 0
+                end
+
+                local pack = ns.Threat.ScanPackAggro()
+                T.assertEqual(pack.loose, 1, "1 loose mob")
+                T.assertTrue(pack.firstLoose ~= nil, "records firstLoose mob")
+                T.assertEqual(pack.firstLoose.name, "Defias Pillager", "captures loose mob name")
+                T.assertEqual(pack.firstLoose.targetName, "Elune", "captures loose mob target")
+
+                ns.UI.Init()
+                T.assertEqual(#sounds, 1, "fires danger audio alert on healer aggro")
+                local f = ns.UI.GetFrame()
+                T.assertTrue(string.find(f.packFrame.text.text, "Defias Pillager", 1, true) ~= nil, "pack strip names loose mob")
+                T.assertTrue(string.find(f.packFrame.text.text, "Elune", 1, true) ~= nil, "pack strip names mob target")
             end,
         },
     })

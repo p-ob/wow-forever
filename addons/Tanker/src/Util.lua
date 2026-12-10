@@ -28,6 +28,35 @@ local FALLBACK_THREAT_COLORS = {
     [3] = { 0.92, 0.22, 0.22 },
 }
 
+local CLASSIC_CLASS_TCOORDS = {
+    WARRIOR = { 0.00, 0.25, 0.00, 0.25 },
+    MAGE = { 0.25, 0.50, 0.00, 0.25 },
+    ROGUE = { 0.50, 0.75, 0.00, 0.25 },
+    DRUID = { 0.75, 1.00, 0.00, 0.25 },
+    HUNTER = { 0.00, 0.25, 0.25, 0.50 },
+    SHAMAN = { 0.25, 0.50, 0.25, 0.50 },
+    PRIEST = { 0.50, 0.75, 0.25, 0.50 },
+    WARLOCK = { 0.75, 1.00, 0.25, 0.50 },
+    PALADIN = { 0.00, 0.25, 0.50, 0.75 },
+    DEATHKNIGHT = { 0.25, 0.50, 0.50, 0.75 },
+    MONK = { 0.50, 0.75, 0.50, 0.75 },
+    DEMONHUNTER = { 0.75, 1.00, 0.50, 0.75 },
+}
+
+local ROLE_ATLAS_CANDIDATES = {
+    TANK = { "roleicon-tiny-tank", "groupfinder-icon-role-large-tank", "UI-LFG-RoleIcon-Tank-Micro" },
+    HEALER = { "roleicon-tiny-healer", "groupfinder-icon-role-large-healer", "UI-LFG-RoleIcon-Healer-Micro" },
+    DAMAGER = { "roleicon-tiny-dps", "groupfinder-icon-role-large-dps", "UI-LFG-RoleIcon-DPS-Micro" },
+}
+
+local ROLE_FALLBACK_TEX = {
+    TANK = "0:19:22:41",
+    HEALER = "20:39:1:20",
+    DAMAGER = "20:39:22:41",
+}
+
+local roleIconCache = {}
+
 ---@param value any
 ---@return boolean
 function Util.IsSecret(value)
@@ -132,7 +161,100 @@ function Util.GetClassColor(classFile)
             return fb[1], fb[2], fb[3]
         end
     end
-    return 0.65, 0.70, 0.78
+    return 0.82, 0.74, 0.58
+end
+
+---@param text string
+---@param r number
+---@param g number
+---@param b number
+---@return string
+function Util.ColorText(text, r, g, b)
+    local cr = math.max(0, math.min(255, math.floor((r or 1) * 255 + 0.5)))
+    local cg = math.max(0, math.min(255, math.floor((g or 1) * 255 + 0.5)))
+    local cb = math.max(0, math.min(255, math.floor((b or 1) * 255 + 0.5)))
+    return string.format("|cff%02x%02x%02x%s|r", cr, cg, cb, tostring(text or ""))
+end
+
+---@param text string
+---@param classFile? string
+---@return string
+function Util.ClassColorText(text, classFile)
+    local r, g, b = Util.GetClassColor(classFile)
+    return Util.ColorText(text, r, g, b)
+end
+
+---@param atlas string
+---@return boolean
+local function atlasExists(atlas)
+    ---@type any
+    local cTex = _G.C_Texture
+    if type(cTex) == "table" and type(cTex.GetAtlasInfo) == "function" then
+        local ok, info = pcall(cTex.GetAtlasInfo, atlas)
+        return ok and type(info) == "table" and type(info.width) == "number" and info.width > 0
+    end
+    return false
+end
+
+---@param texture any
+---@param classFile? string
+---@return boolean
+function Util.SetClassIcon(texture, classFile)
+    if not texture or type(classFile) ~= "string" or classFile == "" then
+        return false
+    end
+    local atlas = "classicon-" .. string.lower(classFile)
+    if type(texture.SetAtlas) == "function" and atlasExists(atlas) then
+        if type(texture.SetTexCoord) == "function" then
+            texture:SetTexCoord(0, 1, 0, 1)
+        end
+        texture:SetAtlas(atlas, false)
+        return true
+    end
+    local coords = CLASSIC_CLASS_TCOORDS[classFile]
+    if coords and type(texture.SetTexture) == "function" then
+        texture:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+        if type(texture.SetTexCoord) == "function" then
+            texture:SetTexCoord(coords[1] + 0.02, coords[2] - 0.02, coords[3] + 0.02, coords[4] - 0.02)
+        end
+        return true
+    end
+    return false
+end
+
+---@param role? string
+---@param size? integer
+---@return string
+function Util.FormatRoleIcon(role, size)
+    if role ~= "TANK" and role ~= "HEALER" and role ~= "DAMAGER" then
+        return ""
+    end
+    local sz = size or 13
+    local cacheKey = role .. ":" .. tostring(sz)
+    local cached = roleIconCache[cacheKey]
+    if cached ~= nil then
+        return cached
+    end
+
+    ---@type any
+    local cTex = _G.C_Texture
+    if type(cTex) == "table" and type(cTex.GetAtlasInfo) == "function" then
+        local candidates = ROLE_ATLAS_CANDIDATES[role]
+        for i = 1, #candidates do
+            local ok, info = pcall(cTex.GetAtlasInfo, candidates[i])
+            if ok and type(info) == "table" and type(info.width) == "number" and type(info.height) == "number" and info.width > 0 and info.height > 0 then
+                local w = math.floor((info.width / info.height) * sz + 0.5)
+                local markup = string.format("|A:%s:%d:%d:0:-1|a", candidates[i], sz, w)
+                roleIconCache[cacheKey] = markup
+                return markup
+            end
+        end
+    end
+
+    local coords = ROLE_FALLBACK_TEX[role]
+    local markup = string.format("|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:%d:%d:0:-1:64:64:%s|t", sz, sz, coords)
+    roleIconCache[cacheKey] = markup
+    return markup
 end
 
 ---@param status? integer
@@ -188,6 +310,6 @@ end
 function Util.PrintMessage(message)
     local chatFrame = _G.DEFAULT_CHAT_FRAME
     if type(chatFrame) == "table" and type(chatFrame.AddMessage) == "function" then
-        chatFrame:AddMessage("|cff4fb3ffTanker:|r " .. tostring(message))
+        chatFrame:AddMessage("|cffffd100Tanker:|r " .. tostring(message))
     end
 end

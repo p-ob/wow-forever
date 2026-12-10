@@ -323,6 +323,25 @@ function Threat.GetTargetThreatSnapshot()
     }
 end
 
+local PACK_STATE_PRIORITY = {
+    loose = 1,
+    slipping = 2,
+    secret = 3,
+    secure = 4,
+}
+
+---@param a TankerPackMob
+---@param b TankerPackMob
+---@return boolean
+local function sortPackMobs(a, b)
+    local pa = PACK_STATE_PRIORITY[a.state] or 9
+    local pb = PACK_STATE_PRIORITY[b.state] or 9
+    if pa ~= pb then
+        return pa < pb
+    end
+    return a.name < b.name
+end
+
 ---@return TankerPackSummary
 function Threat.ScanPackAggro()
     local summary = {
@@ -331,6 +350,8 @@ function Threat.ScanPackAggro()
         slipping = 0,
         loose = 0,
         secretCount = 0,
+        mobs = {},
+        firstLoose = nil,
     }
 
     local cNamePlate = _G.C_NamePlate
@@ -374,25 +395,60 @@ function Threat.ScanPackAggro()
                 end
 
                 local status, isSec = readThreatSituation("player", unit)
+                ---@type "secure"|"slipping"|"loose"|"secret"|nil
+                local mobState = nil
                 if isSec then
                     if inCombat then
                         summary.engaged = summary.engaged + 1
                         summary.secretCount = summary.secretCount + 1
+                        mobState = "secret"
                     end
                 elseif status ~= nil then
                     summary.engaged = summary.engaged + 1
                     if status == 3 then
                         summary.secure = summary.secure + 1
+                        mobState = "secure"
                     elseif status == 2 then
                         summary.slipping = summary.slipping + 1
+                        mobState = "slipping"
                     else
                         summary.loose = summary.loose + 1
+                        mobState = "loose"
                     end
                 elseif inCombat then
                     summary.engaged = summary.engaged + 1
                     summary.loose = summary.loose + 1
+                    mobState = "loose"
+                end
+
+                if mobState then
+                    local mobName = ns.Util.SafeUnitName(unit) or "Enemy"
+                    local mobTargetName = nil
+                    local mobTargetClass = nil
+                    local mobTargetToken = unit .. "target"
+                    if mobState ~= "secure" and unitExists(mobTargetToken) then
+                        mobTargetName = ns.Util.SafeUnitName(mobTargetToken)
+                        mobTargetClass = ns.Util.SafeUnitClass(mobTargetToken)
+                    end
+                    summary.mobs[#summary.mobs + 1] = {
+                        unit = unit,
+                        name = mobName,
+                        state = mobState,
+                        targetName = mobTargetName,
+                        targetClass = mobTargetClass,
+                    }
                 end
             end
+        end
+    end
+
+    if #summary.mobs > 1 then
+        table.sort(summary.mobs, sortPackMobs)
+    end
+    for i = 1, #summary.mobs do
+        if summary.mobs[i].state == "loose" then
+            summary.firstLoose = summary.mobs[i]
+            break
         end
     end
 
