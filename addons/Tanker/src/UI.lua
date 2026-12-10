@@ -5,17 +5,33 @@ local _, ns = ...
 local UI = {}
 ns.UI = UI
 
-local FRAME_WIDTH = 248
-local PAD = 6
-local HEADER_HEIGHT = 20
-local ROW_HEIGHT = 17
-local ROW_GAP = 2
-local BANNER_HEIGHT = 18
-local COARSE_BAR_HEIGHT = 20
+local FRAME_WIDTH = 256
+local PAD = 9
+local HEADER_HEIGHT = 22
+local ROW_HEIGHT = 18
+local ROW_GAP = 3
+local BANNER_HEIGHT = 20
+local COARSE_BAR_HEIGHT = 22
 local COARSE_SUB_HEIGHT = 15
-local STRIP_HEIGHT = 18
-local HEALER_BAR_HEIGHT = 18
+local STRIP_HEIGHT = 20
+local HEALER_BAR_HEIGHT = 19
 local ALERT_THROTTLE_SECONDS = 3.0
+
+local ADDON_ICON = "Interface\\AddOns\\Tanker\\icon.tga"
+local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
+local PACK_ICON = "Interface\\Icons\\Ability_Defend"
+local HEALER_ICON = "Interface\\Icons\\Spell_Holy_FlashHeal"
+local DRINK_ICON = "Interface\\Icons\\INV_Drink_07"
+local DEFAULT_WATCHDOG_ICON = "Interface\\Icons\\Spell_Holy_SealOfFury"
+
+local WOW_BACKDROP = {
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true,
+    tileSize = 16,
+    edgeSize = 14,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
 
 local mainFrame = nil
 ---@type "auto"|"show"|"hide"
@@ -58,30 +74,52 @@ local function isInAnyGroup()
     return false
 end
 
+---@param fs any
+local function styleFontShadow(fs)
+    if type(fs.SetShadowOffset) == "function" then
+        fs:SetShadowOffset(1, -1)
+    end
+    if type(fs.SetShadowColor) == "function" then
+        fs:SetShadowColor(0, 0, 0, 1)
+    end
+end
+
+---@param tex any
+---@param path string
+---@param crop boolean
+local function applyIconTexture(tex, path, crop)
+    if type(tex.SetTexture) == "function" then
+        tex:SetTexture(path)
+    end
+    if crop and type(tex.SetTexCoord) == "function" then
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+end
+
 ---@param status? integer
 ---@param role TankerEffectiveRole
 ---@return number, number, number
 local function getRoleAwareStatusColor(status, role)
     if type(status) ~= "number" then
-        return 0.35, 0.40, 0.48
+        return 0.48, 0.42, 0.34
     end
     if role == "tank" then
         if status == 3 then
-            return 0.18, 0.70, 0.36
+            return 0.22, 0.68, 0.28
         elseif status == 2 then
-            return 0.95, 0.56, 0.12
+            return 0.92, 0.56, 0.10
         else
-            return 0.88, 0.20, 0.20
+            return 0.85, 0.18, 0.16
         end
     end
     if status == 0 then
-        return 0.18, 0.70, 0.36
+        return 0.22, 0.68, 0.28
     elseif status == 1 then
-        return 0.95, 0.78, 0.14
+        return 0.94, 0.76, 0.12
     elseif status == 2 then
-        return 0.95, 0.48, 0.10
+        return 0.92, 0.46, 0.10
     end
-    return 0.88, 0.20, 0.20
+    return 0.85, 0.18, 0.16
 end
 
 ---@param alertKind "warning"|"danger"
@@ -122,6 +160,7 @@ local function buildTestData()
         active = false,
         missing = true,
         label = "Righteous Fury Missing (Preview)",
+        icon = DEFAULT_WATCHDOG_ICON,
         secret = false,
     }
     local pack = {
@@ -233,27 +272,53 @@ end
 
 ---@param parent any
 ---@param height number
+---@param withIcon? boolean
 ---@return any
-local function createThreatRow(parent, height)
+local function createThreatRow(parent, height, withIcon)
     local bar = CreateFrame("StatusBar", nil, parent)
     bar:SetHeight(height)
-    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetStatusBarTexture(BAR_TEXTURE)
     bar:SetMinMaxValues(0, 100)
     bar:SetValue(0)
 
+    -- Warm recessed stone trough + subtle bronze bevel
     local bg = bar:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(bar)
-    bg:SetColorTexture(0.08, 0.09, 0.12, 0.85)
+    bg:SetColorTexture(0.05, 0.04, 0.03, 0.88)
     bar.bg = bg
 
+    local topEdge = bar:CreateTexture(nil, "BORDER")
+    topEdge:SetHeight(1)
+    topEdge:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
+    topEdge:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+    topEdge:SetColorTexture(0.42, 0.34, 0.18, 0.65)
+
+    local botEdge = bar:CreateTexture(nil, "BORDER")
+    botEdge:SetHeight(1)
+    botEdge:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
+    botEdge:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
+    botEdge:SetColorTexture(0.02, 0.01, 0.01, 0.90)
+
+    local leftOffset = 5
+    if withIcon then
+        local icon = bar:CreateTexture(nil, "OVERLAY")
+        icon:SetWidth(height - 4)
+        icon:SetHeight(height - 4)
+        icon:SetPoint("LEFT", bar, "LEFT", 3, 0)
+        bar.icon = icon
+        leftOffset = height + 3
+    end
+
     local leftText = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    leftText:SetPoint("LEFT", bar, "LEFT", 4, 0)
+    leftText:SetPoint("LEFT", bar, "LEFT", leftOffset, 0)
     leftText:SetJustifyH("LEFT")
+    styleFontShadow(leftText)
     bar.leftText = leftText
 
     local rightText = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    rightText:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
+    rightText:SetPoint("RIGHT", bar, "RIGHT", -5, 0)
     rightText:SetJustifyH("RIGHT")
+    styleFontShadow(rightText)
     bar.rightText = rightText
 
     bar:Hide()
@@ -267,9 +332,11 @@ local function ensureFrame()
     end
 
     local db = ns.Store.GetDB()
-    local f = CreateFrame("Frame", "TankerMainFrame", _G.UIParent)
+    local template = _G.BackdropTemplateMixin and "BackdropTemplate" or nil
+    ---@type any
+    local f = CreateFrame("Frame", "TankerMainFrame", _G.UIParent, template)
     f:SetWidth(FRAME_WIDTH)
-    f:SetHeight(80)
+    f:SetHeight(86)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(not db.locked)
@@ -292,68 +359,87 @@ local function ensureFrame()
         curDB.y = y or 0
     end)
 
-    -- Dark background + crisp 1px border
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(f)
-    bg:SetColorTexture(0.05, 0.06, 0.09, 0.88)
-    f.bg = bg
+    -- Classic WoW beveled gold/bronze tooltip frame
+    if type(f.SetBackdrop) == "function" then
+        f:SetBackdrop(WOW_BACKDROP)
+        if type(f.SetBackdropColor) == "function" then
+            f:SetBackdropColor(0.09, 0.07, 0.05, 0.90)
+        end
+        if type(f.SetBackdropBorderColor) == "function" then
+            f:SetBackdropBorderColor(0.84, 0.69, 0.34, 1.0)
+        end
+        f.hasBackdrop = true
+    else
+        local bg = f:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(f)
+        bg:SetColorTexture(0.09, 0.07, 0.05, 0.90)
+        f.bg = bg
+        f.hasBackdrop = false
+    end
 
-    local topBorder = f:CreateTexture(nil, "BORDER")
-    topBorder:SetHeight(1)
-    topBorder:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-    topBorder:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-    topBorder:SetColorTexture(0.25, 0.30, 0.38, 0.9)
-    f.topBorder = topBorder
-
-    local bottomBorder = f:CreateTexture(nil, "BORDER")
-    bottomBorder:SetHeight(1)
-    bottomBorder:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
-    bottomBorder:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-    bottomBorder:SetColorTexture(0.25, 0.30, 0.38, 0.9)
-    f.bottomBorder = bottomBorder
-
-    local leftBorder = f:CreateTexture(nil, "BORDER")
-    leftBorder:SetWidth(1)
-    leftBorder:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-    leftBorder:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
-    leftBorder:SetColorTexture(0.25, 0.30, 0.38, 0.9)
-    f.leftBorder = leftBorder
-
-    local rightBorder = f:CreateTexture(nil, "BORDER")
-    rightBorder:SetWidth(1)
-    rightBorder:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-    rightBorder:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-    rightBorder:SetColorTexture(0.25, 0.30, 0.38, 0.9)
-    f.rightBorder = rightBorder
-
-    -- Header
+    -- Warm subtle header wash + engraved gold divider
     local headerBg = f:CreateTexture(nil, "ARTWORK")
-    headerBg:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
-    headerBg:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -1)
+    headerBg:SetPoint("TOPLEFT", f, "TOPLEFT", 5, -5)
+    headerBg:SetPoint("TOPRIGHT", f, "TOPRIGHT", -5, -5)
     headerBg:SetHeight(HEADER_HEIGHT)
-    headerBg:SetColorTexture(0.10, 0.12, 0.18, 0.95)
+    headerBg:SetColorTexture(0.16, 0.12, 0.07, 0.65)
     f.headerBg = headerBg
 
-    local titleText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    titleText:SetPoint("LEFT", headerBg, "LEFT", 6, 0)
+    local headerDivider = f:CreateTexture(nil, "ARTWORK")
+    headerDivider:SetHeight(1)
+    headerDivider:SetPoint("TOPLEFT", headerBg, "BOTTOMLEFT", 2, 0)
+    headerDivider:SetPoint("TOPRIGHT", headerBg, "BOTTOMRIGHT", -2, 0)
+    headerDivider:SetColorTexture(0.76, 0.60, 0.25, 0.75)
+    f.headerDivider = headerDivider
+
+    local headerIcon = f:CreateTexture(nil, "OVERLAY")
+    headerIcon:SetWidth(16)
+    headerIcon:SetHeight(16)
+    headerIcon:SetPoint("LEFT", headerBg, "LEFT", 4, 0)
+    applyIconTexture(headerIcon, ADDON_ICON, false)
+    f.headerIcon = headerIcon
+
+    local titleText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    titleText:SetPoint("LEFT", headerIcon, "RIGHT", 5, 0)
     titleText:SetJustifyH("LEFT")
+    styleFontShadow(titleText)
     titleText:SetText("Tanker")
     f.titleText = titleText
 
     local summaryText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    summaryText:SetPoint("RIGHT", headerBg, "RIGHT", -6, 0)
+    summaryText:SetPoint("RIGHT", headerBg, "RIGHT", -5, 0)
     summaryText:SetJustifyH("RIGHT")
+    styleFontShadow(summaryText)
     summaryText:SetText("")
     f.summaryText = summaryText
 
-    -- Watchdog banner
+    -- Watchdog banner (with class spell icon)
     local watchdogFrame = CreateFrame("Frame", nil, f)
     watchdogFrame:SetHeight(BANNER_HEIGHT)
     local watchdogBg = watchdogFrame:CreateTexture(nil, "BACKGROUND")
     watchdogBg:SetAllPoints(watchdogFrame)
-    watchdogBg:SetColorTexture(0.65, 0.25, 0.08, 0.92)
-    local watchdogText = watchdogFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    watchdogText:SetPoint("CENTER", watchdogFrame, "CENTER", 0, 0)
+    watchdogBg:SetColorTexture(0.45, 0.14, 0.06, 0.90)
+    local watchdogBorderTop = watchdogFrame:CreateTexture(nil, "BORDER")
+    watchdogBorderTop:SetHeight(1)
+    watchdogBorderTop:SetPoint("TOPLEFT", watchdogFrame, "TOPLEFT", 0, 0)
+    watchdogBorderTop:SetPoint("TOPRIGHT", watchdogFrame, "TOPRIGHT", 0, 0)
+    watchdogBorderTop:SetColorTexture(0.88, 0.50, 0.16, 0.85)
+    local watchdogBorderBot = watchdogFrame:CreateTexture(nil, "BORDER")
+    watchdogBorderBot:SetHeight(1)
+    watchdogBorderBot:SetPoint("BOTTOMLEFT", watchdogFrame, "BOTTOMLEFT", 0, 0)
+    watchdogBorderBot:SetPoint("BOTTOMRIGHT", watchdogFrame, "BOTTOMRIGHT", 0, 0)
+    watchdogBorderBot:SetColorTexture(0.88, 0.50, 0.16, 0.85)
+    local watchdogIcon = watchdogFrame:CreateTexture(nil, "OVERLAY")
+    watchdogIcon:SetWidth(14)
+    watchdogIcon:SetHeight(14)
+    watchdogIcon:SetPoint("LEFT", watchdogFrame, "LEFT", 4, 0)
+    applyIconTexture(watchdogIcon, DEFAULT_WATCHDOG_ICON, true)
+    watchdogFrame.icon = watchdogIcon
+    local watchdogText = watchdogFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    watchdogText:SetPoint("LEFT", watchdogIcon, "RIGHT", 5, 0)
+    watchdogText:SetPoint("RIGHT", watchdogFrame, "RIGHT", -4, 0)
+    watchdogText:SetJustifyH("LEFT")
+    styleFontShadow(watchdogText)
     watchdogFrame.text = watchdogText
     watchdogFrame:Hide()
     f.watchdogFrame = watchdogFrame
@@ -361,41 +447,56 @@ local function ensureFrame()
     -- Detailed rows pool
     f.rows = {}
     for i = 1, 12 do
-        f.rows[i] = createThreatRow(f, ROW_HEIGHT)
+        f.rows[i] = createThreatRow(f, ROW_HEIGHT, false)
     end
 
     -- Coarse bar + subtext
-    local coarseBar = createThreatRow(f, COARSE_BAR_HEIGHT)
+    local coarseBar = createThreatRow(f, COARSE_BAR_HEIGHT, false)
     f.coarseBar = coarseBar
 
     local coarseSub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     coarseSub:SetJustifyH("LEFT")
+    styleFontShadow(coarseSub)
     coarseSub:Hide()
     f.coarseSub = coarseSub
 
     -- Empty target text
     local emptyText = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     emptyText:SetJustifyH("CENTER")
+    styleFontShadow(emptyText)
     emptyText:SetText("No hostile target")
     emptyText:Hide()
     f.emptyText = emptyText
 
-    -- Pack Aggro strip
+    -- Pack Aggro strip (warm stone inset + shield icon)
     local packFrame = CreateFrame("Frame", nil, f)
     packFrame:SetHeight(STRIP_HEIGHT)
     local packBg = packFrame:CreateTexture(nil, "BACKGROUND")
     packBg:SetAllPoints(packFrame)
-    packBg:SetColorTexture(0.09, 0.11, 0.15, 0.92)
+    packBg:SetColorTexture(0.12, 0.09, 0.06, 0.82)
+    local packTop = packFrame:CreateTexture(nil, "BORDER")
+    packTop:SetHeight(1)
+    packTop:SetPoint("TOPLEFT", packFrame, "TOPLEFT", 0, 0)
+    packTop:SetPoint("TOPRIGHT", packFrame, "TOPRIGHT", 0, 0)
+    packTop:SetColorTexture(0.45, 0.36, 0.20, 0.55)
+    local packIcon = packFrame:CreateTexture(nil, "OVERLAY")
+    packIcon:SetWidth(14)
+    packIcon:SetHeight(14)
+    packIcon:SetPoint("LEFT", packFrame, "LEFT", 4, 0)
+    applyIconTexture(packIcon, PACK_ICON, true)
+    packFrame.icon = packIcon
     local packText = packFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    packText:SetPoint("LEFT", packFrame, "LEFT", 5, 0)
-    packText:SetPoint("RIGHT", packFrame, "RIGHT", -5, 0)
+    packText:SetPoint("LEFT", packIcon, "RIGHT", 5, 0)
+    packText:SetPoint("RIGHT", packFrame, "RIGHT", -4, 0)
     packText:SetJustifyH("LEFT")
+    styleFontShadow(packText)
     packFrame.text = packText
     packFrame:Hide()
     f.packFrame = packFrame
 
-    -- Healer Watch strip
-    local healerBar = createThreatRow(f, HEALER_BAR_HEIGHT)
+    -- Healer Watch strip (with Flash Heal / Drink icon)
+    local healerBar = createThreatRow(f, HEALER_BAR_HEIGHT, true)
+    applyIconTexture(healerBar.icon, HEALER_ICON, true)
     f.healerBar = healerBar
 
     mainFrame = f
@@ -407,10 +508,9 @@ end
 ---@param g number
 ---@param b number
 local function setBorderColor(f, r, g, b)
-    f.topBorder:SetColorTexture(r, g, b, 0.95)
-    f.bottomBorder:SetColorTexture(r, g, b, 0.95)
-    f.leftBorder:SetColorTexture(r, g, b, 0.95)
-    f.rightBorder:SetColorTexture(r, g, b, 0.95)
+    if f.hasBackdrop and type(f.SetBackdropBorderColor) == "function" then
+        f:SetBackdropBorderColor(r, g, b, 1.0)
+    end
 end
 
 ---@param healers TankerHealerEntry[]
@@ -485,66 +585,67 @@ function UI.Refresh()
 
     f:Show()
 
-    -- Header title + mode tag
-    local roleTag = role == "tank" and "|cff66ccffTANK|r" or "|cffffcc66DPS|r"
+    -- Header title + warm WoW role/mode tag
+    local roleTag = role == "tank" and "|cffe6cc80Tank|r" or "|cffff9f40DPS|r"
     local modeTag = ""
     if testMode ~= "off" then
-        modeTag = " |cffaaaaaa[TEST]|r"
+        modeTag = " |cffcbb994[Preview]|r"
     elseif snapshot.mode == "coarse" then
-        modeTag = " |cff88dd88[SAFE]|r"
+        modeTag = " |cff7fd47f[Safe]|r"
     end
-    f.titleText:SetText("Tanker " .. roleTag .. modeTag)
+    f.titleText:SetText("Tanker |cff8c7853-|r " .. roleTag .. modeTag)
 
     -- Header right summary
     if snapshot.mode == "detailed" then
         if type(snapshot.leadRaw) == "number" and snapshot.secondPct then
-            local leadColor = snapshot.secondPct >= 90 and "|cffff6644" or (snapshot.secondPct >= 80 and "|cffffbb33" or "|cff55dd77")
+            local leadColor = snapshot.secondPct >= 90 and "|cffff5544" or (snapshot.secondPct >= 80 and "|cffffb833" or "|cff66dd77")
             f.summaryText:SetText(string.format("%s+%s|r (#2 %s)", leadColor, ns.Util.FormatNumber(snapshot.leadRaw), ns.Util.FormatPercent(snapshot.secondPct)))
         elseif type(snapshot.gapToTankRaw) == "number" then
             f.summaryText:SetText(string.format("|cffff9944-%s|r to tank", ns.Util.FormatNumber(snapshot.gapToTankRaw)))
         elseif snapshot.playerEntry and snapshot.playerEntry.isTanking then
-            f.summaryText:SetText("|cff55dd77Solo Lead|r")
+            f.summaryText:SetText("|cff66dd77Solo Lead|r")
         else
             f.summaryText:SetText(snapshot.targetName or "")
         end
     elseif snapshot.mode == "coarse" then
         f.summaryText:SetText(snapshot.targetName or "Target")
     else
-        f.summaryText:SetText(inCombat and "In Combat" or "Standby")
+        f.summaryText:SetText(inCombat and "|cffe6d2a2In Combat|r" or "|cffb3a282Standby|r")
     end
 
-    -- Border alert accent
-    local borderR, borderG, borderB = 0.25, 0.30, 0.38
+    -- Classic gold border by default; shifts to amber/crimson on warnings
+    local borderR, borderG, borderB = 0.84, 0.69, 0.34
     if showHealerStrip and healers[1].hasAggro then
-        borderR, borderG, borderB = 0.95, 0.20, 0.20
+        borderR, borderG, borderB = 0.96, 0.22, 0.20
     elseif role == "tank" and snapshot.hasTarget and type(snapshot.status) == "number" then
         if snapshot.status <= 1 then
-            borderR, borderG, borderB = 0.92, 0.22, 0.22
+            borderR, borderG, borderB = 0.94, 0.22, 0.20
         elseif snapshot.status == 2 then
-            borderR, borderG, borderB = 0.95, 0.58, 0.12
+            borderR, borderG, borderB = 0.98, 0.60, 0.14
         end
     elseif role == "dps" and snapshot.hasTarget and type(snapshot.status) == "number" then
         if snapshot.status >= 2 then
-            borderR, borderG, borderB = 0.92, 0.22, 0.22
+            borderR, borderG, borderB = 0.94, 0.22, 0.20
         elseif snapshot.status == 1 then
-            borderR, borderG, borderB = 0.95, 0.78, 0.14
+            borderR, borderG, borderB = 0.98, 0.78, 0.16
         end
     elseif pack.loose > 0 then
-        borderR, borderG, borderB = 0.92, 0.25, 0.25
+        borderR, borderG, borderB = 0.94, 0.24, 0.20
     elseif showWatchdogBanner then
-        borderR, borderG, borderB = 0.92, 0.50, 0.12
+        borderR, borderG, borderB = 0.96, 0.54, 0.14
     end
     setBorderColor(f, borderR, borderG, borderB)
 
     -- Layout vertical stack
-    local yOffset = HEADER_HEIGHT + 4
+    local yOffset = HEADER_HEIGHT + 10
 
     -- 1. Watchdog banner
     if showWatchdogBanner then
         f.watchdogFrame:ClearAllPoints()
         f.watchdogFrame:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -yOffset)
         f.watchdogFrame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -yOffset)
-        f.watchdogFrame.text:SetText("! " .. (watchdog.label or "Tank Buff Missing"))
+        applyIconTexture(f.watchdogFrame.icon, watchdog.icon or DEFAULT_WATCHDOG_ICON, true)
+        f.watchdogFrame.text:SetText("|cffffd166" .. (watchdog.label or "Tank Buff Missing") .. "|r")
         f.watchdogFrame:Show()
         yOffset = yOffset + BANNER_HEIGHT + 4
     else
@@ -570,11 +671,11 @@ function UI.Refresh()
             row:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -yOffset)
 
             local r, g, b = ns.Util.GetClassColor(entry.classFile)
-            row:SetStatusBarColor(r, g, b, entry.isPlayer and 0.95 or 0.72)
+            row:SetStatusBarColor(r, g, b, entry.isPlayer and 0.95 or 0.75)
             row:SetMinMaxValues(0, 100)
             row:SetValue(math.min(100, math.max(0, entry.scaledPct)))
 
-            local prefix = entry.isTanking and "*" or tostring(i) .. "."
+            local prefix = entry.isTanking and "|cffffd100*|r" or (tostring(i) .. ".")
             local label = entry.isPlayer and ("|cffffffff" .. prefix .. " " .. entry.name .. "|r") or (prefix .. " " .. entry.name)
             row.leftText:SetText(label)
             row.rightText:SetText(string.format("%s (%s)", ns.Util.FormatNumber(entry.rawThreat), ns.Util.FormatPercent(entry.scaledPct)))
@@ -595,11 +696,11 @@ function UI.Refresh()
         bar.leftText:SetText(snapshot.statusLabel or "Unknown")
         bar.rightText:SetText(snapshot.stateSecret and "Secret" or "Safe Mode")
         bar:Show()
-        yOffset = yOffset + COARSE_BAR_HEIGHT + 2
+        yOffset = yOffset + COARSE_BAR_HEIGHT + 3
 
         local subText = snapshot.targetOfTarget
-            and ("Aggro: " .. snapshot.targetOfTarget)
-            or (snapshot.stateSecret and "Combat values restricted" or "Aggro: --")
+            and ("|cffe6cc80Aggro:|r " .. snapshot.targetOfTarget)
+            or (snapshot.stateSecret and "|cffb3a282Combat values restricted|r" or "|cffe6cc80Aggro:|r --")
         f.coarseSub:ClearAllPoints()
         f.coarseSub:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 2, -yOffset)
         f.coarseSub:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD - 2, -yOffset)
@@ -611,35 +712,35 @@ function UI.Refresh()
         f.emptyText:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -yOffset)
         f.emptyText:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -yOffset)
         if snapshot.hasTarget then
-            f.emptyText:SetText("No threat on target")
+            f.emptyText:SetText("|cff9f927aNo threat on target|r")
         else
-            f.emptyText:SetText("No hostile target")
+            f.emptyText:SetText("|cff9f927aNo hostile target|r")
         end
         f.emptyText:Show()
-        yOffset = yOffset + 16 + 3
+        yOffset = yOffset + 16 + 4
     end
 
     -- 3. Pack Aggro strip
     if showPackStrip then
         local parts = {}
         if pack.secure > 0 then
-            parts[#parts + 1] = string.format("|cff55dd77%d secure|r", pack.secure)
+            parts[#parts + 1] = string.format("|cff66dd77%d Secure|r", pack.secure)
         end
         if pack.slipping > 0 then
-            parts[#parts + 1] = string.format("|cffffaa33%d slipping|r", pack.slipping)
+            parts[#parts + 1] = string.format("|cffffb033%d Slipping|r", pack.slipping)
         end
         if pack.loose > 0 then
-            parts[#parts + 1] = string.format("|cffff4444%d loose|r", pack.loose)
+            parts[#parts + 1] = string.format("|cffff4d4d%d Loose|r", pack.loose)
         end
         if pack.secretCount > 0 then
-            parts[#parts + 1] = string.format("|cffaaaaaa%d hidden|r", pack.secretCount)
+            parts[#parts + 1] = string.format("|cffb3a282%d Hidden|r", pack.secretCount)
         end
         f.packFrame:ClearAllPoints()
         f.packFrame:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -yOffset)
         f.packFrame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -yOffset)
-        f.packFrame.text:SetText("Pack: " .. table.concat(parts, " | "))
+        f.packFrame.text:SetText("|cffe6cc80Pack:|r " .. table.concat(parts, " |cff7a6a50/|r "))
         f.packFrame:Show()
-        yOffset = yOffset + STRIP_HEIGHT + 3
+        yOffset = yOffset + STRIP_HEIGHT + 4
     else
         f.packFrame:Hide()
     end
@@ -651,30 +752,31 @@ function UI.Refresh()
         hBar:ClearAllPoints()
         hBar:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -yOffset)
         hBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -yOffset)
+        applyIconTexture(hBar.icon, h.isDrinking and DRINK_ICON or HEALER_ICON, true)
 
         hBar:SetMinMaxValues(0, 100)
         if h.hasAggro then
-            hBar:SetStatusBarColor(0.90, 0.18, 0.18, 0.95)
+            hBar:SetStatusBarColor(0.88, 0.16, 0.16, 0.95)
             hBar:SetValue(100)
         elseif h.isDead or h.isOffline then
-            hBar:SetStatusBarColor(0.45, 0.45, 0.48, 0.85)
+            hBar:SetStatusBarColor(0.45, 0.42, 0.38, 0.85)
             hBar:SetValue(0)
         elseif type(h.manaPct) == "number" then
             if h.manaPct < 25 then
-                hBar:SetStatusBarColor(0.92, 0.42, 0.12, 0.92)
+                hBar:SetStatusBarColor(0.90, 0.42, 0.10, 0.92)
             elseif h.isDrinking then
-                hBar:SetStatusBarColor(0.20, 0.65, 0.95, 0.92)
+                hBar:SetStatusBarColor(0.18, 0.62, 0.92, 0.92)
             else
-                hBar:SetStatusBarColor(0.18, 0.48, 0.88, 0.90)
+                hBar:SetStatusBarColor(0.12, 0.44, 0.88, 0.92)
             end
             hBar:SetValue(h.manaPct)
         else
-            hBar:SetStatusBarColor(0.25, 0.45, 0.72, 0.80)
+            hBar:SetStatusBarColor(0.22, 0.44, 0.72, 0.82)
             hBar:SetValue(100)
         end
 
         local extra = #healers > 1 and string.format(" (+%d)", #healers - 1) or ""
-        hBar.leftText:SetText("Healer: " .. h.name .. extra)
+        hBar.leftText:SetText(h.name .. extra)
 
         local rightStatus
         if h.hasAggro then
@@ -698,12 +800,12 @@ function UI.Refresh()
         end
         hBar.rightText:SetText(rightStatus)
         hBar:Show()
-        yOffset = yOffset + HEALER_BAR_HEIGHT + 3
+        yOffset = yOffset + HEALER_BAR_HEIGHT + 4
     else
         f.healerBar:Hide()
     end
 
-    f:SetHeight(yOffset + 3)
+    f:SetHeight(yOffset + 5)
 end
 
 function UI.OnTargetChanged()
