@@ -46,6 +46,7 @@ local state = {
     confirmPartyResetToken = 0,
     confirmPartyReinvite = false,
     confirmPartyReinviteToken = 0,
+    partySearchOpen = false,
     threadSearchQuery = "",
     localSubMode = "SAY",
     spokenLanguageId = nil,
@@ -330,6 +331,7 @@ function ChatUI.SelectThread(threadId)
         state.confirmPartyLeave = false
         state.confirmPartyReset = false
         state.confirmPartyReinvite = false
+        state.partySearchOpen = false
         state.pinnedToBottom = true
         state.threadSearchQuery = ""
         if ui.threadSearchBox then
@@ -351,6 +353,7 @@ function ChatWindow.ResetState()
     state.confirmPartyLeave = false
     state.confirmPartyReset = false
     state.confirmPartyReinvite = false
+    state.partySearchOpen = false
     state.pinnedToBottom = true
     state.threadSearchQuery = ""
     state.drafts = {}
@@ -443,6 +446,9 @@ function ChatUI.UpdateSidebarToggleButton()
             btn._unreadLabel:Hide()
         end
         Widgets.SetBorderColor(btn, Theme.BORDER_SUBTLE)
+    end
+    if ChatUI.UpdateThreadSearchBoxWidth then
+        ChatUI.UpdateThreadSearchBoxWidth()
     end
 end
 

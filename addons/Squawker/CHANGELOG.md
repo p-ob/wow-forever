@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Decluttered Party header (`Group` menu & collapsible filter)**: combined the Party header's `Voice`, `Reset`, and `Leave` buttons into a single compact **Group** dropdown menu (keeping quick `Mute`/`Deaf` controls visible only while connected to voice), and collapsed the Party Chat filter box into a magnifying-glass icon button that expands on click and collapses when cleared.
+
+### Fixed
+- **Chat header alignment & filter sizing**: sized the chat header filter box dynamically based on the active thread title and visible right-side action buttons so longer titles are no longer truncated, and aligned top-row header controls to a uniform 20px height without crowding the subtitle line.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

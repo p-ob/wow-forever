@@ -1259,6 +1259,7 @@
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()
 ---@field UpdateThreadSearchBoxWidth? fun()
+---@field BuildPartyActionsMenuItems? fun(): SquawkerContextMenuItem[]
 ---@field ValidateAllChatTarget? fun()
 ---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
 ---@field ConsumePendingSend? fun(threadId: string, text: string): boolean
