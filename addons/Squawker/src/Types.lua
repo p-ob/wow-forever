@@ -689,6 +689,7 @@
 ---@field editBox EditBox
 ---@field placeholder FontString
 ---@field clearBtn Button
+---@field _alwaysShowClear? boolean
 ---@field SetPlaceholder fun(self: SquawkerSearchBox, text: string)
 ---@field Clear fun(self: SquawkerSearchBox)
 ---@field GetText fun(self: SquawkerSearchBox): string

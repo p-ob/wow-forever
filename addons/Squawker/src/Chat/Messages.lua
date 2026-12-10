@@ -905,7 +905,7 @@ local function anchorThreadTitle(hasSub, rightAnchor, rightRelTop)
     local rAnchor = rightAnchor or ui._threadTitleRightAnchor or ui.threadSearchBox
     local rRelTop = rightRelTop or ui._threadTitleRightRelTop or "TOPLEFT"
     local rRelMid = (rRelTop == "TOPRIGHT") and "RIGHT" or "LEFT"
-    local rTopY = (rRelTop == "TOPRIGHT") and -7 or -3
+    local rTopY = (rRelTop == "TOPRIGHT") and -8 or -3
     ui.threadTitle:ClearAllPoints()
     if ui.sidebarToggleBtn then
         if hasSub then
@@ -917,7 +917,7 @@ local function anchorThreadTitle(hasSub, rightAnchor, rightRelTop)
         end
     else
         if hasSub then
-            ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -7)
+            ui.threadTitle:SetPoint("TOPLEFT", ui.threadHeader, "TOPLEFT", 8, -8)
             ui.threadTitle:SetPoint("TOPRIGHT", rAnchor, rRelTop, -8, rTopY)
         else
             ui.threadTitle:SetPoint("LEFT", ui.threadHeader, "LEFT", 8, 0)
@@ -1127,11 +1127,15 @@ function ChatUI.RenderActiveConversation()
             if partyAnchor then
                 ui.partySearchBtn:SetPoint("RIGHT", partyAnchor, "LEFT", -4, 0)
             else
-                ui.partySearchBtn:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -4)
+                ui.partySearchBtn:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -5)
             end
         end
     end
 
+    ui.threadSearchBox._alwaysShowClear = isPartyChat and state.partySearchOpen and true or false
+    if ui.threadSearchBox.clearBtn then
+        ui.threadSearchBox.clearBtn:SetShown(hasSearchQuery or ui.threadSearchBox._alwaysShowClear)
+    end
     ui.threadSearchBox:SetShown(showThreadSearch)
     if showThreadSearch and ui.threadSearchBox and ui.threadHeader then
         ui.threadSearchBox:ClearAllPoints()
@@ -1141,10 +1145,10 @@ function ChatUI.RenderActiveConversation()
             if partyAnchor then
                 ui.threadSearchBox:SetPoint("RIGHT", partyAnchor, "LEFT", -6, 0)
             else
-                ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -4)
+                ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -5)
             end
         else
-            ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -4)
+            ui.threadSearchBox:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -5)
         end
     end
     if ui.filteredToggleBtn then
@@ -1917,7 +1921,7 @@ function ChatUI.UpdateThreadSearchBoxWidth()
         end
     end
     local minTitleW = (measuredTitleW > 0)
-        and math.min(240, math.max(96, math.ceil(measuredTitleW) + 4))
+        and math.max(96, math.ceil(measuredTitleW) + 4)
         or (hasRightNeighbor and 160 or 110)
 
     local hardMax = math.max(64, math.floor(availW - 80))
@@ -1939,7 +1943,7 @@ function ChatUI.BuildConversationPane(rightPane)
 
     local sidebarToggleBtn = CreateFrame("Button", nil, threadHeader) --[[@as SquawkerStyledButton]]
     sidebarToggleBtn:SetSize(22, 20)
-    sidebarToggleBtn:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 6, -4)
+    sidebarToggleBtn:SetPoint("TOPLEFT", threadHeader, "TOPLEFT", 6, -5)
     Widgets.StylePanel(sidebarToggleBtn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
     local toggleIcon = Widgets.CreateChevronTexture(sidebarToggleBtn, 10, "left")
@@ -2014,7 +2018,7 @@ function ChatUI.BuildConversationPane(rightPane)
         end
     end)
     ui.threadSearchBox:SetSize(180, 20)
-    ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+    ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -5)
     if ui.threadSearchBox.editBox and ui.threadSearchBox.editBox.HookScript then
         ui.threadSearchBox.editBox:HookScript("OnEditFocusLost", function(self)
             if state.partySearchOpen and (self:GetText() or "") == "" and (state.threadSearchQuery or "") == "" then
@@ -2023,10 +2027,19 @@ function ChatUI.BuildConversationPane(rightPane)
             end
         end)
     end
+    if ui.threadSearchBox.clearBtn and ui.threadSearchBox.clearBtn.HookScript then
+        ui.threadSearchBox.clearBtn:HookScript("OnClick", function()
+            if state.partySearchOpen then
+                state.threadSearchQuery = ""
+                state.partySearchOpen = false
+                ChatUI.RenderActiveConversation()
+            end
+        end)
+    end
 
     local partySearchBtn = CreateFrame("Button", nil, threadHeader) --[[@as SquawkerStyledButton]]
     partySearchBtn:SetSize(22, 20)
-    partySearchBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+    partySearchBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -5)
     Widgets.StylePanel(partySearchBtn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
     local partySearchIcon = partySearchBtn:CreateTexture(nil, "ARTWORK")
     partySearchIcon:SetSize(11, 11)
@@ -2162,7 +2175,7 @@ function ChatUI.BuildConversationPane(rightPane)
             ns.UI.OpenPlayerProfile(val)
         end
     end)
-    ui.dmProfileBtn:SetSize(54, 20)
+    ui.dmProfileBtn:SetSize(54, 22)
     ui.dmProfileBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
     ui.dmProfileBtn:Hide()
     Widgets.AttachTooltip(ui.dmProfileBtn, "Player Profile", "Open this player's standalone profile & history window.")
@@ -2178,7 +2191,7 @@ function ChatUI.BuildConversationPane(rightPane)
             end
         end
     end)
-    ui.dmWhoBtn:SetSize(42, 20)
+    ui.dmWhoBtn:SetSize(42, 22)
     ui.dmWhoBtn:SetPoint("RIGHT", ui.dmProfileBtn, "LEFT", -4, 0)
     ui.dmWhoBtn:Hide()
     Widgets.AttachTooltip(ui.dmWhoBtn, "Live /who", function()
@@ -2338,7 +2351,7 @@ function ChatUI.BuildConversationPane(rightPane)
     ui.partyActionsBtn = Widgets.CreateActionButton(threadHeader, "Group", function()
         Widgets.ShowContextMenu("Group Actions", ChatUI.BuildPartyActionsMenuItems(), { anchor = ui.partyActionsBtn })
     end)
-    ui.partyActionsBtn:SetSize(52, 20)
+    ui.partyActionsBtn:SetSize(54, 22)
     ui.partyActionsBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
     ui.partyActionsBtn:Hide()
     Widgets.AttachTooltip(ui.partyActionsBtn, "Group Actions", "Party voice chat, reset stats/loot/awards, or leave group.")
@@ -2348,7 +2361,7 @@ function ChatUI.BuildConversationPane(rightPane)
             Actions.ToggleVoiceMuted()
         end
     end)
-    ui.partyVoiceMuteBtn:SetSize(44, 20)
+    ui.partyVoiceMuteBtn:SetSize(44, 22)
     ui.partyVoiceMuteBtn:SetPoint("RIGHT", ui.partyActionsBtn, "LEFT", -4, 0)
     ui.partyVoiceMuteBtn:Hide()
     Widgets.AttachTooltip(ui.partyVoiceMuteBtn, function()
@@ -2360,7 +2373,7 @@ function ChatUI.BuildConversationPane(rightPane)
             Actions.ToggleVoiceDeafened()
         end
     end)
-    ui.partyVoiceDeafBtn:SetSize(40, 20)
+    ui.partyVoiceDeafBtn:SetSize(40, 22)
     ui.partyVoiceDeafBtn:SetPoint("RIGHT", ui.partyVoiceMuteBtn, "LEFT", -4, 0)
     ui.partyVoiceDeafBtn:Hide()
     Widgets.AttachTooltip(ui.partyVoiceDeafBtn, function()

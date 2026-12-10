@@ -255,7 +255,27 @@ return function(T)
                 T.assertEqual(ChatUI.ui.threadSearchBox:GetHeight(), 20, "filter input height matches 20px party header buttons")
                 T.assertTrue(searchW >= 140 and searchW <= 240, "expanded filter input has generous width alongside Group button (got " .. tostring(searchW) .. ")")
 
+                -- Longer titles (>240px) reserve their full measured width when the header can fit them
+                ChatUI.ui.threadTitle.GetUnboundedStringWidth = function()
+                    return 300
+                end
+                ChatUI.UpdateThreadSearchBoxWidth()
+                local longTitleSearchW = ChatUI.ui.threadSearchBox:GetWidth()
+                T.assertTrue(longTitleSearchW >= 96 and longTitleSearchW <= 150, "filter input shrinks to fit 300px title without 240px cap (got " .. tostring(longTitleSearchW) .. ")")
+
+                -- Clicking clear button collapses the party filter even when editBox was already blurred
+                ChatUI.state.threadSearchQuery = "pull"
+                ChatUI.ui.threadSearchBox.editBox:SetText("pull")
+                ChatUI.ui.threadSearchBox.editBox:ClearFocus()
+                ChatUI.RenderActiveConversation()
+                T.assertTrue(ChatUI.ui.threadSearchBox:IsShown(), "filter stays open while query is non-empty")
+                ChatUI.ui.threadSearchBox.clearBtn:GetScript("OnClick")(ChatUI.ui.threadSearchBox.clearBtn)
+                T.assertFalse(ChatUI.state.partySearchOpen, "clear button collapses partySearchOpen even when blurred")
+                T.assertFalse(ChatUI.ui.threadSearchBox:IsShown(), "filter box hides after clear button click")
+                T.assertTrue(ChatUI.ui.partySearchBtn:IsShown(), "search icon reappears after clear button click")
+
                 -- When Voice Mute + Deaf are also shown, expanded search box compacts cleanly
+                ChatUI.ui.partySearchBtn:GetScript("OnClick")(ChatUI.ui.partySearchBtn)
                 ChatUI.ui.partyVoiceMuteBtn:Show()
                 ChatUI.ui.partyVoiceDeafBtn:Show()
                 ChatUI.UpdateThreadSearchBoxWidth()

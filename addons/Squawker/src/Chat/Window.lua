@@ -13,8 +13,8 @@ ns.UI = ns.UI or {}
 local ChatWindow = {}
 ns.UI.ChatWindow = ChatWindow
 
-local HEADER_HEIGHT = 44
-local COMPACT_HEADER_HEIGHT = 28
+local HEADER_HEIGHT = 46
+local COMPACT_HEADER_HEIGHT = 30
 local COMPOSE_HEIGHT = 28
 
 -- Grouped into two tables so ChatWindow stays well under Lua 5.1's 60-upvalue-per-function limit
