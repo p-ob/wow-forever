@@ -1460,5 +1460,23 @@ return function(T)
                 T.assertTrue(foundOverflow, "shows overflow summary for remaining item types")
             end,
         },
+        {
+            name = "BankButton raises its frame level above BankFrame.NineSlice and TitleContainer",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                _G.BankFrame = {
+                    GetFrameLevel = function() return 10 end,
+                    NineSlice = { GetFrameLevel = function() return 500 end },
+                    TitleContainer = { GetFrameLevel = function() return 510 end },
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+                local btn = ns.BankButton.GetButton()
+                T.assertTrue(btn ~= nil, "creates deposit button")
+                T.assertEqual(btn.frameLevel, 520, "raises button above NineSlice and TitleContainer")
+            end,
+        },
     })
 end

@@ -112,6 +112,23 @@ local function showButtonTooltip(button)
     end
 end
 
+---@param bankFrame any
+---@return integer
+local function resolveButtonFrameLevel(bankFrame)
+    local maxLevel = 0
+    if type(bankFrame.GetFrameLevel) == "function" then
+        maxLevel = math.max(maxLevel, bankFrame:GetFrameLevel() or 0)
+    end
+    local subframes = { bankFrame.NineSlice, bankFrame.TitleContainer, bankFrame.BankPanel }
+    for i = 1, #subframes do
+        local sub = subframes[i]
+        if type(sub) == "table" and type(sub.GetFrameLevel) == "function" then
+            maxLevel = math.max(maxLevel, sub:GetFrameLevel() or 0)
+        end
+    end
+    return maxLevel + 10
+end
+
 ---@return any
 function BankButton.EnsureButton()
     if depositButton then
@@ -128,10 +145,13 @@ function BankButton.EnsureButton()
         return nil
     end
 
-    btn:SetSize(148, 20)
-    btn:SetPoint("TOPRIGHT", bankFrame, "TOPRIGHT", -30, -1)
-    if type(bankFrame.GetFrameLevel) == "function" and type(btn.SetFrameLevel) == "function" then
-        btn:SetFrameLevel(bankFrame:GetFrameLevel() + 10)
+    btn:SetSize(136, 22)
+    btn:SetPoint("TOPLEFT", bankFrame, "TOPLEFT", 68, -31)
+    if type(bankFrame.GetFrameStrata) == "function" and type(btn.SetFrameStrata) == "function" then
+        btn:SetFrameStrata(bankFrame:GetFrameStrata())
+    end
+    if type(btn.SetFrameLevel) == "function" then
+        btn:SetFrameLevel(resolveButtonFrameLevel(bankFrame))
     end
     btn:SetText("Deposit Matching")
 
@@ -165,6 +185,11 @@ function BankButton.Refresh()
     local btn = BankButton.EnsureButton()
     if not btn then
         return
+    end
+
+    local bankFrame = _G.BankFrame
+    if type(bankFrame) == "table" and type(btn.SetFrameLevel) == "function" then
+        btn:SetFrameLevel(resolveButtonFrameLevel(bankFrame))
     end
 
     if type(btn.Show) == "function" then
