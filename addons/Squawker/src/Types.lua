@@ -890,6 +890,8 @@
 ---@field IsFilterablePublicChannel fun(channelName?: string): boolean
 ---@field GetFriendAlertsEnabled fun(): boolean
 ---@field SetFriendAlertsEnabled fun(enabled: boolean)
+---@field GetAutoAcceptSharedQuests fun(): boolean
+---@field SetAutoAcceptSharedQuests fun(enabled: boolean)
 ---@field IsFriendPinned fun(pinKey?: string): boolean
 ---@field ToggleFriendPinned fun(pinKey?: string): boolean
 ---@field GetMessageTotals fun(): integer, integer
@@ -1111,6 +1113,9 @@
 ---@field GetShareableQuests fun(): SquawkerShareableQuest[]
 ---@field ShareQuestWithParty fun(questID: number, questTitle?: string): boolean
 ---@field ShareAllQuestsWithParty fun(onlyCurrentMap?: boolean): integer
+---@field HandleQuestDetail fun(): boolean
+---@field HandleQuestAcceptConfirm fun(name?: string, questTitle?: string): boolean
+---@field HandleQuestPushInfoMessage fun(message?: string): boolean
 -- Party Voice (Party/Voice.lua)
 ---@field IsVoiceAvailable fun(): boolean
 ---@field GetPartyVoiceChannel fun(): VoiceChatChannel?

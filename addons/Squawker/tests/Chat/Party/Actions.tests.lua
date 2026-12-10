@@ -280,5 +280,127 @@ return function(T)
                 T.assertFalse(ns.Actions.SetPartyRole("INVALID"), "rejects invalid role token")
             end,
         },
+        {
+            name = "ShareAllQuestsWithParty retries quests when a party member reports busy",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                local now = 500
+                _G.GetTime = function() return now end
+                _G.ERR_QUEST_PUSH_BUSY_S = "%s is busy."
+
+                local pendingTimers = {}
+                _G.C_Timer = {
+                    After = function(delay, fn)
+                        table.insert(pendingTimers, { delay = delay, fn = fn })
+                    end,
+                }
+
+                local pushed = {}
+                local selectedQuest = 777
+                _G.C_QuestLog = {
+                    GetNumQuestLogEntries = function() return 2 end,
+                    GetInfo = function(idx)
+                        if idx == 1 then return { questID = 201, title = "Quest One" } end
+                        if idx == 2 then return { questID = 202, title = "Quest Two" } end
+                    end,
+                    IsPushableQuest = function() return true end,
+                    IsOnMap = function() return true end,
+                    GetSelectedQuest = function() return selectedQuest end,
+                    SetSelectedQuest = function(id) selectedQuest = id end,
+                }
+                _G.QuestLogPushQuest = function()
+                    table.insert(pushed, selectedQuest)
+                end
+
+                Mock.SetState({ inGroup = true })
+                local shared = ns.Actions.ShareAllQuestsWithParty(false)
+                T.assertEqual(shared, 2, "initial batch reports 2 quests")
+                T.assertEqual(#pushed, 1, "first quest pushed immediately")
+                T.assertEqual(pushed[1], 201, "pushed quest 201 first")
+
+                -- Advance stagger timer to push quest 202, then simulate party member busy on 202
+                pendingTimers[1].fn()
+                T.assertEqual(#pushed, 2, "second quest pushed on stagger timer")
+                T.assertEqual(pushed[2], 202, "pushed quest 202 second")
+                T.assertEqual(selectedQuest, 777, "selected quest restored after pass")
+
+                local queued = ns.Actions.HandleQuestPushInfoMessage("Bob is busy.")
+                T.assertTrue(queued, "busy message queues current quest for retry")
+                -- Duplicate busy message for same quest in same pass does not duplicate retry entry
+                T.assertFalse(ns.Actions.HandleQuestPushInfoMessage("Alice is busy."), "duplicate busy for same quest deduplicated")
+
+                -- Settle timer schedules retry timer, which re-pushes only quest 202
+                pendingTimers[2].fn()
+                T.assertEqual(#pendingTimers, 3, "retry delay timer scheduled after settle")
+                pendingTimers[3].fn()
+                T.assertEqual(#pushed, 3, "busy quest 202 retried")
+                T.assertEqual(pushed[3], 202, "retried quest is 202")
+                T.assertEqual(selectedQuest, 777, "selected quest restored after retry pass")
+            end,
+        },
+        {
+            name = "Auto-accept shared quests respects setting, Shift bypass, and party-player check",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                local acceptedCount = 0
+                local confirmedCount = 0
+                local hiddenPopups = {}
+                local shiftHeld = false
+                local npcIsPlayer = true
+                local npcInParty = true
+
+                _G.AcceptQuest = function() acceptedCount = acceptedCount + 1 end
+                _G.ConfirmAcceptQuest = function() confirmedCount = confirmedCount + 1 end
+                _G.StaticPopup_Hide = function(which) table.insert(hiddenPopups, which) end
+                _G.IsShiftKeyDown = function() return shiftHeld end
+                _G.QuestGetAutoAccept = function() return false end
+                _G.GetTitleText = function() return "The Defias Brotherhood" end
+                _G.UnitExists = function(u) return u == "questnpc" end
+                _G.UnitIsPlayer = function(u) return u == "questnpc" and npcIsPlayer end
+                _G.UnitInParty = function(u) return u == "questnpc" and npcInParty end
+                _G.UnitInRaid = function() return false end
+
+                Mock.SetState({ inGroup = true })
+
+                -- Disabled by default
+                T.assertFalse(ns.Store.GetAutoAcceptSharedQuests(), "auto-accept disabled by default")
+                T.assertFalse(ns.Actions.HandleQuestDetail(), "does not auto-accept when disabled")
+                T.assertFalse(ns.Actions.HandleQuestAcceptConfirm("Bob", "Escort Quest"), "does not auto-confirm when disabled")
+                T.assertEqual(acceptedCount, 0, "AcceptQuest not called while disabled")
+
+                -- Enable auto-accept
+                ns.Store.SetAutoAcceptSharedQuests(true)
+                T.assertTrue(ns.Store.GetAutoAcceptSharedQuests(), "auto-accept enabled")
+
+                -- Ignores regular NPC quest givers
+                npcIsPlayer = false
+                T.assertFalse(ns.Actions.HandleQuestDetail(), "ignores non-player NPC quest offers")
+                T.assertEqual(acceptedCount, 0, "AcceptQuest not called for NPC")
+
+                -- Accepts shared quest from a party member
+                npcIsPlayer = true
+                T.assertTrue(ns.Actions.HandleQuestDetail(), "auto-accepts quest shared by party member")
+                T.assertEqual(acceptedCount, 1, "AcceptQuest called once")
+
+                -- Shift bypasses both normal shared quests and escort confirmations
+                shiftHeld = true
+                T.assertFalse(ns.Actions.HandleQuestDetail(), "Shift bypasses auto-accept on QUEST_DETAIL")
+                T.assertFalse(ns.Actions.HandleQuestAcceptConfirm("Bob", "Escort Quest"), "Shift bypasses auto-confirm on QUEST_ACCEPT_CONFIRM")
+                T.assertEqual(acceptedCount, 1, "AcceptQuest not called when Shift held")
+                T.assertEqual(confirmedCount, 0, "ConfirmAcceptQuest not called when Shift held")
+
+                -- Confirms escort quest when Shift is not held
+                shiftHeld = false
+                T.assertTrue(ns.Actions.HandleQuestAcceptConfirm("Bob", "Escort Quest"), "auto-confirms escort quest from party")
+                T.assertEqual(confirmedCount, 1, "ConfirmAcceptQuest called once")
+                T.assertEqual(hiddenPopups[1], "QUEST_ACCEPT", "hides QUEST_ACCEPT static popup")
+            end,
+        },
     })
 end

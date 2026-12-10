@@ -154,9 +154,23 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
 
     ui.partyQuestsBtn = Widgets.CreateActionButton(partyTabBar, "Quests", function()
         local quests = Actions.GetShareableQuests and Actions.GetShareableQuests() or {}
+        local autoAccept = Store.GetAutoAcceptSharedQuests and Store.GetAutoAcceptSharedQuests() or false
+        local autoAcceptItem = {
+            label = (autoAccept and "[x] " or "[ ] ") .. "Auto-accept Shared Quests",
+            onClick = function()
+                if Store.SetAutoAcceptSharedQuests then
+                    Store.SetAutoAcceptSharedQuests(not autoAccept)
+                    if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
+                        ns.UI.SettingsWindow.Refresh()
+                    end
+                end
+            end,
+        }
         if #quests == 0 then
             Widgets.ShowContextMenu("Share Quests", {
                 { label = "No shareable quests in your quest log", disabled = true },
+                { isDivider = true },
+                autoAcceptItem,
             }, { anchor = ui.partyQuestsBtn })
             return
         end
@@ -200,6 +214,8 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
                 end,
             })
         end
+        table.insert(items, { isDivider = true })
+        table.insert(items, autoAcceptItem)
         Widgets.ShowContextMenu("Share Quests", items, { anchor = ui.partyQuestsBtn })
     end)
     ui.partyQuestsBtn:SetSize(52, 22)

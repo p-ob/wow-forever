@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Auto-accept quests shared by party**: added an optional **Auto-accept quests shared by party** toggle (in **Settings → Party & Group** and the Party **Quests** menu) that automatically accepts quests and escort confirmations shared by party or raid members (hold **Shift** to bypass).
+- **Smart retry queue for Share All Quests**: when sharing multiple quests with your party, quests that bounce because a party member is busy (`"<Name> is busy"`) are automatically queued and retried shortly afterward.
+
+### Changed
+- **Reorganized Settings sections**: grouped Settings into five clearer sections (**Chat & Appearance**, **Alerts & Filters**, **Party & Group**, **Window & Blizzard UI**, and **Storage & Data**), and surfaced **Auto-reset party stats on new instance** under **Party & Group**.
+
 ### Changed
 - **Decluttered Party header (`Group` menu & collapsible filter)**: combined the Party header's `Voice`, `Reset`, and `Leave` buttons into a single compact **Group** dropdown menu (keeping quick `Mute`/`Deaf` controls visible only while connected to voice), and collapsed the Party Chat filter box into a magnifying-glass icon button that expands on click and collapses when cleared.
 
