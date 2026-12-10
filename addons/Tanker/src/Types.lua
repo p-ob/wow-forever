@@ -72,6 +72,7 @@ TankerDB = nil
 ---@field active boolean
 ---@field missing boolean
 ---@field label? string
+---@field icon? string
 ---@field secret boolean
 
 ---@class TankerHealerEntry

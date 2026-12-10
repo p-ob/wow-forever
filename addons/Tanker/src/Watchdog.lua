@@ -7,9 +7,12 @@ ns.Watchdog = Watchdog
 
 local RIGHTEOUS_FURY_SPELL_ID = 25780
 local RIGHTEOUS_FURY_NAME = "Righteous Fury"
+local RIGHTEOUS_FURY_ICON = "Interface\\Icons\\Spell_Holy_SealOfFury"
 local DEFENSIVE_STANCE_FORM_ID = 18
+local DEFENSIVE_STANCE_ICON = "Interface\\Icons\\Ability_Warrior_DefensiveStance"
 local BEAR_FORM_ID = 5
 local DIRE_BEAR_FORM_ID = 8
+local BEAR_FORM_ICON = "Interface\\Icons\\Ability_Racial_BearForm"
 
 ---@return boolean?, boolean
 local function hasRighteousFury()
@@ -117,6 +120,7 @@ function Watchdog.Check()
             active = active == true,
             missing = active ~= true,
             label = active ~= true and "Righteous Fury Missing" or nil,
+            icon = RIGHTEOUS_FURY_ICON,
             secret = false,
         }
     elseif classFile == "WARRIOR" then
@@ -126,6 +130,7 @@ function Watchdog.Check()
             active = active,
             missing = not active,
             label = not active and "Defensive Stance Missing" or nil,
+            icon = DEFENSIVE_STANCE_ICON,
             secret = false,
         }
     elseif classFile == "DRUID" then
@@ -135,6 +140,7 @@ function Watchdog.Check()
             active = active,
             missing = not active,
             label = not active and "Bear Form Missing" or nil,
+            icon = BEAR_FORM_ICON,
             secret = false,
         }
     end
