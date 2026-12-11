@@ -39,6 +39,36 @@ local FILTER_MODE_OPTIONS = {
     { value = "hide", label = "Hide" },
 }
 
+local CHAT_LAYOUT_OPTIONS = {
+    { value = "auto", label = "Auto (Responsive)" },
+    { value = "horizontal", label = "Horizontal (Side-by-Side)" },
+    { value = "vertical", label = "Vertical (Stacked)" },
+}
+
+---@return string
+local function formatChatLayoutLabel()
+    local cur = Store.GetChatLayoutMode and Store.GetChatLayoutMode() or "auto"
+    for i = 1, #CHAT_LAYOUT_OPTIONS do
+        if CHAT_LAYOUT_OPTIONS[i].value == cur then
+            return CHAT_LAYOUT_OPTIONS[i].label
+        end
+    end
+    return "Auto (Responsive)"
+end
+
+local function openChatLayoutMenu(anchor)
+    local cur = Store.GetChatLayoutMode and Store.GetChatLayoutMode() or "auto"
+    Widgets.ShowSelectMenu("Chat Layout Mode", CHAT_LAYOUT_OPTIONS, cur, function(val)
+        if Store.SetChatLayoutMode then
+            Store.SetChatLayoutMode(val)
+        end
+        SettingsWindow.Refresh()
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.ApplyLayout then
+            ns.UI.ChatWindow.ApplyLayout()
+        end
+    end, { anchor = anchor })
+end
+
 ---@return string
 local function formatFilterModeLabel()
     local cur = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
@@ -550,6 +580,9 @@ function SettingsWindow.Refresh()
     end
     if ui.filterModeDropdown then
         ui.filterModeDropdown.setValue(formatFilterModeLabel())
+    end
+    if ui.chatLayoutDropdown then
+        ui.chatLayoutDropdown.setValue(formatChatLayoutLabel())
     end
     if ui.filterKeywordInput and ui.filterKeywordInput.editBox and not ui.filterKeywordInput.editBox:HasFocus() then
         local fkText = Store.GetFilterKeywordsText()
@@ -1109,6 +1142,15 @@ function SettingsWindow.Mount(parentPane)
         function(checked)
             Store.SetUISoundsEnabled(checked)
         end
+    )
+
+    ui.chatLayoutDropdown, y = createDropdownRow(
+        frame,
+        y,
+        "Chat Layout Mode",
+        "Responsive Chat Layout",
+        "Auto switches between Side-by-Side (landscape) and Stacked (tall portrait) layouts based on window proportions — ideal for secondary or portrait monitors.",
+        openChatLayoutMenu
     )
 
     ui.lockWindowCheck, y = createCheckboxRow(

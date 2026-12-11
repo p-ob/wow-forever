@@ -20,6 +20,7 @@
 ---@field locked? boolean
 ---@field autoCollapseInCombat? boolean
 ---@field sidebarCollapsed? boolean
+---@field chatLayoutMode? "auto"|"horizontal"|"vertical"
 ---@field lastTab? "chat"|"social"|"analytics"
 
 ---@class SquawkerChatWindowConfig
@@ -34,6 +35,7 @@
 ---@field locked? boolean
 ---@field autoCollapseInCombat? boolean
 ---@field sidebarCollapsed? boolean
+---@field chatLayoutMode? "auto"|"horizontal"|"vertical"
 ---@field lastTab? "chat"|"social"|"analytics"
 ---@field lastThreadId? string
 ---@field captureEnter? boolean
@@ -635,6 +637,10 @@
 ---@field MIN_CHAT_HEIGHT integer
 ---@field MAX_CHAT_HEIGHT integer
 ---@field CHAT_SIDEBAR_WIDTH integer
+---@field CHAT_SIDEBAR_MAX_WIDTH? integer
+---@field CHAT_SIDEBAR_VERTICAL_MIN_HEIGHT? integer
+---@field CHAT_SIDEBAR_VERTICAL_MAX_HEIGHT? integer
+---@field CHAT_VERTICAL_ASPECT_RATIO? number
 ---@field DETAIL_WIDTH integer
 ---@field DETAIL_HEIGHT integer
 ---@field TITLE_HEIGHT integer
@@ -759,6 +765,8 @@
 ---@field GetProfileWindowPosition fun(): SquawkerProfileWindowConfig?
 ---@field SaveProfileWindowPosition fun(point?: FramePoint, relativePoint?: FramePoint, x?: number, y?: number)
 ---@field SaveChatWindowSize fun(width: number, height: number)
+---@field GetChatLayoutMode fun(): "auto"|"horizontal"|"vertical"
+---@field SetChatLayoutMode fun(mode?: string)
 ---@field SetChatWindowShown fun(shown: boolean)
 ---@field SetChatWindowCollapsed fun(collapsed: boolean)
 ---@field SetLastChatThread fun(threadId?: string)
@@ -1244,7 +1252,9 @@
 ---@field NotifyExternalBadges fun()
 ---@field UpdateConversationPaneLayout fun()
 ---@field UpdateConfigWarningBanner fun()
----@field ApplySidebarCollapsedState fun(collapsed: boolean, skipPersist?: boolean)
+---@field ApplySidebarCollapsedState fun(collapsed: boolean, skipPersist?: boolean, frameW?: number, frameH?: number, isResize?: boolean)
+---@field ResolveChatOrientation? fun(frameW?: number, frameH?: number): "horizontal"|"vertical"
+---@field ComputeSidebarSize? fun(orientation: "horizontal"|"vertical", bodyW?: number, bodyH?: number): integer
 ---@field UpdateSidebarToggleButton fun()
 ---@field OpenAllChatTargetMenu fun()
 ---@field OpenLocalModeMenu fun()

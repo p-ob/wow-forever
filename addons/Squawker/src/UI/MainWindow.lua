@@ -810,14 +810,60 @@ local function buildTitleBar(parent)
     ui.settingsBtn = settingsBtn
 end
 
+---Computes resize bounds clamped dynamically to the active UIParent viewport (supporting large & multi-monitor spans).
+---@return integer minW, integer minH, integer maxW, integer maxH
+function MainWindow.GetDynamicResizeBounds()
+    local minW = Layout.MIN_CHAT_WIDTH
+    local minH = Layout.MIN_CHAT_HEIGHT
+    local maxW = Layout.MAX_CHAT_WIDTH
+    local maxH = Layout.MAX_CHAT_HEIGHT
+
+    if UIParent and UIParent.GetWidth and UIParent.GetHeight then
+        local uiW = UIParent:GetWidth()
+        local uiH = UIParent:GetHeight()
+        if type(uiW) == "number" and uiW > 0 then
+            maxW = math.max(minW, math.min(maxW, math.floor(uiW - 16)))
+        end
+        if type(uiH) == "number" and uiH > 0 then
+            maxH = math.max(minH, math.min(maxH, math.floor(uiH - 16)))
+        end
+    end
+
+    return minW, minH, maxW, maxH
+end
+
+function MainWindow.SyncResizeBounds()
+    if not ui.frame then
+        return
+    end
+    local minW, minH, maxW, maxH = MainWindow.GetDynamicResizeBounds()
+    if ui.frame.SetResizeBounds then
+        ui.frame:SetResizeBounds(minW, minH, maxW, maxH)
+    end
+    local curW = state.expandedWidth or Layout.CHAT_WIDTH
+    local curH = state.expandedHeight or Layout.CHAT_HEIGHT
+    local clampedW = math.max(minW, math.min(maxW, curW))
+    local clampedH = math.max(minH, math.min(maxH, curH))
+    if clampedW ~= curW or clampedH ~= curH then
+        state.expandedWidth = clampedW
+        state.expandedHeight = clampedH
+        if state.isCollapsed then
+            ui.frame:SetWidth(clampedW)
+        else
+            ui.frame:SetSize(clampedW, clampedH)
+        end
+    end
+end
+
 function MainWindow.Init()
     if ui.frame then
         return
     end
 
     local cfg = Store.GetChatWindowConfig()
-    local initW = math.max(Layout.MIN_CHAT_WIDTH, math.min(Layout.MAX_CHAT_WIDTH, cfg.width or Layout.CHAT_WIDTH))
-    local initH = math.max(Layout.MIN_CHAT_HEIGHT, math.min(Layout.MAX_CHAT_HEIGHT, cfg.height or Layout.CHAT_HEIGHT))
+    local minW, minH, maxW, maxH = MainWindow.GetDynamicResizeBounds()
+    local initW = math.max(minW, math.min(maxW, cfg.width or Layout.CHAT_WIDTH))
+    local initH = math.max(minH, math.min(maxH, cfg.height or Layout.CHAT_HEIGHT))
     state.expandedWidth = initW
     state.expandedHeight = initH
     state.activeTab = Store.GetMainActiveTab()
@@ -829,7 +875,7 @@ function MainWindow.Init()
     frame:SetMovable(true)
     frame:SetResizable(true)
     if frame.SetResizeBounds then
-        frame:SetResizeBounds(Layout.MIN_CHAT_WIDTH, Layout.MIN_CHAT_HEIGHT, Layout.MAX_CHAT_WIDTH, Layout.MAX_CHAT_HEIGHT)
+        frame:SetResizeBounds(minW, minH, maxW, maxH)
     end
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)

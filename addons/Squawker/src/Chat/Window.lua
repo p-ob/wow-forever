@@ -2,6 +2,7 @@
 local _, ns = ...
 
 local Theme = ns.Theme
+local Layout = ns.Layout
 local Util = ns.Util
 local Store = ns.Store
 local Actions = ns.Actions
@@ -74,6 +75,7 @@ local state = {
     lastIncomingDMThreadId = nil,
     lastKeywordSoundAt = 0,
     showFilteredInThread = {},
+    effectiveOrientation = "horizontal",
 }
 
 ---@diagnostic disable-next-line: missing-fields
@@ -407,6 +409,45 @@ local function getOtherThreadsUnreadCount()
     return math.max(0, total - active)
 end
 
+---Resolves the effective chat pane orientation ("horizontal" or "vertical") from settings and window aspect ratio.
+---@param frameW? number
+---@param frameH? number
+---@return "horizontal"|"vertical"
+function ChatUI.ResolveChatOrientation(frameW, frameH)
+    local mode = Store.GetChatLayoutMode and Store.GetChatLayoutMode() or "auto"
+    if mode == "vertical" or mode == "horizontal" then
+        return mode
+    end
+    local w = (type(frameW) == "number" and frameW > 0) and frameW or Widgets.GetMeasuredWidth(ui.frame, Layout.CHAT_WIDTH)
+    local h = (type(frameH) == "number" and frameH > 0) and frameH or Widgets.GetMeasuredHeight(ui.frame, Layout.CHAT_HEIGHT)
+    local ratio = Layout.CHAT_VERTICAL_ASPECT_RATIO or 1.15
+    if w > 0 and h >= (w * ratio) then
+        return "vertical"
+    end
+    return "horizontal"
+end
+
+---Computes the adaptive sidebar dimension (width in horizontal mode, height in vertical mode).
+---@param orientation "horizontal"|"vertical"
+---@param bodyW? number
+---@param bodyH? number
+---@return integer
+function ChatUI.ComputeSidebarSize(orientation, bodyW, bodyH)
+    if orientation == "vertical" then
+        local h = (type(bodyH) == "number" and bodyH > 0) and bodyH or Widgets.GetMeasuredHeight(ui.body, Layout.CHAT_HEIGHT - 36)
+        local minH = Layout.CHAT_SIDEBAR_VERTICAL_MIN_HEIGHT or 120
+        local maxH = Layout.CHAT_SIDEBAR_VERTICAL_MAX_HEIGHT or 260
+        return math.max(minH, math.min(maxH, math.floor(h * 0.25 + 0.5)))
+    end
+    local w = (type(bodyW) == "number" and bodyW > 0) and bodyW or Widgets.GetMeasuredWidth(ui.body, Layout.CHAT_WIDTH - 20)
+    local baseW = Layout.CHAT_SIDEBAR_WIDTH or 160
+    local maxW = Layout.CHAT_SIDEBAR_MAX_WIDTH or 240
+    if w >= 880 then
+        return math.max(baseW, math.min(maxW, math.floor(w * 0.20 + 0.5)))
+    end
+    return baseW
+end
+
 function ChatUI.UpdateSidebarToggleButton()
     local btn = ui.sidebarToggleBtn
     if not btn then
@@ -414,18 +455,23 @@ function ChatUI.UpdateSidebarToggleButton()
     end
     local collapsed = Store.GetChatSidebarCollapsed and Store.GetChatSidebarCollapsed() or false
     local otherUnread = collapsed and getOtherThreadsUnreadCount() or 0
-    if btn._lastCollapsed == collapsed and btn._lastOtherUnread == otherUnread then
+    local orientation = state.effectiveOrientation or "horizontal"
+    if btn._lastCollapsed == collapsed and btn._lastOtherUnread == otherUnread and btn._lastOrientation == orientation then
         return
     end
     btn._lastCollapsed = collapsed
     btn._lastOtherUnread = otherUnread
+    btn._lastOrientation = orientation
+
+    local expandedDir = (orientation == "vertical") and "up" or "left"
+    local collapsedDir = (orientation == "vertical") and "down" or "right"
 
     if not collapsed then
         btn:SetSize(22, 20)
         if btn._icon then
-            Widgets.SetChevronDirection(btn._icon, "left")
+            Widgets.SetChevronDirection(btn._icon, expandedDir)
             btn._icon:ClearAllPoints()
-            btn._icon:SetPoint("CENTER", btn, "CENTER", -1, 1)
+            btn._icon:SetPoint("CENTER", btn, "CENTER", (orientation == "vertical") and 0 or -1, 1)
         end
         if btn._unreadLabel then
             btn._unreadLabel:SetText("")
@@ -436,7 +482,7 @@ function ChatUI.UpdateSidebarToggleButton()
         local countStr = (otherUnread > 99) and "99+" or tostring(otherUnread)
         btn:SetSize((#countStr >= 3) and 48 or 40, 20)
         if btn._icon then
-            Widgets.SetChevronDirection(btn._icon, "right")
+            Widgets.SetChevronDirection(btn._icon, collapsedDir)
             btn._icon:ClearAllPoints()
             btn._icon:SetPoint("LEFT", btn, "LEFT", 7, 0)
         end
@@ -448,9 +494,9 @@ function ChatUI.UpdateSidebarToggleButton()
     else
         btn:SetSize(22, 20)
         if btn._icon then
-            Widgets.SetChevronDirection(btn._icon, "right")
+            Widgets.SetChevronDirection(btn._icon, collapsedDir)
             btn._icon:ClearAllPoints()
-            btn._icon:SetPoint("CENTER", btn, "CENTER", 1, 0)
+            btn._icon:SetPoint("CENTER", btn, "CENTER", (orientation == "vertical") and 0 or 1, 0)
         end
         if btn._unreadLabel then
             btn._unreadLabel:SetText("")
@@ -465,18 +511,45 @@ end
 
 ---@param collapsed boolean
 ---@param skipPersist? boolean
-function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist)
+---@param frameW? number
+---@param frameH? number
+---@param isResize? boolean
+function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist, frameW, frameH, isResize)
     local isCollapsed = collapsed and true or false
     if not skipPersist and Store.SetChatSidebarCollapsed then
         Store.SetChatSidebarCollapsed(isCollapsed)
     end
+    local prevOrientation = state.effectiveOrientation
+    local prevSize = state.lastSidebarSize
+    local orientation = ChatUI.ResolveChatOrientation(frameW, frameH)
+    state.effectiveOrientation = orientation
+
+    local sidebarSize = nil
     if ui.sidebarWrap then
         ui.sidebarWrap:SetShown(not isCollapsed)
+        if not isCollapsed and ui.body then
+            local bodyW = (type(frameW) == "number" and frameW > 20) and (frameW - 20) or Widgets.GetMeasuredWidth(ui.body, Layout.CHAT_WIDTH - 20)
+            local bodyH = (type(frameH) == "number" and frameH > 46) and (frameH - (Layout.TITLE_HEIGHT + 20)) or Widgets.GetMeasuredHeight(ui.body, Layout.CHAT_HEIGHT - 46)
+            sidebarSize = ChatUI.ComputeSidebarSize(orientation, bodyW, bodyH)
+            ui.sidebarWrap:ClearAllPoints()
+            if orientation == "vertical" then
+                ui.sidebarWrap:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 0, 0)
+                ui.sidebarWrap:SetPoint("TOPRIGHT", ui.body, "TOPRIGHT", 0, 0)
+                ui.sidebarWrap:SetHeight(sidebarSize)
+            else
+                ui.sidebarWrap:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 0, 0)
+                ui.sidebarWrap:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", 0, 0)
+                ui.sidebarWrap:SetWidth(sidebarSize)
+            end
+        end
     end
+    state.lastSidebarSize = sidebarSize
     if ui.rightPane and ui.body then
         ui.rightPane:ClearAllPoints()
         if isCollapsed or not ui.sidebarWrap then
             ui.rightPane:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 0, 0)
+        elseif orientation == "vertical" then
+            ui.rightPane:SetPoint("TOPLEFT", ui.sidebarWrap, "BOTTOMLEFT", 0, -6)
         else
             ui.rightPane:SetPoint("TOPLEFT", ui.sidebarWrap, "TOPRIGHT", 6, 0)
         end
@@ -488,7 +561,8 @@ function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist)
             if ChatUI.UpdateSidebarScrollLayout then
                 ChatUI.UpdateSidebarScrollLayout()
             end
-            if ChatUI.RenderSidebar then
+            local geometryChanged = (not isResize) or (orientation ~= prevOrientation) or (sidebarSize ~= prevSize)
+            if geometryChanged and ChatUI.RenderSidebar then
                 ChatUI.RenderSidebar()
             end
         end
@@ -506,6 +580,17 @@ function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist)
             ChatUI.RenderActiveConversation()
         end
     end
+end
+
+---@return "horizontal"|"vertical"
+function ChatWindow.GetEffectiveOrientation()
+    return state.effectiveOrientation or "horizontal"
+end
+
+---@param frameW? number
+---@param frameH? number
+function ChatWindow.ApplyLayout(frameW, frameH)
+    ChatUI.ApplySidebarCollapsedState(ChatWindow.IsSidebarCollapsed(), true, frameW, frameH)
 end
 
 ---@return boolean
@@ -714,28 +799,16 @@ function ChatWindow.OnDeactivate()
     end
 end
 
-function ChatWindow.OnSizeChanged()
+---@param w? number
+---@param h? number
+function ChatWindow.OnSizeChanged(w, h)
+    ChatUI.ApplySidebarCollapsedState(ChatWindow.IsSidebarCollapsed(), true, w, h, true)
     if not isChatVisible() then
         return
-    end
-    if ChatUI.UpdateSidebarScrollLayout then
-        ChatUI.UpdateSidebarScrollLayout()
-    end
-    if ChatUI.UpdateThreadSearchBoxWidth then
-        ChatUI.UpdateThreadSearchBoxWidth()
     end
     local activeKind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or nil
     if activeKind == "party" and ChatUI.LayoutPartyTabBar then
         ChatUI.LayoutPartyTabBar()
-    end
-    if activeKind == "party" and state.partySubTab ~= "chat" then
-        if ChatUI.RenderActiveConversation then
-            ChatUI.RenderActiveConversation()
-        end
-    elseif ChatUI.ReflowMessages then
-        ChatUI.ReflowMessages()
-    elseif ChatUI.RenderActiveConversation then
-        ChatUI.RenderActiveConversation()
     end
 end
 

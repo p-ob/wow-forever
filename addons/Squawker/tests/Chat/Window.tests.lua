@@ -406,5 +406,93 @@ return function(T)
                 T.assertEqual(ignoreItem.color, ns.Theme.DANGER, "Ignore Player uses Theme.DANGER")
             end,
         },
+        {
+            name = "Responsive chat layout switches between horizontal and vertical orientations and scales sidebar width/height",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                ns.Store.Init()
+                ns.UI.MainWindow.Init()
+                local ChatUI = ns._ChatUI
+                local ChatWindow = ns.UI.ChatWindow
+
+                -- Default auto mode
+                T.assertEqual(ns.Store.GetChatLayoutMode(), "auto", "defaults to auto layout mode")
+                T.assertEqual(ChatUI.ResolveChatOrientation(560, 420), "horizontal", "landscape default is horizontal")
+                T.assertEqual(ChatUI.ResolveChatOrientation(1600, 900), "horizontal", "wide landscape is horizontal")
+                T.assertEqual(ChatUI.ResolveChatOrientation(600, 1200), "vertical", "tall portrait switches to vertical")
+                T.assertEqual(ChatUI.ResolveChatOrientation(440, 620), "vertical", "narrow tall window switches to vertical")
+
+                -- Adaptive sidebar sizing
+                T.assertEqual(ChatUI.ComputeSidebarSize("horizontal", 540, 380), ns.Layout.CHAT_SIDEBAR_WIDTH, "normal horizontal keeps base sidebar width")
+                T.assertEqual(ChatUI.ComputeSidebarSize("horizontal", 1000, 800), 200, "wide horizontal scales sidebar width smoothly")
+                T.assertEqual(ChatUI.ComputeSidebarSize("horizontal", 1800, 900), ns.Layout.CHAT_SIDEBAR_MAX_WIDTH, "very wide horizontal caps sidebar width")
+                T.assertEqual(ChatUI.ComputeSidebarSize("vertical", 580, 1100), 260, "tall vertical caps stacked sidebar height")
+                T.assertEqual(ChatUI.ComputeSidebarSize("vertical", 420, 400), 120, "short vertical respects min stacked height")
+
+                -- Applying vertical layout stacks sidebar on top and flips toggle chevron to up/down
+                local mainFrame = ns.UI.MainWindow.GetFrame()
+                mainFrame:SetSize(540, 1000)
+                ChatWindow.OnSizeChanged(540, 1000)
+                T.assertEqual(ChatWindow.GetEffectiveOrientation(), "vertical", "OnSizeChanged switches to vertical on portrait size")
+                local p1 = ChatUI.ui.rightPane:GetPoint(1)
+                T.assertEqual(p1, "TOPLEFT", "rightPane anchored at TOPLEFT")
+                local _, relTo, relPoint = ChatUI.ui.rightPane:GetPoint(1)
+                T.assertEqual(relTo, ChatUI.ui.sidebarWrap, "rightPane anchored to sidebarWrap")
+                T.assertEqual(relPoint, "BOTTOMLEFT", "rightPane stacked below sidebarWrap in vertical mode")
+                T.assertEqual(ChatUI.ui.sidebarToggleBtn._icon._chevronDir, "up", "expanded vertical chevron points up")
+
+                -- Collapsing sidebar in vertical mode flips chevron down and expands rightPane to full body
+                ChatWindow.ToggleSidebar()
+                T.assertEqual(ChatUI.ui.sidebarToggleBtn._icon._chevronDir, "down", "collapsed vertical chevron points down")
+                ChatWindow.ToggleSidebar()
+
+                -- Manual horizontal override forces side-by-side even on portrait dimensions
+                ns.Store.SetChatLayoutMode("horizontal")
+                ChatWindow.ApplyLayout(540, 1000)
+                T.assertEqual(ChatWindow.GetEffectiveOrientation(), "horizontal", "manual horizontal override wins on portrait dimensions")
+                local _, hRelTo, hRelPoint = ChatUI.ui.rightPane:GetPoint(1)
+                T.assertEqual(hRelTo, ChatUI.ui.sidebarWrap, "rightPane anchored to sidebarWrap in horizontal mode")
+                T.assertEqual(hRelPoint, "TOPRIGHT", "rightPane anchored to right of sidebarWrap in horizontal mode")
+                T.assertEqual(ChatUI.ui.sidebarToggleBtn._icon._chevronDir, "left", "expanded horizontal chevron points left")
+
+                -- Manual vertical override forces stacked even on wide landscape dimensions
+                ns.Store.SetChatLayoutMode("vertical")
+                ChatWindow.ApplyLayout(1400, 700)
+                T.assertEqual(ChatWindow.GetEffectiveOrientation(), "vertical", "manual vertical override wins on landscape dimensions")
+            end,
+        },
+        {
+            name = "MainWindow dynamic resize bounds adapt to large multi-monitor UIParent and clamp on smaller displays",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                ns.Store.Init()
+
+                -- Simulate a large spanned/Offhand UIParent (3200 x 1600)
+                UIParent:SetSize(3200, 1600)
+                local minW, minH, maxW, maxH = ns.UI.MainWindow.GetDynamicResizeBounds()
+                T.assertEqual(minW, ns.Layout.MIN_CHAT_WIDTH, "minW matches constant")
+                T.assertEqual(minH, ns.Layout.MIN_CHAT_HEIGHT, "minH matches constant")
+                T.assertEqual(maxW, 3184, "maxW dynamically spans UIParent minus margin")
+                T.assertEqual(maxH, 1584, "maxH dynamically spans UIParent minus margin")
+
+                ns.Store.SaveChatWindowSize(1800, 1400)
+                ns.UI.MainWindow.Init()
+                local frame = ns.UI.MainWindow.GetFrame()
+                T.assertEqual(frame:GetWidth(), 1800, "restores large width on spanned display")
+                T.assertEqual(frame:GetHeight(), 1400, "restores tall height on spanned display")
+
+                -- DetailDrawer height stays capped so tall portrait Squawker does not over-stretch Profile card
+                ns.UI.DetailDrawer.SyncHeight(1400)
+                T.assertEqual(_G["SquawkerDetailFrame"]:GetHeight(), ns.Layout.MAX_MAIN_HEIGHT, "DetailDrawer height capped at MAX_MAIN_HEIGHT")
+
+                -- Shrinking UIParent clamps window bounds and current frame size cleanly
+                UIParent:SetSize(1280, 720)
+                ns.UI.MainWindow.SyncResizeBounds()
+                T.assertEqual(frame:GetWidth(), 1264, "SyncResizeBounds clamps width to smaller display")
+                T.assertEqual(frame:GetHeight(), 704, "SyncResizeBounds clamps height to smaller display")
+            end,
+        },
     })
 end
