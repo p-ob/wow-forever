@@ -740,27 +740,27 @@ function SocialView.Refresh()
     local ignores = (state.subTab == "ignore") and Actions.GetIgnoreList() or nil
     local selfStatus, broadcastText, bnetConnected = Actions.GetSelfPresenceStatus()
 
-    local friendsOnlineCount, friendsTotalCount, inviteCount
+    local friendsOnlineCount, inviteCount
     if roster then
         friendsOnlineCount = roster.onlineCount
-        friendsTotalCount = roster.totalCount
         local _, _, pendingInv = Actions.GetFriendsSummaryCounts()
         inviteCount = pendingInv
     else
-        friendsOnlineCount, friendsTotalCount, inviteCount = Actions.GetFriendsSummaryCounts()
+        local _
+        friendsOnlineCount, _, inviteCount = Actions.GetFriendsSummaryCounts()
         if invites then
             inviteCount = #invites
         end
     end
-    local guildOnlineCount, guildTotalCount, inGuild
+    local guildOnlineCount, inGuild
     if guildRoster then
         guildOnlineCount = guildRoster.onlineCount
-        guildTotalCount = guildRoster.totalCount
         inGuild = guildRoster.inGuild
     elseif Actions.GetGuildSummaryCounts then
-        guildOnlineCount, guildTotalCount, inGuild = Actions.GetGuildSummaryCounts()
+        local _
+        guildOnlineCount, _, inGuild = Actions.GetGuildSummaryCounts()
     else
-        guildOnlineCount, guildTotalCount, inGuild = 0, 0, false
+        guildOnlineCount, inGuild = 0, false
     end
     local ignoreCount = ignores and #ignores or (Actions.GetIgnoreCount and Actions.GetIgnoreCount() or 0)
 

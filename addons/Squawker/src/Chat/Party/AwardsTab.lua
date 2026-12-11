@@ -3,7 +3,6 @@ local _, ns = ...
 
 local Theme = ns.Theme
 local Util = ns.Util
-local Store = ns.Store
 local Actions = ns.Actions
 local Widgets = ns.Widgets
 local ChatUI = ns._ChatUI

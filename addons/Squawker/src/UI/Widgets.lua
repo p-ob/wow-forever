@@ -716,7 +716,11 @@ function Widgets.ShowContextMenu(title, items, anchorOpts)
             end
             row._bg:SetColorTexture(0, 0, 0, 0)
             row._disabled = item.disabled and true or false
-            row._onClick = item.disabled and nil or item.onClick
+            if item.disabled then
+                row._onClick = nil
+            else
+                row._onClick = item.onClick
+            end
             row._label:SetText(item.label or "")
             if item.disabled then
                 row._label:SetTextColor(0.50, 0.48, 0.44, 0.85)

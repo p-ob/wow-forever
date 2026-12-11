@@ -184,7 +184,7 @@ return function(T)
                 end
                 _G.C_BattleNet = {
                     GetFriendInviteInfo = function()
-                        return { inviteID = 99, accountName = "Thrall#0001", isBattleTag = true }
+                        return { inviteID = 99, accountName = "Thrall#0001" }
                     end,
                     SetAppearOffline = function(v) statusCalls.offline = v; bnState.offline = v end,
                     SetAFK = function(v) statusCalls.afk = v; bnState.afk = v end,

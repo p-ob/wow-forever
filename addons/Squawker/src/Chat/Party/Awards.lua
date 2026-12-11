@@ -5,18 +5,6 @@ local Actions = ns.Actions
 local Store = ns.Store
 local Util = ns.Util
 
----@param v any
----@return boolean
-local function isSecret(v)
-    if issecretvalue then
-        return issecretvalue(v) and true or false
-    end
-    if hasanysecretvalues then
-        return hasanysecretvalues(v) and true or false
-    end
-    return false
-end
-
 ---@param n number
 ---@param lo number
 ---@param hi number

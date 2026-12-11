@@ -127,7 +127,7 @@ local function appendPendingLines(rendered, kind, val, liveZone)
     local selfClass = nil
     if UnitClass then
         local _, cls = UnitClass("player")
-        if type(cls) == "string" and cls ~= "" and not Util.HasSecret(cls) then
+        if not Util.HasSecret(cls) and type(cls) == "string" and cls ~= "" then
             selfClass = cls
         end
     end

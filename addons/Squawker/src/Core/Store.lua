@@ -720,11 +720,11 @@ end
 ---@param displayName? string
 ---@return SquawkerPlayer?
 function Store.EnsurePlayer(playerKey, displayName)
-    local db = Store.GetDB()
-    if not db or type(playerKey) ~= "string" or playerKey == "" then
+    local activeDb = Store.GetDB()
+    if not activeDb or type(playerKey) ~= "string" or playerKey == "" then
         return nil
     end
-    local existing = db.players[playerKey]
+    local existing = activeDb.players[playerKey]
     if existing then
         if type(displayName) == "string" and displayName ~= "" then
             existing.name = pickBestDisplayName(existing.name, displayName)
@@ -746,7 +746,7 @@ function Store.EnsurePlayer(playerKey, displayName)
         daily = {},
         messages = {},
     }
-    db.players[playerKey] = p
+    activeDb.players[playerKey] = p
     return p
 end
 
