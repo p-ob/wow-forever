@@ -225,15 +225,21 @@ local function applyCollapsedState(collapsed, skipPersist, skipSound, isCombatAu
         if ui.resizeHandle then
             ui.resizeHandle:Hide()
         end
+        if ui.resizeEdges then
+            ui.resizeEdges:Hide()
+        end
         ui.frame:SetHeight(Layout.TITLE_HEIGHT + 8)
     else
         ui.frame:SetHeight(state.expandedHeight or Layout.CHAT_HEIGHT)
         if ui.body then
             ui.body:Show()
         end
+        local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
         if ui.resizeHandle then
-            local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
             ui.resizeHandle:SetShown(not locked)
+        end
+        if ui.resizeEdges then
+            ui.resizeEdges:SetShown(not locked)
         end
     end
     state.applyingCollapse = false
@@ -619,8 +625,12 @@ function MainWindow.ApplyLockState()
         ui.frame:SetMovable(not locked)
         ui.frame:SetResizable(not locked)
     end
+    local showResize = (not state.isCollapsed) and (not locked)
     if ui.resizeHandle then
-        ui.resizeHandle:SetShown((not state.isCollapsed) and (not locked))
+        ui.resizeHandle:SetShown(showResize)
+    end
+    if ui.resizeEdges then
+        ui.resizeEdges:SetShown(showResize)
     end
 end
 
@@ -1070,13 +1080,13 @@ function MainWindow.Init()
         end
     end
 
-    -- Bottom-right resize grip
-    ui.resizeHandle = Widgets.CreateResizeHandle(frame, function()
+    local function onResizeStart()
         state.isResizing = true
         if UI.AnalyticsView and UI.AnalyticsView.HideDropdown then
             UI.AnalyticsView.HideDropdown()
         end
-    end, function()
+    end
+    local function onResizeStop()
         state.isResizing = false
         state.pendingResizeW = nil
         state.pendingResizeH = nil
@@ -1097,7 +1107,13 @@ function MainWindow.Init()
                 UI.DetailDrawer.Reposition()
             end
         end
-    end)
+    end
+
+    -- Bottom-right resize grip + all-edges/corners resize handles
+    ui.resizeHandle = Widgets.CreateResizeHandle(frame, onResizeStart, onResizeStop)
+    if Widgets.CreateResizeEdges then
+        ui.resizeEdges = Widgets.CreateResizeEdges(frame, onResizeStart, onResizeStop)
+    end
 
     frame:SetScript("OnSizeChanged", function(_, w, h)
         if state.isCollapsed or state.applyingCollapse then
