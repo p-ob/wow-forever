@@ -1213,6 +1213,18 @@
 ---@field SetSelfPresenceStatus fun(status: "online"|"afk"|"dnd"|"offline"): boolean
 ---@field SetBroadcastMessage fun(text: string): boolean
 
+---@class SquawkerInsertPickerEntry
+---@field id string
+---@field name string
+---@field nameLower string
+---@field subtext string
+---@field subtextLower string
+---@field link string
+---@field icon? string|integer
+---@field quality? integer
+---@field count? integer
+---@field colorHex? string
+
 ---@class SquawkerChatInternal
 ---@field ui table<string, any>
 ---@field state table<string, any>
@@ -1270,6 +1282,19 @@
 ---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
 ---@field ConsumePendingSend? fun(threadId: string, text: string): boolean
 ---@field LayoutPartyTabBar? fun()
+---@field ResolveCursorLink? fun(): string?
+---@field HasInsertableCursor? fun(): boolean
+---@field BuildLocationLinkText? fun(): string?
+---@field GetUserWaypointLinkText? fun(): string?
+---@field GetInsertPickerEntries? fun(tabKey: "quests"|"bags"|"equipped", query?: string): SquawkerInsertPickerEntry[]
+---@field IsInsertPickerShown? fun(): boolean
+---@field HasInsertPickerFocus? fun(): boolean
+---@field OpenInsertPicker? fun(anchor?: Frame)
+---@field CloseInsertPicker? fun()
+---@field ToggleInsertPicker? fun(anchor?: Frame)
+---@field InsertTextIntoCompose? fun(text: string, keepFocus?: boolean): boolean
+---@field HandleComposeCursorDrop? fun(): boolean
+---@field _GetInsertPickerUI? fun(): table
 
 ---@class SquawkerUI
 ---@field MainWindow? SquawkerMainWindow

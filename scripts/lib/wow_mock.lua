@@ -318,11 +318,13 @@ local function createMockFrame(frameType, name, parent, template)
     end
     function frame:SetText(t)
         self._text = t ~= nil and tostring(t) or ""
+        self._cursorPos = #self._text
         fireEditBoxTextChanged(self)
     end
     function frame:GetText() return self._text end
     function frame:Insert(t)
         self._text = self._text .. tostring(t or "")
+        self._cursorPos = #self._text
         fireEditBoxTextChanged(self)
     end
     function frame:SetFont() end
@@ -838,6 +840,7 @@ function Mock.LoadSquawkerChatUI(ns)
     local files = {
         "UI/Widgets.lua",
         "Chat/Window.lua",
+        "Chat/InsertPicker.lua",
         "Chat/Compose.lua",
         "Chat/Sidebar.lua",
         "Chat/SidebarMenus.lua",
