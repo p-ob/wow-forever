@@ -109,6 +109,7 @@ if ($Addon) {
 }
 
 $allJsonResults = [System.Collections.Generic.List[object]]::new()
+$runFailures = 0
 
 foreach ($addonDirObj in $addonDirs) {
     $addonName = $addonDirObj.Name
@@ -205,11 +206,13 @@ foreach ($addonDirObj in $addonDirs) {
         [System.IO.File]::WriteAllText($manifestPath, $manifestJson, [System.Text.UTF8Encoding]::new($false))
 
         $rawLines = @()
+        $wowluaExit = 0
         $prevEap = $ErrorActionPreference
         Push-Location $tempDir
         try {
             $ErrorActionPreference = "Continue"
             $rawLines = @(& $wowluaExe check --flavor camelot --message-format json 2>&1)
+            $wowluaExit = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
         } finally {
             $ErrorActionPreference = $prevEap
             Pop-Location
@@ -242,6 +245,24 @@ foreach ($addonDirObj in $addonDirs) {
             } catch {
                 # Ignore non-JSON status lines
             }
+        }
+
+        if ($wowluaExit -ne 0 -and $diags.Count -eq 0) {
+            $runFailures++
+            $errLines = @($rawLines | ForEach-Object { "$_" } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            if ($Json) {
+                [Console]::Error.WriteLine("FAIL: wowlua check failed for $addonName (exit code $wowluaExit) without producing diagnostics.")
+                foreach ($el in $errLines) {
+                    [Console]::Error.WriteLine("  $el")
+                }
+            } else {
+                Write-Host "`n=== wowlua check (camelot): $addonName ($($loadOrder.Count) files) ===" -ForegroundColor Cyan
+                Write-Host "  FAIL: wowlua exited with code $wowluaExit without producing diagnostics" -ForegroundColor Red
+                foreach ($el in $errLines) {
+                    Write-Host "  $el" -ForegroundColor DarkYellow
+                }
+            }
+            continue
         }
 
         if (-not $Json) {
@@ -284,6 +305,10 @@ foreach ($addonDirObj in $addonDirs) {
             Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
+}
+
+if ($runFailures -gt 0) {
+    exit 1
 }
 
 if ($Json) {

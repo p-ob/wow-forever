@@ -42,7 +42,7 @@ If `wowlua` is not installed on the machine, the script prints install instructi
 
 | Code | Priority | What It Means |
 |---|---|---|
-| `W2061` | **High (real bug)** | Lua `a and nil or b` ternary bug—always evaluates to `b` because `nil` is falsy. Replace with `if`/`else` or `not a and b or nil`. |
+| `W2061` | **High (real bug)** | Lua `a and nil or b` ternary bug—always evaluates to `b` because `nil` is falsy. Replace with an explicit `if`/`else`. |
 | `W2003` | **High (real bug)** | Accessing a field/method that does not exist on a `camelot` WoW API struct (e.g., `WhoInfo.guild` instead of `WhoInfo.fullGuildName`). Verify against `scripts/query-api.ps1` before fixing. |
 | `W1001` | **High** | Undeclared or removed Classic global on `camelot` (e.g., `GetSpellInfo`). Verify with `.\scripts\query-api.ps1 -Global <Name>`. |
 | `W1003` / `W1004` / `W1005` | **Medium** | Unused locals, shadowed outer locals, or unreachable code. Clean up when safe. |
