@@ -30,6 +30,7 @@ Handy things you can do in a conversation:
 - Search the current conversation, and use `-word` to exclude a term.
 - Click a name to whisper them, or Shift-click to see their profile.
 - Click links to items, spells, quests, and achievements, and click web links to copy them.
+- Click the **+** button next to the message box to search and insert your active quests, bag items, equipped gear, current location, or map pin — or drag and drop an item or spell straight onto the message box.
 - Right-click a message to copy it or look up the sender.
 - Quiet noisy channels by folding repeated messages, or by collapsing, dimming, or hiding messages that match phrases you choose.
 - Use your usual slash commands (`/s`, `/y`, `/p`, `/w`, `/r`, `/roll`, `/me`, and more) right from the message box. Press `Tab` to cycle whisper targets and the up and down arrows to recall what you sent earlier.

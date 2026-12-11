@@ -246,9 +246,15 @@ end
 
 function ChatUI.ConfigureComposeBar(mode, placeholderText, showCycleBtn, cycleLabel, cycleColorHex, readOnlyMessage, joinChannelName)
     if mode == "readonly" then
+        if ChatUI.CloseInsertPicker then
+            ChatUI.CloseInsertPicker()
+        end
         ui.composeInput:ClearFocus()
         ui.inputWrap:Hide()
         ui.targetCycleBtn:Hide()
+        if ui.insertBtn then
+            ui.insertBtn:Hide()
+        end
         ui.readOnlyBar:Show()
         ui.readOnlyText:SetText(readOnlyMessage or "Read-only archive")
         state.joinableChannelName = joinChannelName
@@ -274,8 +280,15 @@ function ChatUI.ConfigureComposeBar(mode, placeholderText, showCycleBtn, cycleLa
     end
     ui.readOnlyBar:Hide()
     ui.inputWrap:Show()
+    if ui.insertBtn then
+        ui.insertBtn:Show()
+    end
     ui.composePlaceholder:SetText(placeholderText or "Type a message...")
     ui.composePlaceholder:SetShown((ui.composeInput:GetText() or "") == "")
+
+    local rightAnchor = ui.insertBtn or ui.composeBar
+    local rightPoint = ui.insertBtn and "BOTTOMLEFT" or "BOTTOMRIGHT"
+    local rightOffsetX = ui.insertBtn and -4 or 0
 
     if showCycleBtn then
         ui.targetCycleBtn:Show()
@@ -284,13 +297,87 @@ function ChatUI.ConfigureComposeBar(mode, placeholderText, showCycleBtn, cycleLa
         end
         ui.inputWrap:ClearAllPoints()
         ui.inputWrap:SetPoint("TOPLEFT", ui.targetCycleBtn, "TOPRIGHT", 4, 0)
-        ui.inputWrap:SetPoint("BOTTOMRIGHT", ui.composeBar, "BOTTOMRIGHT", 0, 0)
+        ui.inputWrap:SetPoint("BOTTOMRIGHT", rightAnchor, rightPoint, rightOffsetX, 0)
     else
         ui.targetCycleBtn:Hide()
         ui.inputWrap:ClearAllPoints()
         ui.inputWrap:SetPoint("TOPLEFT", ui.composeBar, "TOPLEFT", 0, 0)
-        ui.inputWrap:SetPoint("BOTTOMRIGHT", ui.composeBar, "BOTTOMRIGHT", 0, 0)
+        ui.inputWrap:SetPoint("BOTTOMRIGHT", rightAnchor, rightPoint, rightOffsetX, 0)
     end
+end
+
+---Inserts a hyperlink or text snippet into the compose input with smart spacing.
+---@param text string
+---@param keepFocus? boolean
+---@return boolean inserted
+function ChatUI.InsertTextIntoCompose(text, keepFocus)
+    if type(text) ~= "string" or text == "" then
+        return false
+    end
+    if not ui.composeInput or not ui.inputWrap or not ui.inputWrap:IsShown() then
+        return false
+    end
+
+    local existing = ui.composeInput:GetText() or ""
+    local hasFocus = ui.composeInput.HasFocus and ui.composeInput:HasFocus() or false
+    local pos = #existing
+    if hasFocus and ui.composeInput.GetCursorPosition then
+        local curPos = ui.composeInput:GetCursorPosition()
+        if type(curPos) == "number" and curPos >= 0 and curPos <= #existing then
+            pos = curPos
+        end
+    elseif ui.composeInput.SetCursorPosition then
+        ui.composeInput:SetCursorPosition(#existing)
+    end
+
+    local before = existing:sub(1, pos)
+    local after = existing:sub(pos + 1)
+    local prefix = (before ~= "" and not before:match("%s$")) and " " or ""
+    local suffix = (after == "" or not after:match("^%s")) and " " or ""
+    local toInsert = prefix .. text .. suffix
+
+    if ui.composeInput.Insert then
+        ui.composeInput:Insert(toInsert)
+    else
+        local combined = before .. toInsert .. after
+        ui.composeInput:SetText(combined)
+        if ui.composeInput.SetCursorPosition then
+            ui.composeInput:SetCursorPosition(#before + #toInsert)
+        end
+    end
+
+    local updated = ui.composeInput:GetText() or ""
+    state.composeHistory:Reset()
+    state.whisperAutocomplete = nil
+    state.drafts[state.activeThreadId] = (updated ~= "") and updated or nil
+    if ui.composePlaceholder then
+        ui.composePlaceholder:SetShown(updated == "")
+    end
+    updateComposeCounter(updated)
+    if keepFocus ~= false then
+        ui.composeInput:SetFocus()
+    end
+    return true
+end
+
+---Handles dropping an item, spell, merchant item, or mount onto the compose bar.
+---@return boolean handled
+function ChatUI.HandleComposeCursorDrop()
+    if ui.inputWrap then
+        Widgets.SetBorderColor(ui.inputWrap, Theme.BORDER_SUBTLE)
+    end
+    if not ui.inputWrap or not ui.inputWrap:IsShown() then
+        return false
+    end
+    local link = ChatUI.ResolveCursorLink and ChatUI.ResolveCursorLink() or nil
+    if not link then
+        return false
+    end
+    local inserted = ChatUI.InsertTextIntoCompose(link, true)
+    if inserted and type(ClearCursor) == "function" then
+        pcall(ClearCursor)
+    end
+    return inserted
 end
 
 function ChatUI.ValidateAllChatTarget()
@@ -1105,14 +1192,54 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.targetCycleBtn:SetPoint("LEFT", ui.composeBar, "LEFT", 0, 0)
     Widgets.AttachTooltip(ui.targetCycleBtn, "Send Target", "Click to switch where your message sends (Say/Yell, Raid/Raid Warning, or the All Chat channel).")
 
+    ui.insertBtn = Widgets.CreateActionButton(ui.composeBar, "+", function()
+        if ChatUI.ToggleInsertPicker then
+            ChatUI.ToggleInsertPicker(ui.insertBtn)
+        end
+    end)
+    ui.insertBtn:SetSize(26, composeH)
+    ui.insertBtn:SetPoint("RIGHT", ui.composeBar, "RIGHT", 0, 0)
+    Widgets.AttachTooltip(ui.insertBtn, "Insert Link", "Insert a quest, bag item, equipped item, or your location into chat. You can also drag and drop items or spells onto the chat box.")
+
     ui.inputWrap = CreateFrame("Frame", nil, ui.composeBar)
     ui.inputWrap:SetPoint("TOPLEFT", ui.composeBar, "TOPLEFT", 0, 0)
-    ui.inputWrap:SetPoint("BOTTOMRIGHT", ui.composeBar, "BOTTOMRIGHT", 0, 0)
+    ui.inputWrap:SetPoint("BOTTOMRIGHT", ui.insertBtn, "BOTTOMLEFT", -4, 0)
+    ui.inputWrap:EnableMouse(true)
     Widgets.StylePanel(ui.inputWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local function onComposeDragHoverEnter()
+        if ChatUI.HasInsertableCursor and ChatUI.HasInsertableCursor() then
+            Widgets.SetBorderColor(ui.inputWrap, Theme.BORDER_GOLD)
+        end
+    end
+    local function onComposeDragHoverLeave()
+        Widgets.SetBorderColor(ui.inputWrap, Theme.BORDER_SUBTLE)
+    end
+    ui.inputWrap:SetScript("OnReceiveDrag", function()
+        ChatUI.HandleComposeCursorDrop()
+    end)
+    ui.inputWrap:SetScript("OnMouseUp", function()
+        if ChatUI.HandleComposeCursorDrop() then
+            return
+        end
+        if ui.composeInput then
+            ui.composeInput:SetFocus()
+        end
+    end)
+    ui.inputWrap:SetScript("OnEnter", onComposeDragHoverEnter)
+    ui.inputWrap:SetScript("OnLeave", onComposeDragHoverLeave)
 
     ui.composeInput = CreateFrame("EditBox", nil, ui.inputWrap)
     ui.composeInput:SetPoint("TOPLEFT", ui.inputWrap, "TOPLEFT", 7, -1)
     ui.composeInput:SetPoint("BOTTOMRIGHT", ui.inputWrap, "BOTTOMRIGHT", -7, 1)
+    ui.composeInput:SetScript("OnReceiveDrag", function()
+        ChatUI.HandleComposeCursorDrop()
+    end)
+    ui.composeInput:SetScript("OnMouseUp", function()
+        ChatUI.HandleComposeCursorDrop()
+    end)
+    ui.composeInput:SetScript("OnEnter", onComposeDragHoverEnter)
+    ui.composeInput:SetScript("OnLeave", onComposeDragHoverLeave)
     ui.composeRightInset = -7
     ui.composeCounterShown = false
     ui.composeInput:SetFontObject("GameFontHighlight")

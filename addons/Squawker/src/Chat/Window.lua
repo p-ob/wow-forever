@@ -175,6 +175,9 @@ local function isChatFocused()
     if ui.partyInviteInput and ui.partyInviteInput:HasFocus() then
         return true
     end
+    if ChatUI.HasInsertPickerFocus and ChatUI.HasInsertPickerFocus() then
+        return true
+    end
     return state.isFocused == true
 end
 
@@ -324,6 +327,9 @@ function ChatUI.SelectThread(threadId)
     end
     state.isFocused = true
     if state.activeThreadId ~= threadId then
+        if ChatUI.CloseInsertPicker then
+            ChatUI.CloseInsertPicker()
+        end
         ChatUI.SaveCurrentDraft()
         state.activeThreadId = threadId
         state.partySubTab = "chat"
@@ -347,6 +353,9 @@ function ChatUI.SelectThread(threadId)
 end
 
 function ChatWindow.ResetState()
+    if ChatUI.CloseInsertPicker then
+        ChatUI.CloseInsertPicker()
+    end
     state.activeThreadId = "all"
     state.partySubTab = "chat"
     state.confirmPartyLeave = false
@@ -383,6 +392,9 @@ function ChatWindow.HasInputFocus()
         return true
     end
     if ui.partyInviteInput and ui.partyInviteInput.HasFocus and ui.partyInviteInput:HasFocus() then
+        return true
+    end
+    if ChatUI.HasInsertPickerFocus and ChatUI.HasInsertPickerFocus() then
         return true
     end
     return false
@@ -688,6 +700,9 @@ end
 
 function ChatWindow.OnDeactivate()
     state.isFocused = false
+    if ChatUI.CloseInsertPicker then
+        ChatUI.CloseInsertPicker()
+    end
     if ui.composeInput then
         ui.composeInput:ClearFocus()
     end

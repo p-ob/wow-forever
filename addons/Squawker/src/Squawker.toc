@@ -39,6 +39,7 @@ Social\GuildView.lua
 Social\SocialView.lua
 Analytics\AnalyticsView.lua
 Chat\Window.lua
+Chat\InsertPicker.lua
 Chat\Compose.lua
 Chat\Sidebar.lua
 Chat\SidebarMenus.lua

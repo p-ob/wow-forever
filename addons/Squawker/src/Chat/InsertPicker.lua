@@ -1,0 +1,930 @@
+---@type string, SquawkerNS
+local _, ns = ...
+
+local Theme = ns.Theme
+local Util = ns.Util
+local Widgets = ns.Widgets
+local ChatUI = ns._ChatUI
+local ui = ChatUI.ui
+
+local PICKER_WIDTH = 300
+local PICKER_HEIGHT = 316
+local ROW_HEIGHT = 24
+local ROW_STEP = 25
+local ROW_IDLE_BG = { 0, 0, 0, 0 }
+
+local TAB_ORDER = { "quests", "bags", "equipped" }
+local TAB_LABELS = {
+    quests = "Quests",
+    bags = "Bags",
+    equipped = "Equipped",
+}
+
+local QUALITY_HEX = {
+    [0] = "9d9d9d",
+    [1] = "ffffff",
+    [2] = "1eff00",
+    [3] = "0070dd",
+    [4] = "a335ee",
+    [5] = "ff8000",
+    [6] = "e6cc80",
+    [7] = "00ccff",
+}
+
+local EQUIP_SLOT_NAMES = {
+    [1] = "Head",
+    [2] = "Neck",
+    [3] = "Shoulder",
+    [4] = "Shirt",
+    [5] = "Chest",
+    [6] = "Waist",
+    [7] = "Legs",
+    [8] = "Feet",
+    [9] = "Wrist",
+    [10] = "Hands",
+    [11] = "Finger 1",
+    [12] = "Finger 2",
+    [13] = "Trinket 1",
+    [14] = "Trinket 2",
+    [15] = "Back",
+    [16] = "Main Hand",
+    [17] = "Off Hand",
+    [18] = "Ranged",
+    [19] = "Tabard",
+}
+
+local picker = {
+    catcher = nil,
+    frame = nil,
+    searchBox = nil,
+    closeBtn = nil,
+    tabs = {},
+    scroll = nil,
+    scrollChild = nil,
+    scrollTrack = nil,
+    updateScroll = nil,
+    emptyText = nil,
+    footer = nil,
+    locationBtn = nil,
+    waypointBtn = nil,
+    rowPool = {},
+    activeTab = "quests",
+    query = "",
+    filtered = {},
+}
+
+---@param link string
+---@return string?
+local function extractLinkName(link)
+    if type(link) ~= "string" then
+        return nil
+    end
+    local bracketed = link:match("|h%[(.-)%]|h")
+    if bracketed and bracketed ~= "" then
+        return bracketed
+    end
+    local plain = link:match("|h(.-)|h")
+    if plain and plain ~= "" then
+        return plain
+    end
+    return nil
+end
+
+---@param link? string
+---@param quality? integer
+---@return string
+local function resolveItemHex(link, quality)
+    if type(link) == "string" then
+        local hex = link:match("|cff([%da-fA-F][%da-fA-F][%da-fA-F][%da-fA-F][%da-fA-F][%da-fA-F])")
+        if hex then
+            return hex:lower()
+        end
+    end
+    if type(quality) == "number" and QUALITY_HEX[quality] then
+        return QUALITY_HEX[quality]
+    end
+    return "ffffff"
+end
+
+---@param a SquawkerInsertPickerEntry
+---@param b SquawkerInsertPickerEntry
+---@return boolean
+local function compareBagEntries(a, b)
+    local qa = a.quality or -1
+    local qb = b.quality or -1
+    if qa ~= qb then
+        return qa > qb
+    end
+    return a.nameLower < b.nameLower
+end
+
+---Resolves whatever is currently held on the WoW cursor into a chat-insertable hyperlink, if supported.
+---@return string? link
+function ChatUI.ResolveCursorLink()
+    if type(GetCursorInfo) ~= "function" then
+        return nil
+    end
+    local ok, infoType, arg1, arg2, arg3 = pcall(GetCursorInfo)
+    if not ok or Util.HasSecret(infoType, arg1, arg2, arg3) or type(infoType) ~= "string" then
+        return nil
+    end
+
+    if infoType == "item" then
+        if type(arg2) == "string" and arg2 ~= "" then
+            return arg2
+        end
+        if type(arg1) == "number" and C_Item and C_Item.GetItemInfo then
+            local okInfo, _, link = pcall(C_Item.GetItemInfo, arg1)
+            if okInfo and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+                return link
+            end
+        end
+        return nil
+    elseif infoType == "spell" then
+        local spellID = (type(arg3) == "number" and arg3 > 0) and arg3 or nil
+        if spellID and C_Spell and C_Spell.GetSpellLink then
+            local okLink, link = pcall(C_Spell.GetSpellLink, spellID)
+            if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+                return link
+            end
+        end
+        if type(arg1) == "number" and arg1 > 0 and C_SpellBook and C_SpellBook.GetSpellBookItemLink then
+            local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+            local okLink, link = pcall(C_SpellBook.GetSpellBookItemLink, arg1, bank)
+            if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+                return link
+            end
+        end
+        return nil
+    elseif infoType == "merchant" then
+        if type(arg1) == "number" and type(GetMerchantItemLink) == "function" then
+            local okLink, link = pcall(GetMerchantItemLink, arg1)
+            if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+                return link
+            end
+        end
+        return nil
+    elseif infoType == "mount" then
+        if type(arg1) == "number" and C_MountJournal and C_MountJournal.GetMountInfoByID and C_Spell and C_Spell.GetSpellLink then
+            local okM, _, spellID = pcall(C_MountJournal.GetMountInfoByID, arg1)
+            if okM and not Util.HasSecret(spellID) and type(spellID) == "number" and spellID > 0 then
+                local okLink, link = pcall(C_Spell.GetSpellLink, spellID)
+                if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+                    return link
+                end
+            end
+        end
+        return nil
+    end
+
+    return nil
+end
+
+---@return boolean
+function ChatUI.HasInsertableCursor()
+    return ChatUI.ResolveCursorLink() ~= nil
+end
+
+---Formats the player's current zone and map coordinates for sharing in chat.
+---@return string? locationText
+function ChatUI.BuildLocationLinkText()
+    local zone = nil
+    if type(GetRealZoneText) == "function" then
+        local okZ, z = pcall(GetRealZoneText)
+        if okZ and not Util.HasSecret(z) and type(z) == "string" and z ~= "" then
+            zone = z
+        end
+    end
+    if not zone and type(GetZoneText) == "function" then
+        local okZ, z = pcall(GetZoneText)
+        if okZ and not Util.HasSecret(z) and type(z) == "string" and z ~= "" then
+            zone = z
+        end
+    end
+
+    local subZone = nil
+    if type(GetSubZoneText) == "function" then
+        local okS, s = pcall(GetSubZoneText)
+        if okS and not Util.HasSecret(s) and type(s) == "string" and s ~= "" then
+            subZone = s
+        end
+    end
+
+    local coordsText = nil
+    if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+        local okMap, mapID = pcall(C_Map.GetBestMapForUnit, "player")
+        if okMap and not Util.HasSecret(mapID) and type(mapID) == "number" and mapID > 0 then
+            if not zone and C_Map.GetMapInfo then
+                local okInfo, mapInfo = pcall(C_Map.GetMapInfo, mapID)
+                if okInfo and type(mapInfo) == "table" and not Util.HasSecret(mapInfo.name) and type(mapInfo.name) == "string" and mapInfo.name ~= "" then
+                    zone = mapInfo.name
+                end
+            end
+            local okPos, pos = pcall(C_Map.GetPlayerMapPosition, mapID, "player")
+            if okPos and type(pos) == "table" and type(pos.GetXY) == "function" then
+                local okXY, x, y = pcall(pos.GetXY, pos)
+                if okXY and not Util.HasSecret(x, y) and type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then
+                    coordsText = string.format("(%.1f, %.1f)", x * 100, y * 100)
+                end
+            end
+        end
+    end
+
+    local place = nil
+    if subZone and zone and subZone ~= zone then
+        place = subZone .. ", " .. zone
+    else
+        place = zone or subZone
+    end
+
+    if place and coordsText then
+        return place .. " " .. coordsText
+    elseif place then
+        return place
+    elseif coordsText then
+        return coordsText
+    end
+    return nil
+end
+
+---Returns the player's active map pin hyperlink, if one is currently set.
+---@return string? waypointLink
+function ChatUI.GetUserWaypointLinkText()
+    if not (C_Map and C_Map.HasUserWaypoint and C_Map.GetUserWaypointHyperlink) then
+        return nil
+    end
+    local okHas, hasPin = pcall(C_Map.HasUserWaypoint)
+    if not okHas or Util.HasSecret(hasPin) or not hasPin then
+        return nil
+    end
+    local okLink, link = pcall(C_Map.GetUserWaypointHyperlink)
+    if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+        return link
+    end
+    return nil
+end
+
+---@return SquawkerInsertPickerEntry[]
+local function collectQuestEntries()
+    ---@type SquawkerInsertPickerEntry[]
+    local entries = {}
+    if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo) then
+        return entries
+    end
+    local getQuestLink = _G["GetQuestLink"]
+    if type(getQuestLink) ~= "function" then
+        return entries
+    end
+
+    local okNum, numEntries = pcall(C_QuestLog.GetNumQuestLogEntries)
+    if not okNum or Util.HasSecret(numEntries) or type(numEntries) ~= "number" or numEntries <= 0 then
+        return entries
+    end
+
+    local currentHeader = ""
+    for i = 1, numEntries do
+        local okInfo, info = pcall(C_QuestLog.GetInfo, i)
+        if okInfo and type(info) == "table" then
+            if info.isHeader then
+                if not Util.HasSecret(info.title) and type(info.title) == "string" then
+                    currentHeader = info.title
+                end
+            elseif not info.isHidden and not Util.HasSecret(info.questID) and type(info.questID) == "number" and info.questID > 0 then
+                local okLink, qLink = pcall(getQuestLink, info.questID)
+                if okLink and not Util.HasSecret(qLink) and type(qLink) == "string" and qLink ~= "" then
+                    local title = (not Util.HasSecret(info.title) and type(info.title) == "string" and info.title ~= "")
+                        and info.title
+                        or extractLinkName(qLink)
+                        or ("Quest #" .. info.questID)
+                    local level = (not Util.HasSecret(info.level) and type(info.level) == "number" and info.level > 0) and info.level or nil
+                    local isComplete = false
+                    if C_QuestLog.IsComplete then
+                        local okComp, comp = pcall(C_QuestLog.IsComplete, info.questID)
+                        if okComp and not Util.HasSecret(comp) and comp then
+                            isComplete = true
+                        end
+                    end
+                    local parts = {}
+                    if level then
+                        table.insert(parts, "[" .. level .. "]")
+                    end
+                    if currentHeader ~= "" then
+                        table.insert(parts, currentHeader)
+                    end
+                    if isComplete then
+                        table.insert(parts, "Ready")
+                    end
+                    local subtext = table.concat(parts, " ")
+                    table.insert(entries, {
+                        id = "quest:" .. info.questID,
+                        name = title,
+                        nameLower = title:lower(),
+                        subtext = subtext,
+                        subtextLower = subtext:lower(),
+                        link = qLink,
+                        icon = isComplete and "Interface\\GossipFrame\\ActiveQuestIcon" or "Interface\\GossipFrame\\AvailableQuestIcon",
+                        colorHex = isComplete and "66dd88" or "ffd200",
+                    })
+                end
+            end
+        end
+    end
+
+    return entries
+end
+
+---@return SquawkerInsertPickerEntry[]
+local function collectBagEntries()
+    ---@type SquawkerInsertPickerEntry[]
+    local entries = {}
+    if not (C_Container and C_Container.GetContainerNumSlots) then
+        return entries
+    end
+
+    local firstBag = tonumber(_G["BACKPACK_CONTAINER"]) or 0
+    local lastBag = tonumber(_G["NUM_BAG_SLOTS"]) or 4
+    ---@type table<string, SquawkerInsertPickerEntry>
+    local byLink = {}
+
+    for bag = firstBag, lastBag do
+        local okSlots, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
+        if okSlots and not Util.HasSecret(numSlots) and type(numSlots) == "number" and numSlots > 0 then
+            for slot = 1, numSlots do
+                local info = nil
+                if C_Container.GetContainerItemInfo then
+                    local okInfo, itemInfo = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                    if okInfo and type(itemInfo) == "table" then
+                        info = itemInfo
+                    end
+                end
+                local link = info and info.hyperlink or nil
+                if (Util.HasSecret(link) or type(link) ~= "string" or link == "") and C_Container.GetContainerItemLink then
+                    local okL, rawLink = pcall(C_Container.GetContainerItemLink, bag, slot)
+                    if okL and not Util.HasSecret(rawLink) and type(rawLink) == "string" and rawLink ~= "" then
+                        link = rawLink
+                    else
+                        link = nil
+                    end
+                end
+                if type(link) == "string" and link ~= "" and not Util.HasSecret(link) then
+                    local stackCount = (info and not Util.HasSecret(info.stackCount) and type(info.stackCount) == "number" and info.stackCount > 0)
+                        and info.stackCount or 1
+                    local existing = byLink[link]
+                    if existing then
+                        existing.count = (existing.count or 1) + stackCount
+                        existing.subtext = "x" .. existing.count
+                        existing.subtextLower = existing.subtext:lower()
+                    else
+                        local itemName = (info and not Util.HasSecret(info.itemName) and type(info.itemName) == "string" and info.itemName ~= "")
+                            and info.itemName
+                            or extractLinkName(link)
+                            or "Item"
+                        local quality = (info and not Util.HasSecret(info.quality) and type(info.quality) == "number") and info.quality or nil
+                        local icon = (info and not Util.HasSecret(info.iconFileID)) and info.iconFileID or nil
+                        local sub = (stackCount > 1) and ("x" .. stackCount) or ""
+                        ---@type SquawkerInsertPickerEntry
+                        local entry = {
+                            id = "bag:" .. bag .. ":" .. slot,
+                            name = itemName,
+                            nameLower = itemName:lower(),
+                            subtext = sub,
+                            subtextLower = sub:lower(),
+                            link = link,
+                            icon = icon,
+                            quality = quality,
+                            count = stackCount,
+                            colorHex = resolveItemHex(link, quality),
+                        }
+                        byLink[link] = entry
+                        table.insert(entries, entry)
+                    end
+                end
+            end
+        end
+    end
+
+    table.sort(entries, compareBagEntries)
+    return entries
+end
+
+---@return SquawkerInsertPickerEntry[]
+local function collectEquippedEntries()
+    ---@type SquawkerInsertPickerEntry[]
+    local entries = {}
+    if type(GetInventoryItemLink) ~= "function" then
+        return entries
+    end
+
+    local firstSlot = tonumber(_G["INVSLOT_FIRST_EQUIPPED"]) or 1
+    local lastSlot = tonumber(_G["INVSLOT_LAST_EQUIPPED"]) or 19
+    for slot = firstSlot, lastSlot do
+        local okLink, link = pcall(GetInventoryItemLink, "player", slot)
+        if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+            local name = extractLinkName(link) or ("Slot " .. slot)
+            local icon = nil
+            if type(GetInventoryItemTexture) == "function" then
+                local okTex, tex = pcall(GetInventoryItemTexture, "player", slot)
+                if okTex and not Util.HasSecret(tex) then
+                    icon = tex
+                end
+            end
+            local slotLabel = EQUIP_SLOT_NAMES[slot] or ("Slot " .. slot)
+            table.insert(entries, {
+                id = "equip:" .. slot,
+                name = name,
+                nameLower = name:lower(),
+                subtext = slotLabel,
+                subtextLower = slotLabel:lower(),
+                link = link,
+                icon = icon,
+                colorHex = resolveItemHex(link, nil),
+            })
+        end
+    end
+
+    return entries
+end
+
+---Collects and filters insertable links for the given picker tab ("quests" | "bags" | "equipped").
+---@param tabKey "quests"|"bags"|"equipped"
+---@param query? string
+---@return SquawkerInsertPickerEntry[]
+function ChatUI.GetInsertPickerEntries(tabKey, query)
+    local all
+    if tabKey == "bags" then
+        all = collectBagEntries()
+    elseif tabKey == "equipped" then
+        all = collectEquippedEntries()
+    else
+        all = collectQuestEntries()
+    end
+
+    local q = (type(query) == "string") and Util.Trim(query):lower() or ""
+    if q == "" then
+        return all
+    end
+
+    ---@type SquawkerInsertPickerEntry[]
+    local filtered = {}
+    for i = 1, #all do
+        local e = all[i]
+        if e.nameLower:find(q, 1, true) or (e.subtextLower ~= "" and e.subtextLower:find(q, 1, true)) then
+            table.insert(filtered, e)
+        end
+    end
+    return filtered
+end
+
+---@param entry SquawkerInsertPickerEntry
+---@param keepOpen? boolean
+local function selectPickerEntry(entry, keepOpen)
+    if not entry or type(entry.link) ~= "string" or entry.link == "" then
+        return
+    end
+    local inserted = ChatUI.InsertTextIntoCompose and ChatUI.InsertTextIntoCompose(entry.link, not keepOpen) or false
+    if inserted and not keepOpen then
+        ChatUI.CloseInsertPicker()
+    end
+end
+
+---@class SquawkerInsertPickerRow : Button
+---@field _bg Texture
+---@field _icon Texture
+---@field _subFS FontString
+---@field _nameFS FontString
+---@field _entry? SquawkerInsertPickerEntry
+
+---@param index integer
+---@return SquawkerInsertPickerRow
+local function acquirePickerRow(index)
+    local row = picker.rowPool[index]
+    if row then
+        return row
+    end
+
+    row = CreateFrame("Button", nil, picker.scrollChild) --[[@as SquawkerInsertPickerRow]]
+    row:SetHeight(ROW_HEIGHT)
+    row:RegisterForClicks("LeftButtonUp")
+
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    Widgets.SetColor(bg, ROW_IDLE_BG)
+    row._bg = bg
+
+    local icon = row:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(16, 16)
+    icon:SetPoint("LEFT", row, "LEFT", 6, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row._icon = icon
+
+    local subFS = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    subFS:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    subFS:SetJustifyH("RIGHT")
+    subFS:SetWordWrap(false)
+    row._subFS = subFS
+
+    local nameFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nameFS:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    nameFS:SetPoint("RIGHT", subFS, "LEFT", -6, 0)
+    nameFS:SetJustifyH("LEFT")
+    nameFS:SetWordWrap(false)
+    row._nameFS = nameFS
+
+    row:SetScript("OnEnter", function(self)
+        Widgets.SetColor(self._bg, Theme.ROW_HOVER)
+        if self._entry and self._entry.link and GameTooltip and GameTooltip.SetOwner and GameTooltip.SetHyperlink then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, self._entry.link)
+            if ok then
+                GameTooltip:Show()
+            else
+                GameTooltip:Hide()
+            end
+        end
+    end)
+    row:SetScript("OnLeave", function(self)
+        Widgets.SetColor(self._bg, ROW_IDLE_BG)
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    row:SetScript("OnClick", function(self)
+        if not self._entry then
+            return
+        end
+        local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+        selectPickerEntry(self._entry, keepOpen)
+    end)
+
+    picker.rowPool[index] = row
+    return row
+end
+
+local function updateFooterButtons()
+    if picker.locationBtn then
+        local locText = ChatUI.BuildLocationLinkText()
+        Widgets.SetActionButtonEnabled(picker.locationBtn, locText ~= nil)
+    end
+    if picker.waypointBtn then
+        local pinLink = ChatUI.GetUserWaypointLinkText()
+        picker.waypointBtn:SetShown(pinLink ~= nil)
+    end
+end
+
+local function renderPickerList()
+    if not picker.frame or not picker.scrollChild then
+        return
+    end
+    for i = 1, #TAB_ORDER do
+        local key = TAB_ORDER[i]
+        local btn = picker.tabs[key]
+        if btn then
+            Widgets.SetTabActive(btn, picker.activeTab == key, TAB_LABELS[key])
+        end
+    end
+
+    local entries = ChatUI.GetInsertPickerEntries(picker.activeTab, picker.query)
+    picker.filtered = entries
+
+    local viewW = Widgets.GetMeasuredWidth(picker.scroll, PICKER_WIDTH - 24)
+    picker.scrollChild:SetWidth(viewW)
+
+    for i = 1, #entries do
+        local entry = entries[i]
+        local row = acquirePickerRow(i)
+        row._entry = entry
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", picker.scrollChild, "TOPLEFT", 0, -((i - 1) * ROW_STEP))
+        row:SetPoint("TOPRIGHT", picker.scrollChild, "TOPRIGHT", 0, -((i - 1) * ROW_STEP))
+        if entry.icon then
+            row._icon:SetTexture(entry.icon)
+            row._icon:Show()
+        else
+            row._icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+            row._icon:Show()
+        end
+        row._nameFS:SetText("|cff" .. (entry.colorHex or "ffffff") .. entry.name .. "|r")
+        row._subFS:SetText(entry.subtext or "")
+        row:Show()
+    end
+
+    for i = #entries + 1, #picker.rowPool do
+        picker.rowPool[i]._entry = nil
+        picker.rowPool[i]:Hide()
+    end
+
+    if picker.emptyText then
+        if #entries == 0 then
+            if picker.query ~= "" then
+                picker.emptyText:SetText("No matches for \"" .. picker.query .. "\".")
+            elseif picker.activeTab == "quests" then
+                picker.emptyText:SetText("No active quests in your Quest Log.")
+            elseif picker.activeTab == "bags" then
+                picker.emptyText:SetText("No linkable items found in your bags.")
+            else
+                picker.emptyText:SetText("No equipped items found.")
+            end
+            picker.emptyText:Show()
+        else
+            picker.emptyText:Hide()
+        end
+    end
+
+    local contentH = math.max(1, #entries * ROW_STEP)
+    picker.scroll:SetVerticalScroll(0)
+    Widgets.ApplyScrollHeight(picker.scroll, picker.scrollChild, picker.updateScroll, contentH)
+    updateFooterButtons()
+end
+
+---@param reverse? boolean
+local function cyclePickerTab(reverse)
+    local idx = 1
+    for i = 1, #TAB_ORDER do
+        if TAB_ORDER[i] == picker.activeTab then
+            idx = i
+            break
+        end
+    end
+    local step = reverse and -1 or 1
+    local nextIdx = ((idx - 1 + step) % #TAB_ORDER) + 1
+    picker.activeTab = TAB_ORDER[nextIdx]
+    renderPickerList()
+end
+
+local function ensurePickerFrame()
+    if picker.frame then
+        return
+    end
+
+    local catcher = CreateFrame("Button", "SquawkerInsertPickerCatcher", UIParent)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("TOOLTIP")
+    catcher:SetFrameLevel(88)
+    catcher:EnableMouse(true)
+    catcher:EnableMouseWheel(true)
+    catcher:RegisterForClicks("AnyDown", "AnyUp")
+    catcher:SetScript("OnMouseDown", function()
+        ChatUI.CloseInsertPicker()
+    end)
+    catcher:SetScript("OnMouseWheel", function()
+        ChatUI.CloseInsertPicker()
+    end)
+    catcher:Hide()
+    picker.catcher = catcher
+
+    local frame = CreateFrame("Frame", "SquawkerInsertPickerFrame", UIParent)
+    frame:SetSize(PICKER_WIDTH, PICKER_HEIGHT)
+    frame:SetFrameStrata("TOOLTIP")
+    frame:SetFrameLevel(94)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:EnableMouseWheel(true)
+    frame:SetScript("OnMouseWheel", function() end)
+    Widgets.StylePanel(frame, Theme.PANEL_BG, Theme.BORDER_GOLD)
+    frame:Hide()
+    picker.frame = frame
+
+    -- Top row: search box + close button
+    local closeBtn = Widgets.CreateCloseButton(frame, function()
+        ChatUI.CloseInsertPicker()
+        if ChatUI.FocusComposeInput then
+            ChatUI.FocusComposeInput()
+        end
+    end)
+    closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
+    picker.closeBtn = closeBtn
+
+    local searchBox = Widgets.CreateSearchBox(frame, "Filter quests or items...", function(val)
+        picker.query = val or ""
+        renderPickerList()
+    end, 0)
+    searchBox:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -6)
+    searchBox:SetPoint("TOPRIGHT", closeBtn, "TOPLEFT", -4, 0)
+    searchBox:SetHeight(22)
+    if searchBox.editBox then
+        searchBox.editBox:SetScript("OnEscapePressed", function()
+            ChatUI.CloseInsertPicker()
+            if ChatUI.FocusComposeInput then
+                ChatUI.FocusComposeInput()
+            end
+        end)
+        searchBox.editBox:SetScript("OnEnterPressed", function()
+            local first = picker.filtered[1]
+            if first then
+                local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+                selectPickerEntry(first, keepOpen)
+            end
+        end)
+        searchBox.editBox:SetScript("OnTabPressed", function()
+            local reverse = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+            cyclePickerTab(reverse)
+        end)
+    end
+    if searchBox.clearBtn and searchBox.editBox then
+        searchBox.clearBtn:SetScript("OnClick", function()
+            searchBox.editBox:SetText("")
+            if ChatUI.IsInsertPickerShown() then
+                searchBox.editBox:SetFocus()
+            end
+        end)
+    end
+    picker.searchBox = searchBox
+
+    -- Tab bar: Quests | Bags | Equipped
+    local tabBar = CreateFrame("Frame", nil, frame)
+    tabBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -32)
+    tabBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -32)
+    tabBar:SetHeight(22)
+
+    local tabW = math.floor((PICKER_WIDTH - 16 - 8) / #TAB_ORDER)
+    for i = 1, #TAB_ORDER do
+        local key = TAB_ORDER[i]
+        local btn = Widgets.CreateTabButton(tabBar, TAB_LABELS[key], function()
+            picker.activeTab = key
+            renderPickerList()
+            if picker.searchBox and picker.searchBox.editBox then
+                picker.searchBox.editBox:SetFocus()
+            end
+        end)
+        btn:SetSize(tabW, 22)
+        btn:SetPoint("LEFT", tabBar, "LEFT", (i - 1) * (tabW + 4), 0)
+        picker.tabs[key] = btn
+    end
+
+    -- Footer: Location + Map Pin quick insert
+    local footer = CreateFrame("Frame", nil, frame)
+    footer:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 7)
+    footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 7)
+    footer:SetHeight(24)
+    picker.footer = footer
+
+    local footerDiv = frame:CreateTexture(nil, "ARTWORK")
+    footerDiv:SetHeight(1)
+    footerDiv:SetPoint("BOTTOMLEFT", footer, "TOPLEFT", 0, 4)
+    footerDiv:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 0, 4)
+    Widgets.SetColor(footerDiv, Theme.BORDER_SUBTLE)
+
+    local locBtn = Widgets.CreateActionButton(footer, "Location", function()
+        local locText = ChatUI.BuildLocationLinkText()
+        if locText and ChatUI.InsertTextIntoCompose then
+            local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+            local ok = ChatUI.InsertTextIntoCompose(locText, not keepOpen)
+            if ok and not keepOpen then
+                ChatUI.CloseInsertPicker()
+            end
+        end
+    end)
+    locBtn:SetSize(84, 22)
+    locBtn:SetPoint("LEFT", footer, "LEFT", 0, 0)
+    locBtn:SetScript("OnEnter", function(self)
+        if self._bg then
+            Widgets.SetColor(self._bg, Theme.CONTROL_HOVER)
+        end
+        if GameTooltip and GameTooltip.SetOwner then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Share Current Location", 1, 0.82, 0)
+            local preview = ChatUI.BuildLocationLinkText()
+            if preview then
+                GameTooltip:AddLine(preview, 0.9, 0.88, 0.82, true)
+            else
+                GameTooltip:AddLine("Location unavailable here.", 0.7, 0.7, 0.7, true)
+            end
+            GameTooltip:Show()
+        end
+    end)
+    locBtn:SetScript("OnLeave", function(self)
+        if self._bg then
+            Widgets.SetColor(self._bg, Theme.CONTROL_BG)
+        end
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    picker.locationBtn = locBtn
+
+    local pinBtn = Widgets.CreateActionButton(footer, "Map Pin", function()
+        local pinLink = ChatUI.GetUserWaypointLinkText()
+        if pinLink and ChatUI.InsertTextIntoCompose then
+            local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+            local ok = ChatUI.InsertTextIntoCompose(pinLink, not keepOpen)
+            if ok and not keepOpen then
+                ChatUI.CloseInsertPicker()
+            end
+        end
+    end)
+    pinBtn:SetSize(74, 22)
+    pinBtn:SetPoint("LEFT", locBtn, "RIGHT", 4, 0)
+    Widgets.AttachTooltip(pinBtn, "Insert Map Pin", "Inserts your active world map waypoint link into chat.", "ANCHOR_TOP")
+    pinBtn:Hide()
+    picker.waypointBtn = pinBtn
+
+    local hintFS = footer:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hintFS:SetPoint("RIGHT", footer, "RIGHT", -2, 0)
+    hintFS:SetJustifyH("RIGHT")
+    hintFS:SetWordWrap(false)
+    hintFS:SetText("Shift-click: multi")
+
+    -- Scrollable list body
+    local listWrap = CreateFrame("Frame", nil, frame)
+    listWrap:SetPoint("TOPLEFT", tabBar, "BOTTOMLEFT", 0, -5)
+    listWrap:SetPoint("BOTTOMRIGHT", footerDiv, "TOPRIGHT", 0, 5)
+    Widgets.StylePanel(listWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    local scroll, scrollChild, scrollTrack, updateScroll = Widgets.CreateScrollPane(listWrap, {
+        left = 2,
+        top = -2,
+        right = -10,
+        bottom = 2,
+        childWidth = PICKER_WIDTH - 28,
+        wheelStep = ROW_STEP * 2,
+    })
+    picker.scroll = scroll
+    picker.scrollChild = scrollChild
+    picker.scrollTrack = scrollTrack
+    picker.updateScroll = updateScroll
+
+    local emptyText = listWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    emptyText:SetPoint("CENTER", listWrap, "CENTER", 0, 0)
+    emptyText:SetWidth(PICKER_WIDTH - 36)
+    emptyText:SetJustifyH("CENTER")
+    emptyText:SetWordWrap(true)
+    emptyText:Hide()
+    picker.emptyText = emptyText
+end
+
+---@return boolean
+function ChatUI.IsInsertPickerShown()
+    return (picker.frame and picker.frame:IsShown()) and true or false
+end
+
+---@return boolean
+function ChatUI.HasInsertPickerFocus()
+    return (picker.frame and picker.frame:IsShown()
+        and picker.searchBox and picker.searchBox.editBox
+        and picker.searchBox.editBox.HasFocus and picker.searchBox.editBox:HasFocus()) and true or false
+end
+
+function ChatUI.CloseInsertPicker()
+    if not ChatUI.IsInsertPickerShown() then
+        return
+    end
+    if picker.searchBox and picker.searchBox.editBox then
+        picker.searchBox.editBox:ClearFocus()
+    end
+    if picker.frame then
+        picker.frame:Hide()
+    end
+    if picker.catcher then
+        picker.catcher:Hide()
+    end
+    if GameTooltip then
+        GameTooltip:Hide()
+    end
+end
+
+---@param anchor? Frame
+function ChatUI.OpenInsertPicker(anchor)
+    if Widgets.IsContextMenuShown and Widgets.IsContextMenuShown() then
+        Widgets.HideContextMenu()
+    end
+    ensurePickerFrame()
+
+    picker.query = ""
+    if picker.searchBox then
+        picker.searchBox:Clear()
+    end
+
+    local anchorFrame = anchor or ui.insertBtn or ui.composeBar
+    picker.frame:ClearAllPoints()
+    if anchorFrame then
+        picker.frame:SetPoint("BOTTOMRIGHT", anchorFrame, "TOPRIGHT", 0, 4)
+    else
+        picker.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
+
+    picker.catcher:Show()
+    picker.frame:Show()
+    renderPickerList()
+
+    if picker.searchBox and picker.searchBox.editBox then
+        picker.searchBox.editBox:SetFocus()
+    end
+end
+
+---@param anchor? Frame
+function ChatUI.ToggleInsertPicker(anchor)
+    if ChatUI.IsInsertPickerShown() then
+        ChatUI.CloseInsertPicker()
+        if ChatUI.FocusComposeInput then
+            ChatUI.FocusComposeInput()
+        end
+    else
+        ChatUI.OpenInsertPicker(anchor)
+    end
+end
+
+---Exposed for unit tests.
+---@return table
+function ChatUI._GetInsertPickerUI()
+    return picker
+end

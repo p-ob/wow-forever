@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Insert Link picker (`+`) & drag-and-drop linking** (#120):
+  - Added a `+` button to the chat compose bar that opens a searchable popover with **Quests**, **Bags** (deduplicated with stack counts), and **Equipped** tabs, plus one-click **Location** (`Zone (X, Y)`) and active **Map Pin** buttons. Supports `Enter` to insert the first match, `Tab` to switch tabs, `Shift+Click` to insert multiple links without closing, and item/quest tooltips on hover.
+  - Added drag-and-drop linking onto the compose input so dragging items, spells, merchant items, or mounts onto the chat box highlights the border and inserts their hyperlink directly.
+
 ### Changed
 - **Higher max window resize bounds** (#119): increased Squawker's maximum resizable window dimensions from 900×800 to 1400×1100 and widened Settings max content width to 560px so larger monitors are used comfortably.
 
