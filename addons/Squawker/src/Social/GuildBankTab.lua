@@ -343,34 +343,65 @@ function GuildBankTab.Refresh(_guildRoster)
         local stripW = Widgets.GetMeasuredWidth(ui.tabStrip, 360)
         local visibleTabs = {}
         if ui.allTabBtn and ui.allTabBtn:IsShown() then
-            table.insert(visibleTabs, { btn = ui.allTabBtn, baseW = 36 })
+            table.insert(visibleTabs, { btn = ui.allTabBtn, baseW = 36, tabIndex = 0 })
         end
         for i = 1, MAX_TABS do
             local btn = ui.tabButtons[i]
             if btn and btn:IsShown() then
-                table.insert(visibleTabs, { btn = btn, baseW = 62 })
+                table.insert(visibleTabs, { btn = btn, baseW = 62, tabIndex = i })
             end
         end
-        if #visibleTabs == 0 then
+        local n = #visibleTabs
+        if n == 0 then
             return
         end
-        local gap = 3
+        local gap = (stripW < 300 and n > 6) and 2 or 3
+        local availW = math.max(n, stripW - ((n - 1) * gap))
         local totalBase = 0
-        for i = 1, #visibleTabs do
+        for i = 1, n do
             totalBase = totalBase + visibleTabs[i].baseW
         end
-        local availW = math.max(80, stripW - ((#visibleTabs - 1) * gap))
         local scale = math.min(1, availW / math.max(1, totalBase))
+        local widths = {}
+        local usedW = 0
+        for i = 1, n do
+            local w = math.max(1, math.floor(visibleTabs[i].baseW * scale))
+            widths[i] = w
+            usedW = usedW + w
+        end
+        -- Distribute any remaining fractional pixels within the budget (up to baseW)
+        local extra = math.min(availW - usedW, totalBase - usedW)
+        local idx = 1
+        while extra > 0 and idx <= n do
+            if widths[idx] < visibleTabs[idx].baseW then
+                widths[idx] = widths[idx] + 1
+                extra = extra - 1
+            end
+            idx = idx + 1
+        end
         local prev = nil
-        for i = 1, #visibleTabs do
+        for i = 1, n do
             local entry = visibleTabs[i]
-            local w = math.max(26, math.floor(entry.baseW * scale + 0.5))
+            local w = widths[i]
             entry.btn:SetWidth(w)
             entry.btn:ClearAllPoints()
             if prev then
                 entry.btn:SetPoint("LEFT", prev, "RIGHT", gap, 0)
             else
                 entry.btn:SetPoint("LEFT", ui.tabStrip, "LEFT", 0, 0)
+            end
+            if entry.tabIndex > 0 and entry.btn._label then
+                local meta = state.tabMeta[entry.tabIndex]
+                local fullName = (meta and meta.name) or ("Tab " .. tostring(entry.tabIndex))
+                local label
+                if w < 34 then
+                    label = "T" .. tostring(entry.tabIndex)
+                elseif #fullName > 9 then
+                    label = fullName:sub(1, 8) .. "."
+                else
+                    label = fullName
+                end
+                entry.btn._label:SetText(label)
             end
             prev = entry.btn
         end

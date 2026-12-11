@@ -1089,7 +1089,10 @@ function Widgets.CreateTabButton(parent, labelText, onClick, opts)
     btn._accent = accent
 
     local label = btn:CreateFontString(nil, "OVERLAY", opts.fontObject or "GameFontHighlightSmall")
-    label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    label:SetPoint("LEFT", btn, "LEFT", 2, 0)
+    label:SetPoint("RIGHT", btn, "RIGHT", -2, 0)
+    label:SetJustifyH("CENTER")
+    label:SetWordWrap(false)
     label:SetText(labelText or "")
     label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
     btn._label = label
