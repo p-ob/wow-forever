@@ -849,6 +849,10 @@ function MainWindow.SyncResizeBounds()
         state.expandedHeight = clampedH
         if state.isCollapsed then
             ui.frame:SetWidth(clampedW)
+            state.layoutVersion = (state.layoutVersion or 0) + 1
+            if ui.layoutTitleBar then
+                ui.layoutTitleBar(clampedW)
+            end
         else
             ui.frame:SetSize(clampedW, clampedH)
         end

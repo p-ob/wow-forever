@@ -437,7 +437,9 @@ function ChatUI.ComputeSidebarSize(orientation, bodyW, bodyH)
         local h = (type(bodyH) == "number" and bodyH > 0) and bodyH or Widgets.GetMeasuredHeight(ui.body, Layout.CHAT_HEIGHT - 36)
         local minH = Layout.CHAT_SIDEBAR_VERTICAL_MIN_HEIGHT or 120
         local maxH = Layout.CHAT_SIDEBAR_VERTICAL_MAX_HEIGHT or 260
-        return math.max(minH, math.min(maxH, math.floor(h * 0.25 + 0.5)))
+        local desired = math.max(minH, math.min(maxH, math.floor(h * 0.25 + 0.5)))
+        local maxForConversation = math.max(56, h - 166)
+        return math.min(desired, maxForConversation)
     end
     local w = (type(bodyW) == "number" and bodyW > 0) and bodyW or Widgets.GetMeasuredWidth(ui.body, Layout.CHAT_WIDTH - 20)
     local baseW = Layout.CHAT_SIDEBAR_WIDTH or 160
@@ -521,16 +523,19 @@ function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist, frameW, frame
     end
     local prevOrientation = state.effectiveOrientation
     local prevSize = state.lastSidebarSize
+    local prevWidth = state.lastSidebarWidth
     local orientation = ChatUI.ResolveChatOrientation(frameW, frameH)
     state.effectiveOrientation = orientation
 
     local sidebarSize = nil
+    local sidebarWidth = nil
     if ui.sidebarWrap then
         ui.sidebarWrap:SetShown(not isCollapsed)
         if not isCollapsed and ui.body then
             local bodyW = (type(frameW) == "number" and frameW > 20) and (frameW - 20) or Widgets.GetMeasuredWidth(ui.body, Layout.CHAT_WIDTH - 20)
             local bodyH = (type(frameH) == "number" and frameH > 46) and (frameH - (Layout.TITLE_HEIGHT + 20)) or Widgets.GetMeasuredHeight(ui.body, Layout.CHAT_HEIGHT - 46)
             sidebarSize = ChatUI.ComputeSidebarSize(orientation, bodyW, bodyH)
+            sidebarWidth = (orientation == "vertical") and math.floor(bodyW + 0.5) or sidebarSize
             ui.sidebarWrap:ClearAllPoints()
             if orientation == "vertical" then
                 ui.sidebarWrap:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 0, 0)
@@ -544,6 +549,7 @@ function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist, frameW, frame
         end
     end
     state.lastSidebarSize = sidebarSize
+    state.lastSidebarWidth = sidebarWidth
     if ui.rightPane and ui.body then
         ui.rightPane:ClearAllPoints()
         if isCollapsed or not ui.sidebarWrap then
@@ -561,7 +567,10 @@ function ChatUI.ApplySidebarCollapsedState(collapsed, skipPersist, frameW, frame
             if ChatUI.UpdateSidebarScrollLayout then
                 ChatUI.UpdateSidebarScrollLayout()
             end
-            local geometryChanged = (not isResize) or (orientation ~= prevOrientation) or (sidebarSize ~= prevSize)
+            local geometryChanged = (not isResize)
+                or (orientation ~= prevOrientation)
+                or (sidebarSize ~= prevSize)
+                or (sidebarWidth ~= prevWidth)
             if geometryChanged and ChatUI.RenderSidebar then
                 ChatUI.RenderSidebar()
             end

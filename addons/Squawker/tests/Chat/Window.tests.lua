@@ -428,7 +428,8 @@ return function(T)
                 T.assertEqual(ChatUI.ComputeSidebarSize("horizontal", 1000, 800), 200, "wide horizontal scales sidebar width smoothly")
                 T.assertEqual(ChatUI.ComputeSidebarSize("horizontal", 1800, 900), ns.Layout.CHAT_SIDEBAR_MAX_WIDTH, "very wide horizontal caps sidebar width")
                 T.assertEqual(ChatUI.ComputeSidebarSize("vertical", 580, 1100), 260, "tall vertical caps stacked sidebar height")
-                T.assertEqual(ChatUI.ComputeSidebarSize("vertical", 420, 400), 120, "short vertical respects min stacked height")
+                T.assertEqual(ChatUI.ComputeSidebarSize("vertical", 420, 400), 120, "short vertical respects min stacked height when space allows")
+                T.assertEqual(ChatUI.ComputeSidebarSize("vertical", 400, 234), 68, "very short vertical reserves usable conversation height")
 
                 -- Applying vertical layout stacks sidebar on top and flips toggle chevron to up/down
                 local mainFrame = ns.UI.MainWindow.GetFrame()
@@ -460,6 +461,19 @@ return function(T)
                 ns.Store.SetChatLayoutMode("vertical")
                 ChatWindow.ApplyLayout(1400, 700)
                 T.assertEqual(ChatWindow.GetEffectiveOrientation(), "vertical", "manual vertical override wins on landscape dimensions")
+
+                -- Width-only resize in vertical mode re-renders sidebar so row widths stay in sync
+                local renderCalls = 0
+                local origRenderSidebar = ChatUI.RenderSidebar
+                ChatUI.RenderSidebar = function()
+                    renderCalls = renderCalls + 1
+                    origRenderSidebar()
+                end
+                mainFrame:Show()
+                mainFrame:SetSize(900, 700)
+                ChatWindow.OnSizeChanged(900, 700)
+                ChatUI.RenderSidebar = origRenderSidebar
+                T.assertEqual(renderCalls, 1, "width-only resize in vertical mode re-renders sidebar")
             end,
         },
         {
@@ -492,6 +506,21 @@ return function(T)
                 ns.UI.MainWindow.SyncResizeBounds()
                 T.assertEqual(frame:GetWidth(), 1264, "SyncResizeBounds clamps width to smaller display")
                 T.assertEqual(frame:GetHeight(), 704, "SyncResizeBounds clamps height to smaller display")
+
+                -- Shrinking UIParent while collapsed recalculates chat orientation upon expand
+                UIParent:SetSize(3200, 1600)
+                ns.UI.MainWindow.SyncResizeBounds()
+                frame:Show()
+                frame:SetSize(560, 1100)
+                ns.UI.ChatWindow.OnSizeChanged(560, 1100)
+                T.assertEqual(ns.UI.ChatWindow.GetEffectiveOrientation(), "vertical", "portrait before collapse")
+                ns.UI.MainWindow.ToggleCollapse()
+                T.assertTrue(ns.UI.MainWindow.IsCollapsed(), "collapsed cleanly")
+                UIParent:SetSize(1280, 500)
+                ns.UI.MainWindow.SyncResizeBounds()
+                ns.UI.MainWindow.ToggleCollapse()
+                T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "expanded cleanly")
+                T.assertEqual(ns.UI.ChatWindow.GetEffectiveOrientation(), "horizontal", "recalculates orientation on expand after collapsed display shrink")
             end,
         },
     })
