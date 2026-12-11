@@ -1225,11 +1225,17 @@ function MainWindow.ResetLayout()
         Store.ResetWindowLayout()
     end
     if ui.frame then
+        local wasCollapsed = state.isCollapsed
+        state.expandedWidth = Layout.CHAT_WIDTH
+        state.expandedHeight = Layout.CHAT_HEIGHT
         applyCollapsedState(false, true)
         MainWindow.ApplyLockState()
         ui.frame:SetSize(Layout.CHAT_WIDTH, Layout.CHAT_HEIGHT)
         ui.frame:ClearAllPoints()
         ui.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        if wasCollapsed and ui.frame:IsShown() then
+            notifyActivate(state.activeTab)
+        end
     end
     if UI.DetailDrawer and UI.DetailDrawer.ResetPosition then
         UI.DetailDrawer.ResetPosition(ui.frame)
