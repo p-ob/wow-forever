@@ -230,6 +230,29 @@ function Store.SaveChatWindowSize(width, height)
     end
 end
 
+---@return "auto"|"horizontal"|"vertical"
+function Store.GetChatLayoutMode()
+    local cw = getChatConfig()
+    local mode = cw and cw.chatLayoutMode or nil
+    if mode == "horizontal" or mode == "vertical" then
+        return mode
+    end
+    return "auto"
+end
+
+---@param mode? string
+function Store.SetChatLayoutMode(mode)
+    local cw = getChatConfig()
+    if not cw then
+        return
+    end
+    if mode == "horizontal" or mode == "vertical" then
+        cw.chatLayoutMode = mode
+    else
+        cw.chatLayoutMode = "auto"
+    end
+end
+
 function Store.ResetWindowLayout()
     local cfg = getConfig()
     if not cfg then

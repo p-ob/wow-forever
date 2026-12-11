@@ -87,7 +87,7 @@ Open Settings with the gear icon or `/squawk settings`. Some of the options you 
 - **Typing:** Use `Enter` or `/` to jump straight into the message box, and your Reply key to answer the last whisper.
 - **Alerts:** Sounds for whispers and party messages, name and keyword highlighting, and Battle.net friend online and offline notices.
 - **Noise control:** Fold repeated messages, filter public channels by phrase, and capture or skip NPC dialogue.
-- **Behavior:** Auto-collapse in combat, lock the window position, show or hide the minimap button, and hide the default Blizzard chat and damage meter windows.
+- **Behavior:** Auto-collapse in combat, lock the window position, switch between automatic responsive, horizontal, or vertical (stacked) chat layouts for portrait or secondary monitors, show or hide the minimap button, and hide the default Blizzard chat and damage meter windows.
 - **Chat check:** Squawker warns you if some of your channels or message types are turned off in WoW's chat settings, and can fix them with one click.
 - **Data:** Choose how much history to keep, and reset your session or all saved data.
 

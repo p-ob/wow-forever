@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Responsive vertical/horizontal chat layout & dynamic multi-monitor window bounds** (#126):
+  - Raised Squawker's resize ceiling to `3840×2160` and clamped resize bounds dynamically against `UIParent` (updating live on `DISPLAY_SIZE_CHANGED` / `UI_SCALE_CHANGED`), making it easy to fill large secondary or portrait monitors (e.g. with multi-monitor addons like Offhand).
+  - Added a **Chat Layout Mode** setting (**Settings → Window & Blizzard UI**) with **Auto (Responsive)**, **Horizontal (Side-by-Side)**, and **Vertical (Stacked)** options:
+    - In tall portrait proportions (or Vertical mode), the channel/DM sidebar stacks cleanly above a full-width chat stream with proportional height (`120–260px`) and up/down collapse chevrons.
+    - In wide landscape windows (`>= 880px`), the side-by-side sidebar scales smoothly up to `240px` wide.
+  - Capped standalone Player Profile height syncing at `760px` so tall portrait Squawker windows don't over-stretch the profile card.
 - **Insert Link picker (`+`) & drag-and-drop linking** (#120):
   - Added a `+` button to the chat compose bar that opens a searchable popover with **Quests**, **Bags** (deduplicated with stack counts), and **Equipped** tabs, plus one-click **Location** (`Zone (X, Y)`) and active **Map Pin** buttons. Supports `Enter` to insert the first match, `Tab` to switch tabs, `Shift+Click` to insert multiple links without closing, and item/quest tooltips on hover.
   - Added drag-and-drop linking onto the compose input so dragging items, spells, merchant items, or mounts onto the chat box highlights the border and inserts their hyperlink directly.

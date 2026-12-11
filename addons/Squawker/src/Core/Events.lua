@@ -1264,7 +1264,17 @@ end
 -- Frame Registration & Dispatch
 -- ============================================================================
 
+local function onDisplayBoundsChanged()
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.SyncResizeBounds then
+        ns.UI.MainWindow.SyncResizeBounds()
+    end
+end
+HANDLERS.DISPLAY_SIZE_CHANGED = onDisplayBoundsChanged
+HANDLERS.UI_SCALE_CHANGED = onDisplayBoundsChanged
+
 local SAFE_REGISTER_EVENTS = {
+    DISPLAY_SIZE_CHANGED = true,
+    UI_SCALE_CHANGED = true,
     GUILD_MOTD = true,
     GUILD_EVENT_LOG_UPDATE = true,
     GUILDBANKFRAME_OPENED = true,

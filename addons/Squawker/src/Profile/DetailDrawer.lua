@@ -435,7 +435,8 @@ function DetailDrawer.SyncHeight(height)
     if not ui.drawerFrame or state.userPositioned or type(height) ~= "number" or height < Layout.MIN_MAIN_HEIGHT then
         return
     end
-    ui.drawerFrame:SetHeight(height)
+    local maxH = Layout.MAX_MAIN_HEIGHT or 760
+    ui.drawerFrame:SetHeight(math.min(height, maxH))
     if ui.drawerFrame:IsShown() then
         local maxScroll = getMaxScroll()
         if ui.scrollFrame then
