@@ -1,7 +1,6 @@
 ---@type string, SquawkerNS
 local _, ns = ...
 
-local Config = ns.Config
 local Layout = ns.Layout
 local Theme = ns.Theme
 local Timeframes = ns.Timeframes

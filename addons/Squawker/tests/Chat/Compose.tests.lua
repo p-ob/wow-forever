@@ -538,5 +538,56 @@ return function(T)
                 T.assertEqual(sidebarRenders, 1, "OnEditFocusGained rebuilds sidebar when unread was cleared")
             end,
         },
+        {
+            name = "OpenLocalModeMenu language callbacks store non-default language and reset default language to nil",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                ns.Actions.GetKnownLanguages = function()
+                    return {
+                        { id = 7, name = "Common", isDefault = true },
+                        { id = 6, name = "Dwarvish", isDefault = false },
+                    }
+                end
+
+                ---@type any
+                local capturedItems = nil
+                ns.Widgets.ShowContextMenu = function(_, items)
+                    capturedItems = items
+                end
+
+                ChatUI.OpenLocalModeMenu()
+                T.assertTrue(type(capturedItems) == "table", "OpenLocalModeMenu opened context menu")
+
+                ---@type any
+                local commonItem = nil
+                ---@type any
+                local dwarvishItem = nil
+                for _, item in ipairs(capturedItems) do
+                    if type(item.label) == "string" then
+                        if item.label:find("Common", 1, true) then
+                            commonItem = item
+                        elseif item.label:find("Dwarvish", 1, true) then
+                            dwarvishItem = item
+                        end
+                    end
+                end
+                T.assertTrue(commonItem ~= nil and type(commonItem.onClick) == "function", "default language menu item present")
+                T.assertTrue(dwarvishItem ~= nil and type(dwarvishItem.onClick) == "function", "non-default language menu item present")
+
+                -- Selecting a non-default language stores its ID and name
+                dwarvishItem.onClick()
+                T.assertEqual(ChatUI.state.spokenLanguageId, 6, "non-default spokenLanguageId stored")
+                T.assertEqual(ChatUI.state.spokenLanguageName, "Dwarvish", "non-default spokenLanguageName stored")
+
+                -- Selecting the default language resets both stored fields to nil
+                commonItem.onClick()
+                T.assertEqual(ChatUI.state.spokenLanguageId, nil, "default spokenLanguageId reset to nil")
+                T.assertEqual(ChatUI.state.spokenLanguageName, nil, "default spokenLanguageName reset to nil")
+            end,
+        },
     })
 end

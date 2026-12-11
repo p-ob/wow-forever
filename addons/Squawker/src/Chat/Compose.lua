@@ -75,8 +75,13 @@ local function appendLanguageMenuItems(items)
             label = (isSelected and "* " or "   ") .. "Language: " .. l.name,
             color = isSelected and Theme.TEXT_GOLD or Theme.TEXT_MUTED,
             onClick = function()
-                state.spokenLanguageId = l.isDefault and nil or l.id
-                state.spokenLanguageName = l.isDefault and nil or l.name
+                if l.isDefault then
+                    state.spokenLanguageId = nil
+                    state.spokenLanguageName = nil
+                else
+                    state.spokenLanguageId = l.id
+                    state.spokenLanguageName = l.name
+                end
                 ChatWindow.Refresh()
                 if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
                     ui.composeInput:SetFocus()

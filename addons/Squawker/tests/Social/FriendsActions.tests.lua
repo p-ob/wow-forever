@@ -174,7 +174,7 @@ return function(T)
                 ns.Store.Init()
 
                 local accepted, declined, addedIg, removedIg, statusCalls, broadcasts = {}, {}, {}, {}, {}, {}
-                _G.BNGetNumFriendInvites = function() return 1 end
+                _G.BNGetNumFriendInvites = function() return 2 end
                 _G.BNAcceptFriendInvite = function(id) table.insert(accepted, id) end
                 _G.BNDeclineFriendInvite = function(id) table.insert(declined, id) end
                 _G.BNConnected = function() return true end
@@ -183,8 +183,11 @@ return function(T)
                     return nil, "Player#1234", 1, "LFM UBRS", bnState.afk, bnState.dnd, true, bnState.offline
                 end
                 _G.C_BattleNet = {
-                    GetFriendInviteInfo = function()
-                        return { inviteID = 99, accountName = "Thrall#0001", isBattleTag = true }
+                    GetFriendInviteInfo = function(i)
+                        if i == 1 then
+                            return { inviteID = 99, accountName = "Thrall#0001" }
+                        end
+                        return { inviteID = 100, accountName = "Anduin" }
                     end,
                     SetAppearOffline = function(v) statusCalls.offline = v; bnState.offline = v end,
                     SetAFK = function(v) statusCalls.afk = v; bnState.afk = v end,
@@ -208,9 +211,13 @@ return function(T)
                 }
 
                 local invites = ns.Actions.GetFriendInvites()
-                T.assertEqual(#invites, 1, "1 pending invite")
+                T.assertEqual(#invites, 2, "2 pending invites")
                 T.assertEqual(invites[1].inviteID, 99, "invite ID parsed")
                 T.assertEqual(invites[1].accountName, "Thrall#0001", "invite name parsed")
+                T.assertEqual(invites[1].isBattleTag, true, "BattleTag invite classified as true")
+                T.assertEqual(invites[2].inviteID, 100, "second invite ID parsed")
+                T.assertEqual(invites[2].accountName, "Anduin", "second invite name parsed")
+                T.assertEqual(invites[2].isBattleTag, false, "non-# invite classified as false")
 
                 T.assertTrue(ns.Actions.AcceptFriendInvite(99), "accept invite")
                 T.assertEqual(accepted[1], 99, "BNAcceptFriendInvite called")

@@ -1,8 +1,6 @@
 ---@type string, SquawkerNS
 local _, ns = ...
 
-local Config = ns.Config
-local Layout = ns.Layout
 local Theme = ns.Theme
 local Util = ns.Util
 local Store = ns.Store

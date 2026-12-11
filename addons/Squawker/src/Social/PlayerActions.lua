@@ -217,7 +217,7 @@ function Actions.HydratePlayerInfo(playerKey)
         if unit then
             if UnitGUID then
                 local uGuid = UnitGUID(unit)
-                if type(uGuid) == "string" and uGuid ~= "" and not (hasanysecretvalues and hasanysecretvalues(uGuid)) then
+                if not (hasanysecretvalues and hasanysecretvalues(uGuid)) and type(uGuid) == "string" and uGuid ~= "" then
                     p.guid = p.guid or uGuid
                     if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
                     Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(uGuid))
@@ -420,7 +420,7 @@ function Actions.OnWhoListUpdate()
     local matched = nil
     for i = 1, numResults do
         local info = C_FriendList.GetWhoInfo(i)
-        if info and not Util.HasSecret(info.fullName, info.level, info.raceStr, info.classStr, info.area, info.filename, info.guild)
+        if info and not Util.HasSecret(info.fullName, info.level, info.raceStr, info.classStr, info.area, info.filename, info.fullGuildName)
             and type(info.fullName) == "string"
         then
             local fullLower = info.fullName:lower()

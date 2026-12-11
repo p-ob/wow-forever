@@ -260,7 +260,7 @@ function Actions.GetFriendInvites()
             if ok and type(info) == "table" then
                 inviteID = safeNum(info.inviteID)
                 accountName = safeStr(info.accountName)
-                isBattleTag = safeBool(info.isBattleTag)
+                isBattleTag = (accountName ~= nil and accountName:find("#", 1, true) ~= nil)
             end
         elseif BNGetFriendInviteInfo then
             local ok, id, name, isTag = pcall(BNGetFriendInviteInfo, i)

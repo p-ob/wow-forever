@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Tracked window resize state across tabs so inactive tabs (**Analytics**, **Social**, **Guild**, **Settings**, **Chat**) automatically relayout when activated after a resize, and clamped vertical scroll in **Social**, **Guild**, **Guild Bank**, and **Player Profile** when resizing.
   - Tiled the title bar marble background properly (`SetHorizTile`/`SetVertTile`) so it no longer stretches at wide dimensions, and capped the **Analytics** channel dropdown width so channel names stay close to their mute/hide controls.
   - Prevented narrow-width overlaps in the title bar nav tabs, Chat header search box, Party sub-tab bar, Party leader controls, Guild Bank tab strip, and Social footer/hint text; fixed compact chat header title centering and Lua `0 or fallback` width/height bugs on unmeasured panes.
+- **Static analysis bug fixes** (#123):
+  - Fixed default spoken-language selection in the chat compose menu and disabled context-menu row click handlers where Lua `a and nil or b` always fell through to the non-nil branch.
+  - Fixed secret-value check ordering in pending message rendering and live unit GUID lookups so potentially secret values are never compared before checking `Util.HasSecret`/`hasanysecretvalues`.
+  - Fixed `WhoInfo` secret checking to inspect `fullGuildName` instead of nonexistent `guild`, and inferred BattleTag friend-invite labels from `accountName` when `C_BattleNet.GetFriendInviteInfo` does not provide `isBattleTag`.
 
 ## [1.2.0] - 2026-12-09
 
