@@ -260,12 +260,29 @@ return function(T)
                 T.assertFalse(ChatUI.IsInsertPickerShown(), "Location click closes picker")
                 T.assertEqual(ChatUI.ui.composeInput:GetText(), "Elwynn Forest (50.0, 50.0) ", "inserts formatted location")
 
-                -- Switching compose bar to readonly closes picker and hides + button
+                -- Clicking search clear button clears query and keeps focus in search box
                 ChatUI.OpenInsertPicker(ChatUI.ui.insertBtn)
+                pUI.searchBox.editBox:SetText("murloc")
+                pUI.searchBox.clearBtn:GetScript("OnClick")(pUI.searchBox.clearBtn)
+                T.assertEqual(pUI.searchBox:GetText(), "", "clear button clears search query")
+                T.assertTrue(ChatUI.HasInsertPickerFocus(), "clear button retains search focus while picker is open")
+
+                -- Switching compose bar to readonly closes picker and hides + button
                 T.assertTrue(ChatUI.IsInsertPickerShown(), "picker open before readonly")
                 ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Read-only")
                 T.assertFalse(ChatUI.IsInsertPickerShown(), "readonly mode closes picker")
                 T.assertFalse(ChatUI.ui.insertBtn:IsShown(), "readonly mode hides + button")
+
+                -- Closing when already closed does not dismiss unrelated tooltips
+                local tooltipHidden = 0
+                local origHide = GameTooltip.Hide
+                GameTooltip.Hide = function(self)
+                    tooltipHidden = tooltipHidden + 1
+                    if origHide then origHide(self) end
+                end
+                ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, "Read-only")
+                GameTooltip.Hide = origHide
+                T.assertEqual(tooltipHidden, 0, "does not hide unrelated tooltip when picker is already closed")
             end,
         },
     })

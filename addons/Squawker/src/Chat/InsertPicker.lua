@@ -631,8 +631,8 @@ local function renderPickerList()
     end
 
     local contentH = math.max(1, #entries * ROW_STEP)
-    Widgets.ApplyScrollHeight(picker.scroll, picker.scrollChild, picker.updateScroll, contentH)
     picker.scroll:SetVerticalScroll(0)
+    Widgets.ApplyScrollHeight(picker.scroll, picker.scrollChild, picker.updateScroll, contentH)
     updateFooterButtons()
 end
 
@@ -718,6 +718,14 @@ local function ensurePickerFrame()
         searchBox.editBox:SetScript("OnTabPressed", function()
             local reverse = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
             cyclePickerTab(reverse)
+        end)
+    end
+    if searchBox.clearBtn and searchBox.editBox then
+        searchBox.clearBtn:SetScript("OnClick", function()
+            searchBox.editBox:SetText("")
+            if ChatUI.IsInsertPickerShown() then
+                searchBox.editBox:SetFocus()
+            end
         end)
     end
     picker.searchBox = searchBox
@@ -857,6 +865,9 @@ function ChatUI.HasInsertPickerFocus()
 end
 
 function ChatUI.CloseInsertPicker()
+    if not ChatUI.IsInsertPickerShown() then
+        return
+    end
     if picker.searchBox and picker.searchBox.editBox then
         picker.searchBox.editBox:ClearFocus()
     end
