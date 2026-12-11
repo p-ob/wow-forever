@@ -810,7 +810,7 @@ local function buildTitleBar(parent)
     ui.settingsBtn = settingsBtn
 end
 
----Computes resize bounds clamped dynamically to the active UIParent viewport (supporting large & multi-monitor spans).
+---Computes resize bounds clamped dynamically to the active viewport (including Offhand / multi-monitor spans).
 ---@return integer minW, integer minH, integer maxW, integer maxH
 function MainWindow.GetDynamicResizeBounds()
     local minW = Layout.MIN_CHAT_WIDTH
@@ -818,15 +818,41 @@ function MainWindow.GetDynamicResizeBounds()
     local maxW = Layout.MAX_CHAT_WIDTH
     local maxH = Layout.MAX_CHAT_HEIGHT
 
+    local viewW, viewH = nil, nil
     if UIParent and UIParent.GetWidth and UIParent.GetHeight then
         local uiW = UIParent:GetWidth()
         local uiH = UIParent:GetHeight()
         if type(uiW) == "number" and uiW > 0 then
-            maxW = math.max(minW, math.min(maxW, math.floor(uiW - 16)))
+            viewW = uiW
         end
         if type(uiH) == "number" and uiH > 0 then
-            maxH = math.max(minH, math.min(maxH, math.floor(uiH - 16)))
+            viewH = uiH
         end
+    end
+
+    if type(GetPhysicalScreenSize) == "function" then
+        local physW, physH = GetPhysicalScreenSize()
+        local scale = (ui.frame and ui.frame.GetEffectiveScale and ui.frame:GetEffectiveScale())
+            or (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
+            or 1
+        if type(scale) ~= "number" or scale <= 0 then
+            scale = 1
+        end
+        if type(physW) == "number" and physW > 0 then
+            local spanW = physW / scale
+            viewW = viewW and math.max(viewW, spanW) or spanW
+        end
+        if type(physH) == "number" and physH > 0 then
+            local spanH = physH / scale
+            viewH = viewH and math.max(viewH, spanH) or spanH
+        end
+    end
+
+    if viewW then
+        maxW = math.max(minW, math.min(maxW, math.floor(viewW - 16)))
+    end
+    if viewH then
+        maxH = math.max(minH, math.min(maxH, math.floor(viewH - 16)))
     end
 
     return minW, minH, maxW, maxH
