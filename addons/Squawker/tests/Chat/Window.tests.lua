@@ -521,6 +521,15 @@ return function(T)
                 ns.UI.MainWindow.ToggleCollapse()
                 T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "expanded cleanly")
                 T.assertEqual(ns.UI.ChatWindow.GetEffectiveOrientation(), "horizontal", "recalculates orientation on expand after collapsed display shrink")
+
+                -- Offhand-style setup: UIParent constrained to primary landscape monitor while physical window spans portrait monitor
+                UIParent:SetSize(1366, 768)
+                _G.GetPhysicalScreenSize = function() return 4000, 2560 end
+                UIParent.GetEffectiveScale = function() return 1.0 end
+                local _, _, offW, offH = ns.UI.MainWindow.GetDynamicResizeBounds()
+                T.assertEqual(offW, 3984, "maxW uses spanned physical width when larger than UIParent")
+                T.assertEqual(offH, 2544, "maxH uses spanned portrait height when larger than UIParent")
+                _G.GetPhysicalScreenSize = nil
             end,
         },
     })

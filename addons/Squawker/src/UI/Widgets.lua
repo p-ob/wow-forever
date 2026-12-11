@@ -1417,6 +1417,123 @@ function Widgets.CreateResizeHandle(targetFrame, onResizeStart, onResizeStop)
     return handle
 end
 
+---Creates subtle border and corner resize handles on all remaining edges/corners (TOP, BOTTOM, LEFT, RIGHT, TOPLEFT, TOPRIGHT, BOTTOMLEFT)
+---so a large window can always be resized even when one edge is off-screen.
+---@param targetFrame Frame
+---@param onResizeStart? fun()
+---@param onResizeStop? fun()
+---@return { handles: table<string, Button>, SetShown: fun(self: table, shown: boolean), Hide: fun(self: table), Show: fun(self: table) }
+function Widgets.CreateResizeEdges(targetFrame, onResizeStart, onResizeStop)
+    local EDGE_THICKNESS = 6
+    local CORNER_SIZE = 10
+    local level = (targetFrame:GetFrameLevel() or 1) + 4
+    local hoverColor = { Theme.BORDER_GOLD[1], Theme.BORDER_GOLD[2], Theme.BORDER_GOLD[3], 0.55 }
+    local idleColor = { 0, 0, 0, 0 }
+
+    ---@type table<string, Button>
+    local handles = {}
+
+    ---@param point FramePoint
+    ---@param setupFn fun(btn: Button, hl: Texture)
+    local function makeEdge(point, setupFn)
+        local btn = CreateFrame("Button", nil, targetFrame)
+        btn:SetFrameLevel(level)
+        btn:EnableMouse(true)
+
+        local hl = btn:CreateTexture(nil, "OVERLAY")
+        Widgets.SetColor(hl, idleColor)
+        setupFn(btn, hl)
+
+        btn:SetScript("OnEnter", function()
+            Widgets.SetColor(hl, hoverColor)
+        end)
+        btn:SetScript("OnLeave", function()
+            Widgets.SetColor(hl, idleColor)
+        end)
+        btn:SetScript("OnMouseDown", function(_, button)
+            if button == "LeftButton" then
+                if onResizeStart then
+                    onResizeStart()
+                end
+                targetFrame:StartSizing(point)
+            end
+        end)
+        btn:SetScript("OnMouseUp", function(_, button)
+            if button == "LeftButton" then
+                targetFrame:StopMovingOrSizing()
+                Widgets.SetColor(hl, idleColor)
+                if onResizeStop then
+                    onResizeStop()
+                end
+            end
+        end)
+
+        handles[point] = btn
+    end
+
+    makeEdge("TOP", function(btn, hl)
+        btn:SetPoint("TOPLEFT", targetFrame, "TOPLEFT", CORNER_SIZE, 2)
+        btn:SetPoint("TOPRIGHT", targetFrame, "TOPRIGHT", -CORNER_SIZE, 2)
+        btn:SetHeight(EDGE_THICKNESS)
+        hl:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -2)
+        hl:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, -2)
+        hl:SetHeight(2)
+    end)
+    makeEdge("BOTTOM", function(btn, hl)
+        btn:SetPoint("BOTTOMLEFT", targetFrame, "BOTTOMLEFT", CORNER_SIZE, -2)
+        btn:SetPoint("BOTTOMRIGHT", targetFrame, "BOTTOMRIGHT", -16, -2)
+        btn:SetHeight(EDGE_THICKNESS)
+        hl:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 2)
+        hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 2)
+        hl:SetHeight(2)
+    end)
+    makeEdge("LEFT", function(btn, hl)
+        btn:SetPoint("TOPLEFT", targetFrame, "TOPLEFT", -2, -CORNER_SIZE)
+        btn:SetPoint("BOTTOMLEFT", targetFrame, "BOTTOMLEFT", -2, CORNER_SIZE)
+        btn:SetWidth(EDGE_THICKNESS)
+        hl:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, 0)
+        hl:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 2, 0)
+        hl:SetWidth(2)
+    end)
+    makeEdge("RIGHT", function(btn, hl)
+        btn:SetPoint("TOPRIGHT", targetFrame, "TOPRIGHT", 2, -CORNER_SIZE)
+        btn:SetPoint("BOTTOMRIGHT", targetFrame, "BOTTOMRIGHT", 2, 16)
+        btn:SetWidth(EDGE_THICKNESS)
+        hl:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -2, 0)
+        hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 0)
+        hl:SetWidth(2)
+    end)
+    makeEdge("TOPLEFT", function(btn, hl)
+        btn:SetSize(CORNER_SIZE, CORNER_SIZE)
+        btn:SetPoint("TOPLEFT", targetFrame, "TOPLEFT", -2, 2)
+        hl:SetAllPoints(btn)
+    end)
+    makeEdge("TOPRIGHT", function(btn, hl)
+        btn:SetSize(8, 8)
+        btn:SetPoint("TOPRIGHT", targetFrame, "TOPRIGHT", 2, 2)
+        hl:SetAllPoints(btn)
+    end)
+    makeEdge("BOTTOMLEFT", function(btn, hl)
+        btn:SetSize(CORNER_SIZE, CORNER_SIZE)
+        btn:SetPoint("BOTTOMLEFT", targetFrame, "BOTTOMLEFT", -2, -2)
+        hl:SetAllPoints(btn)
+    end)
+
+    local group = { handles = handles }
+    function group:SetShown(shown)
+        for _, btn in pairs(handles) do
+            btn:SetShown(shown)
+        end
+    end
+    function group:Hide()
+        self:SetShown(false)
+    end
+    function group:Show()
+        self:SetShown(true)
+    end
+    return group
+end
+
 ---@param parent Frame
 ---@param width? number
 ---@param onScroll? fun(ratio: number)

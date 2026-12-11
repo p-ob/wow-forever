@@ -225,15 +225,21 @@ local function applyCollapsedState(collapsed, skipPersist, skipSound, isCombatAu
         if ui.resizeHandle then
             ui.resizeHandle:Hide()
         end
+        if ui.resizeEdges then
+            ui.resizeEdges:Hide()
+        end
         ui.frame:SetHeight(Layout.TITLE_HEIGHT + 8)
     else
         ui.frame:SetHeight(state.expandedHeight or Layout.CHAT_HEIGHT)
         if ui.body then
             ui.body:Show()
         end
+        local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
         if ui.resizeHandle then
-            local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
             ui.resizeHandle:SetShown(not locked)
+        end
+        if ui.resizeEdges then
+            ui.resizeEdges:SetShown(not locked)
         end
     end
     state.applyingCollapse = false
@@ -619,8 +625,12 @@ function MainWindow.ApplyLockState()
         ui.frame:SetMovable(not locked)
         ui.frame:SetResizable(not locked)
     end
+    local showResize = (not state.isCollapsed) and (not locked)
     if ui.resizeHandle then
-        ui.resizeHandle:SetShown((not state.isCollapsed) and (not locked))
+        ui.resizeHandle:SetShown(showResize)
+    end
+    if ui.resizeEdges then
+        ui.resizeEdges:SetShown(showResize)
     end
 end
 
@@ -810,7 +820,7 @@ local function buildTitleBar(parent)
     ui.settingsBtn = settingsBtn
 end
 
----Computes resize bounds clamped dynamically to the active UIParent viewport (supporting large & multi-monitor spans).
+---Computes resize bounds clamped dynamically to the active viewport (including Offhand / multi-monitor spans).
 ---@return integer minW, integer minH, integer maxW, integer maxH
 function MainWindow.GetDynamicResizeBounds()
     local minW = Layout.MIN_CHAT_WIDTH
@@ -818,15 +828,41 @@ function MainWindow.GetDynamicResizeBounds()
     local maxW = Layout.MAX_CHAT_WIDTH
     local maxH = Layout.MAX_CHAT_HEIGHT
 
+    local viewW, viewH = nil, nil
     if UIParent and UIParent.GetWidth and UIParent.GetHeight then
         local uiW = UIParent:GetWidth()
         local uiH = UIParent:GetHeight()
         if type(uiW) == "number" and uiW > 0 then
-            maxW = math.max(minW, math.min(maxW, math.floor(uiW - 16)))
+            viewW = uiW
         end
         if type(uiH) == "number" and uiH > 0 then
-            maxH = math.max(minH, math.min(maxH, math.floor(uiH - 16)))
+            viewH = uiH
         end
+    end
+
+    if type(GetPhysicalScreenSize) == "function" then
+        local physW, physH = GetPhysicalScreenSize()
+        local scale = (ui.frame and ui.frame.GetEffectiveScale and ui.frame:GetEffectiveScale())
+            or (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
+            or 1
+        if type(scale) ~= "number" or scale <= 0 then
+            scale = 1
+        end
+        if type(physW) == "number" and physW > 0 then
+            local spanW = physW / scale
+            viewW = viewW and math.max(viewW, spanW) or spanW
+        end
+        if type(physH) == "number" and physH > 0 then
+            local spanH = physH / scale
+            viewH = viewH and math.max(viewH, spanH) or spanH
+        end
+    end
+
+    if viewW then
+        maxW = math.max(minW, math.min(maxW, math.floor(viewW - 16)))
+    end
+    if viewH then
+        maxH = math.max(minH, math.min(maxH, math.floor(viewH - 16)))
     end
 
     return minW, minH, maxW, maxH
@@ -1044,13 +1080,13 @@ function MainWindow.Init()
         end
     end
 
-    -- Bottom-right resize grip
-    ui.resizeHandle = Widgets.CreateResizeHandle(frame, function()
+    local function onResizeStart()
         state.isResizing = true
         if UI.AnalyticsView and UI.AnalyticsView.HideDropdown then
             UI.AnalyticsView.HideDropdown()
         end
-    end, function()
+    end
+    local function onResizeStop()
         state.isResizing = false
         state.pendingResizeW = nil
         state.pendingResizeH = nil
@@ -1071,7 +1107,13 @@ function MainWindow.Init()
                 UI.DetailDrawer.Reposition()
             end
         end
-    end)
+    end
+
+    -- Bottom-right resize grip + all-edges/corners resize handles
+    ui.resizeHandle = Widgets.CreateResizeHandle(frame, onResizeStart, onResizeStop)
+    if Widgets.CreateResizeEdges then
+        ui.resizeEdges = Widgets.CreateResizeEdges(frame, onResizeStart, onResizeStop)
+    end
 
     frame:SetScript("OnSizeChanged", function(_, w, h)
         if state.isCollapsed or state.applyingCollapse then
@@ -1183,11 +1225,17 @@ function MainWindow.ResetLayout()
         Store.ResetWindowLayout()
     end
     if ui.frame then
+        local wasCollapsed = state.isCollapsed
+        state.expandedWidth = Layout.CHAT_WIDTH
+        state.expandedHeight = Layout.CHAT_HEIGHT
         applyCollapsedState(false, true)
         MainWindow.ApplyLockState()
         ui.frame:SetSize(Layout.CHAT_WIDTH, Layout.CHAT_HEIGHT)
         ui.frame:ClearAllPoints()
         ui.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        if wasCollapsed and ui.frame:IsShown() then
+            notifyActivate(state.activeTab)
+        end
     end
     if UI.DetailDrawer and UI.DetailDrawer.ResetPosition then
         UI.DetailDrawer.ResetPosition(ui.frame)
