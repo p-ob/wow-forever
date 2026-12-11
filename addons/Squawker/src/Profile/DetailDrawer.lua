@@ -302,7 +302,7 @@ local MAX_DRAWER_MESSAGES = 200
 ---@return integer shownCount, integer totalSaved
 local function renderMessages(playerKey)
     local combined, totalSaved = Store.GetPlayerConversation(playerKey, state.currentZoneId)
-    local contentWidth = math.max(180, (ui.scrollFrame:GetWidth() or 268) - 4)
+    local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 268) - 4)
     ui.scrollChild:SetWidth(contentWidth)
 
     local yOffset = 0
@@ -438,8 +438,12 @@ function DetailDrawer.SyncHeight(height)
     ui.drawerFrame:SetHeight(height)
     if ui.drawerFrame:IsShown() then
         local maxScroll = getMaxScroll()
-        if ui.scrollFrame and (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
-            ui.scrollFrame:SetVerticalScroll(maxScroll)
+        if ui.scrollFrame then
+            if state.pinnedToBottom then
+                ui.scrollFrame:SetVerticalScroll(maxScroll)
+            elseif (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
+                ui.scrollFrame:SetVerticalScroll(maxScroll)
+            end
         end
         updateScrollbar()
     end

@@ -120,7 +120,7 @@ function GuildInfoTab.Refresh(guildRoster)
     end
     state.lastRoster = guildRoster
 
-    local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 360) - 4)
     ui.scrollChild:SetWidth(contentW)
     local yOffset = 0
 

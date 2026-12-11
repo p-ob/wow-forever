@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Higher max window resize bounds** (#119): increased Squawker's maximum resizable window dimensions from 900×800 to 1400×1100 and widened Settings max content width to 560px so larger monitors are used comfortably.
+
+### Fixed
+- **Responsive layout across all tabs & Party sub-tabs** (#119):
+  - Fixed `ChatWindow.OnSizeChanged` skipping non-Chat Party sub-tabs (**Roster**, **Loot**, **Stats**, **Awards**), which left member cards, rows, bars, and scroll areas stuck at their pre-resize width when resizing the window.
+  - Tracked window resize state across tabs so inactive tabs (**Analytics**, **Social**, **Guild**, **Settings**, **Chat**) automatically relayout when activated after a resize, and clamped vertical scroll in **Social**, **Guild**, **Guild Bank**, and **Player Profile** when resizing.
+  - Tiled the title bar marble background properly (`SetHorizTile`/`SetVertTile`) so it no longer stretches at wide dimensions, and capped the **Analytics** channel dropdown width so channel names stay close to their mute/hide controls.
+  - Prevented narrow-width overlaps in the title bar nav tabs, Chat header search box, Party sub-tab bar, Party leader controls, Guild Bank tab strip, and Social footer/hint text; fixed compact chat header title centering and Lua `0 or fallback` width/height bugs on unmeasured panes.
+
 ## [1.2.0] - 2026-12-09
 
 ### Added

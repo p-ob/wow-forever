@@ -283,5 +283,49 @@ return function(T)
                 T.assertTrue(voiceW >= 96 and voiceW <= searchW, "filter input compacts cleanly when Mute/Deaf buttons are visible")
             end,
         },
+        {
+            name = "Narrow 420px DM header compacts search to icon and never shrinks edit box below usable padding",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local rightPane = CreateFrame("Frame", nil, UIParent)
+                rightPane:SetSize(234, 240)
+                ChatUI.BuildConversationPane(rightPane)
+                ChatUI.ui.threadHeader:SetWidth(234)
+                ChatUI.ui.frame = { IsShown = function() return true end }
+
+                ns.Store.RecordMessage("hello", "Alice-Camelot", "Whisper", "Whisper", "Player-1001-0000AAA1", 1001)
+                ChatUI.state.activeThreadId = "dm:Alice-Camelot"
+                ChatUI.RenderActiveConversation()
+
+                T.assertTrue(ChatUI.ui.partySearchBtn:IsShown(), "narrow DM header compacts search into icon button")
+                T.assertFalse(ChatUI.ui.threadSearchBox:IsShown(), "narrow DM header hides full search input until clicked")
+
+                -- Expanding via icon keeps search box >= 72px (above 43px CreateSearchBox insets)
+                ChatUI.ui.partySearchBtn:GetScript("OnClick")(ChatUI.ui.partySearchBtn)
+                T.assertTrue(ChatUI.ui.threadSearchBox:IsShown(), "clicking icon expands search box")
+                T.assertTrue(ChatUI.ui.threadSearchBox:GetWidth() >= 72, "expanded search box retains usable width >= 72px")
+
+                -- PartyBar switches to compact selector when 5 tabs cannot fit alongside Pull/Ready/Quests
+                ChatUI.ui.partyTabBar:SetWidth(234)
+                ChatUI.ui.partyPullBtn:Show()
+                ChatUI.ui.partyReadyBtn:Show()
+                ChatUI.ui.partyQuestsBtn:Show()
+                ChatUI.LayoutPartyTabBar()
+
+                T.assertTrue(ChatUI.ui.partyCompactTabBtn:IsShown(), "narrow PartyBar shows compact tab selector")
+                T.assertFalse(ChatUI.ui.partyChatTab:IsShown(), "narrow PartyBar hides cramped individual tabs")
+                T.assertTrue(ChatUI.ui.partyCompactTabBtn:GetWidth() <= 80, "compact selector fits within available width budget")
+
+                -- Widening restores all 5 tabs cleanly
+                ChatUI.ui.partyTabBar:SetWidth(420)
+                ChatUI.LayoutPartyTabBar()
+                T.assertFalse(ChatUI.ui.partyCompactTabBtn:IsShown(), "wide PartyBar hides compact selector")
+                T.assertTrue(ChatUI.ui.partyChatTab:IsShown(), "wide PartyBar restores individual tabs")
+            end,
+        },
     })
 end

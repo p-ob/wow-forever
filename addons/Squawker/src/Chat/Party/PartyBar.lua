@@ -20,17 +20,22 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     partyTabBar:Hide()
     ui.partyTabBar = partyTabBar
 
+    ---@param subTab "chat"|"roster"|"loot"|"stats"|"awards"
+    local function selectPartySubTab(subTab)
+        state.partySubTab = subTab
+        if subTab == "chat" then
+            ChatUI.ClearUnreadForActiveView()
+            ChatUI.NotifyExternalBadges()
+        end
+        ChatWindow.Refresh()
+    end
+
     ---@param label string
     ---@param subTab "chat"|"roster"|"loot"|"stats"|"awards"
     ---@return SquawkerTabButton
     local function createPartySubTab(label, subTab)
         return Widgets.CreateTabButton(partyTabBar, label, function()
-            state.partySubTab = subTab
-            if subTab == "chat" then
-                ChatUI.ClearUnreadForActiveView()
-                ChatUI.NotifyExternalBadges()
-            end
-            ChatWindow.Refresh()
+            selectPartySubTab(subTab)
         end)
     end
 
@@ -223,6 +228,28 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     ui.partyQuestsBtn:Hide()
     Widgets.AttachTooltip(ui.partyQuestsBtn, "Share Quests", "Share all shareable quests or pick an individual quest to share with your group.")
 
+    -- Compact dropdown tab selector used only when narrow width + right-side action buttons cannot fit all 5 tabs
+    ui.partyCompactTabBtn = Widgets.CreateActionButton(partyTabBar, "Chat", function()
+        local activeMembers = state._partyTabMemberCount or 0
+        local lootCount = state._partyTabLootCount or 0
+        local curSub = state.partySubTab or "chat"
+        local opts = {
+            { value = "chat", label = "Chat" },
+            { value = "roster", label = activeMembers > 0 and ("Roster (" .. activeMembers .. ")") or "Roster" },
+            { value = "loot", label = lootCount > 0 and ("Loot (" .. lootCount .. ")") or "Loot" },
+            { value = "stats", label = "Stats" },
+            { value = "awards", label = "Awards" },
+        }
+        Widgets.ShowSelectMenu("Party View", opts, curSub, function(val)
+            selectPartySubTab(val)
+        end, { anchor = ui.partyCompactTabBtn })
+    end)
+    ui.partyCompactTabBtn:SetSize(78, 22)
+    ui.partyCompactTabBtn:SetPoint("LEFT", partyTabBar, "LEFT", 0, 0)
+    Widgets.AttachDropdownChevron(ui.partyCompactTabBtn)
+    ui.partyCompactTabBtn:Hide()
+    Widgets.AttachTooltip(ui.partyCompactTabBtn, "Party View", "Switch between Party Chat, Roster, Loot, Stats, and Awards.")
+
     partyTabBar:SetScript("OnSizeChanged", function()
         if ChatUI.LayoutPartyTabBar then
             ChatUI.LayoutPartyTabBar()
@@ -317,15 +344,51 @@ function ChatUI.LayoutPartyTabBar()
         ui.partyAwardsTab,
     }
 
-    local availW = barW - rightW - (rightW > 0 and 6 or 0)
+    local MIN_EXPANDED_TABS_WIDTH = 168
+    local availW = math.max(1, barW - rightW - (rightW > 0 and 6 or 0))
+    local subTab = state.partySubTab or "chat"
+    local activeMembers = state._partyTabMemberCount or 0
+    local lootCount = state._partyTabLootCount or 0
+
+    if availW < MIN_EXPANDED_TABS_WIDTH and ui.partyCompactTabBtn then
+        for i = 1, #tabs do
+            if tabs[i] then
+                tabs[i]:Hide()
+            end
+        end
+        local compactW = math.min(110, availW)
+        ui.partyCompactTabBtn:SetWidth(compactW)
+        local compactLabels = {
+            chat = "Chat",
+            roster = (activeMembers > 0 and compactW >= 88) and ("Roster (" .. activeMembers .. ")") or "Roster",
+            loot = (lootCount > 0 and compactW >= 78) and ("Loot (" .. lootCount .. ")") or "Loot",
+            stats = "Stats",
+            awards = "Awards",
+        }
+        if ui.partyCompactTabBtn._label then
+            ui.partyCompactTabBtn._label:SetText(compactLabels[subTab] or "Chat")
+        end
+        ui.partyCompactTabBtn:Show()
+        syncPartyChatTab(subTab == "chat")
+        return
+    end
+
+    if ui.partyCompactTabBtn then
+        ui.partyCompactTabBtn:Hide()
+    end
+
     local gap = (availW >= (BASE_TAB_SUM + 16)) and 4 or 2
-    local usableW = math.max(160, availW - (gap * 4))
+    local usableW = math.max(#tabs * 32, availW - (gap * (#tabs - 1)))
     local scale = math.min(1, usableW / BASE_TAB_SUM)
+    local usedW = 0
 
     for i = 1, #tabs do
         local tab = tabs[i]
         if tab then
-            local w = math.max(32, math.floor((BASE_TAB_WIDTHS[i] * scale) + 0.5))
+            tab:Show()
+            local remainingBudget = math.max(1, usableW - usedW - ((#tabs - i) * 32))
+            local w = math.min(remainingBudget, math.max(32, math.floor((BASE_TAB_WIDTHS[i] * scale) + 0.5)))
+            usedW = usedW + w
             tab:SetWidth(w)
             tab:ClearAllPoints()
             if i == 1 then
@@ -339,9 +402,6 @@ function ChatUI.LayoutPartyTabBar()
     -- Hide "(N)" count suffixes when Roster/Loot tabs are compressed so labels stay legible
     local rosterW = ui.partyRosterTab and (ui.partyRosterTab:GetWidth() or 80) or 80
     local lootW = ui.partyLootTab and (ui.partyLootTab:GetWidth() or 70) or 70
-    local subTab = state.partySubTab or "chat"
-    local activeMembers = state._partyTabMemberCount or 0
-    local lootCount = state._partyTabLootCount or 0
     local rosterLabel = (activeMembers > 0 and rosterW >= 68) and ("Roster (" .. activeMembers .. ")") or "Roster"
     local lootLabel = (lootCount > 0 and lootW >= 58) and ("Loot (" .. lootCount .. ")") or "Loot"
     syncPartyChatTab(subTab == "chat")

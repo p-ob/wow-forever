@@ -42,6 +42,8 @@ local state = {
     currentAlpha = 1.0,
     chatTabBlinking = false,
     chatBlinkElapsed = 0,
+    layoutVersion = 0,
+    tabLayoutVersion = {},
 }
 
 local NAV_TAB_WIDTH = 78
@@ -187,6 +189,10 @@ local function notifyActivate(tab)
         mod.OnActivate()
     elseif mod and mod.Refresh then
         mod.Refresh()
+    end
+    if tab and mod and mod.OnSizeChanged and state.tabLayoutVersion[tab] ~= state.layoutVersion then
+        state.tabLayoutVersion[tab] = state.layoutVersion
+        mod.OnSizeChanged(state.expandedWidth, state.expandedHeight)
     end
 end
 
@@ -714,6 +720,8 @@ local function buildTitleBar(parent)
     brandText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
     brandText:SetText("Squawker")
     brandText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    ui.titleBar = titleBar
+    ui.brandText = brandText
 
     local chatTab = createNavTab(titleBar, "chat", "Chat", NAV_TAB_WIDTH)
     chatTab:SetPoint("LEFT", brandText, "RIGHT", 12, 0)
@@ -926,13 +934,53 @@ function MainWindow.Init()
         UI.WelcomeView.Init()
     end
 
-    local function applyResizeLayout(w, h)
-        if not ui.frame or state.isCollapsed or state.applyingCollapse then
+    local function layoutTitleBar(frameW)
+        local chatBtn = ui.navButtons.chat
+        local socialBtn = ui.navButtons.social
+        local analyticsBtn = ui.navButtons.analytics
+        if not chatBtn or not socialBtn or not analyticsBtn or not ui.brandText then
             return
         end
+        local w = (type(frameW) == "number" and frameW > 0) and frameW or Widgets.GetMeasuredWidth(ui.frame, Layout.CHAT_WIDTH)
+        local headerW = w - 8
+        local brandW = (ui.brandText.GetStringWidth and ui.brandText:GetStringWidth()) or 62
+        if brandW <= 0 then
+            brandW = 62
+        end
+        local leftUsed = 7 + 16 + 6 + math.ceil(brandW)
+        local rightUsed = 76
+        local leadGap = (headerW < 450) and 6 or 12
+        local tabGap = (headerW < 450) and 3 or 4
+        local availW = math.max(150, headerW - leftUsed - leadGap - rightUsed - (tabGap * 2))
+        local baseTotal = NAV_TAB_WIDTH + 88 + NAV_TAB_WIDTH
+        local scale = math.min(1, availW / baseTotal)
+
+        chatBtn:SetWidth(math.max(48, math.floor(NAV_TAB_WIDTH * scale + 0.5)))
+        socialBtn:SetWidth(math.max(54, math.floor(88 * scale + 0.5)))
+        analyticsBtn:SetWidth(math.max(48, math.floor(NAV_TAB_WIDTH * scale + 0.5)))
+
+        chatBtn:ClearAllPoints()
+        chatBtn:SetPoint("LEFT", ui.brandText, "RIGHT", leadGap, 0)
+        socialBtn:ClearAllPoints()
+        socialBtn:SetPoint("LEFT", chatBtn, "RIGHT", tabGap, 0)
+        analyticsBtn:ClearAllPoints()
+        analyticsBtn:SetPoint("LEFT", socialBtn, "RIGHT", tabGap, 0)
+    end
+    ui.layoutTitleBar = layoutTitleBar
+
+    local function applyResizeLayout(w, h)
+        if not ui.frame then
+            return
+        end
+        layoutTitleBar(w)
+        if state.isCollapsed or state.applyingCollapse then
+            return
+        end
+        state.layoutVersion = (state.layoutVersion or 0) + 1
         if ui.frame:IsShown() then
             local mod = getViewModule(state.activeTab)
             if mod and mod.OnSizeChanged then
+                state.tabLayoutVersion[state.activeTab] = state.layoutVersion
                 mod.OnSizeChanged(w, h)
             end
         end
@@ -1045,6 +1093,7 @@ function MainWindow.Init()
 
     MainWindow.ApplyOpacity()
     MainWindow.ApplyLockState()
+    layoutTitleBar(initW)
     MainWindow.UpdateUnreadBadge()
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()
@@ -1063,6 +1112,11 @@ function MainWindow.ApplySavedPosition()
     state.expandedHeight = h
     if not state.isCollapsed then
         ui.frame:SetSize(w, h)
+    else
+        ui.frame:SetWidth(w)
+    end
+    if ui.layoutTitleBar then
+        ui.layoutTitleBar(w)
     end
     ui.frame:ClearAllPoints()
     ui.frame:SetPoint(

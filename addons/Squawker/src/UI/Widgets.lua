@@ -14,6 +14,22 @@ function Widgets.SetColor(texture, rgba)
     texture:SetColorTexture(rgba[1], rgba[2], rgba[3], rgba[4])
 end
 
+---@param frame? Region
+---@param fallback number
+---@return number
+function Widgets.GetMeasuredWidth(frame, fallback)
+    local w = frame and frame.GetWidth and frame:GetWidth() or 0
+    return (type(w) == "number" and w > 0) and w or fallback
+end
+
+---@param frame? Region
+---@param fallback number
+---@return number
+function Widgets.GetMeasuredHeight(frame, fallback)
+    local h = frame and frame.GetHeight and frame:GetHeight() or 0
+    return (type(h) == "number" and h > 0) and h or fallback
+end
+
 local CHEVRON_ROTATIONS = {
     right = 0,
     down = -math.pi * 0.5,
@@ -1073,7 +1089,10 @@ function Widgets.CreateTabButton(parent, labelText, onClick, opts)
     btn._accent = accent
 
     local label = btn:CreateFontString(nil, "OVERLAY", opts.fontObject or "GameFontHighlightSmall")
-    label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    label:SetPoint("LEFT", btn, "LEFT", 2, 0)
+    label:SetPoint("RIGHT", btn, "RIGHT", -2, 0)
+    label:SetJustifyH("CENTER")
+    label:SetWordWrap(false)
     label:SetText(labelText or "")
     label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
     btn._label = label
@@ -1339,6 +1358,12 @@ function Widgets.CreateHeaderBar(parent, height)
     local bg = header:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(header)
     bg:SetTexture(Theme.HEADER_BG_TEXTURE, "REPEAT", "REPEAT")
+    if bg.SetHorizTile then
+        bg:SetHorizTile(true)
+    end
+    if bg.SetVertTile then
+        bg:SetVertTile(true)
+    end
     bg:SetVertexColor(0.24, 0.19, 0.14, 0.95)
 
     local tint = header:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -1517,9 +1542,12 @@ function Widgets.UpdateScrollbar(track, visibleSpan, totalSpan, currentOffset)
 
     track:Show()
     local trackHeight = track:GetHeight()
-    local thumbHeight = math.max(20, math.floor(trackHeight * (visibleSpan / totalSpan)))
+    if not trackHeight or trackHeight <= 0 then
+        return
+    end
+    local thumbHeight = math.min(trackHeight, math.max(20, math.floor(trackHeight * (visibleSpan / totalSpan))))
     local ratio = math.max(0, math.min(1, currentOffset / maxOffset))
-    local yOffset = math.floor((trackHeight - thumbHeight) * ratio)
+    local yOffset = math.max(0, math.floor((trackHeight - thumbHeight) * ratio))
 
     track._thumb:SetHeight(thumbHeight)
     track._thumb:ClearAllPoints()

@@ -1478,7 +1478,7 @@ end
 
 function ChatUI.RenderSidebar()
     local entries = buildSidebarEntries()
-    local width = math.max(100, (ui.sidebarScroll:GetWidth() or (Layout.CHAT_SIDEBAR_WIDTH - 10)) - 2)
+    local width = math.max(100, Widgets.GetMeasuredWidth(ui.sidebarScroll, Layout.CHAT_SIDEBAR_WIDTH - 10) - 2)
     ui.sidebarChild:SetWidth(width)
 
     local sideFontSz = math.max(11, math.min(14, Store.GetChatFontSize() - 1))

@@ -200,6 +200,17 @@ return function(T)
                 T.assertEqual(calls.renderConv, 0, "does not rebuild conversation messages on resize")
                 T.assertEqual(calls.updateSidebarScroll, 1, "updates sidebar scrollbar on resize")
                 T.assertEqual(calls.reflowMessages, 1, "reflows existing messages on resize")
+
+                -- Party sub-tabs (Roster, Loot, Stats, Awards) must re-render and relayout party tab bar on resize
+                local partyBarCalls = 0
+                ChatUI.LayoutPartyTabBar = function() partyBarCalls = partyBarCalls + 1 end
+                ChatUI.state.activeThreadId = "party:p1"
+                ChatUI.state.partySubTab = "roster"
+                ChatWindow.OnSizeChanged()
+
+                T.assertEqual(partyBarCalls, 1, "relayouts party tab bar on resize")
+                T.assertEqual(calls.renderConv, 1, "re-renders active non-chat party sub-tab on resize")
+                T.assertEqual(calls.reflowMessages, 1, "skips ReflowMessages when viewing party roster")
             end,
         },
         {

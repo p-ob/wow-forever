@@ -701,7 +701,7 @@ end
 ---@param liveShard? string
 ---@param liveZone? string
 local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone)
-    local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
+    local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
     local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
@@ -838,7 +838,7 @@ function ChatUI.ReflowMessages()
         return
     end
 
-    local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
+    local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     local prevWidth = state.lastMsgContentWidth or 0
     local displayCount = state.msgDisplayCount or 0
 
@@ -1114,11 +1114,12 @@ function ChatUI.RenderActiveConversation()
 
     local isPartyChat = isParty and (state.partySubTab == "chat")
     local hasSearchQuery = type(state.threadSearchQuery) == "string" and state.threadSearchQuery ~= ""
-    if not isPartyChat and not hasSearchQuery then
+    if isParty and not isPartyChat and not hasSearchQuery then
         state.partySearchOpen = false
     end
     local showPartySearchBtn = isPartyChat and (not state.partySearchOpen) and (not hasSearchQuery)
     local showThreadSearch = (not isParty) or (isPartyChat and (state.partySearchOpen or hasSearchQuery))
+    ui._compactHeaderSearch = false
 
     if ui.partySearchBtn then
         ui.partySearchBtn:SetShown(showPartySearchBtn)
@@ -1855,7 +1856,7 @@ function ChatUI.RenderActiveConversation()
             end
         end
         if ui.threadTitle and ui.threadHeader then
-            local hasSub = ui.threadSub and ui.threadSub:IsShown() and true or false
+            local hasSub = (ui.threadSubWrap and ui.threadSubWrap:IsShown()) and true or false
             anchorThreadTitle(hasSub, ui._threadTitleRightAnchor or ui.threadSearchBox, "TOPLEFT")
         end
     end
@@ -1924,11 +1925,52 @@ function ChatUI.UpdateThreadSearchBoxWidth()
         and math.max(96, math.ceil(measuredTitleW) + 4)
         or (hasRightNeighbor and 160 or 110)
 
-    local hardMax = math.max(64, math.floor(availW - 80))
+    local MIN_USABLE_SEARCH_WIDTH = 72
+    local COMPACT_SEARCH_THRESHOLD = 128
+    local kind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or "all"
+    local isPartyThread = (kind == "party")
+    local hasQuery = type(state.threadSearchQuery) == "string" and state.threadSearchQuery ~= ""
+    local searchFocused = (ui.threadSearchBox.editBox and ui.threadSearchBox.editBox.HasFocus and ui.threadSearchBox.editBox:HasFocus()) and true or false
+
+    if not isPartyThread and ui.partySearchBtn then
+        if availW < COMPACT_SEARCH_THRESHOLD and not state.partySearchOpen and not hasQuery and not searchFocused then
+            ui._compactHeaderSearch = true
+            ui.threadSearchBox:Hide()
+            ui.partySearchBtn:ClearAllPoints()
+            if kind == "dm" and ui.dmWhoBtn and ui.dmWhoBtn:IsShown() then
+                ui.partySearchBtn:SetPoint("RIGHT", ui.dmWhoBtn, "LEFT", -4, 0)
+            else
+                ui.partySearchBtn:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -5)
+            end
+            ui.partySearchBtn:Show()
+            if ui.threadTitle then
+                local hasSub = (ui.threadSubWrap and ui.threadSubWrap:IsShown()) and true or false
+                ui._threadTitleRightAnchor = ui.partySearchBtn
+                ui._threadTitleRightRelTop = "TOPLEFT"
+                anchorThreadTitle(hasSub, ui.partySearchBtn, "TOPLEFT")
+            end
+            return
+        elseif ui._compactHeaderSearch then
+            ui._compactHeaderSearch = false
+            ui.partySearchBtn:Hide()
+            ui.threadSearchBox:Show()
+            if ui.threadTitle then
+                local hasSub = (ui.threadSubWrap and ui.threadSubWrap:IsShown()) and true or false
+                local rightAnchor = (ui.filteredToggleBtn and ui.filteredToggleBtn:IsShown()) and ui.filteredToggleBtn
+                    or ((ui.guildRosterBtn and ui.guildRosterBtn:IsShown()) and ui.guildRosterBtn)
+                    or ui.threadSearchBox
+                ui._threadTitleRightAnchor = rightAnchor
+                ui._threadTitleRightRelTop = "TOPLEFT"
+                anchorThreadTitle(hasSub, rightAnchor, "TOPLEFT")
+            end
+        end
+    end
+
+    local hardMax = math.max(MIN_USABLE_SEARCH_WIDTH, math.floor(availW - 80))
     local softMax = math.floor(availW - minTitleW)
     local target = math.floor(headerW * 0.36)
     local desired = math.max(96, math.min(240, softMax, target))
-    local width = math.min(hardMax, desired)
+    local width = math.max(MIN_USABLE_SEARCH_WIDTH, math.min(hardMax, desired))
     ui.threadSearchBox:SetWidth(width)
 end
 

@@ -590,7 +590,7 @@ function ChatUI.RenderPartyStats(party)
         ui.partyStatsEnableBtn:Hide()
     end
 
-    local contentWidth = math.max(220, (ui.partyStatsScroll:GetWidth() or 340) - 4)
+    local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.partyStatsScroll, 340) - 4)
     ui.partyStatsChild:SetWidth(contentWidth)
 
     local metric = data.metric

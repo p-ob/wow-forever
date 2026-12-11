@@ -705,7 +705,7 @@ function GuildView.Refresh(guildRoster)
     end
 
     hidePools()
-    local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 360) - 4)
     ui.scrollChild:SetWidth(contentW)
     local yOffset = 0
 
@@ -850,7 +850,7 @@ function GuildView.OnSizeChanged()
         return
     end
     if state.guildTab == "roster" and ui.scrollFrame and ui.scrollChild then
-        local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+        local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 360) - 4)
         ui.scrollChild:SetWidth(contentW)
         for i = 1, #ui.headerPool do
             if ui.headerPool[i]:IsShown() then
@@ -861,6 +861,10 @@ function GuildView.OnSizeChanged()
             if ui.rowPool[i]:IsShown() then
                 ui.rowPool[i]:SetWidth(contentW)
             end
+        end
+        local maxScroll = getMaxScroll()
+        if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
+            ui.scrollFrame:SetVerticalScroll(maxScroll)
         end
         updateScrollbar()
     elseif state.guildTab == "chat" and UI.GuildChatTab and UI.GuildChatTab.OnSizeChanged then

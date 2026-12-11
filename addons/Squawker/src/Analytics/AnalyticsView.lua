@@ -578,6 +578,8 @@ local function populateChannelDropdown()
 
     local itemHeight = 20
     local padding = 6
+    local btnW = Widgets.GetMeasuredWidth(ui.channelButton, 260)
+    ui.channelDropdown:SetWidth(math.min(360, math.max(220, btnW)))
     ui.channelDropdown:SetHeight((#items * itemHeight) + (padding * 2))
 
     for i = 1, #items do
@@ -1244,6 +1246,7 @@ local function runAnalyticsRefresh()
         ui.footerTotalText:SetText(string.format("%d msgs", headerTotal))
     end
 
+    layoutTabs()
     updateTabsVisual()
     updateModeVisual()
     updateChannelButtonText()
@@ -1390,7 +1393,7 @@ function AnalyticsView.Mount(parentPane, mainFrame)
 
     ui.channelDropdown = Widgets.CreateWowFrame(nil, mainFrame, Theme.DROPDOWN_BORDER)
     ui.channelDropdown:SetPoint("TOPLEFT", ui.channelButton, "BOTTOMLEFT", 0, -2)
-    ui.channelDropdown:SetPoint("TOPRIGHT", ui.channelButton, "BOTTOMRIGHT", 0, -2)
+    ui.channelDropdown:SetWidth(260)
     ui.channelDropdown:SetFrameStrata("DIALOG")
     ui.channelDropdown:SetFrameLevel(20)
     ui.channelDropdown:EnableMouse(true)
