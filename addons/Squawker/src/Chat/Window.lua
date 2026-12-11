@@ -710,9 +710,17 @@ function ChatWindow.OnSizeChanged()
     if ChatUI.UpdateThreadSearchBoxWidth then
         ChatUI.UpdateThreadSearchBoxWidth()
     end
-    if ChatUI.ReflowMessages then
+    local activeKind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or nil
+    if activeKind == "party" and ChatUI.LayoutPartyTabBar then
+        ChatUI.LayoutPartyTabBar()
+    end
+    if activeKind == "party" and state.partySubTab ~= "chat" then
+        if ChatUI.RenderActiveConversation then
+            ChatUI.RenderActiveConversation()
+        end
+    elseif ChatUI.ReflowMessages then
         ChatUI.ReflowMessages()
-    else
+    elseif ChatUI.RenderActiveConversation then
         ChatUI.RenderActiveConversation()
     end
 end

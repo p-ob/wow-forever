@@ -141,5 +141,31 @@ return function(T)
                 T.assertFalse(ns.Widgets.IsContextMenuShown(), "scrolling a scroll pane closes menu")
             end,
         },
+        {
+            name = "GetMeasuredWidth/Height fall back cleanly on zero or nil dimensions and UpdateScrollbar guards zero height",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+                Mock.LoadModule("addons/Squawker/src/UI/Widgets.lua", "Squawker", ns)
+
+                local zeroFrame = CreateFrame("Frame", nil, UIParent)
+                zeroFrame:SetSize(0, 0)
+                T.assertEqual(ns.Widgets.GetMeasuredWidth(zeroFrame, 340), 340, "0 width falls back to default")
+                T.assertEqual(ns.Widgets.GetMeasuredHeight(zeroFrame, 280), 280, "0 height falls back to default")
+                T.assertEqual(ns.Widgets.GetMeasuredWidth(nil, 340), 340, "nil frame falls back to default")
+
+                zeroFrame:SetSize(512, 400)
+                T.assertEqual(ns.Widgets.GetMeasuredWidth(zeroFrame, 340), 512, "positive width returned")
+                T.assertEqual(ns.Widgets.GetMeasuredHeight(zeroFrame, 280), 400, "positive height returned")
+
+                -- UpdateScrollbar should not throw or set negative offset when track height is 0
+                local parent = CreateFrame("Frame", nil, UIParent)
+                local track = ns.Widgets.CreateScrollbar(parent, 6, function() end)
+                track:SetHeight(0)
+                ns.Widgets.UpdateScrollbar(track, 200, 600, 100)
+                T.assertTrue(track:IsShown(), "track shown when scrollable")
+            end,
+        },
     })
 end

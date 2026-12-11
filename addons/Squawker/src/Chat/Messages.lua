@@ -701,7 +701,7 @@ end
 ---@param liveShard? string
 ---@param liveZone? string
 local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone)
-    local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
+    local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
     local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
@@ -838,7 +838,7 @@ function ChatUI.ReflowMessages()
         return
     end
 
-    local contentWidth = math.max(180, (ui.msgScroll:GetWidth() or 340) - 4)
+    local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     local prevWidth = state.lastMsgContentWidth or 0
     local displayCount = state.msgDisplayCount or 0
 
@@ -1855,7 +1855,7 @@ function ChatUI.RenderActiveConversation()
             end
         end
         if ui.threadTitle and ui.threadHeader then
-            local hasSub = ui.threadSub and ui.threadSub:IsShown() and true or false
+            local hasSub = (ui.threadSubWrap and ui.threadSubWrap:IsShown()) and true or false
             anchorThreadTitle(hasSub, ui._threadTitleRightAnchor or ui.threadSearchBox, "TOPLEFT")
         end
     end
@@ -1924,7 +1924,14 @@ function ChatUI.UpdateThreadSearchBoxWidth()
         and math.max(96, math.ceil(measuredTitleW) + 4)
         or (hasRightNeighbor and 160 or 110)
 
-    local hardMax = math.max(64, math.floor(availW - 80))
+    local hardMax
+    if availW >= 144 then
+        hardMax = math.floor(availW - 80)
+    elseif availW >= 80 then
+        hardMax = math.max(36, math.floor(availW - 44))
+    else
+        hardMax = math.max(28, math.floor(availW * 0.45))
+    end
     local softMax = math.floor(availW - minTitleW)
     local target = math.floor(headerW * 0.36)
     local desired = math.max(96, math.min(240, softMax, target))

@@ -396,7 +396,7 @@ function GuildChatTab.Refresh(guildRoster)
     end
 
     hideLinePool()
-    local contentW = math.max(200, (ui.scrollFrame:GetWidth() or 340) - 4)
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 340) - 4)
     ui.scrollChild:SetWidth(contentW)
     local fontSize = (Store.GetChatFontSize and Store.GetChatFontSize()) or 13
     local yOffset = 0

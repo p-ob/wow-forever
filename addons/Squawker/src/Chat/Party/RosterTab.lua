@@ -658,6 +658,20 @@ function ChatUI.RenderPartyRoster(party)
 
     ui.partyLeaderBar:SetShown(isLeader)
     if isLeader then
+        local leaderBarW = Widgets.GetMeasuredWidth(ui.partyLeaderBar, 340)
+        local gap = (leaderBarW < 330) and 2 or 4
+        local availW = math.max(160, leaderBarW - 8 - (gap * 3))
+        local baseSum = 102 + 92 + 60 + 56
+        local scale = math.min(1, availW / baseSum)
+        ui.partyLootMethodBtn:SetWidth(math.max(54, math.floor(102 * scale + 0.5)))
+        ui.partyLootThreshBtn:SetWidth(math.max(48, math.floor(92 * scale + 0.5)))
+        ui.partyConvertBtn:SetWidth(math.max(38, math.floor(60 * scale + 0.5)))
+        ui.partyResetInstBtn:SetWidth(math.max(36, math.floor(56 * scale + 0.5)))
+        ui.partyLootThreshBtn:ClearAllPoints()
+        ui.partyLootThreshBtn:SetPoint("LEFT", ui.partyLootMethodBtn, "RIGHT", gap, 0)
+        ui.partyConvertBtn:ClearAllPoints()
+        ui.partyConvertBtn:SetPoint("LEFT", ui.partyLootThreshBtn, "RIGHT", gap, 0)
+
         local _, methodLabel, _, threshLabel, threshHex = Actions.GetPartyLootSettings()
         if ui.partyLootMethodBtn._label then
             ui.partyLootMethodBtn._label:SetText(methodLabel)
@@ -744,7 +758,7 @@ function ChatUI.RenderPartyRoster(party)
     end
 
     ui.partyRosterEmpty:Hide()
-    local contentW = math.max(180, (ui.partyRosterScroll:GetWidth() or 340) - 2)
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.partyRosterScroll, 340) - 2)
     ui.partyRosterChild:SetWidth(contentW)
 
     local isCompact = party.isRaid and true or false

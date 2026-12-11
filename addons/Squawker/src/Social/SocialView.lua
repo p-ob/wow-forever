@@ -848,7 +848,7 @@ function SocialView.Refresh()
     updateLayoutAnchors()
     hideAllPools()
 
-    local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 360) - 4)
     ui.scrollChild:SetWidth(contentW)
     local yOffset = 0
 
@@ -1037,6 +1037,7 @@ function SocialView.OnActivate()
     if state.subTab == "guild" and UI.GuildView and UI.GuildView.OnActivate then
         UI.GuildView.OnActivate()
     end
+    clampSidebarScroll()
     SocialView.Refresh()
 end
 
@@ -1069,7 +1070,7 @@ function SocialView.OnSizeChanged()
     if not ui.scrollFrame or not ui.scrollChild then
         return
     end
-    local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 360) - 4)
     ui.scrollChild:SetWidth(contentW)
     for i = 1, #ui.headerPool do
         local h = ui.headerPool[i]
@@ -1094,6 +1095,10 @@ function SocialView.OnSizeChanged()
         if r:IsShown() then
             r:SetWidth(contentW)
         end
+    end
+    local maxScroll = getMaxScroll()
+    if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
+        ui.scrollFrame:SetVerticalScroll(maxScroll)
     end
     updateScrollbar()
 end
@@ -1418,13 +1423,16 @@ function SocialView.Mount(container, mainFrame)
     ui.emptyText:Hide()
 
     -- Footer bar
-    ui.footerText = container:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    ui.footerText:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 2, 3)
-    ui.footerText:SetJustifyH("LEFT")
-
     ui.hintText = container:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ui.hintText:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -2, 3)
     ui.hintText:SetJustifyH("RIGHT")
+    ui.hintText:SetWordWrap(false)
+
+    ui.footerText = container:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.footerText:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 2, 3)
+    ui.footerText:SetPoint("RIGHT", ui.hintText, "LEFT", -8, 0)
+    ui.footerText:SetJustifyH("LEFT")
+    ui.footerText:SetWordWrap(false)
 
     updateLayoutAnchors()
 end

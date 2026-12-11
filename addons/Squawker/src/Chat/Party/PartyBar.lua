@@ -319,13 +319,14 @@ function ChatUI.LayoutPartyTabBar()
 
     local availW = barW - rightW - (rightW > 0 and 6 or 0)
     local gap = (availW >= (BASE_TAB_SUM + 16)) and 4 or 2
-    local usableW = math.max(160, availW - (gap * 4))
+    local usableW = math.max(60, availW - (gap * 4))
     local scale = math.min(1, usableW / BASE_TAB_SUM)
+    local minTabW = math.max(12, math.min(32, math.floor(usableW / #tabs)))
 
     for i = 1, #tabs do
         local tab = tabs[i]
         if tab then
-            local w = math.max(32, math.floor((BASE_TAB_WIDTHS[i] * scale) + 0.5))
+            local w = math.max(minTabW, math.floor((BASE_TAB_WIDTHS[i] * scale) + 0.5))
             tab:SetWidth(w)
             tab:ClearAllPoints()
             if i == 1 then

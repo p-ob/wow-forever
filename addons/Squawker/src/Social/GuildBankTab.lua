@@ -336,18 +336,52 @@ function GuildBankTab.Refresh(_guildRoster)
         Widgets.SetTabActive(ui.allTabBtn, state.selectedTab == 0, "All")
     end
 
-    local prevBtn = (state.mode == "vault") and ui.allTabBtn or nil
+    local function layoutBankTabButtons()
+        if not ui.tabStrip then
+            return
+        end
+        local stripW = Widgets.GetMeasuredWidth(ui.tabStrip, 360)
+        local visibleTabs = {}
+        if ui.allTabBtn and ui.allTabBtn:IsShown() then
+            table.insert(visibleTabs, { btn = ui.allTabBtn, baseW = 36 })
+        end
+        for i = 1, MAX_TABS do
+            local btn = ui.tabButtons[i]
+            if btn and btn:IsShown() then
+                table.insert(visibleTabs, { btn = btn, baseW = 62 })
+            end
+        end
+        if #visibleTabs == 0 then
+            return
+        end
+        local gap = 3
+        local totalBase = 0
+        for i = 1, #visibleTabs do
+            totalBase = totalBase + visibleTabs[i].baseW
+        end
+        local availW = math.max(80, stripW - ((#visibleTabs - 1) * gap))
+        local scale = math.min(1, availW / math.max(1, totalBase))
+        local prev = nil
+        for i = 1, #visibleTabs do
+            local entry = visibleTabs[i]
+            local w = math.max(26, math.floor(entry.baseW * scale + 0.5))
+            entry.btn:SetWidth(w)
+            entry.btn:ClearAllPoints()
+            if prev then
+                entry.btn:SetPoint("LEFT", prev, "RIGHT", gap, 0)
+            else
+                entry.btn:SetPoint("LEFT", ui.tabStrip, "LEFT", 0, 0)
+            end
+            prev = entry.btn
+        end
+    end
+    ui.layoutBankTabButtons = layoutBankTabButtons
+
     for i = 1, MAX_TABS do
         local btn = ui.tabButtons[i]
         local t = tabs[i]
         if btn then
             if t then
-                btn:ClearAllPoints()
-                if prevBtn then
-                    btn:SetPoint("LEFT", prevBtn, "RIGHT", 3, 0)
-                else
-                    btn:SetPoint("LEFT", ui.tabStrip, "LEFT", 0, 0)
-                end
                 local label = t.name
                 if #label > 9 then
                     label = label:sub(1, 8) .. "."
@@ -359,14 +393,14 @@ function GuildBankTab.Refresh(_guildRoster)
                     canView = t.canView,
                 }
                 btn:Show()
-                prevBtn = btn
             else
                 btn:Hide()
             end
         end
     end
+    layoutBankTabButtons()
 
-    local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 360) - 4)
     ui.scrollChild:SetWidth(contentW)
     local yOffset = 0
 
@@ -445,6 +479,10 @@ function GuildBankTab.Refresh(_guildRoster)
 
         state.lastContentHeight = math.max(1, yOffset)
         ui.scrollChild:SetHeight(state.lastContentHeight)
+        local maxScroll = getMaxScroll()
+        if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
+            ui.scrollFrame:SetVerticalScroll(maxScroll)
+        end
         updateScrollbar()
 
         return string.format("%d item stack%s · %d tab%s", #matched, #matched == 1 and "" or "s", #tabs, #tabs == 1 and "" or "s"),
@@ -530,6 +568,10 @@ function GuildBankTab.Refresh(_guildRoster)
 
     state.lastContentHeight = math.max(1, yOffset)
     ui.scrollChild:SetHeight(state.lastContentHeight)
+    local maxScroll = getMaxScroll()
+    if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
+        ui.scrollFrame:SetVerticalScroll(maxScroll)
+    end
     updateScrollbar()
 
     return string.format("%d log entr%s", rowCount, rowCount == 1 and "y" or "ies"),
@@ -546,7 +588,10 @@ function GuildBankTab.OnSizeChanged()
     if not ui.container or not ui.container:IsShown() or not ui.scrollFrame or not ui.scrollChild then
         return
     end
-    local contentW = math.max(220, (ui.scrollFrame:GetWidth() or 360) - 4)
+    if ui.layoutBankTabButtons then
+        ui.layoutBankTabButtons()
+    end
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.scrollFrame, 360) - 4)
     ui.scrollChild:SetWidth(contentW)
     for i = 1, #ui.itemRowPool do
         if ui.itemRowPool[i]:IsShown() then
@@ -557,6 +602,10 @@ function GuildBankTab.OnSizeChanged()
         if ui.logRowPool[i]:IsShown() then
             ui.logRowPool[i]:SetWidth(contentW)
         end
+    end
+    local maxScroll = getMaxScroll()
+    if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
+        ui.scrollFrame:SetVerticalScroll(maxScroll)
     end
     updateScrollbar()
 end

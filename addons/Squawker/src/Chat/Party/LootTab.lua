@@ -342,7 +342,7 @@ function ChatUI.RenderPartyLoot(party)
     end
 
     ui.partyLootEmpty:Hide()
-    local contentW = math.max(180, (ui.partyLootScroll:GetWidth() or 340) - 4)
+    local contentW = math.max(180, Widgets.GetMeasuredWidth(ui.partyLootScroll, 340) - 4)
     ui.partyLootChild:SetWidth(contentW)
 
     local yOffset = 2

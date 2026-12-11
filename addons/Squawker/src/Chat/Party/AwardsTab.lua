@@ -508,8 +508,8 @@ function ChatUI.RenderPartyAwards(party)
 
     ui.partyAwardsEmpty:Hide()
 
-    local scrollW = ui.partyAwardsScroll and ui.partyAwardsScroll:GetWidth() or 340
-    if not scrollW or scrollW < 120 then
+    local scrollW = Widgets.GetMeasuredWidth(ui.partyAwardsScroll, 340)
+    if scrollW < 120 then
         scrollW = 340
     end
     ui.partyAwardsChild:SetWidth(scrollW)
@@ -613,7 +613,7 @@ function ChatUI.RenderPartyAwards(party)
             row.bg:SetColorTexture(0.09, 0.08, 0.07, 0.55)
 
             Widgets.SetClassIcon(row.icon, a.winner and a.winner.classFilename or nil)
-            row.titleText:SetWidth(116)
+            row.titleText:SetWidth(math.min(116, math.max(76, math.floor(scrollW * 0.36))))
             row.titleText:SetText("|cff" .. (a.hex or "ffd100") .. a.title .. "|r")
             row.winnerText:SetText(a.winner and Util.ColorizeName(a.winner.name, a.winner.classFilename) or "Unknown")
             row.valueText:SetText("|cffd6d0c4" .. (a.valueText or "") .. "|r")

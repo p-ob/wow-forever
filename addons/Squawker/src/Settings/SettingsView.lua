@@ -14,7 +14,7 @@ local SettingsWindow = {}
 ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
-local MAX_CONTENT_WIDTH = 440
+local MAX_CONTENT_WIDTH = 560
 local BOTTOM_PADDING = 14
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
@@ -473,8 +473,8 @@ local function updateScrollLayout()
     if not ui.scrollFrame or not ui.scrollChild or not ui.content then
         return
     end
-    local viewW = ui.scrollFrame:GetWidth() or MAX_CONTENT_WIDTH
-    local viewH = ui.scrollFrame:GetHeight() or 300
+    local viewW = Widgets.GetMeasuredWidth(ui.scrollFrame, MAX_CONTENT_WIDTH)
+    local viewH = Widgets.GetMeasuredHeight(ui.scrollFrame, 300)
     local contentW = math.max(280, math.min(MAX_CONTENT_WIDTH, viewW))
 
     ui.scrollChild:SetWidth(math.max(1, viewW))
