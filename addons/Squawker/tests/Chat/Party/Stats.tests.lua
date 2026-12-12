@@ -463,5 +463,191 @@ return function(T)
                 _G.EditModeManagerFrame = nil
             end,
         },
+        {
+            name = "Preserves per-fight archived encounter splits with a session cap and exposes them to the session picker",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                _G.Enum = {
+                    DamageMeterType = { DamageDone = 0, HealingDone = 2, Absorbs = 4, Interrupts = 5, Dispels = 6, DamageTaken = 7, AvoidableDamageTaken = 8, Deaths = 9 },
+                    DamageMeterSessionType = { Overall = 0, Current = 1 },
+                }
+                _G.C_Spell = {
+                    GetSpellName = function(id)
+                        if id == 133 then return "Fireball" end
+                        if id == 2136 then return "Fire Blast" end
+                        return "Spell #" .. tostring(id)
+                    end,
+                    GetSpellTexture = function(id) return 100000 + id end,
+                }
+
+                -- Build 18 sessions to also verify the 15-session SavedVariables cap
+                local available = {}
+                for i = 1, 18 do
+                    table.insert(available, {
+                        sessionID = i,
+                        name = (i == 18) and "Edwin VanCleef" or ((i == 17) and "Mr. Smite" or ("Trash Pull " .. i)),
+                        durationSeconds = 20 + i,
+                    })
+                end
+
+                _G.C_DamageMeter = {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return available end,
+                    GetCombatSessionFromType = function(_, meterType)
+                        if meterType ~= 0 then return nil end
+                        return {
+                            maxAmount = 50000,
+                            totalAmount = 80000,
+                            durationSeconds = 400,
+                            combatSources = {
+                                {
+                                    sourceGUID = "Player-1001-0000AAAA",
+                                    name = "Aria Thornfield-Camelot",
+                                    classFilename = "MAGE",
+                                    totalAmount = 50000,
+                                    amountPerSecond = 125,
+                                    isLocalPlayer = true,
+                                },
+                            },
+                        }
+                    end,
+                    GetCombatSessionFromID = function(sessionID, meterType)
+                        if meterType ~= 0 then return nil end
+                        return {
+                            maxAmount = sessionID * 1000,
+                            totalAmount = sessionID * 1500,
+                            durationSeconds = 20 + sessionID,
+                            combatSources = {
+                                {
+                                    sourceGUID = "Player-1001-0000AAAA",
+                                    name = "Aria Thornfield-Camelot",
+                                    classFilename = "MAGE",
+                                    totalAmount = sessionID * 1000,
+                                    amountPerSecond = 100,
+                                    isLocalPlayer = true,
+                                },
+                            },
+                        }
+                    end,
+                    GetCombatSessionSourceFromType = function(_, meterType)
+                        if meterType ~= 0 then return nil end
+                        return {
+                            maxAmount = 50000,
+                            totalAmount = 50000,
+                            combatSpells = { { spellID = 133, totalAmount = 50000, amountPerSecond = 125 } },
+                        }
+                    end,
+                    GetCombatSessionSourceFromID = function(sessionID, meterType)
+                        if meterType ~= 0 then return nil end
+                        return {
+                            maxAmount = sessionID * 1000,
+                            totalAmount = sessionID * 1000,
+                            combatSpells = { { spellID = 2136, totalAmount = sessionID * 1000, amountPerSecond = 100 } },
+                        }
+                    end,
+                }
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local party = ns.Store.SyncActiveParty("Party-SPLITS")
+                ns.Store.ArchiveActiveParty()
+                local archived = ns.Store.GetPartyById(party.id)
+                T.assertTrue(archived ~= nil, "party archived")
+
+                -- Overall + 15 capped encounter splits (most recent first)
+                local sessions = ns.Actions.GetArchivedPartyStatSessions(archived)
+                T.assertEqual(#sessions, 16, "Run Overall + 15 capped encounter splits")
+                T.assertEqual(sessions[1].key, "archived", "first option is Run Overall")
+                T.assertEqual(sessions[2].label, "Edwin VanCleef", "most recent boss split preserved first")
+                T.assertEqual(sessions[2].key, "id:18", "boss split key preserved")
+                T.assertEqual(sessions[3].label, "Mr. Smite", "second most recent boss split preserved")
+
+                -- Overall data still works by default
+                local overallData = ns.Actions.GetArchivedPartyStatsData(archived, "damage")
+                T.assertTrue(overallData ~= nil and overallData.isArchived, "overall data flagged as archived")
+                T.assertEqual(overallData.sources[1].totalAmount, 50000, "overall damage preserved")
+
+                -- Per-boss split data & spell breakdown work when selected by sessionKey
+                local bossData = ns.Actions.GetArchivedPartyStatsData(archived, "damage", "id:18")
+                T.assertTrue(bossData ~= nil and bossData.isArchived, "boss split flagged as archived")
+                T.assertEqual(bossData.session.label, "Edwin VanCleef", "boss session label preserved")
+                T.assertEqual(bossData.sources[1].totalAmount, 18000, "boss split damage preserved")
+                local bossSpells = ns.Actions.GetArchivedSourceSpells(bossData.sources[1])
+                T.assertEqual(#bossSpells, 1, "boss split spell breakdown preserved")
+                T.assertEqual(bossSpells[1].name, "Fire Blast", "boss split spell name preserved")
+
+                -- Unknown sessionKey gracefully falls back to Run Overall
+                local fallbackData = ns.Actions.GetArchivedPartyStatsData(archived, "damage", "id:999")
+                T.assertEqual(fallbackData.session.key, "archived", "unknown split falls back to Run Overall")
+                T.assertEqual(fallbackData.sources[1].totalAmount, 50000, "fallback returns Overall damage")
+            end,
+        },
+        {
+            name = "SnapshotActivePartyStats caches unchanged historical splits across post-combat snapshots",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                _G.Enum = {
+                    DamageMeterType = { DamageDone = 0, HealingDone = 2, Absorbs = 4, Interrupts = 5, Dispels = 6, DamageTaken = 7, AvoidableDamageTaken = 8, Deaths = 9 },
+                    DamageMeterSessionType = { Overall = 0, Current = 1 },
+                }
+
+                local available = {
+                    { sessionID = 1, name = "Pull 1", durationSeconds = 30 },
+                    { sessionID = 2, name = "Boss 1", durationSeconds = 90 },
+                }
+                local queriedById = {}
+
+                _G.C_DamageMeter = {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return available end,
+                    GetCombatSessionFromType = function(_, meterType)
+                        if meterType ~= 0 then return nil end
+                        return {
+                            maxAmount = 20000,
+                            totalAmount = 20000,
+                            durationSeconds = 120,
+                            combatSources = {
+                                { sourceGUID = "Player-1001-0000AAAA", name = "Aria", classFilename = "MAGE", totalAmount = 20000, amountPerSecond = 166, isLocalPlayer = true },
+                            },
+                        }
+                    end,
+                    GetCombatSessionFromID = function(sessionID, meterType)
+                        if meterType == 0 then
+                            queriedById[sessionID] = (queriedById[sessionID] or 0) + 1
+                            return {
+                                maxAmount = sessionID * 1000,
+                                totalAmount = sessionID * 1000,
+                                durationSeconds = 30 * sessionID,
+                                combatSources = {
+                                    { sourceGUID = "Player-1001-0000AAAA", name = "Aria", classFilename = "MAGE", totalAmount = sessionID * 1000, amountPerSecond = 100, isLocalPlayer = true },
+                                },
+                            }
+                        end
+                        return nil
+                    end,
+                }
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local party = ns.Store.SyncActiveParty("Party-CACHE")
+
+                -- First snapshot queries both session 1 and session 2
+                T.assertTrue(ns.Actions.SnapshotActivePartyStats(party), "initial snapshot saved")
+                T.assertEqual(queriedById[1], 1, "session 1 queried once initially")
+                T.assertEqual(queriedById[2], 1, "session 2 queried once initially")
+
+                -- New fight (session 3) completes -> second snapshot only queries newest session 3, reusing 1 & 2
+                table.insert(available, { sessionID = 3, name = "Boss 2", durationSeconds = 110 })
+                T.assertTrue(ns.Actions.SnapshotActivePartyStats(party), "second snapshot saved")
+                T.assertEqual(queriedById[1], 1, "historical session 1 reused from cache without re-querying")
+                T.assertEqual(queriedById[2], 1, "historical session 2 reused from cache without re-querying")
+                T.assertEqual(queriedById[3], 1, "new session 3 queried once")
+                T.assertEqual(#party.stats.sessions, 3, "all 3 sessions preserved")
+            end,
+        },
     })
 end

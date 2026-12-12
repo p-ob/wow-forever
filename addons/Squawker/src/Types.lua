@@ -991,10 +991,18 @@
 ---@field durationSeconds? number
 ---@field sources SquawkerPartyStatsSourceSnapshot[]
 
+---@class SquawkerPartyStatsSessionSnapshot
+---@field key string
+---@field sessionID? number
+---@field label string
+---@field durationSeconds? number
+---@field metrics table<string, SquawkerPartyStatsMetricSnapshot>
+
 ---@class SquawkerPartyStatsSnapshot
 ---@field updatedAt integer
 ---@field durationSeconds? number
 ---@field metrics table<string, SquawkerPartyStatsMetricSnapshot>
+---@field sessions? SquawkerPartyStatsSessionSnapshot[]
 
 ---@class SquawkerDamageMeterSourceRow
 ---@field rank integer
@@ -1040,6 +1048,7 @@
 ---@field maxIsSecret boolean
 ---@field totalIsSecret boolean
 ---@field hasSecrets boolean
+---@field isArchived? boolean
 ---@field sources SquawkerDamageMeterSourceRow[]
 
 ---@class SquawkerActions
@@ -1108,7 +1117,9 @@
 ---@field PromoteMemberToLeader fun(memberKey: string, memberName?: string, memberGuid?: string): boolean
 ---@field SetMemberAssistant fun(memberKey: string, memberName?: string, memberGuid?: string, promote: boolean): boolean
 ---@field SetMemberRaidMarker fun(memberKey: string, memberName?: string, memberGuid?: string, markerIndex: integer): boolean
+---@field UninviteMember fun(memberKey: string, memberName?: string, memberGuid?: string, reason?: string): boolean
 ---@field DoReadyCheck fun(): boolean
+---@field DoRolePoll fun(): boolean
 ---@field DoPullCountdown fun(seconds: integer): boolean
 ---@field ToggleRaidConversion fun(): boolean
 ---@field ResetAllInstances fun(): boolean
@@ -1153,7 +1164,8 @@
 ---@field IsResetOnNewInstanceEnabled fun(): boolean
 ---@field SetResetOnNewInstanceEnabled fun(enabled: boolean): boolean
 ---@field SnapshotActivePartyStats fun(party?: SquawkerPartyThread): boolean
----@field GetArchivedPartyStatsData fun(party?: SquawkerPartyThread, metricKey?: string): SquawkerDamageMeterSessionData?
+---@field GetArchivedPartyStatSessions fun(party?: SquawkerPartyThread): SquawkerDamageMeterSessionOption[]
+---@field GetArchivedPartyStatsData fun(party?: SquawkerPartyThread, metricKey?: string, sessionKey?: string): SquawkerDamageMeterSessionData?
 ---@field GetArchivedSourceSpells fun(source?: SquawkerDamageMeterSourceRow): SquawkerDamageMeterSpellRow[]
 ---@field FormatStatAmount fun(amount: number): string
 ---@field FormatStatDuration fun(seconds?: number): string

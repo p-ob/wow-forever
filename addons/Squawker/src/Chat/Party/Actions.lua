@@ -332,6 +332,123 @@ function Actions.SetMemberRaidMarker(memberKey, memberName, memberGuid, markerIn
     return ok and true or false
 end
 
+---Strictly resolves a live group member's uninvite target name from party/raid roster tokens only.
+---Matches by GUID first, or by unambiguous normalized full name, rejecting mismatched GUIDs and ambiguous short names.
+---@param memberKey string
+---@param memberName? string
+---@param memberGuid? string
+---@return string? targetName
+local function resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
+    local normKey = (Util.NormalizePlayer and type(memberKey) == "string" and memberKey ~= "")
+        and Util.NormalizePlayer(memberKey)
+        or (type(memberKey) == "string" and memberKey or nil)
+    local normKeyLower = normKey and normKey:lower() or nil
+    local hasExplicitRealm = (type(memberKey) == "string" and memberKey:find("-", 1, true) ~= nil)
+    local shortNameLower = nil
+    if not hasExplicitRealm then
+        local rawShort = (type(memberName) == "string" and memberName ~= "") and memberName or memberKey
+        if type(rawShort) == "string" and rawShort ~= "" then
+            shortNameLower = (Util.StripRealm and Util.StripRealm(rawShort) or rawShort):lower()
+        end
+    end
+
+    local hasGuid = (type(memberGuid) == "string" and memberGuid ~= "")
+    local units = {}
+    if IsInRaid and IsInRaid() then
+        for i = 1, 40 do
+            table.insert(units, "raid" .. i)
+        end
+    elseif IsInGroup and IsInGroup() then
+        for i = 1, 4 do
+            table.insert(units, "party" .. i)
+        end
+    else
+        return nil
+    end
+
+    ---@type string[]
+    local nameCandidates = {}
+    for i = 1, #units do
+        local u = units[i]
+        if UnitExists and UnitExists(u) then
+            local uGuid = UnitGUID and UnitGUID(u) or nil
+            local guidReadable = (not Util.HasSecret(uGuid)) and type(uGuid) == "string" and uGuid ~= ""
+            local uName, uRealm
+            if UnitName then
+                uName, uRealm = UnitName(u)
+            end
+            local nameReadable = (not Util.HasSecret(uName, uRealm)) and type(uName) == "string" and uName ~= ""
+            local targetStr = nil
+            if nameReadable then
+                if type(uRealm) == "string" and uRealm ~= "" then
+                    targetStr = uName .. "-" .. uRealm:gsub("%s+", "")
+                else
+                    targetStr = uName
+                end
+            end
+
+            if hasGuid and guidReadable and uGuid == memberGuid then
+                return targetStr or memberKey
+            end
+
+            if targetStr and type(uName) == "string" and (not hasGuid or not guidReadable) then
+                local uNorm = Util.NormalizePlayer and Util.NormalizePlayer(targetStr) or targetStr
+                local uNormLower = type(uNorm) == "string" and uNorm:lower() or nil
+                if normKeyLower and uNormLower and uNormLower == normKeyLower then
+                    table.insert(nameCandidates, targetStr)
+                elseif shortNameLower and uName:lower() == shortNameLower then
+                    table.insert(nameCandidates, targetStr)
+                end
+            end
+        end
+    end
+
+    if #nameCandidates == 1 then
+        return nameCandidates[1]
+    end
+    return nil
+end
+
+---@param memberKey string
+---@param memberName? string
+---@param memberGuid? string
+---@param reason? string
+---@return boolean
+function Actions.UninviteMember(memberKey, memberName, memberGuid, reason)
+    if not Actions.CanManageGroup() then
+        Util.Print("Only the group leader or raid assistant can remove group members.")
+        return false
+    end
+    local mp = Store and Store.GetPlayer and Store.GetPlayer(memberKey) or nil
+    if Util.IsSelfPlayer(memberKey, mp or (memberGuid and { guid = memberGuid } or nil)) then
+        return false
+    end
+    local target = resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
+    if type(target) ~= "string" or target == "" then
+        return false
+    end
+    if C_PartyInfo and C_PartyInfo.UninviteUnit then
+        local ok
+        if type(reason) == "string" and reason ~= "" then
+            ok = pcall(C_PartyInfo.UninviteUnit, target, reason)
+        else
+            ok = pcall(C_PartyInfo.UninviteUnit, target)
+        end
+        return ok and true or false
+    end
+    local legacyUninvite = _G["UninviteUnit"]
+    if type(legacyUninvite) == "function" then
+        local ok
+        if type(reason) == "string" and reason ~= "" then
+            ok = pcall(legacyUninvite, target, reason)
+        else
+            ok = pcall(legacyUninvite, target)
+        end
+        return ok and true or false
+    end
+    return false
+end
+
 function Actions.DoReadyCheck()
     if not Actions.CanManageGroup() then
         Util.Print("Only the group leader or raid assistant can start a ready check.")
@@ -339,6 +456,19 @@ function Actions.DoReadyCheck()
     end
     if C_PartyInfo and C_PartyInfo.DoReadyCheck then
         local ok = pcall(C_PartyInfo.DoReadyCheck)
+        return ok and true or false
+    end
+    return false
+end
+
+function Actions.DoRolePoll()
+    if not Actions.CanManageGroup() then
+        Util.Print("Only the group leader or raid assistant can start a role poll.")
+        return false
+    end
+    local initiate = _G["InitiateRolePoll"]
+    if type(initiate) == "function" then
+        local ok = pcall(initiate)
         return ok and true or false
     end
     return false

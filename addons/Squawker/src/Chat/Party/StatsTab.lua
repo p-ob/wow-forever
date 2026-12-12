@@ -60,7 +60,7 @@ local function openStatRowContextMenu(sessionData, sourceRow)
         if #items > 0 then
             table.insert(items, { isDivider = true })
         end
-        local isArchived = sessionData.session and sessionData.session.key == "archived"
+        local isArchived = sessionData.isArchived or (sessionData.session and sessionData.session.key == "archived")
         if not isArchived then
             table.insert(items, {
                 label = "Share Top 5 to Party Chat",
@@ -272,13 +272,41 @@ local function getOrCreateStatRow(index)
 end
 
 local function openSessionMenu()
-    local sessions = Actions.GetDamageMeterSessions()
-    local activeKey = state.partyStatsSessionKey or "overall"
+    local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+    local party = (kind == "party") and Store.GetPartyById(val) or nil
+    local isArchived = (party and not party.active) and true or false
+
+    local sessions
+    local dividerIndex
+    local activeKey
+    if isArchived then
+        sessions = Actions.GetArchivedPartyStatSessions and Actions.GetArchivedPartyStatSessions(party) or {}
+        if #sessions <= 1 then
+            return
+        end
+        dividerIndex = 2
+        activeKey = state.partyStatsSessionKey or "archived"
+        local matched = false
+        for i = 1, #sessions do
+            if sessions[i].key == activeKey then
+                matched = true
+                break
+            end
+        end
+        if not matched then
+            activeKey = "archived"
+        end
+    else
+        sessions = Actions.GetDamageMeterSessions()
+        dividerIndex = 3
+        activeKey = state.partyStatsSessionKey or "overall"
+    end
+
     ---@type SquawkerContextMenuItem[]
     local items = {}
     for i = 1, #sessions do
         local s = sessions[i]
-        if i == 3 then
+        if i == dividerIndex then
             table.insert(items, { isDivider = true })
         end
         local dur = Actions.FormatStatDuration(s.durationSeconds)
@@ -329,7 +357,7 @@ function ChatUI.BuildPartyStatsPane(rightPane)
         local isArchived = (party and not party.active) and true or false
         local data
         if isArchived then
-            data = Actions.GetArchivedPartyStatsData(party, state.partyStatsMetricKey)
+            data = Actions.GetArchivedPartyStatsData(party, state.partyStatsMetricKey, state.partyStatsSessionKey)
         else
             local sessionOpt = Actions.ResolveDamageMeterSession(state.partyStatsSessionKey)
             data = Actions.GetDamageMeterSessionData(sessionOpt, state.partyStatsMetricKey)
@@ -481,13 +509,34 @@ function ChatUI.RenderPartyStats(party)
     local data = nil
 
     if isArchivedParty then
-        if ui.partyStatsSessionBtn then
-            ui.partyStatsSessionBtn:Disable()
-            if ui.partyStatsSessionBtn._label then
-                ui.partyStatsSessionBtn._label:SetText("|cff8c96a6Run Overall|r")
+        local archivedSessions = Actions.GetArchivedPartyStatSessions and Actions.GetArchivedPartyStatSessions(party) or {}
+        local selectedArchived = archivedSessions[1]
+        if #archivedSessions > 1 and type(state.partyStatsSessionKey) == "string" then
+            for i = 1, #archivedSessions do
+                if archivedSessions[i].key == state.partyStatsSessionKey then
+                    selectedArchived = archivedSessions[i]
+                    break
+                end
             end
         end
-        data = Actions.GetArchivedPartyStatsData(party, state.partyStatsMetricKey)
+        if ui.partyStatsSessionBtn then
+            if #archivedSessions > 1 and selectedArchived then
+                ui.partyStatsSessionBtn:Enable()
+                if ui.partyStatsSessionBtn._label then
+                    local btnLabel = selectedArchived.label or "Run Overall"
+                    if #btnLabel > 13 then
+                        btnLabel = btnLabel:sub(1, 12) .. ".."
+                    end
+                    ui.partyStatsSessionBtn._label:SetText(btnLabel)
+                end
+            else
+                ui.partyStatsSessionBtn:Disable()
+                if ui.partyStatsSessionBtn._label then
+                    ui.partyStatsSessionBtn._label:SetText("|cff8c96a6Run Overall|r")
+                end
+            end
+        end
+        data = Actions.GetArchivedPartyStatsData(party, state.partyStatsMetricKey, selectedArchived and selectedArchived.key or nil)
         local hasAnySaved = (data ~= nil)
         if ui.partyStatsShareBtn then
             ui.partyStatsShareBtn:ClearAllPoints()

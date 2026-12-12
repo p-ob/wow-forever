@@ -78,11 +78,13 @@ return function(T)
                     PromoteToLeader = function(t) table.insert(log, "leader:" .. t) end,
                     PromoteToAssistant = function(t) table.insert(log, "assist+:" .. t) end,
                     DemoteAssistant = function(t) table.insert(log, "assist-:" .. t) end,
+                    UninviteUnit = function(t, r) table.insert(log, "kick:" .. t .. (r and (":" .. r) or "")) end,
                     DoReadyCheck = function() table.insert(log, "readycheck") end,
                     DoCountdown = function(s) table.insert(log, "pull:" .. s) end,
                     ConvertToRaid = function() table.insert(log, "toRaid") end,
                     ConvertToParty = function() table.insert(log, "toParty") end,
                 }
+                _G.InitiateRolePoll = function() table.insert(log, "rolepoll") end
                 _G.SetRaidTarget = function(unit, idx) table.insert(log, "mark:" .. unit .. ":" .. idx) end
 
                 Mock.SetState({ inGroup = true, inRaid = false })
@@ -100,10 +102,13 @@ return function(T)
                 T.assertTrue(ns.Actions.SetMemberAssistant("Borin-Camelot", "Borin", "Player-1001-0000BBBB", false), "demotes assistant in raid")
                 T.assertTrue(ns.Actions.ToggleRaidConversion(), "converts raid to party")
 
-                -- Raid marker, ready check, pull countdown, leader promote
+                -- Raid marker, ready check, role poll, pull countdown, uninvite, leader promote
                 T.assertTrue(ns.Actions.SetMemberRaidMarker("Borin-Camelot", "Borin", "Player-1001-0000BBBB", 8), "sets skull marker")
                 T.assertTrue(ns.Actions.DoReadyCheck(), "starts ready check")
+                T.assertTrue(ns.Actions.DoRolePoll(), "starts role poll")
                 T.assertTrue(ns.Actions.DoPullCountdown(10), "starts 10s pull countdown")
+                T.assertTrue(ns.Actions.UninviteMember("Borin-Camelot", "Borin", "Player-1001-0000BBBB"), "uninvites party member")
+                T.assertFalse(ns.Actions.UninviteMember("Aria-Camelot", "Aria", "Player-1001-0000AAAA"), "blocks uninviting self")
                 T.assertTrue(ns.Actions.PromoteMemberToLeader("Borin-Camelot", "Borin", "Player-1001-0000BBBB"), "promotes member to leader")
 
                 local joined = table.concat(log, ",")
@@ -112,13 +117,36 @@ return function(T)
                 T.assertTrue(joined:find("toParty", 1, true) ~= nil, "ConvertToParty invoked")
                 T.assertTrue(joined:find("mark:raid1:8", 1, true) ~= nil, "SetRaidTarget invoked on raid1")
                 T.assertTrue(joined:find("readycheck", 1, true) ~= nil, "DoReadyCheck invoked")
+                T.assertTrue(joined:find("rolepoll", 1, true) ~= nil, "InitiateRolePoll invoked")
+                T.assertTrue(joined:find("kick:Borin", 1, true) ~= nil, "UninviteUnit invoked")
                 T.assertTrue(joined:find("pull:10", 1, true) ~= nil, "DoCountdown invoked")
                 T.assertTrue(joined:find("leader:Borin", 1, true) ~= nil, "PromoteToLeader invoked")
 
-                -- Non-leader/non-assist blocked from ready check & pull
+                -- Non-leader/non-assist blocked from ready check, role poll, uninvite & pull
                 isLeader = false
                 T.assertFalse(ns.Actions.DoReadyCheck(), "non-manager blocked from ready check")
+                T.assertFalse(ns.Actions.DoRolePoll(), "non-manager blocked from role poll")
+                T.assertFalse(ns.Actions.UninviteMember("Borin-Camelot", "Borin", "Player-1001-0000BBBB"), "non-manager blocked from uninvite")
                 T.assertFalse(ns.Actions.DoPullCountdown(5), "non-manager blocked from pull timer")
+
+                -- UninviteMember strictly resolves roster tokens by GUID or unambiguous full name (ignores target/mouseover)
+                isLeader = true
+                local kickLog = {}
+                _G.C_PartyInfo.UninviteUnit = function(t) table.insert(kickLog, t) end
+                Mock.SetState({ inGroup = true, inRaid = true })
+                Mock.SetUnit("raid1", { name = "Borin", realm = "Alpha", class = "HUNTER", guid = "Player-1001-ALPHA" })
+                Mock.SetUnit("raid2", { name = "Borin", realm = "Beta", class = "HUNTER", guid = "Player-1001-BETA" })
+                Mock.SetUnit("target", { name = "Borin", realm = "Beta", class = "HUNTER", guid = "Player-1001-BETA" })
+
+                T.assertTrue(ns.Actions.UninviteMember("Borin-Alpha", "Borin", "Player-1001-ALPHA"), "resolves exact GUID from raid roster even when targeting another Borin")
+                T.assertEqual(kickLog[1], "Borin-Alpha", "kicks Borin-Alpha, not targeted Borin-Beta")
+
+                T.assertFalse(ns.Actions.UninviteMember("Borin-Alpha", "Borin", "Player-1001-MISMATCH"), "rejects mismatched GUID")
+                T.assertFalse(ns.Actions.UninviteMember("Borin", "Borin", nil), "rejects ambiguous short name with multiple realm matches")
+                T.assertEqual(#kickLog, 1, "no extra uninvites sent on mismatched or ambiguous targets")
+
+                T.assertTrue(ns.Actions.UninviteMember("Borin-Beta", "Borin", nil), "accepts unambiguous full Name-Realm without GUID")
+                T.assertEqual(kickLog[2], "Borin-Beta", "kicks exact Borin-Beta")
             end,
         },
         {

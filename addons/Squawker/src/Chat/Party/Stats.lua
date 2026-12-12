@@ -805,31 +805,21 @@ end
 
 local MAX_SNAPSHOT_SOURCES = 40
 local MAX_SNAPSHOT_SPELLS = 6
+local MAX_ARCHIVED_SESSIONS = 15
+local MAX_ARCHIVED_SPLIT_SPELLS = 4
 
----Captures a non-secret Overall snapshot of all combat metrics onto the active party thread.
----@param party? SquawkerPartyThread
----@return boolean saved
-function Actions.SnapshotActivePartyStats(party)
-    local target = party or (Store and Store.GetActiveParty and Store.GetActiveParty() or nil)
-    if not target or not C_DamageMeter then
-        return false
-    end
-
-    local overallOpt = {
-        key = "overall",
-        kind = "type",
-        sessionType = resolveSessionType("Overall", 0),
-        label = "Overall",
-    }
-
+---@param sessionOpt SquawkerDamageMeterSessionOption
+---@param maxSpells integer
+---@return table<string, SquawkerPartyStatsMetricSnapshot> metricsOut, boolean anyMetric, number? bestDuration
+local function snapshotMetricsForSession(sessionOpt, maxSpells)
     ---@type table<string, SquawkerPartyStatsMetricSnapshot>
     local metricsOut = {}
     local anyMetric = false
-    local bestDuration = nil
+    local bestDuration = sessionOpt.durationSeconds
 
     for mIdx = 1, #METRIC_DEFS do
         local mDef = METRIC_DEFS[mIdx]
-        local data = Actions.GetDamageMeterSessionData(overallOpt, mDef.key)
+        local data = Actions.GetDamageMeterSessionData(sessionOpt, mDef.key)
         if data and not data.hasSecrets and data.sources and #data.sources > 0 then
             local maxAmt = (type(data.maxAmount) == "number") and data.maxAmount or 0
             local totalAmt = (type(data.totalAmount) == "number") and data.totalAmount or 0
@@ -845,21 +835,23 @@ function Actions.SnapshotActivePartyStats(party)
                 if not src.nameIsSecret and not src.amountIsSecret and type(src.totalAmount) == "number" then
                     ---@type SquawkerPartyStatsSpellSnapshot[]
                     local savedSpells = {}
-                    local rawSpells = Actions.GetDamageMeterSourceSpells(overallOpt, mDef.key, src, MAX_SNAPSHOT_SPELLS)
-                    local spCount = math.min(#rawSpells, MAX_SNAPSHOT_SPELLS)
-                    for k = 1, spCount do
-                        local sp = rawSpells[k]
-                        if not sp.amountIsSecret and type(sp.totalAmount) == "number" then
-                            table.insert(savedSpells, {
-                                spellID = sp.spellID,
-                                name = sp.name,
-                                icon = sp.icon,
-                                totalAmount = sp.totalAmount,
-                                amountPerSecond = (not sp.rateIsSecret and type(sp.amountPerSecond) == "number") and sp.amountPerSecond or nil,
-                                overkillAmount = sp.overkillAmount,
-                                isAvoidable = sp.isAvoidable or nil,
-                                isDeadly = sp.isDeadly or nil,
-                            })
+                    if maxSpells > 0 then
+                        local rawSpells = Actions.GetDamageMeterSourceSpells(sessionOpt, mDef.key, src, maxSpells)
+                        local spCount = math.min(#rawSpells, maxSpells)
+                        for k = 1, spCount do
+                            local sp = rawSpells[k]
+                            if not sp.amountIsSecret and type(sp.totalAmount) == "number" then
+                                table.insert(savedSpells, {
+                                    spellID = sp.spellID,
+                                    name = sp.name,
+                                    icon = sp.icon,
+                                    totalAmount = sp.totalAmount,
+                                    amountPerSecond = (not sp.rateIsSecret and type(sp.amountPerSecond) == "number") and sp.amountPerSecond or nil,
+                                    overkillAmount = sp.overkillAmount,
+                                    isAvoidable = sp.isAvoidable or nil,
+                                    isDeadly = sp.isDeadly or nil,
+                                })
+                            end
                         end
                     end
 
@@ -890,38 +882,171 @@ function Actions.SnapshotActivePartyStats(party)
         end
     end
 
+    return metricsOut, anyMetric, bestDuration
+end
+
+---Captures a non-secret Overall snapshot plus recent per-fight splits onto the active party thread.
+---@param party? SquawkerPartyThread
+---@return boolean saved
+function Actions.SnapshotActivePartyStats(party)
+    local target = party or (Store and Store.GetActiveParty and Store.GetActiveParty() or nil)
+    if not target or not C_DamageMeter then
+        return false
+    end
+
+    local overallOpt = {
+        key = "overall",
+        kind = "type",
+        sessionType = resolveSessionType("Overall", 0),
+        label = "Overall",
+    }
+
+    local metricsOut, anyMetric, bestDuration = snapshotMetricsForSession(overallOpt, MAX_SNAPSHOT_SPELLS)
     if not anyMetric then
         return false
+    end
+
+    ---@type table<string, SquawkerPartyStatsSessionSnapshot>
+    local cachedByKey = {}
+    if type(target.stats) == "table" and type(target.stats.sessions) == "table" then
+        for i = 1, #target.stats.sessions do
+            local prev = target.stats.sessions[i]
+            if type(prev) == "table" and type(prev.key) == "string" and prev.key ~= "" and type(prev.metrics) == "table" then
+                cachedByKey[prev.key] = prev
+            end
+        end
+    end
+
+    ---@type SquawkerPartyStatsSessionSnapshot[]
+    local savedSessions = {}
+    local allSessions = Actions.GetDamageMeterSessions()
+    local seenIdSessions = 0
+    for i = 1, #allSessions do
+        if #savedSessions >= MAX_ARCHIVED_SESSIONS then
+            break
+        end
+        local sOpt = allSessions[i]
+        if sOpt and sOpt.kind == "id" and type(sOpt.sessionID) == "number" then
+            seenIdSessions = seenIdSessions + 1
+            local optLabel = sOpt.label or ("Fight #" .. tostring(sOpt.sessionID))
+            local cached = cachedByKey[sOpt.key]
+            local durMatches = (sOpt.durationSeconds == nil)
+                or (cached ~= nil and type(cached.durationSeconds) == "number" and type(sOpt.durationSeconds) == "number" and cached.durationSeconds >= sOpt.durationSeconds)
+            -- Reuse already-snapshotted historical fights whose label & duration haven't grown;
+            -- always refresh the most recent fight (seenIdSessions == 1) in case final ticks landed.
+            local canReuse = (seenIdSessions > 1)
+                and cached ~= nil
+                and cached.label == optLabel
+                and durMatches
+            if canReuse then
+                table.insert(savedSessions, cached)
+            else
+                local splitMetrics, hasSplit, splitDur = snapshotMetricsForSession(sOpt, MAX_ARCHIVED_SPLIT_SPELLS)
+                if hasSplit then
+                    table.insert(savedSessions, {
+                        key = sOpt.key,
+                        sessionID = sOpt.sessionID,
+                        label = optLabel,
+                        durationSeconds = splitDur or sOpt.durationSeconds,
+                        metrics = splitMetrics,
+                    })
+                end
+            end
+        end
     end
 
     target.stats = {
         updatedAt = time and time() or 0,
         durationSeconds = bestDuration,
         metrics = metricsOut,
+        sessions = (#savedSessions > 0) and savedSessions or nil,
     }
     return true
+end
+
+---Returns selectable combat session options for an archived party's saved stats snapshot.
+---@param party? SquawkerPartyThread
+---@return SquawkerDamageMeterSessionOption[]
+function Actions.GetArchivedPartyStatSessions(party)
+    if not party or type(party.stats) ~= "table" or type(party.stats.metrics) ~= "table" then
+        return {}
+    end
+    ---@type SquawkerDamageMeterSessionOption[]
+    local out = {
+        {
+            key = "archived",
+            kind = "type",
+            label = "Run Overall",
+            durationSeconds = party.stats.durationSeconds,
+        },
+    }
+    if type(party.stats.sessions) == "table" then
+        for i = 1, #party.stats.sessions do
+            local s = party.stats.sessions[i]
+            if type(s) == "table" and type(s.key) == "string" and s.key ~= "" and type(s.metrics) == "table" then
+                table.insert(out, {
+                    key = s.key,
+                    kind = "id",
+                    sessionID = s.sessionID,
+                    label = (type(s.label) == "string" and s.label ~= "") and s.label or ("Fight #" .. tostring(s.sessionID or i)),
+                    durationSeconds = s.durationSeconds,
+                })
+            end
+        end
+    end
+    return out
 end
 
 ---Builds a renderable SquawkerDamageMeterSessionData from an archived party's saved stats snapshot.
 ---@param party? SquawkerPartyThread
 ---@param metricKey? string
+---@param sessionKey? string
 ---@return SquawkerDamageMeterSessionData?
-function Actions.GetArchivedPartyStatsData(party, metricKey)
+function Actions.GetArchivedPartyStatsData(party, metricKey, sessionKey)
     if not party or type(party.stats) ~= "table" or type(party.stats.metrics) ~= "table" then
         return nil
     end
+
+    local metricsMap = party.stats.metrics
+    local sessionOpt = {
+        key = "archived",
+        kind = "type",
+        label = "Run Overall",
+        durationSeconds = party.stats.durationSeconds,
+    }
+    local fallbackDuration = party.stats.durationSeconds
+
+    if type(sessionKey) == "string" and sessionKey ~= "" and sessionKey ~= "archived" and sessionKey ~= "overall" and type(party.stats.sessions) == "table" then
+        for i = 1, #party.stats.sessions do
+            local s = party.stats.sessions[i]
+            if type(s) == "table" and s.key == sessionKey and type(s.metrics) == "table" then
+                metricsMap = s.metrics
+                fallbackDuration = s.durationSeconds
+                sessionOpt = {
+                    key = s.key,
+                    kind = "id",
+                    sessionID = s.sessionID,
+                    label = (type(s.label) == "string" and s.label ~= "") and s.label or ("Fight #" .. tostring(s.sessionID or i)),
+                    durationSeconds = s.durationSeconds,
+                }
+                break
+            end
+        end
+    end
+
     local metric = Actions.GetPartyStatMetric(metricKey)
-    local snap = party.stats.metrics[metric.key]
+    local snap = metricsMap[metric.key]
     if type(snap) ~= "table" or type(snap.sources) ~= "table" or #snap.sources == 0 then
         return {
             metric = metric,
-            session = { key = "archived", kind = "type", label = "Run Overall" },
-            durationSeconds = party.stats.durationSeconds,
+            session = sessionOpt,
+            durationSeconds = fallbackDuration,
             maxAmount = 0,
             totalAmount = 0,
             maxIsSecret = false,
             totalIsSecret = false,
             hasSecrets = false,
+            isArchived = true,
             sources = {},
         }
     end
@@ -951,13 +1076,14 @@ function Actions.GetArchivedPartyStatsData(party, metricKey)
 
     return {
         metric = metric,
-        session = { key = "archived", kind = "type", label = "Run Overall" },
-        durationSeconds = snap.durationSeconds or party.stats.durationSeconds,
+        session = sessionOpt,
+        durationSeconds = snap.durationSeconds or fallbackDuration,
         maxAmount = snap.maxAmount or 0,
         totalAmount = snap.totalAmount or 0,
         maxIsSecret = false,
         totalIsSecret = false,
         hasSecrets = false,
+        isArchived = true,
         sources = sources,
     }
 end

@@ -2341,6 +2341,16 @@ function ChatUI.BuildConversationPane(rightPane)
             table.insert(items, { isDivider = true })
         end
 
+        if Actions.CanManageGroup and Actions.CanManageGroup() and Actions.DoRolePoll then
+            table.insert(items, {
+                label = "Start Role Poll",
+                onClick = function()
+                    Actions.DoRolePoll()
+                end,
+            })
+            table.insert(items, { isDivider = true })
+        end
+
         table.insert(items, {
             label = "Reset Whole Run (Stats, Loot & Awards)",
             color = Theme.GOLD_HIGHLIGHT,
