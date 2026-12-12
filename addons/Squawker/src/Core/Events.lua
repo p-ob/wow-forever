@@ -427,6 +427,11 @@ function HANDLERS.ADDON_LOADED(_, loadedName)
             scheduleUIRefresh(false)
         end)
     end
+    if ns.PartyBackfill and ns.PartyBackfill.RegisterListener then
+        ns.PartyBackfill.RegisterListener(function()
+            scheduleUIRefresh(false)
+        end)
+    end
     if ns.Actions and ns.Actions.RefreshFriendsCache then
         ns.Actions.RefreshFriendsCache()
     end
@@ -565,6 +570,10 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
                 ns.GuildBankSync.OnLogin()
             end
         end
+    end
+    if (isInitialLogin or isReloadingUi) and ns.PartyBackfill and ns.PartyBackfill.ScheduleRequest then
+        -- Group state can hydrate after PLAYER_ENTERING_WORLD; ScheduleRequest re-checks the group when it fires.
+        ns.PartyBackfill.ScheduleRequest(isReloadingUi and "reload" or "login", 5)
     end
     scheduleUIRefresh()
 end
@@ -850,6 +859,9 @@ function HANDLERS.GROUP_JOINED(_, category, partyGUID)
         if groupChan then
             ns.Comm.AnnouncePresence(groupChan)
         end
+    end
+    if ns.PartyBackfill and ns.PartyBackfill.ScheduleRequest then
+        ns.PartyBackfill.ScheduleRequest("join", 4)
     end
     scheduleUIRefresh()
 end

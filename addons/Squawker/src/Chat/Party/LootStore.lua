@@ -785,3 +785,112 @@ function Store.ClearPartyLoot(partyId)
     thread.loot = {}
     return true
 end
+
+local BACKFILL_LOOT_MATCH_WINDOW = 300
+local VALID_ROLL_TYPES = {
+    need = true,
+    greed = true,
+    disenchant = true,
+    pass = true,
+    transmog = true,
+}
+
+---@param a SquawkerPartyLootItem
+---@param b SquawkerPartyLootItem
+---@return boolean
+local function compareLootTime(a, b)
+    return (a.t or 0) < (b.t or 0)
+end
+
+---Merges loot records shared by a groupmate into `thread` without duplicating drops already recorded locally.
+---Existing entries only gain missing winner info and rolls from players not yet recorded; local data always wins.
+---@param thread SquawkerPartyThread
+---@param incoming SquawkerPartyLootItem[]
+---@return integer added, integer updated
+function Store.MergeBackfilledPartyLoot(thread, incoming)
+    if type(thread) ~= "table" or type(incoming) ~= "table" or #incoming == 0 then
+        return 0, 0
+    end
+    thread.loot = thread.loot or {}
+    local added, updated = 0, 0
+    for i = 1, #incoming do
+        local inc = incoming[i]
+        local link = type(inc) == "table" and inc.itemLink or nil
+        local incT = type(inc) == "table" and inc.t or nil
+        if type(link) == "string" and link:find("|Hitem:", 1, true) and type(incT) == "number"
+            and not (thread.runResetAt and incT < thread.runResetAt)
+        then
+            local incName, incID = parseItemLinkMeta(link)
+            ---@type SquawkerPartyLootItem?
+            local match = nil
+            for j = #thread.loot, 1, -1 do
+                local e = thread.loot[j]
+                if math.abs((e.t or 0) - incT) <= BACKFILL_LOOT_MATCH_WINDOW
+                    and isSameLootItem(e.itemLink, e.itemID, e.itemName, link, incID, incName)
+                then
+                    match = e
+                    break
+                end
+            end
+
+            local entry = match
+            local changed = false
+            if not entry then
+                entry = createLootEntry(thread, link, nil, inc.quantity, false)
+                if entry then
+                    entry.t = math.floor(incT)
+                    entry.backfilled = true
+                    added = added + 1
+                end
+            end
+
+            if entry then
+                if (not entry.winnerName or entry.winnerName == "") and type(inc.winnerName) == "string" and inc.winnerName ~= "" then
+                    entry.winnerName = inc.winnerName
+                    entry.winnerKey = inc.winnerKey
+                    entry.winnerClass = inc.winnerClass
+                    entry.winnerRollType = VALID_ROLL_TYPES[inc.winnerRollType or ""] and inc.winnerRollType or nil
+                    entry.winType = inc.winType
+                    entry.winnerRoll = inc.winnerRoll
+                    entry.pending = nil
+                    changed = true
+                end
+                if inc.allPassed and not entry.winnerName and not entry.allPassed then
+                    entry.allPassed = true
+                    entry.pending = nil
+                    changed = true
+                end
+                if type(inc.rolls) == "table" then
+                    entry.rolls = entry.rolls or {}
+                    for r = 1, #inc.rolls do
+                        local roll = inc.rolls[r]
+                        if type(roll) == "table" and type(roll.playerName) == "string" and roll.playerName ~= ""
+                            and VALID_ROLL_TYPES[roll.rollType or ""]
+                        then
+                            local rKey = (roll.playerKey or roll.playerName):lower()
+                            local known = false
+                            for k = 1, #entry.rolls do
+                                local er = entry.rolls[k]
+                                if (er.playerKey or er.playerName):lower() == rKey or er.playerName:lower() == roll.playerName:lower() then
+                                    known = true
+                                    break
+                                end
+                            end
+                            if not known then
+                                upsertLootRoll(entry, roll.playerName, roll.playerKey, roll.playerClass, roll.rollType, roll.roll)
+                                changed = true
+                            end
+                        end
+                    end
+                end
+                if changed and match then
+                    updated = updated + 1
+                end
+            end
+        end
+    end
+    if added > 0 then
+        table.sort(thread.loot, compareLootTime)
+    end
+    return added, updated
+end

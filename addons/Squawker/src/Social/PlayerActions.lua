@@ -118,6 +118,35 @@ function Actions.FindUnitToken(playerKey, displayName, playerGuid)
     return nil
 end
 
+---Finds a party/raid unit token for `playerKey`, scanning only group units (never target/mouseover/focus).
+---Returns nil when the player is not in the local player's current group or their unit names are secret.
+---@param playerKey string
+---@param displayName? string
+---@return UnitToken?
+function Actions.FindGroupUnitToken(playerKey, displayName)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return nil
+    end
+    local targetShortLower = Util.StripRealm(displayName or playerKey):lower()
+    local targetFirstLower = targetShortLower:match("^(%S+)")
+    if IsInRaid and IsInRaid() then
+        for i = 1, 40 do
+            local unit = "raid" .. i
+            if unitMatchesPlayer(unit, playerKey, targetShortLower, targetFirstLower, nil) then
+                return unit
+            end
+        end
+    elseif IsInGroup and IsInGroup() then
+        for i = 1, 4 do
+            local unit = "party" .. i
+            if unitMatchesPlayer(unit, playerKey, targetShortLower, targetFirstLower, nil) then
+                return unit
+            end
+        end
+    end
+    return nil
+end
+
 ---@param playerKey string
 ---@return SquawkerPlayer?
 function Actions.HydratePlayerInfo(playerKey)

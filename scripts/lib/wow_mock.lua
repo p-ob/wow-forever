@@ -831,6 +831,7 @@ function Mock.LoadSquawkerActions(ns)
         "Chat/Party/Voice.lua",
         "Chat/Party/Stats.lua",
         "Chat/Party/Awards.lua",
+        "Chat/Party/Backfill.lua",
         "Chat/Actions.lua",
         "Chat/Typing.lua",
         "Chat/BlizzardChat.lua",

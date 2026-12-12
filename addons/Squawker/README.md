@@ -45,6 +45,7 @@ When you're in a group, the conversation gains extra tabs: **Chat**, **Roster**,
 - **Awards:** A fair MVP pick for tanks, healers, and damage dealers alike, plus lighthearted awards you can announce to your group in one click.
 - **Voice:** Join party voice chat and mute or deafen from the group header.
 - **Reset:** Clear stats, loot, and awards for a fresh start while keeping the chat history.
+- **Catch up:** Joined a run halfway through, or reloaded your UI? If another group member uses Squawker, recent party chat, loot rolls, and run stats fill in automatically. Shared messages show a faint `~` marker.
 
 ### Social
 
