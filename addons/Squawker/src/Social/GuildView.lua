@@ -559,6 +559,8 @@ function GuildView.SetGuildTab(tab)
     state.confirmRemoveKey = nil
     if prev == "chat" and tab ~= "chat" and UI.GuildChatTab and UI.GuildChatTab.OnDeactivate then
         UI.GuildChatTab.OnDeactivate()
+    elseif prev == "bank" and tab ~= "bank" and UI.GuildBankTab and UI.GuildBankTab.OnDeactivate then
+        UI.GuildBankTab.OnDeactivate()
     end
     if tab == "roster" then
         if ui.scrollFrame then
@@ -570,6 +572,10 @@ function GuildView.SetGuildTab(tab)
     elseif tab == "chat" then
         if UI.GuildChatTab and UI.GuildChatTab.OnActivate then
             UI.GuildChatTab.OnActivate()
+        end
+    elseif tab == "bank" then
+        if UI.GuildBankTab and UI.GuildBankTab.OnActivate then
+            UI.GuildBankTab.OnActivate()
         end
     elseif tab == "info" then
         if Actions.RequestGuildEventLog then
@@ -828,6 +834,8 @@ end
 function GuildView.OnActivate()
     if state.guildTab == "chat" and UI.GuildChatTab and UI.GuildChatTab.OnActivate then
         UI.GuildChatTab.OnActivate()
+    elseif state.guildTab == "bank" and UI.GuildBankTab and UI.GuildBankTab.OnActivate then
+        UI.GuildBankTab.OnActivate()
     elseif state.guildTab == "info" and Actions.RequestGuildEventLog then
         Actions.RequestGuildEventLog()
     end

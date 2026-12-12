@@ -808,6 +808,31 @@ function Actions.CaptureGuildBankSnapshot()
         end
     end
 
+    local charPerms = {}
+    if existing and type(existing.charPermissions) == "table" then
+        for k, v in pairs(existing.charPermissions) do
+            charPerms[k] = v
+        end
+    end
+    local selfGuid = Util.GetSelfGUID and Util.GetSelfGUID() or nil
+    if type(selfGuid) == "string" and selfGuid ~= "" then
+        local rankIdx = nil
+        if GetGuildInfo then
+            local okG, _, _, rIdx = pcall(GetGuildInfo, "player")
+            if okG and not Util.HasSecret(rIdx) and type(rIdx) == "number" then
+                rankIdx = rIdx
+            end
+        end
+        local tabPerms = {}
+        for tab = 1, #tabs do
+            tabPerms[tab] = tabs[tab] and tabs[tab].canView and true or false
+        end
+        charPerms[selfGuid] = {
+            rankIndex = rankIdx,
+            tabs = tabPerms,
+        }
+    end
+
     ---@type SquawkerGuildBankSnapshot
     local snapshot = {
         guildKey = guildKey,
@@ -817,6 +842,7 @@ function Actions.CaptureGuildBankSnapshot()
         tabs = tabs,
         itemLogs = itemLogs,
         moneyLog = moneyLog,
+        charPermissions = charPerms,
     }
     if ns.GuildBankSync and ns.GuildBankSync.EnsureHashes then
         ns.GuildBankSync.EnsureHashes(snapshot)
