@@ -85,7 +85,7 @@ Friends (character and Battle.net) are marked everywhere they appear, including 
 Open Settings with the gear icon or `/squawk settings`. Some of the options you can change:
 
 - **Appearance:** Font, font size, text outline, window opacity, and how transparent the window gets when you're not using it.
-- **Typing:** Use `Enter` or `/` to jump straight into the message box, use your Reply key to answer the last whisper, and choose whether to share when you're typing with other Squawker users in DMs, Party/Raid, and Guild chat.
+- **Typing:** Use `Enter` or `/` to jump straight into the message box, use your Reply key to answer the last whisper, automatically step out of the message box (and undo stray movement letters) if you start moving or turning your camera while chat is still focused, and choose whether to share when you're typing with other Squawker users in DMs, Party/Raid, and Guild chat.
 - **Alerts:** Sounds for whispers and party messages, name and keyword highlighting, and Battle.net friend online and offline notices.
 - **Noise control:** Fold repeated messages, filter public channels by phrase, and capture or skip NPC dialogue.
 - **Behavior:** Auto-collapse in combat, lock the window position, switch between automatic responsive, horizontal, or vertical (stacked) chat layouts for portrait or secondary monitors, show or hide the minimap button, and hide the default Blizzard chat and damage meter windows.

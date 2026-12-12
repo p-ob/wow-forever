@@ -577,6 +577,18 @@ function GuildChatTab.Mount(container, mainFrame)
             return isVis and true or false
         end)
     end
+    if ns.FocusGuard and ns.FocusGuard.Register then
+        ns.FocusGuard.Register(composeInput.editBox, {
+            worldOnly = false,
+            borderFrame = composeInput,
+            onRollback = function(restoredText)
+                state.drafts[state.channel] = restoredText
+                if composeInput.placeholder then
+                    composeInput.placeholder:SetShown(restoredText == "")
+                end
+            end,
+        })
+    end
     ui.composeInput = composeInput
 
     -- Non-jumping typing status strip reserved between feedPanel and composeRow

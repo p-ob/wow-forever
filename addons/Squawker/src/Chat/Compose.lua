@@ -1433,6 +1433,21 @@ function ChatUI.BuildComposeBar(rightPane)
             ns.Typing.NotifyStopped()
         end
     end)
+    if ns.FocusGuard and ns.FocusGuard.Register then
+        ns.FocusGuard.Register(ui.composeInput, {
+            worldOnly = false,
+            borderFrame = ui.inputWrap,
+            onRollback = function(restoredText)
+                if state.activeThreadId then
+                    state.drafts[state.activeThreadId] = (restoredText ~= "") and restoredText or nil
+                end
+                if ui.composePlaceholder then
+                    ui.composePlaceholder:SetShown(restoredText == "")
+                end
+                updateComposeCounter(restoredText)
+            end,
+        })
+    end
 
     ui.readOnlyBar = CreateFrame("Frame", nil, ui.composeBar)
     ui.readOnlyBar:SetAllPoints(ui.composeBar)

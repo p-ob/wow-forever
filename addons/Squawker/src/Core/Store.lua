@@ -109,6 +109,7 @@ local function createDefaultChatWindowConfig()
         locked = false,
         lastThreadId = nil,
         captureEnter = true,
+        autoReleaseFocusOnMove = true,
         sendTypingIndicators = true,
         fontSize = 13,
         timestampFormat = "wow",
@@ -153,6 +154,9 @@ local function ensureDefaults(target, isFresh)
     else
         if target.config.chatWindow.captureEnter == nil then
             target.config.chatWindow.captureEnter = true
+        end
+        if target.config.chatWindow.autoReleaseFocusOnMove == nil then
+            target.config.chatWindow.autoReleaseFocusOnMove = true
         end
         if type(target.config.chatWindow.timestampFormat) ~= "string" or target.config.chatWindow.timestampFormat == "" then
             target.config.chatWindow.timestampFormat = "wow"
