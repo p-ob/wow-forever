@@ -570,6 +570,16 @@ return function(T)
                 end
                 T.assertTrue(compose:HasFocus(), "rapidly tapping 'w' 6 times does not trigger held-key FocusGuard")
                 T.assertEqual(compose:GetText(), "wwwwww", "all 6 tapped 'w' characters preserved")
+
+                -- 5. Typing prose ending in movement letters ("i was") and immediately clicking the world preserves the full draft
+                compose:SetText("")
+                ChatUI.state.activeThreadId = "channel:General"
+                focusBox(compose)
+                typeNormally(compose, "i was")
+                ns.FocusGuard.OnWorldMouseDown("LeftButton")
+                T.assertFalse(compose:HasFocus(), "immediate world click releases focus")
+                T.assertEqual(compose:GetText(), "i was", "clean taps during active prose committed before world click")
+                T.assertEqual(ChatUI.state.drafts["channel:General"], "i was", "saved thread draft preserves 'i was'")
             end,
         },
     })

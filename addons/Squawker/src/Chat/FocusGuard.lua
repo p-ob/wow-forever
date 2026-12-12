@@ -9,6 +9,7 @@ local FocusGuard = {}
 ns.FocusGuard = FocusGuard
 
 local IDLE_COMMIT_SECONDS = 0.60
+local PROSE_WORD_WINDOW_SECONDS = 0.40
 local ACTIVE_PROSE_SUPPRESS_SECONDS = 0.85
 local SINGLE_HOLD_SECONDS = 0.45
 local SINGLE_HOLD_COMBAT_SECONDS = 0.36
@@ -63,6 +64,7 @@ local DEFAULT_MOVEMENT_KEYS = {
 ---@field burstPrimaryDownAt number
 ---@field heldMoveKeys table<string, number>
 ---@field heldMoveCount integer
+---@field heldRepeats integer
 ---@field lastInputAt number
 ---@field lastProseAt number
 ---@field rollingBack boolean
@@ -223,6 +225,7 @@ end
 local function clearHeldKeys(entry)
     entry.heldMoveKeys = {}
     entry.heldMoveCount = 0
+    entry.heldRepeats = 0
     entry.burstPrimaryKey = nil
     entry.burstPrimaryDownAt = 0
     entry.timerToken = entry.timerToken + 1
@@ -424,20 +427,16 @@ local function installKeyboardHooks(entry)
             return
         end
 
-        -- 2. While actively typing prose (non-movement key pressed recently), never trigger
-        --    chord or single-key hold heuristics so fast key rollover cannot drop chat focus.
-        if isActivelyTypingProse(entry, now) then
-            return
-        end
-
         local baseText = entry.burstActive and entry.cleanText or (self:GetText() or "")
         local isSlashCommand = baseText:match("^%s*/") ~= nil
+        local activelyTypingProse = isActivelyTypingProse(entry, now)
 
         local existingDownAt = entry.heldMoveKeys[key]
         if existingDownAt then
             -- OS key-repeat fired OnKeyDown again while the key remained physically held
             local holdThreshold = isInCombat() and SINGLE_HOLD_COMBAT_SECONDS or SINGLE_HOLD_SECONDS
             if not isSlashCommand
+                and not activelyTypingProse
                 and entry.burstActive
                 and entry.burstSingleCharOnly
                 and (not moveInfo.isSpace or entry.cleanText == "")
@@ -450,9 +449,11 @@ local function installKeyboardHooks(entry)
 
         entry.heldMoveKeys[key] = now
         entry.heldMoveCount = entry.heldMoveCount + 1
+        entry.heldRepeats = 0
 
-        -- Exempt slash commands (e.g. "/w ") from held movement key heuristics
-        if isSlashCommand then
+        -- Exempt slash commands (e.g. "/w ") and active prose typing from held-key timer triggers
+        -- while still tracking heldMoveKeys so OnKeyUp commits clean taps immediately.
+        if isSlashCommand or activelyTypingProse then
             return
         end
 
@@ -496,13 +497,18 @@ local function installKeyboardHooks(entry)
         end
         entry.heldMoveKeys[key] = nil
         entry.heldMoveCount = math.max(0, entry.heldMoveCount - 1)
-        local heldFor = nowTime() - downAt
+        local now = nowTime()
+        local heldFor = now - downAt
+        entry.heldRepeats = 0
         if entry.heldMoveCount == 0 then
             entry.burstPrimaryKey = nil
             entry.burstPrimaryDownAt = 0
             entry.timerToken = entry.timerToken + 1
-            -- Key was released cleanly (a tap, not a sustained hold): commit snapshot so rapid taps never accumulate into a repeat-run trigger.
-            if heldFor < (isInCombat() and SINGLE_HOLD_COMBAT_SECONDS or SINGLE_HOLD_SECONDS) then
+            -- Commit clean movement-letter taps made immediately after prose so a world click preserves them.
+            if heldFor < (isInCombat() and SINGLE_HOLD_COMBAT_SECONDS or SINGLE_HOLD_SECONDS)
+                and entry.lastProseAt > 0
+                and (now - entry.lastProseAt) <= PROSE_WORD_WINDOW_SECONDS
+            then
                 commitCleanSnapshot(entry)
             end
         end
@@ -555,6 +561,12 @@ local function installKeyboardHooks(entry)
             end
         end
 
+        if entry.heldMoveCount > 0 then
+            entry.heldRepeats = entry.heldRepeats + 1
+        else
+            entry.heldRepeats = 0
+        end
+
         if not FocusGuard.IsEnabled() then
             return
         end
@@ -566,8 +578,9 @@ local function installKeyboardHooks(entry)
 
         local isSlashCommand = (entry.cleanText or ""):match("^%s*/") ~= nil
         if not isSlashCommand
+            and not isActivelyTypingProse(entry, now)
             and entry.burstSingleCharOnly
-            and entry.burstCharsAdded >= REPEAT_RUN_COUNT
+            and entry.heldRepeats >= REPEAT_RUN_COUNT
             and (not charInfo.isSpace or entry.cleanText == "")
             and entry.heldMoveCount > 0
             and (now - entry.burstStartedAt) <= REPEAT_RUN_WINDOW_SECONDS
@@ -630,6 +643,7 @@ function FocusGuard.Register(editBox, opts)
         burstPrimaryDownAt = 0,
         heldMoveKeys = {},
         heldMoveCount = 0,
+        heldRepeats = 0,
         lastInputAt = 0,
         lastProseAt = 0,
         rollingBack = false,
