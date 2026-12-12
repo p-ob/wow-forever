@@ -434,6 +434,7 @@
 ---@field allPassed? boolean
 ---@field rolls SquawkerPartyLootRoll[]
 ---@field pending? boolean
+---@field backfilled? boolean Shared by a groupmate after a mid-run join or /reload
 ---@field _rollsDirty? boolean
 
 ---@class SquawkerPartyMessage
@@ -445,6 +446,7 @@
 ---@field kind? string
 ---@field m string
 ---@field _preReset? boolean
+---@field backfilled? boolean Shared by a groupmate after a mid-run join or /reload
 
 ---@class SquawkerPartyThread
 ---@field id string
@@ -461,6 +463,7 @@
 ---@field messages SquawkerPartyMessage[]
 ---@field loot? SquawkerPartyLootItem[]
 ---@field stats? SquawkerPartyStatsSnapshot
+---@field backfilledStats? SquawkerPartyBackfilledStats Run stats shared by a groupmate (shown only until the local meter has data)
 ---@field runResetAt? integer Timestamp of last whole-party run reset (excludes earlier messages from awards)
 
 ---@class SquawkerBNetMessage
@@ -955,6 +958,8 @@
 ---@field GetPartyLootTally fun(partyId?: string, minQuality?: integer, preloadedItems?: SquawkerPartyLootItem[]): SquawkerPartyLootTallyEntry[]
 ---@field ClearPartyLoot fun(partyId?: string): boolean
 ---@field ResetPartyRunData fun(partyId?: string): boolean
+---@field MergeBackfilledPartyMessages fun(thread: SquawkerPartyThread, incoming: SquawkerPartyMessage[]): integer
+---@field MergeBackfilledPartyLoot fun(thread: SquawkerPartyThread, incoming: SquawkerPartyLootItem[]): integer, integer
 ---@field StartReadyCheck fun()
 ---@field SetMemberReadyState fun(unitOrName?: string, isReady: boolean)
 ---@field ClearReadyCheck fun()
@@ -1032,6 +1037,9 @@
 ---@field metrics table<string, SquawkerPartyStatsMetricSnapshot>
 ---@field sessions? SquawkerPartyStatsSessionSnapshot[]
 
+---@class SquawkerPartyBackfilledStats: SquawkerPartyStatsSnapshot
+---@field sharedBy? string
+
 ---@class SquawkerDamageMeterSourceRow
 ---@field rank integer
 ---@field key string
@@ -1082,6 +1090,7 @@
 ---@class SquawkerActions
 -- PlayerActions (Social/PlayerActions.lua)
 ---@field FindUnitToken fun(playerKey: string, displayName?: string, playerGuid?: string): UnitToken?
+---@field FindGroupUnitToken fun(playerKey: string): UnitToken?
 ---@field HydratePlayerInfo fun(playerKey: string): SquawkerPlayer?
 ---@field InspectPlayer fun(playerKey: string, player?: SquawkerPlayer)
 ---@field WhisperPlayer fun(playerKey: string, player?: SquawkerPlayer)
@@ -1538,6 +1547,7 @@
 ---@field Comm? SquawkerComm
 ---@field Typing? SquawkerTyping
 ---@field GuildBankSync? SquawkerGuildBankSync
+---@field PartyBackfill? SquawkerPartyBackfill
 ---@field Store SquawkerStore
 ---@field WhatsNew? SquawkerWhatsNew
 ---@field Actions SquawkerActions

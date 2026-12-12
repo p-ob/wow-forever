@@ -1315,6 +1315,10 @@ function ChatUI.RenderActiveConversation()
                     msgText, isHighlight = linkified, false
                 end
                 local tag = Util.FormatGroupChatTag(m.chatType)
+                if m.backfilled then
+                    -- Faint marker for messages shared by a groupmate after a mid-run join or /reload
+                    tag = "|cff6f7a8a~|r " .. tag
+                end
                 local line
                 ---@type string?
                 local rowSenderKey = m.senderKey

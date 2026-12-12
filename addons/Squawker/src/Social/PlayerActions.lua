@@ -118,6 +118,60 @@ function Actions.FindUnitToken(playerKey, displayName, playerGuid)
     return nil
 end
 
+---Finds a party/raid unit token whose full identity exactly matches `playerKey`, scanning only group units
+---(never target/mouseover/focus). Used for authorization, so short-name or first-name matches are not accepted;
+---WoW: Forever surnames are resolved via `GetPlayerInfoByGUID`. Returns nil when names are secret.
+---@param playerKey string
+---@return UnitToken?
+function Actions.FindGroupUnitToken(playerKey)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return nil
+    end
+    local wantLower = Util.NormalizePlayer(playerKey):lower()
+
+    local function unitExactlyMatches(unit)
+        if not UnitExists or not UnitExists(unit) then
+            return false
+        end
+        local uName, uRealm = UnitName(unit)
+        if Util.HasSecret(uName, uRealm) or type(uName) ~= "string" or uName == "" then
+            return false
+        end
+        local candidates = {}
+        local realm = (type(uRealm) == "string" and uRealm ~= "") and uRealm or nil
+        table.insert(candidates, realm and (uName .. "-" .. realm) or uName)
+        local guid = UnitGUID and UnitGUID(unit) or nil
+        if not Util.HasSecret(guid) and type(guid) == "string" and guid ~= "" and GetPlayerInfoByGUID then
+            local ok, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, guid)
+            if ok and not Util.HasSecret(infoName, infoRealm) and type(infoName) == "string" and infoName ~= "" then
+                local r = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or realm
+                table.insert(candidates, r and (infoName .. "-" .. r) or infoName)
+            end
+        end
+        for i = 1, #candidates do
+            if Util.NormalizePlayer(candidates[i]):lower() == wantLower then
+                return true
+            end
+        end
+        return false
+    end
+
+    if IsInRaid and IsInRaid() then
+        for i = 1, 40 do
+            if unitExactlyMatches("raid" .. i) then
+                return "raid" .. i
+            end
+        end
+    elseif IsInGroup and IsInGroup() then
+        for i = 1, 4 do
+            if unitExactlyMatches("party" .. i) then
+                return "party" .. i
+            end
+        end
+    end
+    return nil
+end
+
 ---@param playerKey string
 ---@return SquawkerPlayer?
 function Actions.HydratePlayerInfo(playerKey)

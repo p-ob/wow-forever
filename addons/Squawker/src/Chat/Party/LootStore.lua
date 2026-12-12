@@ -785,3 +785,168 @@ function Store.ClearPartyLoot(partyId)
     thread.loot = {}
     return true
 end
+
+local BACKFILL_LOOT_MATCH_WINDOW = 300
+local VALID_ROLL_TYPES = {
+    need = true,
+    greed = true,
+    disenchant = true,
+    pass = true,
+    transmog = true,
+}
+
+---@param a SquawkerPartyLootItem
+---@param b SquawkerPartyLootItem
+---@return boolean
+local function compareLootTime(a, b)
+    return (a.t or 0) < (b.t or 0)
+end
+
+---@param s? string
+---@return string
+local function lowerOrEmpty(s)
+    return (type(s) == "string") and s:lower() or ""
+end
+
+---Merges loot records shared by a groupmate into `thread` without duplicating drops already recorded locally.
+---Each incoming record matches at most one local drop (one-to-one), and a drop already won by a different
+---player is never treated as the same drop, so duplicate copies of an item stay separate.
+---Existing entries only gain missing winner info and rolls from players not yet recorded; local data always wins.
+---New shared entries are inserted in time order before pruning, so they cannot evict newer local drops.
+---@param thread SquawkerPartyThread
+---@param incoming SquawkerPartyLootItem[]
+---@return integer added, integer updated
+function Store.MergeBackfilledPartyLoot(thread, incoming)
+    if type(thread) ~= "table" or type(incoming) ~= "table" or #incoming == 0 then
+        return 0, 0
+    end
+    thread.loot = thread.loot or {}
+    local added, updated = 0, 0
+    ---@type table<SquawkerPartyLootItem, boolean>
+    local usedThisMerge = {}
+    for i = 1, #incoming do
+        local inc = incoming[i]
+        local link = type(inc) == "table" and inc.itemLink or nil
+        local incT = type(inc) == "table" and inc.t or nil
+        if type(link) == "string" and link:find("|Hitem:", 1, true) and type(incT) == "number"
+            and not (thread.runResetAt and incT < thread.runResetAt)
+        then
+            local incName, incID = parseItemLinkMeta(link)
+            local incWinner = lowerOrEmpty(inc.winnerKey or inc.winnerName)
+
+            -- Prefer a drop with the same winner, then an unresolved drop; never a drop won by someone else.
+            ---@type SquawkerPartyLootItem?
+            local match = nil
+            local matchScore = -1
+            local matchDelta = math.huge
+            for j = #thread.loot, 1, -1 do
+                local e = thread.loot[j]
+                local delta = math.abs((e.t or 0) - incT)
+                if not usedThisMerge[e]
+                    and delta <= BACKFILL_LOOT_MATCH_WINDOW
+                    and isSameLootItem(e.itemLink, e.itemID, e.itemName, link, incID, incName)
+                then
+                    local eWinner = lowerOrEmpty(e.winnerKey or e.winnerName)
+                    local score = -1
+                    if eWinner ~= "" and incWinner ~= "" then
+                        score = (eWinner == incWinner) and 2 or -1
+                    else
+                        score = 1
+                    end
+                    if score > matchScore or (score == matchScore and score >= 0 and delta < matchDelta) then
+                        if score >= 0 then
+                            match = e
+                            matchScore = score
+                            matchDelta = delta
+                        end
+                    end
+                end
+            end
+
+            local entry = match
+            local changed = false
+            if entry then
+                usedThisMerge[entry] = true
+            else
+                local itemName, itemID, quality, icon = parseItemLinkMeta(link)
+                if (quality or 1) >= MIN_STORED_LOOT_QUALITY then
+                    lootSeq = lootSeq + 1
+                    ---@type SquawkerPartyLootItem
+                    local newEntry = {
+                        id = "bf-" .. tostring(math.floor(incT)) .. "-" .. tostring(lootSeq),
+                        t = math.floor(incT),
+                        itemLink = link,
+                        itemName = itemName,
+                        itemID = itemID,
+                        quality = quality,
+                        icon = icon,
+                        quantity = (type(inc.quantity) == "number" and inc.quantity > 1) and math.floor(inc.quantity) or nil,
+                        rolls = {},
+                        backfilled = true,
+                    }
+                    -- Insert in chronological position so pruning evicts by age/quality correctly
+                    local insertAt = #thread.loot + 1
+                    for j = #thread.loot, 1, -1 do
+                        if (thread.loot[j].t or 0) <= newEntry.t then
+                            break
+                        end
+                        insertAt = j
+                    end
+                    table.insert(thread.loot, insertAt, newEntry)
+                    usedThisMerge[newEntry] = true
+                    entry = newEntry
+                    added = added + 1
+                end
+            end
+
+            if entry then
+                if (not entry.winnerName or entry.winnerName == "") and type(inc.winnerName) == "string" and inc.winnerName ~= "" then
+                    entry.winnerName = inc.winnerName
+                    entry.winnerKey = inc.winnerKey
+                    entry.winnerClass = inc.winnerClass
+                    entry.winnerRollType = VALID_ROLL_TYPES[inc.winnerRollType or ""] and inc.winnerRollType or nil
+                    entry.winType = inc.winType
+                    entry.winnerRoll = inc.winnerRoll
+                    entry.pending = nil
+                    changed = true
+                end
+                if inc.allPassed and not entry.winnerName and not entry.allPassed then
+                    entry.allPassed = true
+                    entry.pending = nil
+                    changed = true
+                end
+                if type(inc.rolls) == "table" then
+                    entry.rolls = entry.rolls or {}
+                    for r = 1, #inc.rolls do
+                        local roll = inc.rolls[r]
+                        if type(roll) == "table" and type(roll.playerName) == "string" and roll.playerName ~= ""
+                            and VALID_ROLL_TYPES[roll.rollType or ""]
+                        then
+                            local rKey = (roll.playerKey or roll.playerName):lower()
+                            local known = false
+                            for k = 1, #entry.rolls do
+                                local er = entry.rolls[k]
+                                if (er.playerKey or er.playerName):lower() == rKey or er.playerName:lower() == roll.playerName:lower() then
+                                    known = true
+                                    break
+                                end
+                            end
+                            if not known then
+                                upsertLootRoll(entry, roll.playerName, roll.playerKey, roll.playerClass, roll.rollType, roll.roll)
+                                changed = true
+                            end
+                        end
+                    end
+                end
+                if changed and match then
+                    updated = updated + 1
+                end
+            end
+        end
+    end
+    if added > 0 then
+        table.sort(thread.loot, compareLootTime)
+        prunePartyLoot(thread.loot)
+    end
+    return added, updated
+end

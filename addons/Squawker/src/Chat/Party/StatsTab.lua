@@ -507,6 +507,7 @@ function ChatUI.RenderPartyStats(party)
 
     local sessionOpt = nil
     local data = nil
+    local usingBackfill = false
 
     if isArchivedParty then
         local archivedSessions = Actions.GetArchivedPartyStatSessions and Actions.GetArchivedPartyStatSessions(party) or {}
@@ -594,6 +595,18 @@ function ChatUI.RenderPartyStats(party)
         end
 
         data = Actions.GetDamageMeterSessionData(sessionOpt, state.partyStatsMetricKey)
+        -- Fall back to run stats shared by a groupmate until the local meter has its own data (mid-run join).
+        -- Shared stats are whole-run totals, so only use them for the Overall selection.
+        local hasLive = data ~= nil and type(data.sources) == "table" and #data.sources > 0
+        if not hasLive and sessionOpt and sessionOpt.key == "overall" and party and type(party.backfilledStats) == "table" and Actions.GetArchivedPartyStatsData then
+            ---@diagnostic disable-next-line: missing-fields
+            local sharedHolder = { stats = party.backfilledStats } ---@type SquawkerPartyThread
+            local shared = Actions.GetArchivedPartyStatsData(sharedHolder, state.partyStatsMetricKey)
+            if shared and #shared.sources > 0 then
+                data = shared
+                usingBackfill = true
+            end
+        end
     end
 
     local sources = (data and data.sources) or {}
@@ -609,6 +622,10 @@ function ChatUI.RenderPartyStats(party)
                 table.insert(parts, "Total: " .. Actions.FormatStatAmount(data.totalAmount))
             elseif data.hasSecrets then
                 table.insert(parts, "Live (In Combat)")
+            end
+            if usingBackfill then
+                local sharedBy = party and party.backfilledStats and party.backfilledStats.sharedBy or nil
+                table.insert(parts, (type(sharedBy) == "string" and sharedBy ~= "") and ("Shared by " .. sharedBy) or "Shared by groupmate")
             end
             ui.partyStatsSummaryText:SetText(table.concat(parts, "  ·  "))
         else
@@ -739,7 +756,7 @@ function ChatUI.RenderPartyStats(party)
 
         -- Expanded Spell Breakdown sub-rows
         if isExpanded then
-            local spells = isArchivedParty
+            local spells = (isArchivedParty or usingBackfill)
                 and Actions.GetArchivedSourceSpells(src)
                 or Actions.GetDamageMeterSourceSpells(sessionOpt, state.partyStatsMetricKey, src)
             local showCount = math.min(#spells, MAX_SPELLS_PER_SOURCE)

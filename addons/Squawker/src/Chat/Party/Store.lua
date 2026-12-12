@@ -1188,6 +1188,7 @@ function Store.ResetPartyRunData(partyId)
     end
     thread.loot = {}
     thread.stats = nil
+    thread.backfilledStats = nil
     thread.runResetAt = time()
     for i = 1, #(thread.messages or {}) do
         local msg = thread.messages[i]
@@ -1196,4 +1197,73 @@ function Store.ResetPartyRunData(partyId)
         end
     end
     return true
+end
+
+local BACKFILL_MESSAGE_DEDUPE_WINDOW = 120
+
+---@param a SquawkerPartyMessage
+---@param b SquawkerPartyMessage
+---@return boolean
+local function comparePartyMessageTime(a, b)
+    return (a.t or 0) < (b.t or 0)
+end
+
+---Merges party chat messages shared by a groupmate into `thread` without duplicating messages already stored.
+---Messages are matched by sender + text within a clock-skew window, inserted in time order, and flagged `backfilled`.
+---Never triggers unread counts or alert sounds (callers only refresh the UI).
+---@param thread SquawkerPartyThread
+---@param incoming SquawkerPartyMessage[]
+---@return integer added
+function Store.MergeBackfilledPartyMessages(thread, incoming)
+    if type(thread) ~= "table" or type(incoming) ~= "table" or #incoming == 0 then
+        return 0
+    end
+    thread.messages = thread.messages or {}
+    local existing = thread.messages
+    local added = 0
+    for i = 1, #incoming do
+        local inc = incoming[i]
+        if type(inc) == "table" and type(inc.m) == "string" and inc.m ~= "" and type(inc.t) == "number" then
+            local incKey = (inc.senderKey or ""):lower()
+            local dup = false
+            for j = #existing, 1, -1 do
+                local e = existing[j]
+                if e.m == inc.m
+                    and (e.senderKey or ""):lower() == incKey
+                    and math.abs((e.t or 0) - inc.t) <= BACKFILL_MESSAGE_DEDUPE_WINDOW
+                then
+                    dup = true
+                    break
+                end
+            end
+            if not dup then
+                ---@type SquawkerPartyMessage
+                local msg = {
+                    t = math.floor(inc.t),
+                    senderKey = inc.senderKey or "",
+                    senderName = inc.senderName or "",
+                    senderClass = inc.senderClass,
+                    chatType = inc.chatType,
+                    m = inc.m,
+                    backfilled = true,
+                }
+                if thread.runResetAt and msg.t < thread.runResetAt then
+                    msg._preReset = true
+                end
+                table.insert(existing, msg)
+                added = added + 1
+            end
+        end
+    end
+    if added == 0 then
+        return 0
+    end
+    table.sort(existing, comparePartyMessageTime)
+    local maxMsgs = thread.isRaid
+        and (Config.MAX_RAID_MESSAGES or 300)
+        or (Config.MAX_PARTY_MESSAGES or 100)
+    while #existing > maxMsgs do
+        table.remove(existing, 1)
+    end
+    return added
 end

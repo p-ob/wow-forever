@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Party backfill on mid-run join or `/reload`** (#139):
+  - Added `Chat/Party/Backfill.lua` (`ns.PartyBackfill`). After joining a group, reloading, or logging in while grouped, Squawker asks the group for recent party chat, loot rolls, and (on a mid-run join) run stats.
+  - One groupmate answers each request: the group leader first, then other members in roster order. The first answer claims the request and cancels the rest, so the channel isn't flooded.
+  - Only data from that claiming groupmate is accepted, and only if they are a current group member and the data matches the outstanding request. Data is whispered in small paced batches and retried if rate-limited.
+  - Shared messages and loot merge without duplicates (allowing for clock differences between clients), never override locally recorded data, never trigger unread badges or alert sounds, and shared messages show a faint `~` marker.
+  - Shared run stats are kept separate from your own and appear on the Stats tab (marked *"Shared by …"*) only until your own Damage Meter has data.
 - **Guild Bank snapshot sync across guildmates** (#135):
   - Added `Social/GuildBankSync.lua` (`ns.GuildBankSync`) to broadcast compact Guild Bank metadata notices (guild key, timestamp, gold balance, per-tab revision hashes, and money log hash) over `GUILD` when closing a Guild Bank vault, plus a throttled catch-up probe on login and when opening the Guild Bank tab.
   - Guildmates with older local snapshots request only changed tabs and logs over `WHISPER` using randomized jitter and polite reply suppression to prevent channel stampedes, with paced chunked transfers via `Core/Comm.lua`.
