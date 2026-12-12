@@ -263,11 +263,14 @@ end
 local scheduleExpiryCheck
 
 scheduleExpiryCheck = function()
+    local now = nowSec()
+    local changed, soonest = pruneExpired(now)
+    for i = 1, #changed do
+        notifyListeners(changed[i])
+    end
     if not (C_Timer and C_Timer.After) then
         return
     end
-    local now = nowSec()
-    local _, soonest = pruneExpired(now)
     if not soonest then
         expiryTimerScheduled = false
         return

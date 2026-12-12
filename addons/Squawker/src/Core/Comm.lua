@@ -404,16 +404,42 @@ function Comm.Send(msgType, payload, channel, target, opts)
     return true, nil
 end
 
----Flushes any deferred sends queued during combat messaging lockdown.
+local deferredFlushScheduled = false
+
+---Flushes any deferred sends queued during combat messaging lockdown, pacing retries if rate-limited.
 function Comm.FlushDeferred()
     if #deferredQueue == 0 or Comm.IsMessagingRestricted() then
         return
     end
-    local pending = deferredQueue
-    deferredQueue = {}
-    for i = 1, #pending do
-        local item = pending[i]
-        Comm.Send(item.msgType, item.payload, item.channel, item.target, item.opts)
+    local remaining = {}
+    local hitRateLimit = false
+    for i = 1, #deferredQueue do
+        local item = deferredQueue[i]
+        if hitRateLimit or Comm.IsMessagingRestricted() then
+            table.insert(remaining, item)
+        else
+            local sendOpts = nil
+            if type(item.opts) == "table" then
+                sendOpts = {}
+                for k, v in pairs(item.opts) do
+                    sendOpts[k] = v
+                end
+                sendOpts.defer = false
+            end
+            local ok, reason = Comm.Send(item.msgType, item.payload, item.channel, item.target, sendOpts)
+            if not ok and (reason == "rate_limited" or reason == "lockdown") then
+                table.insert(remaining, item)
+                hitRateLimit = true
+            end
+        end
+    end
+    deferredQueue = remaining
+    if #deferredQueue > 0 and hitRateLimit and not Comm.IsMessagingRestricted() and C_Timer and C_Timer.After and not deferredFlushScheduled then
+        deferredFlushScheduled = true
+        C_Timer.After(CHUNK_PACE_SECONDS, function()
+            deferredFlushScheduled = false
+            Comm.FlushDeferred()
+        end)
     end
 end
 
@@ -540,26 +566,25 @@ end
 
 ---@param now number
 local function pruneStaleReassemblyBuffers(now)
-    local count = 0
     for k, buf in pairs(reassemblyBuffers) do
         if (now - buf.createdAt) >= REASSEMBLY_TTL_SECONDS then
             reassemblyBuffers[k] = nil
-        else
-            count = count + 1
         end
     end
-    -- Hard cap to prevent unbounded growth from malformed/incomplete streams
-    if count >= MAX_REASSEMBLY_BUFFERS then
-        local oldestKey, oldestAt = nil, nil
-        for k, buf in pairs(reassemblyBuffers) do
-            if not oldestAt or buf.createdAt < oldestAt then
-                oldestAt = buf.createdAt
-                oldestKey = k
-            end
+end
+
+local function evictOldestReassemblyBufferIfFull()
+    local count = 0
+    local oldestKey, oldestAt = nil, nil
+    for k, buf in pairs(reassemblyBuffers) do
+        count = count + 1
+        if not oldestAt or buf.createdAt < oldestAt then
+            oldestAt = buf.createdAt
+            oldestKey = k
         end
-        if oldestKey then
-            reassemblyBuffers[oldestKey] = nil
-        end
+    end
+    if count >= MAX_REASSEMBLY_BUFFERS and oldestKey then
+        reassemblyBuffers[oldestKey] = nil
     end
 end
 
@@ -600,6 +625,9 @@ local function processIncomingWire(wire, sender, channel)
     local bufKey = senderId .. "\31" .. channel .. "\31" .. frame.msgId
     local buf = reassemblyBuffers[bufKey]
     if not buf or buf.total ~= frame.total or buf.msgType ~= frame.msgType then
+        if not buf then
+            evictOldestReassemblyBufferIfFull()
+        end
         buf = {
             msgType = frame.msgType,
             version = frame.version,
@@ -648,19 +676,39 @@ local function resolveBNetGameAccountSender(gameAccountID)
         end
     end
 
-    -- 2. Fallback to C_BattleNet.GetGameAccountInfoByID
+    -- 2. Fallback to C_BattleNet.GetGameAccountInfoByID -> GetAccountInfoByGUID
     if not bnetKey and C_BattleNet and C_BattleNet.GetGameAccountInfoByID then
         local ok, ga = pcall(C_BattleNet.GetGameAccountInfoByID, gameAccountID)
         if ok and type(ga) == "table" then
             local charName = Util.SafeString(ga.characterName)
-            local accId = Util.SafeNumber(rawget(ga, "bnetAccountID"))
-            if accId and accId > 0 then
-                bnetAccountID = accId
-                if ns.Actions and ns.Actions.GetBNetFriendInfo then
-                    local info = ns.Actions.GetBNetFriendInfo(nil, accId)
-                    if info then
-                        bnetKey = info.bnetKey
-                        displayName = info.displayName
+            local playerGuid = Util.SafeString(ga.playerGuid)
+            if playerGuid and C_BattleNet.GetAccountInfoByGUID then
+                local okAcc, acc = pcall(C_BattleNet.GetAccountInfoByGUID, playerGuid)
+                if okAcc and type(acc) == "table" then
+                    local accId = Util.SafeNumber(acc.bnetAccountID)
+                    local tag = Util.SafeString(acc.battleTag)
+                    local accName = Util.SafeString(acc.accountName)
+                    if accId and accId > 0 then
+                        bnetAccountID = accId
+                        if ns.Actions and ns.Actions.GetBNetFriendInfo then
+                            local info = ns.Actions.GetBNetFriendInfo(nil, accId)
+                            if info then
+                                bnetKey = info.bnetKey
+                                displayName = info.displayName
+                            end
+                        end
+                    end
+                    if not bnetKey and tag then
+                        bnetKey = tag:lower()
+                    elseif not bnetKey and accId and accId > 0 then
+                        bnetKey = "id:" .. tostring(accId)
+                    end
+                    if not displayName then
+                        if accName and not accName:find("|K", 1, true) then
+                            displayName = accName
+                        elseif tag then
+                            displayName = tag:match("^([^#]+)") or tag
+                        end
                     end
                 end
             end
@@ -827,4 +875,5 @@ function Comm.ResetState()
     reassemblyBuffers = {}
     throttleTimestamps = {}
     deferredQueue = {}
+    deferredFlushScheduled = false
 end

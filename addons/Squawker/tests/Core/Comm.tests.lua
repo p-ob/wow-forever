@@ -229,6 +229,64 @@ return function(T)
                 Comm.OnBNetAddonMessage(Comm.PREFIX, "S1|HELLO|1.2.0", "WHISPER", 9001)
                 T.assertEqual(#api.bnetSent, 2, "BNET HELLO triggers BNET ACK")
                 T.assertTrue(Comm.IsPeerKnown("bnet:ga:9001"), "BNet peer recorded")
+
+                -- Fallback via GetGameAccountInfoByID -> GetAccountInfoByGUID resolves BattleTag
+                _G.C_BattleNet.GetGameAccountInfoByID = function(id)
+                    if id == 9002 then
+                        return { characterName = "Thane", playerGuid = "Player-1001-0000DDDD" }
+                    end
+                    return nil
+                end
+                _G.C_BattleNet.GetAccountInfoByGUID = function(guid)
+                    if guid == "Player-1001-0000DDDD" then
+                        return { bnetAccountID = 88, battleTag = "Thane#5678", accountName = "ThaneAcc" }
+                    end
+                    return nil
+                end
+                Comm.OnBNetAddonMessage(Comm.PREFIX, "S1|HELLO|1.2.0", "WHISPER", 9002)
+                T.assertTrue(Comm.IsPeerKnown("bnet:thane#5678"), "BNet peer resolved via playerGuid -> GetAccountInfoByGUID")
+            end,
+        },
+        {
+            name = "Deferred flush retains rate-limited items for retry and continuation chunks do not evict active reassembly buffers",
+            fn = function()
+                Mock.Reset()
+                local api = setupChatInfoMock()
+                local ns = Mock.LoadSquawkerCore()
+                local Comm = ns.Comm
+                Comm.ResetState()
+                Comm.Init()
+
+                -- Queue 15 deferred messages during lockdown (exceeds 12-token bucket)
+                api.setLockdown(true)
+                for i = 1, 15 do
+                    local ok, reason = Comm.Send("SYNC", tostring(i), "GUILD", nil, { defer = true })
+                    T.assertFalse(ok, "deferred item " .. i .. " queued")
+                    T.assertEqual(reason, "deferred", "reason is deferred")
+                end
+
+                api.setLockdown(false)
+                Comm.FlushDeferred()
+                T.assertEqual(#api.sent, 12, "first 12 deferred items sent immediately")
+
+                -- Advance clock so token bucket refills, then flush scheduled retry timer
+                Mock.SetState({ now = Mock.GetState().now + 2 })
+                Mock.FlushTimers()
+                T.assertEqual(#api.sent, 15, "remaining 3 deferred items retried and delivered without loss")
+
+                -- Fill all 64 reassembly buffers and verify continuation chunk for oldest buffer completes without self-eviction
+                local completed = {}
+                Comm.RegisterHandler("BIG", function(payload)
+                    table.insert(completed, payload)
+                end)
+                for i = 1, 64 do
+                    Mock.SetState({ now = Mock.GetState().now + 0.01 })
+                    Comm.OnAddonMessage(Comm.PREFIX, "M1|m" .. i .. "|1|2|BIG|partA-", "GUILD", "Peer" .. i .. "-Camelot")
+                end
+                -- Deliver chunk 2 of the oldest buffer (m1 / Peer1)
+                Comm.OnAddonMessage(Comm.PREFIX, "M1|m1|2|2|BIG|partB", "GUILD", "Peer1-Camelot")
+                T.assertEqual(#completed, 1, "oldest buffer completed on continuation chunk without self-eviction")
+                T.assertEqual(completed[1], "partA-partB", "reassembled payload intact")
             end,
         },
     })

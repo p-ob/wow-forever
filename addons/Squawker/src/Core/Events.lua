@@ -417,6 +417,11 @@ function HANDLERS.ADDON_LOADED(_, loadedName)
     if ns.Comm and ns.Comm.Init then
         ns.Comm.Init()
     end
+    if ns.Comm and ns.Comm.RegisterPresenceListener then
+        ns.Comm.RegisterPresenceListener(function()
+            scheduleUIRefresh(false)
+        end)
+    end
     if ns.Actions and ns.Actions.RefreshFriendsCache then
         ns.Actions.RefreshFriendsCache()
     end

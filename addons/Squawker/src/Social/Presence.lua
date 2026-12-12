@@ -20,6 +20,8 @@ local knownBNetByGuid = {}
 local bnetByKey = {}
 ---@type table<integer, SquawkerBNetFriendInfo>
 local bnetById = {}
+---@type table<integer, SquawkerBNetFriendInfo>
+local bnetByGameAccountId = {}
 ---@type table<string, boolean>
 local guildOnlineByGuid = {}
 ---@type table<string, boolean>
@@ -129,6 +131,7 @@ function Actions.RefreshFriendsCache()
         bnetFriendsByGuid = {}
         bnetByKey = {}
         bnetById = {}
+        bnetByGameAccountId = {}
 
         if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
             local num = C_FriendList.GetNumFriends() or 0
@@ -166,6 +169,23 @@ function Actions.RefreshFriendsCache()
                         if parsed then
                             bnetByKey[parsed.bnetKey] = parsed
                             bnetById[parsed.bnetAccountID] = parsed
+                            if parsed.gameAccountID then
+                                bnetByGameAccountId[parsed.gameAccountID] = parsed
+                            end
+                            if C_BattleNet.GetFriendNumGameAccounts and C_BattleNet.GetFriendGameAccountInfo then
+                                local okGA, numGA = pcall(C_BattleNet.GetFriendNumGameAccounts, i)
+                                if okGA and type(numGA) == "number" and numGA > 0 then
+                                    for gi = 1, numGA do
+                                        local okSub, subGA = pcall(C_BattleNet.GetFriendGameAccountInfo, i, gi)
+                                        if okSub and type(subGA) == "table" then
+                                            local subGaId = Util.SafeNumber(subGA.gameAccountID)
+                                            if subGaId and subGaId > 0 then
+                                                bnetByGameAccountId[subGaId] = parsed
+                                            end
+                                        end
+                                    end
+                                end
+                            end
 
                             local pGuid = parsed.playerGuid
                             if pGuid then
@@ -428,6 +448,9 @@ end
 function Actions.GetBNetFriendByGameAccountID(gameAccountID)
     if type(gameAccountID) ~= "number" or gameAccountID <= 0 then
         return nil
+    end
+    if bnetByGameAccountId[gameAccountID] then
+        return bnetByGameAccountId[gameAccountID]
     end
     for _, info in pairs(bnetByKey) do
         if info.gameAccountID == gameAccountID then

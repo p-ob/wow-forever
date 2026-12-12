@@ -126,6 +126,19 @@ return function(T)
                 Mock.SetState({ now = Mock.GetState().now + ns.Typing.EXPIRE_SECONDS + 1 })
                 Mock.FlushTimers()
                 T.assertNil(ns.Typing.FormatForThread("channel:Guild"), "expired typer cleared automatically")
+
+                -- Listener is notified if a thread expires during another thread's incoming packet before timer fires
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, "S1|TYP|1", "GUILD", "Borin-Camelot")
+                notifications = {}
+                Mock.SetState({ now = Mock.GetState().now + ns.Typing.EXPIRE_SECONDS + 0.01 })
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, "S1|TYP|1", "WHISPER", "Elara-Camelot")
+                local notifiedGuild = false
+                for i = 1, #notifications do
+                    if notifications[i] == "channel:Guild" then
+                        notifiedGuild = true
+                    end
+                end
+                T.assertTrue(notifiedGuild, "expired Guild thread notified when pruned during incoming Whisper packet")
             end,
         },
         {

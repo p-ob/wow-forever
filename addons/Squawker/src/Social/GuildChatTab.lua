@@ -539,8 +539,8 @@ function GuildChatTab.Mount(container, mainFrame)
         onEnter = function()
             sendCurrentMessage()
         end,
-        onChanged = function(txt)
-            if ns.Typing and ns.Typing.NotifyTextChanged then
+        onChanged = function(txt, userInput)
+            if userInput and ns.Typing and ns.Typing.NotifyTextChanged then
                 ns.Typing.NotifyTextChanged("channel:" .. state.channel, txt)
             end
         end,
