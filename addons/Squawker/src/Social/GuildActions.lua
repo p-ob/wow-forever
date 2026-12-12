@@ -85,22 +85,27 @@ local function canGuildPromote() return checkGuildPerm(CanGuildPromote) end
 local function canGuildDemote() return checkGuildPerm(CanGuildDemote) end
 local function canGuildRemove() return checkGuildPerm(CanGuildRemove) end
 
+---@param fn? fun(): string?
+---@return string?
+local function readGuildText(fn)
+    if not fn then
+        return nil
+    end
+    local ok, txt = pcall(fn)
+    if ok and not Util.HasSecret(txt) and type(txt) == "string" then
+        local trimmed = Util.Trim(txt)
+        if trimmed ~= "" then
+            return trimmed
+        end
+    end
+    return nil
+end
+
 ---@param primaryFn? fun(): string?
 ---@param fallbackFn? fun(): string?
 ---@return string?
 local function readFirstGuildText(primaryFn, fallbackFn)
-    for _, fn in ipairs({ primaryFn, fallbackFn }) do
-        if fn then
-            local ok, txt = pcall(fn)
-            if ok and not Util.HasSecret(txt) and type(txt) == "string" then
-                local trimmed = Util.Trim(txt)
-                if trimmed ~= "" then
-                    return trimmed
-                end
-            end
-        end
-    end
-    return nil
+    return readGuildText(primaryFn) or readGuildText(fallbackFn)
 end
 
 ---@return string?
