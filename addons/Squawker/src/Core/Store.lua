@@ -1231,6 +1231,7 @@ function Store.ResetSession()
 end
 
 function Store.ResetAll()
+    local hadPriorConfig = (db and type(db.config) == "table") and true or false
     local windowCfg = db and db.config and db.config.window or createDefaultWindowConfig()
     local chatWindowCfg = db and db.config and db.config.chatWindow or createDefaultChatWindowConfig()
     local minimapCfg = db and db.config and db.config.minimap
@@ -1250,8 +1251,8 @@ function Store.ResetAll()
     if showWhatsNew ~= nil then
         db.config.showWhatsNew = showWhatsNew and true or false
     end
-    if type(lastSeenVersion) == "string" and lastSeenVersion ~= "" then
-        db.config.lastSeenVersion = lastSeenVersion
+    if hadPriorConfig then
+        db.config.lastSeenVersion = (type(lastSeenVersion) == "string" and lastSeenVersion ~= "") and lastSeenVersion or nil
     end
     chronologicalFeed = {}
     playersByGuid = {}

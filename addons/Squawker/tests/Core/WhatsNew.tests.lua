@@ -158,6 +158,14 @@ return function(T)
                 ns.Store.ResetAll()
                 T.assertFalse(ns.Store.ShouldShowWhatsNew(), "ResetAll preserves showWhatsNew = false")
                 T.assertEqual(ns.Store.GetLastSeenVersion(), "1.2.0", "ResetAll preserves lastSeenVersion")
+
+                -- Pre-feature install with pending nil lastSeenVersion stays nil across ResetAll
+                ns.Store.SetShowWhatsNew(true)
+                ns.Store.SetLastSeenVersion(nil)
+                ns.Store.ResetAll()
+                T.assertNil(ns.Store.GetLastSeenVersion(), "ResetAll preserves nil lastSeenVersion")
+                local stillDue = ns.WhatsNew.ShouldShowOnLogin()
+                T.assertTrue(stillDue, "pending What's New dialog is not suppressed by ResetAll")
             end,
         },
         {
