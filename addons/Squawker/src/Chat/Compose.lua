@@ -1140,6 +1140,19 @@ local function sendFromComposeBox()
         if ns.Typing and ns.Typing.NotifyStopped then
             ns.Typing.NotifyStopped()
         end
+        local activeReply = state.replyTarget
+        local trimmedText = Util.Trim(text)
+        local chunks = (#trimmedText > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmedText, 255) or { trimmedText }
+        local replyThreadId = pendingThreadId or state.activeThreadId
+        if activeReply and activeReply.threadId == replyThreadId and ns.Interactions and ns.Interactions.SendReplyLink then
+            ns.Interactions.SendReplyLink(replyThreadId, chunks[1] or trimmedText, activeReply, {
+                timestamp = time and time() or 0,
+                allChatTarget = state.allChatTarget,
+            })
+            if ChatUI.ClearReplyTarget then
+                ChatUI.ClearReplyTarget()
+            end
+        end
         state.composeHistory:Push(text)
         state.composeHistory:Reset()
         state.whisperAutocomplete = nil
@@ -1152,8 +1165,6 @@ local function sendFromComposeBox()
         end
         state.pinnedToBottom = true
         if pendingThreadId and ChatUI.AddPendingSend then
-            local trimmedText = Util.Trim(text)
-            local chunks = (#trimmedText > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmedText, 255) or { trimmedText }
             local sentChunkCount = #chunks
             if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
                 local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
@@ -1167,6 +1178,46 @@ local function sendFromComposeBox()
             end
         end
     end
+end
+
+function ChatUI.UpdateReplyBanner()
+    if not ui.replyBanner or not ui.replyBannerText then
+        return
+    end
+    local target = state.replyTarget
+    local kind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or nil
+    local hideForSubTab = (kind == "party" and state.partySubTab ~= "chat")
+    if target and not hideForSubTab and target.threadId == state.activeThreadId then
+        local snippet = (type(target.snippet) == "string" and target.snippet ~= "")
+            and (": \"" .. target.snippet .. "\"")
+            or ""
+        ui.replyBannerText:SetText("|cffb4a892Replying to |r|cffffd466" .. (target.senderName or "Someone") .. "|r|cffb4a892" .. snippet .. "|r")
+        ui.replyBanner:Show()
+    else
+        ui.replyBannerText:SetText("")
+        ui.replyBanner:Hide()
+    end
+    if ChatUI.UpdateConversationPaneLayout then
+        ChatUI.UpdateConversationPaneLayout()
+    end
+end
+
+---@param target? SquawkerReplyTarget
+function ChatUI.SetReplyTarget(target)
+    if type(target) ~= "table" or type(target.msgId) ~= "string" or target.msgId == "" then
+        ChatUI.ClearReplyTarget()
+        return
+    end
+    state.replyTarget = target
+    ChatUI.UpdateReplyBanner()
+end
+
+function ChatUI.ClearReplyTarget()
+    if not state.replyTarget and (not ui.replyBanner or not ui.replyBanner:IsShown()) then
+        return
+    end
+    state.replyTarget = nil
+    ChatUI.UpdateReplyBanner()
 end
 
 function ChatUI.UpdateTypingIndicator()
@@ -1217,6 +1268,40 @@ function ChatUI.BuildComposeBar(rightPane)
             ChatUI.UpdateTypingIndicator()
         end)
     end
+
+    -- Dismissible reply context banner above the typing strip
+    ui.replyBanner = CreateFrame("Frame", nil, rightPane)
+    ui.replyBanner:SetPoint("BOTTOMLEFT", ui.typingBar, "TOPLEFT", -4, 2)
+    ui.replyBanner:SetPoint("BOTTOMRIGHT", ui.typingBar, "TOPRIGHT", 4, 2)
+    ui.replyBanner:SetHeight(20)
+    local replyBg = ui.replyBanner:CreateTexture(nil, "BACKGROUND")
+    replyBg:SetAllPoints(ui.replyBanner)
+    replyBg:SetColorTexture(0.14, 0.12, 0.08, 0.92)
+    Widgets.AddBorder(ui.replyBanner, Theme.BORDER)
+    local replyAccent = ui.replyBanner:CreateTexture(nil, "ARTWORK")
+    replyAccent:SetWidth(2)
+    replyAccent:SetPoint("TOPLEFT", ui.replyBanner, "TOPLEFT", 1, -2)
+    replyAccent:SetPoint("BOTTOMLEFT", ui.replyBanner, "BOTTOMLEFT", 1, 2)
+    Widgets.SetColor(replyAccent, Theme.ACCENT)
+
+    ui.replyBannerClose = CreateFrame("Button", nil, ui.replyBanner)
+    ui.replyBannerClose:SetSize(18, 18)
+    ui.replyBannerClose:SetPoint("RIGHT", ui.replyBanner, "RIGHT", -2, 0)
+    local replyCloseFS = ui.replyBannerClose:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    replyCloseFS:SetPoint("CENTER", ui.replyBannerClose, "CENTER", 0, 0)
+    replyCloseFS:SetText("x")
+    replyCloseFS:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+    ui.replyBannerClose:SetScript("OnClick", function()
+        Util.PlayUISound("click")
+        ChatUI.ClearReplyTarget()
+    end)
+
+    ui.replyBannerText = ui.replyBanner:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.replyBannerText:SetPoint("LEFT", replyAccent, "RIGHT", 6, 0)
+    ui.replyBannerText:SetPoint("RIGHT", ui.replyBannerClose, "LEFT", -4, 0)
+    ui.replyBannerText:SetJustifyH("LEFT")
+    ui.replyBannerText:SetWordWrap(false)
+    ui.replyBanner:Hide()
 
     ui.targetCycleBtn = Widgets.CreateActionButton(ui.composeBar, "Say", function()
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
@@ -1399,6 +1484,9 @@ function ChatUI.BuildComposeBar(rightPane)
         end
     end)
     ui.composeInput:SetScript("OnEscapePressed", function(self)
+        if state.replyTarget and ChatUI.ClearReplyTarget then
+            ChatUI.ClearReplyTarget()
+        end
         self:ClearFocus()
     end)
     ui.composeInput:SetScript("OnTabPressed", function()

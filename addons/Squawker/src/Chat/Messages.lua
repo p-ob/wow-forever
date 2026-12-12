@@ -384,17 +384,31 @@ local function appendPendingLines(rendered, kind, val, liveZone, entryZoneSuffix
                     pendingZoneChannel = pendingCh
                 end
             end
+            local isPendingBNet = (p.threadId:sub(1, 5) == "bnet:")
             table.insert(rendered, {
                 line = line,
                 isMatch = false,
                 timestamp = p.timestamp,
                 zone = pendingZone,
                 zoneChannel = pendingZoneChannel,
+                senderName = "You",
                 rawText = p.text,
+                isBNet = isPendingBNet and true or nil,
+                bnetKey = isPendingBNet and p.threadId:sub(6) or nil,
+                isOutgoing = true,
             })
         end
     end
 end
+
+---@class SquawkerReactionPill: Button
+---@field bg Texture
+---@field icon Texture
+---@field countText FontString
+---@field reactionId? string
+---@field reactionLabel? string
+---@field actors? string[]
+---@field rowRef? SquawkerChatMsgRow
 
 ---@class SquawkerChatMsgRow: Button
 ---@field text FontString
@@ -404,6 +418,11 @@ end
 ---@field sessionLeftLine Texture
 ---@field sessionRightLine Texture
 ---@field sessionLabel FontString
+---@field replyBar Frame
+---@field replyAccent Texture
+---@field replyText FontString
+---@field reactionBar Frame
+---@field reactionPills SquawkerReactionPill[]
 ---@field isSessionBreak? boolean
 ---@field isFilteredSummary? boolean
 ---@field dividerTooltipTitle? string
@@ -414,7 +433,14 @@ end
 ---@field filteredBy? string
 ---@field isBNet? boolean
 ---@field bnetKey? string
+---@field isOutgoing? boolean
 ---@field msgRef? SquawkerMessage|SquawkerPartyMessage|SquawkerBNetMessage
+---@field msgId? string
+---@field msgCandidateIds? string[]
+---@field msgTimestamp? integer
+---@field canInteract? boolean
+---@field _hasReplyBar? boolean
+---@field _hasReactionBar? boolean
 ---@field _hoveringLink? boolean
 ---@field _lastLinkClick? number
 
@@ -437,7 +463,319 @@ end
 ---@field isFilteredSummary? boolean
 ---@field isBNet? boolean
 ---@field bnetKey? string
+---@field isOutgoing? boolean
 ---@field msgRef? SquawkerMessage|SquawkerPartyMessage|SquawkerBNetMessage
+
+---@class SquawkerRowInteractionSnapshot
+---@field threadId string
+---@field msgId string
+---@field candidateIds? string[]
+---@field senderName string
+---@field snippet string
+
+---@param row SquawkerChatMsgRow
+---@return string
+local function resolveReplySenderName(row)
+    local senderLabel = row.senderName
+    if senderLabel and senderLabel ~= "" and senderLabel ~= "You" then
+        return senderLabel
+    end
+    if row.isBNet and BNGetInfo then
+        local ok, _, battleTag = pcall(BNGetInfo)
+        if ok and not Util.HasSecret(battleTag) and type(battleTag) == "string" and battleTag ~= "" then
+            local shortTag = battleTag:match("^([^#]+)")
+            if shortTag and shortTag ~= "" then
+                return shortTag
+            end
+        end
+    end
+    if row.senderKey and row.senderKey ~= "" then
+        local sp = Store.GetPlayer(row.senderKey)
+        if sp and type(sp.name) == "string" and sp.name ~= "" then
+            return sp.name
+        end
+        return Util.StripRealm(row.senderKey)
+    end
+    local selfFull = Util.GetSelfIdentity and Util.GetSelfIdentity() or nil
+    if type(selfFull) == "string" and selfFull ~= "" then
+        return Util.StripRealm(selfFull)
+    end
+    return "Someone"
+end
+
+---@param row SquawkerChatMsgRow
+---@return SquawkerRowInteractionSnapshot?
+local function captureRowInteraction(row)
+    if not row or not row.canInteract or not row.msgId or not state.activeThreadId then
+        return nil
+    end
+    local rawText = row.rawText
+    if not rawText and row.msgRef then
+        rawText = tostring(row.msgRef.m or "")
+    end
+    local cleanSnippet = Util.StripChatFormatting(tostring(rawText or ""):gsub("^%[To [^%]]+%]%s*", ""))
+    cleanSnippet = Util.Trim(cleanSnippet:gsub("%s+", " "))
+    local cids = nil
+    if type(row.msgCandidateIds) == "table" then
+        cids = {}
+        for i = 1, #row.msgCandidateIds do
+            cids[i] = row.msgCandidateIds[i]
+        end
+    end
+    return {
+        threadId = state.activeThreadId,
+        msgId = row.msgId,
+        candidateIds = cids,
+        senderName = resolveReplySenderName(row),
+        snippet = cleanSnippet,
+    }
+end
+
+---@param snap? SquawkerRowInteractionSnapshot
+local function startReplyFromSnapshot(snap)
+    if not snap or not ChatUI.SetReplyTarget then
+        return
+    end
+    ChatUI.SetReplyTarget({
+        threadId = snap.threadId,
+        msgId = snap.msgId,
+        senderName = snap.senderName,
+        snippet = snap.snippet,
+    })
+    if ChatUI.FocusComposeInput then
+        ChatUI.FocusComposeInput()
+    end
+end
+
+---@param row SquawkerChatMsgRow
+local function startReplyToRow(row)
+    startReplyFromSnapshot(captureRowInteraction(row))
+end
+
+---@param snap? SquawkerRowInteractionSnapshot
+---@param anchor? Frame
+local function openReactionPickerForSnapshot(snap, anchor)
+    local Interactions = ns.Interactions
+    if not Interactions or not snap then
+        return
+    end
+    ---@type SquawkerContextMenuItem[]
+    local items = {}
+    for i = 1, #Interactions.REACTIONS do
+        local def = Interactions.REACTIONS[i]
+        table.insert(items, {
+            label = "|T" .. def.icon .. ":14:14:0:0|t  " .. def.label,
+            onClick = function()
+                Interactions.ToggleReaction(snap.threadId, snap.msgId, def.id, {
+                    candidateIds = snap.candidateIds,
+                })
+            end,
+        })
+    end
+    Widgets.ShowContextMenu("React to Message", items, anchor and { anchor = anchor } or nil)
+end
+
+---@param row SquawkerChatMsgRow
+---@param anchor? Frame
+local function openReactionPickerForRow(row, anchor)
+    openReactionPickerForSnapshot(captureRowInteraction(row), anchor)
+end
+
+---@param items SquawkerContextMenuItem[]
+---@param row SquawkerChatMsgRow
+local function prependInteractionMenuItems(items, row)
+    local snap = (ns.Interactions and row) and captureRowInteraction(row) or nil
+    if not snap then
+        return
+    end
+    table.insert(items, 1, { isDivider = true })
+    table.insert(items, 1, {
+        label = "React...",
+        color = Theme.TEXT_GOLD,
+        onClick = function()
+            openReactionPickerForSnapshot(snap)
+        end,
+    })
+    table.insert(items, 1, {
+        label = "Reply",
+        color = Theme.GOLD_HIGHLIGHT,
+        onClick = function()
+            startReplyFromSnapshot(snap)
+        end,
+    })
+end
+
+local function hideMsgHoverBar()
+    if ui.msgHoverBar then
+        ui.msgHoverBar._targetRow = nil
+        ui.msgHoverBar:Hide()
+    end
+end
+
+local function hideHoverBarIfUnfocused(row)
+    local bar = ui.msgHoverBar
+    if not bar or not bar:IsShown() then
+        return
+    end
+    if bar._targetRow == row then
+        if not (row and row.IsMouseOver and row:IsMouseOver()) and not (bar.IsMouseOver and bar:IsMouseOver()) then
+            hideMsgHoverBar()
+        end
+    end
+end
+
+---@class SquawkerMsgHoverBar: Frame
+---@field _targetRow? SquawkerChatMsgRow
+
+---@return SquawkerMsgHoverBar?
+local function ensureMsgHoverBar()
+    if ui.msgHoverBar then
+        return ui.msgHoverBar
+    end
+    local Interactions = ns.Interactions
+    if not Interactions or not ui.msgChild then
+        return nil
+    end
+    local bar = CreateFrame("Frame", nil, ui.msgChild) --[[@as SquawkerMsgHoverBar]]
+    bar:SetHeight(20)
+    bar:SetFrameLevel((ui.msgChild:GetFrameLevel() or 1) + 12)
+    bar:EnableMouse(true)
+
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(bar)
+    bg:SetColorTexture(0.11, 0.09, 0.07, 0.94)
+    Widgets.AddBorder(bar, Theme.BORDER)
+
+    local x = 3
+    local quick = Interactions.QUICK_REACTIONS or { "check", "star", "skull" }
+    for i = 1, #quick do
+        local def = Interactions.REACTION_BY_ID[quick[i]]
+        if def then
+            local btn = CreateFrame("Button", nil, bar)
+            btn:SetSize(18, 16)
+            btn:SetPoint("LEFT", bar, "LEFT", x, 0)
+            local tex = btn:CreateTexture(nil, "ARTWORK")
+            tex:SetSize(13, 13)
+            tex:SetPoint("CENTER", btn, "CENTER", 0, 0)
+            tex:SetTexture(def.icon)
+            local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints(btn)
+            hl:SetColorTexture(1, 0.85, 0.4, 0.22)
+            btn:SetScript("OnClick", function()
+                local targetRow = bar._targetRow
+                if targetRow and targetRow.canInteract and targetRow.msgId then
+                    Util.PlayUISound("click")
+                    Interactions.ToggleReaction(state.activeThreadId, targetRow.msgId, def.id, {
+                        candidateIds = targetRow.msgCandidateIds,
+                    })
+                end
+            end)
+            btn:SetScript("OnEnter", function(self)
+                if GameTooltip then
+                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                    GameTooltip:AddLine("React: " .. def.label, 1, 0.9, 0.65)
+                    GameTooltip:Show()
+                end
+            end)
+            btn:SetScript("OnLeave", function()
+                if GameTooltip then
+                    GameTooltip:Hide()
+                end
+                hideHoverBarIfUnfocused(bar._targetRow)
+            end)
+            x = x + 19
+        end
+    end
+
+    local moreBtn = CreateFrame("Button", nil, bar)
+    moreBtn:SetSize(18, 16)
+    moreBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
+    local moreFS = moreBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    moreFS:SetPoint("CENTER", moreBtn, "CENTER", 0, 0)
+    moreFS:SetText("+")
+    moreFS:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    local moreHL = moreBtn:CreateTexture(nil, "HIGHLIGHT")
+    moreHL:SetAllPoints(moreBtn)
+    moreHL:SetColorTexture(1, 0.85, 0.4, 0.22)
+    moreBtn:SetScript("OnClick", function(self)
+        local targetRow = bar._targetRow
+        if targetRow and targetRow.canInteract and targetRow.msgId then
+            Util.PlayUISound("click")
+            openReactionPickerForRow(targetRow, self)
+        end
+    end)
+    moreBtn:SetScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("More Reactions", 1, 0.9, 0.65)
+            GameTooltip:Show()
+        end
+    end)
+    moreBtn:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+        hideHoverBarIfUnfocused(bar._targetRow)
+    end)
+    x = x + 20
+
+    local replyBtn = CreateFrame("Button", nil, bar)
+    replyBtn:SetSize(38, 16)
+    replyBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
+    local replyFS = replyBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    replyFS:SetPoint("CENTER", replyBtn, "CENTER", 0, 0)
+    replyFS:SetText("Reply")
+    replyFS:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+    local replyHL = replyBtn:CreateTexture(nil, "HIGHLIGHT")
+    replyHL:SetAllPoints(replyBtn)
+    replyHL:SetColorTexture(1, 0.85, 0.4, 0.22)
+    replyBtn:SetScript("OnClick", function()
+        local targetRow = bar._targetRow
+        if targetRow then
+            Util.PlayUISound("click")
+            hideMsgHoverBar()
+            startReplyToRow(targetRow)
+        end
+    end)
+    replyBtn:SetScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Reply Inline", 1, 0.9, 0.65)
+            GameTooltip:Show()
+        end
+    end)
+    replyBtn:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+        hideHoverBarIfUnfocused(bar._targetRow)
+    end)
+    x = x + 41
+
+    bar:SetWidth(x)
+    bar:SetScript("OnLeave", function()
+        hideHoverBarIfUnfocused(bar._targetRow)
+    end)
+    bar:Hide()
+    ui.msgHoverBar = bar
+    return bar
+end
+
+---@param row SquawkerChatMsgRow
+local function showHoverBarForRow(row)
+    if not row or not row.canInteract or not row.msgId then
+        hideMsgHoverBar()
+        return
+    end
+    local bar = ensureMsgHoverBar()
+    if not bar then
+        return
+    end
+    bar._targetRow = row
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -1)
+    bar:Show()
+end
 
 ---@param row SquawkerChatMsgRow
 local function openMessageContextMenu(row)
@@ -460,6 +798,7 @@ local function openMessageContextMenu(row)
                 end,
             },
         }
+        prependInteractionMenuItems(items, row)
         Widgets.ShowContextMenu(heading, items)
         return
     end
@@ -485,6 +824,7 @@ local function openMessageContextMenu(row)
                 end,
             },
         }
+        prependInteractionMenuItems(items, row)
         Widgets.ShowContextMenu(heading, items)
         return
     end
@@ -504,6 +844,7 @@ local function openMessageContextMenu(row)
             end,
         },
     }
+    prependInteractionMenuItems(items, row)
 
     ChatUI.AppendPlayerMenuItems(items, senderKey, {
         displayName = row.senderName or senderKey,
@@ -600,6 +941,33 @@ local function getOrCreateMsgRow(index)
     sessionRightLine:Hide()
     row.sessionRightLine = sessionRightLine
 
+    local replyBar = CreateFrame("Frame", nil, row)
+    replyBar:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -3)
+    replyBar:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -3)
+    replyBar:SetHeight(14)
+    local replyAccent = replyBar:CreateTexture(nil, "ARTWORK")
+    replyAccent:SetWidth(2)
+    replyAccent:SetPoint("TOPLEFT", replyBar, "TOPLEFT", 0, -1)
+    replyAccent:SetPoint("BOTTOMLEFT", replyBar, "BOTTOMLEFT", 0, 1)
+    Widgets.SetColor(replyAccent, Theme.ACCENT)
+    local replyText = replyBar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    replyText:SetPoint("LEFT", replyAccent, "RIGHT", 5, 0)
+    replyText:SetPoint("RIGHT", replyBar, "RIGHT", 0, 0)
+    replyText:SetJustifyH("LEFT")
+    replyText:SetWordWrap(false)
+    replyBar:Hide()
+    row.replyBar = replyBar
+    row.replyAccent = replyAccent
+    row.replyText = replyText
+
+    local reactionBar = CreateFrame("Frame", nil, row)
+    reactionBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 3)
+    reactionBar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 3)
+    reactionBar:SetHeight(17)
+    reactionBar:Hide()
+    row.reactionBar = reactionBar
+    row.reactionPills = {}
+
     row:SetScript("OnEnter", function(self)
         if self.isSessionBreak then
             if self.dividerTooltipLines and #self.dividerTooltipLines > 0 and GameTooltip then
@@ -620,10 +988,16 @@ local function getOrCreateMsgRow(index)
             return
         end
         self.hoverBg:Show()
+        if self.canInteract and self.msgId then
+            showHoverBarForRow(self)
+        else
+            hideMsgHoverBar()
+        end
     end)
     row:SetScript("OnLeave", function(self)
         self._hoveringLink = false
         self.hoverBg:Hide()
+        hideHoverBarIfUnfocused(self)
         if GameTooltip then
             GameTooltip:Hide()
         end
@@ -988,6 +1362,112 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
     return displayLines
 end
 
+---@param row SquawkerChatMsgRow
+---@param index integer
+---@return SquawkerReactionPill
+local function getOrCreateReactionPill(row, index)
+    local pill = row.reactionPills[index]
+    if pill then
+        return pill
+    end
+    pill = CreateFrame("Button", nil, row.reactionBar) --[[@as SquawkerReactionPill]]
+    pill:SetHeight(17)
+    pill:RegisterForClicks("LeftButtonUp")
+
+    local bg = pill:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(pill)
+    bg:SetColorTexture(0.14, 0.12, 0.09, 0.90)
+    pill.bg = bg
+
+    Widgets.AddBorder(pill, Theme.BORDER)
+
+    local icon = pill:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(12, 12)
+    icon:SetPoint("LEFT", pill, "LEFT", 4, 0)
+    pill.icon = icon
+
+    local countText = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    countText:SetPoint("LEFT", icon, "RIGHT", 3, 0)
+    countText:SetJustifyH("LEFT")
+    pill.countText = countText
+
+    pill:SetScript("OnClick", function(self)
+        local targetRow = self.rowRef
+        local Interactions = ns.Interactions
+        if Interactions and targetRow and targetRow.msgId and self.reactionId and state.activeThreadId then
+            Util.PlayUISound("click")
+            Interactions.ToggleReaction(state.activeThreadId, targetRow.msgId, self.reactionId, {
+                candidateIds = targetRow.msgCandidateIds,
+            })
+        end
+    end)
+    pill:SetScript("OnEnter", function(self)
+        if GameTooltip and self.reactionLabel then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(self.reactionLabel, 1, 0.9, 0.65)
+            if self.actors and #self.actors > 0 then
+                GameTooltip:AddLine(table.concat(self.actors, ", "), 0.9, 0.9, 0.9, true)
+            end
+            GameTooltip:AddLine("Click to toggle", 0.55, 0.85, 0.65)
+            GameTooltip:Show()
+        end
+    end)
+    pill:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    row.reactionPills[index] = pill
+    return pill
+end
+
+---@param row SquawkerChatMsgRow
+---@param summaries SquawkerReactionSummary[]
+---@return boolean shown
+local function renderRowReactions(row, summaries)
+    if type(summaries) ~= "table" or #summaries == 0 then
+        row.reactionBar:Hide()
+        for i = 1, #row.reactionPills do
+            row.reactionPills[i]:Hide()
+        end
+        return false
+    end
+
+    local x = 0
+    for i = 1, #summaries do
+        local s = summaries[i]
+        local pill = getOrCreateReactionPill(row, i)
+        pill.rowRef = row
+        pill.reactionId = s.id
+        pill.reactionLabel = s.label
+        pill.actors = s.actors
+        pill.icon:SetTexture(s.icon)
+        local countStr = tostring(s.count)
+        pill.countText:SetText(countStr)
+        if s.reactedBySelf then
+            pill.bg:SetColorTexture(0.26, 0.20, 0.09, 0.95)
+            pill.countText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        else
+            pill.bg:SetColorTexture(0.13, 0.11, 0.09, 0.90)
+            pill.countText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+        end
+        local pillW = 24 + (#countStr * 6)
+        pill:SetWidth(pillW)
+        pill:ClearAllPoints()
+        pill:SetPoint("LEFT", row.reactionBar, "LEFT", x, 0)
+        pill:Show()
+        x = x + pillW + 4
+    end
+
+    for i = #summaries + 1, #row.reactionPills do
+        row.reactionPills[i]:Hide()
+    end
+
+    row.reactionBar:Show()
+    return true
+end
+
 ---@param lines SquawkerRenderedLine[]
 ---@param emptyMessage string
 ---@param includeCurrentFooter? boolean
@@ -995,6 +1475,7 @@ end
 ---@param liveZone? string
 ---@param liveZoneChannels? string[]
 local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone, liveZoneChannels)
+    hideMsgHoverBar()
     local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
@@ -1020,6 +1501,11 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
     local yOffset = 2
     local poolIdx = 0
     local fontSize = Store.GetChatFontSize()
+    local Interactions = ns.Interactions
+    local activeThreadId = state.activeThreadId
+    local threadSupportsInteractions = (Interactions and activeThreadId and activeThreadId ~= "all")
+        and Interactions.SupportsThread(activeThreadId)
+        or false
 
     for i = 1, displayCount do
         poolIdx = poolIdx + 1
@@ -1044,6 +1530,14 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.isBNet = nil
             row.bnetKey = nil
             row.msgRef = nil
+            row.msgId = nil
+            row.msgCandidateIds = nil
+            row.msgTimestamp = nil
+            row.canInteract = nil
+            row._hasReplyBar = nil
+            row._hasReactionBar = nil
+            row.replyBar:Hide()
+            row.reactionBar:Hide()
             row.text:Hide()
             row.highlight:Hide()
             row.hoverBg:Hide()
@@ -1090,12 +1584,70 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.isBNet = entry.isBNet
             row.bnetKey = entry.bnetKey
             row.msgRef = entry.msgRef
+            row.msgTimestamp = entry.timestamp
+
+            local hasReplyBar = false
+            local hasReactionBar = false
+            row.msgId = nil
+            row.msgCandidateIds = nil
+            row.canInteract = false
+
+            if threadSupportsInteractions and Interactions and not entry.isFilteredSummary and type(entry.rawText) == "string" and entry.rawText ~= "" then
+                local isBNetRow = (entry.isBNet or (activeThreadId and activeThreadId:sub(1, 5) == "bnet:")) and true or false
+                local hashSender
+                if isBNetRow then
+                    local msgIsOutgoing = entry.isOutgoing
+                        or (type(entry.msgRef) == "table" and entry.msgRef.isOutgoing)
+                        or (entry.senderName == "You")
+                    if msgIsOutgoing then
+                        hashSender = Interactions.GetSelfBNetKey and Interactions.GetSelfBNetKey() or nil
+                    else
+                        hashSender = entry.bnetKey or (activeThreadId and activeThreadId:sub(6)) or nil
+                    end
+                else
+                    hashSender = entry.senderKey or (Util.GetSelfIdentity and Util.GetSelfIdentity() or nil)
+                end
+                local idOpts = { isBNet = isBNetRow }
+                local candidates = Interactions.GetCandidateMessageIds(hashSender, entry.timestamp, entry.rawText, idOpts)
+                if #candidates > 0 then
+                    row.canInteract = true
+                    row.msgCandidateIds = candidates
+                    local summaries, canonicalId = Interactions.GetReactionsForMessage(activeThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
+                    row.msgId = canonicalId or candidates[1]
+                    hasReactionBar = renderRowReactions(row, summaries)
+
+                    local replyRef = Interactions.GetReplyForMessage(activeThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
+                    if replyRef then
+                        local snippetPart = (replyRef.targetSnippet and replyRef.targetSnippet ~= "")
+                            and (": " .. replyRef.targetSnippet)
+                            or ""
+                        row.replyText:SetText("|cff9a8f7cReplying to |r|cffd4c29a" .. (replyRef.targetSender or "Someone") .. "|r|cff9a8f7c" .. snippetPart .. "|r")
+                        row.replyBar:Show()
+                        hasReplyBar = true
+                    else
+                        row.replyBar:Hide()
+                    end
+                else
+                    row.replyBar:Hide()
+                    renderRowReactions(row, {})
+                end
+            else
+                row.replyBar:Hide()
+                renderRowReactions(row, {})
+            end
+
+            row._hasReplyBar = hasReplyBar
+            row._hasReactionBar = hasReactionBar
+            local textTopY = hasReplyBar and -19 or -3
+            row.text:ClearAllPoints()
+            row.text:SetPoint("TOPLEFT", row, "TOPLEFT", 4, textTopY)
+            row.text:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, textTopY)
 
             local textHeight = row.text:GetStringHeight()
             if not textHeight or textHeight < fontSize then
                 textHeight = fontSize + 2
             end
-            local rowHeight = math.ceil(textHeight) + 8
+            local rowHeight = math.ceil(textHeight) + 8 + (hasReplyBar and 16 or 0) + (hasReactionBar and 20 or 0)
             row:SetHeight(rowHeight)
             row.divider:SetShown(i < displayCount and not (nextEntry and nextEntry.isSessionBreak))
             row:Show()
@@ -1115,6 +1667,14 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
         state.msgPool[i].isBNet = nil
         state.msgPool[i].bnetKey = nil
         state.msgPool[i].msgRef = nil
+        state.msgPool[i].msgId = nil
+        state.msgPool[i].msgCandidateIds = nil
+        state.msgPool[i].msgTimestamp = nil
+        state.msgPool[i].canInteract = nil
+        state.msgPool[i]._hasReplyBar = nil
+        state.msgPool[i]._hasReactionBar = nil
+        state.msgPool[i].replyBar:Hide()
+        state.msgPool[i].reactionBar:Hide()
         state.msgPool[i]:Hide()
     end
 
@@ -1178,7 +1738,7 @@ function ChatUI.ReflowMessages()
                 if not textHeight or textHeight < fontSize then
                     textHeight = fontSize + 2
                 end
-                local rowHeight = math.ceil(textHeight) + 8
+                local rowHeight = math.ceil(textHeight) + 8 + (row._hasReplyBar and 16 or 0) + (row._hasReactionBar and 20 or 0)
                 row:SetHeight(rowHeight)
                 yOffset = yOffset + rowHeight
             end
@@ -3054,4 +3614,15 @@ function ChatUI.BuildConversationPane(rightPane)
     if ChatUI.BuildPartyAwardsPane then
         ChatUI.BuildPartyAwardsPane(rightPane)
     end
+end
+
+if ns.Interactions and ns.Interactions.RegisterListener then
+    ns.Interactions.RegisterListener(function(changedThreadId)
+        if not ui.msgScroll or not ui.msgWrap or not ui.msgWrap:IsShown() then
+            return
+        end
+        if changedThreadId == state.activeThreadId and ChatUI.RenderActiveConversation then
+            ChatUI.RenderActiveConversation()
+        end
+    end)
 end
