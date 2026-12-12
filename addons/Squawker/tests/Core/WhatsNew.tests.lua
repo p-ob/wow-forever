@@ -191,9 +191,10 @@ return function(T)
                 })
 
                 local releases = ns.WhatsNew.GetReleases()
-                T.assertEqual(releases[1].version, "1.10.0", "1.10.0 sorts ahead of 1.3.0 (numeric semver)")
-                T.assertEqual(releases[2].version, "1.3.0", "1.3.0 is second")
-                T.assertEqual(releases[3].version, "1.2.0", "1.2.0 is third")
+                T.assertEqual(releases[1].version, "1.10.0", "1.10.0 sorts ahead of 1.4.0 (numeric semver)")
+                T.assertEqual(releases[2].version, "1.4.0", "1.4.0 is second")
+                T.assertEqual(releases[3].version, "1.3.0", "1.3.0 is third")
+                T.assertEqual(releases[4].version, "1.2.0", "1.2.0 is fourth")
                 T.assertEqual(releases[#releases].version, "0.9.0", "0.9.0 sorts last")
 
                 -- Show defaults to current version (1.3.0) and switches cleanly via SelectVersion
