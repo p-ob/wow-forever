@@ -546,6 +546,9 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
         ns.UI.ChatWindow.SyncEnterBinding()
     end
+    if ns._ChatUI and ns._ChatUI.RecordLiveZone then
+        ns._ChatUI.RecordLiveZone(getCurrentZoneName())
+    end
     if ns.FocusGuard and ns.FocusGuard.InvalidateBindings then
         ns.FocusGuard.InvalidateBindings()
     end
@@ -1219,6 +1222,12 @@ end
 
 for i = 1, #FRIENDS_EVENTS do HANDLERS[FRIENDS_EVENTS[i]] = onFriendsEvent end
 for i = 1, #PARTY_SYNC_EVENTS do HANDLERS[PARTY_SYNC_EVENTS[i]] = schedulePartySync end
+HANDLERS.ZONE_CHANGED_NEW_AREA = function()
+    if ns._ChatUI and ns._ChatUI.RecordLiveZone then
+        ns._ChatUI.RecordLiveZone(getCurrentZoneName())
+    end
+    schedulePartySync()
+end
 for i = 1, #CHANNEL_WINDOW_EVENTS do HANDLERS[CHANNEL_WINDOW_EVENTS[i]] = onChannelWindowEvent end
 for i = 1, #LANGUAGE_EVENTS do HANDLERS[LANGUAGE_EVENTS[i]] = onLanguageEvent end
 for i = 1, #DAMAGE_METER_EVENTS do HANDLERS[DAMAGE_METER_EVENTS[i]] = onDamageMeterEvent end

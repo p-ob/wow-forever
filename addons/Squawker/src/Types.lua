@@ -1328,7 +1328,8 @@
 ---@field RenderPartyStats fun(party?: SquawkerPartyThread)
 ---@field BuildPartyAwardsPane fun(rightPane: Frame)
 ---@field RenderPartyAwards fun(party?: SquawkerPartyThread)
----@field BuildDisplayLines fun(lines: SquawkerRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string, liveZone?: string, liveZoneChannels?: string[]): SquawkerRenderedLine[]
+---@field RecordLiveZone fun(zoneName?: string, atTs?: integer)
+---@field BuildDisplayLines fun(lines: SquawkerRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string, liveZone?: string, liveZoneChannels?: string[], liveZoneEnteredAt?: integer): SquawkerRenderedLine[]
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()
 ---@field UpdateThreadSearchBoxWidth? fun()

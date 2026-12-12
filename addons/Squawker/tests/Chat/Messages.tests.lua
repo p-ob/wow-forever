@@ -131,6 +131,22 @@ return function(T)
                 T.assertEqual(#singleLive, 1, "empty history with 1 live channel")
                 T.assertEqual(singleLive[1].line, "Entered Tanaris", "single-channel live footer omits count")
                 T.assertEqual(#singleLive[1].dividerTooltipLines, 2, "single-channel live footer still includes tooltip")
+
+                -- Live zone divider anchors chronologically at liveZoneEnteredAt so newer global/system
+                -- messages (with no entry.zone) render below it instead of pushing it to the bottom
+                local enteredAt = base + 30
+                local mixedInput = {
+                    { line = "sys before", isMatch = false, timestamp = base + 10 },
+                    { line = "lfg after", isMatch = false, timestamp = base + 50 },
+                    { line = "zoned after", isMatch = false, timestamp = base + 60, zone = "Arathi Highlands", zoneChannel = "General" },
+                }
+                local anchored = ChatUI.BuildDisplayLines(mixedInput, false, nil, "Arathi Highlands", { "General", "LocalDefense", "Local" }, enteredAt)
+                T.assertEqual(#anchored, 4, "3 messages + 1 anchored live zone divider (no duplicate on later zoned msg)")
+                T.assertEqual(anchored[1].line, "sys before", "message before zone entry stays above divider")
+                T.assertTrue(anchored[2].isSessionBreak and anchored[2].dividerTone == "zone", "live zone divider placed chronologically")
+                T.assertEqual(anchored[2].line, "Entered Arathi Highlands · 3 channels", "live zone divider preserves channel count")
+                T.assertEqual(anchored[3].line, "lfg after", "global message after zone entry renders below divider")
+                T.assertEqual(anchored[4].line, "zoned after", "subsequent zoned message renders below divider without duplicating it")
             end,
         },
         {
