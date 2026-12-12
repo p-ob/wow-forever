@@ -824,7 +824,8 @@ local function ensurePickerFrame()
             ChatUI.FocusComposeInput()
         end
     end)
-    closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
+    closeBtn:SetSize(22, 22)
+    closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -6)
     picker.closeBtn = closeBtn
 
     local searchBox = Widgets.CreateSearchBox(frame, "Filter quests or items...", function(val)
