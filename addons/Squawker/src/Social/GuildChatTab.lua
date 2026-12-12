@@ -247,10 +247,20 @@ local function updateReplyBanner()
             or ""
         ui.replyBannerText:SetText("|cffb4a892Replying to |r|cffffd466" .. (target.senderName or "Someone") .. "|r|cffb4a892" .. snippet .. "|r")
         ui.replyBanner:Show()
+        if ui.typingBar then
+            ui.typingBar:ClearAllPoints()
+            ui.typingBar:SetPoint("BOTTOMLEFT", ui.replyBanner, "TOPLEFT", 4, 1)
+            ui.typingBar:SetPoint("BOTTOMRIGHT", ui.replyBanner, "TOPRIGHT", -4, 1)
+        end
         ui.feedPanel:SetPoint("BOTTOMRIGHT", ui.composeRow, "TOPRIGHT", 0, 38)
     else
         ui.replyBannerText:SetText("")
         ui.replyBanner:Hide()
+        if ui.typingBar and ui.composeRow then
+            ui.typingBar:ClearAllPoints()
+            ui.typingBar:SetPoint("BOTTOMLEFT", ui.composeRow, "TOPLEFT", 4, 1)
+            ui.typingBar:SetPoint("BOTTOMRIGHT", ui.composeRow, "TOPRIGHT", -4, 1)
+        end
         ui.feedPanel:SetPoint("BOTTOMRIGHT", ui.composeRow, "TOPRIGHT", 0, 16)
     end
 end
@@ -1061,8 +1071,8 @@ function GuildChatTab.Mount(container, mainFrame)
     end
 
     local replyBanner = CreateFrame("Frame", nil, container)
-    replyBanner:SetPoint("BOTTOMLEFT", typingBar, "TOPLEFT", -4, 2)
-    replyBanner:SetPoint("BOTTOMRIGHT", typingBar, "TOPRIGHT", 4, 2)
+    replyBanner:SetPoint("BOTTOMLEFT", composeRow, "TOPLEFT", 0, 2)
+    replyBanner:SetPoint("BOTTOMRIGHT", composeRow, "TOPRIGHT", 0, 2)
     replyBanner:SetHeight(20)
     local replyBg = replyBanner:CreateTexture(nil, "BACKGROUND")
     replyBg:SetAllPoints(replyBanner)
