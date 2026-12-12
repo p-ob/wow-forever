@@ -44,6 +44,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Added drag-and-drop linking onto the compose input so dragging items, spells, merchant items, or mounts onto the chat box highlights the border and inserts their hyperlink directly.
 
 ### Changed
+- **Compact Party & Raid controls**:
+  - Folded **Start Ready Check**, **Pull Countdown** (one-click 10s plus `5s` / `15s` / `Cancel` submenu), and **Share Quests** into the Party header **Group** dropdown menu so the **Chat | Roster | Loot | Stats | Awards** sub-tab bar keeps full width without extra right-side buttons on Chat and Roster.
+  - Combined the Party **Roster** tab's stacked leader settings bar and invite bar into a single slim row with inline player invite and a **Rules** dropdown menu for Loot Method, Loot Threshold, Raid/Party conversion, and two-step **Reset All Instances**.
 - **Higher max window resize bounds** (#119): increased Squawker's maximum resizable window dimensions from 900×800 to 1400×1100 and widened Settings max content width to 560px so larger monitors are used comfortably.
 
 ### Fixed

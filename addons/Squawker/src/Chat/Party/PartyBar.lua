@@ -1,7 +1,6 @@
 ---@type string, SquawkerNS
 local _, ns = ...
 
-local Theme = ns.Theme
 local Store = ns.Store
 local Actions = ns.Actions
 local Widgets = ns.Widgets
@@ -130,112 +129,6 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     ui.partyLootFilterBtn:Hide()
     Widgets.AttachTooltip(ui.partyLootFilterBtn, "Loot Quality Filter", "Cycle between Uncommon+ (default), Rare+, and Epic+.")
 
-    ui.partyPullBtn = Widgets.CreateActionButton(partyTabBar, "Pull", function(_, button)
-        if button == "RightButton" then
-            Widgets.ShowContextMenu("Pull Countdown", {
-                { label = "Pull in 5s", onClick = function() Actions.DoPullCountdown(5) end },
-                { label = "Pull in 10s", onClick = function() Actions.DoPullCountdown(10) end },
-                { label = "Pull in 15s", onClick = function() Actions.DoPullCountdown(15) end },
-                { isDivider = true },
-                { label = "Cancel Countdown", color = Theme.DANGER, onClick = function() Actions.DoPullCountdown(0) end },
-            })
-        else
-            Actions.DoPullCountdown(10)
-        end
-    end)
-    ui.partyPullBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyPullBtn:SetSize(42, 22)
-    ui.partyPullBtn:SetPoint("RIGHT", partyTabBar, "RIGHT", 0, 0)
-    ui.partyPullBtn:Hide()
-    Widgets.AttachTooltip(ui.partyPullBtn, "Pull Timer", "Left-click: 10s countdown  ·  Right-click: 5s / 10s / 15s / Cancel.")
-
-    ui.partyReadyBtn = Widgets.CreateActionButton(partyTabBar, "Ready", function(_, button)
-        if button == "RightButton" then
-            Widgets.ShowContextMenu("Group Check", {
-                { label = "Start Ready Check", onClick = function() Actions.DoReadyCheck() end },
-                { label = "Start Role Poll", onClick = function() Actions.DoRolePoll() end },
-            }, { anchor = ui.partyReadyBtn })
-        else
-            Actions.DoReadyCheck()
-        end
-    end)
-    ui.partyReadyBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ui.partyReadyBtn:SetSize(48, 22)
-    ui.partyReadyBtn:SetPoint("RIGHT", ui.partyPullBtn, "LEFT", -4, 0)
-    ui.partyReadyBtn:Hide()
-    Widgets.AttachTooltip(ui.partyReadyBtn, "Ready Check & Role Poll", "Left-click: start a ready check  ·  Right-click: Ready Check or Role Poll.")
-
-    ui.partyQuestsBtn = Widgets.CreateActionButton(partyTabBar, "Quests", function()
-        local quests = Actions.GetShareableQuests and Actions.GetShareableQuests() or {}
-        local autoAccept = Store.GetAutoAcceptSharedQuests and Store.GetAutoAcceptSharedQuests() or false
-        local autoAcceptItem = {
-            label = (autoAccept and "[x] " or "[ ] ") .. "Auto-accept Shared Quests",
-            onClick = function()
-                if Store.SetAutoAcceptSharedQuests then
-                    Store.SetAutoAcceptSharedQuests(not autoAccept)
-                    if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
-                        ns.UI.SettingsWindow.Refresh()
-                    end
-                end
-            end,
-        }
-        if #quests == 0 then
-            Widgets.ShowContextMenu("Share Quests", {
-                { label = "No shareable quests in your quest log", disabled = true },
-                { isDivider = true },
-                autoAcceptItem,
-            }, { anchor = ui.partyQuestsBtn })
-            return
-        end
-        local onMapCount = 0
-        for i = 1, #quests do
-            if quests[i].isOnMap then
-                onMapCount = onMapCount + 1
-            end
-        end
-        ---@type SquawkerContextMenuItem[]
-        local items = {
-            {
-                label = "Share All Shareable Quests (" .. #quests .. ")",
-                color = Theme.GOLD_HIGHLIGHT,
-                onClick = function()
-                    if Actions.ShareAllQuestsWithParty then
-                        Actions.ShareAllQuestsWithParty(false)
-                    end
-                end,
-            },
-        }
-        if onMapCount > 0 and onMapCount < #quests then
-            table.insert(items, {
-                label = "Share Current Zone Quests (" .. onMapCount .. ")",
-                onClick = function()
-                    if Actions.ShareAllQuestsWithParty then
-                        Actions.ShareAllQuestsWithParty(true)
-                    end
-                end,
-            })
-        end
-        table.insert(items, { isDivider = true })
-        for i = 1, math.min(#quests, 15) do
-            local q = quests[i]
-            table.insert(items, {
-                label = q.title .. (q.isOnMap and "  |cff7c8798(Here)|r" or ""),
-                onClick = function()
-                    if Actions.ShareQuestWithParty then
-                        Actions.ShareQuestWithParty(q.questID, q.title)
-                    end
-                end,
-            })
-        end
-        table.insert(items, { isDivider = true })
-        table.insert(items, autoAcceptItem)
-        Widgets.ShowContextMenu("Share Quests", items, { anchor = ui.partyQuestsBtn })
-    end)
-    ui.partyQuestsBtn:SetSize(52, 22)
-    ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyReadyBtn, "LEFT", -4, 0)
-    ui.partyQuestsBtn:Hide()
-    Widgets.AttachTooltip(ui.partyQuestsBtn, "Share Quests", "Share all shareable quests or pick an individual quest to share with your group.")
-
     -- Compact dropdown tab selector used only when narrow width + right-side action buttons cannot fit all 5 tabs
     ui.partyCompactTabBtn = Widgets.CreateActionButton(partyTabBar, "Chat", function()
         local activeMembers = state._partyTabMemberCount or 0
@@ -328,9 +221,6 @@ function ChatUI.LayoutPartyTabBar()
         ui.partyAwardsAnnounceBtn,
         ui.partyStatsMetricBtn,
         ui.partyLootFilterBtn,
-        ui.partyPullBtn,
-        ui.partyReadyBtn,
-        ui.partyQuestsBtn,
     }
     local shownRight = 0
     for i = 1, #rightButtons do
@@ -420,8 +310,8 @@ end
 ---@param isParty boolean
 ---@param activeParty? SquawkerPartyThread
 ---@param isLiveParty boolean
----@param canManageParty boolean
-function ChatUI.UpdatePartyTabBar(isParty, activeParty, isLiveParty, canManageParty)
+---@param _canManageParty? boolean
+function ChatUI.UpdatePartyTabBar(isParty, activeParty, isLiveParty, _canManageParty)
     if not ui.partyTabBar then
         return
     end
@@ -472,25 +362,6 @@ function ChatUI.UpdatePartyTabBar(isParty, activeParty, isLiveParty, canManagePa
         if isStatsSub and Actions.GetPartyStatMetric and ui.partyStatsMetricBtn._label then
             local metric = Actions.GetPartyStatMetric(state.partyStatsMetricKey)
             ui.partyStatsMetricBtn._label:SetText("|cff" .. metric.hex .. metric.label .. "|r")
-        end
-    end
-    local showGroupActions = (not isLootSub) and (not isStatsSub) and (not isAwardsSub)
-    if ui.partyReadyBtn then
-        ui.partyReadyBtn:SetShown(showGroupActions and canManageParty)
-    end
-    if ui.partyPullBtn then
-        ui.partyPullBtn:SetShown(showGroupActions and canManageParty)
-    end
-    if ui.partyQuestsBtn then
-        local showQuests = showGroupActions and isLiveParty
-        ui.partyQuestsBtn:SetShown(showQuests)
-        if showQuests then
-            ui.partyQuestsBtn:ClearAllPoints()
-            if canManageParty and ui.partyReadyBtn then
-                ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyReadyBtn, "LEFT", -4, 0)
-            else
-                ui.partyQuestsBtn:SetPoint("RIGHT", ui.partyTabBar, "RIGHT", 0, 0)
-            end
         end
     end
 
