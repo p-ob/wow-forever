@@ -264,5 +264,185 @@ return function(T)
                 T.assertEqual(#party.messages, 8, "data after end marker rejected")
             end,
         },
+        {
+            name = "Loot merge keeps duplicate copies separate one-to-one and never evicts newer local drops at the cap",
+            fn = function()
+                Mock.Reset()
+                setupCommMock()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                local party = setupGroup(ns)
+                local now = Mock.GetState().now
+                local link = "|cff0070dd|Hitem:5194::::::::20:::::::|h[Taskmaster Axe]|h|r"
+
+                party.loot = {}
+                local twoCopies = {
+                    { t = now - 100, itemLink = link, winnerName = "Borin", winnerKey = "Borin-Camelot", winnerRollType = "need", rolls = {} },
+                    { t = now - 90, itemLink = link, winnerName = "Elara", winnerKey = "Elara-Camelot", winnerRollType = "greed", rolls = {} },
+                }
+                local added = ns.Store.MergeBackfilledPartyLoot(party, twoCopies)
+                T.assertEqual(added, 2, "two copies of the same item won by different players stay separate")
+                local again = ns.Store.MergeBackfilledPartyLoot(party, twoCopies)
+                T.assertEqual(again, 0, "retrying the same two records stays idempotent")
+                T.assertEqual(#party.loot, 2, "still exactly two drops")
+
+                -- A local drop won by someone else is never treated as the shared drop
+                party.loot = {
+                    { id = "l1", t = now - 100, itemLink = link, itemName = "Taskmaster Axe", itemID = 5194, quality = 3, winnerName = "Aria", winnerKey = "Aria Thornfield-Camelot", rolls = {} },
+                }
+                local added2 = ns.Store.MergeBackfilledPartyLoot(party, { twoCopies[1] })
+                T.assertEqual(added2, 1, "different winner means a different drop")
+                local winners = {}
+                for i = 1, #party.loot do
+                    winners[party.loot[i].winnerName or ""] = true
+                end
+                T.assertTrue(winners["Borin"] and winners["Aria"], "both drops kept and local winner untouched")
+
+                -- At the 200-drop cap, an older shared drop of equal quality is evicted instead of a newer local one
+                party.loot = {}
+                for i = 1, 200 do
+                    table.insert(party.loot, { id = "l" .. i, t = now - 1000 + i, itemLink = link, itemName = "Taskmaster Axe", itemID = 5194, quality = 3, rolls = {} })
+                end
+                local newestId = party.loot[200].id
+                ns.Store.MergeBackfilledPartyLoot(party, {
+                    { t = now - 5000, itemLink = "|cff0070dd|Hitem:5191::::::::20:::::::|h[Cruel Barb]|h|r", winnerName = "Borin", rolls = {} },
+                })
+                T.assertEqual(#party.loot, 200, "cap respected")
+                T.assertEqual(party.loot[200].id, newestId, "newest local drop survives")
+                local foundShared = false
+                for i = 1, #party.loot do
+                    if party.loot[i].backfilled then
+                        foundShared = true
+                    end
+                end
+                T.assertFalse(foundShared, "older shared drop was the one evicted")
+            end,
+        },
+        {
+            name = "Exact identity, member-only claims, revalidation, empty-response silence, reset, timeout, and pacing",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommMock()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                local party = setupGroup(ns)
+                local PB = ns.PartyBackfill
+
+                -- Exact identity: same short name on another realm is not a group member
+                T.assertTrue(PB.IsGroupMember("Borin-Camelot", party), "exact grouped identity accepted")
+                T.assertFalse(PB.IsGroupMember("Borin-OtherRealm", party), "same short name on another realm rejected")
+                T.assertNil(ns.Actions.FindGroupUnitToken("Borin-OtherRealm"), "unit lookup requires exact identity")
+
+                for i = 1, 3 do
+                    ns.Store.RecordPartyMessage("Elara-Camelot", "Elara", "MAGE", "history line " .. i, "Party")
+                end
+                local function clearSent()
+                    for i = #api.sent, 1, -1 do
+                        table.remove(api.sent, i)
+                    end
+                end
+                clearSent()
+
+                -- A claim from a non-member does not cancel our response
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, ns.Comm.EncodeFrames("PBQ", "aaaa0001~0~0~0")[1], "PARTY", "Borin-Camelot")
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, ns.Comm.EncodeFrames("PBC", "aaaa0001")[1], "PARTY", "Stranger-Camelot")
+                Mock.FlushTimers()
+                T.assertEqual(#filterSent(api.sent, "PBC"), 1, "non-member claim ignored; we still respond")
+                clearSent()
+                ns.PartyBackfill.ResetState()
+
+                -- Nothing newer than the requester's watermark: stay silent (no claim, no end-only reply)
+                local future = Mock.GetState().now + 10000
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, ns.Comm.EncodeFrames("PBQ", "aaaa0002~" .. future .. "~" .. future .. "~0")[1], "PARTY", "Borin-Camelot")
+                Mock.FlushTimers()
+                T.assertEqual(#filterSent(api.sent, "PBC"), 0, "no claim when only the end marker would be sent")
+                ns.PartyBackfill.ResetState()
+
+                -- Requester leaves during the election delay: cancel instead of whispering their old party's data
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, ns.Comm.EncodeFrames("PBQ", "aaaa0003~0~0~0")[1], "PARTY", "Borin-Camelot")
+                Mock.SetUnit("party1", nil)
+                for key, m in pairs(party.members) do
+                    if key:lower() == "borin-camelot" then
+                        m.left = true
+                    end
+                end
+                Mock.FlushTimers()
+                T.assertEqual(#filterSent(api.sent, "PBC"), 0, "no claim after requester left the group")
+                T.assertEqual(#filterSent(api.sent, "PBD"), 0, "no data whispered to a former member")
+            end,
+        },
+        {
+            name = "Requester waits past the longest election delay, run reset blocks stale stats, and new parties bypass cooldown",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommMock()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                local party = setupGroup(ns)
+                local PB = ns.PartyBackfill
+
+                Mock.AdvanceTime(4.5, true)
+                local reqs = filterSent(api.sent, "PBQ")
+                T.assertEqual(#reqs, 1, "join request sent")
+                local firstPending = PB.GetPendingRequest()
+                T.assertNotNil(firstPending, "request pending")
+
+                -- The slowest possible responder (rank 10+) waits up to 9.4s; the request must still be open
+                Mock.AdvanceTime(PB.ComputeResponderDelay(10, false, 0.4) + 0.1, true)
+                T.assertEqual(PB.GetPendingRequest(), firstPending, "request not timed out before the slowest responder")
+                T.assertEqual(#filterSent(api.sent, "PBQ"), 1, "no premature retry")
+
+                -- Run reset after the request: shared stats from the old run are rejected
+                local nonce = firstPending.nonce
+                ns.Store.ResetPartyRunData(party.id)
+                local statsPayload = nonce .. "~S~damage~5000~9000~120~k1;Borin-Camelot;Borin;HUNTER;;5000;41.6;"
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, ns.Comm.EncodeFrames("PBD", statsPayload)[1], "WHISPER", "Borin-Camelot")
+                T.assertNil(party.backfilledStats, "stats from before the reset are not restored")
+
+                -- Leaving and joining a different group within the cooldown still sends a new request
+                Mock.FireEvent("GROUP_LEFT", 1)
+                Mock.SetState({ inGroup = true })
+                Mock.FireEvent("GROUP_JOINED", 1, "Party-BF-2")
+                local before = #filterSent(api.sent, "PBQ")
+                Mock.AdvanceTime(4.5, true)
+                T.assertEqual(#filterSent(api.sent, "PBQ"), before + 1, "new party gets its own catch-up request")
+            end,
+        },
+        {
+            name = "Responder waits for every frame of the last data packet before sending the end marker",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommMock()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                setupGroup(ns)
+                for i = 1, 16 do
+                    ns.Store.RecordPartyMessage("Elara-Camelot", "Elara", "MAGE", "a fairly long history line number " .. i .. " to force multi-frame packets", "Party")
+                end
+                for i = #api.sent, 1, -1 do
+                    table.remove(api.sent, i)
+                end
+
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, ns.Comm.EncodeFrames("PBQ", "ffff0001~0~0~0")[1], "PARTY", "Borin-Camelot")
+                for _ = 1, 400 do
+                    Mock.AdvanceTime(0.1, true)
+                end
+
+                local endIdx, lastDataIdx = nil, 0
+                for i = 1, #api.sent do
+                    local s = api.sent[i]
+                    if s.chatType == "WHISPER" then
+                        if s.message:find("ffff0001~E", 1, true) then
+                            endIdx = i
+                        else
+                            lastDataIdx = i
+                        end
+                    end
+                end
+                T.assertNotNil(endIdx, "end marker sent")
+                T.assertTrue(lastDataIdx > 0, "data frames sent")
+                T.assertTrue(endIdx > lastDataIdx, "end marker arrives after every data frame")
+            end,
+        },
     })
 end

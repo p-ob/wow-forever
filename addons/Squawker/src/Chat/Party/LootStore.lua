@@ -802,8 +802,17 @@ local function compareLootTime(a, b)
     return (a.t or 0) < (b.t or 0)
 end
 
+---@param s? string
+---@return string
+local function lowerOrEmpty(s)
+    return (type(s) == "string") and s:lower() or ""
+end
+
 ---Merges loot records shared by a groupmate into `thread` without duplicating drops already recorded locally.
+---Each incoming record matches at most one local drop (one-to-one), and a drop already won by a different
+---player is never treated as the same drop, so duplicate copies of an item stay separate.
 ---Existing entries only gain missing winner info and rolls from players not yet recorded; local data always wins.
+---New shared entries are inserted in time order before pruning, so they cannot evict newer local drops.
 ---@param thread SquawkerPartyThread
 ---@param incoming SquawkerPartyLootItem[]
 ---@return integer added, integer updated
@@ -813,6 +822,8 @@ function Store.MergeBackfilledPartyLoot(thread, incoming)
     end
     thread.loot = thread.loot or {}
     local added, updated = 0, 0
+    ---@type table<SquawkerPartyLootItem, boolean>
+    local usedThisMerge = {}
     for i = 1, #incoming do
         local inc = incoming[i]
         local link = type(inc) == "table" and inc.itemLink or nil
@@ -821,25 +832,69 @@ function Store.MergeBackfilledPartyLoot(thread, incoming)
             and not (thread.runResetAt and incT < thread.runResetAt)
         then
             local incName, incID = parseItemLinkMeta(link)
+            local incWinner = lowerOrEmpty(inc.winnerKey or inc.winnerName)
+
+            -- Prefer a drop with the same winner, then an unresolved drop; never a drop won by someone else.
             ---@type SquawkerPartyLootItem?
             local match = nil
+            local matchScore = -1
+            local matchDelta = math.huge
             for j = #thread.loot, 1, -1 do
                 local e = thread.loot[j]
-                if math.abs((e.t or 0) - incT) <= BACKFILL_LOOT_MATCH_WINDOW
+                local delta = math.abs((e.t or 0) - incT)
+                if not usedThisMerge[e]
+                    and delta <= BACKFILL_LOOT_MATCH_WINDOW
                     and isSameLootItem(e.itemLink, e.itemID, e.itemName, link, incID, incName)
                 then
-                    match = e
-                    break
+                    local eWinner = lowerOrEmpty(e.winnerKey or e.winnerName)
+                    local score = -1
+                    if eWinner ~= "" and incWinner ~= "" then
+                        score = (eWinner == incWinner) and 2 or -1
+                    else
+                        score = 1
+                    end
+                    if score > matchScore or (score == matchScore and score >= 0 and delta < matchDelta) then
+                        if score >= 0 then
+                            match = e
+                            matchScore = score
+                            matchDelta = delta
+                        end
+                    end
                 end
             end
 
             local entry = match
             local changed = false
-            if not entry then
-                entry = createLootEntry(thread, link, nil, inc.quantity, false)
-                if entry then
-                    entry.t = math.floor(incT)
-                    entry.backfilled = true
+            if entry then
+                usedThisMerge[entry] = true
+            else
+                local itemName, itemID, quality, icon = parseItemLinkMeta(link)
+                if (quality or 1) >= MIN_STORED_LOOT_QUALITY then
+                    lootSeq = lootSeq + 1
+                    ---@type SquawkerPartyLootItem
+                    local newEntry = {
+                        id = "bf-" .. tostring(math.floor(incT)) .. "-" .. tostring(lootSeq),
+                        t = math.floor(incT),
+                        itemLink = link,
+                        itemName = itemName,
+                        itemID = itemID,
+                        quality = quality,
+                        icon = icon,
+                        quantity = (type(inc.quantity) == "number" and inc.quantity > 1) and math.floor(inc.quantity) or nil,
+                        rolls = {},
+                        backfilled = true,
+                    }
+                    -- Insert in chronological position so pruning evicts by age/quality correctly
+                    local insertAt = #thread.loot + 1
+                    for j = #thread.loot, 1, -1 do
+                        if (thread.loot[j].t or 0) <= newEntry.t then
+                            break
+                        end
+                        insertAt = j
+                    end
+                    table.insert(thread.loot, insertAt, newEntry)
+                    usedThisMerge[newEntry] = true
+                    entry = newEntry
                     added = added + 1
                 end
             end
@@ -891,6 +946,7 @@ function Store.MergeBackfilledPartyLoot(thread, incoming)
     end
     if added > 0 then
         table.sort(thread.loot, compareLootTime)
+        prunePartyLoot(thread.loot)
     end
     return added, updated
 end

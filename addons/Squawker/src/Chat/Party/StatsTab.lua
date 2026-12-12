@@ -595,9 +595,10 @@ function ChatUI.RenderPartyStats(party)
         end
 
         data = Actions.GetDamageMeterSessionData(sessionOpt, state.partyStatsMetricKey)
-        -- Fall back to run stats shared by a groupmate until the local meter has its own data (mid-run join)
+        -- Fall back to run stats shared by a groupmate until the local meter has its own data (mid-run join).
+        -- Shared stats are whole-run totals, so only use them for the Overall selection.
         local hasLive = data ~= nil and type(data.sources) == "table" and #data.sources > 0
-        if not hasLive and party and type(party.backfilledStats) == "table" and Actions.GetArchivedPartyStatsData then
+        if not hasLive and sessionOpt and sessionOpt.key == "overall" and party and type(party.backfilledStats) == "table" and Actions.GetArchivedPartyStatsData then
             ---@diagnostic disable-next-line: missing-fields
             local sharedHolder = { stats = party.backfilledStats } ---@type SquawkerPartyThread
             local shared = Actions.GetArchivedPartyStatsData(sharedHolder, state.partyStatsMetricKey)

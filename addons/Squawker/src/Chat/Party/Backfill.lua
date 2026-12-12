@@ -16,13 +16,17 @@ local MESSAGE_SKEW_WINDOW = 120
 local LOOT_SKEW_WINDOW = 300
 
 local REQUEST_COOLDOWN = 60
-local REQUEST_TIMEOUT = 8
-local REQUEST_TTL = 45
+-- Must exceed the longest responder election delay (1.0 + 10 * 0.8 + 0.4 = 9.4s)
+local REQUEST_TIMEOUT = 14
+local REQUEST_TTL = 60
 local MAX_REQUEST_ATTEMPTS = 2
 local MAX_SEND_RETRIES = 6
 local SEND_RETRY_DELAY = 5
 local RESPONDER_COOLDOWN = 30
 local PAYLOAD_PACE = 0.5
+-- Comm sends the first frame immediately and the rest 0.2s apart; wait a bit longer per frame
+local FRAME_PACE = 0.25
+local END_MARKER_DELAY = 1.0
 local MAX_PAYLOAD_RETRIES = 5
 
 local MESSAGES_PER_PACKET = 8
@@ -46,10 +50,16 @@ local listeners = {}
 ---@field statsAccepted boolean
 ---@field attempt integer
 ---@field reason string
+---@field runResetAt? integer Party run-reset generation when the request was sent
+
+---@class SquawkerBackfillWatermarks
+---@field msg integer
+---@field loot integer
 
 ---@type SquawkerBackfillRequest?
 local pending = nil
-local lastRequestAt = 0
+---@type table<string, number>
+local lastRequestAtByParty = {}
 local scheduleToken = 0
 
 ---@type table<string, { token: integer }>
@@ -419,8 +429,9 @@ local sendRequest
 
 ---@param attempt integer
 ---@param reason string
----@param sendTries? integer
-sendRequest = function(attempt, reason, sendTries)
+---@param sendTries integer
+---@param watermarks? SquawkerBackfillWatermarks Captured before any catch-up so new traffic can't hide missing history
+sendRequest = function(attempt, reason, sendTries, watermarks)
     if not (Comm and Comm.Send) then
         return
     end
@@ -435,28 +446,39 @@ sendRequest = function(attempt, reason, sendTries)
         return
     end
 
-    local sinceMsgT, sinceLootT = getLocalWatermarks(party)
+    -- Cooldown is per party, so joining a different group still gets its own catch-up
+    if attempt == 1 and sendTries == 0 then
+        local lastAt = lastRequestAtByParty[party.id]
+        if lastAt and (nowMono() - lastAt) < REQUEST_COOLDOWN then
+            return
+        end
+    end
+
+    if not watermarks then
+        local m, l = getLocalWatermarks(party)
+        watermarks = { msg = m, loot = l }
+    end
     local wantStats = (reason == "join") and (party.stats == nil) and (party.backfilledStats == nil)
     local nonce = newNonce()
     local payload = table.concat({
         nonce,
-        tostring(sinceMsgT),
-        tostring(sinceLootT),
+        tostring(watermarks.msg),
+        tostring(watermarks.loot),
         wantStats and "1" or "0",
     }, "~")
 
     local ok, why = Comm.Send("PBQ", payload, channel)
     if not ok then
-        local tries = (sendTries or 0) + 1
+        local tries = sendTries + 1
         if (why == "lockdown" or why == "rate_limited") and tries < MAX_SEND_RETRIES and C_Timer and C_Timer.After then
             C_Timer.After(SEND_RETRY_DELAY, function()
-                sendRequest(attempt, reason, tries)
+                sendRequest(attempt, reason, tries, watermarks)
             end)
         end
         return
     end
 
-    lastRequestAt = nowMono()
+    lastRequestAtByParty[party.id] = nowMono()
     pending = {
         nonce = nonce,
         channel = channel,
@@ -466,6 +488,7 @@ sendRequest = function(attempt, reason, sendTries)
         statsAccepted = wantStats,
         attempt = attempt,
         reason = reason,
+        runResetAt = party.runResetAt,
     }
 
     if C_Timer and C_Timer.After then
@@ -473,7 +496,7 @@ sendRequest = function(attempt, reason, sendTries)
             if pending and pending.nonce == nonce and not pending.responderKey then
                 pending = nil
                 if attempt < MAX_REQUEST_ATTEMPTS then
-                    sendRequest(attempt + 1, reason, 0)
+                    sendRequest(attempt + 1, reason, 0, watermarks)
                 end
             end
         end)
@@ -481,11 +504,21 @@ sendRequest = function(attempt, reason, sendTries)
 end
 
 ---Schedules a backfill request after joining a group or reloading while in one.
+---Watermarks are captured now: zero for a new join (fetch full recent history), or the saved
+---pre-catch-up values for reload/login, and are preserved across retries.
 ---@param reason "join"|"reload"|"login"
 ---@param delay? number
 function PartyBackfill.ScheduleRequest(reason, delay)
-    if lastRequestAt > 0 and (nowMono() - lastRequestAt) < REQUEST_COOLDOWN then
-        return
+    ---@type SquawkerBackfillWatermarks?
+    local watermarks = nil
+    if reason == "join" then
+        watermarks = { msg = 0, loot = 0 }
+    else
+        local party = Store and Store.GetActiveParty and Store.GetActiveParty() or nil
+        if party and party.active then
+            local m, l = getLocalWatermarks(party)
+            watermarks = { msg = m, loot = l }
+        end
     end
     scheduleToken = scheduleToken + 1
     local myToken = scheduleToken
@@ -493,10 +526,7 @@ function PartyBackfill.ScheduleRequest(reason, delay)
         if myToken ~= scheduleToken then
             return
         end
-        if lastRequestAt > 0 and (nowMono() - lastRequestAt) < REQUEST_COOLDOWN then
-            return
-        end
-        sendRequest(1, reason, 0)
+        sendRequest(1, reason, 0, watermarks)
     end
     if C_Timer and C_Timer.After and (delay or 0) > 0 then
         C_Timer.After(delay, fire)
@@ -522,6 +552,10 @@ local function acceptFromResponder(sender, nonce)
     end
     if not PartyBackfill.IsGroupMember(sender.key, party) then
         return nil
+    end
+    -- A run reset since the request means shared stats belong to the previous run
+    if (party.runResetAt or 0) ~= (pending.runResetAt or 0) then
+        pending.statsAccepted = false
     end
     local senderLower = sender.key:lower()
     if pending.responderKey == nil then
@@ -659,6 +693,10 @@ local function onBackfillClaim(payload, sender, channel)
     if type(nonce) ~= "string" or nonce == "" then
         return
     end
+    -- Only a confirmed current group member's claim may cancel responders or lock in the requester
+    if not PartyBackfill.IsGroupMember(sender.key, getPartyForChannel(channel)) then
+        return
+    end
     claimedNonces[nonce] = true
     -- Responder side: another member already claimed this request, so cancel ours.
     local sched = scheduledResponses[nonce]
@@ -761,11 +799,19 @@ function PartyBackfill.BuildResponsePayloads(nonce, party, sinceMsgT, sinceLootT
     return payloads
 end
 
+---Whispers response payloads one at a time. Each packet waits for all of its Comm frames to go out
+---(the first is sent immediately, the rest 0.2s apart) before the next starts, and the end marker gets an
+---extra delay so it can never arrive before the last data packet finishes reassembling.
+---Stops if `isStillValid()` returns false (requester left, or this client left the group).
 ---@param payloads string[]
 ---@param target string
-local function sendPayloads(payloads, target)
+---@param isStillValid fun(): boolean
+local function sendPayloads(payloads, target, isStillValid)
     local function sendAt(idx, retries)
         if idx > #payloads or not Comm or (Comm.IsMessagingRestricted and Comm.IsMessagingRestricted()) then
+            return
+        end
+        if not isStillValid() then
             return
         end
         local ok, reason = false, "unsupported"
@@ -781,8 +827,14 @@ local function sendPayloads(payloads, target)
             return
         end
         if idx < #payloads then
+            local frames = Comm.EncodeFrames and Comm.EncodeFrames("PBD", payloads[idx]) or nil
+            local frameCount = (type(frames) == "table") and #frames or 1
+            local wait = (frameCount * FRAME_PACE) + PAYLOAD_PACE
+            if idx + 1 == #payloads then
+                wait = wait + END_MARKER_DELAY
+            end
             if C_Timer and C_Timer.After then
-                C_Timer.After(PAYLOAD_PACE, function()
+                C_Timer.After(wait, function()
                     sendAt(idx + 1, 0)
                 end)
             else
@@ -825,8 +877,17 @@ local function onBackfillRequest(payload, sender, channel)
 
     local hasMessages = type(party.messages) == "table" and #party.messages > 0
     local hasLoot = type(party.loot) == "table" and #party.loot > 0
-    if not hasMessages and not hasLoot then
+    if not hasMessages and not hasLoot and not wantStats then
         return
+    end
+
+    local partyId = party.id
+    local requesterKey = sender.key
+    ---Re-checks that this response still belongs to an active group the requester is still in.
+    ---@return boolean
+    local function isStillValid()
+        local p = Store and Store.GetPartyById and Store.GetPartyById(partyId) or nil
+        return (p ~= nil) and p.active and PartyBackfill.IsGroupMember(requesterKey, p)
     end
 
     local selfKey = (Util.GetSelfIdentity and Util.GetSelfIdentity()) or ""
@@ -849,17 +910,29 @@ local function onBackfillRequest(payload, sender, channel)
         if Comm.IsMessagingRestricted and Comm.IsMessagingRestricted() then
             return
         end
+        if not isStillValid() then
+            return
+        end
+        local current = Store.GetPartyById(partyId)
+        if not current then
+            return
+        end
+        if wantStats and not (InCombatLockdown and InCombatLockdown()) and ns.Actions and ns.Actions.SnapshotActivePartyStats then
+            pcall(ns.Actions.SnapshotActivePartyStats, current)
+        end
+        -- Build first: if there's nothing newer than the requester already has (only the end marker),
+        -- stay silent so a member who does have the missing history can claim instead.
+        local payloads = PartyBackfill.BuildResponsePayloads(nonce, current, sinceMsgT, sinceLootT, wantStats)
+        if #payloads <= 1 then
+            return
+        end
         local claimed = Comm.Send("PBC", nonce, channel)
         if not claimed then
             return
         end
         claimedNonces[nonce] = true
         responderCooldowns[senderLower] = nowMono()
-        if wantStats and not (InCombatLockdown and InCombatLockdown()) and ns.Actions and ns.Actions.SnapshotActivePartyStats then
-            pcall(ns.Actions.SnapshotActivePartyStats, party)
-        end
-        local payloads = PartyBackfill.BuildResponsePayloads(nonce, party, sinceMsgT, sinceLootT, wantStats)
-        sendPayloads(payloads, sender.key)
+        sendPayloads(payloads, requesterKey, isStillValid)
     end
 
     if C_Timer and C_Timer.After then
@@ -883,7 +956,7 @@ end
 ---Resets transient state (intended for unit tests).
 function PartyBackfill.ResetState()
     pending = nil
-    lastRequestAt = 0
+    lastRequestAtByParty = {}
     scheduleToken = scheduleToken + 1
     scheduledResponses = {}
     claimedNonces = {}

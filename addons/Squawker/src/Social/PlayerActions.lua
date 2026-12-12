@@ -118,29 +118,54 @@ function Actions.FindUnitToken(playerKey, displayName, playerGuid)
     return nil
 end
 
----Finds a party/raid unit token for `playerKey`, scanning only group units (never target/mouseover/focus).
----Returns nil when the player is not in the local player's current group or their unit names are secret.
+---Finds a party/raid unit token whose full identity exactly matches `playerKey`, scanning only group units
+---(never target/mouseover/focus). Used for authorization, so short-name or first-name matches are not accepted;
+---WoW: Forever surnames are resolved via `GetPlayerInfoByGUID`. Returns nil when names are secret.
 ---@param playerKey string
----@param displayName? string
 ---@return UnitToken?
-function Actions.FindGroupUnitToken(playerKey, displayName)
+function Actions.FindGroupUnitToken(playerKey)
     if type(playerKey) ~= "string" or playerKey == "" then
         return nil
     end
-    local targetShortLower = Util.StripRealm(displayName or playerKey):lower()
-    local targetFirstLower = targetShortLower:match("^(%S+)")
+    local wantLower = Util.NormalizePlayer(playerKey):lower()
+
+    local function unitExactlyMatches(unit)
+        if not UnitExists or not UnitExists(unit) then
+            return false
+        end
+        local uName, uRealm = UnitName(unit)
+        if Util.HasSecret(uName, uRealm) or type(uName) ~= "string" or uName == "" then
+            return false
+        end
+        local candidates = {}
+        local realm = (type(uRealm) == "string" and uRealm ~= "") and uRealm or nil
+        table.insert(candidates, realm and (uName .. "-" .. realm) or uName)
+        local guid = UnitGUID and UnitGUID(unit) or nil
+        if not Util.HasSecret(guid) and type(guid) == "string" and guid ~= "" and GetPlayerInfoByGUID then
+            local ok, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, guid)
+            if ok and not Util.HasSecret(infoName, infoRealm) and type(infoName) == "string" and infoName ~= "" then
+                local r = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or realm
+                table.insert(candidates, r and (infoName .. "-" .. r) or infoName)
+            end
+        end
+        for i = 1, #candidates do
+            if Util.NormalizePlayer(candidates[i]):lower() == wantLower then
+                return true
+            end
+        end
+        return false
+    end
+
     if IsInRaid and IsInRaid() then
         for i = 1, 40 do
-            local unit = "raid" .. i
-            if unitMatchesPlayer(unit, playerKey, targetShortLower, targetFirstLower, nil) then
-                return unit
+            if unitExactlyMatches("raid" .. i) then
+                return "raid" .. i
             end
         end
     elseif IsInGroup and IsInGroup() then
         for i = 1, 4 do
-            local unit = "party" .. i
-            if unitMatchesPlayer(unit, playerKey, targetShortLower, targetFirstLower, nil) then
-                return unit
+            if unitExactlyMatches("party" .. i) then
+                return "party" .. i
             end
         end
     end

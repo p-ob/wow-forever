@@ -1090,7 +1090,7 @@
 ---@class SquawkerActions
 -- PlayerActions (Social/PlayerActions.lua)
 ---@field FindUnitToken fun(playerKey: string, displayName?: string, playerGuid?: string): UnitToken?
----@field FindGroupUnitToken fun(playerKey: string, displayName?: string): UnitToken?
+---@field FindGroupUnitToken fun(playerKey: string): UnitToken?
 ---@field HydratePlayerInfo fun(playerKey: string): SquawkerPlayer?
 ---@field InspectPlayer fun(playerKey: string, player?: SquawkerPlayer)
 ---@field WhisperPlayer fun(playerKey: string, player?: SquawkerPlayer)
