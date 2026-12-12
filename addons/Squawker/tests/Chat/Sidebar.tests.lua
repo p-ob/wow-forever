@@ -282,5 +282,67 @@ return function(T)
                 T.assertEqual(openedPartyTab, "stats", "View Combat Stats opens stats sub-tab")
             end,
         },
+        {
+            name = "Sidebar channel hover tooltip shows active zone for zoned and city channels",
+            fn = function()
+                Mock.Reset()
+                Mock.SetState({ zoneName = "Orgrimmar" })
+                Mock.Stub("GetChannelList", function()
+                    return 1, "General - Orgrimmar", false,
+                        2, "Trade - City", false,
+                        4, "World", false
+                end)
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local sidebarPane = CreateFrame("Frame", nil, UIParent)
+                sidebarPane:SetSize(180, 360)
+                ChatUI.BuildSidebar(sidebarPane)
+                ChatUI.RenderSidebar()
+
+                local tipLines = {}
+                local origAddLine = GameTooltip.AddLine
+                GameTooltip.AddLine = function(_, text)
+                    table.insert(tipLines, tostring(text or ""))
+                end
+
+                local function hoverChannel(chName)
+                    tipLines = {}
+                    for i = 1, #ChatUI.state.sidebarPool do
+                        local row = ChatUI.state.sidebarPool[i]
+                        if row and row:IsShown() and row.entry and row.entry.kind == "channel" and row.entry.channelName == chName then
+                            local onEnter = row:GetScript("OnEnter")
+                            onEnter(row)
+                            return true
+                        end
+                    end
+                    return false
+                end
+
+                local function hasTip(needle)
+                    for i = 1, #tipLines do
+                        if tipLines[i]:find(needle, 1, true) then
+                            return true
+                        end
+                    end
+                    return false
+                end
+
+                T.assertTrue(hoverChannel("General"), "found General row in sidebar")
+                T.assertTrue(hasTip("Active zone · Orgrimmar"), "General tooltip shows active zone")
+
+                T.assertTrue(hoverChannel("Local"), "found Local row in sidebar")
+                T.assertTrue(hasTip("Active zone · Orgrimmar (Say / Yell)"), "Local tooltip shows active zone and Say/Yell")
+
+                T.assertTrue(hoverChannel("Trade"), "found Trade row in sidebar")
+                T.assertTrue(hasTip("Active city channel · Orgrimmar"), "Trade tooltip shows active city zone")
+
+                T.assertTrue(hoverChannel("World"), "found World row in sidebar")
+                T.assertTrue(hasTip("Active channel"), "non-zoned channel shows Active channel status")
+
+                GameTooltip.AddLine = origAddLine
+            end,
+        },
     })
 end

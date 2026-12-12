@@ -92,6 +92,114 @@ return function(T)
             end,
         },
         {
+            name = "BuildDisplayLines collapses All Chat zoned channels into one divider with hover tooltip",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local base = 1795900000
+                local input = {
+                    { line = "g1", isMatch = false, timestamp = base + 10, zone = "Orgrimmar", zoneChannel = "General" },
+                    { line = "guild1", isMatch = false, timestamp = base + 20 },
+                    { line = "l1", isMatch = false, timestamp = base + 30, zone = "Thousand Needles", zoneChannel = "Local" },
+                    { line = "guild2", isMatch = false, timestamp = base + 40 },
+                    { line = "g2", isMatch = false, timestamp = base + 50, zone = "Thousand Needles", zoneChannel = "General" },
+                    { line = "l2", isMatch = false, timestamp = base + 60, zone = "Thousand Needles", zoneChannel = "Local" },
+                }
+
+                local out = ChatUI.BuildDisplayLines(input, false, nil, "Tanaris", { "General", "LocalDefense", "Local" })
+                T.assertEqual(#out, 8, "6 messages + 1 collapsed Thousand Needles divider + 1 Tanaris live footer")
+
+                local histDiv = out[3]
+                T.assertTrue(histDiv.isSessionBreak and histDiv.dividerTone == "zone", "historical zone divider inserted once")
+                T.assertTrue(histDiv.line:find("Entered Thousand Needles · 2 channels", 1, true) ~= nil, "historical divider collapses 2 distinct channels")
+                T.assertEqual(histDiv.dividerTooltipTitle, "Entered Thousand Needles", "historical tooltip title")
+                T.assertEqual(#histDiv.dividerTooltipLines, 3, "heading + 2 unique channels in historical tooltip")
+                T.assertTrue(histDiv.dividerTooltipLines[2]:find("Local", 1, true) ~= nil, "historical tooltip includes Local")
+                T.assertTrue(histDiv.dividerTooltipLines[3]:find("#General", 1, true) ~= nil, "historical tooltip includes General")
+
+                local liveDiv = out[8]
+                T.assertTrue(liveDiv.isSessionBreak and liveDiv.dividerTone == "zone", "live zone footer inserted")
+                T.assertEqual(liveDiv.line, "Entered Tanaris · 3 channels", "live footer shows 3-channel count")
+                T.assertEqual(liveDiv.dividerTooltipTitle, "Entered Tanaris", "live tooltip title")
+                T.assertEqual(#liveDiv.dividerTooltipLines, 4, "heading + 3 channels in live tooltip")
+
+                -- Single-channel live footer keeps concise label without '· 1 channels' while keeping tooltip
+                local singleLive = ChatUI.BuildDisplayLines({}, false, nil, "Tanaris", { "Local" })
+                T.assertEqual(#singleLive, 1, "empty history with 1 live channel")
+                T.assertEqual(singleLive[1].line, "Entered Tanaris", "single-channel live footer omits count")
+                T.assertEqual(#singleLive[1].dividerTooltipLines, 2, "single-channel live footer still includes tooltip")
+            end,
+        },
+        {
+            name = "RenderActiveConversation shows collapsed All Chat zone dividers, ignores city channels, and respects muted zoned channels",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local rightPane = CreateFrame("Frame", nil, UIParent)
+                rightPane:SetSize(560, 420)
+                ChatUI.BuildComposeBar(rightPane)
+                ChatUI.BuildConversationPane(rightPane)
+
+                Mock.SetState({ zoneName = "Tanaris" })
+                Mock.Stub("GetChannelList", function()
+                    return 1, "General - Tanaris", false,
+                        3, "LocalDefense - Tanaris", false
+                end)
+                ns.Store.RecordMessage("hello org", "Thrall-Camelot", "General", "General - Orgrimmar", "Player-1001-00001111", 101)
+                ns.Store.RecordMessage("wts enchants", "Goblin-Camelot", "Trade", "Trade - City", "Player-1001-00002222", 102)
+                ns.Store.RecordMessage("guild chat", "Rexxar-Camelot", "Guild", "Guild", "Player-1001-00003333", 103)
+                ns.Store.RecordMessage("say needles", "Cairne-Camelot", "Local", "Local - Thousand Needles", "Player-1001-00004444", 104)
+                ns.Store.RecordMessage("gen needles", "Voljin-Camelot", "General", "General - Thousand Needles", "Player-1001-00005555", 105)
+
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.RenderActiveConversation()
+
+                local zoneDividers = {}
+                for i = 1, ChatUI.state.msgDisplayCount do
+                    local row = ChatUI.state.msgPool[i]
+                    if row and row:IsShown() and row.isSessionBreak and row.dividerTooltipTitle then
+                        table.insert(zoneDividers, row)
+                    end
+                end
+                T.assertEqual(#zoneDividers, 2, "All Chat shows Thousand Needles transition + Tanaris live footer (no bogus City divider)")
+                T.assertTrue(zoneDividers[1].sessionLabel:GetText():find("Entered Thousand Needles · 2 channels", 1, true) ~= nil, "Thousand Needles divider collapses Local + General")
+                T.assertEqual(#zoneDividers[1].dividerTooltipLines, 3, "Thousand Needles tooltip has heading + 2 channels")
+                T.assertEqual(zoneDividers[2].sessionLabel:GetText(), "Entered Tanaris · 3 channels", "Tanaris live footer lists General, LocalDefense, and Local")
+                T.assertEqual(#zoneDividers[2].dividerTooltipLines, 4, "Tanaris live footer tooltip has heading + 3 channels")
+
+                -- Trigger OnEnter on the hoverable divider to confirm it populates GameTooltip without showing message hoverBg
+                local onEnter = zoneDividers[1]:GetScript("OnEnter")
+                T.assertTrue(type(onEnter) == "function", "divider row has OnEnter handler")
+                onEnter(zoneDividers[1])
+                T.assertFalse(zoneDividers[1].hoverBg:IsShown(), "hovering a zone divider does not show message hoverBg")
+                local onLeave = zoneDividers[1]:GetScript("OnLeave")
+                if onLeave then
+                    onLeave(zoneDividers[1])
+                end
+
+                -- Muting all location-scoped channels suppresses the live All Chat zone footer
+                ns.Store.ToggleChatChannelMuted("Local")
+                ns.Store.ToggleChatChannelMuted("General")
+                ns.Store.ToggleChatChannelMuted("LocalDefense")
+                ChatUI.RenderActiveConversation()
+
+                local hasTanarisFooter = false
+                for i = 1, ChatUI.state.msgDisplayCount do
+                    local row = ChatUI.state.msgPool[i]
+                    if row and row:IsShown() and row.isSessionBreak and row.sessionLabel:GetText():find("Entered Tanaris", 1, true) then
+                        hasTanarisFooter = true
+                    end
+                end
+                T.assertFalse(hasTanarisFooter, "live zone footer is suppressed when all location-scoped channels are muted")
+            end,
+        },
+        {
             name = "BuildDisplayLines handles empty input and caps rendered messages to the most recent 140",
             fn = function()
                 Mock.Reset()

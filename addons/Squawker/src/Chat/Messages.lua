@@ -156,6 +156,137 @@ local function resolveSelfSenderInfo()
     return Util.ColorizeName(displayName, classToken), displayName, classToken
 end
 
+---@param channelName? string
+---@return boolean
+local function isLocationScopedChannel(channelName)
+    return (type(channelName) == "string"
+        and ns.ZONE_SCOPED_CHANNELS and ns.ZONE_SCOPED_CHANNELS[channelName]
+        and not (ns.CITY_ONLY_CHANNELS and ns.CITY_ONLY_CHANNELS[channelName]))
+        and true or false
+end
+
+---@param channelName string
+---@return string
+local function formatZonedChannelTooltipLine(channelName)
+    local chColor = Util.GetChannelColor(channelName)
+    if channelName == "Local" then
+        return "• |cff" .. chColor .. "Local|r |cff8c96a6(Say / Yell)|r"
+    end
+    if ns.CITY_ONLY_CHANNELS and ns.CITY_ONLY_CHANNELS[channelName] then
+        return "• |cff" .. chColor .. "#" .. channelName .. "|r |cff8c96a6(city)|r"
+    end
+    return "• |cff" .. chColor .. "#" .. channelName .. "|r"
+end
+
+---@param zoneName string
+---@param channelCount integer
+---@param timestamp? integer
+---@return string
+local function buildZoneDividerLabel(zoneName, channelCount, timestamp)
+    local label = "Entered " .. zoneName
+    if channelCount > 1 then
+        label = label .. " · " .. tostring(channelCount) .. " channels"
+    end
+    if timestamp then
+        label = label .. " · " .. Util.FormatMessageTimestamp(timestamp)
+    end
+    return label
+end
+
+---@param zoneName string
+---@param channels string[]
+---@param isLive boolean
+---@return string title, string[] lines
+local function buildZoneDividerTooltip(zoneName, channels, isLive)
+    local title = "Entered " .. zoneName
+    local heading = isLive
+        and ("Active zoned chats in " .. zoneName .. ":")
+        or ("Zoned chats seen in " .. zoneName .. ":")
+    local tooltipLines = { heading }
+    for i = 1, #channels do
+        table.insert(tooltipLines, formatZonedChannelTooltipLine(channels[i]))
+    end
+    return title, tooltipLines
+end
+
+local ALL_CHAT_LOCATION_CHANNEL_ORDER = { "General", "LocalDefense", "Local" }
+local ALL_CHAT_CITY_CHANNEL_ORDER = { "Trade", "Services", "Trade (Services)", "Trade (Local)" }
+
+---@return string? liveZone, string[]? liveChannels
+local function getLiveAllChatZoneInfo()
+    local isMuted = Store.IsChatChannelMuted
+    ---@type string[]
+    local channels = {}
+    local seen = {}
+    local fallbackZone = nil
+
+    local function considerLocationChannel(chName)
+        if seen[chName] or not isLocationScopedChannel(chName) then
+            return
+        end
+        seen[chName] = true
+        if isMuted and isMuted(chName) then
+            return
+        end
+        if chName == "Local" then
+            table.insert(channels, chName)
+        elseif Actions.GetJoinedChannelInfo then
+            local info = Actions.GetJoinedChannelInfo(chName)
+            if info then
+                table.insert(channels, chName)
+                if not fallbackZone and type(info.zone) == "string" and info.zone ~= "" then
+                    fallbackZone = info.zone
+                end
+            end
+        end
+    end
+
+    for i = 1, #ALL_CHAT_LOCATION_CHANNEL_ORDER do
+        considerLocationChannel(ALL_CHAT_LOCATION_CHANNEL_ORDER[i])
+    end
+    if ns.ZONE_SCOPED_CHANNELS then
+        for chName in pairs(ns.ZONE_SCOPED_CHANNELS) do
+            considerLocationChannel(chName)
+        end
+    end
+
+    if #channels == 0 then
+        return nil, nil
+    end
+
+    local currentZone = Util.SafeString((GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil)
+    local liveZone = currentZone or fallbackZone
+    if not liveZone or liveZone == "" then
+        return nil, nil
+    end
+
+    -- Include currently joined, unmuted city channels when inside a capital city
+    local citySeen = {}
+    local function considerCityChannel(chName)
+        if citySeen[chName] or not (ns.CITY_ONLY_CHANNELS and ns.CITY_ONLY_CHANNELS[chName]) then
+            return
+        end
+        citySeen[chName] = true
+        if isMuted and isMuted(chName) then
+            return
+        end
+        if Actions.GetJoinedChannelInfo and Actions.GetJoinedChannelInfo(chName) then
+            table.insert(channels, chName)
+        end
+    end
+
+    for i = 1, #ALL_CHAT_CITY_CHANNEL_ORDER do
+        considerCityChannel(ALL_CHAT_CITY_CHANNEL_ORDER[i])
+    end
+    if ns.CITY_ONLY_CHANNELS then
+        for chName in pairs(ns.CITY_ONLY_CHANNELS) do
+            considerCityChannel(chName)
+        end
+    end
+
+    return liveZone, channels
+end
+
 ---@param rendered SquawkerRenderedLine[]
 ---@param kind string
 ---@param val string
@@ -242,11 +373,23 @@ local function appendPendingLines(rendered, kind, val, liveZone, entryZoneSuffix
                 local bodyText = (isYell and yellHex) and ("|cff" .. yellHex .. formatted .. "|r") or formatted
                 line = string.format("%s%s%s%s: %s%s", tsPrefix, zoneSuffix, yellPrefix, selfName, langPrefix, bodyText)
             end
+            local pendingZone = nil
+            local pendingZoneChannel = nil
+            if kind == "channel" then
+                pendingZone = liveZone
+            elseif kind == "all" and p.threadId:sub(1, 8) == "channel:" then
+                local pendingCh = p.threadId:sub(9)
+                if isLocationScopedChannel(pendingCh) then
+                    pendingZone = liveZone
+                    pendingZoneChannel = pendingCh
+                end
+            end
             table.insert(rendered, {
                 line = line,
                 isMatch = false,
                 timestamp = p.timestamp,
-                zone = (kind == "channel") and liveZone or nil,
+                zone = pendingZone,
+                zoneChannel = pendingZoneChannel,
                 rawText = p.text,
             })
         end
@@ -263,6 +406,8 @@ end
 ---@field sessionLabel FontString
 ---@field isSessionBreak? boolean
 ---@field isFilteredSummary? boolean
+---@field dividerTooltipTitle? string
+---@field dividerTooltipLines? string[]
 ---@field senderKey? string
 ---@field senderName? string
 ---@field rawText? string
@@ -278,9 +423,12 @@ end
 ---@field isMatch boolean
 ---@field isSessionBreak? boolean
 ---@field dividerTone? "session" | "shard" | "zone"
+---@field dividerTooltipTitle? string
+---@field dividerTooltipLines? string[]
 ---@field timestamp? integer
 ---@field shard? string
 ---@field zone? string
+---@field zoneChannel? string
 ---@field senderKey? string
 ---@field senderName? string
 ---@field rawText? string
@@ -453,6 +601,24 @@ local function getOrCreateMsgRow(index)
     row.sessionRightLine = sessionRightLine
 
     row:SetScript("OnEnter", function(self)
+        if self.isSessionBreak then
+            if self.dividerTooltipLines and #self.dividerTooltipLines > 0 and GameTooltip then
+                GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+                if self.dividerTooltipTitle then
+                    GameTooltip:AddLine(self.dividerTooltipTitle, 0.56, 0.88, 0.66)
+                end
+                for i = 1, #self.dividerTooltipLines do
+                    local tipLine = self.dividerTooltipLines[i]
+                    if i == 1 then
+                        GameTooltip:AddLine(tipLine, 0.78, 0.82, 0.86)
+                    else
+                        GameTooltip:AddLine(tipLine, 1, 1, 1)
+                    end
+                end
+                GameTooltip:Show()
+            end
+            return
+        end
         self.hoverBg:Show()
     end)
     row:SetScript("OnLeave", function(self)
@@ -610,6 +776,7 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
             local prevTs = nil
             local runShard = nil
             local runZone = nil
+            local runZoneChannel = nil
             while i <= total and lines[i].filteredBy do
                 local cur = lines[i]
                 local curTs = cur.timestamp
@@ -633,6 +800,9 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 if cur.zone then
                     runZone = cur.zone
                 end
+                if cur.zoneChannel and not runZoneChannel then
+                    runZoneChannel = cur.zoneChannel
+                end
                 if kw then
                     local kwLower = kw:lower()
                     if not seenKw[kwLower] and #keywords < 3 then
@@ -651,6 +821,7 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 timestamp = prevTs,
                 shard = runShard,
                 zone = runZone,
+                zoneChannel = runZoneChannel,
             })
         end
     end
@@ -661,17 +832,25 @@ end
 ---@param includeCurrentFooter? boolean
 ---@param liveShard? string
 ---@param liveZone? string
+---@param liveZoneChannels? string[]
 ---@return SquawkerRenderedLine[]
-function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
+function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels)
     local totalCount = #lines
     if totalCount == 0 then
         if liveZone and liveZone ~= "" then
+            local chCount = (type(liveZoneChannels) == "table") and #liveZoneChannels or 0
+            local tipTitle, tipLines = nil, nil
+            if chCount > 0 and liveZoneChannels then
+                tipTitle, tipLines = buildZoneDividerTooltip(liveZone, liveZoneChannels, true)
+            end
             return {
                 {
-                    line = "Entered " .. liveZone,
+                    line = buildZoneDividerLabel(liveZone, chCount, nil),
                     isMatch = false,
                     isSessionBreak = true,
                     dividerTone = "zone",
+                    dividerTooltipTitle = tipTitle,
+                    dividerTooltipLines = tipLines,
                 },
             }
         end
@@ -686,6 +865,29 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
     local prevTs = nil
     local prevShard = nil
     local prevZone = nil
+    ---@type SquawkerRenderedLine?
+    local currentZoneDivider = nil
+    local currentZoneName = nil
+    local currentZoneTs = nil
+    ---@type string[]?
+    local currentZoneChannels = nil
+    ---@type table<string, boolean>?
+    local currentZoneChannelSeen = nil
+
+    local function recordZoneChannel(chName)
+        if not currentZoneDivider or not currentZoneName or not currentZoneChannels or not currentZoneChannelSeen then
+            return
+        end
+        if type(chName) ~= "string" or chName == "" or currentZoneChannelSeen[chName] then
+            return
+        end
+        currentZoneChannelSeen[chName] = true
+        table.insert(currentZoneChannels, chName)
+        currentZoneDivider.line = buildZoneDividerLabel(currentZoneName, #currentZoneChannels, currentZoneTs)
+        currentZoneDivider.dividerTooltipTitle, currentZoneDivider.dividerTooltipLines =
+            buildZoneDividerTooltip(currentZoneName, currentZoneChannels, false)
+    end
+
     for i = startIdx, totalCount do
         local entry = lines[i]
         local curTs = entry.timestamp
@@ -701,13 +903,22 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
             end
         end
         if entry.zone and entry.zone ~= prevZone and (prevZone ~= nil or prevTs ~= nil) then
-            local suffix = curTs and (" · " .. Util.FormatMessageTimestamp(curTs)) or ""
-            table.insert(displayLines, {
-                line = "Entered " .. entry.zone .. suffix,
+            ---@type SquawkerRenderedLine
+            local zoneDivider = {
+                line = buildZoneDividerLabel(entry.zone, 0, curTs),
                 isMatch = false,
                 isSessionBreak = true,
                 dividerTone = "zone",
-            })
+            }
+            table.insert(displayLines, zoneDivider)
+            currentZoneDivider = zoneDivider
+            currentZoneName = entry.zone
+            currentZoneTs = curTs
+            currentZoneChannels = {}
+            currentZoneChannelSeen = {}
+            recordZoneChannel(entry.zoneChannel)
+        elseif entry.zone and entry.zone == prevZone and entry.zoneChannel then
+            recordZoneChannel(entry.zoneChannel)
         end
         if entry.shard and entry.shard ~= prevShard and (prevShard ~= nil or prevTs ~= nil) then
             local shardLabel = Util.FormatShardLabel(entry.shard)
@@ -747,11 +958,18 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
     end
 
     if liveZone and liveZone ~= "" and liveZone ~= prevZone then
+        local chCount = (type(liveZoneChannels) == "table") and #liveZoneChannels or 0
+        local tipTitle, tipLines = nil, nil
+        if chCount > 0 and liveZoneChannels then
+            tipTitle, tipLines = buildZoneDividerTooltip(liveZone, liveZoneChannels, true)
+        end
         table.insert(displayLines, {
-            line = "Entered " .. liveZone,
+            line = buildZoneDividerLabel(liveZone, chCount, nil),
             isMatch = false,
             isSessionBreak = true,
             dividerTone = "zone",
+            dividerTooltipTitle = tipTitle,
+            dividerTooltipLines = tipLines,
         })
     end
 
@@ -775,11 +993,12 @@ end
 ---@param includeCurrentFooter? boolean
 ---@param liveShard? string
 ---@param liveZone? string
-local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone)
+---@param liveZoneChannels? string[]
+local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone, liveZoneChannels)
     local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
-    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone)
+    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels)
     local displayCount = #displayLines
 
     if displayCount == 0 then
@@ -813,9 +1032,12 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
         row:SetWidth(contentWidth)
 
         if entry.isSessionBreak then
-            row:EnableMouse(false)
+            local hasDividerTooltip = (type(entry.dividerTooltipLines) == "table" and #entry.dividerTooltipLines > 0) and true or false
+            row:EnableMouse(hasDividerTooltip)
             row.isSessionBreak = true
             row.isFilteredSummary = nil
+            row.dividerTooltipTitle = hasDividerTooltip and entry.dividerTooltipTitle or nil
+            row.dividerTooltipLines = hasDividerTooltip and entry.dividerTooltipLines or nil
             row.senderKey = nil
             row.senderName = nil
             row.rawText = nil
@@ -852,6 +1074,8 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row:EnableMouse(true)
             row.isSessionBreak = nil
             row.isFilteredSummary = entry.isFilteredSummary and true or nil
+            row.dividerTooltipTitle = nil
+            row.dividerTooltipLines = nil
             row.sessionLabel:Hide()
             row.sessionLeftLine:Hide()
             row.sessionRightLine:Hide()
@@ -883,6 +1107,8 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
     for i = poolIdx + 1, #state.msgPool do
         state.msgPool[i].isSessionBreak = nil
         state.msgPool[i].isFilteredSummary = nil
+        state.msgPool[i].dividerTooltipTitle = nil
+        state.msgPool[i].dividerTooltipLines = nil
         state.msgPool[i].senderKey = nil
         state.msgPool[i].senderName = nil
         state.msgPool[i].rawText = nil
@@ -1664,6 +1890,8 @@ function ChatUI.RenderActiveConversation()
     local channelId = nil
     local liveChannelShard = nil
     local liveChannelZone = nil
+    ---@type string[]?
+    local liveChannelZoneList = nil
     local isLocationScoped = false
     if kind == "channel" then
         channelId = Store.GetChannelId(val)
@@ -1671,7 +1899,7 @@ function ChatUI.RenderActiveConversation()
         local joinedInfo = (val ~= "Local" and val ~= "Guild" and val ~= "Officer" and val ~= "System")
             and Actions.GetJoinedChannelInfo(val)
             or nil
-        isLocationScoped = (ns.ZONE_SCOPED_CHANNELS and ns.ZONE_SCOPED_CHANNELS[val] and not (ns.CITY_ONLY_CHANNELS and ns.CITY_ONLY_CHANNELS[val])) and true or false
+        isLocationScoped = isLocationScopedChannel(val)
         if isLocationScoped then
             local currentZone = Util.SafeString((GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil)
             if val == "Local" then
@@ -1770,6 +1998,7 @@ function ChatUI.RenderActiveConversation()
             state.allChatTarget.label,
             state.allChatTarget.colorHex
         )
+        liveChannelZone, liveChannelZoneList = getLiveAllChatZoneInfo()
     end
 
     local feedItems = {}
@@ -1854,7 +2083,8 @@ function ChatUI.RenderActiveConversation()
             line = string.format("%s%s%s%s: %s%s%s", tsPrefix, zoneSuffix, yellPrefix, senderLink, langPrefix, msgText, repeatSuffix)
         end
 
-        local entryZone = (isLocationScoped and item.z) and Store.GetZoneName(item.z) or nil
+        local itemIsLocationScoped = (kind == "all") and isLocationScopedChannel(chName) or isLocationScoped
+        local entryZone = (itemIsLocationScoped and item.z) and Store.GetZoneName(item.z) or nil
 
         return {
             line = line,
@@ -1864,6 +2094,7 @@ function ChatUI.RenderActiveConversation()
             timestamp = item.t,
             shard = (kind == "channel") and item.sh or nil,
             zone = entryZone,
+            zoneChannel = (kind == "all" and entryZone) and chName or nil,
             senderKey = item.playerKey,
             senderName = displayName,
             rawText = rawBody,
@@ -1964,7 +2195,7 @@ function ChatUI.RenderActiveConversation()
         end
     end
     appendPendingLines(rendered, kind, val, liveChannelZone, pendingZoneLabel)
-    renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone)
+    renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone, liveChannelZoneList)
 end
 
 function ChatUI.UpdateThreadSearchBoxWidth()
