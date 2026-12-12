@@ -373,26 +373,6 @@ function MainWindow.IsTabVisible(tab)
     return (ui.frame and ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab) and true or false
 end
 
----@return boolean
-local function isInCombat()
-    if state.inCombat then
-        return true
-    end
-    return (InCombatLockdown and InCombatLockdown()) and true or false
-end
-
-local function syncResizeHandles()
-    local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
-    local showGrip = (not state.isCollapsed) and (not locked)
-    local showEdges = showGrip and (not isInCombat())
-    if ui.resizeHandle then
-        ui.resizeHandle:SetShown(showGrip)
-    end
-    if ui.resizeEdges then
-        ui.resizeEdges:SetShown(showEdges)
-    end
-end
-
 ---@param collapsed boolean
 function MainWindow.SetCollapsed(collapsed)
     applyCollapsedState(collapsed)
