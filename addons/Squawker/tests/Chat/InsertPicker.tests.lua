@@ -285,5 +285,84 @@ return function(T)
                 T.assertEqual(tooltipHidden, 0, "does not hide unrelated tooltip when picker is already closed")
             end,
         },
+        {
+            name = "Insert picker supports active button state, tab counts, empty-tab fallback, cross-tab search, arrow navigation, and Shift-click feedback",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                ChatUI.state.activeThreadId = "channel:General"
+                ChatUI.ConfigureComposeBar("write", "Message...", false)
+
+                local q1 = "|cffffff00|Hquest:301:10|h[Kobold Camp Cleanup]|h|r"
+                local q2 = "|cffffff00|Hquest:302:11|h[Investigate Echo Ridge]|h|r"
+                local hearthLink = "|cffffffff|Hitem:6948::::::::10:::::::|h[Hearthstone]|h|r"
+
+                _G.BACKPACK_CONTAINER = 0
+                _G.NUM_BAG_SLOTS = 0
+                _G.C_Container = {
+                    GetContainerNumSlots = function() return 1 end,
+                    GetContainerItemInfo = function()
+                        return { hyperlink = hearthLink, itemName = "Hearthstone", stackCount = 1, quality = 1, iconFileID = 134414 }
+                    end,
+                }
+                _G.C_QuestLog = {
+                    GetNumQuestLogEntries = function() return 0, 0 end,
+                    GetInfo = function() return nil end,
+                    IsComplete = function() return false end,
+                }
+                _G.GetQuestLink = function() return nil end
+
+                -- Opening with 0 quests and 1 bag item skips the empty Quests tab to Bags
+                ChatUI.OpenInsertPicker(ChatUI.ui.insertBtn)
+                local pUI = ChatUI._GetInsertPickerUI()
+                T.assertTrue(ChatUI.ui.insertBtn._isActive, "link button shows active highlight while picker is open")
+                T.assertEqual(pUI.activeTab, "bags", "auto-switches past empty quests tab to bags")
+                T.assertEqual(pUI.tabCounts.quests, 0, "tracks quest count")
+                T.assertEqual(pUI.tabCounts.bags, 1, "tracks bag count")
+                T.assertEqual(pUI.tabs.bags._label:GetText(), "Bags (1)", "renders count on tab label")
+
+                -- Now populate quests, reopen on Quests, and verify arrow nav + cross-tab search
+                ChatUI.CloseInsertPicker()
+                T.assertFalse(ChatUI.ui.insertBtn._isActive, "link button clears active highlight on close")
+
+                _G.C_QuestLog = {
+                    GetNumQuestLogEntries = function() return 2, 2 end,
+                    GetInfo = function(i)
+                        if i == 1 then return { questID = 301, title = "Kobold Camp Cleanup", level = 10, isHeader = false } end
+                        return { questID = 302, title = "Investigate Echo Ridge", level = 11, isHeader = false }
+                    end,
+                    IsComplete = function() return false end,
+                }
+                _G.GetQuestLink = function(qid) return qid == 301 and q1 or q2 end
+
+                pUI.activeTab = "quests"
+                ChatUI.OpenInsertPicker(ChatUI.ui.insertBtn)
+                T.assertEqual(pUI.activeTab, "quests", "stays on quests when quests exist")
+                T.assertEqual(pUI.selectedIndex, 1, "selects first row initially")
+
+                -- Press DOWN arrow to select 2nd quest, then Shift+Enter to insert without closing
+                pUI.searchBox.editBox:GetScript("OnArrowPressed")(pUI.searchBox.editBox, "DOWN")
+                T.assertEqual(pUI.selectedIndex, 2, "Down arrow advances selection to row 2")
+                _G.IsShiftKeyDown = function() return true end
+                pUI.searchBox.editBox:GetScript("OnEnterPressed")(pUI.searchBox.editBox)
+                T.assertTrue(ChatUI.IsInsertPickerShown(), "Shift+Enter keeps picker open")
+                T.assertEqual(ChatUI.ui.composeInput:GetText(), q2 .. " ", "Enter inserts arrow-selected row")
+                T.assertContains(pUI.hintFS:GetText(), "Added to chat", "shows multi-insert confirmation feedback")
+
+                -- Typing a bag item while on Quests auto-switches to Bags
+                _G.IsShiftKeyDown = function() return false end
+                pUI.searchBox.editBox:SetText("hearth")
+                T.assertEqual(pUI.activeTab, "bags", "typing bag item query auto-switches from quests to bags")
+                T.assertEqual(#pUI.filtered, 1, "finds Hearthstone across tabs")
+                pUI.searchBox.editBox:GetScript("OnEnterPressed")(pUI.searchBox.editBox)
+                T.assertFalse(ChatUI.IsInsertPickerShown(), "Enter closes picker")
+                T.assertEqual(ChatUI.ui.composeInput:GetText(), q2 .. " " .. hearthLink .. " ", "appends bag item link")
+            end,
+        },
     })
 end

@@ -1192,14 +1192,75 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.targetCycleBtn:SetPoint("LEFT", ui.composeBar, "LEFT", 0, 0)
     Widgets.AttachTooltip(ui.targetCycleBtn, "Send Target", "Click to switch where your message sends (Say/Yell, Raid/Raid Warning, or the All Chat channel).")
 
-    ui.insertBtn = Widgets.CreateActionButton(ui.composeBar, "+", function()
+    local insertBtn = CreateFrame("Button", nil, ui.composeBar) --[[@as SquawkerStyledButton]]
+    insertBtn:SetSize(composeH, composeH)
+    insertBtn:SetPoint("RIGHT", ui.composeBar, "RIGHT", 0, 0)
+    local insertBg = insertBtn:CreateTexture(nil, "BACKGROUND")
+    insertBg:SetAllPoints(insertBtn)
+    Widgets.SetColor(insertBg, Theme.CONTROL_BG)
+    insertBtn._bg = insertBg
+    Widgets.AddBorder(insertBtn, Theme.BORDER_SUBTLE)
+
+    local insertIcon = insertBtn:CreateTexture(nil, "OVERLAY")
+    insertIcon:SetSize(15, 15)
+    insertIcon:SetPoint("CENTER", insertBtn, "CENTER", 0, 0)
+    insertIcon:SetTexture(ns.Config.LINK_ICON_PATH)
+    insertIcon:SetVertexColor(0.86, 0.80, 0.66, 0.95)
+    insertBtn._icon = insertIcon
+    insertBtn._isHovered = false
+    insertBtn._isActive = false
+
+    ---@param isOpen? boolean
+    function ChatUI.UpdateInsertButtonState(isOpen)
+        if not ui.insertBtn then
+            return
+        end
+        if isOpen ~= nil then
+            ui.insertBtn._isActive = isOpen and true or false
+        end
+        local active = ui.insertBtn._isActive
+        local hovered = ui.insertBtn._isHovered
+        if active then
+            Widgets.SetColor(ui.insertBtn._bg, Theme.TAB_ACTIVE)
+            Widgets.SetBorderColor(ui.insertBtn, Theme.BORDER_GOLD)
+            ui.insertBtn._icon:SetVertexColor(1.0, 0.86, 0.34, 1.0)
+        elseif hovered then
+            Widgets.SetColor(ui.insertBtn._bg, Theme.CONTROL_HOVER)
+            Widgets.SetBorderColor(ui.insertBtn, Theme.BORDER_GOLD)
+            ui.insertBtn._icon:SetVertexColor(1.0, 0.92, 0.60, 1.0)
+        else
+            Widgets.SetColor(ui.insertBtn._bg, Theme.CONTROL_BG)
+            Widgets.SetBorderColor(ui.insertBtn, Theme.BORDER_SUBTLE)
+            ui.insertBtn._icon:SetVertexColor(0.86, 0.80, 0.66, 0.95)
+        end
+    end
+
+    insertBtn:SetScript("OnClick", function()
+        if Util.PlayUISound then
+            Util.PlayUISound("click")
+        end
         if ChatUI.ToggleInsertPicker then
             ChatUI.ToggleInsertPicker(ui.insertBtn)
         end
     end)
-    ui.insertBtn:SetSize(26, composeH)
-    ui.insertBtn:SetPoint("RIGHT", ui.composeBar, "RIGHT", 0, 0)
-    Widgets.AttachTooltip(ui.insertBtn, "Insert Link", "Insert a quest, bag item, equipped item, or your location into chat. You can also drag and drop items or spells onto the chat box.")
+    insertBtn:SetScript("OnEnter", function(self)
+        self._isHovered = true
+        ChatUI.UpdateInsertButtonState()
+        if GameTooltip and GameTooltip.SetOwner then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Insert Link", 1, 0.82, 0)
+            GameTooltip:AddLine("Insert a quest, bag item, equipped item, or your location into chat. You can also drag and drop items or spells onto the chat box.", 0.9, 0.88, 0.82, true)
+            GameTooltip:Show()
+        end
+    end)
+    insertBtn:SetScript("OnLeave", function(self)
+        self._isHovered = false
+        ChatUI.UpdateInsertButtonState()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    ui.insertBtn = insertBtn
 
     ui.inputWrap = CreateFrame("Frame", nil, ui.composeBar)
     ui.inputWrap:SetPoint("TOPLEFT", ui.composeBar, "TOPLEFT", 0, 0)
