@@ -2,7 +2,7 @@
 ## Title: Squawker
 ## Notes: Modern two-pane chat replacement with persistent channels, DMs & Battle.net whispers, Social hub (Friends & Guild), Party/Raid tools (Roster, Loot, Damage Meter Stats & MVP Awards, Voice), and server chat analytics.
 ## Author: P-OB
-## Version: 1.2.0
+## Version: 1.3.0
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Squawker\icon.tga
 ## SavedVariables: SquawkerDB
@@ -13,6 +13,7 @@ Core\Constants.lua
 Core\Util.lua
 Core\Comm.lua
 Core\WhatsNew.lua
+Core\WhatsNew\v1_3_0.lua
 Core\WhatsNew\v1_2_0.lua
 Core\WhatsNew\v1_1_0.lua
 Core\WhatsNew\v1_0_1.lua
