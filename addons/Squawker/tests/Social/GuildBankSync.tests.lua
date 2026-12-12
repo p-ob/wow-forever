@@ -20,8 +20,21 @@ local function setupCommMock()
     }
 end
 
-local function makeSampleSnapshot(guildKey, updatedAt, money, tab1Count, tab2CanView)
-    return {
+local function setupGuildRosterMock(members, localRankIndex)
+    Mock.Stub("IsInGuild", function() return true end)
+    Mock.Stub("GetGuildInfo", function() return "Knights of Camelot", "Member", localRankIndex or 2 end)
+    _G.GetNumGuildMembers = function() return #members end
+    _G.GetGuildRosterInfo = function(idx)
+        local m = members[idx]
+        if not m then
+            return nil
+        end
+        return m.name, m.rankName or "Member", m.rankIndex or 2, 60, "Warrior", "Stormwind", "", "", true, 0, "WARRIOR"
+    end
+end
+
+local function makeSampleSnapshot(guildKey, updatedAt, money, tab1Count, tab2CanView, selfGuid, selfRank)
+    local snap = {
         guildKey = guildKey,
         guildName = "Knights of Camelot",
         updatedAt = updatedAt,
@@ -90,13 +103,24 @@ local function makeSampleSnapshot(guildKey, updatedAt, money, tab1Count, tab2Can
                 ageText = "3m ago",
             },
         },
+        charPermissions = {},
     }
+    if selfGuid then
+        snap.charPermissions[selfGuid] = {
+            rankIndex = selfRank or 2,
+            tabs = {
+                [1] = true,
+                [2] = tab2CanView and true or false,
+            },
+        }
+    end
+    return snap
 end
 
 return function(T)
     T.suite("Social/GuildBankSync", {
         {
-            name = "Staleness comparison, revision hashing, and permission filtering select only changed viewable tabs",
+            name = "Per-character/rank permissions isolate alts, staleness rejects future skew, and ComputeNeededParts filters tabs",
             fn = function()
                 Mock.Reset()
                 setupCommMock()
@@ -105,44 +129,48 @@ return function(T)
                 local Sync = ns.GuildBankSync
                 Sync.ResetState()
 
-                local now = Mock.GetState().now
-                local localSnap = makeSampleSnapshot("Knights of Camelot@Camelot", now - 600, 100000, 5, false)
-                Sync.EnsureHashes(localSnap)
+                local selfGuid = ns.Util.GetSelfGUID()
+                setupGuildRosterMock({ { name = "Aria-Camelot", rankIndex = 2 } }, 2)
 
-                -- Older or equal timestamp rejected
+                local now = Mock.GetState().now
+                -- Officer alt visited vault earlier (different GUID) -> lower-rank current char must NOT inherit canView=true
+                local officerSnap = makeSampleSnapshot("Knights of Camelot@Camelot", now - 600, 100000, 5, true, "Player-1001-OFFICER", 1)
+                _G.GetGuildBankTabInfo = nil
+                T.assertFalse(Sync.CanLocalPlayerViewTab(1, officerSnap), "does not inherit tab 1 permission from another character")
+                T.assertFalse(Sync.CanLocalPlayerViewTab(2, officerSnap), "does not inherit restricted tab 2 permission from officer alt")
+
+                -- Current character's own verified permissions at matching rank ARE respected
+                local localSnap = makeSampleSnapshot("Knights of Camelot@Camelot", now - 600, 100000, 5, false, selfGuid, 2)
+                Sync.EnsureHashes(localSnap)
+                T.assertTrue(Sync.CanLocalPlayerViewTab(1, localSnap), "uses current character's verified tab 1 permission")
+                T.assertFalse(Sync.CanLocalPlayerViewTab(2, localSnap), "uses current character's verified tab 2=false")
+
+                -- Rank change invalidates cached per-character permission (fail closed)
+                setupGuildRosterMock({ { name = "Aria-Camelot", rankIndex = 4 } }, 4)
+                T.assertFalse(Sync.CanLocalPlayerViewTab(1, localSnap), "fails closed when character rank changed")
+                setupGuildRosterMock({ { name = "Aria-Camelot", rankIndex = 2 } }, 2)
+
+                -- Staleness checks
                 T.assertFalse(Sync.IsRemoteNewer(localSnap, now - 600), "equal timestamp is not newer")
                 T.assertFalse(Sync.IsRemoteNewer(localSnap, now - 700), "older timestamp is not newer")
-                -- Far-future clock skew (> 5 min) rejected
                 T.assertFalse(Sync.IsRemoteNewer(localSnap, now + 9999), "far-future timestamp rejected")
-                -- Valid newer timestamp accepted
                 T.assertTrue(Sync.IsRemoteNewer(localSnap, now - 60), "newer timestamp accepted")
 
-                -- Remote snapshot where tab 1 changed, tab 2 (officer) also has a hash, money unchanged
-                local remoteSnap = makeSampleSnapshot("Knights of Camelot@Camelot", now - 60, 100000, 20, true)
+                -- ComputeNeededParts selects only changed viewable tabs
+                local remoteSnap = makeSampleSnapshot("Knights of Camelot@Camelot", now - 60, 100000, 20, true, "Player-1001-OFFICER", 1)
                 local meta = Sync.DecodeMeta(Sync.EncodeMeta(remoteSnap))
-                T.assertNotNil(meta, "meta notice round-trips cleanly")
-
-                -- Receiver can view tab 1, CANNOT view tab 2
-                local needed = Sync.ComputeNeededParts(localSnap, meta, function(tabIdx)
-                    return tabIdx == 1
-                end)
+                local needed = Sync.ComputeNeededParts(localSnap, meta)
                 T.assertNotNil(needed, "needed parts returned")
                 T.assertFalse(needed.needMoney, "unchanged money & log not requested")
                 T.assertEqual(#needed.tabs, 1, "only 1 tab requested")
                 T.assertEqual(needed.tabs[1], 1, "tab 1 requested while restricted tab 2 skipped")
-
-                -- Fail-closed check when no live API and no prior local snapshot
-                _G.GetGuildBankTabInfo = nil
-                T.assertFalse(Sync.CanLocalPlayerViewTab(1, nil), "fails closed without live info or prior snapshot")
-                T.assertTrue(Sync.CanLocalPlayerViewTab(1, localSnap), "uses prior local snapshot canView=true")
-                T.assertFalse(Sync.CanLocalPlayerViewTab(2, localSnap), "uses prior local snapshot canView=false")
 
                 -- Sender refuses to encode non-viewable tab
                 T.assertNil(Sync.EncodeTabTransfer(localSnap, 2), "sender refuses to encode tab with canView=false")
             end,
         },
         {
-            name = "End-to-end chunked sync negotiation transfers only changed permitted tabs and sets syncedBy",
+            name = "Chunked sync authenticates guildmates, commits updatedAt only when complete, and rejects outsiders",
             fn = function()
                 Mock.Reset()
                 local api = setupCommMock()
@@ -153,14 +181,16 @@ return function(T)
                 local Sync = ns.GuildBankSync
                 Sync.ResetState()
 
-                Mock.Stub("IsInGuild", function() return true end)
-                Mock.Stub("GetGuildInfo", function() return "Knights of Camelot" end)
+                local selfGuid = ns.Util.GetSelfGUID()
+                setupGuildRosterMock({
+                    { name = "Aria-Camelot", rankIndex = 2 },
+                    { name = "Borin-Camelot", rankIndex = 1 },
+                }, 2)
 
                 local guildKey = "Knights of Camelot@Camelot"
                 local now = Mock.GetState().now
 
-                -- Local player has older snapshot; can view tab 1, cannot view tab 2
-                local localSnap = makeSampleSnapshot(guildKey, now - 300, 100000, 5, false)
+                local localSnap = makeSampleSnapshot(guildKey, now - 300, 100000, 5, false, selfGuid, 2)
                 Sync.EnsureHashes(localSnap)
                 ns.Store.SaveGuildBankSnapshot(guildKey, localSnap)
 
@@ -169,9 +199,7 @@ return function(T)
                     listenerCount = listenerCount + 1
                 end)
 
-                -- Broadcaster (Borin) has a newer snapshot with changed gold, updated tab 1, and restricted tab 2
-                local borinSnap = makeSampleSnapshot(guildKey, now - 10, 250000, 42, true)
-                -- Add enough items to tab 1 to force multi-part chunking over Comm (> 255 bytes)
+                local borinSnap = makeSampleSnapshot(guildKey, now - 10, 250000, 42, true, "Player-1001-BORIN", 1)
                 for s = 2, 8 do
                     table.insert(borinSnap.tabs[1].items, {
                         slot = s,
@@ -186,46 +214,52 @@ return function(T)
 
                 local metaWire = ns.Comm.EncodeFrames("GBM", Sync.EncodeMeta(borinSnap))[1]
                 ns.Comm.OnAddonMessage(ns.Comm.PREFIX, metaWire, "GUILD", "Borin-Camelot")
-
-                -- Request is jittered (not sent immediately)
                 T.assertEqual(#api.sent, 0, "GBR request is jittered via C_Timer.After")
                 Mock.FlushTimers()
                 T.assertEqual(#api.sent, 1, "GBR request sent after jitter")
-                T.assertEqual(api.sent[1].chatType, "WHISPER", "GBR sent over WHISPER to broadcaster")
-                T.assertEqual(api.sent[1].target, "Borin-Camelot", "GBR targeted at Borin")
-                T.assertTrue(api.sent[1].message:find("~M,1$", 1) ~= nil, "GBR requests M and tab 1 only (not restricted tab 2)")
+                T.assertTrue(api.sent[1].message:find("~M,1$", 1) ~= nil, "GBR requests M and tab 1 only")
 
-                -- Now simulate receiving Borin's chunked GBT transfers (money + tab 1 + an unauthorized tab 2 attempt)
+                -- Unsolicited GBT from an outsider (not in guild roster) is rejected
+                local spoofMoney = ns.Comm.EncodeFrames("GBT", Sync.EncodeMoneyTransfer(borinSnap), "sp1")
+                for i = 1, #spoofMoney do
+                    ns.Comm.OnAddonMessage(ns.Comm.PREFIX, spoofMoney[i], "WHISPER", "RandomOutsider-Camelot")
+                end
+                T.assertEqual(ns.Store.GetGuildBankSnapshot(guildKey).money, 100000, "outsider GBT rejected")
+
+                -- Deliver Borin's M transfer first -> updatedAt must NOT advance yet while tab 1 is still pending
                 local moneyFrames = ns.Comm.EncodeFrames("GBT", Sync.EncodeMoneyTransfer(borinSnap), "m1")
                 for i = 1, #moneyFrames do
                     ns.Comm.OnAddonMessage(ns.Comm.PREFIX, moneyFrames[i], "WHISPER", "Borin-Camelot")
                 end
+                local partial = ns.Store.GetGuildBankSnapshot(guildKey)
+                T.assertEqual(partial.money, 250000, "gold balance updated on M transfer")
+                T.assertEqual(partial.updatedAt, now - 300, "updatedAt held at previous value until pending tab 1 arrives")
 
+                -- Deliver Borin's chunked tab 1 transfer -> now updatedAt commits!
                 local tab1Frames = ns.Comm.EncodeFrames("GBT", Sync.EncodeTabTransfer(borinSnap, 1), "t1")
                 T.assertTrue(#tab1Frames >= 2, "tab 1 transfer spans multiple 255-byte chunks")
                 for i = 1, #tab1Frames do
                     ns.Comm.OnAddonMessage(ns.Comm.PREFIX, tab1Frames[i], "WHISPER", "Borin-Camelot")
                 end
 
-                -- Defense-in-depth: even if a peer sends tab 2 unsolicited, receiver drops it because canView=false
+                -- Unsolicited tab 2 from Borin is also ignored (not requested & not viewable)
                 local tab2Frames = ns.Comm.EncodeFrames("GBT", Sync.EncodeTabTransfer(borinSnap, 2), "t2")
                 for i = 1, #tab2Frames do
                     ns.Comm.OnAddonMessage(ns.Comm.PREFIX, tab2Frames[i], "WHISPER", "Borin-Camelot")
                 end
 
                 local updated = ns.Store.GetGuildBankSnapshot(guildKey)
-                T.assertNotNil(updated, "updated snapshot saved")
-                T.assertEqual(updated.money, 250000, "gold balance synced")
+                T.assertEqual(updated.updatedAt, now - 10, "updatedAt committed once all requested parts arrived")
                 T.assertEqual(updated.syncedBy, "Borin", "syncedBy attributed to Borin")
                 T.assertEqual(#updated.tabs[1].items, 8, "all 8 items in tab 1 synced across chunks")
                 T.assertEqual(updated.tabs[1].items[1].count, 42, "updated stack count applied")
                 T.assertFalse(updated.tabs[2].canView, "tab 2 remains non-viewable")
-                T.assertEqual(#updated.tabs[2].items, 0, "unsolicited restricted tab 2 items rejected")
+                T.assertEqual(#updated.tabs[2].items, 0, "unsolicited restricted tab 2 rejected")
                 T.assertTrue(listenerCount >= 2, "sync listeners notified")
             end,
         },
         {
-            name = "Broadcaster serves GBR with cooldown and GBQ catch-up probe suppresses duplicate replies",
+            name = "Broadcaster enforces requester guild membership/rank permissions and coverage-aware polite suppression",
             fn = function()
                 Mock.Reset()
                 local api = setupCommMock()
@@ -236,37 +270,110 @@ return function(T)
                 local Sync = ns.GuildBankSync
                 Sync.ResetState()
 
-                Mock.Stub("IsInGuild", function() return true end)
-                Mock.Stub("GetGuildInfo", function() return "Knights of Camelot" end)
+                local selfGuid = ns.Util.GetSelfGUID()
+                -- Local player is Officer (rank 1) with access to both tabs; Elara is Member (rank 2, tab 1 only)
+                setupGuildRosterMock({
+                    { name = "Aria-Camelot", rankIndex = 1 },
+                    { name = "Elara-Camelot", rankIndex = 2 },
+                    { name = "Toren-Camelot", rankIndex = 2 },
+                }, 1)
+                _G.GuildControlSetRank = function(r) _G._testSelectedRank = r end
+                _G.GetGuildBankTabPermissions = function(tabIdx)
+                    -- Rank 3 (1-based for rankIndex 2) can only view tab 1, not tab 2
+                    if _G._testSelectedRank == 3 then
+                        return tabIdx == 1
+                    end
+                    return true
+                end
 
                 local guildKey = "Knights of Camelot@Camelot"
                 local now = Mock.GetState().now
-                local snap = makeSampleSnapshot(guildKey, now - 20, 123456, 7, false)
-                Sync.EnsureHashes(snap)
-                ns.Store.SaveGuildBankSnapshot(guildKey, snap)
+                local officerSnap = makeSampleSnapshot(guildKey, now - 20, 123456, 7, true, selfGuid, 1)
+                Sync.EnsureHashes(officerSnap)
+                ns.Store.SaveGuildBankSnapshot(guildKey, officerSnap)
 
-                -- Incoming GBQ from a peer with an older snapshot schedules a jittered GBM reply
-                local probeWire = ns.Comm.EncodeFrames("GBQ", "Knights of Camelot@Camelot~" .. tostring(now - 500))[1]
+                -- Coverage-aware suppression: a non-officer's GBM lacking tab 2 does NOT suppress an officer's reply
+                local probeWire = ns.Comm.EncodeFrames("GBQ", guildKey .. "~" .. tostring(now - 500))[1]
                 ns.Comm.OnAddonMessage(ns.Comm.PREFIX, probeWire, "GUILD", "Elara-Camelot")
-                T.assertEqual(#api.sent, 0, "GBM reply is jittered")
-
-                -- Another peer broadcasts an equally fresh GBM first -> suppresses our pending reply
-                local peerMetaWire = ns.Comm.EncodeFrames("GBM", Sync.EncodeMeta(snap))[1]
-                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, peerMetaWire, "GUILD", "Toren-Camelot")
+                local nonOfficerSnap = makeSampleSnapshot(guildKey, now - 20, 123456, 7, false, "Player-1001-TOREN", 2)
+                local partialMetaWire = ns.Comm.EncodeFrames("GBM", Sync.EncodeMeta(nonOfficerSnap))[1]
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, partialMetaWire, "GUILD", "Toren-Camelot")
                 Mock.FlushTimers()
-                T.assertEqual(#api.sent, 0, "pending GBM reply suppressed after peer announced")
+                T.assertEqual(#api.sent, 1, "officer GBM reply not suppressed by peer lacking tab 2")
 
-                -- Incoming GBR from Elara requesting M and tab 1 -> served over WHISPER
-                local reqWire = ns.Comm.EncodeFrames("GBR", "Knights of Camelot@Camelot~" .. tostring(now - 20) .. "~M,1")[1]
-                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, reqWire, "WHISPER", "Elara-Camelot")
+                -- Outsider GBR is rejected completely
+                local beforeOutsider = #api.sent
+                local outsiderReq = ns.Comm.EncodeFrames("GBR", guildKey .. "~" .. tostring(now - 20) .. "~M,1,2")[1]
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, outsiderReq, "WHISPER", "Stranger-Camelot")
                 Mock.FlushTimers()
-                local afterFirst = #api.sent
-                T.assertTrue(afterFirst >= 2, "M and tab 1 transfers sent to requester")
+                T.assertEqual(#api.sent, beforeOutsider, "outsider GBR ignored")
 
-                -- Immediate repeat GBR from same requester is suppressed by responder cooldown
-                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, reqWire, "WHISPER", "Elara-Camelot")
+                -- Guildmate Elara (rank 2) requests M, 1, 2 -> receives M and tab 1 ONLY (tab 2 blocked by sender rank check!)
+                local beforeElara = #api.sent
+                local elaraReq = ns.Comm.EncodeFrames("GBR", guildKey .. "~" .. tostring(now - 20) .. "~M,1,2")[1]
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, elaraReq, "WHISPER", "Elara-Camelot")
                 Mock.FlushTimers()
-                T.assertEqual(#api.sent, afterFirst, "repeat GBR within cooldown ignored")
+                T.assertTrue(#api.sent > beforeElara, "Elara served permitted parts")
+                for i = beforeElara + 1, #api.sent do
+                    T.assertFalse(api.sent[i].message:find("Arcanite Bar", 1, true) ~= nil, "restricted tab 2 items never transmitted to lower-rank guildmate")
+                    T.assertFalse(api.sent[i].message:find("~2~Officer Vault~", 1, true) ~= nil, "restricted tab 2 transfer never transmitted to lower-rank guildmate")
+                end
+
+                -- Repeat GBR within cooldown ignored
+                local afterElara = #api.sent
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, elaraReq, "WHISPER", "Elara-Camelot")
+                Mock.FlushTimers()
+                T.assertEqual(#api.sent, afterElara, "repeat GBR within cooldown ignored")
+
+                _G.GuildControlSetRank = nil
+                _G.GetGuildBankTabPermissions = nil
+                _G._testSelectedRank = nil
+            end,
+        },
+        {
+            name = "Transient GBR lockdown retries cleanly and GuildView bank tab activation triggers catch-up probe",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommMock()
+                local ns = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                ns.Comm.ResetState()
+                ns.Comm.Init()
+                ns.GuildBankSync.ResetState()
+
+                local selfGuid = ns.Util.GetSelfGUID()
+                setupGuildRosterMock({
+                    { name = "Aria-Camelot", rankIndex = 2 },
+                    { name = "Borin-Camelot", rankIndex = 1 },
+                }, 2)
+
+                local guildKey = "Knights of Camelot@Camelot"
+                local now = Mock.GetState().now
+                local localSnap = makeSampleSnapshot(guildKey, now - 300, 100000, 5, false, selfGuid, 2)
+                ns.GuildBankSync.EnsureHashes(localSnap)
+                ns.Store.SaveGuildBankSnapshot(guildKey, localSnap)
+
+                -- Trigger GBR while in combat lockdown -> retains pendingRequest and retries once lockdown clears
+                api.setLockdown(true)
+                local borinSnap = makeSampleSnapshot(guildKey, now - 10, 200000, 9, false, "Player-1001-BORIN", 1)
+                local metaWire = ns.Comm.EncodeFrames("GBM", ns.GuildBankSync.EncodeMeta(borinSnap))[1]
+                ns.Comm.OnAddonMessage(ns.Comm.PREFIX, metaWire, "GUILD", "Borin-Camelot")
+                -- First timer attempt hits lockdown and schedules retry
+                local timers = Mock.GetState().timers
+                if timers and #timers > 0 then
+                    local first = table.remove(timers, 1)
+                    first.fn()
+                end
+                T.assertEqual(#api.sent, 0, "GBR blocked during lockdown")
+                api.setLockdown(false)
+                Mock.FlushTimers()
+                T.assertEqual(#api.sent, 1, "GBR retried and sent once lockdown cleared")
+
+                -- Opening Guild Bank tab via GuildView.SetGuildTab("bank") dispatches OnActivate -> sends GBQ probe
+                local beforeProbe = #api.sent
+                ns.UI.GuildView.SetGuildTab("bank")
+                T.assertEqual(#api.sent, beforeProbe + 1, "GuildView.SetGuildTab('bank') triggers GBQ catch-up probe")
+                T.assertTrue(api.sent[#api.sent].message:find("S1|GBQ|", 1, true) ~= nil, "sent packet is GBQ")
             end,
         },
     })

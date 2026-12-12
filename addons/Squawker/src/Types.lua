@@ -331,6 +331,10 @@
 ---@field amount integer
 ---@field ageText? string
 
+---@class SquawkerGuildBankCharPerm
+---@field rankIndex? integer
+---@field tabs table<integer, boolean>
+
 ---@class SquawkerGuildBankSnapshot
 ---@field guildKey string
 ---@field guildName string
@@ -342,6 +346,7 @@
 ---@field moneyLog SquawkerGuildBankMoneyLogEntry[]
 ---@field tabHashes? table<integer, string>
 ---@field moneyLogHash? string
+---@field charPermissions? table<string, SquawkerGuildBankCharPerm>
 ---@field isLive? boolean
 
 ---@class SquawkerGuildBankMetaNotice
