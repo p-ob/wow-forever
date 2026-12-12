@@ -1052,9 +1052,8 @@ end
 ---@param liveZoneChannels? string[]
 ---@param liveZoneEnteredAt? integer
 ---@param liveZoneEnteredSeq? integer
----@param liveZoneIsTransition? boolean
 ---@return SquawkerRenderedLine[]
-function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq, liveZoneIsTransition)
+function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq)
     local function makeLiveZoneDivider()
         local chCount = (type(liveZoneChannels) == "table") and #liveZoneChannels or 0
         local tipTitle, tipLines = nil, nil
@@ -1127,7 +1126,7 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
         end
         if not liveZoneEmitted and liveZone and liveZone ~= "" and liveZoneEnteredAt
             and isEntryAfterBoundary(entry, liveZoneEnteredAt, liveZoneEnteredSeq)
-            and (liveZoneIsTransition or (liveZone ~= prevZone and entry.zone ~= liveZone and (prevZone ~= nil or prevTs ~= nil)))
+            and liveZone ~= prevZone and entry.zone ~= liveZone and (prevZone ~= nil or prevTs ~= nil)
         then
             local liveDiv = makeLiveZoneDivider()
             table.insert(displayLines, liveDiv)
@@ -1200,7 +1199,7 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
         end
     end
 
-    if not liveZoneEmitted and liveZone and liveZone ~= "" and (liveZoneIsTransition or liveZone ~= prevZone) then
+    if not liveZoneEmitted and liveZone and liveZone ~= "" and liveZone ~= prevZone then
         table.insert(displayLines, makeLiveZoneDivider())
     end
 
@@ -1241,12 +1240,11 @@ end
 ---@param liveZoneChannels? string[]
 ---@param liveZoneEnteredAt? integer
 ---@param liveZoneEnteredSeq? integer
----@param liveZoneIsTransition? boolean
-local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq, liveZoneIsTransition)
+local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq)
     local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
-    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq, liveZoneIsTransition)
+    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq)
     local displayCount = #displayLines
 
     if displayCount == 0 then
@@ -2483,7 +2481,6 @@ function ChatUI.RenderActiveConversation()
 
     local liveZoneEnteredAt = nil
     local liveZoneEnteredSeq = nil
-    local liveZoneIsTransition = false
     if liveChannelZone and liveChannelZone ~= "" then
         if ChatUI.RecordLiveZone then
             ChatUI.RecordLiveZone(liveChannelZone)
@@ -2491,7 +2488,6 @@ function ChatUI.RenderActiveConversation()
         if state.liveZoneName == liveChannelZone then
             liveZoneEnteredAt = state.liveZoneEnteredAt
             liveZoneEnteredSeq = state.liveZoneEnteredSeq
-            liveZoneIsTransition = state.liveZoneIsTransition and true or false
         end
     end
 
@@ -2539,7 +2535,7 @@ function ChatUI.RenderActiveConversation()
         end
     end
     appendPendingLines(rendered, kind, val, liveChannelZone, pendingZoneLabel)
-    renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone, liveChannelZoneList, liveZoneEnteredAt, liveZoneEnteredSeq, liveZoneIsTransition)
+    renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone, liveChannelZoneList, liveZoneEnteredAt, liveZoneEnteredSeq)
 end
 
 function ChatUI.UpdateThreadSearchBoxWidth()
