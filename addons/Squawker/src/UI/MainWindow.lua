@@ -44,6 +44,7 @@ local state = {
     currentAlpha = 1.0,
     chatTabBlinking = false,
     chatBlinkElapsed = 0,
+    closeBtnShown = nil,
     layoutVersion = 0,
     tabLayoutVersion = {},
 }
@@ -313,6 +314,7 @@ function MainWindow.OpenTab(tab)
     if wasCollapsed then
         applyCollapsedState(false, false, not wasShown)
     end
+    MainWindow.SyncCloseButton()
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()
     end
@@ -350,6 +352,11 @@ end
 ---@return Button? resizeHandle, table? resizeEdges
 function MainWindow.GetResizeControls()
     return ui.resizeHandle, ui.resizeEdges
+end
+
+---@return SquawkerStyledButton? closeBtn, SquawkerStyledButton? collapseBtn, SquawkerStyledButton? settingsBtn, Frame? titleBar
+function MainWindow.GetTitleControls()
+    return ui.closeBtn, ui.collapseBtn, ui.settingsBtn, ui.titleBar
 end
 
 ---@return "chat"|"social"|"analytics"|"settings"
@@ -406,6 +413,7 @@ function MainWindow.Show(tab)
     if not wasShown then
         Util.PlayUISound("open")
     end
+    MainWindow.SyncCloseButton()
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then
         UI.ChatWindow.SyncEnterBinding()
     end
@@ -657,9 +665,35 @@ function MainWindow.ApplyLockState()
     syncResizeHandles()
 end
 
+function MainWindow.SyncCloseButton()
+    if not ui.closeBtn or not ui.collapseBtn or not ui.titleBar then
+        return
+    end
+    local hideBlizz = (Store.GetHideBlizzardChat and Store.GetHideBlizzardChat()) and true or false
+    local shouldShow = not hideBlizz
+    if state.closeBtnShown == shouldShow then
+        return
+    end
+    state.closeBtnShown = shouldShow
+    if not shouldShow and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(ui.closeBtn) then
+        GameTooltip:Hide()
+    end
+    ui.closeBtn:SetShown(shouldShow)
+    ui.collapseBtn:ClearAllPoints()
+    if shouldShow then
+        ui.collapseBtn:SetPoint("RIGHT", ui.closeBtn, "LEFT", -2, 0)
+    else
+        ui.collapseBtn:SetPoint("RIGHT", ui.titleBar, "RIGHT", -4, 0)
+    end
+    if ui.layoutTitleBar then
+        ui.layoutTitleBar(state.expandedWidth)
+    end
+end
+
 ---@param opts? { fullChat?: boolean }
 function MainWindow.Refresh(opts)
     local isChatOnly = (opts ~= nil and opts.fullChat == false)
+    MainWindow.SyncCloseButton()
     if UI.MinimapButton and UI.MinimapButton.UpdateUnreadBadge then
         UI.MinimapButton.UpdateUnreadBadge()
     end
@@ -796,10 +830,14 @@ local function buildTitleBar(parent)
     Widgets.AttachTooltip(analyticsTab, "Squawker Analytics", "Chat leaderboards, zone activity, and Alliance vs. Horde split.")
 
     local closeBtn = Widgets.CreateCloseButton(titleBar, function()
+        if Store.GetHideBlizzardChat and Store.GetHideBlizzardChat() then
+            return
+        end
         MainWindow.Hide()
     end)
     closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
     Widgets.AttachTooltip(closeBtn, "Close Squawker", "Hides Squawker. Reopen anytime via /squawk or the minimap button.")
+    ui.closeBtn = closeBtn
 
     local collapseBtn = Widgets.CreateTitleButton(titleBar, "-", Theme.CONTROL_HOVER, function()
         applyCollapsedState(not state.isCollapsed)
@@ -1058,7 +1096,7 @@ function MainWindow.Init()
             brandW = 62
         end
         local leftUsed = 7 + 16 + 6 + math.ceil(brandW)
-        local rightUsed = 76
+        local rightUsed = (state.closeBtnShown == false) and 54 or 76
         local leadGap = (headerW < 450) and 6 or 12
         local tabGap = (headerW < 450) and 3 or 4
         local availW = math.max(150, headerW - leftUsed - leadGap - rightUsed - (tabGap * 2))
@@ -1216,6 +1254,7 @@ function MainWindow.Init()
 
     MainWindow.ApplyOpacity()
     MainWindow.ApplyLockState()
+    MainWindow.SyncCloseButton()
     layoutTitleBar(initW)
     MainWindow.UpdateUnreadBadge()
     if UI.ChatWindow and UI.ChatWindow.SyncEnterBinding then

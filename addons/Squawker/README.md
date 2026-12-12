@@ -94,7 +94,7 @@ Open Settings with the gear icon or `/squawk settings`. Some of the options you 
 
 ## Window Controls
 
-- **Move and resize** the window by dragging; minimize it with the `-` button, `Esc`, or by double-clicking the title bar.
+- **Move and resize** the window by dragging; minimize it with the `-` button, `Esc`, or by double-clicking the title bar. When Blizzard's default chat is hidden, the title-bar close button is removed so you don't accidentally close your chat (you can still hide or reopen Squawker anytime with `/squawk` or the minimap button).
 - **Minimap button:** Left-click to open or close, Shift-click for Analytics, right-click to minimize or expand.
 - **Key bindings:** Assign keys under **Squawker** in WoW's Key Bindings menu to toggle the window, jump to Chat, Social, or Analytics, or jump to the next unread conversation. These work in combat.
 

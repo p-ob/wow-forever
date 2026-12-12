@@ -269,6 +269,9 @@ function Actions.ApplyBlizzardChatVisibility()
     end
 
     applyingBlizzChatVis = false
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.SyncCloseButton then
+        ns.UI.MainWindow.SyncCloseButton()
+    end
 end
 
 local whisperInterceptInstalled = false
