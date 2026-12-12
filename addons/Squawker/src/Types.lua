@@ -1327,7 +1327,7 @@
 ---@field BuildConversationPane fun(rightPane: Frame)
 ---@field ApplyContentFilter fun(lines: SquawkerRenderedLine[], mode?: "collapse"|"dim"|"hide", revealFiltered?: boolean): SquawkerRenderedLine[], integer
 ---@field BuildPartyTabBar fun(rightPane: Frame, threadHeader: Frame)
----@field UpdatePartyTabBar fun(isParty: boolean, activeParty?: SquawkerPartyThread, isLiveParty: boolean, canManageParty: boolean)
+---@field UpdatePartyTabBar fun(isParty: boolean, activeParty?: SquawkerPartyThread, isLiveParty: boolean, canManageParty?: boolean)
 ---@field BuildPartyRosterPane fun(rightPane: Frame)
 ---@field RenderPartyRoster fun(party?: SquawkerPartyThread)
 ---@field BuildPartyLootPane fun(rightPane: Frame)
@@ -1341,6 +1341,9 @@
 ---@field ReflowMessages fun()
 ---@field UpdateThreadSearchBoxWidth? fun()
 ---@field BuildPartyActionsMenuItems? fun(): SquawkerContextMenuItem[]
+---@field BuildPartyPullMenuItems? fun(includeBack?: boolean): SquawkerContextMenuItem[]
+---@field BuildPartyQuestsMenuItems? fun(includeBack?: boolean): SquawkerContextMenuItem[]
+---@field BuildPartyRulesMenuItems? fun(party?: SquawkerPartyThread): SquawkerContextMenuItem[]
 ---@field ValidateAllChatTarget? fun()
 ---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
 ---@field ConsumePendingSend? fun(threadId: string, text: string): boolean

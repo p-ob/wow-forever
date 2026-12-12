@@ -39,12 +39,11 @@ Handy things you can do in a conversation:
 
 When you're in a group, the conversation gains extra tabs: **Chat**, **Roster**, **Loot**, **Stats**, and **Awards**.
 
-- **Roster:** See members with their classes, raid subgroups, and leader controls such as invites, ready checks, pull timers, and raid markers.
+- **Roster:** See members with their classes, raid subgroups, raid markers, and a compact invite and group-rules bar for leaders.
 - **Loot:** Review Need, Greed, and Pass rolls for each drop.
 - **Stats:** Live damage, healing, absorbs, damage taken, interrupts, dispels, and deaths, with spell breakdowns.
 - **Awards:** A fair MVP pick for tanks, healers, and damage dealers alike, plus lighthearted awards you can announce to your group in one click.
-- **Voice:** Join party voice chat and mute or deafen from the group header.
-- **Reset:** Clear stats, loot, and awards for a fresh start while keeping the chat history.
+- **Group menu:** Ready checks, pull timers, role polls, quest sharing, party voice chat, run resets, and leaving the group all live in one **Group** menu in the header.
 - **Catch up:** Joined a run halfway through, or reloaded your UI? If another group member uses Squawker, recent party chat, loot rolls, and run stats fill in automatically. Shared messages show a faint `~` marker.
 
 ### Social

@@ -453,95 +453,127 @@ function ChatUI.BuildPartyRosterPane(rightPane)
     rosterPane:Hide()
     ui.partyRosterPane = rosterPane
 
-    -- Leader settings strip (visible only when live party & self is group leader)
-    local leaderBar = CreateFrame("Frame", nil, rosterPane)
-    leaderBar:SetPoint("TOPLEFT", rosterPane, "TOPLEFT", 0, 0)
-    leaderBar:SetPoint("TOPRIGHT", rosterPane, "TOPRIGHT", 0, 0)
-    leaderBar:SetHeight(26)
-    Widgets.StylePanel(leaderBar, Theme.TAB_IDLE, Theme.BORDER_SUBTLE)
-    leaderBar:Hide()
-    ui.partyLeaderBar = leaderBar
+    local openPartyRulesMenu
 
-    ui.partyLootMethodBtn = Widgets.CreateActionButton(leaderBar, "Group Loot", function()
-        local curId = Actions.GetPartyLootSettings()
+    ---@param party? SquawkerPartyThread
+    ---@return SquawkerContextMenuItem[]
+    function ChatUI.BuildPartyRulesMenuItems(party)
+        local curId, _, curThresh = Actions.GetPartyLootSettings()
         local opts = Actions.GetAvailableLootMethodOptions()
         ---@type SquawkerContextMenuItem[]
         local items = {}
+
         for i = 1, #opts do
             local o = opts[i]
+            local selected = (o.id == curId)
             table.insert(items, {
-                label = (o.id == curId and "* " or "   ") .. o.label,
+                label = (selected and "* " or "   ") .. "Loot: " .. o.label,
+                color = selected and Theme.TEXT_GOLD or nil,
                 onClick = function()
                     Actions.SetPartyLootMethod(o.id)
                 end,
             })
         end
-        Widgets.ShowContextMenu("Loot Method", items, { anchor = ui.partyLootMethodBtn })
-    end)
-    ui.partyLootMethodBtn:SetSize(102, 20)
-    ui.partyLootMethodBtn:SetPoint("LEFT", leaderBar, "LEFT", 4, 0)
-    Widgets.AttachDropdownChevron(ui.partyLootMethodBtn)
-    Widgets.AttachTooltip(ui.partyLootMethodBtn, "Loot Method", "Change the party loot distribution method.")
 
-    ui.partyLootThreshBtn = Widgets.CreateActionButton(leaderBar, "Uncommon+", function()
-        local _, _, curThresh = Actions.GetPartyLootSettings()
-        ---@type SquawkerContextMenuItem[]
-        local items = {}
+        table.insert(items, { isDivider = true })
         for i = 1, #LOOT_THRESHOLDS do
             local t = LOOT_THRESHOLDS[i]
+            local selected = (t.id == curThresh)
             table.insert(items, {
-                label = (t.id == curThresh and "* " or "   ") .. t.label,
+                label = (selected and "* " or "   ") .. "Threshold: " .. t.label,
                 color = t.color,
                 onClick = function()
                     Actions.SetPartyLootThreshold(t.id)
                 end,
             })
         end
-        Widgets.ShowContextMenu("Loot Threshold", items, { anchor = ui.partyLootThreshBtn })
-    end)
-    ui.partyLootThreshBtn:SetSize(92, 20)
-    ui.partyLootThreshBtn:SetPoint("LEFT", ui.partyLootMethodBtn, "RIGHT", 4, 0)
-    Widgets.AttachDropdownChevron(ui.partyLootThreshBtn)
-    Widgets.AttachTooltip(ui.partyLootThreshBtn, "Loot Threshold", "Minimum item quality that triggers group loot rolls.")
 
-    ui.partyConvertBtn = Widgets.CreateActionButton(leaderBar, "To Raid", function()
-        Actions.ToggleRaidConversion()
-    end)
-    ui.partyConvertBtn:SetSize(60, 20)
-    ui.partyConvertBtn:SetPoint("LEFT", ui.partyLootThreshBtn, "RIGHT", 4, 0)
-    Widgets.AttachTooltip(ui.partyConvertBtn, "Convert Group", "Convert between a 5-player Party and a Raid group.")
-
-    ui.partyResetInstBtn = Widgets.CreateActionButton(leaderBar, "Reset", function()
-        if not state.confirmPartyReset then
+        table.insert(items, { isDivider = true })
+        local isRaid = (party and party.isRaid) and true or false
+        table.insert(items, {
+            label = isRaid and "Convert to Party" or "Convert to Raid",
+            onClick = function()
+                Actions.ToggleRaidConversion()
+            end,
+        })
+        local function armResetInstancesConfirm()
             state.confirmPartyReset = true
             state.confirmPartyResetToken = (state.confirmPartyResetToken or 0) + 1
             local token = state.confirmPartyResetToken
-            ChatWindow.Refresh()
             if C_Timer and C_Timer.After then
                 C_Timer.After(4, function()
                     if state.confirmPartyReset and state.confirmPartyResetToken == token then
                         state.confirmPartyReset = false
-                        ChatWindow.Refresh()
+                        if Widgets.IsContextMenuShown and Widgets.IsContextMenuShown("Group Rules") and openPartyRulesMenu then
+                            openPartyRulesMenu()
+                        end
                     end
                 end)
             end
-            return
+            if openPartyRulesMenu then
+                openPartyRulesMenu()
+            end
         end
-        state.confirmPartyReset = false
-        Actions.ResetAllInstances()
-        ChatWindow.Refresh()
-    end)
-    ui.partyResetInstBtn:SetSize(56, 20)
-    ui.partyResetInstBtn:SetPoint("RIGHT", leaderBar, "RIGHT", -4, 0)
-    Widgets.AttachTooltip(ui.partyResetInstBtn, "Reset Instances", "Click twice to reset all dungeon instances (must be outside the instance).")
 
-    -- Invite bar (visible when live party & CanManageGroup)
+        if state.confirmPartyReset then
+            local armedToken = state.confirmPartyResetToken
+            table.insert(items, {
+                label = "Confirm: Reset All Instances",
+                color = Theme.DANGER,
+                onClick = function()
+                    if not state.confirmPartyReset or state.confirmPartyResetToken ~= armedToken then
+                        armResetInstancesConfirm()
+                        return
+                    end
+                    state.confirmPartyReset = false
+                    Actions.ResetAllInstances()
+                    ChatWindow.Refresh()
+                end,
+            })
+        else
+            table.insert(items, {
+                label = "Reset All Instances...",
+                onClick = armResetInstancesConfirm,
+            })
+        end
+
+        return items
+    end
+
+    openPartyRulesMenu = function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        local p = (kind == "party") and Store.GetPartyById(val) or nil
+        Widgets.ShowContextMenu("Group Rules", ChatUI.BuildPartyRulesMenuItems(p), {
+            anchor = ui.partyRulesBtn,
+            alignRight = true,
+        })
+    end
+
+    -- Single-row management bar (visible when live party & CanManageGroup; includes Rules menu for group leader)
     local inviteBar = CreateFrame("Frame", nil, rosterPane)
-    inviteBar:SetPoint("TOPLEFT", leaderBar, "BOTTOMLEFT", 0, -4)
-    inviteBar:SetPoint("TOPRIGHT", leaderBar, "BOTTOMRIGHT", 0, -4)
+    inviteBar:SetPoint("TOPLEFT", rosterPane, "TOPLEFT", 0, 0)
+    inviteBar:SetPoint("TOPRIGHT", rosterPane, "TOPRIGHT", 0, 0)
     inviteBar:SetHeight(24)
     inviteBar:Hide()
     ui.partyInviteBar = inviteBar
+
+    ui.partyRulesBtn = Widgets.CreateActionButton(inviteBar, "Rules", function()
+        state.confirmPartyReset = false
+        openPartyRulesMenu()
+    end)
+    ui.partyRulesBtn:SetSize(70, 22)
+    ui.partyRulesBtn:SetPoint("RIGHT", inviteBar, "RIGHT", 0, 0)
+    Widgets.AttachDropdownChevron(ui.partyRulesBtn)
+    ui.partyRulesBtn:Hide()
+    Widgets.AttachTooltip(ui.partyRulesBtn, "Group Rules", function()
+        local _, methodLabel, _, threshLabel, threshHex = Actions.GetPartyLootSettings()
+        return string.format(
+            "Loot: %s  ·  |cff%s%s|r\nChange loot method, threshold, raid conversion, or reset instances.",
+            methodLabel,
+            threshHex,
+            threshLabel
+        )
+    end)
 
     ui.partyInviteBtn = Widgets.CreateActionButton(inviteBar, "Invite", function()
         local name = Util.Trim(ui.partyInviteInput:GetText() or "")
@@ -671,45 +703,17 @@ function ChatUI.RenderPartyRoster(party)
     local isLeader = isLive and Actions.IsSelfGroupLeader()
     local canManage = isLive and Actions.CanManageGroup()
 
-    ui.partyLeaderBar:SetShown(isLeader)
-    if isLeader then
-        local leaderBarW = Widgets.GetMeasuredWidth(ui.partyLeaderBar, 340)
-        local gap = (leaderBarW < 330) and 2 or 4
-        local availW = math.max(160, leaderBarW - 8 - (gap * 3))
-        local baseSum = 102 + 92 + 60 + 56
-        local scale = math.min(1, availW / baseSum)
-        ui.partyLootMethodBtn:SetWidth(math.max(54, math.floor(102 * scale + 0.5)))
-        ui.partyLootThreshBtn:SetWidth(math.max(48, math.floor(92 * scale + 0.5)))
-        ui.partyConvertBtn:SetWidth(math.max(38, math.floor(60 * scale + 0.5)))
-        ui.partyResetInstBtn:SetWidth(math.max(36, math.floor(56 * scale + 0.5)))
-        ui.partyLootThreshBtn:ClearAllPoints()
-        ui.partyLootThreshBtn:SetPoint("LEFT", ui.partyLootMethodBtn, "RIGHT", gap, 0)
-        ui.partyConvertBtn:ClearAllPoints()
-        ui.partyConvertBtn:SetPoint("LEFT", ui.partyLootThreshBtn, "RIGHT", gap, 0)
-
-        local _, methodLabel, _, threshLabel, threshHex = Actions.GetPartyLootSettings()
-        if ui.partyLootMethodBtn._label then
-            ui.partyLootMethodBtn._label:SetText(methodLabel)
-        end
-        if ui.partyLootThreshBtn._label then
-            ui.partyLootThreshBtn._label:SetText("|cff" .. threshHex .. threshLabel .. "|r")
-        end
-        if ui.partyConvertBtn._label then
-            ui.partyConvertBtn._label:SetText((party and party.isRaid) and "To Party" or "To Raid")
-        end
-        if ui.partyResetInstBtn._label then
-            ui.partyResetInstBtn._label:SetText(state.confirmPartyReset and "|cffff5555Sure?|r" or "Reset")
-        end
-    end
-
     ui.partyInviteBar:SetShown(canManage)
-    ui.partyInviteBar:ClearAllPoints()
-    if isLeader then
-        ui.partyInviteBar:SetPoint("TOPLEFT", ui.partyLeaderBar, "BOTTOMLEFT", 0, -4)
-        ui.partyInviteBar:SetPoint("TOPRIGHT", ui.partyLeaderBar, "BOTTOMRIGHT", 0, -4)
-    else
-        ui.partyInviteBar:SetPoint("TOPLEFT", ui.partyRosterPane, "TOPLEFT", 0, 0)
-        ui.partyInviteBar:SetPoint("TOPRIGHT", ui.partyRosterPane, "TOPRIGHT", 0, 0)
+    if ui.partyRulesBtn then
+        ui.partyRulesBtn:SetShown(isLeader)
+    end
+    if canManage and ui.partyInviteBtn then
+        ui.partyInviteBtn:ClearAllPoints()
+        if isLeader and ui.partyRulesBtn then
+            ui.partyInviteBtn:SetPoint("RIGHT", ui.partyRulesBtn, "LEFT", -4, 0)
+        else
+            ui.partyInviteBtn:SetPoint("RIGHT", ui.partyInviteBar, "RIGHT", 0, 0)
+        end
     end
 
     local reinviteCandidates = (party and not isLive and Actions.GetReinviteCandidates)
@@ -734,8 +738,6 @@ function ChatUI.RenderPartyRoster(party)
     ui.partyRosterWrap:ClearAllPoints()
     if canManage then
         ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyInviteBar, "BOTTOMLEFT", 0, -4)
-    elseif isLeader then
-        ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyLeaderBar, "BOTTOMLEFT", 0, -4)
     elseif showArchivedBar and ui.partyArchivedBar then
         ui.partyRosterWrap:SetPoint("TOPLEFT", ui.partyArchivedBar, "BOTTOMLEFT", 0, -4)
     else

@@ -1996,7 +1996,7 @@ function ChatUI.UpdateThreadSearchBoxWidth()
         hasRightNeighbor = true
     end
     if ui.partyActionsBtn and ui.partyActionsBtn:IsShown() then
-        extraBtnW = extraBtnW + (ui.partyActionsBtn:GetWidth() or 52) + 4
+        extraBtnW = extraBtnW + (ui.partyActionsBtn:GetWidth() or 74) + 4
         hasRightNeighbor = true
     end
     if ui.partyVoiceMuteBtn and ui.partyVoiceMuteBtn:IsShown() then
@@ -2379,10 +2379,117 @@ function ChatUI.BuildConversationPane(rightPane)
         Actions.LeaveGroup(leaveCategory)
     end
 
+    local function openPartyActionsMenu()
+        Widgets.ShowContextMenu("Group Actions", ChatUI.BuildPartyActionsMenuItems(), {
+            anchor = ui.partyActionsBtn,
+            alignRight = true,
+        })
+    end
+
+    ---@param includeBack? boolean
+    ---@return SquawkerContextMenuItem[]
+    function ChatUI.BuildPartyPullMenuItems(includeBack)
+        ---@type SquawkerContextMenuItem[]
+        local items = {}
+        if includeBack then
+            table.insert(items, {
+                label = "< Back to Group Actions",
+                color = Theme.TEXT_GOLD,
+                onClick = openPartyActionsMenu,
+            })
+            table.insert(items, { isDivider = true })
+        end
+        table.insert(items, { label = "Pull in 5s", onClick = function() Actions.DoPullCountdown(5) end })
+        table.insert(items, { label = "Pull in 10s", onClick = function() Actions.DoPullCountdown(10) end })
+        table.insert(items, { label = "Pull in 15s", onClick = function() Actions.DoPullCountdown(15) end })
+        table.insert(items, { isDivider = true })
+        table.insert(items, { label = "Cancel Countdown", color = Theme.DANGER, onClick = function() Actions.DoPullCountdown(0) end })
+        return items
+    end
+
+    ---@param includeBack? boolean
+    ---@return SquawkerContextMenuItem[]
+    function ChatUI.BuildPartyQuestsMenuItems(includeBack)
+        local quests = Actions.GetShareableQuests and Actions.GetShareableQuests() or {}
+        local autoAccept = Store.GetAutoAcceptSharedQuests and Store.GetAutoAcceptSharedQuests() or false
+        local autoAcceptItem = {
+            label = (autoAccept and "[x] " or "[ ] ") .. "Auto-accept Shared Quests",
+            onClick = function()
+                if Store.SetAutoAcceptSharedQuests then
+                    Store.SetAutoAcceptSharedQuests(not autoAccept)
+                    if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Refresh then
+                        ns.UI.SettingsWindow.Refresh()
+                    end
+                end
+            end,
+        }
+
+        ---@type SquawkerContextMenuItem[]
+        local items = {}
+        if includeBack then
+            table.insert(items, {
+                label = "< Back to Group Actions",
+                color = Theme.TEXT_GOLD,
+                onClick = openPartyActionsMenu,
+            })
+            table.insert(items, { isDivider = true })
+        end
+
+        if #quests == 0 then
+            table.insert(items, { label = "No shareable quests in your quest log", disabled = true })
+            table.insert(items, { isDivider = true })
+            table.insert(items, autoAcceptItem)
+            return items
+        end
+
+        local onMapCount = 0
+        for i = 1, #quests do
+            if quests[i].isOnMap then
+                onMapCount = onMapCount + 1
+            end
+        end
+        table.insert(items, {
+            label = "Share All Shareable Quests (" .. #quests .. ")",
+            color = Theme.GOLD_HIGHLIGHT,
+            onClick = function()
+                if Actions.ShareAllQuestsWithParty then
+                    Actions.ShareAllQuestsWithParty(false)
+                end
+            end,
+        })
+        if onMapCount > 0 and onMapCount < #quests then
+            table.insert(items, {
+                label = "Share Current Zone Quests (" .. onMapCount .. ")",
+                onClick = function()
+                    if Actions.ShareAllQuestsWithParty then
+                        Actions.ShareAllQuestsWithParty(true)
+                    end
+                end,
+            })
+        end
+        table.insert(items, { isDivider = true })
+        for i = 1, math.min(#quests, 15) do
+            local q = quests[i]
+            table.insert(items, {
+                label = q.title .. (q.isOnMap and "  |cff7c8798(Here)|r" or ""),
+                onClick = function()
+                    if Actions.ShareQuestWithParty then
+                        Actions.ShareQuestWithParty(q.questID, q.title)
+                    end
+                end,
+            })
+        end
+        table.insert(items, { isDivider = true })
+        table.insert(items, autoAcceptItem)
+        return items
+    end
+
     ---@return SquawkerContextMenuItem[]
     function ChatUI.BuildPartyActionsMenuItems()
         local viewedParty = getViewedActiveParty()
         local isRaid = (viewedParty and viewedParty.isRaid) and true or false
+        local canManage = Actions.CanManageGroup and Actions.CanManageGroup() or false
+        local quests = Actions.GetShareableQuests and Actions.GetShareableQuests() or {}
         local voiceAvailable = Actions.IsVoiceAvailable and Actions.IsVoiceAvailable() or false
         local inVoice = voiceAvailable and Actions.IsInPartyVoice and Actions.IsInPartyVoice() or false
         local voicePending = voiceAvailable and (not inVoice) and Actions.IsVoiceJoinPending and Actions.IsVoiceJoinPending() or false
@@ -2392,6 +2499,57 @@ function ChatUI.BuildConversationPane(rightPane)
 
         ---@type SquawkerContextMenuItem[]
         local items = {}
+
+        if canManage then
+            if Actions.DoReadyCheck then
+                table.insert(items, {
+                    label = "Start Ready Check",
+                    color = Theme.GOLD_HIGHLIGHT,
+                    onClick = function()
+                        Actions.DoReadyCheck()
+                    end,
+                })
+            end
+            if Actions.DoPullCountdown then
+                table.insert(items, {
+                    label = "Pull Countdown (10s)",
+                    onClick = function()
+                        Actions.DoPullCountdown(10)
+                    end,
+                })
+                table.insert(items, {
+                    label = "Pull Timer Options >",
+                    onClick = function()
+                        Widgets.ShowContextMenu("Pull Countdown", ChatUI.BuildPartyPullMenuItems(true), {
+                            anchor = ui.partyActionsBtn,
+                            alignRight = true,
+                        })
+                    end,
+                })
+            end
+            if Actions.DoRolePoll then
+                table.insert(items, {
+                    label = "Start Role Poll",
+                    onClick = function()
+                        Actions.DoRolePoll()
+                    end,
+                })
+            end
+            if #items > 0 then
+                table.insert(items, { isDivider = true })
+            end
+        end
+
+        table.insert(items, {
+            label = (#quests > 0) and ("Share Quests (" .. #quests .. ") >") or "Share Quests >",
+            onClick = function()
+                Widgets.ShowContextMenu("Share Quests", ChatUI.BuildPartyQuestsMenuItems(true), {
+                    anchor = ui.partyActionsBtn,
+                    alignRight = true,
+                })
+            end,
+        })
+        table.insert(items, { isDivider = true })
 
         if voiceAvailable then
             if inVoice then
@@ -2436,16 +2594,6 @@ function ChatUI.BuildConversationPane(rightPane)
                     end,
                 })
             end
-            table.insert(items, { isDivider = true })
-        end
-
-        if Actions.CanManageGroup and Actions.CanManageGroup() and Actions.DoRolePoll then
-            table.insert(items, {
-                label = "Start Role Poll",
-                onClick = function()
-                    Actions.DoRolePoll()
-                end,
-            })
             table.insert(items, { isDivider = true })
         end
 
@@ -2498,20 +2646,19 @@ function ChatUI.BuildConversationPane(rightPane)
         return items
     end
 
-    ui.partyActionsBtn = Widgets.CreateActionButton(threadHeader, "Group", function()
-        Widgets.ShowContextMenu("Group Actions", ChatUI.BuildPartyActionsMenuItems(), { anchor = ui.partyActionsBtn })
-    end)
-    ui.partyActionsBtn:SetSize(54, 22)
-    ui.partyActionsBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -4)
+    ui.partyActionsBtn = Widgets.CreateActionButton(threadHeader, "Group", openPartyActionsMenu)
+    ui.partyActionsBtn:SetSize(74, 20)
+    ui.partyActionsBtn:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -5)
+    Widgets.AttachDropdownChevron(ui.partyActionsBtn)
     ui.partyActionsBtn:Hide()
-    Widgets.AttachTooltip(ui.partyActionsBtn, "Group Actions", "Party voice chat, reset stats/loot/awards, or leave group.")
+    Widgets.AttachTooltip(ui.partyActionsBtn, "Group Actions", "Ready check, pull timer, quest sharing, party voice, run resets, or leave group.")
 
     ui.partyVoiceMuteBtn = Widgets.CreateActionButton(threadHeader, "Mute", function()
         if Actions.ToggleVoiceMuted then
             Actions.ToggleVoiceMuted()
         end
     end)
-    ui.partyVoiceMuteBtn:SetSize(44, 22)
+    ui.partyVoiceMuteBtn:SetSize(44, 20)
     ui.partyVoiceMuteBtn:SetPoint("RIGHT", ui.partyActionsBtn, "LEFT", -4, 0)
     ui.partyVoiceMuteBtn:Hide()
     Widgets.AttachTooltip(ui.partyVoiceMuteBtn, function()
@@ -2523,7 +2670,7 @@ function ChatUI.BuildConversationPane(rightPane)
             Actions.ToggleVoiceDeafened()
         end
     end)
-    ui.partyVoiceDeafBtn:SetSize(40, 22)
+    ui.partyVoiceDeafBtn:SetSize(40, 20)
     ui.partyVoiceDeafBtn:SetPoint("RIGHT", ui.partyVoiceMuteBtn, "LEFT", -4, 0)
     ui.partyVoiceDeafBtn:Hide()
     Widgets.AttachTooltip(ui.partyVoiceDeafBtn, function()

@@ -570,9 +570,14 @@ function Widgets.HideContextMenu()
     end
 end
 
+---@param expectedTitle? string
 ---@return boolean
-function Widgets.IsContextMenuShown()
-    return (contextMenu.frame and contextMenu.frame:IsShown()) and true or false
+function Widgets.IsContextMenuShown(expectedTitle)
+    local shown = (contextMenu.frame and contextMenu.frame:IsShown()) and true or false
+    if not shown or expectedTitle == nil then
+        return shown
+    end
+    return contextMenu.titleFS ~= nil and contextMenu.titleFS:GetText() == expectedTitle
 end
 
 local function ensureContextMenu()
@@ -623,6 +628,7 @@ end
 ---@class SquawkerContextMenuAnchor
 ---@field anchor? Frame
 ---@field upward? boolean
+---@field alignRight? boolean
 
 ---@param title? string
 ---@param items SquawkerContextMenuItem[]
@@ -730,7 +736,7 @@ function Widgets.ShowContextMenu(title, items, anchorOpts)
             end
             local labelW = (row._label.GetUnboundedStringWidth and row._label:GetUnboundedStringWidth())
                 or row._label:GetStringWidth() or 80
-            maxWidth = math.max(maxWidth, math.ceil(labelW + 24))
+            maxWidth = math.max(maxWidth, math.ceil(labelW + 30))
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -yOffset)
             row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -yOffset)
@@ -752,9 +758,13 @@ function Widgets.ShowContextMenu(title, items, anchorOpts)
     frame:ClearAllPoints()
     if anchorOpts and anchorOpts.anchor then
         if anchorOpts.upward then
-            frame:SetPoint("BOTTOMLEFT", anchorOpts.anchor, "TOPLEFT", 0, 4)
+            local pt = anchorOpts.alignRight and "BOTTOMRIGHT" or "BOTTOMLEFT"
+            local rel = anchorOpts.alignRight and "TOPRIGHT" or "TOPLEFT"
+            frame:SetPoint(pt, anchorOpts.anchor, rel, 0, 4)
         else
-            frame:SetPoint("TOPLEFT", anchorOpts.anchor, "BOTTOMLEFT", 0, -4)
+            local pt = anchorOpts.alignRight and "TOPRIGHT" or "TOPLEFT"
+            local rel = anchorOpts.alignRight and "BOTTOMRIGHT" or "BOTTOMLEFT"
+            frame:SetPoint(pt, anchorOpts.anchor, rel, 0, -4)
         end
     else
         local cx, cy = GetCursorPosition()
@@ -775,7 +785,7 @@ end
 ---@param options { value?: any, label?: string, color?: SquawkerRGBA, isDivider?: boolean }[]
 ---@param currentValue any
 ---@param onSelect fun(value: any, option: { value?: any, label?: string, color?: SquawkerRGBA, isDivider?: boolean })
----@param anchorOpts? { anchor?: Frame, upward?: boolean }
+---@param anchorOpts? SquawkerContextMenuAnchor
 function Widgets.ShowSelectMenu(title, options, currentValue, onSelect, anchorOpts)
     ---@type SquawkerContextMenuItem[]
     local items = {}

@@ -309,22 +309,158 @@ return function(T)
                 T.assertTrue(ChatUI.ui.threadSearchBox:IsShown(), "clicking icon expands search box")
                 T.assertTrue(ChatUI.ui.threadSearchBox:GetWidth() >= 72, "expanded search box retains usable width >= 72px")
 
-                -- PartyBar switches to compact selector when 5 tabs cannot fit alongside Pull/Ready/Quests
+                -- On Chat/Roster (no right-side tab bar buttons), all 5 sub-tabs stay expanded even at 234px
+                ChatUI.state.partySubTab = "chat"
                 ChatUI.ui.partyTabBar:SetWidth(234)
-                ChatUI.ui.partyPullBtn:Show()
-                ChatUI.ui.partyReadyBtn:Show()
-                ChatUI.ui.partyQuestsBtn:Show()
+                ChatUI.LayoutPartyTabBar()
+                T.assertFalse(ChatUI.ui.partyCompactTabBtn:IsShown(), "234px Chat PartyBar keeps 5 tabs expanded without extra buttons")
+                T.assertTrue(ChatUI.ui.partyChatTab:IsShown(), "234px Chat PartyBar shows individual tabs")
+
+                -- PartyBar switches to compact selector when right-side sub-tab action button leaves < 168px (e.g. Stats at 234px)
+                ChatUI.state.partySubTab = "stats"
+                ChatUI.ui.partyStatsMetricBtn:Show()
                 ChatUI.LayoutPartyTabBar()
 
-                T.assertTrue(ChatUI.ui.partyCompactTabBtn:IsShown(), "narrow PartyBar shows compact tab selector")
-                T.assertFalse(ChatUI.ui.partyChatTab:IsShown(), "narrow PartyBar hides cramped individual tabs")
-                T.assertTrue(ChatUI.ui.partyCompactTabBtn:GetWidth() <= 80, "compact selector fits within available width budget")
+                T.assertTrue(ChatUI.ui.partyCompactTabBtn:IsShown(), "narrow Stats PartyBar shows compact tab selector")
+                T.assertFalse(ChatUI.ui.partyChatTab:IsShown(), "narrow Stats PartyBar hides cramped individual tabs")
+                T.assertTrue(ChatUI.ui.partyCompactTabBtn:GetWidth() <= 145, "compact selector fits within available width budget")
 
                 -- Widening restores all 5 tabs cleanly
                 ChatUI.ui.partyTabBar:SetWidth(420)
                 ChatUI.LayoutPartyTabBar()
                 T.assertFalse(ChatUI.ui.partyCompactTabBtn:IsShown(), "wide PartyBar hides compact selector")
                 T.assertTrue(ChatUI.ui.partyChatTab:IsShown(), "wide PartyBar restores individual tabs")
+            end,
+        },
+        {
+            name = "Compact Group menu and single-row Roster Rules menu expose leader checks, quests, loot rules, and two-step instance reset",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                Mock.LoadModule("addons/Squawker/src/Chat/Party/RosterTab.lua", "Squawker", ns)
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local isLeader = false
+                local isAssist = false
+                local actionLog = {}
+                ns.Actions.IsSelfGroupLeader = function() return isLeader end
+                ns.Actions.CanManageGroup = function() return isLeader or isAssist end
+                ns.Actions.DoReadyCheck = function() table.insert(actionLog, "ready") return true end
+                ns.Actions.DoPullCountdown = function(sec) table.insert(actionLog, "pull:" .. tostring(sec)) return true end
+                ns.Actions.DoRolePoll = function() table.insert(actionLog, "rolepoll") return true end
+                ns.Actions.GetShareableQuests = function()
+                    return {
+                        { questID = 101, title = "The Defias Brotherhood", isOnMap = true },
+                        { questID = 102, title = "Goretusk Liver Pie", isOnMap = false },
+                    }
+                end
+                ns.Actions.ShareAllQuestsWithParty = function(zoneOnly)
+                    table.insert(actionLog, zoneOnly and "share:zone" or "share:all")
+                end
+                ns.Actions.GetPartyLootSettings = function() return 3, "Group Loot", 2, "Uncommon+", "1eff00", nil end
+                ns.Actions.GetAvailableLootMethodOptions = function()
+                    return {
+                        { id = 3, label = "Group Loot" },
+                        { id = 2, label = "Master Looter" },
+                    }
+                end
+                ns.Actions.SetPartyLootMethod = function(id) table.insert(actionLog, "method:" .. tostring(id)) return true end
+                ns.Actions.SetPartyLootThreshold = function(id) table.insert(actionLog, "thresh:" .. tostring(id)) return true end
+                ns.Actions.ToggleRaidConversion = function() table.insert(actionLog, "convert") return true end
+                ns.Actions.ResetAllInstances = function() table.insert(actionLog, "resetinst") return true end
+
+                local rightPane = CreateFrame("Frame", nil, UIParent)
+                rightPane:SetSize(374, 420)
+                ChatUI.BuildConversationPane(rightPane)
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local party = ns.Store.SyncActiveParty("Party-COMPACT-1", true)
+                ChatUI.state.activeThreadId = "party:" .. party.id
+
+                local function findItem(items, needle)
+                    for i = 1, #items do
+                        if type(items[i].label) == "string" and items[i].label:find(needle, 1, true) then
+                            return items[i]
+                        end
+                    end
+                    return nil
+                end
+
+                -- 1. Regular member: Group menu has Share Quests (2) but no Ready/Pull/Role Poll; Roster management bar is hidden
+                local memberItems = ChatUI.BuildPartyActionsMenuItems()
+                T.assertNil(findItem(memberItems, "Start Ready Check"), "non-leader Group menu hides Ready Check")
+                T.assertNil(findItem(memberItems, "Pull Countdown"), "non-leader Group menu hides Pull Countdown")
+                T.assertNotNil(findItem(memberItems, "Share Quests (2)"), "Group menu shows shareable quest count")
+
+                ChatUI.state.partySubTab = "roster"
+                ChatUI.RenderPartyRoster(party)
+                T.assertFalse(ChatUI.ui.partyInviteBar:IsShown(), "regular member hides Roster management bar")
+
+                -- 2. Raid assistant: Roster bar shows Invite but hides leader-only Rules button; Group menu unlocks Ready/Pull/Role Poll
+                isAssist = true
+                ChatUI.RenderPartyRoster(party)
+                T.assertTrue(ChatUI.ui.partyInviteBar:IsShown(), "raid assistant sees single-row Invite bar")
+                T.assertFalse(ChatUI.ui.partyRulesBtn:IsShown(), "raid assistant hides leader-only Rules button")
+
+                local assistItems = ChatUI.BuildPartyActionsMenuItems()
+                local readyItem = findItem(assistItems, "Start Ready Check")
+                local pull10Item = findItem(assistItems, "Pull Countdown (10s)")
+                local roleItem = findItem(assistItems, "Start Role Poll")
+                T.assertNotNil(readyItem, "manager Group menu includes Start Ready Check")
+                T.assertNotNil(pull10Item, "manager Group menu includes 1-click Pull Countdown (10s)")
+                T.assertNotNil(roleItem, "manager Group menu includes Start Role Poll")
+                readyItem.onClick()
+                pull10Item.onClick()
+                roleItem.onClick()
+
+                local pullSubItems = ChatUI.BuildPartyPullMenuItems(true)
+                T.assertNotNil(findItem(pullSubItems, "< Back to Group Actions"), "Pull submenu includes Back navigation")
+                findItem(pullSubItems, "Cancel Countdown").onClick()
+
+                local questSubItems = ChatUI.BuildPartyQuestsMenuItems(true)
+                T.assertNotNil(findItem(questSubItems, "< Back to Group Actions"), "Quests submenu includes Back navigation")
+                findItem(questSubItems, "Share All Shareable Quests (2)").onClick()
+                findItem(questSubItems, "Share Current Zone Quests (1)").onClick()
+
+                -- 3. Group leader: Roster bar shows both Invite and Rules dropdown; Rules menu supports loot/convert and two-step Reset Instances
+                isLeader = true
+                ChatUI.RenderPartyRoster(party)
+                T.assertTrue(ChatUI.ui.partyInviteBar:IsShown(), "group leader sees single-row management bar")
+                T.assertTrue(ChatUI.ui.partyRulesBtn:IsShown(), "group leader sees Rules dropdown on Invite row")
+
+                local rulesItems = ChatUI.BuildPartyRulesMenuItems(party)
+                T.assertNotNil(findItem(rulesItems, "* Loot: Group Loot"), "Rules menu marks active Loot Method")
+                findItem(rulesItems, "Loot: Master Looter").onClick()
+                findItem(rulesItems, "Threshold: Rare+").onClick()
+                findItem(rulesItems, "Convert to Raid").onClick()
+
+                -- First click on Reset All Instances arms confirmation without resetting yet
+                local resetStep1 = findItem(rulesItems, "Reset All Instances...")
+                T.assertNotNil(resetStep1, "Rules menu shows initial Reset All Instances...")
+                resetStep1.onClick()
+                T.assertTrue(ChatUI.state.confirmPartyReset, "first click arms confirmPartyReset")
+
+                -- If the 4s timeout expires while the Confirm item callback is retained, clicking it re-arms instead of resetting
+                local staleConfirm = findItem(ChatUI.BuildPartyRulesMenuItems(party), "Confirm: Reset All Instances")
+                T.assertNotNil(staleConfirm, "Confirm item built while armed")
+                Mock.FlushTimers()
+                T.assertFalse(ChatUI.state.confirmPartyReset, "4s timeout clears confirmPartyReset")
+                staleConfirm.onClick()
+                T.assertTrue(ChatUI.state.confirmPartyReset, "expired Confirm click re-arms confirmation instead of resetting")
+                T.assertNil( table.concat(actionLog, ","):find("resetinst", 1, true), "expired Confirm click did not invoke ResetAllInstances")
+
+                local rulesConfirm = ChatUI.BuildPartyRulesMenuItems(party)
+                local resetStep2 = findItem(rulesConfirm, "Confirm: Reset All Instances")
+                T.assertNotNil(resetStep2, "re-opened Rules menu shows Confirm: Reset All Instances")
+                resetStep2.onClick()
+                T.assertFalse(ChatUI.state.confirmPartyReset, "second click clears confirmPartyReset")
+
+                T.assertEqual(
+                    table.concat(actionLog, ","),
+                    "ready,pull:10,rolepoll,pull:0,share:all,share:zone,method:2,thresh:3,convert,resetinst",
+                    "all Group and Rules menu actions dispatched in order"
+                )
             end,
         },
     })
