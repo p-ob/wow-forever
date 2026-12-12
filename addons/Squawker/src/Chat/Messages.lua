@@ -108,11 +108,60 @@ function ChatUI.ConsumePendingSend(threadId, rawText)
     return false
 end
 
+---@return string coloredSelfName, string displayName, string? classToken
+local function resolveSelfSenderInfo()
+    local selfFull, selfGuid = nil, nil
+    if Util.GetSelfIdentity then
+        selfFull, selfGuid = Util.GetSelfIdentity()
+    end
+    local normKey, shortName = Util.NormalizePlayer(selfFull or "You")
+    local displayName = shortName or "You"
+    local classToken = nil
+
+    if selfGuid and Store.FindPlayerByGUID then
+        local _, stored = Store.FindPlayerByGUID(selfGuid)
+        if stored then
+            if type(stored.name) == "string" and stored.name ~= "" then
+                displayName = (Store.PickBestDisplayName and Store.PickBestDisplayName(displayName, stored.name)) or stored.name
+            end
+            classToken = stored.class
+        end
+    end
+    if not classToken and Store.GetPlayer then
+        local byKey = Store.GetPlayer(normKey)
+        if byKey then
+            if type(byKey.name) == "string" and byKey.name ~= "" then
+                displayName = (Store.PickBestDisplayName and Store.PickBestDisplayName(displayName, byKey.name)) or byKey.name
+            end
+            classToken = byKey.class
+        end
+    end
+    if selfGuid and GetPlayerInfoByGUID then
+        local ok, _, engClass, _, _, _, infoName = pcall(GetPlayerInfoByGUID, selfGuid)
+        if ok and not Util.HasSecret(engClass, infoName) then
+            if type(infoName) == "string" and infoName ~= "" then
+                displayName = (Store.PickBestDisplayName and Store.PickBestDisplayName(displayName, infoName)) or infoName
+            end
+            if not classToken and type(engClass) == "string" and engClass ~= "" then
+                classToken = engClass
+            end
+        end
+    end
+    if not classToken and UnitClass then
+        local okC, _, cls = pcall(UnitClass, "player")
+        if okC and not Util.HasSecret(cls) and type(cls) == "string" and cls ~= "" then
+            classToken = cls
+        end
+    end
+    return Util.ColorizeName(displayName, classToken), displayName, classToken
+end
+
 ---@param rendered SquawkerRenderedLine[]
 ---@param kind string
 ---@param val string
 ---@param liveZone? string
-local function appendPendingLines(rendered, kind, val, liveZone)
+---@param entryZoneSuffix? string
+local function appendPendingLines(rendered, kind, val, liveZone, entryZoneSuffix)
     local list = state.pendingSends
     if type(list) ~= "table" or #list == 0 then
         return
@@ -122,16 +171,8 @@ local function appendPendingLines(rendered, kind, val, liveZone)
         return
     end
 
-    local selfFull = Util.GetSelfIdentity and Util.GetSelfIdentity() or nil
-    local _, selfShort = Util.NormalizePlayer(selfFull or "You")
-    local selfClass = nil
-    if UnitClass then
-        local _, cls = UnitClass("player")
-        if not Util.HasSecret(cls) and type(cls) == "string" and cls ~= "" then
-            selfClass = cls
-        end
-    end
-    local selfName = Util.ColorizeName(selfShort or "You", selfClass)
+    local selfName = resolveSelfSenderInfo()
+    local syncColors = Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() or false
 
     for i = 1, #list do
         local p = list[i]
@@ -157,15 +198,49 @@ local function appendPendingLines(rendered, kind, val, liveZone)
             local formatted = Util.FormatChatText(p.text)
             local langPrefix = (type(p.lang) == "string" and p.lang ~= "") and ("|cff76d6b8[" .. p.lang .. "]|r ") or ""
             local line
-            if kind == "dm" or kind == "bnet" then
-                local senderTag = (kind == "bnet") and "|cff52c8ffYou|r" or "|cffd49bffYou|r"
-                line = string.format("%s%s: |cffb5aea0%s|r", tsPrefix, senderTag, formatted)
+            if kind == "dm" then
+                local whisperOutHex = syncColors and Util.GetChannelColor("WhisperInform") or "ffb3ff"
+                local senderTag = "|cff" .. whisperOutHex .. "You|r"
+                line = syncColors
+                    and string.format("%s%s: |cff%s%s|r", tsPrefix, senderTag, whisperOutHex, formatted)
+                    or string.format("%s%s: %s", tsPrefix, senderTag, formatted)
+            elseif kind == "bnet" then
+                local bnetOutHex = syncColors and Util.GetChannelColor("BNetWhisperInform") or "82d8ff"
+                local senderTag = "|cff" .. bnetOutHex .. "You|r"
+                line = syncColors
+                    and string.format("%s%s: |cff%s%s|r", tsPrefix, senderTag, bnetOutHex, formatted)
+                    or string.format("%s%s: %s", tsPrefix, senderTag, formatted)
+            elseif kind == "party" then
+                local tag = Util.FormatGroupChatTag(p.channelName)
+                line = string.format("%s%s%s: %s", tsPrefix, tag, selfName, formatted)
             elseif kind == "all" then
-                local chName = p.channelName or (p.threadId:sub(1, 8) == "channel:" and p.threadId:sub(9) or "Chat")
+                local isYell = (p.channelName == "Yell")
+                local chName = isYell and "Yell"
+                    or ((p.channelName == "Say" and "Local")
+                    or (p.channelName == "RaidWarning" and "Raid")
+                    or p.channelName
+                    or (p.threadId:sub(1, 8) == "channel:" and p.threadId:sub(9) or "Chat"))
                 local chColor = Util.GetChannelColor(chName)
-                line = string.format("%s|cff%s[%s]|r %s: %s|cffb5aea0%s|r", tsPrefix, chColor, chName, selfName, langPrefix, formatted)
+                local toPrefix = ""
+                if p.threadId:sub(1, 3) == "dm:" then
+                    local dmKey = p.threadId:sub(4)
+                    local dmPlayer = Store.GetPlayer and Store.GetPlayer(dmKey) or nil
+                    local rawTarget = Util.ResolveTargetName(dmKey, dmPlayer)
+                    local _, shortTarget = Util.NormalizePlayer(rawTarget)
+                    if type(shortTarget) == "string" and shortTarget ~= "" then
+                        toPrefix = "[To " .. shortTarget .. "] "
+                    end
+                end
+                local bodyText = (isYell and chColor) and ("|cff" .. chColor .. formatted .. "|r") or (toPrefix .. formatted)
+                line = string.format("%s|cff%s[%s]|r %s: %s%s", tsPrefix, chColor, chName, selfName, langPrefix, bodyText)
             else
-                line = string.format("%s%s: %s|cffb5aea0%s|r", tsPrefix, selfName, langPrefix, formatted)
+                local isYell = (val == "Local" and p.channelName == "Yell")
+                local yellHex = isYell and Util.GetChannelColor("Yell") or nil
+                local zLabel = (type(entryZoneSuffix) == "string" and entryZoneSuffix ~= "") and entryZoneSuffix or liveZone
+                local zoneSuffix = (type(zLabel) == "string" and zLabel ~= "") and ("|cff7c8798(" .. zLabel .. ")|r ") or ""
+                local yellPrefix = (isYell and yellHex) and ("|cff" .. yellHex .. "[Yell]|r ") or ""
+                local bodyText = (isYell and yellHex) and ("|cff" .. yellHex .. formatted .. "|r") or formatted
+                line = string.format("%s%s%s%s: %s%s", tsPrefix, zoneSuffix, yellPrefix, selfName, langPrefix, bodyText)
             end
             table.insert(rendered, {
                 line = line,
@@ -1879,7 +1954,16 @@ function ChatUI.RenderActiveConversation()
     local emptyMsg = (kind == "channel")
         and ("No saved messages in #" .. val .. " yet.")
         or "No messages recorded yet."
-    appendPendingLines(rendered, kind, val, liveChannelZone)
+    local pendingZoneLabel = liveChannelZone
+    if not pendingZoneLabel and kind == "channel" then
+        local jInfo = (val ~= "Local" and val ~= "Guild" and val ~= "Officer" and val ~= "System")
+            and Actions.GetJoinedChannelInfo(val)
+            or nil
+        if jInfo and type(jInfo.zone) == "string" and jInfo.zone ~= "" then
+            pendingZoneLabel = jInfo.zone
+        end
+    end
+    appendPendingLines(rendered, kind, val, liveChannelZone, pendingZoneLabel)
     renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone)
 end
 

@@ -1204,7 +1204,7 @@ function SettingsWindow.Mount(parentPane)
         y,
         "Hide Blizzard default chat frame",
         "Hide Blizzard Chat Frame",
-        "Makes WoW's default chat frames invisible and click-through while keeping all chat channels subscribed for Squawker.",
+        "Makes WoW's default chat frames invisible and click-through while keeping all chat channels subscribed for Squawker, and hides Squawker's title-bar close button so you don't accidentally close your only chat window.",
         function(checked)
             Store.SetHideBlizzardChat(checked)
             if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then

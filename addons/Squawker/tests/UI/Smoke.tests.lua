@@ -403,6 +403,8 @@ return function(T)
                 T.assertEqual(cwCfg.point, "BOTTOMLEFT", "recommended preset docks main window to BOTTOMLEFT")
                 T.assertEqual(cwCfg.relativePoint, "BOTTOMLEFT", "recommended preset relativePoint is BOTTOMLEFT")
                 T.assertTrue(ns.Store.GetHideBlizzardChat(), "recommended preset hides Blizzard default chat")
+                local recCloseBtn = mw.GetTitleControls()
+                T.assertFalse(recCloseBtn:IsShown(), "recommended preset hides MainWindow close button alongside Blizzard chat")
                 T.assertTrue(ns.Store.GetHideBlizzardDamageMeter(), "recommended preset hides Blizzard Damage Meter")
                 T.assertTrue(ns.Store.GetChatCaptureEnter(), "recommended preset enables Enter/Slash/Reply capture")
 
@@ -642,14 +644,57 @@ return function(T)
                 T.assertEqual(#ns._ChatUI.state.pendingSends, 1, "1 pending send queued")
                 local row1 = ns._ChatUI.state.msgPool[1]
                 T.assertNotNil(row1, "pending message rendered immediately")
-                T.assertContains(row1.text:GetText(), "hello guild instant!", "pending message text visible immediately")
+                local pendingGuildText = row1.text:GetText()
+                T.assertContains(pendingGuildText, "hello guild instant!", "pending message text visible immediately")
+                T.assertFalse(pendingGuildText:find("b5aea0", 1, true) ~= nil, "pending message does not use dim placeholder color")
 
-                -- Server echo arrives -> pending entry consumed, still only 1 message rendered (no duplicate)
+                -- Server echo arrives -> pending entry consumed, line text/colors stay identical (zero color flash)
                 Mock.FireEvent("CHAT_MSG_GUILD", "hello guild instant!", "Aria Thornfield-Camelot", "", "", "", "", 0, 0, "", 0, 4001, Mock.GetState().playerGuid)
                 Mock.FlushTimers()
 
                 T.assertEqual(#ns._ChatUI.state.pendingSends, 0, "pending send reconciled and cleared on server echo")
                 T.assertEqual(ns._ChatUI.state.msgDisplayCount, 1, "only 1 message rendered after server confirmation (no duplicate)")
+                T.assertEqual(ns._ChatUI.state.msgPool[1].text:GetText(), pendingGuildText, "confirmed guild line matches optimistic line identically")
+
+                -- Local Yell optimistic echo includes zone prefix, [Yell] tag, and red yell color immediately
+                Mock.SetState({ zoneName = "Stormwind City" })
+                ns._ChatUI.SelectThread("channel:Local")
+                ns._ChatUI.state.localSubMode = "YELL"
+                ns.UI.ChatWindow.Refresh()
+                input:SetText("FOR THE ALLIANCE!")
+                input:GetScript("OnEnterPressed")(input)
+                local pendingYellText = ns._ChatUI.state.msgPool[1].text:GetText()
+                T.assertContains(pendingYellText, "(Stormwind City)", "pending Yell includes live zone prefix")
+                T.assertContains(pendingYellText, "[Yell]", "pending Yell includes [Yell] tag")
+                Mock.FireEvent("CHAT_MSG_YELL", "FOR THE ALLIANCE!", "Aria Thornfield-Camelot", "", "", "", "", 0, 0, "", 0, 4002, Mock.GetState().playerGuid)
+                Mock.FlushTimers()
+                T.assertEqual(ns._ChatUI.state.msgPool[1].text:GetText(), pendingYellText, "confirmed Yell line matches optimistic line identically")
+
+                -- Outgoing DM optimistic echo matches final 'You' color immediately
+                Mock.SetGuidInfo("Player-1001-0000BBBB", "Hunter", "HUNTER", "Orc", "Orc", 2, "Borin Ironbrook", "Camelot")
+                Mock.FireEvent("CHAT_MSG_WHISPER", "hey!", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 4003, "Player-1001-0000BBBB")
+                Mock.FlushTimers()
+                ns.UI.ChatWindow.OpenDM("Borin Ironbrook-Camelot")
+                input:SetText("right back at ya")
+                input:GetScript("OnEnterPressed")(input)
+                local pendingDMRow = ns._ChatUI.state.msgPool[2]
+                local pendingDMText = pendingDMRow.text:GetText()
+                T.assertContains(pendingDMText, "|cffffb3ffYou|r: right back at ya", "pending DM uses final WhisperInform color")
+                Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "right back at ya", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 4004)
+                Mock.FlushTimers()
+                T.assertEqual(ns._ChatUI.state.msgPool[2].text:GetText(), pendingDMText, "confirmed DM line matches optimistic line identically")
+
+                -- Switching to All Chat while a DM is pending renders the exact [To <Name>] recipient prefix
+                ns.UI.ChatWindow.OpenDM("Borin Ironbrook-Camelot")
+                input:SetText("see you in stormwind")
+                input:GetScript("OnEnterPressed")(input)
+                ns._ChatUI.SelectThread("all")
+                local allPendingText = ns._ChatUI.state.msgPool[ns._ChatUI.state.msgDisplayCount].text:GetText()
+                T.assertContains(allPendingText, "[To Borin Ironbrook] see you in stormwind", "All Chat pending DM uses resolved surname")
+                Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "see you in stormwind", "Borin Ironbrook", "", "", "", "", 0, 0, "", 0, 4005)
+                Mock.FlushTimers()
+                local allConfirmedText = ns._ChatUI.state.msgPool[ns._ChatUI.state.msgDisplayCount].text:GetText()
+                T.assertEqual(allConfirmedText, allPendingText, "All Chat confirmed DM matches optimistic line identically")
             end,
         },
         {
@@ -959,6 +1004,108 @@ return function(T)
                 for point, btn in pairs(reloadEdges.handles) do
                     T.assertTrue(btn:IsShown(), "edge resize handle restored on PLAYER_REGEN_ENABLED post-reload (" .. point .. ")")
                 end
+            end,
+        },
+        {
+            name = "Title-bar close button hides and collapse button shifts flush right when Blizzard chat is hidden",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                mw.Show("chat")
+                local mainFrame = mw.GetFrame()
+                local closeBtn, collapseBtn, settingsBtn, titleBar = mw.GetTitleControls()
+                T.assertNotNil(closeBtn, "title-bar close button exists")
+                T.assertNotNil(collapseBtn, "title-bar collapse button exists")
+                T.assertNotNil(settingsBtn, "title-bar settings button exists")
+                T.assertNotNil(titleBar, "titleBar exists")
+
+                -- 1. Blizzard chat visible (default): close button is shown and collapse anchors to close button
+                T.assertFalse(ns.Store.GetHideBlizzardChat(), "Blizzard chat visible by default")
+                T.assertTrue(closeBtn:IsShown(), "close button shown when Blizzard chat is visible")
+                local pt1, rel1, relPt1, x1, y1 = collapseBtn:GetPoint(1)
+                T.assertEqual(pt1, "RIGHT", "collapse button point is RIGHT")
+                T.assertEqual(rel1, closeBtn, "collapse button anchors to closeBtn when shown")
+                T.assertEqual(relPt1, "LEFT", "collapse button relativePoint is LEFT of closeBtn")
+                T.assertEqual(x1, -2, "collapse button x offset from closeBtn is -2")
+                T.assertEqual(y1, 0, "collapse button y offset is 0")
+
+                -- Narrow resize baseline with close button visible
+                mainFrame:SetSize(360, 300)
+                mainFrame:GetScript("OnSizeChanged")(mainFrame, 360, 300)
+                local chatTab = nil
+                for _, child in ipairs({ titleBar:GetChildren() }) do
+                    if child._label and tostring(child._label:GetText()):find("^Chat") then
+                        chatTab = child
+                        break
+                    end
+                end
+                T.assertNotNil(chatTab, "Chat nav tab found on title bar")
+                local widthWithClose = chatTab:GetWidth()
+
+                -- Clicking closeBtn hides MainWindow normally while Blizzard chat is visible
+                closeBtn:GetScript("OnClick")(closeBtn, "LeftButton")
+                T.assertFalse(mw.IsShown(), "clicking close button hides MainWindow when Blizzard chat is visible")
+                mw.Show("chat")
+                T.assertTrue(mw.IsShown(), "MainWindow reopened")
+
+                -- 2. Hiding Blizzard chat hides close button, shifts collapse flush to titleBar right, and reclaims title bar width
+                ns.Store.SetHideBlizzardChat(true)
+                ns.Actions.ApplyBlizzardChatVisibility()
+                T.assertFalse(closeBtn:IsShown(), "close button hidden when Blizzard chat is hidden")
+                local pt2, rel2, relPt2, x2, y2 = collapseBtn:GetPoint(1)
+                T.assertEqual(pt2, "RIGHT", "collapse button point remains RIGHT")
+                T.assertEqual(rel2, titleBar, "collapse button re-anchors directly to titleBar")
+                T.assertEqual(relPt2, "RIGHT", "collapse button relativePoint is titleBar RIGHT")
+                T.assertEqual(x2, -4, "collapse button x offset from titleBar right edge is -4")
+                T.assertEqual(y2, 0, "collapse button y offset remains 0")
+
+                local sPt, sRel, sRelPt, sX = settingsBtn:GetPoint(1)
+                T.assertEqual(sPt, "RIGHT", "settings button point is RIGHT")
+                T.assertEqual(sRel, collapseBtn, "settings button stays anchored to collapseBtn")
+                T.assertEqual(sRelPt, "LEFT", "settings button stays to the LEFT of collapseBtn")
+                T.assertEqual(sX, -4, "settings button keeps -4 gap from collapseBtn")
+                T.assertTrue(chatTab:GetWidth() > widthWithClose, "nav tabs reclaim width on narrow title bar when close button is hidden")
+
+                -- Guarded OnClick will not close MainWindow while Blizzard chat is hidden
+                closeBtn:GetScript("OnClick")(closeBtn, "LeftButton")
+                T.assertTrue(mw.IsShown(), "closeBtn OnClick is a no-op while Blizzard chat is hidden")
+
+                -- 3. Showing Blizzard chat again restores close button and re-anchors collapse button
+                ns.Store.SetHideBlizzardChat(false)
+                ns.Actions.ApplyBlizzardChatVisibility()
+                T.assertTrue(closeBtn:IsShown(), "close button restored when Blizzard chat is unhidden")
+                local pt3, rel3, relPt3, x3 = collapseBtn:GetPoint(1)
+                T.assertEqual(pt3, "RIGHT", "collapse button point restored")
+                T.assertEqual(rel3, closeBtn, "collapse button re-anchored to closeBtn")
+                T.assertEqual(relPt3, "LEFT", "collapse button relativePoint restored to LEFT")
+                T.assertEqual(x3, -2, "collapse button x offset restored to -2")
+
+                -- 4. SavedVariables boot with hideBlizzardChat = true starts with close button hidden
+                Mock.Reset()
+                _G.SquawkerDB = {
+                    version = 6,
+                    config = {
+                        welcomeSeen = true,
+                        chatWindow = {
+                            shown = true,
+                            hideBlizzardChat = true,
+                        },
+                    },
+                    players = {},
+                }
+                local nsBoot = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_LOGIN")
+                local bootClose, bootCollapse, _, bootTitleBar = nsBoot.UI.MainWindow.GetTitleControls()
+                T.assertFalse(bootClose:IsShown(), "close button starts hidden on login when hideBlizzardChat is saved true")
+                local _, bootRel, bootRelPt, bootX = bootCollapse:GetPoint(1)
+                T.assertEqual(bootRel, bootTitleBar, "collapse button starts anchored to titleBar on login")
+                T.assertEqual(bootRelPt, "RIGHT", "collapse button relativePoint is RIGHT on login")
+                T.assertEqual(bootX, -4, "collapse button x offset is -4 on login")
             end,
         },
     })

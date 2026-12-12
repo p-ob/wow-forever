@@ -433,14 +433,41 @@ function Util.GetPlayerInfoFromGUID(guid)
     end
 
     local classToken = (type(engClass) == "string" and engClass ~= "") and engClass or nil
+    local locClassStr = (type(locClass) == "string" and locClass ~= "") and locClass or nil
     local raceToken = (type(engRace) == "string" and engRace ~= "") and engRace or nil
+    local locRaceStr = (type(locRace) == "string" and locRace ~= "") and locRace or nil
     local sexNum = (type(sex) == "number" and (sex == 2 or sex == 3)) and sex or nil
+
+    -- Synchronous fallback for the local player if GetPlayerInfoByGUID has not hydrated yet
+    local selfGuid = Util.GetSelfGUID()
+    if selfGuid and guid == selfGuid then
+        if not classToken and UnitClass then
+            local okC, lc, ec = pcall(UnitClass, "player")
+            if okC and not Util.HasSecret(lc, ec) then
+                classToken = (type(ec) == "string" and ec ~= "") and ec or classToken
+                locClassStr = (type(lc) == "string" and lc ~= "") and lc or locClassStr
+            end
+        end
+        if not raceToken and UnitRace then
+            local okR, lr, er = pcall(UnitRace, "player")
+            if okR and not Util.HasSecret(lr, er) then
+                raceToken = (type(er) == "string" and er ~= "") and er or raceToken
+                locRaceStr = (type(lr) == "string" and lr ~= "") and lr or locRaceStr
+            end
+        end
+        if not sexNum and UnitSex then
+            local okS, sx = pcall(UnitSex, "player")
+            if okS and not Util.HasSecret(sx) and type(sx) == "number" and (sx == 2 or sx == 3) then
+                sexNum = sx
+            end
+        end
+    end
 
     return {
         class = classToken,
-        localizedClass = (type(locClass) == "string" and locClass ~= "") and locClass or nil,
+        localizedClass = locClassStr,
         race = raceToken,
-        localizedRace = (type(locRace) == "string" and locRace ~= "") and locRace or nil,
+        localizedRace = locRaceStr,
         sex = sexNum,
         faction = Util.GetFactionFromRace(raceToken),
     }

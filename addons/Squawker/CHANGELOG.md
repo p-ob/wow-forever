@@ -47,9 +47,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Compact Party & Raid controls**:
   - Folded **Start Ready Check**, **Pull Countdown** (one-click 10s plus `5s` / `15s` / `Cancel` submenu), and **Share Quests** into the Party header **Group** dropdown menu so the **Chat | Roster | Loot | Stats | Awards** sub-tab bar keeps full width without extra right-side buttons on Chat and Roster.
   - Combined the Party **Roster** tab's stacked leader settings bar and invite bar into a single slim row with inline player invite and a **Rules** dropdown menu for Loot Method, Loot Threshold, Raid/Party conversion, and two-step **Reset All Instances**.
+- **Hide title-bar close (`x`) button when Blizzard chat is hidden** (#145): hid the main Squawker window's top-right `x` close button (and shifted the `-` minimize and gear settings buttons flush to the right edge) whenever **Hide Blizzard default chat frame** is enabled so players don't accidentally close their only visible chat window, updating live when toggled in Settings or via **Use Recommended Settings**.
 - **Higher max window resize bounds** (#119): increased Squawker's maximum resizable window dimensions from 900×800 to 1400×1100 and widened Settings max content width to 560px so larger monitors are used comfortably.
 
 ### Fixed
+- **Immediate final coloring on sent messages** (#146):
+  - Removed the dimmed placeholder color (`#b5aea0`) and simplified prefixes on optimistic pending sends in `Chat/Messages.lua` and `Chat/Compose.lua`, matching confirmed sender names/classes (`Store.FindPlayerByGUID` / `UnitClass` fallback), DM and Battle.net `"You"` colors (including synced Blizzard `ChatTypeInfo` whisper colors), `#Local` `[Yell]` red coloring, zone prefixes, and Party/Raid/Instance tags immediately on Enter so server echo reconciliation produces zero color flash.
+  - Added optimistic local echo with immediate channel coloring and server-echo reconciliation to **Social → Guild → Chat** (`Social/GuildChatTab.lua`).
 - **Responsive layout across all tabs & Party sub-tabs** (#119):
   - Fixed `ChatWindow.OnSizeChanged` skipping non-Chat Party sub-tabs (**Roster**, **Loot**, **Stats**, **Awards**), which left member cards, rows, bars, and scroll areas stuck at their pre-resize width when resizing the window.
   - Tracked window resize state across tabs so inactive tabs (**Analytics**, **Social**, **Guild**, **Settings**, **Chat**) automatically relayout when activated after a resize, and clamped vertical scroll in **Social**, **Guild**, **Guild Bank**, and **Player Profile** when resizing.
