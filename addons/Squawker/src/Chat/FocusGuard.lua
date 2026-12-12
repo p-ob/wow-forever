@@ -10,11 +10,10 @@ ns.FocusGuard = FocusGuard
 
 local IDLE_COMMIT_SECONDS = 0.60
 local PROSE_WORD_WINDOW_SECONDS = 0.40
-local CLEAN_TAP_MAX_SECONDS = 0.18
-local CHORD_HOLD_SECONDS = 0.15
-local CHORD_HOLD_COMBAT_SECONDS = 0.12
-local SINGLE_HOLD_SECONDS = 0.36
-local SINGLE_HOLD_COMBAT_SECONDS = 0.30
+local ACTIVE_PROSE_SUPPRESS_SECONDS = 0.85
+local SINGLE_HOLD_SECONDS = 0.45
+local SINGLE_HOLD_COMBAT_SECONDS = 0.36
+local STALE_HELD_KEY_SECONDS = 1.50
 local REPEAT_RUN_COUNT = 4
 local REPEAT_RUN_WINDOW_SECONDS = 1.20
 local MOVING_PROSE_GRACE_SECONDS = 0.75
@@ -61,11 +60,11 @@ local DEFAULT_MOVEMENT_KEYS = {
 ---@field burstSingleCharOnly boolean
 ---@field burstCharsAdded integer
 ---@field burstStartedAt number
----@field burstChorded boolean
 ---@field burstPrimaryKey? string
 ---@field burstPrimaryDownAt number
 ---@field heldMoveKeys table<string, number>
 ---@field heldMoveCount integer
+---@field heldRepeats integer
 ---@field lastInputAt number
 ---@field lastProseAt number
 ---@field rollingBack boolean
@@ -217,10 +216,40 @@ local function commitCleanSnapshot(entry, textOverride)
     entry.burstSingleCharOnly = true
     entry.burstCharsAdded = 0
     entry.burstStartedAt = 0
-    entry.burstChorded = false
     entry.burstPrimaryKey = nil
     entry.burstPrimaryDownAt = 0
     entry.timerToken = entry.timerToken + 1
+end
+
+---@param entry SquawkerFocusGuardEntry
+local function clearHeldKeys(entry)
+    entry.heldMoveKeys = {}
+    entry.heldMoveCount = 0
+    entry.heldRepeats = 0
+    entry.burstPrimaryKey = nil
+    entry.burstPrimaryDownAt = 0
+    entry.timerToken = entry.timerToken + 1
+end
+
+---@param entry SquawkerFocusGuardEntry
+---@param now number
+local function pruneStaleHeldKeys(entry, now)
+    if entry.heldMoveCount == 0 then
+        return
+    end
+    local count = 0
+    for k, downAt in pairs(entry.heldMoveKeys) do
+        if (now - downAt) > STALE_HELD_KEY_SECONDS then
+            entry.heldMoveKeys[k] = nil
+        else
+            count = count + 1
+        end
+    end
+    entry.heldMoveCount = count
+    if count == 0 then
+        entry.burstPrimaryKey = nil
+        entry.burstPrimaryDownAt = 0
+    end
 end
 
 ---@param entry SquawkerFocusGuardEntry
@@ -229,16 +258,6 @@ local function commitIdleBurstIfDue(entry, textOverride)
     if entry.burstActive and entry.heldMoveCount == 0 and (nowTime() - entry.lastInputAt) >= IDLE_COMMIT_SECONDS then
         commitCleanSnapshot(entry, textOverride)
     end
-end
-
----@param entry SquawkerFocusGuardEntry
-local function clearHeldKeys(entry)
-    entry.heldMoveKeys = {}
-    entry.heldMoveCount = 0
-    entry.burstPrimaryKey = nil
-    entry.burstPrimaryDownAt = 0
-    entry.burstChorded = false
-    entry.timerToken = entry.timerToken + 1
 end
 
 ---@param entry SquawkerFocusGuardEntry
@@ -335,15 +354,10 @@ local function extractSingleInsertedChar(prevText, newText)
 end
 
 ---@param entry SquawkerFocusGuardEntry
----@return number? minDownAt
-local function getOldestHeldDownAt(entry)
-    local oldest = nil
-    for _, downAt in pairs(entry.heldMoveKeys) do
-        if not oldest or downAt < oldest then
-            oldest = downAt
-        end
-    end
-    return oldest
+---@param now number
+---@return boolean
+local function isActivelyTypingProse(entry, now)
+    return entry.lastProseAt > 0 and (now - entry.lastProseAt) <= ACTIVE_PROSE_SUPPRESS_SECONDS
 end
 
 ---@param entry SquawkerFocusGuardEntry
@@ -380,7 +394,12 @@ local function installKeyboardHooks(entry)
         if Util.HasSecret(rawKey) or type(rawKey) ~= "string" or rawKey == "" then
             return
         end
+        local now = nowTime()
         if hasModifierDown() then
+            -- Modifier press (e.g. Shift for capitals) means intentional typing; clear any held movement keys
+            -- so a missed OnKeyUp across Shift can never form a phantom chord later.
+            clearHeldKeys(entry)
+            entry.lastProseAt = now
             return
         end
 
@@ -388,10 +407,13 @@ local function installKeyboardHooks(entry)
         local keyMap = FocusGuard.GetMovementKeyMap()
         local moveInfo = keyMap[key]
         if not moveInfo then
+            -- Any non-movement key confirms active prose typing and clears any lingering held movement keys.
+            clearHeldKeys(entry)
+            entry.lastProseAt = now
             return
         end
 
-        local now = nowTime()
+        pruneStaleHeldKeys(entry, now)
         -- If a previous burst sat idle without any held movement keys, commit it before starting fresh
         commitIdleBurstIfDue(entry, self:GetText() or "")
 
@@ -407,12 +429,14 @@ local function installKeyboardHooks(entry)
 
         local baseText = entry.burstActive and entry.cleanText or (self:GetText() or "")
         local isSlashCommand = baseText:match("^%s*/") ~= nil
+        local activelyTypingProse = isActivelyTypingProse(entry, now)
 
         local existingDownAt = entry.heldMoveKeys[key]
         if existingDownAt then
             -- OS key-repeat fired OnKeyDown again while the key remained physically held
             local holdThreshold = isInCombat() and SINGLE_HOLD_COMBAT_SECONDS or SINGLE_HOLD_SECONDS
             if not isSlashCommand
+                and not activelyTypingProse
                 and entry.burstActive
                 and entry.burstSingleCharOnly
                 and (not moveInfo.isSpace or entry.cleanText == "")
@@ -425,9 +449,11 @@ local function installKeyboardHooks(entry)
 
         entry.heldMoveKeys[key] = now
         entry.heldMoveCount = entry.heldMoveCount + 1
+        entry.heldRepeats = 0
 
-        -- Exempt slash commands (e.g. "/w ") from movement chord / hold timer heuristics
-        if isSlashCommand then
+        -- Exempt slash commands (e.g. "/w ") and active prose typing from held-key timer triggers
+        -- while still tracking heldMoveKeys so OnKeyUp commits clean taps immediately.
+        if isSlashCommand or activelyTypingProse then
             return
         end
 
@@ -442,46 +468,17 @@ local function installKeyboardHooks(entry)
                     if entry.timerToken ~= token or not FocusGuard.IsEnabled() then
                         return
                     end
+                    local tNow = nowTime()
+                    if isActivelyTypingProse(entry, tNow) then
+                        return
+                    end
                     local downAt = entry.heldMoveKeys[key]
                     if downAt
                         and entry.burstActive
                         and entry.burstSingleCharOnly
                         and (not moveInfo.isSpace or entry.cleanText == "")
-                        and (nowTime() - downAt) >= (holdThreshold - 0.005)
+                        and (tNow - downAt) >= (holdThreshold - 0.005)
                     then
-                        triggerRelease(entry, true, true)
-                    end
-                end)
-            end
-        elseif entry.heldMoveCount >= 2 then
-            entry.burstChorded = true
-            local minDownAt = getOldestHeldDownAt(entry) or now
-            local chordThreshold = isInCombat() and CHORD_HOLD_COMBAT_SECONDS or CHORD_HOLD_SECONDS
-            local elapsedHold = now - minDownAt
-            if elapsedHold >= chordThreshold then
-                if not entry.burstActive then
-                    commitCleanSnapshot(entry, self:GetText() or "")
-                    entry.burstActive = true
-                end
-                triggerRelease(entry, true, true)
-            elseif C_Timer and C_Timer.After then
-                entry.timerToken = entry.timerToken + 1
-                local token = entry.timerToken
-                local waitSeconds = math.max(0.01, chordThreshold - elapsedHold)
-                C_Timer.After(waitSeconds, function()
-                    if entry.timerToken ~= token
-                        or not FocusGuard.IsEnabled()
-                        or not entry.burstChorded
-                        or entry.heldMoveCount < 2
-                    then
-                        return
-                    end
-                    local oldest = getOldestHeldDownAt(entry)
-                    if oldest and (nowTime() - oldest) >= (chordThreshold - 0.005) then
-                        if not entry.burstActive then
-                            commitCleanSnapshot(entry, self:GetText() or "")
-                            entry.burstActive = true
-                        end
                         triggerRelease(entry, true, true)
                     end
                 end)
@@ -500,17 +497,18 @@ local function installKeyboardHooks(entry)
         end
         entry.heldMoveKeys[key] = nil
         entry.heldMoveCount = math.max(0, entry.heldMoveCount - 1)
-        if entry.heldMoveCount < 2 then
-            entry.burstChorded = false
-        end
-        local heldFor = nowTime() - downAt
+        local now = nowTime()
+        local heldFor = now - downAt
+        entry.heldRepeats = 0
         if entry.heldMoveCount == 0 then
             entry.burstPrimaryKey = nil
             entry.burstPrimaryDownAt = 0
-            entry.burstChorded = false
             entry.timerToken = entry.timerToken + 1
-            -- Commit clean movement letters that immediately follow normal prose words (e.g. final 'a' in "mana")
-            if heldFor <= CLEAN_TAP_MAX_SECONDS and entry.lastProseAt > 0 and (nowTime() - entry.lastProseAt) <= PROSE_WORD_WINDOW_SECONDS then
+            -- Commit clean movement-letter taps made immediately after prose so a world click preserves them.
+            if heldFor < (isInCombat() and SINGLE_HOLD_COMBAT_SECONDS or SINGLE_HOLD_SECONDS)
+                and entry.lastProseAt > 0
+                and (now - entry.lastProseAt) <= PROSE_WORD_WINDOW_SECONDS
+            then
                 commitCleanSnapshot(entry)
             end
         end
@@ -541,6 +539,7 @@ local function installKeyboardHooks(entry)
         local charInfo = insertedChar and charMap[insertedChar:lower()] or nil
 
         if not charInfo then
+            clearHeldKeys(entry)
             entry.lastProseAt = now
             commitCleanSnapshot(entry, text)
             return
@@ -562,6 +561,12 @@ local function installKeyboardHooks(entry)
             end
         end
 
+        if entry.heldMoveCount > 0 then
+            entry.heldRepeats = entry.heldRepeats + 1
+        else
+            entry.heldRepeats = 0
+        end
+
         if not FocusGuard.IsEnabled() then
             return
         end
@@ -573,10 +578,12 @@ local function installKeyboardHooks(entry)
 
         local isSlashCommand = (entry.cleanText or ""):match("^%s*/") ~= nil
         if not isSlashCommand
+            and not isActivelyTypingProse(entry, now)
             and entry.burstSingleCharOnly
-            and entry.burstCharsAdded >= REPEAT_RUN_COUNT
+            and entry.heldRepeats >= REPEAT_RUN_COUNT
             and (not charInfo.isSpace or entry.cleanText == "")
-            and (entry.heldMoveCount > 0 or (now - entry.burstStartedAt) <= REPEAT_RUN_WINDOW_SECONDS)
+            and entry.heldMoveCount > 0
+            and (now - entry.burstStartedAt) <= REPEAT_RUN_WINDOW_SECONDS
         then
             triggerRelease(entry, true, true)
         end
@@ -632,11 +639,11 @@ function FocusGuard.Register(editBox, opts)
         burstSingleCharOnly = true,
         burstCharsAdded = 0,
         burstStartedAt = 0,
-        burstChorded = false,
         burstPrimaryKey = nil,
         burstPrimaryDownAt = 0,
         heldMoveKeys = {},
         heldMoveCount = 0,
+        heldRepeats = 0,
         lastInputAt = 0,
         lastProseAt = 0,
         rollingBack = false,

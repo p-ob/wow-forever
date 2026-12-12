@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-12
+
+### Fixed
+- **Prevent fast typing from triggering chat focus auto-release**:
+  - Removed the two-key movement chord heuristic so rapid typing rollover never drops chat focus; keyboard auto-release now triggers only on genuinely held-down movement keys (sustained hold or `4+` identical OS auto-repeats) alongside world clicks, camera look/turn, mouselook + movement key, and idle movement.
+  - Cleared tracked held movement keys whenever any non-movement or modifier key is pressed (plus stale-key pruning) and suppressed hold timers while actively typing prose (`0.85s` grace window).
+
 ## [1.4.1] - 2026-12-12
 
 ### Changed
