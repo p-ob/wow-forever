@@ -12,8 +12,6 @@ local IDLE_COMMIT_SECONDS = 0.60
 local PROSE_WORD_WINDOW_SECONDS = 0.40
 local ACTIVE_PROSE_SUPPRESS_SECONDS = 0.85
 local CLEAN_TAP_MAX_SECONDS = 0.18
-local CHORD_HOLD_SECONDS = 0.22
-local CHORD_HOLD_COMBAT_SECONDS = 0.16
 local SINGLE_HOLD_SECONDS = 0.45
 local SINGLE_HOLD_COMBAT_SECONDS = 0.36
 local STALE_HELD_KEY_SECONDS = 1.50
@@ -63,8 +61,6 @@ local DEFAULT_MOVEMENT_KEYS = {
 ---@field burstSingleCharOnly boolean
 ---@field burstCharsAdded integer
 ---@field burstStartedAt number
----@field burstChorded boolean
----@field burstChordStartedAt number
 ---@field burstPrimaryKey? string
 ---@field burstPrimaryDownAt number
 ---@field heldMoveKeys table<string, number>
@@ -220,8 +216,6 @@ local function commitCleanSnapshot(entry, textOverride)
     entry.burstSingleCharOnly = true
     entry.burstCharsAdded = 0
     entry.burstStartedAt = 0
-    entry.burstChorded = false
-    entry.burstChordStartedAt = 0
     entry.burstPrimaryKey = nil
     entry.burstPrimaryDownAt = 0
     entry.timerToken = entry.timerToken + 1
@@ -233,8 +227,6 @@ local function clearHeldKeys(entry)
     entry.heldMoveCount = 0
     entry.burstPrimaryKey = nil
     entry.burstPrimaryDownAt = 0
-    entry.burstChorded = false
-    entry.burstChordStartedAt = 0
     entry.timerToken = entry.timerToken + 1
 end
 
@@ -253,10 +245,6 @@ local function pruneStaleHeldKeys(entry, now)
         end
     end
     entry.heldMoveCount = count
-    if count < 2 then
-        entry.burstChorded = false
-        entry.burstChordStartedAt = 0
-    end
     if count == 0 then
         entry.burstPrimaryKey = nil
         entry.burstPrimaryDownAt = 0
@@ -465,7 +453,7 @@ local function installKeyboardHooks(entry)
         entry.heldMoveKeys[key] = now
         entry.heldMoveCount = entry.heldMoveCount + 1
 
-        -- Exempt slash commands (e.g. "/w ") from movement chord / hold timer heuristics
+        -- Exempt slash commands (e.g. "/w ") from held movement key heuristics
         if isSlashCommand then
             return
         end
@@ -496,45 +484,6 @@ local function installKeyboardHooks(entry)
                     end
                 end)
             end
-        elseif entry.heldMoveCount >= 2 then
-            if not entry.burstChorded then
-                entry.burstChorded = true
-                entry.burstChordStartedAt = now
-            end
-            local chordStart = entry.burstChordStartedAt
-            local chordThreshold = isInCombat() and CHORD_HOLD_COMBAT_SECONDS or CHORD_HOLD_SECONDS
-            local elapsedOverlap = now - chordStart
-            if elapsedOverlap >= chordThreshold then
-                if not entry.burstActive then
-                    commitCleanSnapshot(entry, self:GetText() or "")
-                    entry.burstActive = true
-                end
-                triggerRelease(entry, true, true)
-            elseif C_Timer and C_Timer.After then
-                entry.timerToken = entry.timerToken + 1
-                local token = entry.timerToken
-                local waitSeconds = math.max(0.01, chordThreshold - elapsedOverlap)
-                C_Timer.After(waitSeconds, function()
-                    if entry.timerToken ~= token
-                        or not FocusGuard.IsEnabled()
-                        or not entry.burstChorded
-                        or entry.heldMoveCount < 2
-                    then
-                        return
-                    end
-                    local tNow = nowTime()
-                    if isActivelyTypingProse(entry, tNow) then
-                        return
-                    end
-                    if entry.burstChordStartedAt > 0 and (tNow - entry.burstChordStartedAt) >= (chordThreshold - 0.005) then
-                        if not entry.burstActive then
-                            commitCleanSnapshot(entry, self:GetText() or "")
-                            entry.burstActive = true
-                        end
-                        triggerRelease(entry, true, true)
-                    end
-                end)
-            end
         end
     end)
 
@@ -549,15 +498,10 @@ local function installKeyboardHooks(entry)
         end
         entry.heldMoveKeys[key] = nil
         entry.heldMoveCount = math.max(0, entry.heldMoveCount - 1)
-        if entry.heldMoveCount < 2 then
-            entry.burstChorded = false
-            entry.burstChordStartedAt = 0
-        end
         local heldFor = nowTime() - downAt
         if entry.heldMoveCount == 0 then
             entry.burstPrimaryKey = nil
             entry.burstPrimaryDownAt = 0
-            entry.burstChorded = false
             entry.timerToken = entry.timerToken + 1
             -- Commit clean movement letters that immediately follow normal prose words (e.g. final 'a' in "mana")
             if heldFor <= CLEAN_TAP_MAX_SECONDS and entry.lastProseAt > 0 and (nowTime() - entry.lastProseAt) <= PROSE_WORD_WINDOW_SECONDS then
@@ -683,8 +627,6 @@ function FocusGuard.Register(editBox, opts)
         burstSingleCharOnly = true,
         burstCharsAdded = 0,
         burstStartedAt = 0,
-        burstChorded = false,
-        burstChordStartedAt = 0,
         burstPrimaryKey = nil,
         burstPrimaryDownAt = 0,
         heldMoveKeys = {},

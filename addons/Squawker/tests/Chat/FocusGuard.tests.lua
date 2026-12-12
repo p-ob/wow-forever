@@ -179,7 +179,7 @@ return function(T)
             end,
         },
         {
-            name = "Movement key chords (W+D, W+Space) unfocus within ~150ms, roll back accidental text, preserve pre-existing drafts, and stop typing indicators",
+            name = "Two-key movement rollover never drops focus, while sustained held movement keys rewind, preserve drafts, and stop typing indicators",
             fn = function()
                 Mock.Reset()
                 local stoppedCount = 0
@@ -195,32 +195,40 @@ return function(T)
                 ChatUI.state.activeThreadId = "channel:General"
                 local compose = ChatUI.ui.composeInput
 
-                -- 1. Empty compose box: W + D chord clears back to empty and restores placeholder
+                -- 1. Overlapping W + D keypresses (no sustained single-key hold) never drop focus
                 focusBox(compose)
                 pressKeyDown(compose, "W", "w")
                 Mock.AdvanceTime(0.05, true)
                 pressKeyDown(compose, "D", "d")
-                T.assertTrue(compose:HasFocus(), "still waiting briefly at 50ms to distinguish rollover")
-
                 Mock.AdvanceTime(0.24, true)
-                T.assertFalse(compose:HasFocus(), "W+D chord held simultaneously >= 220ms unfocuses compose box")
-                T.assertEqual(compose:GetText(), "", "accidental 'wd' cleared from compose box")
+                releaseKey(compose, "W")
+                releaseKey(compose, "D")
+                T.assertTrue(compose:HasFocus(), "2-key W+D overlap does not trigger chord unfocus")
+                T.assertEqual(compose:GetText(), "wd", "'wd' preserved")
+
+                -- 2. Holding a single movement key ('W') past hold threshold unfocuses, rewinds, and stops typing indicator
+                compose:SetText("")
+                focusBox(compose)
+                pressKeyDown(compose, "W", "w")
+                Mock.AdvanceTime(0.20, true)
+                repeatChar(compose, "w")
+                Mock.AdvanceTime(0.28, true)
+                T.assertFalse(compose:HasFocus(), "holding W past 450ms unfocuses compose box")
+                T.assertEqual(compose:GetText(), "", "accidental 'ww' cleared from compose box")
                 T.assertNil(ChatUI.state.drafts["channel:General"], "accidental draft cleared")
                 T.assertTrue(ChatUI.ui.composePlaceholder:IsShown(), "placeholder restored after rollback")
                 T.assertTrue(stoppedCount >= 1, "typing indicator stopped on auto-release")
 
-                -- 2. Pre-existing draft ending in a movement letter ("wait for mana") + idle pause + W + Space chord
+                -- 3. Pre-existing draft ending in a movement letter ("wait for mana") + idle pause + held W preserves draft
                 focusBox(compose)
                 typeNormally(compose, "wait for mana")
                 T.assertEqual(compose:GetText(), "wait for mana", "draft ending in 'a' committed")
                 Mock.AdvanceTime(1.2, true)
 
                 pressKeyDown(compose, "W", "w")
-                Mock.AdvanceTime(0.18, true)
-                pressKeyDown(compose, "SPACE", " ")
-                Mock.AdvanceTime(0.24, true)
-                T.assertFalse(compose:HasFocus(), "held W + Space simultaneous chord unfocuses")
-                T.assertEqual(compose:GetText(), "wait for mana", "only accidental 'w ' rewound; 'wait for mana' preserved intact")
+                Mock.AdvanceTime(0.48, true)
+                T.assertFalse(compose:HasFocus(), "held W after idle draft unfocuses")
+                T.assertEqual(compose:GetText(), "wait for mana", "only accidental 'w' rewound; 'wait for mana' preserved intact")
                 T.assertEqual(ChatUI.state.drafts["channel:General"], "wait for mana", "stored draft preserved intact")
             end,
         },
@@ -285,10 +293,8 @@ return function(T)
                 typeNormally(foundGuildBox, "gg")
                 Mock.AdvanceTime(1.0, true)
                 pressKeyDown(foundGuildBox, "A", "a")
-                Mock.AdvanceTime(0.04, true)
-                pressKeyDown(foundGuildBox, "D", "d")
-                Mock.AdvanceTime(0.24, true)
-                T.assertFalse(foundGuildBox:HasFocus(), "GuildChatTab compose unfocused on A+D chord")
+                Mock.AdvanceTime(0.48, true)
+                T.assertFalse(foundGuildBox:HasFocus(), "GuildChatTab compose unfocused on held A key")
                 T.assertEqual(foundGuildBox:GetText(), "gg", "GuildChatTab draft 'gg' preserved")
             end,
         },
@@ -397,27 +403,23 @@ return function(T)
                 T.assertTrue(compose:HasFocus(), "ESDF player holding W is not unfocused")
                 T.assertEqual(compose:GetText(), "wwww", "ESDF 'wwww' preserved")
 
-                -- Meanwhile E + F chord unfocuses and rolls back for ESDF players
+                -- Meanwhile holding E unfocuses and rolls back for ESDF players
                 compose:SetText("")
                 Mock.AdvanceTime(1.0, true)
                 pressKeyDown(compose, "E", "e")
-                Mock.AdvanceTime(0.05, true)
-                pressKeyDown(compose, "F", "f")
-                Mock.AdvanceTime(0.24, true)
-                T.assertFalse(compose:HasFocus(), "ESDF E+F chord unfocuses")
-                T.assertEqual(compose:GetText(), "", "ESDF 'ef' rolled back")
+                Mock.AdvanceTime(0.48, true)
+                T.assertFalse(compose:HasFocus(), "ESDF held E unfocuses")
+                T.assertEqual(compose:GetText(), "", "ESDF 'e' rolled back")
 
                 -- 7. Disabling setting turns off both keyboard and world release
                 ns.Store.SetAutoReleaseFocusOnMove(false)
                 T.assertFalse(ns.Store.GetAutoReleaseFocusOnMove(), "setting disabled")
                 focusBox(compose)
                 pressKeyDown(compose, "E", "e")
-                Mock.AdvanceTime(0.05, true)
-                pressKeyDown(compose, "F", "f")
-                Mock.AdvanceTime(0.20, true)
+                Mock.AdvanceTime(0.50, true)
                 ns.FocusGuard.OnWorldMouseDown("LeftButton")
                 T.assertTrue(compose:HasFocus(), "disabled FocusGuard never unfocuses")
-                T.assertEqual(compose:GetText(), "ef", "disabled FocusGuard never alters text")
+                T.assertEqual(compose:GetText(), "e", "disabled FocusGuard never alters text")
             end,
         },
         {
