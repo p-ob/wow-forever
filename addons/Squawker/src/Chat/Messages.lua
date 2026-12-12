@@ -461,6 +461,7 @@ end
 ---@field repeatCount? integer
 ---@field filteredBy? string
 ---@field isFilteredSummary? boolean
+---@field isNotice? boolean
 ---@field isBNet? boolean
 ---@field bnetKey? string
 ---@field isOutgoing? boolean
@@ -547,11 +548,6 @@ local function startReplyFromSnapshot(snap)
     end
 end
 
----@param row SquawkerChatMsgRow
-local function startReplyToRow(row)
-    startReplyFromSnapshot(captureRowInteraction(row))
-end
-
 ---@param snap? SquawkerRowInteractionSnapshot
 ---@param anchor? Frame
 local function openReactionPickerForSnapshot(snap, anchor)
@@ -573,12 +569,6 @@ local function openReactionPickerForSnapshot(snap, anchor)
         })
     end
     Widgets.ShowContextMenu("React to Message", items, anchor and { anchor = anchor } or nil)
-end
-
----@param row SquawkerChatMsgRow
----@param anchor? Frame
-local function openReactionPickerForRow(row, anchor)
-    openReactionPickerForSnapshot(captureRowInteraction(row), anchor)
 end
 
 ---@param items SquawkerContextMenuItem[]
@@ -603,178 +593,6 @@ local function prependInteractionMenuItems(items, row)
             startReplyFromSnapshot(snap)
         end,
     })
-end
-
-local function hideMsgHoverBar()
-    if ui.msgHoverBar then
-        ui.msgHoverBar._targetRow = nil
-        ui.msgHoverBar:Hide()
-    end
-end
-
-local function hideHoverBarIfUnfocused(row)
-    local bar = ui.msgHoverBar
-    if not bar or not bar:IsShown() then
-        return
-    end
-    if bar._targetRow == row then
-        if not (row and row.IsMouseOver and row:IsMouseOver()) and not (bar.IsMouseOver and bar:IsMouseOver()) then
-            hideMsgHoverBar()
-        end
-    end
-end
-
----@class SquawkerMsgHoverBar: Frame
----@field _targetRow? SquawkerChatMsgRow
-
----@return SquawkerMsgHoverBar?
-local function ensureMsgHoverBar()
-    if ui.msgHoverBar then
-        return ui.msgHoverBar
-    end
-    local Interactions = ns.Interactions
-    if not Interactions or not ui.msgChild then
-        return nil
-    end
-    local bar = CreateFrame("Frame", nil, ui.msgChild) --[[@as SquawkerMsgHoverBar]]
-    bar:SetHeight(20)
-    bar:SetFrameLevel((ui.msgChild:GetFrameLevel() or 1) + 12)
-    bar:EnableMouse(true)
-
-    local bg = bar:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(bar)
-    bg:SetColorTexture(0.11, 0.09, 0.07, 0.94)
-    Widgets.AddBorder(bar, Theme.BORDER)
-
-    local x = 3
-    local quick = Interactions.QUICK_REACTIONS or { "check", "star", "skull" }
-    for i = 1, #quick do
-        local def = Interactions.REACTION_BY_ID[quick[i]]
-        if def then
-            local btn = CreateFrame("Button", nil, bar)
-            btn:SetSize(18, 16)
-            btn:SetPoint("LEFT", bar, "LEFT", x, 0)
-            local tex = btn:CreateTexture(nil, "ARTWORK")
-            tex:SetSize(13, 13)
-            tex:SetPoint("CENTER", btn, "CENTER", 0, 0)
-            tex:SetTexture(def.icon)
-            local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-            hl:SetAllPoints(btn)
-            hl:SetColorTexture(1, 0.85, 0.4, 0.22)
-            btn:SetScript("OnClick", function()
-                local targetRow = bar._targetRow
-                if targetRow and targetRow.canInteract and targetRow.msgId then
-                    Util.PlayUISound("click")
-                    Interactions.ToggleReaction(state.activeThreadId, targetRow.msgId, def.id, {
-                        candidateIds = targetRow.msgCandidateIds,
-                    })
-                end
-            end)
-            btn:SetScript("OnEnter", function(self)
-                if GameTooltip then
-                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                    GameTooltip:AddLine("React: " .. def.label, 1, 0.9, 0.65)
-                    GameTooltip:Show()
-                end
-            end)
-            btn:SetScript("OnLeave", function()
-                if GameTooltip then
-                    GameTooltip:Hide()
-                end
-                hideHoverBarIfUnfocused(bar._targetRow)
-            end)
-            x = x + 19
-        end
-    end
-
-    local moreBtn = CreateFrame("Button", nil, bar)
-    moreBtn:SetSize(18, 16)
-    moreBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
-    local moreFS = moreBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    moreFS:SetPoint("CENTER", moreBtn, "CENTER", 0, 0)
-    moreFS:SetText("+")
-    moreFS:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-    local moreHL = moreBtn:CreateTexture(nil, "HIGHLIGHT")
-    moreHL:SetAllPoints(moreBtn)
-    moreHL:SetColorTexture(1, 0.85, 0.4, 0.22)
-    moreBtn:SetScript("OnClick", function(self)
-        local targetRow = bar._targetRow
-        if targetRow and targetRow.canInteract and targetRow.msgId then
-            Util.PlayUISound("click")
-            openReactionPickerForRow(targetRow, self)
-        end
-    end)
-    moreBtn:SetScript("OnEnter", function(self)
-        if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine("More Reactions", 1, 0.9, 0.65)
-            GameTooltip:Show()
-        end
-    end)
-    moreBtn:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-        hideHoverBarIfUnfocused(bar._targetRow)
-    end)
-    x = x + 20
-
-    local replyBtn = CreateFrame("Button", nil, bar)
-    replyBtn:SetSize(38, 16)
-    replyBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
-    local replyFS = replyBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    replyFS:SetPoint("CENTER", replyBtn, "CENTER", 0, 0)
-    replyFS:SetText("Reply")
-    replyFS:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-    local replyHL = replyBtn:CreateTexture(nil, "HIGHLIGHT")
-    replyHL:SetAllPoints(replyBtn)
-    replyHL:SetColorTexture(1, 0.85, 0.4, 0.22)
-    replyBtn:SetScript("OnClick", function()
-        local targetRow = bar._targetRow
-        if targetRow then
-            Util.PlayUISound("click")
-            hideMsgHoverBar()
-            startReplyToRow(targetRow)
-        end
-    end)
-    replyBtn:SetScript("OnEnter", function(self)
-        if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine("Reply Inline", 1, 0.9, 0.65)
-            GameTooltip:Show()
-        end
-    end)
-    replyBtn:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-        hideHoverBarIfUnfocused(bar._targetRow)
-    end)
-    x = x + 41
-
-    bar:SetWidth(x)
-    bar:SetScript("OnLeave", function()
-        hideHoverBarIfUnfocused(bar._targetRow)
-    end)
-    bar:Hide()
-    ui.msgHoverBar = bar
-    return bar
-end
-
----@param row SquawkerChatMsgRow
-local function showHoverBarForRow(row)
-    if not row or not row.canInteract or not row.msgId then
-        hideMsgHoverBar()
-        return
-    end
-    local bar = ensureMsgHoverBar()
-    if not bar then
-        return
-    end
-    bar._targetRow = row
-    bar:ClearAllPoints()
-    bar:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -1)
-    bar:Show()
 end
 
 ---@param row SquawkerChatMsgRow
@@ -988,16 +806,10 @@ local function getOrCreateMsgRow(index)
             return
         end
         self.hoverBg:Show()
-        if self.canInteract and self.msgId then
-            showHoverBarForRow(self)
-        else
-            hideMsgHoverBar()
-        end
     end)
     row:SetScript("OnLeave", function(self)
         self._hoveringLink = false
         self.hoverBg:Hide()
-        hideHoverBarIfUnfocused(self)
         if GameTooltip then
             GameTooltip:Hide()
         end
@@ -1475,7 +1287,6 @@ end
 ---@param liveZone? string
 ---@param liveZoneChannels? string[]
 local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone, liveZoneChannels)
-    hideMsgHoverBar()
     local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
@@ -1592,7 +1403,7 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.msgCandidateIds = nil
             row.canInteract = false
 
-            if threadSupportsInteractions and Interactions and not entry.isFilteredSummary and type(entry.rawText) == "string" and entry.rawText ~= "" then
+            if threadSupportsInteractions and Interactions and not entry.isFilteredSummary and not entry.isNotice and type(entry.rawText) == "string" and entry.rawText ~= "" then
                 local isBNetRow = (entry.isBNet or (activeThreadId and activeThreadId:sub(1, 5) == "bnet:")) and true or false
                 local hashSender
                 if isBNetRow then
@@ -2695,6 +2506,7 @@ function ChatUI.RenderActiveConversation()
                     senderKey = n.senderKey,
                     senderName = n.senderName,
                     rawText = rawBody,
+                    isNotice = true,
                 }
             end
             tailMergeFormatted(feedItems, notices, MAX_RENDERED_MESSAGES, formatFeedEntry, formatGuildNotice, rendered)

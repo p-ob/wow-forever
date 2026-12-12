@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-12
+
+### Changed
+- **Cleaner message reactions & replies**:
+  - Made reactions and inline replies right-click only (plus clicking existing reaction pills to toggle), removing the floating hover toolbar that overlapped message text.
+  - Excluded Guild MOTD and guild notice rows from reactions and inline replies.
+  - Anchored the reply context banner flush above the compose bar (with the typing indicator strip moving above it while active) to eliminate the empty gap.
+
 ## [1.4.0] - 2026-12-12
 
 ### Added

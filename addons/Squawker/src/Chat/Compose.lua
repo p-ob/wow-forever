@@ -1193,9 +1193,19 @@ function ChatUI.UpdateReplyBanner()
             or ""
         ui.replyBannerText:SetText("|cffb4a892Replying to |r|cffffd466" .. (target.senderName or "Someone") .. "|r|cffb4a892" .. snippet .. "|r")
         ui.replyBanner:Show()
+        if ui.typingBar then
+            ui.typingBar:ClearAllPoints()
+            ui.typingBar:SetPoint("BOTTOMLEFT", ui.replyBanner, "TOPLEFT", 4, 1)
+            ui.typingBar:SetPoint("BOTTOMRIGHT", ui.replyBanner, "TOPRIGHT", -4, 1)
+        end
     else
         ui.replyBannerText:SetText("")
         ui.replyBanner:Hide()
+        if ui.typingBar and ui.composeBar then
+            ui.typingBar:ClearAllPoints()
+            ui.typingBar:SetPoint("BOTTOMLEFT", ui.composeBar, "TOPLEFT", 4, 1)
+            ui.typingBar:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", -4, 1)
+        end
     end
     if ChatUI.UpdateConversationPaneLayout then
         ChatUI.UpdateConversationPaneLayout()
@@ -1269,10 +1279,10 @@ function ChatUI.BuildComposeBar(rightPane)
         end)
     end
 
-    -- Dismissible reply context banner above the typing strip
+    -- Dismissible reply context banner anchored flush above composeBar
     ui.replyBanner = CreateFrame("Frame", nil, rightPane)
-    ui.replyBanner:SetPoint("BOTTOMLEFT", ui.typingBar, "TOPLEFT", -4, 2)
-    ui.replyBanner:SetPoint("BOTTOMRIGHT", ui.typingBar, "TOPRIGHT", 4, 2)
+    ui.replyBanner:SetPoint("BOTTOMLEFT", ui.composeBar, "TOPLEFT", 0, 2)
+    ui.replyBanner:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, 2)
     ui.replyBanner:SetHeight(20)
     local replyBg = ui.replyBanner:CreateTexture(nil, "BACKGROUND")
     replyBg:SetAllPoints(ui.replyBanner)
