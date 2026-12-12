@@ -644,14 +644,57 @@ return function(T)
                 T.assertEqual(#ns._ChatUI.state.pendingSends, 1, "1 pending send queued")
                 local row1 = ns._ChatUI.state.msgPool[1]
                 T.assertNotNil(row1, "pending message rendered immediately")
-                T.assertContains(row1.text:GetText(), "hello guild instant!", "pending message text visible immediately")
+                local pendingGuildText = row1.text:GetText()
+                T.assertContains(pendingGuildText, "hello guild instant!", "pending message text visible immediately")
+                T.assertFalse(pendingGuildText:find("b5aea0", 1, true) ~= nil, "pending message does not use dim placeholder color")
 
-                -- Server echo arrives -> pending entry consumed, still only 1 message rendered (no duplicate)
+                -- Server echo arrives -> pending entry consumed, line text/colors stay identical (zero color flash)
                 Mock.FireEvent("CHAT_MSG_GUILD", "hello guild instant!", "Aria Thornfield-Camelot", "", "", "", "", 0, 0, "", 0, 4001, Mock.GetState().playerGuid)
                 Mock.FlushTimers()
 
                 T.assertEqual(#ns._ChatUI.state.pendingSends, 0, "pending send reconciled and cleared on server echo")
                 T.assertEqual(ns._ChatUI.state.msgDisplayCount, 1, "only 1 message rendered after server confirmation (no duplicate)")
+                T.assertEqual(ns._ChatUI.state.msgPool[1].text:GetText(), pendingGuildText, "confirmed guild line matches optimistic line identically")
+
+                -- Local Yell optimistic echo includes zone prefix, [Yell] tag, and red yell color immediately
+                Mock.SetState({ zoneName = "Stormwind City" })
+                ns._ChatUI.SelectThread("channel:Local")
+                ns._ChatUI.state.localSubMode = "YELL"
+                ns.UI.ChatWindow.Refresh()
+                input:SetText("FOR THE ALLIANCE!")
+                input:GetScript("OnEnterPressed")(input)
+                local pendingYellText = ns._ChatUI.state.msgPool[1].text:GetText()
+                T.assertContains(pendingYellText, "(Stormwind City)", "pending Yell includes live zone prefix")
+                T.assertContains(pendingYellText, "[Yell]", "pending Yell includes [Yell] tag")
+                Mock.FireEvent("CHAT_MSG_YELL", "FOR THE ALLIANCE!", "Aria Thornfield-Camelot", "", "", "", "", 0, 0, "", 0, 4002, Mock.GetState().playerGuid)
+                Mock.FlushTimers()
+                T.assertEqual(ns._ChatUI.state.msgPool[1].text:GetText(), pendingYellText, "confirmed Yell line matches optimistic line identically")
+
+                -- Outgoing DM optimistic echo matches final 'You' color immediately
+                Mock.SetGuidInfo("Player-1001-0000BBBB", "Hunter", "HUNTER", "Orc", "Orc", 2, "Borin Ironbrook", "Camelot")
+                Mock.FireEvent("CHAT_MSG_WHISPER", "hey!", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 4003, "Player-1001-0000BBBB")
+                Mock.FlushTimers()
+                ns.UI.ChatWindow.OpenDM("Borin Ironbrook-Camelot")
+                input:SetText("right back at ya")
+                input:GetScript("OnEnterPressed")(input)
+                local pendingDMRow = ns._ChatUI.state.msgPool[2]
+                local pendingDMText = pendingDMRow.text:GetText()
+                T.assertContains(pendingDMText, "|cffffb3ffYou|r: right back at ya", "pending DM uses final WhisperInform color")
+                Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "right back at ya", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 4004)
+                Mock.FlushTimers()
+                T.assertEqual(ns._ChatUI.state.msgPool[2].text:GetText(), pendingDMText, "confirmed DM line matches optimistic line identically")
+
+                -- Switching to All Chat while a DM is pending renders the exact [To <Name>] recipient prefix
+                ns.UI.ChatWindow.OpenDM("Borin Ironbrook-Camelot")
+                input:SetText("see you in stormwind")
+                input:GetScript("OnEnterPressed")(input)
+                ns._ChatUI.SelectThread("all")
+                local allPendingText = ns._ChatUI.state.msgPool[ns._ChatUI.state.msgDisplayCount].text:GetText()
+                T.assertContains(allPendingText, "[To Borin Ironbrook] see you in stormwind", "All Chat pending DM uses resolved surname")
+                Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "see you in stormwind", "Borin Ironbrook", "", "", "", "", 0, 0, "", 0, 4005)
+                Mock.FlushTimers()
+                local allConfirmedText = ns._ChatUI.state.msgPool[ns._ChatUI.state.msgDisplayCount].text:GetText()
+                T.assertEqual(allConfirmedText, allPendingText, "All Chat confirmed DM matches optimistic line identically")
             end,
         },
         {

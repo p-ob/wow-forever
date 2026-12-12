@@ -55,7 +55,113 @@ local state = {
     lastContentHeight = 1,
     composeHistory = Widgets.CreateComposeHistory(25),
     drafts = {},
+    pendingSends = {},
 }
+
+local PENDING_TTL_SECONDS = 5.0
+local pendingGuildTimer = false
+
+local function prunePendingGuildSends()
+    local list = state.pendingSends
+    if #list == 0 then
+        return false
+    end
+    local now = GetTime and GetTime() or 0
+    local removed = false
+    for i = #list, 1, -1 do
+        local p = list[i]
+        if not p or (now > 0 and (now - (p.sentAt or 0)) >= PENDING_TTL_SECONDS) then
+            table.remove(list, i)
+            removed = true
+        end
+    end
+    return removed
+end
+
+local function schedulePendingGuildPrune()
+    if pendingGuildTimer or not (C_Timer and C_Timer.After) then
+        return
+    end
+    pendingGuildTimer = true
+    C_Timer.After(PENDING_TTL_SECONDS + 0.1, function()
+        pendingGuildTimer = false
+        if prunePendingGuildSends() and ui.container and ui.container:IsShown() then
+            GuildChatTab.Refresh()
+        end
+        if #state.pendingSends > 0 then
+            schedulePendingGuildPrune()
+        end
+    end)
+end
+
+---@param channelName string
+---@param rawText? string
+---@return boolean consumed
+function GuildChatTab.ConsumePendingSend(channelName, rawText)
+    local list = state.pendingSends
+    if #list == 0 or type(rawText) ~= "string" then
+        return false
+    end
+    prunePendingGuildSends()
+    local needle = Util.Trim(rawText)
+    if needle == "" then
+        return false
+    end
+    for i = 1, #list do
+        local p = list[i]
+        if p.channel == channelName and p.text == needle then
+            table.remove(list, i)
+            return true
+        end
+    end
+    return false
+end
+
+local function resolveSelfGuildSender()
+    local selfFull, selfGuid = nil, nil
+    if Util.GetSelfIdentity then
+        selfFull, selfGuid = Util.GetSelfIdentity()
+    end
+    local normKey, shortName = Util.NormalizePlayer(selfFull or "You")
+    local displayName = shortName or "You"
+    local classToken = nil
+    if selfGuid and Store.FindPlayerByGUID then
+        local _, stored = Store.FindPlayerByGUID(selfGuid)
+        if stored then
+            if type(stored.name) == "string" and stored.name ~= "" then
+                displayName = (Store.PickBestDisplayName and Store.PickBestDisplayName(displayName, stored.name)) or stored.name
+            end
+            classToken = stored.class
+        end
+    end
+    if not classToken and Store.GetPlayer then
+        local byKey = Store.GetPlayer(normKey)
+        if byKey then
+            if type(byKey.name) == "string" and byKey.name ~= "" then
+                displayName = (Store.PickBestDisplayName and Store.PickBestDisplayName(displayName, byKey.name)) or byKey.name
+            end
+            classToken = byKey.class
+        end
+    end
+    if selfGuid and GetPlayerInfoByGUID then
+        local ok, _, engClass, _, _, _, infoName = pcall(GetPlayerInfoByGUID, selfGuid)
+        if ok and not Util.HasSecret(engClass, infoName) then
+            if type(infoName) == "string" and infoName ~= "" then
+                displayName = (Store.PickBestDisplayName and Store.PickBestDisplayName(displayName, infoName)) or infoName
+            end
+            if not classToken and type(engClass) == "string" and engClass ~= "" then
+                classToken = engClass
+            end
+        end
+    end
+    if not classToken and UnitClass then
+        local okC, _, cls = pcall(UnitClass, "player")
+        if okC and not Util.HasSecret(cls) and type(cls) == "string" and cls ~= "" then
+            classToken = cls
+        end
+    end
+    return normKey, displayName, classToken
+end
 
 local function getMaxScroll()
     if not ui.scrollFrame then
@@ -249,15 +355,43 @@ local function sendCurrentMessage()
         return
     end
     local chatType = (state.channel == "Officer") and "OFFICER" or "GUILD"
-    if Actions.SendChat and Actions.SendChat(trimmed, chatType) then
+    local sent, unsentRemainder = false, nil
+    if Actions.SendChat then
+        sent, unsentRemainder = Actions.SendChat(trimmed, chatType)
+    end
+    if sent then
         if ns.Typing and ns.Typing.NotifyStopped then
             ns.Typing.NotifyStopped()
         end
         state.composeHistory:Push(trimmed)
         state.composeHistory:Reset()
-        state.drafts[state.channel] = ""
-        ui.composeInput:SetText("")
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" then
+            state.drafts[state.channel] = unsentRemainder
+            ui.composeInput:SetText(unsentRemainder)
+        else
+            state.drafts[state.channel] = ""
+            ui.composeInput:SetText("")
+        end
         state.pinnedToBottom = true
+        prunePendingGuildSends()
+        local chunks = (#trimmed > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmed, 255) or { trimmed }
+        local sentChunkCount = #chunks
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
+            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
+            sentChunkCount = math.max(1, #chunks - #remChunks)
+        end
+        local nowMono = GetTime and GetTime() or 0
+        local nowEpoch = time and time() or 0
+        for i = 1, sentChunkCount do
+            table.insert(state.pendingSends, {
+                channel = state.channel,
+                text = chunks[i],
+                sentAt = nowMono,
+                t = nowEpoch,
+            })
+        end
+        schedulePendingGuildPrune()
+        GuildChatTab.Refresh()
     end
 end
 
@@ -415,6 +549,25 @@ function GuildChatTab.Refresh(guildRoster)
         end)
         while #lines > MAX_RENDERED_LINES do
             table.remove(lines, 1)
+        end
+    end
+
+    prunePendingGuildSends()
+    if #state.pendingSends > 0 then
+        local selfKey, selfName, selfClass = resolveSelfGuildSender()
+        for i = 1, #state.pendingSends do
+            local pend = state.pendingSends[i]
+            if pend.channel == state.channel then
+                local ts = Util.FormatMessageTimestamp and Util.FormatMessageTimestamp(pend.t) or ""
+                local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
+                local body = Util.FormatChatText and Util.FormatChatText(pend.text) or pend.text
+                table.insert(lines, {
+                    t = pend.t,
+                    text = tsPrefix .. Util.ColorizeName(selfName, selfClass) .. ": |cff" .. chanHex .. body .. "|r",
+                    playerKey = selfKey,
+                    senderName = selfName,
+                })
+            end
         end
     end
 

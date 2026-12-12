@@ -174,6 +174,9 @@ local function handleRecordedMessage(recorded, threadId, isSelf, rawText, immedi
         ns.UI.ChatWindow.OnNewMessage(threadId, isSelf, rawText)
     end
     if threadId == "channel:Guild" or threadId == "channel:Officer" then
+        if isSelf and ns.UI and ns.UI.GuildChatTab and ns.UI.GuildChatTab.ConsumePendingSend then
+            ns.UI.GuildChatTab.ConsumePendingSend(threadId:sub(9), rawText)
+        end
         if ns.UI and ns.UI.GuildView and ns.UI.GuildView.IsViewingGuildChat and ns.UI.GuildView.IsViewingGuildChat() then
             ns.UI.GuildView.OnGuildChatMessage()
         elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.IsTabVisible and ns.UI.MainWindow.IsTabVisible("social") then
