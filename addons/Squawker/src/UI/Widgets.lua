@@ -1432,6 +1432,8 @@ function Widgets.CreateResizeEdges(targetFrame, onResizeStart, onResizeStop)
 
     ---@type table<string, Button>
     local handles = {}
+    ---@type table<string, Texture>
+    local highlights = {}
 
     ---@param point FramePoint
     ---@param setupFn fun(btn: Button, hl: Texture)
@@ -1442,16 +1444,20 @@ function Widgets.CreateResizeEdges(targetFrame, onResizeStart, onResizeStop)
 
         local hl = btn:CreateTexture(nil, "OVERLAY")
         Widgets.SetColor(hl, idleColor)
+        highlights[point] = hl
         setupFn(btn, hl)
 
-        btn:SetScript("OnEnter", function()
+        btn:SetScript("OnEnter", function(self)
+            if not self:IsShown() then
+                return
+            end
             Widgets.SetColor(hl, hoverColor)
         end)
         btn:SetScript("OnLeave", function()
             Widgets.SetColor(hl, idleColor)
         end)
-        btn:SetScript("OnMouseDown", function(_, button)
-            if button == "LeftButton" then
+        btn:SetScript("OnMouseDown", function(self, button)
+            if button == "LeftButton" and self:IsShown() then
                 if onResizeStart then
                     onResizeStart()
                 end
@@ -1521,7 +1527,10 @@ function Widgets.CreateResizeEdges(targetFrame, onResizeStart, onResizeStop)
 
     local group = { handles = handles }
     function group:SetShown(shown)
-        for _, btn in pairs(handles) do
+        for point, btn in pairs(handles) do
+            if not shown and highlights[point] then
+                Widgets.SetColor(highlights[point], idleColor)
+            end
             btn:SetShown(shown)
         end
     end
