@@ -570,9 +570,14 @@ function Widgets.HideContextMenu()
     end
 end
 
+---@param expectedTitle? string
 ---@return boolean
-function Widgets.IsContextMenuShown()
-    return (contextMenu.frame and contextMenu.frame:IsShown()) and true or false
+function Widgets.IsContextMenuShown(expectedTitle)
+    local shown = (contextMenu.frame and contextMenu.frame:IsShown()) and true or false
+    if not shown or expectedTitle == nil then
+        return shown
+    end
+    return contextMenu.titleFS ~= nil and contextMenu.titleFS:GetText() == expectedTitle
 end
 
 local function ensureContextMenu()

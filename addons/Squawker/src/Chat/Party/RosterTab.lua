@@ -496,11 +496,35 @@ function ChatUI.BuildPartyRosterPane(rightPane)
                 Actions.ToggleRaidConversion()
             end,
         })
+        local function armResetInstancesConfirm()
+            state.confirmPartyReset = true
+            state.confirmPartyResetToken = (state.confirmPartyResetToken or 0) + 1
+            local token = state.confirmPartyResetToken
+            if C_Timer and C_Timer.After then
+                C_Timer.After(4, function()
+                    if state.confirmPartyReset and state.confirmPartyResetToken == token then
+                        state.confirmPartyReset = false
+                        if Widgets.IsContextMenuShown and Widgets.IsContextMenuShown("Group Rules") and openPartyRulesMenu then
+                            openPartyRulesMenu()
+                        end
+                    end
+                end)
+            end
+            if openPartyRulesMenu then
+                openPartyRulesMenu()
+            end
+        end
+
         if state.confirmPartyReset then
+            local armedToken = state.confirmPartyResetToken
             table.insert(items, {
                 label = "Confirm: Reset All Instances",
                 color = Theme.DANGER,
                 onClick = function()
+                    if not state.confirmPartyReset or state.confirmPartyResetToken ~= armedToken then
+                        armResetInstancesConfirm()
+                        return
+                    end
                     state.confirmPartyReset = false
                     Actions.ResetAllInstances()
                     ChatWindow.Refresh()
@@ -509,21 +533,7 @@ function ChatUI.BuildPartyRosterPane(rightPane)
         else
             table.insert(items, {
                 label = "Reset All Instances...",
-                onClick = function()
-                    state.confirmPartyReset = true
-                    state.confirmPartyResetToken = (state.confirmPartyResetToken or 0) + 1
-                    local token = state.confirmPartyResetToken
-                    if C_Timer and C_Timer.After then
-                        C_Timer.After(4, function()
-                            if state.confirmPartyReset and state.confirmPartyResetToken == token then
-                                state.confirmPartyReset = false
-                            end
-                        end)
-                    end
-                    if openPartyRulesMenu then
-                        openPartyRulesMenu()
-                    end
-                end,
+                onClick = armResetInstancesConfirm,
             })
         end
 

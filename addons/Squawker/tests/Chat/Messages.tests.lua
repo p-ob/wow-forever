@@ -441,6 +441,15 @@ return function(T)
                 resetStep1.onClick()
                 T.assertTrue(ChatUI.state.confirmPartyReset, "first click arms confirmPartyReset")
 
+                -- If the 4s timeout expires while the Confirm item callback is retained, clicking it re-arms instead of resetting
+                local staleConfirm = findItem(ChatUI.BuildPartyRulesMenuItems(party), "Confirm: Reset All Instances")
+                T.assertNotNil(staleConfirm, "Confirm item built while armed")
+                Mock.FlushTimers()
+                T.assertFalse(ChatUI.state.confirmPartyReset, "4s timeout clears confirmPartyReset")
+                staleConfirm.onClick()
+                T.assertTrue(ChatUI.state.confirmPartyReset, "expired Confirm click re-arms confirmation instead of resetting")
+                T.assertNil( table.concat(actionLog, ","):find("resetinst", 1, true), "expired Confirm click did not invoke ResetAllInstances")
+
                 local rulesConfirm = ChatUI.BuildPartyRulesMenuItems(party)
                 local resetStep2 = findItem(rulesConfirm, "Confirm: Reset All Instances")
                 T.assertNotNil(resetStep2, "re-opened Rules menu shows Confirm: Reset All Instances")

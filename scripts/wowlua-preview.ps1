@@ -88,6 +88,7 @@ if (-not $wowluaExe) {
 }
 
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+$OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 
 $hasDrawing = $false
 try {
