@@ -1348,12 +1348,36 @@ local function getOrCreateSidebarRow(index)
                 elseif e.channelName == "Combat" then
                     GameTooltip:AddLine("Rewards feed · XP, loot, money, rep & honor (read-only)", 0.78, 0.74, 0.62)
                 elseif e.isJoined then
-                    local joinedInfo = Actions.GetJoinedChannelInfo(e.channelName)
+                    local isCityOnly = (ns.CITY_ONLY_CHANNELS and ns.CITY_ONLY_CHANNELS[e.channelName]) and true or false
+                    local isLocationScoped = (ns.ZONE_SCOPED_CHANNELS and ns.ZONE_SCOPED_CHANNELS[e.channelName] and not isCityOnly) and true or false
+                    local joinedInfo = (e.channelName ~= "Local" and e.channelName ~= "Guild" and e.channelName ~= "Officer")
+                        and Actions.GetJoinedChannelInfo(e.channelName)
+                        or nil
                     local shardLabel = joinedInfo and Util.FormatShardLabel(joinedInfo.shard) or nil
+                    local zoneLabel = nil
+                    if isLocationScoped or isCityOnly then
+                        local currentZone = Util.SafeString((GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil)
+                        if e.channelName == "Local" or isCityOnly then
+                            zoneLabel = currentZone or (joinedInfo and type(joinedInfo.zone) == "string" and joinedInfo.zone ~= "" and joinedInfo.zone or nil)
+                        else
+                            zoneLabel = (joinedInfo and type(joinedInfo.zone) == "string" and joinedInfo.zone ~= "" and joinedInfo.zone) or currentZone
+                        end
+                    end
                     if shardLabel and joinedInfo then
                         GameTooltip:AddLine("Active channel · " .. shardLabel .. " (" .. joinedInfo.rawName .. ")", 0.45, 0.85, 0.88)
+                        if zoneLabel then
+                            GameTooltip:AddLine("Zone: " .. zoneLabel, 0.56, 0.88, 0.66)
+                        end
+                    elseif zoneLabel then
+                        if isCityOnly then
+                            GameTooltip:AddLine("Active city channel · " .. zoneLabel, 0.56, 0.88, 0.66)
+                        elseif e.channelName == "Local" then
+                            GameTooltip:AddLine("Active zone · " .. zoneLabel .. " (Say / Yell)", 0.56, 0.88, 0.66)
+                        else
+                            GameTooltip:AddLine("Active zone · " .. zoneLabel, 0.56, 0.88, 0.66)
+                        end
                     else
-                        GameTooltip:AddLine("Active channel · Ready to send", 0.45, 0.85, 0.55)
+                        GameTooltip:AddLine("Active channel", 0.45, 0.85, 0.55)
                     end
                 elseif ns.CITY_ONLY_CHANNELS[e.channelName] then
                     GameTooltip:AddLine("Capital city channel · Read-only outside cities", 0.78, 0.74, 0.62)

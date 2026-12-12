@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Collapsed zone-change dividers in All Chat**:
+  - All Chat now renders a single green `Entered <Zone>` divider (showing `· N channels` when multiple zoned channels are involved) across location-scoped channels (`General`, `LocalDefense`, `Local`) instead of omitting zone transitions or repeating them per channel.
+  - Hovering an All Chat zone divider shows a tooltip listing the affected zoned channels (including joined city channels like `Trade` / `Services` when entering a capital city), while city-only messages never trigger spurious zone changes and muting all location-scoped channels suppresses the live footer.
+  - Hovering zoned channels (`General`, `LocalDefense`, `Local`) and active city channels (`Trade`, `Services`) in the chat sidebar now displays the active zone in the tooltip.
+
 ## [1.3.0] - 2026-12-12
 
 ### Added
