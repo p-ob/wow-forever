@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-12
+
 ### Added
 - **Automatic chat focus release when trying to move** (#149):
   - Added `Chat/FocusGuard.lua` (`ns.FocusGuard`) to automatically exit Squawker's input boxes when you try to move your character, preventing frozen movement and `wwwwdd` chat spam (enabled by default, with a **Release chat input focus when moving** toggle in **Settings → Chat & Appearance**).
@@ -52,7 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Folded **Start Ready Check**, **Pull Countdown** (one-click 10s plus `5s` / `15s` / `Cancel` submenu), and **Share Quests** into the Party header **Group** dropdown menu so the **Chat | Roster | Loot | Stats | Awards** sub-tab bar keeps full width without extra right-side buttons on Chat and Roster.
   - Combined the Party **Roster** tab's stacked leader settings bar and invite bar into a single slim row with inline player invite and a **Rules** dropdown menu for Loot Method, Loot Threshold, Raid/Party conversion, and two-step **Reset All Instances**.
 - **Hide title-bar close (`x`) button when Blizzard chat is hidden** (#145): hid the main Squawker window's top-right `x` close button (and shifted the `-` minimize and gear settings buttons flush to the right edge) whenever **Hide Blizzard default chat frame** is enabled so players don't accidentally close their only visible chat window, updating live when toggled in Settings or via **Use Recommended Settings**.
-- **Higher max window resize bounds** (#119): increased Squawker's maximum resizable window dimensions from 900×800 to 1400×1100 and widened Settings max content width to 560px so larger monitors are used comfortably.
+- **Wider Settings pane layout** (#119): widened Settings max content width to 560px so larger monitors are used comfortably.
 
 ### Fixed
 - **Immediate final coloring on sent messages** (#146):

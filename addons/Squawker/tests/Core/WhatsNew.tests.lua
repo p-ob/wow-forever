@@ -40,7 +40,7 @@ return function(T)
             name = "Returning install upgrading from prior or pre-feature version triggers What's New once",
             fn = function()
                 Mock.Reset()
-                stubAddonVersion("1.2.0")
+                stubAddonVersion("1.3.0")
                 -- Simulate an existing SavedVariables DB from before What's New existed
                 SquawkerDB = {
                     version = 1,
@@ -58,17 +58,17 @@ return function(T)
                 local shouldShow, release = ns.WhatsNew.ShouldShowOnLogin()
                 T.assertTrue(shouldShow, "upgrade from pre-feature version shows What's New")
                 T.assertNotNil(release, "release notes returned")
-                T.assertEqual(release.version, "1.2.0", "matches running addon version")
+                T.assertEqual(release.version, "1.3.0", "matches running addon version")
 
                 -- Upgrading from an older seen version also triggers
-                ns.Store.SetLastSeenVersion("1.1.0")
+                ns.Store.SetLastSeenVersion("1.2.0")
                 local shouldShowUpgrade, upgradeRelease = ns.WhatsNew.ShouldShowOnLogin()
-                T.assertTrue(shouldShowUpgrade, "upgrade from 1.1.0 to 1.2.0 shows What's New")
-                T.assertEqual(upgradeRelease.version, "1.2.0", "matches upgraded version")
+                T.assertTrue(shouldShowUpgrade, "upgrade from 1.2.0 to 1.3.0 shows What's New")
+                T.assertEqual(upgradeRelease.version, "1.3.0", "matches upgraded version")
 
                 -- Marking seen suppresses future auto-shows
                 ns.WhatsNew.MarkCurrentVersionSeen()
-                T.assertEqual(ns.Store.GetLastSeenVersion(), "1.2.0", "lastSeenVersion persisted")
+                T.assertEqual(ns.Store.GetLastSeenVersion(), "1.3.0", "lastSeenVersion persisted")
                 local afterMark = ns.WhatsNew.ShouldShowOnLogin()
                 T.assertFalse(afterMark, "already-seen version does not re-show")
             end,
@@ -172,7 +172,7 @@ return function(T)
             name = "WhatsNew.Register keeps releases sorted newest-first by semver and WhatsNewView switches versions cleanly",
             fn = function()
                 Mock.Reset()
-                stubAddonVersion("1.2.0")
+                stubAddonVersion("1.3.0")
                 local ns = Mock.LoadSquawkerFull()
                 Mock.FireEvent("ADDON_LOADED", "Squawker")
 
@@ -191,13 +191,14 @@ return function(T)
                 })
 
                 local releases = ns.WhatsNew.GetReleases()
-                T.assertEqual(releases[1].version, "1.10.0", "1.10.0 sorts ahead of 1.2.0 (numeric semver)")
-                T.assertEqual(releases[2].version, "1.2.0", "1.2.0 is second")
+                T.assertEqual(releases[1].version, "1.10.0", "1.10.0 sorts ahead of 1.3.0 (numeric semver)")
+                T.assertEqual(releases[2].version, "1.3.0", "1.3.0 is second")
+                T.assertEqual(releases[3].version, "1.2.0", "1.2.0 is third")
                 T.assertEqual(releases[#releases].version, "0.9.0", "0.9.0 sorts last")
 
-                -- Show defaults to current version (1.2.0) and switches cleanly via SelectVersion
+                -- Show defaults to current version (1.3.0) and switches cleanly via SelectVersion
                 ns.UI.WhatsNewView.Show()
-                T.assertEqual(ns.UI.WhatsNewView.GetSelectedVersion(), "1.2.0", "defaults to running addon version")
+                T.assertEqual(ns.UI.WhatsNewView.GetSelectedVersion(), "1.3.0", "defaults to running addon version")
                 ns.UI.WhatsNewView.SelectVersion("1.0.0")
                 T.assertEqual(ns.UI.WhatsNewView.GetSelectedVersion(), "1.0.0", "switches to selected older version")
                 ns.UI.WhatsNewView.Hide()
