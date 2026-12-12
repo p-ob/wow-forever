@@ -453,6 +453,7 @@ end
 ---@field dividerTooltipTitle? string
 ---@field dividerTooltipLines? string[]
 ---@field timestamp? integer
+---@field eventSeq? integer
 ---@field shard? string
 ---@field zone? string
 ---@field zoneChannel? string
@@ -879,13 +880,33 @@ local function getOrCreateMsgRow(index)
     return row
 end
 
+---@param entry SquawkerRenderedLine?
+---@param boundaryTs? integer
+---@param boundarySeq? integer
+---@return boolean
+local function isEntryAfterBoundary(entry, boundaryTs, boundarySeq)
+    if not entry or not boundaryTs or not entry.timestamp then
+        return false
+    end
+    local curTs = entry.timestamp
+    if curTs > boundaryTs then
+        return true
+    end
+    if curTs == boundaryTs and boundarySeq and entry.eventSeq then
+        return entry.eventSeq > boundarySeq
+    end
+    return false
+end
+
 ---Applies display-only content filtering ("collapse" | "dim" | "hide") to rendered lines
 ---without touching stored messages or Analytics.
 ---@param lines SquawkerRenderedLine[]
 ---@param mode? "collapse"|"dim"|"hide"
 ---@param revealFiltered? boolean
+---@param liveZoneEnteredAt? integer
+---@param liveZoneEnteredSeq? integer
 ---@return SquawkerRenderedLine[] outLines, integer filteredCount
-function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
+function ChatUI.ApplyContentFilter(lines, mode, revealFiltered, liveZoneEnteredAt, liveZoneEnteredSeq)
     local total = #lines
     if total == 0 then
         return lines, 0
@@ -961,12 +982,17 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
             local keywords = {}
             local seenKw = {}
             local prevTs = nil
+            local runEventSeq = nil
             local runShard = nil
             local runZone = nil
             local runZoneChannel = nil
+            local runAfterZoneEntry = isEntryAfterBoundary(entry, liveZoneEnteredAt, liveZoneEnteredSeq)
             while i <= total and lines[i].filteredBy do
                 local cur = lines[i]
                 local curTs = cur.timestamp
+                if runCount > 0 and liveZoneEnteredAt and isEntryAfterBoundary(cur, liveZoneEnteredAt, liveZoneEnteredSeq) ~= runAfterZoneEntry then
+                    break
+                end
                 if prevTs and curTs and Store.FindSessionBreak and Store.FindSessionBreak(prevTs, curTs) then
                     break
                 end
@@ -980,6 +1006,9 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 runCount = runCount + (cur.repeatCount or 1)
                 if curTs then
                     prevTs = curTs
+                end
+                if cur.eventSeq then
+                    runEventSeq = cur.eventSeq
                 end
                 if cur.shard then
                     runShard = cur.shard
@@ -1006,6 +1035,7 @@ function ChatUI.ApplyContentFilter(lines, mode, revealFiltered)
                 isMatch = false,
                 isFilteredSummary = true,
                 timestamp = prevTs,
+                eventSeq = runEventSeq,
                 shard = runShard,
                 zone = runZone,
                 zoneChannel = runZoneChannel,
@@ -1020,26 +1050,31 @@ end
 ---@param liveShard? string
 ---@param liveZone? string
 ---@param liveZoneChannels? string[]
+---@param liveZoneEnteredAt? integer
+---@param liveZoneEnteredSeq? integer
+---@param liveZoneIsTransition? boolean
 ---@return SquawkerRenderedLine[]
-function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels)
+function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq, liveZoneIsTransition)
+    local function makeLiveZoneDivider()
+        local chCount = (type(liveZoneChannels) == "table") and #liveZoneChannels or 0
+        local tipTitle, tipLines = nil, nil
+        if chCount > 0 and liveZoneChannels then
+            tipTitle, tipLines = buildZoneDividerTooltip(liveZone, liveZoneChannels, true)
+        end
+        return {
+            line = buildZoneDividerLabel(liveZone, chCount, nil),
+            isMatch = false,
+            isSessionBreak = true,
+            dividerTone = "zone",
+            dividerTooltipTitle = tipTitle,
+            dividerTooltipLines = tipLines,
+        }
+    end
+
     local totalCount = #lines
     if totalCount == 0 then
         if liveZone and liveZone ~= "" then
-            local chCount = (type(liveZoneChannels) == "table") and #liveZoneChannels or 0
-            local tipTitle, tipLines = nil, nil
-            if chCount > 0 and liveZoneChannels then
-                tipTitle, tipLines = buildZoneDividerTooltip(liveZone, liveZoneChannels, true)
-            end
-            return {
-                {
-                    line = buildZoneDividerLabel(liveZone, chCount, nil),
-                    isMatch = false,
-                    isSessionBreak = true,
-                    dividerTone = "zone",
-                    dividerTooltipTitle = tipTitle,
-                    dividerTooltipLines = tipLines,
-                },
-            }
+            return { makeLiveZoneDivider() }
         end
         return {}
     end
@@ -1052,6 +1087,7 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
     local prevTs = nil
     local prevShard = nil
     local prevZone = nil
+    local liveZoneEmitted = false
     ---@type SquawkerRenderedLine?
     local currentZoneDivider = nil
     local currentZoneName = nil
@@ -1087,6 +1123,26 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
                     isSessionBreak = true,
                     dividerTone = "session",
                 })
+            end
+        end
+        if not liveZoneEmitted and liveZone and liveZone ~= "" and liveZoneEnteredAt
+            and isEntryAfterBoundary(entry, liveZoneEnteredAt, liveZoneEnteredSeq)
+            and (liveZoneIsTransition or (liveZone ~= prevZone and entry.zone ~= liveZone and (prevZone ~= nil or prevTs ~= nil)))
+        then
+            local liveDiv = makeLiveZoneDivider()
+            table.insert(displayLines, liveDiv)
+            liveZoneEmitted = true
+            prevZone = liveZone
+            currentZoneDivider = liveDiv
+            currentZoneName = liveZone
+            currentZoneTs = nil
+            currentZoneChannels = {}
+            currentZoneChannelSeen = {}
+            if type(liveZoneChannels) == "table" then
+                for c = 1, #liveZoneChannels do
+                    currentZoneChannelSeen[liveZoneChannels[c]] = true
+                    table.insert(currentZoneChannels, liveZoneChannels[c])
+                end
             end
         end
         if entry.zone and entry.zone ~= prevZone and (prevZone ~= nil or prevTs ~= nil) then
@@ -1144,20 +1200,8 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
         end
     end
 
-    if liveZone and liveZone ~= "" and liveZone ~= prevZone then
-        local chCount = (type(liveZoneChannels) == "table") and #liveZoneChannels or 0
-        local tipTitle, tipLines = nil, nil
-        if chCount > 0 and liveZoneChannels then
-            tipTitle, tipLines = buildZoneDividerTooltip(liveZone, liveZoneChannels, true)
-        end
-        table.insert(displayLines, {
-            line = buildZoneDividerLabel(liveZone, chCount, nil),
-            isMatch = false,
-            isSessionBreak = true,
-            dividerTone = "zone",
-            dividerTooltipTitle = tipTitle,
-            dividerTooltipLines = tipLines,
-        })
+    if not liveZoneEmitted and liveZone and liveZone ~= "" and (liveZoneIsTransition or liveZone ~= prevZone) then
+        table.insert(displayLines, makeLiveZoneDivider())
     end
 
     if liveShard and liveShard ~= "" and liveShard ~= prevShard then
@@ -1195,11 +1239,14 @@ end
 ---@param liveShard? string
 ---@param liveZone? string
 ---@param liveZoneChannels? string[]
-local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone, liveZoneChannels)
+---@param liveZoneEnteredAt? integer
+---@param liveZoneEnteredSeq? integer
+---@param liveZoneIsTransition? boolean
+local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq, liveZoneIsTransition)
     local contentWidth = math.max(180, Widgets.GetMeasuredWidth(ui.msgScroll, 340) - 4)
     ui.msgChild:SetWidth(contentWidth)
 
-    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels)
+    local displayLines = ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZone, liveZoneChannels, liveZoneEnteredAt, liveZoneEnteredSeq, liveZoneIsTransition)
     local displayCount = #displayLines
 
     if displayCount == 0 then
@@ -1590,6 +1637,7 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
         line = line,
         isMatch = isMatch,
         timestamp = entry.t,
+        eventSeq = Util.GetEventSeq(entry),
         senderKey = entry.senderKey,
         senderName = entry.senderName,
         rawText = rawBody,
@@ -2372,6 +2420,7 @@ function ChatUI.RenderActiveConversation()
             filteredBy = filteredBy,
             repeatCount = item.repeatCount,
             timestamp = item.t,
+            eventSeq = Util.GetEventSeq(item.msg),
             shard = (kind == "channel") and item.sh or nil,
             zone = entryZone,
             zoneChannel = (kind == "all" and entryZone) and chName or nil,
@@ -2432,10 +2481,24 @@ function ChatUI.RenderActiveConversation()
         end
     end
 
+    local liveZoneEnteredAt = nil
+    local liveZoneEnteredSeq = nil
+    local liveZoneIsTransition = false
+    if liveChannelZone and liveChannelZone ~= "" then
+        if ChatUI.RecordLiveZone then
+            ChatUI.RecordLiveZone(liveChannelZone)
+        end
+        if state.liveZoneName == liveChannelZone then
+            liveZoneEnteredAt = state.liveZoneEnteredAt
+            liveZoneEnteredSeq = state.liveZoneEnteredSeq
+            liveZoneIsTransition = state.liveZoneIsTransition and true or false
+        end
+    end
+
     local revealFiltered = state.showFilteredInThread and state.showFilteredInThread[state.activeThreadId] or false
     local filterMode = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
     local filteredCount = 0
-    rendered, filteredCount = ChatUI.ApplyContentFilter(rendered, filterMode, revealFiltered)
+    rendered, filteredCount = ChatUI.ApplyContentFilter(rendered, filterMode, revealFiltered, liveZoneEnteredAt, liveZoneEnteredSeq)
 
     if ui.filteredToggleBtn then
         if filteredCount > 0 then
@@ -2476,7 +2539,7 @@ function ChatUI.RenderActiveConversation()
         end
     end
     appendPendingLines(rendered, kind, val, liveChannelZone, pendingZoneLabel)
-    renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone, liveChannelZoneList)
+    renderMessageLines(rendered, emptyMsg, true, liveChannelShard, liveChannelZone, liveChannelZoneList, liveZoneEnteredAt, liveZoneEnteredSeq, liveZoneIsTransition)
 end
 
 function ChatUI.UpdateThreadSearchBoxWidth()

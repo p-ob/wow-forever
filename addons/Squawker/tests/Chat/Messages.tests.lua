@@ -131,6 +131,57 @@ return function(T)
                 T.assertEqual(#singleLive, 1, "empty history with 1 live channel")
                 T.assertEqual(singleLive[1].line, "Entered Tanaris", "single-channel live footer omits count")
                 T.assertEqual(#singleLive[1].dividerTooltipLines, 2, "single-channel live footer still includes tooltip")
+
+                -- Live zone divider anchors chronologically at liveZoneEnteredAt so newer global/system
+                -- messages (with no entry.zone) render below it instead of pushing it to the bottom
+                local enteredAt = base + 30
+                local mixedInput = {
+                    { line = "sys before", isMatch = false, timestamp = base + 10 },
+                    { line = "lfg after", isMatch = false, timestamp = base + 50 },
+                    { line = "zoned after", isMatch = false, timestamp = base + 60, zone = "Arathi Highlands", zoneChannel = "General" },
+                }
+                local anchored = ChatUI.BuildDisplayLines(mixedInput, false, nil, "Arathi Highlands", { "General", "LocalDefense", "Local" }, enteredAt)
+                T.assertEqual(#anchored, 4, "3 messages + 1 anchored live zone divider (no duplicate on later zoned msg)")
+                T.assertEqual(anchored[1].line, "sys before", "message before zone entry stays above divider")
+                T.assertTrue(anchored[2].isSessionBreak and anchored[2].dividerTone == "zone", "live zone divider placed chronologically")
+                T.assertEqual(anchored[2].line, "Entered Arathi Highlands · 3 channels", "live zone divider preserves channel count")
+                T.assertEqual(anchored[3].line, "lfg after", "global message after zone entry renders below divider")
+                T.assertEqual(anchored[4].line, "zoned after", "subsequent zoned message renders below divider without duplicating it")
+
+                -- Same-second tie-breaking via eventSeq preserves exact order relative to zone entry
+                local sameSecInput = {
+                    { line = "same-sec before", isMatch = false, timestamp = enteredAt, eventSeq = 10 },
+                    { line = "same-sec after", isMatch = false, timestamp = enteredAt, eventSeq = 12 },
+                }
+                local sameSecOut = ChatUI.BuildDisplayLines(sameSecInput, false, nil, "Arathi Highlands", { "General" }, enteredAt, 11, true)
+                T.assertEqual(#sameSecOut, 3, "same-second pre-entry + divider + post-entry")
+                T.assertEqual(sameSecOut[1].line, "same-sec before", "same-second message with lower seq stays above divider")
+                T.assertTrue(sameSecOut[2].isSessionBreak and sameSecOut[2].dividerTone == "zone", "divider placed between same-second messages")
+                T.assertEqual(sameSecOut[3].line, "same-sec after", "same-second message with higher seq renders below divider")
+
+                -- Leaving and returning to a previously visited zone emits a fresh divider even when prevZone matches
+                local returnInput = {
+                    { line = "old arathi msg", isMatch = false, timestamp = base + 5, zone = "Arathi Highlands", zoneChannel = "General" },
+                    { line = "lfg after return", isMatch = false, timestamp = base + 50 },
+                }
+                local returnOut = ChatUI.BuildDisplayLines(returnInput, false, nil, "Arathi Highlands", { "General", "Local" }, enteredAt, 20, true)
+                T.assertEqual(#returnOut, 3, "historical zone msg + return-to-zone divider + post-return msg")
+                T.assertEqual(returnOut[1].line, "old arathi msg", "historical message stays above return divider")
+                T.assertTrue(returnOut[2].isSessionBreak and returnOut[2].dividerTone == "zone", "return-to-zone transition emits new divider")
+                T.assertEqual(returnOut[3].line, "lfg after return", "post-return message renders below return divider")
+
+                -- ApplyContentFilter splits collapsed filtered runs across the live zone entry boundary
+                local filteredSplitInput = {
+                    { line = "spam before", isMatch = false, timestamp = enteredAt - 10, filteredBy = "boost" },
+                    { line = "spam after", isMatch = false, timestamp = enteredAt + 10, filteredBy = "boost" },
+                }
+                local splitCollapsed = ChatUI.ApplyContentFilter(filteredSplitInput, "collapse", false, enteredAt, 11)
+                T.assertEqual(#splitCollapsed, 2, "filtered run splits at liveZoneEnteredAt boundary")
+                local splitDisplay = ChatUI.BuildDisplayLines(splitCollapsed, false, nil, "Arathi Highlands", { "General" }, enteredAt, 11, true)
+                T.assertEqual(#splitDisplay, 3, "pre-entry filtered summary + zone divider + post-entry filtered summary")
+                T.assertTrue(splitDisplay[1].isFilteredSummary, "pre-entry filtered summary stays above divider")
+                T.assertTrue(splitDisplay[2].isSessionBreak and splitDisplay[2].dividerTone == "zone", "zone divider placed between split filtered runs")
+                T.assertTrue(splitDisplay[3].isFilteredSummary, "post-entry filtered summary stays below divider")
             end,
         },
         {

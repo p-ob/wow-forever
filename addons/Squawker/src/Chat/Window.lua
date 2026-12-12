@@ -76,6 +76,10 @@ local state = {
     lastKeywordSoundAt = 0,
     showFilteredInThread = {},
     effectiveOrientation = "horizontal",
+    liveZoneName = nil,
+    liveZoneEnteredAt = nil,
+    liveZoneEnteredSeq = nil,
+    liveZoneIsTransition = false,
 }
 
 ---@diagnostic disable-next-line: missing-fields
@@ -87,6 +91,21 @@ local ChatUI = {
     COMPOSE_HEIGHT = COMPOSE_HEIGHT,
 } --[[@as SquawkerChatInternal]]
 ns._ChatUI = ChatUI
+
+---Records when the player entered `zoneName` so the live zone divider stays chronologically anchored in All Chat.
+---@param zoneName? string
+---@param atTs? integer
+function ChatUI.RecordLiveZone(zoneName, atTs)
+    if type(zoneName) ~= "string" or zoneName == "" then
+        return
+    end
+    if state.liveZoneName ~= zoneName then
+        state.liveZoneIsTransition = (state.liveZoneName ~= nil)
+        state.liveZoneName = zoneName
+        state.liveZoneEnteredAt = atTs or time()
+        state.liveZoneEnteredSeq = Util.NextEventSeq()
+    end
+end
 
 ---@return boolean
 local function isMainWindowShown()

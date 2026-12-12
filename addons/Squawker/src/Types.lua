@@ -1317,7 +1317,7 @@
 ---@field OpenSidebarContextMenu fun(e?: SquawkerChatSidebarEntry)
 ---@field UpdateSidebarScrollLayout fun()
 ---@field BuildConversationPane fun(rightPane: Frame)
----@field ApplyContentFilter fun(lines: SquawkerRenderedLine[], mode?: "collapse"|"dim"|"hide", revealFiltered?: boolean): SquawkerRenderedLine[], integer
+---@field ApplyContentFilter fun(lines: SquawkerRenderedLine[], mode?: "collapse"|"dim"|"hide", revealFiltered?: boolean, liveZoneEnteredAt?: integer, liveZoneEnteredSeq?: integer): SquawkerRenderedLine[], integer
 ---@field BuildPartyTabBar fun(rightPane: Frame, threadHeader: Frame)
 ---@field UpdatePartyTabBar fun(isParty: boolean, activeParty?: SquawkerPartyThread, isLiveParty: boolean, canManageParty?: boolean)
 ---@field BuildPartyRosterPane fun(rightPane: Frame)
@@ -1328,7 +1328,8 @@
 ---@field RenderPartyStats fun(party?: SquawkerPartyThread)
 ---@field BuildPartyAwardsPane fun(rightPane: Frame)
 ---@field RenderPartyAwards fun(party?: SquawkerPartyThread)
----@field BuildDisplayLines fun(lines: SquawkerRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string, liveZone?: string, liveZoneChannels?: string[]): SquawkerRenderedLine[]
+---@field RecordLiveZone fun(zoneName?: string, atTs?: integer)
+---@field BuildDisplayLines fun(lines: SquawkerRenderedLine[], includeCurrentFooter?: boolean, liveShard?: string, liveZone?: string, liveZoneChannels?: string[], liveZoneEnteredAt?: integer, liveZoneEnteredSeq?: integer, liveZoneIsTransition?: boolean): SquawkerRenderedLine[]
 ---@field RenderActiveConversation fun()
 ---@field ReflowMessages fun()
 ---@field UpdateThreadSearchBoxWidth? fun()
