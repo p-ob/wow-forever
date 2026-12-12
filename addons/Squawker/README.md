@@ -21,7 +21,7 @@ A modern chat window for **World of Warcraft: Forever** that brings your channel
 
 - **All Chat** combines everything into one feed.
 - **Channels** such as General, Trade, LFG, Guild, and Officer are grouped into sections you can collapse and drag into the order you like. Right-click a channel to join, leave, mute, hide, or mark it as read.
-- **Direct Messages** include character whispers and Battle.net whispers in the same thread. Pin the ones you care about so they stay on top.
+- **Direct Messages** include character whispers and Battle.net whispers in the same thread, with live typing indicators when chatting with another Squawker user. Pin the ones you care about so they stay on top.
 - **Groups** appear automatically when you join a party or raid. Past parties are saved so you can look back at loot and stats (up to 20 are kept).
 - **Unread badges** show which conversations have new messages. Direct, party, and guild messages also make the collapsed window glow gold.
 
@@ -84,7 +84,7 @@ Friends (character and Battle.net) are marked everywhere they appear, including 
 Open Settings with the gear icon or `/squawk settings`. Some of the options you can change:
 
 - **Appearance:** Font, font size, text outline, window opacity, and how transparent the window gets when you're not using it.
-- **Typing:** Use `Enter` or `/` to jump straight into the message box, and your Reply key to answer the last whisper.
+- **Typing:** Use `Enter` or `/` to jump straight into the message box, use your Reply key to answer the last whisper, and choose whether to share when you're typing with other Squawker users in DMs, Party/Raid, and Guild chat.
 - **Alerts:** Sounds for whispers and party messages, name and keyword highlighting, and Battle.net friend online and offline notices.
 - **Noise control:** Fold repeated messages, filter public channels by phrase, and capture or skip NPC dialogue.
 - **Behavior:** Auto-collapse in combat, lock the window position, switch between automatic responsive, horizontal, or vertical (stacked) chat layouts for portrait or secondary monitors, show or hide the minimap button, and hide the default Blizzard chat and damage meter windows.

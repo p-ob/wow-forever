@@ -109,6 +109,7 @@ local function createDefaultChatWindowConfig()
         locked = false,
         lastThreadId = nil,
         captureEnter = true,
+        sendTypingIndicators = true,
         fontSize = 13,
         timestampFormat = "wow",
         foldSpam = true,

@@ -563,6 +563,10 @@ function SettingsWindow.Refresh()
         ui.npcChatCheck.checked = Store.GetCaptureNpcChat()
         ui.npcChatCheck.setChecked(ui.npcChatCheck.checked)
     end
+    if ui.typingIndicatorCheck then
+        ui.typingIndicatorCheck.checked = Store.GetSendTypingIndicators and Store.GetSendTypingIndicators() or false
+        ui.typingIndicatorCheck.setChecked(ui.typingIndicatorCheck.checked)
+    end
     if ui.mentionsCheck then
         ui.mentionsCheck.checked = Store.GetHighlightMentions()
         ui.mentionsCheck.setChecked(ui.mentionsCheck.checked)
@@ -896,6 +900,20 @@ function SettingsWindow.Mount(parentPane)
         "Records NPC say, yell, emote, and whisper lines into #System (useful when Blizzard's default chat frame is hidden).",
         function(checked)
             Store.SetCaptureNpcChat(checked)
+        end
+    )
+
+    ui.typingIndicatorCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Share typing indicator with Squawker users",
+        "Typing Indicators",
+        "Lets other Squawker users see when you are actively typing in whispers, Battle.net DMs, Party/Raid, or Guild chat. Turn off to opt out.",
+        function(checked)
+            Store.SetSendTypingIndicators(checked)
+            if ns.Typing and ns.Typing.OnSettingChanged then
+                ns.Typing.OnSettingChanged(checked)
+            end
         end
     )
 

@@ -1135,6 +1135,9 @@ local function sendFromComposeBox()
     end
 
     if sent then
+        if ns.Typing and ns.Typing.NotifyStopped then
+            ns.Typing.NotifyStopped()
+        end
         state.composeHistory:Push(text)
         state.composeHistory:Reset()
         state.whisperAutocomplete = nil
@@ -1164,6 +1167,28 @@ local function sendFromComposeBox()
     end
 end
 
+function ChatUI.UpdateTypingIndicator()
+    if not ui.typingText then
+        return
+    end
+    local kind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or nil
+    if kind == "party" and state.partySubTab ~= "chat" then
+        ui.typingText:SetText("")
+        ui.typingText:Hide()
+        return
+    end
+    local label = (ns.Typing and ns.Typing.FormatForThread)
+        and ns.Typing.FormatForThread(state.activeThreadId, { allChatTarget = state.allChatTarget })
+        or nil
+    if label and label ~= "" then
+        ui.typingText:SetText("|cffb4a892" .. label .. "|r")
+        ui.typingText:Show()
+    else
+        ui.typingText:SetText("")
+        ui.typingText:Hide()
+    end
+end
+
 ---@param rightPane Frame
 function ChatUI.BuildComposeBar(rightPane)
     local composeH = ChatUI.COMPOSE_HEIGHT
@@ -1172,6 +1197,24 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.composeBar:SetPoint("BOTTOMLEFT", rightPane, "BOTTOMLEFT", 0, 0)
     ui.composeBar:SetPoint("BOTTOMRIGHT", rightPane, "BOTTOMRIGHT", 0, 0)
     ui.composeBar:SetHeight(composeH)
+
+    -- Non-jumping typing status strip reserved between msgWrap and composeBar
+    ui.typingBar = CreateFrame("Frame", nil, rightPane)
+    ui.typingBar:SetPoint("BOTTOMLEFT", ui.composeBar, "TOPLEFT", 4, 1)
+    ui.typingBar:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", -4, 1)
+    ui.typingBar:SetHeight(14)
+
+    ui.typingText = ui.typingBar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.typingText:SetAllPoints(ui.typingBar)
+    ui.typingText:SetJustifyH("LEFT")
+    ui.typingText:SetWordWrap(false)
+    ui.typingText:Hide()
+
+    if ns.Typing and ns.Typing.RegisterListener then
+        ns.Typing.RegisterListener(function()
+            ChatUI.UpdateTypingIndicator()
+        end)
+    end
 
     ui.targetCycleBtn = Widgets.CreateActionButton(ui.composeBar, "Say", function()
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
@@ -1339,6 +1382,9 @@ function ChatUI.BuildComposeBar(rightPane)
             state.composeHistory:Reset()
             state.whisperAutocomplete = nil
             state.drafts[state.activeThreadId] = (text ~= "") and text or nil
+            if ns.Typing and ns.Typing.NotifyTextChanged then
+                ns.Typing.NotifyTextChanged(state.activeThreadId, text, { allChatTarget = state.allChatTarget })
+            end
         end
         ui.composePlaceholder:SetShown(text == "")
         updateComposeCounter(text)
@@ -1383,6 +1429,9 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.composeInput:SetScript("OnEditFocusLost", function()
         state.lastSlashFocusTime = nil
         Widgets.SetColor(ui.inputWrap._bg, Theme.CONTROL_BG)
+        if ns.Typing and ns.Typing.NotifyStopped then
+            ns.Typing.NotifyStopped()
+        end
     end)
 
     ui.readOnlyBar = CreateFrame("Frame", nil, ui.composeBar)

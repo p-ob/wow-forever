@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Peer-to-peer addon messaging layer & passive presence detection** (#134):
+  - Added `Core/Comm.lua` (`ns.Comm`) with versioned framing, automatic multi-part chunking and reassembly for payloads exceeding 255 bytes, token-bucket rate limiting and per-key throttling, WoW: Forever 12.0 combat/instance messaging lockdown gating (`C_ChatInfo.InChatMessagingLockdown` / `AreOutgoingAddonChatMessagesRestricted`) with optional deferred flush, and support for both WoW addon channels (`WHISPER`, `PARTY`, `RAID`, `INSTANCE_CHAT`, `GUILD`, `OFFICER`) and Battle.net game data (`C_BattleNet.SendGameData` / `BN_CHAT_MSG_ADDON`).
+  - Added passive peer presence tracking and throttled `HELLO`/`ACK` discovery across guild, group, and direct message conversations, with a subtle `Squawker` indicator in DM headers when a peer is detected.
+- **Live typing indicators for DMs, Party/Raid, and Guild** (#136):
+  - Added `Chat/Typing.lua` (`ns.Typing`) to emit throttled typing heartbeats and explicit stop signals over character whispers, Battle.net DMs, Party/Raid/Instance chat, and Guild/Officer chat (silently skipped during combat messaging lockdown and when entering slash commands).
+  - Rendered a compact, non-jumping typing status line just above the compose bar in Chat and Guild Chat that collapses multiple typers (*"A and B are typing..."* / *"Several people are typing..."*), expires automatically after 6 seconds, and clears immediately when a message arrives from that sender.
+  - Added an opt-out **Share typing indicator with Squawker users** toggle in **Settings → Chat & Appearance** (enabled by default).
 - **"What's New" dialog on updates** (#130):
   - Added a standalone centered **What's New** dialog (`UI/WhatsNewView.lua`) with a version selector dropdown, backed by a semver-sorted registry (`Core/WhatsNew.lua`) and per-release highlight files (`Core/WhatsNew/v*.lua`), that automatically opens once after updating Squawker to a new release (deferred out of combat and never stacked on top of the first-time Welcome screen).
   - Added a **Don't show on future updates** checkbox in the dialog (mirrored as **Show 'What's New' dialog on updates** in **Settings → Window & Blizzard UI**), a **What's New** button in Settings, and `/squawk whatsnew` (alias `/squawk changelog`) to revisit release highlights anytime.

@@ -1121,7 +1121,7 @@ function Widgets.CreateTabButton(parent, labelText, onClick, opts)
 end
 
 ---@param parent Frame
----@param opts? { placeholder?: string, maxLetters?: integer, onEnter?: fun(text: string, editBox: EditBox), onEscape?: fun(editBox: EditBox), onChanged?: fun(text: string), onBlur?: fun(text: string, editBox: EditBox) }
+---@param opts? { placeholder?: string, maxLetters?: integer, onEnter?: fun(text: string, editBox: EditBox), onEscape?: fun(editBox: EditBox), onChanged?: fun(text: string, userInput?: boolean), onBlur?: fun(text: string, editBox: EditBox) }
 ---@return SquawkerTextInput wrapper
 function Widgets.CreateTextInput(parent, opts)
     opts = opts or {}
@@ -1144,11 +1144,11 @@ function Widgets.CreateTextInput(parent, opts)
     placeholderFS:SetWordWrap(false)
     placeholderFS:SetText(opts.placeholder or "")
 
-    editBox:SetScript("OnTextChanged", function(self)
+    editBox:SetScript("OnTextChanged", function(self, userInput)
         local txt = self:GetText() or ""
         placeholderFS:SetShown(txt == "")
         if opts.onChanged then
-            opts.onChanged(txt)
+            opts.onChanged(txt, userInput)
         end
     end)
     editBox:SetScript("OnEscapePressed", function(self)
