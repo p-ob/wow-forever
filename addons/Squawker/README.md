@@ -54,7 +54,7 @@ The **Social** tab has four sections:
 - **Guild:** A full guild hub with four views:
   - **Roster:** Searchable member list with ranks, levels, zones, notes, offline "last online" times, sort options, and officer controls (invite, edit notes, promote, demote, and remove).
   - **Chat:** Read and send Guild and Officer chat right inside the Guild tab without switching views.
-  - **Bank:** Browse guild bank tabs, search items, check the guild gold balance, and review money and item transaction logs. Syncs automatically whenever you visit a Guild Bank vault so you can check it from anywhere.
+  - **Bank:** Browse guild bank tabs, search items, check the guild gold balance, and review money and item transaction logs. Syncs automatically when you visit a Guild Bank vault — and updates automatically from guildmates running Squawker (respecting your rank's tab view permissions) so you can check a fresh view from anywhere.
   - **Info:** Read (and edit, for officers) the Message of the Day and Guild Information, plus browse the Guild Event Log.
 - **Requests:** Accept or decline incoming friend requests.
 - **Ignore:** Manage your ignore list.

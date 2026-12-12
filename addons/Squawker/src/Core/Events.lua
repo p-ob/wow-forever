@@ -422,6 +422,11 @@ function HANDLERS.ADDON_LOADED(_, loadedName)
             scheduleUIRefresh(false)
         end)
     end
+    if ns.GuildBankSync and ns.GuildBankSync.RegisterListener then
+        ns.GuildBankSync.RegisterListener(function()
+            scheduleUIRefresh(false)
+        end)
+    end
     if ns.Actions and ns.Actions.RefreshFriendsCache then
         ns.Actions.RefreshFriendsCache()
     end
@@ -550,9 +555,15 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
         if C_Timer and C_Timer.After then
             C_Timer.After(2.5, function()
                 ns.Comm.AnnounceSessionChannels()
+                if ns.GuildBankSync and ns.GuildBankSync.OnLogin then
+                    ns.GuildBankSync.OnLogin()
+                end
             end)
         else
             ns.Comm.AnnounceSessionChannels()
+            if ns.GuildBankSync and ns.GuildBankSync.OnLogin then
+                ns.GuildBankSync.OnLogin()
+            end
         end
     end
     scheduleUIRefresh()
@@ -615,6 +626,9 @@ function HANDLERS.GUILDBANKFRAME_CLOSED()
     end
     if ns.Actions and ns.Actions.SetAtGuildBank then
         ns.Actions.SetAtGuildBank(false)
+    end
+    if ns.GuildBankSync and ns.GuildBankSync.BroadcastSnapshot then
+        ns.GuildBankSync.BroadcastSnapshot(true)
     end
     scheduleUIRefresh()
 end
