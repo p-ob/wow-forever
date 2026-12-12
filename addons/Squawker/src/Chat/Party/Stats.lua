@@ -906,24 +906,51 @@ function Actions.SnapshotActivePartyStats(party)
         return false
     end
 
+    ---@type table<string, SquawkerPartyStatsSessionSnapshot>
+    local cachedByKey = {}
+    if type(target.stats) == "table" and type(target.stats.sessions) == "table" then
+        for i = 1, #target.stats.sessions do
+            local prev = target.stats.sessions[i]
+            if type(prev) == "table" and type(prev.key) == "string" and prev.key ~= "" and type(prev.metrics) == "table" then
+                cachedByKey[prev.key] = prev
+            end
+        end
+    end
+
     ---@type SquawkerPartyStatsSessionSnapshot[]
     local savedSessions = {}
     local allSessions = Actions.GetDamageMeterSessions()
+    local seenIdSessions = 0
     for i = 1, #allSessions do
         if #savedSessions >= MAX_ARCHIVED_SESSIONS then
             break
         end
         local sOpt = allSessions[i]
         if sOpt and sOpt.kind == "id" and type(sOpt.sessionID) == "number" then
-            local splitMetrics, hasSplit, splitDur = snapshotMetricsForSession(sOpt, MAX_ARCHIVED_SPLIT_SPELLS)
-            if hasSplit then
-                table.insert(savedSessions, {
-                    key = sOpt.key,
-                    sessionID = sOpt.sessionID,
-                    label = sOpt.label or ("Fight #" .. tostring(sOpt.sessionID)),
-                    durationSeconds = splitDur or sOpt.durationSeconds,
-                    metrics = splitMetrics,
-                })
+            seenIdSessions = seenIdSessions + 1
+            local optLabel = sOpt.label or ("Fight #" .. tostring(sOpt.sessionID))
+            local cached = cachedByKey[sOpt.key]
+            local durMatches = (sOpt.durationSeconds == nil)
+                or (cached ~= nil and type(cached.durationSeconds) == "number" and type(sOpt.durationSeconds) == "number" and cached.durationSeconds >= sOpt.durationSeconds)
+            -- Reuse already-snapshotted historical fights whose label & duration haven't grown;
+            -- always refresh the most recent fight (seenIdSessions == 1) in case final ticks landed.
+            local canReuse = (seenIdSessions > 1)
+                and cached ~= nil
+                and cached.label == optLabel
+                and durMatches
+            if canReuse then
+                table.insert(savedSessions, cached)
+            else
+                local splitMetrics, hasSplit, splitDur = snapshotMetricsForSession(sOpt, MAX_ARCHIVED_SPLIT_SPELLS)
+                if hasSplit then
+                    table.insert(savedSessions, {
+                        key = sOpt.key,
+                        sessionID = sOpt.sessionID,
+                        label = optLabel,
+                        durationSeconds = splitDur or sOpt.durationSeconds,
+                        metrics = splitMetrics,
+                    })
+                end
             end
         end
     end

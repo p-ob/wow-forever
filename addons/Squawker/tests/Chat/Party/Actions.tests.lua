@@ -128,6 +128,25 @@ return function(T)
                 T.assertFalse(ns.Actions.DoRolePoll(), "non-manager blocked from role poll")
                 T.assertFalse(ns.Actions.UninviteMember("Borin-Camelot", "Borin", "Player-1001-0000BBBB"), "non-manager blocked from uninvite")
                 T.assertFalse(ns.Actions.DoPullCountdown(5), "non-manager blocked from pull timer")
+
+                -- UninviteMember strictly resolves roster tokens by GUID or unambiguous full name (ignores target/mouseover)
+                isLeader = true
+                local kickLog = {}
+                _G.C_PartyInfo.UninviteUnit = function(t) table.insert(kickLog, t) end
+                Mock.SetState({ inGroup = true, inRaid = true })
+                Mock.SetUnit("raid1", { name = "Borin", realm = "Alpha", class = "HUNTER", guid = "Player-1001-ALPHA" })
+                Mock.SetUnit("raid2", { name = "Borin", realm = "Beta", class = "HUNTER", guid = "Player-1001-BETA" })
+                Mock.SetUnit("target", { name = "Borin", realm = "Beta", class = "HUNTER", guid = "Player-1001-BETA" })
+
+                T.assertTrue(ns.Actions.UninviteMember("Borin-Alpha", "Borin", "Player-1001-ALPHA"), "resolves exact GUID from raid roster even when targeting another Borin")
+                T.assertEqual(kickLog[1], "Borin-Alpha", "kicks Borin-Alpha, not targeted Borin-Beta")
+
+                T.assertFalse(ns.Actions.UninviteMember("Borin-Alpha", "Borin", "Player-1001-MISMATCH"), "rejects mismatched GUID")
+                T.assertFalse(ns.Actions.UninviteMember("Borin", "Borin", nil), "rejects ambiguous short name with multiple realm matches")
+                T.assertEqual(#kickLog, 1, "no extra uninvites sent on mismatched or ambiguous targets")
+
+                T.assertTrue(ns.Actions.UninviteMember("Borin-Beta", "Borin", nil), "accepts unambiguous full Name-Realm without GUID")
+                T.assertEqual(kickLog[2], "Borin-Beta", "kicks exact Borin-Beta")
             end,
         },
         {

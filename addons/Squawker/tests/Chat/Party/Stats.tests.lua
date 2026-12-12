@@ -584,5 +584,70 @@ return function(T)
                 T.assertEqual(fallbackData.sources[1].totalAmount, 50000, "fallback returns Overall damage")
             end,
         },
+        {
+            name = "SnapshotActivePartyStats caches unchanged historical splits across post-combat snapshots",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                _G.Enum = {
+                    DamageMeterType = { DamageDone = 0, HealingDone = 2, Absorbs = 4, Interrupts = 5, Dispels = 6, DamageTaken = 7, AvoidableDamageTaken = 8, Deaths = 9 },
+                    DamageMeterSessionType = { Overall = 0, Current = 1 },
+                }
+
+                local available = {
+                    { sessionID = 1, name = "Pull 1", durationSeconds = 30 },
+                    { sessionID = 2, name = "Boss 1", durationSeconds = 90 },
+                }
+                local queriedById = {}
+
+                _G.C_DamageMeter = {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return available end,
+                    GetCombatSessionFromType = function(_, meterType)
+                        if meterType ~= 0 then return nil end
+                        return {
+                            maxAmount = 20000,
+                            totalAmount = 20000,
+                            durationSeconds = 120,
+                            combatSources = {
+                                { sourceGUID = "Player-1001-0000AAAA", name = "Aria", classFilename = "MAGE", totalAmount = 20000, amountPerSecond = 166, isLocalPlayer = true },
+                            },
+                        }
+                    end,
+                    GetCombatSessionFromID = function(sessionID, meterType)
+                        if meterType == 0 then
+                            queriedById[sessionID] = (queriedById[sessionID] or 0) + 1
+                            return {
+                                maxAmount = sessionID * 1000,
+                                totalAmount = sessionID * 1000,
+                                durationSeconds = 30 * sessionID,
+                                combatSources = {
+                                    { sourceGUID = "Player-1001-0000AAAA", name = "Aria", classFilename = "MAGE", totalAmount = sessionID * 1000, amountPerSecond = 100, isLocalPlayer = true },
+                                },
+                            }
+                        end
+                        return nil
+                    end,
+                }
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local party = ns.Store.SyncActiveParty("Party-CACHE")
+
+                -- First snapshot queries both session 1 and session 2
+                T.assertTrue(ns.Actions.SnapshotActivePartyStats(party), "initial snapshot saved")
+                T.assertEqual(queriedById[1], 1, "session 1 queried once initially")
+                T.assertEqual(queriedById[2], 1, "session 2 queried once initially")
+
+                -- New fight (session 3) completes -> second snapshot only queries newest session 3, reusing 1 & 2
+                table.insert(available, { sessionID = 3, name = "Boss 2", durationSeconds = 110 })
+                T.assertTrue(ns.Actions.SnapshotActivePartyStats(party), "second snapshot saved")
+                T.assertEqual(queriedById[1], 1, "historical session 1 reused from cache without re-querying")
+                T.assertEqual(queriedById[2], 1, "historical session 2 reused from cache without re-querying")
+                T.assertEqual(queriedById[3], 1, "new session 3 queried once")
+                T.assertEqual(#party.stats.sessions, 3, "all 3 sessions preserved")
+            end,
+        },
     })
 end
