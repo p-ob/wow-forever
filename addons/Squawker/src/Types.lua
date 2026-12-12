@@ -93,6 +93,8 @@
 ---@field minimap SquawkerMinimapConfig
 ---@field mutedChannels table<string, boolean>
 ---@field welcomeSeen? boolean
+---@field showWhatsNew? boolean
+---@field lastSeenVersion? string
 
 ---@class SquawkerMessage
 ---@field t integer Unix timestamp
@@ -878,6 +880,10 @@
 ---@field ResetChatSidebarOrder fun()
 ---@field HasSeenWelcome fun(): boolean
 ---@field SetWelcomeSeen fun(seen: boolean)
+---@field ShouldShowWhatsNew fun(): boolean
+---@field SetShowWhatsNew fun(enabled: boolean)
+---@field GetLastSeenVersion fun(): string?
+---@field SetLastSeenVersion fun(version?: string)
 ---@field ResetWindowLayout fun()
 ---@field GetCaptureNpcChat fun(): boolean
 ---@field SetCaptureNpcChat fun(enabled: boolean)
@@ -1318,6 +1324,16 @@
 ---@field HandleComposeCursorDrop? fun(): boolean
 ---@field _GetInsertPickerUI? fun(): table
 
+---@class SquawkerReleaseItem
+---@field title string
+---@field body string
+
+---@class SquawkerReleaseNotes
+---@field version string
+---@field date? string
+---@field headline? string
+---@field items SquawkerReleaseItem[]
+
 ---@class SquawkerUI
 ---@field MainWindow? SquawkerMainWindow
 ---@field AnalyticsView? SquawkerAnalyticsView
@@ -1333,6 +1349,7 @@
 ---@field SettingsWindow? SquawkerSettingsWindow
 ---@field SettingsView? SquawkerSettingsWindow
 ---@field WelcomeView? SquawkerWelcomeView
+---@field WhatsNewView? SquawkerWhatsNewView
 ---@field Init fun()
 ---@field Refresh fun()
 ---@field Show fun()
@@ -1451,6 +1468,7 @@
 ---@field CHAT_FONT_STYLES { value: "none"|"shadow"|"outline", label: string }[]
 ---@field Util SquawkerUtil
 ---@field Store SquawkerStore
+---@field WhatsNew? SquawkerWhatsNew
 ---@field Actions SquawkerActions
 ---@field Widgets SquawkerWidgets
 ---@field UI SquawkerUI

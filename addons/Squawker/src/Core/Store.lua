@@ -204,6 +204,15 @@ local function ensureDefaults(target, isFresh)
     if target.config.welcomeSeen == nil then
         target.config.welcomeSeen = (not isFresh) and true or false
     end
+    if target.config.showWhatsNew == nil then
+        target.config.showWhatsNew = true
+    end
+    if target.config.lastSeenVersion == nil and isFresh then
+        local currentVer = ns.WhatsNew and ns.WhatsNew.GetCurrentVersion and ns.WhatsNew.GetCurrentVersion() or nil
+        if type(currentVer) == "string" and currentVer ~= "" then
+            target.config.lastSeenVersion = currentVer
+        end
+    end
 
     target.channels = target.channels or {}
     target.channelToId = target.channelToId or {}
@@ -1226,6 +1235,8 @@ function Store.ResetAll()
     local chatWindowCfg = db and db.config and db.config.chatWindow or createDefaultChatWindowConfig()
     local minimapCfg = db and db.config and db.config.minimap
     local welcomeSeen = db and db.config and db.config.welcomeSeen
+    local showWhatsNew = db and db.config and db.config.showWhatsNew
+    local lastSeenVersion = db and db.config and db.config.lastSeenVersion
     ---@diagnostic disable-next-line: missing-fields
     SquawkerDB = {}
     db = SquawkerDB
@@ -1236,6 +1247,12 @@ function Store.ResetAll()
         db.config.minimap = minimapCfg
     end
     db.config.welcomeSeen = (welcomeSeen ~= false)
+    if showWhatsNew ~= nil then
+        db.config.showWhatsNew = showWhatsNew and true or false
+    end
+    if type(lastSeenVersion) == "string" and lastSeenVersion ~= "" then
+        db.config.lastSeenVersion = lastSeenVersion
+    end
     chronologicalFeed = {}
     playersByGuid = {}
     whisperPartnerKeys = {}

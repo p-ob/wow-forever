@@ -874,6 +874,30 @@ function Store.GetRetentionStats()
 end
 
 Store.HasSeenWelcome, Store.SetWelcomeSeen = makeBoolSetting(getConfig, "welcomeSeen", true)
+Store.ShouldShowWhatsNew, Store.SetShowWhatsNew = makeBoolSetting(getConfig, "showWhatsNew", true)
+
+---@return string?
+function Store.GetLastSeenVersion()
+    local cfg = getConfig()
+    local ver = cfg and cfg.lastSeenVersion or nil
+    if type(ver) == "string" and ver ~= "" then
+        return ver
+    end
+    return nil
+end
+
+---@param version? string
+function Store.SetLastSeenVersion(version)
+    local cfg = getConfig()
+    if not cfg then
+        return
+    end
+    if type(version) == "string" and version ~= "" then
+        cfg.lastSeenVersion = version
+    else
+        cfg.lastSeenVersion = nil
+    end
+end
 
 -- ============================================================================
 -- Sidebar Section & Channel Ordering (Drag-and-Drop)

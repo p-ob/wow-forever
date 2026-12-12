@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **"What's New" dialog on updates** (#130):
+  - Added a standalone centered **What's New** dialog (`UI/WhatsNewView.lua`) backed by curated, player-friendly release highlights (`Core/WhatsNew.lua`) that automatically opens once after updating Squawker to a new release (deferred out of combat and never stacked on top of the first-time Welcome screen).
+  - Added a **Don't show on future updates** checkbox in the dialog (mirrored as **Show 'What's New' dialog on updates** in **Settings → Window & Blizzard UI**), a **What's New** button in Settings, and `/squawk whatsnew` (alias `/squawk changelog`) to revisit release highlights anytime.
 - **Expanded Party/Raid leader controls & per-fight archived stats** (#98):
   - Added **Remove from Party / Raid** (`C_PartyInfo.UninviteUnit`) to the Party Roster member right-click menu for group leaders (and raid assistants removing non-officers).
   - Added **Start Role Poll** (`InitiateRolePoll`) to the Party **Group** menu and the right-click menu on the Party **Ready** button.

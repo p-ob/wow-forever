@@ -10,11 +10,14 @@ return function(T)
                 local ns = Mock.LoadSquawkerCore()
                 ns.Store.Init()
 
-                local calls = { toggle = 0, settingsToggle = 0, reset = 0 }
+                local calls = { toggle = 0, settingsToggle = 0, reset = 0, whatsNew = 0 }
                 ns.UI = {
                     Toggle = function() calls.toggle = calls.toggle + 1 end,
                     SettingsWindow = {
                         Toggle = function() calls.settingsToggle = calls.settingsToggle + 1 end,
+                    },
+                    WhatsNewView = {
+                        Show = function() calls.whatsNew = calls.whatsNew + 1 end,
                     },
                     MainWindow = {
                         ResetLayout = function() calls.reset = calls.reset + 1 end,
@@ -42,6 +45,10 @@ return function(T)
                 run("reset")
                 T.assertEqual(calls.reset, 1, "/squawk reset invokes MainWindow.ResetLayout")
 
+                run("whatsnew")
+                run("changelog")
+                T.assertEqual(calls.whatsNew, 2, "whatsnew and changelog aliases open WhatsNewView")
+
                 run("help")
                 run("?")
                 run("boguscmd")
@@ -49,6 +56,7 @@ return function(T)
                 _G.print = origPrint
                 local joined = table.concat(printed, "\n")
                 T.assertTrue(joined:find("/squawk settings", 1, true) ~= nil, "help output lists /squawk settings")
+                T.assertTrue(joined:find("/squawk whatsnew", 1, true) ~= nil, "help output lists /squawk whatsnew")
                 T.assertTrue(joined:find("/squawk reset", 1, true) ~= nil, "help output lists /squawk reset")
                 T.assertTrue(joined:find("Unknown command 'boguscmd'", 1, true) ~= nil, "unknown command prints hint")
             end,

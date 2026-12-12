@@ -8,6 +8,7 @@ local function printHelp()
     Util.Print("Commands:")
     print("  |cffffff00/squawk|r — Toggle the main Squawker window")
     print("  |cffffff00/squawk settings|r — Open the Settings tab inside Squawker")
+    print("  |cffffff00/squawk whatsnew|r — Show recent release highlights")
     print("  |cffffff00/squawk reset|r — Reset Squawker window size & position to defaults")
     print("  |cffffff00/squawk help|r — Print command help")
 end
@@ -27,11 +28,19 @@ local function resetLayout()
     Util.Print("Window position and size reset to defaults.")
 end
 
+local function openWhatsNew()
+    if UI.WhatsNewView and UI.WhatsNewView.Show then
+        UI.WhatsNewView.Show()
+    end
+end
+
 ---@type table<string, fun()>
 local COMMANDS = {
     settings = toggleSettings,
     options = toggleSettings,
     config = toggleSettings,
+    whatsnew = openWhatsNew,
+    changelog = openWhatsNew,
     reset = resetLayout,
     help = printHelp,
     ["?"] = printHelp,
