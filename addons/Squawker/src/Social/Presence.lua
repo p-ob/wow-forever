@@ -85,13 +85,11 @@ local function extractBNetFriendInfo(bn, friendIndex)
         cleanDisplay = tag:match("^([^#]+)") or tag
     end
 
-    local rawClass = ga and rawget(ga, "classFilename") or nil
-    if Util.HasSecret(rawClass) or type(rawClass) ~= "string" or rawClass == "" then
-        local gaClassName = ga and ga.className or nil
-        rawClass = (not Util.HasSecret(gaClassName) and type(gaClassName) == "string" and gaClassName ~= "")
-            and gaClassName:upper():gsub("%s+", "")
-            or nil
+    local rawClass = ga and safeStr(rawget(ga, "classFilename")) or nil
+    if not rawClass and ga then
+        rawClass = Util.NormalizeClassToken(safeStr(ga.className))
     end
+    local charLevel = ga and Util.SafeNumber(ga.characterLevel) or nil
 
     local bnetKey = tag and tag:lower() or ("id:" .. tostring(bn.bnetAccountID))
     ---@type SquawkerBNetFriendInfo
@@ -107,16 +105,19 @@ local function extractBNetFriendInfo(bn, friendIndex)
         note = note,
         clientProgram = ga and safeStr(ga.clientProgram) or nil,
         characterName = ga and safeStr(ga.characterName) or nil,
+        characterLevel = (charLevel and charLevel > 0) and charLevel or nil,
         classFilename = rawClass,
         areaName = ga and safeStr(ga.areaName) or nil,
         realmName = ga and (safeStr(ga.realmDisplayName) or safeStr(ga.realmName)) or nil,
         playerGuid = ga and safeStr(ga.playerGuid) or nil,
-        gameAccountID = (ga and not Util.HasSecret(ga.gameAccountID) and type(ga.gameAccountID) == "number") and ga.gameAccountID or nil,
-        wowProjectID = (ga and not Util.HasSecret(ga.wowProjectID) and type(ga.wowProjectID) == "number") and ga.wowProjectID or nil,
+        gameAccountID = ga and Util.SafeNumber(ga.gameAccountID) or nil,
+        wowProjectID = ga and Util.SafeNumber(ga.wowProjectID) or nil,
         richPresence = ga and safeStr(ga.richPresence) or nil,
     }
     return info
 end
+
+Actions.ExtractBNetFriendInfo = extractBNetFriendInfo
 
 function Actions.RefreshFriendsCache()
     if friendsRefreshRunning then

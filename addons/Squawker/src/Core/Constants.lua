@@ -33,12 +33,6 @@ ns.Timeframes = {
         ["7d"] = "7d",
         all = "All",
     },
-    VALID = {
-        session = true,
-        today = true,
-        ["7d"] = true,
-        all = true,
-    },
 }
 
 ns.SortModes = {
@@ -52,7 +46,6 @@ ns.SortModes = {
 
 ns.Theme = {
     PANEL_BG = { 0.18, 0.16, 0.14, 0.95 },
-    DRAWER_BG = { 0.18, 0.16, 0.14, 0.96 },
     HEADER_BG = { 0.15, 0.12, 0.09, 0.96 },
     CONTROL_BG = { 0.07, 0.06, 0.05, 0.92 },
     CONTROL_HOVER = { 0.16, 0.13, 0.09, 0.96 },
@@ -71,7 +64,6 @@ ns.Theme = {
     ROW_BG = { 0.07, 0.06, 0.04, 0.68 },
     ROW_HOVER = { 0.75, 0.62, 0.35, 0.12 },
     ROW_ACTIVE = { 0.36, 0.16, 0.10, 0.82 },
-    ROW_UNREAD = { 0.34, 0.24, 0.08, 0.34 },
     ROW_SIDEBAR_HOVER = { 0.32, 0.24, 0.14, 0.45 },
     ROW_MATCH = { 1.00, 0.84, 0.30, 0.12 },
     DANGER = { 0.95, 0.46, 0.42, 1.00 },
@@ -98,8 +90,6 @@ ns.Theme = {
 ns.Layout = {
     MAIN_WIDTH = 336,
     MAIN_HEIGHT = 404,
-    MIN_MAIN_WIDTH = 286,
-    MAX_MAIN_WIDTH = 520,
     MIN_MAIN_HEIGHT = 240,
     MAX_MAIN_HEIGHT = 760,
     CHAT_WIDTH = 560,
@@ -121,10 +111,16 @@ ns.Layout = {
     SEARCH_HEIGHT = 22,
     FACTION_BAR_HEIGHT = 18,
     ROW_HEIGHT = 22,
-    ROW_GAP = 2,
     ROW_PITCH = 24,
     VISIBLE_ROWS = 10,
     DRAWER_GAP = 6,
+}
+
+ns.SOCIAL_STATUS_META = {
+    online = { label = "Online", hex = "40e87a", r = 0.25, g = 0.91, b = 0.48 },
+    afk = { label = "AFK", hex = "f0b840", r = 0.94, g = 0.72, b = 0.25 },
+    dnd = { label = "DND", hex = "f05454", r = 0.94, g = 0.33, b = 0.33 },
+    offline = { label = "Offline", hex = "808896", r = 0.50, g = 0.53, b = 0.59 },
 }
 
 ns.FALLBACK_CLASS_COLORS = {

@@ -1,6 +1,7 @@
 ---@type string, SquawkerNS
 local _, ns = ...
 
+local Util = ns.Util
 ---@type SquawkerActions
 local Actions = ns.Actions or {}
 ns.Actions = Actions
@@ -15,11 +16,7 @@ local speakingByGuid = {}
 ---@type table<string, boolean>
 local mutedByGuid = {}
 
----@param v any
----@return boolean
-local function isSecret(v)
-    return (hasanysecretvalues and hasanysecretvalues(v)) and true or false
-end
+local isSecret = Util.HasSecret
 
 ---@return integer
 local function getPreferredPartyChannelType()

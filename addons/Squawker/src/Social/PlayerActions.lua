@@ -99,19 +99,10 @@ function Actions.FindUnitToken(playerKey, displayName, playerGuid)
         end
     end
 
-    if IsInRaid and IsInRaid() then
-        for i = 1, 40 do
-            local unit = "raid" .. i
-            if unitMatchesPlayer(unit, playerKey, targetShortLower, targetFirstLower, playerGuid) then
-                return unit
-            end
-        end
-    elseif IsInGroup and IsInGroup() then
-        for i = 1, 4 do
-            local unit = "party" .. i
-            if unitMatchesPlayer(unit, playerKey, targetShortLower, targetFirstLower, playerGuid) then
-                return unit
-            end
+    local groupUnits = Util.GetGroupUnitTokens(false)
+    for i = 1, #groupUnits do
+        if unitMatchesPlayer(groupUnits[i], playerKey, targetShortLower, targetFirstLower, playerGuid) then
+            return groupUnits[i]
         end
     end
 
@@ -156,17 +147,10 @@ function Actions.FindGroupUnitToken(playerKey)
         return false
     end
 
-    if IsInRaid and IsInRaid() then
-        for i = 1, 40 do
-            if unitExactlyMatches("raid" .. i) then
-                return "raid" .. i
-            end
-        end
-    elseif IsInGroup and IsInGroup() then
-        for i = 1, 4 do
-            if unitExactlyMatches("party" .. i) then
-                return "party" .. i
-            end
+    local groupUnits = Util.GetGroupUnitTokens(false)
+    for i = 1, #groupUnits do
+        if unitExactlyMatches(groupUnits[i]) then
+            return groupUnits[i]
         end
     end
     return nil

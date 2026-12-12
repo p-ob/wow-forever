@@ -1216,14 +1216,6 @@ function Store.GetGuildBankSnapshot(guildKey)
     return db.guildBanks[guildKey]
 end
 
----@param guildKey string
-function Store.ClearGuildBankSnapshot(guildKey)
-    if not db or type(db.guildBanks) ~= "table" or type(guildKey) ~= "string" or guildKey == "" then
-        return
-    end
-    db.guildBanks[guildKey] = nil
-end
-
 function Store.ResetSession()
     session = {
         startedAt = time(),

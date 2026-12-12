@@ -321,76 +321,19 @@ function Store.GetChannelsSorted()
     return list
 end
 
----@param playerKey string
----@param timeframe? SquawkerTimeframe
----@return SquawkerBreakdownItem[]
-function Store.GetPlayerChannelBreakdown(playerKey, timeframe)
-    local p = Store.GetPlayer(playerKey)
-    if not p then
-        return {}
+local function compareBreakdownDesc(a, b)
+    if a.count ~= b.count then
+        return a.count > b.count
     end
-    local session = Store.GetSession()
-
-    ---@type table<integer, integer>
-    local counts = {}
-    if timeframe == "session" then
-        local sp = session.players[playerKey]
-        if sp and sp.channels then
-            for cid, cnt in pairs(sp.channels) do
-                counts[cid] = cnt
-            end
-        end
-    elseif timeframe == "today" then
-        local bucket = p.daily and p.daily[Util.GetDayKey(time())]
-        if bucket and bucket.channels then
-            for cid, cnt in pairs(bucket.channels) do
-                counts[cid] = cnt
-            end
-        end
-    elseif timeframe == "7d" then
-        if p.daily then
-            local days = Util.GetLastNDaysKeys(7)
-            for i = 1, #days do
-                local bucket = p.daily[days[i]]
-                if bucket and bucket.channels then
-                    for cid, cnt in pairs(bucket.channels) do
-                        counts[cid] = (counts[cid] or 0) + cnt
-                    end
-                end
-            end
-        end
-    elseif p.channels then
-        for cid, cnt in pairs(p.channels) do
-            counts[cid] = cnt
-        end
-    end
-
-    ---@type SquawkerBreakdownItem[]
-    local list = {}
-    for cid, cnt in pairs(counts) do
-        if cnt > 0 then
-            table.insert(list, {
-                id = cid,
-                name = Store.GetChannelName(cid),
-                count = cnt,
-            })
-        end
-    end
-
-    table.sort(list, function(a, b)
-        if a.count ~= b.count then
-            return a.count > b.count
-        end
-        return a.name < b.name
-    end)
-
-    return list
+    return a.name < b.name
 end
 
 ---@param playerKey string
 ---@param timeframe? SquawkerTimeframe
+---@param field "channels"|"zones"
+---@param resolveName fun(id: integer): string?
 ---@return SquawkerBreakdownItem[]
-function Store.GetPlayerZoneBreakdown(playerKey, timeframe)
+local function getPlayerBreakdown(playerKey, timeframe, field, resolveName)
     local p = Store.GetPlayer(playerKey)
     if not p then
         return {}
@@ -401,16 +344,18 @@ function Store.GetPlayerZoneBreakdown(playerKey, timeframe)
     local counts = {}
     if timeframe == "session" then
         local sp = session.players[playerKey]
-        if sp and sp.zones then
-            for zid, cnt in pairs(sp.zones) do
-                counts[zid] = cnt
+        local map = sp and sp[field]
+        if map then
+            for id, cnt in pairs(map) do
+                counts[id] = cnt
             end
         end
     elseif timeframe == "today" then
         local bucket = p.daily and p.daily[Util.GetDayKey(time())]
-        if bucket and bucket.zones then
-            for zid, cnt in pairs(bucket.zones) do
-                counts[zid] = cnt
+        local map = bucket and bucket[field]
+        if map then
+            for id, cnt in pairs(map) do
+                counts[id] = cnt
             end
         end
     elseif timeframe == "7d" then
@@ -418,47 +363,49 @@ function Store.GetPlayerZoneBreakdown(playerKey, timeframe)
             local days = Util.GetLastNDaysKeys(7)
             for i = 1, #days do
                 local bucket = p.daily[days[i]]
-                if bucket and bucket.zones then
-                    for zid, cnt in pairs(bucket.zones) do
-                        counts[zid] = (counts[zid] or 0) + cnt
+                local map = bucket and bucket[field]
+                if map then
+                    for id, cnt in pairs(map) do
+                        counts[id] = (counts[id] or 0) + cnt
                     end
                 end
             end
         end
-    elseif p.zones then
-        for zid, cnt in pairs(p.zones) do
-            counts[zid] = cnt
+    elseif p[field] then
+        for id, cnt in pairs(p[field]) do
+            counts[id] = cnt
         end
     end
 
     ---@type SquawkerBreakdownItem[]
     local list = {}
-    for zid, cnt in pairs(counts) do
-        local name = Store.GetZoneName(zid)
+    for id, cnt in pairs(counts) do
+        local name = resolveName(id)
         if cnt > 0 and name then
             table.insert(list, {
-                id = zid,
+                id = id,
                 name = name,
                 count = cnt,
             })
         end
     end
 
-    table.sort(list, function(a, b)
-        if a.count ~= b.count then
-            return a.count > b.count
-        end
-        return a.name < b.name
-    end)
-
+    table.sort(list, compareBreakdownDesc)
     return list
 end
 
-local function compareBreakdownDesc(a, b)
-    if a.count ~= b.count then
-        return a.count > b.count
-    end
-    return a.name < b.name
+---@param playerKey string
+---@param timeframe? SquawkerTimeframe
+---@return SquawkerBreakdownItem[]
+function Store.GetPlayerChannelBreakdown(playerKey, timeframe)
+    return getPlayerBreakdown(playerKey, timeframe, "channels", Store.GetChannelName)
+end
+
+---@param playerKey string
+---@param timeframe? SquawkerTimeframe
+---@return SquawkerBreakdownItem[]
+function Store.GetPlayerZoneBreakdown(playerKey, timeframe)
+    return getPlayerBreakdown(playerKey, timeframe, "zones", Store.GetZoneName)
 end
 
 ---@param timeframe? SquawkerTimeframe

@@ -408,6 +408,7 @@ end
 ---@field reactionId? string
 ---@field reactionLabel? string
 ---@field actors? string[]
+---@field _onToggle? fun(reactionId: string)
 ---@field rowRef? SquawkerChatMsgRow
 
 ---@class SquawkerChatMsgRow: Button
@@ -1175,109 +1176,17 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
 end
 
 ---@param row SquawkerChatMsgRow
----@param index integer
----@return SquawkerReactionPill
-local function getOrCreateReactionPill(row, index)
-    local pill = row.reactionPills[index]
-    if pill then
-        return pill
-    end
-    pill = CreateFrame("Button", nil, row.reactionBar) --[[@as SquawkerReactionPill]]
-    pill:SetHeight(17)
-    pill:RegisterForClicks("LeftButtonUp")
-
-    local bg = pill:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(pill)
-    bg:SetColorTexture(0.14, 0.12, 0.09, 0.90)
-    pill.bg = bg
-
-    Widgets.AddBorder(pill, Theme.BORDER)
-
-    local icon = pill:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(12, 12)
-    icon:SetPoint("LEFT", pill, "LEFT", 4, 0)
-    pill.icon = icon
-
-    local countText = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    countText:SetPoint("LEFT", icon, "RIGHT", 3, 0)
-    countText:SetJustifyH("LEFT")
-    pill.countText = countText
-
-    pill:SetScript("OnClick", function(self)
-        local targetRow = self.rowRef
-        local Interactions = ns.Interactions
-        if Interactions and targetRow and targetRow.msgId and self.reactionId and state.activeThreadId then
-            Util.PlayUISound("click")
-            Interactions.ToggleReaction(state.activeThreadId, targetRow.msgId, self.reactionId, {
-                candidateIds = targetRow.msgCandidateIds,
-            })
-        end
-    end)
-    pill:SetScript("OnEnter", function(self)
-        if GameTooltip and self.reactionLabel then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine(self.reactionLabel, 1, 0.9, 0.65)
-            if self.actors and #self.actors > 0 then
-                GameTooltip:AddLine(table.concat(self.actors, ", "), 0.9, 0.9, 0.9, true)
-            end
-            GameTooltip:AddLine("Click to toggle", 0.55, 0.85, 0.65)
-            GameTooltip:Show()
-        end
-    end)
-    pill:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-
-    row.reactionPills[index] = pill
-    return pill
-end
-
----@param row SquawkerChatMsgRow
 ---@param summaries SquawkerReactionSummary[]
 ---@return boolean shown
 local function renderRowReactions(row, summaries)
-    if type(summaries) ~= "table" or #summaries == 0 then
-        row.reactionBar:Hide()
-        for i = 1, #row.reactionPills do
-            row.reactionPills[i]:Hide()
+    return Widgets.RenderReactionPills(row.reactionBar, row.reactionPills, summaries, function(reactionId)
+        local Interactions = ns.Interactions
+        if Interactions and row.msgId and state.activeThreadId then
+            Interactions.ToggleReaction(state.activeThreadId, row.msgId, reactionId, {
+                candidateIds = row.msgCandidateIds,
+            })
         end
-        return false
-    end
-
-    local x = 0
-    for i = 1, #summaries do
-        local s = summaries[i]
-        local pill = getOrCreateReactionPill(row, i)
-        pill.rowRef = row
-        pill.reactionId = s.id
-        pill.reactionLabel = s.label
-        pill.actors = s.actors
-        pill.icon:SetTexture(s.icon)
-        local countStr = tostring(s.count)
-        pill.countText:SetText(countStr)
-        if s.reactedBySelf then
-            pill.bg:SetColorTexture(0.26, 0.20, 0.09, 0.95)
-            pill.countText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-        else
-            pill.bg:SetColorTexture(0.13, 0.11, 0.09, 0.90)
-            pill.countText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-        end
-        local pillW = 24 + (#countStr * 6)
-        pill:SetWidth(pillW)
-        pill:ClearAllPoints()
-        pill:SetPoint("LEFT", row.reactionBar, "LEFT", x, 0)
-        pill:Show()
-        x = x + pillW + 4
-    end
-
-    for i = #summaries + 1, #row.reactionPills do
-        row.reactionPills[i]:Hide()
-    end
-
-    row.reactionBar:Show()
-    return true
+    end)
 end
 
 ---@param lines SquawkerRenderedLine[]
@@ -2743,23 +2652,10 @@ function ChatUI.BuildConversationPane(rightPane)
     )
     ui.sidebarToggleBtn = sidebarToggleBtn
 
-    local threadSearchToken = 0
     ui.threadSearchBox = Widgets.CreateSearchBox(threadHeader, "Filter (-exclude)...", function(text)
         state.threadSearchQuery = text
-        if C_Timer and C_Timer.After and text ~= "" then
-            threadSearchToken = threadSearchToken + 1
-            local token = threadSearchToken
-            C_Timer.After(0.15, function()
-                if token ~= threadSearchToken then
-                    return
-                end
-                ChatUI.RenderActiveConversation()
-            end)
-        else
-            threadSearchToken = threadSearchToken + 1
-            ChatUI.RenderActiveConversation()
-        end
-    end)
+        ChatUI.RenderActiveConversation()
+    end, 0.15)
     ui.threadSearchBox:SetSize(180, 20)
     ui.threadSearchBox:SetPoint("TOPRIGHT", threadHeader, "TOPRIGHT", -6, -5)
     if ui.threadSearchBox.editBox and ui.threadSearchBox.editBox.HookScript then

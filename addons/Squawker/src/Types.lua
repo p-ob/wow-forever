@@ -17,11 +17,6 @@
 ---@field height? integer
 ---@field shown boolean
 ---@field collapsed? boolean
----@field locked? boolean
----@field autoCollapseInCombat? boolean
----@field sidebarCollapsed? boolean
----@field chatLayoutMode? "auto"|"horizontal"|"vertical"
----@field lastTab? "chat"|"social"|"analytics"
 
 ---@class SquawkerChatWindowConfig
 ---@field point FramePoint
@@ -180,6 +175,7 @@
 ---@field note? string
 ---@field clientProgram? string
 ---@field characterName? string
+---@field characterLevel? integer
 ---@field classFilename? string
 ---@field areaName? string
 ---@field realmName? string
@@ -597,7 +593,6 @@
 ---@class SquawkerTimeframesConstants
 ---@field ORDER SquawkerTimeframe[]
 ---@field LABELS table<SquawkerTimeframe, string>
----@field VALID table<string, boolean>
 
 ---@class SquawkerSortModesConstants
 ---@field ORDER SquawkerSortMode[]
@@ -605,7 +600,6 @@
 
 ---@class SquawkerTheme
 ---@field PANEL_BG SquawkerRGBA
----@field DRAWER_BG SquawkerRGBA
 ---@field HEADER_BG SquawkerRGBA
 ---@field CONTROL_BG SquawkerRGBA
 ---@field CONTROL_HOVER SquawkerRGBA
@@ -624,7 +618,6 @@
 ---@field ROW_BG SquawkerRGBA
 ---@field ROW_HOVER SquawkerRGBA
 ---@field ROW_ACTIVE SquawkerRGBA
----@field ROW_UNREAD SquawkerRGBA
 ---@field ROW_SIDEBAR_HOVER SquawkerRGBA
 ---@field ROW_MATCH SquawkerRGBA
 ---@field DANGER SquawkerRGBA
@@ -650,8 +643,6 @@
 ---@class SquawkerLayout
 ---@field MAIN_WIDTH integer
 ---@field MAIN_HEIGHT integer
----@field MIN_MAIN_WIDTH integer
----@field MAX_MAIN_WIDTH integer
 ---@field MIN_MAIN_HEIGHT integer
 ---@field MAX_MAIN_HEIGHT integer
 ---@field CHAT_WIDTH integer
@@ -673,7 +664,6 @@
 ---@field SEARCH_HEIGHT integer
 ---@field FACTION_BAR_HEIGHT integer
 ---@field ROW_HEIGHT integer
----@field ROW_GAP integer
 ---@field ROW_PITCH integer
 ---@field VISIBLE_ROWS integer
 ---@field DRAWER_GAP integer
@@ -1124,7 +1114,6 @@
 ---@field IsGuildBankAvailable fun(): boolean
 ---@field IsAtGuildBank fun(): boolean
 ---@field SetAtGuildBank fun(open: boolean)
----@field MarkGuildBankTabHydrated fun(tab: integer)
 ---@field QueryAllGuildBankTabs fun()
 ---@field CaptureGuildBankSnapshot fun(): SquawkerGuildBankSnapshot?
 ---@field GetGuildBankData fun(): SquawkerGuildBankSnapshot?
@@ -1134,6 +1123,7 @@
 ---@field HandleSystemOfflineMessage fun(text: string): boolean
 ---@field ScheduleFriendsCacheRefresh fun(onDone?: fun())
 ---@field ResolveBNetSender fun(bnetAccountID: integer, fallbackName?: string): string, string, string?
+---@field ExtractBNetFriendInfo fun(bn?: BNetAccountInfo, friendIndex?: integer): SquawkerBNetFriendInfo?
 ---@field GetBNetFriendInfo fun(bnetKey?: string, fallbackAccountID?: integer): SquawkerBNetFriendInfo?
 ---@field GetBNetFriendByGameAccountID fun(gameAccountID: integer): SquawkerBNetFriendInfo?
 ---@field FindBNetFriendByName fun(nameOrTag: string): SquawkerBNetFriendInfo?
@@ -1165,7 +1155,6 @@
 ---@field ToggleRaidConversion fun(): boolean
 ---@field ResetAllInstances fun(): boolean
 ---@field LeaveGroup fun(category?: integer): boolean
----@field ConfirmLeaveGroup fun(category?: integer): boolean
 ---@field HandleLeavePartyConfirmation fun(reason?: integer)
 ---@field SetPartyRole fun(role: "TANK"|"HEALER"|"DAMAGER"|"NONE", memberKey?: string, memberName?: string, memberGuid?: string): boolean
 ---@field GetReinviteCandidates fun(party?: SquawkerPartyThread): SquawkerPartyMember[]
@@ -1397,13 +1386,10 @@
 ---@field WhatsNewView? SquawkerWhatsNewView
 ---@field Init fun()
 ---@field Refresh fun()
----@field Show fun()
----@field Hide fun()
 ---@field Toggle fun()
 ---@field ToggleCollapse fun()
 ---@field ApplyOpacity fun()
 ---@field OpenPlayerProfile fun(playerKey: string)
----@field ClearSelection fun()
 ---@field ResetFilters fun()
 ---@field UpdateChatUnreadBadge fun()
 
@@ -1491,6 +1477,11 @@
 ---@field awards SquawkerPartyAwardEntry[]
 ---@field totals? SquawkerPartyAwardsTotals
 
+---@class SquawkerEventEmitter
+---@field Register fun(fn: fun(...))
+---@field Notify fun(...)
+---@field Clear fun()
+
 ---@class SquawkerCommSender
 ---@field key string
 ---@field name string
@@ -1570,6 +1561,7 @@
 ---@field UISounds table<string, SquawkerUISoundDef>
 ---@field Theme SquawkerTheme
 ---@field Layout SquawkerLayout
+---@field SOCIAL_STATUS_META table<string, { label: string, hex: string, r: number, g: number, b: number }>
 ---@field FALLBACK_CLASS_COLORS table<string, SquawkerRGB>
 ---@field RACE_TO_FACTION table<string, SquawkerFaction>
 ---@field RACE_ATLAS_KEYS table<string, string>
@@ -1582,7 +1574,7 @@
 ---@field CHAT_FONTS { key: string, label: string, path: string }[]
 ---@field CHAT_FONT_STYLES { value: "none"|"shadow"|"outline", label: string }[]
 ---@field Util SquawkerUtil
----@field Comm? SquawkerComm
+---@field Comm SquawkerComm
 ---@field Typing? SquawkerTyping
 ---@field Interactions? SquawkerInteractions
 ---@field FocusGuard? SquawkerFocusGuard

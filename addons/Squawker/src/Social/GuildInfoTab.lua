@@ -43,23 +43,6 @@ local function refreshParent()
     end
 end
 
-local function getMaxScroll()
-    if not ui.scrollFrame then
-        return 0
-    end
-    local viewH = ui.scrollFrame:GetHeight() or 1
-    return math.max(0, state.lastContentHeight - viewH)
-end
-
-local function updateScrollbar()
-    if not ui.scrollFrame or not ui.scrollTrack then
-        return
-    end
-    local viewH = math.max(1, ui.scrollFrame:GetHeight() or 1)
-    local cur = ui.scrollFrame:GetVerticalScroll() or 0
-    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.lastContentHeight, cur)
-end
-
 ---@param ev SquawkerGuildEventEntry
 ---@return string
 local function formatGuildEvent(ev)
@@ -185,12 +168,9 @@ function GuildInfoTab.Refresh(guildRoster)
     end
 
     state.lastContentHeight = math.max(1, yOffset)
-    ui.scrollChild:SetHeight(state.lastContentHeight)
-    local maxScroll = getMaxScroll()
-    if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
-        ui.scrollFrame:SetVerticalScroll(maxScroll)
+    if ui.updateScroll then
+        Widgets.ApplyScrollHeight(ui.scrollFrame, ui.scrollChild, ui.updateScroll, state.lastContentHeight)
     end
-    updateScrollbar()
 
     return string.format("%d recent guild event%s", #events, #events == 1 and "" or "s"),
         (guildRoster and (guildRoster.canEditMotd or guildRoster.canEditGuildInfo))
@@ -218,32 +198,20 @@ function GuildInfoTab.Mount(container, mainFrame)
     panel:SetAllPoints(container)
     Widgets.StylePanel(panel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
 
-    local scrollFrame = CreateFrame("ScrollFrame", nil, panel)
-    scrollFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -4)
-    scrollFrame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -16, 4)
-    scrollFrame:EnableMouseWheel(true)
+    local scrollFrame, scrollChild, scrollTrack, updateScroll = Widgets.CreateScrollPane(panel, {
+        left = 4,
+        top = -4,
+        right = -16,
+        bottom = 4,
+        trackWidth = 10,
+        trackRight = -3,
+        childWidth = 300,
+        wheelStep = 40,
+    })
     ui.scrollFrame = scrollFrame
-
-    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-    scrollChild:SetSize(300, 1)
-    scrollFrame:SetScrollChild(scrollChild)
     ui.scrollChild = scrollChild
-
-    ui.scrollTrack = Widgets.CreateScrollbar(panel, 10, function(fraction)
-        local maxScroll = getMaxScroll()
-        scrollFrame:SetVerticalScroll(math.floor((fraction * maxScroll) + 0.5))
-        updateScrollbar()
-    end)
-    ui.scrollTrack:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -3, -4)
-    ui.scrollTrack:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -3, 4)
-
-    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = getMaxScroll()
-        local cur = self:GetVerticalScroll() or 0
-        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * 40)))
-        self:SetVerticalScroll(nextVal)
-        updateScrollbar()
-    end)
+    ui.scrollTrack = scrollTrack
+    ui.updateScroll = updateScroll
 
     -- MOTD Card
     local motdCard = CreateFrame("Frame", nil, scrollChild)

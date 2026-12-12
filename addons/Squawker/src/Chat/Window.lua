@@ -714,11 +714,6 @@ local lastConfigAuditAt = 0
 local lastConfigAuditResult = nil
 local CONFIG_AUDIT_TTL_SECONDS = 15
 
-function ChatUI.InvalidateConfigAudit()
-    lastConfigAuditAt = 0
-    lastConfigAuditResult = nil
-end
-
 function ChatUI.UpdateConversationPaneLayout(force)
     if not ui.msgWrap or not ui.threadHeader then
         return

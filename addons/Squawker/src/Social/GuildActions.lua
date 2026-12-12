@@ -65,176 +65,57 @@ local function compareGuildRosterEntries(a, b)
     return (a.nameLower or "") < (b.nameLower or "")
 end
 
+---@param fn? fun(): boolean
 ---@return boolean
-local function canGuildInvite()
-    if not (IsInGuild and IsInGuild()) then
+local function checkGuildPerm(fn)
+    if not (IsInGuild and IsInGuild()) or not fn then
         return false
     end
-    if CanGuildInvite then
-        local ok, allowed = pcall(CanGuildInvite)
-        if ok then
-            return allowed and true or false
-        end
-    end
-    return false
+    local ok, allowed = pcall(fn)
+    return ok and (allowed and true or false) or false
 end
 
----@return boolean
-local function canViewOfficerNote()
-    if not (IsInGuild and IsInGuild()) then
-        return false
+local function canGuildInvite() return checkGuildPerm(CanGuildInvite) end
+local function canViewOfficerNote() return checkGuildPerm(C_GuildInfo and C_GuildInfo.CanViewOfficerNote) end
+local function canEditPublicNote() return checkGuildPerm(CanEditPublicNote) end
+local function canEditOfficerNote() return checkGuildPerm(C_GuildInfo and C_GuildInfo.CanEditOfficerNote) end
+local function canEditMotd() return checkGuildPerm(CanEditMOTD) end
+local function canEditGuildInfo() return checkGuildPerm(CanEditGuildInfo) end
+local function canGuildPromote() return checkGuildPerm(CanGuildPromote) end
+local function canGuildDemote() return checkGuildPerm(CanGuildDemote) end
+local function canGuildRemove() return checkGuildPerm(CanGuildRemove) end
+
+---@param fn? fun(): string?
+---@return string?
+local function readGuildText(fn)
+    if not fn then
+        return nil
     end
-    if C_GuildInfo and C_GuildInfo.CanViewOfficerNote then
-        local ok, allowed = pcall(C_GuildInfo.CanViewOfficerNote)
-        if ok then
-            return allowed and true or false
+    local ok, txt = pcall(fn)
+    if ok and not Util.HasSecret(txt) and type(txt) == "string" then
+        local trimmed = Util.Trim(txt)
+        if trimmed ~= "" then
+            return trimmed
         end
     end
-    return false
+    return nil
 end
 
----@return boolean
-local function canEditPublicNote()
-    if not (IsInGuild and IsInGuild()) then
-        return false
-    end
-    if CanEditPublicNote then
-        local ok, allowed = pcall(CanEditPublicNote)
-        if ok then
-            return allowed and true or false
-        end
-    end
-    return false
-end
-
----@return boolean
-local function canEditOfficerNote()
-    if not (IsInGuild and IsInGuild()) then
-        return false
-    end
-    if C_GuildInfo and C_GuildInfo.CanEditOfficerNote then
-        local ok, allowed = pcall(C_GuildInfo.CanEditOfficerNote)
-        if ok then
-            return allowed and true or false
-        end
-    end
-    return false
-end
-
----@return boolean
-local function canEditMotd()
-    if not (IsInGuild and IsInGuild()) then
-        return false
-    end
-    if CanEditMOTD then
-        local ok, allowed = pcall(CanEditMOTD)
-        if ok then
-            return allowed and true or false
-        end
-    end
-    return false
-end
-
----@return boolean
-local function canEditGuildInfo()
-    if not (IsInGuild and IsInGuild()) then
-        return false
-    end
-    if CanEditGuildInfo then
-        local ok, allowed = pcall(CanEditGuildInfo)
-        if ok then
-            return allowed and true or false
-        end
-    end
-    return false
-end
-
----@return boolean
-local function canGuildPromote()
-    if not (IsInGuild and IsInGuild()) then
-        return false
-    end
-    if CanGuildPromote then
-        local ok, allowed = pcall(CanGuildPromote)
-        if ok then
-            return allowed and true or false
-        end
-    end
-    return false
-end
-
----@return boolean
-local function canGuildDemote()
-    if not (IsInGuild and IsInGuild()) then
-        return false
-    end
-    if CanGuildDemote then
-        local ok, allowed = pcall(CanGuildDemote)
-        if ok then
-            return allowed and true or false
-        end
-    end
-    return false
-end
-
----@return boolean
-local function canGuildRemove()
-    if not (IsInGuild and IsInGuild()) then
-        return false
-    end
-    if CanGuildRemove then
-        local ok, allowed = pcall(CanGuildRemove)
-        if ok then
-            return allowed and true or false
-        end
-    end
-    return false
+---@param primaryFn? fun(): string?
+---@param fallbackFn? fun(): string?
+---@return string?
+local function readFirstGuildText(primaryFn, fallbackFn)
+    return readGuildText(primaryFn) or readGuildText(fallbackFn)
 end
 
 ---@return string?
 local function getGuildInfoText()
-    if C_GuildInfo and C_GuildInfo.GetInfoText then
-        local ok, txt = pcall(C_GuildInfo.GetInfoText)
-        if ok and not Util.HasSecret(txt) and type(txt) == "string" then
-            local trimmed = Util.Trim(txt)
-            if trimmed ~= "" then
-                return trimmed
-            end
-        end
-    end
-    if GetGuildInfoText then
-        local ok, txt = pcall(GetGuildInfoText)
-        if ok and not Util.HasSecret(txt) and type(txt) == "string" then
-            local trimmed = Util.Trim(txt)
-            if trimmed ~= "" then
-                return trimmed
-            end
-        end
-    end
-    return nil
+    return readFirstGuildText(C_GuildInfo and C_GuildInfo.GetInfoText, GetGuildInfoText)
 end
 
 ---@return string?
 local function getGuildMotd()
-    if C_GuildInfo and C_GuildInfo.GetMOTD then
-        local ok, m = pcall(C_GuildInfo.GetMOTD)
-        if ok and not (hasanysecretvalues and hasanysecretvalues(m)) and type(m) == "string" then
-            local trimmed = Util.Trim(m)
-            if trimmed ~= "" then
-                return trimmed
-            end
-        end
-    end
-    if GetGuildRosterMOTD then
-        local ok, m = pcall(GetGuildRosterMOTD)
-        if ok and not (hasanysecretvalues and hasanysecretvalues(m)) and type(m) == "string" then
-            local trimmed = Util.Trim(m)
-            if trimmed ~= "" then
-                return trimmed
-            end
-        end
-    end
-    return nil
+    return readFirstGuildText(C_GuildInfo and C_GuildInfo.GetMOTD, GetGuildRosterMOTD)
 end
 
 ---@return SquawkerGuildRosterSnapshot
@@ -582,13 +463,6 @@ function Actions.SetAtGuildBank(open)
     hydratedBankTabs = {}
 end
 
----@param tab integer
-function Actions.MarkGuildBankTabHydrated(tab)
-    if type(tab) == "number" and tab >= 1 and tab <= MAX_GUILDBANK_TABS then
-        hydratedBankTabs[tab] = true
-    end
-end
-
 function Actions.QueryAllGuildBankTabs()
     if not isAtGuildBank or not (IsInGuild and IsInGuild()) then
         return
@@ -621,47 +495,6 @@ function Actions.QueryAllGuildBankTabs()
         local moneyTab = MAX_GUILDBANK_TABS + 1
         pcall(QueryGuildBankLog, moneyTab)
     end
-end
-
----@param link? string
----@return integer? itemID, string? name, integer quality
-local function parseItemLinkMeta(link)
-    if type(link) ~= "string" or link == "" then
-        return nil, nil, 1
-    end
-    local itemID = tonumber(link:match("item:(%d+)"))
-    local name = link:match("%[(.-)%]")
-    local quality = 1
-    local namedIQ = tonumber(link:match("|cnIQ(%d+):"))
-    if namedIQ then
-        quality = namedIQ
-    else
-        local colorHex = link:match("|c%x%x(%x%x%x%x%x%x)")
-        if colorHex then
-            local lower = colorHex:lower()
-            if lower == "9d9d9d" then quality = 0
-            elseif lower == "ffffff" then quality = 1
-            elseif lower == "1eff00" then quality = 2
-            elseif lower == "0070dd" then quality = 3
-            elseif lower == "a335ee" then quality = 4
-            elseif lower == "ff8000" then quality = 5
-            elseif lower == "e6cc80" then quality = 6
-            elseif lower == "00ccff" then quality = 7
-            end
-        end
-    end
-    if itemID and C_Item and C_Item.GetItemInfo then
-        local ok, infoName, _, infoQuality = pcall(C_Item.GetItemInfo, link)
-        if ok and not Util.HasSecret(infoName, infoQuality) then
-            if type(infoName) == "string" and infoName ~= "" then
-                name = infoName
-            end
-            if type(infoQuality) == "number" then
-                quality = infoQuality
-            end
-        end
-    end
-    return itemID, name, quality
 end
 
 ---@return SquawkerGuildBankSnapshot?
@@ -731,7 +564,7 @@ function Actions.CaptureGuildBankSnapshot()
                             link = rawLink
                         end
                     end
-                    local itemID, itemName, quality = parseItemLinkMeta(link)
+                    local itemName, itemID, quality = Util.ParseItemLinkMeta(link)
                     table.insert(items, {
                         slot = slot,
                         itemID = itemID,

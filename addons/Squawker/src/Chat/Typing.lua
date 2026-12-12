@@ -18,29 +18,13 @@ local activeOutgoing = nil
 ---@type table<string, table<string, SquawkerTypingEntry>>
 local typersByThread = {}
 
----@type (fun(threadId: string))[]
-local listeners = {}
+local emitter = Util.CreateEventEmitter()
 
 local expiryTimerScheduled = false
 local expiryTimerToken = 0
 
----@return number
-local function nowSec()
-    if GetTime then
-        local ok, t = pcall(GetTime)
-        if ok and not Util.HasSecret(t) and type(t) == "number" then
-            return t
-        end
-    end
-    return time and time() or 0
-end
-
----@param threadId string
-local function notifyListeners(threadId)
-    for i = 1, #listeners do
-        pcall(listeners[i], threadId)
-    end
-end
+local nowSec = Util.NowMono
+local notifyListeners = emitter.Notify
 
 ---Returns true when outgoing typing indicators are enabled in Settings (opt-out; default true).
 ---@return boolean
@@ -54,28 +38,7 @@ end
 ---Registers a listener notified whenever a thread's active typers change.
 ---@param fn fun(threadId: string)
 function Typing.RegisterListener(fn)
-    if type(fn) ~= "function" then
-        return
-    end
-    for i = 1, #listeners do
-        if listeners[i] == fn then
-            return
-        end
-    end
-    table.insert(listeners, fn)
-end
-
----@param threadId string
----@return string kind, string val
-local function parseThreadId(threadId)
-    if type(threadId) ~= "string" or threadId == "" or threadId == "all" then
-        return "all", ""
-    end
-    local kind, val = threadId:match("^([^:]+):(.*)$")
-    if kind and val then
-        return kind, val
-    end
-    return "all", ""
+    emitter.Register(fn)
 end
 
 ---@param allChatTarget? { chatType?: string }
@@ -90,8 +53,7 @@ local function resolveAllChatThreadId(allChatTarget)
     elseif ct == "OFFICER" then
         return "channel:Officer"
     elseif ct == "PARTY" or ct == "RAID" or ct == "INSTANCE_CHAT" then
-        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
-        local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
+        local homeCat, instCat = Util.GetPartyCategories()
         local cat = (ct == "INSTANCE_CHAT") and instCat or homeCat
         local party = (Store and Store.GetActiveParty) and (Store.GetActiveParty(cat) or Store.GetActiveParty()) or nil
         if party and party.active and party.id then
@@ -106,66 +68,7 @@ end
 ---@param opts? { allChatTarget?: { chatType?: string } }
 ---@return "WHISPER"|"PARTY"|"RAID"|"INSTANCE_CHAT"|"GUILD"|"OFFICER"|"BNET"|nil channel, string|integer|nil target
 function Typing.ResolveOutgoingTarget(threadId, opts)
-    local kind, val = parseThreadId(threadId)
-    local Actions = ns.Actions
-
-    if kind == "dm" and val ~= "" then
-        local partner = Store and Store.GetPlayer and Store.GetPlayer(val) or nil
-        if Actions and Actions.GetPlayerPresence then
-            local presence = Actions.GetPlayerPresence(val, partner)
-            if presence and presence.status == "offline" then
-                return nil, nil
-            end
-        end
-        return "WHISPER", val
-    elseif kind == "bnet" and val ~= "" then
-        local thread = Store and Store.GetBNetThread and Store.GetBNetThread(val) or nil
-        local bnInfo = Actions and Actions.GetBNetFriendInfo and Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil) or nil
-        if not bnInfo or not bnInfo.isOnline or type(bnInfo.gameAccountID) ~= "number" or bnInfo.gameAccountID <= 0 then
-            return nil, nil
-        end
-        return "BNET", bnInfo.gameAccountID
-    elseif kind == "party" and val ~= "" then
-        local party = Store and Store.GetPartyById and Store.GetPartyById(val) or nil
-        if not party or not party.active then
-            return nil, nil
-        end
-        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
-        if party.category == instCat then
-            return "INSTANCE_CHAT", nil
-        elseif party.isRaid then
-            return "RAID", nil
-        end
-        return "PARTY", nil
-    elseif kind == "channel" then
-        if val == "Guild" then
-            if IsInGuild and IsInGuild() then
-                return "GUILD", nil
-            end
-            return nil, nil
-        elseif val == "Officer" then
-            if Actions and Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat() then
-                return "OFFICER", nil
-            end
-            return nil, nil
-        end
-        return nil, nil
-    elseif kind == "all" and opts and type(opts.allChatTarget) == "table" then
-        local ct = opts.allChatTarget.chatType
-        if ct == "GUILD" then
-            return (IsInGuild and IsInGuild()) and "GUILD" or nil, nil
-        elseif ct == "OFFICER" then
-            return (Actions and Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat()) and "OFFICER" or nil, nil
-        elseif ct == "INSTANCE_CHAT" or ct == "RAID" or ct == "PARTY" then
-            local activeChan = Comm and Comm.GetActiveGroupChannel and Comm.GetActiveGroupChannel() or nil
-            if activeChan then
-                return ct, nil
-            end
-            return nil, nil
-        end
-    end
-
-    return nil, nil
+    return Comm.ResolveThreadOutgoingTarget(threadId, opts)
 end
 
 ---Stops any active outgoing typing state, optionally sending an explicit stop packet.
@@ -287,9 +190,9 @@ scheduleExpiryCheck = function()
             return
         end
         expiryTimerScheduled = false
-        local changed, nextSoonest = pruneExpired(nowSec())
-        for i = 1, #changed do
-            notifyListeners(changed[i])
+        local expiredThreads, nextSoonest = pruneExpired(nowSec())
+        for i = 1, #expiredThreads do
+            notifyListeners(expiredThreads[i])
         end
         if nextSoonest then
             scheduleExpiryCheck()
@@ -297,59 +200,15 @@ scheduleExpiryCheck = function()
     end)
 end
 
----@param channel string
----@param sender SquawkerCommSender
----@return string? threadId
-local function resolveIncomingThreadId(channel, sender)
-    if channel == "WHISPER" then
-        local resolved = (Store and Store.FindPlayerByName and Store.FindPlayerByName(sender.key))
-            or (Store and Store.FindPlayerByName and Store.FindPlayerByName(sender.name))
-            or sender.key
-        return "dm:" .. resolved
-    elseif channel == "BNET" then
-        if type(sender.bnetKey) == "string" and sender.bnetKey ~= "" then
-            return "bnet:" .. sender.bnetKey
-        end
-        return nil
-    elseif channel == "GUILD" then
-        return "channel:Guild"
-    elseif channel == "OFFICER" then
-        return "channel:Officer"
-    elseif channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT" then
-        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
-        local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
-        local cat = (channel == "INSTANCE_CHAT") and instCat or homeCat
-        local party = (Store and Store.GetActiveParty) and (Store.GetActiveParty(cat) or Store.GetActiveParty()) or nil
-        if party and party.active and party.id then
-            return "party:" .. party.id
-        end
-        return nil
-    end
-    return nil
-end
-
----@param sender SquawkerCommSender
----@return string senderLookupKey, string displayName, string? classToken
-local function resolveSenderDisplay(sender)
-    if sender.isBNet then
-        local lookup = ("bnet:" .. (sender.bnetKey or tostring(sender.gameAccountID or ""))):lower()
-        return lookup, sender.name or "Battle.net Friend", nil
-    end
-    local p = Store and Store.GetPlayer and Store.GetPlayer(sender.key) or nil
-    local displayName = (p and p.name) or sender.name or Util.StripRealm(sender.key)
-    local classToken = p and p.class or nil
-    return sender.key:lower(), displayName, classToken
-end
-
 ---@param payload string
 ---@param sender SquawkerCommSender
 ---@param channel string
 local function onIncomingTypingPacket(payload, sender, channel)
-    local threadId = resolveIncomingThreadId(channel, sender)
+    local threadId = Comm.ResolveIncomingThreadId(channel, sender)
     if not threadId then
         return
     end
-    local senderLookup, displayName, classToken = resolveSenderDisplay(sender)
+    local senderLookup, displayName, classToken = Comm.ResolveSenderDisplay(sender)
 
     if payload == "0" then
         local map = typersByThread[threadId]

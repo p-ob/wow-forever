@@ -38,8 +38,7 @@ local GROUP_CHANNELS = {
     INSTANCE_CHAT = true,
 }
 
----@type (fun(partyId: string))[]
-local listeners = {}
+local emitter = Util.CreateEventEmitter()
 
 ---@class SquawkerBackfillRequest
 ---@field nonce string
@@ -69,36 +68,13 @@ local claimedNonces = {}
 ---@type table<string, number>
 local responderCooldowns = {}
 
----@return number
-local function nowMono()
-    if GetTime then
-        local ok, t = pcall(GetTime)
-        if ok and not Util.HasSecret(t) and type(t) == "number" then
-            return t
-        end
-    end
-    return time and time() or 0
-end
-
----@param partyId string
-local function notifyListeners(partyId)
-    for i = 1, #listeners do
-        pcall(listeners[i], partyId)
-    end
-end
+local nowMono = Util.NowMono
+local notifyListeners = emitter.Notify
 
 ---Registers a listener notified when backfilled data is merged into a party thread.
 ---@param fn fun(partyId: string)
 function PartyBackfill.RegisterListener(fn)
-    if type(fn) ~= "function" then
-        return
-    end
-    for i = 1, #listeners do
-        if listeners[i] == fn then
-            return
-        end
-    end
-    table.insert(listeners, fn)
+    emitter.Register(fn)
 end
 
 -- ============================================================================
@@ -108,51 +84,17 @@ end
 ---@param s? string|number|boolean
 ---@return string
 local function esc(s)
-    if s == nil then
-        return ""
-    end
-    return (tostring(s):gsub("[%%~;,:/\n\r|]", function(ch)
-        return string.format("%%%02X", string.byte(ch))
-    end))
+    return Comm.EscapeWire(s, "[%%~;,:/\n\r|]")
 end
 
----@param s? string
----@return string
-local function unesc(s)
-    if type(s) ~= "string" or s == "" then
-        return ""
-    end
-    return (s:gsub("%%(%x%x)", function(hex)
-        return string.char(tonumber(hex, 16) or 63)
-    end))
-end
+local unesc = Comm.UnescapeWire
+local splitPlain = Comm.SplitPlain
 
 ---@param s? string
 ---@return string?
 local function unescOpt(s)
     local v = unesc(s)
     return (v ~= "") and v or nil
-end
-
----@param s string
----@param sep string
----@return string[]
-local function splitPlain(s, sep)
-    local out = {}
-    if type(s) ~= "string" then
-        return out
-    end
-    local start = 1
-    while true do
-        local idx = s:find(sep, start, true)
-        if not idx then
-            table.insert(out, s:sub(start))
-            break
-        end
-        table.insert(out, s:sub(start, idx - 1))
-        start = idx + #sep
-    end
-    return out
 end
 
 ---@return string
@@ -286,10 +228,8 @@ end
 ---@param channel string
 ---@return integer category
 local function categoryForChannel(channel)
-    if channel == "INSTANCE_CHAT" then
-        return _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
-    end
-    return _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
+    local homeCat, instCat = Util.GetPartyCategories()
+    return (channel == "INSTANCE_CHAT") and instCat or homeCat
 end
 
 ---@param channel string
@@ -807,42 +747,16 @@ end
 ---@param target string
 ---@param isStillValid fun(): boolean
 local function sendPayloads(payloads, target, isStillValid)
-    local function sendAt(idx, retries)
-        if idx > #payloads or not Comm or (Comm.IsMessagingRestricted and Comm.IsMessagingRestricted()) then
-            return
-        end
-        if not isStillValid() then
-            return
-        end
-        local ok, reason = false, "unsupported"
-        if Comm.Send then
-            ok, reason = Comm.Send("PBD", payloads[idx], "WHISPER", target)
-        end
-        if not ok and reason == "rate_limited" and retries < MAX_PAYLOAD_RETRIES then
-            if C_Timer and C_Timer.After then
-                C_Timer.After(PAYLOAD_PACE, function()
-                    sendAt(idx, retries + 1)
-                end)
-            end
-            return
-        end
-        if idx < #payloads then
-            local frames = Comm.EncodeFrames and Comm.EncodeFrames("PBD", payloads[idx]) or nil
-            local frameCount = (type(frames) == "table") and #frames or 1
-            local wait = (frameCount * FRAME_PACE) + PAYLOAD_PACE
-            if idx + 1 == #payloads then
-                wait = wait + END_MARKER_DELAY
-            end
-            if C_Timer and C_Timer.After then
-                C_Timer.After(wait, function()
-                    sendAt(idx + 1, 0)
-                end)
-            else
-                sendAt(idx + 1, 0)
-            end
-        end
+    if not (Comm and Comm.SendPaced) then
+        return
     end
-    sendAt(1, 0)
+    Comm.SendPaced("PBD", payloads, "WHISPER", target, {
+        pace = PAYLOAD_PACE,
+        framePace = FRAME_PACE,
+        endDelay = END_MARKER_DELAY,
+        maxRetries = MAX_PAYLOAD_RETRIES,
+        isStillValid = isStillValid,
+    })
 end
 
 ---@param payload string

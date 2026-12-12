@@ -353,16 +353,8 @@ local function resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
     end
 
     local hasGuid = (type(memberGuid) == "string" and memberGuid ~= "")
-    local units = {}
-    if IsInRaid and IsInRaid() then
-        for i = 1, 40 do
-            table.insert(units, "raid" .. i)
-        end
-    elseif IsInGroup and IsInGroup() then
-        for i = 1, 4 do
-            table.insert(units, "party" .. i)
-        end
-    else
+    local units = Util.GetGroupUnitTokens(false)
+    if #units == 0 then
         return nil
     end
 
@@ -524,8 +516,7 @@ end
 ---@param category? integer
 ---@return integer?
 local function resolveLeaveCategory(category)
-    local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
-    local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+    local homeCat, instCat = Util.GetPartyCategories()
     if category == homeCat or category == instCat then
         return category
     end
@@ -565,37 +556,16 @@ local function resolveLeaveCategory(category)
     return nil
 end
 
----@type integer?
-local pendingLeaveCategory = nil
-
 ---@param category? integer
 ---@return boolean
 function Actions.LeaveGroup(category)
     if C_PartyInfo and C_PartyInfo.LeaveParty then
         local targetCat = resolveLeaveCategory(category)
-        pendingLeaveCategory = targetCat
         local ok
         if targetCat ~= nil then
             ok = pcall(C_PartyInfo.LeaveParty, targetCat)
         else
             ok = pcall(C_PartyInfo.LeaveParty)
-        end
-        return ok and true or false
-    end
-    return false
-end
-
----@param category? integer
----@return boolean
-function Actions.ConfirmLeaveGroup(category)
-    if C_PartyInfo and C_PartyInfo.ConfirmLeaveParty then
-        local targetCat = resolveLeaveCategory(category or pendingLeaveCategory)
-        pendingLeaveCategory = nil
-        local ok
-        if targetCat ~= nil then
-            ok = pcall(C_PartyInfo.ConfirmLeaveParty, targetCat)
-        else
-            ok = pcall(C_PartyInfo.ConfirmLeaveParty)
         end
         return ok and true or false
     end

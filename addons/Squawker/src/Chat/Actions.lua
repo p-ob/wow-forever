@@ -83,7 +83,7 @@ function Actions.GetAvailableSendTargets()
         { label = "Yell", chatType = "YELL", colorHex = Util.GetChannelColor("Yell") },
     }
 
-    local instanceCat = LE_PARTY_CATEGORY_INSTANCE or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+    local _, instanceCat = Util.GetPartyCategories()
     if IsInGroup and IsInGroup(instanceCat) then
         table.insert(targets, { label = "Instance", chatType = "INSTANCE_CHAT", colorHex = Util.GetChannelColor("Instance") })
     end
@@ -602,8 +602,7 @@ end
 ---@param category? integer
 ---@return boolean sent, string? unsentRemainder
 function Actions.SendGroupChat(text, category)
-    local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
-    local instanceCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+    local homeCat, instanceCat = Util.GetPartyCategories()
     if category == instanceCat then
         if IsInGroup and IsInGroup(instanceCat) then
             return Actions.SendChat(text, "INSTANCE_CHAT")

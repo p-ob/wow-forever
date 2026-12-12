@@ -396,6 +396,92 @@ function Store.GetBNetConversation(bnetKey)
     return out
 end
 
+---@param playerName? string
+---@param guid? string
+---@return string? senderKey, string? senderName, string? senderClass, boolean isSelf
+local function resolveLogSender(playerName, guid)
+    if type(playerName) ~= "string" or playerName == "" then
+        return nil, nil, nil, false
+    end
+    local normKey, shortName = Util.NormalizePlayer(playerName)
+    local senderKey = normKey
+    local existing = Store.GetPlayer(normKey)
+    if not existing and type(guid) == "string" and guid ~= "" then
+        local byGuidKey, byGuidPlayer = Store.FindPlayerByGUID(guid)
+        if byGuidKey and byGuidPlayer then
+            senderKey = byGuidKey
+            existing = byGuidPlayer
+        end
+    end
+    local senderName = (existing and existing.name) or shortName
+    local senderClass = existing and existing.class or nil
+    if not senderClass and type(guid) == "string" and guid ~= "" then
+        local identity = Util.GetPlayerInfoFromGUID(guid)
+        senderClass = identity and identity.class or nil
+    end
+    return senderKey, senderName, senderClass, Util.IsSelfPlayer(senderKey, existing)
+end
+
+---@param listKey "systemMessages"|"guildNotices"|"combatMessages"
+---@param maxLen integer
+---@param kind string
+---@param text string
+---@param trimText boolean
+---@param playerName? string
+---@param guid? string
+---@param lineID? integer
+---@return boolean recorded, boolean isSelf
+local function recordOwnedLogMessage(listKey, maxLen, kind, text, trimText, playerName, guid, lineID)
+    local db = Store.GetDB()
+    if not db or type(text) ~= "string" then
+        return false, false
+    end
+    local body = trimText and Util.Trim(text) or text
+    if body == "" then
+        return false, false
+    end
+    if Store.IsDuplicateLineID(lineID) then
+        return false, false
+    end
+
+    local senderKey, senderName, senderClass, isSelf = resolveLogSender(playerName, guid)
+    db[listKey] = db[listKey] or {}
+    Util.PushBounded(db[listKey], {
+        t = time(),
+        kind = kind,
+        m = body,
+        owner = Util.GetSelfGUID(),
+        senderKey = senderKey,
+        senderName = senderName,
+        senderClass = senderClass,
+    }, maxLen)
+    return true, isSelf
+end
+
+---@generic T: { owner?: string }
+---@param list? T[]
+---@param searchQuery? string
+---@param buildHaystack fun(m: T): string
+---@return T[]
+local function getOwnedLogMessages(list, searchQuery, buildHaystack)
+    if type(list) ~= "table" then
+        return {}
+    end
+    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
+    local needle = posQuery:lower()
+    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
+    local out = {}
+    for i = 1, #list do
+        local m = list[i]
+        if Store.IsOwnedByCurrentChar(m.owner) then
+            if not hasSearchFilter or Util.MatchesSearchQuery(buildHaystack(m):lower(), needle, excludeTerms) then
+                table.insert(out, m)
+            end
+        end
+    end
+    return out
+end
+
 ---@param kind SquawkerSystemMessageKind
 ---@param text string
 ---@param playerName? string
@@ -403,56 +489,10 @@ end
 ---@param lineID? integer
 ---@return boolean recorded, string? threadId, boolean? isSelf
 function Store.RecordSystemMessage(kind, text, playerName, guid, lineID)
-    local db = Store.GetDB()
-    if not db or type(text) ~= "string" or text == "" then
+    local ok, isSelf = recordOwnedLogMessage("systemMessages", Config.MAX_SYSTEM_MESSAGES or 200, kind, text, false, playerName, guid, lineID)
+    if not ok then
         return false
     end
-    if Store.IsDuplicateLineID(lineID) then
-        return false
-    end
-
-    local senderKey = nil
-    local senderName = nil
-    local senderClass = nil
-    local isSelf = false
-    if type(playerName) == "string" and playerName ~= "" then
-        local normKey, shortName = Util.NormalizePlayer(playerName)
-        senderKey = normKey
-        local existing = Store.GetPlayer(normKey)
-        if not existing and type(guid) == "string" and guid ~= "" then
-            local byGuidKey, byGuidPlayer = Store.FindPlayerByGUID(guid)
-            if byGuidKey and byGuidPlayer then
-                senderKey = byGuidKey
-                existing = byGuidPlayer
-            end
-        end
-        senderName = (existing and existing.name) or shortName
-        senderClass = existing and existing.class or nil
-        if not senderClass and type(guid) == "string" and guid ~= "" then
-            local identity = Util.GetPlayerInfoFromGUID(guid)
-            senderClass = identity and identity.class or nil
-        end
-        isSelf = Util.IsSelfPlayer(senderKey, existing)
-    end
-
-    db.systemMessages = db.systemMessages or {}
-    ---@type SquawkerSystemMessage
-    local entry = {
-        t = time(),
-        kind = kind,
-        m = text,
-        owner = Util.GetSelfGUID(),
-        senderKey = senderKey,
-        senderName = senderName,
-        senderClass = senderClass,
-    }
-    table.insert(db.systemMessages, entry)
-
-    local maxSystem = Config.MAX_SYSTEM_MESSAGES or 200
-    while #db.systemMessages > maxSystem do
-        table.remove(db.systemMessages, 1)
-    end
-
     return true, "channel:System", isSelf
 end
 
@@ -460,30 +500,9 @@ end
 ---@return SquawkerSystemMessage[]
 function Store.GetSystemMessages(searchQuery)
     local db = Store.GetDB()
-    if not db or type(db.systemMessages) ~= "table" then
-        return {}
-    end
-    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
-    local needle = posQuery:lower()
-    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
-    ---@type SquawkerSystemMessage[]
-    local out = {}
-    for i = 1, #db.systemMessages do
-        local m = db.systemMessages[i]
-        if Store.IsOwnedByCurrentChar(m.owner) then
-            local ok = true
-            if hasSearchFilter then
-                local haystack = (tostring(m.m or "") .. " " .. tostring(m.senderName or "") .. " system"):lower()
-                if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
-                    ok = false
-                end
-            end
-            if ok then
-                table.insert(out, m)
-            end
-        end
-    end
-    return out
+    return getOwnedLogMessages(db and db.systemMessages or nil, searchQuery, function(m)
+        return tostring(m.m or "") .. " " .. tostring(m.senderName or "") .. " system"
+    end)
 end
 
 ---@param kind "motd"|"achievement"
@@ -493,50 +512,9 @@ end
 ---@param lineID? integer
 ---@return boolean recorded, string? threadId
 function Store.RecordGuildNotice(kind, text, playerName, guid, lineID)
-    local db = Store.GetDB()
-    if not db or type(text) ~= "string" then
+    local ok = recordOwnedLogMessage("guildNotices", 50, kind, text, true, playerName, guid, lineID)
+    if not ok then
         return false
-    end
-    local trimmed = Util.Trim(text)
-    if trimmed == "" then
-        return false
-    end
-    if Store.IsDuplicateLineID(lineID) then
-        return false
-    end
-
-    local senderKey, senderName, senderClass = nil, nil, nil
-    if type(playerName) == "string" and playerName ~= "" then
-        local normKey, shortName = Util.NormalizePlayer(playerName)
-        senderKey = normKey
-        local existing = Store.GetPlayer(normKey)
-        if not existing and type(guid) == "string" and guid ~= "" then
-            local byGuidKey, byGuidPlayer = Store.FindPlayerByGUID(guid)
-            if byGuidKey and byGuidPlayer then
-                senderKey = byGuidKey
-                existing = byGuidPlayer
-            end
-        end
-        senderName = (existing and existing.name) or shortName
-        senderClass = existing and existing.class or nil
-        if not senderClass and type(guid) == "string" and guid ~= "" then
-            local identity = Util.GetPlayerInfoFromGUID(guid)
-            senderClass = identity and identity.class or nil
-        end
-    end
-
-    db.guildNotices = db.guildNotices or {}
-    table.insert(db.guildNotices, {
-        t = time(),
-        kind = kind,
-        m = trimmed,
-        owner = Util.GetSelfGUID(),
-        senderKey = senderKey,
-        senderName = senderName,
-        senderClass = senderClass,
-    })
-    while #db.guildNotices > 50 do
-        table.remove(db.guildNotices, 1)
     end
     return true, "channel:Guild"
 end
@@ -545,30 +523,9 @@ end
 ---@return SquawkerGuildNotice[]
 function Store.GetGuildNotices(searchQuery)
     local db = Store.GetDB()
-    if not db or type(db.guildNotices) ~= "table" then
-        return {}
-    end
-    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
-    local needle = posQuery:lower()
-    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
-    ---@type SquawkerGuildNotice[]
-    local out = {}
-    for i = 1, #db.guildNotices do
-        local m = db.guildNotices[i]
-        if Store.IsOwnedByCurrentChar(m.owner) then
-            local ok = true
-            if hasSearchFilter then
-                local haystack = (tostring(m.m or "") .. " " .. tostring(m.senderName or "") .. " guild " .. tostring(m.kind or "")):lower()
-                if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
-                    ok = false
-                end
-            end
-            if ok then
-                table.insert(out, m)
-            end
-        end
-    end
-    return out
+    return getOwnedLogMessages(db and db.guildNotices or nil, searchQuery, function(m)
+        return tostring(m.m or "") .. " " .. tostring(m.senderName or "") .. " guild " .. tostring(m.kind or "")
+    end)
 end
 
 ---@param kind SquawkerCombatMessageKind
@@ -576,29 +533,10 @@ end
 ---@param lineID? integer
 ---@return boolean recorded, string? threadId, boolean? isSelf
 function Store.RecordCombatMessage(kind, text, lineID)
-    local db = Store.GetDB()
-    if not db or type(text) ~= "string" or text == "" then
+    local ok = recordOwnedLogMessage("combatMessages", Config.MAX_COMBAT_MESSAGES or 300, kind, text, false, nil, nil, lineID)
+    if not ok then
         return false
     end
-    if Store.IsDuplicateLineID(lineID) then
-        return false
-    end
-
-    db.combatMessages = db.combatMessages or {}
-    ---@type SquawkerCombatMessage
-    local entry = {
-        t = time(),
-        kind = kind,
-        m = text,
-        owner = Util.GetSelfGUID(),
-    }
-    table.insert(db.combatMessages, entry)
-
-    local maxCombat = Config.MAX_COMBAT_MESSAGES or 300
-    while #db.combatMessages > maxCombat do
-        table.remove(db.combatMessages, 1)
-    end
-
     return true, "channel:Combat", true
 end
 
@@ -606,30 +544,9 @@ end
 ---@return SquawkerCombatMessage[]
 function Store.GetCombatMessages(searchQuery)
     local db = Store.GetDB()
-    if not db or type(db.combatMessages) ~= "table" then
-        return {}
-    end
-    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
-    local needle = posQuery:lower()
-    local hasSearchFilter = (needle ~= "") or (#excludeTerms > 0)
-    ---@type SquawkerCombatMessage[]
-    local out = {}
-    for i = 1, #db.combatMessages do
-        local m = db.combatMessages[i]
-        if Store.IsOwnedByCurrentChar(m.owner) then
-            local ok = true
-            if hasSearchFilter then
-                local haystack = (tostring(m.m or "") .. " combat rewards"):lower()
-                if not Util.MatchesSearchQuery(haystack, needle, excludeTerms) then
-                    ok = false
-                end
-            end
-            if ok then
-                table.insert(out, m)
-            end
-        end
-    end
-    return out
+    return getOwnedLogMessages(db and db.combatMessages or nil, searchQuery, function(m)
+        return tostring(m.m or "") .. " combat rewards"
+    end)
 end
 
 ---@return SquawkerDMThreadSummary[]

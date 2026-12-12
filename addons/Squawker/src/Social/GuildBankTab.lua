@@ -89,21 +89,11 @@ local function refreshParent()
     end
 end
 
-local function getMaxScroll()
-    if not ui.scrollFrame then
-        return 0
+local function applyScrollHeight(height)
+    state.lastContentHeight = math.max(1, height or 1)
+    if ui.scrollFrame and ui.scrollChild and ui.updateScroll then
+        Widgets.ApplyScrollHeight(ui.scrollFrame, ui.scrollChild, ui.updateScroll, state.lastContentHeight)
     end
-    local viewH = ui.scrollFrame:GetHeight() or 1
-    return math.max(0, state.lastContentHeight - viewH)
-end
-
-local function updateScrollbar()
-    if not ui.scrollFrame or not ui.scrollTrack then
-        return
-    end
-    local viewH = math.max(1, ui.scrollFrame:GetHeight() or 1)
-    local cur = ui.scrollFrame:GetVerticalScroll() or 0
-    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.lastContentHeight, cur)
 end
 
 local function hidePools()
@@ -223,11 +213,6 @@ function GuildBankTab.SetMode(mode)
     refreshParent()
 end
 
----@return "vault"|"logs"
-function GuildBankTab.GetMode()
-    return state.mode
-end
-
 ---@param tabIdx integer
 function GuildBankTab.SelectBankTab(tabIdx)
     state.selectedTab = tabIdx or 0
@@ -287,9 +272,7 @@ function GuildBankTab.Refresh(_guildRoster)
         updateLayoutAnchors(false)
         ui.emptyText:SetText("Guild Bank is not enabled on this server.")
         ui.emptyText:Show()
-        state.lastContentHeight = 1
-        ui.scrollChild:SetHeight(1)
-        updateScrollbar()
+        applyScrollHeight(1)
         return "Guild Bank unavailable", ""
     end
 
@@ -298,9 +281,7 @@ function GuildBankTab.Refresh(_guildRoster)
         updateLayoutAnchors(false)
         ui.emptyText:SetText("No Guild Bank snapshot cached yet.\nVisit a Guild Bank vault to automatically sync items, gold, and logs.")
         ui.emptyText:Show()
-        state.lastContentHeight = 1
-        ui.scrollChild:SetHeight(1)
-        updateScrollbar()
+        applyScrollHeight(1)
         return "Guild Bank · Not yet synced", "Open a Guild Bank vault in-game to sync"
     end
 
@@ -510,13 +491,7 @@ function GuildBankTab.Refresh(_guildRoster)
             ui.emptyText:Hide()
         end
 
-        state.lastContentHeight = math.max(1, yOffset)
-        ui.scrollChild:SetHeight(state.lastContentHeight)
-        local maxScroll = getMaxScroll()
-        if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
-            ui.scrollFrame:SetVerticalScroll(maxScroll)
-        end
-        updateScrollbar()
+        applyScrollHeight(yOffset)
 
         return string.format("%d item stack%s · %d tab%s", #matched, #matched == 1 and "" or "s", #tabs, #tabs == 1 and "" or "s"),
             "Hover for tooltip · Shift-click to link"
@@ -599,13 +574,7 @@ function GuildBankTab.Refresh(_guildRoster)
         ui.emptyText:Hide()
     end
 
-    state.lastContentHeight = math.max(1, yOffset)
-    ui.scrollChild:SetHeight(state.lastContentHeight)
-    local maxScroll = getMaxScroll()
-    if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
-        ui.scrollFrame:SetVerticalScroll(maxScroll)
-    end
-    updateScrollbar()
+    applyScrollHeight(yOffset)
 
     return string.format("%d log entr%s", rowCount, rowCount == 1 and "y" or "ies"),
         snap.isLive and "Live vault data" or "Snapshot from last vault visit"
@@ -642,11 +611,7 @@ function GuildBankTab.OnSizeChanged()
             ui.logRowPool[i]:SetWidth(contentW)
         end
     end
-    local maxScroll = getMaxScroll()
-    if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
-        ui.scrollFrame:SetVerticalScroll(maxScroll)
-    end
-    updateScrollbar()
+    applyScrollHeight(state.lastContentHeight)
 end
 
 ---@param container Frame
@@ -761,32 +726,20 @@ function GuildBankTab.Mount(container, mainFrame)
     Widgets.StylePanel(listPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
     ui.listPanel = listPanel
 
-    local scrollFrame = CreateFrame("ScrollFrame", nil, listPanel)
-    scrollFrame:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 4, -4)
-    scrollFrame:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -16, 4)
-    scrollFrame:EnableMouseWheel(true)
+    local scrollFrame, scrollChild, scrollTrack, updateScroll = Widgets.CreateScrollPane(listPanel, {
+        left = 4,
+        top = -4,
+        right = -16,
+        bottom = 4,
+        trackWidth = 10,
+        trackRight = -3,
+        childWidth = 300,
+        wheelStep = ROW_HEIGHT * 2,
+    })
     ui.scrollFrame = scrollFrame
-
-    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-    scrollChild:SetSize(300, 1)
-    scrollFrame:SetScrollChild(scrollChild)
     ui.scrollChild = scrollChild
-
-    ui.scrollTrack = Widgets.CreateScrollbar(listPanel, 10, function(fraction)
-        local maxScroll = getMaxScroll()
-        scrollFrame:SetVerticalScroll(math.floor((fraction * maxScroll) + 0.5))
-        updateScrollbar()
-    end)
-    ui.scrollTrack:SetPoint("TOPRIGHT", listPanel, "TOPRIGHT", -3, -4)
-    ui.scrollTrack:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -3, 4)
-
-    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = getMaxScroll()
-        local cur = self:GetVerticalScroll() or 0
-        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * ROW_HEIGHT * 2)))
-        self:SetVerticalScroll(nextVal)
-        updateScrollbar()
-    end)
+    ui.scrollTrack = scrollTrack
+    ui.updateScroll = updateScroll
 
     ui.emptyText = listPanel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ui.emptyText:SetPoint("CENTER", scrollFrame, "CENTER", 0, 0)

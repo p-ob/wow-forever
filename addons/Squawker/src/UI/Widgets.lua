@@ -1856,22 +1856,6 @@ function Widgets.SetFactionIcon(texture, faction)
 end
 
 ---@param texture Texture
-function Widgets.SetSelfStarIcon(texture)
-    local candidates = FAVORITE_ATLAS_CANDIDATES
-    for i = 1, #candidates do
-        if atlasExists(candidates[i]) then
-            texture:SetTexCoord(0, 1, 0, 1)
-            texture:SetAtlas(candidates[i], false)
-            texture:SetVertexColor(1, 1, 1, 1)
-            return
-        end
-    end
-    texture:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1")
-    texture:SetTexCoord(0, 1, 0, 1)
-    texture:SetVertexColor(1, 1, 1, 1)
-end
-
----@param texture Texture
 ---@param isBNet? boolean
 function Widgets.SetFriendIcon(texture, isBNet)
     if isBNet then
@@ -1907,6 +1891,99 @@ function Widgets.SetFriendIcon(texture, isBNet)
     end
 end
 
+---Creates a gold section title with a full-width horizontal divider underneath.
+---@param parent Frame
+---@param yOffset number
+---@param title string
+---@param insetX? number
+---@param lineColor? number[]
+---@return number nextY
+function Widgets.CreateSectionHeader(parent, yOffset, title, insetX, lineColor)
+    local pad = insetX or 14
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, -yOffset)
+    fs:SetText(title)
+    fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, -(yOffset + 15))
+    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -pad, -(yOffset + 15))
+    line:SetHeight(1)
+    Widgets.SetColor(line, lineColor or Theme.BORDER_SUBTLE)
+
+    return yOffset + 22
+end
+
+---Creates a styled primary or secondary dialog action button (28px tall).
+---@param parent Frame
+---@param label string
+---@param isPrimary boolean
+---@param onClick fun()
+---@return SquawkerStyledButton
+function Widgets.CreateDialogButton(parent, label, isPrimary, onClick)
+    local btn = CreateFrame("Button", nil, parent) --[[@as SquawkerStyledButton]]
+    btn:SetHeight(28)
+    local normalBg = isPrimary and Theme.TAB_ACTIVE or Theme.CONTROL_BG
+    local hoverBg = isPrimary and { 0.34, 0.16, 0.10, 0.98 } or Theme.CONTROL_HOVER
+    local border = isPrimary and Theme.BORDER_GOLD or Theme.BORDER
+    Widgets.StylePanel(btn, normalBg, border)
+
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    fs:SetText(label)
+    local tc = isPrimary and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT
+    fs:SetTextColor(tc[1], tc[2], tc[3])
+    btn._label = fs
+
+    btn:SetScript("OnEnter", function(self)
+        Widgets.SetColor(self._bg, hoverBg)
+    end)
+    btn:SetScript("OnLeave", function(self)
+        Widgets.SetColor(self._bg, normalBg)
+    end)
+    btn:SetScript("OnClick", function()
+        Util.PlayUISound("click")
+        onClick()
+    end)
+    return btn
+end
+
+---Creates a movable DIALOG-strata modal window with a draggable gold title bar, close button, Esc registration, and close sound.
+---@param opts { name: string, width: number, height: number, title?: string, yOffset?: number, onClose: fun() }
+---@return Frame frame, Frame header, FontString titleFS
+function Widgets.CreateModalDialog(opts)
+    local frame = Widgets.CreateWowFrame(opts.name, UIParent, Theme.BORDER_GOLD)
+    frame:SetSize(opts.width, opts.height)
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, opts.yOffset or 80)
+    frame:SetFrameStrata("DIALOG")
+    frame:SetMovable(true)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+
+    local header = Widgets.CreateHeaderBar(frame, 24)
+    header:EnableMouse(true)
+    header:RegisterForDrag("LeftButton")
+    header:SetScript("OnDragStart", function() frame:StartMoving() end)
+    header:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
+
+    local titleFS = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    titleFS:SetPoint("LEFT", header, "LEFT", 8, 0)
+    if opts.title then
+        titleFS:SetText(opts.title)
+    end
+    titleFS:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+
+    local closeBtn = Widgets.CreateCloseButton(header, opts.onClose)
+    closeBtn:SetPoint("RIGHT", header, "RIGHT", -3, 0)
+
+    frame:Hide()
+    frame:SetScript("OnHide", function()
+        Util.PlayUISound("close")
+    end)
+    Widgets.RegisterEscClosable(opts.name)
+    return frame, header, titleFS
+end
+
 local promptDialog = {
     frame = nil,
     titleFS = nil,
@@ -1931,27 +2008,14 @@ end
 ---@param onSubmit fun(text: string)
 function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
     if not promptDialog.frame then
-        local frame = Widgets.CreateWowFrame("SquawkerPromptDialog", UIParent, Theme.BORDER_GOLD)
-        frame:SetSize(320, 108)
-        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 90)
-        frame:SetFrameStrata("DIALOG")
-        frame:SetMovable(true)
-        frame:SetClampedToScreen(true)
-        frame:EnableMouse(true)
-
-        local header = Widgets.CreateHeaderBar(frame, 24)
-        header:EnableMouse(true)
-        header:RegisterForDrag("LeftButton")
-        header:SetScript("OnDragStart", function() frame:StartMoving() end)
-        header:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
-
-        local titleFS = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        titleFS:SetPoint("LEFT", header, "LEFT", 8, 0)
-        titleFS:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        local frame, _, titleFS = Widgets.CreateModalDialog({
+            name = "SquawkerPromptDialog",
+            width = 320,
+            height = 108,
+            yOffset = 90,
+            onClose = Widgets.HidePromptDialog,
+        })
         promptDialog.titleFS = titleFS
-
-        local closeBtn = Widgets.CreateCloseButton(header, Widgets.HidePromptDialog)
-        closeBtn:SetPoint("RIGHT", header, "RIGHT", -3, 0)
 
         local inputWrap = CreateFrame("Frame", nil, frame)
         inputWrap:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -34)
@@ -1991,12 +2055,6 @@ function Widgets.ShowPromptDialog(title, initialText, okLabel, onSubmit)
         okBtn:SetSize(74, 22)
         okBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -6, 0)
         promptDialog.okBtn = okBtn
-
-        frame:Hide()
-        frame:SetScript("OnHide", function()
-            Util.PlayUISound("close")
-        end)
-        Widgets.RegisterEscClosable("SquawkerPromptDialog")
         promptDialog.frame = frame
     end
 
@@ -2045,27 +2103,14 @@ end
 function Widgets.ShowMultilinePromptDialog(title, initialText, okLabel, onSubmit, maxLetters)
     local limit = (type(maxLetters) == "number" and maxLetters > 0) and maxLetters or 500
     if not multilinePromptDialog.frame then
-        local frame = Widgets.CreateWowFrame("SquawkerMultilinePromptDialog", UIParent, Theme.BORDER_GOLD)
-        frame:SetSize(380, 230)
-        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
-        frame:SetFrameStrata("DIALOG")
-        frame:SetMovable(true)
-        frame:SetClampedToScreen(true)
-        frame:EnableMouse(true)
-
-        local header = Widgets.CreateHeaderBar(frame, 24)
-        header:EnableMouse(true)
-        header:RegisterForDrag("LeftButton")
-        header:SetScript("OnDragStart", function() frame:StartMoving() end)
-        header:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
-
-        local titleFS = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        titleFS:SetPoint("LEFT", header, "LEFT", 8, 0)
-        titleFS:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        local frame, _, titleFS = Widgets.CreateModalDialog({
+            name = "SquawkerMultilinePromptDialog",
+            width = 380,
+            height = 230,
+            yOffset = 60,
+            onClose = Widgets.HideMultilinePromptDialog,
+        })
         multilinePromptDialog.titleFS = titleFS
-
-        local closeBtn = Widgets.CreateCloseButton(header, Widgets.HideMultilinePromptDialog)
-        closeBtn:SetPoint("RIGHT", header, "RIGHT", -3, 0)
 
         local inputWrap = CreateFrame("Frame", nil, frame)
         inputWrap:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -34)
@@ -2122,12 +2167,6 @@ function Widgets.ShowMultilinePromptDialog(title, initialText, okLabel, onSubmit
         okBtn:SetSize(74, 22)
         okBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -6, 0)
         multilinePromptDialog.okBtn = okBtn
-
-        frame:Hide()
-        frame:SetScript("OnHide", function()
-            Util.PlayUISound("close")
-        end)
-        Widgets.RegisterEscClosable("SquawkerMultilinePromptDialog")
         multilinePromptDialog.frame = frame
     end
 
@@ -2153,4 +2192,126 @@ function Widgets.ShowMultilinePromptDialog(title, initialText, okLabel, onSubmit
         multilinePromptDialog.scrollFrame:SetVerticalScroll(0)
     end
     multilinePromptDialog.editBox:SetFocus()
+end
+
+---Renders a row's reaction pills inside `bar`, pooling pill buttons in `pills`.
+---@param bar Frame
+---@param pills SquawkerReactionPill[]
+---@param summaries SquawkerReactionSummary[]?
+---@param onToggle fun(reactionId: string)
+---@return boolean shown
+function Widgets.RenderReactionPills(bar, pills, summaries, onToggle)
+    if type(summaries) ~= "table" or #summaries == 0 then
+        bar:Hide()
+        for i = 1, #pills do
+            pills[i]:Hide()
+        end
+        return false
+    end
+
+    local x = 0
+    for i = 1, #summaries do
+        local s = summaries[i]
+        local pill = pills[i]
+        if not pill then
+            pill = CreateFrame("Button", nil, bar) --[[@as SquawkerReactionPill]]
+            pill:SetHeight(17)
+            pill:RegisterForClicks("LeftButtonUp")
+
+            local bg = pill:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints(pill)
+            bg:SetColorTexture(0.14, 0.12, 0.09, 0.90)
+            pill.bg = bg
+            Widgets.AddBorder(pill, Theme.BORDER)
+
+            local icon = pill:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(12, 12)
+            icon:SetPoint("LEFT", pill, "LEFT", 4, 0)
+            pill.icon = icon
+
+            local countText = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            countText:SetPoint("LEFT", icon, "RIGHT", 3, 0)
+            countText:SetJustifyH("LEFT")
+            pill.countText = countText
+
+            pill:SetScript("OnClick", function(self)
+                if self.reactionId and self._onToggle then
+                    Util.PlayUISound("click")
+                    self._onToggle(self.reactionId)
+                end
+            end)
+            pill:SetScript("OnEnter", function(self)
+                if GameTooltip and self.reactionLabel then
+                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                    GameTooltip:AddLine(self.reactionLabel, 1, 0.9, 0.65)
+                    if self.actors and #self.actors > 0 then
+                        GameTooltip:AddLine(table.concat(self.actors, ", "), 0.9, 0.9, 0.9, true)
+                    end
+                    GameTooltip:AddLine("Click to toggle", 0.55, 0.85, 0.65)
+                    GameTooltip:Show()
+                end
+            end)
+            pill:SetScript("OnLeave", function()
+                if GameTooltip then
+                    GameTooltip:Hide()
+                end
+            end)
+            pills[i] = pill
+        end
+
+        pill._onToggle = onToggle
+        pill.reactionId = s.id
+        pill.reactionLabel = s.label
+        pill.actors = s.actors
+        pill.icon:SetTexture(s.icon)
+        local countStr = tostring(s.count)
+        pill.countText:SetText(countStr)
+        if s.reactedBySelf then
+            pill.bg:SetColorTexture(0.26, 0.20, 0.09, 0.95)
+            pill.countText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        else
+            pill.bg:SetColorTexture(0.13, 0.11, 0.09, 0.90)
+            pill.countText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+        end
+        local pillW = 24 + (#countStr * 6)
+        pill:SetWidth(pillW)
+        pill:ClearAllPoints()
+        pill:SetPoint("LEFT", bar, "LEFT", x, 0)
+        pill:Show()
+        x = x + pillW + 4
+    end
+
+    for i = #summaries + 1, #pills do
+        pills[i]:Hide()
+    end
+
+    bar:Show()
+    return true
+end
+
+---@class SquawkerGroupHeaderFrame: Frame
+---@field _label FontString
+
+---Gets or creates a pooled gold-labeled group header frame inside `parent`.
+---@param pool SquawkerGroupHeaderFrame[]
+---@param parent Frame
+---@param idx integer
+---@param height? number
+---@return SquawkerGroupHeaderFrame
+function Widgets.GetOrCreateGroupHeader(pool, parent, idx, height)
+    local h = pool[idx]
+    if h then
+        return h
+    end
+    h = CreateFrame("Frame", nil, parent) --[[@as SquawkerGroupHeaderFrame]]
+    h:SetHeight(height or 22)
+    local bg = h:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(h)
+    bg:SetColorTexture(0.14, 0.11, 0.08, 0.65)
+    local label = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("LEFT", h, "LEFT", 8, 0)
+    label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    h._label = label
+    pool[idx] = h
+    return h
 end
