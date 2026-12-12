@@ -202,24 +202,25 @@ return function(T)
                 pressKeyDown(compose, "D", "d")
                 T.assertTrue(compose:HasFocus(), "still waiting briefly at 50ms to distinguish rollover")
 
-                Mock.AdvanceTime(0.11, true)
-                T.assertFalse(compose:HasFocus(), "W+D chord held >= 150ms unfocuses compose box")
+                Mock.AdvanceTime(0.24, true)
+                T.assertFalse(compose:HasFocus(), "W+D chord held simultaneously >= 220ms unfocuses compose box")
                 T.assertEqual(compose:GetText(), "", "accidental 'wd' cleared from compose box")
                 T.assertNil(ChatUI.state.drafts["channel:General"], "accidental draft cleared")
                 T.assertTrue(ChatUI.ui.composePlaceholder:IsShown(), "placeholder restored after rollback")
                 T.assertTrue(stoppedCount >= 1, "typing indicator stopped on auto-release")
 
-                -- 2. Pre-existing draft ending in a movement letter ("wait for mana") + combat ambushed W + Space
+                -- 2. Pre-existing draft ending in a movement letter ("wait for mana") + idle pause + W + Space chord
                 focusBox(compose)
                 typeNormally(compose, "wait for mana")
                 T.assertEqual(compose:GetText(), "wait for mana", "draft ending in 'a' committed")
                 Mock.AdvanceTime(1.2, true)
 
                 pressKeyDown(compose, "W", "w")
-                Mock.AdvanceTime(0.18, true) -- W already held >= 150ms before Space is tapped
+                Mock.AdvanceTime(0.18, true)
                 pressKeyDown(compose, "SPACE", " ")
-                T.assertFalse(compose:HasFocus(), "held W + Space immediately unfocuses")
-                T.assertEqual(compose:GetText(), "wait for mana", "only accidental 'w' rewound; 'wait for mana' preserved intact")
+                Mock.AdvanceTime(0.24, true)
+                T.assertFalse(compose:HasFocus(), "held W + Space simultaneous chord unfocuses")
+                T.assertEqual(compose:GetText(), "wait for mana", "only accidental 'w ' rewound; 'wait for mana' preserved intact")
                 T.assertEqual(ChatUI.state.drafts["channel:General"], "wait for mana", "stored draft preserved intact")
             end,
         },
@@ -236,15 +237,15 @@ return function(T)
                 ChatUI.state.activeThreadId = "channel:General"
                 local compose = ChatUI.ui.composeInput
 
-                -- 1. Holding W past hold timer (~0.36s) unfocuses and erases 'ww'
+                -- 1. Holding W past hold timer (~0.45s) unfocuses and erases 'ww'
                 focusBox(compose)
                 pressKeyDown(compose, "W", "w")
                 Mock.AdvanceTime(0.20, true)
                 repeatChar(compose, "w")
                 T.assertTrue(compose:HasFocus(), "still focused at 200ms with only 2 repeats")
 
-                Mock.AdvanceTime(0.18, true)
-                T.assertFalse(compose:HasFocus(), "holding W past 360ms unfocuses compose box")
+                Mock.AdvanceTime(0.28, true)
+                T.assertFalse(compose:HasFocus(), "holding W past 450ms unfocuses compose box")
                 T.assertEqual(compose:GetText(), "", "held 'ww' rewound to empty")
 
                 -- 2. 4+ OS auto-repeats (even with Caps Lock uppercase 'WWWW' when Shift is NOT held)
@@ -282,11 +283,11 @@ return function(T)
                 T.assertTrue(foundGuildBox ~= nil, "GuildChatTab compose EditBox found")
                 focusBox(foundGuildBox)
                 typeNormally(foundGuildBox, "gg")
-                Mock.AdvanceTime(0.8, true)
+                Mock.AdvanceTime(1.0, true)
                 pressKeyDown(foundGuildBox, "A", "a")
                 Mock.AdvanceTime(0.04, true)
                 pressKeyDown(foundGuildBox, "D", "d")
-                Mock.AdvanceTime(0.14, true)
+                Mock.AdvanceTime(0.24, true)
                 T.assertFalse(foundGuildBox:HasFocus(), "GuildChatTab compose unfocused on A+D chord")
                 T.assertEqual(foundGuildBox:GetText(), "gg", "GuildChatTab draft 'gg' preserved")
             end,
@@ -398,10 +399,11 @@ return function(T)
 
                 -- Meanwhile E + F chord unfocuses and rolls back for ESDF players
                 compose:SetText("")
+                Mock.AdvanceTime(1.0, true)
                 pressKeyDown(compose, "E", "e")
                 Mock.AdvanceTime(0.05, true)
                 pressKeyDown(compose, "F", "f")
-                Mock.AdvanceTime(0.15, true)
+                Mock.AdvanceTime(0.24, true)
                 T.assertFalse(compose:HasFocus(), "ESDF E+F chord unfocuses")
                 T.assertEqual(compose:GetText(), "", "ESDF 'ef' rolled back")
 
@@ -492,6 +494,70 @@ return function(T)
                 releaseKey(compose, "W")
                 T.assertTrue(compose:HasFocus(), "arrow-key player holding W is not unfocused")
                 T.assertEqual(compose:GetText(), "wwww", "arrow-key player 'wwww' preserved")
+            end,
+        },
+        {
+            name = "Fast typing with missed OnKeyUp, mid-sentence movement-letter rollover, and Shift overlap never drops focus",
+            fn = function()
+                Mock.Reset()
+                local shiftDown = false
+                Mock.Stub("IsShiftKeyDown", function() return shiftDown end)
+
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                local compose = ChatUI.ui.composeInput
+
+                -- 1. Missed OnKeyUp for 'e' followed by fast prose and another movement key ('d' / 'space')
+                focusBox(compose)
+                pressKeyDown(compose, "T", "t")
+                releaseKey(compose, "T")
+                pressKeyDown(compose, "H", "h")
+                releaseKey(compose, "H")
+                pressKeyDown(compose, "E", "e") -- intentionally omit releaseKey("E") to simulate missed OnKeyUp
+                Mock.AdvanceTime(0.20, true)
+                pressKeyDown(compose, "SPACE", " ")
+                Mock.AdvanceTime(0.25, true)
+                releaseKey(compose, "SPACE")
+                T.assertTrue(compose:HasFocus(), "missed OnKeyUp during active prose never drops focus")
+                T.assertEqual(compose:GetText(), "the ", "'the ' preserved intact")
+
+                -- 2. Rapid mid-sentence typing with heavy W/A/S/D/E/Q/SPACE rollover overlaps (even 200ms+ overlaps)
+                compose:SetText("")
+                focusBox(compose)
+                tapProseChar(compose, "i")
+                pressKeyDown(compose, "SPACE", " ")
+                Mock.AdvanceTime(0.03, true)
+                pressKeyDown(compose, "W", "w")
+                Mock.AdvanceTime(0.03, true)
+                pressKeyDown(compose, "A", "a")
+                Mock.AdvanceTime(0.03, true)
+                pressKeyDown(compose, "S", "s")
+                Mock.AdvanceTime(0.25, true)
+                releaseKey(compose, "SPACE")
+                releaseKey(compose, "W")
+                releaseKey(compose, "A")
+                releaseKey(compose, "S")
+                T.assertTrue(compose:HasFocus(), "mid-sentence 'i was' with overlapping movement keys stays focused")
+                T.assertEqual(compose:GetText(), "i was", "'i was' text preserved")
+
+                -- 3. Missed OnKeyUp across Shift key while typing fast capitals
+                compose:SetText("")
+                focusBox(compose)
+                pressKeyDown(compose, "A", "a") -- missed releaseKey("A")
+                Mock.AdvanceTime(0.05, true)
+                shiftDown = true
+                pressKeyDown(compose, "I", "I")
+                releaseKey(compose, "I")
+                shiftDown = false
+                Mock.AdvanceTime(1.0, true) -- even after prose window expires, stale 'A' was cleared by Shift/I
+                pressKeyDown(compose, "D", "d")
+                Mock.AdvanceTime(0.05, true)
+                releaseKey(compose, "D")
+                T.assertTrue(compose:HasFocus(), "Shift/non-movement key cleared lingering 'A' so later 'd' does not form phantom chord")
+                T.assertEqual(compose:GetText(), "aId", "'aId' text preserved")
             end,
         },
     })

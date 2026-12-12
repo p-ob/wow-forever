@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-12
+
+### Fixed
+- **Prevent fast typing from triggering chat focus auto-release**:
+  - Cleared tracked held movement keys whenever any non-movement or modifier key is pressed (plus stale-key pruning) so missed `OnKeyUp` events in WoW's EditBox can never form phantom movement chords mid-sentence.
+  - Suppressed keyboard movement chord and hold-timer auto-release while actively typing prose (within `0.85s` of a non-movement key), and measured chord duration from simultaneous key overlap rather than the first key's press time.
+
 ## [1.4.1] - 2026-12-12
 
 ### Changed

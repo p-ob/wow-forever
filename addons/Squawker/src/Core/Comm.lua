@@ -73,7 +73,7 @@ local function getAddonVersion()
             return ver
         end
     end
-    return "1.4.1"
+    return "1.4.2"
 end
 
 ---@param now number
