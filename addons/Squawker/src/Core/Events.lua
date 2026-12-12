@@ -414,6 +414,9 @@ function HANDLERS.ADDON_LOADED(_, loadedName)
         return
     end
     Store.Init()
+    if ns.Comm and ns.Comm.Init then
+        ns.Comm.Init()
+    end
     if ns.Actions and ns.Actions.RefreshFriendsCache then
         ns.Actions.RefreshFriendsCache()
     end
@@ -536,6 +539,15 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
             C_Timer.After(0.5, function()
                 ns.Actions.ApplyBlizzardDamageMeterVisibility()
             end)
+        end
+    end
+    if ns.Comm and ns.Comm.AnnounceSessionChannels then
+        if C_Timer and C_Timer.After then
+            C_Timer.After(2.5, function()
+                ns.Comm.AnnounceSessionChannels()
+            end)
+        else
+            ns.Comm.AnnounceSessionChannels()
         end
     end
     scheduleUIRefresh()
@@ -756,6 +768,9 @@ function HANDLERS.PLAYER_REGEN_ENABLED()
     if ns.Actions and ns.Actions.FlushDeferredDamageMeterVisibility then
         ns.Actions.FlushDeferredDamageMeterVisibility()
     end
+    if ns.Comm and ns.Comm.FlushDeferred then
+        ns.Comm.FlushDeferred()
+    end
     if whatsNewDeferredForCombat then
         whatsNewDeferredForCombat = false
         if ns.WhatsNew and ns.WhatsNew.ShouldShowOnLogin then
@@ -810,6 +825,12 @@ function HANDLERS.GROUP_JOINED(_, category, partyGUID)
     end
     if ns.Actions and ns.Actions.CheckPartyLootAlert then
         ns.Actions.CheckPartyLootAlert(false)
+    end
+    if ns.Comm and ns.Comm.GetActiveGroupChannel and ns.Comm.AnnouncePresence then
+        local groupChan = ns.Comm.GetActiveGroupChannel()
+        if groupChan then
+            ns.Comm.AnnouncePresence(groupChan)
+        end
     end
     scheduleUIRefresh()
 end
@@ -1050,6 +1071,9 @@ local function onBNetWhisperEvent(event, text, playerName, _, _, _, _, _, _, _, 
     local bnetKey, displayName, battleTag = ns.Actions.ResolveBNetSender(bnSenderID, playerName)
     local isOutgoing = (event == "CHAT_MSG_BN_WHISPER_INFORM")
     local recorded, threadId, isSelf = Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnSenderID, text, isOutgoing, lineID)
+    if not isOutgoing and threadId and ns.Typing and ns.Typing.ClearSender then
+        ns.Typing.ClearSender(threadId, bnetKey)
+    end
     handleRecordedMessage(recorded, threadId, isSelf, text)
 end
 HANDLERS.CHAT_MSG_BN_WHISPER = onBNetWhisperEvent
@@ -1144,6 +1168,9 @@ for ev, chan in pairs(SIMPLE_CHAT_EVENTS) do
             return
         end
         local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, chan, chan, guid, lineID, nil, subtype)
+        if not isSelf and threadId and ns.Typing and ns.Typing.ClearSender then
+            ns.Typing.ClearSender(threadId, playerName)
+        end
         handleRecordedMessage(recorded, threadId, isSelf, text)
     end
 end
@@ -1300,6 +1327,18 @@ end
 -- Frame Registration & Dispatch
 -- ============================================================================
 
+function HANDLERS.CHAT_MSG_ADDON(_, prefix, text, channel, sender)
+    if ns.Comm and ns.Comm.OnAddonMessage then
+        ns.Comm.OnAddonMessage(prefix, text, channel, sender)
+    end
+end
+
+function HANDLERS.BN_CHAT_MSG_ADDON(_, prefix, text, channel, senderID)
+    if ns.Comm and ns.Comm.OnBNetAddonMessage then
+        ns.Comm.OnBNetAddonMessage(prefix, text, channel, senderID)
+    end
+end
+
 local function onDisplayBoundsChanged()
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.SyncResizeBounds then
         ns.UI.MainWindow.SyncResizeBounds()
@@ -1332,6 +1371,8 @@ local SAFE_REGISTER_EVENTS = {
     QUEST_DETAIL = true,
     QUEST_ACCEPT_CONFIRM = true,
     UI_INFO_MESSAGE = true,
+    CHAT_MSG_ADDON = true,
+    BN_CHAT_MSG_ADDON = true,
 }
 for ev in pairs(BOSS_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
 for ev in pairs(BG_SYSTEM_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end

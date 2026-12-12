@@ -39,6 +39,7 @@
 ---@field lastTab? "chat"|"social"|"analytics"
 ---@field lastThreadId? string
 ---@field captureEnter? boolean
+---@field sendTypingIndicators? boolean
 ---@field fontSize? integer
 ---@field fontFamily? string
 ---@field fontStyle? "none"|"shadow"|"outline"
@@ -779,6 +780,8 @@
 ---@field SetMainActiveTab fun(tab: string)
 ---@field GetChatCaptureEnter fun(): boolean
 ---@field SetChatCaptureEnter fun(enabled: boolean)
+---@field GetSendTypingIndicators fun(): boolean
+---@field SetSendTypingIndicators fun(enabled: boolean)
 ---@field GetChatFontSize fun(): integer
 ---@field SetChatFontSize fun(size: integer)
 ---@field GetChatFontFamily fun(): string
@@ -1103,7 +1106,8 @@
 ---@field HandleSystemOfflineMessage fun(text: string): boolean
 ---@field ScheduleFriendsCacheRefresh fun(onDone?: fun())
 ---@field ResolveBNetSender fun(bnetAccountID: integer, fallbackName?: string): string, string, string?
----@field GetBNetFriendInfo fun(bnetKey: string, fallbackAccountID?: integer): SquawkerBNetFriendInfo?
+---@field GetBNetFriendInfo fun(bnetKey?: string, fallbackAccountID?: integer): SquawkerBNetFriendInfo?
+---@field GetBNetFriendByGameAccountID fun(gameAccountID: integer): SquawkerBNetFriendInfo?
 ---@field FindBNetFriendByName fun(nameOrTag: string): SquawkerBNetFriendInfo?
 ---@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer, allowLeadingSlash?: boolean): boolean, string?
 ---@field InviteBNetFriend fun(bnetKey: string, fallbackAccountID?: integer): boolean
@@ -1289,6 +1293,7 @@
 ---@field RestoreDraftForThread fun(threadId: string)
 ---@field ConfigureComposeBar fun(mode: string, placeholderText?: string, showCycleBtn?: boolean, cycleLabel?: string, cycleColorHex?: string, readOnlyMessage?: string, joinChannelName?: string)
 ---@field BuildComposeBar fun(rightPane: Frame)
+---@field UpdateTypingIndicator fun()
 ---@field BuildSidebar fun(body: Frame): Frame
 ---@field BuildSidebarEntries fun(): SquawkerChatSidebarEntry[]
 ---@field RenderSidebar fun()
@@ -1452,6 +1457,47 @@
 ---@field awards SquawkerPartyAwardEntry[]
 ---@field totals? SquawkerPartyAwardsTotals
 
+---@class SquawkerCommSender
+---@field key string
+---@field name string
+---@field isBNet boolean
+---@field gameAccountID? integer
+---@field bnetAccountID? integer
+---@field bnetKey? string
+---@field rawSender string
+
+---@class SquawkerCommSendOpts
+---@field throttleKey? string
+---@field minInterval? number
+---@field defer? boolean
+---@field immediate? boolean
+
+---@class SquawkerCommDecodedFrame
+---@field kind "S"|"M"
+---@field version integer
+---@field msgType string
+---@field payload string
+---@field msgId? string
+---@field index? integer
+---@field total? integer
+
+---@class SquawkerPeerInfo
+---@field key string
+---@field name string
+---@field version integer
+---@field addonVersion? string
+---@field lastSeen number
+---@field channels table<string, boolean>
+---@field isBNet boolean
+---@field gameAccountID? integer
+---@field bnetAccountID? integer
+
+---@class SquawkerTypingEntry
+---@field key string
+---@field name string
+---@field class? string
+---@field expiresAt number
+
 ---@class SquawkerNS
 ---@field addonName string
 ---@field Config SquawkerConfigConstants
@@ -1473,6 +1519,8 @@
 ---@field CHAT_FONTS { key: string, label: string, path: string }[]
 ---@field CHAT_FONT_STYLES { value: "none"|"shadow"|"outline", label: string }[]
 ---@field Util SquawkerUtil
+---@field Comm? SquawkerComm
+---@field Typing? SquawkerTyping
 ---@field Store SquawkerStore
 ---@field WhatsNew? SquawkerWhatsNew
 ---@field Actions SquawkerActions

@@ -792,6 +792,7 @@ function Mock.LoadSquawkerCore()
     local files = {
         "Core/Constants.lua",
         "Core/Util.lua",
+        "Core/Comm.lua",
         "Core/WhatsNew.lua",
         "Core/WhatsNew/v1_2_0.lua",
         "Core/WhatsNew/v1_1_0.lua",
@@ -830,6 +831,7 @@ function Mock.LoadSquawkerActions(ns)
         "Chat/Party/Stats.lua",
         "Chat/Party/Awards.lua",
         "Chat/Actions.lua",
+        "Chat/Typing.lua",
         "Chat/BlizzardChat.lua",
     }
     for i = 1, #files do

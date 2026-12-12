@@ -326,6 +326,7 @@ Store.GetAutoAcceptSharedQuests, Store.SetAutoAcceptSharedQuests = makeBoolSetti
 Store.IsFriendPinned, Store.ToggleFriendPinned = makeMapToggle(getConfig, "pinnedFriends", true)
 
 Store.GetChatCaptureEnter, Store.SetChatCaptureEnter = makeBoolSetting(getChatConfig, "captureEnter", true)
+Store.GetSendTypingIndicators, Store.SetSendTypingIndicators = makeBoolSetting(getChatConfig, "sendTypingIndicators", true)
 Store.GetCaptureNpcChat, Store.SetCaptureNpcChat = makeBoolSetting(getChatConfig, "captureNpcChat", false)
 Store.GetHighlightMentions, Store.SetHighlightMentions = makeBoolSetting(getChatConfig, "highlightMentions", true)
 Store.GetKeywordAlertSound, Store.SetKeywordAlertSound = makeBoolSetting(getChatConfig, "keywordAlertSound", true)

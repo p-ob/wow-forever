@@ -423,6 +423,20 @@ function Actions.GetBNetFriendInfo(bnetKey, fallbackAccountID)
     return nil
 end
 
+---@param gameAccountID integer
+---@return SquawkerBNetFriendInfo?
+function Actions.GetBNetFriendByGameAccountID(gameAccountID)
+    if type(gameAccountID) ~= "number" or gameAccountID <= 0 then
+        return nil
+    end
+    for _, info in pairs(bnetByKey) do
+        if info.gameAccountID == gameAccountID then
+            return info
+        end
+    end
+    return nil
+end
+
 ---@param nameOrTag string
 ---@return SquawkerBNetFriendInfo?
 function Actions.FindBNetFriendByName(nameOrTag)

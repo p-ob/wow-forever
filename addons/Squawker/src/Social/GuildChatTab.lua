@@ -44,6 +44,8 @@ local ui = {
     composeRow = nil,
     composeInput = nil,
     sendBtn = nil,
+    typingBar = nil,
+    typingText = nil,
     linePool = {},
 }
 
@@ -222,6 +224,21 @@ local function hideLinePool()
     end
 end
 
+local function updateTypingIndicator()
+    if not ui.typingText then
+        return
+    end
+    local threadId = "channel:" .. state.channel
+    local label = (ns.Typing and ns.Typing.FormatForThread) and ns.Typing.FormatForThread(threadId) or nil
+    if label and label ~= "" then
+        ui.typingText:SetText("|cffb4a892" .. label .. "|r")
+        ui.typingText:Show()
+    else
+        ui.typingText:SetText("")
+        ui.typingText:Hide()
+    end
+end
+
 local function sendCurrentMessage()
     if not ui.composeInput then
         return
@@ -233,6 +250,9 @@ local function sendCurrentMessage()
     end
     local chatType = (state.channel == "Officer") and "OFFICER" or "GUILD"
     if Actions.SendChat and Actions.SendChat(trimmed, chatType) then
+        if ns.Typing and ns.Typing.NotifyStopped then
+            ns.Typing.NotifyStopped()
+        end
         state.composeHistory:Push(trimmed)
         state.composeHistory:Reset()
         state.drafts[state.channel] = ""
@@ -248,6 +268,9 @@ function GuildChatTab.SetChannel(channel)
     end
     if ui.composeInput then
         state.drafts[state.channel] = ui.composeInput:GetText() or ""
+    end
+    if ns.Typing and ns.Typing.NotifyStopped then
+        ns.Typing.NotifyStopped()
     end
     state.channel = channel
     state.pinnedToBottom = true
@@ -295,7 +318,7 @@ function GuildChatTab.Refresh(guildRoster)
         else
             ui.feedPanel:SetPoint("TOPLEFT", ui.container, "TOPLEFT", 0, 0)
         end
-        ui.feedPanel:SetPoint("BOTTOMRIGHT", ui.composeRow, "TOPRIGHT", 0, 5)
+        ui.feedPanel:SetPoint("BOTTOMRIGHT", ui.composeRow, "TOPRIGHT", 0, 16)
     end
 
     local guildUnread = Store.GetUnread and Store.GetUnread("channel:Guild") or 0
@@ -441,6 +464,7 @@ function GuildChatTab.Refresh(guildRoster)
         end
     end
     updateScrollbar()
+    updateTypingIndicator()
 
     return string.format("%s Chat · %d message%s", state.channel, #lines, #lines == 1 and "" or "s"),
         "Enter to send · Right-click sender for options"
@@ -451,6 +475,9 @@ function GuildChatTab.OnActivate()
 end
 
 function GuildChatTab.OnDeactivate()
+    if ns.Typing and ns.Typing.NotifyStopped then
+        ns.Typing.NotifyStopped()
+    end
     if ui.composeInput then
         state.drafts[state.channel] = ui.composeInput:GetText() or ""
         ui.composeInput:ClearFocus()
@@ -512,6 +539,16 @@ function GuildChatTab.Mount(container, mainFrame)
         onEnter = function()
             sendCurrentMessage()
         end,
+        onChanged = function(txt)
+            if ns.Typing and ns.Typing.NotifyTextChanged then
+                ns.Typing.NotifyTextChanged("channel:" .. state.channel, txt)
+            end
+        end,
+        onBlur = function()
+            if ns.Typing and ns.Typing.NotifyStopped then
+                ns.Typing.NotifyStopped()
+            end
+        end,
     })
     composeInput:SetPoint("TOPLEFT", composeRow, "TOPLEFT", 0, 0)
     composeInput:SetPoint("BOTTOMRIGHT", sendBtn, "BOTTOMLEFT", -4, 0)
@@ -542,10 +579,32 @@ function GuildChatTab.Mount(container, mainFrame)
     end
     ui.composeInput = composeInput
 
+    -- Non-jumping typing status strip reserved between feedPanel and composeRow
+    local typingBar = CreateFrame("Frame", nil, container)
+    typingBar:SetPoint("BOTTOMLEFT", composeRow, "TOPLEFT", 4, 1)
+    typingBar:SetPoint("BOTTOMRIGHT", composeRow, "TOPRIGHT", -4, 1)
+    typingBar:SetHeight(14)
+    ui.typingBar = typingBar
+
+    local typingText = typingBar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    typingText:SetAllPoints(typingBar)
+    typingText:SetJustifyH("LEFT")
+    typingText:SetWordWrap(false)
+    typingText:Hide()
+    ui.typingText = typingText
+
+    if ns.Typing and ns.Typing.RegisterListener then
+        ns.Typing.RegisterListener(function(tid)
+            if tid == ("channel:" .. state.channel) then
+                updateTypingIndicator()
+            end
+        end)
+    end
+
     -- Message feed panel
     local feedPanel = CreateFrame("Frame", nil, container)
     feedPanel:SetPoint("TOPLEFT", topBar, "BOTTOMLEFT", 0, -5)
-    feedPanel:SetPoint("BOTTOMRIGHT", composeRow, "TOPRIGHT", 0, 5)
+    feedPanel:SetPoint("BOTTOMRIGHT", composeRow, "TOPRIGHT", 0, 16)
     Widgets.StylePanel(feedPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
     ui.feedPanel = feedPanel
 

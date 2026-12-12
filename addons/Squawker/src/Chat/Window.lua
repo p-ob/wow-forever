@@ -332,6 +332,9 @@ function ChatUI.SelectThread(threadId)
         if ChatUI.CloseInsertPicker then
             ChatUI.CloseInsertPicker()
         end
+        if ns.Typing and ns.Typing.NotifyStopped then
+            ns.Typing.NotifyStopped()
+        end
         ChatUI.SaveCurrentDraft()
         state.activeThreadId = threadId
         state.partySubTab = "chat"
@@ -349,6 +352,22 @@ function ChatUI.SelectThread(threadId)
         end
         ChatUI.RestoreDraftForThread(threadId)
         Store.SetLastChatThread(threadId)
+        if ns.Comm and ns.Comm.AnnouncePresence then
+            local selKind, selVal = ChatUI.ParseThreadId(threadId)
+            if selKind == "dm" and selVal ~= "" then
+                local partner = Store.GetPlayer and Store.GetPlayer(selVal) or nil
+                local presence = Actions.GetPlayerPresence and Actions.GetPlayerPresence(selVal, partner) or nil
+                if not presence or presence.status ~= "offline" then
+                    ns.Comm.AnnouncePresence("WHISPER", selVal)
+                end
+            elseif selKind == "bnet" and selVal ~= "" then
+                local thread = Store.GetBNetThread and Store.GetBNetThread(selVal) or nil
+                local bnInfo = Actions.GetBNetFriendInfo and Actions.GetBNetFriendInfo(selVal, thread and thread.lastAccountID or nil) or nil
+                if bnInfo and bnInfo.isOnline and type(bnInfo.gameAccountID) == "number" and bnInfo.gameAccountID > 0 then
+                    ns.Comm.AnnouncePresence("BNET", bnInfo.gameAccountID)
+                end
+            end
+        end
     end
     ChatUI.ClearUnreadForActiveView()
     ChatWindow.Refresh()
@@ -719,20 +738,20 @@ function ChatUI.UpdateConversationPaneLayout(force)
         topGap = -4
     end
 
-    local function anchorContentPane(pane)
+    local function anchorContentPane(pane, bottomGap)
         if not pane then
             return
         end
         pane:ClearAllPoints()
         pane:SetPoint("TOPLEFT", topAnchor, "BOTTOMLEFT", 0, topGap)
-        pane:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, 5)
+        pane:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, bottomGap or 5)
     end
 
-    anchorContentPane(ui.msgWrap)
-    anchorContentPane(ui.partyRosterPane)
-    anchorContentPane(ui.partyLootPane)
-    anchorContentPane(ui.partyStatsPane)
-    anchorContentPane(ui.partyAwardsPane)
+    anchorContentPane(ui.msgWrap, 16)
+    anchorContentPane(ui.partyRosterPane, 5)
+    anchorContentPane(ui.partyLootPane, 5)
+    anchorContentPane(ui.partyStatsPane, 5)
+    anchorContentPane(ui.partyAwardsPane, 5)
 end
 
 function ChatUI.UpdateConfigWarningBanner(forceAudit)
@@ -770,6 +789,9 @@ function ChatWindow.Refresh()
     ChatUI.UpdateConfigWarningBanner()
     ChatUI.RenderSidebar()
     ChatUI.RenderActiveConversation()
+    if ChatUI.UpdateTypingIndicator then
+        ChatUI.UpdateTypingIndicator()
+    end
 end
 
 ---Refreshes only the sidebar/badges unless the active conversation received a new message.
@@ -794,6 +816,9 @@ end
 
 function ChatWindow.OnDeactivate()
     state.isFocused = false
+    if ns.Typing and ns.Typing.NotifyStopped then
+        ns.Typing.NotifyStopped()
+    end
     if ChatUI.CloseInsertPicker then
         ChatUI.CloseInsertPicker()
     end

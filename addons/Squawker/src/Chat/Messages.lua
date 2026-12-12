@@ -1377,9 +1377,16 @@ function ChatUI.RenderActiveConversation()
                     or "Online on Battle.net"
                 sub = sub .. "  |cff52c8ff· " .. bnLabel .. "|r"
             end
+            if ns.Comm and ns.Comm.IsPeerKnown and ns.Comm.IsPeerKnown(val) then
+                sub = sub .. "  |cff7ec8e3· Squawker|r"
+            end
             setThreadHeaderSub(sub)
         else
-            setThreadHeaderSub("|cff8c96a6Direct Message (Whisper)|r")
+            local baseSub = "|cff8c96a6Direct Message (Whisper)|r"
+            if ns.Comm and ns.Comm.IsPeerKnown and ns.Comm.IsPeerKnown(val) then
+                baseSub = baseSub .. "  |cff7ec8e3· Squawker|r"
+            end
+            setThreadHeaderSub(baseSub)
         end
         if ui.dmWhoBtn and ui.dmWhoBtn._label then
             ui.dmWhoBtn._label:SetText(Actions.IsWhoPending() and "..." or "/who")
@@ -1478,6 +1485,9 @@ function ChatUI.RenderActiveConversation()
             end
         else
             table.insert(subParts, "|cff8c96a6Battle.net Whisper|r")
+        end
+        if ns.Comm and ns.Comm.IsPeerKnown and ns.Comm.IsPeerKnown("bnet:" .. val) then
+            table.insert(subParts, "|cff7ec8e3Squawker|r")
         end
         setThreadHeaderSub(table.concat(subParts, "  |cff5e6775·|r "))
 
@@ -2526,7 +2536,7 @@ function ChatUI.BuildConversationPane(rightPane)
     -- Scrollable Message Stream
     local msgWrap = CreateFrame("Frame", nil, rightPane)
     msgWrap:SetPoint("TOPLEFT", threadHeader, "BOTTOMLEFT", 0, -5)
-    msgWrap:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, 5)
+    msgWrap:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, 16)
     Widgets.StylePanel(msgWrap, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
     ui.msgWrap = msgWrap
 
