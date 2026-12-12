@@ -818,6 +818,9 @@ function Actions.CaptureGuildBankSnapshot()
         itemLogs = itemLogs,
         moneyLog = moneyLog,
     }
+    if ns.GuildBankSync and ns.GuildBankSync.EnsureHashes then
+        ns.GuildBankSync.EnsureHashes(snapshot)
+    end
     if Store and Store.SaveGuildBankSnapshot then
         Store.SaveGuildBankSnapshot(guildKey, snapshot)
     end

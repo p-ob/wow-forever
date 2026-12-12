@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Guild Bank snapshot sync across guildmates** (#135):
+  - Added `Social/GuildBankSync.lua` (`ns.GuildBankSync`) to broadcast compact Guild Bank metadata notices (guild key, timestamp, gold balance, per-tab revision hashes, and money log hash) over `GUILD` when closing a Guild Bank vault, plus a throttled catch-up probe on login and when opening the Guild Bank tab.
+  - Guildmates with older local snapshots request only changed tabs and logs over `WHISPER` using randomized jitter and polite reply suppression to prevent channel stampedes, with paced chunked transfers via `Core/Comm.lua`.
+  - Enforced WoW Guild Bank tab view permissions on both sender and receiver (failing closed when view permission cannot be verified) so restricted tabs are never exposed.
+  - Updated the Guild Bank status bar (`Social/GuildBankTab.lua`) to display who and when the snapshot was synced (e.g., *"Synced 4m ago via Guildmate"*).
 - **Peer-to-peer addon messaging layer & passive presence detection** (#134):
   - Added `Core/Comm.lua` (`ns.Comm`) with versioned framing, automatic multi-part chunking and reassembly for payloads exceeding 255 bytes, token-bucket rate limiting and per-key throttling, WoW: Forever 12.0 combat/instance messaging lockdown gating (`C_ChatInfo.InChatMessagingLockdown` / `AreOutgoingAddonChatMessagesRestricted`) with optional deferred flush, and support for both WoW addon channels (`WHISPER`, `PARTY`, `RAID`, `INSTANCE_CHAT`, `GUILD`, `OFFICER`) and Battle.net game data (`C_BattleNet.SendGameData` / `BN_CHAT_MSG_ADDON`).
   - Added passive peer presence tracking and throttled `HELLO`/`ACK` discovery across guild, group, and direct message conversations, with a subtle `Squawker` indicator in DM headers when a peer is detected.

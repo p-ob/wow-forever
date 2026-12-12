@@ -335,11 +335,22 @@
 ---@field guildKey string
 ---@field guildName string
 ---@field updatedAt integer
+---@field syncedBy? string
 ---@field money integer
 ---@field tabs SquawkerGuildBankTab[]
 ---@field itemLogs table<integer, SquawkerGuildBankLogEntry[]>
 ---@field moneyLog SquawkerGuildBankMoneyLogEntry[]
+---@field tabHashes? table<integer, string>
+---@field moneyLogHash? string
 ---@field isLive? boolean
+
+---@class SquawkerGuildBankMetaNotice
+---@field guildKey string
+---@field updatedAt integer
+---@field money integer
+---@field numTabs integer
+---@field moneyLogHash string
+---@field tabHashes table<integer, string>
 
 ---@class SquawkerGuildNotice
 ---@field t integer
@@ -1521,6 +1532,7 @@
 ---@field Util SquawkerUtil
 ---@field Comm? SquawkerComm
 ---@field Typing? SquawkerTyping
+---@field GuildBankSync? SquawkerGuildBankSync
 ---@field Store SquawkerStore
 ---@field WhatsNew? SquawkerWhatsNew
 ---@field Actions SquawkerActions

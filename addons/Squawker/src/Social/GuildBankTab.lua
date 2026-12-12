@@ -314,8 +314,10 @@ function GuildBankTab.Refresh(_guildRoster)
     if ui.syncText then
         if snap.isLive then
             ui.syncText:SetText("|cff40e87aLive · At Vault|r")
+        elseif type(snap.syncedBy) == "string" and snap.syncedBy ~= "" then
+            ui.syncText:SetText("|cff9c8f78Synced " .. formatSyncAge(snap.updatedAt) .. " via " .. snap.syncedBy .. "|r")
         else
-            ui.syncText:SetText("|cff9c8f78Cached · " .. formatSyncAge(snap.updatedAt) .. "|r")
+            ui.syncText:SetText("|cff9c8f78Synced " .. formatSyncAge(snap.updatedAt) .. "|r")
         end
     end
 
@@ -607,6 +609,12 @@ function GuildBankTab.Refresh(_guildRoster)
 
     return string.format("%d log entr%s", rowCount, rowCount == 1 and "y" or "ies"),
         snap.isLive and "Live vault data" or "Snapshot from last vault visit"
+end
+
+function GuildBankTab.OnActivate()
+    if ns.GuildBankSync and ns.GuildBankSync.RequestCatchup then
+        ns.GuildBankSync.RequestCatchup()
+    end
 end
 
 function GuildBankTab.OnDeactivate()
