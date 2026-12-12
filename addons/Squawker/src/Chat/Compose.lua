@@ -1195,11 +1195,7 @@ function ChatUI.BuildComposeBar(rightPane)
     local insertBtn = CreateFrame("Button", nil, ui.composeBar) --[[@as SquawkerStyledButton]]
     insertBtn:SetSize(composeH, composeH)
     insertBtn:SetPoint("RIGHT", ui.composeBar, "RIGHT", 0, 0)
-    local insertBg = insertBtn:CreateTexture(nil, "BACKGROUND")
-    insertBg:SetAllPoints(insertBtn)
-    Widgets.SetColor(insertBg, Theme.CONTROL_BG)
-    insertBtn._bg = insertBg
-    Widgets.AddBorder(insertBtn, Theme.BORDER_SUBTLE)
+    Widgets.StylePanel(insertBtn, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
     local insertIcon = insertBtn:CreateTexture(nil, "OVERLAY")
     insertIcon:SetSize(15, 15)
