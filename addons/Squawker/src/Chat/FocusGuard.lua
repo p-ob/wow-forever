@@ -9,9 +9,7 @@ local FocusGuard = {}
 ns.FocusGuard = FocusGuard
 
 local IDLE_COMMIT_SECONDS = 0.60
-local PROSE_WORD_WINDOW_SECONDS = 0.40
 local ACTIVE_PROSE_SUPPRESS_SECONDS = 0.85
-local CLEAN_TAP_MAX_SECONDS = 0.18
 local SINGLE_HOLD_SECONDS = 0.45
 local SINGLE_HOLD_COMBAT_SECONDS = 0.36
 local STALE_HELD_KEY_SECONDS = 1.50
@@ -503,8 +501,8 @@ local function installKeyboardHooks(entry)
             entry.burstPrimaryKey = nil
             entry.burstPrimaryDownAt = 0
             entry.timerToken = entry.timerToken + 1
-            -- Commit clean movement letters that immediately follow normal prose words (e.g. final 'a' in "mana")
-            if heldFor <= CLEAN_TAP_MAX_SECONDS and entry.lastProseAt > 0 and (nowTime() - entry.lastProseAt) <= PROSE_WORD_WINDOW_SECONDS then
+            -- Key was released cleanly (a tap, not a sustained hold): commit snapshot so rapid taps never accumulate into a repeat-run trigger.
+            if heldFor < (isInCombat() and SINGLE_HOLD_COMBAT_SECONDS or SINGLE_HOLD_SECONDS) then
                 commitCleanSnapshot(entry)
             end
         end
@@ -571,7 +569,8 @@ local function installKeyboardHooks(entry)
             and entry.burstSingleCharOnly
             and entry.burstCharsAdded >= REPEAT_RUN_COUNT
             and (not charInfo.isSpace or entry.cleanText == "")
-            and (entry.heldMoveCount > 0 or (now - entry.burstStartedAt) <= REPEAT_RUN_WINDOW_SECONDS)
+            and entry.heldMoveCount > 0
+            and (now - entry.burstStartedAt) <= REPEAT_RUN_WINDOW_SECONDS
         then
             triggerRelease(entry, true, true)
         end

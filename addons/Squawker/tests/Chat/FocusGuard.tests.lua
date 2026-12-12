@@ -560,6 +560,16 @@ return function(T)
                 releaseKey(compose, "D")
                 T.assertTrue(compose:HasFocus(), "Shift/non-movement key cleared lingering 'A' so later 'd' does not form phantom chord")
                 T.assertEqual(compose:GetText(), "aId", "'aId' text preserved")
+
+                -- 4. Rapidly tapping 'W' 6 times in a row (releasing each tap, not holding) never drops focus
+                compose:SetText("")
+                focusBox(compose)
+                for _ = 1, 6 do
+                    tapProseChar(compose, "w")
+                    Mock.AdvanceTime(0.02, true)
+                end
+                T.assertTrue(compose:HasFocus(), "rapidly tapping 'w' 6 times does not trigger held-key FocusGuard")
+                T.assertEqual(compose:GetText(), "wwwwww", "all 6 tapped 'w' characters preserved")
             end,
         },
     })
