@@ -8,4 +8,3 @@ CurseForge gallery slides (`1600×900` PNG), updated for **Squawker v1.4.0** (Wo
 4. **Party Loot & Roll History** — `04-party-loot-rolls.png`
 5. **Unified Social & Guild Hub** — `05-social-and-guild-hub.png`
 6. **Server Chat Analytics** — `06-chat-analytics.png`
-7. **Clean In-Game Integration** — `07-in-game-overview.png`
