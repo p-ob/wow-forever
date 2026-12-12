@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Out-of-band message reactions and inline replies** (#137):
+  - Added `Chat/Interactions.lua` (`ns.Interactions`) with deterministic, clock-skew-tolerant message fingerprinting (`±15s` bucket matching) and compact `RXN` / `RPL` wire frames over `Core/Comm.lua` across Guild, Officer, Party/Raid/Instance, character DMs, and Battle.net DMs.
+  - Added hover quick-react buttons (`Yes`, `Star`, `Skull`, `+` picker) and right-click **React...** on supported messages, rendering clickable reaction pills with counts and tooltips listing who reacted.
+  - Added hover and right-click **Reply** to attach a dismissible reply banner above the compose bar and render a quoted preview header above reply messages for Squawker users while keeping standard WoW chat completely clean for non-Squawker clients.
+  - Wired reactions and inline replies into both the main Chat window and **Social → Guild → Chat**.
 - **Collapsed zone-change dividers in All Chat**:
   - All Chat now renders a single green `Entered <Zone>` divider (showing `· N channels` when multiple zoned channels are involved) across location-scoped channels (`General`, `LocalDefense`, `Local`) instead of omitting zone transitions or repeating them per channel.
   - Hovering an All Chat zone divider shows a tooltip listing the affected zoned channels (including joined city channels like `Trade` / `Services` when entering a capital city), while city-only messages never trigger spurious zone changes and muting all location-scoped channels suppresses the live footer.

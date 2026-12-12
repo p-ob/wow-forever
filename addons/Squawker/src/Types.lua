@@ -1364,6 +1364,9 @@
 ---@field UpdateInsertButtonState? fun(isOpen?: boolean)
 ---@field InsertTextIntoCompose? fun(text: string, keepFocus?: boolean): boolean
 ---@field HandleComposeCursorDrop? fun(): boolean
+---@field SetReplyTarget? fun(target: SquawkerReplyTarget?)
+---@field ClearReplyTarget? fun()
+---@field UpdateReplyBanner? fun()
 ---@field _GetInsertPickerUI? fun(): table
 
 ---@class SquawkerReleaseItem
@@ -1529,6 +1532,35 @@
 ---@field class? string
 ---@field expiresAt number
 
+---@class SquawkerReactionDef
+---@field id string
+---@field label string
+---@field icon string
+
+---@class SquawkerReactionActor
+---@field key string
+---@field name string
+---@field isSelf boolean
+
+---@class SquawkerReactionSummary
+---@field id string
+---@field label string
+---@field icon string
+---@field count integer
+---@field reactedBySelf boolean
+---@field actors string[]
+
+---@class SquawkerReplyRef
+---@field targetMsgId string
+---@field targetSender string
+---@field targetSnippet string
+
+---@class SquawkerReplyTarget
+---@field threadId string
+---@field msgId string
+---@field senderName string
+---@field snippet string
+
 ---@class SquawkerNS
 ---@field addonName string
 ---@field Config SquawkerConfigConstants
@@ -1552,6 +1584,7 @@
 ---@field Util SquawkerUtil
 ---@field Comm? SquawkerComm
 ---@field Typing? SquawkerTyping
+---@field Interactions? SquawkerInteractions
 ---@field FocusGuard? SquawkerFocusGuard
 ---@field GuildBankSync? SquawkerGuildBankSync
 ---@field PartyBackfill? SquawkerPartyBackfill

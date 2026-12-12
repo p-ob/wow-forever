@@ -1,0 +1,218 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+local function setupCommAPIs()
+    local sent = {}
+    local bnetSent = {}
+    local lockdown = false
+
+    _G.C_ChatInfo = {
+        RegisterAddonMessagePrefix = function() return 0 end,
+        IsAddonMessagePrefixRegistered = function() return true end,
+        SendAddonMessage = function(prefix, message, chatType, target)
+            table.insert(sent, { prefix = prefix, message = message, chatType = chatType, target = target })
+            return 0
+        end,
+        InChatMessagingLockdown = function() return lockdown end,
+        AreOutgoingAddonChatMessagesRestricted = function() return false end,
+    }
+    _G.C_BattleNet = {
+        SendGameData = function(gameAccountID, prefix, data)
+            table.insert(bnetSent, { gameAccountID = gameAccountID, prefix = prefix, data = data })
+            return 0
+        end,
+    }
+
+    return {
+        sent = sent,
+        bnetSent = bnetSent,
+        setLockdown = function(v) lockdown = v end,
+    }
+end
+
+return function(T)
+    T.suite("Chat/Interactions", {
+        {
+            name = "ComputeMessageId is deterministic across realm suffixes, formatting, and +/- 15s clock skew",
+            fn = function()
+                Mock.Reset()
+                setupCommAPIs()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                ns.Interactions.ResetState()
+
+                local id1 = ns.Interactions.ComputeMessageId("Thrall-Camelot", 1700000010, "Anyone up for SM?")
+                local id2 = ns.Interactions.ComputeMessageId("Thrall", 1700000014, "  Anyone   up for SM? ")
+                local id3 = ns.Interactions.ComputeMessageId("Thrall-Camelot", 1700000010, "[To Jaina] |cff00ff00Anyone up for SM?|r")
+                T.assertTrue(id1 ~= nil and id1 ~= "", "fingerprint generated")
+                T.assertEqual(id1, id2, "realm suffix and whitespace normalize identically")
+                T.assertEqual(id1, id3, "chat formatting and [To X] prefix normalize identically")
+
+                -- BNet messages normalize sender to "bnet" so both sides compute the same ID
+                local bn1 = ns.Interactions.ComputeMessageId("Me-Camelot", 1700000010, "gg!", { isBNet = true })
+                local bn2 = ns.Interactions.ComputeMessageId("Friend#1234", 1700000010, "gg!", { isBNet = true })
+                T.assertEqual(bn1, bn2, "BNet messages match across both sides")
+
+                -- Candidate IDs include +/- 1 bucket for clock skew tolerance
+                local candidates = ns.Interactions.GetCandidateMessageIds("Thrall-Camelot", 1700000015, "Anyone up for SM?")
+                T.assertEqual(#candidates, 3, "returns 3 candidate bucket IDs")
+                local foundPrev = false
+                for i = 1, #candidates do
+                    if candidates[i] == id1 then
+                        foundPrev = true
+                    end
+                end
+                T.assertTrue(foundPrev, "adjacent bucket (1700000010 vs 1700000015) is matched")
+            end,
+        },
+        {
+            name = "ToggleReaction updates local counts, broadcasts RXN +/- packets, and merges with remote peers",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommAPIs()
+                _G.IsInGuild = function() return true end
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                ns.Comm.ResetState()
+                ns.Interactions.ResetState()
+
+                local notifications = {}
+                ns.Interactions.RegisterListener(function(tid)
+                    table.insert(notifications, tid)
+                end)
+
+                local msgTs = 1700000100
+                local msgId = ns.Interactions.ComputeMessageId("Thrall-Camelot", msgTs, "Pulling in 5!")
+
+                -- Peer reacts with "check"
+                ns.Comm.OnAddonMessage("SQWK", "S1|RXN|+|check|" .. msgId, "GUILD", "Jaina-Camelot")
+                local sums = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", msgTs, "Pulling in 5!")
+                T.assertEqual(#sums, 1, "one reaction pill after peer reacts")
+                T.assertEqual(sums[1].id, "check", "reaction id is check")
+                T.assertEqual(sums[1].count, 1, "count is 1")
+                T.assertFalse(sums[1].reactedBySelf, "self has not reacted yet")
+                T.assertEqual(sums[1].actors[1], "Jaina", "actor list contains Jaina")
+
+                -- Local player toggles "check" on -> count becomes 2 and broadcasts RXN|+
+                local added, sent = ns.Interactions.ToggleReaction("channel:Guild", msgId, "check")
+                T.assertTrue(added, "reaction added")
+                T.assertTrue(sent, "RXN packet broadcast")
+                T.assertEqual(#api.sent, 1, "one addon message sent")
+                T.assertEqual(api.sent[1].message, "S1|RXN|+|check|" .. msgId, "wire format matches")
+                T.assertEqual(api.sent[1].chatType, "GUILD", "sent over GUILD")
+
+                sums = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", msgTs, "Pulling in 5!")
+                T.assertEqual(sums[1].count, 2, "count merged to 2")
+                T.assertTrue(sums[1].reactedBySelf, "reactedBySelf is true")
+
+                -- Local player toggles "check" off -> count drops to 1 and broadcasts RXN|-
+                local added2, sent2 = ns.Interactions.ToggleReaction("channel:Guild", msgId, "check")
+                T.assertFalse(added2, "reaction removed")
+                T.assertTrue(sent2, "removal packet broadcast")
+                T.assertEqual(api.sent[2].message, "S1|RXN|-|check|" .. msgId, "remove wire format matches")
+
+                sums = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", msgTs, "Pulling in 5!")
+                T.assertEqual(sums[1].count, 1, "count back to 1")
+                T.assertFalse(sums[1].reactedBySelf, "reactedBySelf cleared")
+
+                -- Remote peer removes their reaction -> pill disappears completely
+                ns.Comm.OnAddonMessage("SQWK", "S1|RXN|-|check|" .. msgId, "GUILD", "Jaina-Camelot")
+                sums = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", msgTs, "Pulling in 5!")
+                T.assertEqual(#sums, 0, "all reactions removed")
+                T.assertTrue(#notifications >= 4, "listeners notified on each change")
+            end,
+        },
+        {
+            name = "Clock-skewed peer reaction merges cleanly when local player +1s the same message",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommAPIs()
+                _G.IsInGuild = function() return true end
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                ns.Comm.ResetState()
+                ns.Interactions.ResetState()
+
+                -- Peer's clock is in bucket N (ts = 1700000010), local clock is in bucket N+1 (ts = 1700000016)
+                local peerMsgId = ns.Interactions.ComputeMessageId("Thrall-Camelot", 1700000010, "Ready check!")
+                ns.Comm.OnAddonMessage("SQWK", "S1|RXN|+|star|" .. peerMsgId, "GUILD", "Jaina-Camelot")
+
+                local candidates = ns.Interactions.GetCandidateMessageIds("Thrall-Camelot", 1700000016, "Ready check!")
+                local sums, canonicalId = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", 1700000016, "Ready check!")
+                T.assertEqual(#sums, 1, "found peer reaction across bucket boundary")
+                T.assertEqual(canonicalId, peerMsgId, "canonicalId adopts peer's exact msgId")
+
+                -- Toggling uses canonicalId so both peers stay in sync
+                ns.Interactions.ToggleReaction("channel:Guild", candidates[1], "star", { candidateIds = candidates })
+                T.assertEqual(api.sent[1].message, "S1|RXN|+|star|" .. peerMsgId, "broadcast reused peer's msgId")
+                local sums2 = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", 1700000016, "Ready check!")
+                T.assertEqual(sums2[1].count, 2, "counts merged to 2 across clock skew")
+            end,
+        },
+        {
+            name = "SendReplyLink broadcasts clean out-of-band RPL packet and peers resolve reply header",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommAPIs()
+                _G.IsInGuild = function() return true end
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                ns.Comm.ResetState()
+                ns.Interactions.ResetState()
+
+                local targetId = ns.Interactions.ComputeMessageId("Thrall-Camelot", 1700000200, "Anyone need UBRS?")
+                local sent, replyId = ns.Interactions.SendReplyLink("channel:Guild", "Count me in!", {
+                    threadId = "channel:Guild",
+                    msgId = targetId,
+                    senderName = "Thrall|Boss",
+                    snippet = "Anyone need\nUBRS? | pipe",
+                }, { timestamp = 1700000205 })
+
+                T.assertTrue(sent, "RPL packet sent")
+                T.assertTrue(replyId ~= nil, "replyId returned")
+                T.assertEqual(#api.sent, 1, "one addon packet sent")
+                T.assertTrue(api.sent[1].message:find("^S1|RPL|") ~= nil, "RPL frame prefix")
+
+                -- Sanitized locally and retrievable for the outgoing message
+                local selfFull = ns.Util.GetSelfIdentity()
+                local localRef = ns.Interactions.GetReplyForMessage("channel:Guild", selfFull, 1700000205, "Count me in!")
+                T.assertTrue(localRef ~= nil, "local reply metadata stored")
+                T.assertEqual(localRef.targetSender, "Thrall Boss", "pipe stripped from sender")
+                T.assertEqual(localRef.targetSnippet, "Anyone need UBRS? pipe", "newline and pipe sanitized")
+
+                -- Simulate remote peer Jaina sending an RPL packet for her reply
+                local jainaReplyId = ns.Interactions.ComputeMessageId("Jaina-Camelot", 1700000210, "I can tank!")
+                ns.Comm.OnAddonMessage("SQWK", "S1|RPL|" .. jainaReplyId .. "|" .. targetId .. "|Thrall Boss|Anyone need UBRS? pipe", "GUILD", "Jaina-Camelot")
+                local remoteRef = ns.Interactions.GetReplyForMessage("channel:Guild", "Jaina-Camelot", 1700000212, "I can tank!")
+                T.assertTrue(remoteRef ~= nil, "peer resolved reply header")
+                T.assertEqual(remoteRef.targetSender, "Thrall Boss", "peer sees target sender")
+                T.assertEqual(remoteRef.targetSnippet, "Anyone need UBRS? pipe", "peer sees target snippet")
+            end,
+        },
+        {
+            name = "Unsupported public channels and unknown reaction IDs are ignored safely",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommAPIs()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                ns.Comm.ResetState()
+                ns.Interactions.ResetState()
+
+                T.assertFalse(ns.Interactions.SupportsThread("channel:General"), "General does not support addon comms")
+                T.assertFalse(ns.Interactions.SupportsThread("channel:Trade"), "Trade does not support addon comms")
+                T.assertTrue(ns.Interactions.SupportsThread("dm:Jaina-Camelot"), "DM supports addon comms")
+
+                -- Malformed / unknown reaction IDs are ignored
+                ns.Comm.OnAddonMessage("SQWK", "S1|RXN|+|invalid_emoji|thrall:100:abcd1234", "WHISPER", "Jaina-Camelot")
+                local sums = ns.Interactions.GetReactionsForMessage("dm:Jaina-Camelot", "Thrall", 1500, "test")
+                T.assertEqual(#sums, 0, "unknown reaction ID ignored")
+
+                -- Public channel ToggleReaction does not attempt to send addon comm
+                local _, sent = ns.Interactions.ToggleReaction("channel:General", "thrall:100:abcd1234", "check")
+                T.assertFalse(sent, "no addon packet sent on General")
+                T.assertEqual(#api.sent, 0, "zero packets sent")
+            end,
+        },
+    })
+end

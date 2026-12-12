@@ -32,6 +32,7 @@ Handy things you can do in a conversation:
 - Click links to items, spells, quests, and achievements, and click web links to copy them.
 - Click the **Insert Link** button next to the message box to search and insert your active quests, bag items, equipped gear, current location, or map pin — or drag and drop an item or spell straight onto the message box.
 - Right-click a message to copy it or look up the sender.
+- In Guild, Officer, Party/Raid, and Direct Message conversations, hover or right-click a message to add quick icon reactions (with counts and a tooltip showing who reacted) or **Reply** inline — other Squawker users see the quoted preview above your reply, while players without Squawker just see your normal chat message.
 - Quiet noisy channels by folding repeated messages, or by collapsing, dimming, or hiding messages that match phrases you choose.
 - Use your usual slash commands (`/s`, `/y`, `/p`, `/w`, `/r`, `/roll`, `/me`, and more) right from the message box. Press `Tab` to cycle whisper targets and the up and down arrows to recall what you sent earlier.
 

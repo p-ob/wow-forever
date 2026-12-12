@@ -335,6 +335,9 @@ function ChatUI.SelectThread(threadId)
         if ns.Typing and ns.Typing.NotifyStopped then
             ns.Typing.NotifyStopped()
         end
+        if ChatUI.ClearReplyTarget then
+            ChatUI.ClearReplyTarget()
+        end
         ChatUI.SaveCurrentDraft()
         state.activeThreadId = threadId
         state.partySubTab = "chat"
@@ -706,6 +709,7 @@ end
 
 local lastLayoutBannerShown = nil
 local lastLayoutPartyBarShown = nil
+local lastLayoutReplyBannerShown = nil
 local lastConfigAuditAt = 0
 local lastConfigAuditResult = nil
 local CONFIG_AUDIT_TTL_SECONDS = 15
@@ -721,11 +725,17 @@ function ChatUI.UpdateConversationPaneLayout(force)
     end
     local showBanner = (ui.configBanner and ui.configBanner:IsShown()) and true or false
     local showPartyBar = (ui.partyTabBar and ui.partyTabBar:IsShown()) and true or false
-    if not force and showBanner == lastLayoutBannerShown and showPartyBar == lastLayoutPartyBarShown then
+    local showReplyBanner = (ui.replyBanner and ui.replyBanner:IsShown()) and true or false
+    if not force
+        and showBanner == lastLayoutBannerShown
+        and showPartyBar == lastLayoutPartyBarShown
+        and showReplyBanner == lastLayoutReplyBannerShown
+    then
         return
     end
     lastLayoutBannerShown = showBanner
     lastLayoutPartyBarShown = showPartyBar
+    lastLayoutReplyBannerShown = showReplyBanner
 
     local topAnchor = showBanner and ui.configBanner or ui.threadHeader
     local topGap = showBanner and -4 or -5
@@ -747,7 +757,7 @@ function ChatUI.UpdateConversationPaneLayout(force)
         pane:SetPoint("BOTTOMRIGHT", ui.composeBar, "TOPRIGHT", 0, bottomGap or 5)
     end
 
-    anchorContentPane(ui.msgWrap, 16)
+    anchorContentPane(ui.msgWrap, showReplyBanner and 38 or 16)
     anchorContentPane(ui.partyRosterPane, 5)
     anchorContentPane(ui.partyLootPane, 5)
     anchorContentPane(ui.partyStatsPane, 5)
