@@ -681,6 +681,18 @@ return function(T)
                 Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "right back at ya", "Borin Ironbrook-Camelot", "", "", "", "", 0, 0, "", 0, 4004)
                 Mock.FlushTimers()
                 T.assertEqual(ns._ChatUI.state.msgPool[2].text:GetText(), pendingDMText, "confirmed DM line matches optimistic line identically")
+
+                -- Switching to All Chat while a DM is pending renders the exact [To <Name>] recipient prefix
+                ns.UI.ChatWindow.OpenDM("Borin Ironbrook-Camelot")
+                input:SetText("see you in stormwind")
+                input:GetScript("OnEnterPressed")(input)
+                ns._ChatUI.SelectThread("all")
+                local allPendingText = ns._ChatUI.state.msgPool[ns._ChatUI.state.msgDisplayCount].text:GetText()
+                T.assertContains(allPendingText, "[To Borin Ironbrook] see you in stormwind", "All Chat pending DM uses resolved surname")
+                Mock.FireEvent("CHAT_MSG_WHISPER_INFORM", "see you in stormwind", "Borin Ironbrook", "", "", "", "", 0, 0, "", 0, 4005)
+                Mock.FlushTimers()
+                local allConfirmedText = ns._ChatUI.state.msgPool[ns._ChatUI.state.msgDisplayCount].text:GetText()
+                T.assertEqual(allConfirmedText, allPendingText, "All Chat confirmed DM matches optimistic line identically")
             end,
         },
         {

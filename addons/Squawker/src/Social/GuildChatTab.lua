@@ -134,6 +134,26 @@ local function resolveSelfGuildSender()
             classToken = stored.class
         end
     end
+    if not classToken and Store.GetPlayer then
+        local byKey = Store.GetPlayer(normKey)
+        if byKey then
+            if type(byKey.name) == "string" and byKey.name ~= "" then
+                displayName = (Store.PickBestDisplayName and Store.PickBestDisplayName(displayName, byKey.name)) or byKey.name
+            end
+            classToken = byKey.class
+        end
+    end
+    if selfGuid and GetPlayerInfoByGUID then
+        local ok, _, engClass, _, _, _, infoName = pcall(GetPlayerInfoByGUID, selfGuid)
+        if ok and not Util.HasSecret(engClass, infoName) then
+            if type(infoName) == "string" and infoName ~= "" then
+                displayName = (Store.PickBestDisplayName and Store.PickBestDisplayName(displayName, infoName)) or infoName
+            end
+            if not classToken and type(engClass) == "string" and engClass ~= "" then
+                classToken = engClass
+            end
+        end
+    end
     if not classToken and UnitClass then
         local okC, _, cls = pcall(UnitClass, "player")
         if okC and not Util.HasSecret(cls) and type(cls) == "string" and cls ~= "" then
@@ -335,20 +355,34 @@ local function sendCurrentMessage()
         return
     end
     local chatType = (state.channel == "Officer") and "OFFICER" or "GUILD"
-    if Actions.SendChat and Actions.SendChat(trimmed, chatType) then
+    local sent, unsentRemainder = false, nil
+    if Actions.SendChat then
+        sent, unsentRemainder = Actions.SendChat(trimmed, chatType)
+    end
+    if sent then
         if ns.Typing and ns.Typing.NotifyStopped then
             ns.Typing.NotifyStopped()
         end
         state.composeHistory:Push(trimmed)
         state.composeHistory:Reset()
-        state.drafts[state.channel] = ""
-        ui.composeInput:SetText("")
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" then
+            state.drafts[state.channel] = unsentRemainder
+            ui.composeInput:SetText(unsentRemainder)
+        else
+            state.drafts[state.channel] = ""
+            ui.composeInput:SetText("")
+        end
         state.pinnedToBottom = true
         prunePendingGuildSends()
         local chunks = (#trimmed > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmed, 255) or { trimmed }
+        local sentChunkCount = #chunks
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
+            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
+            sentChunkCount = math.max(1, #chunks - #remChunks)
+        end
         local nowMono = GetTime and GetTime() or 0
         local nowEpoch = time and time() or 0
-        for i = 1, #chunks do
+        for i = 1, sentChunkCount do
             table.insert(state.pendingSends, {
                 channel = state.channel,
                 text = chunks[i],

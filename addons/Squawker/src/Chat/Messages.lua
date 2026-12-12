@@ -221,9 +221,16 @@ local function appendPendingLines(rendered, kind, val, liveZone, entryZoneSuffix
                     or p.channelName
                     or (p.threadId:sub(1, 8) == "channel:" and p.threadId:sub(9) or "Chat"))
                 local chColor = Util.GetChannelColor(chName)
-                local toPrefix = (p.threadId:sub(1, 3) == "dm:")
-                    and ("[To " .. Util.StripRealm(p.threadId:sub(4)) .. "] ")
-                    or ""
+                local toPrefix = ""
+                if p.threadId:sub(1, 3) == "dm:" then
+                    local dmKey = p.threadId:sub(4)
+                    local dmPlayer = Store.GetPlayer and Store.GetPlayer(dmKey) or nil
+                    local rawTarget = Util.ResolveTargetName(dmKey, dmPlayer)
+                    local _, shortTarget = Util.NormalizePlayer(rawTarget)
+                    if type(shortTarget) == "string" and shortTarget ~= "" then
+                        toPrefix = "[To " .. shortTarget .. "] "
+                    end
+                end
                 local bodyText = (isYell and chColor) and ("|cff" .. chColor .. formatted .. "|r") or (toPrefix .. formatted)
                 line = string.format("%s|cff%s[%s]|r %s: %s%s", tsPrefix, chColor, chName, selfName, langPrefix, bodyText)
             else
