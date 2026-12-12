@@ -103,6 +103,8 @@ Open Settings with the gear icon or `/squawk settings`. Some of the options you 
 | --- | --- |
 | `/squawk` | Open or close the Squawker window |
 | `/squawk settings` | Open Settings *(also `options` or `config`)* |
+| `/squawk whatsnew` | Show recent release highlights *(also `changelog`)* |
+| `/squawk reset` | Reset Squawker window size and position to defaults |
 | `/squawk help` | List the available commands *(also `?`)* |
 
 ## Your Data

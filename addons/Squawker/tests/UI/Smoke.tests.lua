@@ -110,6 +110,11 @@ return function(T)
                     ns.UI.CopyDialog.Show("https://example.com")
                     ns.UI.CopyDialog.Hide()
                 end
+                if ns.UI.WhatsNewView and ns.UI.WhatsNewView.Show then
+                    ns.UI.WhatsNewView.Show()
+                    T.assertTrue(ns.UI.WhatsNewView.IsShown(), "WhatsNewView opens cleanly")
+                    ns.UI.WhatsNewView.Hide()
+                end
                 ns.UI.MinimapButton.UpdateUnreadBadge()
                 ns.UI.MinimapButton.Toggle()
                 ns.UI.MinimapButton.Toggle()

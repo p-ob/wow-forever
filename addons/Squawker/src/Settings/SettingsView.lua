@@ -512,9 +512,9 @@ local function updateScrollLayout()
     ui.content:SetHeight(state.contentHeight)
 
     local btnWidth = math.max(90, math.floor((contentW - 28 - 8) / 2))
-    if ui.resetLayoutBtn and ui.showWelcomeBtn then
-        ui.resetLayoutBtn:SetWidth(btnWidth)
+    if ui.showWelcomeBtn and ui.whatsNewBtn then
         ui.showWelcomeBtn:SetWidth(btnWidth)
+        ui.whatsNewBtn:SetWidth(btnWidth)
     end
     if ui.resetSessionBtn and ui.resetAllBtn then
         ui.resetSessionBtn:SetWidth(btnWidth)
@@ -676,6 +676,9 @@ function SettingsWindow.Refresh()
         else
             ui.idleOpacityStepper.setValue("Off")
         end
+    end
+    if ui.showWhatsNewCheck then
+        ui.showWhatsNewCheck.setChecked((not Store.ShouldShowWhatsNew) or Store.ShouldShowWhatsNew())
     end
 
     local total, maxPer, maxTotal, playerCount, archivedCount = Store.GetStorageSummary()
@@ -1275,6 +1278,23 @@ function SettingsWindow.Mount(parentPane)
         end
     )
 
+    ui.showWhatsNewCheck, ly = createCheckboxRow(
+        lowerContent,
+        ly,
+        "Show 'What's New' dialog on updates",
+        "Show What's New on Updates",
+        "Automatically opens a brief release-highlights dialog once after updating Squawker to a new version.",
+        function(val)
+            if Store.SetShowWhatsNew then
+                Store.SetShowWhatsNew(val)
+            end
+            if ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Refresh then
+                ns.UI.WhatsNewView.Refresh()
+            end
+            SettingsWindow.Refresh()
+        end
+    )
+
     ly = ly + 4
     local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
 
@@ -1287,14 +1307,16 @@ function SettingsWindow.Mount(parentPane)
         SettingsWindow.Refresh()
         Util.Print("Window position and size reset to defaults.")
     end)
-    resetLayoutBtn:SetSize(btnWidth, 24)
+    resetLayoutBtn:SetHeight(24)
     resetLayoutBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
+    resetLayoutBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
     Widgets.AttachTooltip(
         resetLayoutBtn,
         "Reset Window Position & Size",
         "Recenters Squawker to its default size and position, unlocks the window, and resets the Player Profile popup position (keeps all saved chat history and settings)."
     )
     ui.resetLayoutBtn = resetLayoutBtn
+    ly = ly + 30
 
     local showWelcomeBtn = Widgets.CreateActionButton(lowerContent, "Show Welcome", function()
         if ns.UI and ns.UI.WelcomeView and ns.UI.WelcomeView.Show then
@@ -1304,13 +1326,27 @@ function SettingsWindow.Mount(parentPane)
         end
     end)
     showWelcomeBtn:SetSize(btnWidth, 24)
-    showWelcomeBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    showWelcomeBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
     Widgets.AttachTooltip(
         showWelcomeBtn,
         "Show Welcome Screen",
         "Re-opens the Squawker Welcome & Quick Setup screen."
     )
     ui.showWelcomeBtn = showWelcomeBtn
+
+    local whatsNewBtn = Widgets.CreateActionButton(lowerContent, "What's New", function()
+        if ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Show then
+            ns.UI.WhatsNewView.Show()
+        end
+    end)
+    whatsNewBtn:SetSize(btnWidth, 24)
+    whatsNewBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    Widgets.AttachTooltip(
+        whatsNewBtn,
+        "What's New",
+        "Opens the release highlights dialog showing recent Squawker updates."
+    )
+    ui.whatsNewBtn = whatsNewBtn
     ly = ly + 32
 
     -- Section 3: Storage & Data

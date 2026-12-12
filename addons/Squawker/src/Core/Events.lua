@@ -84,6 +84,7 @@ end
 
 local loginGroupHydrationPending = false
 local loginGroupHydrationToken = 0
+local whatsNewDeferredForCombat = false
 
 local function isInAnyGroup()
     return ((IsInRaid and IsInRaid()) or (IsInGroup and IsInGroup())) and true or false
@@ -458,6 +459,29 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
         else
             openWelcomeIfUnseen()
         end
+    elseif ns.WhatsNew and ns.WhatsNew.ShouldShowOnLogin then
+        local function openWhatsNewIfDue()
+            if ns.UI and ns.UI.WelcomeView and ns.UI.WelcomeView.IsShown and ns.UI.WelcomeView.IsShown() then
+                return
+            end
+            local shouldShow, release = ns.WhatsNew.ShouldShowOnLogin()
+            if not shouldShow or not release then
+                return
+            end
+            if InCombatLockdown and InCombatLockdown() then
+                whatsNewDeferredForCombat = true
+                return
+            end
+            whatsNewDeferredForCombat = false
+            if ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Show then
+                ns.UI.WhatsNewView.Show(release.version)
+            end
+        end
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.5, openWhatsNewIfDue)
+        else
+            openWhatsNewIfDue()
+        end
     end
     if isInitialLogin and not isReloadingUi and not isInAnyGroup() and C_Timer and C_Timer.After then
         -- On initial login, WoW can hydrate group state slightly after PLAYER_ENTERING_WORLD.
@@ -731,6 +755,18 @@ function HANDLERS.PLAYER_REGEN_ENABLED()
     end
     if ns.Actions and ns.Actions.FlushDeferredDamageMeterVisibility then
         ns.Actions.FlushDeferredDamageMeterVisibility()
+    end
+    if whatsNewDeferredForCombat then
+        whatsNewDeferredForCombat = false
+        if ns.WhatsNew and ns.WhatsNew.ShouldShowOnLogin then
+            local welcomeOpen = ns.UI and ns.UI.WelcomeView and ns.UI.WelcomeView.IsShown and ns.UI.WelcomeView.IsShown()
+            if not welcomeOpen then
+                local shouldShow, release = ns.WhatsNew.ShouldShowOnLogin()
+                if shouldShow and release and ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Show then
+                    ns.UI.WhatsNewView.Show(release.version)
+                end
+            end
+        end
     end
     schedulePartyStatsSnapshot()
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OnCombatEnded then

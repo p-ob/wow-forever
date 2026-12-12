@@ -792,6 +792,11 @@ function Mock.LoadSquawkerCore()
     local files = {
         "Core/Constants.lua",
         "Core/Util.lua",
+        "Core/WhatsNew.lua",
+        "Core/WhatsNew/v1_2_0.lua",
+        "Core/WhatsNew/v1_1_0.lua",
+        "Core/WhatsNew/v1_0_1.lua",
+        "Core/WhatsNew/v1_0_0.lua",
         "Core/Store.lua",
         "Core/Retention.lua",
         "Core/Migrations.lua",
