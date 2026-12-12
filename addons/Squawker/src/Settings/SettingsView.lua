@@ -555,6 +555,10 @@ function SettingsWindow.Refresh()
         ui.enterCheck.checked = Store.GetChatCaptureEnter()
         ui.enterCheck.setChecked(ui.enterCheck.checked)
     end
+    if ui.focusGuardCheck then
+        ui.focusGuardCheck.checked = (not Store.GetAutoReleaseFocusOnMove) or Store.GetAutoReleaseFocusOnMove()
+        ui.focusGuardCheck.setChecked(ui.focusGuardCheck.checked)
+    end
     if ui.foldSpamCheck then
         ui.foldSpamCheck.checked = Store.GetChatFoldSpam()
         ui.foldSpamCheck.setChecked(ui.foldSpamCheck.checked)
@@ -888,6 +892,19 @@ function SettingsWindow.Mount(parentPane)
             Store.SetChatCaptureEnter(checked)
             if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
                 ns.UI.ChatWindow.SyncEnterBinding()
+            end
+        end
+    )
+
+    ui.focusGuardCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Release chat input focus when moving",
+        "Release Chat Focus When Moving",
+        "Automatically exits Squawker's chat box and rewinds accidental movement keys (such as WASD + Space, held movement keys, or clicking and steering in the 3D world) when you try to move your character.",
+        function(checked)
+            if Store.SetAutoReleaseFocusOnMove then
+                Store.SetAutoReleaseFocusOnMove(checked)
             end
         end
     )

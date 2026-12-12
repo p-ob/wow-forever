@@ -37,6 +37,7 @@ Chat\Party\Awards.lua
 Chat\Party\Backfill.lua
 Chat\Actions.lua
 Chat\Typing.lua
+Chat\FocusGuard.lua
 Chat\BlizzardChat.lua
 UI\Widgets.lua
 UI\CopyDialog.lua

@@ -459,6 +459,9 @@ function HANDLERS.ADDON_LOADED(_, loadedName)
     if ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Init then
         ns.UI.SettingsWindow.Init()
     end
+    if ns.FocusGuard and ns.FocusGuard.Init then
+        ns.FocusGuard.Init()
+    end
 end
 
 function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
@@ -542,6 +545,12 @@ function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
     end
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
         ns.UI.ChatWindow.SyncEnterBinding()
+    end
+    if ns.FocusGuard and ns.FocusGuard.InvalidateBindings then
+        ns.FocusGuard.InvalidateBindings()
+    end
+    if ns.FocusGuard and ns.FocusGuard.Init then
+        ns.FocusGuard.Init()
     end
     if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
         ns.Actions.ApplyBlizzardChatVisibility()
@@ -781,6 +790,9 @@ function HANDLERS.UPDATE_CHAT_COLOR()
 end
 
 function HANDLERS.PLAYER_REGEN_DISABLED()
+    if ns.FocusGuard and ns.FocusGuard.OnCombatStarted then
+        ns.FocusGuard.OnCombatStarted()
+    end
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OnCombatStarted then
         ns.UI.MainWindow.OnCombatStarted()
     end
@@ -1006,8 +1018,25 @@ function HANDLERS.LOOT_HISTORY_UPDATE_ENCOUNTER(_, encounterID)
 end
 
 function HANDLERS.UPDATE_BINDINGS()
+    if ns.FocusGuard and ns.FocusGuard.InvalidateBindings then
+        ns.FocusGuard.InvalidateBindings()
+    end
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.SyncEnterBinding then
         ns.UI.ChatWindow.SyncEnterBinding()
+    end
+end
+
+local function onCameraControlStarted()
+    if ns.FocusGuard and ns.FocusGuard.OnCameraOrWorldControl then
+        ns.FocusGuard.OnCameraOrWorldControl()
+    end
+end
+HANDLERS.PLAYER_STARTED_LOOKING = onCameraControlStarted
+HANDLERS.PLAYER_STARTED_TURNING = onCameraControlStarted
+
+function HANDLERS.PLAYER_STARTED_MOVING()
+    if ns.FocusGuard and ns.FocusGuard.OnPlayerStartedMoving then
+        ns.FocusGuard.OnPlayerStartedMoving()
     end
 end
 
@@ -1407,6 +1436,9 @@ local SAFE_REGISTER_EVENTS = {
     UI_INFO_MESSAGE = true,
     CHAT_MSG_ADDON = true,
     BN_CHAT_MSG_ADDON = true,
+    PLAYER_STARTED_LOOKING = true,
+    PLAYER_STARTED_TURNING = true,
+    PLAYER_STARTED_MOVING = true,
 }
 for ev in pairs(BOSS_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
 for ev in pairs(BG_SYSTEM_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end

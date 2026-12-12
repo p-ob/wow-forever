@@ -1180,6 +1180,9 @@ function Widgets.CreateTextInput(parent, opts)
             opts.onBlur(self:GetText() or "", self)
         end)
     end
+    if ns.FocusGuard and ns.FocusGuard.Register then
+        ns.FocusGuard.Register(editBox, { worldOnly = true })
+    end
 
     wrap.editBox = editBox
     wrap.placeholder = placeholderFS
@@ -1322,6 +1325,9 @@ function Widgets.CreateSearchBox(parent, placeholder, onChanged, debounceSeconds
     editBox:SetScript("OnEscapePressed", function(self)
         self:ClearFocus()
     end)
+    if ns.FocusGuard and ns.FocusGuard.Register then
+        ns.FocusGuard.Register(editBox, { worldOnly = true })
+    end
     editBox:SetScript("OnEnterPressed", function(self)
         emitChanged(self:GetText() or "", true)
         self:ClearFocus()

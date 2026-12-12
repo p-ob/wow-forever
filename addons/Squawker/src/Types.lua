@@ -39,6 +39,7 @@
 ---@field lastTab? "chat"|"social"|"analytics"
 ---@field lastThreadId? string
 ---@field captureEnter? boolean
+---@field autoReleaseFocusOnMove? boolean
 ---@field sendTypingIndicators? boolean
 ---@field fontSize? integer
 ---@field fontFamily? string
@@ -799,6 +800,8 @@
 ---@field SetMainActiveTab fun(tab: string)
 ---@field GetChatCaptureEnter fun(): boolean
 ---@field SetChatCaptureEnter fun(enabled: boolean)
+---@field GetAutoReleaseFocusOnMove fun(): boolean
+---@field SetAutoReleaseFocusOnMove fun(enabled: boolean)
 ---@field GetSendTypingIndicators fun(): boolean
 ---@field SetSendTypingIndicators fun(enabled: boolean)
 ---@field GetChatFontSize fun(): integer
@@ -1549,6 +1552,7 @@
 ---@field Util SquawkerUtil
 ---@field Comm? SquawkerComm
 ---@field Typing? SquawkerTyping
+---@field FocusGuard? SquawkerFocusGuard
 ---@field GuildBankSync? SquawkerGuildBankSync
 ---@field PartyBackfill? SquawkerPartyBackfill
 ---@field Store SquawkerStore

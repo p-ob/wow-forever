@@ -834,6 +834,7 @@ function Mock.LoadSquawkerActions(ns)
         "Chat/Party/Backfill.lua",
         "Chat/Actions.lua",
         "Chat/Typing.lua",
+        "Chat/FocusGuard.lua",
         "Chat/BlizzardChat.lua",
     }
     for i = 1, #files do

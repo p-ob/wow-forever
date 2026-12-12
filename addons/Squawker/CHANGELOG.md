@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Automatic chat focus release when trying to move** (#149):
+  - Added `Chat/FocusGuard.lua` (`ns.FocusGuard`) to automatically exit Squawker's input boxes when you try to move your character, preventing frozen movement and `wwwwdd` chat spam (enabled by default, with a **Release chat input focus when moving** toggle in **Settings → Chat & Appearance**).
+  - Immediately releases focus on Squawker's chat and search inputs when clicking in the 3D world (`WorldFrame`), starting camera look/turning (`PLAYER_STARTED_LOOKING` / `PLAYER_STARTED_TURNING`), initiating character movement while idle (`PLAYER_STARTED_MOVING`), or pressing a movement key while mouselooking—while preserving Shift-click item/quest hyperlink insertion and active typing while autorunning.
+  - Detects movement key chords (such as `W+D` or `W+Space` held together) and sustained unmodified movement-key holds/repeats (`wwww`) on Chat and Guild Chat compose inputs using your live WoW movement keybinds (`WASD`, `ESDF`, `ZQSD`, etc.), rewinds only the accidental movement characters so pre-existing drafts stay intact, stops live typing indicators, and briefly flashes the compose border.
 - **Party backfill on mid-run join or `/reload`** (#139):
   - Added `Chat/Party/Backfill.lua` (`ns.PartyBackfill`). After joining a group, reloading, or logging in while grouped, Squawker asks the group for recent party chat, loot rolls, and (on a mid-run join) run stats.
   - One groupmate answers each request: the group leader first, then other members in roster order. The first answer claims the request and cancels the rest, so the channel isn't flooded.
