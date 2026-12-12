@@ -418,5 +418,81 @@ return function(T)
                 T.assertEqual(compose:GetText(), "ef", "disabled FocusGuard never alters text")
             end,
         },
+        {
+            name = "Idle movement-letter drafts survive world clicks, brief rollover overlaps with a lingering first key do not misfire, repeated slash OnKeyDown is exempt, and non-printable live bindings do not reinstate WASD",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                ChatUI.state.activeThreadId = "channel:General"
+                local compose = ChatUI.ui.composeInput
+
+                -- 1. Tapping "was " (all default movement letters), releasing all keys, waiting >= 0.6s,
+                --    and clicking the 3D world releases focus WITHOUT erasing the committed "was " draft.
+                focusBox(compose)
+                typeNormally(compose, "was ")
+                T.assertEqual(compose:GetText(), "was ", "'was ' typed cleanly")
+                Mock.AdvanceTime(1.0, true)
+                ns.FocusGuard.OnWorldMouseDown("LeftButton")
+                T.assertFalse(compose:HasFocus(), "world click releases focus")
+                T.assertEqual(compose:GetText(), "was ", "idle 'was ' draft preserved on world click")
+                T.assertEqual(ChatUI.state.drafts["channel:General"], "was ", "stored thread draft preserved")
+
+                -- 2. Brief rollover overlap (W down at 0ms, D down at 30ms, D up at 70ms, W held to 180ms)
+                --    must NOT fire the chord timer at 150ms once fewer than 2 movement keys remain held.
+                compose:SetText("")
+                focusBox(compose)
+                pressKeyDown(compose, "W", "w")
+                Mock.AdvanceTime(0.03, true)
+                pressKeyDown(compose, "D", "d")
+                Mock.AdvanceTime(0.04, true)
+                releaseKey(compose, "D")
+                Mock.AdvanceTime(0.11, true) -- t = 0.18s (> 0.15s chord threshold, < 0.36s single-key threshold)
+                T.assertTrue(compose:HasFocus(), "releasing second rollover key before chord threshold prevents chord release")
+                T.assertEqual(compose:GetText(), "wd", "'wd' preserved")
+                releaseKey(compose, "W")
+
+                -- 3. Repeated OnKeyDown events past the hold threshold on a slash command ("/ww...") stay exempt.
+                compose:SetText("")
+                focusBox(compose)
+                tapProseChar(compose, "/")
+                pressKeyDown(compose, "W", "w")
+                Mock.AdvanceTime(0.20, true)
+                pressKeyDown(compose, "W", "w")
+                Mock.AdvanceTime(0.25, true) -- total hold 0.45s (> 0.36s hold threshold)
+                pressKeyDown(compose, "W", "w")
+                releaseKey(compose, "W")
+                T.assertTrue(compose:HasFocus(), "repeated OnKeyDown on slash command stays focused")
+                T.assertEqual(compose:GetText(), "/www", "slash command text preserved")
+
+                -- 4. Live bindings using only non-printable / modified keys (arrows + NUMPAD0) do NOT reinstate WASD defaults.
+                local arrowBinds = {
+                    MOVEFORWARD = "UP",
+                    MOVEBACKWARD = "DOWN",
+                    TURNLEFT = "LEFT",
+                    TURNRIGHT = "RIGHT",
+                    JUMP = "NUMPAD0",
+                    TOGGLEAUTORUN = "SHIFT-SPACE",
+                }
+                Mock.Stub("GetBindingKey", function(action)
+                    return arrowBinds[action]
+                end)
+                ns.FocusGuard.InvalidateBindings()
+
+                compose:SetText("")
+                focusBox(compose)
+                pressKeyDown(compose, "W", "w")
+                repeatChar(compose, "w")
+                repeatChar(compose, "w")
+                repeatChar(compose, "w")
+                Mock.AdvanceTime(0.45, true)
+                releaseKey(compose, "W")
+                T.assertTrue(compose:HasFocus(), "arrow-key player holding W is not unfocused")
+                T.assertEqual(compose:GetText(), "wwww", "arrow-key player 'wwww' preserved")
+            end,
+        },
     })
 end

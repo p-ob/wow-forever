@@ -166,14 +166,13 @@ function FocusGuard.GetMovementKeyMap()
     local keyMap = {}
     ---@type table<string, SquawkerFocusGuardKeyInfo>
     local charMap = {}
-    local foundAny = false
+    local lookupSucceeded = false
 
     local function addKey(rawKey)
         local info = parsePrintableMovementKey(rawKey)
         if info then
             keyMap[info.key] = info
             charMap[info.char] = info
-            foundAny = true
         end
     end
 
@@ -183,6 +182,7 @@ function FocusGuard.GetMovementKeyMap()
                 return { GetBindingKey(MOVEMENT_ACTIONS[i]) }
             end)
             if ok and type(keys) == "table" then
+                lookupSucceeded = true
                 for j = 1, #keys do
                     addKey(keys[j])
                 end
@@ -190,7 +190,7 @@ function FocusGuard.GetMovementKeyMap()
         end
     end
 
-    if not foundAny then
+    if not lookupSucceeded then
         for i = 1, #DEFAULT_MOVEMENT_KEYS do
             addKey(DEFAULT_MOVEMENT_KEYS[i])
         end
@@ -221,6 +221,14 @@ local function commitCleanSnapshot(entry, textOverride)
     entry.burstPrimaryKey = nil
     entry.burstPrimaryDownAt = 0
     entry.timerToken = entry.timerToken + 1
+end
+
+---@param entry SquawkerFocusGuardEntry
+---@param textOverride? string
+local function commitIdleBurstIfDue(entry, textOverride)
+    if entry.burstActive and entry.heldMoveCount == 0 and (nowTime() - entry.lastInputAt) >= IDLE_COMMIT_SECONDS then
+        commitCleanSnapshot(entry, textOverride)
+    end
 end
 
 ---@param entry SquawkerFocusGuardEntry
@@ -264,6 +272,7 @@ local function triggerRelease(entry, doRollback, flashBorder)
         return false
     end
 
+    commitIdleBurstIfDue(entry)
     clearHeldKeys(entry)
 
     if doRollback and not entry.worldOnly and entry.burstActive then
@@ -384,9 +393,7 @@ local function installKeyboardHooks(entry)
 
         local now = nowTime()
         -- If a previous burst sat idle without any held movement keys, commit it before starting fresh
-        if entry.burstActive and entry.heldMoveCount == 0 and (now - entry.lastInputAt) >= IDLE_COMMIT_SECONDS then
-            commitCleanSnapshot(entry, self:GetText() or "")
-        end
+        commitIdleBurstIfDue(entry, self:GetText() or "")
 
         -- 1. Mouselook + any movement key is an immediate, unambiguous movement attempt
         if isMouselookActive() then
@@ -405,7 +412,8 @@ local function installKeyboardHooks(entry)
         if existingDownAt then
             -- OS key-repeat fired OnKeyDown again while the key remained physically held
             local holdThreshold = isInCombat() and SINGLE_HOLD_COMBAT_SECONDS or SINGLE_HOLD_SECONDS
-            if entry.burstActive
+            if not isSlashCommand
+                and entry.burstActive
                 and entry.burstSingleCharOnly
                 and (not moveInfo.isSpace or entry.cleanText == "")
                 and (now - existingDownAt) >= holdThreshold
@@ -461,7 +469,11 @@ local function installKeyboardHooks(entry)
                 local token = entry.timerToken
                 local waitSeconds = math.max(0.01, chordThreshold - elapsedHold)
                 C_Timer.After(waitSeconds, function()
-                    if entry.timerToken ~= token or not FocusGuard.IsEnabled() or not entry.burstChorded then
+                    if entry.timerToken ~= token
+                        or not FocusGuard.IsEnabled()
+                        or not entry.burstChorded
+                        or entry.heldMoveCount < 2
+                    then
                         return
                     end
                     local oldest = getOldestHeldDownAt(entry)
@@ -488,6 +500,9 @@ local function installKeyboardHooks(entry)
         end
         entry.heldMoveKeys[key] = nil
         entry.heldMoveCount = math.max(0, entry.heldMoveCount - 1)
+        if entry.heldMoveCount < 2 then
+            entry.burstChorded = false
+        end
         local heldFor = nowTime() - downAt
         if entry.heldMoveCount == 0 then
             entry.burstPrimaryKey = nil
@@ -691,8 +706,11 @@ end
 function FocusGuard.OnCombatStarted()
     for i = 1, #entries do
         local entry = entries[i]
-        if not entry.worldOnly and not entry.burstActive and entry.editBox and entry.editBox.HasFocus and entry.editBox:HasFocus() then
-            commitCleanSnapshot(entry)
+        if not entry.worldOnly and entry.editBox and entry.editBox.HasFocus and entry.editBox:HasFocus() then
+            commitIdleBurstIfDue(entry)
+            if not entry.burstActive then
+                commitCleanSnapshot(entry)
+            end
         end
     end
 end
