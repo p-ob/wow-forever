@@ -32,6 +32,8 @@ local state = {
     applyingCollapse = false,
     isDragging = false,
     isResizing = false,
+    resizingViaEdge = false,
+    inCombat = false,
     resizeTimerPending = false,
     pendingResizeW = nil,
     pendingResizeH = nil,
@@ -196,6 +198,26 @@ local function notifyActivate(tab)
     end
 end
 
+---@return boolean
+local function isInCombat()
+    if state.inCombat then
+        return true
+    end
+    return (InCombatLockdown and InCombatLockdown()) and true or false
+end
+
+local function syncResizeHandles()
+    local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
+    local showGrip = (not state.isCollapsed) and (not locked)
+    local showEdges = showGrip and (not isInCombat())
+    if ui.resizeHandle then
+        ui.resizeHandle:SetShown(showGrip)
+    end
+    if ui.resizeEdges then
+        ui.resizeEdges:SetShown(showEdges)
+    end
+end
+
 ---@param collapsed boolean
 ---@param skipPersist? boolean
 ---@param skipSound? boolean
@@ -222,25 +244,14 @@ local function applyCollapsedState(collapsed, skipPersist, skipSound, isCombatAu
         if ui.body then
             ui.body:Hide()
         end
-        if ui.resizeHandle then
-            ui.resizeHandle:Hide()
-        end
-        if ui.resizeEdges then
-            ui.resizeEdges:Hide()
-        end
+        syncResizeHandles()
         ui.frame:SetHeight(Layout.TITLE_HEIGHT + 8)
     else
         ui.frame:SetHeight(state.expandedHeight or Layout.CHAT_HEIGHT)
         if ui.body then
             ui.body:Show()
         end
-        local locked = Store.GetWindowLocked and Store.GetWindowLocked() or false
-        if ui.resizeHandle then
-            ui.resizeHandle:SetShown(not locked)
-        end
-        if ui.resizeEdges then
-            ui.resizeEdges:SetShown(not locked)
-        end
+        syncResizeHandles()
     end
     state.applyingCollapse = false
 
@@ -334,6 +345,11 @@ end
 ---@return Frame?
 function MainWindow.GetFrame()
     return ui.frame
+end
+
+---@return Button? resizeHandle, table? resizeEdges
+function MainWindow.GetResizeControls()
+    return ui.resizeHandle, ui.resizeEdges
 end
 
 ---@return "chat"|"social"|"analytics"|"settings"
@@ -600,6 +616,17 @@ function MainWindow.ApplyOpacity()
 end
 
 function MainWindow.OnCombatStarted()
+    state.inCombat = true
+    if state.isResizing and state.resizingViaEdge and ui.frame then
+        ui.frame:StopMovingOrSizing()
+        if ui.onResizeStop then
+            ui.onResizeStop()
+        else
+            state.isResizing = false
+            state.resizingViaEdge = false
+        end
+    end
+    syncResizeHandles()
     if not (Store.GetAutoCollapseInCombat and Store.GetAutoCollapseInCombat()) then
         return
     end
@@ -610,13 +637,15 @@ function MainWindow.OnCombatStarted()
 end
 
 function MainWindow.OnCombatEnded()
-    if not state.combatAutoCollapsed then
-        return
+    state.inCombat = false
+    if state.combatAutoCollapsed then
+        state.combatAutoCollapsed = false
+        if ui.frame and ui.frame:IsShown() and state.isCollapsed then
+            applyCollapsedState(false, true, true, true)
+            return
+        end
     end
-    state.combatAutoCollapsed = false
-    if ui.frame and ui.frame:IsShown() and state.isCollapsed then
-        applyCollapsedState(false, true, true, true)
-    end
+    syncResizeHandles()
 end
 
 function MainWindow.ApplyLockState()
@@ -625,13 +654,7 @@ function MainWindow.ApplyLockState()
         ui.frame:SetMovable(not locked)
         ui.frame:SetResizable(not locked)
     end
-    local showResize = (not state.isCollapsed) and (not locked)
-    if ui.resizeHandle then
-        ui.resizeHandle:SetShown(showResize)
-    end
-    if ui.resizeEdges then
-        ui.resizeEdges:SetShown(showResize)
-    end
+    syncResizeHandles()
 end
 
 ---@param opts? { fullChat?: boolean }
@@ -906,6 +929,7 @@ function MainWindow.Init()
     local initH = math.max(minH, math.min(maxH, cfg.height or Layout.CHAT_HEIGHT))
     state.expandedWidth = initW
     state.expandedHeight = initH
+    state.inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
     state.activeTab = Store.GetMainActiveTab()
     state.previousTab = state.activeTab
 
@@ -1080,14 +1104,16 @@ function MainWindow.Init()
         end
     end
 
-    local function onResizeStart()
+    local function onResizeStart(viaEdge)
         state.isResizing = true
+        state.resizingViaEdge = viaEdge and true or false
         if UI.AnalyticsView and UI.AnalyticsView.HideDropdown then
             UI.AnalyticsView.HideDropdown()
         end
     end
     local function onResizeStop()
         state.isResizing = false
+        state.resizingViaEdge = false
         state.pendingResizeW = nil
         state.pendingResizeH = nil
         if not ui.frame or state.isCollapsed then
@@ -1108,11 +1134,16 @@ function MainWindow.Init()
             end
         end
     end
+    ui.onResizeStop = onResizeStop
 
     -- Bottom-right resize grip + all-edges/corners resize handles
-    ui.resizeHandle = Widgets.CreateResizeHandle(frame, onResizeStart, onResizeStop)
+    ui.resizeHandle = Widgets.CreateResizeHandle(frame, function()
+        onResizeStart(false)
+    end, onResizeStop)
     if Widgets.CreateResizeEdges then
-        ui.resizeEdges = Widgets.CreateResizeEdges(frame, onResizeStart, onResizeStop)
+        ui.resizeEdges = Widgets.CreateResizeEdges(frame, function()
+            onResizeStart(true)
+        end, onResizeStop)
     end
 
     frame:SetScript("OnSizeChanged", function(_, w, h)

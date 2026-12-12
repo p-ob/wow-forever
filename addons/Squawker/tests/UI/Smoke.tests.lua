@@ -851,5 +851,115 @@ return function(T)
                 T.assertEqual(#active.messages, 2, "chat log holds both pre- and post-reset messages")
             end,
         },
+        {
+            name = "Combat locks all-edge resize handles while keeping the bottom-right resize icon active",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                mw.Show("chat")
+                local mainFrame = mw.GetFrame()
+                local resizeHandle, resizeEdges = mw.GetResizeControls()
+                T.assertNotNil(resizeHandle, "bottom-right resize icon handle exists")
+                T.assertNotNil(resizeEdges, "all-edge resize handle group exists")
+
+                local function assertAllEdgesShown(expected, msg)
+                    for point, btn in pairs(resizeEdges.handles) do
+                        T.assertEqual(btn:IsShown(), expected, msg .. " (" .. point .. ")")
+                    end
+                end
+
+                -- Out of combat (unlocked, expanded): both bottom-right icon and all edge handles are shown
+                T.assertTrue(resizeHandle:IsShown(), "bottom-right resize icon shown out of combat")
+                assertAllEdgesShown(true, "edge resize handles shown out of combat")
+
+                -- Entering combat hides all edge/corner handles, keeps bottom-right icon shown and frame resizable
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                T.assertTrue(resizeHandle:IsShown(), "bottom-right resize icon stays shown in combat")
+                T.assertTrue(mainFrame:IsResizable(), "main frame remains resizable in combat for bottom-right icon")
+                assertAllEdgesShown(false, "edge resize handles hidden in combat")
+
+                -- Collapse/expand and ApplyLockState while in combat keep edge handles hidden
+                mw.ToggleCollapse()
+                T.assertFalse(resizeHandle:IsShown(), "bottom-right resize icon hidden while collapsed")
+                assertAllEdgesShown(false, "edge resize handles hidden while collapsed")
+                mw.ToggleCollapse()
+                T.assertTrue(resizeHandle:IsShown(), "bottom-right resize icon restored on expand in combat")
+                assertAllEdgesShown(false, "edge resize handles remain hidden after expand in combat")
+
+                mw.ApplyLockState()
+                T.assertTrue(resizeHandle:IsShown(), "bottom-right resize icon stays shown after ApplyLockState in combat")
+                assertAllEdgesShown(false, "edge resize handles stay hidden after ApplyLockState in combat")
+
+                -- Leaving combat restores all edge/corner resize handles
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(resizeHandle:IsShown(), "bottom-right resize icon shown after combat")
+                assertAllEdgesShown(true, "edge resize handles restored after combat")
+
+                -- Mid-drag edge resize is cleanly stopped when combat starts
+                local stopCalls = 0
+                local origStop = mainFrame.StopMovingOrSizing
+                mainFrame.StopMovingOrSizing = function(self)
+                    stopCalls = stopCalls + 1
+                    if origStop then
+                        origStop(self)
+                    end
+                end
+
+                local topEdge = resizeEdges.handles.TOP
+                topEdge:GetScript("OnMouseDown")(topEdge, "LeftButton")
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                T.assertEqual(stopCalls, 1, "active edge resize stopped when combat starts")
+                assertAllEdgesShown(false, "edge resize handles hidden after cancelling mid-drag on combat start")
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+
+                -- Mid-drag bottom-right icon resize is NOT interrupted when combat starts
+                resizeHandle:GetScript("OnMouseDown")(resizeHandle, "LeftButton")
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                T.assertEqual(stopCalls, 1, "bottom-right icon resize is not interrupted by combat start")
+                T.assertTrue(resizeHandle:IsShown(), "bottom-right icon stays shown during combat resize")
+                resizeHandle:GetScript("OnMouseUp")(resizeHandle, "LeftButton")
+                T.assertEqual(stopCalls, 2, "bottom-right icon resize stops normally on mouse up")
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+
+                -- Explicit Window Lock still hides both bottom-right icon and edge handles
+                ns.Store.SetWindowLocked(true)
+                mw.ApplyLockState()
+                T.assertFalse(resizeHandle:IsShown(), "bottom-right icon hidden when window is locked")
+                assertAllEdgesShown(false, "edge resize handles hidden when window is locked")
+                Mock.FireEvent("PLAYER_REGEN_DISABLED")
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+                T.assertFalse(resizeHandle:IsShown(), "bottom-right icon stays hidden after combat while locked")
+                assertAllEdgesShown(false, "edge resize handles stay hidden after combat while locked")
+
+                -- Fresh initialization mid-combat (/reload in combat): InCombatLockdown() alone locks edge handles
+                Mock.Reset()
+                local inCombatLockdown = true
+                Mock.Stub("InCombatLockdown", function()
+                    return inCombatLockdown
+                end)
+                local nsReload = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mwReload = nsReload.UI.MainWindow
+                mwReload.Show("chat")
+                local reloadGrip, reloadEdges = mwReload.GetResizeControls()
+                T.assertTrue(reloadGrip:IsShown(), "bottom-right icon available after /reload in combat")
+                for point, btn in pairs(reloadEdges.handles) do
+                    T.assertFalse(btn:IsShown(), "edge resize handle hidden after /reload in combat (" .. point .. ")")
+                end
+
+                inCombatLockdown = false
+                Mock.FireEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(reloadGrip:IsShown(), "bottom-right icon remains shown after combat ends post-reload")
+                for point, btn in pairs(reloadEdges.handles) do
+                    T.assertTrue(btn:IsShown(), "edge resize handle restored on PLAYER_REGEN_ENABLED post-reload (" .. point .. ")")
+                end
+            end,
+        },
     })
 end
