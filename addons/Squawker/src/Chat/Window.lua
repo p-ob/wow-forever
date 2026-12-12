@@ -78,6 +78,8 @@ local state = {
     effectiveOrientation = "horizontal",
     liveZoneName = nil,
     liveZoneEnteredAt = nil,
+    liveZoneEnteredSeq = nil,
+    liveZoneIsTransition = false,
 }
 
 ---@diagnostic disable-next-line: missing-fields
@@ -98,8 +100,10 @@ function ChatUI.RecordLiveZone(zoneName, atTs)
         return
     end
     if state.liveZoneName ~= zoneName then
+        state.liveZoneIsTransition = (state.liveZoneName ~= nil)
         state.liveZoneName = zoneName
         state.liveZoneEnteredAt = atTs or time()
+        state.liveZoneEnteredSeq = Util.NextEventSeq()
     end
 end
 

@@ -446,7 +446,7 @@ local function recordOwnedLogMessage(listKey, maxLen, kind, text, trimText, play
 
     local senderKey, senderName, senderClass, isSelf = resolveLogSender(playerName, guid)
     db[listKey] = db[listKey] or {}
-    Util.PushBounded(db[listKey], {
+    local entry = {
         t = time(),
         kind = kind,
         m = body,
@@ -454,7 +454,9 @@ local function recordOwnedLogMessage(listKey, maxLen, kind, text, trimText, play
         senderKey = senderKey,
         senderName = senderName,
         senderClass = senderClass,
-    }, maxLen)
+    }
+    Util.StampEventSeq(entry)
+    Util.PushBounded(db[listKey], entry, maxLen)
     return true, isSelf
 end
 

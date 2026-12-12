@@ -1718,3 +1718,34 @@ function Util.ParseItemLinkMeta(itemLink)
 
     return itemName, itemID, quality, icon
 end
+
+local eventSeqCounter = 0
+local eventSeqByObj = setmetatable({}, { __mode = "k" })
+
+---Returns a strictly increasing session-scoped sequence number for ordering same-second events.
+---@return integer
+function Util.NextEventSeq()
+    eventSeqCounter = eventSeqCounter + 1
+    return eventSeqCounter
+end
+
+---Stamps an in-memory object with the next session sequence number (without mutating SavedVariables).
+---@param obj table?
+---@return integer
+function Util.StampEventSeq(obj)
+    local seq = Util.NextEventSeq()
+    if type(obj) == "table" then
+        eventSeqByObj[obj] = seq
+    end
+    return seq
+end
+
+---Returns the session sequence number previously stamped on `obj`, or nil if none.
+---@param obj table?
+---@return integer?
+function Util.GetEventSeq(obj)
+    if type(obj) ~= "table" then
+        return nil
+    end
+    return eventSeqByObj[obj]
+end

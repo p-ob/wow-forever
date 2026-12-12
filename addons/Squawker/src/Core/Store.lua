@@ -1121,6 +1121,7 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         m = text,
     }
     table.insert(p.messages, msgRecord)
+    Util.StampEventSeq(msgRecord)
     playersWithMessages[playerKey] = true
     if type(lineID) == "number" and lineID > 0 then
         sessionMessageLineIDs[msgRecord] = lineID
