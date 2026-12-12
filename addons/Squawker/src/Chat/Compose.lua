@@ -1048,7 +1048,7 @@ local function sendFromComposeBox()
             sent, unsentRemainder = Actions.SendRaidWarning(text)
             local ap = Store.GetActiveParty and Store.GetActiveParty() or nil
             pendingThreadId = ap and ("party:" .. ap.id) or nil
-            pendingChannelName = "Raid"
+            pendingChannelName = "RaidWarning"
         else
             local langId, langName, isNonDefault = nil, nil, false
             if ct == "SAY" or ct == "YELL" then
@@ -1060,7 +1060,7 @@ local function sendFromComposeBox()
             end
             if ct == "SAY" or ct == "YELL" then
                 pendingThreadId = "channel:Local"
-                pendingChannelName = (ct == "YELL") and "Yell" or "Say"
+                pendingChannelName = (ct == "YELL") and "Yell" or "Local"
             elseif ct == "GUILD" then
                 pendingThreadId = "channel:Guild"
                 pendingChannelName = "Guild"
@@ -1098,21 +1098,23 @@ local function sendFromComposeBox()
     elseif kind == "party" then
         local party = Store.GetPartyById(val)
         if party and party.active then
+            local isRaidWarn = false
             if state.groupSendMode == "RAID_WARNING" then
                 sent, unsentRemainder = Actions.SendRaidWarning(text)
+                isRaidWarn = true
             else
                 sent, unsentRemainder = Actions.SendGroupChat(text, party.category)
             end
             pendingThreadId = state.activeThreadId
             local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
-            pendingChannelName = (party.category == instCat) and "Instance" or (party.isRaid and "Raid" or "Party")
+            pendingChannelName = isRaidWarn and "RaidWarning" or ((party.category == instCat) and "Instance" or (party.isRaid and "Raid" or "Party"))
         end
     elseif kind == "channel" then
         if val == "Local" then
             local langId, langName, isNonDefault = ChatUI.GetActiveSpokenLanguage()
             sent, unsentRemainder = Actions.SendChat(text, state.localSubMode, nil, langId)
             pendingThreadId = "channel:Local"
-            pendingChannelName = (state.localSubMode == "YELL") and "Yell" or "Say"
+            pendingChannelName = (state.localSubMode == "YELL") and "Yell" or "Local"
             if isNonDefault and langName then
                 pendingLangName = langName
             end
