@@ -48,10 +48,12 @@ return function(T)
                 T.assertEqual(id1, id2, "realm suffix and whitespace normalize identically")
                 T.assertEqual(id1, id3, "chat formatting and [To X] prefix normalize identically")
 
-                -- BNet messages normalize sender to "bnet" so both sides compute the same ID
-                local bn1 = ns.Interactions.ComputeMessageId("Me-Camelot", 1700000010, "gg!", { isBNet = true })
-                local bn2 = ns.Interactions.ComputeMessageId("Friend#1234", 1700000010, "gg!", { isBNet = true })
-                T.assertEqual(bn1, bn2, "BNet messages match across both sides")
+                -- BNet messages distinguish sender BattleTags so Alice and Bob saying "gg!" do not collide
+                local bnAlice1 = ns.Interactions.ComputeMessageId("Alice#1234", 1700000010, "gg!", { isBNet = true })
+                local bnAlice2 = ns.Interactions.ComputeMessageId("alice#1234", 1700000010, "gg!", { isBNet = true })
+                local bnBob = ns.Interactions.ComputeMessageId("Bob#5678", 1700000010, "gg!", { isBNet = true })
+                T.assertEqual(bnAlice1, bnAlice2, "BNet BattleTag normalizes case-insensitively")
+                T.assertTrue(bnAlice1 ~= bnBob, "different BNet participants produce distinct fingerprints")
 
                 -- Candidate IDs include +/- 1 bucket for clock skew tolerance
                 local candidates = ns.Interactions.GetCandidateMessageIds("Thrall-Camelot", 1700000015, "Anyone up for SM?")
@@ -212,6 +214,51 @@ return function(T)
                 local _, sent = ns.Interactions.ToggleReaction("channel:General", "thrall:100:abcd1234", "check")
                 T.assertFalse(sent, "no addon packet sent on General")
                 T.assertEqual(#api.sent, 0, "zero packets sent")
+            end,
+        },
+        {
+            name = "Lockdown rejects reaction commit, multi-bucket self-removal works, and forged RPLs are dropped",
+            fn = function()
+                Mock.Reset()
+                local api = setupCommAPIs()
+                _G.IsInGuild = function() return true end
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                ns.Comm.ResetState()
+                ns.Interactions.ResetState()
+
+                -- 1. Lockdown prevents local reaction commit when Comm.Send rejects
+                api.setLockdown(true)
+                local msgId = ns.Interactions.ComputeMessageId("Thrall-Camelot", 1700000300, "Boss pull!")
+                local addedLocked, sentLocked = ns.Interactions.ToggleReaction("channel:Guild", msgId, "check")
+                T.assertFalse(addedLocked, "reaction not committed during lockdown")
+                T.assertFalse(sentLocked, "packet rejected during lockdown")
+                local sumsLocked = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", 1700000300, "Boss pull!")
+                T.assertEqual(#sumsLocked, 0, "no stale local pill after rejected send")
+                api.setLockdown(false)
+
+                -- 2. Self-reaction on adjacent bucket is cleanly removed even when peer populates primary bucket
+                local adjId = ns.Interactions.ComputeMessageId("Thrall-Camelot", 1700000300, "Boss pull!", { bucketOffset = -1 })
+                local primaryId = ns.Interactions.ComputeMessageId("Thrall-Camelot", 1700000300, "Boss pull!", { bucketOffset = 0 })
+                ns.Interactions.ToggleReaction("channel:Guild", adjId, "star")
+                ns.Comm.OnAddonMessage("SQWK", "S1|RXN|+|star|" .. primaryId, "GUILD", "Jaina-Camelot")
+                local cids = ns.Interactions.GetCandidateMessageIds("Thrall-Camelot", 1700000300, "Boss pull!")
+                local sumsBefore = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", 1700000300, "Boss pull!")
+                T.assertEqual(sumsBefore[1].count, 2, "merged count is 2 across buckets")
+                T.assertTrue(sumsBefore[1].reactedBySelf, "self reacted before toggle")
+
+                local addedAfter, sentAfter = ns.Interactions.ToggleReaction("channel:Guild", primaryId, "star", { candidateIds = cids })
+                T.assertFalse(addedAfter, "toggle removed self-reaction instead of duplicating")
+                T.assertTrue(sentAfter, "removal sent")
+                local sumsAfter = ns.Interactions.GetReactionsForMessage("channel:Guild", "Thrall-Camelot", 1700000300, "Boss pull!")
+                T.assertEqual(sumsAfter[1].count, 1, "only peer reaction remains")
+                T.assertFalse(sumsAfter[1].reactedBySelf, "self reaction cleared")
+
+                -- 3. Forged RPL from Uther targeting Thrall's message is ignored
+                local thrallMsgId = ns.Interactions.ComputeMessageId("Thrall-Camelot", 1700000400, "Real message")
+                ns.Comm.OnAddonMessage("SQWK", "S1|RPL|" .. thrallMsgId .. "|abc:1:12345678|Spoof|Fake quote", "GUILD", "Uther-Camelot")
+                local forged = ns.Interactions.GetReplyForMessage("channel:Guild", "Thrall-Camelot", 1700000400, "Real message")
+                T.assertTrue(forged == nil, "forged RPL from non-author sender rejected")
             end,
         },
     })

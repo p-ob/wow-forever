@@ -130,18 +130,36 @@ local function normalizeTextForHash(rawText)
     return trimmed
 end
 
+---Returns the local player's lowercased BattleTag when available via `BNGetInfo()`.
+---@return string?
+function Interactions.GetSelfBNetKey()
+    if BNGetInfo then
+        local ok, _, battleTag = pcall(BNGetInfo)
+        if ok and not Util.HasSecret(battleTag) and type(battleTag) == "string" and battleTag ~= "" then
+            return battleTag:lower()
+        end
+    end
+    return nil
+end
+
 ---@param senderKey? string
 ---@param isBNet? boolean
 ---@return string
 local function normalizeSenderSlug(senderKey, isBNet)
     if isBNet then
+        if type(senderKey) == "string" and senderKey ~= "" then
+            local clean = senderKey:lower():gsub("^bnet:", ""):gsub("[:|%s]+", "")
+            if clean ~= "" then
+                return "bn-" .. clean:sub(1, 24)
+            end
+        end
         return "bnet"
     end
     if type(senderKey) ~= "string" or senderKey == "" then
         return "unknown"
     end
     local short = Util.StripRealm(senderKey):lower()
-    short = short:gsub("[|%s]+", "")
+    short = short:gsub("[:|%s]+", "")
     if short == "" then
         return "unknown"
     end
@@ -414,6 +432,7 @@ local function applyReaction(threadId, msgId, reactionId, op, actorLookup, actor
 end
 
 ---Toggles the local player's reaction on a message and broadcasts the change over `ns.Comm`.
+---Commits local state only after `Comm.Send` accepts the packet so local UI stays in sync with peers.
 ---@param threadId string
 ---@param msgId string
 ---@param reactionId string
@@ -427,15 +446,72 @@ function Interactions.ToggleReaction(threadId, msgId, reactionId, opts)
         return false, false
     end
 
+    local channel, target = Interactions.ResolveOutgoingTarget(threadId, opts)
+    if not channel or not (Comm and Comm.Send) then
+        return false, false
+    end
+
     local selfLookup, selfName = getSelfActor()
 
-    -- If a peer already reacted under an adjacent bucket candidate ID, reuse that exact ID
-    -- so counts merge cleanly across clock skew.
-    local effectiveMsgId = msgId
-    local tMap = reactionsByThread[threadId]
-    if tMap and opts and type(opts.candidateIds) == "table" then
+    -- Collect deduplicated candidate IDs (always including msgId)
+    ---@type string[]
+    local candidates = {}
+    local seen = {}
+    if opts and type(opts.candidateIds) == "table" then
         for i = 1, #opts.candidateIds do
             local cid = opts.candidateIds[i]
+            if type(cid) == "string" and cid ~= "" and not seen[cid] then
+                seen[cid] = true
+                table.insert(candidates, cid)
+            end
+        end
+    end
+    if not seen[msgId] then
+        table.insert(candidates, 1, msgId)
+    end
+
+    local tMap = reactionsByThread[threadId]
+
+    -- Check self membership across ALL candidate IDs so an adjacent-bucket self-reaction
+    -- is cleanly removed instead of adding a duplicate on another bucket.
+    ---@type string[]
+    local existingSelfIds = {}
+    if tMap then
+        for i = 1, #candidates do
+            local cid = candidates[i]
+            local mMap = tMap[cid]
+            local rMap = mMap and mMap[reactionId] or nil
+            if rMap and rMap[selfLookup] ~= nil then
+                table.insert(existingSelfIds, cid)
+            end
+        end
+    end
+
+    if #existingSelfIds > 0 then
+        local anySent = false
+        local anyChanged = false
+        for i = 1, #existingSelfIds do
+            local cid = existingSelfIds[i]
+            local payload = "-|" .. reactionId .. "|" .. cid
+            if Comm.Send("RXN", payload, channel, target) then
+                anySent = true
+                if applyReaction(threadId, cid, reactionId, "-", selfLookup, selfName, true) then
+                    anyChanged = true
+                end
+            end
+        end
+        if anyChanged then
+            notifyListeners(threadId)
+        end
+        return false, anySent
+    end
+
+    -- Adding a reaction: if a peer already reacted under an adjacent candidate ID, reuse
+    -- that exact ID so counts merge cleanly across clock skew.
+    local effectiveMsgId = msgId
+    if tMap then
+        for i = 1, #candidates do
+            local cid = candidates[i]
             if tMap[cid] then
                 effectiveMsgId = cid
                 break
@@ -443,21 +519,14 @@ function Interactions.ToggleReaction(threadId, msgId, reactionId, opts)
         end
     end
 
-    local mMap = tMap and tMap[effectiveMsgId] or nil
-    local rMap = mMap and mMap[reactionId] or nil
-    local alreadyReacted = (rMap and rMap[selfLookup] ~= nil) and true or false
-    local op = alreadyReacted and "-" or "+"
-
-    applyReaction(threadId, effectiveMsgId, reactionId, op, selfLookup, selfName, true)
-    notifyListeners(threadId)
-
-    local channel, target = Interactions.ResolveOutgoingTarget(threadId, opts)
-    local sent = false
-    if channel and Comm and Comm.Send then
-        local payload = op .. "|" .. reactionId .. "|" .. effectiveMsgId
-        sent = Comm.Send("RXN", payload, channel, target) and true or false
+    local payload = "+|" .. reactionId .. "|" .. effectiveMsgId
+    local sent = Comm.Send("RXN", payload, channel, target) and true or false
+    if not sent then
+        return false, false
     end
-    return (op == "+"), sent
+    applyReaction(threadId, effectiveMsgId, reactionId, "+", selfLookup, selfName, true)
+    notifyListeners(threadId)
+    return true, true
 end
 
 ---Returns aggregated reaction pills for a message (checking +/- 1 bucket for clock skew).
@@ -572,9 +641,11 @@ function Interactions.SendReplyLink(threadId, sentText, targetRef, opts)
     end
     local kind = parseThreadId(threadId)
     local isBNet = (kind == "bnet")
-    local selfFull = Util.GetSelfIdentity and Util.GetSelfIdentity() or "You"
+    local selfSenderKey = isBNet
+        and Interactions.GetSelfBNetKey()
+        or (Util.GetSelfIdentity and Util.GetSelfIdentity() or "You")
     local ts = (opts and type(opts.timestamp) == "number") and opts.timestamp or (time and time() or 0)
-    local replyMsgId = Interactions.ComputeMessageId(selfFull, ts, sentText, { isBNet = isBNet })
+    local replyMsgId = Interactions.ComputeMessageId(selfSenderKey, ts, sentText, { isBNet = isBNet })
     if not replyMsgId then
         return false, nil
     end
@@ -665,6 +736,22 @@ local function onIncomingReply(payload, sender, channel)
     local threadId = resolveIncomingThreadId(channel, sender)
     if not threadId then
         return
+    end
+    -- Authenticate that the reply's fingerprint author matches the authenticated addon-message sender
+    local authorSlug = replyMsgId:match("^([^:]+):")
+    if not authorSlug or authorSlug == "" then
+        return
+    end
+    if sender.isBNet then
+        local expectedSlug = normalizeSenderSlug(sender.bnetKey, true)
+        if authorSlug ~= expectedSlug and authorSlug ~= "bnet" then
+            return
+        end
+    else
+        local expectedSlug = normalizeSenderSlug(sender.key, false)
+        if authorSlug ~= expectedSlug then
+            return
+        end
     end
     storeReplyRef(threadId, replyMsgId, {
         targetMsgId = targetMsgId or "",

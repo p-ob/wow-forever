@@ -261,22 +261,64 @@ local function setReplyTarget(target)
     updateReplyBanner()
 end
 
+---@class SquawkerGuildReactionPill: Button
+---@field bg Texture
+---@field icon Texture
+---@field countText FontString
+---@field reactionId? string
+---@field reactionLabel? string
+---@field actors? string[]
+---@field rowRef? SquawkerGuildChatRow
+
 ---@class SquawkerGuildChatRow: Frame
 ---@field _bg Texture
 ---@field _text FontString
+---@field _reactionBar Frame
+---@field _reactionPills SquawkerGuildReactionPill[]
 ---@field _playerKey? string
 ---@field _senderName? string
 ---@field _rawText? string
 ---@field _msgId? string
 ---@field _msgCandidateIds? string[]
 
+---@class SquawkerGuildRowSnapshot
+---@field threadId string
+---@field msgId string
+---@field candidateIds? string[]
+---@field senderName string
+---@field snippet string
+
 ---@param row SquawkerGuildChatRow
-local function openGuildReactionPicker(row)
+---@param senderName string
+---@return SquawkerGuildRowSnapshot?
+local function captureGuildRowSnapshot(row, senderName)
+    if not row or not row._msgId then
+        return nil
+    end
+    local cids = nil
+    if type(row._msgCandidateIds) == "table" then
+        cids = {}
+        for i = 1, #row._msgCandidateIds do
+            cids[i] = row._msgCandidateIds[i]
+        end
+    end
+    local snippet = Util.StripChatFormatting(tostring(row._rawText or ""))
+    snippet = Util.Trim(snippet:gsub("%s+", " "))
+    return {
+        threadId = "channel:" .. state.channel,
+        msgId = row._msgId,
+        candidateIds = cids,
+        senderName = senderName,
+        snippet = snippet,
+    }
+end
+
+---@param snap SquawkerGuildRowSnapshot
+local function openGuildReactionPicker(snap)
     local Interactions = ns.Interactions
-    if not Interactions or not row or not row._msgId then
+    if not Interactions or not snap or not snap.msgId then
         return
     end
-    local threadId = "channel:" .. state.channel
     ---@type SquawkerContextMenuItem[]
     local items = {}
     for i = 1, #Interactions.REACTIONS do
@@ -284,8 +326,8 @@ local function openGuildReactionPicker(row)
         table.insert(items, {
             label = "|T" .. def.icon .. ":14:14:0:0|t  " .. def.label,
             onClick = function()
-                Interactions.ToggleReaction(threadId, row._msgId, def.id, {
-                    candidateIds = row._msgCandidateIds,
+                Interactions.ToggleReaction(snap.threadId, snap.msgId, def.id, {
+                    candidateIds = snap.candidateIds,
                 })
             end,
         })
@@ -306,18 +348,19 @@ local function showLineContextMenu(row)
     ---@type SquawkerContextMenuItem[]
     local items = {}
 
-    if ns.Interactions and row._msgId and ns.Interactions.SupportsThread("channel:" .. state.channel) then
+    local snap = (ns.Interactions and ns.Interactions.SupportsThread("channel:" .. state.channel))
+        and captureGuildRowSnapshot(row, name)
+        or nil
+    if snap then
         table.insert(items, {
             label = "Reply",
             color = Theme.GOLD_HIGHLIGHT,
             onClick = function()
-                local snippet = Util.StripChatFormatting(tostring(row._rawText or ""))
-                snippet = Util.Trim(snippet:gsub("%s+", " "))
                 setReplyTarget({
-                    threadId = "channel:" .. state.channel,
-                    msgId = row._msgId,
-                    senderName = name,
-                    snippet = snippet,
+                    threadId = snap.threadId,
+                    msgId = snap.msgId,
+                    senderName = snap.senderName,
+                    snippet = snap.snippet,
                 })
                 if ui.composeInput and ui.composeInput.editBox then
                     ui.composeInput.editBox:SetFocus()
@@ -328,7 +371,7 @@ local function showLineContextMenu(row)
             label = "React...",
             color = Theme.TEXT_GOLD,
             onClick = function()
-                openGuildReactionPicker(row)
+                openGuildReactionPicker(snap)
             end,
         })
         table.insert(items, { isDivider = true })
@@ -389,6 +432,14 @@ local function getOrCreateLine(idx)
     fs:SetWordWrap(true)
     row._text = fs
 
+    local reactionBar = CreateFrame("Frame", nil, row)
+    reactionBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 2)
+    reactionBar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 2)
+    reactionBar:SetHeight(17)
+    reactionBar:Hide()
+    row._reactionBar = reactionBar
+    row._reactionPills = {}
+
     row:SetScript("OnHyperlinkClick", function(_, link, text, button)
         handleHyperlinkClick(link, text, button)
     end)
@@ -420,8 +471,113 @@ local function hideLinePool()
         ui.linePool[i]._rawText = nil
         ui.linePool[i]._msgId = nil
         ui.linePool[i]._msgCandidateIds = nil
+        if ui.linePool[i]._reactionBar then
+            ui.linePool[i]._reactionBar:Hide()
+        end
         ui.linePool[i]:Hide()
     end
+end
+
+---@param row SquawkerGuildChatRow
+---@param idx integer
+---@return SquawkerGuildReactionPill
+local function getOrCreateGuildReactionPill(row, idx)
+    local pill = row._reactionPills[idx]
+    if pill then
+        return pill
+    end
+    pill = CreateFrame("Button", nil, row._reactionBar) --[[@as SquawkerGuildReactionPill]]
+    pill:SetHeight(17)
+    pill:RegisterForClicks("LeftButtonUp")
+
+    local bg = pill:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(pill)
+    bg:SetColorTexture(0.14, 0.12, 0.09, 0.90)
+    pill.bg = bg
+    Widgets.AddBorder(pill, Theme.BORDER)
+
+    local icon = pill:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(12, 12)
+    icon:SetPoint("LEFT", pill, "LEFT", 4, 0)
+    pill.icon = icon
+
+    local countText = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    countText:SetPoint("LEFT", icon, "RIGHT", 3, 0)
+    countText:SetJustifyH("LEFT")
+    pill.countText = countText
+
+    pill:SetScript("OnClick", function(self)
+        local targetRow = self.rowRef
+        local Interactions = ns.Interactions
+        if Interactions and targetRow and targetRow._msgId and self.reactionId then
+            Util.PlayUISound("click")
+            Interactions.ToggleReaction("channel:" .. state.channel, targetRow._msgId, self.reactionId, {
+                candidateIds = targetRow._msgCandidateIds,
+            })
+        end
+    end)
+    pill:SetScript("OnEnter", function(self)
+        if GameTooltip and self.reactionLabel then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(self.reactionLabel, 1, 0.9, 0.65)
+            if self.actors and #self.actors > 0 then
+                GameTooltip:AddLine(table.concat(self.actors, ", "), 0.9, 0.9, 0.9, true)
+            end
+            GameTooltip:AddLine("Click to toggle", 0.55, 0.85, 0.65)
+            GameTooltip:Show()
+        end
+    end)
+    pill:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    row._reactionPills[idx] = pill
+    return pill
+end
+
+---@param row SquawkerGuildChatRow
+---@param summaries SquawkerReactionSummary[]
+---@return boolean shown
+local function renderGuildRowReactions(row, summaries)
+    if type(summaries) ~= "table" or #summaries == 0 then
+        row._reactionBar:Hide()
+        for i = 1, #row._reactionPills do
+            row._reactionPills[i]:Hide()
+        end
+        return false
+    end
+    local x = 0
+    for i = 1, #summaries do
+        local s = summaries[i]
+        local pill = getOrCreateGuildReactionPill(row, i)
+        pill.rowRef = row
+        pill.reactionId = s.id
+        pill.reactionLabel = s.label
+        pill.actors = s.actors
+        pill.icon:SetTexture(s.icon)
+        local countStr = tostring(s.count)
+        pill.countText:SetText(countStr)
+        if s.reactedBySelf then
+            pill.bg:SetColorTexture(0.26, 0.20, 0.09, 0.95)
+            pill.countText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+        else
+            pill.bg:SetColorTexture(0.13, 0.11, 0.09, 0.90)
+            pill.countText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+        end
+        local pillW = 24 + (#countStr * 6)
+        pill:SetWidth(pillW)
+        pill:ClearAllPoints()
+        pill:SetPoint("LEFT", row._reactionBar, "LEFT", x, 0)
+        pill:Show()
+        x = x + pillW + 4
+    end
+    for i = #summaries + 1, #row._reactionPills do
+        row._reactionPills[i]:Hide()
+    end
+    row._reactionBar:Show()
+    return true
 end
 
 local function updateTypingIndicator()
@@ -691,12 +847,14 @@ function GuildChatTab.Refresh(guildRoster)
         row._msgCandidateIds = nil
 
         local displayText = entry.text
+        local hasReactionBar = false
         if Interactions and type(entry.rawText) == "string" and entry.rawText ~= "" then
             local candidates = Interactions.GetCandidateMessageIds(entry.playerKey, entry.t, entry.rawText)
             if #candidates > 0 then
                 row._msgCandidateIds = candidates
                 local summaries, canonicalId = Interactions.GetReactionsForMessage(threadId, entry.playerKey, entry.t, entry.rawText)
                 row._msgId = canonicalId or candidates[1]
+                hasReactionBar = renderGuildRowReactions(row, summaries)
                 local replyRef = Interactions.GetReplyForMessage(threadId, entry.playerKey, entry.t, entry.rawText)
                 if replyRef then
                     local snippetPart = (replyRef.targetSnippet and replyRef.targetSnippet ~= "")
@@ -704,16 +862,11 @@ function GuildChatTab.Refresh(guildRoster)
                         or ""
                     displayText = "|cff9a8f7c> Replying to |r|cffd4c29a" .. (replyRef.targetSender or "Someone") .. "|r|cff9a8f7c" .. snippetPart .. "|r\n" .. displayText
                 end
-                if #summaries > 0 then
-                    local parts = {}
-                    for r = 1, #summaries do
-                        local s = summaries[r]
-                        local cHex = s.reactedBySelf and "ffd466" or "c8bea8"
-                        table.insert(parts, "|T" .. s.icon .. ":12:12:0:0|t |cff" .. cHex .. tostring(s.count) .. "|r")
-                    end
-                    displayText = displayText .. "\n" .. table.concat(parts, "   ")
-                end
+            else
+                renderGuildRowReactions(row, {})
             end
+        else
+            renderGuildRowReactions(row, {})
         end
 
         row:ClearAllPoints()
@@ -723,7 +876,7 @@ function GuildChatTab.Refresh(guildRoster)
         row._text:SetWidth(math.max(120, contentW - 12))
         row._text:SetText(displayText)
         local textH = row._text:GetStringHeight() or (fontSize + 4)
-        local rowH = math.max(fontSize + 6, math.ceil(textH) + (LINE_PAD_Y * 2))
+        local rowH = math.max(fontSize + 6, math.ceil(textH) + (LINE_PAD_Y * 2)) + (hasReactionBar and 20 or 0)
         row:SetHeight(rowH)
         row:Show()
         yOffset = yOffset + rowH
@@ -752,6 +905,7 @@ function GuildChatTab.Refresh(guildRoster)
     end
     updateScrollbar()
     updateTypingIndicator()
+    updateReplyBanner()
 
     return string.format("%s Chat · %d message%s", state.channel, #lines, #lines == 1 and "" or "s"),
         "Enter to send · Right-click sender for options"
@@ -857,6 +1011,12 @@ function GuildChatTab.Mount(container, mainFrame)
                 end
             end
         end
+    end)
+    composeInput.editBox:SetScript("OnEscapePressed", function(self)
+        if state.replyTarget then
+            setReplyTarget(nil)
+        end
+        self:ClearFocus()
     end)
     if Widgets.RegisterLinkInsertTarget then
         Widgets.RegisterLinkInsertTarget(composeInput.editBox, function()

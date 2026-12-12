@@ -384,13 +384,18 @@ local function appendPendingLines(rendered, kind, val, liveZone, entryZoneSuffix
                     pendingZoneChannel = pendingCh
                 end
             end
+            local isPendingBNet = (p.threadId:sub(1, 5) == "bnet:")
             table.insert(rendered, {
                 line = line,
                 isMatch = false,
                 timestamp = p.timestamp,
                 zone = pendingZone,
                 zoneChannel = pendingZoneChannel,
+                senderName = "You",
                 rawText = p.text,
+                isBNet = isPendingBNet and true or nil,
+                bnetKey = isPendingBNet and p.threadId:sub(6) or nil,
+                isOutgoing = true,
             })
         end
     end
@@ -428,6 +433,7 @@ end
 ---@field filteredBy? string
 ---@field isBNet? boolean
 ---@field bnetKey? string
+---@field isOutgoing? boolean
 ---@field msgRef? SquawkerMessage|SquawkerPartyMessage|SquawkerBNetMessage
 ---@field msgId? string
 ---@field msgCandidateIds? string[]
@@ -457,12 +463,51 @@ end
 ---@field isFilteredSummary? boolean
 ---@field isBNet? boolean
 ---@field bnetKey? string
+---@field isOutgoing? boolean
 ---@field msgRef? SquawkerMessage|SquawkerPartyMessage|SquawkerBNetMessage
 
+---@class SquawkerRowInteractionSnapshot
+---@field threadId string
+---@field msgId string
+---@field candidateIds? string[]
+---@field senderName string
+---@field snippet string
+
 ---@param row SquawkerChatMsgRow
-local function startReplyToRow(row)
-    if not row or not row.canInteract or not row.msgId or not ChatUI.SetReplyTarget then
-        return
+---@return string
+local function resolveReplySenderName(row)
+    local senderLabel = row.senderName
+    if senderLabel and senderLabel ~= "" and senderLabel ~= "You" then
+        return senderLabel
+    end
+    if row.isBNet and BNGetInfo then
+        local ok, _, battleTag = pcall(BNGetInfo)
+        if ok and not Util.HasSecret(battleTag) and type(battleTag) == "string" and battleTag ~= "" then
+            local shortTag = battleTag:match("^([^#]+)")
+            if shortTag and shortTag ~= "" then
+                return shortTag
+            end
+        end
+    end
+    if row.senderKey and row.senderKey ~= "" then
+        local sp = Store.GetPlayer(row.senderKey)
+        if sp and type(sp.name) == "string" and sp.name ~= "" then
+            return sp.name
+        end
+        return Util.StripRealm(row.senderKey)
+    end
+    local selfFull = Util.GetSelfIdentity and Util.GetSelfIdentity() or nil
+    if type(selfFull) == "string" and selfFull ~= "" then
+        return Util.StripRealm(selfFull)
+    end
+    return "Someone"
+end
+
+---@param row SquawkerChatMsgRow
+---@return SquawkerRowInteractionSnapshot?
+local function captureRowInteraction(row)
+    if not row or not row.canInteract or not row.msgId or not state.activeThreadId then
+        return nil
     end
     local rawText = row.rawText
     if not rawText and row.msgRef then
@@ -470,16 +515,32 @@ local function startReplyToRow(row)
     end
     local cleanSnippet = Util.StripChatFormatting(tostring(rawText or ""):gsub("^%[To [^%]]+%]%s*", ""))
     cleanSnippet = Util.Trim(cleanSnippet:gsub("%s+", " "))
-    local senderLabel = row.senderName
-    if (not senderLabel or senderLabel == "") and row.senderKey then
-        local sp = Store.GetPlayer(row.senderKey)
-        senderLabel = (sp and sp.name) or Util.StripRealm(row.senderKey)
+    local cids = nil
+    if type(row.msgCandidateIds) == "table" then
+        cids = {}
+        for i = 1, #row.msgCandidateIds do
+            cids[i] = row.msgCandidateIds[i]
+        end
+    end
+    return {
+        threadId = state.activeThreadId,
+        msgId = row.msgId,
+        candidateIds = cids,
+        senderName = resolveReplySenderName(row),
+        snippet = cleanSnippet,
+    }
+end
+
+---@param snap? SquawkerRowInteractionSnapshot
+local function startReplyFromSnapshot(snap)
+    if not snap or not ChatUI.SetReplyTarget then
+        return
     end
     ChatUI.SetReplyTarget({
-        threadId = state.activeThreadId or "",
-        msgId = row.msgId,
-        senderName = senderLabel or "Someone",
-        snippet = cleanSnippet,
+        threadId = snap.threadId,
+        msgId = snap.msgId,
+        senderName = snap.senderName,
+        snippet = snap.snippet,
     })
     if ChatUI.FocusComposeInput then
         ChatUI.FocusComposeInput()
@@ -487,10 +548,15 @@ local function startReplyToRow(row)
 end
 
 ---@param row SquawkerChatMsgRow
+local function startReplyToRow(row)
+    startReplyFromSnapshot(captureRowInteraction(row))
+end
+
+---@param snap? SquawkerRowInteractionSnapshot
 ---@param anchor? Frame
-local function openReactionPickerForRow(row, anchor)
+local function openReactionPickerForSnapshot(snap, anchor)
     local Interactions = ns.Interactions
-    if not Interactions or not row or not row.canInteract or not row.msgId then
+    if not Interactions or not snap then
         return
     end
     ---@type SquawkerContextMenuItem[]
@@ -500,8 +566,8 @@ local function openReactionPickerForRow(row, anchor)
         table.insert(items, {
             label = "|T" .. def.icon .. ":14:14:0:0|t  " .. def.label,
             onClick = function()
-                Interactions.ToggleReaction(state.activeThreadId, row.msgId, def.id, {
-                    candidateIds = row.msgCandidateIds,
+                Interactions.ToggleReaction(snap.threadId, snap.msgId, def.id, {
+                    candidateIds = snap.candidateIds,
                 })
             end,
         })
@@ -509,10 +575,17 @@ local function openReactionPickerForRow(row, anchor)
     Widgets.ShowContextMenu("React to Message", items, anchor and { anchor = anchor } or nil)
 end
 
+---@param row SquawkerChatMsgRow
+---@param anchor? Frame
+local function openReactionPickerForRow(row, anchor)
+    openReactionPickerForSnapshot(captureRowInteraction(row), anchor)
+end
+
 ---@param items SquawkerContextMenuItem[]
 ---@param row SquawkerChatMsgRow
 local function prependInteractionMenuItems(items, row)
-    if not (ns.Interactions and row and row.canInteract and row.msgId) then
+    local snap = (ns.Interactions and row) and captureRowInteraction(row) or nil
+    if not snap then
         return
     end
     table.insert(items, 1, { isDivider = true })
@@ -520,14 +593,14 @@ local function prependInteractionMenuItems(items, row)
         label = "React...",
         color = Theme.TEXT_GOLD,
         onClick = function()
-            openReactionPickerForRow(row)
+            openReactionPickerForSnapshot(snap)
         end,
     })
     table.insert(items, 1, {
         label = "Reply",
         color = Theme.GOLD_HIGHLIGHT,
         onClick = function()
-            startReplyToRow(row)
+            startReplyFromSnapshot(snap)
         end,
     })
 end
@@ -1520,8 +1593,21 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.canInteract = false
 
             if threadSupportsInteractions and Interactions and not entry.isFilteredSummary and type(entry.rawText) == "string" and entry.rawText ~= "" then
-                local hashSender = entry.senderKey or (Util.GetSelfIdentity and Util.GetSelfIdentity() or nil)
-                local idOpts = { isBNet = entry.isBNet and true or false }
+                local isBNetRow = (entry.isBNet or (activeThreadId and activeThreadId:sub(1, 5) == "bnet:")) and true or false
+                local hashSender
+                if isBNetRow then
+                    local msgIsOutgoing = entry.isOutgoing
+                        or (type(entry.msgRef) == "table" and entry.msgRef.isOutgoing)
+                        or (entry.senderName == "You")
+                    if msgIsOutgoing then
+                        hashSender = Interactions.GetSelfBNetKey and Interactions.GetSelfBNetKey() or nil
+                    else
+                        hashSender = entry.bnetKey or (activeThreadId and activeThreadId:sub(6)) or nil
+                    end
+                else
+                    hashSender = entry.senderKey or (Util.GetSelfIdentity and Util.GetSelfIdentity() or nil)
+                end
+                local idOpts = { isBNet = isBNetRow }
                 local candidates = Interactions.GetCandidateMessageIds(hashSender, entry.timestamp, entry.rawText, idOpts)
                 if #candidates > 0 then
                     row.canInteract = true
