@@ -160,5 +160,40 @@ return function(T)
                 T.assertEqual(ns.Store.GetLastSeenVersion(), "1.2.0", "ResetAll preserves lastSeenVersion")
             end,
         },
+        {
+            name = "WhatsNew.Register keeps releases sorted newest-first by semver and WhatsNewView switches versions cleanly",
+            fn = function()
+                Mock.Reset()
+                stubAddonVersion("1.2.0")
+                local ns = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+
+                -- Register out-of-order future and older versions
+                ns.WhatsNew.Register({
+                    version = "1.10.0",
+                    date = "2026-12-20",
+                    headline = "Ten minor versions later.",
+                    items = { { title = "Big feature", body = "Details." } },
+                })
+                ns.WhatsNew.Register({
+                    version = "0.9.0",
+                    date = "2026-12-04",
+                    headline = "Older beta.",
+                    items = { { title = "Beta item", body = "Details." } },
+                })
+
+                local releases = ns.WhatsNew.GetReleases()
+                T.assertEqual(releases[1].version, "1.10.0", "1.10.0 sorts ahead of 1.2.0 (numeric semver)")
+                T.assertEqual(releases[2].version, "1.2.0", "1.2.0 is second")
+                T.assertEqual(releases[#releases].version, "0.9.0", "0.9.0 sorts last")
+
+                -- Show defaults to current version (1.2.0) and switches cleanly via SelectVersion
+                ns.UI.WhatsNewView.Show()
+                T.assertEqual(ns.UI.WhatsNewView.GetSelectedVersion(), "1.2.0", "defaults to running addon version")
+                ns.UI.WhatsNewView.SelectVersion("1.0.0")
+                T.assertEqual(ns.UI.WhatsNewView.GetSelectedVersion(), "1.0.0", "switches to selected older version")
+                ns.UI.WhatsNewView.Hide()
+            end,
+        },
     })
 end

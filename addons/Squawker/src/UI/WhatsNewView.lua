@@ -14,14 +14,13 @@ ns.UI = ns.UI or {}
 ns.UI.WhatsNewView = WhatsNewView
 
 local WINDOW_WIDTH = 500
-local WINDOW_HEIGHT = 440
+local WINDOW_HEIGHT = 400
 local TITLE_HEIGHT = 30
 local FOOTER_HEIGHT = 38
 
 local ui = {}
 local state = {
-    activeVersion = nil,
-    renderedVersion = nil,
+    selectedVersion = nil,
 }
 
 ---@param parent Frame
@@ -60,27 +59,6 @@ local function createDialogButton(parent, label, isPrimary, onClick)
     return btn
 end
 
----@param parent Frame
----@param yOffset number
----@param title string
----@return number nextY
-local function createSectionHeader(parent, yOffset, title)
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, -yOffset)
-    fs:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -12, -yOffset)
-    fs:SetJustifyH("LEFT")
-    fs:SetText(title)
-    fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-
-    local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, -(yOffset + 15))
-    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -12, -(yOffset + 15))
-    line:SetHeight(1)
-    Widgets.SetColor(line, Theme.DIVIDER)
-
-    return yOffset + 22
-end
-
 ---@param text string
 ---@param width number
 ---@param lineHeight number
@@ -105,116 +83,25 @@ local function measureFontStringHeight(fs, text, width, lineHeight)
     return estimateWrappedHeight(text, width, lineHeight)
 end
 
-local function clearRenderedContent()
-    if not ui.contentWidgets then
-        ui.contentWidgets = {}
-        return
-    end
-    for i = 1, #ui.contentWidgets do
-        local w = ui.contentWidgets[i]
-        if w and w.Hide then
-            w:Hide()
-        end
-    end
-    ui.contentWidgets = {}
-end
-
----@param release SquawkerReleaseNotes
----@param y number
----@param contentWidth number
----@param isPrimary boolean
----@return number nextY
-local function renderReleaseBlock(release, y, contentWidth, isPrimary)
-    local child = ui.scrollChild
-    local headerLabel = "VERSION " .. tostring(release.version or "?")
-    if release.date and release.date ~= "" then
-        headerLabel = headerLabel .. "  ·  " .. release.date
-    end
-
-    local headerFs = child:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    headerFs:SetPoint("TOPLEFT", child, "TOPLEFT", 12, -y)
-    headerFs:SetPoint("TOPRIGHT", child, "TOPRIGHT", -12, -y)
-    headerFs:SetJustifyH("LEFT")
-    headerFs:SetText(headerLabel)
-    if isPrimary then
-        headerFs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-    else
-        headerFs:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-    end
-    table.insert(ui.contentWidgets, headerFs)
-
-    local div = child:CreateTexture(nil, "ARTWORK")
-    div:SetPoint("TOPLEFT", child, "TOPLEFT", 12, -(y + 15))
-    div:SetPoint("TOPRIGHT", child, "TOPRIGHT", -12, -(y + 15))
-    div:SetHeight(1)
-    Widgets.SetColor(div, Theme.DIVIDER)
-    table.insert(ui.contentWidgets, div)
-
-    y = y + 22
-
-    local box = CreateFrame("Frame", nil, child)
-    box:SetPoint("TOPLEFT", child, "TOPLEFT", 12, -y)
-    box:SetPoint("TOPRIGHT", child, "TOPRIGHT", -12, -y)
-    Widgets.StylePanel(box, isPrimary and Theme.ROW_BG or Theme.PANEL_BG, isPrimary and Theme.BORDER_SUBTLE or Theme.DIVIDER)
-    table.insert(ui.contentWidgets, box)
-
-    local textWidth = math.max(180, contentWidth - 48)
-    local boxY = 10
-    local items = release.items or {}
-    for i = 1, #items do
-        local item = items[i]
-        local titleText = tostring(item.title or "")
-        local bodyText = tostring(item.body or "")
-        local combined = "|cffffd100•  " .. titleText .. "|r"
-        if bodyText ~= "" then
-            combined = combined .. " — " .. bodyText
-        end
-
-        local line = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        line:SetPoint("TOPLEFT", box, "TOPLEFT", 10, -boxY)
-        line:SetWidth(textWidth)
-        line:SetJustifyH("LEFT")
-        line:SetWordWrap(true)
-        line:SetText(combined)
-        line:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-
-        local plainForMeasure = "•  " .. titleText .. (bodyText ~= "" and (" — " .. bodyText) or "")
-        local lineH = measureFontStringHeight(line, plainForMeasure, textWidth, 14)
-        boxY = boxY + lineH + 8
-    end
-
-    local boxHeight = math.max(28, boxY + 2)
-    box:SetHeight(boxHeight)
-
-    return y + boxHeight + 14
-end
-
 ---@param preferredVersion? string
----@return SquawkerReleaseNotes? primary, SquawkerReleaseNotes[] older
-local function resolveReleases(preferredVersion)
-    local all = (WhatsNew and WhatsNew.GetReleases and WhatsNew.GetReleases()) or {}
-    if #all == 0 then
-        return nil, {}
-    end
-
-    local primary = nil
+---@return SquawkerReleaseNotes?
+local function resolveSelectedRelease(preferredVersion)
     if preferredVersion and WhatsNew and WhatsNew.GetReleaseForVersion then
-        primary = WhatsNew.GetReleaseForVersion(preferredVersion)
-    end
-    if not primary and WhatsNew and WhatsNew.GetCurrentVersion and WhatsNew.GetReleaseForVersion then
-        primary = WhatsNew.GetReleaseForVersion(WhatsNew.GetCurrentVersion())
-    end
-    if not primary then
-        primary = all[1]
-    end
-
-    local older = {}
-    for i = 1, #all do
-        if all[i] ~= primary then
-            table.insert(older, all[i])
+        local found = WhatsNew.GetReleaseForVersion(preferredVersion)
+        if found then
+            return found
         end
     end
-    return primary, older
+    if WhatsNew and WhatsNew.GetCurrentVersion and WhatsNew.GetReleaseForVersion then
+        local current = WhatsNew.GetReleaseForVersion(WhatsNew.GetCurrentVersion())
+        if current then
+            return current
+        end
+    end
+    if WhatsNew and WhatsNew.GetLatestRelease then
+        return WhatsNew.GetLatestRelease()
+    end
+    return nil
 end
 
 local function updateOptOutCheckbox()
@@ -225,52 +112,153 @@ local function updateOptOutCheckbox()
     ui.optOutCheck:SetShown(not showOnUpdates)
 end
 
-local function populateReleases()
+local function updateVersionDropdown(release)
+    if not ui.versionBtn then
+        return
+    end
+    local all = (WhatsNew and WhatsNew.GetReleases and WhatsNew.GetReleases()) or {}
+    if #all == 0 or not release then
+        ui.versionBtn:Hide()
+        return
+    end
+    ui.versionBtn:Show()
+    if ui.versionBtn._label then
+        ui.versionBtn._label:SetText("v" .. tostring(release.version or "?"))
+    end
+    if ui.versionBtn._chevron then
+        ui.versionBtn._chevron:SetShown(#all > 1)
+    end
+end
+
+local function openVersionMenu()
+    if not ui.versionBtn or not WhatsNew or not WhatsNew.GetReleases then
+        return
+    end
+    local all = WhatsNew.GetReleases()
+    if #all <= 1 then
+        return
+    end
+    local currentVer = WhatsNew.GetCurrentVersion and WhatsNew.GetCurrentVersion() or nil
+    local options = {}
+    for i = 1, #all do
+        local rel = all[i]
+        local label = "v" .. tostring(rel.version)
+        if rel.date and rel.date ~= "" then
+            label = label .. "  (" .. rel.date .. ")"
+        end
+        if currentVer and rel.version == currentVer then
+            label = label .. "  [Current]"
+        end
+        table.insert(options, {
+            value = rel.version,
+            label = label,
+        })
+    end
+    Widgets.ShowSelectMenu("Select Version", options, state.selectedVersion, function(chosenVersion)
+        WhatsNewView.SelectVersion(chosenVersion)
+    end, { anchor = ui.versionBtn })
+end
+
+local function renderSelectedRelease()
     if not ui.scrollChild or not ui.scrollFrame or not ui.updateScroll then
         return
     end
 
-    local primary, older = resolveReleases(state.activeVersion)
-    local primaryVersion = primary and primary.version or ""
+    local release = resolveSelectedRelease(state.selectedVersion)
+    state.selectedVersion = release and release.version or nil
 
+    local versionStr = release and release.version or ""
     if ui.headerTitle then
-        if primaryVersion ~= "" then
-            ui.headerTitle:SetText("What's New in Squawker v" .. primaryVersion)
+        if versionStr ~= "" then
+            ui.headerTitle:SetText("What's New in v" .. versionStr)
         else
             ui.headerTitle:SetText("What's New in Squawker")
         end
     end
     if ui.headerSubtitle then
-        local sub = (primary and primary.headline) or "Highlights and improvements in this release."
+        local sub = (release and release.headline) or "Highlights and improvements in this release."
         ui.headerSubtitle:SetText(sub)
     end
-
-    if state.renderedVersion == primaryVersion and ui.contentWidgets and #ui.contentWidgets > 0 then
-        return
-    end
-    state.renderedVersion = primaryVersion
-
-    clearRenderedContent()
+    updateVersionDropdown(release)
 
     local scrollW = ui.scrollFrame.GetWidth and ui.scrollFrame:GetWidth() or 0
     local contentWidth = (type(scrollW) == "number" and scrollW > 100) and scrollW or (WINDOW_WIDTH - 48)
     ui.scrollChild:SetWidth(contentWidth)
 
-    local y = 8
-    if primary then
-        y = renderReleaseBlock(primary, y, contentWidth, true)
-    end
-
-    if #older > 0 then
-        y = createSectionHeader(ui.scrollChild, y + 2, "PREVIOUS RELEASES")
-        for i = 1, #older do
-            y = renderReleaseBlock(older[i], y, contentWidth, false)
+    if not release then
+        if ui.sectionLabel then
+            ui.sectionLabel:Hide()
         end
+        if ui.sectionDivider then
+            ui.sectionDivider:Hide()
+        end
+        if ui.releaseBox then
+            ui.releaseBox:Hide()
+        end
+        Widgets.ApplyScrollHeight(ui.scrollFrame, ui.scrollChild, ui.updateScroll, 1)
+        return
     end
 
-    Widgets.ApplyScrollHeight(ui.scrollFrame, ui.scrollChild, ui.updateScroll, y + 6)
+    local headerLabel = "RELEASE HIGHLIGHTS"
+    if release.date and release.date ~= "" then
+        headerLabel = headerLabel .. "  ·  " .. release.date
+    end
+    if ui.sectionLabel then
+        ui.sectionLabel:SetText(headerLabel)
+        ui.sectionLabel:Show()
+    end
+    if ui.sectionDivider then
+        ui.sectionDivider:Show()
+    end
+    if ui.releaseBox then
+        ui.releaseBox:Show()
+    end
+
+    local textWidth = math.max(180, contentWidth - 48)
+    local boxY = 10
+    local items = release.items or {}
+    ui.itemLines = ui.itemLines or {}
+
+    for i = 1, #items do
+        local item = items[i]
+        local line = ui.itemLines[i]
+        if not line then
+            line = ui.releaseBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            line:SetJustifyH("LEFT")
+            line:SetWordWrap(true)
+            line:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+            ui.itemLines[i] = line
+        end
+
+        local titleText = tostring(item.title or "")
+        local bodyText = tostring(item.body or "")
+        local combined = "|cffffd100•  " .. titleText .. "|r"
+        if bodyText ~= "" then
+            combined = combined .. " — " .. bodyText
+        end
+
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", ui.releaseBox, "TOPLEFT", 10, -boxY)
+        line:SetWidth(textWidth)
+        line:SetText(combined)
+        line:Show()
+
+        local plainForMeasure = "•  " .. titleText .. (bodyText ~= "" and (" — " .. bodyText) or "")
+        local lineH = measureFontStringHeight(line, plainForMeasure, textWidth, 14)
+        boxY = boxY + lineH + 10
+    end
+
+    for i = #items + 1, #ui.itemLines do
+        ui.itemLines[i]:Hide()
+    end
+
+    local boxHeight = math.max(32, boxY + 2)
+    ui.releaseBox:SetHeight(boxHeight)
+
+    local totalHeight = 30 + boxHeight + 12
+    Widgets.ApplyScrollHeight(ui.scrollFrame, ui.scrollChild, ui.updateScroll, totalHeight)
     ui.scrollFrame:SetVerticalScroll(0)
-    ui.updateScroll(y + 6)
+    ui.updateScroll(totalHeight)
 end
 
 local function markSeen()
@@ -333,6 +321,14 @@ local function buildFrame()
     closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -4, 0)
     Widgets.AttachTooltip(closeBtn, "Close", "Closes What's New.")
 
+    -- Version selector dropdown in title bar
+    local versionBtn = Widgets.CreateActionButton(titleBar, "v1.0.0", openVersionMenu)
+    versionBtn:SetSize(84, 20)
+    versionBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+    Widgets.AttachDropdownChevron(versionBtn)
+    Widgets.AttachTooltip(versionBtn, "Switch Release Version", "View release highlights from other Squawker versions.")
+    ui.versionBtn = versionBtn
+
     -- Body container
     local body = CreateFrame("Frame", nil, frame)
     body:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -(TITLE_HEIGHT + 10))
@@ -367,7 +363,7 @@ local function buildFrame()
     subtitle:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
     ui.headerSubtitle = subtitle
 
-    -- Scrollable notes container
+    -- Scrollable notes container (single pooled release card)
     local scrollContainer = CreateFrame("Frame", nil, body)
     scrollContainer:SetPoint("TOPLEFT", body, "TOPLEFT", 10, -56)
     scrollContainer:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -10, FOOTER_HEIGHT + 4)
@@ -384,7 +380,27 @@ local function buildFrame()
     ui.scrollFrame = scrollFrame
     ui.scrollChild = scrollChild
     ui.updateScroll = updateScroll
-    ui.contentWidgets = {}
+
+    local sectionLabel = scrollChild:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    sectionLabel:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 12, -8)
+    sectionLabel:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", -12, -8)
+    sectionLabel:SetJustifyH("LEFT")
+    sectionLabel:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    ui.sectionLabel = sectionLabel
+
+    local sectionDivider = scrollChild:CreateTexture(nil, "ARTWORK")
+    sectionDivider:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 12, -23)
+    sectionDivider:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", -12, -23)
+    sectionDivider:SetHeight(1)
+    Widgets.SetColor(sectionDivider, Theme.DIVIDER)
+    ui.sectionDivider = sectionDivider
+
+    local releaseBox = CreateFrame("Frame", nil, scrollChild)
+    releaseBox:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 12, -30)
+    releaseBox:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", -12, -30)
+    Widgets.StylePanel(releaseBox, Theme.ROW_BG, Theme.BORDER_SUBTLE)
+    ui.releaseBox = releaseBox
+    ui.itemLines = {}
 
     -- Footer: opt-out checkbox on left, Got It button on right
     local optOutBtn = CreateFrame("Button", nil, body)
@@ -438,17 +454,30 @@ local function buildFrame()
     ui.gotItBtn = gotItBtn
 end
 
+---@param version string
+function WhatsNewView.SelectVersion(version)
+    state.selectedVersion = version
+    if ui.frame then
+        renderSelectedRelease()
+    end
+end
+
+---@return string?
+function WhatsNewView.GetSelectedVersion()
+    return state.selectedVersion
+end
+
 function WhatsNewView.Refresh()
     if not ui.frame then
         return
     end
-    populateReleases()
+    renderSelectedRelease()
     updateOptOutCheckbox()
 end
 
 ---@param version? string
 function WhatsNewView.Show(version)
-    state.activeVersion = version
+    state.selectedVersion = version
     buildFrame()
     WhatsNewView.Refresh()
     ui.frame:ClearAllPoints()

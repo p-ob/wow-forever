@@ -5,87 +5,67 @@ local addonName, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
----Curated, player-facing release highlights ordered newest-first.
----Add a new entry at the top when cutting a release that should display the "What's New" dialog.
 ---@type SquawkerReleaseNotes[]
-local RELEASES = {
-    {
-        version = "1.2.0",
-        date = "2026-12-09",
-        headline = "Smoother party quest sharing, cleaner Settings, and a decluttered Party header.",
-        items = {
-            {
-                title = "Auto-accept shared party quests",
-                body = "Optional toggle in Settings -> Party & Group (and the Party Quests menu) to accept quests and escorts shared by your group automatically. Hold Shift to bypass.",
-            },
-            {
-                title = "Smart retry for Share All Quests",
-                body = "When sharing multiple quests with your party, quests that bounce because a teammate is busy are automatically queued and retried shortly afterward.",
-            },
-            {
-                title = "Reorganized Settings",
-                body = "Grouped Settings into five clearer sections: Chat & Appearance, Alerts & Filters, Party & Group, Window & Blizzard UI, and Storage & Data.",
-            },
-            {
-                title = "Decluttered Party header",
-                body = "Combined Voice, Reset, and Leave into a compact Group menu and made the Party Chat filter expand on click so titles have more room.",
-            },
-        },
-    },
-    {
-        version = "1.1.0",
-        date = "2026-12-07",
-        headline = "A four-tab Guild Hub, unified Social sidebar, and expanded chat capture.",
-        items = {
-            {
-                title = "Guild Hub (Roster, Chat, Bank, Info)",
-                body = "Upgraded Social -> Guild with a sortable roster and officer actions, embedded Guild/Officer chat, an offline-cached Guild Bank viewer, and editable Guild Info & Event Log.",
-            },
-            {
-                title = "Social sidebar navigation",
-                body = "Replaced stacked horizontal Social sub-tabs with a grouped left sidebar matching Chat, with your presence status anchored at the bottom.",
-            },
-            {
-                title = "Party Chat unread badge & DM search",
-                body = "The Party Chat sub-tab now blinks with an unread count while you view Roster, Loot, Stats, or Awards, and search is now available on Character DMs and Party Chat.",
-            },
-            {
-                title = "Native /bg, /who, and /inv commands",
-                body = "Send Battleground chat, run /who lookups, and invite players directly from Squawker's compose box, plus Battle.net whisper fallback for offline friends.",
-            },
-        },
-    },
-    {
-        version = "1.0.1",
-        date = "2026-12-06",
-        headline = "Welcome to Squawker with one-click recommended setup.",
-        items = {
-            {
-                title = "Standalone Welcome & Recommended Setup",
-                body = "Moved first-time setup into its own centered dialog with a one-click Use Recommended Settings preset.",
-            },
-        },
-    },
-    {
-        version = "1.0.0",
-        date = "2026-12-05",
-        headline = "First stable release of Squawker for World of Warcraft: Forever.",
-        items = {
-            {
-                title = "Two-Pane Chat & Direct Messages",
-                body = "Persistent channels, Character & Battle.net DMs, drag-and-drop sidebar reordering, keyword alerts, spam filtering, and WoW Keybindings support.",
-            },
-            {
-                title = "Integrated Party & Raid Hub",
-                body = "Live and archived group threads with Chat, Roster, Loot rolls, Damage Meter Stats, role-normalized Run MVP & Awards, and Party Voice controls.",
-            },
-            {
-                title = "Social Hub & Chat Analytics",
-                body = "Unified Friends & Guild views, server chat leaderboards, zone breakdowns, and draggable Player Profiles.",
-            },
-        },
-    },
-}
+local RELEASES = {}
+---@type table<string, SquawkerReleaseNotes>
+local BY_VERSION = {}
+
+---@param version string
+---@return integer major, integer minor, integer patch
+local function parseSemver(version)
+    if type(version) ~= "string" then
+        return 0, 0, 0
+    end
+    local maj, min, pat = version:match("^(%d+)%.(%d+)%.(%d+)")
+    if maj then
+        return tonumber(maj) or 0, tonumber(min) or 0, tonumber(pat) or 0
+    end
+    maj, min = version:match("^(%d+)%.(%d+)")
+    if maj then
+        return tonumber(maj) or 0, tonumber(min) or 0, 0
+    end
+    return tonumber(version:match("^(%d+)")) or 0, 0, 0
+end
+
+---@param a SquawkerReleaseNotes
+---@param b SquawkerReleaseNotes
+---@return boolean
+local function compareReleasesDesc(a, b)
+    local aMaj, aMin, aPat = parseSemver(a.version)
+    local bMaj, bMin, bPat = parseSemver(b.version)
+    if aMaj ~= bMaj then
+        return aMaj > bMaj
+    end
+    if aMin ~= bMin then
+        return aMin > bMin
+    end
+    if aPat ~= bPat then
+        return aPat > bPat
+    end
+    return tostring(a.version or "") > tostring(b.version or "")
+end
+
+---Registers a curated release-notes entry (from `Core/WhatsNew/v*.lua`).
+---Releases are kept sorted newest-first by semantic version regardless of file load order.
+---@param release SquawkerReleaseNotes
+function WhatsNew.Register(release)
+    if type(release) ~= "table" or type(release.version) ~= "string" or release.version == "" then
+        return
+    end
+    local existing = BY_VERSION[release.version]
+    BY_VERSION[release.version] = release
+    if existing then
+        for i = 1, #RELEASES do
+            if RELEASES[i].version == release.version then
+                RELEASES[i] = release
+                break
+            end
+        end
+    else
+        table.insert(RELEASES, release)
+    end
+    table.sort(RELEASES, compareReleasesDesc)
+end
 
 ---@return string?
 function WhatsNew.GetCurrentVersion()
@@ -112,12 +92,7 @@ function WhatsNew.GetReleaseForVersion(version)
     if type(version) ~= "string" or version == "" then
         return nil
     end
-    for i = 1, #RELEASES do
-        if RELEASES[i].version == version then
-            return RELEASES[i]
-        end
-    end
-    return nil
+    return BY_VERSION[version]
 end
 
 ---@return SquawkerReleaseNotes?
