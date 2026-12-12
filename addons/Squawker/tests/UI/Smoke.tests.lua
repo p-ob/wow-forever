@@ -403,6 +403,8 @@ return function(T)
                 T.assertEqual(cwCfg.point, "BOTTOMLEFT", "recommended preset docks main window to BOTTOMLEFT")
                 T.assertEqual(cwCfg.relativePoint, "BOTTOMLEFT", "recommended preset relativePoint is BOTTOMLEFT")
                 T.assertTrue(ns.Store.GetHideBlizzardChat(), "recommended preset hides Blizzard default chat")
+                local recCloseBtn = mw.GetTitleControls()
+                T.assertFalse(recCloseBtn:IsShown(), "recommended preset hides MainWindow close button alongside Blizzard chat")
                 T.assertTrue(ns.Store.GetHideBlizzardDamageMeter(), "recommended preset hides Blizzard Damage Meter")
                 T.assertTrue(ns.Store.GetChatCaptureEnter(), "recommended preset enables Enter/Slash/Reply capture")
 
@@ -959,6 +961,108 @@ return function(T)
                 for point, btn in pairs(reloadEdges.handles) do
                     T.assertTrue(btn:IsShown(), "edge resize handle restored on PLAYER_REGEN_ENABLED post-reload (" .. point .. ")")
                 end
+            end,
+        },
+        {
+            name = "Title-bar close button hides and collapse button shifts flush right when Blizzard chat is hidden",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_LOGIN")
+
+                local mw = ns.UI.MainWindow
+                mw.Show("chat")
+                local mainFrame = mw.GetFrame()
+                local closeBtn, collapseBtn, settingsBtn, titleBar = mw.GetTitleControls()
+                T.assertNotNil(closeBtn, "title-bar close button exists")
+                T.assertNotNil(collapseBtn, "title-bar collapse button exists")
+                T.assertNotNil(settingsBtn, "title-bar settings button exists")
+                T.assertNotNil(titleBar, "titleBar exists")
+
+                -- 1. Blizzard chat visible (default): close button is shown and collapse anchors to close button
+                T.assertFalse(ns.Store.GetHideBlizzardChat(), "Blizzard chat visible by default")
+                T.assertTrue(closeBtn:IsShown(), "close button shown when Blizzard chat is visible")
+                local pt1, rel1, relPt1, x1, y1 = collapseBtn:GetPoint(1)
+                T.assertEqual(pt1, "RIGHT", "collapse button point is RIGHT")
+                T.assertEqual(rel1, closeBtn, "collapse button anchors to closeBtn when shown")
+                T.assertEqual(relPt1, "LEFT", "collapse button relativePoint is LEFT of closeBtn")
+                T.assertEqual(x1, -2, "collapse button x offset from closeBtn is -2")
+                T.assertEqual(y1, 0, "collapse button y offset is 0")
+
+                -- Narrow resize baseline with close button visible
+                mainFrame:SetSize(360, 300)
+                mainFrame:GetScript("OnSizeChanged")(mainFrame, 360, 300)
+                local chatTab = nil
+                for _, child in ipairs({ titleBar:GetChildren() }) do
+                    if child._label and tostring(child._label:GetText()):find("^Chat") then
+                        chatTab = child
+                        break
+                    end
+                end
+                T.assertNotNil(chatTab, "Chat nav tab found on title bar")
+                local widthWithClose = chatTab:GetWidth()
+
+                -- Clicking closeBtn hides MainWindow normally while Blizzard chat is visible
+                closeBtn:GetScript("OnClick")(closeBtn, "LeftButton")
+                T.assertFalse(mw.IsShown(), "clicking close button hides MainWindow when Blizzard chat is visible")
+                mw.Show("chat")
+                T.assertTrue(mw.IsShown(), "MainWindow reopened")
+
+                -- 2. Hiding Blizzard chat hides close button, shifts collapse flush to titleBar right, and reclaims title bar width
+                ns.Store.SetHideBlizzardChat(true)
+                ns.Actions.ApplyBlizzardChatVisibility()
+                T.assertFalse(closeBtn:IsShown(), "close button hidden when Blizzard chat is hidden")
+                local pt2, rel2, relPt2, x2, y2 = collapseBtn:GetPoint(1)
+                T.assertEqual(pt2, "RIGHT", "collapse button point remains RIGHT")
+                T.assertEqual(rel2, titleBar, "collapse button re-anchors directly to titleBar")
+                T.assertEqual(relPt2, "RIGHT", "collapse button relativePoint is titleBar RIGHT")
+                T.assertEqual(x2, -4, "collapse button x offset from titleBar right edge is -4")
+                T.assertEqual(y2, 0, "collapse button y offset remains 0")
+
+                local sPt, sRel, sRelPt, sX = settingsBtn:GetPoint(1)
+                T.assertEqual(sPt, "RIGHT", "settings button point is RIGHT")
+                T.assertEqual(sRel, collapseBtn, "settings button stays anchored to collapseBtn")
+                T.assertEqual(sRelPt, "LEFT", "settings button stays to the LEFT of collapseBtn")
+                T.assertEqual(sX, -4, "settings button keeps -4 gap from collapseBtn")
+                T.assertTrue(chatTab:GetWidth() > widthWithClose, "nav tabs reclaim width on narrow title bar when close button is hidden")
+
+                -- Guarded OnClick will not close MainWindow while Blizzard chat is hidden
+                closeBtn:GetScript("OnClick")(closeBtn, "LeftButton")
+                T.assertTrue(mw.IsShown(), "closeBtn OnClick is a no-op while Blizzard chat is hidden")
+
+                -- 3. Showing Blizzard chat again restores close button and re-anchors collapse button
+                ns.Store.SetHideBlizzardChat(false)
+                ns.Actions.ApplyBlizzardChatVisibility()
+                T.assertTrue(closeBtn:IsShown(), "close button restored when Blizzard chat is unhidden")
+                local pt3, rel3, relPt3, x3 = collapseBtn:GetPoint(1)
+                T.assertEqual(pt3, "RIGHT", "collapse button point restored")
+                T.assertEqual(rel3, closeBtn, "collapse button re-anchored to closeBtn")
+                T.assertEqual(relPt3, "LEFT", "collapse button relativePoint restored to LEFT")
+                T.assertEqual(x3, -2, "collapse button x offset restored to -2")
+
+                -- 4. SavedVariables boot with hideBlizzardChat = true starts with close button hidden
+                Mock.Reset()
+                _G.SquawkerDB = {
+                    version = 6,
+                    config = {
+                        welcomeSeen = true,
+                        chatWindow = {
+                            shown = true,
+                            hideBlizzardChat = true,
+                        },
+                    },
+                    players = {},
+                }
+                local nsBoot = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_LOGIN")
+                local bootClose, bootCollapse, _, bootTitleBar = nsBoot.UI.MainWindow.GetTitleControls()
+                T.assertFalse(bootClose:IsShown(), "close button starts hidden on login when hideBlizzardChat is saved true")
+                local _, bootRel, bootRelPt, bootX = bootCollapse:GetPoint(1)
+                T.assertEqual(bootRel, bootTitleBar, "collapse button starts anchored to titleBar on login")
+                T.assertEqual(bootRelPt, "RIGHT", "collapse button relativePoint is RIGHT on login")
+                T.assertEqual(bootX, -4, "collapse button x offset is -4 on login")
             end,
         },
     })
