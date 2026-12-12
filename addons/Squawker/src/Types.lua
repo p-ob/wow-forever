@@ -569,6 +569,7 @@
 ---@field MAX_RECENT_LINE_IDS integer
 ---@field ICON_PATH string
 ---@field PIN_ICON_PATH string
+---@field LINK_ICON_PATH string
 
 ---@class SquawkerTimeframesConstants
 ---@field ORDER SquawkerTimeframe[]
@@ -666,6 +667,7 @@
 ---@field _chevron? Texture
 ---@field _unreadLabel? FontString
 ---@field _isActive? boolean
+---@field _isHovered? boolean
 
 ---@class SquawkerTextInput: Frame
 ---@field _bg Texture
@@ -712,6 +714,7 @@
 ---@field _accent Texture
 ---@field _label FontString
 ---@field _isActive? boolean
+---@field _isHovered? boolean
 ---@field _alertGlow? Texture
 ---@field _unreadGlow? Texture
 ---@field _unreadBlinking? boolean
@@ -1241,6 +1244,8 @@
 ---@field subtextLower string
 ---@field link string
 ---@field icon? string|integer
+---@field isQuestIcon? boolean
+---@field category? "quests"|"bags"|"equipped"
 ---@field quality? integer
 ---@field count? integer
 ---@field colorHex? string
@@ -1308,12 +1313,13 @@
 ---@field HasInsertableCursor? fun(): boolean
 ---@field BuildLocationLinkText? fun(): string?
 ---@field GetUserWaypointLinkText? fun(): string?
----@field GetInsertPickerEntries? fun(tabKey: "quests"|"bags"|"equipped", query?: string): SquawkerInsertPickerEntry[]
+---@field GetInsertPickerEntries? fun(tabKey: "quests"|"bags"|"equipped"|"all", query?: string): SquawkerInsertPickerEntry[]
 ---@field IsInsertPickerShown? fun(): boolean
 ---@field HasInsertPickerFocus? fun(): boolean
 ---@field OpenInsertPicker? fun(anchor?: Frame)
 ---@field CloseInsertPicker? fun()
 ---@field ToggleInsertPicker? fun(anchor?: Frame)
+---@field UpdateInsertButtonState? fun(isOpen?: boolean)
 ---@field InsertTextIntoCompose? fun(text: string, keepFocus?: boolean): boolean
 ---@field HandleComposeCursorDrop? fun(): boolean
 ---@field _GetInsertPickerUI? fun(): table

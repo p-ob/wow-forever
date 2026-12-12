@@ -22,6 +22,7 @@ ns.Config = {
     MAX_RECENT_LINE_IDS = 64,
     ICON_PATH = "Interface\\AddOns\\Squawker\\icon.tga",
     PIN_ICON_PATH = "Interface\\AddOns\\Squawker\\pin.tga",
+    LINK_ICON_PATH = "Interface\\AddOns\\Squawker\\link.tga",
 }
 
 ns.Timeframes = {

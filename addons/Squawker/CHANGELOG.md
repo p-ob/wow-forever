@@ -18,8 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     - In tall portrait proportions (or Vertical mode), the channel/DM sidebar stacks cleanly above a full-width chat stream with proportional height (`120–260px`) and up/down collapse chevrons.
     - In wide landscape windows (`>= 880px`), the side-by-side sidebar scales smoothly up to `240px` wide.
   - Capped standalone Player Profile height syncing at `760px` so tall portrait Squawker windows don't over-stretch the profile card.
-- **Insert Link picker (`+`) & drag-and-drop linking** (#120):
-  - Added a `+` button to the chat compose bar that opens a searchable popover with **Quests**, **Bags** (deduplicated with stack counts), and **Equipped** tabs, plus one-click **Location** (`Zone (X, Y)`) and active **Map Pin** buttons. Supports `Enter` to insert the first match, `Tab` to switch tabs, `Shift+Click` to insert multiple links without closing, and item/quest tooltips on hover.
+- **Insert Link picker & drag-and-drop linking** (#120):
+  - Added a dark-themed chain-link icon button (`link.tga`) to the chat compose bar (with an active highlight while open) that opens a searchable popover with **Quests**, **Bags** (deduplicated with stack counts), and **Equipped** tabs with live item counts, plus one-click **Location** (`Zone (X, Y)`) and active **Map Pin** buttons. Supports cross-tab search auto-switching, skipping empty tabs on open, `Up`/`Down` arrow selection with row highlighting, `Enter` to insert, `Tab` to switch tabs, `Shift+Click` / `Shift+Enter` multi-insert with confirmation feedback, and item/quest tooltips on hover.
   - Added drag-and-drop linking onto the compose input so dragging items, spells, merchant items, or mounts onto the chat box highlights the border and inserts their hyperlink directly.
 
 ### Changed

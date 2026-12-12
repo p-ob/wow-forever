@@ -7,11 +7,12 @@ local Widgets = ns.Widgets
 local ChatUI = ns._ChatUI
 local ui = ChatUI.ui
 
-local PICKER_WIDTH = 300
-local PICKER_HEIGHT = 316
+local PICKER_WIDTH = 324
+local PICKER_HEIGHT = 324
 local ROW_HEIGHT = 24
 local ROW_STEP = 25
 local ROW_IDLE_BG = { 0, 0, 0, 0 }
+local DEFAULT_HINT_TEXT = "Shift-click: multi"
 
 local TAB_ORDER = { "quests", "bags", "equipped" }
 local TAB_LABELS = {
@@ -67,10 +68,14 @@ local picker = {
     footer = nil,
     locationBtn = nil,
     waypointBtn = nil,
+    hintFS = nil,
+    hintToken = 0,
     rowPool = {},
     activeTab = "quests",
     query = "",
     filtered = {},
+    selectedIndex = 1,
+    tabCounts = { quests = 0, bags = 0, equipped = 0 },
 }
 
 ---@param link string
@@ -323,6 +328,8 @@ local function collectQuestEntries()
                         subtextLower = subtext:lower(),
                         link = qLink,
                         icon = isComplete and "Interface\\GossipFrame\\ActiveQuestIcon" or "Interface\\GossipFrame\\AvailableQuestIcon",
+                        isQuestIcon = true,
+                        category = "quests",
                         colorHex = isComplete and "66dd88" or "ffd200",
                     })
                 end
@@ -391,6 +398,7 @@ local function collectBagEntries()
                             subtextLower = sub:lower(),
                             link = link,
                             icon = icon,
+                            category = "bags",
                             quality = quality,
                             count = stackCount,
                             colorHex = resolveItemHex(link, quality),
@@ -437,6 +445,7 @@ local function collectEquippedEntries()
                 subtextLower = slotLabel:lower(),
                 link = link,
                 icon = icon,
+                category = "equipped",
                 colorHex = resolveItemHex(link, nil),
             })
         end
@@ -445,13 +454,22 @@ local function collectEquippedEntries()
     return entries
 end
 
----Collects and filters insertable links for the given picker tab ("quests" | "bags" | "equipped").
----@param tabKey "quests"|"bags"|"equipped"
+---Collects and filters insertable links for the given picker tab ("quests" | "bags" | "equipped" | "all").
+---@param tabKey "quests"|"bags"|"equipped"|"all"
 ---@param query? string
 ---@return SquawkerInsertPickerEntry[]
 function ChatUI.GetInsertPickerEntries(tabKey, query)
     local all
-    if tabKey == "bags" then
+    if tabKey == "all" then
+        all = {}
+        local groups = { collectQuestEntries(), collectBagEntries(), collectEquippedEntries() }
+        for g = 1, #groups do
+            local list = groups[g]
+            for i = 1, #list do
+                table.insert(all, list[i])
+            end
+        end
+    elseif tabKey == "bags" then
         all = collectBagEntries()
     elseif tabKey == "equipped" then
         all = collectEquippedEntries()
@@ -475,6 +493,23 @@ function ChatUI.GetInsertPickerEntries(tabKey, query)
     return filtered
 end
 
+---@param message string
+local function flashPickerFeedback(message)
+    if not picker.hintFS then
+        return
+    end
+    picker.hintToken = (picker.hintToken or 0) + 1
+    local token = picker.hintToken
+    picker.hintFS:SetText("|cff73e68f" .. message .. "|r")
+    if C_Timer and C_Timer.After then
+        C_Timer.After(1.2, function()
+            if picker.hintToken == token and picker.hintFS then
+                picker.hintFS:SetText(DEFAULT_HINT_TEXT)
+            end
+        end)
+    end
+end
+
 ---@param entry SquawkerInsertPickerEntry
 ---@param keepOpen? boolean
 local function selectPickerEntry(entry, keepOpen)
@@ -482,8 +517,12 @@ local function selectPickerEntry(entry, keepOpen)
         return
     end
     local inserted = ChatUI.InsertTextIntoCompose and ChatUI.InsertTextIntoCompose(entry.link, not keepOpen) or false
-    if inserted and not keepOpen then
-        ChatUI.CloseInsertPicker()
+    if inserted then
+        if keepOpen then
+            flashPickerFeedback("Added to chat")
+        else
+            ChatUI.CloseInsertPicker()
+        end
     end
 end
 
@@ -493,6 +532,59 @@ end
 ---@field _subFS FontString
 ---@field _nameFS FontString
 ---@field _entry? SquawkerInsertPickerEntry
+---@field _rowIndex? integer
+
+local function updateRowHighlights()
+    local count = #picker.filtered
+    for i = 1, count do
+        local row = picker.rowPool[i]
+        if row and row._bg then
+            if i == picker.selectedIndex then
+                Widgets.SetColor(row._bg, Theme.ROW_ACTIVE)
+            else
+                Widgets.SetColor(row._bg, ROW_IDLE_BG)
+            end
+        end
+    end
+end
+
+local function scrollSelectedRowIntoView()
+    if not picker.scroll or not picker.selectedIndex or #picker.filtered == 0 then
+        return
+    end
+    local viewH = Widgets.GetMeasuredHeight(picker.scroll, 180)
+    local cur = picker.scroll.GetVerticalScroll and (picker.scroll:GetVerticalScroll() or 0) or 0
+    local rowTop = (picker.selectedIndex - 1) * ROW_STEP
+    local rowBottom = rowTop + ROW_HEIGHT
+    local nextScroll = cur
+    if rowTop < cur then
+        nextScroll = rowTop
+    elseif rowBottom > cur + viewH then
+        nextScroll = rowBottom - viewH
+    end
+    if nextScroll ~= cur then
+        local contentH = math.max(1, #picker.filtered * ROW_STEP)
+        local maxScroll = math.max(0, contentH - viewH)
+        nextScroll = math.max(0, math.min(maxScroll, nextScroll))
+        picker.scroll:SetVerticalScroll(nextScroll)
+        if picker.updateScroll then
+            picker.updateScroll(contentH)
+        end
+    end
+end
+
+---@param delta integer
+local function movePickerSelection(delta)
+    local count = #picker.filtered
+    if count == 0 then
+        picker.selectedIndex = nil
+        return
+    end
+    local cur = picker.selectedIndex or 1
+    picker.selectedIndex = ((cur - 1 + delta) % count) + 1
+    updateRowHighlights()
+    scrollSelectedRowIntoView()
+end
 
 ---@param index integer
 ---@return SquawkerInsertPickerRow
@@ -531,7 +623,12 @@ local function acquirePickerRow(index)
     row._nameFS = nameFS
 
     row:SetScript("OnEnter", function(self)
-        Widgets.SetColor(self._bg, Theme.ROW_HOVER)
+        if self._rowIndex then
+            picker.selectedIndex = self._rowIndex
+            updateRowHighlights()
+        else
+            Widgets.SetColor(self._bg, Theme.ROW_HOVER)
+        end
         if self._entry and self._entry.link and GameTooltip and GameTooltip.SetOwner and GameTooltip.SetHyperlink then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, self._entry.link)
@@ -543,7 +640,11 @@ local function acquirePickerRow(index)
         end
     end)
     row:SetScript("OnLeave", function(self)
-        Widgets.SetColor(self._bg, ROW_IDLE_BG)
+        if self._rowIndex == picker.selectedIndex then
+            Widgets.SetColor(self._bg, Theme.ROW_ACTIVE)
+        else
+            Widgets.SetColor(self._bg, ROW_IDLE_BG)
+        end
         if GameTooltip then
             GameTooltip:Hide()
         end
@@ -571,20 +672,44 @@ local function updateFooterButtons()
     end
 end
 
-local function renderPickerList()
+---@param autoSwitchTab? boolean
+local function renderPickerList(autoSwitchTab)
     if not picker.frame or not picker.scrollChild then
         return
     end
+
+    ---@type table<string, SquawkerInsertPickerEntry[]>
+    local entriesByTab = {}
+    for i = 1, #TAB_ORDER do
+        local key = TAB_ORDER[i]
+        local list = ChatUI.GetInsertPickerEntries(key, picker.query)
+        entriesByTab[key] = list
+        picker.tabCounts[key] = #list
+    end
+
+    if autoSwitchTab and #(entriesByTab[picker.activeTab] or {}) == 0 then
+        for i = 1, #TAB_ORDER do
+            local key = TAB_ORDER[i]
+            if #(entriesByTab[key] or {}) > 0 then
+                picker.activeTab = key
+                break
+            end
+        end
+    end
+
     for i = 1, #TAB_ORDER do
         local key = TAB_ORDER[i]
         local btn = picker.tabs[key]
         if btn then
-            Widgets.SetTabActive(btn, picker.activeTab == key, TAB_LABELS[key])
+            local count = picker.tabCounts[key] or 0
+            local label = string.format("%s (%d)", TAB_LABELS[key], count)
+            Widgets.SetTabActive(btn, picker.activeTab == key, label)
         end
     end
 
-    local entries = ChatUI.GetInsertPickerEntries(picker.activeTab, picker.query)
+    local entries = entriesByTab[picker.activeTab] or {}
     picker.filtered = entries
+    picker.selectedIndex = (#entries > 0) and 1 or nil
 
     local viewW = Widgets.GetMeasuredWidth(picker.scroll, PICKER_WIDTH - 24)
     picker.scrollChild:SetWidth(viewW)
@@ -593,16 +718,21 @@ local function renderPickerList()
         local entry = entries[i]
         local row = acquirePickerRow(i)
         row._entry = entry
+        row._rowIndex = i
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", picker.scrollChild, "TOPLEFT", 0, -((i - 1) * ROW_STEP))
         row:SetPoint("TOPRIGHT", picker.scrollChild, "TOPRIGHT", 0, -((i - 1) * ROW_STEP))
         if entry.icon then
             row._icon:SetTexture(entry.icon)
-            row._icon:Show()
         else
             row._icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-            row._icon:Show()
         end
+        if entry.isQuestIcon then
+            row._icon:SetTexCoord(0, 1, 0, 1)
+        else
+            row._icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        end
+        row._icon:Show()
         row._nameFS:SetText("|cff" .. (entry.colorHex or "ffffff") .. entry.name .. "|r")
         row._subFS:SetText(entry.subtext or "")
         row:Show()
@@ -610,8 +740,11 @@ local function renderPickerList()
 
     for i = #entries + 1, #picker.rowPool do
         picker.rowPool[i]._entry = nil
+        picker.rowPool[i]._rowIndex = nil
         picker.rowPool[i]:Hide()
     end
+
+    updateRowHighlights()
 
     if picker.emptyText then
         if #entries == 0 then
@@ -696,23 +829,34 @@ local function ensurePickerFrame()
 
     local searchBox = Widgets.CreateSearchBox(frame, "Filter quests or items...", function(val)
         picker.query = val or ""
-        renderPickerList()
+        renderPickerList(picker.query ~= "")
     end, 0)
     searchBox:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -6)
     searchBox:SetPoint("TOPRIGHT", closeBtn, "TOPLEFT", -4, 0)
     searchBox:SetHeight(22)
     if searchBox.editBox then
+        if searchBox.editBox.SetAltArrowKeyMode then
+            searchBox.editBox:SetAltArrowKeyMode(false)
+        end
         searchBox.editBox:SetScript("OnEscapePressed", function()
             ChatUI.CloseInsertPicker()
             if ChatUI.FocusComposeInput then
                 ChatUI.FocusComposeInput()
             end
         end)
+        searchBox.editBox:SetScript("OnArrowPressed", function(_, key)
+            if key == "DOWN" then
+                movePickerSelection(1)
+            elseif key == "UP" then
+                movePickerSelection(-1)
+            end
+        end)
         searchBox.editBox:SetScript("OnEnterPressed", function()
-            local first = picker.filtered[1]
-            if first then
+            local idx = picker.selectedIndex or 1
+            local target = picker.filtered[idx] or picker.filtered[1]
+            if target then
                 local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
-                selectPickerEntry(first, keepOpen)
+                selectPickerEntry(target, keepOpen)
             end
         end)
         searchBox.editBox:SetScript("OnTabPressed", function()
@@ -769,17 +913,18 @@ local function ensurePickerFrame()
         if locText and ChatUI.InsertTextIntoCompose then
             local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
             local ok = ChatUI.InsertTextIntoCompose(locText, not keepOpen)
-            if ok and not keepOpen then
-                ChatUI.CloseInsertPicker()
+            if ok then
+                if keepOpen then
+                    flashPickerFeedback("Added location")
+                else
+                    ChatUI.CloseInsertPicker()
+                end
             end
         end
     end)
     locBtn:SetSize(84, 22)
     locBtn:SetPoint("LEFT", footer, "LEFT", 0, 0)
     locBtn:SetScript("OnEnter", function(self)
-        if self._bg then
-            Widgets.SetColor(self._bg, Theme.CONTROL_HOVER)
-        end
         if GameTooltip and GameTooltip.SetOwner then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:AddLine("Share Current Location", 1, 0.82, 0)
@@ -792,10 +937,7 @@ local function ensurePickerFrame()
             GameTooltip:Show()
         end
     end)
-    locBtn:SetScript("OnLeave", function(self)
-        if self._bg then
-            Widgets.SetColor(self._bg, Theme.CONTROL_BG)
-        end
+    locBtn:SetScript("OnLeave", function()
         if GameTooltip then
             GameTooltip:Hide()
         end
@@ -807,8 +949,12 @@ local function ensurePickerFrame()
         if pinLink and ChatUI.InsertTextIntoCompose then
             local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
             local ok = ChatUI.InsertTextIntoCompose(pinLink, not keepOpen)
-            if ok and not keepOpen then
-                ChatUI.CloseInsertPicker()
+            if ok then
+                if keepOpen then
+                    flashPickerFeedback("Added map pin")
+                else
+                    ChatUI.CloseInsertPicker()
+                end
             end
         end
     end)
@@ -822,7 +968,8 @@ local function ensurePickerFrame()
     hintFS:SetPoint("RIGHT", footer, "RIGHT", -2, 0)
     hintFS:SetJustifyH("RIGHT")
     hintFS:SetWordWrap(false)
-    hintFS:SetText("Shift-click: multi")
+    hintFS:SetText(DEFAULT_HINT_TEXT)
+    picker.hintFS = hintFS
 
     -- Scrollable list body
     local listWrap = CreateFrame("Frame", nil, frame)
@@ -877,6 +1024,9 @@ function ChatUI.CloseInsertPicker()
     if picker.catcher then
         picker.catcher:Hide()
     end
+    if ChatUI.UpdateInsertButtonState then
+        ChatUI.UpdateInsertButtonState(false)
+    end
     if GameTooltip then
         GameTooltip:Hide()
     end
@@ -893,6 +1043,10 @@ function ChatUI.OpenInsertPicker(anchor)
     if picker.searchBox then
         picker.searchBox:Clear()
     end
+    if picker.hintFS then
+        picker.hintToken = (picker.hintToken or 0) + 1
+        picker.hintFS:SetText(DEFAULT_HINT_TEXT)
+    end
 
     local anchorFrame = anchor or ui.insertBtn or ui.composeBar
     picker.frame:ClearAllPoints()
@@ -904,7 +1058,10 @@ function ChatUI.OpenInsertPicker(anchor)
 
     picker.catcher:Show()
     picker.frame:Show()
-    renderPickerList()
+    if ChatUI.UpdateInsertButtonState then
+        ChatUI.UpdateInsertButtonState(true)
+    end
+    renderPickerList(true)
 
     if picker.searchBox and picker.searchBox.editBox then
         picker.searchBox.editBox:SetFocus()
