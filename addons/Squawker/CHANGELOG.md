@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-12
+
 ### Added
 - **Out-of-band message reactions and inline replies** (#137):
   - Added `Chat/Interactions.lua` (`ns.Interactions`) with deterministic, clock-skew-tolerant message fingerprinting (`±15s` bucket matching) and compact `RXN` / `RPL` wire frames over `Core/Comm.lua` across Guild, Officer, Party/Raid/Instance, character DMs, and Battle.net DMs.

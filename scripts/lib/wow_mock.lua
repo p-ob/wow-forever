@@ -794,6 +794,7 @@ function Mock.LoadSquawkerCore()
         "Core/Util.lua",
         "Core/Comm.lua",
         "Core/WhatsNew.lua",
+        "Core/WhatsNew/v1_4_0.lua",
         "Core/WhatsNew/v1_3_0.lua",
         "Core/WhatsNew/v1_2_0.lua",
         "Core/WhatsNew/v1_1_0.lua",
