@@ -18,17 +18,6 @@ local MAX_RENDERED_LINES = 120
 local LINE_PAD_Y = 3
 local COMPOSE_HEIGHT = 26
 
-local TOOLTIP_LINK_TYPES = {
-    item = true,
-    spell = true,
-    enchant = true,
-    quest = true,
-    achievement = true,
-    talent = true,
-    glyph = true,
-    currency = true,
-}
-
 local ui = {
     container = nil,
     mainFrame = nil,
@@ -176,15 +165,8 @@ local function getMaxScroll()
 end
 
 local function updateScrollbar()
-    if not ui.scrollFrame or not ui.scrollTrack then
-        return
-    end
-    local viewH = math.max(1, ui.scrollFrame:GetHeight() or 1)
-    local cur = ui.scrollFrame:GetVerticalScroll() or 0
-    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.lastContentHeight, cur)
-    local maxScroll = getMaxScroll()
-    if ui.jumpBtn then
-        ui.jumpBtn:SetShown(maxScroll > 20 and (maxScroll - cur) > 24)
+    if ui.updateScroll then
+        ui.updateScroll(state.lastContentHeight)
     end
 end
 
@@ -195,44 +177,6 @@ local function scrollToBottom()
     state.pinnedToBottom = true
     ui.scrollFrame:SetVerticalScroll(getMaxScroll())
     updateScrollbar()
-end
-
-local function handleHyperlinkClick(link, text, button)
-    if type(link) ~= "string" or link == "" then
-        return
-    end
-    local url = link:match("^squawkerurl:(.*)$")
-    if url then
-        if UI.CopyDialog and UI.CopyDialog.Show then
-            UI.CopyDialog.Show(url)
-        end
-        return
-    end
-    if IsModifiedClick and IsModifiedClick("CHATLINK") and ui.composeInput and ui.composeInput.editBox and ui.composeInput:HasFocus() then
-        ui.composeInput.editBox:Insert(text or link)
-        return
-    end
-    if SetItemRef then
-        pcall(SetItemRef, link, text, button)
-    end
-end
-
-local function handleHyperlinkEnter(self, link)
-    if not GameTooltip or type(link) ~= "string" then
-        return
-    end
-    local linkType = link:match("^([^:]+):")
-    if linkType and TOOLTIP_LINK_TYPES[linkType] then
-        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-        pcall(GameTooltip.SetHyperlink, GameTooltip, link)
-        GameTooltip:Show()
-    end
-end
-
-local function handleHyperlinkLeave()
-    if GameTooltip then
-        GameTooltip:Hide()
-    end
 end
 
 local function updateReplyBanner()
@@ -450,11 +394,7 @@ local function getOrCreateLine(idx)
     row._reactionBar = reactionBar
     row._reactionPills = {}
 
-    row:SetScript("OnHyperlinkClick", function(_, link, text, button)
-        handleHyperlinkClick(link, text, button)
-    end)
-    row:SetScript("OnHyperlinkEnter", handleHyperlinkEnter)
-    row:SetScript("OnHyperlinkLeave", handleHyperlinkLeave)
+    Widgets.AttachChatHyperlinks(row)
     row:SetScript("OnMouseUp", function(self, button)
         if button == "RightButton" and self._playerKey then
             Util.PlayUISound("click")
@@ -489,105 +429,17 @@ local function hideLinePool()
 end
 
 ---@param row SquawkerGuildChatRow
----@param idx integer
----@return SquawkerGuildReactionPill
-local function getOrCreateGuildReactionPill(row, idx)
-    local pill = row._reactionPills[idx]
-    if pill then
-        return pill
-    end
-    pill = CreateFrame("Button", nil, row._reactionBar) --[[@as SquawkerGuildReactionPill]]
-    pill:SetHeight(17)
-    pill:RegisterForClicks("LeftButtonUp")
-
-    local bg = pill:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(pill)
-    bg:SetColorTexture(0.14, 0.12, 0.09, 0.90)
-    pill.bg = bg
-    Widgets.AddBorder(pill, Theme.BORDER)
-
-    local icon = pill:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(12, 12)
-    icon:SetPoint("LEFT", pill, "LEFT", 4, 0)
-    pill.icon = icon
-
-    local countText = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    countText:SetPoint("LEFT", icon, "RIGHT", 3, 0)
-    countText:SetJustifyH("LEFT")
-    pill.countText = countText
-
-    pill:SetScript("OnClick", function(self)
-        local targetRow = self.rowRef
-        local Interactions = ns.Interactions
-        if Interactions and targetRow and targetRow._msgId and self.reactionId then
-            Util.PlayUISound("click")
-            Interactions.ToggleReaction("channel:" .. state.channel, targetRow._msgId, self.reactionId, {
-                candidateIds = targetRow._msgCandidateIds,
-            })
-        end
-    end)
-    pill:SetScript("OnEnter", function(self)
-        if GameTooltip and self.reactionLabel then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine(self.reactionLabel, 1, 0.9, 0.65)
-            if self.actors and #self.actors > 0 then
-                GameTooltip:AddLine(table.concat(self.actors, ", "), 0.9, 0.9, 0.9, true)
-            end
-            GameTooltip:AddLine("Click to toggle", 0.55, 0.85, 0.65)
-            GameTooltip:Show()
-        end
-    end)
-    pill:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-
-    row._reactionPills[idx] = pill
-    return pill
-end
-
----@param row SquawkerGuildChatRow
 ---@param summaries SquawkerReactionSummary[]
 ---@return boolean shown
 local function renderGuildRowReactions(row, summaries)
-    if type(summaries) ~= "table" or #summaries == 0 then
-        row._reactionBar:Hide()
-        for i = 1, #row._reactionPills do
-            row._reactionPills[i]:Hide()
+    return Widgets.RenderReactionPills(row._reactionBar, row._reactionPills, summaries, function(reactionId)
+        local Interactions = ns.Interactions
+        if Interactions and row._msgId then
+            Interactions.ToggleReaction("channel:" .. state.channel, row._msgId, reactionId, {
+                candidateIds = row._msgCandidateIds,
+            })
         end
-        return false
-    end
-    local x = 0
-    for i = 1, #summaries do
-        local s = summaries[i]
-        local pill = getOrCreateGuildReactionPill(row, i)
-        pill.rowRef = row
-        pill.reactionId = s.id
-        pill.reactionLabel = s.label
-        pill.actors = s.actors
-        pill.icon:SetTexture(s.icon)
-        local countStr = tostring(s.count)
-        pill.countText:SetText(countStr)
-        if s.reactedBySelf then
-            pill.bg:SetColorTexture(0.26, 0.20, 0.09, 0.95)
-            pill.countText:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-        else
-            pill.bg:SetColorTexture(0.13, 0.11, 0.09, 0.90)
-            pill.countText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-        end
-        local pillW = 24 + (#countStr * 6)
-        pill:SetWidth(pillW)
-        pill:ClearAllPoints()
-        pill:SetPoint("LEFT", row._reactionBar, "LEFT", x, 0)
-        pill:Show()
-        x = x + pillW + 4
-    end
-    for i = #summaries + 1, #row._reactionPills do
-        row._reactionPills[i]:Hide()
-    end
-    row._reactionBar:Show()
-    return true
+    end)
 end
 
 local function updateTypingIndicator()
@@ -1114,35 +966,26 @@ function GuildChatTab.Mount(container, mainFrame)
     Widgets.StylePanel(feedPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
     ui.feedPanel = feedPanel
 
-    local scrollFrame = CreateFrame("ScrollFrame", nil, feedPanel)
-    scrollFrame:SetPoint("TOPLEFT", feedPanel, "TOPLEFT", 4, -4)
-    scrollFrame:SetPoint("BOTTOMRIGHT", feedPanel, "BOTTOMRIGHT", -16, 4)
-    scrollFrame:EnableMouseWheel(true)
+    local scrollFrame, scrollChild, scrollTrack, updateScroll = Widgets.CreateScrollPane(feedPanel, {
+        left = 4,
+        top = -4,
+        right = -16,
+        bottom = 4,
+        trackWidth = 10,
+        trackRight = -3,
+        childWidth = 300,
+        wheelStep = 36,
+        onScroll = function(cur, maxScroll)
+            state.pinnedToBottom = (maxScroll - cur) <= 8
+            if ui.jumpBtn then
+                ui.jumpBtn:SetShown(maxScroll > 20 and (maxScroll - cur) > 24)
+            end
+        end,
+    })
     ui.scrollFrame = scrollFrame
-
-    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-    scrollChild:SetSize(300, 1)
-    scrollFrame:SetScrollChild(scrollChild)
     ui.scrollChild = scrollChild
-
-    ui.scrollTrack = Widgets.CreateScrollbar(feedPanel, 10, function(fraction)
-        local maxScroll = getMaxScroll()
-        local target = math.floor((fraction * maxScroll) + 0.5)
-        scrollFrame:SetVerticalScroll(target)
-        state.pinnedToBottom = (maxScroll - target) <= 8
-        updateScrollbar()
-    end)
-    ui.scrollTrack:SetPoint("TOPRIGHT", feedPanel, "TOPRIGHT", -3, -4)
-    ui.scrollTrack:SetPoint("BOTTOMRIGHT", feedPanel, "BOTTOMRIGHT", -3, 4)
-
-    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = getMaxScroll()
-        local cur = self:GetVerticalScroll() or 0
-        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * 36)))
-        self:SetVerticalScroll(nextVal)
-        state.pinnedToBottom = (maxScroll - nextVal) <= 8
-        updateScrollbar()
-    end)
+    ui.scrollTrack = scrollTrack
+    ui.updateScroll = updateScroll
 
     local jumpBtn = Widgets.CreateActionButton(feedPanel, "Latest", scrollToBottom)
     jumpBtn:SetSize(64, 20)

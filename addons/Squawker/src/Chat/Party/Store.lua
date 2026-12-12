@@ -500,12 +500,14 @@ end
 
 ---@return integer
 local function getHomeCategory()
-    return _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
+    local homeCat = Util.GetPartyCategories()
+    return homeCat
 end
 
 ---@return integer
 local function getInstanceCategory()
-    return _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+    local _, instCat = Util.GetPartyCategories()
+    return instCat
 end
 
 ---@return boolean inHome, boolean inInstance, boolean homeRaid, boolean instanceRaid

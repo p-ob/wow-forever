@@ -43,8 +43,7 @@ local bucketLastRefill = 0
 
 ---@type table<string, fun(payload: string, sender: SquawkerCommSender, channel: string, version: integer)[]>
 local handlers = {}
----@type (fun(peer: SquawkerPeerInfo))[]
-local presenceListeners = {}
+local presenceEmitter = Util.CreateEventEmitter()
 ---@type table<string, SquawkerPeerInfo>
 local knownPeers = {}
 ---@type table<string, { msgType: string, version: integer, total: integer, received: integer, parts: table<integer, string>, createdAt: number }>
@@ -54,16 +53,7 @@ local throttleTimestamps = {}
 ---@type { msgType: string, payload: string, channel: string, target: string|integer|nil, opts?: SquawkerCommSendOpts }[]
 local deferredQueue = {}
 
----@return number
-local function nowSec()
-    if GetTime then
-        local ok, t = pcall(GetTime)
-        if ok and not Util.HasSecret(t) and type(t) == "number" then
-            return t
-        end
-    end
-    return time and time() or 0
-end
+local nowSec = Util.NowMono
 
 ---@return string
 local function getAddonVersion()
@@ -142,11 +132,6 @@ function Comm.Init()
         end
     end
     return prefixRegistered
-end
-
----@return boolean
-function Comm.IsInitialized()
-    return initialized
 end
 
 ---Encodes a `(msgType, payload)` pair into one or more wire frames guaranteed to fit in `MAX_WIRE_BYTES`.
@@ -265,7 +250,10 @@ local function sendRawWire(wire, channel, target)
             return true, nil
         elseif type(_G["BNSendGameData"]) == "function" then
             local ok = pcall(_G["BNSendGameData"], target, Comm.PREFIX, wire)
-            return ok and true or false, ok and nil or "send_error"
+            if ok then
+                return true, nil
+            end
+            return false, "send_error"
         end
         return false, "unsupported"
     end
@@ -466,15 +454,7 @@ end
 ---Registers a listener notified whenever a Squawker peer is newly discovered or updated.
 ---@param fn fun(peer: SquawkerPeerInfo)
 function Comm.RegisterPresenceListener(fn)
-    if type(fn) ~= "function" then
-        return
-    end
-    for i = 1, #presenceListeners do
-        if presenceListeners[i] == fn then
-            return
-        end
-    end
-    table.insert(presenceListeners, fn)
+    presenceEmitter.Register(fn)
 end
 
 ---@param key string
@@ -536,9 +516,7 @@ local function recordPeerPresence(sender, channel, version, addonVersion)
     existing.channels[channel] = true
 
     if isNew then
-        for i = 1, #presenceListeners do
-            pcall(presenceListeners[i], existing)
-        end
+        presenceEmitter.Notify(existing)
     end
 end
 
@@ -557,11 +535,6 @@ function Comm.GetPeerInfo(key)
         return nil
     end
     return knownPeers[k]
-end
-
----@return table<string, SquawkerPeerInfo>
-function Comm.GetKnownPeers()
-    return knownPeers
 end
 
 ---@param now number
@@ -802,7 +775,7 @@ end
 ---Determines the best active group addon channel ("INSTANCE_CHAT", "RAID", or "PARTY"), or nil if solo.
 ---@return "INSTANCE_CHAT"|"RAID"|"PARTY"|nil
 function Comm.GetActiveGroupChannel()
-    local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+    local _, instCat = Util.GetPartyCategories()
     if IsInGroup and IsInGroup(instCat) then
         return "INSTANCE_CHAT"
     end
@@ -813,6 +786,237 @@ function Comm.GetActiveGroupChannel()
         return "PARTY"
     end
     return nil
+end
+
+---Escapes wire-protocol delimiter characters as `%XX`.
+---@param s? string|number|boolean
+---@param pattern? string Optional Lua character-class pattern (defaults to `"[%%~;,\n\r|]"`)
+---@return string
+function Comm.EscapeWire(s, pattern)
+    if s == nil then
+        return ""
+    end
+    return (tostring(s):gsub(pattern or "[%%~;,\n\r|]", function(ch)
+        return string.format("%%%02X", string.byte(ch))
+    end))
+end
+
+---Unescapes `%XX` sequences produced by `Comm.EscapeWire`.
+---@param s? string
+---@return string
+function Comm.UnescapeWire(s)
+    if type(s) ~= "string" or s == "" then
+        return ""
+    end
+    return (s:gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16) or 63)
+    end))
+end
+
+---Splits `s` on plain literal separator `sep` (preserving empty segments).
+---@param s string
+---@param sep string
+---@return string[]
+function Comm.SplitPlain(s, sep)
+    local out = {}
+    if type(s) ~= "string" then
+        return out
+    end
+    local start = 1
+    while true do
+        local idx = s:find(sep, start, true)
+        if not idx then
+            table.insert(out, s:sub(start))
+            break
+        end
+        table.insert(out, s:sub(start, idx - 1))
+        start = idx + #sep
+    end
+    return out
+end
+
+---Sends a list of addon comm payloads sequentially with pacing and rate-limit retries.
+---@param msgType string
+---@param payloads string[]
+---@param channel "WHISPER"|"PARTY"|"RAID"|"INSTANCE_CHAT"|"GUILD"|"OFFICER"|"BNET"
+---@param target? string|integer
+---@param opts? { pace?: number, framePace?: number, endDelay?: number, maxRetries?: integer, isStillValid?: fun(): boolean }
+function Comm.SendPaced(msgType, payloads, channel, target, opts)
+    if type(payloads) ~= "table" or #payloads == 0 then
+        return
+    end
+    opts = opts or {}
+    local pace = opts.pace or 0.6
+    local framePace = opts.framePace or 0
+    local endDelay = opts.endDelay or 0
+    local maxRetries = opts.maxRetries or 4
+    local isStillValid = opts.isStillValid
+
+    local function sendAt(idx, retries)
+        if idx > #payloads or (Comm.IsMessagingRestricted and Comm.IsMessagingRestricted()) then
+            return
+        end
+        if isStillValid and not isStillValid() then
+            return
+        end
+        local ok, reason = Comm.Send(msgType, payloads[idx], channel, target)
+        if not ok and reason == "rate_limited" and retries < maxRetries then
+            if C_Timer and C_Timer.After then
+                C_Timer.After(pace, function()
+                    sendAt(idx, retries + 1)
+                end)
+            end
+            return
+        end
+        if idx < #payloads then
+            local wait = pace
+            if framePace > 0 then
+                local frames = Comm.EncodeFrames and Comm.EncodeFrames(msgType, payloads[idx]) or nil
+                local frameCount = (type(frames) == "table") and #frames or 1
+                wait = (frameCount * framePace) + pace
+            end
+            if endDelay > 0 and idx + 1 == #payloads then
+                wait = wait + endDelay
+            end
+            if C_Timer and C_Timer.After then
+                C_Timer.After(wait, function()
+                    sendAt(idx + 1, 0)
+                end)
+            else
+                sendAt(idx + 1, 0)
+            end
+        end
+    end
+    sendAt(1, 0)
+end
+
+---Splits a thread ID (`"dm:..."`, `"bnet:..."`, `"party:..."`, `"channel:..."`, `"all"`) into `(kind, value)`.
+---@param threadId? string
+---@return string kind, string val
+function Comm.ParseThreadId(threadId)
+    if type(threadId) ~= "string" or threadId == "" or threadId == "all" then
+        return "all", ""
+    end
+    local kind, val = threadId:match("^([^:]+):(.*)$")
+    if kind and val then
+        return kind, val
+    end
+    return "all", ""
+end
+
+---Resolves the addon comm `(channel, target)` for an outgoing packet on `threadId`.
+---@param threadId? string
+---@param opts? { allChatTarget?: { chatType?: string } }
+---@return "WHISPER"|"PARTY"|"RAID"|"INSTANCE_CHAT"|"GUILD"|"OFFICER"|"BNET"|nil channel, string|integer|nil target
+function Comm.ResolveThreadOutgoingTarget(threadId, opts)
+    local kind, val = Comm.ParseThreadId(threadId)
+    local Store = ns.Store
+    local Actions = ns.Actions
+
+    if kind == "dm" and val ~= "" then
+        local partner = Store and Store.GetPlayer and Store.GetPlayer(val) or nil
+        if Actions and Actions.GetPlayerPresence then
+            local presence = Actions.GetPlayerPresence(val, partner)
+            if presence and presence.status == "offline" then
+                return nil, nil
+            end
+        end
+        return "WHISPER", val
+    elseif kind == "bnet" and val ~= "" then
+        local thread = Store and Store.GetBNetThread and Store.GetBNetThread(val) or nil
+        local bnInfo = Actions and Actions.GetBNetFriendInfo and Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil) or nil
+        if not bnInfo or not bnInfo.isOnline or type(bnInfo.gameAccountID) ~= "number" or bnInfo.gameAccountID <= 0 then
+            return nil, nil
+        end
+        return "BNET", bnInfo.gameAccountID
+    elseif kind == "party" and val ~= "" then
+        local party = Store and Store.GetPartyById and Store.GetPartyById(val) or nil
+        if not party or not party.active then
+            return nil, nil
+        end
+        local _, instCat = Util.GetPartyCategories()
+        if party.category == instCat then
+            return "INSTANCE_CHAT", nil
+        elseif party.isRaid then
+            return "RAID", nil
+        end
+        return "PARTY", nil
+    elseif kind == "channel" then
+        if val == "Guild" then
+            if IsInGuild and IsInGuild() then
+                return "GUILD", nil
+            end
+            return nil, nil
+        elseif val == "Officer" then
+            if Actions and Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat() then
+                return "OFFICER", nil
+            end
+            return nil, nil
+        end
+        return nil, nil
+    elseif kind == "all" and opts and type(opts.allChatTarget) == "table" then
+        local ct = opts.allChatTarget.chatType
+        if ct == "GUILD" then
+            return (IsInGuild and IsInGuild()) and "GUILD" or nil, nil
+        elseif ct == "OFFICER" then
+            return (Actions and Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat()) and "OFFICER" or nil, nil
+        elseif ct == "INSTANCE_CHAT" or ct == "RAID" or ct == "PARTY" then
+            local activeChan = Comm.GetActiveGroupChannel()
+            if activeChan then
+                return ct, nil
+            end
+            return nil, nil
+        end
+    end
+
+    return nil, nil
+end
+
+---Maps an incoming addon comm `(channel, sender)` back to its local Squawker `threadId`.
+---@param channel string
+---@param sender SquawkerCommSender
+---@return string? threadId
+function Comm.ResolveIncomingThreadId(channel, sender)
+    local Store = ns.Store
+    if channel == "WHISPER" then
+        local resolved = (Store and Store.FindPlayerByName and Store.FindPlayerByName(sender.key))
+            or (Store and Store.FindPlayerByName and Store.FindPlayerByName(sender.name))
+            or sender.key
+        return "dm:" .. resolved
+    elseif channel == "BNET" then
+        if type(sender.bnetKey) == "string" and sender.bnetKey ~= "" then
+            return "bnet:" .. sender.bnetKey
+        end
+        return nil
+    elseif channel == "GUILD" then
+        return "channel:Guild"
+    elseif channel == "OFFICER" then
+        return "channel:Officer"
+    elseif channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT" then
+        local homeCat, instCat = Util.GetPartyCategories()
+        local cat = (channel == "INSTANCE_CHAT") and instCat or homeCat
+        local party = (Store and Store.GetActiveParty) and (Store.GetActiveParty(cat) or Store.GetActiveParty()) or nil
+        if party and party.active and party.id then
+            return "party:" .. party.id
+        end
+        return nil
+    end
+    return nil
+end
+
+---Resolves `(lookupKey, displayName, classToken)` for an incoming `SquawkerCommSender`.
+---@param sender SquawkerCommSender
+---@return string senderLookupKey, string displayName, string? classToken
+function Comm.ResolveSenderDisplay(sender)
+    if sender.isBNet then
+        local lookup = ("bnet:" .. (sender.bnetKey or tostring(sender.gameAccountID or ""))):lower()
+        return lookup, sender.name or "Battle.net Friend", nil
+    end
+    local Store = ns.Store
+    local p = Store and Store.GetPlayer and Store.GetPlayer(sender.key) or nil
+    local displayName = (p and p.name) or sender.name or Util.StripRealm(sender.key)
+    local classToken = p and p.class or nil
+    return sender.key:lower(), displayName, classToken
 end
 
 ---Announces presence to the player's current guild and/or active group (throttled).

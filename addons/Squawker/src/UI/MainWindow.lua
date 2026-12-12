@@ -1317,8 +1317,6 @@ end
 
 -- Top-level ns.UI convenience aliases (preserves compatibility across modules & tests)
 UI.Init = MainWindow.Init
-UI.Show = MainWindow.Show
-UI.Hide = MainWindow.Hide
 UI.Toggle = MainWindow.Toggle
 UI.ToggleCollapse = MainWindow.ToggleCollapse
 UI.Refresh = MainWindow.Refresh
@@ -1335,15 +1333,6 @@ function UI.OpenPlayerProfile(playerKey)
         UI.DetailDrawer.ShowPlayer(playerKey, nil, "", anchor)
     end
     if MainWindow.IsTabVisible("analytics") and UI.AnalyticsView and UI.AnalyticsView.RefreshRows then
-        UI.AnalyticsView.RefreshRows()
-    end
-end
-
-function UI.ClearSelection()
-    if UI.DetailDrawer and UI.DetailDrawer.Hide then
-        UI.DetailDrawer.Hide()
-    end
-    if UI.AnalyticsView and UI.AnalyticsView.RefreshRows then
         UI.AnalyticsView.RefreshRows()
     end
 end

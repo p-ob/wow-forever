@@ -12,17 +12,6 @@ local MAX_PARTY_LOOT = 200
 local MIN_STORED_LOOT_QUALITY = 2 -- Uncommon (green) or higher
 local lootSeq = 0
 
-local QUALITY_BY_HEX = {
-    ["9d9d9d"] = 0,
-    ["ffffff"] = 1,
-    ["1eff00"] = 2,
-    ["0070dd"] = 3,
-    ["a335ee"] = 4,
-    ["ff8000"] = 5,
-    ["e6cc80"] = 6,
-    ["00ccff"] = 7,
-}
-
 local ROLL_TYPE_ORDER = {
     need = 1,
     greed = 2,
@@ -34,44 +23,8 @@ local ROLL_TYPE_ORDER = {
 ---@param itemLink string
 ---@return string itemName, integer? itemID, integer quality, integer|string? icon
 local function parseItemLinkMeta(itemLink)
-    local itemName = itemLink:match("|h%[([^%]]+)%]|h") or itemLink
-    local itemID = tonumber(itemLink:match("|Hitem:(%d+)"))
-    local hex = itemLink:match("|cff(%x%x%x%x%x%x)")
-    local cnQ = tonumber(itemLink:match("|cnIQ(%d):"))
-    local quality = cnQ or (hex and QUALITY_BY_HEX[hex:lower()]) or 1
-    local icon = nil
-
-    if C_Item and C_Item.GetItemInfoInstant then
-        local ok, id, _, _, _, tex = pcall(C_Item.GetItemInfoInstant, itemLink)
-        if ok then
-            if type(id) == "number" and id > 0 then
-                itemID = id
-            end
-            if tex then
-                icon = tex
-            end
-        end
-    end
-    if C_Item and C_Item.GetItemQualityByID then
-        local okQ, qById = pcall(C_Item.GetItemQualityByID, itemLink)
-        if okQ and not (hasanysecretvalues and hasanysecretvalues(qById)) and type(qById) == "number" then
-            quality = qById
-        end
-    end
-    if C_Item and C_Item.GetItemInfo then
-        local ok, name, _, q, _, _, _, _, _, _, tex = pcall(C_Item.GetItemInfo, itemLink)
-        if ok and type(name) == "string" and name ~= "" then
-            itemName = name
-            if type(q) == "number" then
-                quality = q
-            end
-            if tex then
-                icon = tex
-            end
-        end
-    end
-
-    return itemName, itemID, quality, icon
+    local itemName, itemID, quality, icon = Util.ParseItemLinkMeta(itemLink)
+    return itemName or itemLink, itemID, quality, icon
 end
 
 local function compareLootRoll(a, b)

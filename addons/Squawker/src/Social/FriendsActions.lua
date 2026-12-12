@@ -74,101 +74,50 @@ function Actions.GetFriendsRoster()
 
     -- 1. Battle.net friends
     if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo then
+        local ownProjectID = (type(_G["WOW_PROJECT_ID"]) == "number") and _G["WOW_PROJECT_ID"] or nil
         local okNum, numBN = pcall(BNGetNumFriends)
         if okNum and type(numBN) == "number" and numBN > 0 then
             for i = 1, numBN do
                 local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
-                if okInfo and type(bn) == "table" and type(bn.bnetAccountID) == "number" then
-                    local tag = safeStr(bn.battleTag)
-                    local accName = safeStr(bn.accountName)
-                    local note = safeStr(bn.note)
-                    local ga = (type(bn.gameAccountInfo) == "table") and bn.gameAccountInfo or nil
-                    local ownProjectID = (type(_G["WOW_PROJECT_ID"]) == "number") and _G["WOW_PROJECT_ID"] or nil
-                    if C_BattleNet.GetFriendNumGameAccounts and C_BattleNet.GetFriendGameAccountInfo then
-                        local okGA, numGA = pcall(C_BattleNet.GetFriendNumGameAccounts, i)
-                        if okGA and type(numGA) == "number" and numGA > 1 then
-                            local bestGA = ga
-                            local bestScore = -1
-                            for gi = 1, numGA do
-                                local okSub, subGA = pcall(C_BattleNet.GetFriendGameAccountInfo, i, gi)
-                                if okSub and type(subGA) == "table" and safeBool(subGA.isOnline) then
-                                    local prog = safeStr(subGA.clientProgram)
-                                    local proj = safeNum(subGA.wowProjectID)
-                                    local score = 0
-                                    if prog == "WoW" or prog == "WoWC" then
-                                        score = (ownProjectID and proj == ownProjectID) and 3 or 2
-                                    elseif prog then
-                                        score = 1
-                                    end
-                                    if score > bestScore then
-                                        bestScore = score
-                                        bestGA = subGA
-                                    end
-                                end
-                            end
-                            ga = bestGA
-                        end
-                    end
-                    local gameOnline = ga and safeBool(ga.isOnline) or false
-                    local isOnline = (not safeBool(bn.appearOffline)) and gameOnline
-
-                    local cleanDisplay = nil
-                    if accName and not accName:find("|K", 1, true) then
-                        cleanDisplay = accName
-                    elseif tag then
-                        cleanDisplay = tag:match("^([^#]+)") or tag
-                    end
-
-                    local clientProgram = ga and safeStr(ga.clientProgram) or nil
-                    local charName = ga and safeStr(ga.characterName) or nil
-                    local realmName = ga and (safeStr(ga.realmDisplayName) or safeStr(ga.realmName)) or nil
-                    local areaName = ga and safeStr(ga.areaName) or nil
-                    local richPresence = ga and safeStr(ga.richPresence) or nil
-                    local pGuid = ga and safeStr(ga.playerGuid) or nil
-                    local gameAccountID = ga and safeNum(ga.gameAccountID) or nil
-                    local wowProjectID = ga and safeNum(ga.wowProjectID) or nil
-                    local level = ga and safeNum(ga.characterLevel) or nil
-                    local rawClass = ga and safeStr(rawget(ga, "classFilename")) or nil
-                    if not rawClass and ga then
-                        rawClass = normalizeClassToken(safeStr(ga.className))
-                    end
-
-                    local bnetKey = tag and tag:lower() or ("id:" .. tostring(bn.bnetAccountID))
-                    local sameFlavor = (not ownProjectID) or (not wowProjectID) or (wowProjectID == ownProjectID)
-                    local isInWoW = isOnline and (clientProgram == "WoW" or clientProgram == "WoWC") and sameFlavor
+                local parsed = (okInfo and Actions.ExtractBNetFriendInfo) and Actions.ExtractBNetFriendInfo(bn, i) or nil
+                if parsed then
+                    local sameFlavor = (not ownProjectID) or (not parsed.wowProjectID) or (parsed.wowProjectID == ownProjectID)
+                    local isInWoW = parsed.isOnline and (parsed.clientProgram == "WoW" or parsed.clientProgram == "WoWC") and sameFlavor
                     local playerKey = nil
-                    if charName then
-                        local fullChar = (realmName and realmName ~= "") and (charName .. "-" .. realmName:gsub("%s+", "")) or charName
+                    if parsed.characterName then
+                        local fullChar = (parsed.realmName and parsed.realmName ~= "")
+                            and (parsed.characterName .. "-" .. parsed.realmName:gsub("%s+", ""))
+                            or parsed.characterName
                         playerKey = Util.NormalizePlayer(fullChar)
                     end
 
-                    local entryKey = "bnet:" .. bnetKey
+                    local entryKey = "bnet:" .. parsed.bnetKey
                     ---@type SquawkerFriendRosterEntry
                     local entry = {
                         isBNet = true,
                         key = entryKey,
-                        displayName = cleanDisplay or ("Battle.net #" .. tostring(bn.bnetAccountID)),
-                        bnetAccountID = bn.bnetAccountID,
-                        bnetKey = bnetKey,
-                        battleTag = tag,
-                        gameAccountID = gameAccountID,
-                        clientProgram = clientProgram,
-                        characterName = charName,
+                        displayName = parsed.displayName,
+                        bnetAccountID = parsed.bnetAccountID,
+                        bnetKey = parsed.bnetKey,
+                        battleTag = parsed.battleTag,
+                        gameAccountID = parsed.gameAccountID,
+                        clientProgram = parsed.clientProgram,
+                        characterName = parsed.characterName,
                         playerKey = playerKey,
-                        guid = pGuid,
-                        class = rawClass,
-                        level = (level and level > 0) and level or nil,
-                        area = areaName,
-                        realmName = realmName,
-                        richPresence = richPresence,
-                        note = note,
-                        isOnline = isOnline,
-                        isAFK = safeBool(bn.isAFK),
-                        isDND = safeBool(bn.isDND),
+                        guid = parsed.playerGuid,
+                        class = parsed.classFilename,
+                        level = parsed.characterLevel,
+                        area = parsed.areaName,
+                        realmName = parsed.realmName,
+                        richPresence = parsed.richPresence,
+                        note = parsed.note,
+                        isOnline = parsed.isOnline,
+                        isAFK = parsed.isAFK,
+                        isDND = parsed.isDND,
                         isInWoW = isInWoW,
                         isPinned = (Store.IsFriendPinned and Store.IsFriendPinned(entryKey)) and true or false,
                     }
-                    if isOnline then
+                    if parsed.isOnline then
                         table.insert(online, entry)
                     else
                         table.insert(offline, entry)

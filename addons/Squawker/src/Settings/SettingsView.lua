@@ -225,24 +225,7 @@ local function applyAllWindowOpacity()
     end
 end
 
----@param parent Frame
----@param yOffset number
----@param text string
----@return number nextY
-local function createSectionHeader(parent, yOffset, text)
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -yOffset)
-    fs:SetText(text)
-    fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-
-    local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -(yOffset + 14))
-    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -(yOffset + 14))
-    line:SetHeight(1)
-    Widgets.SetColor(line, Theme.BORDER_SUBTLE)
-
-    return yOffset + 22
-end
+local createSectionHeader = Widgets.CreateSectionHeader
 
 ---@param parent Frame
 ---@param yOffset number
@@ -521,13 +504,9 @@ local function updateScrollLayout()
         ui.resetAllBtn:SetWidth(btnWidth)
     end
 
-    local maxScroll = math.max(0, state.contentHeight - viewH)
-    local curScroll = ui.scrollFrame:GetVerticalScroll() or 0
-    if curScroll > maxScroll then
-        curScroll = maxScroll
-        ui.scrollFrame:SetVerticalScroll(curScroll)
+    if ui.updateScroll then
+        Widgets.ApplyScrollHeight(ui.scrollFrame, ui.scrollChild, ui.updateScroll, state.contentHeight)
     end
-    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, curScroll)
 end
 
 function SettingsWindow.Refresh()
@@ -776,49 +755,27 @@ function SettingsWindow.Mount(parentPane)
 
     ui.parentPane = parentPane
 
-    local scrollFrame = CreateFrame("ScrollFrame", nil, parentPane)
-    scrollFrame:SetPoint("TOPLEFT", parentPane, "TOPLEFT", 0, 0)
-    scrollFrame:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", -10, 0)
-    scrollFrame:EnableMouseWheel(true)
+    local scrollFrame, scrollChild, scrollTrack, updateScroll = Widgets.CreateScrollPane(parentPane, {
+        left = 0,
+        top = 0,
+        right = -10,
+        bottom = 0,
+        trackWidth = 6,
+        trackRight = 0,
+        trackTop = 0,
+        trackBottom = 0,
+        childWidth = MAX_CONTENT_WIDTH,
+        wheelStep = 36,
+    })
     ui.scrollFrame = scrollFrame
-
-    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-    scrollChild:SetSize(MAX_CONTENT_WIDTH, 1)
-    scrollFrame:SetScrollChild(scrollChild)
     ui.scrollChild = scrollChild
+    ui.scrollTrack = scrollTrack
+    ui.updateScroll = updateScroll
 
     local frame = CreateFrame("Frame", nil, scrollChild)
     frame:SetPoint("TOP", scrollChild, "TOP", 0, 0)
     frame:SetSize(MAX_CONTENT_WIDTH, 1)
     ui.content = frame
-
-    ui.scrollTrack = Widgets.CreateScrollbar(parentPane, 6, function(ratio)
-        if Widgets.IsContextMenuShown() then
-            Widgets.HideContextMenu()
-        end
-        local viewH = scrollFrame:GetHeight() or 300
-        local maxScroll = math.max(0, state.contentHeight - viewH)
-        local target = ratio * maxScroll
-        scrollFrame:SetVerticalScroll(target)
-        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, target)
-    end)
-    ui.scrollTrack:SetPoint("TOPRIGHT", parentPane, "TOPRIGHT", 0, 0)
-    ui.scrollTrack:SetPoint("BOTTOMRIGHT", parentPane, "BOTTOMRIGHT", 0, 0)
-
-    scrollFrame:SetScript("OnMouseWheel", function(_, delta)
-        if Widgets.IsContextMenuShown() then
-            Widgets.HideContextMenu()
-        end
-        local viewH = scrollFrame:GetHeight() or 300
-        local maxScroll = math.max(0, state.contentHeight - viewH)
-        if maxScroll <= 0 then
-            return
-        end
-        local cur = scrollFrame:GetVerticalScroll() or 0
-        local nextScroll = math.max(0, math.min(maxScroll, cur - (delta * 36)))
-        scrollFrame:SetVerticalScroll(nextScroll)
-        Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.contentHeight, nextScroll)
-    end)
 
     local y = 4
 

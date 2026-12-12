@@ -25,8 +25,7 @@ local REQUEST_JITTER_MAX = 4.0
 local REPLY_JITTER_MIN = 0.4
 local REPLY_JITTER_MAX = 2.5
 
----@type (fun(guildKey: string))[]
-local listeners = {}
+local emitter = Util.CreateEventEmitter()
 
 ---@class SquawkerPendingBankReq
 ---@field guildKey string
@@ -65,36 +64,13 @@ local function nowEpoch()
     return time and time() or 0
 end
 
----@return number
-local function nowMono()
-    if GetTime then
-        local ok, t = pcall(GetTime)
-        if ok and not Util.HasSecret(t) and type(t) == "number" then
-            return t
-        end
-    end
-    return nowEpoch()
-end
-
----@param guildKey string
-local function notifyListeners(guildKey)
-    for i = 1, #listeners do
-        pcall(listeners[i], guildKey)
-    end
-end
+local nowMono = Util.NowMono
+local notifyListeners = emitter.Notify
 
 ---Registers a listener notified whenever a Guild Bank snapshot is updated via peer sync.
 ---@param fn fun(guildKey: string)
 function GuildBankSync.RegisterListener(fn)
-    if type(fn) ~= "function" then
-        return
-    end
-    for i = 1, #listeners do
-        if listeners[i] == fn then
-            return
-        end
-    end
-    table.insert(listeners, fn)
+    emitter.Register(fn)
 end
 
 -- ============================================================================
@@ -111,49 +87,9 @@ local function hashString32(s)
     return string.format("%08x", h)
 end
 
----@param s? string|number
----@return string
-local function esc(s)
-    if s == nil then
-        return ""
-    end
-    local str = tostring(s)
-    return (str:gsub("[%%~;,\n\r|]", function(ch)
-        return string.format("%%%02X", string.byte(ch))
-    end))
-end
-
----@param s? string
----@return string
-local function unesc(s)
-    if type(s) ~= "string" or s == "" then
-        return ""
-    end
-    return (s:gsub("%%(%x%x)", function(hex)
-        return string.char(tonumber(hex, 16) or 63)
-    end))
-end
-
----@param s string
----@param sep string
----@return string[]
-local function splitPlain(s, sep)
-    local out = {}
-    if type(s) ~= "string" then
-        return out
-    end
-    local start = 1
-    while true do
-        local idx = s:find(sep, start, true)
-        if not idx then
-            table.insert(out, s:sub(start))
-            break
-        end
-        table.insert(out, s:sub(start, idx - 1))
-        start = idx + #sep
-    end
-    return out
-end
+local esc = Comm.EscapeWire
+local unesc = Comm.UnescapeWire
+local splitPlain = Comm.SplitPlain
 
 ---Computes a deterministic 8-char hex revision hash for a single Guild Bank tab + its item logs.
 ---@param tab? SquawkerGuildBankTab
@@ -1235,34 +1171,12 @@ local function onGuildBankRequest(payload, sender, channel)
         return
     end
 
-    local targetPeer = sender.key
-    local function sendPayloadAt(idx, retries)
-        if idx > #payloads or not Comm or (Comm.IsMessagingRestricted and Comm.IsMessagingRestricted()) then
-            return
-        end
-        local ok, reason = false, "unsupported"
-        if Comm.Send then
-            ok, reason = Comm.Send("GBT", payloads[idx], "WHISPER", targetPeer)
-        end
-        if not ok and reason == "rate_limited" and (retries or 0) < MAX_GBT_RETRIES then
-            if C_Timer and C_Timer.After then
-                C_Timer.After(0.6, function()
-                    sendPayloadAt(idx, (retries or 0) + 1)
-                end)
-            end
-            return
-        end
-        if idx < #payloads then
-            if C_Timer and C_Timer.After then
-                C_Timer.After(0.6, function()
-                    sendPayloadAt(idx + 1, 0)
-                end)
-            else
-                sendPayloadAt(idx + 1, 0)
-            end
-        end
+    if Comm and Comm.SendPaced then
+        Comm.SendPaced("GBT", payloads, "WHISPER", sender.key, {
+            pace = 0.6,
+            maxRetries = MAX_GBT_RETRIES,
+        })
     end
-    sendPayloadAt(1, 0)
 end
 
 ---@param payload string

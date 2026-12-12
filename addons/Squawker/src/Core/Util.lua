@@ -30,8 +30,8 @@ end
 ---@param ... any
 ---@return boolean
 function Util.HasSecret(...)
-    if hasanysecretvalues then
-        return hasanysecretvalues(...) and true or false
+    if hasanysecretvalues and hasanysecretvalues(...) then
+        return true
     end
     if issecretvalue then
         for i = 1, select("#", ...) do
@@ -1580,4 +1580,141 @@ function Util.MatchGlobalString(text, globalName)
         ordered[compiled.order[i]] = caps[i]
     end
     return true, unpack(ordered, 1, compiled.maxSlot)
+end
+
+---Returns a monotonic timestamp in seconds (`GetTime()` when available, falling back to `time()`).
+---@return number
+function Util.NowMono()
+    if GetTime then
+        local ok, t = pcall(GetTime)
+        if ok and type(t) == "number" then
+            return t
+        end
+    end
+    return time()
+end
+
+---Creates a simple deduplicating event listener registry with `pcall`-guarded dispatch.
+---@return SquawkerEventEmitter
+function Util.CreateEventEmitter()
+    ---@type fun(...)[]
+    local listeners = {}
+    return {
+        Register = function(fn)
+            if type(fn) ~= "function" then
+                return
+            end
+            for i = 1, #listeners do
+                if listeners[i] == fn then
+                    return
+                end
+            end
+            table.insert(listeners, fn)
+        end,
+        Notify = function(...)
+            for i = 1, #listeners do
+                pcall(listeners[i], ...)
+            end
+        end,
+        Clear = function()
+            wipe(listeners)
+        end,
+    }
+end
+
+---Returns the numeric `(homeCategory, instanceCategory)` constants for WoW group APIs.
+---@return integer home, integer instance
+function Util.GetPartyCategories()
+    local home = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
+    local instance = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+    return home, instance
+end
+
+---Returns an ordered list of active group unit tokens (`raid1..N` or `party1..N`, optionally including `"player"`).
+---@param includePlayer? boolean
+---@return string[]
+function Util.GetGroupUnitTokens(includePlayer)
+    local tokens = {}
+    local isRaid = IsInRaid and IsInRaid()
+    if isRaid then
+        local count = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+        if count < 1 then
+            count = 40
+        end
+        for i = 1, count do
+            table.insert(tokens, "raid" .. i)
+        end
+    else
+        if includePlayer then
+            table.insert(tokens, "player")
+        end
+        local subCount = (GetNumSubgroupMembers and GetNumSubgroupMembers()) or 0
+        if subCount < 1 and IsInGroup and IsInGroup() then
+            subCount = 4
+        end
+        for i = 1, subCount do
+            table.insert(tokens, "party" .. i)
+        end
+    end
+    return tokens
+end
+
+local ITEM_QUALITY_BY_HEX = {
+    ["9d9d9d"] = 0,
+    ["ffffff"] = 1,
+    ["1eff00"] = 2,
+    ["0070dd"] = 3,
+    ["a335ee"] = 4,
+    ["ff8000"] = 5,
+    ["e6cc80"] = 6,
+    ["00ccff"] = 7,
+}
+
+---Extracts `(itemName, itemID, quality, icon)` from an item link, consulting `C_Item` when available.
+---@param itemLink? string
+---@return string? itemName, integer? itemID, integer quality, integer|string? icon
+function Util.ParseItemLinkMeta(itemLink)
+    if type(itemLink) ~= "string" or itemLink == "" then
+        return nil, nil, 1, nil
+    end
+    local itemName = itemLink:match("|h%[([^%]]+)%]|h") or itemLink:match("%[(.-)%]")
+    local itemID = tonumber(itemLink:match("|Hitem:(%d+)")) or tonumber(itemLink:match("item:(%d+)"))
+    local cnQ = tonumber(itemLink:match("|cnIQ(%d+):"))
+    local hex = itemLink:match("|c%x%x(%x%x%x%x%x%x)")
+    local quality = cnQ or (hex and ITEM_QUALITY_BY_HEX[hex:lower()]) or 1
+    local icon = nil
+
+    if C_Item and C_Item.GetItemInfoInstant then
+        local ok, id, _, _, _, tex = pcall(C_Item.GetItemInfoInstant, itemLink)
+        if ok and not Util.HasSecret(id, tex) then
+            if type(id) == "number" and id > 0 then
+                itemID = id
+            end
+            if tex then
+                icon = tex
+            end
+        end
+    end
+    if C_Item and C_Item.GetItemQualityByID then
+        local okQ, qById = pcall(C_Item.GetItemQualityByID, itemLink)
+        if okQ and not Util.HasSecret(qById) and type(qById) == "number" then
+            quality = qById
+        end
+    end
+    if C_Item and C_Item.GetItemInfo then
+        local ok, name, _, q, _, _, _, _, _, _, tex = pcall(C_Item.GetItemInfo, itemLink)
+        if ok and not Util.HasSecret(name, q, tex) then
+            if type(name) == "string" and name ~= "" then
+                itemName = name
+            end
+            if type(q) == "number" then
+                quality = q
+            end
+            if tex then
+                icon = tex
+            end
+        end
+    end
+
+    return itemName, itemID, quality, icon
 end

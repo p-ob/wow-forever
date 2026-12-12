@@ -20,29 +20,16 @@ local inputWrap
 local editBox
 
 local function buildDialog()
-    dialogFrame = Widgets.CreateWowFrame("SquawkerCopyDialog", UIParent, Theme.BORDER_GOLD)
-    dialogFrame:SetSize(360, 96)
-    dialogFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
-    dialogFrame:SetFrameStrata("DIALOG")
-    dialogFrame:SetMovable(true)
-    dialogFrame:SetClampedToScreen(true)
-    dialogFrame:EnableMouse(true)
-
-    local header = Widgets.CreateHeaderBar(dialogFrame, 24)
-    header:EnableMouse(true)
-    header:RegisterForDrag("LeftButton")
-    header:SetScript("OnDragStart", function() dialogFrame:StartMoving() end)
-    header:SetScript("OnDragStop", function() dialogFrame:StopMovingOrSizing() end)
-
-    titleFS = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    titleFS:SetPoint("LEFT", header, "LEFT", 8, 0)
-    titleFS:SetText("Copy Link (Ctrl+C)")
-    titleFS:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-
-    local closeBtn = Widgets.CreateCloseButton(header, function()
-        CopyDialog.Hide()
-    end)
-    closeBtn:SetPoint("RIGHT", header, "RIGHT", -3, 0)
+    dialogFrame, _, titleFS = Widgets.CreateModalDialog({
+        name = "SquawkerCopyDialog",
+        width = 360,
+        height = 96,
+        title = "Copy Link (Ctrl+C)",
+        yOffset = 80,
+        onClose = function()
+            CopyDialog.Hide()
+        end,
+    })
 
     inputWrap = CreateFrame("Frame", nil, dialogFrame)
     inputWrap:SetPoint("TOPLEFT", dialogFrame, "TOPLEFT", 12, -36)
@@ -74,12 +61,6 @@ local function buildDialog()
     local hint = dialogFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("BOTTOMLEFT", dialogFrame, "BOTTOMLEFT", 12, 10)
     hint:SetText("Press Ctrl+C to copy (closes automatically)")
-
-    dialogFrame:Hide()
-    dialogFrame:SetScript("OnHide", function()
-        Util.PlayUISound("close")
-    end)
-    Widgets.RegisterEscClosable("SquawkerCopyDialog")
 end
 
 ---@param text string

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Internal codebase refactoring & deduplication**:
+  - Consolidated shared addon comm helpers (wire escaping/splitting, paced retried sends, thread/sender target resolution) in `Core/Comm.lua` and shared utilities (monotonic clock, event emitter, group unit iteration, party category resolution, secret-safe item-link metadata parsing) in `Core/Util.lua`.
+  - Unified duplicated owned-log record/query paths in `Chat/Store.lua`, player channel/zone breakdowns in `Analytics/Store.lua`, guild permission/text readers in `Social/GuildActions.lua`, and Battle.net friend extraction between `Social/Presence.lua` and `Social/FriendsActions.lua`.
+  - Consolidated repeated UI boilerplate into `UI/Widgets.lua` (modal dialog chrome, dialog buttons, section headers, reaction pills, group headers) and migrated 7 manual scroll frames and Guild Chat hyperlinks to existing shared widget helpers.
+  - Pruned dead exports, unused constants, and stale `Types.lua` fields.
+
+### Fixed
+- Fixed a Lua ternary bug (`ok and nil or "send_error"`) in the `BNSendGameData` fallback path in `Core/Comm.lua` that returned `"send_error"` on successful sends.
+- Added missing secret-value guards on `C_Item.GetItemInfo` / `C_Item.GetItemInfoInstant` when parsing item links for party loot.
+
 ## [1.4.2] - 2026-12-12
 
 ### Fixed

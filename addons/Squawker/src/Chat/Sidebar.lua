@@ -981,9 +981,7 @@ end
 ---@param tex Texture
 ---@param expanded boolean
 local function setChevronExpanded(tex, expanded)
-    if tex.SetRotation then
-        tex:SetRotation(expanded and (-math.pi * 0.5) or 0)
-    end
+    Widgets.SetChevronDirection(tex, expanded and "down" or "right")
 end
 
 ---@param badgeFrame Frame
@@ -1091,14 +1089,11 @@ local function getOrCreateSidebarRow(index)
     local expandBtn = CreateFrame("Button", nil, row)
     expandBtn:SetSize(16, 20)
     expandBtn:SetPoint("LEFT", row, "LEFT", 4, 0)
-    local expandArrow = expandBtn:CreateTexture(nil, "OVERLAY")
-    expandArrow:SetSize(10, 10)
+    local expandArrow = Widgets.CreateChevronTexture(expandBtn, 10, "down")
     expandArrow:SetPoint("CENTER", expandBtn, "CENTER", 0, 0)
-    expandArrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
     if expandArrow.SetVertexColor then
         expandArrow:SetVertexColor(0.80, 0.70, 0.48, 0.90)
     end
-    setChevronExpanded(expandArrow, true)
     expandBtn:SetScript("OnEnter", function()
         if expandArrow.SetVertexColor then
             expandArrow:SetVertexColor(1.00, 0.90, 0.54, 1.00)
@@ -1147,10 +1142,8 @@ local function getOrCreateSidebarRow(index)
     mutedIcon:Hide()
     row.mutedIcon = mutedIcon
 
-    local sectionArrow = row:CreateTexture(nil, "OVERLAY")
-    sectionArrow:SetSize(9, 9)
+    local sectionArrow = Widgets.CreateChevronTexture(row, 9, "right")
     sectionArrow:SetPoint("LEFT", row, "LEFT", 6, 0)
-    sectionArrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
     if sectionArrow.SetVertexColor then
         sectionArrow:SetVertexColor(0.68, 0.56, 0.34, 0.88)
     end

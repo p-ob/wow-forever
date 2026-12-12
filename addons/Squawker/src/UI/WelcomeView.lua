@@ -27,55 +27,10 @@ local state = {
 ---@param title string
 ---@return number nextY
 local function createSectionHeader(parent, yOffset, title)
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -yOffset)
-    fs:SetText(title)
-    fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-
-    local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -(yOffset + 15))
-    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -18, -(yOffset + 15))
-    line:SetHeight(1)
-    Widgets.SetColor(line, Theme.DIVIDER)
-
-    return yOffset + 22
+    return Widgets.CreateSectionHeader(parent, yOffset, title, 18, Theme.DIVIDER)
 end
 
----@param parent Frame
----@param label string
----@param isPrimary boolean
----@param onClick fun()
----@return SquawkerStyledButton
-local function createDialogButton(parent, label, isPrimary, onClick)
-    local btn = CreateFrame("Button", nil, parent) --[[@as SquawkerStyledButton]]
-    btn:SetHeight(28)
-    local normalBg = isPrimary and Theme.TAB_ACTIVE or Theme.CONTROL_BG
-    local hoverBg = isPrimary and { 0.34, 0.16, 0.10, 0.98 } or Theme.CONTROL_HOVER
-    local border = isPrimary and Theme.BORDER_GOLD or Theme.BORDER
-    Widgets.StylePanel(btn, normalBg, border)
-
-    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    fs:SetText(label)
-    if isPrimary then
-        fs:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-    else
-        fs:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-    end
-    btn._label = fs
-
-    btn:SetScript("OnEnter", function(self)
-        Widgets.SetColor(self._bg, hoverBg)
-    end)
-    btn:SetScript("OnLeave", function(self)
-        Widgets.SetColor(self._bg, normalBg)
-    end)
-    btn:SetScript("OnClick", function()
-        Util.PlayUISound("click")
-        onClick()
-    end)
-    return btn
-end
+local createDialogButton = Widgets.CreateDialogButton
 
 local function updateWindowHeight()
     if not ui.frame then

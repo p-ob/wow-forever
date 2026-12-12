@@ -156,14 +156,9 @@ local function getMaxScroll()
 end
 
 local function updateScrollbar()
-    if not ui.scrollFrame or not ui.scrollTrack then
-        return
+    if ui.updateScroll then
+        ui.updateScroll(state.lastContentHeight)
     end
-    local viewHeight = ui.scrollFrame:GetHeight() or 1
-    local cur = ui.scrollFrame:GetVerticalScroll() or 0
-    local maxScroll = getMaxScroll()
-    state.pinnedToBottom = (maxScroll <= 2) or (cur >= (maxScroll - 6))
-    Widgets.UpdateScrollbar(ui.scrollTrack, viewHeight, math.max(viewHeight, state.lastContentHeight), cur)
 end
 
 ---@param list SquawkerBreakdownItem[]
@@ -767,33 +762,20 @@ function DetailDrawer.Create(parent, onClose)
 
     local footerHeight = 25
 
-    ui.scrollFrame = CreateFrame("ScrollFrame", nil, drawerFrame)
+    ui.scrollFrame, ui.scrollChild, ui.scrollTrack, ui.updateScroll = Widgets.CreateScrollPane(drawerFrame, {
+        trackWidth = 6,
+        childWidth = 280,
+        wheelStep = 36,
+        onScroll = function(cur, maxScroll)
+            state.pinnedToBottom = (maxScroll <= 2) or (cur >= (maxScroll - 6))
+        end,
+    })
+    ui.scrollFrame:ClearAllPoints()
     ui.scrollFrame:SetPoint("TOPLEFT", sep, "BOTTOMLEFT", 0, -4)
     ui.scrollFrame:SetPoint("BOTTOMRIGHT", drawerFrame, "BOTTOMRIGHT", -18, footerHeight + 6)
-    ui.scrollFrame:EnableMouseWheel(true)
-
-    ui.scrollChild = CreateFrame("Frame", nil, ui.scrollFrame)
-    ui.scrollChild:SetSize(280, 1)
-    ui.scrollFrame:SetScrollChild(ui.scrollChild)
-
-    ui.scrollTrack = Widgets.CreateScrollbar(drawerFrame, 6, function(ratio)
-        local maxScroll = getMaxScroll()
-        ui.scrollFrame:SetVerticalScroll(ratio * maxScroll)
-        updateScrollbar()
-    end)
+    ui.scrollTrack:ClearAllPoints()
     ui.scrollTrack:SetPoint("TOPRIGHT", sep, "BOTTOMRIGHT", 0, -4)
     ui.scrollTrack:SetPoint("BOTTOMRIGHT", drawerFrame, "BOTTOMRIGHT", -8, footerHeight + 6)
-
-    ui.scrollFrame:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = getMaxScroll()
-        if maxScroll <= 0 then
-            return
-        end
-        local nextScroll = (self:GetVerticalScroll() or 0) - (delta * 36)
-        nextScroll = math.max(0, math.min(maxScroll, nextScroll))
-        self:SetVerticalScroll(nextScroll)
-        updateScrollbar()
-    end)
 
     ui.emptyText = drawerFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ui.emptyText:SetPoint("CENTER", ui.scrollFrame, "CENTER", 0, 0)

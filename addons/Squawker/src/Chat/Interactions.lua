@@ -2,7 +2,6 @@
 local _, ns = ...
 
 local Util = ns.Util
-local Store = ns.Store
 local Comm = ns.Comm
 
 ---@class SquawkerInteractions
@@ -32,10 +31,6 @@ for i = 1, #Interactions.REACTIONS do
     Interactions.REACTION_BY_ID[def.id] = def
 end
 
----Quick-react subset shown directly on row hover.
----@type string[]
-Interactions.QUICK_REACTIONS = { "check", "star", "skull" }
-
 ---@type table<string, table<string, table<string, table<string, SquawkerReactionActor>>>>
 -- reactionsByThread[threadId][msgId][reactionId][actorLookupKey] = { key, name, isSelf }
 local reactionsByThread = {}
@@ -49,28 +44,13 @@ local trackedOrder = {}
 ---@type table<string, boolean>
 local trackedSet = {}
 
----@type (fun(threadId: string))[]
-local listeners = {}
-
----@param threadId string
-local function notifyListeners(threadId)
-    for i = 1, #listeners do
-        pcall(listeners[i], threadId)
-    end
-end
+local emitter = Util.CreateEventEmitter()
+local notifyListeners = emitter.Notify
 
 ---Registers a listener notified whenever a thread's reactions or reply links change.
 ---@param fn fun(threadId: string)
 function Interactions.RegisterListener(fn)
-    if type(fn) ~= "function" then
-        return
-    end
-    for i = 1, #listeners do
-        if listeners[i] == fn then
-            return
-        end
-    end
-    table.insert(listeners, fn)
+    emitter.Register(fn)
 end
 
 ---@param kind "rxn"|"rpl"
@@ -241,84 +221,12 @@ local function getSelfActor()
     return "self", "You"
 end
 
----@param threadId? string
----@return string kind, string val
-local function parseThreadId(threadId)
-    if type(threadId) ~= "string" or threadId == "" or threadId == "all" then
-        return "all", ""
-    end
-    local kind, val = threadId:match("^([^:]+):(.*)$")
-    if kind and val then
-        return kind, val
-    end
-    return "all", ""
-end
-
 ---Resolves the addon comm channel & target for an outgoing reaction or reply on `threadId`.
 ---@param threadId? string
 ---@param opts? { allChatTarget?: { chatType?: string } }
 ---@return "WHISPER"|"PARTY"|"RAID"|"INSTANCE_CHAT"|"GUILD"|"OFFICER"|"BNET"|nil channel, string|integer|nil target
 function Interactions.ResolveOutgoingTarget(threadId, opts)
-    local kind, val = parseThreadId(threadId)
-    local Actions = ns.Actions
-
-    if kind == "dm" and val ~= "" then
-        local partner = Store and Store.GetPlayer and Store.GetPlayer(val) or nil
-        if Actions and Actions.GetPlayerPresence then
-            local presence = Actions.GetPlayerPresence(val, partner)
-            if presence and presence.status == "offline" then
-                return nil, nil
-            end
-        end
-        return "WHISPER", val
-    elseif kind == "bnet" and val ~= "" then
-        local thread = Store and Store.GetBNetThread and Store.GetBNetThread(val) or nil
-        local bnInfo = Actions and Actions.GetBNetFriendInfo and Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil) or nil
-        if not bnInfo or not bnInfo.isOnline or type(bnInfo.gameAccountID) ~= "number" or bnInfo.gameAccountID <= 0 then
-            return nil, nil
-        end
-        return "BNET", bnInfo.gameAccountID
-    elseif kind == "party" and val ~= "" then
-        local party = Store and Store.GetPartyById and Store.GetPartyById(val) or nil
-        if not party or not party.active then
-            return nil, nil
-        end
-        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
-        if party.category == instCat then
-            return "INSTANCE_CHAT", nil
-        elseif party.isRaid then
-            return "RAID", nil
-        end
-        return "PARTY", nil
-    elseif kind == "channel" then
-        if val == "Guild" then
-            if IsInGuild and IsInGuild() then
-                return "GUILD", nil
-            end
-            return nil, nil
-        elseif val == "Officer" then
-            if Actions and Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat() then
-                return "OFFICER", nil
-            end
-            return nil, nil
-        end
-        return nil, nil
-    elseif kind == "all" and opts and type(opts.allChatTarget) == "table" then
-        local ct = opts.allChatTarget.chatType
-        if ct == "GUILD" then
-            return (IsInGuild and IsInGuild()) and "GUILD" or nil, nil
-        elseif ct == "OFFICER" then
-            return (Actions and Actions.CanSpeakInOfficerChat and Actions.CanSpeakInOfficerChat()) and "OFFICER" or nil, nil
-        elseif ct == "INSTANCE_CHAT" or ct == "RAID" or ct == "PARTY" then
-            local activeChan = Comm and Comm.GetActiveGroupChannel and Comm.GetActiveGroupChannel() or nil
-            if activeChan then
-                return ct, nil
-            end
-            return nil, nil
-        end
-    end
-
-    return nil, nil
+    return Comm.ResolveThreadOutgoingTarget(threadId, opts)
 end
 
 ---Returns true when `threadId` supports out-of-band Squawker reactions and inline replies.
@@ -328,49 +236,6 @@ end
 function Interactions.SupportsThread(threadId, opts)
     local chan = Interactions.ResolveOutgoingTarget(threadId, opts)
     return chan ~= nil
-end
-
----@param channel string
----@param sender SquawkerCommSender
----@return string? threadId
-local function resolveIncomingThreadId(channel, sender)
-    if channel == "WHISPER" then
-        local resolved = (Store and Store.FindPlayerByName and Store.FindPlayerByName(sender.key))
-            or (Store and Store.FindPlayerByName and Store.FindPlayerByName(sender.name))
-            or sender.key
-        return "dm:" .. resolved
-    elseif channel == "BNET" then
-        if type(sender.bnetKey) == "string" and sender.bnetKey ~= "" then
-            return "bnet:" .. sender.bnetKey
-        end
-        return nil
-    elseif channel == "GUILD" then
-        return "channel:Guild"
-    elseif channel == "OFFICER" then
-        return "channel:Officer"
-    elseif channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT" then
-        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
-        local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Home) or 1
-        local cat = (channel == "INSTANCE_CHAT") and instCat or homeCat
-        local party = (Store and Store.GetActiveParty) and (Store.GetActiveParty(cat) or Store.GetActiveParty()) or nil
-        if party and party.active and party.id then
-            return "party:" .. party.id
-        end
-        return nil
-    end
-    return nil
-end
-
----@param sender SquawkerCommSender
----@return string lookupKey, string displayName
-local function resolveSenderActor(sender)
-    if sender.isBNet then
-        local lookup = ("bnet:" .. (sender.bnetKey or tostring(sender.gameAccountID or ""))):lower()
-        return lookup, sender.name or "Battle.net Friend"
-    end
-    local p = Store and Store.GetPlayer and Store.GetPlayer(sender.key) or nil
-    local displayName = (p and p.name) or sender.name or Util.StripRealm(sender.key)
-    return sender.key:lower(), displayName
 end
 
 ---@param threadId string
@@ -639,7 +504,7 @@ function Interactions.SendReplyLink(threadId, sentText, targetRef, opts)
     if type(threadId) ~= "string" or threadId == "" or type(sentText) ~= "string" or type(targetRef) ~= "table" then
         return false, nil
     end
-    local kind = parseThreadId(threadId)
+    local kind = Comm.ParseThreadId(threadId)
     local isBNet = (kind == "bnet")
     local selfSenderKey = isBNet
         and Interactions.GetSelfBNetKey()
@@ -712,11 +577,11 @@ local function onIncomingReaction(payload, sender, channel)
     if not Interactions.REACTION_BY_ID[reactionId] then
         return
     end
-    local threadId = resolveIncomingThreadId(channel, sender)
+    local threadId = Comm.ResolveIncomingThreadId(channel, sender)
     if not threadId then
         return
     end
-    local actorLookup, actorName = resolveSenderActor(sender)
+    local actorLookup, actorName = Comm.ResolveSenderDisplay(sender)
     if applyReaction(threadId, msgId, reactionId, op, actorLookup, actorName, false) then
         notifyListeners(threadId)
     end
@@ -733,7 +598,7 @@ local function onIncomingReply(payload, sender, channel)
     if not replyMsgId or replyMsgId == "" or not targetSender or targetSender == "" then
         return
     end
-    local threadId = resolveIncomingThreadId(channel, sender)
+    local threadId = Comm.ResolveIncomingThreadId(channel, sender)
     if not threadId then
         return
     end

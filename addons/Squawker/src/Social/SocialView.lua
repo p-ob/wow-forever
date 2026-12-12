@@ -21,12 +21,7 @@ local SIDEBAR_WIDTH = 144
 local SIDEBAR_ROW_HEIGHT = 24
 local SIDEBAR_HEADER_HEIGHT = 18
 
-local STATUS_META = {
-    online = { label = "Online", hex = "40e87a", r = 0.25, g = 0.91, b = 0.48 },
-    afk = { label = "AFK", hex = "f0b840", r = 0.94, g = 0.72, b = 0.25 },
-    dnd = { label = "DND", hex = "f05454", r = 0.94, g = 0.33, b = 0.33 },
-    offline = { label = "Offline", hex = "808896", r = 0.50, g = 0.53, b = 0.59 },
-}
+local STATUS_META = ns.SOCIAL_STATUS_META
 
 local ui = {
     bodyFrame = nil,
@@ -278,14 +273,6 @@ local function showStatusMenu(anchorBtn)
     end, { anchor = anchorBtn })
 end
 
-local function getMaxScroll()
-    if not ui.scrollFrame then
-        return 0
-    end
-    local viewH = ui.scrollFrame:GetHeight() or 1
-    return math.max(0, state.lastContentHeight - viewH)
-end
-
 local function clampSidebarScroll()
     if not ui.sidebarScroll then
         return
@@ -297,32 +284,16 @@ local function clampSidebarScroll()
     end
 end
 
-local function updateScrollbar()
-    if not ui.scrollFrame or not ui.scrollTrack then
-        return
+local function applyScrollHeight(height)
+    state.lastContentHeight = math.max(1, height or 1)
+    if ui.scrollFrame and ui.scrollChild and ui.updateScroll then
+        Widgets.ApplyScrollHeight(ui.scrollFrame, ui.scrollChild, ui.updateScroll, state.lastContentHeight)
     end
-    local viewH = math.max(1, ui.scrollFrame:GetHeight() or 1)
-    local cur = ui.scrollFrame:GetVerticalScroll() or 0
-    Widgets.UpdateScrollbar(ui.scrollTrack, viewH, state.lastContentHeight, cur)
 end
 
 ---@param idx integer
 local function getOrCreateHeader(idx)
-    local h = ui.headerPool[idx]
-    if h then
-        return h
-    end
-    h = CreateFrame("Frame", nil, ui.scrollChild)
-    h:SetHeight(HEADER_HEIGHT)
-    local bg = h:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(h)
-    bg:SetColorTexture(0.14, 0.11, 0.08, 0.65)
-    local label = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    label:SetPoint("LEFT", h, "LEFT", 8, 0)
-    label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-    h._label = label
-    ui.headerPool[idx] = h
-    return h
+    return Widgets.GetOrCreateGroupHeader(ui.headerPool, ui.scrollChild, idx, HEADER_HEIGHT)
 end
 
 ---@param idx integer
@@ -1015,13 +986,7 @@ function SocialView.Refresh()
         ui.hintText:SetText("Blocked players cannot whisper or invite you")
     end
 
-    state.lastContentHeight = math.max(1, yOffset)
-    ui.scrollChild:SetHeight(state.lastContentHeight)
-    local maxScroll = getMaxScroll()
-    if ui.scrollFrame:GetVerticalScroll() > maxScroll then
-        ui.scrollFrame:SetVerticalScroll(maxScroll)
-    end
-    updateScrollbar()
+    applyScrollHeight(yOffset)
 end
 
 function SocialView.OnActivate()
@@ -1096,11 +1061,7 @@ function SocialView.OnSizeChanged()
             r:SetWidth(contentW)
         end
     end
-    local maxScroll = getMaxScroll()
-    if (ui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
-        ui.scrollFrame:SetVerticalScroll(maxScroll)
-    end
-    updateScrollbar()
+    applyScrollHeight(state.lastContentHeight)
 end
 
 ---@param container Frame
@@ -1390,32 +1351,20 @@ function SocialView.Mount(container, mainFrame)
     Widgets.StylePanel(listPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
     ui.listPanel = listPanel
 
-    local scrollFrame = CreateFrame("ScrollFrame", nil, listPanel)
-    scrollFrame:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 4, -4)
-    scrollFrame:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -16, 4)
-    scrollFrame:EnableMouseWheel(true)
+    local scrollFrame, scrollChild, scrollTrack, updateScroll = Widgets.CreateScrollPane(listPanel, {
+        left = 4,
+        top = -4,
+        right = -16,
+        bottom = 4,
+        trackWidth = 10,
+        trackRight = -3,
+        childWidth = 300,
+        wheelStep = ROW_HEIGHT * 2,
+    })
     ui.scrollFrame = scrollFrame
-
-    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-    scrollChild:SetSize(300, 1)
-    scrollFrame:SetScrollChild(scrollChild)
     ui.scrollChild = scrollChild
-
-    ui.scrollTrack = Widgets.CreateScrollbar(listPanel, 10, function(fraction)
-        local maxScroll = getMaxScroll()
-        scrollFrame:SetVerticalScroll(math.floor((fraction * maxScroll) + 0.5))
-        updateScrollbar()
-    end)
-    ui.scrollTrack:SetPoint("TOPRIGHT", listPanel, "TOPRIGHT", -3, -4)
-    ui.scrollTrack:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -3, 4)
-
-    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = getMaxScroll()
-        local cur = self:GetVerticalScroll() or 0
-        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * ROW_HEIGHT * 2)))
-        self:SetVerticalScroll(nextVal)
-        updateScrollbar()
-    end)
+    ui.scrollTrack = scrollTrack
+    ui.updateScroll = updateScroll
 
     ui.emptyText = listPanel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ui.emptyText:SetPoint("CENTER", scrollFrame, "CENTER", 0, 0)

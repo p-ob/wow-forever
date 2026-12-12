@@ -434,15 +434,10 @@ local function applySourceIcon(tex, classFile, specIconID)
         tex:Show()
         return
     end
-    local tc = classFile and ns.CLASSIC_CLASS_TCOORDS and ns.CLASSIC_CLASS_TCOORDS[classFile] or nil
-    if tc then
-        tex:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
-        tex:SetTexCoord(tc[1] + 0.015, tc[2] - 0.015, tc[3] + 0.015, tc[4] - 0.015)
-        tex:Show()
-        return
+    if not Widgets.SetClassIcon(tex, classFile) then
+        tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
-    tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     tex:Show()
 end
 
