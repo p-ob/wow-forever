@@ -332,6 +332,58 @@ function Actions.SetMemberRaidMarker(memberKey, memberName, memberGuid, markerIn
     return ok and true or false
 end
 
+---@param memberKey string
+---@param memberName? string
+---@param memberGuid? string
+---@param reason? string
+---@return boolean
+function Actions.UninviteMember(memberKey, memberName, memberGuid, reason)
+    if not Actions.CanManageGroup() then
+        Util.Print("Only the group leader or raid assistant can remove group members.")
+        return false
+    end
+    local mp = Store and Store.GetPlayer and Store.GetPlayer(memberKey) or nil
+    if Util.IsSelfPlayer(memberKey, mp or (memberGuid and { guid = memberGuid } or nil)) then
+        return false
+    end
+    local unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
+    local target = nil
+    if unit and UnitName then
+        local uName, uRealm = UnitName(unit)
+        if not Util.HasSecret(uName, uRealm) and type(uName) == "string" and uName ~= "" then
+            if type(uRealm) == "string" and uRealm ~= "" then
+                target = uName .. "-" .. uRealm:gsub("%s+", "")
+            else
+                target = uName
+            end
+        end
+    end
+    target = target or memberName or memberKey
+    if type(target) ~= "string" or target == "" then
+        return false
+    end
+    if C_PartyInfo and C_PartyInfo.UninviteUnit then
+        local ok
+        if type(reason) == "string" and reason ~= "" then
+            ok = pcall(C_PartyInfo.UninviteUnit, target, reason)
+        else
+            ok = pcall(C_PartyInfo.UninviteUnit, target)
+        end
+        return ok and true or false
+    end
+    local legacyUninvite = _G["UninviteUnit"]
+    if type(legacyUninvite) == "function" then
+        local ok
+        if type(reason) == "string" and reason ~= "" then
+            ok = pcall(legacyUninvite, target, reason)
+        else
+            ok = pcall(legacyUninvite, target)
+        end
+        return ok and true or false
+    end
+    return false
+end
+
 function Actions.DoReadyCheck()
     if not Actions.CanManageGroup() then
         Util.Print("Only the group leader or raid assistant can start a ready check.")
@@ -339,6 +391,19 @@ function Actions.DoReadyCheck()
     end
     if C_PartyInfo and C_PartyInfo.DoReadyCheck then
         local ok = pcall(C_PartyInfo.DoReadyCheck)
+        return ok and true or false
+    end
+    return false
+end
+
+function Actions.DoRolePoll()
+    if not Actions.CanManageGroup() then
+        Util.Print("Only the group leader or raid assistant can start a role poll.")
+        return false
+    end
+    local initiate = _G["InitiateRolePoll"]
+    if type(initiate) == "function" then
+        local ok = pcall(initiate)
         return ok and true or false
     end
     return false

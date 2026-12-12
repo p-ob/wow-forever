@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Expanded Party/Raid leader controls & per-fight archived stats** (#98):
+  - Added **Remove from Party / Raid** (`C_PartyInfo.UninviteUnit`) to the Party Roster member right-click menu for group leaders (and raid assistants removing non-officers).
+  - Added **Start Role Poll** (`InitiateRolePoll`) to the Party **Group** menu and the right-click menu on the Party **Ready** button.
+  - Preserved up to 15 individual encounter/pull splits from `C_DamageMeter` when archiving a party run, enabling the **Combat Session** dropdown on archived Party Stats tabs to review individual boss fights and spell breakdowns after a run ends.
 - **Responsive vertical/horizontal chat layout & dynamic multi-monitor window bounds** (#126):
   - Raised Squawker's resize ceiling to `4096×4096` and clamped resize bounds dynamically against the larger of `UIParent` and `GetPhysicalScreenSize() / effectiveScale` (updating live on `DISPLAY_SIZE_CHANGED` / `UI_SCALE_CHANGED`), so Offhand setups where `UIParent` is constrained to the primary landscape monitor can still stretch Squawker across the full height of a tall portrait secondary monitor.
   - Added border/corner resize handles on all edges (`TOP`, `BOTTOM`, `LEFT`, `RIGHT`, `TOPLEFT`, `TOPRIGHT`, `BOTTOMLEFT`) in addition to the bottom-right grabber, plus `/squawk reset`, so tall windows can always be resized even when the bottom corner is off-screen.

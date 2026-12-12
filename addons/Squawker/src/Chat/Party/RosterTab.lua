@@ -265,6 +265,21 @@ local function openMemberContextMenu(party, member)
         end
     end
 
+    if party.active and not member.left and not isSelf and Actions.UninviteMember then
+        local canKick = Actions.IsSelfGroupLeader()
+            or (party.isRaid and Actions.CanManageGroup() and not member.isLeader and not member.isAssistant)
+        if canKick then
+            table.insert(items, { isDivider = true })
+            table.insert(items, {
+                label = party.isRaid and "Remove from Raid" or "Remove from Party",
+                color = Theme.DANGER,
+                onClick = function()
+                    Actions.UninviteMember(member.key, displayName, member.guid)
+                end,
+            })
+        end
+    end
+
     Widgets.ShowContextMenu(heading, items)
 end
 

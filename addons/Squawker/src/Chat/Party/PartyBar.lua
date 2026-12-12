@@ -149,13 +149,21 @@ function ChatUI.BuildPartyTabBar(rightPane, threadHeader)
     ui.partyPullBtn:Hide()
     Widgets.AttachTooltip(ui.partyPullBtn, "Pull Timer", "Left-click: 10s countdown  ·  Right-click: 5s / 10s / 15s / Cancel.")
 
-    ui.partyReadyBtn = Widgets.CreateActionButton(partyTabBar, "Ready", function()
-        Actions.DoReadyCheck()
+    ui.partyReadyBtn = Widgets.CreateActionButton(partyTabBar, "Ready", function(_, button)
+        if button == "RightButton" then
+            Widgets.ShowContextMenu("Group Check", {
+                { label = "Start Ready Check", onClick = function() Actions.DoReadyCheck() end },
+                { label = "Start Role Poll", onClick = function() Actions.DoRolePoll() end },
+            }, { anchor = ui.partyReadyBtn })
+        else
+            Actions.DoReadyCheck()
+        end
     end)
+    ui.partyReadyBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     ui.partyReadyBtn:SetSize(48, 22)
     ui.partyReadyBtn:SetPoint("RIGHT", ui.partyPullBtn, "LEFT", -4, 0)
     ui.partyReadyBtn:Hide()
-    Widgets.AttachTooltip(ui.partyReadyBtn, "Ready Check", "Start a group ready check and display live responses on Roster cards.")
+    Widgets.AttachTooltip(ui.partyReadyBtn, "Ready Check & Role Poll", "Left-click: start a ready check  ·  Right-click: Ready Check or Role Poll.")
 
     ui.partyQuestsBtn = Widgets.CreateActionButton(partyTabBar, "Quests", function()
         local quests = Actions.GetShareableQuests and Actions.GetShareableQuests() or {}
