@@ -6,6 +6,8 @@ ns.Route = Route
 
 ---@type HarvesterRoute?
 local activeRoute = nil
+---@type integer?
+local requireDepartureNodeId = nil
 
 local function totalLoopYards(mapID, order)
     local count = #order
@@ -198,6 +200,7 @@ end
 
 function Route.StopRoute()
     activeRoute = nil
+    requireDepartureNodeId = nil
     if ns.WaypointHUD and ns.WaypointHUD.ClearSuperTrack then
         ns.WaypointHUD.ClearSuperTrack()
     end
@@ -217,13 +220,25 @@ function Route.UpdateProgress(mapID, px, py)
     local db = ns.Store.GetDB()
     local arriveYards = db.arriveYards or 20
     local dist = ns.Util.YardsBetween(mapID, px, py, target.x, target.y)
+    if requireDepartureNodeId == target.id then
+        if dist > arriveYards then
+            requireDepartureNodeId = nil
+        end
+        return false
+    end
     if dist <= arriveYards then
         ns.Store.MarkVisited(target.id)
         if activeRoute.isSingleTarget or #activeRoute.nodeIds <= 1 then
             Route.StopRoute()
             return true
         end
-        Route.NextWaypoint()
+        local nextTarget = Route.NextWaypoint()
+        if nextTarget then
+            local nextDist = ns.Util.YardsBetween(mapID, px, py, nextTarget.x, nextTarget.y)
+            if nextDist <= arriveYards then
+                requireDepartureNodeId = nextTarget.id
+            end
+        end
         return true
     end
     return false

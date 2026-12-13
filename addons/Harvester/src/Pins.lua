@@ -389,6 +389,9 @@ function Pins.UpdateMinimap()
     if C_CVar and C_CVar.GetCVarBool then
         rotateMinimap = C_CVar.GetCVarBool("rotateMinimap") == true
     end
+    if rotateMinimap and C_Minimap and C_Minimap.IsRotateMinimapIgnored and C_Minimap.IsRotateMinimapIgnored() then
+        rotateMinimap = false
+    end
     local facing = rotateMinimap and (GetPlayerFacing and GetPlayerFacing() or 0) or 0
     local cosF = math.cos(-facing)
     local sinF = math.sin(-facing)

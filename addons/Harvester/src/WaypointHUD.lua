@@ -6,9 +6,38 @@ ns.WaypointHUD = WaypointHUD
 
 local hudFrame = nil
 local lastSuperTrackedNodeId = nil
+---@type { mapID: integer, x: number, y: number }?
+local lastSuperTrackedCoord = nil
 
 local ORBIT_RADIUS = 30
 local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
+
+local function matchesOurUserWaypoint()
+    if not lastSuperTrackedCoord then
+        return false
+    end
+    if not C_Map or not C_Map.GetUserWaypoint then
+        return true
+    end
+    local cur = C_Map.GetUserWaypoint()
+    if not cur or cur.uiMapID ~= lastSuperTrackedCoord.mapID then
+        return false
+    end
+    local pos = cur.position
+    if not pos then
+        return false
+    end
+    local cx, cy = nil, nil
+    if pos.GetXY then
+        cx, cy = pos:GetXY()
+    else
+        cx, cy = pos.x, pos.y
+    end
+    if not cx or not cy then
+        return false
+    end
+    return math.abs(cx - lastSuperTrackedCoord.x) <= 0.0005 and math.abs(cy - lastSuperTrackedCoord.y) <= 0.0005
+end
 
 local function syncNativeSuperTrack(node)
     local db = ns.Store.GetDB()
@@ -33,18 +62,23 @@ local function syncNativeSuperTrack(node)
                 C_SuperTrack.SetSuperTrackedUserWaypoint(true)
             end
             lastSuperTrackedNodeId = node.id
+            lastSuperTrackedCoord = { mapID = node.mapID, x = node.x, y = node.y }
         end
     end
 end
 
 function WaypointHUD.ClearSuperTrack()
     if lastSuperTrackedNodeId ~= nil then
+        local ownsWaypoint = matchesOurUserWaypoint()
         lastSuperTrackedNodeId = nil
-        if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
-            C_SuperTrack.SetSuperTrackedUserWaypoint(false)
-        end
-        if C_Map and C_Map.ClearUserWaypoint then
-            C_Map.ClearUserWaypoint()
+        lastSuperTrackedCoord = nil
+        if ownsWaypoint then
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+                C_SuperTrack.SetSuperTrackedUserWaypoint(false)
+            end
+            if C_Map and C_Map.ClearUserWaypoint then
+                C_Map.ClearUserWaypoint()
+            end
         end
     end
 end

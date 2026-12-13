@@ -219,6 +219,9 @@ function Share.ShareMap(mapID, channel, target)
     end
 
     local function sendPacketAt(index, retries)
+        if not ns.Store.GetDB().shareEnabled then
+            return
+        end
         local pkt = packets[index]
         if not pkt then
             return
