@@ -563,11 +563,7 @@ function Widgets.CreateStyledButton(parent, label, width, height, onClick, opts)
         Widgets.SetColor(self._bg, normalBg)
     end)
     if onClick then
-        local soundKey = opts.sound
-        if soundKey == nil then
-            soundKey = false
-        end
-        btn:SetScript("OnClick", wrapClickSound(onClick, soundKey, opts.playSound))
+        btn:SetScript("OnClick", wrapClickSound(onClick, opts.sound, opts.playSound))
     end
     return btn
 end

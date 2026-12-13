@@ -73,16 +73,31 @@ return function(T)
                 W.RegisterEscClosable("POBUITestWindow")
                 T.assertEqual(#_G.UISpecialFrames, 1, "UISpecialFrames deduplicated")
 
-                -- Styled button & dropdown button
+                -- Styled button & dropdown button play click sound by default (and honor sound = false)
+                local played = {}
+                _G.PlaySound = function(soundId)
+                    table.insert(played, soundId)
+                end
+                _G.SOUNDKIT = nil
+
                 local clicked = 0
                 local btn = W.CreateStyledButton(frame, "Click Me", 80, 22, function() clicked = clicked + 1 end)
                 T.assertEqual(btn._label:GetText(), "Click Me", "styled button label")
                 btn:GetScript("OnClick")(btn)
                 T.assertEqual(clicked, 1, "styled button click fires")
+                T.assertEqual(#played, 1, "styled button plays default click sound")
+                T.assertEqual(played[1], _G.POBUI.Theme.UI_SOUNDS.click.fallbackId, "uses click sound")
 
                 local drop = W.CreateDropdownButton(frame, 120, function() clicked = clicked + 1 end, { label = "All" })
                 T.assertNotNil(drop._chevron, "dropdown button attaches chevron")
                 T.assertEqual(drop._label:GetText(), "All", "dropdown button label")
+                drop:GetScript("OnClick")(drop)
+                T.assertEqual(#played, 2, "dropdown button plays default click sound")
+
+                local quietBtn = W.CreateStyledButton(frame, "Quiet", 60, 22, function() clicked = clicked + 1 end, { sound = false })
+                quietBtn:GetScript("OnClick")(quietBtn)
+                T.assertEqual(#played, 2, "opts.sound = false suppresses click sound")
+                _G.PlaySound = nil
 
                 -- Tab button active state
                 local tab = W.CreateTabButton(frame, "Overview", function() end, { sound = false })
