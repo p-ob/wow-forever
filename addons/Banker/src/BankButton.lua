@@ -6,6 +6,8 @@ local BankButton = {}
 ns.BankButton = BankButton
 
 local MAX_PREVIEW_ITEMS = 8
+local BUTTON_SIZE = 26
+local ICON_TEXTURE = "Interface\\AddOns\\Banker\\icon.tga"
 
 ---@type any
 local depositButton = nil
@@ -129,6 +131,70 @@ local function resolveButtonFrameLevel(bankFrame)
     return maxLevel + 10
 end
 
+---@param btn any
+---@param bankFrame any
+local function anchorButton(btn, bankFrame)
+    if type(btn.ClearAllPoints) == "function" then
+        btn:ClearAllPoints()
+    end
+    local searchBox = _G["BankItemSearchBox"]
+        or (type(bankFrame) == "table" and bankFrame.BankItemSearchBox)
+        or nil
+    if type(searchBox) == "table" then
+        btn:SetPoint("RIGHT", searchBox, "LEFT", -6, 0)
+    else
+        btn:SetPoint("TOPLEFT", bankFrame, "TOPLEFT", 68, -29)
+    end
+end
+
+---@param btn any
+---@param enabled boolean
+local function applyVisualState(btn, enabled)
+    if type(btn.SetEnabled) == "function" then
+        btn:SetEnabled(enabled)
+    end
+    local icon = btn._icon
+    if type(icon) == "table" then
+        if type(icon.SetDesaturated) == "function" then
+            icon:SetDesaturated(not enabled)
+        end
+        if type(icon.SetVertexColor) == "function" then
+            if enabled then
+                icon:SetVertexColor(1, 1, 1, 1)
+            else
+                icon:SetVertexColor(0.55, 0.55, 0.55, 0.85)
+            end
+        end
+    end
+    local border = btn._border
+    if type(border) == "table" and type(border.SetVertexColor) == "function" then
+        if enabled then
+            border:SetVertexColor(0.85, 0.70, 0.35, 1.0)
+        else
+            border:SetVertexColor(0.42, 0.38, 0.32, 0.9)
+        end
+    end
+end
+
+---@param btn any
+---@param text string
+local function setBadgeText(btn, text)
+    btn._badgeText = text
+    local badge = btn._countText
+    if type(badge) == "table" then
+        if type(badge.SetText) == "function" then
+            badge:SetText(text)
+        end
+        if text ~= "" then
+            if type(badge.Show) == "function" then
+                badge:Show()
+            end
+        elseif type(badge.Hide) == "function" then
+            badge:Hide()
+        end
+    end
+end
+
 ---@return any
 function BankButton.EnsureButton()
     if depositButton then
@@ -140,20 +206,106 @@ function BankButton.EnsureButton()
         return nil
     end
 
-    local btn = _G.CreateFrame("Button", "BankerDepositMatchingButton", bankFrame, "UIPanelButtonTemplate")
+    local btn = _G.CreateFrame("Button", "BankerDepositMatchingButton", bankFrame)
     if type(btn) ~= "table" then
         return nil
     end
 
-    btn:SetSize(136, 22)
-    btn:SetPoint("TOPLEFT", bankFrame, "TOPLEFT", 68, -31)
+    btn:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+    anchorButton(btn, bankFrame)
+    if type(btn.RegisterForClicks) == "function" then
+        btn:RegisterForClicks("LeftButtonUp")
+    end
     if type(bankFrame.GetFrameStrata) == "function" and type(btn.SetFrameStrata) == "function" then
         btn:SetFrameStrata(bankFrame:GetFrameStrata())
     end
     if type(btn.SetFrameLevel) == "function" then
         btn:SetFrameLevel(resolveButtonFrameLevel(bankFrame))
     end
-    btn:SetText("Deposit Matching")
+
+    if type(btn.CreateTexture) == "function" then
+        local bg = btn:CreateTexture(nil, "BACKGROUND")
+        if type(bg) == "table" then
+            if type(bg.SetAllPoints) == "function" then
+                bg:SetAllPoints(btn)
+            end
+            if type(bg.SetColorTexture) == "function" then
+                bg:SetColorTexture(0.08, 0.07, 0.06, 0.92)
+            end
+        end
+
+        local icon = btn:CreateTexture(nil, "ARTWORK")
+        if type(icon) == "table" then
+            if type(icon.SetPoint) == "function" then
+                icon:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
+                icon:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+            end
+            if type(icon.SetTexture) == "function" then
+                icon:SetTexture(ICON_TEXTURE)
+            end
+            if type(icon.SetTexCoord) == "function" then
+                icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+            end
+            btn._icon = icon
+        end
+
+        local border = btn:CreateTexture(nil, "OVERLAY")
+        if type(border) == "table" then
+            if type(border.SetTexture) == "function" then
+                border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+            end
+            if type(border.SetPoint) == "function" then
+                border:SetPoint("TOPLEFT", btn, "TOPLEFT", -8, 8)
+                border:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 8, -8)
+            end
+            btn._border = border
+        end
+    end
+
+    if type(btn.SetHighlightTexture) == "function" then
+        btn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    end
+
+    if type(btn.CreateFontString) == "function" then
+        local countText = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        if type(countText) == "table" then
+            if type(countText.SetPoint) == "function" then
+                countText:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+            end
+            if type(countText.SetJustifyH) == "function" then
+                countText:SetJustifyH("RIGHT")
+            end
+            if type(countText.SetTextColor) == "function" then
+                countText:SetTextColor(0.25, 1.0, 0.35)
+            end
+            if type(countText.Hide) == "function" then
+                countText:Hide()
+            end
+            btn._countText = countText
+        end
+    end
+
+    btn:SetScript("OnMouseDown", function(self)
+        local icon = self._icon
+        if type(icon) == "table" and type(icon.SetPoint) == "function" and (type(self.IsEnabled) ~= "function" or self:IsEnabled()) then
+            if type(icon.ClearAllPoints) == "function" then
+                icon:ClearAllPoints()
+            end
+            icon:SetPoint("TOPLEFT", self, "TOPLEFT", 3, -3)
+            icon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -1, 1)
+        end
+    end)
+
+    btn:SetScript("OnMouseUp", function(self)
+        local icon = self._icon
+        if type(icon) == "table" and type(icon.SetPoint) == "function" then
+            if type(icon.ClearAllPoints) == "function" then
+                icon:ClearAllPoints()
+            end
+            icon:SetPoint("TOPLEFT", self, "TOPLEFT", 2, -2)
+            icon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -2, 2)
+        end
+    end)
 
     btn:SetScript("OnClick", function()
         ns.Depositor.DepositMatching()
@@ -169,6 +321,9 @@ function BankButton.EnsureButton()
             tooltip:Hide()
         end
     end)
+
+    applyVisualState(btn, false)
+    setBadgeText(btn, "")
 
     depositButton = btn
     return depositButton
@@ -188,8 +343,11 @@ function BankButton.Refresh()
     end
 
     local bankFrame = _G.BankFrame
-    if type(bankFrame) == "table" and type(btn.SetFrameLevel) == "function" then
-        btn:SetFrameLevel(resolveButtonFrameLevel(bankFrame))
+    if type(bankFrame) == "table" then
+        anchorButton(btn, bankFrame)
+        if type(btn.SetFrameLevel) == "function" then
+            btn:SetFrameLevel(resolveButtonFrameLevel(bankFrame))
+        end
     end
 
     if type(btn.Show) == "function" then
@@ -197,22 +355,16 @@ function BankButton.Refresh()
     end
 
     if ns.Depositor.IsDepositing() then
-        btn:SetText("Depositing...")
-        if type(btn.SetEnabled) == "function" then
-            btn:SetEnabled(false)
-        end
+        setBadgeText(btn, "...")
+        applyVisualState(btn, false)
     else
         local matches = ns.Depositor.GetDepositPreview()
         if #matches > 0 then
-            btn:SetText(string.format("Deposit Matching (%d)", #matches))
-            if type(btn.SetEnabled) == "function" then
-                btn:SetEnabled(true)
-            end
+            setBadgeText(btn, tostring(#matches))
+            applyVisualState(btn, true)
         else
-            btn:SetText("Deposit Matching")
-            if type(btn.SetEnabled) == "function" then
-                btn:SetEnabled(false)
-            end
+            setBadgeText(btn, "")
+            applyVisualState(btn, false)
         end
     end
 
