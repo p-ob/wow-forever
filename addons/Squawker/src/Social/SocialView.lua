@@ -1,6 +1,7 @@
 ---@type string, SquawkerNS
 local _, ns = ...
 
+local Layout = ns.Layout
 local Theme = ns.Theme
 local Util = ns.Util
 local Store = ns.Store
@@ -17,9 +18,14 @@ UI.SocialView = SocialView
 local ROW_HEIGHT = 38
 local HEADER_HEIGHT = 22
 local SIMPLE_ROW_HEIGHT = 28
-local SIDEBAR_WIDTH = 144
 local SIDEBAR_ROW_HEIGHT = 24
-local SIDEBAR_HEADER_HEIGHT = 18
+local SIDEBAR_HEADER_HEIGHT = 20
+local SIDEBAR_HEADER_COLOR = { 0.659, 0.553, 0.337 } -- #a88d56 (matches Chat sidebar headers)
+local SIDEBAR_HEADER_DIM_COLOR = { 0.48, 0.44, 0.36 }
+local SIDEBAR_TEXT_COLOR = { 0.831, 0.784, 0.690 } -- #d4c8b0 (matches Chat sidebar rows)
+local SIDEBAR_TEXT_DIM_COLOR = { 0.541, 0.506, 0.447 } -- #8a8172 (matches Chat dimmed rows)
+local SIDEBAR_COUNT_COLOR = { 0.58, 0.53, 0.45 }
+local SIDEBAR_COUNT_ACTIVE_COLOR = { 0.88, 0.82, 0.70 }
 
 local STATUS_META = ns.SOCIAL_STATUS_META
 
@@ -29,6 +35,9 @@ local ui = {
     sidebarPanel = nil,
     sidebarScroll = nil,
     sidebarScrollChild = nil,
+    sidebarTrack = nil,
+    updateSidebarScroll = nil,
+    sidebarHeaders = {},
     contentArea = nil,
     sidebarItems = {},
     guildSectionHeader = nil,
@@ -270,18 +279,44 @@ local function showStatusMenu(anchorBtn)
             end
         end
         SocialView.Refresh()
-    end, { anchor = anchorBtn })
+    end, { anchor = anchorBtn, upward = true })
 end
 
-local function clampSidebarScroll()
-    if not ui.sidebarScroll then
+local function updateSidebarScrollLayout()
+    if not ui.sidebarScroll or not ui.sidebarScrollChild then
         return
     end
-    local viewH = ui.sidebarScroll:GetHeight() or 1
-    local maxScroll = math.max(0, (state.sidebarContentHeight or 1) - viewH)
-    if (ui.sidebarScroll:GetVerticalScroll() or 0) > maxScroll then
-        ui.sidebarScroll:SetVerticalScroll(maxScroll)
+    if ui.updateSidebarScroll then
+        Widgets.ApplyScrollHeight(ui.sidebarScroll, ui.sidebarScrollChild, ui.updateSidebarScroll, state.sidebarContentHeight or 1)
+    else
+        local viewH = ui.sidebarScroll:GetHeight() or 1
+        local maxScroll = math.max(0, (state.sidebarContentHeight or 1) - viewH)
+        if (ui.sidebarScroll:GetVerticalScroll() or 0) > maxScroll then
+            ui.sidebarScroll:SetVerticalScroll(maxScroll)
+        end
     end
+    if ui.sidebarPanel then
+        local showTrack = (ui.sidebarTrack and ui.sidebarTrack:IsShown()) and true or false
+        local rightInset = showTrack and -7 or -2
+        ui.sidebarScroll:ClearAllPoints()
+        ui.sidebarScroll:SetPoint("TOPLEFT", ui.sidebarPanel, "TOPLEFT", 2, -2)
+        ui.sidebarScroll:SetPoint("BOTTOMRIGHT", ui.sidebarPanel, "BOTTOMRIGHT", rightInset, 36)
+        local panelW = Widgets.GetMeasuredWidth(ui.sidebarPanel, Widgets.ComputeHorizontalSidebarWidth())
+        ui.sidebarScrollChild:SetWidth(math.max(100, panelW - (showTrack and 9 or 4)))
+    end
+end
+
+---@param frameW? number
+local function syncSidebarWidth(frameW)
+    if not ui.sidebarPanel then
+        return
+    end
+    local bodyW = (type(frameW) == "number" and frameW > 20)
+        and (frameW - 20)
+        or Widgets.GetMeasuredWidth(ui.bodyFrame, (Layout and Layout.CHAT_WIDTH or 560) - 20)
+    local sidebarW = Widgets.ComputeHorizontalSidebarWidth(bodyW)
+    ui.sidebarPanel:SetWidth(sidebarW)
+    updateSidebarScrollLayout()
 end
 
 local function applyScrollHeight(height)
@@ -598,22 +633,32 @@ end
 ---@field _dimmed? boolean
 ---@field _bg? Texture
 ---@field _accent? Texture
+---@field _unreadPip? Texture
 ---@field _label? FontString
+---@field _countText? FontString
+---@field _badgeFrame? Frame
+---@field _badgeBg? Texture
 ---@field _badge? FontString
 
 ---@param btn? SquawkerSocialSidebarButton
 ---@param isActive boolean
----@param badgeText? string
+---@param countValue? integer
 ---@param highlightBadge? boolean
 ---@param dimmed? boolean
-local function updateSidebarItemVisual(btn, isActive, badgeText, highlightBadge, dimmed)
+---@param sideFontSz? integer
+local function updateSidebarItemVisual(btn, isActive, countValue, highlightBadge, dimmed, sideFontSz)
     if not btn then
         return
     end
+    local isAlert = (highlightBadge and type(countValue) == "number" and countValue > 0) and true or false
+    local hasCount = (type(countValue) == "number")
     btn._isActive = isActive
     btn._dimmed = dimmed and true or false
     if btn._accent then
         btn._accent:SetShown(isActive)
+    end
+    if btn._unreadPip then
+        btn._unreadPip:SetShown(isAlert and not isActive)
     end
     if btn._bg then
         if isActive then
@@ -623,27 +668,58 @@ local function updateSidebarItemVisual(btn, isActive, badgeText, highlightBadge,
         end
     end
     if btn._label then
+        Widgets.ApplyChatFont(btn._label, sideFontSz or Widgets.GetSidebarFontSize())
         if isActive then
-            btn._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+            btn._label:SetTextColor(1.0, 1.0, 1.0)
+            btn._label:SetAlpha(1.0)
         elseif dimmed then
-            btn._label:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+            btn._label:SetTextColor(SIDEBAR_TEXT_DIM_COLOR[1], SIDEBAR_TEXT_DIM_COLOR[2], SIDEBAR_TEXT_DIM_COLOR[3])
+            btn._label:SetAlpha(0.62)
         else
-            btn._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+            btn._label:SetTextColor(SIDEBAR_TEXT_COLOR[1], SIDEBAR_TEXT_COLOR[2], SIDEBAR_TEXT_COLOR[3])
+            btn._label:SetAlpha(1.0)
         end
     end
-    if btn._badge then
-        if badgeText and badgeText ~= "" then
-            btn._badge:SetText(badgeText)
-            if highlightBadge then
-                btn._badge:SetTextColor(Theme.GOLD_HIGHLIGHT[1], Theme.GOLD_HIGHLIGHT[2], Theme.GOLD_HIGHLIGHT[3])
-            elseif isActive then
-                btn._badge:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+    if isAlert and btn._badgeFrame and btn._badgeBg and btn._badge then
+        Widgets.ApplyChatFont(btn._badge, 10)
+        Widgets.ApplySidebarPillBadge(btn._badgeFrame, btn._badgeBg, btn._badge, countValue, "channel")
+        btn._badgeFrame:Show()
+        if btn._countText then
+            btn._countText:Hide()
+        end
+        if btn._label then
+            btn._label:ClearAllPoints()
+            btn._label:SetPoint("LEFT", btn, "LEFT", 10, 0)
+            btn._label:SetPoint("RIGHT", btn._badgeFrame, "LEFT", -4, 0)
+        end
+    else
+        if btn._badgeFrame then
+            btn._badgeFrame:Hide()
+        end
+        if hasCount and btn._countText then
+            Widgets.ApplyChatFont(btn._countText, 10)
+            btn._countText:SetText(tostring(countValue))
+            if isActive then
+                btn._countText:SetTextColor(SIDEBAR_COUNT_ACTIVE_COLOR[1], SIDEBAR_COUNT_ACTIVE_COLOR[2], SIDEBAR_COUNT_ACTIVE_COLOR[3])
             else
-                btn._badge:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+                btn._countText:SetTextColor(SIDEBAR_COUNT_COLOR[1], SIDEBAR_COUNT_COLOR[2], SIDEBAR_COUNT_COLOR[3])
             end
-            btn._badge:Show()
+            btn._countText:SetAlpha(dimmed and 0.62 or 1.0)
+            btn._countText:Show()
+            if btn._label then
+                btn._label:ClearAllPoints()
+                btn._label:SetPoint("LEFT", btn, "LEFT", 10, 0)
+                btn._label:SetPoint("RIGHT", btn._countText, "LEFT", -6, 0)
+            end
         else
-            btn._badge:Hide()
+            if btn._countText then
+                btn._countText:Hide()
+            end
+            if btn._label then
+                btn._label:ClearAllPoints()
+                btn._label:SetPoint("LEFT", btn, "LEFT", 10, 0)
+                btn._label:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+            end
         end
     end
 end
@@ -741,47 +817,56 @@ function SocialView.Refresh()
     if Store.GetUnread then
         unreadGuild = (Store.GetUnread("channel:Guild") or 0) + (Store.GetUnread("channel:Officer") or 0)
     end
+    local sideFontSz = Widgets.GetSidebarFontSize()
+    for i = 1, #ui.sidebarHeaders do
+        Widgets.ApplyChatFont(ui.sidebarHeaders[i], 10)
+    end
     if ui.guildSectionHeader then
-        local c = inGuild and Theme.TEXT_GOLD or Theme.TEXT_MUTED
+        local c = inGuild and SIDEBAR_HEADER_COLOR or SIDEBAR_HEADER_DIM_COLOR
         ui.guildSectionHeader:SetTextColor(c[1], c[2], c[3])
     end
 
-    updateSidebarItemVisual(ui.sidebarItems["friends"], state.subTab == "friends", tostring(friendsOnlineCount), false, false)
+    updateSidebarItemVisual(ui.sidebarItems["friends"], state.subTab == "friends", (friendsOnlineCount > 0) and friendsOnlineCount or nil, false, false, sideFontSz)
     updateSidebarItemVisual(
         ui.sidebarItems["requests"],
         state.subTab == "requests",
-        tostring(inviteCount),
+        (inviteCount > 0) and inviteCount or nil,
         inviteCount > 0,
-        false
+        false,
+        sideFontSz
     )
-    updateSidebarItemVisual(ui.sidebarItems["ignore"], state.subTab == "ignore", tostring(ignoreCount), false, false)
+    updateSidebarItemVisual(ui.sidebarItems["ignore"], state.subTab == "ignore", (ignoreCount > 0) and ignoreCount or nil, false, false, sideFontSz)
     updateSidebarItemVisual(
         ui.sidebarItems["guild:roster"],
         state.subTab == "guild" and activeGuildTab == "roster",
-        inGuild and tostring(guildOnlineCount) or nil,
+        (inGuild and guildOnlineCount > 0) and guildOnlineCount or nil,
         false,
-        not inGuild
+        not inGuild,
+        sideFontSz
     )
     updateSidebarItemVisual(
         ui.sidebarItems["guild:chat"],
         state.subTab == "guild" and activeGuildTab == "chat",
-        (inGuild and unreadGuild > 0) and tostring(unreadGuild) or nil,
+        (inGuild and unreadGuild > 0) and unreadGuild or nil,
         unreadGuild > 0,
-        not inGuild
+        not inGuild,
+        sideFontSz
     )
     updateSidebarItemVisual(
         ui.sidebarItems["guild:bank"],
         state.subTab == "guild" and activeGuildTab == "bank",
         nil,
         false,
-        not inGuild
+        not inGuild,
+        sideFontSz
     )
     updateSidebarItemVisual(
         ui.sidebarItems["guild:info"],
         state.subTab == "guild" and activeGuildTab == "info",
         nil,
         false,
-        not inGuild
+        not inGuild,
+        sideFontSz
     )
 
     -- Status button (optimistically reflects a just-selected status while Battle.net confirms)
@@ -797,7 +882,8 @@ function SocialView.Refresh()
     end
     if ui.statusBtn and ui.statusBtn._label then
         local meta = STATUS_META[displayStatus] or STATUS_META.online
-        ui.statusBtn._label:SetText("   " .. meta.label)
+        Widgets.ApplyChatFont(ui.statusBtn._label, sideFontSz)
+        ui.statusBtn._label:SetText(meta.label)
         if ui.statusDot then
             ui.statusDot:SetColorTexture(meta.r, meta.g, meta.b, 1.0)
         end
@@ -1002,7 +1088,7 @@ function SocialView.OnActivate()
     if state.subTab == "guild" and UI.GuildView and UI.GuildView.OnActivate then
         UI.GuildView.OnActivate()
     end
-    clampSidebarScroll()
+    syncSidebarWidth()
     SocialView.Refresh()
 end
 
@@ -1021,11 +1107,13 @@ function SocialView.OnDeactivate()
     end
 end
 
-function SocialView.OnSizeChanged()
+---@param frameW? number
+---@param _frameH? number
+function SocialView.OnSizeChanged(frameW, _frameH)
     if not ui.bodyFrame or not ui.bodyFrame:IsShown() then
         return
     end
-    clampSidebarScroll()
+    syncSidebarWidth(frameW)
     if state.subTab == "guild" then
         if UI.GuildView and UI.GuildView.OnSizeChanged then
             UI.GuildView.OnSizeChanged()
@@ -1073,66 +1161,100 @@ function SocialView.Mount(container, mainFrame)
     ui.bodyFrame = container
     ui.mainFrame = mainFrame
 
-    -- Left sidebar rail: scrollable People + Guild navigation above bottom presence status picker
+    -- Left sidebar rail: full-height scrollable People + Guild navigation above bottom presence status picker
+    local initialSidebarW = Widgets.ComputeHorizontalSidebarWidth()
     local sidebarPanel = CreateFrame("Frame", nil, container)
     sidebarPanel:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
-    sidebarPanel:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 0, 22)
-    sidebarPanel:SetWidth(SIDEBAR_WIDTH)
-    Widgets.StylePanel(sidebarPanel, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
+    sidebarPanel:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 0, 0)
+    sidebarPanel:SetWidth(initialSidebarW)
+    Widgets.StylePanel(sidebarPanel, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
     ui.sidebarPanel = sidebarPanel
 
-    local sidebarScroll = CreateFrame("ScrollFrame", nil, sidebarPanel)
-    sidebarScroll:SetPoint("TOPLEFT", sidebarPanel, "TOPLEFT", 0, -2)
-    sidebarScroll:SetPoint("BOTTOMRIGHT", sidebarPanel, "BOTTOMRIGHT", 0, 36)
-    sidebarScroll:EnableMouseWheel(true)
+    local sidebarScroll, sidebarScrollChild, sidebarTrack, updateSidebarScroll = Widgets.CreateScrollPane(sidebarPanel, {
+        top = -2,
+        bottom = 36,
+        trackWidth = 4,
+        right = -7,
+        childWidth = initialSidebarW - 10,
+        wheelStep = SIDEBAR_ROW_HEIGHT,
+    })
     ui.sidebarScroll = sidebarScroll
-
-    local sidebarScrollChild = CreateFrame("Frame", nil, sidebarScroll)
-    sidebarScrollChild:SetWidth(SIDEBAR_WIDTH)
-    sidebarScroll:SetScrollChild(sidebarScrollChild)
     ui.sidebarScrollChild = sidebarScrollChild
+    ui.sidebarTrack = sidebarTrack
+    ui.updateSidebarScroll = updateSidebarScroll
 
-    local sideY = 4
+    local sideY = 2
+    local sideFontSz = Widgets.GetSidebarFontSize()
     local function addSectionHeader(title)
-        local hdr = sidebarScrollChild:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local hdr = sidebarScrollChild:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        Widgets.ApplyChatFont(hdr, 10)
         hdr:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 10, -sideY)
-        hdr:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -8, -sideY)
+        hdr:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -6, -sideY)
         hdr:SetHeight(SIDEBAR_HEADER_HEIGHT)
         hdr:SetJustifyH("LEFT")
         hdr:SetText(title)
-        hdr:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
-        sideY = sideY + SIDEBAR_HEADER_HEIGHT + 2
+        hdr:SetTextColor(SIDEBAR_HEADER_COLOR[1], SIDEBAR_HEADER_COLOR[2], SIDEBAR_HEADER_COLOR[3])
+        table.insert(ui.sidebarHeaders, hdr)
+        sideY = sideY + SIDEBAR_HEADER_HEIGHT
         return hdr
     end
 
     local function addSidebarItem(key, labelText, onClick)
-        local btn = CreateFrame("Button", nil, sidebarScrollChild)
-        btn:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 4, -sideY)
-        btn:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -4, -sideY)
+        local btn = CreateFrame("Button", nil, sidebarScrollChild) --[[@as SquawkerSocialSidebarButton]]
+        btn:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 0, -sideY)
+        btn:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", 0, -sideY)
         btn:SetHeight(SIDEBAR_ROW_HEIGHT)
 
         local bg = btn:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints(btn)
+        bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -1)
+        bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 1)
         bg:SetColorTexture(0, 0, 0, 0)
         btn._bg = bg
 
-        local accent = btn:CreateTexture(nil, "ARTWORK")
-        accent:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -2)
-        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 2)
-        accent:SetWidth(3)
+        local accent = btn:CreateTexture(nil, "OVERLAY")
+        accent:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -3)
+        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 2, 3)
+        accent:SetWidth(2)
         Widgets.SetColor(accent, Theme.ACCENT)
         accent:Hide()
         btn._accent = accent
 
-        local badge = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        badge:SetPoint("RIGHT", btn, "RIGHT", -7, 0)
-        badge:SetJustifyH("RIGHT")
-        badge:Hide()
+        local unreadPip = btn:CreateTexture(nil, "OVERLAY")
+        unreadPip:SetSize(2, 10)
+        unreadPip:SetPoint("LEFT", btn, "LEFT", 2, 0)
+        unreadPip:SetColorTexture(1.0, 0.80, 0.18, 0.95)
+        unreadPip:Hide()
+        btn._unreadPip = unreadPip
+
+        local badgeFrame = CreateFrame("Frame", nil, btn)
+        badgeFrame:SetHeight(15)
+        badgeFrame:SetWidth(18)
+        badgeFrame:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+        local badgeBg = badgeFrame:CreateTexture(nil, "BACKGROUND")
+        badgeBg:SetAllPoints(badgeFrame)
+        badgeBg:SetColorTexture(0.48, 0.32, 0.08, 0.88)
+        badgeFrame:Hide()
+        btn._badgeFrame = badgeFrame
+        btn._badgeBg = badgeBg
+
+        local badge = badgeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        Widgets.ApplyChatFont(badge, 10)
+        badge:SetPoint("CENTER", badgeFrame, "CENTER", 0, 0)
+        badge:SetJustifyH("CENTER")
+        badge:SetTextColor(1.00, 0.88, 0.56)
         btn._badge = badge
 
-        local lbl = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local countText = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        Widgets.ApplyChatFont(countText, 10)
+        countText:SetPoint("RIGHT", btn, "RIGHT", -7, 0)
+        countText:SetJustifyH("RIGHT")
+        countText:Hide()
+        btn._countText = countText
+
+        local lbl = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        Widgets.ApplyChatFont(lbl, sideFontSz)
         lbl:SetPoint("LEFT", btn, "LEFT", 10, 0)
-        lbl:SetPoint("RIGHT", badge, "LEFT", -6, 0)
+        lbl:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
         lbl:SetJustifyH("LEFT")
         lbl:SetWordWrap(false)
         lbl:SetText(labelText)
@@ -1149,12 +1271,12 @@ function SocialView.Mount(container, mainFrame)
             end
         end)
         btn:SetScript("OnClick", function()
-            Util.PlayUISound("click")
+            Util.PlayUISound("select")
             onClick()
         end)
 
         ui.sidebarItems[key] = btn
-        sideY = sideY + SIDEBAR_ROW_HEIGHT + 2
+        sideY = sideY + SIDEBAR_ROW_HEIGHT
         return btn
     end
 
@@ -1169,13 +1291,12 @@ function SocialView.Mount(container, mainFrame)
         SocialView.SetSubTab("ignore")
     end)
 
-    sideY = sideY + 4
+    sideY = sideY + 9
     local sideDiv = sidebarScrollChild:CreateTexture(nil, "ARTWORK")
-    sideDiv:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 8, -sideY)
-    sideDiv:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -8, -sideY)
+    sideDiv:SetPoint("TOPLEFT", sidebarScrollChild, "TOPLEFT", 8, -(sideY - 2))
+    sideDiv:SetPoint("TOPRIGHT", sidebarScrollChild, "TOPRIGHT", -8, -(sideY - 2))
     sideDiv:SetHeight(1)
     Widgets.SetColor(sideDiv, Theme.DIVIDER)
-    sideY = sideY + 8
 
     ui.guildSectionHeader = addSectionHeader("GUILD")
     local guildNavDefs = {
@@ -1203,36 +1324,78 @@ function SocialView.Mount(container, mainFrame)
 
     state.sidebarContentHeight = math.max(1, sideY + 4)
     sidebarScrollChild:SetHeight(state.sidebarContentHeight)
-    sidebarScroll:SetScript("OnMouseWheel", function(self, delta)
-        local viewH = self:GetHeight() or 1
-        local maxScroll = math.max(0, (state.sidebarContentHeight or 1) - viewH)
-        if maxScroll <= 0 then
-            self:SetVerticalScroll(0)
-            return
-        end
-        local cur = self:GetVerticalScroll() or 0
-        local nextVal = math.max(0, math.min(maxScroll, cur - (delta * SIDEBAR_ROW_HEIGHT)))
-        self:SetVerticalScroll(nextVal)
-    end)
+    updateSidebarScrollLayout()
 
-    -- Bottom of sidebar: Presence status picker
+    -- Bottom of sidebar: flat presence status picker matching the dark sidebar rail
     local statusDiv = sidebarPanel:CreateTexture(nil, "ARTWORK")
     statusDiv:SetPoint("BOTTOMLEFT", sidebarPanel, "BOTTOMLEFT", 8, 34)
     statusDiv:SetPoint("BOTTOMRIGHT", sidebarPanel, "BOTTOMRIGHT", -8, 34)
     statusDiv:SetHeight(1)
     Widgets.SetColor(statusDiv, Theme.DIVIDER)
 
-    local statusBtn = Widgets.CreateActionButton(sidebarPanel, "   Online", function(self)
+    local statusBtn = CreateFrame("Button", nil, sidebarPanel) --[[@as SquawkerStyledButton]]
+    statusBtn:SetPoint("BOTTOMLEFT", sidebarPanel, "BOTTOMLEFT", 6, 5)
+    statusBtn:SetPoint("BOTTOMRIGHT", sidebarPanel, "BOTTOMRIGHT", -6, 5)
+    statusBtn:SetHeight(24)
+    Widgets.StylePanel(statusBtn, Theme.TAB_IDLE, Theme.BORDER_SUBTLE)
+
+    local statusDot = statusBtn:CreateTexture(nil, "OVERLAY")
+    statusDot:SetSize(7, 7)
+    statusDot:SetPoint("LEFT", statusBtn, "LEFT", 9, 0)
+    statusDot:SetColorTexture(STATUS_META.online.r, STATUS_META.online.g, STATUS_META.online.b, 1.0)
+    if statusBtn.CreateMaskTexture then
+        local dotMask = statusBtn:CreateMaskTexture()
+        dotMask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        dotMask:SetAllPoints(statusDot)
+        statusDot:AddMaskTexture(dotMask)
+    end
+    ui.statusDot = statusDot
+
+    local statusChevron = Widgets.CreateChevronTexture(statusBtn, 9, "up")
+    statusChevron:SetPoint("RIGHT", statusBtn, "RIGHT", -7, 0)
+    if statusChevron.SetVertexColor then
+        statusChevron:SetVertexColor(0.76, 0.64, 0.38, 0.90)
+    end
+    statusBtn._chevron = statusChevron
+
+    local statusLbl = statusBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    Widgets.ApplyChatFont(statusLbl, sideFontSz)
+    statusLbl:SetPoint("LEFT", statusDot, "RIGHT", 6, 0)
+    statusLbl:SetPoint("RIGHT", statusChevron, "LEFT", -4, 0)
+    statusLbl:SetJustifyH("LEFT")
+    statusLbl:SetWordWrap(false)
+    statusLbl:SetText("Online")
+    statusLbl:SetTextColor(SIDEBAR_TEXT_COLOR[1], SIDEBAR_TEXT_COLOR[2], SIDEBAR_TEXT_COLOR[3])
+    statusBtn._label = statusLbl
+
+    statusBtn:SetScript("OnEnter", function(self)
+        if self._bg then
+            Widgets.SetColor(self._bg, Theme.TAB_HOVER)
+        end
+        Widgets.SetBorderColor(self, Theme.BORDER)
+        if self._label then
+            self._label:SetTextColor(1.0, 1.0, 1.0)
+        end
+        if self._chevron and self._chevron.SetVertexColor then
+            self._chevron:SetVertexColor(1.0, 0.88, 0.44, 1.0)
+        end
+    end)
+    statusBtn:SetScript("OnLeave", function(self)
+        if self._bg then
+            Widgets.SetColor(self._bg, Theme.TAB_IDLE)
+        end
+        Widgets.SetBorderColor(self, Theme.BORDER_SUBTLE)
+        if self._label then
+            self._label:SetTextColor(SIDEBAR_TEXT_COLOR[1], SIDEBAR_TEXT_COLOR[2], SIDEBAR_TEXT_COLOR[3])
+        end
+        if self._chevron and self._chevron.SetVertexColor then
+            self._chevron:SetVertexColor(0.76, 0.64, 0.38, 0.90)
+        end
+    end)
+    statusBtn:SetScript("OnClick", function(self)
+        Util.PlayUISound("click")
         showStatusMenu(self)
     end)
-    statusBtn:SetPoint("BOTTOMLEFT", sidebarPanel, "BOTTOMLEFT", 6, 6)
-    statusBtn:SetPoint("BOTTOMRIGHT", sidebarPanel, "BOTTOMRIGHT", -6, 6)
-    statusBtn:SetHeight(22)
-    local statusDot = statusBtn:CreateTexture(nil, "OVERLAY")
-    statusDot:SetSize(8, 8)
-    statusDot:SetPoint("LEFT", statusBtn, "LEFT", 10, 0)
-    statusDot:SetColorTexture(STATUS_META.online.r, STATUS_META.online.g, STATUS_META.online.b, 1.0)
-    ui.statusDot = statusDot
     Widgets.AttachTooltip(statusBtn, "Presence Status", "Switch your Battle.net status (Online, AFK, DND, or Appear Offline).")
     ui.statusBtn = statusBtn
 
@@ -1371,14 +1534,14 @@ function SocialView.Mount(container, mainFrame)
     ui.emptyText:SetJustifyH("CENTER")
     ui.emptyText:Hide()
 
-    -- Footer bar
+    -- Footer bar (aligned under the right content pane so the left sidebar spans full height like Chat)
     ui.hintText = container:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ui.hintText:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -2, 3)
     ui.hintText:SetJustifyH("RIGHT")
     ui.hintText:SetWordWrap(false)
 
     ui.footerText = container:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    ui.footerText:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 2, 3)
+    ui.footerText:SetPoint("BOTTOMLEFT", sidebarPanel, "BOTTOMRIGHT", 8, 3)
     ui.footerText:SetPoint("RIGHT", ui.hintText, "LEFT", -8, 0)
     ui.footerText:SetJustifyH("LEFT")
     ui.footerText:SetWordWrap(false)

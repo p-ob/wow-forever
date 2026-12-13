@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Changed
+- **Consistent Chat and Social side navigation** (#166):
+  - Aligned the Social tab's left navigation rail with the Chat sidebar's visual language: full-height dark recessed panel (`CONTROL_BG`), matching adaptive width (`160px` base, scaling up to `240px` on wide windows so switching between Chat and Social no longer shifts the rail), subtle antique-gold uppercase section headers with matching divider spacing, contiguous `24px` nav rows with `2px` gold active accent bars and crisp white active labels, chat-font sizing, gold unread/alert pill badges with left unread pips for pending friend requests and unread guild chat, a flat dark presence status picker matching the rail, and symmetric scroll-gutter insets on both Chat and Social sidebars when not scrolling.
 - **Internal codebase refactoring & deduplication**:
   - Consolidated shared addon comm helpers (wire escaping/splitting, paced retried sends, thread/sender target resolution) in `Core/Comm.lua` and shared utilities (monotonic clock, event emitter, group unit iteration, party category resolution, secret-safe item-link metadata parsing) in `Core/Util.lua`.
   - Unified duplicated owned-log record/query paths in `Chat/Store.lua`, player channel/zone breakdowns in `Analytics/Store.lua`, guild permission/text readers in `Social/GuildActions.lua`, and Battle.net friend extraction between `Social/Presence.lua` and `Social/FriendsActions.lua`.

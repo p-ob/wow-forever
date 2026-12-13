@@ -481,12 +481,7 @@ function ChatUI.ComputeSidebarSize(orientation, bodyW, bodyH)
         return math.min(desired, maxForConversation)
     end
     local w = (type(bodyW) == "number" and bodyW > 0) and bodyW or Widgets.GetMeasuredWidth(ui.body, Layout.CHAT_WIDTH - 20)
-    local baseW = Layout.CHAT_SIDEBAR_WIDTH or 160
-    local maxW = Layout.CHAT_SIDEBAR_MAX_WIDTH or 240
-    if w >= 880 then
-        return math.max(baseW, math.min(maxW, math.floor(w * 0.20 + 0.5)))
-    end
-    return baseW
+    return Widgets.ComputeHorizontalSidebarWidth(w)
 end
 
 function ChatUI.UpdateSidebarToggleButton()

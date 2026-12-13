@@ -167,5 +167,31 @@ return function(T)
                 T.assertTrue(track:IsShown(), "track shown when scrollable")
             end,
         },
+        {
+            name = "Shared sidebar helpers compute adaptive width, clamped font size, and pill badges consistently",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+                Mock.LoadModule("addons/Squawker/src/UI/Widgets.lua", "Squawker", ns)
+
+                T.assertEqual(ns.Widgets.ComputeHorizontalSidebarWidth(540), ns.Layout.CHAT_SIDEBAR_WIDTH, "standard width uses base sidebar width")
+                T.assertEqual(ns.Widgets.ComputeHorizontalSidebarWidth(1000), 200, "wide window scales sidebar to 20%")
+                T.assertEqual(ns.Widgets.ComputeHorizontalSidebarWidth(1600), ns.Layout.CHAT_SIDEBAR_MAX_WIDTH, "very wide window clamps to max sidebar width")
+
+                ns.Store.SetChatFontSize(12)
+                T.assertEqual(ns.Widgets.GetSidebarFontSize(), 11, "12pt chat font yields 11pt sidebar font")
+                ns.Store.SetChatFontSize(18)
+                T.assertEqual(ns.Widgets.GetSidebarFontSize(), 14, "large chat font clamps sidebar font to 14pt")
+
+                local badgeFrame = CreateFrame("Frame", nil, UIParent)
+                local badgeBg = badgeFrame:CreateTexture(nil, "BACKGROUND")
+                local badgeText = badgeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                ns.Widgets.ApplySidebarPillBadge(badgeFrame, badgeBg, badgeText, 5, "channel")
+                T.assertEqual(badgeText:GetText(), "5", "normal count renders directly")
+                ns.Widgets.ApplySidebarPillBadge(badgeFrame, badgeBg, badgeText, 120, "channel")
+                T.assertEqual(badgeText:GetText(), "99+", "counts over 99 cap at 99+")
+            end,
+        },
     })
 end
