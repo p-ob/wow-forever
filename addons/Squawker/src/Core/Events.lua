@@ -1066,6 +1066,12 @@ function HANDLERS.UNIT_FLAGS(_, unit)
     end
 end
 
+function HANDLERS.UNIT_AURA(_, unitTarget, updateInfo)
+    if ns.AutoThank and ns.AutoThank.OnUnitAura then
+        ns.AutoThank.OnUnitAura(unitTarget, updateInfo)
+    end
+end
+
 function HANDLERS.CHAT_MSG_CHANNEL(_, text, playerName, _, channelName, _, _, _, _, channelBaseName, _, lineID, guid)
     if Util.HasSecret(text, playerName, channelName, channelBaseName, lineID, guid) then
         return

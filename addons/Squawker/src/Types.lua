@@ -92,6 +92,7 @@
 ---@field welcomeSeen? boolean
 ---@field showWhatsNew? boolean
 ---@field lastSeenVersion? string
+---@field autoThankStrangerBuffs? boolean
 
 ---@class SquawkerMessage
 ---@field t integer Unix timestamp
@@ -889,6 +890,8 @@
 ---@field SetFriendAlertsEnabled fun(enabled: boolean)
 ---@field GetAutoAcceptSharedQuests fun(): boolean
 ---@field SetAutoAcceptSharedQuests fun(enabled: boolean)
+---@field GetAutoThankStrangerBuffs fun(): boolean
+---@field SetAutoThankStrangerBuffs fun(enabled: boolean)
 ---@field IsFriendPinned fun(pinKey?: string): boolean
 ---@field ToggleFriendPinned fun(pinKey?: string): boolean
 ---@field GetMessageTotals fun(): integer, integer
@@ -1097,6 +1100,7 @@
 ---@field GetFriendInfo fun(playerKey?: string, player?: SquawkerPlayer): SquawkerFriendStatus?
 ---@field GetPlayerPresence fun(playerKey?: string, player?: SquawkerPlayer): SquawkerPlayerPresence
 ---@field IsFriend fun(playerKey?: string, player?: SquawkerPlayer): boolean
+---@field IsGuildMember fun(playerKey?: string, guid?: string): boolean
 ---@field GetBNetIconMarkup fun(size?: integer): string
 ---@field FormatFriendTag fun(info?: SquawkerFriendStatus): string
 ---@field FormatFriendPip fun(info?: SquawkerFriendStatus): string
@@ -1542,6 +1546,7 @@
 ---@field Typing? SquawkerTyping
 ---@field Interactions? SquawkerInteractions
 ---@field FocusGuard? SquawkerFocusGuard
+---@field AutoThank? SquawkerAutoThank
 ---@field GuildBankSync? SquawkerGuildBankSync
 ---@field PartyBackfill? SquawkerPartyBackfill
 ---@field Store SquawkerStore

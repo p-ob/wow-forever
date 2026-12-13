@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Auto-thank strangers who buff you**: Added an optional setting (**Settings → Chat & Appearance → Auto-thank strangers who buff you**) that automatically sends a `/thank` emote after a brief natural delay whenever a player outside your party/raid, guild, and friends list casts a helpful buff on you (with a 60-second per-player cooldown, AFK/dead/combat-lockdown guards, and 12.0 secret-value safety).
+
 ### Changed
 - **Shared POBUI library** (#164): Extracted the core warm-stone/gold theme palette and generic UI widget primitives (window chrome, buttons, tabs, inputs, search boxes, scroll panes, context menus, and copy/prompt dialogs) into the embedded shared library `libs/POBUI/` and migrated Squawker's theme, widgets, and copy dialog to consume it.
 - **Consistent Chat and Social side navigation** (#166):

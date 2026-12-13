@@ -769,6 +769,26 @@ function Actions.IsFriend(playerKey, player)
     return Actions.GetFriendInfo(playerKey, player) ~= nil
 end
 
+---@param playerKey? string
+---@param guid? string
+---@return boolean
+function Actions.IsGuildMember(playerKey, guid)
+    if type(guid) == "string" and guid ~= "" and guildOnlineByGuid[guid] ~= nil then
+        return true
+    end
+    if type(playerKey) == "string" and playerKey ~= "" then
+        local keyLower = playerKey:lower()
+        if guildOnlineByName[keyLower] ~= nil then
+            return true
+        end
+        local shortLower = Util.StripRealm(playerKey):lower()
+        if guildOnlineByName[shortLower] ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
 local cachedBNetAtlas = nil
 local checkedBNetAtlas = false
 local bnetMarkupCache = {}
