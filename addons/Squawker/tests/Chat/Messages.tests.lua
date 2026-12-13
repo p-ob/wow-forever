@@ -250,6 +250,116 @@ return function(T)
             end,
         },
         {
+            name = "BuildDisplayLines and RenderActiveConversation preserve previous Entered zone dividers across multi-zone travel",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local base = 1795900000
+                local channels3 = { "General", "LocalDefense", "Local" }
+                local history = {
+                    { zone = "Searing Gorge", enteredAt = base + 20, enteredSeq = 2, channels = channels3 },
+                    { zone = "Burning Steppes", enteredAt = base + 30, enteredSeq = 3, channels = channels3 },
+                    { zone = "Redridge Mountains", enteredAt = base + 50, enteredSeq = 5, channels = channels3 },
+                }
+                local lines = {
+                    { line = "lfg 1", isMatch = false, timestamp = base + 10, eventSeq = 1 },
+                    { line = "lfg 2", isMatch = false, timestamp = base + 40, eventSeq = 4 },
+                }
+
+                local out = ChatUI.BuildDisplayLines(lines, false, nil, "Redridge Mountains", channels3, base + 50, 5, history)
+                T.assertEqual(#out, 5, "2 global messages + 3 chronological Entered zone dividers")
+                T.assertEqual(out[1].line, "lfg 1", "message before travel stays first")
+                T.assertTrue(out[2].isSessionBreak and out[2].dividerTone == "zone", "Searing Gorge divider preserved")
+                T.assertTrue(out[2].line:find("Entered Searing Gorge · 3 channels", 1, true) ~= nil, "Searing Gorge label keeps channel count")
+                T.assertTrue(out[3].isSessionBreak and out[3].dividerTone == "zone", "Burning Steppes divider preserved")
+                T.assertTrue(out[3].line:find("Entered Burning Steppes · 3 channels", 1, true) ~= nil, "Burning Steppes label keeps channel count")
+                T.assertEqual(out[4].line, "lfg 2", "LFG message after Burning Steppes stays below Burning Steppes")
+                T.assertTrue(out[5].isSessionBreak and out[5].dividerTone == "zone", "Redridge Mountains live divider at bottom")
+                T.assertEqual(out[5].line, "Entered Redridge Mountains · 3 channels", "current live zone omits timestamp")
+
+                -- Filtered runs split across multiple zone-history boundaries
+                local filtered = {
+                    { line = "spam 1", isMatch = false, timestamp = base + 15, eventSeq = 1, filteredBy = "wts" },
+                    { line = "spam 2", isMatch = false, timestamp = base + 25, eventSeq = 2, filteredBy = "wts" },
+                    { line = "spam 3", isMatch = false, timestamp = base + 35, eventSeq = 4, filteredBy = "wts" },
+                }
+                local split = ChatUI.ApplyContentFilter(filtered, "collapse", false, base + 50, 5, history)
+                T.assertEqual(#split, 3, "filtered run splits across every zone transition boundary")
+
+                -- Active zone entered with empty history stays anchored above subsequent global messages
+                local freshHistory = {
+                    { zone = "Tanaris", enteredAt = base + 10, enteredSeq = 1, channels = channels3 },
+                }
+                local postEntryGlobals = {
+                    { line = "guild 1", isMatch = false, timestamp = base + 20, eventSeq = 2 },
+                    { line = "lfg 1", isMatch = false, timestamp = base + 30, eventSeq = 3 },
+                }
+                local freshOut = ChatUI.BuildDisplayLines(postEntryGlobals, false, nil, "Tanaris", channels3, base + 10, 1, freshHistory)
+                T.assertEqual(#freshOut, 3, "active zone divider preserved above first post-entry global messages")
+                T.assertEqual(freshOut[1].line, "Entered Tanaris · 3 channels", "active zone divider placed before first post-entry message")
+                T.assertEqual(freshOut[2].line, "guild 1", "first global message stays below active zone divider")
+                T.assertEqual(freshOut[3].line, "lfg 1", "later global message stays below active zone divider")
+
+                -- Stale transitions older than the oldest visible message do not leak to the top or bottom
+                local staleHistory = {
+                    { zone = "Badlands", enteredAt = base + 1, enteredSeq = 1, channels = channels3 },
+                    { zone = "Searing Gorge", enteredAt = base + 2, enteredSeq = 2, channels = channels3 },
+                    { zone = "Burning Steppes", enteredAt = base + 30, enteredSeq = 3, channels = channels3 },
+                }
+                local windowLines = {
+                    { line = "lfg a", isMatch = false, timestamp = base + 20, eventSeq = 2 },
+                    { line = "lfg b", isMatch = false, timestamp = base + 40, eventSeq = 4 },
+                }
+                local windowOut = ChatUI.BuildDisplayLines(windowLines, false, nil, "Burning Steppes", channels3, base + 30, 3, staleHistory)
+                T.assertEqual(#windowOut, 3, "only in-window Burning Steppes divider is emitted")
+                T.assertEqual(windowOut[1].line, "lfg a", "oldest visible message stays first")
+                T.assertEqual(windowOut[2].line, "Entered Burning Steppes · 3 channels", "in-window transition placed between messages")
+                T.assertEqual(windowOut[3].line, "lfg b", "newest message stays last")
+
+                -- End-to-end RecordLiveZone + RenderActiveConversation keeps all passed zones in All Chat
+                local rightPane = CreateFrame("Frame", nil, UIParent)
+                rightPane:SetSize(560, 420)
+                ChatUI.BuildComposeBar(rightPane)
+                ChatUI.BuildConversationPane(rightPane)
+
+                local function setZone(zoneName)
+                    Mock.SetState({ zoneName = zoneName })
+                    Mock.Stub("GetChannelList", function()
+                        return 1, "General - " .. zoneName, false,
+                            3, "LocalDefense - " .. zoneName, false
+                    end)
+                end
+
+                setZone("Badlands")
+                ns.Store.RecordMessage("WYB Summon to LHC", "Scruffy-Camelot", "LookingForGroup", "LookingForGroup", "Player-1001-00001111", 201)
+                setZone("Searing Gorge")
+                ChatUI.RecordLiveZone("Searing Gorge")
+                setZone("Burning Steppes")
+                ChatUI.RecordLiveZone("Burning Steppes")
+                ns.Store.RecordMessage("WTB TB SUMM", "Quick-Camelot", "LookingForGroup", "LookingForGroup", "Player-1001-00002222", 202)
+                setZone("Redridge Mountains")
+                ChatUI.RecordLiveZone("Redridge Mountains")
+
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.RenderActiveConversation()
+
+                local dividerLabels = {}
+                for i = 1, ChatUI.state.msgDisplayCount do
+                    local row = ChatUI.state.msgPool[i]
+                    if row and row:IsShown() and row.isSessionBreak and row.dividerTooltipTitle then
+                        table.insert(dividerLabels, row.sessionLabel:GetText())
+                    end
+                end
+                T.assertEqual(#dividerLabels, 3, "all 3 passed zones remain visible in All Chat")
+                T.assertTrue(dividerLabels[1]:find("Entered Searing Gorge", 1, true) ~= nil, "1st divider is Searing Gorge")
+                T.assertTrue(dividerLabels[2]:find("Entered Burning Steppes", 1, true) ~= nil, "2nd divider is Burning Steppes")
+                T.assertEqual(dividerLabels[3], "Entered Redridge Mountains · 3 channels", "3rd divider is current Redridge Mountains")
+            end,
+        },
+        {
             name = "BuildDisplayLines handles empty input and caps rendered messages to the most recent 140",
             fn = function()
                 Mock.Reset()
