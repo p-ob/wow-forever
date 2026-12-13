@@ -17,7 +17,6 @@ A suite of addons for **World of Warcraft: Forever**.
 | [`Harvester`](addons/Harvester/README.md) | Profession-aware gathering helper for Mining, Herbalism, and Fishing with auto-recorded World Map & Minimap pins, farming route loops, an on-screen rotating waypoint HUD, centered FarmHUD overlay, and node sharing. | `/hv`, `/harvester` |
 | [`Squawker`](addons/Squawker/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, Social hub (Friends & Guild), party & raid tools (roster, loot rolls, combat stats, MVP awards, voice), and server chat analytics. | `/squawk`, `/squawk settings`, `/squawk whatsnew`, `/squawk reset`, `/squawk help` |
 | [`Tanker`](addons/Tanker/README.md) | Secret-safe threat meter, pack aggro tracker, tank buff/stance watchdog, and healer watch HUD built for WoW: Forever. | `/tanker`, `/tk` |
-| [`helloworld`](addons/helloworld/README.md) | Minimal starter addon that prints a greeting on login and via slash command. | `/hw`, `/helloworld` |
 
 ## Installation & Local Development
 
@@ -29,19 +28,19 @@ Use [`scripts/install.ps1`](scripts/install.ps1) to install addons into WoW Fore
 
 ```powershell
 # Link a single addon (default: directory junction)
-.\scripts\install.ps1 helloworld
+.\scripts\install.ps1 Banker
 
 # Link all addons in addons/
 .\scripts\install.ps1 -All
 
 # Copy files instead of creating a junction
-.\scripts\install.ps1 helloworld -Copy
+.\scripts\install.ps1 Banker -Copy
 
 # Replace an existing installation
-.\scripts\install.ps1 helloworld -Force
+.\scripts\install.ps1 Banker -Force
 
 # Uninstall an addon (or all addons)
-.\scripts\uninstall.ps1 helloworld
+.\scripts\uninstall.ps1 Banker
 .\scripts\uninstall.ps1 -All
 
 # List available addons in this repo
@@ -53,11 +52,11 @@ Use [`scripts/install.ps1`](scripts/install.ps1) to install addons into WoW Fore
 The script automatically looks for your WoW Forever installation via the Windows registry and common paths across local drives. If yours is in a custom location, you can override it with `-AddOnsDir` (accepts the `AddOns` folder, `_forever_` folder, or WoW root folder) or set the `WOW_FOREVER_ADDONS_DIR` environment variable:
 
 ```powershell
-.\scripts\install.ps1 helloworld -AddOnsDir "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
+.\scripts\install.ps1 Banker -AddOnsDir "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
 
 # Or set once for your session / user environment
 $env:WOW_FOREVER_ADDONS_DIR = "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
-.\scripts\install.ps1 helloworld
+.\scripts\install.ps1 Banker
 ```
 
 Standard PowerShell switches like `-WhatIf` and `-Verbose` are also supported.
@@ -65,7 +64,7 @@ Standard PowerShell switches like `-WhatIf` and `-Verbose` are also supported.
 > **Note (PowerShell Execution Policy):** If Windows blocks running `.ps1` scripts, either enable local scripts once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or invoke the script with:
 >
 > ```powershell
-> powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 helloworld
+> powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 Banker
 > ```
 
 ### Manual Installation

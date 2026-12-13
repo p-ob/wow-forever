@@ -13,19 +13,19 @@
       3. Auto-detection via Windows registry and common install paths across fixed drives
 
 .EXAMPLE
-    .\scripts\uninstall.ps1 helloworld
-    Removes the 'helloworld' addon from WoW Forever.
+    .\scripts\uninstall.ps1 Banker
+    Removes the 'Banker' addon from WoW Forever.
 
 .EXAMPLE
     .\scripts\uninstall.ps1 -All
     Removes all addons defined in this repository from WoW Forever.
 
 .EXAMPLE
-    .\scripts\uninstall.ps1 helloworld -AddOnsDir "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
-    Removes the 'helloworld' addon from a custom WoW Forever AddOns path.
+    .\scripts\uninstall.ps1 Banker -AddOnsDir "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
+    Removes the 'Banker' addon from a custom WoW Forever AddOns path.
 
 .EXAMPLE
-    .\scripts\uninstall.ps1 helloworld -WhatIf
+    .\scripts\uninstall.ps1 Banker -WhatIf
     Previews what would be removed without making any changes.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Named', SupportsShouldProcess = $true)]
