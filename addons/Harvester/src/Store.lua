@@ -6,7 +6,7 @@ ns.Store = Store
 
 ---@type HarvesterDB
 Store.DEFAULTS = {
-    version = 1,
+    version = 2,
     nextNodeId = 1,
     filterMode = "auto",
     showWorldMapPins = true,
@@ -17,7 +17,7 @@ Store.DEFAULTS = {
     shareEnabled = true,
     locked = false,
     arriveYards = 20,
-    dedupeYards = 15,
+    dedupeYards = 6,
     proximityMode = true,
     showRadiusYards = 300,
     visitRadiusYards = 25,
@@ -68,6 +68,12 @@ function Store.Init()
     if type(db.nextNodeId) ~= "number" or db.nextNodeId < 1 then
         db.nextNodeId = 1
     end
+    if (db.version or 1) < 2 then
+        if db.dedupeYards == 15 then
+            db.dedupeYards = Store.DEFAULTS.dedupeYards
+        end
+        db.version = 2
+    end
     return db
 end
 
@@ -82,20 +88,40 @@ local function isGenericNodeName(name)
     return not name or name == "" or string.find(name, " Node$", 1, false) ~= nil
 end
 
-local function recordVariant(node, name)
+local function recordVariant(node, name, gathered)
     if isGenericNodeName(name) then
         return
     end
     if type(node.variants) ~= "table" then
         node.variants = {}
         if not isGenericNodeName(node.name) then
-            node.variants[node.name] = node.count or 1
+            node.variants[node.name] = node.count or 0
         end
     end
-    node.variants[name] = (node.variants[name] or 0) + 1
+    if gathered then
+        node.variants[name] = (node.variants[name] or 0) + 1
+    elseif node.variants[name] == nil then
+        node.variants[name] = 0
+    end
 end
 
-function Store.RecordNode(mapID, x, y, name, category, icon)
+local function findNearestMatch(list, mapID, x, y, category, maxYards)
+    local bestNode = nil
+    local bestDist = nil
+    for i = 1, #list do
+        local existing = list[i]
+        if existing.category == category then
+            local dist = ns.Util.YardsBetween(mapID, existing.x, existing.y, x, y)
+            if dist <= maxYards and (not bestDist or dist < bestDist) then
+                bestDist = dist
+                bestNode = existing
+            end
+        end
+    end
+    return bestNode
+end
+
+function Store.RecordNode(mapID, x, y, name, category, icon, opts)
     local db = Store.GetDB()
     local list = db.nodes[mapID]
     if not list then
@@ -103,34 +129,35 @@ function Store.RecordNode(mapID, x, y, name, category, icon)
         db.nodes[mapID] = list
     end
 
-    local dedupeYards = db.dedupeYards or 15
+    local gathered = (not opts) or (opts.gathered ~= false)
+    local dedupeYards = db.dedupeYards or Store.DEFAULTS.dedupeYards
     local now = nowTimestamp()
 
-    for i = 1, #list do
-        local existing = list[i]
-        if existing.category == category then
-            local dist = ns.Util.YardsBetween(mapID, existing.x, existing.y, x, y)
-            if dist <= dedupeYards then
-                recordVariant(existing, name)
-                existing.count = (existing.count or 1) + 1
-                existing.lastSeen = now
-                if not isGenericNodeName(name) then
-                    existing.name = name
-                end
-                if icon and icon > 0 then
-                    existing.icon = icon
-                end
-                return existing, false
-            end
+    local existing = findNearestMatch(list, mapID, x, y, category, dedupeYards)
+    if existing then
+        recordVariant(existing, name, gathered)
+        if gathered then
+            existing.count = (existing.count or 0) + 1
+        elseif existing.count == nil then
+            existing.count = 0
         end
+        existing.lastSeen = now
+        if not isGenericNodeName(name) and (gathered or isGenericNodeName(existing.name)) then
+            existing.name = name
+        end
+        if icon and icon > 0 and (gathered or not existing.icon or existing.icon == 0) then
+            existing.icon = icon
+        end
+        return existing, false
     end
 
     local id = db.nextNodeId or 1
     db.nextNodeId = id + 1
 
+    local initialCount = gathered and 1 or 0
     local variants = nil
     if not isGenericNodeName(name) then
-        variants = { [name] = 1 }
+        variants = { [name] = initialCount }
     end
 
     ---@type HarvesterNode
@@ -142,7 +169,7 @@ function Store.RecordNode(mapID, x, y, name, category, icon)
         name = name,
         category = category,
         icon = icon or ns.Catalog.CATEGORY_ICONS[category] or 136248,
-        count = 1,
+        count = initialCount,
         lastSeen = now,
         variants = variants,
     }
@@ -160,31 +187,26 @@ function Store.MergeSharedNode(mapID, x, y, name, category, icon)
         db.nodes[mapID] = list
     end
 
-    local dedupeYards = db.dedupeYards or 15
-    for i = 1, #list do
-        local existing = list[i]
-        if existing.category == category then
-            local dist = ns.Util.YardsBetween(mapID, existing.x, existing.y, x, y)
-            if dist <= dedupeYards then
-                local addedVariant = false
-                if not isGenericNodeName(name) then
-                    if type(existing.variants) ~= "table" then
-                        existing.variants = {}
-                        if not isGenericNodeName(existing.name) then
-                            existing.variants[existing.name] = existing.count or 1
-                        end
-                    end
-                    if not existing.variants[name] then
-                        existing.variants[name] = 1
-                        addedVariant = true
-                    end
-                    if isGenericNodeName(existing.name) then
-                        existing.name = name
-                    end
+    local dedupeYards = db.dedupeYards or Store.DEFAULTS.dedupeYards
+    local existing = findNearestMatch(list, mapID, x, y, category, dedupeYards)
+    if existing then
+        local addedVariant = false
+        if not isGenericNodeName(name) then
+            if type(existing.variants) ~= "table" then
+                existing.variants = {}
+                if not isGenericNodeName(existing.name) then
+                    existing.variants[existing.name] = existing.count or 0
                 end
-                return existing, addedVariant
+            end
+            if not existing.variants[name] then
+                existing.variants[name] = 0
+                addedVariant = true
+            end
+            if isGenericNodeName(existing.name) then
+                existing.name = name
             end
         end
+        return existing, addedVariant
     end
 
     local id = db.nextNodeId or 1

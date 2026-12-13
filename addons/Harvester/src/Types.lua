@@ -109,7 +109,7 @@ HarvesterDB = nil
 ---@field DEFAULTS HarvesterDB
 ---@field Init fun(): HarvesterDB
 ---@field GetDB fun(): HarvesterDB
----@field RecordNode fun(mapID: integer, x: number, y: number, name: string, category: HarvesterCategory, icon: integer): HarvesterNode, boolean
+---@field RecordNode fun(mapID: integer, x: number, y: number, name: string, category: HarvesterCategory, icon: integer, opts?: { gathered?: boolean }): HarvesterNode, boolean
 ---@field MergeSharedNode fun(mapID: integer, x: number, y: number, name: string, category: HarvesterCategory, icon: integer): HarvesterNode, boolean
 ---@field GetNodesForMap fun(mapID: integer, filterFn?: fun(node: HarvesterNode): boolean): HarvesterNode[]
 ---@field GetNodeById fun(mapID: integer, nodeId: integer): HarvesterNode?

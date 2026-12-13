@@ -134,7 +134,11 @@ local function acquireWorldMapPin(index, parent)
             tip:AddLine("Seen:", 0.92, 0.86, 0.72)
             for v = 1, #variants do
                 local item = variants[v]
-                tip:AddLine(string.format("  %s (x%d)", item.name, item.count), 1, 1, 1)
+                if item.count > 0 then
+                    tip:AddLine(string.format("  %s (x%d)", item.name, item.count), 1, 1, 1)
+                else
+                    tip:AddLine(string.format("  %s (spotted)", item.name), 1, 1, 1)
+                end
             end
         elseif node.count and node.count > 1 then
             tip:AddLine(string.format("Gathered %d times", node.count), 0.7, 0.7, 0.7)

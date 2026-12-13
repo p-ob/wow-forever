@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Tightened the default node deduplication radius from 15 yd to 6 yd (with SavedVariables migration for existing profiles) and matched against the nearest node within range so closely-spaced spawns are recorded as separate nodes (#168).
+- Stopped failed harvest attempts (`Requires Mining/Herbalism/Fishing`) from incrementing gather counts or re-broadcasting on repeated clicks; spotted-only nodes now display as `Spotted` until actually gathered (#169).
+
 ### Changed
 - Migrated Harvester's Node Browser UI (`UI.lua`) to the embedded shared `POBUI` library (`libs/POBUI/`) for theme palette, window chrome, draggable marble header, buttons, dropdowns, and search box (#164).
 
