@@ -289,6 +289,20 @@ return function(T)
                 local split = ChatUI.ApplyContentFilter(filtered, "collapse", false, base + 50, 5, history)
                 T.assertEqual(#split, 3, "filtered run splits across every zone transition boundary")
 
+                -- Active zone entered with empty history stays anchored above subsequent global messages
+                local freshHistory = {
+                    { zone = "Tanaris", enteredAt = base + 10, enteredSeq = 1, channels = channels3 },
+                }
+                local postEntryGlobals = {
+                    { line = "guild 1", isMatch = false, timestamp = base + 20, eventSeq = 2 },
+                    { line = "lfg 1", isMatch = false, timestamp = base + 30, eventSeq = 3 },
+                }
+                local freshOut = ChatUI.BuildDisplayLines(postEntryGlobals, false, nil, "Tanaris", channels3, base + 10, 1, freshHistory)
+                T.assertEqual(#freshOut, 3, "active zone divider preserved above first post-entry global messages")
+                T.assertEqual(freshOut[1].line, "Entered Tanaris · 3 channels", "active zone divider placed before first post-entry message")
+                T.assertEqual(freshOut[2].line, "guild 1", "first global message stays below active zone divider")
+                T.assertEqual(freshOut[3].line, "lfg 1", "later global message stays below active zone divider")
+
                 -- Stale transitions older than the oldest visible message do not leak to the top or bottom
                 local staleHistory = {
                     { zone = "Badlands", enteredAt = base + 1, enteredSeq = 1, channels = channels3 },

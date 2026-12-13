@@ -1184,6 +1184,9 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
     while nextTransIdx <= totalTrans do
         local trans = zoneTransitions[nextTransIdx]
         if trans.enteredAt and isEntryAfterBoundary(firstEntry, trans.enteredAt, trans.enteredSeq) then
+            if trans.isCurrent and startIdx == 1 then
+                break
+            end
             nextTransIdx = nextTransIdx + 1
         else
             break
@@ -1232,7 +1235,8 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
                 break
             end
             nextTransIdx = nextTransIdx + 1
-            if trans.zone ~= prevZone and (prevZone ~= nil or prevTs ~= nil) then
+            local allowBeforeFirst = (startIdx == 1 and i == startIdx and trans.isCurrent and entry.zone == nil)
+            if trans.zone ~= prevZone and (prevZone ~= nil or prevTs ~= nil or allowBeforeFirst) then
                 local liveDiv = makeLiveZoneDivider(trans)
                 table.insert(displayLines, liveDiv)
                 prevZone = trans.zone
