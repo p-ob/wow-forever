@@ -1,0 +1,79 @@
+local addonName, ns = ...
+---@type string, HarvesterNS
+
+function ns.RefreshAll()
+    if ns.Pins and ns.Pins.RefreshAll then
+        ns.Pins.RefreshAll()
+    end
+    if ns.WaypointHUD and ns.WaypointHUD.Refresh then
+        ns.WaypointHUD.Refresh()
+    end
+    if ns.UI and ns.UI.Refresh then
+        ns.UI.Refresh()
+    end
+end
+
+local eventFrame = CreateFrame("Frame", "HarvesterEventFrame")
+eventFrame:RegisterEvent("ADDON_LOADED")
+eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("SKILL_LINES_CHANGED")
+eventFrame:RegisterEvent("MINIMAP_UPDATE_TRACKING")
+eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+eventFrame:RegisterEvent("UNIT_SPELLCAST_SENT")
+eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+eventFrame:RegisterEvent("UI_ERROR_MESSAGE")
+eventFrame:RegisterEvent("CHAT_MSG_ADDON")
+eventFrame:RegisterEvent("PLAYER_LOGOUT")
+
+local tooltipHooked = false
+
+local function hookTooltip()
+    if tooltipHooked then
+        return
+    end
+    local tip = _G.GameTooltip
+    if tip and tip.HookScript then
+        tooltipHooked = true
+        tip:HookScript("OnShow", function()
+            ns.Recorder.CaptureTooltipName()
+        end)
+    end
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
+    if event == "ADDON_LOADED" then
+        if arg1 == addonName then
+            ns.Store.Init()
+            ns.Share.Init()
+            ns.Commands.Register()
+            ns.WaypointHUD.Init()
+            ns.FarmHUD.Init()
+            ns.UI.Init()
+            ns.Pins.Init()
+            hookTooltip()
+        elseif arg1 == "Blizzard_WorldMap" then
+            ns.Pins.Init()
+            ns.Pins.RefreshWorldMap()
+        end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        ns.Pins.Init()
+        hookTooltip()
+        ns.RefreshAll()
+    elseif event == "SKILL_LINES_CHANGED" or event == "MINIMAP_UPDATE_TRACKING" then
+        ns.Pins.RefreshAll()
+    elseif event == "ZONE_CHANGED_NEW_AREA" then
+        ns.RefreshAll()
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        ns.Recorder.OnSpellCastSent(arg1, arg2, arg3, arg4)
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        ns.Recorder.OnSpellCastSucceeded(arg1, arg2, arg3)
+    elseif event == "UI_ERROR_MESSAGE" then
+        ns.Recorder.OnUIErrorMessage(arg1, arg2)
+    elseif event == "CHAT_MSG_ADDON" then
+        ns.Share.OnAddonMessage(arg1, arg2, arg3, arg4)
+    elseif event == "PLAYER_LOGOUT" then
+        if ns.FarmHUD.IsEnabled() then
+            ns.FarmHUD.Disable()
+        end
+    end
+end)
