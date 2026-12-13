@@ -80,7 +80,8 @@ local function ensureWorldMapOverlay()
     end
     local f = CreateFrame("Frame", "HarvesterWorldMapOverlay", canvas)
     f:SetAllPoints(canvas)
-    f:SetFrameLevel((canvas:GetFrameLevel() or 1) + 15)
+    -- MapCanvas detail tiles render at high frame levels (~1000-2000); place pins above them.
+    f:SetFrameLevel(math.max((canvas:GetFrameLevel() or 1) + 2200, 2200))
     worldMapOverlay = f
     return f
 end
@@ -92,6 +93,7 @@ local function acquireWorldMapPin(index, parent)
     end
     pin = CreateFrame("Button", nil, parent)
     pin:SetSize(16, 16)
+    pin:SetFrameLevel((parent:GetFrameLevel() or 2200) + 10)
     pin:EnableMouse(true)
 
     local bg = pin:CreateTexture(nil, "BACKGROUND")
@@ -444,13 +446,23 @@ function Pins.Init()
                 Pins.RefreshWorldMap()
             end)
         end
+        if hooksecurefunc and wmf.SetMapID then
+            hooksecurefunc(wmf, "SetMapID", function()
+                Pins.RefreshWorldMap()
+            end)
+        end
         if hooksecurefunc and wmf.OnCanvasScaleChanged then
             hooksecurefunc(wmf, "OnCanvasScaleChanged", function()
                 Pins.RefreshWorldMap()
             end)
-        elseif hooksecurefunc and wmf.ScrollContainer and wmf.ScrollContainer.SetZoomTarget then
-            hooksecurefunc(wmf.ScrollContainer, "SetZoomTarget", function()
-                Pins.RefreshWorldMap()
+        end
+        if wmf.ScrollContainer and wmf.ScrollContainer.HookScript then
+            wmf.ScrollContainer:HookScript("OnMouseWheel", function()
+                if C_Timer and C_Timer.After then
+                    C_Timer.After(0, Pins.RefreshWorldMap)
+                else
+                    Pins.RefreshWorldMap()
+                end
             end)
         end
     end
