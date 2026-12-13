@@ -215,6 +215,22 @@ local function makeMockFrame(frameType, name, parent)
         CreateLine = function()
             return makeMockLine()
         end,
+        SetNormalFontObject = function() end,
+        SetHighlightFontObject = function() end,
+        SetDisabledFontObject = function() end,
+        SetMotionScriptsWhileDisabled = function() end,
+        SetText = function(self, t)
+            if not self._fontString then
+                self._fontString = makeMockFontString()
+            end
+            self._fontString:SetText(t)
+        end,
+        GetFontString = function(self)
+            if not self._fontString then
+                self._fontString = makeMockFontString()
+            end
+            return self._fontString
+        end,
     }
     return frame
 end
