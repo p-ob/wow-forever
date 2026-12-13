@@ -7,6 +7,10 @@ ns.UI = UI
 local Theme = _G["POBUI"].Theme
 local Widgets = _G["POBUI"].Widgets
 local ICON_PATH = "Interface\\AddOns\\Harvester\\icon.tga"
+local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
+local DELETE_BG_IDLE = { 0.50, 0.12, 0.10, 0.30 }
+local DELETE_BORDER = { 0.72, 0.22, 0.18, 0.50 }
+local DELETE_ICON_IDLE = { 0.95, 0.38, 0.34, 0.95 }
 
 local WINDOW_WIDTH = 540
 local WINDOW_HEIGHT = 420
@@ -214,21 +218,24 @@ local function acquireRow(index, parent)
     delBtn:SetPoint("RIGHT", header, "RIGHT", -6, 0)
     local delBg = delBtn:CreateTexture(nil, "BACKGROUND")
     delBg:SetAllPoints(delBtn)
-    setColor(delBg, { 0, 0, 0, 0 })
+    setColor(delBg, DELETE_BG_IDLE)
     delBtn._bg = delBg
-    local delTxt = delBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    delTxt:SetPoint("CENTER", delBtn, "CENTER", 0, 0)
-    delTxt:SetText("x")
-    delTxt:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-    delBtn._txt = delTxt
+    Widgets.AddBorder(delBtn, DELETE_BORDER)
+    local delIcon = delBtn:CreateTexture(nil, "ARTWORK")
+    delIcon:SetSize(13, 13)
+    delIcon:SetPoint("CENTER", delBtn, "CENTER", 0, 0)
+    delIcon:SetTexture(TRASH_ICON_PATH)
+    delIcon:SetVertexColor(DELETE_ICON_IDLE[1], DELETE_ICON_IDLE[2], DELETE_ICON_IDLE[3], DELETE_ICON_IDLE[4])
+    delBtn._icon = delIcon
     delBtn:SetScript("OnEnter", function(self)
         setColor(self._bg, Theme.CLOSE_HOVER)
-        self._txt:SetTextColor(1, 1, 1)
+        self._icon:SetVertexColor(1, 1, 1, 1)
     end)
     delBtn:SetScript("OnLeave", function(self)
-        setColor(self._bg, { 0, 0, 0, 0 })
-        self._txt:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+        setColor(self._bg, DELETE_BG_IDLE)
+        self._icon:SetVertexColor(DELETE_ICON_IDLE[1], DELETE_ICON_IDLE[2], DELETE_ICON_IDLE[3], DELETE_ICON_IDLE[4])
     end)
+    Widgets.AttachTooltip(delBtn, "Delete Spot", "Remove this recorded spot from Harvester.", "ANCHOR_LEFT")
     delBtn:SetScript("OnClick", function()
         local node = row._node
         if node then
@@ -410,16 +417,11 @@ function UI.Init()
     searchWrap:SetHeight(22)
     f._searchBox = searchWrap.editBox
 
-    -- Footer action bar (hint on left, Route / FarmHUD / Reset Visited on right)
+    -- Footer action bar (FarmHUD / Share / Reset Visited)
     local footerBar = CreateFrame("Frame", nil, f)
     footerBar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 8)
     footerBar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 8)
     footerBar:SetHeight(24)
-
-    local footerHint = footerBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    footerHint:SetPoint("LEFT", footerBar, "LEFT", 2, 0)
-    footerHint:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-    footerHint:SetText("Check: route  |  Click row: details  |  x: delete")
 
     f._resetVisitedBtn = Widgets.CreateStyledButton(footerBar, "Reset Visited", 82, 22, function()
         closeDropdownMenu()
