@@ -7,6 +7,7 @@ ns.UI = UI
 local Theme = _G["POBUI"].Theme
 local Widgets = _G["POBUI"].Widgets
 local ICON_PATH = "Interface\\AddOns\\Harvester\\icon.tga"
+local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
 
 local WINDOW_WIDTH = 540
 local WINDOW_HEIGHT = 420
@@ -209,27 +210,7 @@ local function acquireRow(index, parent)
     locText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
     row._locText = locText
 
-    local delBtn = CreateFrame("Button", nil, header)
-    delBtn:SetSize(20, 20)
-    delBtn:SetPoint("RIGHT", header, "RIGHT", -6, 0)
-    local delBg = delBtn:CreateTexture(nil, "BACKGROUND")
-    delBg:SetAllPoints(delBtn)
-    setColor(delBg, { 0, 0, 0, 0 })
-    delBtn._bg = delBg
-    local delTxt = delBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    delTxt:SetPoint("CENTER", delBtn, "CENTER", 0, 0)
-    delTxt:SetText("x")
-    delTxt:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-    delBtn._txt = delTxt
-    delBtn:SetScript("OnEnter", function(self)
-        setColor(self._bg, Theme.CLOSE_HOVER)
-        self._txt:SetTextColor(1, 1, 1)
-    end)
-    delBtn:SetScript("OnLeave", function(self)
-        setColor(self._bg, { 0, 0, 0, 0 })
-        self._txt:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-    end)
-    delBtn:SetScript("OnClick", function()
+    local delBtn = Widgets.CreateActionButton(header, "", function()
         local node = row._node
         if node then
             expandedNodes[node.id] = nil
@@ -239,6 +220,21 @@ local function acquireRow(index, parent)
             end
         end
     end)
+    delBtn:SetSize(24, 22)
+    delBtn:SetPoint("RIGHT", header, "RIGHT", -6, 0)
+    local delIcon = delBtn:CreateTexture(nil, "OVERLAY")
+    delIcon:SetSize(13, 13)
+    delIcon:SetPoint("CENTER", delBtn, "CENTER", 0, 0)
+    delIcon:SetTexture(TRASH_ICON_PATH)
+    delIcon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 0.95)
+    delBtn._icon = delIcon
+    delBtn:HookScript("OnEnter", function(self)
+        self._icon:SetVertexColor(1, 1, 1, 1)
+    end)
+    delBtn:HookScript("OnLeave", function(self)
+        self._icon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 0.95)
+    end)
+    Widgets.AttachTooltip(delBtn, "Delete Spot", "Remove this recorded spot from Harvester.", "ANCHOR_LEFT")
     row._delBtn = delBtn
 
     local statusText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -410,18 +406,13 @@ function UI.Init()
     searchWrap:SetHeight(22)
     f._searchBox = searchWrap.editBox
 
-    -- Footer action bar (hint on left, Route / FarmHUD / Reset Visited on right)
+    -- Footer action bar (FarmHUD / Share / Reset Visited)
     local footerBar = CreateFrame("Frame", nil, f)
     footerBar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 8)
     footerBar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 8)
     footerBar:SetHeight(24)
 
-    local footerHint = footerBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    footerHint:SetPoint("LEFT", footerBar, "LEFT", 2, 0)
-    footerHint:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-    footerHint:SetText("Check: route  |  Click row: details  |  x: delete")
-
-    f._resetVisitedBtn = Widgets.CreateStyledButton(footerBar, "Reset Visited", 82, 22, function()
+    f._resetVisitedBtn = Widgets.CreateActionButton(footerBar, "Reset Visited", function()
         closeDropdownMenu()
         ns.Store.ClearVisited()
         ns.Util.Print("Cleared visited node cooldowns.")
@@ -429,9 +420,10 @@ function UI.Init()
             ns.RefreshAll()
         end
     end)
+    f._resetVisitedBtn:SetSize(96, 22)
     f._resetVisitedBtn:SetPoint("RIGHT", footerBar, "RIGHT", 0, 0)
 
-    f._shareBtn = Widgets.CreateStyledButton(footerBar, "Share", 54, 22, function()
+    f._shareBtn = Widgets.CreateActionButton(footerBar, "Share", function()
         closeDropdownMenu()
         local mapID = type(uiState.zoneFilter) == "number" and uiState.zoneFilter
             or (C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
@@ -458,14 +450,16 @@ function UI.Init()
             ns.Util.Print(string.format("Shared %d node(s) in %s to %s.", count, UI.GetZoneName(mapID), string.lower(channel)))
         end
     end)
-    f._shareBtn:SetPoint("RIGHT", f._resetVisitedBtn, "LEFT", -5, 0)
+    f._shareBtn:SetSize(64, 22)
+    f._shareBtn:SetPoint("RIGHT", f._resetVisitedBtn, "LEFT", -6, 0)
 
-    f._hudBtn = Widgets.CreateStyledButton(footerBar, "FarmHUD", 64, 22, function()
+    f._hudBtn = Widgets.CreateActionButton(footerBar, "FarmHUD", function()
         closeDropdownMenu()
         ns.FarmHUD.Toggle()
         UI.Refresh()
     end)
-    f._hudBtn:SetPoint("RIGHT", f._shareBtn, "LEFT", -5, 0)
+    f._hudBtn:SetSize(74, 22)
+    f._hudBtn:SetPoint("RIGHT", f._shareBtn, "LEFT", -6, 0)
 
     -- Scrollable node list container
     local listFrame = CreateFrame("Frame", nil, f)
@@ -512,7 +506,7 @@ function UI.Refresh()
     mainFrame._typeDrop._label:SetText(labelForOption(TYPE_OPTIONS, uiState.category, "All Types"))
     mainFrame._statusDrop._label:SetText(labelForOption(STATUS_OPTIONS, uiState.status, "All Status"))
 
-    mainFrame._hudBtn._label:SetText(ns.FarmHUD.IsEnabled() and "HUD: On" or "FarmHUD")
+    mainFrame._hudBtn:SetText(ns.FarmHUD.IsEnabled() and "HUD: On" or "FarmHUD")
 
     local playerMapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or nil
     local px, py = nil, nil

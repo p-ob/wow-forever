@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - Simplified Harvester Node Browser row titles to spot labels (`Ore Spot`, `Herb Spot`, `Fishing Spot`, `Treasure Spot`) and made rows expandable on click to show each seen resource type and its per-resource gather count.
 - Replaced click-row-to-route with per-row route checkboxes that support toggling individual or multiple spots in the same zone into an optimized farming loop.
+- Replaced row `x` delete buttons with a red trash-can icon button (`trash.tga`) and removed the redundant footer hint text.
 - Migrated Harvester's Node Browser UI (`UI.lua`) to the embedded shared `POBUI` library (`libs/POBUI/`) for theme palette, window chrome, draggable marble header, buttons, dropdowns, and search box (#164).
 
 ### Added
