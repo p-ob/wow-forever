@@ -148,6 +148,66 @@ function Route.SetSingleTarget(node)
     return activeRoute
 end
 
+function Route.IsNodeInRoute(nodeId)
+    if not activeRoute or not nodeId then
+        return false
+    end
+    for i = 1, #activeRoute.nodeIds do
+        if activeRoute.nodeIds[i] == nodeId then
+            return true
+        end
+    end
+    return false
+end
+
+---Toggle a node in or out of the active route.
+---Checking multiple nodes in the same zone builds an optimized multi-node loop.
+---Checking a node in a different zone starts a new route in that zone.
+---Unchecking the last node stops the route.
+---Returns activeRoute, isIncluded.
+function Route.ToggleNode(node, startX, startY)
+    if not node then
+        return activeRoute, false
+    end
+
+    if activeRoute and activeRoute.mapID == node.mapID then
+        local remaining = {}
+        local found = false
+        for i = 1, #activeRoute.nodeIds do
+            local id = activeRoute.nodeIds[i]
+            if id == node.id then
+                found = true
+            else
+                local existing = ns.Store.GetNodeById(activeRoute.mapID, id)
+                if existing then
+                    remaining[#remaining + 1] = existing
+                end
+            end
+        end
+
+        if found then
+            if #remaining == 0 then
+                Route.StopRoute()
+                return nil, false
+            elseif #remaining == 1 then
+                return Route.SetSingleTarget(remaining[1]), false
+            else
+                activeRoute = Route.BuildLoop(node.mapID, remaining, startX, startY)
+                return activeRoute, false
+            end
+        end
+
+        remaining[#remaining + 1] = node
+        if #remaining == 1 then
+            return Route.SetSingleTarget(node), true
+        end
+        activeRoute = Route.BuildLoop(node.mapID, remaining, startX, startY)
+        return activeRoute, true
+    end
+
+    return Route.SetSingleTarget(node), true
+end
+
 function Route.GetActiveRoute()
     return activeRoute
 end

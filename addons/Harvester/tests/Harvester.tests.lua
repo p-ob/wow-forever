@@ -623,6 +623,55 @@ return function(T)
             end,
         },
         {
+            name = "toggles individual and multiple nodes in a route via checkboxes",
+            fn = function()
+                local ns = loadHarvester()
+
+                local n1 = ns.Store.RecordNode(1429, 0.20, 0.20, "Copper Vein", "mining", 134566)
+                local n2 = ns.Store.RecordNode(1429, 0.40, 0.40, "Tin Vein", "mining", 134579)
+                local n3 = ns.Store.RecordNode(1429, 0.60, 0.60, "Silver Vein", "mining", 134578)
+                local westfallNode = ns.Store.RecordNode(1436, 0.30, 0.30, "Peacebloom", "herbalism", 134210)
+
+                -- Check first node -> single-target route
+                local r1, inc1 = ns.Route.ToggleNode(n1, 0.20, 0.20)
+                T.assertTrue(inc1, "n1 added to route")
+                T.assertTrue(r1.isSingleTarget, "1 checked node is single-target")
+                T.assertTrue(ns.Route.IsNodeInRoute(n1.id), "n1 is in route")
+                T.assertFalse(ns.Route.IsNodeInRoute(n2.id), "n2 not in route yet")
+
+                -- Check second & third nodes in same zone -> multi-node loop
+                local r2, inc2 = ns.Route.ToggleNode(n2, 0.20, 0.20)
+                T.assertTrue(inc2, "n2 added to route")
+                T.assertFalse(r2.isSingleTarget, "2 checked nodes form a loop")
+                T.assertEqual(#r2.nodeIds, 2, "2 nodes in route")
+
+                local r3, inc3 = ns.Route.ToggleNode(n3, 0.20, 0.20)
+                T.assertTrue(inc3, "n3 added to route")
+                T.assertEqual(#r3.nodeIds, 3, "3 nodes in route")
+                T.assertTrue(ns.Route.IsNodeInRoute(n1.id), "n1 still in route")
+                T.assertTrue(ns.Route.IsNodeInRoute(n2.id), "n2 still in route")
+                T.assertTrue(ns.Route.IsNodeInRoute(n3.id), "n3 in route")
+
+                -- Uncheck middle node -> drops to 2-node loop
+                local rAfterRemove, incRemove = ns.Route.ToggleNode(n2, 0.20, 0.20)
+                T.assertFalse(incRemove, "n2 removed from route")
+                T.assertEqual(#rAfterRemove.nodeIds, 2, "2 nodes remain")
+                T.assertFalse(ns.Route.IsNodeInRoute(n2.id), "n2 no longer in route")
+
+                -- Check node in a different zone -> switches route to that zone
+                local rOther, incOther = ns.Route.ToggleNode(westfallNode)
+                T.assertTrue(incOther, "westfall node added")
+                T.assertEqual(rOther.mapID, 1436, "switched to Westfall")
+                T.assertFalse(ns.Route.IsNodeInRoute(n1.id), "previous zone nodes unchecked")
+
+                -- Uncheck last node -> stops route
+                local rStop, incStop = ns.Route.ToggleNode(westfallNode)
+                T.assertFalse(incStop, "westfall node removed")
+                T.assertEqual(rStop, nil, "route stopped when last node unchecked")
+                T.assertEqual(ns.Route.GetActiveRoute(), nil, "no active route")
+            end,
+        },
+        {
             name = "records mined vein from spellcast events and ignores secret values",
             fn = function()
                 local ns = loadHarvester()

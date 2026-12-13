@@ -12,11 +12,16 @@ local WINDOW_WIDTH = 540
 local WINDOW_HEIGHT = 420
 local TITLE_HEIGHT = 28
 local ROW_HEIGHT = 34
-local ROW_PITCH = 36
+local ROW_GAP = 2
+local DETAIL_LINE_HEIGHT = 18
+local DETAIL_PAD_Y = 6
+local CHECK_TEXTURE = "Interface\\Buttons\\UI-CheckBox-Check"
 
 local mainFrame = nil
 local rowPool = {}
 local zoneNameCache = {}
+---@type table<integer, boolean>
+local expandedNodes = {}
 
 local uiState = {
     zoneFilter = "all",   -- "all" | "current" | integer (specific mapID)
@@ -69,6 +74,43 @@ local function formatCooldown(seconds)
     return string.format("Visited (%ds)", math.ceil(seconds))
 end
 
+local function acquireDetailLine(row, index)
+    local line = row._detailLines[index]
+    if line then
+        return line
+    end
+    line = CreateFrame("Frame", nil, row._detailFrame)
+    line:SetHeight(DETAIL_LINE_HEIGHT)
+
+    local nameTxt = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nameTxt:SetPoint("LEFT", line, "LEFT", 0, 0)
+    nameTxt:SetWidth(260)
+    nameTxt:SetJustifyH("LEFT")
+    nameTxt:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+    line._nameText = nameTxt
+
+    local countTxt = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    countTxt:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+    countTxt:SetWidth(120)
+    countTxt:SetJustifyH("RIGHT")
+    countTxt:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+    line._countText = countTxt
+
+    row._detailLines[index] = line
+    return line
+end
+
+local function styleRouteCheckbox(cb, checked)
+    cb._checked = checked and true or false
+    if checked then
+        setColor(cb._bg, Theme.ROW_ACTIVE)
+        cb._check:Show()
+    else
+        setColor(cb._bg, Theme.CONTROL_BG)
+        cb._check:Hide()
+    end
+end
+
 local function acquireRow(index, parent)
     local row = rowPool[index]
     if row then
@@ -89,28 +131,87 @@ local function acquireRow(index, parent)
     divider:SetHeight(1)
     setColor(divider, Theme.DIVIDER)
 
-    local icon = row:CreateTexture(nil, "ARTWORK")
+    -- Header container pinned to top so expanding never shifts header elements
+    local header = CreateFrame("Frame", nil, row)
+    header:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    header:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
+    header:SetHeight(ROW_HEIGHT)
+    row._header = header
+
+    -- Route toggle checkbox
+    local checkBtn = CreateFrame("Button", nil, header)
+    checkBtn:SetSize(16, 16)
+    checkBtn:SetPoint("LEFT", header, "LEFT", 8, 0)
+    local checkBg = checkBtn:CreateTexture(nil, "BACKGROUND")
+    checkBg:SetAllPoints(checkBtn)
+    setColor(checkBg, Theme.CONTROL_BG)
+    checkBtn._bg = checkBg
+    Widgets.AddBorder(checkBtn, Theme.BORDER_SUBTLE)
+    local checkMark = checkBtn:CreateTexture(nil, "OVERLAY")
+    checkMark:SetPoint("CENTER", checkBtn, "CENTER", 0, 0)
+    checkMark:SetSize(18, 18)
+    checkMark:SetTexture(CHECK_TEXTURE)
+    checkMark:Hide()
+    checkBtn._check = checkMark
+    Widgets.AttachTooltip(
+        checkBtn,
+        "Route to Spot",
+        "Toggle this spot in your active route. Check multiple spots in the same zone to build an optimized loop.",
+        "ANCHOR_RIGHT"
+    )
+    checkBtn:SetScript("OnClick", function()
+        closeDropdownMenu()
+        local node = row._node
+        if not node then
+            return
+        end
+        local px, py = nil, nil
+        if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+            local pMap = C_Map.GetBestMapForUnit("player")
+            if pMap == node.mapID then
+                local pos = C_Map.GetPlayerMapPosition(pMap, "player")
+                if pos then
+                    px, py = pos:GetXY()
+                end
+            end
+        end
+        ns.Route.ToggleNode(node, px, py)
+        if ns.RefreshAll then
+            ns.RefreshAll()
+        end
+    end)
+    row._checkBtn = checkBtn
+
+    -- Expand/collapse chevron
+    local chevron = Widgets.CreateChevronTexture(header, 9, "right")
+    chevron:SetPoint("LEFT", checkBtn, "RIGHT", 6, 0)
+    if chevron.SetVertexColor then
+        chevron:SetVertexColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.9)
+    end
+    row._chevron = chevron
+
+    local icon = header:CreateTexture(nil, "ARTWORK")
     icon:SetSize(22, 22)
-    icon:SetPoint("LEFT", row, "LEFT", 8, 0)
+    icon:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     row._icon = icon
 
-    local nameText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local nameText = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     nameText:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 1)
-    nameText:SetWidth(240)
+    nameText:SetWidth(215)
     nameText:SetJustifyH("LEFT")
     row._nameText = nameText
 
-    local locText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local locText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     locText:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, -1)
-    locText:SetWidth(260)
+    locText:SetWidth(235)
     locText:SetJustifyH("LEFT")
     locText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
     row._locText = locText
 
-    local delBtn = CreateFrame("Button", nil, row)
+    local delBtn = CreateFrame("Button", nil, header)
     delBtn:SetSize(20, 20)
-    delBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    delBtn:SetPoint("RIGHT", header, "RIGHT", -6, 0)
     local delBg = delBtn:CreateTexture(nil, "BACKGROUND")
     delBg:SetAllPoints(delBtn)
     setColor(delBg, { 0, 0, 0, 0 })
@@ -131,6 +232,7 @@ local function acquireRow(index, parent)
     delBtn:SetScript("OnClick", function()
         local node = row._node
         if node then
+            expandedNodes[node.id] = nil
             ns.Store.DeleteNode(node.mapID, node.id)
             if ns.RefreshAll then
                 ns.RefreshAll()
@@ -139,18 +241,29 @@ local function acquireRow(index, parent)
     end)
     row._delBtn = delBtn
 
-    local statusText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local statusText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     statusText:SetPoint("TOPRIGHT", delBtn, "TOPLEFT", -8, 4)
     statusText:SetWidth(140)
     statusText:SetJustifyH("RIGHT")
     row._statusText = statusText
 
-    local countText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local countText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     countText:SetPoint("BOTTOMRIGHT", delBtn, "BOTTOMLEFT", -8, -4)
     countText:SetWidth(140)
     countText:SetJustifyH("RIGHT")
     countText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
     row._countText = countText
+
+    -- Expandable detail panel below header
+    local detailFrame = CreateFrame("Frame", nil, row)
+    detailFrame:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
+    detailFrame:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", 0, 0)
+    local detailBg = detailFrame:CreateTexture(nil, "BACKGROUND")
+    detailBg:SetAllPoints(detailFrame)
+    setColor(detailBg, Theme.CONTROL_BG)
+    detailFrame:Hide()
+    row._detailFrame = detailFrame
+    row._detailLines = {}
 
     row:SetScript("OnEnter", function(self)
         if not self._isTarget then
@@ -164,11 +277,12 @@ local function acquireRow(index, parent)
         closeDropdownMenu()
         local node = self._node
         if node then
-            ns.Route.SetSingleTarget(node)
-            ns.Util.Print(string.format("Waypoint set to %s (%s — %s).", node.name, UI.GetZoneName(node.mapID), ns.Util.FormatCoords(node.x, node.y)))
-            if ns.RefreshAll then
-                ns.RefreshAll()
+            if expandedNodes[node.id] then
+                expandedNodes[node.id] = nil
+            else
+                expandedNodes[node.id] = true
             end
+            UI.Refresh()
         end
     end)
 
@@ -312,7 +426,7 @@ function UI.Init()
     local footerHint = footerBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     footerHint:SetPoint("LEFT", footerBar, "LEFT", 2, 0)
     footerHint:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-    footerHint:SetText("Click row: waypoint  |  x: delete")
+    footerHint:SetText("Check: route  |  Click row: details  |  x: delete")
 
     f._resetVisitedBtn = Widgets.CreateStyledButton(footerBar, "Reset Visited", 82, 22, function()
         closeDropdownMenu()
@@ -360,35 +474,6 @@ function UI.Init()
     end)
     f._hudBtn:SetPoint("RIGHT", f._shareBtn, "LEFT", -5, 0)
 
-    f._routeBtn = Widgets.CreateStyledButton(footerBar, "Start Route", 78, 22, function()
-        closeDropdownMenu()
-        if ns.Route.GetActiveRoute() then
-            ns.Route.StopRoute()
-            ns.Util.Print("Farming route stopped.")
-        else
-            local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or nil
-            local px, py = nil, nil
-            if mapID and C_Map and C_Map.GetPlayerMapPosition then
-                local pos = C_Map.GetPlayerMapPosition(mapID, "player")
-                if pos then
-                    px, py = pos:GetXY()
-                end
-            end
-            if mapID then
-                local route, err = ns.Route.StartRoute(mapID, px, py)
-                if route then
-                    ns.Util.Print(string.format("Started farming loop: %d node(s).", #route.nodeIds))
-                elseif err then
-                    ns.Util.Print(err)
-                end
-            end
-        end
-        if ns.RefreshAll then
-            ns.RefreshAll()
-        end
-    end)
-    f._routeBtn:SetPoint("RIGHT", f._hudBtn, "LEFT", -5, 0)
-
     -- Scrollable node list container
     local listFrame = CreateFrame("Frame", nil, f)
     listFrame:SetPoint("TOPLEFT", filterBar, "BOTTOMLEFT", 0, -6)
@@ -434,8 +519,6 @@ function UI.Refresh()
     mainFrame._typeDrop._label:SetText(labelForOption(TYPE_OPTIONS, uiState.category, "All Types"))
     mainFrame._statusDrop._label:SetText(labelForOption(STATUS_OPTIONS, uiState.status, "All Status"))
 
-    local hasRoute = ns.Route.GetActiveRoute() ~= nil
-    mainFrame._routeBtn._label:SetText(hasRoute and "Stop Route" or "Start Route")
     mainFrame._hudBtn._label:SetText(ns.FarmHUD.IsEnabled() and "HUD: On" or "FarmHUD")
 
     local playerMapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or nil
@@ -512,7 +595,7 @@ function UI.Refresh()
 
     local activeTarget = ns.Route.GetCurrentTarget()
     local contentWidth = (mainFrame._scrollChild:GetWidth() or (WINDOW_WIDTH - 34))
-    Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, math.max(40, #nodes * ROW_PITCH + 4))
+    local yOffset = 2
 
     for i = 1, #nodes do
         local node = nodes[i]
@@ -520,25 +603,17 @@ function UI.Refresh()
         row._node = node
         row._isTarget = (activeTarget ~= nil and activeTarget.id == node.id)
 
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", mainFrame._scrollChild, "TOPLEFT", 2, -((i - 1) * ROW_PITCH + 2))
-        row:SetWidth(contentWidth - 4)
+        local isRouted = ns.Route.IsNodeInRoute(node.id)
+        styleRouteCheckbox(row._checkBtn, isRouted)
+
+        local isExpanded = expandedNodes[node.id] == true
+        Widgets.SetChevronDirection(row._chevron, isExpanded and "down" or "right")
 
         setColor(row._bg, row._isTarget and Theme.ROW_ACTIVE or Theme.ROW_BG)
         row._icon:SetTexture(ns.Catalog.CATEGORY_ICONS[node.category] or node.icon or 136248)
 
         local c = ns.Catalog.CATEGORY_COLORS[node.category] or { r = Theme.TEXT_PARCHMENT[1], g = Theme.TEXT_PARCHMENT[2], b = Theme.TEXT_PARCHMENT[3] }
-        local variants = ns.Store.GetVariantList(node)
         local displayTitle = ns.Catalog.SPOT_LABELS[node.category] or node.name
-        if #variants == 1 then
-            displayTitle = string.format("%s — %s", displayTitle, variants[1].name)
-        elseif #variants > 1 then
-            local names = {}
-            for v = 1, math.min(#variants, 3) do
-                names[#names + 1] = variants[v].name
-            end
-            displayTitle = string.format("%s — %s", displayTitle, table.concat(names, ", "))
-        end
         row._nameText:SetText(displayTitle)
         row._nameText:SetTextColor(c.r, c.g, c.b)
 
@@ -559,8 +634,57 @@ function UI.Refresh()
         end
 
         row._countText:SetText(string.format("Gathered: %d", node.count or 0))
+
+        local rowHeight = ROW_HEIGHT
+        if isExpanded then
+            local variants = ns.Store.GetVariantList(node)
+            local lineCount = math.max(1, #variants)
+            local detailHeight = DETAIL_PAD_Y * 2 + lineCount * DETAIL_LINE_HEIGHT
+            row._detailFrame:SetHeight(detailHeight)
+            row._detailFrame:Show()
+
+            for l = 1, #row._detailLines do
+                row._detailLines[l]:Hide()
+            end
+
+            if #variants > 0 then
+                for v = 1, #variants do
+                    local item = variants[v]
+                    local line = acquireDetailLine(row, v)
+                    line:ClearAllPoints()
+                    line:SetPoint("TOPLEFT", row._detailFrame, "TOPLEFT", 68, -(DETAIL_PAD_Y + (v - 1) * DETAIL_LINE_HEIGHT))
+                    line:SetPoint("TOPRIGHT", row._detailFrame, "TOPRIGHT", -34, -(DETAIL_PAD_Y + (v - 1) * DETAIL_LINE_HEIGHT))
+                    line._nameText:SetText(item.name)
+                    line._nameText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+                    line._countText:SetText(string.format("Gathered: %d", item.count or 0))
+                    line:Show()
+                end
+            else
+                local line = acquireDetailLine(row, 1)
+                line:ClearAllPoints()
+                line:SetPoint("TOPLEFT", row._detailFrame, "TOPLEFT", 68, -DETAIL_PAD_Y)
+                line:SetPoint("TOPRIGHT", row._detailFrame, "TOPRIGHT", -34, -DETAIL_PAD_Y)
+                line._nameText:SetText("No specific resource recorded yet")
+                line._nameText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+                line._countText:SetText("")
+                line:Show()
+            end
+
+            rowHeight = ROW_HEIGHT + detailHeight
+        else
+            row._detailFrame:Hide()
+        end
+
+        row:SetHeight(rowHeight)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", mainFrame._scrollChild, "TOPLEFT", 2, -yOffset)
+        row:SetWidth(contentWidth - 4)
         row:Show()
+
+        yOffset = yOffset + rowHeight + ROW_GAP
     end
+
+    Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, math.max(40, yOffset + 2))
 end
 
 function UI.Show()

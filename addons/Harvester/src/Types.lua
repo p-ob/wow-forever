@@ -139,6 +139,8 @@ HarvesterDB = nil
 ---@field BuildLoop fun(mapID: integer, nodes: HarvesterNode[], startX?: number, startY?: number): HarvesterRoute?
 ---@field StartRoute fun(mapID: integer, startX?: number, startY?: number): HarvesterRoute?, string?
 ---@field SetSingleTarget fun(node: HarvesterNode): HarvesterRoute
+---@field IsNodeInRoute fun(nodeId: integer?): boolean
+---@field ToggleNode fun(node: HarvesterNode, startX?: number, startY?: number): HarvesterRoute?, boolean
 ---@field GetActiveRoute fun(): HarvesterRoute?
 ---@field GetCurrentTarget fun(): HarvesterNode?, integer?, integer?
 ---@field NextWaypoint fun(): HarvesterNode?
