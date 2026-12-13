@@ -242,17 +242,10 @@ local function acquireRow(index, parent)
     row._delBtn = delBtn
 
     local statusText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    statusText:SetPoint("TOPRIGHT", delBtn, "TOPLEFT", -8, 4)
+    statusText:SetPoint("RIGHT", delBtn, "LEFT", -8, 0)
     statusText:SetWidth(140)
     statusText:SetJustifyH("RIGHT")
     row._statusText = statusText
-
-    local countText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    countText:SetPoint("BOTTOMRIGHT", delBtn, "BOTTOMLEFT", -8, -4)
-    countText:SetWidth(140)
-    countText:SetJustifyH("RIGHT")
-    countText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-    row._countText = countText
 
     -- Expandable detail panel below header
     local detailFrame = CreateFrame("Frame", nil, row)
@@ -632,8 +625,6 @@ function UI.Refresh()
             row._statusText:SetText("Ready")
             row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
         end
-
-        row._countText:SetText(string.format("Gathered: %d", node.count or 0))
 
         local rowHeight = ROW_HEIGHT
         if isExpanded then

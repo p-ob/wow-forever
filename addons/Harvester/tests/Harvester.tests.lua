@@ -832,6 +832,16 @@ return function(T)
                 ns.Recorder.OnSpellCastSucceeded("player", "cast-herb-1", 2366)
                 T.assertEqual(nodes[1].count, 1, "actual gather increments count to 1")
                 T.assertEqual(ns.Store.GetVariantList(nodes[1])[1].count, 1, "variant count increments to 1 on gather")
+
+                -- Discovering a new variant at an existing spot via failed click broadcasts the new variant once
+                local msgsBefore = #sentAddonMsgs
+                _G.GameTooltipTextLeft1.text = "Wild Steelbloom"
+                ns.Recorder.CaptureTooltipName()
+                ns.Recorder.OnUIErrorMessage(1, "Requires Herbalism (115)")
+                ns.Recorder.OnUIErrorMessage(1, "Requires Herbalism (115)")
+                T.assertEqual(#sentAddonMsgs, msgsBefore + 1, "new variant discovered on failed click broadcasts once")
+                T.assertTrue(string.find(sentAddonMsgs[#sentAddonMsgs].msg, "Wild Steelbloom", 1, true) ~= nil, "broadcast encodes newly discovered variant name")
+                T.assertEqual(nodes[1].count, 1, "new variant failed click does not inflate node count")
             end,
         },
         {
@@ -852,11 +862,13 @@ return function(T)
                 ns.Share.OnAddonMessage("HRVST", sentAddonMsgs[1].msg, "GUILD", "LocalPlayer-Realm")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "ignores own echo")
 
-                -- Receiving from another player adds the node
+                -- Receiving from another player adds the node without manufacturing a local gather count
                 ns.Share.OnAddonMessage("HRVST", sentAddonMsgs[1].msg, "GUILD", "Thrall-Realm")
                 local nodes = ns.Store.GetNodesForMap(1429)
                 T.assertEqual(#nodes, 1, "ingested shared node from Thrall")
                 T.assertEqual(nodes[1].name, "Mithril Deposit", "shared node name preserved")
+                T.assertEqual(nodes[1].count, 0, "shared node starts at 0 local gathers")
+                T.assertEqual(ns.Store.GetVariantList(nodes[1])[1].count, 0, "shared variant starts at 0 local gathers")
 
                 -- Bulk ShareMap sends batch packet (including multiple variants at one spot) and merges idempotently
                 ns.Store.RecordNode(1429, 0.425, 0.613, "Truesilver Deposit", "mining", 134580)

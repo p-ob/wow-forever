@@ -90,7 +90,7 @@ end
 
 local function recordVariant(node, name, gathered)
     if isGenericNodeName(name) then
-        return
+        return false
     end
     if type(node.variants) ~= "table" then
         node.variants = {}
@@ -98,11 +98,13 @@ local function recordVariant(node, name, gathered)
             node.variants[node.name] = node.count or 0
         end
     end
+    local addedVariant = (node.variants[name] == nil)
     if gathered then
         node.variants[name] = (node.variants[name] or 0) + 1
-    elseif node.variants[name] == nil then
+    elseif addedVariant then
         node.variants[name] = 0
     end
+    return addedVariant
 end
 
 local function findNearestMatch(list, mapID, x, y, category, maxYards)
@@ -135,7 +137,7 @@ function Store.RecordNode(mapID, x, y, name, category, icon, opts)
 
     local existing = findNearestMatch(list, mapID, x, y, category, dedupeYards)
     if existing then
-        recordVariant(existing, name, gathered)
+        local addedVariant = recordVariant(existing, name, gathered)
         if gathered then
             existing.count = (existing.count or 0) + 1
         elseif existing.count == nil then
@@ -148,7 +150,7 @@ function Store.RecordNode(mapID, x, y, name, category, icon, opts)
         if icon and icon > 0 and (gathered or not existing.icon or existing.icon == 0) then
             existing.icon = icon
         end
-        return existing, false
+        return existing, false, addedVariant
     end
 
     local id = db.nextNodeId or 1
@@ -156,8 +158,10 @@ function Store.RecordNode(mapID, x, y, name, category, icon, opts)
 
     local initialCount = gathered and 1 or 0
     local variants = nil
+    local addedVariant = false
     if not isGenericNodeName(name) then
         variants = { [name] = initialCount }
+        addedVariant = true
     end
 
     ---@type HarvesterNode
@@ -174,7 +178,7 @@ function Store.RecordNode(mapID, x, y, name, category, icon, opts)
         variants = variants,
     }
     list[#list + 1] = node
-    return node, true
+    return node, true, addedVariant
 end
 
 ---Idempotently merge a shared or imported node without inflating local gather counts or lastSeen.
@@ -214,7 +218,7 @@ function Store.MergeSharedNode(mapID, x, y, name, category, icon)
 
     local variants = nil
     if not isGenericNodeName(name) then
-        variants = { [name] = 1 }
+        variants = { [name] = 0 }
     end
 
     ---@type HarvesterNode
@@ -226,7 +230,7 @@ function Store.MergeSharedNode(mapID, x, y, name, category, icon)
         name = name,
         category = category,
         icon = icon or ns.Catalog.CATEGORY_ICONS[category] or 136248,
-        count = 1,
+        count = 0,
         lastSeen = nowTimestamp(),
         variants = variants,
     }
