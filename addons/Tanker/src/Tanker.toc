@@ -8,6 +8,8 @@
 ## IconTexture: Interface\AddOns\Tanker\icon.tga
 ## SavedVariables: TankerDB
 
+Libs\POBUI\Theme.lua
+Libs\POBUI\Widgets.lua
 Util.lua
 Store.lua
 Threat.lua

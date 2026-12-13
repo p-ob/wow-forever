@@ -2,6 +2,7 @@ Set-StrictMode -Version Latest
 
 $script:RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:SourceAddonsDir = Join-Path $script:RepoRoot 'addons'
+$script:SharedLibsDir = Join-Path $script:RepoRoot 'libs'
 
 function Get-RepoRoot {
     <#
@@ -21,6 +22,46 @@ function Get-SourceAddonsDir {
     [CmdletBinding()]
     param()
     return $script:SourceAddonsDir
+}
+
+function Get-SharedLibsDir {
+    <#
+    .SYNOPSIS
+        Returns the absolute path to the repository's libs/ directory.
+    #>
+    [CmdletBinding()]
+    param()
+    return $script:SharedLibsDir
+}
+
+function Get-AddonEmbeddedLibs {
+    <#
+    .SYNOPSIS
+        Parses .toc files in an addon's source directory and returns unique embedded library names referenced under Libs\<Name>\.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$SourcePath
+    )
+    $libs = @{}
+    if (-not (Test-Path -LiteralPath $SourcePath -PathType Container)) {
+        return @()
+    }
+    $tocFiles = @(Get-ChildItem -LiteralPath $SourcePath -Filter '*.toc' -File -ErrorAction SilentlyContinue)
+    foreach ($toc in $tocFiles) {
+        $lines = Get-Content -LiteralPath $toc.FullName -ErrorAction SilentlyContinue
+        foreach ($line in $lines) {
+            $trimmed = $line.Trim()
+            if (-not $trimmed -or $trimmed.StartsWith('#')) {
+                continue
+            }
+            if ($trimmed -match '^(?i)Libs[\\/]([^\\/]+)[\\/]') {
+                $libs[$Matches[1]] = $true
+            }
+        }
+    }
+    return @($libs.Keys | Sort-Object)
 }
 
 function Resolve-NormalizedPath {
@@ -322,6 +363,8 @@ function Remove-DirectoryOrJunction {
 Export-ModuleMember -Function @(
     'Get-RepoRoot',
     'Get-SourceAddonsDir',
+    'Get-SharedLibsDir',
+    'Get-AddonEmbeddedLibs',
     'Resolve-NormalizedPath',
     'Get-AvailableAddons',
     'Get-AddonSourcePath',

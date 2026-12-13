@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Migrated Harvester's Node Browser UI (`UI.lua`) to the embedded shared `POBUI` library (`libs/POBUI/`) for theme palette, window chrome, draggable marble header, buttons, dropdowns, and search box (#164).
+
 ### Added
 - Initial Harvester addon for WoW: Forever:
   - Automatic gathering node recording for Mining veins, Herbalism nodes, Fishing pools, and world chests (including custom WoW: Forever node names) with coordinate deduplication.

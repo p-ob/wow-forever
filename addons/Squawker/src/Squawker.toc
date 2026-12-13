@@ -9,6 +9,8 @@
 ## OptionalDeps: LibSharedMedia-3.0
 ## X-Website: https://github.com/p-ob/wow-forever
 
+Libs\POBUI\Theme.lua
+Libs\POBUI\Widgets.lua
 Core\Constants.lua
 Core\Util.lua
 Core\Comm.lua

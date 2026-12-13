@@ -668,31 +668,18 @@
 ---@field VISIBLE_ROWS integer
 ---@field DRAWER_GAP integer
 
----@class SquawkerStyledFrame: Frame
----@field _bg Texture
----@field _borders? Texture[]
+---@alias SquawkerStyledFrame POBUIStyledFrame
+---@alias SquawkerTextInput POBUITextInput
+---@alias SquawkerSearchBox POBUISearchBox
+---@alias SquawkerScrollbarTrack POBUIScrollbarTrack
+---@alias SquawkerScrollPaneOpts POBUIScrollPaneOpts
+---@alias SquawkerContextMenuItem POBUIContextMenuItem
+---@alias SquawkerContextMenuAnchor POBUIContextMenuAnchor
+---@alias SquawkerGroupHeaderFrame POBUIGroupHeaderFrame
+---@alias SquawkerCopyDialog POBUICopyDialog
 
----@class SquawkerStyledButton: Button
----@field _bg Texture
----@field _label? FontString
----@field _icon? Texture
----@field _accent? Texture
----@field _chevron? Texture
+---@class SquawkerStyledButton: POBUIStyledButton
 ---@field _unreadLabel? FontString
----@field _isActive? boolean
----@field _isHovered? boolean
-
----@class SquawkerTextInput: Frame
----@field _bg Texture
----@field editBox EditBox
----@field placeholder FontString
----@field GetText fun(self: SquawkerTextInput): string
----@field SetText fun(self: SquawkerTextInput, text: string)
----@field SetFocus fun(self: SquawkerTextInput)
----@field ClearFocus fun(self: SquawkerTextInput)
----@field HasFocus fun(self: SquawkerTextInput): boolean
----@field SetEnabled fun(self: SquawkerTextInput, enabled: boolean)
----@field HighlightText fun(self: SquawkerTextInput)
 
 ---@class SquawkerFriendInvite
 ---@field inviteID integer
@@ -705,29 +692,7 @@
 ---@field onlineCount integer
 ---@field totalCount integer
 
----@class SquawkerSearchBox: Frame
----@field _bg Texture
----@field editBox EditBox
----@field placeholder FontString
----@field clearBtn Button
----@field _alwaysShowClear? boolean
----@field SetPlaceholder fun(self: SquawkerSearchBox, text: string)
----@field Clear fun(self: SquawkerSearchBox)
----@field GetText fun(self: SquawkerSearchBox): string
-
----@class SquawkerScrollbarTrack: Frame
----@field _thumb Texture
----@field _onScroll? fun(ratio: number)
----@field _dragging? boolean
----@field _dragOffset? number
----@field _lastRatio? number
-
----@class SquawkerTabButton: Button
----@field _bg Texture
----@field _accent Texture
----@field _label FontString
----@field _isActive? boolean
----@field _isHovered? boolean
+---@class SquawkerTabButton: POBUITabButton
 ---@field _alertGlow? Texture
 ---@field _unreadGlow? Texture
 ---@field _unreadBlinking? boolean
@@ -1405,9 +1370,7 @@
 ---@field OPTIONS SquawkerAlertSoundOption[]
 ---@field BY_KEY table<string, SquawkerAlertSoundOption>
 
----@class SquawkerUISoundDef
----@field soundKitKey string
----@field fallbackId integer
+---@alias SquawkerUISoundDef POBUISoundDef
 
 ---@class SquawkerPartyAwardCandidate
 ---@field key string

@@ -116,6 +116,61 @@ if (-not (Test-Path -LiteralPath $targetAddOnsDir -PathType Container)) {
 }
 
 $hasErrors = $false
+$sharedLibsDir = Get-SharedLibsDir
+$libExcludeNames = @('Types.lua', '.DS_Store', 'Thumbs.db', 'Desktop.ini')
+
+function Sync-EmbeddedLibs {
+    param(
+        [string]$AddonName,
+        [string]$SourcePath,
+        [string]$TargetRoot,
+        [switch]$CopyMode
+    )
+    $embeddedLibs = @(Get-AddonEmbeddedLibs -SourcePath $SourcePath)
+    if ($embeddedLibs.Count -eq 0) {
+        return
+    }
+    $libsContainer = Join-Path $TargetRoot 'Libs'
+    if (-not (Test-Path -LiteralPath $libsContainer -PathType Container)) {
+        New-Item -ItemType Directory -Path $libsContainer -Force | Out-Null
+    }
+    foreach ($libName in $embeddedLibs) {
+        $libSrc = Resolve-NormalizedPath -Path (Join-Path $sharedLibsDir $libName)
+        if (-not (Test-Path -LiteralPath $libSrc -PathType Container)) {
+            throw "[$AddonName] Referenced shared library not found: $libSrc"
+        }
+        $libDest = Join-Path $libsContainer $libName
+        if ($CopyMode) {
+            if (Test-Path -LiteralPath $libDest) {
+                Remove-DirectoryOrJunction -Path $libDest
+            }
+            New-Item -ItemType Directory -Path $libDest -Force | Out-Null
+            $libFiles = @(Get-ChildItem -LiteralPath $libSrc -Recurse -File | Where-Object {
+                $rel = $_.FullName.Substring($libSrc.Length).TrimStart('\', '/')
+                ($libExcludeNames -notcontains $_.Name) -and ($rel -notmatch '^(?i)tests[\\/]')
+            })
+            foreach ($f in $libFiles) {
+                $rel = $f.FullName.Substring($libSrc.Length).TrimStart('\', '/')
+                $destFile = Join-Path $libDest $rel
+                $destParent = Split-Path -Parent $destFile
+                if (-not (Test-Path -LiteralPath $destParent -PathType Container)) {
+                    New-Item -ItemType Directory -Path $destParent -Force | Out-Null
+                }
+                Copy-Item -LiteralPath $f.FullName -Destination $destFile -Force
+            }
+            Write-Host "[$AddonName] Bundled lib $libName -> $libDest" -ForegroundColor DarkCyan
+        } else {
+            if (Test-Path -LiteralPath $libDest) {
+                if ((Test-IsReparsePoint -Path $libDest) -and ((Get-ReparseTarget -Path $libDest) -ieq $libSrc)) {
+                    continue
+                }
+                Remove-DirectoryOrJunction -Path $libDest
+            }
+            New-Item -ItemType Junction -Path $libDest -Target $libSrc | Out-Null
+            Write-Host "[$AddonName] Linked lib ${libName}: $libDest -> $libSrc" -ForegroundColor DarkCyan
+        }
+    }
+}
 
 foreach ($addonDir in $selectedAddons) {
     $name = $addonDir.Name
@@ -134,6 +189,9 @@ foreach ($addonDir in $selectedAddons) {
         if (-not $Copy -and $isJunction -and -not $Force) {
             $existingTarget = Get-ReparseTarget -Path $destPath
             if ($existingTarget -and ($existingTarget -ieq $sourcePath)) {
+                if ($PSCmdlet.ShouldProcess($sourcePath, 'Sync embedded library junctions')) {
+                    Sync-EmbeddedLibs -AddonName $name -SourcePath $sourcePath -TargetRoot $sourcePath
+                }
                 Write-Host "[$name] Already linked: $destPath -> $sourcePath" -ForegroundColor Green
                 continue
             }
@@ -158,11 +216,26 @@ foreach ($addonDir in $selectedAddons) {
 
     if ($Copy) {
         if ($PSCmdlet.ShouldProcess($destPath, "Copy from $sourcePath")) {
-            Copy-Item -LiteralPath $sourcePath -Destination $destPath -Recurse -Force
+            New-Item -ItemType Directory -Path $destPath -Force | Out-Null
+            $srcFiles = @(Get-ChildItem -LiteralPath $sourcePath -Recurse -File | Where-Object {
+                $rel = $_.FullName.Substring($sourcePath.Length).TrimStart('\', '/')
+                ($libExcludeNames -notcontains $_.Name) -and ($rel -notmatch '^(?i)Libs[\\/]')
+            })
+            foreach ($f in $srcFiles) {
+                $rel = $f.FullName.Substring($sourcePath.Length).TrimStart('\', '/')
+                $destFile = Join-Path $destPath $rel
+                $destParent = Split-Path -Parent $destFile
+                if (-not (Test-Path -LiteralPath $destParent -PathType Container)) {
+                    New-Item -ItemType Directory -Path $destParent -Force | Out-Null
+                }
+                Copy-Item -LiteralPath $f.FullName -Destination $destFile -Force
+            }
+            Sync-EmbeddedLibs -AddonName $name -SourcePath $sourcePath -TargetRoot $destPath -CopyMode
             Write-Host "[$name] Copied to $destPath" -ForegroundColor Green
         }
     } else {
         if ($PSCmdlet.ShouldProcess($destPath, "Create directory junction to $sourcePath")) {
+            Sync-EmbeddedLibs -AddonName $name -SourcePath $sourcePath -TargetRoot $sourcePath
             New-Item -ItemType Junction -Path $destPath -Target $sourcePath | Out-Null
             Write-Host "[$name] Linked: $destPath -> $sourcePath" -ForegroundColor Green
         }

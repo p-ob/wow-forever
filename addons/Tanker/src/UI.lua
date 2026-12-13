@@ -19,34 +19,37 @@ local LAYOUT = {
     ALERT_THROTTLE_SECONDS = 3.0,
 }
 
+local SharedTheme = _G["POBUI"].Theme
+local SharedWidgets = _G["POBUI"].Widgets
+
 local THEME = {
     ADDON_ICON = "Interface\\AddOns\\Tanker\\icon.tga",
-    BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar",
-    PANEL_BG_TEXTURE = "Interface\\FrameGeneral\\UI-Background-Rock",
-    PANEL_EDGE_TEXTURE = "Interface\\Tooltips\\UI-Tooltip-Border",
-    HEADER_BG_TEXTURE = "Interface\\FrameGeneral\\UI-Background-Marble",
+    BAR_TEXTURE = SharedTheme.STATUSBAR_TEXTURE,
+    PANEL_BG_TEXTURE = SharedTheme.PANEL_BG_TEXTURE,
+    PANEL_EDGE_TEXTURE = SharedTheme.PANEL_EDGE_TEXTURE,
+    HEADER_BG_TEXTURE = SharedTheme.HEADER_BG_TEXTURE,
     PACK_ICON = "Interface\\Icons\\Ability_Defend",
     HEALER_ICON = "Interface\\Icons\\Spell_Holy_FlashHeal",
     DRINK_ICON = "Interface\\Icons\\INV_Drink_07",
     DEFAULT_WATCHDOG_ICON = "Interface\\Icons\\Spell_Holy_SealOfFury",
 
-    PANEL_BG = { 0.18, 0.16, 0.14, 0.95 },
-    PANEL_VEIL = { 0.04, 0.03, 0.02, 0.58 },
-    HEADER_MARBLE = { 0.24, 0.19, 0.14, 0.95 },
+    PANEL_BG = SharedTheme.PANEL_BG,
+    PANEL_VEIL = SharedTheme.PANEL_VEIL,
+    HEADER_MARBLE = SharedTheme.HEADER_MARBLE,
     HEADER_TINT = { 0.15, 0.12, 0.09, 0.88 },
-    BORDER = { 0.72, 0.59, 0.36, 0.95 },
-    BORDER_SUBTLE = { 0.44, 0.36, 0.23, 0.92 },
-    BORDER_GOLD = { 0.85, 0.70, 0.35, 1.00 },
+    BORDER = SharedTheme.BORDER,
+    BORDER_SUBTLE = SharedTheme.BORDER_SUBTLE,
+    BORDER_GOLD = SharedTheme.BORDER_GOLD,
     ROW_BG = { 0.07, 0.06, 0.04, 0.82 },
     CONTROL_BG = { 0.10, 0.08, 0.06, 0.72 },
-    CONTROL_HOVER = { 0.22, 0.16, 0.11, 0.95 },
+    CONTROL_HOVER = SharedTheme.TAB_HOVER,
     WATCHDOG_BG = { 0.34, 0.13, 0.09, 0.95 },
     WATCHDOG_BORDER = { 0.90, 0.56, 0.18, 0.92 },
-    TEXT_PARCHMENT = { 0.92, 0.86, 0.72 },
-    TEXT_MUTED = { 0.68, 0.62, 0.50 },
+    TEXT_PARCHMENT = SharedTheme.TEXT_PARCHMENT,
+    TEXT_MUTED = SharedTheme.TEXT_MUTED,
     DANGER = { 0.95, 0.24, 0.20 },
     WARNING = { 0.96, 0.62, 0.16 },
-    SUCCESS = { 0.45, 0.90, 0.56 },
+    SUCCESS = SharedTheme.SUCCESS,
     SECRET_BAR = { 0.50, 0.44, 0.35 },
 }
 
@@ -139,36 +142,7 @@ local function applyIconTexture(tex, path, crop)
     end
 end
 
----@param parent any
----@param color number[]
----@return any[]
-local function addBorder(parent, color)
-    local top = parent:CreateTexture(nil, "BORDER")
-    top:SetHeight(1)
-    top:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
-    top:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
-    top:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
-
-    local bot = parent:CreateTexture(nil, "BORDER")
-    bot:SetHeight(1)
-    bot:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
-    bot:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
-    bot:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
-
-    local left = parent:CreateTexture(nil, "BORDER")
-    left:SetWidth(1)
-    left:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
-    left:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
-    left:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
-
-    local right = parent:CreateTexture(nil, "BORDER")
-    right:SetWidth(1)
-    right:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
-    right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
-    right:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
-
-    return { top, bot, left, right }
-end
+local addBorder = SharedWidgets.AddBorder
 
 ---@param parent any
 ---@param size number

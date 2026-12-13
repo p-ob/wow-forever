@@ -8,6 +8,8 @@
 ## IconTexture: Interface\AddOns\Harvester\icon.tga
 ## SavedVariables: HarvesterDB
 
+Libs\POBUI\Theme.lua
+Libs\POBUI\Widgets.lua
 Util.lua
 Catalog.lua
 Professions.lua
