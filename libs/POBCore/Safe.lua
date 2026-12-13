@@ -71,24 +71,6 @@ function Safe.TryCall(fn, ...)
     return finishTryCall(pcall(fn, ...))
 end
 
---- Safely calls `obj[methodName](obj, ...)` if `obj` is a table/userdata with a callable method.
---- Returns `false` if `obj` or the method is missing, throws an error, or returns any secret value.
----@param obj any
----@param methodName string
----@param ... any
----@return boolean ok, any ...
-function Safe.TryMethod(obj, methodName, ...)
-    local objType = type(obj)
-    if objType ~= "table" and objType ~= "userdata" then
-        return false
-    end
-    local fn = obj[methodName]
-    if type(fn) ~= "function" then
-        return false
-    end
-    return finishTryCall(pcall(fn, obj, ...))
-end
-
 --- Calls `fn(...)` via TryCall and returns its first result if it is a non-empty string, else nil.
 ---@param fn any
 ---@param ... any

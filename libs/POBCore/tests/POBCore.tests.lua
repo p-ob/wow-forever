@@ -106,31 +106,6 @@ return function(T)
             end,
         },
         {
-            name = "TryMethod invokes table methods safely with self",
-            fn = function()
-                local Safe = loadCore()
-
-                T.assertFalse(Safe.TryMethod(nil, "Foo"), "nil obj returns false")
-                T.assertFalse(Safe.TryMethod({}, "Missing"), "missing method returns false")
-                T.assertFalse(Safe.TryMethod({ Bad = 123 }, "Bad"), "non-function field returns false")
-
-                local obj = {
-                    prefix = "hi:",
-                    Greet = function(self, name)
-                        return self.prefix .. name
-                    end,
-                    Boom = function()
-                        error("fail")
-                    end,
-                }
-
-                local ok, greeting = Safe.TryMethod(obj, "Greet", "world")
-                T.assertTrue(ok, "valid method succeeds")
-                T.assertEqual(greeting, "hi:world", "method receives self and args")
-                T.assertFalse(Safe.TryMethod(obj, "Boom"), "throwing method returns false")
-            end,
-        },
-        {
             name = "TryString, TryNumber, and TryBool validate return types",
             fn = function()
                 local Safe = loadCore()

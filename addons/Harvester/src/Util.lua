@@ -107,5 +107,7 @@ function Util.FormatYards(yards)
 end
 
 function Util.Print(msg)
-    Safe.TryMethod(DEFAULT_CHAT_FRAME, "AddMessage", "|cff4cd964[Harvester]|r " .. tostring(msg))
+    if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff4cd964[Harvester]|r " .. tostring(msg))
+    end
 end

@@ -128,8 +128,11 @@ end
 
 ---@param message string
 function Util.PrintMessage(message)
-    if not Safe.TryMethod(_G.DEFAULT_CHAT_FRAME, "AddMessage", "|cffffd100Banker:|r " .. message) then
-        Safe.TryCall(_G.print, "Banker: " .. message)
+    local chatFrame = _G.DEFAULT_CHAT_FRAME
+    if type(chatFrame) == "table" and type(chatFrame.AddMessage) == "function" then
+        chatFrame:AddMessage("|cffffd100Banker:|r " .. message)
+    elseif type(_G.print) == "function" then
+        _G.print("Banker: " .. message)
     end
 end
 

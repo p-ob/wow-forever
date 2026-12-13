@@ -199,8 +199,8 @@ function ChatUI.BuildLocationLinkText()
                 end
             end
             local okPos, pos = Safe.TryCall(C_Map.GetPlayerMapPosition, mapID, "player")
-            if okPos then
-                local okXY, x, y = Safe.TryMethod(pos, "GetXY")
+            if okPos and type(pos) == "table" then
+                local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
                 if okXY and type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then
                     coordsText = string.format("(%.1f, %.1f)", x * 100, y * 100)
                 end

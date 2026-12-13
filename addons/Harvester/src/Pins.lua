@@ -30,9 +30,11 @@ local function getWorldMapCanvas()
     if not wmf then
         return nil
     end
-    local ok, canvas = Safe.TryMethod(wmf, "GetCanvas")
-    if ok and canvas then
-        return canvas
+    if wmf.GetCanvas then
+        local canvas = wmf:GetCanvas()
+        if canvas then
+            return canvas
+        end
     end
     if wmf.ScrollContainer and wmf.ScrollContainer.Child then
         return wmf.ScrollContainer.Child
@@ -44,21 +46,27 @@ local function getWorldMapZoomPercent(wmf)
     if not wmf then
         return 0
     end
-    local ok, pct = Safe.TryMethod(wmf, "GetCanvasZoomPercent")
-    if ok and type(pct) == "number" then
-        return pct
+    if wmf.GetCanvasZoomPercent then
+        local pct = wmf:GetCanvasZoomPercent()
+        if type(pct) == "number" then
+            return pct
+        end
     end
-    local ok2, pct2 = Safe.TryMethod(wmf.ScrollContainer, "GetZoomPercent")
-    if ok2 and type(pct2) == "number" then
-        return pct2
+    if wmf.ScrollContainer and wmf.ScrollContainer.GetZoomPercent then
+        local pct2 = wmf.ScrollContainer:GetZoomPercent()
+        if type(pct2) == "number" then
+            return pct2
+        end
     end
     return 0
 end
 
 local function getWorldMapCanvasScale(wmf)
-    local ok, s = Safe.TryMethod(wmf and wmf.ScrollContainer, "GetCanvasScale")
-    if ok and type(s) == "number" and s > 0 then
-        return s
+    if wmf and wmf.ScrollContainer and wmf.ScrollContainer.GetCanvasScale then
+        local s = wmf.ScrollContainer:GetCanvasScale()
+        if type(s) == "number" and s > 0 then
+            return s
+        end
     end
     return 1
 end
@@ -210,8 +218,8 @@ function Pins.RefreshWorldMap()
         return
     end
 
-    local okMap, mapID = Safe.TryMethod(wmf, "GetMapID")
-    if not okMap or not mapID then
+    local mapID = wmf.GetMapID and wmf:GetMapID() or nil
+    if not mapID then
         return
     end
 

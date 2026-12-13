@@ -24,9 +24,11 @@ function Tooltip.ExtractItemID(tooltip, data)
         end
     end
 
-    local ok, _, link = Safe.TryMethod(tooltip, "GetItem")
-    if ok then
-        return ns.Util.ExtractItemIDFromLink(link)
+    if type(tooltip) == "table" and type(tooltip.GetItem) == "function" then
+        local ok, _, link = Safe.TryCall(tooltip.GetItem, tooltip)
+        if ok then
+            return ns.Util.ExtractItemIDFromLink(link)
+        end
     end
 
     return nil
@@ -107,11 +109,13 @@ end
 
 ---@param tooltip any
 local function hookLegacyTooltip(tooltip)
-    local okHas, hasScript = Safe.TryMethod(tooltip, "HasScript", "OnTooltipSetItem")
-    if okHas and not hasScript then
+    if type(tooltip) ~= "table" or type(tooltip.HookScript) ~= "function" then
         return
     end
-    Safe.TryMethod(tooltip, "HookScript", "OnTooltipSetItem", function(self)
+    if type(tooltip.HasScript) == "function" and not tooltip:HasScript("OnTooltipSetItem") then
+        return
+    end
+    tooltip:HookScript("OnTooltipSetItem", function(self)
         Tooltip.OnTooltipItem(self, nil)
     end)
 end

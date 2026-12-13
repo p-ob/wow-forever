@@ -168,14 +168,18 @@ local function setBlizzFrameHidden(frame, hidden, toggleHyperlinks)
     if not frame or type(frame) ~= "table" then
         return
     end
-    Safe.TryMethod(frame, "SetAlpha", hidden and 0 or 1)
+    if frame.SetAlpha then
+        frame:SetAlpha(hidden and 0 or 1)
+    end
     if InCombatLockdown and InCombatLockdown() then
         pendingBlizzChatVis = true
         return
     end
-    Safe.TryMethod(frame, "EnableMouse", not hidden)
-    if toggleHyperlinks then
-        Safe.TryMethod(frame, "SetHyperlinksEnabled", not hidden)
+    if frame.EnableMouse then
+        frame:EnableMouse(not hidden)
+    end
+    if toggleHyperlinks and frame.SetHyperlinksEnabled then
+        frame:SetHyperlinksEnabled(not hidden)
     end
 end
 
@@ -210,7 +214,7 @@ function Actions.ApplyBlizzardChatVisibility()
                 if InCombatLockdown and InCombatLockdown() then
                     pendingBlizzChatVis = true
                 else
-                    Safe.TryMethod(eb, "SetIgnoreParentAlpha", hidden and true or false)
+                    eb:SetIgnoreParentAlpha(hidden and true or false)
                 end
             end
         end
@@ -312,8 +316,8 @@ function Actions.HandleBlizzardWhisperActivate(editBox)
         local deactivate = _G["ChatEdit_DeactivateChat"]
         if type(deactivate) == "function" then
             Safe.TryCall(deactivate, editBox)
-        else
-            Safe.TryMethod(editBox, "ClearFocus")
+        elseif editBox and editBox.ClearFocus then
+            editBox:ClearFocus()
         end
     end
 

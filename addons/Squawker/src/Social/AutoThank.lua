@@ -63,7 +63,7 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
         if sourceUnit:sub(1, 5) == "party" or sourceUnit:sub(1, 4) == "raid" then
             return true
         end
-        if Safe.TryBool(UnitInParty, sourceUnit) or Safe.TryBool(UnitInRaid, sourceUnit) then
+        if Safe.TryBool(UnitInParty, sourceUnit) or Safe.TryNumber(UnitInRaid, sourceUnit) ~= nil then
             return true
         end
     end

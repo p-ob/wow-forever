@@ -173,13 +173,18 @@ function Util.SetClassIcon(texture, classFile)
     end
     local atlas = "classicon-" .. string.lower(classFile)
     if type(texture.SetAtlas) == "function" and atlasExists(atlas) then
-        Safe.TryMethod(texture, "SetTexCoord", 0, 1, 0, 1)
+        if type(texture.SetTexCoord) == "function" then
+            texture:SetTexCoord(0, 1, 0, 1)
+        end
         texture:SetAtlas(atlas, false)
         return true
     end
     local coords = CLASSIC_CLASS_TCOORDS[classFile]
-    if coords and Safe.TryMethod(texture, "SetTexture", "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES") then
-        Safe.TryMethod(texture, "SetTexCoord", coords[1] + 0.02, coords[2] - 0.02, coords[3] + 0.02, coords[4] - 0.02)
+    if coords and type(texture.SetTexture) == "function" then
+        texture:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+        if type(texture.SetTexCoord) == "function" then
+            texture:SetTexCoord(coords[1] + 0.02, coords[2] - 0.02, coords[3] + 0.02, coords[4] - 0.02)
+        end
         return true
     end
     return false
@@ -269,5 +274,8 @@ end
 
 ---@param message string
 function Util.PrintMessage(message)
-    Safe.TryMethod(_G.DEFAULT_CHAT_FRAME, "AddMessage", "|cffffd100Tanker:|r " .. tostring(message))
+    local chatFrame = _G.DEFAULT_CHAT_FRAME
+    if type(chatFrame) == "table" and type(chatFrame.AddMessage) == "function" then
+        chatFrame:AddMessage("|cffffd100Tanker:|r " .. tostring(message))
+    end
 end

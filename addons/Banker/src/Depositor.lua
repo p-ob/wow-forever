@@ -56,8 +56,12 @@ local function isItemAllowedInBank(bagID, slot, bankType)
         return true
     end
 
-    local okLoc, loc = Safe.TryMethod(_G.ItemLocation, "CreateFromBagAndSlot", bagID, slot)
-    if not okLoc or loc == nil then
+    local itemLocation = _G.ItemLocation
+    if type(itemLocation) ~= "table" or type(itemLocation.CreateFromBagAndSlot) ~= "function" then
+        return true
+    end
+    local loc = itemLocation:CreateFromBagAndSlot(bagID, slot)
+    if loc == nil then
         return true
     end
 

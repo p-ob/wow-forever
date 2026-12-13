@@ -22,10 +22,10 @@ local function getPlayerMapAndPos()
     end
     local mapID = math.floor(rawMapID)
     local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, mapID, "player")
-    if not okPos or not pos then
+    if not okPos or type(pos) ~= "table" then
         return mapID, nil, nil
     end
-    local okXY, x, y = Safe.TryMethod(pos, "GetXY")
+    local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
     if not okXY then
         return mapID, nil, nil
     end

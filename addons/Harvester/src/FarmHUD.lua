@@ -61,8 +61,10 @@ function FarmHUD.Enable()
         points[i] = { p, relTo, relP, x, y }
     end
 
-    local okMouse, mouseVal = Safe.TryMethod(minimap, "IsMouseEnabled")
-    local wasMouseEnabled = (not okMouse) or (mouseVal == true)
+    local wasMouseEnabled = true
+    if minimap.IsMouseEnabled then
+        wasMouseEnabled = minimap:IsMouseEnabled() == true
+    end
     local prevIgnoreRotate = nil
     if C_Minimap and C_Minimap.IsRotateMinimapIgnored and C_Minimap.SetIgnoreRotateMinimap then
         prevIgnoreRotate = Safe.TryBool(C_Minimap.IsRotateMinimapIgnored) == true
@@ -84,7 +86,9 @@ function FarmHUD.Enable()
     minimap:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     minimap:SetScale(db.farmHudScale or 1.8)
     minimap:SetAlpha(db.farmHudAlpha or 0.25)
-    Safe.TryMethod(minimap, "EnableMouse", false)
+    if minimap.EnableMouse then
+        minimap:EnableMouse(false)
+    end
 
     local compass = ensureCompassFrame()
     local size = (minimap:GetWidth() or 140) * (db.farmHudScale or 1.8)
@@ -109,7 +113,9 @@ function FarmHUD.Disable()
         end
         minimap:SetScale(savedMinimapState.scale)
         minimap:SetAlpha(savedMinimapState.alpha)
-        Safe.TryMethod(minimap, "EnableMouse", savedMinimapState.mouseEnabled)
+        if minimap.EnableMouse then
+            minimap:EnableMouse(savedMinimapState.mouseEnabled)
+        end
         if savedMinimapState.ignoreRotate ~= nil then
             Safe.TryCall(C_Minimap and C_Minimap.SetIgnoreRotateMinimap, savedMinimapState.ignoreRotate)
         end

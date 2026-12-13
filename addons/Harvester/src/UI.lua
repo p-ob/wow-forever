@@ -169,8 +169,8 @@ local function acquireRow(index, parent)
         local pMap = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
         if pMap == node.mapID then
             local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, pMap, "player")
-            if okPos and pos then
-                local okXY, x, y = Safe.TryMethod(pos, "GetXY")
+            if okPos and type(pos) == "table" then
+                local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
                 if okXY then
                     px, py = x, y
                 end
@@ -514,8 +514,8 @@ function UI.Refresh()
     local px, py = nil, nil
     if playerMapID then
         local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, playerMapID, "player")
-        if okPos and pos then
-            local okXY, x, y = Safe.TryMethod(pos, "GetXY")
+        if okPos and type(pos) == "table" then
+            local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
             if okXY then
                 px, py = x, y
             end
