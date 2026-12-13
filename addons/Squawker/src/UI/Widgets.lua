@@ -5,36 +5,9 @@ local Theme = ns.Theme
 local Util = ns.Util
 local Shared = _G["POBUI"].Widgets
 
----@class SquawkerWidgets
-local Widgets = {}
+---@class SquawkerWidgets: POBUIWidgets
+local Widgets = setmetatable({}, { __index = Shared })
 ns.Widgets = Widgets
-
--- Direct delegations to shared POBUI primitives
-Widgets.SetColor = Shared.SetColor
-Widgets.GetMeasuredWidth = Shared.GetMeasuredWidth
-Widgets.GetMeasuredHeight = Shared.GetMeasuredHeight
-Widgets.SetChevronDirection = Shared.SetChevronDirection
-Widgets.CreateChevronTexture = Shared.CreateChevronTexture
-Widgets.CreateClearIconTexture = Shared.CreateClearIconTexture
-Widgets.AttachDropdownChevron = Shared.AttachDropdownChevron
-Widgets.SetFontSize = Shared.SetFontSize
-Widgets.ApplyScrollHeight = Shared.ApplyScrollHeight
-Widgets.RegisterEscClosable = Shared.RegisterEscClosable
-Widgets.AnchorToTopLeft = Shared.AnchorToTopLeft
-Widgets.AnchorToBottomLeft = Shared.AnchorToBottomLeft
-Widgets.AttachTooltip = Shared.AttachTooltip
-Widgets.AddBorder = Shared.AddBorder
-Widgets.StylePanel = Shared.StylePanel
-Widgets.SetBorderColor = Shared.SetBorderColor
-Widgets.CreateWowFrame = Shared.CreateWowFrame
-Widgets.SetActionButtonEnabled = Shared.SetActionButtonEnabled
-Widgets.SetTabActive = Shared.SetTabActive
-Widgets.CreateHeaderBar = Shared.CreateHeaderBar
-Widgets.CreateResizeEdges = Shared.CreateResizeEdges
-Widgets.CreateScrollbar = Shared.CreateScrollbar
-Widgets.UpdateScrollbar = Shared.UpdateScrollbar
-Widgets.CreateSectionHeader = Shared.CreateSectionHeader
-Widgets.GetOrCreateGroupHeader = Shared.GetOrCreateGroupHeader
 
 -- Squawker-configured shared context menu & prompt dialogs
 local contextMenu = Shared.CreateContextMenuController({

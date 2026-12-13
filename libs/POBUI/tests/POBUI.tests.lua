@@ -34,10 +34,17 @@ return function(T)
                 T.assertEqual(_G.POBUI.Theme.PANEL_BG_TEXTURE, "CustomNewerTexture", "newer Theme version not overwritten")
                 T.assertEqual(_G.POBUI.Widgets._sentinel, "newer", "newer Widgets version not overwritten")
 
-                -- Simulate an older version loaded first: loading current version upgrades in-place.
+                -- Simulate an older version loaded first: loading current version upgrades in-place
+                -- while preserving both top-level and nested table identities.
+                local panelBgRef = _G.POBUI.Theme.PANEL_BG
+                local soundsRef = _G.POBUI.Theme.UI_SOUNDS
+                panelBgRef[1] = 0.01
                 _G.POBUI._themeVersion = 0
                 Mock.LoadModule("libs/POBUI/Theme.lua", "TestAddonC", {})
                 T.assertEqual(_G.POBUI.Theme, themeRef, "in-place upgrade preserves Theme reference")
+                T.assertEqual(_G.POBUI.Theme.PANEL_BG, panelBgRef, "in-place upgrade preserves nested palette table identity")
+                T.assertEqual(_G.POBUI.Theme.UI_SOUNDS, soundsRef, "in-place upgrade preserves nested UI_SOUNDS table identity")
+                T.assertEqual(panelBgRef[1], 0.18, "in-place upgrade updates nested palette values")
                 T.assertEqual(_G.POBUI.Theme.PANEL_BG_TEXTURE, "Interface\\FrameGeneral\\UI-Background-Rock", "older Theme upgraded")
             end,
         },

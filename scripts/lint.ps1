@@ -167,13 +167,10 @@ try {
         }
     }
 
-    if ($JsonOut -and (Test-Path -LiteralPath $checkOut)) {
-        Copy-Item -LiteralPath $checkOut -Destination $JsonOut -Force
-    }
-
     $total = 0
     $fileCount = 0
     $repoUriPrefix = ([System.Uri]($repoRoot + [System.IO.Path]::DirectorySeparatorChar)).AbsoluteUri
+    $mergedDiags = [ordered]@{}
 
     $checkFiles = @($checkOut)
     if (Test-Path -LiteralPath $libsCheckOut) {
@@ -188,6 +185,11 @@ try {
         foreach ($prop in $results.PSObject.Properties) {
             $diags = @($prop.Value)
             if ($diags.Count -eq 0) { continue }
+            if ($mergedDiags.Contains($prop.Name)) {
+                $mergedDiags[$prop.Name] = @($mergedDiags[$prop.Name]) + $diags
+            } else {
+                $mergedDiags[$prop.Name] = $diags
+            }
             $fileCount++
             $relPath = [System.Uri]::UnescapeDataString($prop.Name)
             if ($relPath.StartsWith($repoUriPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -203,6 +205,14 @@ try {
                 $msg = ($d.message -replace "`r?`n", " ")
                 Write-Host ("  {0}:{1}:{2} [{3}] ({4}) {5}" -f $relPath, $line, $col, $sev, $d.code, $msg) -ForegroundColor Red
             }
+        }
+    }
+
+    if ($JsonOut) {
+        if ($mergedDiags.Count -gt 0) {
+            $mergedDiags | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $JsonOut -Encoding utf8
+        } else {
+            "[]" | Set-Content -LiteralPath $JsonOut -Encoding utf8
         }
     }
 

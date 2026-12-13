@@ -22,36 +22,31 @@ local LAYOUT = {
 local SharedTheme = _G["POBUI"].Theme
 local SharedWidgets = _G["POBUI"].Widgets
 
-local THEME = {
+local THEME = setmetatable({
     ADDON_ICON = "Interface\\AddOns\\Tanker\\icon.tga",
-    BAR_TEXTURE = SharedTheme.STATUSBAR_TEXTURE,
-    PANEL_BG_TEXTURE = SharedTheme.PANEL_BG_TEXTURE,
-    PANEL_EDGE_TEXTURE = SharedTheme.PANEL_EDGE_TEXTURE,
-    HEADER_BG_TEXTURE = SharedTheme.HEADER_BG_TEXTURE,
     PACK_ICON = "Interface\\Icons\\Ability_Defend",
     HEALER_ICON = "Interface\\Icons\\Spell_Holy_FlashHeal",
     DRINK_ICON = "Interface\\Icons\\INV_Drink_07",
     DEFAULT_WATCHDOG_ICON = "Interface\\Icons\\Spell_Holy_SealOfFury",
 
-    PANEL_BG = SharedTheme.PANEL_BG,
-    PANEL_VEIL = SharedTheme.PANEL_VEIL,
-    HEADER_MARBLE = SharedTheme.HEADER_MARBLE,
     HEADER_TINT = { 0.15, 0.12, 0.09, 0.88 },
-    BORDER = SharedTheme.BORDER,
-    BORDER_SUBTLE = SharedTheme.BORDER_SUBTLE,
-    BORDER_GOLD = SharedTheme.BORDER_GOLD,
     ROW_BG = { 0.07, 0.06, 0.04, 0.82 },
     CONTROL_BG = { 0.10, 0.08, 0.06, 0.72 },
-    CONTROL_HOVER = SharedTheme.TAB_HOVER,
     WATCHDOG_BG = { 0.34, 0.13, 0.09, 0.95 },
     WATCHDOG_BORDER = { 0.90, 0.56, 0.18, 0.92 },
-    TEXT_PARCHMENT = SharedTheme.TEXT_PARCHMENT,
-    TEXT_MUTED = SharedTheme.TEXT_MUTED,
     DANGER = { 0.95, 0.24, 0.20 },
     WARNING = { 0.96, 0.62, 0.16 },
-    SUCCESS = SharedTheme.SUCCESS,
     SECRET_BAR = { 0.50, 0.44, 0.35 },
-}
+}, {
+    __index = function(_, k)
+        if k == "BAR_TEXTURE" then
+            return SharedTheme.STATUSBAR_TEXTURE
+        elseif k == "CONTROL_HOVER" then
+            return SharedTheme.TAB_HOVER
+        end
+        return SharedTheme[k]
+    end,
+})
 
 local WOW_BACKDROP = {
     bgFile = THEME.PANEL_BG_TEXTURE,
@@ -142,7 +137,9 @@ local function applyIconTexture(tex, path, crop)
     end
 end
 
-local addBorder = SharedWidgets.AddBorder
+local function addBorder(parent, color)
+    return SharedWidgets.AddBorder(parent, color)
+end
 
 ---@param parent any
 ---@param size number

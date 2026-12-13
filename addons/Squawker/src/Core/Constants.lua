@@ -46,18 +46,13 @@ ns.SortModes = {
 
 local SharedTheme = _G["POBUI"] and _G["POBUI"].Theme or {}
 ---@diagnostic disable-next-line: missing-fields
-ns.Theme = {
+ns.Theme = setmetatable({
     DEFAULT_CLASS_COLOR = { 0.82, 0.74, 0.58 },
     ALLIANCE_BAR = { 0.16, 0.46, 0.88, 0.80 },
     HORDE_BAR = { 0.80, 0.17, 0.17, 0.80 },
     ALLIANCE_TEXT = { 0.54, 0.80, 1.00 },
     HORDE_TEXT = { 1.00, 0.48, 0.48 },
-}
-for k, v in pairs(SharedTheme) do
-    if ns.Theme[k] == nil then
-        ns.Theme[k] = v
-    end
-end
+}, { __index = SharedTheme })
 
 ns.Layout = {
     MAIN_WIDTH = 336,

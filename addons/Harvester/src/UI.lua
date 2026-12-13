@@ -25,7 +25,9 @@ local uiState = {
     search = "",
 }
 
-local setColor = Widgets.SetColor
+local function setColor(tex, rgba)
+    return Widgets.SetColor(tex, rgba)
+end
 
 local function closeDropdownMenu()
     Widgets.HideContextMenu()

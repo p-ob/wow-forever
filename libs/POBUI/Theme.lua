@@ -74,6 +74,19 @@ local DEFAULTS = {
     },
 }
 
-for k, v in pairs(DEFAULTS) do
-    theme[k] = v
+local function mergeInPlace(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" and type(dst[k]) == "table" then
+            for existingKey in pairs(dst[k]) do
+                if v[existingKey] == nil then
+                    dst[k][existingKey] = nil
+                end
+            end
+            mergeInPlace(dst[k], v)
+        else
+            dst[k] = v
+        end
+    end
 end
+
+mergeInPlace(theme, DEFAULTS)
