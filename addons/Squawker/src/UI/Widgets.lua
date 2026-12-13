@@ -2315,3 +2315,50 @@ function Widgets.GetOrCreateGroupHeader(pool, parent, idx, height)
     pool[idx] = h
     return h
 end
+
+---Computes the adaptive horizontal sidebar width shared by Chat and Social views.
+---@param bodyW? number
+---@return integer
+function Widgets.ComputeHorizontalSidebarWidth(bodyW)
+    local Layout = ns.Layout
+    local baseW = (Layout and Layout.CHAT_SIDEBAR_WIDTH) or 160
+    local maxW = (Layout and Layout.CHAT_SIDEBAR_MAX_WIDTH) or 240
+    local w = (type(bodyW) == "number" and bodyW > 0) and bodyW or ((Layout and Layout.CHAT_WIDTH or 560) - 20)
+    if w >= 880 then
+        return math.max(baseW, math.min(maxW, math.floor(w * 0.20 + 0.5)))
+    end
+    return baseW
+end
+
+---Returns the font size used for sidebar navigation rows, tracking the user's chat font size.
+---@return integer
+function Widgets.GetSidebarFontSize()
+    local chatSize = (ns.Store and ns.Store.GetChatFontSize and ns.Store.GetChatFontSize()) or 12
+    return math.max(11, math.min(14, chatSize - 1))
+end
+
+---Styles and sizes a sidebar unread/alert pill badge to match the Chat side nav.
+---@param badgeFrame Frame
+---@param badgeBg Texture
+---@param badge FontString
+---@param count integer
+---@param kind? "channel"|"dm"|"bnet"|"party"
+function Widgets.ApplySidebarPillBadge(badgeFrame, badgeBg, badge, count, kind)
+    if kind == "bnet" then
+        badgeBg:SetColorTexture(0.10, 0.34, 0.58, 0.90)
+        badge:SetTextColor(0.86, 0.95, 1.00)
+    elseif kind == "dm" then
+        badgeBg:SetColorTexture(0.48, 0.14, 0.40, 0.90)
+        badge:SetTextColor(1.00, 0.86, 0.96)
+    elseif kind == "party" then
+        badgeBg:SetColorTexture(0.20, 0.28, 0.56, 0.90)
+        badge:SetTextColor(0.88, 0.92, 1.00)
+    else
+        badgeBg:SetColorTexture(0.48, 0.32, 0.08, 0.88)
+        badge:SetTextColor(1.00, 0.88, 0.56)
+    end
+    local badgeText = (count > 99) and "99+" or tostring(count)
+    badge:SetText(badgeText)
+    local textW = badge:GetStringWidth() or 10
+    badgeFrame:SetWidth(math.max(18, math.ceil(textW) + 9))
+end

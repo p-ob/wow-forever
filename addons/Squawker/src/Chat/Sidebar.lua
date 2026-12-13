@@ -990,23 +990,7 @@ end
 ---@param count integer
 ---@param kind "channel"|"dm"|"bnet"|"party"
 local function applyUnreadBadge(badgeFrame, badgeBg, badge, count, kind)
-    if kind == "bnet" then
-        badgeBg:SetColorTexture(0.10, 0.34, 0.58, 0.90)
-        badge:SetTextColor(0.86, 0.95, 1.00)
-    elseif kind == "dm" then
-        badgeBg:SetColorTexture(0.48, 0.14, 0.40, 0.90)
-        badge:SetTextColor(1.00, 0.86, 0.96)
-    elseif kind == "party" then
-        badgeBg:SetColorTexture(0.20, 0.28, 0.56, 0.90)
-        badge:SetTextColor(0.88, 0.92, 1.00)
-    else
-        badgeBg:SetColorTexture(0.48, 0.32, 0.08, 0.88)
-        badge:SetTextColor(1.00, 0.88, 0.56)
-    end
-    local badgeText = (count > 99) and "99+" or tostring(count)
-    badge:SetText(badgeText)
-    local textW = badge:GetStringWidth() or 10
-    badgeFrame:SetWidth(math.max(18, math.ceil(textW) + 9))
+    Widgets.ApplySidebarPillBadge(badgeFrame, badgeBg, badge, count, kind)
 end
 
 ---@param index integer
@@ -1159,7 +1143,7 @@ local function getOrCreateSidebarRow(index)
     row.pinIcon = pinIcon
 
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    Widgets.ApplyChatFont(label, math.max(11, math.min(14, Store.GetChatFontSize() - 1)))
+    Widgets.ApplyChatFont(label, Widgets.GetSidebarFontSize())
     label:SetPoint("LEFT", row, "LEFT", 10, 0)
     label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     label:SetJustifyH("LEFT")
@@ -1495,10 +1479,12 @@ end
 
 function ChatUI.RenderSidebar()
     local entries = buildSidebarEntries()
-    local width = math.max(100, Widgets.GetMeasuredWidth(ui.sidebarScroll, Layout.CHAT_SIDEBAR_WIDTH - 10) - 2)
+    local showTrack = (ui.sidebarTrack and ui.sidebarTrack:IsShown()) and true or false
+    local fallbackW = (ui.sidebarWrap and Widgets.GetMeasuredWidth(ui.sidebarWrap, Layout.CHAT_SIDEBAR_WIDTH) or Layout.CHAT_SIDEBAR_WIDTH) - (showTrack and 9 or 4)
+    local width = math.max(100, Widgets.GetMeasuredWidth(ui.sidebarScroll, fallbackW))
     ui.sidebarChild:SetWidth(width)
 
-    local sideFontSz = math.max(11, math.min(14, Store.GetChatFontSize() - 1))
+    local sideFontSz = Widgets.GetSidebarFontSize()
     local yOffset = 2
     for i = 1, #entries do
         local e = entries[i]
@@ -1822,4 +1808,21 @@ function ChatUI.UpdateSidebarScrollLayout()
         return
     end
     Widgets.ApplyScrollHeight(ui.sidebarScroll, ui.sidebarChild, ui.updateSidebarScroll, state.sidebarContentHeight or 1)
+    if ui.sidebarWrap then
+        local showTrack = (ui.sidebarTrack and ui.sidebarTrack:IsShown()) and true or false
+        local rightInset = showTrack and -7 or -2
+        ui.sidebarScroll:ClearAllPoints()
+        ui.sidebarScroll:SetPoint("TOPLEFT", ui.sidebarWrap, "TOPLEFT", 2, -2)
+        ui.sidebarScroll:SetPoint("BOTTOMRIGHT", ui.sidebarWrap, "BOTTOMRIGHT", rightInset, 2)
+        local wrapW = Widgets.GetMeasuredWidth(ui.sidebarWrap, Layout.CHAT_SIDEBAR_WIDTH)
+        local targetW = math.max(100, wrapW - (showTrack and 9 or 4))
+        ui.sidebarChild:SetWidth(targetW)
+        local renderedCount = state.sidebarRenderedCount or 0
+        for i = 1, renderedCount do
+            local r = state.sidebarPool[i]
+            if r then
+                r:SetWidth(targetW)
+            end
+        end
+    end
 end
