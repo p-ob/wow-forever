@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: Harvester
+## Notes: Profession-aware gathering node recorder, map/minimap pins, farming route optimizer, directional waypoint HUD, and FarmHUD overlay.
+## Author: P-OB
+## Version: 0.1.0
+## X-AutoRelease: false
+## Category: P-OB
+## IconTexture: Interface\AddOns\Harvester\icon.tga
+## SavedVariables: HarvesterDB
+
+Util.lua
+Catalog.lua
+Professions.lua
+Store.lua
+Share.lua
+Route.lua
+Recorder.lua
+Pins.lua
+WaypointHUD.lua
+FarmHUD.lua
+UI.lua
+Commands.lua
+Events.lua
