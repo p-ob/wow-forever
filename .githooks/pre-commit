@@ -3,7 +3,7 @@ set -e
 
 # Only run tests & LuaLS lint when non-Markdown addon, test, or lint config files are staged
 STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
-if ! printf '%s\n' "$STAGED" | grep -vE '^addons/.*\.md$' | grep -qE '^(addons/|\.luarc\.json|scripts/lint\.ps1|scripts/test\.ps1)'; then
+if ! printf '%s\n' "$STAGED" | grep -vE '^addons/.*\.md$' | grep -qE '^(addons/|libs/|\.luarc\.json|scripts/lint\.ps1|scripts/test\.ps1)'; then
     exit 0
 fi
 

@@ -11,7 +11,8 @@
     "tools",
     "build",
     "dist",
-    "types"
+    "types",
+    "**/src/Libs"
   ],
   "diagnostics.globals": [
     "SlashCmdList",

@@ -30,6 +30,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $addonsRoot = Join-Path $repoRoot "addons"
+$libsRoot = Join-Path $repoRoot "libs"
 
 # Repo-relative path with forward slashes (works on every OS and in Lua's loadfile).
 function Get-RelativePath([string]$fullPath) {
@@ -90,7 +91,11 @@ if (-not $SkipStatic) {
                 # TOC entries use backslashes; normalize so the check also works on case-sensitive Unix filesystems.
                 $rel = $entry.Trim().Replace('\', '/')
                 $referencedSet[$rel.ToLowerInvariant()] = $true
-                $target = Join-Path $srcDir $rel
+                if ($rel -match '^(?i)Libs/([^/]+)/(.+)$') {
+                    $target = Join-Path (Join-Path $libsRoot $Matches[1]) $Matches[2]
+                } else {
+                    $target = Join-Path $srcDir $rel
+                }
                 if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
                     Write-Host "  FAIL: $($toc.Name) references missing file: $rel" -ForegroundColor Red
                     $tocFailures++
@@ -105,7 +110,10 @@ if (-not $SkipStatic) {
         # Reverse TOC check: ensure every non-meta .lua file under src/ is listed in at least one .toc
         if ($tocFiles.Count -gt 0) {
             $orphanFailures = 0
-            $srcLuaFiles = @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Sort-Object FullName)
+            $srcLuaFiles = @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Where-Object {
+                $r = $_.FullName.Substring($srcDir.Length).TrimStart('\', '/').Replace('\', '/')
+                $r -notmatch '^(?i)Libs/'
+            } | Sort-Object FullName)
             foreach ($f in $srcLuaFiles) {
                 $relFromSrc = $f.FullName.Substring($srcDir.Length).TrimStart('\', '/').Replace('\', '/')
                 if ($f.Name -ieq "Types.lua") {
@@ -164,13 +172,22 @@ if (-not $SkipStatic) {
         }
     }
 
-    # 2. Scan addon source files for Lua 5.2+ constructs and WoW: Forever engine gotchas
+    # 2. Scan addon source files and shared libs for Lua 5.2+ constructs and WoW: Forever engine gotchas
     $luaFiles = @()
     foreach ($addonDirObj in $addonDirs) {
         $srcDir = Join-Path $addonDirObj.FullName "src"
         if (Test-Path $srcDir) {
-            $luaFiles += @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Sort-Object FullName)
+            $luaFiles += @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Where-Object {
+                $r = $_.FullName.Substring($srcDir.Length).TrimStart('\', '/').Replace('\', '/')
+                $r -notmatch '^(?i)Libs/'
+            } | Sort-Object FullName)
         }
+    }
+    if (Test-Path $libsRoot) {
+        $luaFiles += @(Get-ChildItem $libsRoot -Recurse -Filter "*.lua" | Where-Object {
+            $r = $_.FullName.Substring($libsRoot.Length).TrimStart('\', '/').Replace('\', '/')
+            $r -notmatch '(?i)(^|/)tests/'
+        } | Sort-Object FullName)
     }
     $scanFailures = 0
     foreach ($f in $luaFiles) {
@@ -254,10 +271,26 @@ if ($Quiet) {
 if ($Filter) {
     $runnerArgs += "filter=$Filter"
 }
+if (Test-Path $libsRoot) {
+    foreach ($f in @(Get-ChildItem $libsRoot -Recurse -Filter "*.lua" | Where-Object {
+        $r = $_.FullName.Substring($libsRoot.Length).TrimStart('\', '/').Replace('\', '/')
+        $r -notmatch '(?i)(^|/)tests/'
+    } | Sort-Object FullName)) {
+        $runnerArgs += "compile=$(Get-RelativePath $f.FullName)"
+    }
+    if (-not $Addon) {
+        foreach ($f in @(Get-ChildItem $libsRoot -Recurse -Filter "*.tests.lua" | Sort-Object FullName)) {
+            $runnerArgs += "test=$(Get-RelativePath $f.FullName)"
+        }
+    }
+}
 foreach ($addonDirObj in $addonDirs) {
     $srcDir = Join-Path $addonDirObj.FullName "src"
     if (Test-Path $srcDir) {
-        foreach ($f in @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Sort-Object FullName)) {
+        foreach ($f in @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Where-Object {
+            $r = $_.FullName.Substring($srcDir.Length).TrimStart('\', '/').Replace('\', '/')
+            $r -notmatch '^(?i)Libs/'
+        } | Sort-Object FullName)) {
             $runnerArgs += "compile=$(Get-RelativePath $f.FullName)"
         }
     }

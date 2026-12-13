@@ -30,6 +30,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $addonsRoot = Join-Path $repoRoot "addons"
+$libsRoot = Join-Path $repoRoot "libs"
 $outPath = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $repoRoot $OutDir }
 
 if (-not (Test-Path $outPath)) {
@@ -64,8 +65,33 @@ function Package-Addon([string]$name, [string]$versionOverride) {
     }
 
     $files = @(Get-ChildItem -Path $srcDir -Recurse -File |
-        Where-Object { $excludeNames -notcontains $_.Name } |
+        Where-Object {
+            $rel = $_.FullName.Substring($srcDir.Length).TrimStart('\', '/')
+            ($excludeNames -notcontains $_.Name) -and ($rel -notmatch '^(?i)Libs[\\/]')
+        } |
         Sort-Object FullName)
+
+    # Resolve any embedded shared library files referenced in the TOC under Libs\<LibName>\...
+    $embeddedEntries = [System.Collections.Generic.List[object]]::new()
+    $seenEmbedded = @{}
+    $tocEntries = @(Get-Content $tocPath | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith("#") })
+    foreach ($entry in $tocEntries) {
+        $rel = $entry.Trim().Replace('\', '/')
+        if ($rel -match '^(?i)Libs/([^/]+)/(.+)$') {
+            $libName = $Matches[1]
+            $libSubPath = $Matches[2]
+            $libFile = Join-Path (Join-Path $libsRoot $libName) $libSubPath
+            if (-not (Test-Path -LiteralPath $libFile -PathType Leaf)) {
+                throw "Embedded library file not found for ${name}: $libFile (referenced as $rel)"
+            }
+            $zipRel = "Libs/$libName/$libSubPath"
+            $key = $zipRel.ToLowerInvariant()
+            if (-not $seenEmbedded.ContainsKey($key)) {
+                $seenEmbedded[$key] = $true
+                $embeddedEntries.Add([PSCustomObject]@{ FullName = $libFile; Rel = $zipRel })
+            }
+        }
+    }
 
     $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
@@ -79,12 +105,22 @@ function Package-Addon([string]$name, [string]$versionOverride) {
                 [System.IO.Compression.CompressionLevel]::Optimal
             ) | Out-Null
         }
+        foreach ($e in $embeddedEntries) {
+            $entryName = "$name/$($e.Rel)"
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zip,
+                $e.FullName,
+                $entryName,
+                [System.IO.Compression.CompressionLevel]::Optimal
+            ) | Out-Null
+        }
     } finally {
         $zip.Dispose()
     }
 
+    $totalFiles = $files.Count + $embeddedEntries.Count
     $sizeKB = [Math]::Round((Get-Item $zipPath).Length / 1KB, 1)
-    Write-Host "Packaged $name -> $zipPath ($($files.Count) files, ${sizeKB} KB)" -ForegroundColor Green
+    Write-Host "Packaged $name -> $zipPath ($totalFiles files, ${sizeKB} KB)" -ForegroundColor Green
 }
 
 if ($All) {

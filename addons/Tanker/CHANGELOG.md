@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- Migrated Tanker's HUD theme palette and border helper (`UI.lua`) to the embedded shared `POBUI` library (`libs/POBUI/`) (#164).
 - Overhauled the Tanker HUD to match WoW: Forever and the P-OB addon aesthetic: carved stone (`UI-Background-Rock`) backdrop, marble header bar (`UI-Background-Marble`), antique bronze/gold borders, native WoW role and class icons on threat and healer bars, and a header lock toggle button.
 - Improved HUD combat readability and stability: anchored frame growth from the top edge to prevent vertical jumping, bounded bar/header text to prevent overlap, pinned the player's own threat row when ranked below `maxRows`, class-colored the Safe Mode aggro holder directly on the bar, upgraded the Pack Aggro strip with a segmented status bar and loose-mob target callout, added hover tooltips for Pack Aggro and multi-healer lists, and added pulsing urgency glows plus audio alerts for healer aggro and loose pack mobs.
 

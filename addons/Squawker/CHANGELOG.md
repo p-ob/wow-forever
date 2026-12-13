@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Changed
+- **Shared POBUI library** (#164): Extracted the core warm-stone/gold theme palette and generic UI widget primitives (window chrome, buttons, tabs, inputs, search boxes, scroll panes, context menus, and copy/prompt dialogs) into the embedded shared library `libs/POBUI/` and migrated Squawker's theme, widgets, and copy dialog to consume it.
 - **Consistent Chat and Social side navigation** (#166):
   - Aligned the Social tab's left navigation rail with the Chat sidebar's visual language: full-height dark recessed panel (`CONTROL_BG`), matching adaptive width (`160px` base, scaling up to `240px` on wide windows so switching between Chat and Social no longer shifts the rail), subtle antique-gold uppercase section headers with matching divider spacing, contiguous `24px` nav rows with `2px` gold active accent bars and crisp white active labels, chat-font sizing, gold unread/alert pill badges with left unread pips for pending friend requests and unread guild chat, a flat dark presence status picker matching the rail, and symmetric scroll-gutter insets on both Chat and Social sidebars when not scrolling.
 - **Internal codebase refactoring & deduplication**:

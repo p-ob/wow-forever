@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - "addons/**"
+      - "libs/**"
       - "scripts/**"
       - ".luarc.json"
       - ".github/workflows/test.yml"
   pull_request:
     paths:
       - "addons/**"
+      - "libs/**"
       - "scripts/**"
       - ".luarc.json"
       - ".github/workflows/test.yml"

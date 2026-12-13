@@ -153,6 +153,7 @@ local function loadTanker()
     end
 
     local ns = {}
+    Mock.LoadPOBUI("Tanker")
     Mock.LoadModule("addons/Tanker/src/Util.lua", "Tanker", ns)
     Mock.LoadModule("addons/Tanker/src/Store.lua", "Tanker", ns)
     Mock.LoadModule("addons/Tanker/src/Threat.lua", "Tanker", ns)

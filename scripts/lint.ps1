@@ -24,6 +24,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $luarcPath = Join-Path $repoRoot ".luarc.json"
 $addonsDir = Join-Path $repoRoot "addons"
+$libsDir = Join-Path $repoRoot "libs"
 $typesDir = Join-Path $repoRoot "types"
 
 function Resolve-LuaLS([string]$explicit) {
@@ -107,15 +108,14 @@ $checkOut = Join-Path $tempDir "check.json"
 
 try {
     $cfgObj = Get-Content -LiteralPath $luarcPath -Raw | ConvertFrom-Json
-    $libs = [System.Collections.Generic.List[string]]::new()
-    $libs.Add($wowApi)
+    $baseLibs = [System.Collections.Generic.List[string]]::new()
+    $baseLibs.Add($wowApi)
     if (Test-Path -LiteralPath $typesDir) {
-        $libs.Add($typesDir)
+        $baseLibs.Add($typesDir)
     }
-    if ($cfgObj.PSObject.Properties["workspace.library"]) {
-        $cfgObj."workspace.library" = @($libs)
-    } else {
-        $cfgObj | Add-Member -NotePropertyName "workspace.library" -NotePropertyValue @($libs)
+    $addonLibs = [System.Collections.Generic.List[string]]::new($baseLibs)
+    if (Test-Path -LiteralPath $libsDir) {
+        $addonLibs.Add($libsDir)
     }
     $builtinDisable = [ordered]@{
         basic   = "disable"
@@ -133,7 +133,19 @@ try {
     } else {
         $cfgObj | Add-Member -NotePropertyName "runtime.builtin" -NotePropertyValue $builtinDisable
     }
+    if ($cfgObj.PSObject.Properties["workspace.library"]) {
+        $cfgObj."workspace.library" = @($addonLibs)
+    } else {
+        $cfgObj | Add-Member -NotePropertyName "workspace.library" -NotePropertyValue @($addonLibs)
+    }
     $cfgObj | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $tmpConfig -Encoding utf8
+
+    $libsConfig = Join-Path $tempDir "luarc-libs.json"
+    $libsCheckOut = Join-Path $tempDir "check-libs.json"
+    if (Test-Path -LiteralPath $libsDir) {
+        $cfgObj."workspace.library" = @($baseLibs)
+        $cfgObj | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $libsConfig -Encoding utf8
+    }
 
     Write-Host "=== LuaLS Diagnostics ($CheckLevel+) ===" -ForegroundColor Cyan
     Write-Host "  LuaLS:   $luals" -ForegroundColor DarkGray
@@ -145,43 +157,62 @@ try {
         throw "lua-language-server exited with code $LASTEXITCODE without producing $checkOut"
     }
 
-    if ($JsonOut -and (Test-Path -LiteralPath $checkOut)) {
-        Copy-Item -LiteralPath $checkOut -Destination $JsonOut -Force
+    if (Test-Path -LiteralPath $libsDir) {
+        $libsLogDir = Join-Path $tempDir "libs-log"
+        New-Item -ItemType Directory -Path $libsLogDir -Force | Out-Null
+        $libsOutput = & $luals --check $libsDir --checklevel=$CheckLevel --configpath=$libsConfig --logpath=$libsLogDir --check_out_path=$libsCheckOut 2>&1
+        if ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath $libsCheckOut)) {
+            $libsOutput | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
+            throw "lua-language-server (libs/) exited with code $LASTEXITCODE without producing $libsCheckOut"
+        }
     }
 
-    if (-not (Test-Path -LiteralPath $checkOut)) {
-        Write-Host "  PASS: 0 warnings/errors across addons/" -ForegroundColor Green
-        exit 0
-    }
-
-    $raw = Get-Content -LiteralPath $checkOut -Raw
-    if ([string]::IsNullOrWhiteSpace($raw) -or $raw.Trim() -eq "[]") {
-        Write-Host "  PASS: 0 warnings/errors across addons/" -ForegroundColor Green
-        exit 0
-    }
-
-    $results = $raw | ConvertFrom-Json
     $total = 0
     $fileCount = 0
     $repoUriPrefix = ([System.Uri]($repoRoot + [System.IO.Path]::DirectorySeparatorChar)).AbsoluteUri
+    $mergedDiags = [ordered]@{}
 
-    foreach ($prop in $results.PSObject.Properties) {
-        $diags = @($prop.Value)
-        if ($diags.Count -eq 0) { continue }
-        $fileCount++
-        $relPath = [System.Uri]::UnescapeDataString($prop.Name)
-        if ($relPath.StartsWith($repoUriPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-            $relPath = $relPath.Substring($repoUriPrefix.Length)
-        } else {
-            $relPath = $relPath -replace '^file:///?', ''
+    $checkFiles = @($checkOut)
+    if (Test-Path -LiteralPath $libsCheckOut) {
+        $checkFiles += $libsCheckOut
+    }
+
+    foreach ($cf in $checkFiles) {
+        if (-not (Test-Path -LiteralPath $cf)) { continue }
+        $raw = Get-Content -LiteralPath $cf -Raw
+        if ([string]::IsNullOrWhiteSpace($raw) -or $raw.Trim() -eq "[]") { continue }
+        $results = $raw | ConvertFrom-Json
+        foreach ($prop in $results.PSObject.Properties) {
+            $diags = @($prop.Value)
+            if ($diags.Count -eq 0) { continue }
+            if ($mergedDiags.Contains($prop.Name)) {
+                $mergedDiags[$prop.Name] = @($mergedDiags[$prop.Name]) + $diags
+            } else {
+                $mergedDiags[$prop.Name] = $diags
+            }
+            $fileCount++
+            $relPath = [System.Uri]::UnescapeDataString($prop.Name)
+            if ($relPath.StartsWith($repoUriPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $relPath = $relPath.Substring($repoUriPrefix.Length)
+            } else {
+                $relPath = $relPath -replace '^file:///?', ''
+            }
+            foreach ($d in $diags) {
+                $total++
+                $line = ($d.range.start.line + 1)
+                $col = ($d.range.start.character + 1)
+                $sev = if ($d.severity -eq 1) { "Error" } else { "Warning" }
+                $msg = ($d.message -replace "`r?`n", " ")
+                Write-Host ("  {0}:{1}:{2} [{3}] ({4}) {5}" -f $relPath, $line, $col, $sev, $d.code, $msg) -ForegroundColor Red
+            }
         }
-        foreach ($d in $diags) {
-            $total++
-            $line = ($d.range.start.line + 1)
-            $col = ($d.range.start.character + 1)
-            $sev = if ($d.severity -eq 1) { "Error" } else { "Warning" }
-            $msg = ($d.message -replace "`r?`n", " ")
-            Write-Host ("  {0}:{1}:{2} [{3}] ({4}) {5}" -f $relPath, $line, $col, $sev, $d.code, $msg) -ForegroundColor Red
+    }
+
+    if ($JsonOut) {
+        if ($mergedDiags.Count -gt 0) {
+            $mergedDiags | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $JsonOut -Encoding utf8
+        } else {
+            "[]" | Set-Content -LiteralPath $JsonOut -Encoding utf8
         }
     }
 
@@ -190,7 +221,7 @@ try {
         exit 1
     }
 
-    Write-Host "  PASS: 0 warnings/errors across addons/" -ForegroundColor Green
+    Write-Host "  PASS: 0 warnings/errors across addons/ and libs/" -ForegroundColor Green
     exit 0
 }
 finally {

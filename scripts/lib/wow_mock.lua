@@ -411,6 +411,7 @@ end
 
 function Mock.Reset()
     restoreStubs()
+    _G["POBUI"] = nil
     state.now = 1795920000
     state.realm = "Camelot"
     state.playerName = "Aria"
@@ -761,6 +762,13 @@ function Mock.LoadModule(path, addonName, ns)
     return chunk(addonName, ns)
 end
 
+---Loads the shared POBUI library (`libs/POBUI/Theme.lua` and `libs/POBUI/Widgets.lua`).
+function Mock.LoadPOBUI(addonName)
+    Mock.LoadModule("libs/POBUI/Theme.lua", addonName or "POBUI", {})
+    Mock.LoadModule("libs/POBUI/Widgets.lua", addonName or "POBUI", {})
+    return _G["POBUI"]
+end
+
 ---Parses a `.toc` file and loads every referenced `.lua` file in exact TOC order.
 function Mock.LoadAddonFromTOC(tocPath, addonName, ns)
     ns = ns or {}
@@ -776,6 +784,15 @@ function Mock.LoadAddonFromTOC(tocPath, addonName, ns)
             local rel = line:gsub("\\", "/")
             if rel:sub(-4):lower() == ".lua" then
                 local fullPath = baseDir .. rel
+                local probe = io.open(fullPath, "r")
+                if probe then
+                    probe:close()
+                else
+                    local libSub = rel:match("^[Ll]ibs/(.+)$")
+                    if libSub then
+                        fullPath = "libs/" .. libSub
+                    end
+                end
                 Mock.LoadModule(fullPath, addonName, ns)
                 table.insert(loaded, rel)
             end
@@ -787,6 +804,7 @@ end
 
 ---Creates a fresh Squawker namespace loaded with Constants, Util, and Store (plus optional split modules).
 function Mock.LoadSquawkerCore()
+    Mock.LoadPOBUI("Squawker")
     local ns = {}
     local base = "addons/Squawker/src/"
     local files = {

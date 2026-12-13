@@ -3,6 +3,9 @@
 docs/api.json
 types/WowForeverAPI.lua
 
+# Local dev junctions for embedded shared libraries (created by scripts/install.ps1)
+addons/*/src/Libs/
+
 # Packaging / build outputs
 build/
 dist/
