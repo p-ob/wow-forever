@@ -4,6 +4,8 @@ local _, ns = ...
 local Pins = {}
 ns.Pins = Pins
 
+local Safe = POBCore.Safe
+
 local worldMapOverlay = nil
 local worldMapPinPool = {}
 local worldMapLinePool = {}
@@ -28,8 +30,9 @@ local function getWorldMapCanvas()
     if not wmf then
         return nil
     end
-    if wmf.GetCanvas then
-        return wmf:GetCanvas()
+    local ok, canvas = Safe.TryMethod(wmf, "GetCanvas")
+    if ok and canvas then
+        return canvas
     end
     if wmf.ScrollContainer and wmf.ScrollContainer.Child then
         return wmf.ScrollContainer.Child
@@ -41,29 +44,29 @@ local function getWorldMapZoomPercent(wmf)
     if not wmf then
         return 0
     end
-    if wmf.GetCanvasZoomPercent then
-        return wmf:GetCanvasZoomPercent() or 0
+    local ok, pct = Safe.TryMethod(wmf, "GetCanvasZoomPercent")
+    if ok and type(pct) == "number" then
+        return pct
     end
-    if wmf.ScrollContainer and wmf.ScrollContainer.GetZoomPercent then
-        return wmf.ScrollContainer:GetZoomPercent() or 0
+    local ok2, pct2 = Safe.TryMethod(wmf.ScrollContainer, "GetZoomPercent")
+    if ok2 and type(pct2) == "number" then
+        return pct2
     end
     return 0
 end
 
 local function getWorldMapCanvasScale(wmf)
-    if wmf and wmf.ScrollContainer and wmf.ScrollContainer.GetCanvasScale then
-        local s = wmf.ScrollContainer:GetCanvasScale()
-        if s and s > 0 then
-            return s
-        end
+    local ok, s = Safe.TryMethod(wmf and wmf.ScrollContainer, "GetCanvasScale")
+    if ok and type(s) == "number" and s > 0 then
+        return s
     end
     return 1
 end
 
 local function getMapType(mapID)
-    if mapID and C_Map and C_Map.GetMapInfo then
-        local info = C_Map.GetMapInfo(mapID)
-        if info and type(info.mapType) == "number" then
+    if mapID then
+        local ok, info = Safe.TryCall(C_Map and C_Map.GetMapInfo, mapID)
+        if ok and info and type(info.mapType) == "number" then
             return info.mapType
         end
     end
@@ -207,8 +210,8 @@ function Pins.RefreshWorldMap()
         return
     end
 
-    local mapID = wmf.GetMapID and wmf:GetMapID() or nil
-    if not mapID then
+    local okMap, mapID = Safe.TryMethod(wmf, "GetMapID")
+    if not okMap or not mapID then
         return
     end
 
@@ -377,7 +380,7 @@ function Pins.UpdateMinimap()
         Pins.RefreshWorldMap()
     end
 
-    local viewRadiusYards = (C_Minimap and C_Minimap.GetViewRadius and C_Minimap.GetViewRadius()) or 140
+    local viewRadiusYards = Safe.TryNumber(C_Minimap and C_Minimap.GetViewRadius) or 140
     if viewRadiusYards <= 0 then
         viewRadiusYards = 140
     end
@@ -385,14 +388,11 @@ function Pins.UpdateMinimap()
     local minimapRadiusPx = (minimap:GetWidth() or 140) * 0.46
     local mapW, mapH = ns.Util.GetMapSizeYards(mapID)
 
-    local rotateMinimap = false
-    if C_CVar and C_CVar.GetCVarBool then
-        rotateMinimap = C_CVar.GetCVarBool("rotateMinimap") == true
-    end
-    if rotateMinimap and C_Minimap and C_Minimap.IsRotateMinimapIgnored and C_Minimap.IsRotateMinimapIgnored() then
+    local rotateMinimap = Safe.TryBool(C_CVar and C_CVar.GetCVarBool, "rotateMinimap") == true
+    if rotateMinimap and Safe.TryBool(C_Minimap and C_Minimap.IsRotateMinimapIgnored) then
         rotateMinimap = false
     end
-    local facing = rotateMinimap and (GetPlayerFacing and GetPlayerFacing() or 0) or 0
+    local facing = rotateMinimap and (Safe.TryNumber(GetPlayerFacing) or 0) or 0
     local cosF = math.cos(-facing)
     local sinF = math.sin(-facing)
 

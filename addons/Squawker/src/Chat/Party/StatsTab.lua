@@ -4,6 +4,7 @@ local _, ns = ...
 local Theme = ns.Theme
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 local Actions = ns.Actions
 local Widgets = ns.Widgets
 local ChatWindow = ns.UI.ChatWindow --[[@as SquawkerChatWindow]]
@@ -787,7 +788,7 @@ function ChatUI.RenderPartyStats(party)
                 subRow.bar:SetStatusBarColor(0.78, 0.64, 0.34, 0.22)
 
                 if sp.maxAmount ~= nil and sp.totalAmount ~= nil then
-                    if sp.amountIsSecret or (issecretvalue and issecretvalue(sp.maxAmount)) then
+                    if sp.amountIsSecret or Safe.IsSecret(sp.maxAmount) then
                         subRow.bar:SetMinMaxValues(0, sp.maxAmount)
                         subRow.bar:SetValue(sp.totalAmount)
                     elseif type(sp.maxAmount) == "number" and sp.maxAmount > 0 and type(sp.totalAmount) == "number" then

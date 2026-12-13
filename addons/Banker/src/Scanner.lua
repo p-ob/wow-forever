@@ -5,6 +5,8 @@ local _, ns = ...
 local Scanner = {}
 ns.Scanner = Scanner
 
+local Safe = POBCore.Safe
+
 local bankOpen = false
 local hasScannedThisSession = false
 local liveBankReliable = false
@@ -43,11 +45,12 @@ function Scanner.GetCharacterBankBagIDs()
 
     local cBank = _G.C_Bank
     local enum = _G.Enum
-    if type(cBank) == "table" and type(cBank.FetchPurchasedBankTabIDs) == "function"
-        and type(enum) == "table" and type(enum.BankType) == "table"
-        and enum.BankType.Character ~= nil
-    then
-        local ok, tabIDs = pcall(cBank.FetchPurchasedBankTabIDs, enum.BankType.Character)
+    local characterBankType = type(enum) == "table" and type(enum.BankType) == "table" and enum.BankType.Character or nil
+    if characterBankType ~= nil then
+        local ok, tabIDs = Safe.TryCall(
+            type(cBank) == "table" and cBank.FetchPurchasedBankTabIDs or nil,
+            characterBankType
+        )
         if ok and type(tabIDs) == "table" then
             for i = 1, #tabIDs do
                 ns.Util.AppendBagID(bagIDs, seen, tabIDs[i])
@@ -111,26 +114,17 @@ end
 ---@param itemID integer
 ---@return integer?
 function Scanner.GetLiveBankCount(itemID)
-    if Scanner.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
+    if Safe.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
         return nil
     end
 
     local cItem = _G.C_Item
-    if type(cItem) ~= "table" or type(cItem.GetItemCount) ~= "function" then
-        return nil
-    end
-
-    ---@type fun(itemInfo: number, includeBank?: boolean, includeUses?: boolean, includeReagentBank?: boolean, includeAccountBank?: boolean): number
-    local getItemCount = cItem.GetItemCount
+    local getItemCount = type(cItem) == "table" and cItem.GetItemCount or nil
 
     -- Current character only: include character bank & reagent bank, exclude account/warbank.
-    local totalWithBank = getItemCount(itemID, true, false, true, false)
-    local bagsOnly = getItemCount(itemID, false, false, false, false)
-
-    if Scanner.IsSecret(totalWithBank) or Scanner.IsSecret(bagsOnly) then
-        return nil
-    end
-    if type(totalWithBank) ~= "number" or type(bagsOnly) ~= "number" then
+    local totalWithBank = Safe.TryNumber(getItemCount, itemID, true, false, true, false)
+    local bagsOnly = Safe.TryNumber(getItemCount, itemID, false, false, false, false)
+    if not totalWithBank or not bagsOnly then
         return nil
     end
 

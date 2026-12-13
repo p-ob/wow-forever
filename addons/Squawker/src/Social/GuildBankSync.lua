@@ -4,6 +4,7 @@ local _, ns = ...
 local Util = ns.Util
 local Store = ns.Store
 local Comm = ns.Comm
+local Safe = POBCore.Safe
 
 ---@class SquawkerGuildBankSync
 local GuildBankSync = {}
@@ -186,11 +187,9 @@ end
 
 ---@return integer?
 local function getLocalGuildRankIndex()
-    if GetGuildInfo then
-        local ok, _, _, rankIndex = pcall(GetGuildInfo, "player")
-        if ok and not Util.HasSecret(rankIndex) and type(rankIndex) == "number" then
-            return rankIndex
-        end
+    local ok, _, _, rankIndex = Safe.TryCall(GetGuildInfo, "player")
+    if ok and type(rankIndex) == "number" then
+        return rankIndex
     end
     return nil
 end
@@ -205,12 +204,12 @@ function GuildBankSync.GetGuildMemberRank(senderKey)
     local normSender = Util.NormalizePlayer(senderKey):lower()
     local shortSender = Util.StripRealm(normSender):lower()
 
-    if GetNumGuildMembers and GetGuildRosterInfo then
-        local okNum, total = pcall(GetNumGuildMembers)
-        if okNum and not Util.HasSecret(total) and type(total) == "number" and total > 0 then
+    if GetGuildRosterInfo then
+        local total = Safe.TryNumber(GetNumGuildMembers)
+        if total and total > 0 then
             for i = 1, total do
-                local okRow, fullName, _, rankIndex = pcall(GetGuildRosterInfo, i)
-                if okRow and not Util.HasSecret(fullName, rankIndex) and type(fullName) == "string" and fullName ~= "" then
+                local okRow, fullName, _, rankIndex = Safe.TryCall(GetGuildRosterInfo, i)
+                if okRow and type(fullName) == "string" and fullName ~= "" then
                     local normMember = Util.NormalizePlayer(fullName):lower()
                     if normMember == normSender or Util.StripRealm(normMember):lower() == shortSender then
                         return true, (type(rankIndex) == "number") and rankIndex or nil
@@ -248,11 +247,9 @@ function GuildBankSync.CanLocalPlayerViewTab(tabIndex, localSnap)
     if type(tabIndex) ~= "number" or tabIndex < 1 or tabIndex > MAX_TABS then
         return false
     end
-    if GetGuildBankTabInfo then
-        local ok, name, _, isViewable = pcall(GetGuildBankTabInfo, tabIndex)
-        if ok and not Util.HasSecret(name, isViewable) and type(name) == "string" and name ~= "" then
-            return isViewable and true or false
-        end
+    local ok, name, _, isViewable = Safe.TryCall(GetGuildBankTabInfo, tabIndex)
+    if ok and type(name) == "string" and name ~= "" then
+        return isViewable and true or false
     end
     local selfGuid = Util.GetSelfGUID and Util.GetSelfGUID() or nil
     if type(selfGuid) == "string" and selfGuid ~= "" and type(localSnap) == "table" and type(localSnap.charPermissions) == "table" then
@@ -290,13 +287,10 @@ function GuildBankSync.CanRankViewTab(rankIndex, tabIndex, localSnap)
     -- Read-only query via GuildControlSetRank + GetGuildBankTabPermissions (only when GuildControlUI is not open).
     local gcUI = _G["GuildControlUI"]
     local gcShown = (type(gcUI) == "table" and gcUI.IsShown) and gcUI:IsShown() or false
-    if not gcShown and type(_G["GuildControlSetRank"]) == "function" and type(_G["GetGuildBankTabPermissions"]) == "function" then
-        local okSet = pcall(_G["GuildControlSetRank"], rankIndex + 1)
-        if okSet then
-            local okPerm, isViewable = pcall(_G["GetGuildBankTabPermissions"], tabIndex)
-            if okPerm and not Util.HasSecret(isViewable) then
-                return isViewable and true or false
-            end
+    if not gcShown and Safe.TryCall(_G["GuildControlSetRank"], rankIndex + 1) then
+        local okPerm, isViewable = Safe.TryCall(_G["GetGuildBankTabPermissions"], tabIndex)
+        if okPerm then
+            return isViewable and true or false
         end
     end
     return false

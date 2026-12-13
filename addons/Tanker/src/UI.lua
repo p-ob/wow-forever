@@ -19,6 +19,7 @@ local LAYOUT = {
     ALERT_THROTTLE_SECONDS = 3.0,
 }
 
+local Safe = POBCore.Safe
 local SharedTheme = _G["POBUI"].Theme
 local SharedWidgets = _G["POBUI"].Widgets
 
@@ -77,63 +78,38 @@ local state = {
 
 ---@return number
 local function now()
-    if type(_G.GetTime) == "function" then
-        return _G.GetTime()
-    end
-    return 0
+    return Safe.TryNumber(_G.GetTime) or 0
 end
 
 ---@return boolean
 local function isInCombat()
-    if type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() == true then
+    if Safe.TryBool(_G.InCombatLockdown) == true then
         return true
     end
-    if type(_G.UnitAffectingCombat) == "function" then
-        local c = _G.UnitAffectingCombat("player")
-        if not ns.Util.IsSecret(c) and c == true then
-            return true
-        end
-    end
-    return false
+    return Safe.TryBool(_G.UnitAffectingCombat, "player") == true
 end
 
 ---@return boolean
 local function isInAnyGroup()
-    if type(_G.IsInRaid) == "function" and _G.IsInRaid() == true then
-        return true
-    end
-    if type(_G.IsInGroup) == "function" and _G.IsInGroup() == true then
-        return true
-    end
-    return false
+    return Safe.TryBool(_G.IsInRaid) == true or Safe.TryBool(_G.IsInGroup) == true
 end
 
 ---@param fs any
 local function styleFontString(fs)
-    if type(fs.SetShadowOffset) == "function" then
-        fs:SetShadowOffset(1, -1)
-    end
-    if type(fs.SetShadowColor) == "function" then
-        fs:SetShadowColor(0, 0, 0, 1)
-    end
-    if type(fs.SetWordWrap) == "function" then
-        fs:SetWordWrap(false)
-    end
+    Safe.TryMethod(fs, "SetShadowOffset", 1, -1)
+    Safe.TryMethod(fs, "SetShadowColor", 0, 0, 0, 1)
+    Safe.TryMethod(fs, "SetWordWrap", false)
 end
 
 ---@param tex any
 ---@param path string
 ---@param crop boolean
 local function applyIconTexture(tex, path, crop)
-    if type(tex.SetTexture) == "function" then
-        tex:SetTexture(path)
-    end
-    if type(tex.SetTexCoord) == "function" then
-        if crop then
-            tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        else
-            tex:SetTexCoord(0, 1, 0, 1)
-        end
+    Safe.TryMethod(tex, "SetTexture", path)
+    if crop then
+        Safe.TryMethod(tex, "SetTexCoord", 0.08, 0.92, 0.08, 0.92)
+    else
+        Safe.TryMethod(tex, "SetTexCoord", 0, 1, 0, 1)
     end
 end
 
@@ -165,10 +141,6 @@ end
 
 ---@param soundKey "click"|"warning"|"danger"
 local function playSound(soundKey)
-    local playSoundFn = _G.PlaySound
-    if type(playSoundFn) ~= "function" then
-        return
-    end
     local kit = _G.SOUNDKIT
     if type(kit) ~= "table" then
         return
@@ -182,7 +154,7 @@ local function playSound(soundKey)
         soundID = kit.READY_CHECK or kit.UI_BNET_TOAST or kit.IG_MAINMENU_OPTION_CHECKBOX_ON
     end
     if soundID then
-        pcall(playSoundFn, soundID, "Master")
+        Safe.TryCall(_G.PlaySound, soundID, "Master")
     end
 end
 
@@ -237,34 +209,30 @@ end
 local function anchorToTopLeft(frame, requireBounds)
     local curDB = ns.Store.GetDB()
     local uiParent = _G.UIParent
-    if type(frame.GetLeft) == "function"
-        and type(frame.GetTop) == "function"
-        and type(uiParent) == "table"
-        and type(uiParent.GetTop) == "function"
+    local okLeft, left = Safe.TryMethod(frame, "GetLeft")
+    local okTop, top = Safe.TryMethod(frame, "GetTop")
+    local okUiTop, uiTop = Safe.TryMethod(uiParent, "GetTop")
+    if okLeft and okTop and okUiTop
+        and type(left) == "number" and type(top) == "number" and type(uiTop) == "number"
     then
-        local left = frame:GetLeft()
-        local top = frame:GetTop()
-        local uiTop = uiParent:GetTop()
-        if type(left) == "number" and type(top) == "number" and type(uiTop) == "number" then
-            local frameScale = type(frame.GetEffectiveScale) == "function" and frame:GetEffectiveScale() or 1
-            local parentScale = type(uiParent.GetEffectiveScale) == "function" and uiParent:GetEffectiveScale() or 1
-            if type(frameScale) ~= "number" or frameScale <= 0 then
-                frameScale = 1
-            end
-            if type(parentScale) ~= "number" or parentScale <= 0 then
-                parentScale = 1
-            end
-            local uiTopInFrameSpace = uiTop * (parentScale / frameScale)
-            local offsetX = math.floor(left + 0.5)
-            local offsetY = math.floor((top - uiTopInFrameSpace) + 0.5)
-            frame:ClearAllPoints()
-            frame:SetPoint("TOPLEFT", uiParent, "TOPLEFT", offsetX, offsetY)
-            curDB.point = "TOPLEFT"
-            curDB.relPoint = "TOPLEFT"
-            curDB.x = offsetX
-            curDB.y = offsetY
-            return
+        local okFScale, frameScale = Safe.TryMethod(frame, "GetEffectiveScale")
+        local okPScale, parentScale = Safe.TryMethod(uiParent, "GetEffectiveScale")
+        if not okFScale or type(frameScale) ~= "number" or frameScale <= 0 then
+            frameScale = 1
         end
+        if not okPScale or type(parentScale) ~= "number" or parentScale <= 0 then
+            parentScale = 1
+        end
+        local uiTopInFrameSpace = uiTop * (parentScale / frameScale)
+        local offsetX = math.floor(left + 0.5)
+        local offsetY = math.floor((top - uiTopInFrameSpace) + 0.5)
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", uiParent, "TOPLEFT", offsetX, offsetY)
+        curDB.point = "TOPLEFT"
+        curDB.relPoint = "TOPLEFT"
+        curDB.x = offsetX
+        curDB.y = offsetY
+        return
     end
     if requireBounds then
         return
@@ -464,15 +432,11 @@ local function showHealerTooltip(owner)
         else
             statusText = "--%"
         end
-        if type(tooltip.AddDoubleLine) == "function" then
-            tooltip:AddDoubleLine(nameText, statusText, 1, 1, 1, 1, 1, 1)
-        elseif type(tooltip.AddLine) == "function" then
-            tooltip:AddLine(nameText .. "  " .. statusText, 1, 1, 1)
+        if not Safe.TryMethod(tooltip, "AddDoubleLine", nameText, statusText, 1, 1, 1, 1, 1, 1) then
+            Safe.TryMethod(tooltip, "AddLine", nameText .. "  " .. statusText, 1, 1, 1)
         end
     end
-    if type(tooltip.Show) == "function" then
-        tooltip:Show()
-    end
+    Safe.TryMethod(tooltip, "Show")
 end
 
 ---@param owner any
@@ -508,26 +472,30 @@ local function showPackTooltip(owner)
         if m.targetName and m.state ~= "secure" then
             left = left .. " |cff8c7853->|r " .. ns.Util.ClassColorText(m.targetName, m.targetClass)
         end
-        if type(tooltip.AddDoubleLine) == "function" then
-            tooltip:AddDoubleLine(left, stateTag, 0.92, 0.86, 0.72, 1, 1, 1)
-        elseif type(tooltip.AddLine) == "function" then
-            tooltip:AddLine(left .. " (" .. stateTag .. ")", 0.92, 0.86, 0.72)
+        if not Safe.TryMethod(tooltip, "AddDoubleLine", left, stateTag, 0.92, 0.86, 0.72, 1, 1, 1) then
+            Safe.TryMethod(tooltip, "AddLine", left .. " (" .. stateTag .. ")", 0.92, 0.86, 0.72)
         end
         shown = shown + 1
     end
-    if #mobs > shown and type(tooltip.AddLine) == "function" then
-        tooltip:AddLine(string.format("...and %d more", #mobs - shown), 0.68, 0.62, 0.50)
+    if #mobs > shown then
+        Safe.TryMethod(tooltip, "AddLine", string.format("...and %d more", #mobs - shown), 0.68, 0.62, 0.50)
     end
-    if type(tooltip.Show) == "function" then
-        tooltip:Show()
-    end
+    Safe.TryMethod(tooltip, "Show")
 end
 
 local function hideTooltip()
+    Safe.TryMethod(_G.GameTooltip, "Hide")
+end
+
+---@return any
+local function getVisibleTooltipOwner()
     local tooltip = _G.GameTooltip
-    if type(tooltip) == "table" and type(tooltip.Hide) == "function" then
-        tooltip:Hide()
+    local okShown, shown = Safe.TryMethod(tooltip, "IsShown")
+    if not okShown or not shown then
+        return nil
     end
+    local okOwner, owner = Safe.TryMethod(tooltip, "GetOwner")
+    return okOwner and owner or nil
 end
 
 ---@param parent any
@@ -604,8 +572,8 @@ end
 ---@param g number
 ---@param b number
 local function setBorderColor(f, r, g, b)
-    if f.hasBackdrop and type(f.SetBackdropBorderColor) == "function" then
-        f:SetBackdropBorderColor(r, g, b, 1.0)
+    if f.hasBackdrop then
+        Safe.TryMethod(f, "SetBackdropBorderColor", r, g, b, 1.0)
     end
 end
 
@@ -638,9 +606,7 @@ local function updateDangerPulse(f, mode)
         local wave = 0.5 + 0.5 * math.sin(state.pulseElapsed * 5.0)
         local alpha = 0.14 + (0.48 * wave)
         for i = 1, #f.glowEdges do
-            if type(f.glowEdges[i].SetAlpha) == "function" then
-                f.glowEdges[i]:SetAlpha(alpha)
-            end
+            Safe.TryMethod(f.glowEdges[i], "SetAlpha", alpha)
         end
     end)
 end
@@ -689,14 +655,9 @@ local function ensureFrame()
     end)
 
     -- Carved stone WoW: Forever frame matching Squawker
-    if type(f.SetBackdrop) == "function" then
-        f:SetBackdrop(WOW_BACKDROP)
-        if type(f.SetBackdropColor) == "function" then
-            f:SetBackdropColor(THEME.PANEL_BG[1], THEME.PANEL_BG[2], THEME.PANEL_BG[3], THEME.PANEL_BG[4])
-        end
-        if type(f.SetBackdropBorderColor) == "function" then
-            f:SetBackdropBorderColor(THEME.BORDER[1], THEME.BORDER[2], THEME.BORDER[3], THEME.BORDER[4])
-        end
+    if Safe.TryMethod(f, "SetBackdrop", WOW_BACKDROP) then
+        Safe.TryMethod(f, "SetBackdropColor", THEME.PANEL_BG[1], THEME.PANEL_BG[2], THEME.PANEL_BG[3], THEME.PANEL_BG[4])
+        Safe.TryMethod(f, "SetBackdropBorderColor", THEME.BORDER[1], THEME.BORDER[2], THEME.BORDER[3], THEME.BORDER[4])
         local veil = f:CreateTexture(nil, "BACKGROUND", nil, 1)
         veil:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3)
         veil:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
@@ -742,12 +703,8 @@ local function ensureFrame()
 
     local headerMarble = header:CreateTexture(nil, "BACKGROUND")
     headerMarble:SetAllPoints(header)
-    if type(headerMarble.SetTexture) == "function" then
-        headerMarble:SetTexture(THEME.HEADER_BG_TEXTURE, "REPEAT", "REPEAT")
-    end
-    if type(headerMarble.SetVertexColor) == "function" then
-        headerMarble:SetVertexColor(THEME.HEADER_MARBLE[1], THEME.HEADER_MARBLE[2], THEME.HEADER_MARBLE[3], THEME.HEADER_MARBLE[4])
-    end
+    Safe.TryMethod(headerMarble, "SetTexture", THEME.HEADER_BG_TEXTURE, "REPEAT", "REPEAT")
+    Safe.TryMethod(headerMarble, "SetVertexColor", THEME.HEADER_MARBLE[1], THEME.HEADER_MARBLE[2], THEME.HEADER_MARBLE[3], THEME.HEADER_MARBLE[4])
 
     local headerTint = header:CreateTexture(nil, "BACKGROUND", nil, 1)
     headerTint:SetAllPoints(header)
@@ -783,16 +740,11 @@ local function ensureFrame()
     lockBtn:SetScript("OnEnter", function(self)
         self.bg:SetColorTexture(THEME.CONTROL_HOVER[1], THEME.CONTROL_HOVER[2], THEME.CONTROL_HOVER[3], THEME.CONTROL_HOVER[4])
         local tooltip = _G.GameTooltip
-        if type(tooltip) == "table" and type(tooltip.SetOwner) == "function" then
+        if Safe.TryMethod(tooltip, "SetOwner", self, "ANCHOR_TOP") then
             local locked = ns.Store.GetDB().locked == true
-            tooltip:SetOwner(self, "ANCHOR_TOP")
-            tooltip:SetText(locked and "Tanker: Locked" or "Tanker: Unlocked", 1.0, 0.82, 0.0)
-            if type(tooltip.AddLine) == "function" then
-                tooltip:AddLine(locked and "Click to unlock and drag the HUD." or "Drag the HUD to move. Click to lock.", 0.92, 0.86, 0.72, true)
-            end
-            if type(tooltip.Show) == "function" then
-                tooltip:Show()
-            end
+            Safe.TryMethod(tooltip, "SetText", locked and "Tanker: Locked" or "Tanker: Unlocked", 1.0, 0.82, 0.0)
+            Safe.TryMethod(tooltip, "AddLine", locked and "Click to unlock and drag the HUD." or "Drag the HUD to move. Click to lock.", 0.92, 0.86, 0.72, true)
+            Safe.TryMethod(tooltip, "Show")
         end
     end)
     lockBtn:SetScript("OnLeave", function(self)
@@ -808,9 +760,7 @@ local function ensureFrame()
 
     local titleText = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     titleText:SetPoint("LEFT", headerIconFrame, "RIGHT", 5, 0)
-    if type(titleText.SetWidth) == "function" then
-        titleText:SetWidth(108)
-    end
+    Safe.TryMethod(titleText, "SetWidth", 108)
     titleText:SetJustifyH("LEFT")
     styleFontString(titleText)
     titleText:SetText("Tanker")
@@ -1064,12 +1014,9 @@ function UI.Refresh()
     if state.testMode == "off" and state.manualVisibility == "hide" then
         updateDangerPulse(f, "none")
         f:Hide()
-        local tooltip = _G.GameTooltip
-        if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
-            local owner = tooltip:GetOwner()
-            if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
-                hideTooltip()
-            end
+        local owner = getVisibleTooltipOwner()
+        if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
+            hideTooltip()
         end
         return
     end
@@ -1090,12 +1037,9 @@ function UI.Refresh()
     if not shouldShow then
         updateDangerPulse(f, "none")
         f:Hide()
-        local tooltip = _G.GameTooltip
-        if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
-            local owner = tooltip:GetOwner()
-            if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
-                hideTooltip()
-            end
+        local owner = getVisibleTooltipOwner()
+        if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
+            hideTooltip()
         end
         return
     end
@@ -1356,21 +1300,18 @@ function UI.Refresh()
     f:SetHeight(yOffset + 5)
 
     -- Refresh or hide an already-visible tooltip owned by Tanker strips
-    local tooltip = _G.GameTooltip
-    if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
-        local owner = tooltip:GetOwner()
-        if owner == f.healerBar then
-            if showHealerStrip then
-                showHealerTooltip(f.healerBar)
-            else
-                hideTooltip()
-            end
-        elseif owner == f.packFrame then
-            if showPackStrip then
-                showPackTooltip(f.packFrame)
-            else
-                hideTooltip()
-            end
+    local owner = getVisibleTooltipOwner()
+    if owner == f.healerBar then
+        if showHealerStrip then
+            showHealerTooltip(f.healerBar)
+        else
+            hideTooltip()
+        end
+    elseif owner == f.packFrame then
+        if showPackStrip then
+            showPackTooltip(f.packFrame)
+        else
+            hideTooltip()
         end
     end
 end

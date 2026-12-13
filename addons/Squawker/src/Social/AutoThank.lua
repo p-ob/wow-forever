@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 ---@class SquawkerAutoThank
 local AutoThank = {}
@@ -17,13 +18,7 @@ local lastThankedAtByGuid = {}
 
 ---@return number
 local function getNow()
-    if GetTime then
-        local ok, t = pcall(GetTime)
-        if ok and not Util.HasSecret(t) and type(t) == "number" then
-            return t
-        end
-    end
-    return time and time() or 0
+    return Safe.TryNumber(GetTime) or (time and time() or 0)
 end
 
 ---@return boolean
@@ -31,23 +26,14 @@ local function canPerformAutoThank()
     if not (Store.GetAutoThankStrangerBuffs and Store.GetAutoThankStrangerBuffs()) then
         return false
     end
-    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
-        local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
-        if ok and Util.SafeBool(locked) then
-            return false
-        end
+    if C_ChatInfo and Safe.TryBool(C_ChatInfo.InChatMessagingLockdown) then
+        return false
     end
-    if UnitIsDeadOrGhost then
-        local ok, dead = pcall(UnitIsDeadOrGhost, "player")
-        if ok and Util.SafeBool(dead) then
-            return false
-        end
+    if Safe.TryBool(UnitIsDeadOrGhost, "player") then
+        return false
     end
-    if UnitIsAFK then
-        local ok, afk = pcall(UnitIsAFK, "player")
-        if ok and Util.SafeBool(afk) then
-            return false
-        end
+    if Safe.TryBool(UnitIsAFK, "player") then
+        return false
     end
     return true
 end
@@ -77,17 +63,8 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
         if sourceUnit:sub(1, 5) == "party" or sourceUnit:sub(1, 4) == "raid" then
             return true
         end
-        if UnitInParty then
-            local ok, inP = pcall(UnitInParty, sourceUnit)
-            if ok and Util.SafeBool(inP) then
-                return true
-            end
-        end
-        if UnitInRaid then
-            local ok, inR = pcall(UnitInRaid, sourceUnit)
-            if ok and Util.SafeBool(inR) then
-                return true
-            end
+        if Safe.TryBool(UnitInParty, sourceUnit) or Safe.TryBool(UnitInRaid, sourceUnit) then
+            return true
         end
     end
 
@@ -99,20 +76,15 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
 
     if UnitGUID then
         if inRaid then
-            local count = (GetNumGroupMembers and GetNumGroupMembers()) or 40
-            if Util.HasSecret(count) or type(count) ~= "number" then
-                count = 40
-            end
+            local count = Safe.TryNumber(GetNumGroupMembers) or 40
             for i = 1, math.min(40, count) do
-                local ok, uGuid = pcall(UnitGUID, "raid" .. i)
-                if ok and Util.SafeString(uGuid) == casterGUID then
+                if Safe.TryString(UnitGUID, "raid" .. i) == casterGUID then
                     return true
                 end
             end
         else
             for i = 1, 4 do
-                local ok, uGuid = pcall(UnitGUID, "party" .. i)
-                if ok and Util.SafeString(uGuid) == casterGUID then
+                if Safe.TryString(UnitGUID, "party" .. i) == casterGUID then
                     return true
                 end
             end
@@ -143,21 +115,14 @@ local function isGuildMate(casterGUID, sourceUnit, playerKey)
     if not (IsInGuild and IsInGuild()) then
         return false
     end
-    if sourceUnit and UnitIsInMyGuild then
-        local ok, inGuild = pcall(UnitIsInMyGuild, sourceUnit)
-        if ok and Util.SafeBool(inGuild) then
-            return true
-        end
+    if sourceUnit and Safe.TryBool(UnitIsInMyGuild, sourceUnit) then
+        return true
     end
     if ns.Actions and ns.Actions.IsGuildMember and ns.Actions.IsGuildMember(playerKey, casterGUID) then
         return true
     end
-    local isGuildMemberFn = _G["IsGuildMember"]
-    if type(isGuildMemberFn) == "function" then
-        local ok, inGuild = pcall(isGuildMemberFn, casterGUID)
-        if ok and Util.SafeBool(inGuild) then
-            return true
-        end
+    if Safe.TryBool(_G["IsGuildMember"], casterGUID) then
+        return true
     end
     return false
 end
@@ -171,23 +136,17 @@ local function isFriendOrIgnored(casterGUID)
             return true
         end
     end
-    if C_FriendList and C_FriendList.IsFriend then
-        local ok, isF = pcall(C_FriendList.IsFriend, casterGUID)
-        if ok and Util.SafeBool(isF) then
+    if C_FriendList and Safe.TryBool(C_FriendList.IsFriend, casterGUID) then
+        return true
+    end
+    if C_BattleNet then
+        local ok, bnInfo = Safe.TryCall(C_BattleNet.GetAccountInfoByGUID, casterGUID)
+        if ok and type(bnInfo) == "table" then
             return true
         end
     end
-    if C_BattleNet and C_BattleNet.GetAccountInfoByGUID then
-        local ok, bnInfo = pcall(C_BattleNet.GetAccountInfoByGUID, casterGUID)
-        if ok and not Util.HasSecret(bnInfo) and type(bnInfo) == "table" then
-            return true
-        end
-    end
-    if C_FriendList and C_FriendList.IsIgnoredByGuid then
-        local ok, isIgn = pcall(C_FriendList.IsIgnoredByGuid, casterGUID)
-        if ok and Util.SafeBool(isIgn) then
-            return true
-        end
+    if C_FriendList and Safe.TryBool(C_FriendList.IsIgnoredByGuid, casterGUID) then
+        return true
     end
     return false
 end
@@ -198,31 +157,20 @@ end
 local function resolveCasterIdentity(casterGUID, sourceUnit)
     local rawName, rawRealm = nil, nil
 
-    if GetPlayerInfoByGUID then
-        local ok, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, casterGUID)
-        if ok then
-            rawName = Util.SafeString(infoName)
-            rawRealm = Util.SafeString(infoRealm)
-        end
+    local okInfo, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, casterGUID)
+    if okInfo then
+        rawName = Util.SafeString(infoName)
+        rawRealm = Util.SafeString(infoRealm)
     end
 
     local unitToken = sourceUnit
     if not rawName then
-        if not unitToken and UnitTokenFromGUID then
-            local ok, tok = pcall(UnitTokenFromGUID, casterGUID)
-            if ok then
-                unitToken = Util.SafeString(tok)
-            end
+        if not unitToken then
+            unitToken = Safe.TryString(UnitTokenFromGUID, casterGUID)
         end
-        if unitToken and UnitFullName then
-            local ok, uName, uRealm = pcall(UnitFullName, unitToken)
-            if ok then
-                rawName = Util.SafeString(uName)
-                rawRealm = Util.SafeString(uRealm)
-            end
-        elseif unitToken and UnitName then
-            local ok, uName, uRealm = pcall(UnitName, unitToken)
-            if ok then
+        if unitToken then
+            local okU, uName, uRealm = Safe.TryCall(UnitFullName or UnitName, unitToken)
+            if okU then
                 rawName = Util.SafeString(uName)
                 rawRealm = Util.SafeString(uRealm)
             end
@@ -257,14 +205,11 @@ local function processAddedAura(aura, now)
     end
 
     local auraInstanceID = Util.SafeNumber(aura.auraInstanceID)
-    if auraInstanceID and C_Secrets and C_Secrets.ShouldUnitAuraInstanceBeSecret then
-        local okSec, isSec = pcall(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", auraInstanceID)
-        if okSec and Util.SafeBool(isSec) then
-            return false
-        end
+    if auraInstanceID and C_Secrets and Safe.TryBool(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", auraInstanceID) then
+        return false
     end
 
-    if Util.HasSecret(aura.isHelpful, aura.isHarmful) then
+    if Safe.HasAnySecret(aura.isHelpful, aura.isHarmful) then
         return false
     end
     if aura.isHelpful ~= true or aura.isHarmful == true then
@@ -273,36 +218,21 @@ local function processAddedAura(aura, now)
 
     local sourceUnit = Util.SafeString(aura.sourceUnit)
     if sourceUnit then
-        if UnitIsUnit then
-            local okSelf, isSelf = pcall(UnitIsUnit, sourceUnit, "player")
-            if okSelf and Util.SafeBool(isSelf) then
-                return false
-            end
-            local okPet, isPet = pcall(UnitIsUnit, sourceUnit, "pet")
-            if okPet and Util.SafeBool(isPet) then
-                return false
-            end
+        if Safe.TryBool(UnitIsUnit, sourceUnit, "player") or Safe.TryBool(UnitIsUnit, sourceUnit, "pet") then
+            return false
         end
-        if UnitIsPlayer then
-            local okPlr, isPlr = pcall(UnitIsPlayer, sourceUnit)
-            if okPlr and not Util.SafeBool(isPlr) then
-                return false
-            end
+        local okPlr, isPlr = Safe.TryCall(UnitIsPlayer, sourceUnit)
+        if okPlr and not isPlr then
+            return false
         end
     end
 
     local casterGUID = nil
-    if auraInstanceID and C_UnitAuras and C_UnitAuras.GetAuraCasterGUID then
-        local okGuid, g = pcall(C_UnitAuras.GetAuraCasterGUID, "player", auraInstanceID)
-        if okGuid then
-            casterGUID = Util.SafeString(g)
-        end
+    if auraInstanceID and C_UnitAuras then
+        casterGUID = Safe.TryString(C_UnitAuras.GetAuraCasterGUID, "player", auraInstanceID)
     end
-    if not casterGUID and sourceUnit and UnitGUID then
-        local okGuid, g = pcall(UnitGUID, sourceUnit)
-        if okGuid then
-            casterGUID = Util.SafeString(g)
-        end
+    if not casterGUID and sourceUnit then
+        casterGUID = Safe.TryString(UnitGUID, sourceUnit)
     end
 
     if not casterGUID or casterGUID:sub(1, 7) ~= "Player-" then
@@ -345,9 +275,7 @@ local function processAddedAura(aura, now)
         if not canPerformAutoThank() then
             return
         end
-        if DoEmote then
-            pcall(DoEmote, "THANK", emoteTarget)
-        end
+        Safe.TryCall(DoEmote, "THANK", emoteTarget)
     end
 
     if C_Timer and C_Timer.After then
@@ -375,11 +303,8 @@ function AutoThank.OnUnitAura(unitTarget, updateInfo)
     if Util.HasSecret(updateInfo.isFullUpdate) or updateInfo.isFullUpdate then
         return false
     end
-    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
-        local okSec, isSec = pcall(C_Secrets.ShouldAurasBeSecret)
-        if okSec and Util.SafeBool(isSec) then
-            return false
-        end
+    if C_Secrets and Safe.TryBool(C_Secrets.ShouldAurasBeSecret) then
+        return false
     end
 
     local added = updateInfo.addedAuras

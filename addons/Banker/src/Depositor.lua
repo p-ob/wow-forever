@@ -5,6 +5,8 @@ local _, ns = ...
 local Depositor = {}
 ns.Depositor = Depositor
 
+local Safe = POBCore.Safe
+
 local DEPOSIT_STEP_DELAY = 0.06
 local MAX_LOCK_WAIT_TICKS = 10
 local activeRunId = 0
@@ -50,21 +52,17 @@ local function isItemAllowedInBank(bagID, slot, bankType)
         return true
     end
     local cBank = _G.C_Bank
-    local itemLocation = _G.ItemLocation
     if type(cBank) ~= "table" or type(cBank.IsItemAllowedInBankType) ~= "function" then
         return true
     end
-    if type(itemLocation) ~= "table" or type(itemLocation.CreateFromBagAndSlot) ~= "function" then
-        return true
-    end
 
-    local okLoc, loc = pcall(itemLocation.CreateFromBagAndSlot, itemLocation, bagID, slot)
+    local okLoc, loc = Safe.TryMethod(_G.ItemLocation, "CreateFromBagAndSlot", bagID, slot)
     if not okLoc or loc == nil then
         return true
     end
 
-    local ok, allowed = pcall(cBank.IsItemAllowedInBankType, bankType, loc)
-    if not ok or ns.Util.IsSecret(allowed) then
+    local ok, allowed = Safe.TryCall(cBank.IsItemAllowedInBankType, bankType, loc)
+    if not ok then
         return true
     end
     return allowed == true
@@ -279,12 +277,11 @@ end
 ---@return boolean
 local function moveSlotToBank(bagID, slot, bankType)
     local cContainer = _G.C_Container
-    if type(cContainer) ~= "table" or type(cContainer.UseContainerItem) ~= "function" then
-        return false
-    end
-
-    local ok = pcall(cContainer.UseContainerItem, bagID, slot, nil, bankType, false)
-    return ok == true
+    local ok = Safe.TryCall(
+        type(cContainer) == "table" and cContainer.UseContainerItem or nil,
+        bagID, slot, nil, bankType, false
+    )
+    return ok
 end
 
 ---@return boolean
@@ -414,9 +411,7 @@ function Depositor.DepositMatching(onComplete)
 
     local function scheduleNext(fn)
         local cTimer = _G.C_Timer
-        if type(cTimer) == "table" and type(cTimer.After) == "function" then
-            cTimer.After(DEPOSIT_STEP_DELAY, fn)
-        else
+        if not Safe.TryCall(type(cTimer) == "table" and cTimer.After or nil, DEPOSIT_STEP_DELAY, fn) then
             fn()
         end
     end

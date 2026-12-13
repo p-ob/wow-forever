@@ -4,23 +4,21 @@ local _, ns = ...
 local Config = ns.Config
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 ---@return string? zoneName, boolean isInstanceDungeon
 local function getCurrentGroupZone()
-    if IsInInstance and GetInstanceInfo then
+    if IsInInstance then
         local inInst, instType = IsInInstance()
         if inInst and (instType == "party" or instType == "raid" or instType == "pvp" or instType == "scenario" or instType == "arena") then
-            local instName = GetInstanceInfo()
-            if not (hasanysecretvalues and hasanysecretvalues(instName)) and type(instName) == "string" and instName ~= "" then
+            local instName = Safe.TryString(GetInstanceInfo)
+            if instName then
                 return instName, true
             end
         end
     end
-    local zone = (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil
-    if hasanysecretvalues and hasanysecretvalues(zone) then
-        return nil, false
-    end
-    if type(zone) == "string" and zone ~= "" then
+    local zone = Safe.TryString(GetRealZoneText) or Safe.TryString(GetZoneText)
+    if zone then
         return zone, false
     end
     return nil, false
@@ -254,16 +252,16 @@ local function snapshotGroupMembers(thread)
             if type(getRaidInfo) == "function" then
                 local okInfo, _, _, subgroup, _, _, _, zone, _, isDead, _, _, combatRole = pcall(getRaidInfo, i)
                 if okInfo then
-                    if not (hasanysecretvalues and hasanysecretvalues(subgroup)) and type(subgroup) == "number" and subgroup >= 1 and subgroup <= 8 then
+                    if not Safe.IsSecret(subgroup) and type(subgroup) == "number" and subgroup >= 1 and subgroup <= 8 then
                         raidSubgroupByUnit[u] = subgroup
                     end
-                    if not (hasanysecretvalues and hasanysecretvalues(zone)) and type(zone) == "string" and zone ~= "" then
+                    if not Safe.IsSecret(zone) and type(zone) == "string" and zone ~= "" then
                         raidZoneByUnit[u] = zone
                     end
-                    if not (hasanysecretvalues and hasanysecretvalues(isDead)) and isDead == true then
+                    if not Safe.IsSecret(isDead) and isDead == true then
                         raidDeadByUnit[u] = true
                     end
-                    if not (hasanysecretvalues and hasanysecretvalues(combatRole)) and (combatRole == "TANK" or combatRole == "HEALER" or combatRole == "DAMAGER") then
+                    if not Safe.IsSecret(combatRole) and (combatRole == "TANK" or combatRole == "HEALER" or combatRole == "DAMAGER") then
                         raidRoleByUnit[u] = combatRole
                     end
                 end
@@ -288,15 +286,15 @@ local function snapshotGroupMembers(thread)
             local uName, uRealm = UnitName(unit)
             local _, classToken = UnitClass(unit)
             local guid = UnitGUID and UnitGUID(unit) or nil
-            if hasanysecretvalues and hasanysecretvalues(uName, uRealm, classToken, guid) then
+            if Safe.HasAnySecret(uName, uRealm, classToken, guid) then
                 sawSecret = true
             elseif type(uName) == "string" and uName ~= "" then
                 local full = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm) or uName
                 local validGuid = (type(guid) == "string" and guid ~= "") and guid or nil
                 -- Prefer GetPlayerInfoByGUID so WoW: Forever surnames are preserved even for non-friends
-                if validGuid and GetPlayerInfoByGUID then
-                    local okG, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, validGuid)
-                    if okG and not Util.HasSecret(infoName, infoRealm) and type(infoName) == "string" and infoName ~= "" then
+                if validGuid then
+                    local okG, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, validGuid)
+                    if okG and type(infoName) == "string" and infoName ~= "" then
                         local bestName = Store.PickBestDisplayName(uName, infoName)
                         local realm = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or uRealm
                         full = (type(realm) == "string" and realm ~= "") and (bestName .. "-" .. realm) or bestName
@@ -326,70 +324,42 @@ local function snapshotGroupMembers(thread)
                 end
 
                 local uRace = nil
-                if UnitRace then
-                    local _, engRace = UnitRace(unit)
-                    if not (hasanysecretvalues and hasanysecretvalues(engRace)) and type(engRace) == "string" and engRace ~= "" then
-                        uRace = engRace
-                    end
+                local okRace, _, engRace = Safe.TryCall(UnitRace, unit)
+                if okRace and type(engRace) == "string" and engRace ~= "" then
+                    uRace = engRace
                 end
-                local uSex = nil
-                if UnitSex then
-                    local sx = UnitSex(unit)
-                    if not (hasanysecretvalues and hasanysecretvalues(sx)) and (sx == 2 or sx == 3) then
-                        uSex = sx
-                    end
-                end
-                local uLevel = nil
-                if UnitLevel then
-                    local lvl = UnitLevel(unit)
-                    if not (hasanysecretvalues and hasanysecretvalues(lvl)) and type(lvl) == "number" and lvl > 0 then
-                        uLevel = lvl
-                    end
-                end
-                local rawLeader = UnitIsGroupLeader and UnitIsGroupLeader(unit) or false
-                local isLeader = (not Util.HasSecret(rawLeader) and rawLeader) and true or nil
-                local rawAssist = (not isLeader) and (UnitIsGroupAssistant and UnitIsGroupAssistant(unit)) or false
-                local isAssistant = (not Util.HasSecret(rawAssist) and rawAssist) and true or nil
-                local raidTarget = nil
-                if GetRaidTargetIndex then
-                    local mark = GetRaidTargetIndex(unit)
-                    if not (hasanysecretvalues and hasanysecretvalues(mark)) and type(mark) == "number" and mark >= 1 and mark <= 8 then
-                        raidTarget = mark
-                    end
-                end
+                local sx = Safe.TryNumber(UnitSex, unit)
+                local uSex = (sx == 2 or sx == 3) and sx or nil
+                local lvl = Safe.TryNumber(UnitLevel, unit)
+                local uLevel = (lvl and lvl > 0) and lvl or nil
+                local isLeader = Safe.TryBool(UnitIsGroupLeader, unit) and true or nil
+                local isAssistant = (not isLeader) and (Safe.TryBool(UnitIsGroupAssistant, unit) and true or nil) or nil
+                local mark = Safe.TryNumber(GetRaidTargetIndex, unit)
+                local raidTarget = (mark and mark >= 1 and mark <= 8) and mark or nil
 
                 local uRole = raidRoleByUnit[unit]
-                if not uRole and UnitGroupRolesAssigned then
-                    local okR, assigned = pcall(UnitGroupRolesAssigned, unit)
-                    if okR and not (hasanysecretvalues and hasanysecretvalues(assigned)) and (assigned == "TANK" or assigned == "HEALER" or assigned == "DAMAGER") then
+                if not uRole then
+                    local assigned = Safe.TryString(UnitGroupRolesAssigned, unit)
+                    if assigned == "TANK" or assigned == "HEALER" or assigned == "DAMAGER" then
                         uRole = assigned
                     end
                 end
 
-                local uGhost = nil
-                if UnitIsGhost then
-                    local okG, gVal = pcall(UnitIsGhost, unit)
-                    if okG and not (hasanysecretvalues and hasanysecretvalues(gVal)) and gVal == true then
-                        uGhost = true
-                    end
-                end
+                local uGhost = Safe.TryBool(UnitIsGhost, unit) and true or nil
                 local uDead = (uGhost or raidDeadByUnit[unit]) and true or nil
-                if not uDead and UnitIsDeadOrGhost then
-                    local okD, dVal = pcall(UnitIsDeadOrGhost, unit)
-                    if okD and not (hasanysecretvalues and hasanysecretvalues(dVal)) and dVal == true then
-                        uDead = true
-                    end
+                if not uDead and Safe.TryBool(UnitIsDeadOrGhost, unit) then
+                    uDead = true
                 end
 
                 local uZone = raidZoneByUnit[unit]
                 if not uZone then
                     if unit == "player" then
                         uZone = selfZone
-                    elseif C_Map and C_Map.GetBestMapForUnit and C_Map.GetMapInfo then
-                        local okM, mapID = pcall(C_Map.GetBestMapForUnit, unit)
-                        if okM and not (hasanysecretvalues and hasanysecretvalues(mapID)) and type(mapID) == "number" and mapID > 0 then
-                            local okMI, mapInfo = pcall(C_Map.GetMapInfo, mapID)
-                            if okMI and type(mapInfo) == "table" and not (hasanysecretvalues and hasanysecretvalues(mapInfo.name)) and type(mapInfo.name) == "string" and mapInfo.name ~= "" then
+                    elseif C_Map then
+                        local mapID = Safe.TryNumber(C_Map.GetBestMapForUnit, unit)
+                        if mapID and mapID > 0 then
+                            local okMI, mapInfo = Safe.TryCall(C_Map.GetMapInfo, mapID)
+                            if okMI and type(mapInfo) == "table" and not Safe.IsSecret(mapInfo.name) and type(mapInfo.name) == "string" and mapInfo.name ~= "" then
                                 uZone = mapInfo.name
                             end
                         end
@@ -1135,8 +1105,8 @@ function Store.SetMemberReadyState(unitOrName, isReady)
     end
     local targetKey = nil
     if UnitExists and UnitExists(unitOrName) then
-        local guid = UnitGUID and UnitGUID(unitOrName) or nil
-        if not (hasanysecretvalues and hasanysecretvalues(guid)) and type(guid) == "string" and guid ~= "" then
+        local guid = Safe.TryString(UnitGUID, unitOrName)
+        if guid then
             for key, m in pairs(active.members or {}) do
                 if m.guid == guid then
                     targetKey = key
@@ -1144,9 +1114,9 @@ function Store.SetMemberReadyState(unitOrName, isReady)
                 end
             end
         end
-        if not targetKey and UnitName then
-            local uName, uRealm = UnitName(unitOrName)
-            if not (hasanysecretvalues and hasanysecretvalues(uName, uRealm)) and type(uName) == "string" and uName ~= "" then
+        if not targetKey then
+            local okName, uName, uRealm = Safe.TryCall(UnitName, unitOrName)
+            if okName and type(uName) == "string" and uName ~= "" then
                 local full = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm) or uName
                 local _, resolvedKey = Store.ResolvePartyParticipant(active, full)
                 targetKey = resolvedKey

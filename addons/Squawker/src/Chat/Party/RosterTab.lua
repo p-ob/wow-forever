@@ -4,6 +4,7 @@ local _, ns = ...
 local Theme = ns.Theme
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 local Actions = ns.Actions
 local Widgets = ns.Widgets
 local ChatWindow = ns.UI.ChatWindow --[[@as SquawkerChatWindow]]
@@ -786,10 +787,7 @@ function ChatUI.RenderPartyRoster(party)
 
     local selfZone = nil
     if isLive then
-        local z = (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or nil
-        if not (hasanysecretvalues and hasanysecretvalues(z)) and type(z) == "string" and z ~= "" then
-            selfZone = z
-        end
+        selfZone = Safe.TryString(GetRealZoneText) or Safe.TryString(GetZoneText)
     end
 
     local yOffset = 2

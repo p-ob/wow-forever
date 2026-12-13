@@ -6,6 +6,7 @@ ns.UI = UI
 
 local Theme = _G["POBUI"].Theme
 local Widgets = _G["POBUI"].Widgets
+local Safe = POBCore.Safe
 local ICON_PATH = "Interface\\AddOns\\Harvester\\icon.tga"
 local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
 
@@ -56,12 +57,10 @@ function UI.GetZoneName(mapID)
     if zoneNameCache[mapID] then
         return zoneNameCache[mapID]
     end
-    if C_Map and C_Map.GetMapInfo then
-        local info = C_Map.GetMapInfo(mapID)
-        if info and type(info.name) == "string" and info.name ~= "" then
-            zoneNameCache[mapID] = info.name
-            return info.name
-        end
+    local ok, info = Safe.TryCall(C_Map and C_Map.GetMapInfo, mapID)
+    if ok and info and type(info.name) == "string" and info.name ~= "" then
+        zoneNameCache[mapID] = info.name
+        return info.name
     end
     local fallback = "Map #" .. tostring(mapID)
     zoneNameCache[mapID] = fallback
@@ -167,12 +166,13 @@ local function acquireRow(index, parent)
             return
         end
         local px, py = nil, nil
-        if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
-            local pMap = C_Map.GetBestMapForUnit("player")
-            if pMap == node.mapID then
-                local pos = C_Map.GetPlayerMapPosition(pMap, "player")
-                if pos then
-                    px, py = pos:GetXY()
+        local pMap = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+        if pMap == node.mapID then
+            local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, pMap, "player")
+            if okPos and pos then
+                local okXY, x, y = Safe.TryMethod(pos, "GetXY")
+                if okXY then
+                    px, py = x, y
                 end
             end
         end
@@ -425,19 +425,20 @@ function UI.Init()
 
     f._shareBtn = Widgets.CreateActionButton(footerBar, "Share", function()
         closeDropdownMenu()
-        local mapID = type(uiState.zoneFilter) == "number" and uiState.zoneFilter
-            or (C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
+        local rawMapID = type(uiState.zoneFilter) == "number" and uiState.zoneFilter
+            or Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
             or nil
-        if not mapID then
+        if not rawMapID then
             ns.Util.Print("Select a zone or stand in a zone to share its nodes.")
             return
         end
+        local mapID = math.floor(rawMapID)
         local channel = nil
-        if type(IsInGuild) == "function" and IsInGuild() then
+        if Safe.TryBool(IsInGuild) then
             channel = "GUILD"
-        elseif type(IsInRaid) == "function" and IsInRaid() then
+        elseif Safe.TryBool(IsInRaid) then
             channel = "RAID"
-        elseif type(IsInGroup) == "function" and IsInGroup() then
+        elseif Safe.TryBool(IsInGroup) then
             channel = "PARTY"
         else
             ns.Util.Print("Join a guild or party to share, or use /hv share <PlayerName>.")
@@ -508,12 +509,16 @@ function UI.Refresh()
 
     mainFrame._hudBtn:SetText(ns.FarmHUD.IsEnabled() and "HUD: On" or "FarmHUD")
 
-    local playerMapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or nil
+    local rawPlayerMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+    local playerMapID = rawPlayerMapID and math.floor(rawPlayerMapID) or nil
     local px, py = nil, nil
-    if playerMapID and C_Map and C_Map.GetPlayerMapPosition then
-        local pos = C_Map.GetPlayerMapPosition(playerMapID, "player")
-        if pos then
-            px, py = pos:GetXY()
+    if playerMapID then
+        local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, playerMapID, "player")
+        if okPos and pos then
+            local okXY, x, y = Safe.TryMethod(pos, "GetXY")
+            if okXY then
+                px, py = x, y
+            end
         end
     end
 

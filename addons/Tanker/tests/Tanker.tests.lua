@@ -97,6 +97,7 @@ end
 ---@return TankerNS, string[], any
 local function loadTanker()
     Mock.Reset()
+    _G.POBCore = nil
     _G.TankerDB = nil
     _G.issecretvalue = nil
     _G.hasanysecretvalues = nil
@@ -153,6 +154,7 @@ local function loadTanker()
     end
 
     local ns = {}
+    Mock.LoadModule("libs/POBCore/Safe.lua", "Tanker", {})
     Mock.LoadPOBUI("Tanker")
     Mock.LoadModule("addons/Tanker/src/Util.lua", "Tanker", ns)
     Mock.LoadModule("addons/Tanker/src/Store.lua", "Tanker", ns)

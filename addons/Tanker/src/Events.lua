@@ -1,6 +1,8 @@
 ---@type string, TankerNS
 local addonName, ns = ...
 
+local Safe = POBCore.Safe
+
 local frame = CreateFrame("Frame")
 ns.Events = frame
 
@@ -36,9 +38,7 @@ local function startCombatTicker()
 end
 
 local function stopCombatTicker()
-    if combatTicker and type(combatTicker.Cancel) == "function" then
-        combatTicker:Cancel()
-    end
+    Safe.TryMethod(combatTicker, "Cancel")
     combatTicker = nil
 end
 

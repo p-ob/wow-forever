@@ -1,6 +1,8 @@
 ---@type string, SquawkerNS
 local _, ns = ...
 
+local Safe = POBCore.Safe
+
 ---@class SquawkerUtil
 local Util = {}
 ns.Util = Util
@@ -30,23 +32,13 @@ end
 ---@param ... any
 ---@return boolean
 function Util.HasSecret(...)
-    if hasanysecretvalues and hasanysecretvalues(...) then
-        return true
-    end
-    if issecretvalue then
-        for i = 1, select("#", ...) do
-            if issecretvalue(select(i, ...)) then
-                return true
-            end
-        end
-    end
-    return false
+    return Safe.HasAnySecret(...)
 end
 
 ---@param v any
 ---@return string?
 function Util.SafeString(v)
-    if Util.HasSecret(v) or type(v) ~= "string" or v == "" then
+    if Safe.IsSecret(v) or type(v) ~= "string" or v == "" then
         return nil
     end
     return v
@@ -55,7 +47,7 @@ end
 ---@param v any
 ---@return boolean
 function Util.SafeBool(v)
-    if Util.HasSecret(v) then
+    if Safe.IsSecret(v) then
         return false
     end
     return v and true or false
@@ -64,7 +56,7 @@ end
 ---@param v any
 ---@return number?
 function Util.SafeNumber(v)
-    if Util.HasSecret(v) or type(v) ~= "number" then
+    if Safe.IsSecret(v) or type(v) ~= "number" then
         return nil
     end
     return v
@@ -154,11 +146,8 @@ end
 
 ---@return string?
 function Util.GetSelfGUID()
-    if not selfGuidCache and UnitGUID then
-        local guid = UnitGUID("player")
-        if not Util.HasSecret(guid) and type(guid) == "string" and guid ~= "" then
-            selfGuidCache = guid
-        end
+    if not selfGuidCache then
+        selfGuidCache = Safe.TryString(UnitGUID, "player")
     end
     return selfGuidCache
 end
@@ -171,31 +160,27 @@ function Util.GetSelfIdentity()
     end
 
     -- Prefer GetPlayerInfoByGUID so WoW: Forever surnames (e.g. "Aria Thornfield") are preserved
-    if guid and GetPlayerInfoByGUID then
-        local ok, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, guid)
-        if ok and not Util.HasSecret(infoName, infoRealm) and type(infoName) == "string" and infoName ~= "" then
+    if guid then
+        local ok, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, guid)
+        if ok and type(infoName) == "string" and infoName ~= "" then
             local realm = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or getOwnRealmCompact()
             selfFullNameCache = (realm ~= "") and (infoName .. "-" .. realm:gsub("%s+", "")) or infoName
             return selfFullNameCache, guid
         end
     end
 
-    if UnitFullName then
-        local name, realm = UnitFullName("player")
-        if not Util.HasSecret(name, realm) and type(name) == "string" and name ~= "" then
-            local cleanRealm = (type(realm) == "string" and realm ~= "") and realm:gsub("%s+", "") or getOwnRealmCompact()
-            selfFullNameCache = (cleanRealm ~= "") and (name .. "-" .. cleanRealm) or name
-            return selfFullNameCache, guid
-        end
+    local okFull, fullName, fullRealm = Safe.TryCall(UnitFullName, "player")
+    if okFull and type(fullName) == "string" and fullName ~= "" then
+        local cleanRealm = (type(fullRealm) == "string" and fullRealm ~= "") and fullRealm:gsub("%s+", "") or getOwnRealmCompact()
+        selfFullNameCache = (cleanRealm ~= "") and (fullName .. "-" .. cleanRealm) or fullName
+        return selfFullNameCache, guid
     end
 
-    if UnitName then
-        local name, realm = UnitName("player")
-        if not (hasanysecretvalues and hasanysecretvalues(name, realm)) and type(name) == "string" and name ~= "" then
-            local cleanRealm = (type(realm) == "string" and realm ~= "") and realm:gsub("%s+", "") or getOwnRealmCompact()
-            selfFullNameCache = (cleanRealm ~= "") and (name .. "-" .. cleanRealm) or name
-            return selfFullNameCache, guid
-        end
+    local okName, name, realm = Safe.TryCall(UnitName, "player")
+    if okName and type(name) == "string" and name ~= "" then
+        local cleanRealm = (type(realm) == "string" and realm ~= "") and realm:gsub("%s+", "") or getOwnRealmCompact()
+        selfFullNameCache = (cleanRealm ~= "") and (name .. "-" .. cleanRealm) or name
+        return selfFullNameCache, guid
     end
 
     return nil, guid
@@ -424,11 +409,11 @@ end
 ---@param guid? string
 ---@return SquawkerPlayerIdentity?
 function Util.GetPlayerInfoFromGUID(guid)
-    if type(guid) ~= "string" or guid == "" or not GetPlayerInfoByGUID then
+    if type(guid) ~= "string" or guid == "" then
         return nil
     end
-    local ok, locClass, engClass, locRace, engRace, sex = pcall(GetPlayerInfoByGUID, guid)
-    if not ok or Util.HasSecret(locClass, engClass, locRace, engRace, sex) then
+    local ok, locClass, engClass, locRace, engRace, sex = Safe.TryCall(GetPlayerInfoByGUID, guid)
+    if not ok then
         return nil
     end
 
@@ -441,23 +426,23 @@ function Util.GetPlayerInfoFromGUID(guid)
     -- Synchronous fallback for the local player if GetPlayerInfoByGUID has not hydrated yet
     local selfGuid = Util.GetSelfGUID()
     if selfGuid and guid == selfGuid then
-        if not classToken and UnitClass then
-            local okC, lc, ec = pcall(UnitClass, "player")
-            if okC and not Util.HasSecret(lc, ec) then
+        if not classToken then
+            local okC, lc, ec = Safe.TryCall(UnitClass, "player")
+            if okC then
                 classToken = (type(ec) == "string" and ec ~= "") and ec or classToken
                 locClassStr = (type(lc) == "string" and lc ~= "") and lc or locClassStr
             end
         end
-        if not raceToken and UnitRace then
-            local okR, lr, er = pcall(UnitRace, "player")
-            if okR and not Util.HasSecret(lr, er) then
+        if not raceToken then
+            local okR, lr, er = Safe.TryCall(UnitRace, "player")
+            if okR then
                 raceToken = (type(er) == "string" and er ~= "") and er or raceToken
                 locRaceStr = (type(lr) == "string" and lr ~= "") and lr or locRaceStr
             end
         end
-        if not sexNum and UnitSex then
-            local okS, sx = pcall(UnitSex, "player")
-            if okS and not Util.HasSecret(sx) and type(sx) == "number" and (sx == 2 or sx == 3) then
+        if not sexNum then
+            local sx = Safe.TryNumber(UnitSex, "player")
+            if sx == 2 or sx == 3 then
                 sexNum = sx
             end
         end
@@ -845,15 +830,13 @@ function Util.NormalizePlayer(playerName)
         display = playerName
     end
 
-    if Ambiguate then
-        local ok, shortName = pcall(Ambiguate, playerName, "short")
-        if ok and not Util.HasSecret(shortName) and type(shortName) == "string" and shortName ~= "" then
-            -- Never let Ambiguate strip a WoW: Forever surname (first + last name)
-            local hadSurname = display:find(" ", 1, true) ~= nil
-            local keptSurname = shortName:find(" ", 1, true) ~= nil
-            if not hadSurname or keptSurname then
-                display = shortName
-            end
+    local shortName = Safe.TryString(Ambiguate, playerName, "short")
+    if shortName then
+        -- Never let Ambiguate strip a WoW: Forever surname (first + last name)
+        local hadSurname = display:find(" ", 1, true) ~= nil
+        local keptSurname = shortName:find(" ", 1, true) ~= nil
+        if not hadSurname or keptSurname then
+            display = shortName
         end
     end
 
@@ -1139,8 +1122,8 @@ function Util.PlayAlertSound(soundKey)
     end
     local soundKit = _G["SOUNDKIT"]
     local soundId = (soundKit and opt.soundKitKey and soundKit[opt.soundKitKey]) or opt.fallbackId
-    local ok = pcall(PlaySound, soundId, "Master")
-    return ok and true or false
+    local ok = Safe.TryCall(PlaySound, soundId, "Master")
+    return ok
 end
 
 ---@param soundKey? string
@@ -1159,8 +1142,8 @@ function Util.PlayUISound(soundKey)
     end
     local soundKit = _G["SOUNDKIT"]
     local soundId = (soundKit and def.soundKitKey and soundKit[def.soundKitKey]) or def.fallbackId
-    local ok = pcall(PlaySound, soundId, "SFX")
-    return ok and true or false
+    local ok = Safe.TryCall(PlaySound, soundId, "SFX")
+    return ok
 end
 
 ---@return string?
@@ -1585,13 +1568,7 @@ end
 ---Returns a monotonic timestamp in seconds (`GetTime()` when available, falling back to `time()`).
 ---@return number
 function Util.NowMono()
-    if GetTime then
-        local ok, t = pcall(GetTime)
-        if ok and type(t) == "number" then
-            return t
-        end
-    end
-    return time()
+    return Safe.TryNumber(GetTime) or time()
 end
 
 ---Creates a simple deduplicating event listener registry with `pcall`-guarded dispatch.
@@ -1684,9 +1661,9 @@ function Util.ParseItemLinkMeta(itemLink)
     local quality = cnQ or (hex and ITEM_QUALITY_BY_HEX[hex:lower()]) or 1
     local icon = nil
 
-    if C_Item and C_Item.GetItemInfoInstant then
-        local ok, id, _, _, _, tex = pcall(C_Item.GetItemInfoInstant, itemLink)
-        if ok and not Util.HasSecret(id, tex) then
+    if C_Item then
+        local ok, id, _, _, _, tex = Safe.TryCall(C_Item.GetItemInfoInstant, itemLink)
+        if ok then
             if type(id) == "number" and id > 0 then
                 itemID = id
             end
@@ -1694,24 +1671,20 @@ function Util.ParseItemLinkMeta(itemLink)
                 icon = tex
             end
         end
-    end
-    if C_Item and C_Item.GetItemQualityByID then
-        local okQ, qById = pcall(C_Item.GetItemQualityByID, itemLink)
-        if okQ and not Util.HasSecret(qById) and type(qById) == "number" then
+        local qById = Safe.TryNumber(C_Item.GetItemQualityByID, itemLink)
+        if qById then
             quality = qById
         end
-    end
-    if C_Item and C_Item.GetItemInfo then
-        local ok, name, _, q, _, _, _, _, _, _, tex = pcall(C_Item.GetItemInfo, itemLink)
-        if ok and not Util.HasSecret(name, q, tex) then
+        local okI, name, _, q, _, _, _, _, _, _, texI = Safe.TryCall(C_Item.GetItemInfo, itemLink)
+        if okI then
             if type(name) == "string" and name ~= "" then
                 itemName = name
             end
             if type(q) == "number" then
                 quality = q
             end
-            if tex then
-                icon = tex
+            if texI then
+                icon = texI
             end
         end
     end

@@ -4,6 +4,8 @@ local _, ns = ...
 local Util = {}
 ns.Util = Util
 
+local Safe = POBCore.Safe
+
 local PI = math.pi
 local TWO_PI = math.pi * 2
 
@@ -12,11 +14,7 @@ local DEFAULT_MAP_WIDTH_YARDS = 2500
 local DEFAULT_MAP_HEIGHT_YARDS = 1667
 
 function Util.IsSecret(v)
-    local fn = _G["issecretvalue"]
-    if type(fn) == "function" then
-        return fn(v) == true
-    end
-    return false
+    return Safe.IsSecret(v)
 end
 
 function Util.SafeStr(v, fallback)
@@ -56,9 +54,9 @@ function Util.NormalizeAngle(radians)
 end
 
 function Util.GetMapSizeYards(mapID)
-    if mapID and C_Map and C_Map.GetMapWorldSize then
-        local w, h = C_Map.GetMapWorldSize(mapID)
-        if w and h and w > 0 and h > 0 then
+    if mapID then
+        local ok, w, h = Safe.TryCall(C_Map and C_Map.GetMapWorldSize, mapID)
+        if ok and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
             return w, h
         end
     end
@@ -109,7 +107,5 @@ function Util.FormatYards(yards)
 end
 
 function Util.Print(msg)
-    if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
-        DEFAULT_CHAT_FRAME:AddMessage("|cff4cd964[Harvester]|r " .. tostring(msg))
-    end
+    Safe.TryMethod(DEFAULT_CHAT_FRAME, "AddMessage", "|cff4cd964[Harvester]|r " .. tostring(msg))
 end

@@ -1,6 +1,8 @@
 ---@type string, TankerNS
 local _, ns = ...
 
+local Safe = POBCore.Safe
+
 ---@class TankerHealerWatch
 local HealerWatch = {}
 ns.HealerWatch = HealerWatch
@@ -19,20 +21,21 @@ local HEALER_CLASSES = {
 local function isDrinking(unit)
     ---@type any
     local cSecrets = _G.C_Secrets
-    if type(cSecrets) == "table" and type(cSecrets.ShouldAurasBeSecret) == "function" and cSecrets.ShouldAurasBeSecret() then
+    if type(cSecrets) == "table" and Safe.TryBool(cSecrets.ShouldAurasBeSecret) == true then
         return false
     end
     ---@type any
     local cUnitAuras = _G.C_UnitAuras
-    if type(cUnitAuras) ~= "table" or type(cUnitAuras.GetAuraDataBySpellName) ~= "function" then
+    local getAura = type(cUnitAuras) == "table" and cUnitAuras.GetAuraDataBySpellName or nil
+    if type(getAura) ~= "function" then
         return false
     end
-    local drink = cUnitAuras.GetAuraDataBySpellName(unit, "Drink", "HELPFUL")
-    if not ns.Util.IsSecret(drink) and drink ~= nil then
+    local okDrink, drink = Safe.TryCall(getAura, unit, "Drink", "HELPFUL")
+    if okDrink and drink ~= nil then
         return true
     end
-    local foodDrink = cUnitAuras.GetAuraDataBySpellName(unit, "Food & Drink", "HELPFUL")
-    if not ns.Util.IsSecret(foodDrink) and foodDrink ~= nil then
+    local okFood, foodDrink = Safe.TryCall(getAura, unit, "Food & Drink", "HELPFUL")
+    if okFood and foodDrink ~= nil then
         return true
     end
     return false
@@ -44,10 +47,10 @@ local function readManaPercent(unit)
     ---@type any
     local cSecrets = _G.C_Secrets
     if type(cSecrets) == "table" then
-        if type(cSecrets.ShouldUnitPowerBeSecret) == "function" and cSecrets.ShouldUnitPowerBeSecret(unit, MANA_POWER_TYPE) then
+        if Safe.TryBool(cSecrets.ShouldUnitPowerBeSecret, unit, MANA_POWER_TYPE) == true then
             return nil, true
         end
-        if type(cSecrets.ShouldUnitPowerMaxBeSecret) == "function" and cSecrets.ShouldUnitPowerMaxBeSecret(unit, MANA_POWER_TYPE) then
+        if Safe.TryBool(cSecrets.ShouldUnitPowerMaxBeSecret, unit, MANA_POWER_TYPE) == true then
             return nil, true
         end
     end
@@ -60,7 +63,7 @@ local function readManaPercent(unit)
 
     local cur = unitPower(unit, MANA_POWER_TYPE)
     local max = unitPowerMax(unit, MANA_POWER_TYPE)
-    if ns.Util.HasAnySecret(cur, max) then
+    if Safe.HasAnySecret(cur, max) then
         return nil, true
     end
     if type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then
@@ -78,18 +81,13 @@ end
 ---@param unit string
 ---@return boolean, integer?
 local function readHealerAggro(unit)
+    ---@type any
     local cSecrets = _G.C_Secrets
-    if type(cSecrets) == "table" and type(cSecrets.ShouldUnitThreatStateBeSecret) == "function" then
-        if cSecrets.ShouldUnitThreatStateBeSecret(unit) then
-            return false, nil
-        end
-    end
-    local fn = _G.UnitThreatSituation
-    if type(fn) ~= "function" then
+    if type(cSecrets) == "table" and Safe.TryBool(cSecrets.ShouldUnitThreatStateBeSecret, unit) == true then
         return false, nil
     end
-    local status = fn(unit)
-    if ns.Util.IsSecret(status) or type(status) ~= "number" then
+    local status = Safe.TryNumber(_G.UnitThreatSituation, unit)
+    if not status then
         return false, nil
     end
     return status >= 2, status
@@ -100,8 +98,8 @@ end
 local function buildEntry(unit)
     local name = ns.Util.SafeUnitName(unit) or unit
     local classFile = ns.Util.SafeUnitClass(unit)
-    local isOffline = type(_G.UnitIsConnected) == "function" and _G.UnitIsConnected(unit) == false
-    local isDead = type(_G.UnitIsDeadOrGhost) == "function" and _G.UnitIsDeadOrGhost(unit) == true
+    local isOffline = Safe.TryBool(_G.UnitIsConnected, unit) == false
+    local isDead = Safe.TryBool(_G.UnitIsDeadOrGhost, unit) == true
     local manaPct, manaSecret = nil, false
     if not isOffline and not isDead then
         manaPct, manaSecret = readManaPercent(unit)
@@ -146,9 +144,9 @@ end
 
 ---@return TankerHealerEntry[]
 function HealerWatch.GetWatchedHealers()
-    local isInRaid = type(_G.IsInRaid) == "function" and _G.IsInRaid() == true
-    local isInGroup = type(_G.IsInGroup) == "function" and _G.IsInGroup() == true
-    local numMembers = type(_G.GetNumGroupMembers) == "function" and (_G.GetNumGroupMembers() or 0) or 0
+    local isInRaid = Safe.TryBool(_G.IsInRaid) == true
+    local isInGroup = Safe.TryBool(_G.IsInGroup) == true
+    local numMembers = Safe.TryNumber(_G.GetNumGroupMembers) or 0
 
     if (not isInRaid and not isInGroup) or numMembers <= 0 then
         return {}
@@ -158,7 +156,7 @@ function HealerWatch.GetWatchedHealers()
     if isInRaid then
         for i = 1, numMembers do
             local unit = "raid" .. i
-            if type(_G.UnitExists) == "function" and _G.UnitExists(unit) and ns.Util.SafeUnitIsUnit(unit, "player") ~= true then
+            if Safe.TryBool(_G.UnitExists, unit) == true and ns.Util.SafeUnitIsUnit(unit, "player") ~= true then
                 groupUnits[#groupUnits + 1] = unit
             end
         end
@@ -166,7 +164,7 @@ function HealerWatch.GetWatchedHealers()
         local partyCount = math.min(4, numMembers)
         for i = 1, partyCount do
             local unit = "party" .. i
-            if type(_G.UnitExists) == "function" and _G.UnitExists(unit) and ns.Util.SafeUnitIsUnit(unit, "player") ~= true then
+            if Safe.TryBool(_G.UnitExists, unit) == true and ns.Util.SafeUnitIsUnit(unit, "player") ~= true then
                 groupUnits[#groupUnits + 1] = unit
             end
         end
@@ -178,7 +176,6 @@ function HealerWatch.GetWatchedHealers()
 
     local pinned = ns.Store.GetPinnedHealer()
     local pinnedLower = pinned and string.lower(pinned) or nil
-    local roleFn = _G.UnitGroupRolesAssigned
 
     local selected = {}
     local seen = {}
@@ -195,11 +192,8 @@ function HealerWatch.GetWatchedHealers()
             end
         end
 
-        if not matched and type(roleFn) == "function" then
-            local role = roleFn(unit)
-            if not ns.Util.IsSecret(role) and role == "HEALER" then
-                matched = true
-            end
+        if not matched and Safe.TryString(_G.UnitGroupRolesAssigned, unit) == "HEALER" then
+            matched = true
         end
 
         if matched and not seen[unit] then

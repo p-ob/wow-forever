@@ -3,6 +3,7 @@ local Mock = require("wow_mock")
 
 local function loadBanker()
     Mock.Reset()
+    _G.POBCore = nil
     _G.BankerCharDB = nil
     _G.issecretvalue = nil
     _G.C_Bank = nil
@@ -128,6 +129,7 @@ local function loadBanker()
     end
 
     local ns = {}
+    Mock.LoadModule("libs/POBCore/Safe.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Util.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Store.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Scanner.lua", "Banker", ns)

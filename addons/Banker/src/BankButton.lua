@@ -5,6 +5,8 @@ local _, ns = ...
 local BankButton = {}
 ns.BankButton = BankButton
 
+local Safe = POBCore.Safe
+
 local MAX_PREVIEW_ITEMS = 8
 local BUTTON_SIZE = 26
 local ICON_TEXTURE = "Interface\\AddOns\\Banker\\icon.tga"
@@ -85,9 +87,7 @@ local function showButtonTooltip(button)
             end
             for i = 1, limit do
                 local row = summary[i]
-                if type(tooltip.AddDoubleLine) == "function" then
-                    tooltip:AddDoubleLine(row.label, "x" .. tostring(row.count), 1, 1, 1, 1, 1, 1)
-                else
+                if not Safe.TryMethod(tooltip, "AddDoubleLine", row.label, "x" .. tostring(row.count), 1, 1, 1, 1, 1, 1) then
                     tooltip:AddLine(row.label .. " x" .. tostring(row.count), 1, 1, 1)
                 end
             end
@@ -109,23 +109,22 @@ local function showButtonTooltip(button)
         end
     end
 
-    if type(tooltip.Show) == "function" then
-        tooltip:Show()
-    end
+    Safe.TryMethod(tooltip, "Show")
 end
 
 ---@param bankFrame any
 ---@return integer
 local function resolveButtonFrameLevel(bankFrame)
     local maxLevel = 0
-    if type(bankFrame.GetFrameLevel) == "function" then
-        maxLevel = math.max(maxLevel, bankFrame:GetFrameLevel() or 0)
+    local ok, level = Safe.TryMethod(bankFrame, "GetFrameLevel")
+    if ok and type(level) == "number" then
+        maxLevel = math.max(maxLevel, level)
     end
     local subframes = { bankFrame.NineSlice, bankFrame.TitleContainer, bankFrame.BankPanel }
     for i = 1, #subframes do
-        local sub = subframes[i]
-        if type(sub) == "table" and type(sub.GetFrameLevel) == "function" then
-            maxLevel = math.max(maxLevel, sub:GetFrameLevel() or 0)
+        local subOk, subLevel = Safe.TryMethod(subframes[i], "GetFrameLevel")
+        if subOk and type(subLevel) == "number" then
+            maxLevel = math.max(maxLevel, subLevel)
         end
     end
     return maxLevel + 10
@@ -134,9 +133,7 @@ end
 ---@param btn any
 ---@param bankFrame any
 local function anchorButton(btn, bankFrame)
-    if type(btn.ClearAllPoints) == "function" then
-        btn:ClearAllPoints()
-    end
+    Safe.TryMethod(btn, "ClearAllPoints")
     local searchBox = _G["BankItemSearchBox"]
         or (type(bankFrame) == "table" and bankFrame.BankItemSearchBox)
         or nil
@@ -150,29 +147,15 @@ end
 ---@param btn any
 ---@param enabled boolean
 local function applyVisualState(btn, enabled)
-    if type(btn.SetEnabled) == "function" then
-        btn:SetEnabled(enabled)
-    end
+    Safe.TryMethod(btn, "SetEnabled", enabled)
     local icon = btn._icon
-    if type(icon) == "table" then
-        if type(icon.SetDesaturated) == "function" then
-            icon:SetDesaturated(not enabled)
-        end
-        if type(icon.SetVertexColor) == "function" then
-            if enabled then
-                icon:SetVertexColor(1, 1, 1, 1)
-            else
-                icon:SetVertexColor(0.55, 0.55, 0.55, 0.85)
-            end
-        end
-    end
-    local border = btn._border
-    if type(border) == "table" and type(border.SetVertexColor) == "function" then
-        if enabled then
-            border:SetVertexColor(0.85, 0.70, 0.35, 1.0)
-        else
-            border:SetVertexColor(0.42, 0.38, 0.32, 0.9)
-        end
+    Safe.TryMethod(icon, "SetDesaturated", not enabled)
+    if enabled then
+        Safe.TryMethod(icon, "SetVertexColor", 1, 1, 1, 1)
+        Safe.TryMethod(btn._border, "SetVertexColor", 0.85, 0.70, 0.35, 1.0)
+    else
+        Safe.TryMethod(icon, "SetVertexColor", 0.55, 0.55, 0.55, 0.85)
+        Safe.TryMethod(btn._border, "SetVertexColor", 0.42, 0.38, 0.32, 0.9)
     end
 end
 
@@ -181,18 +164,8 @@ end
 local function setBadgeText(btn, text)
     btn._badgeText = text
     local badge = btn._countText
-    if type(badge) == "table" then
-        if type(badge.SetText) == "function" then
-            badge:SetText(text)
-        end
-        if text ~= "" then
-            if type(badge.Show) == "function" then
-                badge:Show()
-            end
-        elseif type(badge.Hide) == "function" then
-            badge:Hide()
-        end
-    end
+    Safe.TryMethod(badge, "SetText", text)
+    Safe.TryMethod(badge, text ~= "" and "Show" or "Hide")
 end
 
 ---@return any
@@ -213,97 +186,66 @@ function BankButton.EnsureButton()
 
     btn:SetSize(BUTTON_SIZE, BUTTON_SIZE)
     anchorButton(btn, bankFrame)
-    if type(btn.RegisterForClicks) == "function" then
-        btn:RegisterForClicks("LeftButtonUp")
+    Safe.TryMethod(btn, "RegisterForClicks", "LeftButtonUp")
+    local okStrata, strata = Safe.TryMethod(bankFrame, "GetFrameStrata")
+    if okStrata then
+        Safe.TryMethod(btn, "SetFrameStrata", strata)
     end
-    if type(bankFrame.GetFrameStrata) == "function" and type(btn.SetFrameStrata) == "function" then
-        btn:SetFrameStrata(bankFrame:GetFrameStrata())
-    end
-    if type(btn.SetFrameLevel) == "function" then
-        btn:SetFrameLevel(resolveButtonFrameLevel(bankFrame))
-    end
+    Safe.TryMethod(btn, "SetFrameLevel", resolveButtonFrameLevel(bankFrame))
 
-    if type(btn.CreateTexture) == "function" then
-        local bg = btn:CreateTexture(nil, "BACKGROUND")
-        if type(bg) == "table" then
-            if type(bg.SetAllPoints) == "function" then
-                bg:SetAllPoints(btn)
-            end
-            if type(bg.SetColorTexture) == "function" then
-                bg:SetColorTexture(0.08, 0.07, 0.06, 0.92)
-            end
-        end
-
-        local icon = btn:CreateTexture(nil, "ARTWORK")
-        if type(icon) == "table" then
-            if type(icon.SetPoint) == "function" then
-                icon:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
-                icon:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
-            end
-            if type(icon.SetTexture) == "function" then
-                icon:SetTexture(ICON_TEXTURE)
-            end
-            if type(icon.SetTexCoord) == "function" then
-                icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-            end
-            btn._icon = icon
-        end
-
-        local border = btn:CreateTexture(nil, "OVERLAY")
-        if type(border) == "table" then
-            if type(border.SetTexture) == "function" then
-                border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-            end
-            if type(border.SetPoint) == "function" then
-                border:SetPoint("TOPLEFT", btn, "TOPLEFT", -8, 8)
-                border:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 8, -8)
-            end
-            btn._border = border
-        end
+    local okBg, bg = Safe.TryMethod(btn, "CreateTexture", nil, "BACKGROUND")
+    if okBg and type(bg) == "table" then
+        Safe.TryMethod(bg, "SetAllPoints", btn)
+        Safe.TryMethod(bg, "SetColorTexture", 0.08, 0.07, 0.06, 0.92)
     end
 
-    if type(btn.SetHighlightTexture) == "function" then
-        btn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    local okIcon, icon = Safe.TryMethod(btn, "CreateTexture", nil, "ARTWORK")
+    if okIcon and type(icon) == "table" then
+        Safe.TryMethod(icon, "SetPoint", "TOPLEFT", btn, "TOPLEFT", 2, -2)
+        Safe.TryMethod(icon, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+        Safe.TryMethod(icon, "SetTexture", ICON_TEXTURE)
+        Safe.TryMethod(icon, "SetTexCoord", 0.07, 0.93, 0.07, 0.93)
+        btn._icon = icon
     end
 
-    if type(btn.CreateFontString) == "function" then
-        local countText = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-        if type(countText) == "table" then
-            if type(countText.SetPoint) == "function" then
-                countText:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
-            end
-            if type(countText.SetJustifyH) == "function" then
-                countText:SetJustifyH("RIGHT")
-            end
-            if type(countText.SetTextColor) == "function" then
-                countText:SetTextColor(0.25, 1.0, 0.35)
-            end
-            if type(countText.Hide) == "function" then
-                countText:Hide()
-            end
-            btn._countText = countText
-        end
+    local okBorder, border = Safe.TryMethod(btn, "CreateTexture", nil, "OVERLAY")
+    if okBorder and type(border) == "table" then
+        Safe.TryMethod(border, "SetTexture", "Interface\\Buttons\\UI-Quickslot2")
+        Safe.TryMethod(border, "SetPoint", "TOPLEFT", btn, "TOPLEFT", -8, 8)
+        Safe.TryMethod(border, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", 8, -8)
+        btn._border = border
+    end
+
+    Safe.TryMethod(btn, "SetHighlightTexture", "Interface\\Buttons\\ButtonHilight-Square", "ADD")
+
+    local okText, countText = Safe.TryMethod(btn, "CreateFontString", nil, "OVERLAY", "NumberFontNormalSmall")
+    if okText and type(countText) == "table" then
+        Safe.TryMethod(countText, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+        Safe.TryMethod(countText, "SetJustifyH", "RIGHT")
+        Safe.TryMethod(countText, "SetTextColor", 0.25, 1.0, 0.35)
+        Safe.TryMethod(countText, "Hide")
+        btn._countText = countText
     end
 
     btn:SetScript("OnMouseDown", function(self)
-        local icon = self._icon
-        if type(icon) == "table" and type(icon.SetPoint) == "function" and (type(self.IsEnabled) ~= "function" or self:IsEnabled()) then
-            if type(icon.ClearAllPoints) == "function" then
-                icon:ClearAllPoints()
-            end
-            icon:SetPoint("TOPLEFT", self, "TOPLEFT", 3, -3)
-            icon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -1, 1)
+        local okEnabled, enabled = Safe.TryMethod(self, "IsEnabled")
+        if okEnabled and not enabled then
+            return
+        end
+        local btnIcon = self._icon
+        if type(btnIcon) == "table" and type(btnIcon.SetPoint) == "function" then
+            Safe.TryMethod(btnIcon, "ClearAllPoints")
+            btnIcon:SetPoint("TOPLEFT", self, "TOPLEFT", 3, -3)
+            btnIcon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -1, 1)
         end
     end)
 
     btn:SetScript("OnMouseUp", function(self)
-        local icon = self._icon
-        if type(icon) == "table" and type(icon.SetPoint) == "function" then
-            if type(icon.ClearAllPoints) == "function" then
-                icon:ClearAllPoints()
-            end
-            icon:SetPoint("TOPLEFT", self, "TOPLEFT", 2, -2)
-            icon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -2, 2)
+        local btnIcon = self._icon
+        if type(btnIcon) == "table" and type(btnIcon.SetPoint) == "function" then
+            Safe.TryMethod(btnIcon, "ClearAllPoints")
+            btnIcon:SetPoint("TOPLEFT", self, "TOPLEFT", 2, -2)
+            btnIcon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -2, 2)
         end
     end)
 
@@ -316,10 +258,7 @@ function BankButton.EnsureButton()
     end)
 
     btn:SetScript("OnLeave", function()
-        local tooltip = _G.GameTooltip
-        if type(tooltip) == "table" and type(tooltip.Hide) == "function" then
-            tooltip:Hide()
-        end
+        Safe.TryMethod(_G.GameTooltip, "Hide")
     end)
 
     applyVisualState(btn, false)
@@ -331,9 +270,7 @@ end
 
 function BankButton.Refresh()
     if not ns.Scanner.IsBankOpen() then
-        if depositButton and type(depositButton.Hide) == "function" then
-            depositButton:Hide()
-        end
+        Safe.TryMethod(depositButton, "Hide")
         return
     end
 
@@ -345,14 +282,10 @@ function BankButton.Refresh()
     local bankFrame = _G.BankFrame
     if type(bankFrame) == "table" then
         anchorButton(btn, bankFrame)
-        if type(btn.SetFrameLevel) == "function" then
-            btn:SetFrameLevel(resolveButtonFrameLevel(bankFrame))
-        end
+        Safe.TryMethod(btn, "SetFrameLevel", resolveButtonFrameLevel(bankFrame))
     end
 
-    if type(btn.Show) == "function" then
-        btn:Show()
-    end
+    Safe.TryMethod(btn, "Show")
 
     if ns.Depositor.IsDepositing() then
         setBadgeText(btn, "...")
@@ -368,8 +301,8 @@ function BankButton.Refresh()
         end
     end
 
-    local tooltip = _G.GameTooltip
-    if type(tooltip) == "table" and type(tooltip.IsOwned) == "function" and tooltip:IsOwned(btn) then
+    local okOwned, owned = Safe.TryMethod(_G.GameTooltip, "IsOwned", btn)
+    if okOwned and owned then
         showButtonTooltip(btn)
     end
 end

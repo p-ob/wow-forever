@@ -4,6 +4,8 @@ local _, ns = ...
 local Share = {}
 ns.Share = Share
 
+local Safe = POBCore.Safe
+
 Share.PREFIX = "HRVST"
 
 local MAX_PACKET_BYTES = 240
@@ -27,10 +29,10 @@ local CODE_CAT = {
 local prefixRegistered = false
 
 local function canSendAddonMessages()
-    if not C_ChatInfo or not C_ChatInfo.SendAddonMessage then
+    if not C_ChatInfo or type(C_ChatInfo.SendAddonMessage) ~= "function" then
         return false
     end
-    if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+    if Safe.TryBool(C_ChatInfo.InChatMessagingLockdown) then
         return false
     end
     return true
@@ -65,11 +67,8 @@ local function isSelfSender(sender)
     if type(sender) ~= "string" or sender == "" then
         return false
     end
-    if type(UnitName) ~= "function" then
-        return false
-    end
-    local myName = ns.Util.SafeStr(UnitName("player"), "")
-    if myName == "" then
+    local myName = Safe.TryString(UnitName, "player")
+    if not myName then
         return false
     end
     local shortSender = string.match(sender, "^([^%-]+)") or sender
@@ -88,16 +87,14 @@ local function encodeNodeEntry(node, variantName)
 end
 
 local function getActiveGroupChannel()
-    if type(IsInGroup) == "function" then
-        local instanceCat = _G["LE_PARTY_CATEGORY_INSTANCE"]
-        if instanceCat and IsInGroup(instanceCat) then
-            return "INSTANCE_CHAT"
-        end
+    local instanceCat = _G["LE_PARTY_CATEGORY_INSTANCE"]
+    if instanceCat and Safe.TryBool(IsInGroup, instanceCat) then
+        return "INSTANCE_CHAT"
     end
-    if type(IsInRaid) == "function" and IsInRaid() then
+    if Safe.TryBool(IsInRaid) then
         return "RAID"
     end
-    if type(IsInGroup) == "function" and IsInGroup() then
+    if Safe.TryBool(IsInGroup) then
         return "PARTY"
     end
     return nil
@@ -113,7 +110,7 @@ local function sendRaw(payload, channel, target)
     if not prefixRegistered then
         return false
     end
-    local ok, result = pcall(C_ChatInfo.SendAddonMessage, Share.PREFIX, payload, channel, target)
+    local ok, result = Safe.TryCall(C_ChatInfo.SendAddonMessage, Share.PREFIX, payload, channel, target)
     return ok and isSendSuccess(result)
 end
 
@@ -121,17 +118,15 @@ function Share.Init()
     if prefixRegistered then
         return
     end
-    if C_ChatInfo and C_ChatInfo.IsAddonMessagePrefixRegistered and C_ChatInfo.IsAddonMessagePrefixRegistered(Share.PREFIX) then
+    if Safe.TryBool(C_ChatInfo and C_ChatInfo.IsAddonMessagePrefixRegistered, Share.PREFIX) then
         prefixRegistered = true
         return
     end
-    if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
-        local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, Share.PREFIX)
-        if ok and isRegisterSuccess(result) then
-            prefixRegistered = true
-        elseif C_ChatInfo.IsAddonMessagePrefixRegistered and C_ChatInfo.IsAddonMessagePrefixRegistered(Share.PREFIX) then
-            prefixRegistered = true
-        end
+    local ok, result = Safe.TryCall(C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix, Share.PREFIX)
+    if ok and isRegisterSuccess(result) then
+        prefixRegistered = true
+    elseif Safe.TryBool(C_ChatInfo and C_ChatInfo.IsAddonMessagePrefixRegistered, Share.PREFIX) then
+        prefixRegistered = true
     end
 end
 
@@ -152,7 +147,7 @@ function Share.BroadcastNode(node, variantName)
     end
 
     local sent = 0
-    if type(IsInGuild) == "function" and IsInGuild() then
+    if Safe.TryBool(IsInGuild) then
         if sendRaw(payload, "GUILD", nil) then
             sent = sent + 1
         end
@@ -276,7 +271,7 @@ local function ingestEntries(mapID, entriesStr)
 end
 
 function Share.OnAddonMessage(prefix, text, _, sender)
-    if ns.Util.IsSecret(prefix) or ns.Util.IsSecret(text) or ns.Util.IsSecret(sender) then
+    if Safe.HasAnySecret(prefix, text, sender) then
         return
     end
     if prefix ~= Share.PREFIX or type(text) ~= "string" then

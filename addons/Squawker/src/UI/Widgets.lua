@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Theme = ns.Theme
 local Util = ns.Util
+local Safe = POBCore.Safe
 local Shared = _G["POBUI"].Widgets
 
 ---@class SquawkerWidgets: POBUIWidgets
@@ -300,10 +301,7 @@ function Widgets.RegisterLinkInsertTarget(editBox, isActiveFn, onInserted)
 
     ---@param linkText any
     local function dispatchLinkInsert(linkText)
-        if hasanysecretvalues and hasanysecretvalues(linkText) then
-            return
-        end
-        if type(linkText) ~= "string" or linkText == "" then
+        if Safe.IsSecret(linkText) or type(linkText) ~= "string" or linkText == "" then
             return
         end
         for i = 1, #linkInsertTargets do

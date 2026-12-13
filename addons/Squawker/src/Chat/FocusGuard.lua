@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Store = ns.Store
 local Util = ns.Util
+local Safe = POBCore.Safe
 
 ---@class SquawkerFocusGuard
 local FocusGuard = {}
@@ -726,13 +727,9 @@ function FocusGuard.Init()
     if worldFrameHooked then
         return
     end
-    local wf = _G["WorldFrame"]
-    if type(wf) == "table" and type(wf.HookScript) == "function" then
-        local ok = pcall(wf.HookScript, wf, "OnMouseDown", function(_, button)
-            FocusGuard.OnWorldMouseDown(button)
-        end)
-        if ok then
-            worldFrameHooked = true
-        end
+    if Safe.TryMethod(_G["WorldFrame"], "HookScript", "OnMouseDown", function(_, button)
+        FocusGuard.OnWorldMouseDown(button)
+    end) then
+        worldFrameHooked = true
     end
 end

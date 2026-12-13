@@ -1,6 +1,8 @@
 ---@type string, TankerNS
 local _, ns = ...
 
+local Safe = POBCore.Safe
+
 ---@class TankerThreat
 local Threat = {}
 ns.Threat = Threat
@@ -34,16 +36,11 @@ function Threat.GetEffectiveRole()
         return setting
     end
 
-    local roleFn = _G.UnitGroupRolesAssigned
-    if type(roleFn) == "function" then
-        local assigned = roleFn("player")
-        if not ns.Util.IsSecret(assigned) then
-            if assigned == "TANK" then
-                return "tank"
-            elseif assigned == "DAMAGER" or assigned == "HEALER" then
-                return "dps"
-            end
-        end
+    local assigned = Safe.TryString(_G.UnitGroupRolesAssigned, "player")
+    if assigned == "TANK" then
+        return "tank"
+    elseif assigned == "DAMAGER" or assigned == "HEALER" then
+        return "dps"
     end
 
     if ns.Watchdog and ns.Watchdog.HasActiveTankStance() then
@@ -64,10 +61,7 @@ end
 local function shouldValuesBeSecret(unit, mobUnit)
     ---@type any
     local cSecrets = _G.C_Secrets
-    if type(cSecrets) == "table" and type(cSecrets.ShouldUnitThreatValuesBeSecret) == "function" then
-        return cSecrets.ShouldUnitThreatValuesBeSecret(unit, mobUnit) == true
-    end
-    return false
+    return type(cSecrets) == "table" and Safe.TryBool(cSecrets.ShouldUnitThreatValuesBeSecret, unit, mobUnit) == true
 end
 
 ---@param unit string
@@ -76,10 +70,7 @@ end
 local function shouldStateBeSecret(unit, mobUnit)
     ---@type any
     local cSecrets = _G.C_Secrets
-    if type(cSecrets) == "table" and type(cSecrets.ShouldUnitThreatStateBeSecret) == "function" then
-        return cSecrets.ShouldUnitThreatStateBeSecret(unit, mobUnit) == true
-    end
-    return false
+    return type(cSecrets) == "table" and Safe.TryBool(cSecrets.ShouldUnitThreatStateBeSecret, unit, mobUnit) == true
 end
 
 ---@param unit string
@@ -99,7 +90,7 @@ local function readThreatSituation(unit, mobUnit)
     else
         status = fn(unit)
     end
-    if ns.Util.IsSecret(status) then
+    if Safe.IsSecret(status) then
         return nil, true
     end
     if type(status) == "number" then
@@ -111,22 +102,22 @@ end
 ---@return string[]
 local function collectGroupUnits()
     local units = {}
-    local isInRaid = type(_G.IsInRaid) == "function" and _G.IsInRaid() == true
-    local isInGroup = type(_G.IsInGroup) == "function" and _G.IsInGroup() == true
-    local numMembers = type(_G.GetNumGroupMembers) == "function" and (_G.GetNumGroupMembers() or 0) or 0
+    local isInRaid = Safe.TryBool(_G.IsInRaid) == true
+    local isInGroup = Safe.TryBool(_G.IsInGroup) == true
+    local numMembers = Safe.TryNumber(_G.GetNumGroupMembers) or 0
 
     if isInRaid and numMembers > 0 then
         local sawPlayer = false
         for i = 1, numMembers do
             local unit = "raid" .. i
-            if type(_G.UnitExists) == "function" and _G.UnitExists(unit) then
+            if Safe.TryBool(_G.UnitExists, unit) == true then
                 units[#units + 1] = unit
                 if ns.Util.SafeUnitIsUnit(unit, "player") == true then
                     sawPlayer = true
                 end
             end
             local pet = "raidpet" .. i
-            if type(_G.UnitExists) == "function" and _G.UnitExists(pet) then
+            if Safe.TryBool(_G.UnitExists, pet) == true then
                 units[#units + 1] = pet
             end
         end
@@ -135,23 +126,23 @@ local function collectGroupUnits()
         end
     elseif isInGroup and numMembers > 0 then
         units[#units + 1] = "player"
-        if type(_G.UnitExists) == "function" and _G.UnitExists("pet") then
+        if Safe.TryBool(_G.UnitExists, "pet") == true then
             units[#units + 1] = "pet"
         end
         local partyCount = math.min(4, numMembers)
         for i = 1, partyCount do
             local unit = "party" .. i
-            if type(_G.UnitExists) == "function" and _G.UnitExists(unit) then
+            if Safe.TryBool(_G.UnitExists, unit) == true then
                 units[#units + 1] = unit
             end
             local pet = "partypet" .. i
-            if type(_G.UnitExists) == "function" and _G.UnitExists(pet) then
+            if Safe.TryBool(_G.UnitExists, pet) == true then
                 units[#units + 1] = pet
             end
         end
     else
         units[#units + 1] = "player"
-        if type(_G.UnitExists) == "function" and _G.UnitExists("pet") then
+        if Safe.TryBool(_G.UnitExists, "pet") == true then
             units[#units + 1] = "pet"
         end
     end
@@ -177,13 +168,13 @@ end
 
 ---@return boolean
 local function hasAttackableTarget()
-    if type(_G.UnitExists) ~= "function" or not _G.UnitExists("target") then
+    if Safe.TryBool(_G.UnitExists, "target") ~= true then
         return false
     end
-    if type(_G.UnitIsDead) == "function" and _G.UnitIsDead("target") then
+    if Safe.TryBool(_G.UnitIsDead, "target") == true then
         return false
     end
-    if type(_G.UnitCanAttack) == "function" and not _G.UnitCanAttack("player", "target") then
+    if Safe.TryBool(_G.UnitCanAttack, "player", "target") == false then
         return false
     end
     return true
@@ -206,7 +197,7 @@ function Threat.GetTargetThreatSnapshot()
     local targetName = ns.Util.SafeUnitName("target") or "Target"
     local totName = nil
     local totClass = nil
-    if type(_G.UnitExists) == "function" and _G.UnitExists("targettarget") then
+    if Safe.TryBool(_G.UnitExists, "targettarget") == true then
         totName = ns.Util.SafeUnitName("targettarget")
         totClass = ns.Util.SafeUnitClass("targettarget")
     end
@@ -227,7 +218,7 @@ function Threat.GetTargetThreatSnapshot()
                 break
             else
                 local isTanking, status, scaledPct, rawPct, rawVal = detailedFn(unit, "target")
-                if ns.Util.HasAnySecret(isTanking, status, scaledPct, rawPct, rawVal) then
+                if Safe.HasAnySecret(isTanking, status, scaledPct, rawPct, rawVal) then
                     fellBackToSecret = true
                     break
                 elseif status ~= nil or scaledPct ~= nil or rawVal ~= nil then
@@ -355,19 +346,10 @@ function Threat.ScanPackAggro()
     }
 
     local cNamePlate = _G.C_NamePlate
-    if type(cNamePlate) ~= "table" or type(cNamePlate.GetNamePlates) ~= "function" then
+    local okPlates, plates = Safe.TryCall(type(cNamePlate) == "table" and cNamePlate.GetNamePlates or nil)
+    if not okPlates or type(plates) ~= "table" then
         return summary
     end
-
-    local plates = cNamePlate.GetNamePlates()
-    if type(plates) ~= "table" then
-        return summary
-    end
-
-    local unitExists = _G.UnitExists
-    local unitCanAttack = _G.UnitCanAttack
-    local unitIsDead = _G.UnitIsDead
-    local unitCombat = _G.UnitAffectingCombat
 
     for i = 1, #plates do
         local plate = plates[i]
@@ -380,19 +362,13 @@ function Threat.ScanPackAggro()
         end
 
         if type(unit) == "string"
-            and type(unitExists) == "function" and unitExists(unit)
-            and (type(unitCanAttack) ~= "function" or unitCanAttack("player", unit))
-            and (type(unitIsDead) ~= "function" or not unitIsDead(unit))
+            and Safe.TryBool(_G.UnitExists, unit) == true
+            and Safe.TryBool(_G.UnitCanAttack, "player", unit) ~= false
+            and Safe.TryBool(_G.UnitIsDead, unit) ~= true
         then
             local isCurrentTarget = ns.Util.SafeUnitIsUnit(unit, "target") == true
             if not isCurrentTarget then
-                local inCombat = false
-                if type(unitCombat) == "function" then
-                    local c = unitCombat(unit)
-                    if not ns.Util.IsSecret(c) and c == true then
-                        inCombat = true
-                    end
-                end
+                local inCombat = Safe.TryBool(_G.UnitAffectingCombat, unit) == true
 
                 local status, isSec = readThreatSituation("player", unit)
                 ---@type "secure"|"slipping"|"loose"|"secret"|nil
@@ -426,7 +402,7 @@ function Threat.ScanPackAggro()
                     local mobTargetName = nil
                     local mobTargetClass = nil
                     local mobTargetToken = unit .. "target"
-                    if mobState ~= "secure" and unitExists(mobTargetToken) then
+                    if mobState ~= "secure" and Safe.TryBool(_G.UnitExists, mobTargetToken) == true then
                         mobTargetName = ns.Util.SafeUnitName(mobTargetToken)
                         mobTargetClass = ns.Util.SafeUnitClass(mobTargetToken)
                     end

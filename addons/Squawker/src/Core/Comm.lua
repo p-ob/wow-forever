@@ -2,6 +2,7 @@
 local addonName, ns = ...
 
 local Util = ns.Util
+local Safe = POBCore.Safe
 
 ---@class SquawkerComm
 local Comm = {}
@@ -57,13 +58,7 @@ local nowSec = Util.NowMono
 
 ---@return string
 local function getAddonVersion()
-    if C_AddOns and C_AddOns.GetAddOnMetadata then
-        local ok, ver = pcall(C_AddOns.GetAddOnMetadata, addonName, "Version")
-        if ok and not Util.HasSecret(ver) and type(ver) == "string" and ver ~= "" then
-            return ver
-        end
-    end
-    return "1.4.2"
+    return (C_AddOns and Safe.TryString(C_AddOns.GetAddOnMetadata, addonName, "Version")) or "1.4.2"
 end
 
 ---@param now number
@@ -95,17 +90,10 @@ end
 ---@return boolean
 function Comm.IsMessagingRestricted()
     if C_ChatInfo then
-        if C_ChatInfo.InChatMessagingLockdown then
-            local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
-            if ok and Util.SafeBool(locked) then
-                return true
-            end
-        end
-        if C_ChatInfo.AreOutgoingAddonChatMessagesRestricted then
-            local ok, restricted = pcall(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted)
-            if ok and Util.SafeBool(restricted) then
-                return true
-            end
+        if Safe.TryBool(C_ChatInfo.InChatMessagingLockdown)
+            or Safe.TryBool(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted)
+        then
+            return true
         end
     end
     return false
@@ -118,16 +106,13 @@ function Comm.Init()
         return true
     end
     initialized = true
-    if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
-        local ok, res = pcall(C_ChatInfo.RegisterAddonMessagePrefix, Comm.PREFIX)
-        if ok and not Util.HasSecret(res) then
+    if C_ChatInfo then
+        local ok, res = Safe.TryCall(C_ChatInfo.RegisterAddonMessagePrefix, Comm.PREFIX)
+        if ok then
             -- On modern/12.0 clients RegisterAddonMessagePrefix returns an enum (0 == Success) or true
             prefixRegistered = (res == true) or (res == 0)
-            if not prefixRegistered and C_ChatInfo.IsAddonMessagePrefixRegistered then
-                local okCheck, isReg = pcall(C_ChatInfo.IsAddonMessagePrefixRegistered, Comm.PREFIX)
-                if okCheck and Util.SafeBool(isReg) then
-                    prefixRegistered = true
-                end
+            if not prefixRegistered and Safe.TryBool(C_ChatInfo.IsAddonMessagePrefixRegistered, Comm.PREFIX) then
+                prefixRegistered = true
             end
         end
     end

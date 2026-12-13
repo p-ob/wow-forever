@@ -1,6 +1,8 @@
 ---@type string, TankerNS
 local _, ns = ...
 
+local Safe = POBCore.Safe
+
 ---@class TankerWatchdog
 local Watchdog = {}
 ns.Watchdog = Watchdog
@@ -19,10 +21,10 @@ local function hasRighteousFury()
     ---@type any
     local cSecrets = _G.C_Secrets
     if type(cSecrets) == "table" then
-        if type(cSecrets.ShouldAurasBeSecret) == "function" and cSecrets.ShouldAurasBeSecret() then
+        if Safe.TryBool(cSecrets.ShouldAurasBeSecret) == true then
             return nil, true
         end
-        if type(cSecrets.ShouldSpellAuraBeSecret) == "function" and cSecrets.ShouldSpellAuraBeSecret(RIGHTEOUS_FURY_SPELL_ID) then
+        if Safe.TryBool(cSecrets.ShouldSpellAuraBeSecret, RIGHTEOUS_FURY_SPELL_ID) == true then
             return nil, true
         end
     end
@@ -35,7 +37,7 @@ local function hasRighteousFury()
 
     if type(cUnitAuras.GetPlayerAuraBySpellID) == "function" then
         local aura = cUnitAuras.GetPlayerAuraBySpellID(RIGHTEOUS_FURY_SPELL_ID)
-        if ns.Util.IsSecret(aura) then
+        if Safe.IsSecret(aura) then
             return nil, true
         end
         if aura ~= nil then
@@ -45,7 +47,7 @@ local function hasRighteousFury()
 
     if type(cUnitAuras.GetAuraDataBySpellName) == "function" then
         local aura = cUnitAuras.GetAuraDataBySpellName("player", RIGHTEOUS_FURY_NAME, "HELPFUL")
-        if ns.Util.IsSecret(aura) then
+        if Safe.IsSecret(aura) then
             return nil, true
         end
         if aura ~= nil then
@@ -58,31 +60,22 @@ end
 
 ---@return boolean
 local function hasDefensiveStance()
-    local getFormID = _G.GetShapeshiftFormID
-    if type(getFormID) == "function" then
-        local formID = getFormID()
-        if not ns.Util.IsSecret(formID) and type(formID) == "number" then
-            return formID == DEFENSIVE_STANCE_FORM_ID
-        end
+    local formID = Safe.TryNumber(_G.GetShapeshiftFormID)
+    if formID ~= nil then
+        return formID == DEFENSIVE_STANCE_FORM_ID
     end
-    local getForm = _G.GetShapeshiftForm
-    if type(getForm) == "function" then
-        local formIndex = getForm()
-        if not ns.Util.IsSecret(formIndex) and type(formIndex) == "number" then
-            return formIndex == 2
-        end
+    local formIndex = Safe.TryNumber(_G.GetShapeshiftForm)
+    if formIndex ~= nil then
+        return formIndex == 2
     end
     return false
 end
 
 ---@return boolean
 local function hasBearForm()
-    local getFormID = _G.GetShapeshiftFormID
-    if type(getFormID) == "function" then
-        local formID = getFormID()
-        if not ns.Util.IsSecret(formID) and type(formID) == "number" then
-            return formID == BEAR_FORM_ID or formID == DIRE_BEAR_FORM_ID
-        end
+    local formID = Safe.TryNumber(_G.GetShapeshiftFormID)
+    if formID ~= nil then
+        return formID == BEAR_FORM_ID or formID == DIRE_BEAR_FORM_ID
     end
     return false
 end

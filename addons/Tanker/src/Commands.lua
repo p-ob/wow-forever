@@ -1,6 +1,8 @@
 ---@type string, TankerNS
 local _, ns = ...
 
+local Safe = POBCore.Safe
+
 ---@class TankerCommands
 local Commands = {}
 ns.Commands = Commands
@@ -75,7 +77,7 @@ function Commands.Handle(msg)
             ns.UI.Refresh()
             ns.Util.PrintMessage("Pinned healer: " .. rest .. ".")
         else
-            local targetName = (type(_G.UnitExists) == "function" and _G.UnitExists("target") and (type(_G.UnitIsFriend) ~= "function" or _G.UnitIsFriend("player", "target")))
+            local targetName = (Safe.TryBool(_G.UnitExists, "target") == true and Safe.TryBool(_G.UnitIsFriend, "player", "target") ~= false)
                 and ns.Util.SafeUnitName("target") or nil
             if targetName then
                 ns.Store.SetPinnedHealer(targetName)

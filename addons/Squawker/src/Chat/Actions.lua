@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 ---@type SquawkerActions
 local Actions = ns.Actions or {}
@@ -129,11 +130,8 @@ end
 
 ---@return string? name, integer? id
 function Actions.GetDefaultLanguage()
-    if not GetDefaultLanguage then
-        return nil, nil
-    end
-    local ok, name, id = pcall(GetDefaultLanguage)
-    if not ok or Util.HasSecret(name, id) then
+    local ok, name, id = Safe.TryCall(GetDefaultLanguage)
+    if not ok then
         return nil, nil
     end
     local cleanName = (type(name) == "string" and name ~= "") and name or nil
@@ -171,11 +169,11 @@ function Actions.GetKnownLanguages()
         })
     end
 
-    if GetNumLanguages and GetLanguageByIndex then
-        local okN, n = pcall(GetNumLanguages)
-        if okN and type(n) == "number" and n > 0 then
+    if GetLanguageByIndex then
+        local n = Safe.TryNumber(GetNumLanguages)
+        if n and n > 0 then
             for i = 1, n do
-                local okL, name, id = pcall(GetLanguageByIndex, i)
+                local okL, name, id = Safe.TryCall(GetLanguageByIndex, i)
                 if okL then
                     addLang(name, id)
                 end
@@ -210,9 +208,9 @@ function Actions.CanUnderstandLanguage(languageID, languageName)
     if Actions.IsDefaultLanguage(languageID, languageName) then
         return true
     end
-    if type(languageID) == "number" and languageID > 0 and C_ChatInfo and C_ChatInfo.CanPlayerSpeakLanguage then
-        local ok, canSpeak = pcall(C_ChatInfo.CanPlayerSpeakLanguage, languageID)
-        if ok and not Util.HasSecret(canSpeak) and type(canSpeak) == "boolean" then
+    if type(languageID) == "number" and languageID > 0 and C_ChatInfo then
+        local canSpeak = Safe.TryBool(C_ChatInfo.CanPlayerSpeakLanguage, languageID)
+        if canSpeak ~= nil then
             return canSpeak
         end
     end

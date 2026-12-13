@@ -4,6 +4,8 @@ local _, ns = ...
 local Commands = {}
 ns.Commands = Commands
 
+local Safe = POBCore.Safe
+
 local VALID_FILTERS = {
     auto = true,
     all = true,
@@ -14,18 +16,19 @@ local VALID_FILTERS = {
 }
 
 local function getPlayerMapAndPos()
-    if not C_Map or not C_Map.GetBestMapForUnit or not C_Map.GetPlayerMapPosition then
+    local rawMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+    if not rawMapID then
         return nil, nil, nil
     end
-    local mapID = C_Map.GetBestMapForUnit("player")
-    if not mapID then
-        return nil, nil, nil
-    end
-    local pos = C_Map.GetPlayerMapPosition(mapID, "player")
-    if not pos then
+    local mapID = math.floor(rawMapID)
+    local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, mapID, "player")
+    if not okPos or not pos then
         return mapID, nil, nil
     end
-    local x, y = pos:GetXY()
+    local okXY, x, y = Safe.TryMethod(pos, "GetXY")
+    if not okXY then
+        return mapID, nil, nil
+    end
     return mapID, x, y
 end
 
@@ -236,11 +239,11 @@ function Commands.Handle(msg)
         local channel = nil
         local target = nil
         if arg == "" or arg == "guild" then
-            if type(IsInGuild) == "function" and IsInGuild() then
+            if Safe.TryBool(IsInGuild) then
                 channel = "GUILD"
-            elseif type(IsInRaid) == "function" and IsInRaid() then
+            elseif Safe.TryBool(IsInRaid) then
                 channel = "RAID"
-            elseif type(IsInGroup) == "function" and IsInGroup() then
+            elseif Safe.TryBool(IsInGroup) then
                 channel = "PARTY"
             else
                 ns.Util.Print("Join a guild or party, or specify a player name: /hv share <PlayerName>")
