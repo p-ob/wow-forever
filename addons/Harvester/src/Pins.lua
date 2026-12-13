@@ -270,17 +270,15 @@ function Pins.RefreshWorldMap()
         pin.icon:SetTexture(node.icon or ns.Catalog.CATEGORY_ICONS[node.category] or 136248)
         local isTarget = activeTarget and activeTarget.id == node.id
         local isVisited = ns.Store.IsVisited(node.id)
+        local baseSize = isTarget and 22 or 16
+        local scaledSize = math.max(8, baseSize * pinScale)
+        pin:SetSize(scaledSize, scaledSize)
         if isTarget then
-            pin:SetSize(22, 22)
             pin.bg:SetColorTexture(0.2, 0.95, 0.35, 0.95)
             pin:SetAlpha(1.0)
         else
-            pin:SetSize(16, 16)
             pin.bg:SetColorTexture(0, 0, 0, 0.78)
             pin:SetAlpha(isVisited and 0.42 or 1.0)
-        end
-        if pin.SetScale then
-            pin:SetScale(pinScale)
         end
         pin:ClearAllPoints()
         pin:SetPoint("CENTER", overlay, "TOPLEFT", entry.x * width, -entry.y * height)
