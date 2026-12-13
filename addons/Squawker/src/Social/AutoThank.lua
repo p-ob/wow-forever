@@ -163,13 +163,11 @@ local function isGuildMate(casterGUID, sourceUnit, playerKey)
 end
 
 ---@param casterGUID string
----@param playerKey string
----@param shortName string
 ---@return boolean
-local function isFriendOrIgnored(casterGUID, playerKey, shortName)
+local function isFriendOrIgnored(casterGUID)
     if ns.Actions and ns.Actions.IsFriend then
         ---@diagnostic disable-next-line: missing-fields
-        if ns.Actions.IsFriend(playerKey, { guid = casterGUID, name = shortName }) then
+        if ns.Actions.IsFriend(nil, { guid = casterGUID }) then
             return true
         end
     end
@@ -196,7 +194,7 @@ end
 
 ---@param casterGUID string
 ---@param sourceUnit? string
----@return string? emoteTarget, string? playerKey, string? shortName
+---@return string? emoteTarget, string? playerKey
 local function resolveCasterIdentity(casterGUID, sourceUnit)
     local rawName, rawRealm = nil, nil
 
@@ -232,7 +230,7 @@ local function resolveCasterIdentity(casterGUID, sourceUnit)
     end
 
     if not rawName then
-        return nil, nil, nil
+        return nil, nil
     end
 
     local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
@@ -240,14 +238,14 @@ local function resolveCasterIdentity(casterGUID, sourceUnit)
     local targetCompact = (rawRealm and rawRealm ~= "") and rawRealm:gsub("%s+", "") or ""
 
     local fullForKey = (targetCompact ~= "") and (rawName .. "-" .. targetCompact) or rawName
-    local playerKey, shortName = Util.NormalizePlayer(fullForKey)
+    local playerKey = Util.NormalizePlayer(fullForKey)
 
     local emoteTarget = rawName
     if targetCompact ~= "" and ownCompact ~= "" and targetCompact:lower() ~= ownCompact:lower() then
         emoteTarget = rawName .. "-" .. targetCompact
     end
 
-    return emoteTarget, playerKey, shortName
+    return emoteTarget, playerKey
 end
 
 ---@param aura table
@@ -266,10 +264,10 @@ local function processAddedAura(aura, now)
         end
     end
 
-    if Util.HasSecret(aura.isHelpful, aura.isHarmful, aura.isFromPlayerOrPlayerPet) then
+    if Util.HasSecret(aura.isHelpful, aura.isHarmful) then
         return false
     end
-    if aura.isHelpful ~= true or aura.isHarmful == true or aura.isFromPlayerOrPlayerPet == true then
+    if aura.isHelpful ~= true or aura.isHarmful == true then
         return false
     end
 
@@ -321,8 +319,8 @@ local function processAddedAura(aura, now)
         return false
     end
 
-    local emoteTarget, playerKey, shortName = resolveCasterIdentity(casterGUID, sourceUnit)
-    if not emoteTarget or not playerKey or not shortName then
+    local emoteTarget, playerKey = resolveCasterIdentity(casterGUID, sourceUnit)
+    if not emoteTarget or not playerKey then
         return false
     end
 
@@ -336,7 +334,7 @@ local function processAddedAura(aura, now)
     if isGuildMate(casterGUID, sourceUnit, playerKey) then
         return false
     end
-    if isFriendOrIgnored(casterGUID, playerKey, shortName) then
+    if isFriendOrIgnored(casterGUID) then
         return false
     end
 

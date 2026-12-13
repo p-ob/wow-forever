@@ -781,10 +781,6 @@ function Actions.IsGuildMember(playerKey, guid)
         if guildOnlineByName[keyLower] ~= nil then
             return true
         end
-        local shortLower = Util.StripRealm(playerKey):lower()
-        if guildOnlineByName[shortLower] ~= nil then
-            return true
-        end
     end
     return false
 end

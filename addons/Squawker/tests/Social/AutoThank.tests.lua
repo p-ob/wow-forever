@@ -78,7 +78,7 @@ return function(T)
                 -- Setting defaults to false
                 T.assertFalse(ns.Store.GetAutoThankStrangerBuffs(), "autoThankStrangerBuffs defaults to false")
                 local didThank = ns.AutoThank.OnUnitAura("player", {
-                    addedAuras = { { auraInstanceID = 101, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = false } },
+                    addedAuras = { { auraInstanceID = 101, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = true } },
                 })
                 T.assertFalse(didThank, "does not thank when setting is disabled")
                 env.flushTimers()
@@ -90,7 +90,7 @@ return function(T)
 
                 -- Stranger casts buff with nil sourceUnit (resolved via GetAuraCasterGUID + GetPlayerInfoByGUID)
                 local ok1 = ns.AutoThank.OnUnitAura("player", {
-                    addedAuras = { { auraInstanceID = 101, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = false } },
+                    addedAuras = { { auraInstanceID = 101, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = true } },
                 })
                 T.assertTrue(ok1, "scheduled thank for stranger buff")
                 T.assertEqual(#env.emotes, 0, "emote delayed slightly via C_Timer.After")
@@ -102,7 +102,7 @@ return function(T)
                 -- Second buff from same stranger within 60s is deduplicated
                 env.setNow(1005)
                 local ok2 = ns.AutoThank.OnUnitAura("player", {
-                    addedAuras = { { auraInstanceID = 102, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = false } },
+                    addedAuras = { { auraInstanceID = 102, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = true } },
                 })
                 T.assertFalse(ok2, "second buff within cooldown is skipped")
                 env.flushTimers()
@@ -111,7 +111,7 @@ return function(T)
                 -- After 60s cooldown expires, thanks again
                 env.setNow(1065)
                 local ok3 = ns.AutoThank.OnUnitAura("player", {
-                    addedAuras = { { auraInstanceID = 103, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = false } },
+                    addedAuras = { { auraInstanceID = 103, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = true } },
                 })
                 T.assertTrue(ok3, "thanks again after cooldown expires")
                 env.flushTimers()
@@ -133,6 +133,8 @@ return function(T)
                 local bnetGuid = "Player-1001-0000BNT1"
                 local ignoredGuid = "Player-1001-0000IGN1"
                 local strangerGuid = "Player-1001-0000STR2"
+                local xrealmGuildTwinGuid = "Player-2002-0000GLD9"
+                local xrealmFriendTwinGuid = "Player-2002-0000FRD9"
 
                 env.playerInfoByGuid[partyGuid] = { name = "Party Pal", realm = "Camelot" }
                 env.playerInfoByGuid[guildGuid] = { name = "Guild Buddy", realm = "Camelot" }
@@ -140,6 +142,8 @@ return function(T)
                 env.playerInfoByGuid[bnetGuid] = { name = "BNet Friend", realm = "Camelot" }
                 env.playerInfoByGuid[ignoredGuid] = { name = "Ignored Guy", realm = "Camelot" }
                 env.playerInfoByGuid[strangerGuid] = { name = "Kind Mage", realm = "OtherRealm" }
+                env.playerInfoByGuid[xrealmGuildTwinGuid] = { name = "Guild Buddy", realm = "OtherRealm" }
+                env.playerInfoByGuid[xrealmFriendTwinGuid] = { name = "Char Friend", realm = "OtherRealm" }
 
                 env.casterGuids[1] = selfGuid
                 env.casterGuids[2] = strangerGuid
@@ -150,6 +154,8 @@ return function(T)
                 env.casterGuids[7] = bnetGuid
                 env.casterGuids[8] = ignoredGuid
                 env.casterGuids[9] = strangerGuid
+                env.casterGuids[10] = xrealmGuildTwinGuid
+                env.casterGuids[11] = xrealmFriendTwinGuid
 
                 -- Group membership via live party1 GUID
                 _G.IsInGroup = function() return true end
@@ -172,9 +178,16 @@ return function(T)
 
                 -- Character friend, Battle.net friend, and ignored player
                 _G.C_FriendList = {
+                    GetNumFriends = function() return 1 end,
+                    GetFriendInfoByIndex = function(i)
+                        if i == 1 then
+                            return { name = "Char Friend-Camelot", guid = friendGuid, connected = true }
+                        end
+                    end,
                     IsFriend = function(g) return g == friendGuid end,
                     IsIgnoredByGuid = function(g) return g == ignoredGuid end,
                 }
+                ns.Actions.RefreshFriendsCache()
                 _G.C_BattleNet = {
                     GetAccountInfoByGUID = function(g)
                         if g == bnetGuid then
@@ -237,11 +250,23 @@ return function(T)
 
                 -- 11. Cross-realm stranger IS thanked with Name-Realm
                 T.assertTrue(ns.AutoThank.OnUnitAura("player", {
-                    addedAuras = { { auraInstanceID = 9, isHelpful = true } },
+                    addedAuras = { { auraInstanceID = 9, isHelpful = true, isFromPlayerOrPlayerPet = true } },
                 }), "true stranger triggers thank")
+
+                -- 12. Cross-realm strangers sharing names with a cached guildmate or friend are NOT falsely excluded
+                T.assertFalse(ns.Actions.IsGuildMember("Guild Buddy-OtherRealm", xrealmGuildTwinGuid), "cross-realm guild namesake is not a guild member")
+                T.assertTrue(ns.AutoThank.OnUnitAura("player", {
+                    addedAuras = { { auraInstanceID = 10, isHelpful = true, isFromPlayerOrPlayerPet = true } },
+                }), "cross-realm guild namesake is still thanked")
+                T.assertTrue(ns.AutoThank.OnUnitAura("player", {
+                    addedAuras = { { auraInstanceID = 11, isHelpful = true, isFromPlayerOrPlayerPet = true } },
+                }), "cross-realm friend namesake is still thanked")
+
                 env.flushTimers()
-                T.assertEqual(#env.emotes, 1, "only the true stranger was thanked")
+                T.assertEqual(#env.emotes, 3, "only the three true strangers were thanked")
                 T.assertEqual(env.emotes[1].target, "Kind Mage-OtherRealm", "cross-realm stranger includes realm suffix")
+                T.assertEqual(env.emotes[2].target, "Guild Buddy-OtherRealm", "cross-realm guild namesake thanked")
+                T.assertEqual(env.emotes[3].target, "Char Friend-OtherRealm", "cross-realm friend namesake thanked")
             end,
         },
         {
@@ -286,7 +311,7 @@ return function(T)
 
                 -- Event routing via UNIT_AURA
                 Mock.FireEvent("UNIT_AURA", "player", {
-                    addedAuras = { { auraInstanceID = 201, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = false } },
+                    addedAuras = { { auraInstanceID = 201, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = true } },
                 })
                 env.flushTimers()
                 T.assertEqual(#env.emotes, 1, "UNIT_AURA routed to AutoThank and fired DoEmote")
