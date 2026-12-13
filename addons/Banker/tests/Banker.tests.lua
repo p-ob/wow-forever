@@ -51,21 +51,56 @@ local function loadBanker()
         if frameType == "Button" then
             local scripts = {}
             local btn = {
-                text = "",
                 enabled = true,
                 shown = false,
                 frameLevel = 1,
                 scripts = scripts,
                 SetSize = function() end,
                 SetPoint = function() end,
+                ClearAllPoints = function() end,
+                RegisterForClicks = function() end,
+                SetHighlightTexture = function() end,
                 SetFrameLevel = function(self, level)
                     self.frameLevel = level
                 end,
-                SetText = function(self, text)
-                    self.text = text
-                end,
                 SetEnabled = function(self, enabled)
                     self.enabled = enabled
+                end,
+                IsEnabled = function(self)
+                    return self.enabled
+                end,
+                CreateTexture = function()
+                    return {
+                        desaturated = false,
+                        SetAllPoints = function() end,
+                        SetPoint = function() end,
+                        ClearAllPoints = function() end,
+                        SetColorTexture = function() end,
+                        SetTexture = function() end,
+                        SetTexCoord = function() end,
+                        SetDesaturated = function(self, val)
+                            self.desaturated = val and true or false
+                        end,
+                        SetVertexColor = function() end,
+                    }
+                end,
+                CreateFontString = function()
+                    return {
+                        text = "",
+                        shown = false,
+                        SetPoint = function() end,
+                        SetJustifyH = function() end,
+                        SetTextColor = function() end,
+                        SetText = function(self, t)
+                            self.text = t
+                        end,
+                        Show = function(self)
+                            self.shown = true
+                        end,
+                        Hide = function(self)
+                            self.shown = false
+                        end,
+                    }
                 end,
                 Show = function(self)
                     self.shown = true
@@ -657,13 +692,15 @@ return function(T)
                 T.assertTrue(btn ~= nil, "creates Deposit Matching button on BankFrame")
                 T.assertTrue(btn.shown, "shows button when bank is open")
                 T.assertTrue(btn.enabled, "enables button when matching items exist")
-                T.assertEqual(btn.text, "Deposit Matching (1)", "displays matching stack count")
+                T.assertEqual(btn._badgeText, "1", "displays matching stack count badge")
+                T.assertFalse(btn._icon.desaturated, "icon is full color when enabled")
 
                 -- Trigger via slash command
                 _G.SlashCmdList["BANKER"]("deposit")
                 T.assertEqual(moved, 1, "/banker deposit moves matching item")
                 T.assertFalse(btn.enabled, "disables button once no matching items remain")
-                T.assertEqual(btn.text, "Deposit Matching", "clears count when 0 matches remain")
+                T.assertEqual(btn._badgeText, "", "clears badge when 0 matches remain")
+                T.assertTrue(btn._icon.desaturated, "icon is desaturated when disabled")
 
                 fireEvent("BANKFRAME_CLOSED")
                 T.assertFalse(btn.shown, "hides button when bank closes")
