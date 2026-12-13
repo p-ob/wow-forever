@@ -79,6 +79,7 @@ local state = {
     liveZoneName = nil,
     liveZoneEnteredAt = nil,
     liveZoneEnteredSeq = nil,
+    liveZoneHistory = {},
 }
 
 ---@diagnostic disable-next-line: missing-fields
@@ -91,17 +92,52 @@ local ChatUI = {
 } --[[@as SquawkerChatInternal]]
 ns._ChatUI = ChatUI
 
----Records when the player entered `zoneName` so the live zone divider stays chronologically anchored in All Chat.
+local MAX_LIVE_ZONE_HISTORY = 50
+
+---Records when the player entered `zoneName` so live zone dividers stay chronologically anchored in All Chat
+---even when passing through multiple zones without zone-scoped chat messages.
 ---@param zoneName? string
 ---@param atTs? integer
-function ChatUI.RecordLiveZone(zoneName, atTs)
+---@param channels? string[]
+function ChatUI.RecordLiveZone(zoneName, atTs, channels)
     if type(zoneName) ~= "string" or zoneName == "" then
         return
     end
+    local effectiveChannels = channels
+    if (type(effectiveChannels) ~= "table" or #effectiveChannels == 0) and ChatUI.GetLiveAllChatZoneInfo then
+        local detectedZone, detectedChannels = ChatUI.GetLiveAllChatZoneInfo()
+        if detectedZone == zoneName and type(detectedChannels) == "table" and #detectedChannels > 0 then
+            effectiveChannels = detectedChannels
+        end
+    end
+    local copiedChannels = nil
+    if type(effectiveChannels) == "table" and #effectiveChannels > 0 then
+        copiedChannels = {}
+        for i = 1, #effectiveChannels do
+            copiedChannels[i] = effectiveChannels[i]
+        end
+    end
+    state.liveZoneHistory = state.liveZoneHistory or {}
     if state.liveZoneName ~= zoneName then
+        local enteredAt = atTs or time()
+        local enteredSeq = Util.NextEventSeq()
         state.liveZoneName = zoneName
-        state.liveZoneEnteredAt = atTs or time()
-        state.liveZoneEnteredSeq = Util.NextEventSeq()
+        state.liveZoneEnteredAt = enteredAt
+        state.liveZoneEnteredSeq = enteredSeq
+        table.insert(state.liveZoneHistory, {
+            zone = zoneName,
+            enteredAt = enteredAt,
+            enteredSeq = enteredSeq,
+            channels = copiedChannels,
+        })
+        while #state.liveZoneHistory > MAX_LIVE_ZONE_HISTORY do
+            table.remove(state.liveZoneHistory, 1)
+        end
+    elseif copiedChannels and #state.liveZoneHistory > 0 then
+        local last = state.liveZoneHistory[#state.liveZoneHistory]
+        if last and last.zone == zoneName then
+            last.channels = copiedChannels
+        end
     end
 end
 

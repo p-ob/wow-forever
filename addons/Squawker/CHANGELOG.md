@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Pruned dead exports, unused constants, and stale `Types.lua` fields.
 
 ### Fixed
+- Fixed the live `Entered <Zone>` divider in All Chat resetting and clearing out earlier zone entries when traveling through multiple zones without zone-scoped chat messages; All Chat now preserves a chronological history of passed zones.
 - Fixed the live `Entered <Zone>` divider in All Chat staying pinned at the bottom of the feed when non-zone-scoped messages (e.g., `[LFG]`, `[System]`, `[Guild]`) arrive after entering a zone; it now anchors chronologically at zone entry and scrolls up with newer messages.
 - Fixed a Lua ternary bug (`ok and nil or "send_error"`) in the `BNSendGameData` fallback path in `Core/Comm.lua` that returned `"send_error"` on successful sends.
 - Added missing secret-value guards on `C_Item.GetItemInfo` / `C_Item.GetItemInfoInstant` when parsing item links for party loot.

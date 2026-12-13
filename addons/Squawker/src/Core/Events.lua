@@ -1233,6 +1233,7 @@ HANDLERS.ZONE_CHANGED_NEW_AREA = function()
         ns._ChatUI.RecordLiveZone(getCurrentZoneName())
     end
     schedulePartySync()
+    scheduleUIRefresh()
 end
 for i = 1, #CHANNEL_WINDOW_EVENTS do HANDLERS[CHANNEL_WINDOW_EVENTS[i]] = onChannelWindowEvent end
 for i = 1, #LANGUAGE_EVENTS do HANDLERS[LANGUAGE_EVENTS[i]] = onLanguageEvent end
