@@ -116,6 +116,12 @@ local function makeMockFrame(frameType, name, parent)
         SetScrollChild = function(self, child)
             self.scrollChild = child
         end,
+        GetVerticalScroll = function(self)
+            return self.vScroll or 0
+        end,
+        SetVerticalScroll = function(self, v)
+            self.vScroll = v or 0
+        end,
         GetWidth = function(self)
             return self.width
         end,

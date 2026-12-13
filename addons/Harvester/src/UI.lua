@@ -15,9 +15,7 @@ local ROW_HEIGHT = 34
 local ROW_PITCH = 36
 
 local mainFrame = nil
-local activeDropdownMenu = nil
 local rowPool = {}
-local menuItemPool = {}
 local zoneNameCache = {}
 
 local uiState = {
@@ -30,120 +28,17 @@ local uiState = {
 local setColor = Widgets.SetColor
 
 local function closeDropdownMenu()
-    if activeDropdownMenu then
-        activeDropdownMenu:Hide()
-        activeDropdownMenu._owner = nil
-    end
+    Widgets.HideContextMenu()
 end
 
-local MAX_DROPDOWN_VISIBLE = 10
-
-local function ensureDropdownMenu(parent)
-    if activeDropdownMenu then
-        return activeDropdownMenu
-    end
-    local menu = CreateFrame("Frame", "HarvesterDropdownMenu", parent)
-    menu:SetFrameStrata("TOOLTIP")
-    menu:SetClampedToScreen(true)
-    menu:EnableMouse(true)
-
-    Widgets.StylePanel(menu, Theme.DROPDOWN_BG, Theme.DROPDOWN_BORDER)
-
-    local scroll = CreateFrame("ScrollFrame", "HarvesterDropdownScroll", menu, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", 2, -4)
-    scroll:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -22, 4)
-
-    local child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(120, 40)
-    if scroll.SetScrollChild then
-        scroll:SetScrollChild(child)
-    end
-    menu._scroll = scroll
-    menu._child = child
-
-    menu:Hide()
-    activeDropdownMenu = menu
-    return menu
-end
-
-local function acquireMenuItem(index, parent)
-    local item = menuItemPool[index]
-    if item then
-        return item
-    end
-    item = CreateFrame("Button", nil, parent)
-    item:SetHeight(22)
-
-    local bg = item:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(item)
-    setColor(bg, { 0, 0, 0, 0 })
-    item._bg = bg
-
-    local label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    label:SetPoint("LEFT", item, "LEFT", 8, 0)
-    label:SetPoint("RIGHT", item, "RIGHT", -8, 0)
-    label:SetJustifyH("LEFT")
-    item._label = label
-
-    item:SetScript("OnEnter", function(self)
-        setColor(self._bg, Theme.CONTROL_HOVER)
-    end)
-    item:SetScript("OnLeave", function(self)
-        setColor(self._bg, self._selected and Theme.ROW_ACTIVE or { 0, 0, 0, 0 })
-    end)
-
-    menuItemPool[index] = item
-    return item
-end
-
-local function openDropdownMenu(ownerBtn, options, currentVal, onSelect)
-    if not mainFrame then
+local function openDropdownMenu(ownerBtn, title, options, currentVal, onSelect)
+    if Widgets.IsContextMenuShown(title) then
+        Widgets.HideContextMenu()
         return
     end
-    local menu = ensureDropdownMenu(mainFrame)
-    if menu:IsShown() and menu._owner == ownerBtn then
-        closeDropdownMenu()
-        return
-    end
-
-    for i = 1, #menuItemPool do
-        menuItemPool[i]:Hide()
-    end
-
-    local width = math.max(ownerBtn:GetWidth() or 120, 148)
-    local itemH = 22
-    local pad = 4
-    local visibleCount = math.min(#options, MAX_DROPDOWN_VISIBLE)
-    local contentHeight = #options * itemH
-    local menuHeight = visibleCount * itemH + pad * 2
-    menu:SetSize(width, menuHeight)
-    menu:ClearAllPoints()
-    menu:SetPoint("TOPLEFT", ownerBtn, "BOTTOMLEFT", 0, -2)
-    menu._owner = ownerBtn
-
-    local child = menu._child
-    local itemWidth = width - 28
-    child:SetSize(itemWidth, math.max(itemH, contentHeight))
-
-    for i = 1, #options do
-        local opt = options[i]
-        local item = acquireMenuItem(i, child)
-        item:ClearAllPoints()
-        item:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -((i - 1) * itemH))
-        item:SetWidth(itemWidth - 4)
-        item._selected = (opt.value == currentVal)
-        setColor(item._bg, item._selected and Theme.ROW_ACTIVE or { 0, 0, 0, 0 })
-        item._label:SetText(opt.label)
-        local c = item._selected and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT
-        item._label:SetTextColor(c[1], c[2], c[3])
-        item:SetScript("OnClick", function()
-            closeDropdownMenu()
-            onSelect(opt.value)
-        end)
-        item:Show()
-    end
-
-    menu:Show()
+    Widgets.ShowSelectMenu(title, options, currentVal, function(val)
+        onSelect(val)
+    end, { anchor = ownerBtn })
 end
 
 function UI.GetZoneName(mapID)
@@ -373,7 +268,7 @@ function UI.Init()
     filterBar:SetHeight(24)
 
     f._zoneDrop = Widgets.CreateDropdownButton(filterBar, 128, function(self)
-        openDropdownMenu(self, buildZoneOptions(), uiState.zoneFilter, function(val)
+        openDropdownMenu(self, "Filter Zone", buildZoneOptions(), uiState.zoneFilter, function(val)
             uiState.zoneFilter = val
             UI.Refresh()
         end)
@@ -381,7 +276,7 @@ function UI.Init()
     f._zoneDrop:SetPoint("LEFT", filterBar, "LEFT", 0, 0)
 
     f._typeDrop = Widgets.CreateDropdownButton(filterBar, 98, function(self)
-        openDropdownMenu(self, TYPE_OPTIONS, uiState.category, function(val)
+        openDropdownMenu(self, "Filter Type", TYPE_OPTIONS, uiState.category, function(val)
             uiState.category = val
             UI.Refresh()
         end)
@@ -389,7 +284,7 @@ function UI.Init()
     f._typeDrop:SetPoint("LEFT", f._zoneDrop, "RIGHT", 5, 0)
 
     f._statusDrop = Widgets.CreateDropdownButton(filterBar, 92, function(self)
-        openDropdownMenu(self, STATUS_OPTIONS, uiState.status, function(val)
+        openDropdownMenu(self, "Filter Status", STATUS_OPTIONS, uiState.status, function(val)
             uiState.status = val
             UI.Refresh()
         end)
@@ -498,16 +393,13 @@ function UI.Init()
     listFrame:SetPoint("BOTTOMRIGHT", footerBar, "TOPRIGHT", 0, 6)
     Widgets.StylePanel(listFrame, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
 
-    local scrollFrame = CreateFrame("ScrollFrame", "HarvesterNodeScrollFrame", listFrame, "UIPanelScrollFrameTemplate")
-    scrollFrame:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 2, -2)
-    scrollFrame:SetPoint("BOTTOMRIGHT", listFrame, "BOTTOMRIGHT", -24, 2)
-
-    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-    scrollChild:SetSize(WINDOW_WIDTH - 52, 100)
-    if scrollFrame.SetScrollChild then
-        scrollFrame:SetScrollChild(scrollChild)
-    end
+    local scrollFrame, scrollChild, _, updateScroll = Widgets.CreateScrollPane(listFrame, {
+        childWidth = WINDOW_WIDTH - 34,
+        onBeforeScroll = closeDropdownMenu,
+    })
+    f._scrollFrame = scrollFrame
     f._scrollChild = scrollChild
+    f._updateScroll = updateScroll
 
     local emptyText = listFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyText:SetPoint("CENTER", listFrame, "CENTER", 0, 0)
@@ -611,14 +503,14 @@ function UI.Refresh()
 
     if #nodes == 0 then
         mainFrame._emptyText:Show()
-        mainFrame._scrollChild:SetHeight(40)
+        Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, 1)
         return
     end
     mainFrame._emptyText:Hide()
 
     local activeTarget = ns.Route.GetCurrentTarget()
-    local contentWidth = (mainFrame._scrollChild:GetWidth() or (WINDOW_WIDTH - 52))
-    mainFrame._scrollChild:SetHeight(math.max(40, #nodes * ROW_PITCH + 4))
+    local contentWidth = (mainFrame._scrollChild:GetWidth() or (WINDOW_WIDTH - 34))
+    Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, math.max(40, #nodes * ROW_PITCH + 4))
 
     for i = 1, #nodes do
         local node = nodes[i]
