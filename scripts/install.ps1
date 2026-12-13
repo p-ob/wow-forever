@@ -12,19 +12,19 @@
       3. Auto-detection via Windows registry and common install paths across fixed drives
 
 .EXAMPLE
-    .\scripts\install.ps1 helloworld
-    Links the 'helloworld' addon into WoW Forever using a directory junction.
+    .\scripts\install.ps1 Banker
+    Links the 'Banker' addon into WoW Forever using a directory junction.
 
 .EXAMPLE
-    .\scripts\install.ps1 helloworld -Copy
-    Copies the 'helloworld' addon into WoW Forever instead of creating a junction.
+    .\scripts\install.ps1 Banker -Copy
+    Copies the 'Banker' addon into WoW Forever instead of creating a junction.
 
 .EXAMPLE
     .\scripts\install.ps1 -All
     Links all addons in the addons/ folder.
 
 .EXAMPLE
-    .\scripts\install.ps1 helloworld -AddOnsDir "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
+    .\scripts\install.ps1 Banker -AddOnsDir "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
     Installs to a custom WoW Forever AddOns path.
 
 .EXAMPLE

@@ -295,7 +295,7 @@ function Resolve-TargetAddOnsDir {
     throw @(
         'Could not automatically locate your WoW Forever AddOns folder (_forever_\Interface\AddOns).'
         'Specify it using -AddOnsDir or set the WOW_FOREVER_ADDONS_DIR environment variable, for example:'
-        '  .\scripts\install.ps1 helloworld -AddOnsDir "D:\Games\World of Warcraft\_forever_\Interface\AddOns"'
+        '  .\scripts\install.ps1 Banker -AddOnsDir "D:\Games\World of Warcraft\_forever_\Interface\AddOns"'
         '  $env:WOW_FOREVER_ADDONS_DIR = "D:\Games\World of Warcraft\_forever_\Interface\AddOns"'
     ) -join [Environment]::NewLine
 }
