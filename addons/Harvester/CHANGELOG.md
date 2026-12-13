@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Initial Harvester addon for WoW: Forever:
   - Automatic gathering node recording for Mining veins, Herbalism nodes, Fishing pools, and world chests (including custom WoW: Forever node names) with coordinate deduplication.
   - Profession-aware auto-filtering (shows only node categories matching your active professions by default) with manual filter overrides (`/hv filter`).
-  - Proximity-based World Map & Minimap pins (shown within 300 yards by default, automatically hidden once visited within 25 yards for a 10-minute respawn cooldown or when moving out of range; configurable via `/hv proximity` and `/hv clear visited`).
+  - Zoom-aware World Map pins (hidden on World/zoomed-out Continent views, projected onto Continent maps when mouse-wheel zoomed in, and shown across Zone maps with recently visited nodes dimmed and counter-scaled on zoom) plus proximity-filtered Minimap pins (300 yd radius, hidden for 10 minutes once visited within 25 yd).
   - World Map route lines and click-to-waypoint pins.
   - Nearest-Neighbor + 2-opt farming loop optimizer (`/hv route`) with automatic arrival advancement.
   - Draggable on-screen directional waypoint HUD displaying the node's icon, live distance, route progress, and an orbital rotating pointer arrow, plus optional sync to Blizzard's native 3D SuperTracked pin.

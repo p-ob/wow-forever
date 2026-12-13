@@ -12,6 +12,7 @@ local minimapHooked = false
 local worldMapHooked = false
 
 local MINIMAP_UPDATE_INTERVAL = 0.05
+local CONTINENT_ZOOM_THRESHOLD = 0.45
 local minimapElapsed = 0
 
 local function getWorldMapFrame()
@@ -34,6 +35,39 @@ local function getWorldMapCanvas()
         return wmf.ScrollContainer.Child
     end
     return nil
+end
+
+local function getWorldMapZoomPercent(wmf)
+    if not wmf then
+        return 0
+    end
+    if wmf.GetCanvasZoomPercent then
+        return wmf:GetCanvasZoomPercent() or 0
+    end
+    if wmf.ScrollContainer and wmf.ScrollContainer.GetZoomPercent then
+        return wmf.ScrollContainer:GetZoomPercent() or 0
+    end
+    return 0
+end
+
+local function getWorldMapCanvasScale(wmf)
+    if wmf and wmf.ScrollContainer and wmf.ScrollContainer.GetCanvasScale then
+        local s = wmf.ScrollContainer:GetCanvasScale()
+        if s and s > 0 then
+            return s
+        end
+    end
+    return 1
+end
+
+local function getMapType(mapID)
+    if mapID and C_Map and C_Map.GetMapInfo then
+        local info = C_Map.GetMapInfo(mapID)
+        if info and type(info.mapType) == "number" then
+            return info.mapType
+        end
+    end
+    return 3 -- Default to Zone when mapType is unavailable
 end
 
 local function ensureWorldMapOverlay()
@@ -94,6 +128,11 @@ local function acquireWorldMapPin(index, parent)
         )
         if node.count and node.count > 1 then
             tip:AddLine(string.format("Gathered %d times", node.count), 0.7, 0.7, 0.7)
+        end
+        local rem = ns.Store.GetVisitedRemainingSec(node.id)
+        if rem > 0 then
+            local mins = math.ceil(rem / 60)
+            tip:AddLine(string.format("Visited recently (~%dm cooldown)", mins), 0.95, 0.72, 0.36)
         end
         tip:AddLine("Click to set waypoint", 0.3, 0.9, 0.4)
         tip:Show()
@@ -173,39 +212,76 @@ function Pins.RefreshWorldMap()
         return
     end
 
-    local playerMapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or nil
-    local px, py = nil, nil
-    if playerMapID and C_Map and C_Map.GetPlayerMapPosition then
-        local pos = C_Map.GetPlayerMapPosition(playerMapID, "player")
-        if pos then
-            px, py = pos:GetXY()
+    local profState = ns.Professions.GetState()
+    local mapType = getMapType(mapID)
+    local zoomPct = getWorldMapZoomPercent(wmf)
+    local canvasScale = getWorldMapCanvasScale(wmf)
+    local pinScale = 1 / math.sqrt(math.max(1, canvasScale))
+
+    -- Build display list of { node, x, y } depending on map hierarchy & zoom:
+    -- - World (0/1): hide pins to keep Azeroth overview clean
+    -- - Continent (2): only show projected child-zone pins when mouse-wheel zoomed in (>= 45%)
+    -- - Zone / Dungeon / Micro (>= 3): show all matching recorded nodes in this zone
+    local displayEntries = {}
+
+    if mapType >= 3 then
+        local nodes = ns.Store.GetNodesForMap(mapID, function(node)
+            return ns.Professions.ShouldShowCategory(node.category, db, profState)
+        end)
+        for i = 1, #nodes do
+            local n = nodes[i]
+            displayEntries[#displayEntries + 1] = { node = n, x = n.x, y = n.y }
+        end
+    elseif mapType == 2 and zoomPct >= CONTINENT_ZOOM_THRESHOLD and C_Map and C_Map.GetMapRectOnMap then
+        local allNodes = ns.Store.GetAllNodes(function(node)
+            return ns.Professions.ShouldShowCategory(node.category, db, profState)
+        end)
+        local rectCache = {}
+        for i = 1, #allNodes do
+            local n = allNodes[i]
+            local rect = rectCache[n.mapID]
+            if rect == nil then
+                local minX, maxX, minY, maxY = C_Map.GetMapRectOnMap(n.mapID, mapID)
+                if minX and maxX and minY and maxY and maxX > minX and maxY > minY then
+                    rect = { minX, maxX, minY, maxY }
+                else
+                    rect = false
+                end
+                rectCache[n.mapID] = rect
+            end
+            if rect then
+                local px = rect[1] + n.x * (rect[2] - rect[1])
+                local py = rect[3] + n.y * (rect[4] - rect[3])
+                if px >= 0 and px <= 1 and py >= 0 and py <= 1 then
+                    displayEntries[#displayEntries + 1] = { node = n, x = px, y = py }
+                end
+            end
         end
     end
 
-    local profState = ns.Professions.GetState()
-    local nodes = ns.Store.GetNodesForMap(mapID, function(node)
-        if not ns.Professions.ShouldShowCategory(node.category, db, profState) then
-            return false
-        end
-        return ns.Store.IsNodeVisibleAt(node, playerMapID, px, py)
-    end)
-
     local activeTarget = ns.Route.GetCurrentTarget()
-    for i = 1, #nodes do
-        local node = nodes[i]
+    for i = 1, #displayEntries do
+        local entry = displayEntries[i]
+        local node = entry.node
         local pin = acquireWorldMapPin(i, overlay)
         pin.node = node
         pin.icon:SetTexture(node.icon or ns.Catalog.CATEGORY_ICONS[node.category] or 136248)
         local isTarget = activeTarget and activeTarget.id == node.id
+        local isVisited = ns.Store.IsVisited(node.id)
         if isTarget then
             pin:SetSize(22, 22)
             pin.bg:SetColorTexture(0.2, 0.95, 0.35, 0.95)
+            pin:SetAlpha(1.0)
         else
             pin:SetSize(16, 16)
             pin.bg:SetColorTexture(0, 0, 0, 0.78)
+            pin:SetAlpha(isVisited and 0.42 or 1.0)
+        end
+        if pin.SetScale then
+            pin:SetScale(pinScale)
         end
         pin:ClearAllPoints()
-        pin:SetPoint("CENTER", overlay, "TOPLEFT", node.x * width, -node.y * height)
+        pin:SetPoint("CENTER", overlay, "TOPLEFT", entry.x * width, -entry.y * height)
         pin:Show()
     end
 
@@ -365,6 +441,15 @@ function Pins.Init()
         end
         if hooksecurefunc and wmf.OnMapChanged then
             hooksecurefunc(wmf, "OnMapChanged", function()
+                Pins.RefreshWorldMap()
+            end)
+        end
+        if hooksecurefunc and wmf.OnCanvasScaleChanged then
+            hooksecurefunc(wmf, "OnCanvasScaleChanged", function()
+                Pins.RefreshWorldMap()
+            end)
+        elseif hooksecurefunc and wmf.ScrollContainer and wmf.ScrollContainer.SetZoomTarget then
+            hooksecurefunc(wmf.ScrollContainer, "SetZoomTarget", function()
                 Pins.RefreshWorldMap()
             end)
         end
