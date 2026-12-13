@@ -558,12 +558,7 @@ function UI.Refresh()
             row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
         end
 
-        local gatherCount = node.count or 0
-        if gatherCount > 0 then
-            row._countText:SetText(string.format("Gathered x%d", gatherCount))
-        else
-            row._countText:SetText("Spotted")
-        end
+        row._countText:SetText(string.format("Gathered: %d", node.count or 0))
         row:Show()
     end
 end
