@@ -121,14 +121,22 @@ local function acquireWorldMapPin(index, parent)
         end
         tip:SetOwner(self, "ANCHOR_RIGHT")
         local c = ns.Catalog.CATEGORY_COLORS[node.category] or { r = 1, g = 1, b = 1 }
-        tip:AddLine(node.name, c.r, c.g, c.b)
+        local spotLabel = ns.Catalog.SPOT_LABELS[node.category] or ns.Catalog.CATEGORY_LABELS[node.category] or "Resource Spot"
+        tip:AddLine(spotLabel, c.r, c.g, c.b)
         tip:AddLine(
-            string.format("%s (%s)", ns.Catalog.CATEGORY_LABELS[node.category] or node.category, ns.Util.FormatCoords(node.x, node.y)),
-            0.85,
-            0.85,
-            0.85
+            string.format("%s (%s)", ns.UI and ns.UI.GetZoneName(node.mapID) or ("Map #" .. tostring(node.mapID)), ns.Util.FormatCoords(node.x, node.y)),
+            0.78,
+            0.74,
+            0.66
         )
-        if node.count and node.count > 1 then
+        local variants = ns.Store.GetVariantList(node)
+        if #variants > 0 then
+            tip:AddLine("Seen:", 0.92, 0.86, 0.72)
+            for v = 1, #variants do
+                local item = variants[v]
+                tip:AddLine(string.format("  %s (x%d)", item.name, item.count), 1, 1, 1)
+            end
+        elseif node.count and node.count > 1 then
             tip:AddLine(string.format("Gathered %d times", node.count), 0.7, 0.7, 0.7)
         end
         local rem = ns.Store.GetVisitedRemainingSec(node.id)
@@ -218,7 +226,8 @@ function Pins.RefreshWorldMap()
     local mapType = getMapType(mapID)
     local zoomPct = getWorldMapZoomPercent(wmf)
     local canvasScale = getWorldMapCanvasScale(wmf)
-    local pinScale = 1 / math.sqrt(math.max(1, canvasScale))
+    -- Counter-scale by the exact canvasScale so pins keep a consistent on-screen pixel size at every zoom level.
+    local invScale = (canvasScale > 0) and (1 / canvasScale) or 1
 
     -- Build display list of { node, x, y } depending on map hierarchy & zoom:
     -- - World (0/1): hide pins to keep Azeroth overview clean
@@ -267,11 +276,11 @@ function Pins.RefreshWorldMap()
         local node = entry.node
         local pin = acquireWorldMapPin(i, overlay)
         pin.node = node
-        pin.icon:SetTexture(node.icon or ns.Catalog.CATEGORY_ICONS[node.category] or 136248)
+        pin.icon:SetTexture(ns.Catalog.CATEGORY_ICONS[node.category] or node.icon or 136248)
         local isTarget = activeTarget and activeTarget.id == node.id
         local isVisited = ns.Store.IsVisited(node.id)
-        local baseSize = isTarget and 22 or 16
-        local scaledSize = math.max(8, baseSize * pinScale)
+        local baseSize = isTarget and 20 or 15
+        local scaledSize = math.max(5, math.min(28, baseSize * invScale))
         pin:SetSize(scaledSize, scaledSize)
         if isTarget then
             pin.bg:SetColorTexture(0.2, 0.95, 0.35, 0.95)
@@ -409,7 +418,7 @@ function Pins.UpdateMinimap()
             local scale = minimapRadiusPx / viewRadiusYards
             shown = shown + 1
             local pin = acquireMinimapPin(shown, minimap)
-            pin.icon:SetTexture(node.icon or ns.Catalog.CATEGORY_ICONS[node.category] or 136248)
+            pin.icon:SetTexture(ns.Catalog.CATEGORY_ICONS[node.category] or node.icon or 136248)
             local isTarget = activeTarget and activeTarget.id == node.id
             if isTarget then
                 pin:SetSize(15, 15)
@@ -434,34 +443,56 @@ function Pins.Init()
     local wmf = getWorldMapFrame()
     if wmf and not worldMapHooked then
         worldMapHooked = true
-        if wmf.HookScript then
-            wmf:HookScript("OnShow", function()
+        if wmf.AddDataProvider then
+            -- Register as a lightweight WorldMapFrame DataProvider so pins refresh in lockstep
+            -- with Blizzard's own map markers on zone switches, zoom animations, and map resizes.
+            local noop = function() end
+            local refresh = function()
                 Pins.RefreshWorldMap()
-            end)
-        end
-        if hooksecurefunc and wmf.OnMapChanged then
-            hooksecurefunc(wmf, "OnMapChanged", function()
-                Pins.RefreshWorldMap()
-            end)
-        end
-        if hooksecurefunc and wmf.SetMapID then
-            hooksecurefunc(wmf, "SetMapID", function()
-                Pins.RefreshWorldMap()
-            end)
-        end
-        if hooksecurefunc and wmf.OnCanvasScaleChanged then
-            hooksecurefunc(wmf, "OnCanvasScaleChanged", function()
-                Pins.RefreshWorldMap()
-            end)
-        end
-        if wmf.ScrollContainer and wmf.ScrollContainer.HookScript then
-            wmf.ScrollContainer:HookScript("OnMouseWheel", function()
-                if C_Timer and C_Timer.After then
-                    C_Timer.After(0, Pins.RefreshWorldMap)
-                else
+            end
+            local provider = (_G["CreateFromMixins"] and _G["MapCanvasDataProviderMixin"])
+                and _G["CreateFromMixins"](_G["MapCanvasDataProviderMixin"])
+                or {}
+            provider.OnAdded = function(self, mapCanvas)
+                self.owningMap = mapCanvas
+            end
+            provider.OnRemoved = function(self)
+                self.owningMap = nil
+            end
+            provider.GetMap = function(self)
+                return self.owningMap
+            end
+            provider.OnShow = refresh
+            provider.OnHide = noop
+            provider.OnEvent = noop
+            provider.OnMapChanged = refresh
+            provider.OnMapInsetSizeChanged = refresh
+            provider.OnMapInsetMouseEnter = noop
+            provider.OnMapInsetMouseLeave = noop
+            provider.OnCanvasScaleChanged = refresh
+            provider.OnCanvasPanChanged = noop
+            provider.OnCanvasSizeChanged = refresh
+            provider.OnGlobalAlphaChanged = noop
+            provider.RefreshAllData = refresh
+            provider.RemoveAllData = noop
+            provider.SignalEvent = noop
+            wmf:AddDataProvider(provider)
+        else
+            if wmf.HookScript then
+                wmf:HookScript("OnShow", function()
                     Pins.RefreshWorldMap()
-                end
-            end)
+                end)
+            end
+            if hooksecurefunc and wmf.OnMapChanged then
+                hooksecurefunc(wmf, "OnMapChanged", function()
+                    Pins.RefreshWorldMap()
+                end)
+            end
+            if hooksecurefunc and wmf.OnCanvasScaleChanged then
+                hooksecurefunc(wmf, "OnCanvasScaleChanged", function()
+                    Pins.RefreshWorldMap()
+                end)
+            end
         end
     end
 

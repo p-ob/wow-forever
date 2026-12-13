@@ -20,6 +20,14 @@ Catalog.CATEGORY_LABELS = {
     treasure = "Treasure",
 }
 
+---@type table<HarvesterCategory, string>
+Catalog.SPOT_LABELS = {
+    mining = "Ore Spot",
+    herbalism = "Herb Spot",
+    fishing = "Fishing Spot",
+    treasure = "Treasure Spot",
+}
+
 -- Standard WoW icon fileIDs (Classic-era & universal across 12.0 engine).
 ---@type table<HarvesterCategory, integer>
 Catalog.CATEGORY_ICONS = {
@@ -181,20 +189,20 @@ local SPELL_NAME_PATTERNS = {
 }
 
 local NAME_KEYWORD_CATEGORY = {
-    { pattern = "vein", category = "mining" },
-    { pattern = "deposit", category = "mining" },
-    { pattern = "mineral", category = "mining" },
-    { pattern = "obsidian", category = "mining" },
-    { pattern = "ore", category = "mining" },
-    { pattern = "school", category = "fishing" },
-    { pattern = "swarm", category = "fishing" },
-    { pattern = "wreckage", category = "fishing" },
-    { pattern = "debris", category = "fishing" },
-    { pattern = "pure water", category = "fishing" },
-    { pattern = "elemental water", category = "fishing" },
-    { pattern = "chest", category = "treasure" },
-    { pattern = "strongbox", category = "treasure" },
-    { pattern = "footlocker", category = "treasure" },
+    { pattern = "vein", category = "mining", plain = true },
+    { pattern = "deposit", category = "mining", plain = true },
+    { pattern = "mineral", category = "mining", plain = true },
+    { pattern = "obsidian", category = "mining", plain = true },
+    { pattern = "[^%a]ore[^%a]", category = "mining", plain = false },
+    { pattern = "school", category = "fishing", plain = true },
+    { pattern = "swarm", category = "fishing", plain = true },
+    { pattern = "wreckage", category = "fishing", plain = true },
+    { pattern = "debris", category = "fishing", plain = true },
+    { pattern = "pure water", category = "fishing", plain = true },
+    { pattern = "elemental water", category = "fishing", plain = true },
+    { pattern = "chest", category = "treasure", plain = true },
+    { pattern = "strongbox", category = "treasure", plain = true },
+    { pattern = "footlocker", category = "treasure", plain = true },
 }
 
 function Catalog.CategoryFromSpell(spellID, spellName)
@@ -225,9 +233,11 @@ function Catalog.ResolveNode(name, categoryHint)
             return exact.category, exact.name, exact.icon
         end
         local lower = string.lower(cleanName)
+        local padded = " " .. lower .. " "
         for i = 1, #NAME_KEYWORD_CATEGORY do
             local rule = NAME_KEYWORD_CATEGORY[i]
-            if string.find(lower, rule.pattern, 1, true) then
+            local hay = rule.plain and lower or padded
+            if string.find(hay, rule.pattern, 1, rule.plain) then
                 local cat = rule.category
                 return cat, cleanName, Catalog.CATEGORY_ICONS[cat]
             end

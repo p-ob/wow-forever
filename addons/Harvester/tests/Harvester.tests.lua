@@ -546,11 +546,13 @@ return function(T)
                 T.assertTrue(isNew1, "first copper vein is new")
                 T.assertEqual(n1.count, 1, "count starts at 1")
 
-                -- 2 yards away (0.001 * 2000 = 2 yards < 15 yards dedupe radius)
-                local n2, isNew2 = ns.Store.RecordNode(1429, 0.501, 0.500, "Copper Vein", "mining", 134566)
+                -- 2 yards away (0.001 * 2000 = 2 yards < 15 yards dedupe radius), different vein at same spot
+                local n2, isNew2 = ns.Store.RecordNode(1429, 0.501, 0.500, "Silver Vein", "mining", 134578)
                 T.assertFalse(isNew2, "nearby gather merges")
                 T.assertEqual(n2.id, n1.id, "same node id")
                 T.assertEqual(n2.count, 2, "count incremented")
+                local variants = ns.Store.GetVariantList(n2)
+                T.assertEqual(#variants, 2, "tracks both Copper Vein and Silver Vein at the same spot")
 
                 -- 200 yards away -> distinct node
                 local n3, isNew3 = ns.Store.RecordNode(1429, 0.600, 0.500, "Tin Vein", "mining", 134579)
@@ -565,9 +567,11 @@ return function(T)
 
                 local added, merged, err = ns.Store.ImportString(exported)
                 T.assertEqual(err, nil, "no import error")
-                T.assertEqual(added, 2, "imported 2 nodes")
+                T.assertEqual(added, 3, "imported 3 variant entries across 2 spots")
                 T.assertEqual(merged, 0, "0 merged")
-                T.assertEqual(#ns.Store.GetNodesForMap(1429), 2, "2 nodes restored")
+                local restored = ns.Store.GetNodesForMap(1429)
+                T.assertEqual(#restored, 2, "2 spots restored")
+                T.assertEqual(#ns.Store.GetVariantList(restored[1]), 2, "both variants restored on spot 1")
             end,
         },
     })
@@ -613,9 +617,12 @@ return function(T)
                 _G.issecretvalue = function(v)
                     return v == "SECRET_TARGET"
                 end
+                T.assertTrue(ns.Util.IsSecret("SECRET_TARGET"), "IsSecret detects dynamic secret mock")
                 ns.Recorder.OnSpellCastSent("player", "SECRET_TARGET", "cast-2", 2575)
                 ns.Recorder.OnSpellCastSucceeded("player", "cast-2", 2575)
-                T.assertEqual(#ns.Store.GetNodesForMap(1429), 1, "secret value handled safely without throwing")
+                local afterSecret = ns.Store.GetNodesForMap(1429)
+                T.assertEqual(#afterSecret, 1, "secret value handled safely without throwing")
+                T.assertEqual(afterSecret[1].name, "Copper Vein", "secret target did not overwrite node name")
             end,
         },
         {
@@ -751,16 +758,24 @@ return function(T)
                 T.assertEqual(#nodes, 1, "ingested shared node from Thrall")
                 T.assertEqual(nodes[1].name, "Mithril Deposit", "shared node name preserved")
 
-                -- Bulk ShareMap sends batch packet and another player ingests it
+                -- Bulk ShareMap sends batch packet (including multiple variants at one spot) and merges idempotently
+                ns.Store.RecordNode(1429, 0.425, 0.613, "Truesilver Deposit", "mining", 134580)
                 ns.Store.RecordNode(1429, 0.710, 0.220, "Black Lotus", "herbalism", 134207)
                 local sharedCount, err = ns.Share.ShareMap(1429, "WHISPER", "Jaina")
                 T.assertEqual(err, nil, "no share error")
-                T.assertEqual(sharedCount, 2, "shared 2 nodes")
+                T.assertEqual(sharedCount, 2, "shared 2 spots")
 
                 local batchMsg = sentAddonMsgs[#sentAddonMsgs].msg
                 ns.Store.ClearMap(1429)
                 ns.Share.OnAddonMessage("HRVST", batchMsg, "WHISPER", "Jaina-Realm")
-                T.assertEqual(#ns.Store.GetNodesForMap(1429), 2, "bulk sync restored 2 nodes")
+                local restored = ns.Store.GetNodesForMap(1429)
+                T.assertEqual(#restored, 2, "bulk sync restored 2 spots")
+                T.assertEqual(#ns.Store.GetVariantList(restored[1]), 2, "both variants preserved through share")
+
+                -- Re-ingesting the same packet does not inflate gather counts
+                local countBefore = restored[1].count
+                ns.Share.OnAddonMessage("HRVST", batchMsg, "WHISPER", "Jaina-Realm")
+                T.assertEqual(restored[1].count, countBefore, "duplicate sync is idempotent")
             end,
         },
         {

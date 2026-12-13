@@ -7,6 +7,7 @@ ns.Share = Share
 Share.PREFIX = "HRVST"
 
 local MAX_PACKET_BYTES = 240
+local MAX_NAME_BYTES = 80
 local BATCH_PACE_SECONDS = 0.35
 
 local CAT_CODE = {
@@ -29,13 +30,35 @@ local function canSendAddonMessages()
     if not C_ChatInfo or not C_ChatInfo.SendAddonMessage then
         return false
     end
-    if C_ChatInfo.AreOutgoingAddonChatMessagesRestricted and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() then
-        return false
-    end
     if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
         return false
     end
     return true
+end
+
+local function isSendSuccess(result)
+    if result == true or result == 0 then
+        return true
+    end
+    local enumTbl = _G["Enum"]
+    if enumTbl and enumTbl.SendAddonMessageResult and enumTbl.SendAddonMessageResult.Success ~= nil then
+        return result == enumTbl.SendAddonMessageResult.Success
+    end
+    return false
+end
+
+local function isRegisterSuccess(result)
+    if result == true or result == 0 then
+        return true
+    end
+    local enumTbl = _G["Enum"]
+    if enumTbl and enumTbl.RegisterAddonMessagePrefixResult then
+        local r = enumTbl.RegisterAddonMessagePrefixResult
+        if result == r.Success or result == r.DuplicatePrefix then
+            return true
+        end
+    end
+    return false
 end
 
 local function isSelfSender(sender)
@@ -53,11 +76,14 @@ local function isSelfSender(sender)
     return string.lower(shortSender) == string.lower(myName)
 end
 
-local function encodeNodeEntry(node)
+local function encodeNodeEntry(node, variantName)
     local code = CAT_CODE[node.category] or "M"
     local xi = math.floor((node.x or 0) * 10000 + 0.5)
     local yi = math.floor((node.y or 0) * 10000 + 0.5)
-    local safeName = (node.name or ""):gsub("[;|,]", " ")
+    local safeName = (variantName or node.name or ""):gsub("[;|,]", " ")
+    if #safeName > MAX_NAME_BYTES then
+        safeName = string.sub(safeName, 1, MAX_NAME_BYTES)
+    end
     return string.format("%s,%d,%d,%s", code, xi, yi, safeName)
 end
 
@@ -84,17 +110,28 @@ local function sendRaw(payload, channel, target)
     if not prefixRegistered then
         Share.Init()
     end
-    local ok = pcall(C_ChatInfo.SendAddonMessage, Share.PREFIX, payload, channel, target)
-    return ok == true
+    if not prefixRegistered then
+        return false
+    end
+    local ok, result = pcall(C_ChatInfo.SendAddonMessage, Share.PREFIX, payload, channel, target)
+    return ok and isSendSuccess(result)
 end
 
 function Share.Init()
     if prefixRegistered then
         return
     end
-    if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
-        pcall(C_ChatInfo.RegisterAddonMessagePrefix, Share.PREFIX)
+    if C_ChatInfo and C_ChatInfo.IsAddonMessagePrefixRegistered and C_ChatInfo.IsAddonMessagePrefixRegistered(Share.PREFIX) then
         prefixRegistered = true
+        return
+    end
+    if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+        local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, Share.PREFIX)
+        if ok and isRegisterSuccess(result) then
+            prefixRegistered = true
+        elseif C_ChatInfo.IsAddonMessagePrefixRegistered and C_ChatInfo.IsAddonMessagePrefixRegistered(Share.PREFIX) then
+            prefixRegistered = true
+        end
     end
 end
 
@@ -151,30 +188,64 @@ function Share.ShareMap(mapID, channel, target)
     local current = header
 
     for i = 1, #nodes do
-        local entry = encodeNodeEntry(nodes[i])
-        local sep = (current == header) and "" or ";"
-        if #current + #sep + #entry > MAX_PACKET_BYTES then
-            if current ~= header then
-                packets[#packets + 1] = current
+        local node = nodes[i]
+        local variants = ns.Store.GetVariantList(node)
+        local namesToSend = {}
+        if #variants > 0 then
+            for v = 1, #variants do
+                namesToSend[#namesToSend + 1] = variants[v].name
             end
-            current = header .. entry
         else
-            current = current .. sep .. entry
+            namesToSend[1] = node.name
+        end
+
+        for nIdx = 1, #namesToSend do
+            local entry = encodeNodeEntry(node, namesToSend[nIdx])
+            if #header + #entry <= MAX_PACKET_BYTES then
+                local sep = (current == header) and "" or ";"
+                if #current + #sep + #entry > MAX_PACKET_BYTES then
+                    if current ~= header then
+                        packets[#packets + 1] = current
+                    end
+                    current = header .. entry
+                else
+                    current = current .. sep .. entry
+                end
+            end
         end
     end
     if current ~= header then
         packets[#packets + 1] = current
     end
 
-    for i = 1, #packets do
-        local pkt = packets[i]
-        if i == 1 or not (C_Timer and C_Timer.After) then
-            sendRaw(pkt, channel, target)
-        else
-            C_Timer.After((i - 1) * BATCH_PACE_SECONDS, function()
-                sendRaw(pkt, channel, target)
-            end)
+    local function sendPacketAt(index, retries)
+        local pkt = packets[index]
+        if not pkt then
+            return
         end
+        if not sendRaw(pkt, channel, target) then
+            if retries < 5 and C_Timer and C_Timer.After then
+                C_Timer.After(2.0, function()
+                    sendPacketAt(index, retries + 1)
+                end)
+            else
+                ns.Util.Print("Node share interrupted (chat temporarily restricted).")
+            end
+            return
+        end
+        if index < #packets then
+            if C_Timer and C_Timer.After then
+                C_Timer.After(BATCH_PACE_SECONDS, function()
+                    sendPacketAt(index + 1, 0)
+                end)
+            else
+                sendPacketAt(index + 1, 0)
+            end
+        end
+    end
+
+    if #packets > 0 then
+        sendPacketAt(1, 0)
     end
 
     return #nodes, nil
@@ -190,7 +261,7 @@ local function ingestEntries(mapID, entriesStr)
         local yi = tonumber(ys)
         if cat and xi and yi and xi >= 0 and xi <= 10000 and yi >= 0 and yi <= 10000 then
             local resolvedCat, resolvedName, icon = ns.Catalog.ResolveNode(name, cat)
-            local _, isNew = ns.Store.RecordNode(mapID, xi / 10000, yi / 10000, resolvedName, resolvedCat or cat, icon)
+            local _, isNew = ns.Store.MergeSharedNode(mapID, xi / 10000, yi / 10000, resolvedName, resolvedCat or cat, icon)
             if isNew then
                 added = added + 1
             else

@@ -14,6 +14,7 @@
 ---@field icon integer
 ---@field count integer
 ---@field lastSeen integer
+---@field variants? table<string, integer>
 
 ---@class HarvesterCatalogEntry
 ---@field name string
@@ -52,7 +53,6 @@
 ---@field showWorldMapPins boolean
 ---@field showMinimapPins boolean
 ---@field showRouteLines boolean
----@field showTrackingReminder boolean
 ---@field syncSuperTrack boolean
 ---@field announceNewNodes boolean
 ---@field shareEnabled boolean
@@ -83,8 +83,8 @@ HarvesterDB = nil
 ---@field NormalizeAngle fun(radians: number): number
 ---@field GetMapSizeYards fun(mapID: integer): number, number
 ---@field YardsBetween fun(mapID: integer, x1: number, y1: number, x2: number, y2: number): number
----@field BearingToTarget fun(px: number, py: number, tx: number, ty: number): number
----@field RelativeAngle fun(px: number, py: number, tx: number, ty: number, facing: number): number
+---@field BearingToTarget fun(px: number, py: number, tx: number, ty: number, mapID?: integer): number
+---@field RelativeAngle fun(px: number, py: number, tx: number, ty: number, facing: number, mapID?: integer): number
 ---@field FormatCoords fun(x: number, y: number): string
 ---@field FormatYards fun(yards: number): string
 ---@field Print fun(msg: string)
@@ -92,6 +92,7 @@ HarvesterDB = nil
 ---@class HarvesterCatalog
 ---@field CATEGORY_COLORS table<HarvesterCategory, HarvesterColor>
 ---@field CATEGORY_LABELS table<HarvesterCategory, string>
+---@field SPOT_LABELS table<HarvesterCategory, string>
 ---@field CATEGORY_ICONS table<HarvesterCategory, integer>
 ---@field NODES table<string, HarvesterCatalogEntry>
 ---@field ResolveNode fun(name: string?, categoryHint?: HarvesterCategory): HarvesterCategory?, string, integer
@@ -109,6 +110,7 @@ HarvesterDB = nil
 ---@field Init fun(): HarvesterDB
 ---@field GetDB fun(): HarvesterDB
 ---@field RecordNode fun(mapID: integer, x: number, y: number, name: string, category: HarvesterCategory, icon: integer): HarvesterNode, boolean
+---@field MergeSharedNode fun(mapID: integer, x: number, y: number, name: string, category: HarvesterCategory, icon: integer): HarvesterNode, boolean
 ---@field GetNodesForMap fun(mapID: integer, filterFn?: fun(node: HarvesterNode): boolean): HarvesterNode[]
 ---@field GetNodeById fun(mapID: integer, nodeId: integer): HarvesterNode?
 ---@field GetNearestNode fun(mapID: integer, px: number, py: number, filterFn?: fun(node: HarvesterNode): boolean): HarvesterNode?, number?
@@ -121,6 +123,7 @@ HarvesterDB = nil
 ---@field CheckProximityVisits fun(mapID: integer, px: number, py: number): boolean
 ---@field IsNodeVisibleAt fun(node: HarvesterNode, playerMapID?: integer, px?: number, py?: number): boolean
 ---@field GetAllNodes fun(filterFn?: fun(node: HarvesterNode): boolean): HarvesterNode[]
+---@field GetVariantList fun(node: HarvesterNode): { name: string, count: integer }[]
 ---@field CountAllNodes fun(): integer, integer
 ---@field ExportMap fun(mapID: integer): string
 ---@field ImportString fun(payload: string): integer, integer, string?
@@ -159,7 +162,7 @@ HarvesterDB = nil
 ---@class HarvesterWaypointHUD
 ---@field Init fun()
 ---@field Refresh fun()
----@field Update fun()
+---@field Update fun(skipArrivalCheck?: boolean)
 ---@field SetLocked fun(locked: boolean)
 ---@field ClearSuperTrack fun()
 

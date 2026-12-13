@@ -12,7 +12,6 @@ Store.DEFAULTS = {
     showWorldMapPins = true,
     showMinimapPins = true,
     showRouteLines = true,
-    showTrackingReminder = true,
     syncSuperTrack = true,
     announceNewNodes = true,
     shareEnabled = true,
@@ -79,6 +78,23 @@ function Store.GetDB()
     return HarvesterDB
 end
 
+local function isGenericNodeName(name)
+    return not name or name == "" or string.find(name, " Node$", 1, false) ~= nil
+end
+
+local function recordVariant(node, name)
+    if isGenericNodeName(name) then
+        return
+    end
+    if type(node.variants) ~= "table" then
+        node.variants = {}
+        if not isGenericNodeName(node.name) then
+            node.variants[node.name] = node.count or 1
+        end
+    end
+    node.variants[name] = (node.variants[name] or 0) + 1
+end
+
 function Store.RecordNode(mapID, x, y, name, category, icon)
     local db = Store.GetDB()
     local list = db.nodes[mapID]
@@ -95,9 +111,10 @@ function Store.RecordNode(mapID, x, y, name, category, icon)
         if existing.category == category then
             local dist = ns.Util.YardsBetween(mapID, existing.x, existing.y, x, y)
             if dist <= dedupeYards then
+                recordVariant(existing, name)
                 existing.count = (existing.count or 1) + 1
                 existing.lastSeen = now
-                if name and name ~= "" and not string.find(name, " Node$", 1, false) then
+                if not isGenericNodeName(name) then
                     existing.name = name
                 end
                 if icon and icon > 0 then
@@ -111,6 +128,11 @@ function Store.RecordNode(mapID, x, y, name, category, icon)
     local id = db.nextNodeId or 1
     db.nextNodeId = id + 1
 
+    local variants = nil
+    if not isGenericNodeName(name) then
+        variants = { [name] = 1 }
+    end
+
     ---@type HarvesterNode
     local node = {
         id = id,
@@ -122,9 +144,93 @@ function Store.RecordNode(mapID, x, y, name, category, icon)
         icon = icon or ns.Catalog.CATEGORY_ICONS[category] or 136248,
         count = 1,
         lastSeen = now,
+        variants = variants,
     }
     list[#list + 1] = node
     return node, true
+end
+
+---Idempotently merge a shared or imported node without inflating local gather counts or lastSeen.
+---Returns node, isNew (true if a new spot or a newly-discovered variant was added).
+function Store.MergeSharedNode(mapID, x, y, name, category, icon)
+    local db = Store.GetDB()
+    local list = db.nodes[mapID]
+    if not list then
+        list = {}
+        db.nodes[mapID] = list
+    end
+
+    local dedupeYards = db.dedupeYards or 15
+    for i = 1, #list do
+        local existing = list[i]
+        if existing.category == category then
+            local dist = ns.Util.YardsBetween(mapID, existing.x, existing.y, x, y)
+            if dist <= dedupeYards then
+                local addedVariant = false
+                if not isGenericNodeName(name) then
+                    if type(existing.variants) ~= "table" then
+                        existing.variants = {}
+                        if not isGenericNodeName(existing.name) then
+                            existing.variants[existing.name] = existing.count or 1
+                        end
+                    end
+                    if not existing.variants[name] then
+                        existing.variants[name] = 1
+                        addedVariant = true
+                    end
+                    if isGenericNodeName(existing.name) then
+                        existing.name = name
+                    end
+                end
+                return existing, addedVariant
+            end
+        end
+    end
+
+    local id = db.nextNodeId or 1
+    db.nextNodeId = id + 1
+
+    local variants = nil
+    if not isGenericNodeName(name) then
+        variants = { [name] = 1 }
+    end
+
+    ---@type HarvesterNode
+    local node = {
+        id = id,
+        mapID = mapID,
+        x = x,
+        y = y,
+        name = name,
+        category = category,
+        icon = icon or ns.Catalog.CATEGORY_ICONS[category] or 136248,
+        count = 1,
+        lastSeen = nowTimestamp(),
+        variants = variants,
+    }
+    list[#list + 1] = node
+    return node, true
+end
+
+function Store.GetVariantList(node)
+    local out = {}
+    if not node then
+        return out
+    end
+    if type(node.variants) == "table" then
+        for vName, vCount in pairs(node.variants) do
+            out[#out + 1] = { name = vName, count = vCount }
+        end
+    elseif not isGenericNodeName(node.name) then
+        out[1] = { name = node.name, count = node.count or 1 }
+    end
+    table.sort(out, function(a, b)
+        if a.count ~= b.count then
+            return a.count > b.count
+        end
+        return a.name < b.name
+    end)
+    return out
 end
 
 function Store.GetNodesForMap(mapID, filterFn)
@@ -327,8 +433,16 @@ function Store.ExportMap(mapID)
         local code = CAT_CODE[n.category] or "M"
         local xi = math.floor(n.x * 10000 + 0.5)
         local yi = math.floor(n.y * 10000 + 0.5)
-        local safeName = (n.name or ""):gsub("[;,]", " ")
-        parts[#parts + 1] = string.format("%s,%d,%d,%s", code, xi, yi, safeName)
+        local variants = Store.GetVariantList(n)
+        if #variants > 0 then
+            for v = 1, #variants do
+                local safeName = (variants[v].name or ""):gsub("[;,]", " ")
+                parts[#parts + 1] = string.format("%s,%d,%d,%s", code, xi, yi, safeName)
+            end
+        else
+            local safeName = (n.name or ""):gsub("[;,]", " ")
+            parts[#parts + 1] = string.format("%s,%d,%d,%s", code, xi, yi, safeName)
+        end
     end
     return table.concat(parts, ";")
 end
@@ -351,7 +465,7 @@ function Store.ImportString(payload)
         local yi = tonumber(ys)
         if cat and xi and yi and xi >= 0 and xi <= 10000 and yi >= 0 and yi <= 10000 then
             local resolvedCat, resolvedName, icon = ns.Catalog.ResolveNode(name, cat)
-            local _, isNew = Store.RecordNode(mapID, xi / 10000, yi / 10000, resolvedName, resolvedCat or cat, icon)
+            local _, isNew = Store.MergeSharedNode(mapID, xi / 10000, yi / 10000, resolvedName, resolvedCat or cat, icon)
             if isNew then
                 added = added + 1
             else

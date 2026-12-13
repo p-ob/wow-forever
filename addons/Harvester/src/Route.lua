@@ -80,9 +80,9 @@ function Route.BuildLoop(mapID, nodes, startX, startY)
                 passes = passes + 1
                 for i = 1, n - 2 do
                     local a = order[i]
-                    local b = order[i + 1]
                     for j = i + 2, n do
                         if not (i == 1 and j == n) then
+                            local b = order[i + 1]
                             local c = order[j]
                             local d = order[(j % n) + 1]
                             local curDist = ns.Util.YardsBetween(mapID, a.x, a.y, b.x, b.y)
@@ -154,15 +154,26 @@ function Route.GetCurrentTarget()
     if not activeRoute or #activeRoute.nodeIds == 0 then
         return nil, nil, nil
     end
-    local count = #activeRoute.nodeIds
-    local idx = activeRoute.currentIndex
-    if idx < 1 or idx > count then
-        idx = 1
-        activeRoute.currentIndex = 1
+    -- Prune any deleted node IDs so the route advances cleanly instead of stalling.
+    while #activeRoute.nodeIds > 0 do
+        local count = #activeRoute.nodeIds
+        local idx = activeRoute.currentIndex
+        if idx < 1 or idx > count then
+            idx = 1
+            activeRoute.currentIndex = 1
+        end
+        local nodeId = activeRoute.nodeIds[idx]
+        local node = ns.Store.GetNodeById(activeRoute.mapID, nodeId)
+        if node then
+            return node, idx, count
+        end
+        table.remove(activeRoute.nodeIds, idx)
+        if activeRoute.currentIndex > #activeRoute.nodeIds then
+            activeRoute.currentIndex = 1
+        end
     end
-    local nodeId = activeRoute.nodeIds[idx]
-    local node = ns.Store.GetNodeById(activeRoute.mapID, nodeId)
-    return node, idx, count
+    Route.StopRoute()
+    return nil, nil, nil
 end
 
 function Route.NextWaypoint()

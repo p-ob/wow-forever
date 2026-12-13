@@ -209,10 +209,10 @@ function WaypointHUD.Refresh()
 
     syncNativeSuperTrack(target)
     hudFrame:Show()
-    WaypointHUD.Update()
+    WaypointHUD.Update(true)
 end
 
-function WaypointHUD.Update()
+function WaypointHUD.Update(skipArrivalCheck)
     if not hudFrame or not hudFrame:IsShown() then
         return
     end
@@ -243,8 +243,8 @@ function WaypointHUD.Update()
         return
     end
 
-    -- Auto-advance route if player arrived at target
-    if ns.Route.UpdateProgress(mapID, px, py) then
+    -- Auto-advance route if player arrived at target (skipped when called from Refresh to avoid recursion)
+    if not skipArrivalCheck and ns.Route.UpdateProgress(mapID, px, py) then
         WaypointHUD.Refresh()
         ns.Pins.RefreshAll()
         return
@@ -252,7 +252,7 @@ function WaypointHUD.Update()
 
     local dist = ns.Util.YardsBetween(mapID, px, py, target.x, target.y)
     local facing = (GetPlayerFacing and GetPlayerFacing()) or 0
-    local relAngle = ns.Util.RelativeAngle(px, py, target.x, target.y, facing)
+    local relAngle = ns.Util.RelativeAngle(px, py, target.x, target.y, facing, mapID)
 
     -- Position arrow around the icon ring: relAngle = 0 is straight UP (0, +R), +pi/2 is LEFT (-R, 0)
     local ox = -math.sin(relAngle) * ORBIT_RADIUS

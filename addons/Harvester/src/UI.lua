@@ -87,18 +87,33 @@ local function closeDropdownMenu()
     end
 end
 
+local MAX_DROPDOWN_VISIBLE = 10
+
 local function ensureDropdownMenu(parent)
     if activeDropdownMenu then
         return activeDropdownMenu
     end
     local menu = CreateFrame("Frame", "HarvesterDropdownMenu", parent)
     menu:SetFrameStrata("TOOLTIP")
+    menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
 
     local bg = menu:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(menu)
     setColor(bg, THEME.DROPDOWN_BG)
     addBorder(menu, THEME.DROPDOWN_BORDER)
+
+    local scroll = CreateFrame("ScrollFrame", "HarvesterDropdownScroll", menu, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", 2, -4)
+    scroll:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -22, 4)
+
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(120, 40)
+    if scroll.SetScrollChild then
+        scroll:SetScrollChild(child)
+    end
+    menu._scroll = scroll
+    menu._child = child
 
     menu:Hide()
     activeDropdownMenu = menu
@@ -149,20 +164,27 @@ local function openDropdownMenu(ownerBtn, options, currentVal, onSelect)
         menuItemPool[i]:Hide()
     end
 
-    local width = math.max(ownerBtn:GetWidth() or 120, 128)
+    local width = math.max(ownerBtn:GetWidth() or 120, 148)
     local itemH = 22
     local pad = 4
-    menu:SetSize(width, #options * itemH + pad * 2)
+    local visibleCount = math.min(#options, MAX_DROPDOWN_VISIBLE)
+    local contentHeight = #options * itemH
+    local menuHeight = visibleCount * itemH + pad * 2
+    menu:SetSize(width, menuHeight)
     menu:ClearAllPoints()
     menu:SetPoint("TOPLEFT", ownerBtn, "BOTTOMLEFT", 0, -2)
     menu._owner = ownerBtn
 
+    local child = menu._child
+    local itemWidth = width - 28
+    child:SetSize(itemWidth, math.max(itemH, contentHeight))
+
     for i = 1, #options do
         local opt = options[i]
-        local item = acquireMenuItem(i, menu)
+        local item = acquireMenuItem(i, child)
         item:ClearAllPoints()
-        item:SetPoint("TOPLEFT", menu, "TOPLEFT", pad, -((i - 1) * itemH + pad))
-        item:SetWidth(width - pad * 2)
+        item:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -((i - 1) * itemH))
+        item:SetWidth(itemWidth - 4)
         item._selected = (opt.value == currentVal)
         setColor(item._bg, item._selected and THEME.ROW_ACTIVE or { 0, 0, 0, 0 })
         item._label:SetText(opt.label)
@@ -436,6 +458,16 @@ function UI.Init()
 
     f:SetScript("OnHide", function()
         closeDropdownMenu()
+    end)
+
+    -- Keep Ready/Visited cooldowns and distances fresh while the browser is open.
+    local refreshElapsed = 0
+    f:SetScript("OnUpdate", function(_, elapsed)
+        refreshElapsed = refreshElapsed + elapsed
+        if refreshElapsed >= 1.0 then
+            refreshElapsed = 0
+            UI.Refresh()
+        end
     end)
 
     local specialFrames = _G["UISpecialFrames"]
@@ -749,7 +781,12 @@ function UI.Refresh()
             return false
         end
         if query ~= "" then
-            local hay = string.lower((node.name or "") .. " " .. UI.GetZoneName(node.mapID))
+            local parts = { node.name or "", UI.GetZoneName(node.mapID), ns.Catalog.SPOT_LABELS[node.category] or "" }
+            local variants = ns.Store.GetVariantList(node)
+            for v = 1, #variants do
+                parts[#parts + 1] = variants[v].name
+            end
+            local hay = string.lower(table.concat(parts, " "))
             if not string.find(hay, query, 1, true) then
                 return false
             end
@@ -801,10 +838,21 @@ function UI.Refresh()
         row:SetWidth(contentWidth - 4)
 
         setColor(row._bg, row._isTarget and THEME.ROW_ACTIVE or THEME.ROW_BG)
-        row._icon:SetTexture(node.icon or ns.Catalog.CATEGORY_ICONS[node.category] or 136248)
+        row._icon:SetTexture(ns.Catalog.CATEGORY_ICONS[node.category] or node.icon or 136248)
 
         local c = ns.Catalog.CATEGORY_COLORS[node.category] or { r = THEME.TEXT_PARCHMENT[1], g = THEME.TEXT_PARCHMENT[2], b = THEME.TEXT_PARCHMENT[3] }
-        row._nameText:SetText(node.name)
+        local variants = ns.Store.GetVariantList(node)
+        local displayTitle = ns.Catalog.SPOT_LABELS[node.category] or node.name
+        if #variants == 1 then
+            displayTitle = string.format("%s — %s", displayTitle, variants[1].name)
+        elseif #variants > 1 then
+            local names = {}
+            for v = 1, math.min(#variants, 3) do
+                names[#names + 1] = variants[v].name
+            end
+            displayTitle = string.format("%s — %s", displayTitle, table.concat(names, ", "))
+        end
+        row._nameText:SetText(displayTitle)
         row._nameText:SetTextColor(c.r, c.g, c.b)
 
         local zoneName = UI.GetZoneName(node.mapID)

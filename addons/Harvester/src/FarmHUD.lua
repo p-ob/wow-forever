@@ -7,7 +7,7 @@ ns.FarmHUD = FarmHUD
 local enabled = false
 local compassFrame = nil
 
----@type { parent: any, points: table[], scale: number, alpha: number, mouseEnabled: boolean }?
+---@type { parent: any, points: table[], scale: number, alpha: number, mouseEnabled: boolean, ignoreRotate?: boolean }?
 local savedMinimapState = nil
 
 local function getMinimap()
@@ -59,12 +59,23 @@ function FarmHUD.Enable()
         points[i] = { p, relTo, relP, x, y }
     end
 
+    local wasMouseEnabled = true
+    if minimap.IsMouseEnabled then
+        wasMouseEnabled = minimap:IsMouseEnabled() == true
+    end
+    local prevIgnoreRotate = nil
+    if C_Minimap and C_Minimap.IsRotateMinimapIgnored and C_Minimap.SetIgnoreRotateMinimap then
+        prevIgnoreRotate = C_Minimap.IsRotateMinimapIgnored() == true
+        C_Minimap.SetIgnoreRotateMinimap(true)
+    end
+
     savedMinimapState = {
         parent = minimap:GetParent(),
         points = points,
         scale = minimap:GetScale() or 1,
         alpha = minimap:GetAlpha() or 1,
-        mouseEnabled = minimap.IsMouseEnabled and minimap:IsMouseEnabled() or true,
+        mouseEnabled = wasMouseEnabled,
+        ignoreRotate = prevIgnoreRotate,
     }
 
     local db = ns.Store.GetDB()
@@ -102,6 +113,9 @@ function FarmHUD.Disable()
         minimap:SetAlpha(savedMinimapState.alpha)
         if minimap.EnableMouse then
             minimap:EnableMouse(savedMinimapState.mouseEnabled)
+        end
+        if savedMinimapState.ignoreRotate ~= nil and C_Minimap and C_Minimap.SetIgnoreRotateMinimap then
+            C_Minimap.SetIgnoreRotateMinimap(savedMinimapState.ignoreRotate)
         end
     end
     savedMinimapState = nil

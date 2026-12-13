@@ -11,24 +11,23 @@ local TWO_PI = math.pi * 2
 local DEFAULT_MAP_WIDTH_YARDS = 2500
 local DEFAULT_MAP_HEIGHT_YARDS = 1667
 
-local issecretvalueFn = _G.issecretvalue
-
 function Util.IsSecret(v)
-    if issecretvalueFn ~= nil then
-        return issecretvalueFn(v) == true
+    local fn = _G["issecretvalue"]
+    if type(fn) == "function" then
+        return fn(v) == true
     end
     return false
 end
 
 function Util.SafeStr(v, fallback)
-    if v == nil or Util.IsSecret(v) then
+    if Util.IsSecret(v) or v == nil then
         return fallback or ""
     end
     return tostring(v)
 end
 
 function Util.SafeNum(v, fallback)
-    if v == nil or Util.IsSecret(v) then
+    if Util.IsSecret(v) or v == nil then
         return fallback or 0
     end
     local n = tonumber(v)
@@ -75,17 +74,23 @@ end
 
 ---Compass bearing from (px, py) to (tx, ty) in WoW map coordinates (x East, y South),
 ---using WoW's GetPlayerFacing() convention: 0 = North, +pi/2 = West, pi = South, -pi/2 = East.
-function Util.BearingToTarget(px, py, tx, ty)
+---When mapID is provided, scales dx/dy by map world width/height in yards for accurate aspect-ratio bearing.
+function Util.BearingToTarget(px, py, tx, ty, mapID)
     local dx = tx - px -- positive = East
     local dy = py - ty -- positive = North (map y grows South)
+    if mapID then
+        local w, h = Util.GetMapSizeYards(mapID)
+        dx = dx * w
+        dy = dy * h
+    end
     return math.atan2(-dx, dy)
 end
 
 ---Relative angle in (-pi, pi] from player's current facing to target.
 ---0 = straight ahead, +pi/2 = left, -pi/2 = right, pi = directly behind.
 ---Matches WoW Texture:SetRotation(radians) (positive = counter-clockwise).
-function Util.RelativeAngle(px, py, tx, ty, facing)
-    local bearing = Util.BearingToTarget(px, py, tx, ty)
+function Util.RelativeAngle(px, py, tx, ty, facing, mapID)
+    local bearing = Util.BearingToTarget(px, py, tx, ty, mapID)
     return Util.NormalizeAngle(bearing - (facing or 0))
 end
 
