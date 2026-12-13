@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 ---@type SquawkerActions
 local Actions = ns.Actions or {}
@@ -55,17 +56,11 @@ local function unitMatchesPlayer(unit, targetKey, targetShortLower, targetFirstL
     if not UnitExists or not UnitExists(unit) then
         return false
     end
-    if type(targetGuid) == "string" and targetGuid ~= "" and UnitGUID then
-        local uGuid = UnitGUID(unit)
-        if not (hasanysecretvalues and hasanysecretvalues(uGuid)) and type(uGuid) == "string" and uGuid == targetGuid then
-            return true
-        end
+    if type(targetGuid) == "string" and targetGuid ~= "" and Safe.TryString(UnitGUID, unit) == targetGuid then
+        return true
     end
-    local unitName, unitRealm = UnitName(unit)
-    if hasanysecretvalues and hasanysecretvalues(unitName, unitRealm) then
-        return false
-    end
-    if type(unitName) ~= "string" or unitName == "" then
+    local okName, unitName, unitRealm = Safe.TryCall(UnitName, unit)
+    if not okName or type(unitName) ~= "string" or unitName == "" then
         return false
     end
     local full = (type(unitRealm) == "string" and unitRealm ~= "") and (unitName .. "-" .. unitRealm) or unitName
@@ -131,10 +126,10 @@ function Actions.FindGroupUnitToken(playerKey)
         local candidates = {}
         local realm = (type(uRealm) == "string" and uRealm ~= "") and uRealm or nil
         table.insert(candidates, realm and (uName .. "-" .. realm) or uName)
-        local guid = UnitGUID and UnitGUID(unit) or nil
-        if not Util.HasSecret(guid) and type(guid) == "string" and guid ~= "" and GetPlayerInfoByGUID then
-            local ok, _, _, _, _, _, infoName, infoRealm = pcall(GetPlayerInfoByGUID, guid)
-            if ok and not Util.HasSecret(infoName, infoRealm) and type(infoName) == "string" and infoName ~= "" then
+        local guid = Safe.TryString(UnitGUID, unit)
+        if guid then
+            local ok, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, guid)
+            if ok and type(infoName) == "string" and infoName ~= "" then
                 local r = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or realm
                 table.insert(candidates, r and (infoName .. "-" .. r) or infoName)
             end
@@ -183,7 +178,7 @@ function Actions.HydratePlayerInfo(playerKey)
                 for i = 1, #list do
                     local entry = list[i]
                     local cd = entry and entry.characterData
-                    if cd and not (hasanysecretvalues and hasanysecretvalues(cd.fullName, cd.name)) then
+                    if cd and not Safe.HasAnySecret(cd.fullName, cd.name) then
                         local fn = type(cd.fullName) == "string" and cd.fullName:lower() or ""
                         local nm = type(cd.name) == "string" and cd.name:lower() or ""
                         if fn == needleKey or nm == needleShort then
@@ -197,23 +192,23 @@ function Actions.HydratePlayerInfo(playerKey)
         if ally and type(ally.characterData) == "table" then
             local cd = ally.characterData
             local sd = ally.stateData
-            if type(cd.guid) == "string" and cd.guid ~= "" and not (hasanysecretvalues and hasanysecretvalues(cd.guid)) then
+            if not Safe.IsSecret(cd.guid) and type(cd.guid) == "string" and cd.guid ~= "" then
                 p.guid = p.guid or cd.guid
                 if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
                 Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(cd.guid))
             end
-            if type(cd.level) == "number" and cd.level > 0 and not (hasanysecretvalues and hasanysecretvalues(cd.level)) then
+            if not Safe.IsSecret(cd.level) and type(cd.level) == "number" and cd.level > 0 then
                 p.level = cd.level
             end
-            if not p.class and type(cd.classID) == "number" and C_CreatureInfo and C_CreatureInfo.GetClassInfo then
-                local okC, ci = pcall(C_CreatureInfo.GetClassInfo, cd.classID)
+            if not p.class and type(cd.classID) == "number" and C_CreatureInfo then
+                local okC, ci = Safe.TryCall(C_CreatureInfo.GetClassInfo, cd.classID)
                 if okC and ci then
                     p.class = ci.classFile
                     p.localizedClass = p.localizedClass or ci.className
                 end
             end
-            if not p.race and type(cd.raceID) == "number" and C_CreatureInfo and C_CreatureInfo.GetRaceInfo then
-                local okR, ri = pcall(C_CreatureInfo.GetRaceInfo, cd.raceID)
+            if not p.race and type(cd.raceID) == "number" and C_CreatureInfo then
+                local okR, ri = Safe.TryCall(C_CreatureInfo.GetRaceInfo, cd.raceID)
                 if okR and ri then
                     p.race = ri.clientFileString
                     p.localizedRace = p.localizedRace or ri.raceName
@@ -223,18 +218,16 @@ function Actions.HydratePlayerInfo(playerKey)
             if not p.sex and type(cd.sex) == "number" and (cd.sex == 2 or cd.sex == 3) then
                 p.sex = cd.sex
             end
-            if sd and type(sd.currentLocation) == "string" and sd.currentLocation ~= ""
-                and not (hasanysecretvalues and hasanysecretvalues(sd.currentLocation))
-            then
+            if sd and not Safe.IsSecret(sd.currentLocation) and type(sd.currentLocation) == "string" and sd.currentLocation ~= "" then
                 p.lastArea = sd.currentLocation
             end
         end
     end
 
     -- 2. In-game Friends List (C_FriendList.GetFriendInfo)
-    if C_FriendList and C_FriendList.GetFriendInfo then
-        local ok, fi = pcall(C_FriendList.GetFriendInfo, shortName)
-        if ok and type(fi) == "table" and not (hasanysecretvalues and hasanysecretvalues(fi.guid, fi.level, fi.area)) then
+    if C_FriendList then
+        local ok, fi = Safe.TryCall(C_FriendList.GetFriendInfo, shortName)
+        if ok and type(fi) == "table" and not Safe.HasAnySecret(fi.guid, fi.level, fi.area) then
             if type(fi.guid) == "string" and fi.guid ~= "" then
                 p.guid = p.guid or fi.guid
                 if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
@@ -253,24 +246,22 @@ function Actions.HydratePlayerInfo(playerKey)
     if not p.class or not p.level then
         local unit = Actions.FindUnitToken(playerKey, p.name, p.guid)
         if unit then
-            if UnitGUID then
-                local uGuid = UnitGUID(unit)
-                if not (hasanysecretvalues and hasanysecretvalues(uGuid)) and type(uGuid) == "string" and uGuid ~= "" then
-                    p.guid = p.guid or uGuid
-                    if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
-                    Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(uGuid))
-                end
+            local uGuid = Safe.TryString(UnitGUID, unit)
+            if uGuid then
+                p.guid = p.guid or uGuid
+                if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
+                Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(uGuid))
             end
-            if not p.class and UnitClass then
-                local locCls, engCls = UnitClass(unit)
-                if not (hasanysecretvalues and hasanysecretvalues(locCls, engCls)) and type(engCls) == "string" and engCls ~= "" then
+            if not p.class then
+                local okC, locCls, engCls = Safe.TryCall(UnitClass, unit)
+                if okC and type(engCls) == "string" and engCls ~= "" then
                     p.class = engCls
                     p.localizedClass = p.localizedClass or locCls
                 end
             end
-            if not p.level and UnitLevel then
-                local lvl = UnitLevel(unit)
-                if not (hasanysecretvalues and hasanysecretvalues(lvl)) and type(lvl) == "number" and lvl > 0 then
+            if not p.level then
+                local lvl = Safe.TryNumber(UnitLevel, unit)
+                if lvl and lvl > 0 then
                     p.level = lvl
                 end
             end
@@ -334,22 +325,15 @@ function Actions.IsIgnored(playerKey, player)
         return false
     end
     local target = Util.ResolveTargetName(playerKey, player)
-    local ok1, res1 = pcall(C_FriendList.IsIgnored, target)
-    if ok1 and Util.SafeBool(res1) then
+    if Safe.TryBool(C_FriendList.IsIgnored, target) then
         return true
     end
-    if target ~= playerKey then
-        local ok2, res2 = pcall(C_FriendList.IsIgnored, playerKey)
-        if ok2 and Util.SafeBool(res2) then
-            return true
-        end
+    if target ~= playerKey and Safe.TryBool(C_FriendList.IsIgnored, playerKey) then
+        return true
     end
     local displayName = (player and player.name) or nil
-    if displayName and displayName ~= target and displayName ~= playerKey then
-        local ok3, res3 = pcall(C_FriendList.IsIgnored, displayName)
-        if ok3 and Util.SafeBool(res3) then
-            return true
-        end
+    if displayName and displayName ~= target and displayName ~= playerKey and Safe.TryBool(C_FriendList.IsIgnored, displayName) then
+        return true
     end
     return false
 end
@@ -365,12 +349,12 @@ function Actions.ToggleIgnore(playerKey, player)
     local target = Util.ResolveTargetName(playerKey, player)
     if Actions.IsIgnored(playerKey, player) then
         if C_FriendList.DelIgnore then
-            local ok1, removed = pcall(C_FriendList.DelIgnore, target)
-            if (not ok1 or not Util.SafeBool(removed)) and target ~= playerKey then
-                pcall(C_FriendList.DelIgnore, playerKey)
+            local removed = Safe.TryBool(C_FriendList.DelIgnore, target)
+            if not removed and target ~= playerKey then
+                Safe.TryCall(C_FriendList.DelIgnore, playerKey)
             end
-            if (not ok1 or not Util.SafeBool(removed)) and displayName ~= target and displayName ~= playerKey then
-                pcall(C_FriendList.DelIgnore, displayName)
+            if not removed and displayName ~= target and displayName ~= playerKey then
+                Safe.TryCall(C_FriendList.DelIgnore, displayName)
             end
         end
         Util.Print("Removed " .. Util.ColorizeName(displayName, player and player.class) .. " from ignore list.")
@@ -378,7 +362,7 @@ function Actions.ToggleIgnore(playerKey, player)
     end
 
     if C_FriendList.AddIgnore then
-        pcall(C_FriendList.AddIgnore, target)
+        Safe.TryCall(C_FriendList.AddIgnore, target)
         Util.Print("Added " .. Util.ColorizeName(displayName, player and player.class) .. " to ignore list.")
         return true
     end

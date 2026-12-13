@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 ---@type SquawkerActions
 local Actions = ns.Actions or {}
@@ -168,17 +169,17 @@ local function setBlizzFrameHidden(frame, hidden, toggleHyperlinks)
         return
     end
     if frame.SetAlpha then
-        pcall(frame.SetAlpha, frame, hidden and 0 or 1)
+        frame:SetAlpha(hidden and 0 or 1)
     end
     if InCombatLockdown and InCombatLockdown() then
         pendingBlizzChatVis = true
         return
     end
     if frame.EnableMouse then
-        pcall(frame.EnableMouse, frame, not hidden)
+        frame:EnableMouse(not hidden)
     end
     if toggleHyperlinks and frame.SetHyperlinksEnabled then
-        pcall(frame.SetHyperlinksEnabled, frame, not hidden)
+        frame:SetHyperlinksEnabled(not hidden)
     end
 end
 
@@ -213,7 +214,7 @@ function Actions.ApplyBlizzardChatVisibility()
                 if InCombatLockdown and InCombatLockdown() then
                     pendingBlizzChatVis = true
                 else
-                    pcall(eb.SetIgnoreParentAlpha, eb, hidden and true or false)
+                    eb:SetIgnoreParentAlpha(hidden and true or false)
                 end
             end
         end
@@ -296,7 +297,7 @@ function Actions.HandleBlizzardWhisperActivate(editBox)
 
     local chatType = editBox:GetAttribute("chatType")
     local tellTarget = editBox:GetAttribute("tellTarget")
-    if hasanysecretvalues and hasanysecretvalues(chatType, tellTarget) then
+    if Safe.HasAnySecret(chatType, tellTarget) then
         return false
     end
     if (chatType ~= "WHISPER" and chatType ~= "BN_WHISPER") or type(tellTarget) ~= "string" or tellTarget == "" then
@@ -304,7 +305,7 @@ function Actions.HandleBlizzardWhisperActivate(editBox)
     end
 
     local currentText = (editBox.GetText and editBox:GetText()) or ""
-    if hasanysecretvalues and hasanysecretvalues(currentText) then
+    if Safe.IsSecret(currentText) then
         return false
     end
     if type(currentText) == "string" and currentText:sub(1, 1) == "/" then
@@ -314,20 +315,17 @@ function Actions.HandleBlizzardWhisperActivate(editBox)
     local function closeBlizzEditBox()
         local deactivate = _G["ChatEdit_DeactivateChat"]
         if type(deactivate) == "function" then
-            pcall(deactivate, editBox)
-        elseif editBox.ClearFocus then
-            pcall(editBox.ClearFocus, editBox)
+            Safe.TryCall(deactivate, editBox)
+        elseif editBox and editBox.ClearFocus then
+            editBox:ClearFocus()
         end
     end
 
     if chatType == "BN_WHISPER" then
         local bnetKey = nil
-        local getBNetId = _G["BNet_GetBNetIDAccount"]
-        if type(getBNetId) == "function" then
-            local ok, acctId = pcall(getBNetId, tellTarget)
-            if ok and type(acctId) == "number" and acctId > 0 then
-                bnetKey = Actions.ResolveBNetSender(acctId, tellTarget)
-            end
+        local acctId = Safe.TryNumber(_G["BNet_GetBNetIDAccount"], tellTarget)
+        if acctId and acctId > 0 then
+            bnetKey = Actions.ResolveBNetSender(acctId, tellTarget)
         end
         if not bnetKey and Actions.FindBNetFriendByName then
             local found = Actions.FindBNetFriendByName(tellTarget)

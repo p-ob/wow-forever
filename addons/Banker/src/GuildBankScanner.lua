@@ -5,6 +5,8 @@ local _, ns = ...
 local GuildBankScanner = {}
 ns.GuildBankScanner = GuildBankScanner
 
+local Safe = POBCore.Safe
+
 local MAX_GUILDBANK_TABS = 8
 local MAX_GUILDBANK_SLOTS_PER_TAB = 98
 local QUERY_TIMEOUT_SECONDS = 2.0
@@ -26,11 +28,9 @@ local hasCachedGuildKey = false
 ---@return boolean
 function GuildBankScanner.IsGuildBankAvailable()
     local cGuildBank = _G.C_GuildBank
-    if type(cGuildBank) == "table" and type(cGuildBank.IsGuildBankEnabled) == "function" then
-        local ok, enabled = pcall(cGuildBank.IsGuildBankEnabled)
-        if ok and not ns.Util.IsSecret(enabled) then
-            return enabled == true
-        end
+    local ok, enabled = Safe.TryCall(type(cGuildBank) == "table" and cGuildBank.IsGuildBankEnabled or nil)
+    if ok then
+        return enabled == true
     end
     return type(_G.GetNumGuildBankTabs) == "function"
 end
@@ -74,12 +74,8 @@ function GuildBankScanner.GetCurrentGuildKey()
         return cachedGuildKey
     end
 
-    local isInGuild = _G.IsInGuild
-    if type(isInGuild) ~= "function" then
-        return nil
-    end
-    local okInGuild, inGuild = pcall(isInGuild)
-    if not okInGuild or ns.Util.IsSecret(inGuild) then
+    local okInGuild, inGuild = Safe.TryCall(_G.IsInGuild)
+    if not okInGuild then
         return nil
     end
     if not inGuild then
@@ -88,41 +84,21 @@ function GuildBankScanner.GetCurrentGuildKey()
         return nil
     end
 
-    local getGuildInfo = _G.GetGuildInfo
-    if type(getGuildInfo) ~= "function" then
-        return nil
-    end
-    local okName, guildName = pcall(getGuildInfo, "player")
-    if not okName or ns.Util.IsSecret(guildName) or type(guildName) ~= "string" or guildName == "" then
+    local guildName = Safe.TryString(_G.GetGuildInfo, "player")
+    if not guildName then
         return nil
     end
 
-    local realmName = nil
-    local getRealmName = _G.GetRealmName
-    if type(getRealmName) == "function" then
-        local okRealm, rawRealm = pcall(getRealmName)
-        if okRealm and not ns.Util.IsSecret(rawRealm) and type(rawRealm) == "string" and rawRealm ~= "" then
-            realmName = rawRealm
-        end
-    end
-
-    if realmName then
-        cachedGuildKey = guildName .. "@" .. realmName
-    else
-        cachedGuildKey = guildName
-    end
+    local realmName = Safe.TryString(_G.GetRealmName)
+    cachedGuildKey = realmName and (guildName .. "@" .. realmName) or guildName
     hasCachedGuildKey = true
     return cachedGuildKey
 end
 
 ---@return integer
 local function getNumTabs()
-    local getNumGuildBankTabs = _G.GetNumGuildBankTabs
-    if type(getNumGuildBankTabs) ~= "function" then
-        return 0
-    end
-    local ok, n = pcall(getNumGuildBankTabs)
-    if not ok or ns.Util.IsSecret(n) or type(n) ~= "number" or n <= 0 then
+    local n = Safe.TryNumber(_G.GetNumGuildBankTabs)
+    if not n or n <= 0 then
         return 0
     end
     if n > MAX_GUILDBANK_TABS then
@@ -134,12 +110,11 @@ end
 ---@param tab integer
 ---@return "viewable"|"denied"|"unknown"
 local function getTabViewableState(tab)
-    local getTabInfo = _G.GetGuildBankTabInfo
-    if type(getTabInfo) ~= "function" then
+    if type(_G.GetGuildBankTabInfo) ~= "function" then
         return "viewable"
     end
-    local ok, _, _, isViewable = pcall(getTabInfo, tab)
-    if not ok or ns.Util.IsSecret(isViewable) then
+    local ok, _, _, isViewable = Safe.TryCall(_G.GetGuildBankTabInfo, tab)
+    if not ok then
         return "unknown"
     end
     if isViewable == true then
@@ -342,14 +317,11 @@ function GuildBankScanner.OnGuildBankSlotsChanged()
         end
         hydratedTabs[targetTab] = true
     else
-        local getCurrentTab = _G.GetCurrentGuildBankTab
-        if type(getCurrentTab) == "function" then
-            local okCur, cur = pcall(getCurrentTab)
-            if okCur and not ns.Util.IsSecret(cur) and type(cur) == "number" and cur >= 1 and cur <= MAX_GUILDBANK_TABS then
-                targetTab = cur
-                if not queryTimedOutThisVisit then
-                    hydratedTabs[cur] = true
-                end
+        local cur = Safe.TryNumber(_G.GetCurrentGuildBankTab)
+        if cur and cur >= 1 and cur <= MAX_GUILDBANK_TABS then
+            targetTab = cur
+            if not queryTimedOutThisVisit then
+                hydratedTabs[cur] = true
             end
         end
     end

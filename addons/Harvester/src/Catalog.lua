@@ -4,6 +4,8 @@ local _, ns = ...
 local Catalog = {}
 ns.Catalog = Catalog
 
+local Safe = POBCore.Safe
+
 ---@type table<HarvesterCategory, HarvesterColor>
 Catalog.CATEGORY_COLORS = {
     mining = { r = 0.95, g = 0.68, b = 0.25 },
@@ -210,8 +212,8 @@ function Catalog.CategoryFromSpell(spellID, spellName)
         return SPELL_ID_CATEGORY[spellID]
     end
     local resolvedName = spellName
-    if (not resolvedName or resolvedName == "") and spellID and C_Spell and C_Spell.GetSpellName then
-        resolvedName = C_Spell.GetSpellName(spellID)
+    if (not resolvedName or resolvedName == "") and spellID then
+        resolvedName = Safe.TryString(C_Spell and C_Spell.GetSpellName, spellID)
     end
     if type(resolvedName) == "string" and resolvedName ~= "" then
         local lower = string.lower(resolvedName)

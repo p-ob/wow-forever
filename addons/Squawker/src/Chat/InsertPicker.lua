@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Theme = ns.Theme
 local Util = ns.Util
+local Safe = POBCore.Safe
 local Widgets = ns.Widgets
 local ChatUI = ns._ChatUI
 local ui = ChatUI.ui
@@ -126,11 +127,8 @@ end
 ---Resolves whatever is currently held on the WoW cursor into a chat-insertable hyperlink, if supported.
 ---@return string? link
 function ChatUI.ResolveCursorLink()
-    if type(GetCursorInfo) ~= "function" then
-        return nil
-    end
-    local ok, infoType, arg1, arg2, arg3 = pcall(GetCursorInfo)
-    if not ok or Util.HasSecret(infoType, arg1, arg2, arg3) or type(infoType) ~= "string" then
+    local ok, infoType, arg1, arg2, arg3 = Safe.TryCall(GetCursorInfo)
+    if not ok or type(infoType) ~= "string" then
         return nil
     end
 
@@ -138,45 +136,39 @@ function ChatUI.ResolveCursorLink()
         if type(arg2) == "string" and arg2 ~= "" then
             return arg2
         end
-        if type(arg1) == "number" and C_Item and C_Item.GetItemInfo then
-            local okInfo, _, link = pcall(C_Item.GetItemInfo, arg1)
-            if okInfo and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+        if type(arg1) == "number" and C_Item then
+            local okInfo, _, link = Safe.TryCall(C_Item.GetItemInfo, arg1)
+            if okInfo and type(link) == "string" and link ~= "" then
                 return link
             end
         end
         return nil
     elseif infoType == "spell" then
         local spellID = (type(arg3) == "number" and arg3 > 0) and arg3 or nil
-        if spellID and C_Spell and C_Spell.GetSpellLink then
-            local okLink, link = pcall(C_Spell.GetSpellLink, spellID)
-            if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+        if spellID and C_Spell then
+            local link = Safe.TryString(C_Spell.GetSpellLink, spellID)
+            if link then
                 return link
             end
         end
-        if type(arg1) == "number" and arg1 > 0 and C_SpellBook and C_SpellBook.GetSpellBookItemLink then
+        if type(arg1) == "number" and arg1 > 0 and C_SpellBook then
             local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
-            local okLink, link = pcall(C_SpellBook.GetSpellBookItemLink, arg1, bank)
-            if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
+            local link = Safe.TryString(C_SpellBook.GetSpellBookItemLink, arg1, bank)
+            if link then
                 return link
             end
         end
         return nil
     elseif infoType == "merchant" then
-        if type(arg1) == "number" and type(GetMerchantItemLink) == "function" then
-            local okLink, link = pcall(GetMerchantItemLink, arg1)
-            if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
-                return link
-            end
+        if type(arg1) == "number" then
+            return Safe.TryString(GetMerchantItemLink, arg1)
         end
         return nil
     elseif infoType == "mount" then
-        if type(arg1) == "number" and C_MountJournal and C_MountJournal.GetMountInfoByID and C_Spell and C_Spell.GetSpellLink then
-            local okM, _, spellID = pcall(C_MountJournal.GetMountInfoByID, arg1)
-            if okM and not Util.HasSecret(spellID) and type(spellID) == "number" and spellID > 0 then
-                local okLink, link = pcall(C_Spell.GetSpellLink, spellID)
-                if okLink and not Util.HasSecret(link) and type(link) == "string" and link ~= "" then
-                    return link
-                end
+        if type(arg1) == "number" and C_MountJournal and C_Spell then
+            local okM, _, spellID = Safe.TryCall(C_MountJournal.GetMountInfoByID, arg1)
+            if okM and type(spellID) == "number" and spellID > 0 then
+                return Safe.TryString(C_Spell.GetSpellLink, spellID)
             end
         end
         return nil
@@ -193,42 +185,23 @@ end
 ---Formats the player's current zone and map coordinates for sharing in chat.
 ---@return string? locationText
 function ChatUI.BuildLocationLinkText()
-    local zone = nil
-    if type(GetRealZoneText) == "function" then
-        local okZ, z = pcall(GetRealZoneText)
-        if okZ and not Util.HasSecret(z) and type(z) == "string" and z ~= "" then
-            zone = z
-        end
-    end
-    if not zone and type(GetZoneText) == "function" then
-        local okZ, z = pcall(GetZoneText)
-        if okZ and not Util.HasSecret(z) and type(z) == "string" and z ~= "" then
-            zone = z
-        end
-    end
-
-    local subZone = nil
-    if type(GetSubZoneText) == "function" then
-        local okS, s = pcall(GetSubZoneText)
-        if okS and not Util.HasSecret(s) and type(s) == "string" and s ~= "" then
-            subZone = s
-        end
-    end
+    local zone = Safe.TryString(GetRealZoneText) or Safe.TryString(GetZoneText)
+    local subZone = Safe.TryString(GetSubZoneText)
 
     local coordsText = nil
-    if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
-        local okMap, mapID = pcall(C_Map.GetBestMapForUnit, "player")
-        if okMap and not Util.HasSecret(mapID) and type(mapID) == "number" and mapID > 0 then
-            if not zone and C_Map.GetMapInfo then
-                local okInfo, mapInfo = pcall(C_Map.GetMapInfo, mapID)
-                if okInfo and type(mapInfo) == "table" and not Util.HasSecret(mapInfo.name) and type(mapInfo.name) == "string" and mapInfo.name ~= "" then
+    if C_Map then
+        local mapID = Safe.TryNumber(C_Map.GetBestMapForUnit, "player")
+        if mapID and mapID > 0 then
+            if not zone then
+                local okInfo, mapInfo = Safe.TryCall(C_Map.GetMapInfo, mapID)
+                if okInfo and type(mapInfo) == "table" and not Safe.IsSecret(mapInfo.name) and type(mapInfo.name) == "string" and mapInfo.name ~= "" then
                     zone = mapInfo.name
                 end
             end
-            local okPos, pos = pcall(C_Map.GetPlayerMapPosition, mapID, "player")
-            if okPos and type(pos) == "table" and type(pos.GetXY) == "function" then
-                local okXY, x, y = pcall(pos.GetXY, pos)
-                if okXY and not Util.HasSecret(x, y) and type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then
+            local okPos, pos = Safe.TryCall(C_Map.GetPlayerMapPosition, mapID, "player")
+            if okPos and type(pos) == "table" then
+                local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
+                if okXY and type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then
                     coordsText = string.format("(%.1f, %.1f)", x * 100, y * 100)
                 end
             end

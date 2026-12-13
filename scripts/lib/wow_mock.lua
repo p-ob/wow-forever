@@ -411,6 +411,7 @@ end
 
 function Mock.Reset()
     restoreStubs()
+    _G["POBCore"] = nil
     _G["POBUI"] = nil
     state.now = 1795920000
     state.realm = "Camelot"
@@ -608,8 +609,10 @@ function Mock.InstallGlobals()
         return v == Mock.SECRET
     end
     _G.hasanysecretvalues = function(...)
+        local check = _G.issecretvalue
         for i = 1, select("#", ...) do
-            if select(i, ...) == Mock.SECRET then
+            local v = select(i, ...)
+            if (type(check) == "function" and check(v) == true) or v == Mock.SECRET then
                 return true
             end
         end
@@ -762,6 +765,12 @@ function Mock.LoadModule(path, addonName, ns)
     return chunk(addonName, ns)
 end
 
+---Loads the shared POBCore library (`libs/POBCore/Safe.lua`).
+function Mock.LoadPOBCore(addonName)
+    Mock.LoadModule("libs/POBCore/Safe.lua", addonName or "POBCore", {})
+    return _G["POBCore"]
+end
+
 ---Loads the shared POBUI library (`libs/POBUI/Theme.lua` and `libs/POBUI/Widgets.lua`).
 function Mock.LoadPOBUI(addonName)
     Mock.LoadModule("libs/POBUI/Theme.lua", addonName or "POBUI", {})
@@ -804,6 +813,7 @@ end
 
 ---Creates a fresh Squawker namespace loaded with Constants, Util, and Store (plus optional split modules).
 function Mock.LoadSquawkerCore()
+    Mock.LoadPOBCore("Squawker")
     Mock.LoadPOBUI("Squawker")
     local ns = {}
     local base = "addons/Squawker/src/"

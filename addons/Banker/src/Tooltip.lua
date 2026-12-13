@@ -5,6 +5,8 @@ local _, ns = ...
 local Tooltip = {}
 ns.Tooltip = Tooltip
 
+local Safe = POBCore.Safe
+
 local initialized = false
 
 ---@param tooltip any
@@ -23,7 +25,7 @@ function Tooltip.ExtractItemID(tooltip, data)
     end
 
     if type(tooltip) == "table" and type(tooltip.GetItem) == "function" then
-        local ok, _, link = pcall(tooltip.GetItem, tooltip)
+        local ok, _, link = Safe.TryCall(tooltip.GetItem, tooltip)
         if ok then
             return ns.Util.ExtractItemIDFromLink(link)
         end
@@ -126,15 +128,14 @@ function Tooltip.Init()
 
     local processor = _G.TooltipDataProcessor
     local enum = _G.Enum
-    if type(processor) == "table"
-        and type(processor.AddTooltipPostCall) == "function"
-        and type(enum) == "table"
-        and type(enum.TooltipDataType) == "table"
-        and enum.TooltipDataType.Item ~= nil
-    then
-        processor.AddTooltipPostCall(enum.TooltipDataType.Item, function(tooltip, data)
+    local itemType = type(enum) == "table" and type(enum.TooltipDataType) == "table" and enum.TooltipDataType.Item or nil
+    if itemType ~= nil and Safe.TryCall(
+        type(processor) == "table" and processor.AddTooltipPostCall or nil,
+        itemType,
+        function(tooltip, data)
             Tooltip.OnTooltipItem(tooltip, data)
-        end)
+        end
+    ) then
         return
     end
 

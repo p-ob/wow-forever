@@ -4,6 +4,8 @@ local _, ns = ...
 local Store = {}
 ns.Store = Store
 
+local Safe = POBCore.Safe
+
 ---@type HarvesterDB
 Store.DEFAULTS = {
     version = 2,
@@ -35,17 +37,11 @@ Store.DEFAULTS = {
 local visitedAt = {}
 
 local function nowTimestamp()
-    if type(time) == "function" then
-        return time()
-    end
-    return 0
+    return math.floor(Safe.TryNumber(time) or 0)
 end
 
 local function nowSec()
-    if type(GetTime) == "function" then
-        return GetTime()
-    end
-    return 0
+    return Safe.TryNumber(GetTime) or 0
 end
 
 function Store.Init()

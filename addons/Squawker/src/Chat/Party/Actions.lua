@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 ---@type SquawkerActions
 local Actions = ns.Actions or {}
@@ -55,39 +56,29 @@ local function resolveMasterLooterName(partyID, raidID)
     elseif type(partyID) == "number" and partyID >= 1 then
         unit = "party" .. partyID
     end
-    if not unit or not UnitName then
+    if not unit then
         return nil
     end
-    local uName = UnitName(unit)
-    if hasanysecretvalues and hasanysecretvalues(uName) then
-        return nil
-    end
-    if type(uName) == "string" and uName ~= "" then
-        return uName
-    end
-    return nil
+    return Safe.TryString(UnitName, unit)
 end
 
 ---@return integer methodId, string methodLabel, integer thresholdId, string thresholdLabel, string thresholdHex, string? masterLooterName
 function Actions.GetPartyLootSettings()
     local methodId = 3
     local masterLooterName = nil
-    if C_PartyInfo and C_PartyInfo.GetLootMethod then
-        local ok, m, mlPartyID, mlRaidID = pcall(C_PartyInfo.GetLootMethod)
-        if ok and not Util.HasSecret(m) and type(m) == "number" then
+    if C_PartyInfo then
+        local ok, m, mlPartyID, mlRaidID = Safe.TryCall(C_PartyInfo.GetLootMethod)
+        if ok and type(m) == "number" then
             methodId = m
-            if methodId == 2 and not Util.HasSecret(mlPartyID, mlRaidID) then
+            if methodId == 2 then
                 masterLooterName = resolveMasterLooterName(mlPartyID, mlRaidID)
             end
         end
     end
     local thresholdId = 2
-    local getThresh = _G["GetLootThreshold"]
-    if type(getThresh) == "function" then
-        local ok, t = pcall(getThresh)
-        if ok and not Util.HasSecret(t) and type(t) == "number" and LOOT_THRESHOLD_INFO[t] then
-            thresholdId = t
-        end
+    local t = Safe.TryNumber(_G["GetLootThreshold"])
+    if t and LOOT_THRESHOLD_INFO[t] then
+        thresholdId = t
     end
     local tInfo = LOOT_THRESHOLD_INFO[thresholdId] or LOOT_THRESHOLD_INFO[2]
     return methodId, LOOT_METHOD_LABELS[methodId] or "Group Loot", thresholdId, tInfo.label, tInfo.hex, masterLooterName

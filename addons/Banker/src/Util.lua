@@ -5,14 +5,15 @@ local _, ns = ...
 local Util = {}
 ns.Util = Util
 
+local Safe = POBCore.Safe
+
 ---@type table<integer, integer>
 local maxStackCache = {}
 
 ---@param value any
 ---@return boolean
 function Util.IsSecret(value)
-    local check = _G.issecretvalue
-    return check ~= nil and check(value) == true
+    return Safe.IsSecret(value)
 end
 
 ---@param list integer[]
@@ -33,11 +34,9 @@ function Util.ExtractItemIDFromLink(link)
     end
 
     local cItem = _G.C_Item
-    if type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" then
-        local itemID = cItem.GetItemInfoInstant(link)
-        if not Util.IsSecret(itemID) and type(itemID) == "number" and itemID > 0 then
-            return itemID
-        end
+    local itemID = Safe.TryNumber(type(cItem) == "table" and cItem.GetItemInfoInstant or nil, link)
+    if itemID and itemID > 0 then
+        return itemID
     end
 
     local matched = string.match(link, "item:(%d+)")
@@ -107,14 +106,10 @@ function Util.GetMaxStackSize(itemID)
     end
 
     local cItem = _G.C_Item
-    if type(cItem) == "table" and type(cItem.GetItemMaxStackSizeByID) == "function" then
-        ---@type fun(itemInfo: number): number?
-        local fn = cItem.GetItemMaxStackSizeByID
-        local maxStack = fn(itemID)
-        if not Util.IsSecret(maxStack) and type(maxStack) == "number" and maxStack > 0 then
-            maxStackCache[itemID] = maxStack
-            return maxStack
-        end
+    local maxStack = Safe.TryNumber(type(cItem) == "table" and cItem.GetItemMaxStackSizeByID or nil, itemID)
+    if maxStack and maxStack > 0 then
+        maxStackCache[itemID] = maxStack
+        return maxStack
     end
 
     return nil

@@ -4,6 +4,8 @@ local _, ns = ...
 local Recorder = {}
 ns.Recorder = Recorder
 
+local Safe = POBCore.Safe
+
 ---@type { category: HarvesterCategory, name: string, castGUID?: string, timestamp: number }?
 local pendingGather = nil
 
@@ -13,22 +15,17 @@ local lastTooltipName = ""
 local lastTooltipTime = 0
 
 local function nowSec()
-    if type(GetTime) == "function" then
-        return GetTime()
-    end
-    return 0
+    return Safe.TryNumber(GetTime) or 0
 end
 
 function Recorder.CaptureTooltipName()
-    local tipLine = _G["GameTooltipTextLeft1"]
-    if tipLine and tipLine.GetText then
-        local raw = tipLine:GetText()
-        if not ns.Util.IsSecret(raw) and type(raw) == "string" and raw ~= "" then
-            local clean = ns.Util.Trim(raw)
-            if clean ~= "" then
-                lastTooltipName = clean
-                lastTooltipTime = nowSec()
-            end
+    local line = _G["GameTooltipTextLeft1"]
+    local ok, raw = Safe.TryCall(line and line.GetText, line)
+    if ok and type(raw) == "string" and raw ~= "" then
+        local clean = ns.Util.Trim(raw)
+        if clean ~= "" then
+            lastTooltipName = clean
+            lastTooltipTime = nowSec()
         end
     end
 end
@@ -38,19 +35,17 @@ function Recorder.ResetPending()
 end
 
 local function recordAtPlayerPosition(category, rawName, gathered)
-    if not C_Map or not C_Map.GetBestMapForUnit or not C_Map.GetPlayerMapPosition then
+    local rawMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+    if not rawMapID then
         return
     end
-    local mapID = C_Map.GetBestMapForUnit("player")
-    if not mapID then
+    local mapID = math.floor(rawMapID)
+    local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, mapID, "player")
+    if not okPos or type(pos) ~= "table" then
         return
     end
-    local pos = C_Map.GetPlayerMapPosition(mapID, "player")
-    if not pos then
-        return
-    end
-    local x, y = pos:GetXY()
-    if not x or not y or (x == 0 and y == 0) then
+    local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
+    if not okXY or not x or not y or (x == 0 and y == 0) then
         return
     end
 

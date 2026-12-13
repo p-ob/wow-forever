@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 -- ============================================================================
 -- Party Loot & Roll Tracking (CHAT_MSG_LOOT + START_LOOT_ROLL + C_LootHistory)
@@ -202,11 +203,8 @@ function Store.RecordPartyLootRollStart(rollID)
     if not active or type(rollID) ~= "number" then
         return false
     end
-    local link = GetLootRollItemLink and GetLootRollItemLink(rollID) or nil
-    if hasanysecretvalues and hasanysecretvalues(link) then
-        return false
-    end
-    if type(link) ~= "string" or link == "" then
+    local link = Safe.TryString(GetLootRollItemLink, rollID)
+    if not link then
         return false
     end
     local rollEntryId = "roll:" .. tostring(rollID)
@@ -221,13 +219,13 @@ function Store.RecordPartyLootRollStart(rollID)
     local rollIcon = nil
     if GetLootRollItemInfo then
         local tex, _, count, quality = GetLootRollItemInfo(rollID)
-        if not (hasanysecretvalues and hasanysecretvalues(count)) and type(count) == "number" and count > 1 then
+        if not Safe.IsSecret(count) and type(count) == "number" and count > 1 then
             qty = count
         end
-        if not (hasanysecretvalues and hasanysecretvalues(quality)) and type(quality) == "number" and quality >= 0 then
+        if not Safe.IsSecret(quality) and type(quality) == "number" and quality >= 0 then
             rollQuality = quality
         end
-        if not (hasanysecretvalues and hasanysecretvalues(tex)) and tex ~= nil then
+        if not Safe.IsSecret(tex) and tex ~= nil then
             rollIcon = tex
         end
     end
@@ -550,14 +548,11 @@ function Store.SyncEncounterLootDrop(encounterID, lootListKey)
     if not active or not (C_LootHistory and C_LootHistory.GetSortedInfoForDrop) then
         return false
     end
-    local ok, drop = pcall(C_LootHistory.GetSortedInfoForDrop, encounterID, lootListKey)
+    local ok, drop = Safe.TryCall(C_LootHistory.GetSortedInfoForDrop, encounterID, lootListKey)
     if not ok or type(drop) ~= "table" then
         return false
     end
-    if hasanysecretvalues and hasanysecretvalues(drop.itemHyperlink) then
-        return false
-    end
-    if type(drop.itemHyperlink) ~= "string" or drop.itemHyperlink == "" then
+    if Safe.IsSecret(drop.itemHyperlink) or type(drop.itemHyperlink) ~= "string" or drop.itemHyperlink == "" then
         return false
     end
 

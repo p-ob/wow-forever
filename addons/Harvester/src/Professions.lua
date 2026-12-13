@@ -4,6 +4,8 @@ local _, ns = ...
 local Professions = {}
 ns.Professions = Professions
 
+local Safe = POBCore.Safe
+
 -- Classic / Forever profession skillLine IDs (fallback to localized name match).
 local SKILL_LINE_TO_CATEGORY = {
     [186] = "mining",
@@ -32,29 +34,31 @@ function Professions.GetState()
         hasAny = false,
     }
 
-    if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
+    local okProfs, p1, p2, arch, fish, cook = Safe.TryCall(GetProfessions)
+    if not okProfs or type(GetProfessionInfo) ~= "function" then
         return state
     end
 
-    local p1, p2, arch, fish, cook = GetProfessions()
     local slots = { p1, p2, arch, fish, cook }
     for i = 1, 5 do
         local profIndex = slots[i]
         if profIndex then
-            local name, _, skillLevel, _, _, _, skillLine = GetProfessionInfo(profIndex)
-            local cat = skillLine and SKILL_LINE_TO_CATEGORY[skillLine] or nil
-            if not cat and type(name) == "string" then
-                cat = NAME_TO_CATEGORY[string.lower(name)]
-            end
-            if cat == "mining" then
-                state.mining = skillLevel or 1
-                state.hasAny = true
-            elseif cat == "herbalism" then
-                state.herbalism = skillLevel or 1
-                state.hasAny = true
-            elseif cat == "fishing" then
-                state.fishing = skillLevel or 1
-                state.hasAny = true
+            local okInfo, name, _, skillLevel, _, _, _, skillLine = Safe.TryCall(GetProfessionInfo, profIndex)
+            if okInfo then
+                local cat = skillLine and SKILL_LINE_TO_CATEGORY[skillLine] or nil
+                if not cat and type(name) == "string" then
+                    cat = NAME_TO_CATEGORY[string.lower(name)]
+                end
+                if cat == "mining" then
+                    state.mining = skillLevel or 1
+                    state.hasAny = true
+                elseif cat == "herbalism" then
+                    state.herbalism = skillLevel or 1
+                    state.hasAny = true
+                elseif cat == "fishing" then
+                    state.fishing = skillLevel or 1
+                    state.hasAny = true
+                end
             end
         end
     end
@@ -91,15 +95,15 @@ end
 function Professions.GetMissingTrackings(profState)
     ---@type HarvesterMissingTracking[]
     local missing = {}
-    if not C_Minimap or not C_Minimap.GetNumTrackingTypes or not C_Minimap.GetTrackingInfo then
+    local count = Safe.TryNumber(C_Minimap and C_Minimap.GetNumTrackingTypes) or 0
+    if count <= 0 or not (C_Minimap and C_Minimap.GetTrackingInfo) then
         return missing
     end
 
     local state = profState or Professions.GetState()
-    local count = C_Minimap.GetNumTrackingTypes() or 0
     for idx = 1, count do
-        local info = C_Minimap.GetTrackingInfo(idx)
-        if info and type(info.name) == "string" then
+        local ok, info = Safe.TryCall(C_Minimap.GetTrackingInfo, idx)
+        if ok and info and type(info.name) == "string" then
             local lower = string.lower(info.name)
             for r = 1, #TRACKING_RULES do
                 local rule = TRACKING_RULES[r]
@@ -123,8 +127,7 @@ function Professions.GetMissingTrackings(profState)
 end
 
 function Professions.EnableTracking(index)
-    if C_Minimap and C_Minimap.SetTracking and index then
-        C_Minimap.SetTracking(index, true)
+    if index and Safe.TryCall(C_Minimap and C_Minimap.SetTracking, index, true) then
         return true
     end
     return false

@@ -236,9 +236,11 @@ local function makeMockFrame(frameType, name, parent)
 end
 
 local function loadHarvester(overrides)
+    _G.POBCore = nil
     _G.POBUI = nil
     _G.HarvesterDB = nil
     _G.issecretvalue = nil
+    _G.hasanysecretvalues = nil
     _G.SLASH_HARVESTER1 = nil
     _G.SLASH_HARVESTER2 = nil
 
@@ -481,6 +483,7 @@ local function loadHarvester(overrides)
         "Commands.lua",
         "Events.lua",
     }
+    Mock.LoadModule("libs/POBCore/Safe.lua", "Harvester", {})
     Mock.LoadPOBUI("Harvester")
     for i = 1, #files do
         Mock.LoadModule("addons/Harvester/src/" .. files[i], "Harvester", ns)

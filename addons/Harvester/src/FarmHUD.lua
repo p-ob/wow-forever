@@ -4,6 +4,8 @@ local _, ns = ...
 local FarmHUD = {}
 ns.FarmHUD = FarmHUD
 
+local Safe = POBCore.Safe
+
 local enabled = false
 local compassFrame = nil
 
@@ -65,8 +67,8 @@ function FarmHUD.Enable()
     end
     local prevIgnoreRotate = nil
     if C_Minimap and C_Minimap.IsRotateMinimapIgnored and C_Minimap.SetIgnoreRotateMinimap then
-        prevIgnoreRotate = C_Minimap.IsRotateMinimapIgnored() == true
-        C_Minimap.SetIgnoreRotateMinimap(true)
+        prevIgnoreRotate = Safe.TryBool(C_Minimap.IsRotateMinimapIgnored) == true
+        Safe.TryCall(C_Minimap.SetIgnoreRotateMinimap, true)
     end
 
     savedMinimapState = {
@@ -114,8 +116,8 @@ function FarmHUD.Disable()
         if minimap.EnableMouse then
             minimap:EnableMouse(savedMinimapState.mouseEnabled)
         end
-        if savedMinimapState.ignoreRotate ~= nil and C_Minimap and C_Minimap.SetIgnoreRotateMinimap then
-            C_Minimap.SetIgnoreRotateMinimap(savedMinimapState.ignoreRotate)
+        if savedMinimapState.ignoreRotate ~= nil then
+            Safe.TryCall(C_Minimap and C_Minimap.SetIgnoreRotateMinimap, savedMinimapState.ignoreRotate)
         end
     end
     savedMinimapState = nil

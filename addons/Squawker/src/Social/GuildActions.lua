@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 ---@type SquawkerActions
 local Actions = ns.Actions or {}
@@ -68,10 +69,10 @@ end
 ---@param fn? fun(): boolean
 ---@return boolean
 local function checkGuildPerm(fn)
-    if not (IsInGuild and IsInGuild()) or not fn then
+    if not (IsInGuild and IsInGuild()) then
         return false
     end
-    local ok, allowed = pcall(fn)
+    local ok, allowed = Safe.TryCall(fn)
     return ok and (allowed and true or false) or false
 end
 
@@ -88,11 +89,8 @@ local function canGuildRemove() return checkGuildPerm(CanGuildRemove) end
 ---@param fn? fun(): string?
 ---@return string?
 local function readGuildText(fn)
-    if not fn then
-        return nil
-    end
-    local ok, txt = pcall(fn)
-    if ok and not Util.HasSecret(txt) and type(txt) == "string" then
+    local txt = Safe.TryString(fn)
+    if txt then
         local trimmed = Util.Trim(txt)
         if trimmed ~= "" then
             return trimmed
@@ -146,12 +144,7 @@ function Actions.GetGuildRoster()
         return result
     end
 
-    if GetGuildInfo then
-        local okName, gName = pcall(GetGuildInfo, "player")
-        if okName and not (hasanysecretvalues and hasanysecretvalues(gName)) and type(gName) == "string" and gName ~= "" then
-            result.guildName = gName
-        end
-    end
+    result.guildName = Safe.TryString(GetGuildInfo, "player")
     result.motd = getGuildMotd()
     result.infoText = getGuildInfoText()
     result.canInvite = canGuildInvite()
@@ -199,9 +192,9 @@ function Actions.GetGuildRoster()
                 local cleanGuid = Util.SafeString(guid)
 
                 local lastOnlineDays, lastOnlineText = nil, nil
-                if not isOnline and GetGuildRosterLastOnline then
-                    local okLast, yrs, mos, dys, hrs = pcall(GetGuildRosterLastOnline, i)
-                    if okLast and not Util.HasSecret(yrs, mos, dys, hrs) then
+                if not isOnline then
+                    local okLast, yrs, mos, dys, hrs = Safe.TryCall(GetGuildRosterLastOnline, i)
+                    if okLast then
                         lastOnlineDays, lastOnlineText = formatLastOnline(yrs, mos, dys, hrs)
                     end
                 end
@@ -395,14 +388,14 @@ function Actions.GetGuildEventLog()
     if not (IsInGuild and IsInGuild() and GetNumGuildEvents and GetGuildEventInfo) then
         return out
     end
-    local okNum, num = pcall(GetNumGuildEvents)
-    if not okNum or type(num) ~= "number" or num <= 0 then
+    local num = Safe.TryNumber(GetNumGuildEvents)
+    if not num or num <= 0 then
         return out
     end
     local startIdx = math.max(1, num - MAX_GUILD_EVENT_LOG_ENTRIES + 1)
     for i = num, startIdx, -1 do
-        local ok, evType, p1, p2, rank, yrs, mos, dys, hrs = pcall(GetGuildEventInfo, i)
-        if ok and not Util.HasSecret(evType, p1, p2, rank, yrs, mos, dys, hrs) and type(evType) == "string" and evType ~= "" then
+        local ok, evType, p1, p2, rank, yrs, mos, dys, hrs = Safe.TryCall(GetGuildEventInfo, i)
+        if ok and type(evType) == "string" and evType ~= "" then
             table.insert(out, {
                 eventType = evType,
                 player1 = (type(p1) == "string" and p1 ~= "") and Util.StripRealm(p1) or nil,
@@ -424,28 +417,19 @@ function Actions.GetCurrentGuildKey()
     if not (IsInGuild and IsInGuild()) then
         return nil, nil
     end
-    local gName = nil
-    if GetGuildInfo then
-        local ok, n = pcall(GetGuildInfo, "player")
-        if ok and not Util.HasSecret(n) and type(n) == "string" and n ~= "" then
-            gName = n
-        end
-    end
+    local gName = Safe.TryString(GetGuildInfo, "player")
     if not gName then
         return nil, nil
     end
-    local realm = (GetRealmName and GetRealmName()) or "Realm"
-    if Util.HasSecret(realm) or type(realm) ~= "string" or realm == "" then
-        realm = "Realm"
-    end
+    local realm = Safe.TryString(GetRealmName) or "Realm"
     return gName .. "@" .. realm, gName
 end
 
 ---@return boolean
 function Actions.IsGuildBankAvailable()
     if C_GuildBank and C_GuildBank.IsGuildBankEnabled then
-        local ok, enabled = pcall(C_GuildBank.IsGuildBankEnabled)
-        if ok and not Util.HasSecret(enabled) then
+        local ok, enabled = Safe.TryCall(C_GuildBank.IsGuildBankEnabled)
+        if ok then
             return enabled and true or false
         end
     end
@@ -467,34 +451,20 @@ function Actions.QueryAllGuildBankTabs()
     if not isAtGuildBank or not (IsInGuild and IsInGuild()) then
         return
     end
-    local numTabs = 0
-    if GetNumGuildBankTabs then
-        local ok, n = pcall(GetNumGuildBankTabs)
-        if ok and not Util.HasSecret(n) and type(n) == "number" then
-            numTabs = math.min(MAX_GUILDBANK_TABS, math.max(0, n))
-        end
-    end
+    local n = Safe.TryNumber(GetNumGuildBankTabs)
+    local numTabs = n and math.min(MAX_GUILDBANK_TABS, math.max(0, n)) or 0
     for tab = 1, numTabs do
         local canView = true
-        if GetGuildBankTabInfo then
-            local ok, _, _, isViewable = pcall(GetGuildBankTabInfo, tab)
-            if ok and not Util.HasSecret(isViewable) then
-                canView = isViewable and true or false
-            end
+        local ok, _, _, isViewable = Safe.TryCall(GetGuildBankTabInfo, tab)
+        if ok then
+            canView = isViewable and true or false
         end
         if canView then
-            if QueryGuildBankTab then
-                pcall(QueryGuildBankTab, tab)
-            end
-            if QueryGuildBankLog then
-                pcall(QueryGuildBankLog, tab)
-            end
+            Safe.TryCall(QueryGuildBankTab, tab)
+            Safe.TryCall(QueryGuildBankLog, tab)
         end
     end
-    if QueryGuildBankLog then
-        local moneyTab = MAX_GUILDBANK_TABS + 1
-        pcall(QueryGuildBankLog, moneyTab)
-    end
+    Safe.TryCall(QueryGuildBankLog, MAX_GUILDBANK_TABS + 1)
 end
 
 ---@return SquawkerGuildBankSnapshot?
@@ -509,20 +479,13 @@ function Actions.CaptureGuildBankSnapshot()
     local existing = Store and Store.GetGuildBankSnapshot and Store.GetGuildBankSnapshot(guildKey) or nil
 
     local money = (existing and existing.money) or 0
-    if GetGuildBankMoney then
-        local ok, m = pcall(GetGuildBankMoney)
-        if ok and not Util.HasSecret(m) and type(m) == "number" and m >= 0 then
-            money = math.floor(m)
-        end
+    local liveMoney = Safe.TryNumber(GetGuildBankMoney)
+    if liveMoney and liveMoney >= 0 then
+        money = math.floor(liveMoney)
     end
 
-    local numTabs = 0
-    if GetNumGuildBankTabs then
-        local ok, n = pcall(GetNumGuildBankTabs)
-        if ok and not Util.HasSecret(n) and type(n) == "number" then
-            numTabs = math.min(MAX_GUILDBANK_TABS, math.max(0, n))
-        end
-    end
+    local rawNumTabs = Safe.TryNumber(GetNumGuildBankTabs)
+    local numTabs = rawNumTabs and math.min(MAX_GUILDBANK_TABS, math.max(0, rawNumTabs)) or 0
 
     ---@type SquawkerGuildBankTab[]
     local tabs = {}
@@ -533,37 +496,23 @@ function Actions.CaptureGuildBankSnapshot()
         local tabName = "Tab " .. tostring(tab)
         local tabIcon = nil
         local canView = false
-        if GetGuildBankTabInfo then
-            local ok, name, icon, isViewable = pcall(GetGuildBankTabInfo, tab)
-            if ok and not Util.HasSecret(name, icon, isViewable) then
-                if type(name) == "string" and name ~= "" then
-                    tabName = name
-                end
-                tabIcon = icon
-                canView = isViewable and true or false
+        local okTab, name, icon, isViewable = Safe.TryCall(GetGuildBankTabInfo, tab)
+        if okTab then
+            if type(name) == "string" and name ~= "" then
+                tabName = name
             end
+            tabIcon = icon
+            canView = isViewable and true or false
         end
 
         ---@type SquawkerGuildBankItem[]
         local items = {}
-        local currentTab = nil
-        if GetCurrentGuildBankTab then
-            local okCur, cur = pcall(GetCurrentGuildBankTab)
-            if okCur and not Util.HasSecret(cur) and type(cur) == "number" then
-                currentTab = cur
-            end
-        end
+        local currentTab = Safe.TryNumber(GetCurrentGuildBankTab)
         if canView and GetGuildBankItemInfo then
             for slot = 1, MAX_GUILDBANK_SLOTS_PER_TAB do
-                local ok, texture, count = pcall(GetGuildBankItemInfo, tab, slot)
-                if ok and not Util.HasSecret(texture, count) and texture and type(count) == "number" and count > 0 then
-                    local link = nil
-                    if GetGuildBankItemLink then
-                        local okL, rawLink = pcall(GetGuildBankItemLink, tab, slot)
-                        if okL and not Util.HasSecret(rawLink) and type(rawLink) == "string" and rawLink ~= "" then
-                            link = rawLink
-                        end
-                    end
+                local ok, texture, count = Safe.TryCall(GetGuildBankItemInfo, tab, slot)
+                if ok and texture and type(count) == "number" and count > 0 then
+                    local link = Safe.TryString(GetGuildBankItemLink, tab, slot)
                     local itemName, itemID, quality = Util.ParseItemLinkMeta(link)
                     table.insert(items, {
                         slot = slot,
@@ -592,15 +541,15 @@ function Actions.CaptureGuildBankSnapshot()
             items = items,
         }
 
-        if canView and GetNumGuildBankTransactions and GetGuildBankTransaction then
-            local okN, txCount = pcall(GetNumGuildBankTransactions, tab)
-            if okN and not Util.HasSecret(txCount) and type(txCount) == "number" and txCount > 0 then
+        if canView and GetGuildBankTransaction then
+            local txCount = Safe.TryNumber(GetNumGuildBankTransactions, tab)
+            if txCount and txCount > 0 then
                 ---@type SquawkerGuildBankLogEntry[]
                 local logList = {}
                 local startIdx = math.max(1, txCount - MAX_GUILDBANK_LOG_ENTRIES + 1)
                 for i = txCount, startIdx, -1 do
-                    local okT, kind, pName, itemLink, count, tab1, tab2, yrs, mos, dys, hrs = pcall(GetGuildBankTransaction, tab, i)
-                    if okT and not Util.HasSecret(kind, pName, itemLink, count, tab1, tab2, yrs, mos, dys, hrs) and type(kind) == "string" then
+                    local okT, kind, pName, itemLink, count, tab1, tab2, yrs, mos, dys, hrs = Safe.TryCall(GetGuildBankTransaction, tab, i)
+                    if okT and type(kind) == "string" then
                         table.insert(logList, {
                             kind = kind,
                             playerName = (type(pName) == "string" and pName ~= "") and Util.StripRealm(pName) or nil,
@@ -621,13 +570,13 @@ function Actions.CaptureGuildBankSnapshot()
 
     ---@type SquawkerGuildBankMoneyLogEntry[]
     local moneyLog = {}
-    if GetNumGuildBankMoneyTransactions and GetGuildBankMoneyTransaction then
-        local okN, mCount = pcall(GetNumGuildBankMoneyTransactions)
-        if okN and not Util.HasSecret(mCount) and type(mCount) == "number" and mCount > 0 then
+    if GetGuildBankMoneyTransaction then
+        local mCount = Safe.TryNumber(GetNumGuildBankMoneyTransactions)
+        if mCount and mCount > 0 then
             local startIdx = math.max(1, mCount - MAX_GUILDBANK_LOG_ENTRIES + 1)
             for i = mCount, startIdx, -1 do
-                local okT, kind, pName, amount, yrs, mos, dys, hrs = pcall(GetGuildBankMoneyTransaction, i)
-                if okT and not Util.HasSecret(kind, pName, amount, yrs, mos, dys, hrs) and type(kind) == "string" then
+                local okT, kind, pName, amount, yrs, mos, dys, hrs = Safe.TryCall(GetGuildBankMoneyTransaction, i)
+                if okT and type(kind) == "string" then
                     table.insert(moneyLog, {
                         kind = kind,
                         playerName = (type(pName) == "string" and pName ~= "") and Util.StripRealm(pName) or nil,
@@ -650,11 +599,9 @@ function Actions.CaptureGuildBankSnapshot()
     local selfGuid = Util.GetSelfGUID and Util.GetSelfGUID() or nil
     if type(selfGuid) == "string" and selfGuid ~= "" then
         local rankIdx = nil
-        if GetGuildInfo then
-            local okG, _, _, rIdx = pcall(GetGuildInfo, "player")
-            if okG and not Util.HasSecret(rIdx) and type(rIdx) == "number" then
-                rankIdx = rIdx
-            end
+        local okG, _, _, rIdx = Safe.TryCall(GetGuildInfo, "player")
+        if okG and type(rIdx) == "number" then
+            rankIdx = rIdx
         end
         local tabPerms = {}
         for tab = 1, #tabs do

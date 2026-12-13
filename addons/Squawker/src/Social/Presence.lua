@@ -3,6 +3,7 @@ local _, ns = ...
 
 local Util = ns.Util
 local Store = ns.Store
+local Safe = POBCore.Safe
 
 ---@type SquawkerActions
 local Actions = ns.Actions or {}
@@ -293,13 +294,7 @@ function Actions.CanSpeakInOfficerChat()
     if not (IsInGuild and IsInGuild()) then
         return false
     end
-    if C_GuildInfo and C_GuildInfo.IsGuildOfficer then
-        local ok, isOff = pcall(C_GuildInfo.IsGuildOfficer)
-        if ok then
-            return isOff and true or false
-        end
-    end
-    return false
+    return (C_GuildInfo and Safe.TryBool(C_GuildInfo.IsGuildOfficer)) and true or false
 end
 
 ---@return string? guildName, integer onlineCount, integer totalCount, string? motd
@@ -307,21 +302,13 @@ function Actions.GetGuildHeaderInfo()
     if not (IsInGuild and IsInGuild()) then
         return nil, 0, 0, nil
     end
-    local guildName = nil
-    if GetGuildInfo then
-        local ok, name = pcall(GetGuildInfo, "player")
-        if ok and not (hasanysecretvalues and hasanysecretvalues(name)) and type(name) == "string" and name ~= "" then
-            guildName = name
-        end
-    end
+    local guildName = Safe.TryString(GetGuildInfo, "player")
     local motd = nil
-    if C_GuildInfo and C_GuildInfo.GetMOTD then
-        local ok, m = pcall(C_GuildInfo.GetMOTD)
-        if ok and not (hasanysecretvalues and hasanysecretvalues(m)) and type(m) == "string" then
-            local trimmed = Util.Trim(m)
-            if trimmed ~= "" then
-                motd = trimmed
-            end
+    local rawMotd = C_GuildInfo and Safe.TryString(C_GuildInfo.GetMOTD) or nil
+    if rawMotd then
+        local trimmed = Util.Trim(rawMotd)
+        if trimmed ~= "" then
+            motd = trimmed
         end
     end
     return guildName, guildOnlineCount, guildTotalCount, motd

@@ -19,6 +19,7 @@ local LAYOUT = {
     ALERT_THROTTLE_SECONDS = 3.0,
 }
 
+local Safe = POBCore.Safe
 local SharedTheme = _G["POBUI"].Theme
 local SharedWidgets = _G["POBUI"].Widgets
 
@@ -77,35 +78,20 @@ local state = {
 
 ---@return number
 local function now()
-    if type(_G.GetTime) == "function" then
-        return _G.GetTime()
-    end
-    return 0
+    return Safe.TryNumber(_G.GetTime) or 0
 end
 
 ---@return boolean
 local function isInCombat()
-    if type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() == true then
+    if Safe.TryBool(_G.InCombatLockdown) == true then
         return true
     end
-    if type(_G.UnitAffectingCombat) == "function" then
-        local c = _G.UnitAffectingCombat("player")
-        if not ns.Util.IsSecret(c) and c == true then
-            return true
-        end
-    end
-    return false
+    return Safe.TryBool(_G.UnitAffectingCombat, "player") == true
 end
 
 ---@return boolean
 local function isInAnyGroup()
-    if type(_G.IsInRaid) == "function" and _G.IsInRaid() == true then
-        return true
-    end
-    if type(_G.IsInGroup) == "function" and _G.IsInGroup() == true then
-        return true
-    end
-    return false
+    return Safe.TryBool(_G.IsInRaid) == true or Safe.TryBool(_G.IsInGroup) == true
 end
 
 ---@param fs any
@@ -165,10 +151,6 @@ end
 
 ---@param soundKey "click"|"warning"|"danger"
 local function playSound(soundKey)
-    local playSoundFn = _G.PlaySound
-    if type(playSoundFn) ~= "function" then
-        return
-    end
     local kit = _G.SOUNDKIT
     if type(kit) ~= "table" then
         return
@@ -182,7 +164,7 @@ local function playSound(soundKey)
         soundID = kit.READY_CHECK or kit.UI_BNET_TOAST or kit.IG_MAINMENU_OPTION_CHECKBOX_ON
     end
     if soundID then
-        pcall(playSoundFn, soundID, "Master")
+        Safe.TryCall(_G.PlaySound, soundID, "Master")
     end
 end
 
@@ -528,6 +510,19 @@ local function hideTooltip()
     if type(tooltip) == "table" and type(tooltip.Hide) == "function" then
         tooltip:Hide()
     end
+end
+
+---@return any
+local function getVisibleTooltipOwner()
+    local tooltip = _G.GameTooltip
+    if type(tooltip) == "table"
+        and type(tooltip.IsShown) == "function"
+        and tooltip:IsShown()
+        and type(tooltip.GetOwner) == "function"
+    then
+        return tooltip:GetOwner()
+    end
+    return nil
 end
 
 ---@param parent any
@@ -1064,12 +1059,9 @@ function UI.Refresh()
     if state.testMode == "off" and state.manualVisibility == "hide" then
         updateDangerPulse(f, "none")
         f:Hide()
-        local tooltip = _G.GameTooltip
-        if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
-            local owner = tooltip:GetOwner()
-            if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
-                hideTooltip()
-            end
+        local owner = getVisibleTooltipOwner()
+        if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
+            hideTooltip()
         end
         return
     end
@@ -1090,12 +1082,9 @@ function UI.Refresh()
     if not shouldShow then
         updateDangerPulse(f, "none")
         f:Hide()
-        local tooltip = _G.GameTooltip
-        if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
-            local owner = tooltip:GetOwner()
-            if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
-                hideTooltip()
-            end
+        local owner = getVisibleTooltipOwner()
+        if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
+            hideTooltip()
         end
         return
     end
@@ -1356,21 +1345,18 @@ function UI.Refresh()
     f:SetHeight(yOffset + 5)
 
     -- Refresh or hide an already-visible tooltip owned by Tanker strips
-    local tooltip = _G.GameTooltip
-    if type(tooltip) == "table" and type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.GetOwner) == "function" then
-        local owner = tooltip:GetOwner()
-        if owner == f.healerBar then
-            if showHealerStrip then
-                showHealerTooltip(f.healerBar)
-            else
-                hideTooltip()
-            end
-        elseif owner == f.packFrame then
-            if showPackStrip then
-                showPackTooltip(f.packFrame)
-            else
-                hideTooltip()
-            end
+    local owner = getVisibleTooltipOwner()
+    if owner == f.healerBar then
+        if showHealerStrip then
+            showHealerTooltip(f.healerBar)
+        else
+            hideTooltip()
+        end
+    elseif owner == f.packFrame then
+        if showPackStrip then
+            showPackTooltip(f.packFrame)
+        else
+            hideTooltip()
         end
     end
 end

@@ -1,6 +1,8 @@
 ---@type string, TankerNS
 local _, ns = ...
 
+local Safe = POBCore.Safe
+
 ---@class TankerUtil
 local Util = {}
 ns.Util = Util
@@ -60,61 +62,34 @@ local roleIconCache = {}
 ---@param value any
 ---@return boolean
 function Util.IsSecret(value)
-    local fn = _G.issecretvalue
-    if type(fn) == "function" then
-        return fn(value) == true
-    end
-    return false
+    return Safe.IsSecret(value)
 end
 
 ---@param ... any
 ---@return boolean
 function Util.HasAnySecret(...)
-    local fn = _G.hasanysecretvalues
-    if type(fn) == "function" then
-        return fn(...) == true
-    end
-    local count = select("#", ...)
-    for i = 1, count do
-        if Util.IsSecret(select(i, ...)) then
-            return true
-        end
-    end
-    return false
+    return Safe.HasAnySecret(...)
 end
 
 ---@param unit string
 ---@return string?
 function Util.SafeUnitName(unit)
+    ---@type any
     local cSecrets = _G.C_Secrets
-    if type(cSecrets) == "table" and type(cSecrets.ShouldUnitIdentityBeSecret) == "function" then
-        if cSecrets.ShouldUnitIdentityBeSecret(unit) then
-            return nil
-        end
-    end
-    local unitNameFn = _G.UnitName
-    if type(unitNameFn) ~= "function" then
+    if type(cSecrets) == "table" and Safe.TryBool(cSecrets.ShouldUnitIdentityBeSecret, unit) == true then
         return nil
     end
-    local name = unitNameFn(unit)
-    if Util.IsSecret(name) or type(name) ~= "string" or name == "" then
-        return nil
-    end
-    return name
+    return Safe.TryString(_G.UnitName, unit)
 end
 
 ---@param unit string
 ---@return string?
 function Util.SafeUnitClass(unit)
-    local unitClassFn = _G.UnitClass
-    if type(unitClassFn) ~= "function" then
-        return nil
+    local ok, _, classFile = Safe.TryCall(_G.UnitClass, unit)
+    if ok and type(classFile) == "string" and classFile ~= "" then
+        return classFile
     end
-    local _, classFile = unitClassFn(unit)
-    if Util.IsSecret(classFile) or type(classFile) ~= "string" or classFile == "" then
-        return nil
-    end
-    return classFile
+    return nil
 end
 
 ---@param unit1 string
@@ -134,12 +109,8 @@ function Util.SafeUnitIsUnit(unit1, unit2)
             end
         end
     end
-    local fn = _G.UnitIsUnit
-    if type(fn) ~= "function" then
-        return nil
-    end
-    local result = fn(unit1, unit2)
-    if Util.IsSecret(result) then
+    local ok, result = Safe.TryCall(_G.UnitIsUnit, unit1, unit2)
+    if not ok then
         return nil
     end
     return result == true
@@ -189,11 +160,8 @@ end
 local function atlasExists(atlas)
     ---@type any
     local cTex = _G.C_Texture
-    if type(cTex) == "table" and type(cTex.GetAtlasInfo) == "function" then
-        local ok, info = pcall(cTex.GetAtlasInfo, atlas)
-        return ok and type(info) == "table" and type(info.width) == "number" and info.width > 0
-    end
-    return false
+    local ok, info = Safe.TryCall(type(cTex) == "table" and cTex.GetAtlasInfo or nil, atlas)
+    return ok and type(info) == "table" and type(info.width) == "number" and info.width > 0
 end
 
 ---@param texture any
@@ -238,10 +206,11 @@ function Util.FormatRoleIcon(role, size)
 
     ---@type any
     local cTex = _G.C_Texture
-    if type(cTex) == "table" and type(cTex.GetAtlasInfo) == "function" then
+    local getAtlasInfo = type(cTex) == "table" and cTex.GetAtlasInfo or nil
+    if type(getAtlasInfo) == "function" then
         local candidates = ROLE_ATLAS_CANDIDATES[role]
         for i = 1, #candidates do
-            local ok, info = pcall(cTex.GetAtlasInfo, candidates[i])
+            local ok, info = Safe.TryCall(getAtlasInfo, candidates[i])
             if ok and type(info) == "table" and type(info.width) == "number" and type(info.height) == "number" and info.width > 0 and info.height > 0 then
                 local w = math.floor((info.width / info.height) * sz + 0.5)
                 local markup = string.format("|A:%s:%d:%d:0:-1|a", candidates[i], sz, w)
@@ -261,12 +230,9 @@ end
 ---@return number, number, number
 function Util.GetThreatColor(status)
     local key = type(status) == "number" and status or 0
-    local getColor = _G.GetThreatStatusColor
-    if type(getColor) == "function" then
-        local r, g, b = getColor(key)
-        if not Util.HasAnySecret(r, g, b) and type(r) == "number" and type(g) == "number" and type(b) == "number" then
-            return r, g, b
-        end
+    local ok, r, g, b = Safe.TryCall(_G.GetThreatStatusColor, key)
+    if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
+        return r, g, b
     end
     local fb = FALLBACK_THREAT_COLORS[key] or FALLBACK_THREAT_COLORS[0]
     return fb[1], fb[2], fb[3]

@@ -4,6 +4,8 @@ local _, ns = ...
 local WaypointHUD = {}
 ns.WaypointHUD = WaypointHUD
 
+local Safe = POBCore.Safe
+
 local hudFrame = nil
 local lastSuperTrackedNodeId = nil
 ---@type { mapID: integer, x: number, y: number }?
@@ -58,9 +60,7 @@ local function syncNativeSuperTrack(node)
         if C_Map.CanSetUserWaypointOnMap(node.mapID) then
             local point = uiMapPoint.CreateFromCoordinates(node.mapID, node.x, node.y)
             C_Map.SetUserWaypoint(point)
-            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
-                C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-            end
+            Safe.TryCall(C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint, true)
             lastSuperTrackedNodeId = node.id
             lastSuperTrackedCoord = { mapID = node.mapID, x = node.x, y = node.y }
         end
@@ -73,12 +73,8 @@ function WaypointHUD.ClearSuperTrack()
         lastSuperTrackedNodeId = nil
         lastSuperTrackedCoord = nil
         if ownsWaypoint then
-            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
-                C_SuperTrack.SetSuperTrackedUserWaypoint(false)
-            end
-            if C_Map and C_Map.ClearUserWaypoint then
-                C_Map.ClearUserWaypoint()
-            end
+            Safe.TryCall(C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint, false)
+            Safe.TryCall(C_Map and C_Map.ClearUserWaypoint)
         end
     end
 end
@@ -285,7 +281,7 @@ function WaypointHUD.Update(skipArrivalCheck)
     end
 
     local dist = ns.Util.YardsBetween(mapID, px, py, target.x, target.y)
-    local facing = (GetPlayerFacing and GetPlayerFacing()) or 0
+    local facing = Safe.TryNumber(GetPlayerFacing) or 0
     local relAngle = ns.Util.RelativeAngle(px, py, target.x, target.y, facing, mapID)
 
     -- Position arrow around the icon ring: relAngle = 0 is straight UP (0, +R), +pi/2 is LEFT (-R, 0)

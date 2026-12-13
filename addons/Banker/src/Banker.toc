@@ -8,6 +8,7 @@
 ## IconTexture: Interface\AddOns\Banker\icon.tga
 ## SavedVariablesPerCharacter: BankerCharDB
 
+Libs\POBCore\Safe.lua
 Util.lua
 Store.lua
 Scanner.lua
