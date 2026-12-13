@@ -550,6 +550,10 @@ function SettingsWindow.Refresh()
         ui.typingIndicatorCheck.checked = Store.GetSendTypingIndicators and Store.GetSendTypingIndicators() or false
         ui.typingIndicatorCheck.setChecked(ui.typingIndicatorCheck.checked)
     end
+    if ui.autoThankBuffsCheck then
+        ui.autoThankBuffsCheck.checked = Store.GetAutoThankStrangerBuffs and Store.GetAutoThankStrangerBuffs() or false
+        ui.autoThankBuffsCheck.setChecked(ui.autoThankBuffsCheck.checked)
+    end
     if ui.mentionsCheck then
         ui.mentionsCheck.checked = Store.GetHighlightMentions()
         ui.mentionsCheck.setChecked(ui.mentionsCheck.checked)
@@ -887,6 +891,19 @@ function SettingsWindow.Mount(parentPane)
             Store.SetSendTypingIndicators(checked)
             if ns.Typing and ns.Typing.OnSettingChanged then
                 ns.Typing.OnSettingChanged(checked)
+            end
+        end
+    )
+
+    ui.autoThankBuffsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Auto-thank strangers who buff you",
+        "Auto-Thank Stranger Buffs",
+        "Automatically performs a /thank emote when a player outside your party, raid, guild, and friends list casts a buff on you (60s cooldown per player).",
+        function(checked)
+            if Store.SetAutoThankStrangerBuffs then
+                Store.SetAutoThankStrangerBuffs(checked)
             end
         end
     )

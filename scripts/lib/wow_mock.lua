@@ -844,6 +844,7 @@ function Mock.LoadSquawkerActions(ns)
     local files = {
         "Social/PlayerActions.lua",
         "Social/Presence.lua",
+        "Social/AutoThank.lua",
         "Social/FriendsActions.lua",
         "Social/GuildActions.lua",
         "Social/GuildBankSync.lua",
