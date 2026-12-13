@@ -135,9 +135,9 @@ function Share.Init()
     end
 end
 
----Broadcast a single newly-recorded node to Guild and active Party/Raid.
+---Broadcast a single newly-recorded node (or newly-discovered variant) to Guild and active Party/Raid.
 ---Returns the number of channels sent to.
-function Share.BroadcastNode(node)
+function Share.BroadcastNode(node, variantName)
     if not node then
         return 0
     end
@@ -146,7 +146,7 @@ function Share.BroadcastNode(node)
         return 0
     end
 
-    local payload = string.format("N|1|%d|%s", node.mapID, encodeNodeEntry(node))
+    local payload = string.format("N|1|%d|%s", node.mapID, encodeNodeEntry(node, variantName))
     if #payload > MAX_PACKET_BYTES then
         return 0
     end

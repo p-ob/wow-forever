@@ -37,7 +37,7 @@ function Recorder.ResetPending()
     pendingGather = nil
 end
 
-local function recordAtPlayerPosition(category, rawName)
+local function recordAtPlayerPosition(category, rawName, gathered)
     if not C_Map or not C_Map.GetBestMapForUnit or not C_Map.GetPlayerMapPosition then
         return
     end
@@ -59,10 +59,11 @@ local function recordAtPlayerPosition(category, rawName)
         return
     end
 
-    local node, isNew = ns.Store.RecordNode(mapID, x, y, resolvedName, resolvedCat, icon)
+    local isGathered = gathered ~= false
+    local node, isNew, addedVariant = ns.Store.RecordNode(mapID, x, y, resolvedName, resolvedCat, icon, { gathered = isGathered })
     ns.Store.MarkVisited(node.id)
-    if ns.Share and ns.Share.BroadcastNode then
-        ns.Share.BroadcastNode(node)
+    if (isNew or addedVariant or isGathered) and ns.Share and ns.Share.BroadcastNode then
+        ns.Share.BroadcastNode(node, resolvedName)
     end
     local db = ns.Store.GetDB()
     if isNew and db.announceNewNodes then
@@ -172,5 +173,5 @@ function Recorder.OnUIErrorMessage(_, message)
 
     Recorder.CaptureTooltipName()
     local nodeName = ((nowSec() - lastTooltipTime) <= 8) and lastTooltipName or ""
-    recordAtPlayerPosition(matchedCat, nodeName)
+    recordAtPlayerPosition(matchedCat, nodeName, false)
 end

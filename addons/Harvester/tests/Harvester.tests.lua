@@ -554,13 +554,26 @@ return function(T)
                 T.assertTrue(isNew1, "first copper vein is new")
                 T.assertEqual(n1.count, 1, "count starts at 1")
 
-                -- 2 yards away (0.001 * 2000 = 2 yards < 15 yards dedupe radius), different vein at same spot
+                -- 2 yards away (0.001 * 2000 = 2 yards <= 6 yards dedupe radius), different vein at same spot
                 local n2, isNew2 = ns.Store.RecordNode(1429, 0.501, 0.500, "Silver Vein", "mining", 134578)
                 T.assertFalse(isNew2, "nearby gather merges")
                 T.assertEqual(n2.id, n1.id, "same node id")
                 T.assertEqual(n2.count, 2, "count incremented")
                 local variants = ns.Store.GetVariantList(n2)
                 T.assertEqual(#variants, 2, "tracks both Copper Vein and Silver Vein at the same spot")
+
+                -- 10 yards away (0.005 * 2000 = 10 yards > 6 yards dedupe radius) -> distinct nearby node
+                local nNear, isNewNear = ns.Store.RecordNode(1429, 0.505, 0.500, "Copper Vein", "mining", 134566)
+                T.assertTrue(isNewNear, "separate node 10 yards away is kept distinct")
+                T.assertTrue(nNear.id ~= n1.id, "distinct node id for nearby spawn")
+
+                -- Gather at 0.504 (2 yd from nNear, 8 yd from n1) merges into nearest match (nNear)
+                local nNearest, isNewNearest = ns.Store.RecordNode(1429, 0.504, 0.500, "Copper Vein", "mining", 134566)
+                T.assertFalse(isNewNearest, "merges into closest node within dedupe radius")
+                T.assertEqual(nNearest.id, nNear.id, "merged into closer node nNear")
+
+                -- Remove nNear before export/import assertions below
+                ns.Store.DeleteNode(1429, nNear.id)
 
                 -- 200 yards away -> distinct node
                 local n3, isNew3 = ns.Store.RecordNode(1429, 0.600, 0.500, "Tin Vein", "mining", 134579)
@@ -607,6 +620,55 @@ return function(T)
                 local second, idx = ns.Route.GetCurrentTarget()
                 T.assertEqual(idx, 2, "index is now 2")
                 T.assertTrue(second.id ~= first.id, "moved to next node")
+            end,
+        },
+        {
+            name = "toggles individual and multiple nodes in a route via checkboxes",
+            fn = function()
+                local ns = loadHarvester()
+
+                local n1 = ns.Store.RecordNode(1429, 0.20, 0.20, "Copper Vein", "mining", 134566)
+                local n2 = ns.Store.RecordNode(1429, 0.40, 0.40, "Tin Vein", "mining", 134579)
+                local n3 = ns.Store.RecordNode(1429, 0.60, 0.60, "Silver Vein", "mining", 134578)
+                local westfallNode = ns.Store.RecordNode(1436, 0.30, 0.30, "Peacebloom", "herbalism", 134210)
+
+                -- Check first node -> single-target route
+                local r1, inc1 = ns.Route.ToggleNode(n1, 0.20, 0.20)
+                T.assertTrue(inc1, "n1 added to route")
+                T.assertTrue(r1.isSingleTarget, "1 checked node is single-target")
+                T.assertTrue(ns.Route.IsNodeInRoute(n1.id), "n1 is in route")
+                T.assertFalse(ns.Route.IsNodeInRoute(n2.id), "n2 not in route yet")
+
+                -- Check second & third nodes in same zone -> multi-node loop
+                local r2, inc2 = ns.Route.ToggleNode(n2, 0.20, 0.20)
+                T.assertTrue(inc2, "n2 added to route")
+                T.assertFalse(r2.isSingleTarget, "2 checked nodes form a loop")
+                T.assertEqual(#r2.nodeIds, 2, "2 nodes in route")
+
+                local r3, inc3 = ns.Route.ToggleNode(n3, 0.20, 0.20)
+                T.assertTrue(inc3, "n3 added to route")
+                T.assertEqual(#r3.nodeIds, 3, "3 nodes in route")
+                T.assertTrue(ns.Route.IsNodeInRoute(n1.id), "n1 still in route")
+                T.assertTrue(ns.Route.IsNodeInRoute(n2.id), "n2 still in route")
+                T.assertTrue(ns.Route.IsNodeInRoute(n3.id), "n3 in route")
+
+                -- Uncheck middle node -> drops to 2-node loop
+                local rAfterRemove, incRemove = ns.Route.ToggleNode(n2, 0.20, 0.20)
+                T.assertFalse(incRemove, "n2 removed from route")
+                T.assertEqual(#rAfterRemove.nodeIds, 2, "2 nodes remain")
+                T.assertFalse(ns.Route.IsNodeInRoute(n2.id), "n2 no longer in route")
+
+                -- Check node in a different zone -> switches route to that zone
+                local rOther, incOther = ns.Route.ToggleNode(westfallNode)
+                T.assertTrue(incOther, "westfall node added")
+                T.assertEqual(rOther.mapID, 1436, "switched to Westfall")
+                T.assertFalse(ns.Route.IsNodeInRoute(n1.id), "previous zone nodes unchecked")
+
+                -- Uncheck last node -> stops route
+                local rStop, incStop = ns.Route.ToggleNode(westfallNode)
+                T.assertFalse(incStop, "westfall node removed")
+                T.assertEqual(rStop, nil, "route stopped when last node unchecked")
+                T.assertEqual(ns.Route.GetActiveRoute(), nil, "no active route")
             end,
         },
         {
@@ -727,19 +789,59 @@ return function(T)
             end,
         },
         {
-            name = "records nodes on skill-too-low click (UI_ERROR_MESSAGE)",
+            name = "migrates v1 default dedupeYards (15 -> 6) without overwriting custom values",
             fn = function()
                 local ns = loadHarvester()
 
-                -- Hover a Mithril Deposit and click it when skill is too low
-                _G.GameTooltipTextLeft1.text = "Mithril Deposit"
+                _G.HarvesterDB = { version = 1, dedupeYards = 15, nodes = {} }
+                local migrated = ns.Store.Init()
+                T.assertEqual(migrated.version, 2, "upgraded DB version to 2")
+                T.assertEqual(migrated.dedupeYards, 6, "migrated legacy default dedupeYards from 15 to 6")
+
+                _G.HarvesterDB = { version = 1, dedupeYards = 12, nodes = {} }
+                local custom = ns.Store.Init()
+                T.assertEqual(custom.version, 2, "upgraded custom DB version to 2")
+                T.assertEqual(custom.dedupeYards, 12, "preserved custom dedupeYards")
+            end,
+        },
+        {
+            name = "records nodes on skill-too-low click without inflating gather count on spam clicks",
+            fn = function()
+                local ns, _, _, _, sentAddonMsgs = loadHarvester()
+
+                -- Hover a Kingsblood and spam-click it when the character cannot harvest herbs
+                _G.GameTooltipTextLeft1.text = "Kingsblood"
                 ns.Recorder.CaptureTooltipName()
-                ns.Recorder.OnUIErrorMessage(1, "Requires Mining (175)")
+                for _ = 1, 6 do
+                    ns.Recorder.OnUIErrorMessage(1, "Requires Herbalism (125)")
+                end
 
                 local nodes = ns.Store.GetNodesForMap(1429)
-                T.assertEqual(#nodes, 1, "recorded Mithril Deposit on skill error")
-                T.assertEqual(nodes[1].name, "Mithril Deposit", "canonical name preserved")
-                T.assertEqual(nodes[1].category, "mining", "category is mining")
+                T.assertEqual(#nodes, 1, "recorded Kingsblood once on repeated skill errors")
+                T.assertEqual(nodes[1].name, "Kingsblood", "canonical name preserved")
+                T.assertEqual(nodes[1].category, "herbalism", "category is herbalism")
+                T.assertEqual(nodes[1].count, 0, "failed harvest clicks do not inflate gather count")
+                T.assertEqual(#sentAddonMsgs, 1, "only broadcasts once on initial discovery, not on spam clicks")
+
+                local variants = ns.Store.GetVariantList(nodes[1])
+                T.assertEqual(#variants, 1, "recorded variant name")
+                T.assertEqual(variants[1].count, 0, "variant count stays 0 until actually gathered")
+
+                -- Later actually gathering the node increments count to 1
+                ns.Recorder.OnSpellCastSent("player", "Kingsblood", "cast-herb-1", 2366)
+                ns.Recorder.OnSpellCastSucceeded("player", "cast-herb-1", 2366)
+                T.assertEqual(nodes[1].count, 1, "actual gather increments count to 1")
+                T.assertEqual(ns.Store.GetVariantList(nodes[1])[1].count, 1, "variant count increments to 1 on gather")
+
+                -- Discovering a new variant at an existing spot via failed click broadcasts the new variant once
+                local msgsBefore = #sentAddonMsgs
+                _G.GameTooltipTextLeft1.text = "Wild Steelbloom"
+                ns.Recorder.CaptureTooltipName()
+                ns.Recorder.OnUIErrorMessage(1, "Requires Herbalism (115)")
+                ns.Recorder.OnUIErrorMessage(1, "Requires Herbalism (115)")
+                T.assertEqual(#sentAddonMsgs, msgsBefore + 1, "new variant discovered on failed click broadcasts once")
+                T.assertTrue(string.find(sentAddonMsgs[#sentAddonMsgs].msg, "Wild Steelbloom", 1, true) ~= nil, "broadcast encodes newly discovered variant name")
+                T.assertEqual(nodes[1].count, 1, "new variant failed click does not inflate node count")
             end,
         },
         {
@@ -760,11 +862,13 @@ return function(T)
                 ns.Share.OnAddonMessage("HRVST", sentAddonMsgs[1].msg, "GUILD", "LocalPlayer-Realm")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "ignores own echo")
 
-                -- Receiving from another player adds the node
+                -- Receiving from another player adds the node without manufacturing a local gather count
                 ns.Share.OnAddonMessage("HRVST", sentAddonMsgs[1].msg, "GUILD", "Thrall-Realm")
                 local nodes = ns.Store.GetNodesForMap(1429)
                 T.assertEqual(#nodes, 1, "ingested shared node from Thrall")
                 T.assertEqual(nodes[1].name, "Mithril Deposit", "shared node name preserved")
+                T.assertEqual(nodes[1].count, 0, "shared node starts at 0 local gathers")
+                T.assertEqual(ns.Store.GetVariantList(nodes[1])[1].count, 0, "shared variant starts at 0 local gathers")
 
                 -- Bulk ShareMap sends batch packet (including multiple variants at one spot) and merges idempotently
                 ns.Store.RecordNode(1429, 0.425, 0.613, "Truesilver Deposit", "mining", 134580)
