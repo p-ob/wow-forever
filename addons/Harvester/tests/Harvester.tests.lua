@@ -799,6 +799,28 @@ return function(T)
                 ns.Commands.Handle("")
                 T.assertTrue(ns.UI.IsShown(), "/hv opens UI")
 
+                local frame = _G.HarvesterMainFrame
+                T.assertEqual(frame._summary, nil, "title bar summary is removed")
+                T.assertEqual(#frame._zoneHeaderPool, 2, "creates one group header per zone under All Zones")
+                T.assertTrue(frame._zoneHeaderPool[1]:IsShown(), "first zone header is shown")
+                T.assertTrue(frame._zoneHeaderPool[2]:IsShown(), "second zone header is shown")
+                T.assertEqual(frame._zoneHeaderPool[1]._label.text, "Elwynn Forest", "current zone grouped first")
+                T.assertEqual(frame._zoneHeaderPool[1]._countText.text, "1 spot", "first zone count text")
+                T.assertEqual(frame._zoneHeaderPool[2]._label.text, "Westfall", "second zone grouped alphabetically")
+                T.assertEqual(frame._rowPool[1]._locText.text, "42.5, 61.3", "grouped rows show coords without redundant zone name")
+
+                -- Clicking a zone header collapses its rows
+                local clickHandler = frame._zoneHeaderPool[1]:GetScript("OnClick")
+                clickHandler(frame._zoneHeaderPool[1])
+                T.assertTrue(frame._rowPool[1]:IsShown(), "remaining uncollapsed zone row still shown")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1436, "visible row belongs to uncollapsed Westfall group")
+                T.assertFalse(frame._rowPool[2]:IsShown(), "collapsed zone row is hidden")
+
+                -- Clicking again expands it back
+                clickHandler(frame._zoneHeaderPool[1])
+                T.assertTrue(frame._rowPool[1]:IsShown(), "re-expanded first row shown")
+                T.assertTrue(frame._rowPool[2]:IsShown(), "re-expanded second row shown")
+
                 T.assertTrue(ns.Store.DeleteNode(1429, n1.id), "deletes single node")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "Elwynn node removed")
                 T.assertEqual(#ns.Store.GetNodesForMap(1436), 1, "Westfall node untouched")

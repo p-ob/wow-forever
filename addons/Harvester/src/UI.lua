@@ -13,6 +13,9 @@ local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
 local WINDOW_WIDTH = 540
 local WINDOW_HEIGHT = 420
 local TITLE_HEIGHT = 28
+local ZONE_HEADER_HEIGHT = 24
+local ZONE_GROUP_GAP = 6
+local ZONE_HEADER_BG = { 0.14, 0.11, 0.08, 0.78 }
 local ROW_HEIGHT = 34
 local ROW_GAP = 2
 local DETAIL_LINE_HEIGHT = 18
@@ -21,9 +24,12 @@ local CHECK_TEXTURE = "Interface\\Buttons\\UI-CheckBox-Check"
 
 local mainFrame = nil
 local rowPool = {}
+local zoneHeaderPool = {}
 local zoneNameCache = {}
 ---@type table<integer, boolean>
 local expandedNodes = {}
+---@type table<integer, boolean>
+local collapsedZones = {}
 
 local uiState = {
     zoneFilter = "all",   -- "all" | "current" | integer (specific mapID)
@@ -279,6 +285,68 @@ local function acquireRow(index, parent)
     return row
 end
 
+local function acquireZoneHeader(index, parent)
+    local h = zoneHeaderPool[index]
+    if h then
+        return h
+    end
+
+    h = CreateFrame("Button", nil, parent)
+    h:SetHeight(ZONE_HEADER_HEIGHT)
+
+    local bg = h:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(h)
+    setColor(bg, ZONE_HEADER_BG)
+    h._bg = bg
+
+    local divider = h:CreateTexture(nil, "BORDER")
+    divider:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 0)
+    divider:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 0, 0)
+    divider:SetHeight(1)
+    setColor(divider, Theme.BORDER_SUBTLE)
+
+    local chevron = Widgets.CreateChevronTexture(h, 9, "down")
+    chevron:SetPoint("LEFT", h, "LEFT", 8, 0)
+    if chevron.SetVertexColor then
+        chevron:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 0.95)
+    end
+    h._chevron = chevron
+
+    local label = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
+    label:SetJustifyH("LEFT")
+    label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    h._label = label
+
+    local countText = h:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    countText:SetPoint("RIGHT", h, "RIGHT", -8, 0)
+    countText:SetJustifyH("RIGHT")
+    countText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+    h._countText = countText
+
+    h:SetScript("OnEnter", function(self)
+        setColor(self._bg, Theme.CONTROL_HOVER)
+    end)
+    h:SetScript("OnLeave", function(self)
+        setColor(self._bg, ZONE_HEADER_BG)
+    end)
+    h:SetScript("OnClick", function(self)
+        closeDropdownMenu()
+        local mapID = self._mapID
+        if mapID then
+            if collapsedZones[mapID] then
+                collapsedZones[mapID] = nil
+            else
+                collapsedZones[mapID] = true
+            end
+            UI.Refresh()
+        end
+    end)
+
+    zoneHeaderPool[index] = h
+    return h
+end
+
 local function buildZoneOptions()
     local opts = {
         { value = "all", label = "All Zones" },
@@ -353,18 +421,16 @@ function UI.Init()
 
     Widgets.RegisterEscClosable("HarvesterMainFrame")
 
-    -- Header bar (shared POBUI marble + gold title + summary + close button)
+    -- Header bar (shared POBUI marble + gold title + close button)
     local header = Widgets.CreateWindowHeader(f, {
         height = TITLE_HEIGHT,
         title = "Harvester",
         icon = ICON_PATH,
-        summary = true,
         onDragStart = closeDropdownMenu,
         onClose = function()
             f:Hide()
         end,
     })
-    f._summary = header._summary
 
     -- Single compact filter bar (Zone dropdown, Type dropdown, Status dropdown, Search box)
     local filterBar = CreateFrame("Frame", nil, f)
@@ -482,20 +548,106 @@ function UI.Init()
     emptyText:SetText("No recorded nodes match this filter.\nGather ore, herbs, or fishing pools to record them automatically.")
     emptyText:Hide()
     f._emptyText = emptyText
+    f._rowPool = rowPool
+    f._zoneHeaderPool = zoneHeaderPool
 
     f:Hide()
     mainFrame = f
+end
+
+local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, activeTarget, playerMapID, px, py, showZoneInLoc)
+    local row = acquireRow(rowIdx, parent)
+    row._node = node
+    row._isTarget = (activeTarget ~= nil and activeTarget.id == node.id)
+
+    local isRouted = ns.Route.IsNodeInRoute(node.id)
+    styleRouteCheckbox(row._checkBtn, isRouted)
+
+    local isExpanded = expandedNodes[node.id] == true
+    Widgets.SetChevronDirection(row._chevron, isExpanded and "down" or "right")
+
+    setColor(row._bg, row._isTarget and Theme.ROW_ACTIVE or Theme.ROW_BG)
+    row._icon:SetTexture(ns.Catalog.CATEGORY_ICONS[node.category] or node.icon or 136248)
+
+    local c = ns.Catalog.CATEGORY_COLORS[node.category] or { r = Theme.TEXT_PARCHMENT[1], g = Theme.TEXT_PARCHMENT[2], b = Theme.TEXT_PARCHMENT[3] }
+    local displayTitle = ns.Catalog.SPOT_LABELS[node.category] or node.name
+    row._nameText:SetText(displayTitle)
+    row._nameText:SetTextColor(c.r, c.g, c.b)
+
+    local coords = ns.Util.FormatCoords(node.x, node.y)
+    if showZoneInLoc then
+        local zoneName = UI.GetZoneName(node.mapID)
+        row._locText:SetText(string.format("%s  (%s)", zoneName, coords))
+    else
+        row._locText:SetText(coords)
+    end
+
+    local rem = ns.Store.GetVisitedRemainingSec(node.id)
+    if rem > 0 then
+        row._statusText:SetText(formatCooldown(rem))
+        row._statusText:SetTextColor(Theme.WARNING[1], Theme.WARNING[2], Theme.WARNING[3])
+    elseif playerMapID and node.mapID == playerMapID and px and py then
+        local dist = ns.Util.YardsBetween(node.mapID, px, py, node.x, node.y)
+        row._statusText:SetText("Ready  " .. ns.Util.FormatYards(dist))
+        row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
+    else
+        row._statusText:SetText("Ready")
+        row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
+    end
+
+    local rowHeight = ROW_HEIGHT
+    if isExpanded then
+        local variants = ns.Store.GetVariantList(node)
+        local lineCount = math.max(1, #variants)
+        local detailHeight = DETAIL_PAD_Y * 2 + lineCount * DETAIL_LINE_HEIGHT
+        row._detailFrame:SetHeight(detailHeight)
+        row._detailFrame:Show()
+
+        for l = 1, #row._detailLines do
+            row._detailLines[l]:Hide()
+        end
+
+        if #variants > 0 then
+            for v = 1, #variants do
+                local item = variants[v]
+                local line = acquireDetailLine(row, v)
+                line:ClearAllPoints()
+                line:SetPoint("TOPLEFT", row._detailFrame, "TOPLEFT", 68, -(DETAIL_PAD_Y + (v - 1) * DETAIL_LINE_HEIGHT))
+                line:SetPoint("TOPRIGHT", row._detailFrame, "TOPRIGHT", -34, -(DETAIL_PAD_Y + (v - 1) * DETAIL_LINE_HEIGHT))
+                line._nameText:SetText(item.name)
+                line._nameText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
+                line._countText:SetText(string.format("Gathered: %d", item.count or 0))
+                line:Show()
+            end
+        else
+            local line = acquireDetailLine(row, 1)
+            line:ClearAllPoints()
+            line:SetPoint("TOPLEFT", row._detailFrame, "TOPLEFT", 68, -DETAIL_PAD_Y)
+            line:SetPoint("TOPRIGHT", row._detailFrame, "TOPRIGHT", -34, -DETAIL_PAD_Y)
+            line._nameText:SetText("No specific resource recorded yet")
+            line._nameText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+            line._countText:SetText("")
+            line:Show()
+        end
+
+        rowHeight = ROW_HEIGHT + detailHeight
+    else
+        row._detailFrame:Hide()
+    end
+
+    row:SetHeight(rowHeight)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -yOffset)
+    row:SetWidth(contentWidth - 4)
+    row:Show()
+
+    return yOffset + rowHeight + ROW_GAP
 end
 
 function UI.Refresh()
     if not mainFrame or not mainFrame:IsShown() then
         return
     end
-
-    local totalNodes, totalZones = ns.Store.CountAllNodes()
-    local nodeWord = totalNodes == 1 and "node" or "nodes"
-    local zoneWord = totalZones == 1 and "zone" or "zones"
-    mainFrame._summary:SetText(string.format("%d %s across %d %s", totalNodes, nodeWord, totalZones, zoneWord))
 
     local zoneLabel = "All Zones"
     if uiState.zoneFilter == "current" then
@@ -556,7 +708,7 @@ function UI.Refresh()
         return true
     end)
 
-    -- Sort: current zone first, then zone name, then node name
+    -- Sort: current zone first, then zone name, then mapID, then node name
     table.sort(nodes, function(a, b)
         local aHere = (playerMapID ~= nil and a.mapID == playerMapID)
         local bHere = (playerMapID ~= nil and b.mapID == playerMapID)
@@ -568,6 +720,9 @@ function UI.Refresh()
         if za ~= zb then
             return za < zb
         end
+        if a.mapID ~= b.mapID then
+            return a.mapID < b.mapID
+        end
         if a.name ~= b.name then
             return a.name < b.name
         end
@@ -576,6 +731,9 @@ function UI.Refresh()
 
     for i = 1, #rowPool do
         rowPool[i]:Hide()
+    end
+    for i = 1, #zoneHeaderPool do
+        zoneHeaderPool[i]:Hide()
     end
 
     if #nodes == 0 then
@@ -589,89 +747,76 @@ function UI.Refresh()
     local contentWidth = (mainFrame._scrollChild:GetWidth() or (WINDOW_WIDTH - 34))
     local yOffset = 2
 
-    for i = 1, #nodes do
-        local node = nodes[i]
-        local row = acquireRow(i, mainFrame._scrollChild)
-        row._node = node
-        row._isTarget = (activeTarget ~= nil and activeTarget.id == node.id)
-
-        local isRouted = ns.Route.IsNodeInRoute(node.id)
-        styleRouteCheckbox(row._checkBtn, isRouted)
-
-        local isExpanded = expandedNodes[node.id] == true
-        Widgets.SetChevronDirection(row._chevron, isExpanded and "down" or "right")
-
-        setColor(row._bg, row._isTarget and Theme.ROW_ACTIVE or Theme.ROW_BG)
-        row._icon:SetTexture(ns.Catalog.CATEGORY_ICONS[node.category] or node.icon or 136248)
-
-        local c = ns.Catalog.CATEGORY_COLORS[node.category] or { r = Theme.TEXT_PARCHMENT[1], g = Theme.TEXT_PARCHMENT[2], b = Theme.TEXT_PARCHMENT[3] }
-        local displayTitle = ns.Catalog.SPOT_LABELS[node.category] or node.name
-        row._nameText:SetText(displayTitle)
-        row._nameText:SetTextColor(c.r, c.g, c.b)
-
-        local zoneName = UI.GetZoneName(node.mapID)
-        row._locText:SetText(string.format("%s  (%s)", zoneName, ns.Util.FormatCoords(node.x, node.y)))
-
-        local rem = ns.Store.GetVisitedRemainingSec(node.id)
-        if rem > 0 then
-            row._statusText:SetText(formatCooldown(rem))
-            row._statusText:SetTextColor(Theme.WARNING[1], Theme.WARNING[2], Theme.WARNING[3])
-        elseif playerMapID and node.mapID == playerMapID and px and py then
-            local dist = ns.Util.YardsBetween(node.mapID, px, py, node.x, node.y)
-            row._statusText:SetText("Ready  " .. ns.Util.FormatYards(dist))
-            row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
-        else
-            row._statusText:SetText("Ready")
-            row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
+    if uiState.zoneFilter == "all" then
+        local groups = {}
+        local currentGroup = nil
+        for i = 1, #nodes do
+            local node = nodes[i]
+            if not currentGroup or currentGroup.mapID ~= node.mapID then
+                currentGroup = {
+                    mapID = node.mapID,
+                    zoneName = UI.GetZoneName(node.mapID),
+                    nodes = {},
+                }
+                groups[#groups + 1] = currentGroup
+            end
+            currentGroup.nodes[#currentGroup.nodes + 1] = node
         end
 
-        local rowHeight = ROW_HEIGHT
-        if isExpanded then
-            local variants = ns.Store.GetVariantList(node)
-            local lineCount = math.max(1, #variants)
-            local detailHeight = DETAIL_PAD_Y * 2 + lineCount * DETAIL_LINE_HEIGHT
-            row._detailFrame:SetHeight(detailHeight)
-            row._detailFrame:Show()
-
-            for l = 1, #row._detailLines do
-                row._detailLines[l]:Hide()
+        local rowIdx = 0
+        for g = 1, #groups do
+            local group = groups[g]
+            if g > 1 then
+                yOffset = yOffset + ZONE_GROUP_GAP
             end
 
-            if #variants > 0 then
-                for v = 1, #variants do
-                    local item = variants[v]
-                    local line = acquireDetailLine(row, v)
-                    line:ClearAllPoints()
-                    line:SetPoint("TOPLEFT", row._detailFrame, "TOPLEFT", 68, -(DETAIL_PAD_Y + (v - 1) * DETAIL_LINE_HEIGHT))
-                    line:SetPoint("TOPRIGHT", row._detailFrame, "TOPRIGHT", -34, -(DETAIL_PAD_Y + (v - 1) * DETAIL_LINE_HEIGHT))
-                    line._nameText:SetText(item.name)
-                    line._nameText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
-                    line._countText:SetText(string.format("Gathered: %d", item.count or 0))
-                    line:Show()
+            local h = acquireZoneHeader(g, mainFrame._scrollChild)
+            h._mapID = group.mapID
+            local isCollapsed = collapsedZones[group.mapID] == true
+            Widgets.SetChevronDirection(h._chevron, isCollapsed and "right" or "down")
+            h._label:SetText(group.zoneName)
+            local spotWord = #group.nodes == 1 and "spot" or "spots"
+            h._countText:SetText(string.format("%d %s", #group.nodes, spotWord))
+            h:ClearAllPoints()
+            h:SetPoint("TOPLEFT", mainFrame._scrollChild, "TOPLEFT", 2, -yOffset)
+            h:SetWidth(contentWidth - 4)
+            h:Show()
+
+            yOffset = yOffset + ZONE_HEADER_HEIGHT + ROW_GAP
+
+            if not isCollapsed then
+                for n = 1, #group.nodes do
+                    rowIdx = rowIdx + 1
+                    yOffset = renderNodeRow(
+                        rowIdx,
+                        group.nodes[n],
+                        mainFrame._scrollChild,
+                        contentWidth,
+                        yOffset,
+                        activeTarget,
+                        playerMapID,
+                        px,
+                        py,
+                        false
+                    )
                 end
-            else
-                local line = acquireDetailLine(row, 1)
-                line:ClearAllPoints()
-                line:SetPoint("TOPLEFT", row._detailFrame, "TOPLEFT", 68, -DETAIL_PAD_Y)
-                line:SetPoint("TOPRIGHT", row._detailFrame, "TOPRIGHT", -34, -DETAIL_PAD_Y)
-                line._nameText:SetText("No specific resource recorded yet")
-                line._nameText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
-                line._countText:SetText("")
-                line:Show()
             end
-
-            rowHeight = ROW_HEIGHT + detailHeight
-        else
-            row._detailFrame:Hide()
         end
-
-        row:SetHeight(rowHeight)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", mainFrame._scrollChild, "TOPLEFT", 2, -yOffset)
-        row:SetWidth(contentWidth - 4)
-        row:Show()
-
-        yOffset = yOffset + rowHeight + ROW_GAP
+    else
+        for i = 1, #nodes do
+            yOffset = renderNodeRow(
+                i,
+                nodes[i],
+                mainFrame._scrollChild,
+                contentWidth,
+                yOffset,
+                activeTarget,
+                playerMapID,
+                px,
+                py,
+                true
+            )
+        end
     end
 
     Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, math.max(40, yOffset + 2))
