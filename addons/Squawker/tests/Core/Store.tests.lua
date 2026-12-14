@@ -217,5 +217,37 @@ return function(T)
                 T.assertEqual(names[1], "CustomRoom", "stale zero-message Channel omitted")
             end,
         },
+        {
+            name = "PickBestDisplayName ignores Unknown placeholder names and prefers real names",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                T.assertTrue(ns.Store.IsPlaceholderName("Unknown"), "Unknown detected as placeholder")
+                T.assertTrue(ns.Store.IsPlaceholderName("Unknown-Camelot"), "Unknown with realm suffix detected as placeholder")
+                T.assertFalse(ns.Store.IsPlaceholderName("Downstairs Mixxup"), "real name is not placeholder")
+
+                T.assertEqual(
+                    ns.Store.PickBestDisplayName("Downstairs Mixxup", "Unknown"),
+                    "Downstairs Mixxup",
+                    "Unknown does not clobber existing display name"
+                )
+                T.assertEqual(
+                    ns.Store.PickBestDisplayName("Unknown", "Downstairs Mixxup"),
+                    "Downstairs Mixxup",
+                    "real name replaces Unknown placeholder"
+                )
+
+                local prevUnk = _G.UNKNOWNOBJECT
+                _G.UNKNOWNOBJECT = "Unbekannt"
+                T.assertEqual(
+                    ns.Store.PickBestDisplayName("Downstairs Mixxup", "Unbekannt"),
+                    "Downstairs Mixxup",
+                    "localized UNKNOWNOBJECT does not clobber existing display name"
+                )
+                _G.UNKNOWNOBJECT = prevUnk
+            end,
+        },
     })
 end

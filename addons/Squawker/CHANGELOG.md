@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Fixed the live `Entered <Zone>` divider in All Chat staying pinned at the bottom of the feed when non-zone-scoped messages (e.g., `[LFG]`, `[System]`, `[Guild]`) arrive after entering a zone; it now anchors chronologically at zone entry and scrolls up with newer messages.
 - Fixed a Lua ternary bug (`ok and nil or "send_error"`) in the `BNSendGameData` fallback path in `Core/Comm.lua` that returned `"send_error"` on successful sends.
 - Added missing secret-value guards on `C_Item.GetItemInfo` / `C_Item.GetItemInfoInstant` when parsing item links for party loot.
+- Fixed live party/raid roster members getting stuck displayed as `Unknown` when `UnitName()` temporarily returns the `UNKNOWNOBJECT` placeholder before a unit loads: placeholder names no longer overwrite known player names (existing `Unknown` entries auto-heal from saved player data), unresolved strangers are skipped instead of creating bogus `Unknown` rows, and `UNIT_NAME_UPDATE` refreshes the group roster once WoW resolves the name.
 
 ## [1.4.2] - 2026-12-12
 

@@ -424,5 +424,62 @@ return function(T)
                 _G.RANDOM_ROLL_RESULT = nil
             end,
         },
+        {
+            name = "SyncActiveParty ignores Unknown unit placeholder names and heals stale Unknown entries",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                local rogueGuid = "Player-1001-0000ROG1"
+                ns.Store.RecordMessage("ready to pull", "Downstairs Mixxup-Camelot", "Party", "Party", rogueGuid, 101)
+
+                Mock.SetState({ inGroup = true, zoneName = "Stranglethorn Vale" })
+                Mock.SetUnit("party1", { name = "Unknown", class = "ROGUE", guid = rogueGuid })
+                Mock.SetUnit("party2", { name = "Unknown", class = "MAGE", guid = "Player-1001-0000NEW2" })
+                _G.GetPlayerInfoByGUID = function()
+                    return nil
+                end
+
+                local active = ns.Store.SyncActiveParty("Party-UNKNOWN-GUARD")
+                T.assertNotNil(active, "active party created")
+
+                -- Add an unmatched existing member to verify unresolved snapshots do not mark departed
+                active.members["Borin-Camelot"] = {
+                    key = "Borin-Camelot",
+                    name = "Borin",
+                    class = "WARRIOR",
+                    guid = "Player-1001-0000OLD3",
+                }
+                ns.Store.SyncActiveParty("Party-UNKNOWN-GUARD")
+
+                local rogue = active.members["Downstairs Mixxup-Camelot"]
+                T.assertNotNil(rogue, "known player matched by GUID even when UnitName is Unknown")
+                T.assertEqual(rogue.name, "Downstairs Mixxup", "Unknown did not overwrite known display name")
+                T.assertEqual(rogue.class, "ROGUE", "class preserved")
+                T.assertNil(active.members["Borin-Camelot"].left, "unmatched existing member not marked departed while another unit is unresolved")
+                T.assertNil(active.members["Unknown-Camelot"], "unseen stranger with Unknown name not added as bogus member")
+                T.assertNil(active.members["Unknown"], "bare Unknown key not added")
+
+                -- Once the unresolved unit's name loads, the unmatched existing member is marked departed
+                Mock.SetUnit("party2", { name = "Vex", class = "MAGE", guid = "Player-1001-0000NEW2" })
+                ns.Store.SyncActiveParty("Party-UNKNOWN-GUARD")
+                T.assertTrue(active.members["Borin-Camelot"].left == true, "unmatched existing member marked departed once roster resolves")
+                T.assertNotNil(active.members["Vex-Camelot"], "resolved stranger added to roster")
+
+                -- Pre-existing corrupted member with name = "Unknown" and legacy Unknown-Camelot duplicate
+                rogue.name = "Unknown"
+                active.members["Unknown-Camelot"] = {
+                    key = "Unknown-Camelot",
+                    name = "Unknown",
+                    class = "ROGUE",
+                    guid = rogueGuid,
+                }
+                ns.Store.CleanupPartyMembers()
+                T.assertNotNil(active.members["Downstairs Mixxup-Camelot"], "real key survives GUID dedupe over Unknown-Camelot")
+                T.assertEqual(active.members["Downstairs Mixxup-Camelot"].name, "Downstairs Mixxup", "CleanupPartyMembers repaired stale Unknown name")
+                T.assertNil(active.members["Unknown-Camelot"], "legacy Unknown-Camelot duplicate removed")
+            end,
+        },
     })
 end
