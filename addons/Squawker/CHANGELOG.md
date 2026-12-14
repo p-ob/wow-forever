@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
-- **Auto-thank strangers who buff you**: Added an optional setting (**Settings → Social & Party → Auto-thank strangers who buff you**) that automatically sends a `/thank` emote after a randomized 2–4.5s delay whenever a player outside your party/raid, guild, and friends list casts a helpful buff on you (with a 60-second per-player cooldown, AFK/dead/combat-lockdown guards, and 12.0 secret-value safety).
+- **Auto-thank strangers who buff you**: Added an optional setting (**Settings → Social & Party → Auto-thank strangers who buff you**) that automatically sends a `/thank` emote after a randomized 2–4.5s delay whenever a player outside your party/raid, guild, and friends list casts a helpful buff on you (with a 60-second per-player cooldown, 15-second reciprocal-buff suppression when you recently buffed them first, AFK/dead/combat-lockdown guards, and 12.0 secret-value safety).
 
 ### Changed
 - **Reorganized Settings & tuned retention defaults**: Grouped Settings into 8 clearer sections (`Appearance & Window`, `Chat & Input`, `Alerts & Sounds`, `Spam & Filters`, `Social & Party`, `Blizzard UI`, `Storage & Data`, and `Setup & Updates`), moved the Blizzard General Chat warning directly beneath `Hide Blizzard default chat frame`, lowered the default global message cap from `25,000` to `10,000` (with stepper steps `2,500`–`50,000` and per-player steps `50`–`1,000`) to keep `Squawker.lua` SavedVariables lean and reloads fast.

@@ -1072,6 +1072,26 @@ function HANDLERS.UNIT_AURA(_, unitTarget, updateInfo)
     end
 end
 
+function HANDLERS.UNIT_SPELLCAST_SENT(_, unitTarget, target, castGUID, spellID)
+    if ns.AutoThank and ns.AutoThank.OnUnitSpellcastSent then
+        ns.AutoThank.OnUnitSpellcastSent(unitTarget, target, castGUID, spellID)
+    end
+end
+
+function HANDLERS.UNIT_SPELLCAST_SUCCEEDED(_, unitTarget, castGUID)
+    if ns.AutoThank and ns.AutoThank.OnUnitSpellcastSucceeded then
+        ns.AutoThank.OnUnitSpellcastSucceeded(unitTarget, castGUID)
+    end
+end
+
+local function onUnitSpellcastFailed(_, unitTarget, castGUID)
+    if ns.AutoThank and ns.AutoThank.OnUnitSpellcastFailed then
+        ns.AutoThank.OnUnitSpellcastFailed(unitTarget, castGUID)
+    end
+end
+HANDLERS.UNIT_SPELLCAST_FAILED = onUnitSpellcastFailed
+HANDLERS.UNIT_SPELLCAST_INTERRUPTED = onUnitSpellcastFailed
+
 function HANDLERS.CHAT_MSG_CHANNEL(_, text, playerName, _, channelName, _, _, _, _, channelBaseName, _, lineID, guid)
     if Util.HasSecret(text, playerName, channelName, channelBaseName, lineID, guid) then
         return
