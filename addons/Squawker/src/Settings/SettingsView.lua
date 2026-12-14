@@ -18,8 +18,8 @@ local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
 local IDLE_OPACITY_STEPS = { 0, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90 }
-local MAX_TOTAL_STEPS = { 5000, 10000, 25000, 50000, 100000 }
-local MAX_PER_PLAYER_STEPS = { 50, 100, 200, 500, 1000, 2000 }
+local MAX_TOTAL_STEPS = { 2500, 5000, 10000, 25000, 50000 }
+local MAX_PER_PLAYER_STEPS = { 50, 100, 200, 500, 1000 }
 
 local TIMESTAMP_OPTIONS = {
     { value = "wow", label = "WoW Default" },
@@ -782,9 +782,19 @@ function SettingsWindow.Mount(parentPane)
     ui.content = frame
 
     local y = 4
+    local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
 
-    -- Section 1: Chat & Appearance
-    y = createSectionHeader(frame, y, "CHAT & APPEARANCE")
+    -- Section 1: Appearance & Window
+    y = createSectionHeader(frame, y, "APPEARANCE & WINDOW")
+
+    ui.chatLayoutDropdown, y = createDropdownRow(
+        frame,
+        y,
+        "Chat Layout Mode",
+        "Responsive Chat Layout",
+        "Auto switches between Side-by-Side (landscape) and Stacked (tall portrait) layouts based on window proportions — ideal for secondary or portrait monitors.",
+        openChatLayoutMenu
+    )
 
     ui.fontStepper, y = createStepperRow(
         frame,
@@ -843,6 +853,103 @@ function SettingsWindow.Mount(parentPane)
         end
     )
 
+    ui.opacityStepper, y = createStepperRow(
+        frame,
+        y + 2,
+        "Window Opacity",
+        "Window Opacity",
+        "Adjusts the active transparency of Squawker (70% – 100%).",
+        function(delta)
+            local nextVal = stepValue(OPACITY_STEPS, Store.GetWindowOpacity(), delta)
+            Store.SetWindowOpacity(nextVal)
+            applyAllWindowOpacity()
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ui.idleOpacityStepper, y = createStepperRow(
+        frame,
+        y,
+        "Idle / Unfocused Opacity",
+        "Idle / Unfocused Opacity",
+        "Smoothly fades Squawker to this opacity (Off, or 20% – 90%) when the mouse is away and no Squawker input is focused, brightening immediately on hover or focus.",
+        function(delta)
+            local cur = (Store.GetIdleOpacity and Store.GetIdleOpacity()) or 0
+            local nextVal = stepValue(IDLE_OPACITY_STEPS, cur, delta)
+            Store.SetIdleOpacity(nextVal > 0 and nextVal or nil)
+            applyAllWindowOpacity()
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ui.lockWindowCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Lock window position & size",
+        "Lock Window",
+        "Prevents dragging or resizing the Squawker window so you don't accidentally move it during combat.",
+        function(checked)
+            Store.SetWindowLocked(checked)
+            if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ApplyLockState then
+                ns.UI.MainWindow.ApplyLockState()
+            end
+        end
+    )
+
+    ui.autoCollapseCombatCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Auto-collapse window in combat",
+        "Auto-Collapse in Combat",
+        "Automatically minimizes Squawker downward to its compact title bar when entering combat, and restores it when leaving combat.",
+        function(checked)
+            Store.SetAutoCollapseInCombat(checked)
+        end
+    )
+
+    ui.minimapCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Show minimap launcher button",
+        "Minimap Button",
+        "Toggles the draggable Squawker icon around your minimap.",
+        function(checked)
+            if ns.UI and ns.UI.MinimapButton then
+                if checked then
+                    ns.UI.MinimapButton.Show()
+                else
+                    ns.UI.MinimapButton.Hide()
+                end
+            else
+                Store.SetMinimapHidden(not checked)
+            end
+        end
+    )
+
+    y = y + 4
+    local resetLayoutBtn = Widgets.CreateActionButton(frame, "Reset Window Layout", function()
+        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ResetLayout then
+            ns.UI.MainWindow.ResetLayout()
+        elseif Store.ResetWindowLayout then
+            Store.ResetWindowLayout()
+        end
+        SettingsWindow.Refresh()
+        Util.Print("Window position and size reset to defaults.")
+    end)
+    resetLayoutBtn:SetHeight(24)
+    resetLayoutBtn:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -y)
+    resetLayoutBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -y)
+    Widgets.AttachTooltip(
+        resetLayoutBtn,
+        "Reset Window Position & Size",
+        "Recenters Squawker to its default size and position, unlocks the window, and resets the Player Profile popup position (keeps all saved chat history and settings)."
+    )
+    ui.resetLayoutBtn = resetLayoutBtn
+    y = y + 30
+
+    -- Section 2: Chat & Input
+    y = createSectionHeader(frame, y, "CHAT & INPUT")
+
     ui.enterCheck, y = createCheckboxRow(
         frame,
         y,
@@ -895,33 +1002,26 @@ function SettingsWindow.Mount(parentPane)
         end
     )
 
-    ui.autoThankBuffsCheck, y = createCheckboxRow(
+    -- Section 3: Alerts & Sounds
+    y = createSectionHeader(frame, y, "ALERTS & SOUNDS")
+
+    ui.alertSoundDropdown, y = createDropdownRow(
         frame,
         y,
-        "Auto-thank strangers who buff you",
-        "Auto-Thank Stranger Buffs",
-        "Automatically performs a /thank emote when a player outside your party, raid, guild, and friends list casts a buff on you (60s cooldown per player).",
-        function(checked)
-            if Store.SetAutoThankStrangerBuffs then
-                Store.SetAutoThankStrangerBuffs(checked)
-            end
-        end
+        "DM & Party Sound",
+        "DM & Party Alert Sound",
+        "Plays an alert sound when an incoming Direct Message or Party message arrives while you are not actively reading that thread. Selecting a sound plays a preview.",
+        openAlertSoundMenu
     )
 
-    -- Section 2: Alerts & Filters
-    y = createSectionHeader(frame, y, "ALERTS & FILTERS")
-
-    ui.foldSpamCheck, y = createCheckboxRow(
+    ui.uiSoundsCheck, y = createCheckboxRow(
         frame,
-        y,
-        "Fold consecutive duplicate spam (x2, x3...)",
-        "Fold Duplicate Spam",
-        "Collapses back-to-back identical messages from the same player within 2 minutes into a single line with a repeat counter.",
+        y + 2,
+        "Play UI interaction sounds",
+        "UI Interaction Sounds",
+        "Plays subtle WoW interface sounds when opening Squawker, switching tabs, selecting chat threads, or clicking buttons and menus (uses WoW's SFX volume).",
         function(checked)
-            Store.SetChatFoldSpam(checked)
-            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
-                ns.UI.ChatWindow.Refresh()
-            end
+            Store.SetUISoundsEnabled(checked)
         end
     )
 
@@ -1008,9 +1108,39 @@ function SettingsWindow.Mount(parentPane)
     )
     y = y + 30
 
+    ui.friendAlertsCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Show Battle.net friend online/offline notices",
+        "Battle.net Friend Alerts",
+        "Posts a subtle line in #System when a Battle.net friend logs online or offline.",
+        function(checked)
+            if Store.SetFriendAlertsEnabled then
+                Store.SetFriendAlertsEnabled(checked)
+            end
+        end
+    )
+
+    -- Section 4: Spam & Filters
+    y = createSectionHeader(frame, y, "SPAM & FILTERS")
+
+    ui.foldSpamCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Fold consecutive duplicate spam (x2, x3...)",
+        "Fold Duplicate Spam",
+        "Collapses back-to-back identical messages from the same player within 2 minutes into a single line with a repeat counter.",
+        function(checked)
+            Store.SetChatFoldSpam(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
+        end
+    )
+
     ui.filterModeDropdown, y = createDropdownRow(
         frame,
-        y + 1,
+        y + 2,
         "Filter Display Mode",
         "Spam / Topic Filter Mode",
         "Controls how public-channel messages matching your Filter Keywords appear in Chat: Collapse into a clickable summary row, Dim in place, or Hide. Analytics is never affected.",
@@ -1074,30 +1204,8 @@ function SettingsWindow.Mount(parentPane)
     )
     y = y + 30
 
-    ui.alertSoundDropdown, y = createDropdownRow(
-        frame,
-        y + 3,
-        "DM & Party Sound",
-        "DM & Party Alert Sound",
-        "Plays an alert sound when an incoming Direct Message or Party message arrives while you are not actively reading that thread. Selecting a sound plays a preview.",
-        openAlertSoundMenu
-    )
-
-    ui.friendAlertsCheck, y = createCheckboxRow(
-        frame,
-        y + 2,
-        "Show Battle.net friend online/offline notices",
-        "Battle.net Friend Alerts",
-        "Posts a subtle line in #System when a Battle.net friend logs online or offline.",
-        function(checked)
-            if Store.SetFriendAlertsEnabled then
-                Store.SetFriendAlertsEnabled(checked)
-            end
-        end
-    )
-
-    -- Section 3: Party & Group
-    y = createSectionHeader(frame, y, "PARTY & GROUP")
+    -- Section 5: Social & Party
+    y = createSectionHeader(frame, y, "SOCIAL & PARTY")
 
     ui.autoAcceptSharedQuestsCheck, y = createCheckboxRow(
         frame,
@@ -1123,72 +1231,21 @@ function SettingsWindow.Mount(parentPane)
         end
     )
 
-    -- Section 4: Window & Blizzard UI
-    y = createSectionHeader(frame, y, "WINDOW & BLIZZARD UI")
-
-    ui.minimapCheck, y = createCheckboxRow(
+    ui.autoThankBuffsCheck, y = createCheckboxRow(
         frame,
         y,
-        "Show minimap launcher button",
-        "Minimap Button",
-        "Toggles the draggable Squawker icon around your minimap.",
+        "Auto-thank strangers who buff you",
+        "Auto-Thank Stranger Buffs",
+        "Automatically performs a /thank emote when a player outside your party, raid, guild, and friends list casts a buff on you (60s cooldown per player).",
         function(checked)
-            if ns.UI and ns.UI.MinimapButton then
-                if checked then
-                    ns.UI.MinimapButton.Show()
-                else
-                    ns.UI.MinimapButton.Hide()
-                end
-            else
-                Store.SetMinimapHidden(not checked)
+            if Store.SetAutoThankStrangerBuffs then
+                Store.SetAutoThankStrangerBuffs(checked)
             end
         end
     )
 
-    ui.uiSoundsCheck, y = createCheckboxRow(
-        frame,
-        y,
-        "Play UI interaction sounds",
-        "UI Interaction Sounds",
-        "Plays subtle WoW interface sounds when opening Squawker, switching tabs, selecting chat threads, or clicking buttons and menus (uses WoW's SFX volume).",
-        function(checked)
-            Store.SetUISoundsEnabled(checked)
-        end
-    )
-
-    ui.chatLayoutDropdown, y = createDropdownRow(
-        frame,
-        y,
-        "Chat Layout Mode",
-        "Responsive Chat Layout",
-        "Auto switches between Side-by-Side (landscape) and Stacked (tall portrait) layouts based on window proportions — ideal for secondary or portrait monitors.",
-        openChatLayoutMenu
-    )
-
-    ui.lockWindowCheck, y = createCheckboxRow(
-        frame,
-        y,
-        "Lock window position & size",
-        "Lock Window",
-        "Prevents dragging or resizing the Squawker window so you don't accidentally move it during combat.",
-        function(checked)
-            Store.SetWindowLocked(checked)
-            if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ApplyLockState then
-                ns.UI.MainWindow.ApplyLockState()
-            end
-        end
-    )
-
-    ui.autoCollapseCombatCheck, y = createCheckboxRow(
-        frame,
-        y,
-        "Auto-collapse window in combat",
-        "Auto-Collapse in Combat",
-        "Automatically minimizes Squawker downward to its compact title bar when entering combat, and restores it when leaving combat.",
-        function(checked)
-            Store.SetAutoCollapseInCombat(checked)
-        end
-    )
+    -- Section 6: Blizzard UI
+    y = createSectionHeader(frame, y, "BLIZZARD UI")
 
     ui.hideBlizzCheck, y = createCheckboxRow(
         frame,
@@ -1200,20 +1257,6 @@ function SettingsWindow.Mount(parentPane)
             Store.SetHideBlizzardChat(checked)
             if ns.Actions and ns.Actions.ApplyBlizzardChatVisibility then
                 ns.Actions.ApplyBlizzardChatVisibility()
-            end
-        end
-    )
-
-    ui.hideBlizzDamageMeterCheck, y = createCheckboxRow(
-        frame,
-        y,
-        "Hide Blizzard Damage Meter (keep recording)",
-        "Hide Blizzard Damage Meter",
-        "Ensures WoW's built-in Damage Meter stays enabled for Squawker Party Stats while keeping Blizzard's on-screen widget invisible and click-through (temporarily visible in Edit Mode).",
-        function(checked)
-            Store.SetHideBlizzardDamageMeter(checked)
-            if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
-                ns.Actions.ApplyBlizzardDamageMeterVisibility()
             end
         end
     )
@@ -1258,107 +1301,22 @@ function SettingsWindow.Mount(parentPane)
     ui.lowerContentBaseY = y
 
     local ly = 0
-    ui.opacityStepper, ly = createStepperRow(
-        lowerContent,
-        ly,
-        "Window Opacity",
-        "Window Opacity",
-        "Adjusts the active transparency of Squawker (70% – 100%).",
-        function(delta)
-            local nextVal = stepValue(OPACITY_STEPS, Store.GetWindowOpacity(), delta)
-            Store.SetWindowOpacity(nextVal)
-            applyAllWindowOpacity()
-            SettingsWindow.Refresh()
-        end
-    )
 
-    ui.idleOpacityStepper, ly = createStepperRow(
+    ui.hideBlizzDamageMeterCheck, ly = createCheckboxRow(
         lowerContent,
         ly,
-        "Idle / Unfocused Opacity",
-        "Idle / Unfocused Opacity",
-        "Smoothly fades Squawker to this opacity (Off, or 20% – 90%) when the mouse is away and no Squawker input is focused, brightening immediately on hover or focus.",
-        function(delta)
-            local cur = (Store.GetIdleOpacity and Store.GetIdleOpacity()) or 0
-            local nextVal = stepValue(IDLE_OPACITY_STEPS, cur, delta)
-            Store.SetIdleOpacity(nextVal > 0 and nextVal or nil)
-            applyAllWindowOpacity()
-            SettingsWindow.Refresh()
-        end
-    )
-
-    ui.showWhatsNewCheck, ly = createCheckboxRow(
-        lowerContent,
-        ly,
-        "Show 'What's New' dialog on updates",
-        "Show What's New on Updates",
-        "Automatically opens a brief release-highlights dialog once after updating Squawker to a new version.",
-        function(val)
-            if Store.SetShowWhatsNew then
-                Store.SetShowWhatsNew(val)
+        "Hide Blizzard Damage Meter (keep recording)",
+        "Hide Blizzard Damage Meter",
+        "Ensures WoW's built-in Damage Meter stays enabled for Squawker Party Stats while keeping Blizzard's on-screen widget invisible and click-through (temporarily visible in Edit Mode).",
+        function(checked)
+            Store.SetHideBlizzardDamageMeter(checked)
+            if ns.Actions and ns.Actions.ApplyBlizzardDamageMeterVisibility then
+                ns.Actions.ApplyBlizzardDamageMeterVisibility()
             end
-            if ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Refresh then
-                ns.UI.WhatsNewView.Refresh()
-            end
-            SettingsWindow.Refresh()
         end
     )
 
-    ly = ly + 4
-    local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
-
-    local resetLayoutBtn = Widgets.CreateActionButton(lowerContent, "Reset Window Layout", function()
-        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.ResetLayout then
-            ns.UI.MainWindow.ResetLayout()
-        elseif Store.ResetWindowLayout then
-            Store.ResetWindowLayout()
-        end
-        SettingsWindow.Refresh()
-        Util.Print("Window position and size reset to defaults.")
-    end)
-    resetLayoutBtn:SetHeight(24)
-    resetLayoutBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
-    resetLayoutBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
-    Widgets.AttachTooltip(
-        resetLayoutBtn,
-        "Reset Window Position & Size",
-        "Recenters Squawker to its default size and position, unlocks the window, and resets the Player Profile popup position (keeps all saved chat history and settings)."
-    )
-    ui.resetLayoutBtn = resetLayoutBtn
-    ly = ly + 30
-
-    local showWelcomeBtn = Widgets.CreateActionButton(lowerContent, "Show Welcome", function()
-        if ns.UI and ns.UI.WelcomeView and ns.UI.WelcomeView.Show then
-            ns.UI.WelcomeView.Show()
-        elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome then
-            ns.UI.MainWindow.OpenWelcome()
-        end
-    end)
-    showWelcomeBtn:SetSize(btnWidth, 24)
-    showWelcomeBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
-    Widgets.AttachTooltip(
-        showWelcomeBtn,
-        "Show Welcome Screen",
-        "Re-opens the Squawker Welcome & Quick Setup screen."
-    )
-    ui.showWelcomeBtn = showWelcomeBtn
-
-    local whatsNewBtn = Widgets.CreateActionButton(lowerContent, "What's New", function()
-        if ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Show then
-            ns.UI.WhatsNewView.Show()
-        end
-    end)
-    whatsNewBtn:SetSize(btnWidth, 24)
-    whatsNewBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
-    Widgets.AttachTooltip(
-        whatsNewBtn,
-        "What's New",
-        "Opens the release highlights dialog showing recent Squawker updates."
-    )
-    ui.whatsNewBtn = whatsNewBtn
-    ly = ly + 32
-
-    -- Section 3: Storage & Data
+    -- Section 7: Storage & Data
     ly = createSectionHeader(lowerContent, ly, "STORAGE & DATA")
 
     ui.storageStats = lowerContent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1451,6 +1409,58 @@ function SettingsWindow.Mount(parentPane)
     ui.resetAllBtn:SetSize(btnWidth, 24)
     ui.resetAllBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
     Widgets.AttachTooltip(ui.resetAllBtn, "Reset All Data", "Permanently wipes all saved players, messages, DMs, and past parties from SquawkerDB (requires two clicks).")
+    ly = ly + 30
+
+    -- Section 8: Setup & Updates
+    ly = createSectionHeader(lowerContent, ly, "SETUP & UPDATES")
+
+    ui.showWhatsNewCheck, ly = createCheckboxRow(
+        lowerContent,
+        ly,
+        "Show 'What's New' dialog on updates",
+        "Show What's New on Updates",
+        "Automatically opens a brief release-highlights dialog once after updating Squawker to a new version.",
+        function(val)
+            if Store.SetShowWhatsNew then
+                Store.SetShowWhatsNew(val)
+            end
+            if ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Refresh then
+                ns.UI.WhatsNewView.Refresh()
+            end
+            SettingsWindow.Refresh()
+        end
+    )
+
+    ly = ly + 4
+    local showWelcomeBtn = Widgets.CreateActionButton(lowerContent, "Show Welcome", function()
+        if ns.UI and ns.UI.WelcomeView and ns.UI.WelcomeView.Show then
+            ns.UI.WelcomeView.Show()
+        elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome then
+            ns.UI.MainWindow.OpenWelcome()
+        end
+    end)
+    showWelcomeBtn:SetSize(btnWidth, 24)
+    showWelcomeBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
+    Widgets.AttachTooltip(
+        showWelcomeBtn,
+        "Show Welcome Screen",
+        "Re-opens the Squawker Welcome & Quick Setup screen."
+    )
+    ui.showWelcomeBtn = showWelcomeBtn
+
+    local whatsNewBtn = Widgets.CreateActionButton(lowerContent, "What's New", function()
+        if ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Show then
+            ns.UI.WhatsNewView.Show()
+        end
+    end)
+    whatsNewBtn:SetSize(btnWidth, 24)
+    whatsNewBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    Widgets.AttachTooltip(
+        whatsNewBtn,
+        "What's New",
+        "Opens the release highlights dialog showing recent Squawker updates."
+    )
+    ui.whatsNewBtn = whatsNewBtn
 
     state.baseContentHeight = ui.lowerContentBaseY + ly + 24 + BOTTOM_PADDING
     state.contentHeight = state.baseContentHeight
