@@ -32,6 +32,11 @@ local function dedupePartyMembers(thread)
     local db = Store.GetDB()
 
     local function preferSecond(a, b)
+        local aKeyPlaceholder = Store.IsPlaceholderName(a.key)
+        local bKeyPlaceholder = Store.IsPlaceholderName(b.key)
+        if aKeyPlaceholder ~= bKeyPlaceholder then
+            return aKeyPlaceholder
+        end
         local aName = a.name or a.key or ""
         local bName = b.name or b.key or ""
         local aPlaceholder = Store.IsPlaceholderName(aName)
@@ -100,20 +105,22 @@ local function dedupePartyMembers(thread)
     end
 
     -- Backfill GUIDs and repair placeholder display names (e.g. "Unknown") from db.players or key
+    local rekeyPlaceholder = {}
     for key, m in pairs(thread.members) do
         local p = db and db.players and db.players[key] or nil
         if not m.guid and p and p.guid then
             m.guid = p.guid
         end
+        local byGuidKey, byGuidPlayer = nil, nil
+        if m.guid then
+            byGuidKey, byGuidPlayer = Store.FindPlayerByGUID(m.guid)
+        end
         if Store.IsPlaceholderName(m.name) then
             local resolved = nil
             if p and not Store.IsPlaceholderName(p.name) then
                 resolved = p.name
-            elseif m.guid then
-                local _, byGuidPlayer = Store.FindPlayerByGUID(m.guid)
-                if byGuidPlayer and not Store.IsPlaceholderName(byGuidPlayer.name) then
-                    resolved = byGuidPlayer.name
-                end
+            elseif byGuidPlayer and not Store.IsPlaceholderName(byGuidPlayer.name) then
+                resolved = byGuidPlayer.name
             end
             if (not resolved) and not Store.IsPlaceholderName(key) then
                 resolved = key
@@ -121,6 +128,22 @@ local function dedupePartyMembers(thread)
             if resolved then
                 m.name = resolved
             end
+        end
+        if Store.IsPlaceholderName(key) and byGuidKey and not Store.IsPlaceholderName(byGuidKey) then
+            rekeyPlaceholder[key] = byGuidKey
+        end
+    end
+    for oldKey, newKey in pairs(rekeyPlaceholder) do
+        local oldMember = thread.members[oldKey]
+        if oldMember then
+            local existing = thread.members[newKey]
+            if existing then
+                mergeInto(existing, oldMember)
+            else
+                oldMember.key = newKey
+                thread.members[newKey] = oldMember
+            end
+            thread.members[oldKey] = nil
         end
     end
 
