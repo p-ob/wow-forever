@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Stopped failed harvest attempts (`Requires Mining/Herbalism/Fishing`) from incrementing gather counts or re-broadcasting on repeated clicks; ungathered nodes now display `Gathered: 0` until actually gathered (#169).
 
 ### Changed
+- Removed the redundant node/zone count summary from the Harvester Node Browser title bar and grouped nodes under collapsible zone headers when viewing **All Zones** (auto-expanding the current zone on open with other zones collapsed by default, and showing coordinates cleanly without repeating the zone name on each row).
 - Simplified Harvester Node Browser row titles to spot labels (`Ore Spot`, `Herb Spot`, `Fishing Spot`, `Treasure Spot`) and made rows expandable on click to show each seen resource type and its per-resource gather count.
 - Replaced click-row-to-route with per-row route checkboxes that support toggling individual or multiple spots in the same zone into an optimized farming loop.
 - Replaced row `x` delete buttons with a red trash-can icon button (`trash.tga`) and removed the redundant footer hint text.
