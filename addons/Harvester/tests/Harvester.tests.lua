@@ -807,19 +807,33 @@ return function(T)
                 T.assertEqual(frame._zoneHeaderPool[1]._label.text, "Elwynn Forest", "current zone grouped first")
                 T.assertEqual(frame._zoneHeaderPool[1]._countText.text, "1 spot", "first zone count text")
                 T.assertEqual(frame._zoneHeaderPool[2]._label.text, "Westfall", "second zone grouped alphabetically")
+
+                -- On open, current zone (Elwynn) is auto-expanded and other zones (Westfall) are collapsed
+                T.assertEqual(#frame._rowPool, 1, "only current zone rows rendered on open")
+                T.assertTrue(frame._rowPool[1]:IsShown(), "current zone row is shown on open")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1429, "visible row belongs to current zone")
                 T.assertEqual(frame._rowPool[1]._locText.text, "42.5, 61.3", "grouped rows show coords without redundant zone name")
 
-                -- Clicking a zone header collapses its rows
-                local clickHandler = frame._zoneHeaderPool[1]:GetScript("OnClick")
-                clickHandler(frame._zoneHeaderPool[1])
-                T.assertTrue(frame._rowPool[1]:IsShown(), "remaining uncollapsed zone row still shown")
-                T.assertEqual(frame._rowPool[1]._node.mapID, 1436, "visible row belongs to uncollapsed Westfall group")
-                T.assertFalse(frame._rowPool[2]:IsShown(), "collapsed zone row is hidden")
+                -- Clicking a collapsed zone header expands its rows
+                local clickHandler = frame._zoneHeaderPool[2]:GetScript("OnClick")
+                clickHandler(frame._zoneHeaderPool[2])
+                T.assertTrue(frame._rowPool[1]:IsShown(), "current zone row remains shown")
+                T.assertTrue(frame._rowPool[2]:IsShown(), "expanded Westfall row is now shown")
+                T.assertEqual(frame._rowPool[2]._node.mapID, 1436, "second row belongs to Westfall")
 
-                -- Clicking again expands it back
-                clickHandler(frame._zoneHeaderPool[1])
-                T.assertTrue(frame._rowPool[1]:IsShown(), "re-expanded first row shown")
-                T.assertTrue(frame._rowPool[2]:IsShown(), "re-expanded second row shown")
+                -- Clicking the current zone header collapses it
+                local elwynnClick = frame._zoneHeaderPool[1]:GetScript("OnClick")
+                elwynnClick(frame._zoneHeaderPool[1])
+                T.assertTrue(frame._rowPool[1]:IsShown(), "remaining expanded zone row still shown")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1436, "visible row belongs to Westfall")
+                T.assertFalse(frame._rowPool[2]:IsShown(), "collapsed Elwynn row is hidden")
+
+                -- Re-opening resets to current zone expanded and other zones collapsed
+                ns.UI.Hide()
+                ns.UI.Show()
+                T.assertTrue(frame._rowPool[1]:IsShown(), "current zone auto-expanded on reopen")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1429, "reopened visible row belongs to current zone")
+                T.assertFalse(frame._rowPool[2]:IsShown(), "other zones collapsed by default on reopen")
 
                 T.assertTrue(ns.Store.DeleteNode(1429, n1.id), "deletes single node")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "Elwynn node removed")

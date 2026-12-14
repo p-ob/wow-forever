@@ -29,7 +29,7 @@ local zoneNameCache = {}
 ---@type table<integer, boolean>
 local expandedNodes = {}
 ---@type table<integer, boolean>
-local collapsedZones = {}
+local expandedZones = {}
 
 local uiState = {
     zoneFilter = "all",   -- "all" | "current" | integer (specific mapID)
@@ -334,10 +334,10 @@ local function acquireZoneHeader(index, parent)
         closeDropdownMenu()
         local mapID = self._mapID
         if mapID then
-            if collapsedZones[mapID] then
-                collapsedZones[mapID] = nil
+            if expandedZones[mapID] then
+                expandedZones[mapID] = nil
             else
-                collapsedZones[mapID] = true
+                expandedZones[mapID] = true
             end
             UI.Refresh()
         end
@@ -772,8 +772,8 @@ function UI.Refresh()
 
             local h = acquireZoneHeader(g, mainFrame._scrollChild)
             h._mapID = group.mapID
-            local isCollapsed = collapsedZones[group.mapID] == true
-            Widgets.SetChevronDirection(h._chevron, isCollapsed and "right" or "down")
+            local isExpanded = expandedZones[group.mapID] == true
+            Widgets.SetChevronDirection(h._chevron, isExpanded and "down" or "right")
             h._label:SetText(group.zoneName)
             local spotWord = #group.nodes == 1 and "spot" or "spots"
             h._countText:SetText(string.format("%d %s", #group.nodes, spotWord))
@@ -784,7 +784,7 @@ function UI.Refresh()
 
             yOffset = yOffset + ZONE_HEADER_HEIGHT + ROW_GAP
 
-            if not isCollapsed then
+            if isExpanded then
                 for n = 1, #group.nodes do
                     rowIdx = rowIdx + 1
                     yOffset = renderNodeRow(
@@ -822,9 +822,20 @@ function UI.Refresh()
     Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, math.max(40, yOffset + 2))
 end
 
+local function resetZoneExpansionForOpen()
+    expandedZones = {}
+    local rawMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+    if rawMapID then
+        expandedZones[math.floor(rawMapID)] = true
+    end
+end
+
 function UI.Show()
     UI.Init()
     if mainFrame then
+        if not mainFrame:IsShown() then
+            resetZoneExpansionForOpen()
+        end
         mainFrame:Show()
         UI.Refresh()
     end
@@ -845,6 +856,7 @@ function UI.Toggle()
         mainFrame:Hide()
         return false
     end
+    resetZoneExpansionForOpen()
     mainFrame:Show()
     UI.Refresh()
     return true
