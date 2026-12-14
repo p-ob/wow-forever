@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-14
+
 ### Added
 - **Auto-thank strangers who buff you**: Added an optional setting (**Settings → Social & Party → Auto-thank strangers who buff you**) that automatically sends a `/thank` emote after a randomized 2–4.5s delay whenever a player outside your party/raid, guild, and friends list casts a helpful buff on you (with a 60-second per-player cooldown, 15-second reciprocal-buff suppression when you recently buffed them first, AFK/dead/combat-lockdown guards, and 12.0 secret-value safety).
 
