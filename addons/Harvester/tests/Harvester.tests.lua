@@ -364,6 +364,8 @@ local function loadHarvester(overrides)
                 return { name = "Eastern Kingdoms", mapType = 2 }
             elseif mapID == 1429 then
                 return { name = "Elwynn Forest", mapType = 3 }
+            elseif mapID == 1431 then
+                return { name = "Duskwood", mapType = 3 }
             elseif mapID == 1436 then
                 return { name = "Westfall", mapType = 3 }
             end
@@ -785,14 +787,18 @@ return function(T)
             end,
         },
         {
-            name = "Harvester UI toggles via /hv, resolves zone names, and deletes nodes",
+            name = "Harvester UI toggles via /hv, groups zones with current-first order, and switches to flat zone filters",
             fn = function()
-                local ns = loadHarvester()
-                local n1 = ns.Store.RecordNode(1429, 0.425, 0.613, "Copper Vein", "mining", 134566)
+                local ns, state = loadHarvester()
+                -- Stand in Westfall (alphabetically last) with two earlier non-current zones (Duskwood, Elwynn Forest)
+                state.mapID = 1436
+                local nElwynn = ns.Store.RecordNode(1429, 0.425, 0.613, "Copper Vein", "mining", 134566)
+                ns.Store.RecordNode(1431, 0.520, 0.710, "Briarthorn", "herbalism", 134210)
                 ns.Store.RecordNode(1436, 0.310, 0.440, "Peacebloom", "herbalism", 134210)
-                ns.Store.MarkVisited(n1.id)
+                ns.Store.MarkVisited(nElwynn.id)
 
                 T.assertEqual(ns.UI.GetZoneName(1429), "Elwynn Forest", "resolves Elwynn Forest")
+                T.assertEqual(ns.UI.GetZoneName(1431), "Duskwood", "resolves Duskwood")
                 T.assertEqual(ns.UI.GetZoneName(1436), "Westfall", "resolves Westfall")
 
                 T.assertFalse(ns.UI.IsShown(), "UI starts hidden")
@@ -801,41 +807,75 @@ return function(T)
 
                 local frame = _G.HarvesterMainFrame
                 T.assertEqual(frame._summary, nil, "title bar summary is removed")
-                T.assertEqual(#frame._zoneHeaderPool, 2, "creates one group header per zone under All Zones")
+                T.assertEqual(#frame._zoneHeaderPool, 3, "creates one group header per zone under All Zones")
                 T.assertTrue(frame._zoneHeaderPool[1]:IsShown(), "first zone header is shown")
                 T.assertTrue(frame._zoneHeaderPool[2]:IsShown(), "second zone header is shown")
-                T.assertEqual(frame._zoneHeaderPool[1]._label.text, "Elwynn Forest", "current zone grouped first")
+                T.assertTrue(frame._zoneHeaderPool[3]:IsShown(), "third zone header is shown")
+                T.assertEqual(frame._zoneHeaderPool[1]._label.text, "Westfall", "current zone grouped first despite sorting last alphabetically")
                 T.assertEqual(frame._zoneHeaderPool[1]._countText.text, "1 spot", "first zone count text")
-                T.assertEqual(frame._zoneHeaderPool[2]._label.text, "Westfall", "second zone grouped alphabetically")
+                T.assertEqual(frame._zoneHeaderPool[2]._label.text, "Duskwood", "non-current zones sorted alphabetically (1st)")
+                T.assertEqual(frame._zoneHeaderPool[3]._label.text, "Elwynn Forest", "non-current zones sorted alphabetically (2nd)")
 
-                -- On open, current zone (Elwynn) is auto-expanded and other zones (Westfall) are collapsed
+                -- On open, current zone (Westfall) is auto-expanded and other zones are collapsed
                 T.assertEqual(#frame._rowPool, 1, "only current zone rows rendered on open")
                 T.assertTrue(frame._rowPool[1]:IsShown(), "current zone row is shown on open")
-                T.assertEqual(frame._rowPool[1]._node.mapID, 1429, "visible row belongs to current zone")
-                T.assertEqual(frame._rowPool[1]._locText.text, "42.5, 61.3", "grouped rows show coords without redundant zone name")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1436, "visible row belongs to current zone")
+                T.assertEqual(frame._rowPool[1]._locText.text, "31.0, 44.0", "grouped rows show coords without redundant zone name")
 
                 -- Clicking a collapsed zone header expands its rows
-                local clickHandler = frame._zoneHeaderPool[2]:GetScript("OnClick")
-                clickHandler(frame._zoneHeaderPool[2])
+                local duskwoodClick = frame._zoneHeaderPool[2]:GetScript("OnClick")
+                duskwoodClick(frame._zoneHeaderPool[2])
                 T.assertTrue(frame._rowPool[1]:IsShown(), "current zone row remains shown")
-                T.assertTrue(frame._rowPool[2]:IsShown(), "expanded Westfall row is now shown")
-                T.assertEqual(frame._rowPool[2]._node.mapID, 1436, "second row belongs to Westfall")
+                T.assertTrue(frame._rowPool[2]:IsShown(), "expanded Duskwood row is now shown")
+                T.assertEqual(frame._rowPool[2]._node.mapID, 1431, "second row belongs to Duskwood")
 
                 -- Clicking the current zone header collapses it
-                local elwynnClick = frame._zoneHeaderPool[1]:GetScript("OnClick")
-                elwynnClick(frame._zoneHeaderPool[1])
+                local westfallClick = frame._zoneHeaderPool[1]:GetScript("OnClick")
+                westfallClick(frame._zoneHeaderPool[1])
                 T.assertTrue(frame._rowPool[1]:IsShown(), "remaining expanded zone row still shown")
-                T.assertEqual(frame._rowPool[1]._node.mapID, 1436, "visible row belongs to Westfall")
-                T.assertFalse(frame._rowPool[2]:IsShown(), "collapsed Elwynn row is hidden")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1431, "visible row belongs to Duskwood")
+                T.assertFalse(frame._rowPool[2]:IsShown(), "collapsed Westfall row is hidden")
 
                 -- Re-opening resets to current zone expanded and other zones collapsed
                 ns.UI.Hide()
                 ns.UI.Show()
                 T.assertTrue(frame._rowPool[1]:IsShown(), "current zone auto-expanded on reopen")
-                T.assertEqual(frame._rowPool[1]._node.mapID, 1429, "reopened visible row belongs to current zone")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1436, "reopened visible row belongs to current zone")
                 T.assertFalse(frame._rowPool[2]:IsShown(), "other zones collapsed by default on reopen")
 
-                T.assertTrue(ns.Store.DeleteNode(1429, n1.id), "deletes single node")
+                -- Switching from All Zones to Current Zone and a specific zone renders a flat list with headers hidden
+                local selectZoneFilter = function(targetVal)
+                    local origShow = _G.POBUI.Widgets.ShowSelectMenu
+                    local picked = false
+                    _G.POBUI.Widgets.ShowSelectMenu = function(_, _, _, onSelect)
+                        picked = true
+                        onSelect(targetVal)
+                    end
+                    local dropClick = frame._zoneDrop:GetScript("OnClick")
+                    dropClick(frame._zoneDrop)
+                    _G.POBUI.Widgets.ShowSelectMenu = origShow
+                    T.assertTrue(picked, "zone dropdown invoked ShowSelectMenu")
+                end
+
+                selectZoneFilter("current")
+                for h = 1, #frame._zoneHeaderPool do
+                    T.assertFalse(frame._zoneHeaderPool[h]:IsShown(), "zone header hidden under Current Zone filter")
+                end
+                T.assertTrue(frame._rowPool[1]:IsShown(), "Current Zone row is shown")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1436, "Current Zone filter shows only Westfall")
+                T.assertEqual(frame._rowPool[1]._locText.text, "Westfall  (31.0, 44.0)", "flat Current Zone row includes zone name")
+                T.assertFalse(frame._rowPool[2]:IsShown(), "no stale extra rows under Current Zone filter")
+
+                selectZoneFilter(1429)
+                for h = 1, #frame._zoneHeaderPool do
+                    T.assertFalse(frame._zoneHeaderPool[h]:IsShown(), "zone header hidden under specific zone filter")
+                end
+                T.assertTrue(frame._rowPool[1]:IsShown(), "specific zone row is shown")
+                T.assertEqual(frame._rowPool[1]._node.mapID, 1429, "specific zone filter shows only Elwynn Forest")
+                T.assertEqual(frame._rowPool[1]._locText.text, "Elwynn Forest  (42.5, 61.3)", "flat specific zone row includes zone name")
+                T.assertFalse(frame._rowPool[2]:IsShown(), "no stale extra rows under specific zone filter")
+
+                T.assertTrue(ns.Store.DeleteNode(1429, nElwynn.id), "deletes single node")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "Elwynn node removed")
                 T.assertEqual(#ns.Store.GetNodesForMap(1436), 1, "Westfall node untouched")
 
