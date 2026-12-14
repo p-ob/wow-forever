@@ -15,7 +15,7 @@ local PENDING_CAST_TTL_SECONDS = 10
 local THANK_DELAY_MIN_SECONDS = 2.0
 local THANK_DELAY_MAX_SECONDS = 4.5
 local MAX_TRACKED_GUIDS = 200
-local CANDIDATE_TARGET_UNITS = { "target", "mouseover" }
+local CANDIDATE_TARGET_UNITS = { "target", "mouseover", "pet" }
 
 ---@type table<string, number>
 local lastThankedAtByGuid = {}
@@ -81,30 +81,30 @@ local function prunePendingCasts(now)
 end
 
 ---@param targetKeyLower string
----@return string?
+---@return string? targetGuid, boolean isKnownNonPlayer
 local function resolveTargetUnitGuid(targetKeyLower)
-    if not UnitGUID then
-        return nil
-    end
+    local matchedNonPlayer = false
     for i = 1, #CANDIDATE_TARGET_UNITS do
         local unit = CANDIDATE_TARGET_UNITS[i]
-        if Safe.TryBool(UnitIsPlayer, unit) then
-            local okName, uName, uRealm = Safe.TryCall(UnitFullName or UnitName, unit)
-            local cleanName = okName and Util.SafeString(uName) or nil
-            if cleanName then
-                local cleanRealm = Util.SafeString(uRealm)
-                local full = (cleanRealm and cleanRealm ~= "") and (cleanName .. "-" .. cleanRealm:gsub("%s+", "")) or cleanName
-                local unitKey = Util.NormalizePlayer(full)
-                if unitKey and unitKey:lower() == targetKeyLower then
-                    local guid = Safe.TryString(UnitGUID, unit)
-                    if guid and guid:sub(1, 7) == "Player-" then
-                        return guid
-                    end
+        local okName, uName, uRealm = Safe.TryCall(UnitFullName or UnitName, unit)
+        local cleanName = okName and Util.SafeString(uName) or nil
+        if cleanName then
+            local cleanRealm = Util.SafeString(uRealm)
+            local full = (cleanRealm and cleanRealm ~= "") and (cleanName .. "-" .. cleanRealm:gsub("%s+", "")) or cleanName
+            local unitKey = Util.NormalizePlayer(full)
+            if unitKey and unitKey:lower() == targetKeyLower then
+                local okPlr, isPlr = Safe.TryCall(UnitIsPlayer, unit)
+                local guid = UnitGUID and Safe.TryString(UnitGUID, unit) or nil
+                local isNonPlayerGuid = (guid ~= nil and guid ~= "" and guid:sub(1, 7) ~= "Player-")
+                if (okPlr and not isPlr) or isNonPlayerGuid then
+                    matchedNonPlayer = true
+                elseif guid and guid:sub(1, 7) == "Player-" then
+                    return guid, false
                 end
             end
         end
     end
-    return nil
+    return nil, matchedNonPlayer
 end
 
 ---@param casterGUID string
@@ -435,7 +435,10 @@ function AutoThank.OnUnitSpellcastSent(unitTarget, target, castGUID, spellID)
     prunePendingCasts(now)
 
     local targetKeyLower = targetKey:lower()
-    local targetGuid = resolveTargetUnitGuid(targetKeyLower)
+    local targetGuid, isKnownNonPlayer = resolveTargetUnitGuid(targetKeyLower)
+    if isKnownNonPlayer then
+        return false
+    end
     pendingOutgoingBuffs[castGUID] = {
         targetKey = targetKeyLower,
         targetGuid = targetGuid,

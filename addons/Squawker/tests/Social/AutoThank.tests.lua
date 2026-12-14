@@ -382,16 +382,49 @@ return function(T)
                 T.assertEqual(#env.emotes, 2, "failed/harmful casts do not suppress /thank")
                 T.assertEqual(env.emotes[2].target, "Road Druid", "Road Druid thanked after failed/harmful casts")
 
-                -- 4. After 15s reciprocal window expires, Kind Priest buffing again IS thanked
+                -- 4. Buffing a pet/NPC sharing a stranger's name does NOT suppress thanking that stranger
+                local origUnitFullName = _G.UnitFullName
+                local origUnitName = _G.UnitName
+                local origUnitIsPlayer = _G.UnitIsPlayer
+                local origUnitGUID = _G.UnitGUID
+                _G.UnitFullName = function(unit)
+                    if unit == "target" then
+                        return "Kind Priest", nil
+                    end
+                    return origUnitFullName and origUnitFullName(unit) or nil
+                end
+                _G.UnitName = _G.UnitFullName
+                _G.UnitIsPlayer = function(unit)
+                    if unit == "target" then
+                        return false
+                    end
+                    return origUnitIsPlayer and origUnitIsPlayer(unit) or false
+                end
+                _G.UnitGUID = function(unit)
+                    if unit == "target" then
+                        return "Pet-0-1001-0-0-1234-00000001"
+                    end
+                    return origUnitGUID and origUnitGUID(unit) or nil
+                end
+
                 env.setNow(1020)
+                T.assertFalse(ns.AutoThank.OnUnitSpellcastSent("player", "Kind Priest", "Cast-Pet", 1243), "buff on pet/NPC target is not tracked")
+                Mock.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-Pet", 1243)
+
+                _G.UnitFullName = origUnitFullName
+                _G.UnitName = origUnitName
+                _G.UnitIsPlayer = origUnitIsPlayer
+                _G.UnitGUID = origUnitGUID
+
+                -- 5. After 15s reciprocal window expires (and despite pet buff), Kind Priest buffing again IS thanked
                 Mock.FireEvent("UNIT_AURA", "player", {
                     addedAuras = { { auraInstanceID = 302, isHelpful = true, isHarmful = false } },
                 })
                 env.flushTimers()
-                T.assertEqual(#env.emotes, 3, "thanked once 15s reciprocal window expires")
+                T.assertEqual(#env.emotes, 3, "thanked once 15s reciprocal window expires and pet cast ignored")
                 T.assertEqual(env.emotes[3].target, "Kind Priest", "Kind Priest thanked after window expiry")
 
-                -- 5. Secret values in spellcast events are ignored safely
+                -- 6. Secret values in spellcast events are ignored safely
                 _G.hasanysecretvalues = function(...)
                     for i = 1, select("#", ...) do
                         if select(i, ...) == "__SECRET__" then
