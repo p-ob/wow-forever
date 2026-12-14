@@ -10,11 +10,17 @@ local AutoThank = {}
 ns.AutoThank = AutoThank
 
 local THANK_COOLDOWN_SECONDS = 60
-local THANK_DELAY_SECONDS = 1.0
+local THANK_DELAY_MIN_SECONDS = 2.0
+local THANK_DELAY_MAX_SECONDS = 4.5
 local MAX_TRACKED_GUIDS = 200
 
 ---@type table<string, number>
 local lastThankedAtByGuid = {}
+
+---@return number
+local function pickThankDelay()
+    return THANK_DELAY_MIN_SECONDS + (math.random() * (THANK_DELAY_MAX_SECONDS - THANK_DELAY_MIN_SECONDS))
+end
 
 ---@return number
 local function getNow()
@@ -279,7 +285,7 @@ local function processAddedAura(aura, now)
     end
 
     if C_Timer and C_Timer.After then
-        C_Timer.After(THANK_DELAY_SECONDS, sendThank)
+        C_Timer.After(pickThankDelay(), sendThank)
     else
         sendThank()
     end

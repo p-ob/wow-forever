@@ -45,8 +45,11 @@ return function(T)
         end
 
         local function flushTimers()
-            local pending = timers
-            timers = {}
+            local pending = {}
+            for i = 1, #timers do
+                pending[i] = timers[i]
+                timers[i] = nil
+            end
             for i = 1, #pending do
                 pending[i].fn()
             end
@@ -93,7 +96,9 @@ return function(T)
                     addedAuras = { { auraInstanceID = 101, isHelpful = true, isHarmful = false, isFromPlayerOrPlayerPet = true } },
                 })
                 T.assertTrue(ok1, "scheduled thank for stranger buff")
-                T.assertEqual(#env.emotes, 0, "emote delayed slightly via C_Timer.After")
+                T.assertEqual(#env.emotes, 0, "emote delayed via C_Timer.After")
+                T.assertEqual(#env.timers, 1, "one timer scheduled")
+                T.assertTrue(env.timers[1].delay >= 2.0 and env.timers[1].delay <= 4.5, "delay is randomized within 2.0-4.5s window")
                 env.flushTimers()
                 T.assertEqual(#env.emotes, 1, "one emote sent after delay")
                 T.assertEqual(env.emotes[1].token, "THANK", "uses THANK emote token")
