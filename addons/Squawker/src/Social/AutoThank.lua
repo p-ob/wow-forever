@@ -10,12 +10,21 @@ local AutoThank = {}
 ns.AutoThank = AutoThank
 
 local THANK_COOLDOWN_SECONDS = 60
+local RECIPROCAL_BUFF_WINDOW_SECONDS = 15
+local PENDING_CAST_TTL_SECONDS = 10
 local THANK_DELAY_MIN_SECONDS = 2.0
 local THANK_DELAY_MAX_SECONDS = 4.5
 local MAX_TRACKED_GUIDS = 200
+local CANDIDATE_TARGET_UNITS = { "target", "mouseover", "pet" }
 
 ---@type table<string, number>
 local lastThankedAtByGuid = {}
+---@type table<string, { targetKey: string, targetGuid?: string, sentAt: number }>
+local pendingOutgoingBuffs = {}
+---@type table<string, number>
+local recentBuffedByGuid = {}
+---@type table<string, number>
+local recentBuffedByKey = {}
 
 ---@return number
 local function pickThankDelay()
@@ -44,20 +53,78 @@ local function canPerformAutoThank()
     return true
 end
 
+---@param tbl table<string, number>
 ---@param now number
-local function pruneExpiredCooldowns(now)
+---@param ttlSeconds number
+local function pruneTimestampMap(tbl, now, ttlSeconds)
     local count = 0
-    for _ in pairs(lastThankedAtByGuid) do
+    for _ in pairs(tbl) do
         count = count + 1
     end
     if count <= MAX_TRACKED_GUIDS then
         return
     end
-    for guid, ts in pairs(lastThankedAtByGuid) do
-        if (now - ts) >= THANK_COOLDOWN_SECONDS then
-            lastThankedAtByGuid[guid] = nil
+    for k, ts in pairs(tbl) do
+        if (now - ts) >= ttlSeconds then
+            tbl[k] = nil
         end
     end
+end
+
+---@param now number
+local function prunePendingCasts(now)
+    for castGUID, entry in pairs(pendingOutgoingBuffs) do
+        if (now - entry.sentAt) >= PENDING_CAST_TTL_SECONDS then
+            pendingOutgoingBuffs[castGUID] = nil
+        end
+    end
+end
+
+---@param targetKeyLower string
+---@return string? targetGuid, boolean isKnownNonPlayer
+local function resolveTargetUnitGuid(targetKeyLower)
+    local matchedNonPlayer = false
+    for i = 1, #CANDIDATE_TARGET_UNITS do
+        local unit = CANDIDATE_TARGET_UNITS[i]
+        local okName, uName, uRealm = Safe.TryCall(UnitFullName or UnitName, unit)
+        local cleanName = okName and Util.SafeString(uName) or nil
+        if cleanName then
+            local cleanRealm = Util.SafeString(uRealm)
+            local full = (cleanRealm and cleanRealm ~= "") and (cleanName .. "-" .. cleanRealm:gsub("%s+", "")) or cleanName
+            local unitKey = Util.NormalizePlayer(full)
+            if unitKey and unitKey:lower() == targetKeyLower then
+                local okPlr, isPlr = Safe.TryCall(UnitIsPlayer, unit)
+                local guid = UnitGUID and Safe.TryString(UnitGUID, unit) or nil
+                local isNonPlayerGuid = (guid ~= nil and guid ~= "" and guid:sub(1, 7) ~= "Player-")
+                if (okPlr and not isPlr) or isNonPlayerGuid then
+                    matchedNonPlayer = true
+                elseif guid and guid:sub(1, 7) == "Player-" then
+                    return guid, false
+                end
+            end
+        end
+    end
+    return nil, matchedNonPlayer
+end
+
+---@param casterGUID string
+---@param playerKey string
+---@param now number
+---@return boolean
+local function wasRecentlyBuffedBySelf(casterGUID, playerKey, now)
+    if casterGUID then
+        local guidAt = recentBuffedByGuid[casterGUID]
+        if guidAt and (now - guidAt) < RECIPROCAL_BUFF_WINDOW_SECONDS then
+            return true
+        end
+    end
+    if type(playerKey) == "string" and playerKey ~= "" then
+        local keyAt = recentBuffedByKey[playerKey:lower()]
+        if keyAt and (now - keyAt) < RECIPROCAL_BUFF_WINDOW_SECONDS then
+            return true
+        end
+    end
+    return false
 end
 
 ---@param casterGUID string
@@ -273,9 +340,12 @@ local function processAddedAura(aura, now)
     if isFriendOrIgnored(casterGUID) then
         return false
     end
+    if wasRecentlyBuffedBySelf(casterGUID, playerKey, now) then
+        return false
+    end
 
     lastThankedAtByGuid[casterGUID] = now
-    pruneExpiredCooldowns(now)
+    pruneTimestampMap(lastThankedAtByGuid, now, THANK_COOLDOWN_SECONDS)
 
     local function sendThank()
         if not canPerformAutoThank() then
@@ -328,6 +398,98 @@ function AutoThank.OnUnitAura(unitTarget, updateInfo)
     return thankedAny
 end
 
+---@param unitTarget any
+---@param target any
+---@param castGUID any
+---@param spellID any
+---@return boolean tracked
+function AutoThank.OnUnitSpellcastSent(unitTarget, target, castGUID, spellID)
+    if Safe.HasAnySecret(unitTarget, target, castGUID, spellID) then
+        return false
+    end
+    if unitTarget ~= "player" then
+        return false
+    end
+    if not (Store.GetAutoThankStrangerBuffs and Store.GetAutoThankStrangerBuffs()) then
+        return false
+    end
+    if type(target) ~= "string" or target == "" or type(castGUID) ~= "string" or castGUID == "" then
+        return false
+    end
+    if C_Spell and C_Spell.IsSpellHelpful and type(spellID) == "number" then
+        local okHelpful, isHelpful = Safe.TryCall(C_Spell.IsSpellHelpful, spellID)
+        if okHelpful and isHelpful == false then
+            return false
+        end
+    end
+
+    local targetKey = Util.NormalizePlayer(target)
+    if type(targetKey) ~= "string" or targetKey == "" then
+        return false
+    end
+    if Util.IsSelfPlayer(targetKey) then
+        return false
+    end
+
+    local now = getNow()
+    prunePendingCasts(now)
+
+    local targetKeyLower = targetKey:lower()
+    local targetGuid, isKnownNonPlayer = resolveTargetUnitGuid(targetKeyLower)
+    if isKnownNonPlayer then
+        return false
+    end
+    pendingOutgoingBuffs[castGUID] = {
+        targetKey = targetKeyLower,
+        targetGuid = targetGuid,
+        sentAt = now,
+    }
+    return true
+end
+
+---@param unitTarget any
+---@param castGUID any
+---@return boolean recorded
+function AutoThank.OnUnitSpellcastSucceeded(unitTarget, castGUID)
+    if Safe.HasAnySecret(unitTarget, castGUID) then
+        return false
+    end
+    if unitTarget ~= "player" or type(castGUID) ~= "string" or castGUID == "" then
+        return false
+    end
+    local pending = pendingOutgoingBuffs[castGUID]
+    if not pending then
+        return false
+    end
+    pendingOutgoingBuffs[castGUID] = nil
+
+    local now = getNow()
+    if pending.targetGuid then
+        recentBuffedByGuid[pending.targetGuid] = now
+        pruneTimestampMap(recentBuffedByGuid, now, RECIPROCAL_BUFF_WINDOW_SECONDS)
+    end
+    if pending.targetKey then
+        recentBuffedByKey[pending.targetKey] = now
+        pruneTimestampMap(recentBuffedByKey, now, RECIPROCAL_BUFF_WINDOW_SECONDS)
+    end
+    return true
+end
+
+---@param unitTarget any
+---@param castGUID any
+function AutoThank.OnUnitSpellcastFailed(unitTarget, castGUID)
+    if Safe.HasAnySecret(unitTarget, castGUID) then
+        return
+    end
+    if unitTarget ~= "player" or type(castGUID) ~= "string" or castGUID == "" then
+        return
+    end
+    pendingOutgoingBuffs[castGUID] = nil
+end
+
 function AutoThank.ResetCooldowns()
     lastThankedAtByGuid = {}
+    pendingOutgoingBuffs = {}
+    recentBuffedByGuid = {}
+    recentBuffedByKey = {}
 end
