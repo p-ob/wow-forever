@@ -203,6 +203,15 @@ local state = {
 ---@param delta integer
 ---@return number
 local function stepValue(list, current, delta)
+    if #list == 0 then
+        return current
+    end
+    if current > list[#list] then
+        return delta > 0 and current or list[#list]
+    end
+    if current < list[1] then
+        return delta < 0 and current or list[1]
+    end
     local bestIdx = 1
     local bestDiff = math.huge
     for i = 1, #list do
