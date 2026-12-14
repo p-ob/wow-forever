@@ -1228,6 +1228,17 @@ end
 
 for i = 1, #FRIENDS_EVENTS do HANDLERS[FRIENDS_EVENTS[i]] = onFriendsEvent end
 for i = 1, #PARTY_SYNC_EVENTS do HANDLERS[PARTY_SYNC_EVENTS[i]] = schedulePartySync end
+HANDLERS.UNIT_NAME_UPDATE = function(_, unitTarget)
+    if Util.HasSecret(unitTarget) or type(unitTarget) ~= "string" then
+        return
+    end
+    if not (unitTarget:match("^party%d+$") or unitTarget:match("^raid%d+$")) then
+        return
+    end
+    if isInAnyGroup() then
+        schedulePartySync()
+    end
+end
 HANDLERS.ZONE_CHANGED_NEW_AREA = function()
     if ns._ChatUI and ns._ChatUI.RecordLiveZone then
         ns._ChatUI.RecordLiveZone(getCurrentZoneName())

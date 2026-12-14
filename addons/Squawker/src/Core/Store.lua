@@ -251,20 +251,54 @@ local function isSamePlayerSurnameVariant(existing, candidate)
     return false
 end
 
+---@param name? string
+---@return boolean
+local function isPlaceholderName(name)
+    if type(name) ~= "string" then
+        return true
+    end
+    local trimmed = name:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then
+        return true
+    end
+    local base = trimmed:match("^([^%-]+)") or trimmed
+    local lower = base:lower()
+    if lower == "unknown" then
+        return true
+    end
+    local unkObj = _G["UNKNOWNOBJECT"]
+    if type(unkObj) == "string" and unkObj ~= "" and lower == unkObj:lower() then
+        return true
+    end
+    local unk = _G["UNKNOWN"]
+    if type(unk) == "string" and unk ~= "" and lower == unk:lower() then
+        return true
+    end
+    return false
+end
+
 ---@param existing? string
 ---@param candidate string
 ---@return string
 local function pickBestDisplayName(existing, candidate)
-    if type(existing) ~= "string" or existing == "" then
+    local existingBlank = isPlaceholderName(existing)
+    local candidateBlank = isPlaceholderName(candidate)
+    if existingBlank then
+        if not candidateBlank then
+            return candidate
+        end
+        if type(existing) == "string" and existing ~= "" then
+            return existing
+        end
         return candidate
     end
-    if type(candidate) ~= "string" or candidate == "" then
-        return existing
+    if candidateBlank then
+        return existing --[[@as string]]
     end
     -- Preserve WoW: Forever full "First Last" names over first-name-only UnitName variants,
     -- while still allowing genuine character renames (including "First Last" -> "Newname").
     if isSamePlayerSurnameVariant(existing, candidate) then
-        return existing
+        return existing --[[@as string]]
     end
     return candidate
 end
@@ -483,6 +517,12 @@ function Store.TrackMessageLineID(msg, lineID)
     if msg and type(lineID) == "number" and lineID > 0 then
         sessionMessageLineIDs[msg] = lineID
     end
+end
+
+---@param name? string
+---@return boolean
+function Store.IsPlaceholderName(name)
+    return isPlaceholderName(name)
 end
 
 ---@param existing? string

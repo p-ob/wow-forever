@@ -34,6 +34,11 @@ local function dedupePartyMembers(thread)
     local function preferSecond(a, b)
         local aName = a.name or a.key or ""
         local bName = b.name or b.key or ""
+        local aPlaceholder = Store.IsPlaceholderName(aName)
+        local bPlaceholder = Store.IsPlaceholderName(bName)
+        if aPlaceholder ~= bPlaceholder then
+            return aPlaceholder
+        end
         local aSpace = aName:find(" ", 1, true) ~= nil
         local bSpace = bName:find(" ", 1, true) ~= nil
         if bSpace and not aSpace then
@@ -94,10 +99,28 @@ local function dedupePartyMembers(thread)
         end
     end
 
-    -- Backfill GUIDs from db.players where known
+    -- Backfill GUIDs and repair placeholder display names (e.g. "Unknown") from db.players or key
     for key, m in pairs(thread.members) do
-        if not m.guid and db and db.players and db.players[key] and db.players[key].guid then
-            m.guid = db.players[key].guid
+        local p = db and db.players and db.players[key] or nil
+        if not m.guid and p and p.guid then
+            m.guid = p.guid
+        end
+        if Store.IsPlaceholderName(m.name) then
+            local resolved = nil
+            if p and not Store.IsPlaceholderName(p.name) then
+                resolved = p.name
+            elseif m.guid then
+                local _, byGuidPlayer = Store.FindPlayerByGUID(m.guid)
+                if byGuidPlayer and not Store.IsPlaceholderName(byGuidPlayer.name) then
+                    resolved = byGuidPlayer.name
+                end
+            end
+            if (not resolved) and not Store.IsPlaceholderName(key) then
+                resolved = key
+            end
+            if resolved then
+                m.name = resolved
+            end
         end
     end
 
@@ -278,6 +301,7 @@ local function snapshotGroupMembers(thread)
     local presentKeys = {}
     local presentGuids = {}
     local sawSecret = false
+    local sawUnresolved = false
     local snapshotCount = 0
 
     for i = 1, #units do
@@ -289,123 +313,135 @@ local function snapshotGroupMembers(thread)
             if Safe.HasAnySecret(uName, uRealm, classToken, guid) then
                 sawSecret = true
             elseif type(uName) == "string" and uName ~= "" then
-                local full = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm) or uName
                 local validGuid = (type(guid) == "string" and guid ~= "") and guid or nil
+                local uNameIsPlaceholder = Store.IsPlaceholderName(uName)
+                local full = (not uNameIsPlaceholder)
+                    and ((type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm) or uName)
+                    or nil
                 -- Prefer GetPlayerInfoByGUID so WoW: Forever surnames are preserved even for non-friends
                 if validGuid then
                     local okG, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, validGuid)
-                    if okG and type(infoName) == "string" and infoName ~= "" then
-                        local bestName = Store.PickBestDisplayName(uName, infoName)
+                    if okG and type(infoName) == "string" and not Store.IsPlaceholderName(infoName) then
+                        local bestName = uNameIsPlaceholder and infoName or Store.PickBestDisplayName(uName, infoName)
                         local realm = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or uRealm
                         full = (type(realm) == "string" and realm ~= "") and (bestName .. "-" .. realm) or bestName
                     end
                 end
-                local memberKey, displayName = Util.NormalizePlayer(full)
+                local memberKey, displayName = nil, nil
+                if full then
+                    memberKey, displayName = Util.NormalizePlayer(full)
+                end
                 if validGuid then
                     local existingKey, existingPlayer = Store.FindPlayerByGUID(validGuid)
                     if existingKey and existingPlayer then
                         memberKey = existingKey
-                        displayName = Store.PickBestDisplayName(existingPlayer.name, displayName)
+                        displayName = displayName
+                            and Store.PickBestDisplayName(existingPlayer.name, displayName)
+                            or existingPlayer.name
                         if not classToken then
                             classToken = existingPlayer.class
                         end
                     end
                     presentGuids[validGuid] = true
                 end
-                presentKeys[memberKey:lower()] = true
-                snapshotCount = snapshotCount + 1
+                if not memberKey or not displayName or Store.IsPlaceholderName(displayName) then
+                    sawUnresolved = true
+                else
+                    presentKeys[memberKey:lower()] = true
+                    snapshotCount = snapshotCount + 1
 
-                local isOffline = nil
-                if unit ~= "player" and UnitIsConnected then
-                    local connected = UnitIsConnected(unit)
-                    if not Util.HasSecret(connected) and connected == false then
-                        isOffline = true
+                    local isOffline = nil
+                    if unit ~= "player" and UnitIsConnected then
+                        local connected = UnitIsConnected(unit)
+                        if not Util.HasSecret(connected) and connected == false then
+                            isOffline = true
+                        end
                     end
-                end
 
-                local uRace = nil
-                local okRace, _, engRace = Safe.TryCall(UnitRace, unit)
-                if okRace and type(engRace) == "string" and engRace ~= "" then
-                    uRace = engRace
-                end
-                local sx = Safe.TryNumber(UnitSex, unit)
-                local uSex = (sx == 2 or sx == 3) and sx or nil
-                local lvl = Safe.TryNumber(UnitLevel, unit)
-                local uLevel = (lvl and lvl > 0) and lvl or nil
-                local isLeader = Safe.TryBool(UnitIsGroupLeader, unit) and true or nil
-                local isAssistant = (not isLeader) and (Safe.TryBool(UnitIsGroupAssistant, unit) and true or nil) or nil
-                local mark = Safe.TryNumber(GetRaidTargetIndex, unit)
-                local raidTarget = (mark and mark >= 1 and mark <= 8) and mark or nil
-
-                local uRole = raidRoleByUnit[unit]
-                if not uRole then
-                    local assigned = Safe.TryString(UnitGroupRolesAssigned, unit)
-                    if assigned == "TANK" or assigned == "HEALER" or assigned == "DAMAGER" then
-                        uRole = assigned
+                    local uRace = nil
+                    local okRace, _, engRace = Safe.TryCall(UnitRace, unit)
+                    if okRace and type(engRace) == "string" and engRace ~= "" then
+                        uRace = engRace
                     end
-                end
+                    local sx = Safe.TryNumber(UnitSex, unit)
+                    local uSex = (sx == 2 or sx == 3) and sx or nil
+                    local lvl = Safe.TryNumber(UnitLevel, unit)
+                    local uLevel = (lvl and lvl > 0) and lvl or nil
+                    local isLeader = Safe.TryBool(UnitIsGroupLeader, unit) and true or nil
+                    local isAssistant = (not isLeader) and (Safe.TryBool(UnitIsGroupAssistant, unit) and true or nil) or nil
+                    local mark = Safe.TryNumber(GetRaidTargetIndex, unit)
+                    local raidTarget = (mark and mark >= 1 and mark <= 8) and mark or nil
 
-                local uGhost = Safe.TryBool(UnitIsGhost, unit) and true or nil
-                local uDead = (uGhost or raidDeadByUnit[unit]) and true or nil
-                if not uDead and Safe.TryBool(UnitIsDeadOrGhost, unit) then
-                    uDead = true
-                end
+                    local uRole = raidRoleByUnit[unit]
+                    if not uRole then
+                        local assigned = Safe.TryString(UnitGroupRolesAssigned, unit)
+                        if assigned == "TANK" or assigned == "HEALER" or assigned == "DAMAGER" then
+                            uRole = assigned
+                        end
+                    end
 
-                local uZone = raidZoneByUnit[unit]
-                if not uZone then
-                    if unit == "player" then
-                        uZone = selfZone
-                    elseif C_Map then
-                        local mapID = Safe.TryNumber(C_Map.GetBestMapForUnit, unit)
-                        if mapID and mapID > 0 then
-                            local okMI, mapInfo = Safe.TryCall(C_Map.GetMapInfo, mapID)
-                            if okMI and type(mapInfo) == "table" and not Safe.IsSecret(mapInfo.name) and type(mapInfo.name) == "string" and mapInfo.name ~= "" then
-                                uZone = mapInfo.name
+                    local uGhost = Safe.TryBool(UnitIsGhost, unit) and true or nil
+                    local uDead = (uGhost or raidDeadByUnit[unit]) and true or nil
+                    if not uDead and Safe.TryBool(UnitIsDeadOrGhost, unit) then
+                        uDead = true
+                    end
+
+                    local uZone = raidZoneByUnit[unit]
+                    if not uZone then
+                        if unit == "player" then
+                            uZone = selfZone
+                        elseif C_Map then
+                            local mapID = Safe.TryNumber(C_Map.GetBestMapForUnit, unit)
+                            if mapID and mapID > 0 then
+                                local okMI, mapInfo = Safe.TryCall(C_Map.GetMapInfo, mapID)
+                                if okMI and type(mapInfo) == "table" and not Safe.IsSecret(mapInfo.name) and type(mapInfo.name) == "string" and mapInfo.name ~= "" then
+                                    uZone = mapInfo.name
+                                end
                             end
                         end
                     end
-                end
 
-                local existingMember = thread.members[memberKey]
-                local subgroup = raidSubgroupByUnit[unit] or (existingMember and existingMember.subgroup) or nil
-                if existingMember then
-                    existingMember.key = memberKey
-                    existingMember.name = Store.PickBestDisplayName(existingMember.name, displayName)
-                    existingMember.class = classToken or existingMember.class
-                    existingMember.guid = validGuid or existingMember.guid
-                    existingMember.race = uRace or existingMember.race
-                    existingMember.sex = uSex or existingMember.sex
-                    existingMember.level = uLevel or existingMember.level
-                    existingMember.isLeader = isLeader
-                    existingMember.isAssistant = isAssistant
-                    existingMember.subgroup = subgroup
-                    existingMember.raidTarget = raidTarget
-                    existingMember.role = uRole or existingMember.role
-                    existingMember.isDead = uDead
-                    existingMember.isGhost = uGhost
-                    existingMember.zone = uZone or existingMember.zone
-                    existingMember.left = nil
-                    existingMember.offline = isOffline
-                else
-                    thread.members[memberKey] = {
-                        key = memberKey,
-                        name = displayName,
-                        class = classToken,
-                        guid = validGuid,
-                        race = uRace,
-                        sex = uSex,
-                        level = uLevel,
-                        isLeader = isLeader,
-                        isAssistant = isAssistant,
-                        subgroup = subgroup,
-                        raidTarget = raidTarget,
-                        role = uRole,
-                        isDead = uDead,
-                        isGhost = uGhost,
-                        zone = uZone,
-                        left = nil,
-                        offline = isOffline,
-                    }
+                    local existingMember = thread.members[memberKey]
+                    local subgroup = raidSubgroupByUnit[unit] or (existingMember and existingMember.subgroup) or nil
+                    if existingMember then
+                        existingMember.key = memberKey
+                        existingMember.name = Store.PickBestDisplayName(existingMember.name, displayName)
+                        existingMember.class = classToken or existingMember.class
+                        existingMember.guid = validGuid or existingMember.guid
+                        existingMember.race = uRace or existingMember.race
+                        existingMember.sex = uSex or existingMember.sex
+                        existingMember.level = uLevel or existingMember.level
+                        existingMember.isLeader = isLeader
+                        existingMember.isAssistant = isAssistant
+                        existingMember.subgroup = subgroup
+                        existingMember.raidTarget = raidTarget
+                        existingMember.role = uRole or existingMember.role
+                        existingMember.isDead = uDead
+                        existingMember.isGhost = uGhost
+                        existingMember.zone = uZone or existingMember.zone
+                        existingMember.left = nil
+                        existingMember.offline = isOffline
+                    else
+                        thread.members[memberKey] = {
+                            key = memberKey,
+                            name = displayName,
+                            class = classToken,
+                            guid = validGuid,
+                            race = uRace,
+                            sex = uSex,
+                            level = uLevel,
+                            isLeader = isLeader,
+                            isAssistant = isAssistant,
+                            subgroup = subgroup,
+                            raidTarget = raidTarget,
+                            role = uRole,
+                            isDead = uDead,
+                            isGhost = uGhost,
+                            zone = uZone,
+                            left = nil,
+                            offline = isOffline,
+                        }
+                    end
                 end
             end
         end
@@ -414,7 +450,7 @@ local function snapshotGroupMembers(thread)
     dedupePartyMembers(thread)
 
     -- Mark members no longer in the live roster as departed (kept for archived run history)
-    if thread.active and (not sawSecret) and snapshotCount > 0 then
+    if thread.active and (not sawSecret) and (not sawUnresolved) and snapshotCount > 0 then
         for key, m in pairs(thread.members) do
             local p = db.players and db.players[key] or nil
             local isSelf = Util.IsSelfPlayer(key, p)
