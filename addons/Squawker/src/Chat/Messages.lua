@@ -1152,6 +1152,52 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
         }
     end
 
+    local MIN_ZONE_DWELL_SECONDS = 10
+    ---@type table<SquawkerRenderedLine, { zone: string, enteredAt?: integer, prevZone?: string }>
+    local dividerMeta = {}
+
+    ---@param targetLines SquawkerRenderedLine[]
+    ---@param trans { zone: string, enteredAt?: integer, enteredSeq?: integer, channels?: string[], isCurrent: boolean }
+    ---@param currentPrevZone? string
+    ---@return string? nextPrevZone, SquawkerRenderedLine? activeDiv
+    local function appendLiveZoneDivider(targetLines, trans, currentPrevZone)
+        local prevDiv = targetLines[#targetLines]
+        local prevMeta = prevDiv and dividerMeta[prevDiv] or nil
+        if prevMeta and prevMeta.enteredAt and trans.enteredAt
+            and (trans.enteredAt - prevMeta.enteredAt) < MIN_ZONE_DWELL_SECONDS
+        then
+            table.remove(targetLines)
+            dividerMeta[prevDiv] = nil
+            currentPrevZone = prevMeta.prevZone
+        end
+
+        if trans.zone == currentPrevZone then
+            local tail = targetLines[#targetLines]
+            local tailMeta = tail and dividerMeta[tail] or nil
+            if trans.isCurrent and tail and tailMeta and tailMeta.zone == trans.zone then
+                local updated = makeLiveZoneDivider(trans)
+                targetLines[#targetLines] = updated
+                dividerMeta[tail] = nil
+                dividerMeta[updated] = {
+                    zone = trans.zone,
+                    enteredAt = tailMeta.enteredAt,
+                    prevZone = tailMeta.prevZone,
+                }
+                return currentPrevZone, updated
+            end
+            return currentPrevZone, nil
+        end
+
+        local liveDiv = makeLiveZoneDivider(trans)
+        table.insert(targetLines, liveDiv)
+        dividerMeta[liveDiv] = {
+            zone = trans.zone,
+            enteredAt = trans.enteredAt,
+            prevZone = currentPrevZone,
+        }
+        return trans.zone, liveDiv
+    end
+
     local totalCount = #lines
     if totalCount == 0 then
         if #zoneTransitions > 0 then
@@ -1159,11 +1205,7 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
             local emptyDisplay = {}
             local lastEmptyZone = nil
             for tIdx = 1, #zoneTransitions do
-                local trans = zoneTransitions[tIdx]
-                if trans.zone ~= lastEmptyZone then
-                    table.insert(emptyDisplay, makeLiveZoneDivider(trans))
-                    lastEmptyZone = trans.zone
-                end
+                lastEmptyZone = appendLiveZoneDivider(emptyDisplay, zoneTransitions[tIdx], lastEmptyZone)
             end
             return emptyDisplay
         end
@@ -1236,19 +1278,20 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
             end
             nextTransIdx = nextTransIdx + 1
             local allowBeforeFirst = (startIdx == 1 and i == startIdx and trans.isCurrent and entry.zone == nil)
-            if trans.zone ~= prevZone and (prevZone ~= nil or prevTs ~= nil or allowBeforeFirst) then
-                local liveDiv = makeLiveZoneDivider(trans)
-                table.insert(displayLines, liveDiv)
-                prevZone = trans.zone
-                currentZoneDivider = liveDiv
-                currentZoneName = trans.zone
-                currentZoneTs = (not trans.isCurrent) and trans.enteredAt or nil
-                currentZoneChannels = {}
-                currentZoneChannelSeen = {}
-                if type(trans.channels) == "table" then
-                    for c = 1, #trans.channels do
-                        currentZoneChannelSeen[trans.channels[c]] = true
-                        table.insert(currentZoneChannels, trans.channels[c])
+            if prevZone ~= nil or prevTs ~= nil or allowBeforeFirst then
+                local nextPrev, liveDiv = appendLiveZoneDivider(displayLines, trans, prevZone)
+                prevZone = nextPrev
+                if liveDiv then
+                    currentZoneDivider = liveDiv
+                    currentZoneName = trans.zone
+                    currentZoneTs = (not trans.isCurrent) and trans.enteredAt or nil
+                    currentZoneChannels = {}
+                    currentZoneChannelSeen = {}
+                    if type(trans.channels) == "table" then
+                        for c = 1, #trans.channels do
+                            currentZoneChannelSeen[trans.channels[c]] = true
+                            table.insert(currentZoneChannels, trans.channels[c])
+                        end
                     end
                 end
             end
@@ -1311,10 +1354,7 @@ function ChatUI.BuildDisplayLines(lines, includeCurrentFooter, liveShard, liveZo
     while nextTransIdx <= totalTrans do
         local trans = zoneTransitions[nextTransIdx]
         nextTransIdx = nextTransIdx + 1
-        if trans.zone ~= prevZone then
-            table.insert(displayLines, makeLiveZoneDivider(trans))
-            prevZone = trans.zone
-        end
+        prevZone = appendLiveZoneDivider(displayLines, trans, prevZone)
     end
 
     if liveShard and liveShard ~= "" and liveShard ~= prevShard then

@@ -335,13 +335,14 @@ return function(T)
 
                 setZone("Badlands")
                 ns.Store.RecordMessage("WYB Summon to LHC", "Scruffy-Camelot", "LookingForGroup", "LookingForGroup", "Player-1001-00001111", 201)
+                local travelStart = time()
                 setZone("Searing Gorge")
-                ChatUI.RecordLiveZone("Searing Gorge")
+                ChatUI.RecordLiveZone("Searing Gorge", travelStart)
                 setZone("Burning Steppes")
-                ChatUI.RecordLiveZone("Burning Steppes")
+                ChatUI.RecordLiveZone("Burning Steppes", travelStart + 20)
                 ns.Store.RecordMessage("WTB TB SUMM", "Quick-Camelot", "LookingForGroup", "LookingForGroup", "Player-1001-00002222", 202)
                 setZone("Redridge Mountains")
-                ChatUI.RecordLiveZone("Redridge Mountains")
+                ChatUI.RecordLiveZone("Redridge Mountains", travelStart + 40)
 
                 ChatUI.state.activeThreadId = "all"
                 ChatUI.RenderActiveConversation()
@@ -353,10 +354,43 @@ return function(T)
                         table.insert(dividerLabels, row.sessionLabel:GetText())
                     end
                 end
-                T.assertEqual(#dividerLabels, 3, "all 3 passed zones remain visible in All Chat")
+                T.assertEqual(#dividerLabels, 3, "all 3 passed zones with >=10s dwell remain visible in All Chat")
                 T.assertTrue(dividerLabels[1]:find("Entered Searing Gorge", 1, true) ~= nil, "1st divider is Searing Gorge")
                 T.assertTrue(dividerLabels[2]:find("Entered Burning Steppes", 1, true) ~= nil, "2nd divider is Burning Steppes")
                 T.assertEqual(dividerLabels[3], "Entered Redridge Mountains · 3 channels", "3rd divider is current Redridge Mountains")
+
+                -- Rapid border ping-ponging (<10s dwell without messages) collapses cleanly
+                local flightHistory = {
+                    { zone = "Deadwind Pass", enteredAt = base + 100, enteredSeq = 1, channels = channels3 },
+                    { zone = "Duskwood", enteredAt = base + 125, enteredSeq = 3, channels = channels3 },
+                    { zone = "Elwynn Forest", enteredAt = base + 147, enteredSeq = 4, channels = channels3 },
+                    { zone = "Duskwood", enteredAt = base + 148, enteredSeq = 5, channels = channels3 },
+                    { zone = "Elwynn Forest", enteredAt = base + 149, enteredSeq = 6, channels = channels3 },
+                    { zone = "Duskwood", enteredAt = base + 150, enteredSeq = 7, channels = channels3 },
+                    { zone = "Elwynn Forest", enteredAt = base + 151, enteredSeq = 8, channels = channels3 },
+                    { zone = "Redridge Mountains", enteredAt = base + 153, enteredSeq = 9, channels = channels3 },
+                }
+                local flightLines = {
+                    { line = "msg before", timestamp = base + 90, eventSeq = 0, isMatch = false },
+                    { line = "lfg in deadwind", timestamp = base + 118, eventSeq = 2, isMatch = false },
+                }
+                local flightOut = ChatUI.BuildDisplayLines(flightLines, false, nil, "Redridge Mountains", channels3, base + 153, 9, flightHistory)
+                T.assertEqual(#flightOut, 5, "collapses all <10s Elwynn/Duskwood bounces down to real travel milestones")
+                T.assertEqual(flightOut[1].line, "msg before", "msg before")
+                T.assertTrue(flightOut[2].line:find("Entered Deadwind Pass", 1, true) ~= nil, "Deadwind Pass kept (message followed)")
+                T.assertEqual(flightOut[3].line, "lfg in deadwind", "LFG message preserved")
+                T.assertTrue(flightOut[4].line:find("Entered Duskwood", 1, true) ~= nil, "Duskwood kept (>=10s dwell)")
+                T.assertEqual(flightOut[5].line, "Entered Redridge Mountains · 3 channels", "Redridge Mountains is live footer without Elwynn bounce spam")
+
+                -- Ping-ponging back into the same zone as the current zone updates the existing divider instead of duplicating it
+                local bounceBackHistory = {
+                    { zone = "Duskwood", enteredAt = base + 200, enteredSeq = 1, channels = channels3 },
+                    { zone = "Elwynn Forest", enteredAt = base + 220, enteredSeq = 2, channels = channels3 },
+                    { zone = "Duskwood", enteredAt = base + 222, enteredSeq = 3, channels = channels3 },
+                }
+                local bounceOut = ChatUI.BuildDisplayLines({}, false, nil, "Duskwood", channels3, base + 222, 3, bounceBackHistory)
+                T.assertEqual(#bounceOut, 1, "returning to Duskwood after 2s bounce does not duplicate divider")
+                T.assertEqual(bounceOut[1].line, "Entered Duskwood · 3 channels", "existing Duskwood divider promoted to live footer")
             end,
         },
         {
