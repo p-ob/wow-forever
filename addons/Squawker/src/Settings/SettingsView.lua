@@ -1245,7 +1245,7 @@ function SettingsWindow.Mount(parentPane)
         y,
         "Auto-thank strangers who buff you",
         "Auto-Thank Stranger Buffs",
-        "Automatically performs a /thank emote when a player outside your party, raid, guild, and friends list casts a buff on you (60s cooldown per player).",
+        "Automatically performs a /thank emote after a short random delay when a player outside your party, raid, guild, and friends list casts a buff on you (60s cooldown per player).",
         function(checked)
             if Store.SetAutoThankStrangerBuffs then
                 Store.SetAutoThankStrangerBuffs(checked)
