@@ -695,6 +695,26 @@ return function(T)
                 Mock.FlushTimers()
                 local allConfirmedText = ns._ChatUI.state.msgPool[ns._ChatUI.state.msgDisplayCount].text:GetText()
                 T.assertEqual(allConfirmedText, allPendingText, "All Chat confirmed DM matches optimistic line identically")
+
+                -- Battle.net whisper with WoW item hyperlink reconciles when BNet strips escape codes
+                Mock.Stub("BNSendWhisper", function() end)
+                Mock.Stub("C_BattleNet", {
+                    GetAccountInfoByID = function(id)
+                        if id == 77 then
+                            return { bnetAccountID = 77, accountName = "rastarockit", battleTag = "rastarockit#1234" }
+                        end
+                        return nil
+                    end,
+                })
+                ns.Store.RecordBNetMessage("rastarockit#1234", "rastarockit", "rastarockit#1234", 77, "yes", false, 4006)
+                ns._ChatUI.SelectThread("bnet:rastarockit#1234")
+                input:SetText("|cff1eff00|Hitem:14174::::::::60:::::::|h[Glyphed Bracers]|h|r you want?")
+                input:GetScript("OnEnterPressed")(input)
+                T.assertEqual(#ns._ChatUI.state.pendingSends, 1, "BNet item-link message queued as pending")
+                Mock.FireEvent("CHAT_MSG_BN_WHISPER_INFORM", "[Glyphed Bracers] you want?", "rastarockit", "", "", "", "", 0, 0, "", 0, 4007, nil, 77)
+                Mock.FlushTimers()
+                T.assertEqual(#ns._ChatUI.state.pendingSends, 0, "BNet plain-text echo consumes pending item-link message")
+                T.assertEqual(ns._ChatUI.state.msgDisplayCount, 2, "BNet thread shows 2 messages (no duplicate optimistic row)")
             end,
         },
         {

@@ -105,6 +105,16 @@ function ChatUI.ConsumePendingSend(threadId, rawText)
             return true
         end
     end
+    local strippedNeedle = Util.Trim(Util.StripChatFormatting(needle))
+    if strippedNeedle ~= "" then
+        for i = 1, #list do
+            local p = list[i]
+            if p.threadId == threadId and Util.Trim(Util.StripChatFormatting(p.text)) == strippedNeedle then
+                table.remove(list, i)
+                return true
+            end
+        end
+    end
     return false
 end
 
