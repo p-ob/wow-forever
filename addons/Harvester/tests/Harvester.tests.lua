@@ -556,6 +556,7 @@ return function(T)
                 T.assertTrue(ns.Professions.ShouldShowCategory("mining", db), "mining visible")
                 T.assertFalse(ns.Professions.ShouldShowCategory("herbalism", db), "herbalism hidden")
                 T.assertFalse(ns.Professions.ShouldShowCategory("fishing", db), "fishing hidden")
+                T.assertTrue(ns.Professions.ShouldShowCategory("treasure", db), "treasure chests visible in auto mode")
 
                 local missing = ns.Professions.GetMissingTrackings()
                 T.assertEqual(#missing, 1, "only Find Minerals flagged missing")
@@ -695,7 +696,7 @@ return function(T)
         {
             name = "records mined vein from spellcast events and ignores secret values",
             fn = function()
-                local ns, _, printed = loadHarvester()
+                local ns, state, printed = loadHarvester()
 
                 ns.Recorder.OnSpellCastSent("player", "Copper Vein", "cast-1", 2575)
                 ns.Recorder.OnSpellCastSucceeded("player", "cast-1", 2575)
@@ -715,6 +716,29 @@ return function(T)
                 local afterSecret = ns.Store.GetNodesForMap(1429)
                 T.assertEqual(#afterSecret, 1, "secret value handled safely without throwing")
                 T.assertEqual(afterSecret[1].name, "Copper Vein", "secret target did not overwrite node name")
+
+                -- Pick Lock records world footlockers & Practice Lockbox, but ignores bag lockboxes
+                ns.Recorder.OnSpellCastSent("player", "Waterlogged Footlocker", "cast-lock-1", 1804)
+                ns.Recorder.OnSpellCastSucceeded("player", "cast-lock-1", 1804)
+                ns.Recorder.OnSpellCastSent("player", "Iron Lockbox", "cast-lock-bag", 1804)
+                ns.Recorder.OnSpellCastSucceeded("player", "cast-lock-bag", 1804)
+                local afterLock = ns.Store.GetNodesForMap(1429)
+                T.assertEqual(#afterLock, 2, "recorded Waterlogged Footlocker and ignored bag Iron Lockbox")
+                T.assertEqual(afterLock[2].category, "treasure", "footlocker categorized as treasure")
+                T.assertEqual(afterLock[2].name, "Waterlogged Footlocker", "footlocker name preserved")
+
+                -- Requires Lockpicking records chests/footlockers (with count 0) but skips locked doors
+                _G.GameTooltipTextLeft1 = { GetText = function() return "Shadowforge Lock" end }
+                ns.Recorder.OnUIErrorMessage(1, "Requires Lockpicking (250)")
+                T.assertEqual(#ns.Store.GetNodesForMap(1429), 2, "locked door ignored on Requires Lockpicking")
+
+                state.px = 0.65
+                _G.GameTooltipTextLeft1 = { GetText = function() return "Mossy Footlocker" end }
+                ns.Recorder.OnUIErrorMessage(1, "Requires Lockpicking (175)")
+                local afterErr = ns.Store.GetNodesForMap(1429)
+                T.assertEqual(#afterErr, 3, "Mossy Footlocker recorded on Requires Lockpicking")
+                T.assertEqual(afterErr[3].category, "treasure", "skill-error footlocker categorized as treasure")
+                T.assertEqual(afterErr[3].count, 0, "unpicked footlocker has gather count 0")
             end,
         },
         {

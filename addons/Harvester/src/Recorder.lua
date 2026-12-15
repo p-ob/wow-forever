@@ -141,6 +141,7 @@ local SKILL_ERROR_PATTERNS = {
     { pattern = "requires mining", category = "mining" },
     { pattern = "requires herbalism", category = "herbalism" },
     { pattern = "requires fishing", category = "fishing" },
+    { pattern = "requires lockpicking", category = "treasure" },
 }
 
 ---Automatically record a node when the player clicks it but their profession skill is too low.
@@ -164,5 +165,11 @@ function Recorder.OnUIErrorMessage(_, message)
 
     Recorder.CaptureTooltipName()
     local nodeName = ((nowSec() - lastTooltipTime) <= 8) and lastTooltipName or ""
+    -- For Lockpicking errors, only record recognized chests/footlockers (skip locked doors/gates).
+    if matchedCat == "treasure" then
+        if ns.Catalog.ResolveNode(nodeName, nil) ~= "treasure" then
+            return
+        end
+    end
     recordAtPlayerPosition(matchedCat, nodeName, false)
 end
