@@ -76,9 +76,9 @@ end
 
 local function formatCooldown(seconds)
     if seconds >= 60 then
-        return string.format("Visited (%dm)", math.ceil(seconds / 60))
+        return string.format("%dm", math.ceil(seconds / 60))
     end
-    return string.format("Visited (%ds)", math.ceil(seconds))
+    return string.format("%ds", math.ceil(seconds))
 end
 
 local function acquireDetailLine(row, index)
@@ -265,9 +265,28 @@ local function acquireRow(index, parent)
         if not self._isTarget then
             setColor(self._bg, Theme.ROW_HOVER)
         end
+        local node = self._node
+        if node and GameTooltip then
+            local rem = ns.Store.GetVisitedRemainingSec(node.id)
+            if rem > 0 then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine("Recently Visited", Theme.WARNING[1], Theme.WARNING[2], Theme.WARNING[3])
+                GameTooltip:AddLine(
+                    "Respawn cooldown: " .. formatCooldown(rem) .. " remaining",
+                    Theme.TEXT_PARCHMENT[1],
+                    Theme.TEXT_PARCHMENT[2],
+                    Theme.TEXT_PARCHMENT[3],
+                    true
+                )
+                GameTooltip:Show()
+            end
+        end
     end)
     row:SetScript("OnLeave", function(self)
         setColor(self._bg, self._isTarget and Theme.ROW_ACTIVE or Theme.ROW_BG)
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
     end)
     row:SetScript("OnClick", function(self)
         closeDropdownMenu()
@@ -621,15 +640,16 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
     end
 
     local rem = ns.Store.GetVisitedRemainingSec(node.id)
-    if rem > 0 then
-        row._statusText:SetText(formatCooldown(rem))
-        row._statusText:SetTextColor(Theme.WARNING[1], Theme.WARNING[2], Theme.WARNING[3])
-    elseif playerMapID and node.mapID == playerMapID and px and py then
+    local distSuffix = ""
+    if playerMapID and node.mapID == playerMapID and px and py then
         local dist = ns.Util.YardsBetween(node.mapID, px, py, node.x, node.y)
-        row._statusText:SetText("Ready  " .. ns.Util.FormatYards(dist))
-        row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
+        distSuffix = "  " .. ns.Util.FormatYards(dist)
+    end
+    if rem > 0 then
+        row._statusText:SetText("Visited" .. distSuffix)
+        row._statusText:SetTextColor(Theme.WARNING[1], Theme.WARNING[2], Theme.WARNING[3])
     else
-        row._statusText:SetText("Ready")
+        row._statusText:SetText("Ready" .. distSuffix)
         row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
     end
 

@@ -951,6 +951,19 @@ return function(T)
                 ns.UI.Refresh()
                 T.assertEqual(frame._rowPool[1]._node.id, nWestfallFar.id, "re-sorts closest node to top after player moves")
 
+                -- Visited current-zone row displays yard distance (not cooldown minutes) and shows cooldown in hover tooltip
+                ns.Store.MarkVisited(nWestfallFar.id)
+                ns.UI.Refresh()
+                local visitedStatus = frame._rowPool[1]._statusText.text
+                T.assertTrue(string.find(visitedStatus, "^Visited  %d+ yd$") ~= nil, "visited current-zone row shows yard distance instead of minutes")
+                local tooltipLines = {}
+                _G.GameTooltip.SetOwner = function() tooltipLines = {} end
+                _G.GameTooltip.AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end
+                local rowEnter = frame._rowPool[1]:GetScript("OnEnter")
+                rowEnter(frame._rowPool[1])
+                T.assertEqual(tooltipLines[1], "Recently Visited", "hover tooltip title shows Recently Visited")
+                T.assertTrue(string.find(tooltipLines[2] or "", "Respawn cooldown: %d+m remaining") ~= nil, "hover tooltip shows remaining cooldown")
+
                 T.assertTrue(ns.Store.DeleteNode(1429, nElwynn.id), "deletes single node")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "Elwynn node removed")
                 T.assertEqual(#ns.Store.GetNodesForMap(1436), 3, "Westfall nodes untouched")
