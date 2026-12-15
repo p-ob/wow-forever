@@ -883,8 +883,24 @@ return function(T)
                 ns.Commands.Handle("ui")
                 T.assertFalse(ns.UI.IsShown(), "/hv ui toggles UI closed")
 
-                -- Minimize / collapse button shrinks window to title bar and expands back cleanly
+                -- Minimize / collapse button pins top-left, shrinks window to title bar, and expands back cleanly
                 ns.UI.Show()
+                _G.UIParent.GetTop = function() return 900 end
+                frame.GetLeft = function(self)
+                    local pt = self.points and self.points[1]
+                    if pt and pt[1] == "TOPLEFT" then
+                        return pt[4]
+                    end
+                    return 300
+                end
+                frame.GetTop = function(self)
+                    local pt = self.points and self.points[1]
+                    if pt and pt[1] == "TOPLEFT" then
+                        return 900 + pt[5]
+                    end
+                    return 600
+                end
+
                 T.assertFalse(ns.UI.IsCollapsed(), "UI starts expanded")
                 T.assertEqual(frame._collapseBtn._label.text, "-", "minimize button shows '-' when expanded")
                 local collapseClick = frame._collapseBtn:GetScript("OnClick")
@@ -895,8 +911,23 @@ return function(T)
                 T.assertFalse(frame._listFrame:IsShown(), "list frame hidden when collapsed")
                 T.assertFalse(frame._footerBar:IsShown(), "footer bar hidden when collapsed")
                 T.assertEqual(frame.height, 30, "frame height shrinks to title bar when collapsed")
+                T.assertEqual(frame.points[1][1], "TOPLEFT", "collapsing re-anchors window to TOPLEFT")
+                T.assertEqual(frame:GetLeft(), 300, "top-left X stays pinned on collapse")
+                T.assertEqual(frame:GetTop(), 600, "top-left Y stays pinned on collapse")
+
+                -- Clicking minimize button again expands while keeping top-left pinned
+                collapseClick(frame._collapseBtn)
+                T.assertFalse(ns.UI.IsCollapsed(), "clicking button again expands Harvester")
+                T.assertEqual(frame._collapseBtn._label.text, "-", "minimize button returns to '-' when expanded")
+                T.assertTrue(frame._listFrame:IsShown(), "list frame shown after button expand")
+                T.assertEqual(frame.height, 420, "frame height restored on button expand")
+                T.assertEqual(frame.points[1][1], "TOPLEFT", "expanding keeps TOPLEFT anchor")
+                T.assertEqual(frame:GetLeft(), 300, "top-left X stays pinned on expand")
+                T.assertEqual(frame:GetTop(), 600, "top-left Y stays pinned on expand")
 
                 -- Closing while collapsed and reopening expands back to full window
+                collapseClick(frame._collapseBtn)
+                T.assertTrue(ns.UI.IsCollapsed(), "collapsed before closing")
                 ns.UI.Hide()
                 ns.UI.Show()
                 T.assertFalse(ns.UI.IsCollapsed(), "reopening Harvester resets collapsed state to expanded")
