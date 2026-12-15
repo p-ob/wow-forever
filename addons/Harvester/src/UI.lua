@@ -9,6 +9,7 @@ local Widgets = _G["POBUI"].Widgets
 local Safe = POBCore.Safe
 local ICON_PATH = "Interface\\AddOns\\Harvester\\icon.tga"
 local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
+local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
 
 local WINDOW_WIDTH = 540
 local WINDOW_HEIGHT = 420
@@ -25,6 +26,7 @@ local CHECK_TEXTURE = "Interface\\Buttons\\UI-CheckBox-Check"
 local mainFrame = nil
 local isCollapsed = false
 local rowPool = {}
+local visibleBearingRows = {}
 local zoneHeaderPool = {}
 local zoneNameCache = {}
 ---@type table<integer, boolean>
@@ -76,9 +78,9 @@ end
 
 local function formatCooldown(seconds)
     if seconds >= 60 then
-        return string.format("Visited (%dm)", math.ceil(seconds / 60))
+        return string.format("%dm", math.ceil(seconds / 60))
     end
-    return string.format("Visited (%ds)", math.ceil(seconds))
+    return string.format("%ds", math.ceil(seconds))
 end
 
 local function acquireDetailLine(row, index)
@@ -244,8 +246,15 @@ local function acquireRow(index, parent)
     Widgets.AttachTooltip(delBtn, "Delete Spot", "Remove this recorded spot from Harvester.", "ANCHOR_LEFT")
     row._delBtn = delBtn
 
+    local dirArrow = header:CreateTexture(nil, "OVERLAY")
+    dirArrow:SetSize(26, 26)
+    dirArrow:SetPoint("RIGHT", delBtn, "LEFT", -4, 0)
+    dirArrow:SetTexture(ARROW_TEXTURE)
+    dirArrow:Hide()
+    row._dirArrow = dirArrow
+
     local statusText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    statusText:SetPoint("RIGHT", delBtn, "LEFT", -8, 0)
+    statusText:SetPoint("RIGHT", dirArrow, "LEFT", -2, 0)
     statusText:SetWidth(140)
     statusText:SetJustifyH("RIGHT")
     row._statusText = statusText
@@ -265,9 +274,28 @@ local function acquireRow(index, parent)
         if not self._isTarget then
             setColor(self._bg, Theme.ROW_HOVER)
         end
+        local node = self._node
+        if node and GameTooltip then
+            local rem = ns.Store.GetVisitedRemainingSec(node.id)
+            if rem > 0 then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine("Recently Visited", Theme.WARNING[1], Theme.WARNING[2], Theme.WARNING[3])
+                GameTooltip:AddLine(
+                    "Respawn cooldown: " .. formatCooldown(rem) .. " remaining",
+                    Theme.TEXT_PARCHMENT[1],
+                    Theme.TEXT_PARCHMENT[2],
+                    Theme.TEXT_PARCHMENT[3],
+                    true
+                )
+                GameTooltip:Show()
+            end
+        end
     end)
     row:SetScript("OnLeave", function(self)
         setColor(self._bg, self._isTarget and Theme.ROW_ACTIVE or Theme.ROW_BG)
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
     end)
     row:SetScript("OnClick", function(self)
         closeDropdownMenu()
@@ -392,6 +420,38 @@ local function labelForOption(options, val, fallback)
     return fallback
 end
 
+local function updateVisibleArrowRotations(facing)
+    for i = 1, #visibleBearingRows do
+        local row = visibleBearingRows[i]
+        if row._bearing and row._dirArrow then
+            row._dirArrow:SetRotation(ns.Util.NormalizeAngle(row._bearing - facing))
+        end
+    end
+end
+
+local function rebuildVisibleBearingRows()
+    visibleBearingRows = {}
+    if not mainFrame or not mainFrame._scrollFrame then
+        return
+    end
+    local scrollTop = (mainFrame._scrollFrame.GetVerticalScroll and mainFrame._scrollFrame:GetVerticalScroll()) or 0
+    local viewH = (mainFrame._scrollFrame.GetHeight and mainFrame._scrollFrame:GetHeight()) or WINDOW_HEIGHT
+    if viewH <= 0 then
+        viewH = WINDOW_HEIGHT
+    end
+    local scrollBottom = scrollTop + viewH
+    for i = 1, #rowPool do
+        local row = rowPool[i]
+        if row:IsShown() and row._bearing and row._dirArrow and row._dirArrow:IsShown() then
+            local topY = row._topY or 0
+            local botY = row._bottomY or (topY + ROW_HEIGHT)
+            if botY >= scrollTop and topY <= scrollBottom then
+                visibleBearingRows[#visibleBearingRows + 1] = row
+            end
+        end
+    end
+end
+
 function UI.Init()
     if mainFrame then
         return
@@ -410,11 +470,23 @@ function UI.Init()
         closeDropdownMenu()
     end)
 
-    -- Keep Ready/Visited cooldowns and distances fresh while the browser is open.
+    -- Keep Ready/Visited cooldowns and distances fresh every 1s, and smoothly rotate direction arrows as you turn.
     local refreshElapsed = 0
+    local lastFacing = nil
     f:SetScript("OnUpdate", function(_, elapsed)
         if isCollapsed then
             return
+        end
+        local db = ns.Store.GetDB()
+        if db.relativeArrows ~= false then
+            local facing = Safe.TryNumber(GetPlayerFacing) or 0
+            if facing ~= lastFacing then
+                lastFacing = facing
+                if f._compassBtn and f._compassBtn._icon then
+                    f._compassBtn._icon:SetRotation(ns.Util.NormalizeAngle(-facing))
+                end
+                updateVisibleArrowRotations(facing)
+            end
         end
         refreshElapsed = refreshElapsed + elapsed
         if refreshElapsed >= 1.0 then
@@ -508,12 +580,42 @@ function UI.Init()
     searchWrap:SetHeight(22)
     f._searchBox = searchWrap.editBox
 
-    -- Footer action bar (FarmHUD / Share / Reset Visited)
+    -- Footer action bar (Compass mode toggle on left; FarmHUD / Share / Reset Visited on right)
     local footerBar = CreateFrame("Frame", nil, f)
     footerBar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 8)
     footerBar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 8)
     footerBar:SetHeight(24)
     f._footerBar = footerBar
+
+    f._compassBtn = Widgets.CreateStyledButton(footerBar, "", 26, 22, function()
+        closeDropdownMenu()
+        local db = ns.Store.GetDB()
+        db.relativeArrows = (db.relativeArrows == false)
+        lastFacing = nil
+        UI.Refresh()
+    end)
+    f._compassBtn:SetPoint("LEFT", footerBar, "LEFT", 0, 0)
+    local compassIcon = f._compassBtn:CreateTexture(nil, "OVERLAY")
+    compassIcon:SetSize(26, 26)
+    compassIcon:SetPoint("CENTER", f._compassBtn, "CENTER", 0, 0)
+    compassIcon:SetTexture(ARROW_TEXTURE)
+    compassIcon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1)
+    f._compassBtn._icon = compassIcon
+    Widgets.AttachTooltip(
+        f._compassBtn,
+        function()
+            local db = ns.Store.GetDB()
+            return db.relativeArrows ~= false and "Compass: Rotating" or "Compass: North-Up"
+        end,
+        function()
+            local db = ns.Store.GetDB()
+            if db.relativeArrows ~= false then
+                return "Arrows rotate as you turn. Click to lock North-Up."
+            end
+            return "Arrows use fixed North-Up directions. Click to rotate with your facing."
+        end,
+        "ANCHOR_TOP"
+    )
 
     f._resetVisitedBtn = Widgets.CreateActionButton(footerBar, "Reset Visited", function()
         closeDropdownMenu()
@@ -576,6 +678,16 @@ function UI.Init()
         childWidth = WINDOW_WIDTH - 34,
         onBeforeScroll = closeDropdownMenu,
     })
+    if scrollFrame.HookScript then
+        scrollFrame:HookScript("OnVerticalScroll", function()
+            rebuildVisibleBearingRows()
+            local db = ns.Store.GetDB()
+            if db.relativeArrows ~= false then
+                local facing = Safe.TryNumber(GetPlayerFacing) or 0
+                updateVisibleArrowRotations(facing)
+            end
+        end)
+    end
     f._scrollFrame = scrollFrame
     f._scrollChild = scrollChild
     f._updateScroll = updateScroll
@@ -621,17 +733,34 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
     end
 
     local rem = ns.Store.GetVisitedRemainingSec(node.id)
-    if rem > 0 then
-        row._statusText:SetText(formatCooldown(rem))
-        row._statusText:SetTextColor(Theme.WARNING[1], Theme.WARNING[2], Theme.WARNING[3])
-    elseif playerMapID and node.mapID == playerMapID and px and py then
+    local statusColor = rem > 0 and Theme.WARNING or Theme.SUCCESS
+    local distSuffix = ""
+    if playerMapID and node.mapID == playerMapID and px and py then
         local dist = ns.Util.YardsBetween(node.mapID, px, py, node.x, node.y)
-        row._statusText:SetText("Ready  " .. ns.Util.FormatYards(dist))
-        row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
+        local bearing = ns.Util.BearingToTarget(px, py, node.x, node.y, node.mapID)
+        local db = ns.Store.GetDB()
+        local rot = bearing
+        if db.relativeArrows ~= false then
+            local facing = Safe.TryNumber(GetPlayerFacing) or 0
+            rot = ns.Util.NormalizeAngle(bearing - facing)
+        end
+        distSuffix = "  " .. ns.Util.FormatYards(dist)
+        row._bearing = bearing
+        row._dirArrow:SetRotation(rot)
+        if row._dirArrow.SetVertexColor then
+            row._dirArrow:SetVertexColor(statusColor[1], statusColor[2], statusColor[3], 1)
+        end
+        row._dirArrow:Show()
+        row._statusText:ClearAllPoints()
+        row._statusText:SetPoint("RIGHT", row._dirArrow, "LEFT", -2, 0)
     else
-        row._statusText:SetText("Ready")
-        row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
+        row._bearing = nil
+        row._dirArrow:Hide()
+        row._statusText:ClearAllPoints()
+        row._statusText:SetPoint("RIGHT", row._delBtn, "LEFT", -8, 0)
     end
+    row._statusText:SetText((rem > 0 and "Visited" or "Ready") .. distSuffix)
+    row._statusText:SetTextColor(statusColor[1], statusColor[2], statusColor[3])
 
     local rowHeight = ROW_HEIGHT
     if isExpanded then
@@ -673,6 +802,8 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
         row._detailFrame:Hide()
     end
 
+    row._topY = yOffset
+    row._bottomY = yOffset + rowHeight
     row:SetHeight(rowHeight)
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -yOffset)
@@ -698,6 +829,23 @@ function UI.Refresh()
     mainFrame._statusDrop._label:SetText(labelForOption(STATUS_OPTIONS, uiState.status, "All Status"))
 
     mainFrame._hudBtn:SetText(ns.FarmHUD.IsEnabled() and "HUD: On" or "FarmHUD")
+    if mainFrame._compassBtn and mainFrame._compassBtn._icon then
+        local db = ns.Store.GetDB()
+        if db.relativeArrows ~= false then
+            local facing = Safe.TryNumber(GetPlayerFacing) or 0
+            mainFrame._compassBtn._icon:SetRotation(ns.Util.NormalizeAngle(-facing))
+            if mainFrame._compassBtn._icon.SetVertexColor then
+                mainFrame._compassBtn._icon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1)
+            end
+            Widgets.SetBorderColor(mainFrame._compassBtn, Theme.BORDER_GOLD)
+        else
+            mainFrame._compassBtn._icon:SetRotation(0)
+            if mainFrame._compassBtn._icon.SetVertexColor then
+                mainFrame._compassBtn._icon:SetVertexColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.9)
+            end
+            Widgets.SetBorderColor(mainFrame._compassBtn, Theme.BORDER_SUBTLE)
+        end
+    end
 
     local rawPlayerMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
     local playerMapID = rawPlayerMapID and math.floor(rawPlayerMapID) or nil
@@ -795,6 +943,7 @@ function UI.Refresh()
     end
 
     if #nodes == 0 then
+        visibleBearingRows = {}
         mainFrame._emptyText:Show()
         Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, 1)
         return
@@ -878,6 +1027,7 @@ function UI.Refresh()
     end
 
     Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, math.max(40, yOffset + 2))
+    rebuildVisibleBearingRows()
 end
 
 local function resetZoneExpansionForOpen()

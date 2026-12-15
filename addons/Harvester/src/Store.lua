@@ -15,6 +15,7 @@ Store.DEFAULTS = {
     showMinimapPins = true,
     showRouteLines = true,
     syncSuperTrack = true,
+    relativeArrows = true,
     shareEnabled = true,
     locked = false,
     arriveYards = 20,

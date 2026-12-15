@@ -951,6 +951,58 @@ return function(T)
                 ns.UI.Refresh()
                 T.assertEqual(frame._rowPool[1]._node.id, nWestfallFar.id, "re-sorts closest node to top after player moves")
 
+                -- Visited current-zone row displays yard distance + compass direction and shows cooldown in hover tooltip
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.5, 0.4), "N", "north compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.6, 0.4), "NE", "northeast compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.6, 0.5), "E", "east compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.6, 0.6), "SE", "southeast compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.5, 0.6), "S", "south compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.4, 0.6), "SW", "southwest compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.4, 0.5), "W", "west compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.4, 0.4), "NW", "northwest compass direction")
+
+                state.facing = 0
+                ns.Store.MarkVisited(nWestfallFar.id)
+                ns.UI.Refresh()
+                local visitedStatus = frame._rowPool[1]._statusText.text
+                T.assertTrue(string.find(visitedStatus, "^Visited  %d+ yd$") ~= nil, "visited current-zone row shows yard distance cleanly")
+                T.assertTrue(frame._rowPool[1]._dirArrow:IsShown(), "direction arrow shown for current-zone row")
+                local rotNorthFacing = frame._rowPool[1]._dirArrow.rotation
+                T.assertTrue(rotNorthFacing > 0, "arrow points left/NW when facing North")
+
+                -- Turning to face West (+pi/2) smoothly rotates the arrow via OnUpdate without rebuilding the list
+                state.facing = math.pi / 2
+                local onUpdate = frame:GetScript("OnUpdate")
+                onUpdate(frame, 0.016)
+                T.assertTrue(frame._rowPool[1]._dirArrow.rotation < rotNorthFacing, "arrow rotates smoothly when player turns")
+
+                -- Toggling the compass icon button switches to fixed North-Up mode (locks icon north & ignores player facing)
+                local compassClick = frame._compassBtn:GetScript("OnClick")
+                compassClick(frame._compassBtn)
+                T.assertFalse(ns.Store.GetDB().relativeArrows, "compass toggle switched to North-Up mode")
+                T.assertEqual(frame._compassBtn._icon.rotation, 0, "North-Up compass icon locks straight north")
+                T.assertTrue(math.abs(frame._rowPool[1]._dirArrow.rotation - rotNorthFacing) < 0.001, "North-Up arrow uses cardinal bearing regardless of facing")
+                compassClick(frame._compassBtn)
+                T.assertTrue(ns.Store.GetDB().relativeArrows, "compass toggle switched back to Rotating mode")
+                T.assertTrue(math.abs(frame._compassBtn._icon.rotation - (-math.pi / 2)) < 0.001, "Rotating compass icon points toward North relative to facing")
+
+                -- Per-frame rotation skips rows clipped outside the scroll viewport
+                frame._scrollFrame:SetHeight(40)
+                ns.UI.Refresh()
+                local offscreenRow = frame._rowPool[3]
+                local offscreenRotBefore = offscreenRow._dirArrow.rotation
+                state.facing = math.pi
+                onUpdate(frame, 0.016)
+                T.assertEqual(offscreenRow._dirArrow.rotation, offscreenRotBefore, "offscreen clipped row is not rotated during OnUpdate")
+                frame._scrollFrame:SetHeight(320)
+                local tooltipLines = {}
+                _G.GameTooltip.SetOwner = function() tooltipLines = {} end
+                _G.GameTooltip.AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end
+                local rowEnter = frame._rowPool[1]:GetScript("OnEnter")
+                rowEnter(frame._rowPool[1])
+                T.assertEqual(tooltipLines[1], "Recently Visited", "hover tooltip title shows Recently Visited")
+                T.assertTrue(string.find(tooltipLines[2] or "", "Respawn cooldown: %d+m remaining") ~= nil, "hover tooltip shows remaining cooldown")
+
                 T.assertTrue(ns.Store.DeleteNode(1429, nElwynn.id), "deletes single node")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "Elwynn node removed")
                 T.assertEqual(#ns.Store.GetNodesForMap(1436), 3, "Westfall nodes untouched")
