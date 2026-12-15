@@ -876,9 +876,22 @@ return function(T)
                 T.assertEqual(frame._rowPool[1]._locText.text, "Elwynn Forest  (42.5, 61.3)", "flat specific zone row includes zone name")
                 T.assertFalse(frame._rowPool[2]:IsShown(), "no stale extra rows under specific zone filter")
 
+                -- Proximity auto-sort within the current zone (closest node first, re-sorts as player moves)
+                local nWestfallNear = ns.Store.RecordNode(1436, 0.510, 0.510, "Silverleaf", "herbalism", 134187)
+                local nWestfallFar = ns.Store.RecordNode(1436, 0.100, 0.100, "Briarthorn", "herbalism", 134210)
+                state.px, state.py = 0.500, 0.500
+                selectZoneFilter("current")
+                T.assertEqual(frame._rowPool[1]._node.id, nWestfallNear.id, "closest node sorts first even with alphabetically later name")
+                T.assertEqual(frame._rowPool[3]._node.id, nWestfallFar.id, "farthest node sorts last")
+
+                -- Moving closer to the far node re-sorts it to the top on refresh
+                state.px, state.py = 0.105, 0.105
+                ns.UI.Refresh()
+                T.assertEqual(frame._rowPool[1]._node.id, nWestfallFar.id, "re-sorts closest node to top after player moves")
+
                 T.assertTrue(ns.Store.DeleteNode(1429, nElwynn.id), "deletes single node")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "Elwynn node removed")
-                T.assertEqual(#ns.Store.GetNodesForMap(1436), 1, "Westfall node untouched")
+                T.assertEqual(#ns.Store.GetNodesForMap(1436), 3, "Westfall nodes untouched")
 
                 ns.Commands.Handle("ui")
                 T.assertFalse(ns.UI.IsShown(), "/hv ui toggles UI closed")
