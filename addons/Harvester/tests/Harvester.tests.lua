@@ -695,7 +695,7 @@ return function(T)
         {
             name = "records mined vein from spellcast events and ignores secret values",
             fn = function()
-                local ns = loadHarvester()
+                local ns, _, printed = loadHarvester()
 
                 ns.Recorder.OnSpellCastSent("player", "Copper Vein", "cast-1", 2575)
                 ns.Recorder.OnSpellCastSucceeded("player", "cast-1", 2575)
@@ -704,6 +704,7 @@ return function(T)
                 T.assertEqual(#nodes, 1, "recorded 1 node")
                 T.assertEqual(nodes[1].name, "Copper Vein", "recorded Copper Vein")
                 T.assertEqual(nodes[1].category, "mining", "category mining")
+                T.assertEqual(#printed, 0, "recording a new node does not print chat messages")
 
                 _G.issecretvalue = function(v)
                     return v == "SECRET_TARGET"
