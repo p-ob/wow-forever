@@ -746,12 +746,32 @@ function UI.Refresh()
         return true
     end)
 
-    -- Sort: current zone first, then zone name, then mapID, then node name
+    -- Precompute distances for current-zone nodes so sorting is O(N) distance calls and deterministic
+    ---@type table<integer, number>?
+    local distById = nil
+    if playerMapID and px and py then
+        distById = {}
+        for i = 1, #nodes do
+            local n = nodes[i]
+            if n.mapID == playerMapID then
+                distById[n.id] = ns.Util.YardsBetween(playerMapID, px, py, n.x, n.y)
+            end
+        end
+    end
+
+    -- Sort: current zone first (by proximity when position known), then zone name, then mapID, then node name
     table.sort(nodes, function(a, b)
         local aHere = (playerMapID ~= nil and a.mapID == playerMapID)
         local bHere = (playerMapID ~= nil and b.mapID == playerMapID)
         if aHere ~= bHere then
             return aHere
+        end
+        if aHere and bHere and distById then
+            local da = distById[a.id]
+            local dbDist = distById[b.id]
+            if da ~= nil and dbDist ~= nil and da ~= dbDist then
+                return da < dbDist
+            end
         end
         local za = UI.GetZoneName(a.mapID)
         local zb = UI.GetZoneName(b.mapID)

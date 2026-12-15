@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Stopped failed harvest attempts (`Requires Mining/Herbalism/Fishing`) from incrementing gather counts or re-broadcasting on repeated clicks; ungathered nodes now display `Gathered: 0` until actually gathered (#169).
 
 ### Changed
+- Auto-sorted nodes in the player's current zone by proximity (closest spot first, updating live as you move) in the Harvester Node Browser.
 - Stopped printing `[Harvester] Recorded <node> at <x, y>.` chat messages when new nodes are recorded automatically.
 - Removed the redundant node/zone count summary from the Harvester Node Browser title bar and grouped nodes under collapsible zone headers when viewing **All Zones** (auto-expanding the current zone on open with other zones collapsed by default, and showing coordinates cleanly without repeating the zone name on each row).
 - Simplified Harvester Node Browser row titles to spot labels (`Ore Spot`, `Herb Spot`, `Fishing Spot`, `Treasure Spot`) and made rows expandable on click to show each seen resource type and its per-resource gather count.
@@ -20,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **Minimize/collapse button**: Added a `-` / `+` minimize button in the Harvester Node Browser title bar (and double-click title bar support) to collapse the window down to its title bar while keeping it pinned in place, matching Squawker.
+- **Lockpicking chests & footlockers**: Added **Pick Lock** (`1804`) and `Requires Lockpicking` skill-error recording for world locked chests, Rogue lockpicking footlockers (`Battered`, `Waterlogged`, `Dented`, `Mossy`, `Scarlet Footlocker`), and `Practice Lockbox` while ignoring bag lockboxes and locked doors; enabled `treasure` pins in `auto` filter mode so recorded chests appear on the World Map and Minimap by default.
 - Initial Harvester addon for WoW: Forever:
   - Automatic gathering node recording for Mining veins, Herbalism nodes, Fishing pools, and world chests (including custom WoW: Forever node names) with coordinate deduplication.
   - Profession-aware auto-filtering (shows only node categories matching your active professions by default) with manual filter overrides (`/hv filter`).
