@@ -559,17 +559,16 @@ function UI.Init()
     footerBar:SetHeight(24)
     f._footerBar = footerBar
 
-    f._compassBtn = Widgets.CreateActionButton(footerBar, "", function()
+    f._compassBtn = Widgets.CreateStyledButton(footerBar, "", 26, 22, function()
         closeDropdownMenu()
         local db = ns.Store.GetDB()
         db.relativeArrows = (db.relativeArrows == false)
         lastFacing = nil
         UI.Refresh()
     end)
-    f._compassBtn:SetSize(24, 22)
     f._compassBtn:SetPoint("LEFT", footerBar, "LEFT", 0, 0)
     local compassIcon = f._compassBtn:CreateTexture(nil, "OVERLAY")
-    compassIcon:SetSize(22, 22)
+    compassIcon:SetSize(26, 26)
     compassIcon:SetPoint("CENTER", f._compassBtn, "CENTER", 0, 0)
     compassIcon:SetTexture(ARROW_TEXTURE)
     compassIcon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1)
@@ -798,11 +797,13 @@ function UI.Refresh()
             if mainFrame._compassBtn._icon.SetVertexColor then
                 mainFrame._compassBtn._icon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1)
             end
+            Widgets.SetBorderColor(mainFrame._compassBtn, Theme.BORDER_GOLD)
         else
             mainFrame._compassBtn._icon:SetRotation(0)
             if mainFrame._compassBtn._icon.SetVertexColor then
                 mainFrame._compassBtn._icon:SetVertexColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.9)
             end
+            Widgets.SetBorderColor(mainFrame._compassBtn, Theme.BORDER_SUBTLE)
         end
     end
 
