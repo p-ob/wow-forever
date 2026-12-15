@@ -976,13 +976,15 @@ return function(T)
                 onUpdate(frame, 0.016)
                 T.assertTrue(frame._rowPool[1]._dirArrow.rotation < rotNorthFacing, "arrow rotates smoothly when player turns")
 
-                -- Toggling the compass button switches to fixed North-Up mode (ignores player facing)
+                -- Toggling the compass icon button switches to fixed North-Up mode (locks icon north & ignores player facing)
                 local compassClick = frame._compassBtn:GetScript("OnClick")
                 compassClick(frame._compassBtn)
                 T.assertFalse(ns.Store.GetDB().relativeArrows, "compass toggle switched to North-Up mode")
+                T.assertEqual(frame._compassBtn._icon.rotation, 0, "North-Up compass icon locks straight north")
                 T.assertTrue(math.abs(frame._rowPool[1]._dirArrow.rotation - rotNorthFacing) < 0.001, "North-Up arrow uses cardinal bearing regardless of facing")
                 compassClick(frame._compassBtn)
-                T.assertTrue(ns.Store.GetDB().relativeArrows, "compass toggle switched back to Facing mode")
+                T.assertTrue(ns.Store.GetDB().relativeArrows, "compass toggle switched back to Rotating mode")
+                T.assertTrue(math.abs(frame._compassBtn._icon.rotation - (-math.pi / 2)) < 0.001, "Rotating compass icon points toward North relative to facing")
                 local tooltipLines = {}
                 _G.GameTooltip.SetOwner = function() tooltipLines = {} end
                 _G.GameTooltip.AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end

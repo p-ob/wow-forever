@@ -449,6 +449,9 @@ function UI.Init()
             local facing = Safe.TryNumber(GetPlayerFacing) or 0
             if facing ~= lastFacing then
                 lastFacing = facing
+                if f._compassBtn and f._compassBtn._icon then
+                    f._compassBtn._icon:SetRotation(ns.Util.NormalizeAngle(-facing))
+                end
                 for i = 1, #rowPool do
                     local row = rowPool[i]
                     if row:IsShown() and row._bearing and row._dirArrow and row._dirArrow:IsShown() then
@@ -556,19 +559,34 @@ function UI.Init()
     footerBar:SetHeight(24)
     f._footerBar = footerBar
 
-    f._compassBtn = Widgets.CreateActionButton(footerBar, "Arrows: Facing", function()
+    f._compassBtn = Widgets.CreateActionButton(footerBar, "", function()
         closeDropdownMenu()
         local db = ns.Store.GetDB()
         db.relativeArrows = (db.relativeArrows == false)
         lastFacing = nil
         UI.Refresh()
     end)
-    f._compassBtn:SetSize(102, 22)
+    f._compassBtn:SetSize(24, 22)
     f._compassBtn:SetPoint("LEFT", footerBar, "LEFT", 0, 0)
+    local compassIcon = f._compassBtn:CreateTexture(nil, "OVERLAY")
+    compassIcon:SetSize(22, 22)
+    compassIcon:SetPoint("CENTER", f._compassBtn, "CENTER", 0, 0)
+    compassIcon:SetTexture(ARROW_TEXTURE)
+    compassIcon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1)
+    f._compassBtn._icon = compassIcon
     Widgets.AttachTooltip(
         f._compassBtn,
-        "Direction Arrow Mode",
-        "Toggle between Facing (rotates as you turn) and North-Up (fixed map compass).",
+        function()
+            local db = ns.Store.GetDB()
+            return db.relativeArrows ~= false and "Compass: Rotating" or "Compass: North-Up"
+        end,
+        function()
+            local db = ns.Store.GetDB()
+            if db.relativeArrows ~= false then
+                return "Arrows rotate as you turn. Click to lock North-Up."
+            end
+            return "Arrows use fixed North-Up directions. Click to rotate with your facing."
+        end,
         "ANCHOR_TOP"
     )
 
@@ -772,9 +790,20 @@ function UI.Refresh()
     mainFrame._statusDrop._label:SetText(labelForOption(STATUS_OPTIONS, uiState.status, "All Status"))
 
     mainFrame._hudBtn:SetText(ns.FarmHUD.IsEnabled() and "HUD: On" or "FarmHUD")
-    if mainFrame._compassBtn then
+    if mainFrame._compassBtn and mainFrame._compassBtn._icon then
         local db = ns.Store.GetDB()
-        mainFrame._compassBtn:SetText(db.relativeArrows ~= false and "Arrows: Facing" or "Arrows: North")
+        if db.relativeArrows ~= false then
+            local facing = Safe.TryNumber(GetPlayerFacing) or 0
+            mainFrame._compassBtn._icon:SetRotation(ns.Util.NormalizeAngle(-facing))
+            if mainFrame._compassBtn._icon.SetVertexColor then
+                mainFrame._compassBtn._icon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1)
+            end
+        else
+            mainFrame._compassBtn._icon:SetRotation(0)
+            if mainFrame._compassBtn._icon.SetVertexColor then
+                mainFrame._compassBtn._icon:SetVertexColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.9)
+            end
+        end
     end
 
     local rawPlayerMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
