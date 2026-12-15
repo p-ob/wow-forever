@@ -149,14 +149,22 @@ addNode("School of Tastyfish", "fishing", ICON_FISH_POOL, 1)
 addNode("Pure Water", "fishing", ICON_ELEMENTAL_WATER, 1)
 addNode("Patch of Elemental Water", "fishing", ICON_ELEMENTAL_WATER, 1)
 
--- Treasure / world containers
+-- Treasure / world containers & lockpicking footlockers
 addNode("Battered Chest", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
+addNode("Tattered Chest", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
 addNode("Solid Chest", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
 addNode("Large Battered Chest", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
 addNode("Large Solid Chest", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
 addNode("Large Iron Bound Chest", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
 addNode("Large Mithril Bound Chest", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
 addNode("Bound Adamantite Chest", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
+addNode("Buccaneer's Strongbox", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
+addNode("Practice Lockbox", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
+addNode("Battered Footlocker", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
+addNode("Waterlogged Footlocker", "treasure", Catalog.CATEGORY_ICONS.treasure, 70)
+addNode("Dented Footlocker", "treasure", Catalog.CATEGORY_ICONS.treasure, 110)
+addNode("Mossy Footlocker", "treasure", Catalog.CATEGORY_ICONS.treasure, 175)
+addNode("Scarlet Footlocker", "treasure", Catalog.CATEGORY_ICONS.treasure, 225)
 addNode("Giant Clam", "treasure", Catalog.CATEGORY_ICONS.treasure, 1)
 
 -- Known gathering spell IDs (Classic + modern shared IDs).
@@ -178,6 +186,7 @@ local SPELL_ID_CATEGORY = {
     [18248] = "fishing",
     [33095] = "fishing",
     [131474] = "fishing",
+    [1804] = "treasure", -- Pick Lock
     [3365] = "treasure", -- Opening
     [22810] = "treasure",
 }
@@ -188,6 +197,7 @@ local SPELL_NAME_PATTERNS = {
     { pattern = "^herbalism$", category = "herbalism" },
     { pattern = "^fishing$", category = "fishing" },
     { pattern = "^opening", category = "treasure" },
+    { pattern = "^pick lock", category = "treasure" },
 }
 
 local NAME_KEYWORD_CATEGORY = {

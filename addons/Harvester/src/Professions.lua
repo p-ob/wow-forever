@@ -75,7 +75,8 @@ function Professions.ShouldShowCategory(category, db, profState)
         return category == mode
     end
 
-    -- "auto": show categories matching active professions (plus treasure only if no gathering professions? No: keep auto strictly to active professions; if player has none, show all so addon isn't silently blank).
+    -- "auto": show categories matching active professions plus world treasure/chests
+    -- (if player has no gathering professions, show all so the addon isn't silently blank).
     local state = profState or Professions.GetState()
     if not state.hasAny then
         return true
@@ -87,7 +88,7 @@ function Professions.ShouldShowCategory(category, db, profState)
     elseif category == "fishing" then
         return state.fishing ~= nil
     elseif category == "treasure" then
-        return false
+        return true
     end
     return false
 end

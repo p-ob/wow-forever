@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Migrated Harvester's Node Browser UI (`UI.lua`) to the embedded shared `POBUI` library (`libs/POBUI/`) for theme palette, window chrome, draggable marble header, buttons, dropdowns, and search box (#164).
 
 ### Added
+- **Lockpicking chests & footlockers**: Added **Pick Lock** (`1804`) and `Requires Lockpicking` skill-error recording for world locked chests, Rogue lockpicking footlockers (`Battered`, `Waterlogged`, `Dented`, `Mossy`, `Scarlet Footlocker`), and `Practice Lockbox` while ignoring bag lockboxes and locked doors; enabled `treasure` pins in `auto` filter mode so recorded chests appear on the World Map and Minimap by default.
 - Initial Harvester addon for WoW: Forever:
   - Automatic gathering node recording for Mining veins, Herbalism nodes, Fishing pools, and world chests (including custom WoW: Forever node names) with coordinate deduplication.
   - Profession-aware auto-filtering (shows only node categories matching your active professions by default) with manual filter overrides (`/hv filter`).

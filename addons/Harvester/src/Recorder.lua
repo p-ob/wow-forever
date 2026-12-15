@@ -13,9 +13,66 @@ local pendingGather = nil
 local lastTooltipName = ""
 ---@type number
 local lastTooltipTime = 0
+---@type boolean
+local lastTooltipIsItem = false
 
 local function nowSec()
     return Safe.TryNumber(GetTime) or 0
+end
+
+local function isTooltipShowingItem()
+    if not GameTooltip or not GameTooltip.GetItem then
+        return false
+    end
+    local okItem, itemName, itemLink = Safe.TryCall(GameTooltip.GetItem, GameTooltip)
+    if okItem and ((type(itemLink) == "string" and itemLink ~= "") or (type(itemName) == "string" and itemName ~= "")) then
+        return true
+    end
+    return false
+end
+
+local function hasBagItemNamed(targetLower)
+    if not C_Container or type(C_Container.GetContainerNumSlots) ~= "function" or type(C_Container.GetContainerItemInfo) ~= "function" then
+        return false
+    end
+    for bag = 0, 4 do
+        local slots = Safe.TryNumber(C_Container.GetContainerNumSlots, bag) or 0
+        for slot = 1, slots do
+            local okInfo, info = Safe.TryCall(C_Container.GetContainerItemInfo, bag, slot)
+            if okInfo and type(info) == "table" then
+                local itemName = ns.Util.SafeStr(info.itemName, "")
+                if itemName == "" then
+                    local link = ns.Util.SafeStr(info.hyperlink, "")
+                    if link ~= "" then
+                        itemName = string.match(link, "%[(.-)%]") or ""
+                    end
+                end
+                if itemName ~= "" and string.lower(ns.Util.Trim(itemName)) == targetLower then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function isInventoryItemTarget(nodeName)
+    local clean = ns.Util.Trim(ns.Util.SafeStr(nodeName, ""))
+    if clean == "" then
+        return false
+    end
+    local lower = string.lower(clean)
+    if lastTooltipIsItem and (nowSec() - lastTooltipTime) <= 8 and string.lower(lastTooltipName) == lower then
+        return true
+    end
+    if isTooltipShowingItem() then
+        local line = _G["GameTooltipTextLeft1"]
+        local ok, raw = Safe.TryCall(line and line.GetText, line)
+        if ok and type(raw) == "string" and string.lower(ns.Util.Trim(raw)) == lower then
+            return true
+        end
+    end
+    return hasBagItemNamed(lower)
 end
 
 function Recorder.CaptureTooltipName()
@@ -26,12 +83,14 @@ function Recorder.CaptureTooltipName()
         if clean ~= "" then
             lastTooltipName = clean
             lastTooltipTime = nowSec()
+            lastTooltipIsItem = isTooltipShowingItem()
         end
     end
 end
 
 function Recorder.ResetPending()
     pendingGather = nil
+    lastTooltipIsItem = false
 end
 
 local function recordAtPlayerPosition(category, rawName, gathered)
@@ -75,6 +134,9 @@ function Recorder.OnSpellCastSent(unit, target, castGUID, spellID)
         return
     end
 
+    -- Clear any prior pending gather so a rejected or newer cast can never complete a stale one.
+    pendingGather = nil
+
     local nodeName = ns.Util.Trim(ns.Util.SafeStr(target, ""))
     if nodeName == "" and (nowSec() - lastTooltipTime) <= 5 then
         nodeName = lastTooltipName
@@ -89,8 +151,11 @@ function Recorder.OnSpellCastSent(unit, target, castGUID, spellID)
         end
     end
 
-    -- For Opening (treasure), only record if it looks like a chest/container.
+    -- For Opening / Pick Lock (treasure), only record world chests/footlockers (skip inventory items).
     if spellCat == "treasure" then
+        if isInventoryItemTarget(nodeName) then
+            return
+        end
         local catFromName = ns.Catalog.ResolveNode(nodeName, nil)
         if catFromName ~= "treasure" then
             return
@@ -121,8 +186,13 @@ function Recorder.OnSpellCastSucceeded(unit, castGUID, spellID)
     local safeGUID = ns.Util.SafeStr(castGUID, "")
 
     if pendingGather then
-        local sameCast = (pendingGather.castGUID ~= "" and pendingGather.castGUID == safeGUID)
-            or (spellCat == pendingGather.category and (nowSec() - pendingGather.timestamp) <= 10)
+        local hasBothGuids = pendingGather.castGUID ~= "" and safeGUID ~= ""
+        local sameCast
+        if hasBothGuids then
+            sameCast = (pendingGather.castGUID == safeGUID)
+        else
+            sameCast = (spellCat == pendingGather.category and (nowSec() - pendingGather.timestamp) <= 10)
+        end
         if sameCast then
             recordAtPlayerPosition(pendingGather.category, pendingGather.name)
             pendingGather = nil
@@ -141,6 +211,7 @@ local SKILL_ERROR_PATTERNS = {
     { pattern = "requires mining", category = "mining" },
     { pattern = "requires herbalism", category = "herbalism" },
     { pattern = "requires fishing", category = "fishing" },
+    { pattern = "requires lockpicking", category = "treasure" },
 }
 
 ---Automatically record a node when the player clicks it but their profession skill is too low.
@@ -164,5 +235,14 @@ function Recorder.OnUIErrorMessage(_, message)
 
     Recorder.CaptureTooltipName()
     local nodeName = ((nowSec() - lastTooltipTime) <= 8) and lastTooltipName or ""
+    -- For Lockpicking errors, only record recognized world chests/footlockers (skip locked doors and bag items).
+    if matchedCat == "treasure" then
+        if isInventoryItemTarget(nodeName) then
+            return
+        end
+        if ns.Catalog.ResolveNode(nodeName, nil) ~= "treasure" then
+            return
+        end
+    end
     recordAtPlayerPosition(matchedCat, nodeName, false)
 end
