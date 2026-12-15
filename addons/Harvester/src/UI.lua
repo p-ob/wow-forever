@@ -9,6 +9,7 @@ local Widgets = _G["POBUI"].Widgets
 local Safe = POBCore.Safe
 local ICON_PATH = "Interface\\AddOns\\Harvester\\icon.tga"
 local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
+local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
 
 local WINDOW_WIDTH = 540
 local WINDOW_HEIGHT = 420
@@ -244,9 +245,16 @@ local function acquireRow(index, parent)
     Widgets.AttachTooltip(delBtn, "Delete Spot", "Remove this recorded spot from Harvester.", "ANCHOR_LEFT")
     row._delBtn = delBtn
 
+    local dirArrow = header:CreateTexture(nil, "OVERLAY")
+    dirArrow:SetSize(14, 14)
+    dirArrow:SetPoint("RIGHT", delBtn, "LEFT", -8, 0)
+    dirArrow:SetTexture(ARROW_TEXTURE)
+    dirArrow:Hide()
+    row._dirArrow = dirArrow
+
     local statusText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    statusText:SetPoint("RIGHT", delBtn, "LEFT", -8, 0)
-    statusText:SetWidth(155)
+    statusText:SetPoint("RIGHT", dirArrow, "LEFT", -6, 0)
+    statusText:SetWidth(140)
     statusText:SetJustifyH("RIGHT")
     row._statusText = statusText
 
@@ -640,19 +648,26 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
     end
 
     local rem = ns.Store.GetVisitedRemainingSec(node.id)
+    local statusColor = rem > 0 and Theme.WARNING or Theme.SUCCESS
     local distSuffix = ""
     if playerMapID and node.mapID == playerMapID and px and py then
         local dist = ns.Util.YardsBetween(node.mapID, px, py, node.x, node.y)
-        local dir = ns.Util.CompassDirection(px, py, node.x, node.y, node.mapID)
-        distSuffix = "  " .. ns.Util.FormatYards(dist) .. " " .. dir
-    end
-    if rem > 0 then
-        row._statusText:SetText("Visited" .. distSuffix)
-        row._statusText:SetTextColor(Theme.WARNING[1], Theme.WARNING[2], Theme.WARNING[3])
+        local bearing = ns.Util.BearingToTarget(px, py, node.x, node.y, node.mapID)
+        distSuffix = "  " .. ns.Util.FormatYards(dist)
+        row._dirArrow:SetRotation(bearing)
+        if row._dirArrow.SetVertexColor then
+            row._dirArrow:SetVertexColor(statusColor[1], statusColor[2], statusColor[3], 0.95)
+        end
+        row._dirArrow:Show()
+        row._statusText:ClearAllPoints()
+        row._statusText:SetPoint("RIGHT", row._dirArrow, "LEFT", -6, 0)
     else
-        row._statusText:SetText("Ready" .. distSuffix)
-        row._statusText:SetTextColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3])
+        row._dirArrow:Hide()
+        row._statusText:ClearAllPoints()
+        row._statusText:SetPoint("RIGHT", row._delBtn, "LEFT", -8, 0)
     end
+    row._statusText:SetText((rem > 0 and "Visited" or "Ready") .. distSuffix)
+    row._statusText:SetTextColor(statusColor[1], statusColor[2], statusColor[3])
 
     local rowHeight = ROW_HEIGHT
     if isExpanded then

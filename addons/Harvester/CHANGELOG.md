@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Stopped failed harvest attempts (`Requires Mining/Herbalism/Fishing`) from incrementing gather counts or re-broadcasting on repeated clicks; ungathered nodes now display `Gathered: 0` until actually gathered (#169).
 
 ### Changed
-- Added 8-point compass directions (`N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`) alongside yard distances on current-zone rows (`Ready  336 yd NW`, `Visited  180 yd SE`) and moved the remaining respawn cooldown into the row's hover tooltip.
+- Added a rotating compass pointer arrow alongside yard distances on current-zone rows (`Ready  336 yd`, `Visited  180 yd`) and moved the remaining respawn cooldown into the row's hover tooltip.
 - Auto-sorted nodes in the player's current zone by proximity (closest spot first, updating live as you move) in the Harvester Node Browser.
 - Stopped printing `[Harvester] Recorded <node> at <x, y>.` chat messages when new nodes are recorded automatically.
 - Removed the redundant node/zone count summary from the Harvester Node Browser title bar and grouped nodes under collapsible zone headers when viewing **All Zones** (auto-expanding the current zone on open with other zones collapsed by default, and showing coordinates cleanly without repeating the zone name on each row).

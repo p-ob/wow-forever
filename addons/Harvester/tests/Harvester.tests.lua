@@ -964,7 +964,9 @@ return function(T)
                 ns.Store.MarkVisited(nWestfallFar.id)
                 ns.UI.Refresh()
                 local visitedStatus = frame._rowPool[1]._statusText.text
-                T.assertTrue(string.find(visitedStatus, "^Visited  %d+ yd NW$") ~= nil, "visited current-zone row shows yard distance and compass direction")
+                T.assertTrue(string.find(visitedStatus, "^Visited  %d+ yd$") ~= nil, "visited current-zone row shows yard distance cleanly")
+                T.assertTrue(frame._rowPool[1]._dirArrow:IsShown(), "compass pointer arrow shown for current-zone row")
+                T.assertTrue(frame._rowPool[1]._dirArrow.rotation > 0, "compass pointer arrow rotates toward NW target")
                 local tooltipLines = {}
                 _G.GameTooltip.SetOwner = function() tooltipLines = {} end
                 _G.GameTooltip.AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end
