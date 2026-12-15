@@ -985,6 +985,16 @@ return function(T)
                 compassClick(frame._compassBtn)
                 T.assertTrue(ns.Store.GetDB().relativeArrows, "compass toggle switched back to Rotating mode")
                 T.assertTrue(math.abs(frame._compassBtn._icon.rotation - (-math.pi / 2)) < 0.001, "Rotating compass icon points toward North relative to facing")
+
+                -- Per-frame rotation skips rows clipped outside the scroll viewport
+                frame._scrollFrame:SetHeight(40)
+                ns.UI.Refresh()
+                local offscreenRow = frame._rowPool[3]
+                local offscreenRotBefore = offscreenRow._dirArrow.rotation
+                state.facing = math.pi
+                onUpdate(frame, 0.016)
+                T.assertEqual(offscreenRow._dirArrow.rotation, offscreenRotBefore, "offscreen clipped row is not rotated during OnUpdate")
+                frame._scrollFrame:SetHeight(320)
                 local tooltipLines = {}
                 _G.GameTooltip.SetOwner = function() tooltipLines = {} end
                 _G.GameTooltip.AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end

@@ -26,6 +26,7 @@ local CHECK_TEXTURE = "Interface\\Buttons\\UI-CheckBox-Check"
 local mainFrame = nil
 local isCollapsed = false
 local rowPool = {}
+local visibleBearingRows = {}
 local zoneHeaderPool = {}
 local zoneNameCache = {}
 ---@type table<integer, boolean>
@@ -419,6 +420,38 @@ local function labelForOption(options, val, fallback)
     return fallback
 end
 
+local function updateVisibleArrowRotations(facing)
+    for i = 1, #visibleBearingRows do
+        local row = visibleBearingRows[i]
+        if row._bearing and row._dirArrow then
+            row._dirArrow:SetRotation(ns.Util.NormalizeAngle(row._bearing - facing))
+        end
+    end
+end
+
+local function rebuildVisibleBearingRows()
+    visibleBearingRows = {}
+    if not mainFrame or not mainFrame._scrollFrame then
+        return
+    end
+    local scrollTop = (mainFrame._scrollFrame.GetVerticalScroll and mainFrame._scrollFrame:GetVerticalScroll()) or 0
+    local viewH = (mainFrame._scrollFrame.GetHeight and mainFrame._scrollFrame:GetHeight()) or WINDOW_HEIGHT
+    if viewH <= 0 then
+        viewH = WINDOW_HEIGHT
+    end
+    local scrollBottom = scrollTop + viewH
+    for i = 1, #rowPool do
+        local row = rowPool[i]
+        if row:IsShown() and row._bearing and row._dirArrow and row._dirArrow:IsShown() then
+            local topY = row._topY or 0
+            local botY = row._bottomY or (topY + ROW_HEIGHT)
+            if botY >= scrollTop and topY <= scrollBottom then
+                visibleBearingRows[#visibleBearingRows + 1] = row
+            end
+        end
+    end
+end
+
 function UI.Init()
     if mainFrame then
         return
@@ -452,12 +485,7 @@ function UI.Init()
                 if f._compassBtn and f._compassBtn._icon then
                     f._compassBtn._icon:SetRotation(ns.Util.NormalizeAngle(-facing))
                 end
-                for i = 1, #rowPool do
-                    local row = rowPool[i]
-                    if row:IsShown() and row._bearing and row._dirArrow and row._dirArrow:IsShown() then
-                        row._dirArrow:SetRotation(ns.Util.NormalizeAngle(row._bearing - facing))
-                    end
-                end
+                updateVisibleArrowRotations(facing)
             end
         end
         refreshElapsed = refreshElapsed + elapsed
@@ -650,6 +678,16 @@ function UI.Init()
         childWidth = WINDOW_WIDTH - 34,
         onBeforeScroll = closeDropdownMenu,
     })
+    if scrollFrame.HookScript then
+        scrollFrame:HookScript("OnVerticalScroll", function()
+            rebuildVisibleBearingRows()
+            local db = ns.Store.GetDB()
+            if db.relativeArrows ~= false then
+                local facing = Safe.TryNumber(GetPlayerFacing) or 0
+                updateVisibleArrowRotations(facing)
+            end
+        end)
+    end
     f._scrollFrame = scrollFrame
     f._scrollChild = scrollChild
     f._updateScroll = updateScroll
@@ -764,6 +802,8 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
         row._detailFrame:Hide()
     end
 
+    row._topY = yOffset
+    row._bottomY = yOffset + rowHeight
     row:SetHeight(rowHeight)
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -yOffset)
@@ -903,6 +943,7 @@ function UI.Refresh()
     end
 
     if #nodes == 0 then
+        visibleBearingRows = {}
         mainFrame._emptyText:Show()
         Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, 1)
         return
@@ -986,6 +1027,7 @@ function UI.Refresh()
     end
 
     Widgets.ApplyScrollHeight(mainFrame._scrollFrame, mainFrame._scrollChild, mainFrame._updateScroll, math.max(40, yOffset + 2))
+    rebuildVisibleBearingRows()
 end
 
 local function resetZoneExpansionForOpen()
