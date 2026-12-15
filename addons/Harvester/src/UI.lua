@@ -12,6 +12,7 @@ local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
 local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
 
 local WINDOW_WIDTH = 540
+local MINIMIZED_WIDTH = 330
 local WINDOW_HEIGHT = 420
 local TITLE_HEIGHT = 28
 local ZONE_HEADER_HEIGHT = 24
@@ -452,6 +453,87 @@ local function rebuildVisibleBearingRows()
     end
 end
 
+local function getPlayerLocation()
+    local rawPlayerMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+    local playerMapID = rawPlayerMapID and math.floor(rawPlayerMapID) or nil
+    local px, py = nil, nil
+    if playerMapID then
+        local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, playerMapID, "player")
+        if okPos and type(pos) == "table" then
+            local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
+            if okXY then
+                px, py = x, y
+            end
+        end
+    end
+    return playerMapID, px, py
+end
+
+local function updateMiniRadar()
+    if not mainFrame or not mainFrame._miniRadar or not isCollapsed then
+        return
+    end
+    local mini = mainFrame._miniRadar
+    local playerMapID, px, py = getPlayerLocation()
+    local db = ns.Store.GetDB()
+
+    local spot = nil
+    if playerMapID and px and py then
+        local activeTarget = ns.Route.GetCurrentTarget()
+        if activeTarget and activeTarget.mapID == playerMapID then
+            spot = activeTarget
+        else
+            spot = ns.Store.GetNearestNode(playerMapID, px, py, function(node)
+                if ns.Store.IsVisited(node.id) then
+                    return false
+                end
+                if uiState.category ~= "all" and node.category ~= uiState.category then
+                    return false
+                end
+                return true
+            end)
+        end
+    end
+
+    if spot and playerMapID and px and py then
+        local dist = ns.Util.YardsBetween(playerMapID, px, py, spot.x, spot.y)
+        local bearing = ns.Util.BearingToTarget(px, py, spot.x, spot.y, playerMapID)
+        local rot = bearing
+        if db.relativeArrows ~= false then
+            local facing = Safe.TryNumber(GetPlayerFacing) or 0
+            rot = ns.Util.NormalizeAngle(bearing - facing)
+        end
+        local c = ns.Catalog.CATEGORY_COLORS[spot.category]
+            or { r = Theme.TEXT_PARCHMENT[1], g = Theme.TEXT_PARCHMENT[2], b = Theme.TEXT_PARCHMENT[3] }
+        local label = ns.Catalog.SPOT_LABELS[spot.category] or spot.name
+
+        mini._bearing = bearing
+        mini._arrow:SetRotation(rot)
+        if mini._arrow.SetVertexColor then
+            mini._arrow:SetVertexColor(Theme.SUCCESS[1], Theme.SUCCESS[2], Theme.SUCCESS[3], 1)
+        end
+        mini._arrow:Show()
+
+        mini._text:ClearAllPoints()
+        mini._text:SetPoint("RIGHT", mini._arrow, "LEFT", -2, 0)
+        mini._text:SetText(label .. "  " .. ns.Util.FormatYards(dist))
+        mini._text:SetTextColor(c.r, c.g, c.b)
+
+        mini._icon:SetTexture(ns.Catalog.CATEGORY_ICONS[spot.category] or spot.icon or 136248)
+        mini._icon:ClearAllPoints()
+        mini._icon:SetPoint("RIGHT", mini._text, "LEFT", -5, 0)
+        mini._icon:Show()
+    else
+        mini._bearing = nil
+        mini._icon:Hide()
+        mini._arrow:Hide()
+        mini._text:ClearAllPoints()
+        mini._text:SetPoint("RIGHT", mini, "RIGHT", -4, 0)
+        mini._text:SetText("No ready spots")
+        mini._text:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+    end
+end
+
 function UI.Init()
     if mainFrame then
         return
@@ -474,24 +556,32 @@ function UI.Init()
     local refreshElapsed = 0
     local lastFacing = nil
     f:SetScript("OnUpdate", function(_, elapsed)
-        if isCollapsed then
-            return
-        end
         local db = ns.Store.GetDB()
         if db.relativeArrows ~= false then
             local facing = Safe.TryNumber(GetPlayerFacing) or 0
             if facing ~= lastFacing then
                 lastFacing = facing
-                if f._compassBtn and f._compassBtn._icon then
-                    f._compassBtn._icon:SetRotation(ns.Util.NormalizeAngle(-facing))
+                if isCollapsed then
+                    local mini = f._miniRadar
+                    if mini and mini._bearing and mini._arrow and mini._arrow:IsShown() then
+                        mini._arrow:SetRotation(ns.Util.NormalizeAngle(mini._bearing - facing))
+                    end
+                else
+                    if f._compassBtn and f._compassBtn._icon then
+                        f._compassBtn._icon:SetRotation(ns.Util.NormalizeAngle(-facing))
+                    end
+                    updateVisibleArrowRotations(facing)
                 end
-                updateVisibleArrowRotations(facing)
             end
         end
         refreshElapsed = refreshElapsed + elapsed
         if refreshElapsed >= 1.0 then
             refreshElapsed = 0
-            UI.Refresh()
+            if isCollapsed then
+                updateMiniRadar()
+            else
+                UI.Refresh()
+            end
         end
     end)
 
@@ -524,6 +614,33 @@ function UI.Init()
         "Collapses Harvester to its title bar (or double-click the title bar)."
     )
     f._collapseBtn = collapseBtn
+
+    -- Compact inline mini-radar shown inside the title bar when minimized
+    local miniRadar = CreateFrame("Frame", nil, header)
+    miniRadar:SetPoint("LEFT", header._title, "RIGHT", 8, 0)
+    miniRadar:SetPoint("RIGHT", collapseBtn, "LEFT", -6, 0)
+    miniRadar:SetHeight(TITLE_HEIGHT)
+    local miniArrow = miniRadar:CreateTexture(nil, "OVERLAY")
+    miniArrow:SetSize(24, 24)
+    miniArrow:SetPoint("RIGHT", miniRadar, "RIGHT", 0, 0)
+    miniArrow:SetTexture(ARROW_TEXTURE)
+    miniArrow:Hide()
+    miniRadar._arrow = miniArrow
+
+    local miniText = miniRadar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    miniText:SetPoint("RIGHT", miniArrow, "LEFT", -2, 0)
+    miniText:SetJustifyH("RIGHT")
+    miniRadar._text = miniText
+
+    local miniIcon = miniRadar:CreateTexture(nil, "ARTWORK")
+    miniIcon:SetSize(15, 15)
+    miniIcon:SetPoint("RIGHT", miniText, "LEFT", -5, 0)
+    miniIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    miniIcon:Hide()
+    miniRadar._icon = miniIcon
+
+    miniRadar:Hide()
+    f._miniRadar = miniRadar
 
     local lastHeaderClickAt = 0
     header:SetScript("OnMouseUp", function(_, button)
@@ -847,18 +964,7 @@ function UI.Refresh()
         end
     end
 
-    local rawPlayerMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
-    local playerMapID = rawPlayerMapID and math.floor(rawPlayerMapID) or nil
-    local px, py = nil, nil
-    if playerMapID then
-        local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, playerMapID, "player")
-        if okPos and type(pos) == "table" then
-            local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
-            if okXY then
-                px, py = x, y
-            end
-        end
-    end
+    local playerMapID, px, py = getPlayerLocation()
 
     local query = uiState.search
     local nodes = ns.Store.GetAllNodes(function(node)
@@ -1054,9 +1160,14 @@ local function applyCollapsedState(collapsed)
         if mainFrame._filterBar then mainFrame._filterBar:Hide() end
         if mainFrame._listFrame then mainFrame._listFrame:Hide() end
         if mainFrame._footerBar then mainFrame._footerBar:Hide() end
-        mainFrame:SetHeight(TITLE_HEIGHT + 2)
+        mainFrame:SetSize(MINIMIZED_WIDTH, TITLE_HEIGHT + 2)
+        if mainFrame._miniRadar then
+            mainFrame._miniRadar:Show()
+            updateMiniRadar()
+        end
     else
-        mainFrame:SetHeight(WINDOW_HEIGHT)
+        if mainFrame._miniRadar then mainFrame._miniRadar:Hide() end
+        mainFrame:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
         if mainFrame._filterBar then mainFrame._filterBar:Show() end
         if mainFrame._listFrame then mainFrame._listFrame:Show() end
         if mainFrame._footerBar then mainFrame._footerBar:Show() end
