@@ -83,6 +83,7 @@ HarvesterDB = nil
 ---@field GetMapSizeYards fun(mapID: integer): number, number
 ---@field YardsBetween fun(mapID: integer, x1: number, y1: number, x2: number, y2: number): number
 ---@field BearingToTarget fun(px: number, py: number, tx: number, ty: number, mapID?: integer): number
+---@field CompassDirection fun(px: number, py: number, tx: number, ty: number, mapID?: integer): string
 ---@field RelativeAngle fun(px: number, py: number, tx: number, ty: number, facing: number, mapID?: integer): number
 ---@field FormatCoords fun(x: number, y: number): string
 ---@field FormatYards fun(yards: number): string

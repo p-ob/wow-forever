@@ -84,6 +84,16 @@ function Util.BearingToTarget(px, py, tx, ty, mapID)
     return math.atan2(-dx, dy)
 end
 
+local COMPASS_DIRS = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+
+---8-point compass direction ("N", "NE", ..., "NW") from (px, py) to (tx, ty).
+function Util.CompassDirection(px, py, tx, ty, mapID)
+    local bearing = Util.BearingToTarget(px, py, tx, ty, mapID)
+    local cw = (-bearing) % TWO_PI
+    local idx = (math.floor((cw / (PI / 4)) + 0.5) % 8) + 1
+    return COMPASS_DIRS[idx]
+end
+
 ---Relative angle in (-pi, pi] from player's current facing to target.
 ---0 = straight ahead, +pi/2 = left, -pi/2 = right, pi = directly behind.
 ---Matches WoW Texture:SetRotation(radians) (positive = counter-clockwise).

@@ -246,7 +246,7 @@ local function acquireRow(index, parent)
 
     local statusText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     statusText:SetPoint("RIGHT", delBtn, "LEFT", -8, 0)
-    statusText:SetWidth(140)
+    statusText:SetWidth(155)
     statusText:SetJustifyH("RIGHT")
     row._statusText = statusText
 
@@ -643,7 +643,8 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
     local distSuffix = ""
     if playerMapID and node.mapID == playerMapID and px and py then
         local dist = ns.Util.YardsBetween(node.mapID, px, py, node.x, node.y)
-        distSuffix = "  " .. ns.Util.FormatYards(dist)
+        local dir = ns.Util.CompassDirection(px, py, node.x, node.y, node.mapID)
+        distSuffix = "  " .. ns.Util.FormatYards(dist) .. " " .. dir
     end
     if rem > 0 then
         row._statusText:SetText("Visited" .. distSuffix)

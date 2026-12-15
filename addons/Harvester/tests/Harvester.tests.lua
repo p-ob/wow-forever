@@ -951,11 +951,20 @@ return function(T)
                 ns.UI.Refresh()
                 T.assertEqual(frame._rowPool[1]._node.id, nWestfallFar.id, "re-sorts closest node to top after player moves")
 
-                -- Visited current-zone row displays yard distance (not cooldown minutes) and shows cooldown in hover tooltip
+                -- Visited current-zone row displays yard distance + compass direction and shows cooldown in hover tooltip
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.5, 0.4), "N", "north compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.6, 0.4), "NE", "northeast compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.6, 0.5), "E", "east compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.6, 0.6), "SE", "southeast compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.5, 0.6), "S", "south compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.4, 0.6), "SW", "southwest compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.4, 0.5), "W", "west compass direction")
+                T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.4, 0.4), "NW", "northwest compass direction")
+
                 ns.Store.MarkVisited(nWestfallFar.id)
                 ns.UI.Refresh()
                 local visitedStatus = frame._rowPool[1]._statusText.text
-                T.assertTrue(string.find(visitedStatus, "^Visited  %d+ yd$") ~= nil, "visited current-zone row shows yard distance instead of minutes")
+                T.assertTrue(string.find(visitedStatus, "^Visited  %d+ yd NW$") ~= nil, "visited current-zone row shows yard distance and compass direction")
                 local tooltipLines = {}
                 _G.GameTooltip.SetOwner = function() tooltipLines = {} end
                 _G.GameTooltip.AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end
