@@ -246,14 +246,14 @@ local function acquireRow(index, parent)
     row._delBtn = delBtn
 
     local dirArrow = header:CreateTexture(nil, "OVERLAY")
-    dirArrow:SetSize(14, 14)
-    dirArrow:SetPoint("RIGHT", delBtn, "LEFT", -8, 0)
+    dirArrow:SetSize(26, 26)
+    dirArrow:SetPoint("RIGHT", delBtn, "LEFT", -4, 0)
     dirArrow:SetTexture(ARROW_TEXTURE)
     dirArrow:Hide()
     row._dirArrow = dirArrow
 
     local statusText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    statusText:SetPoint("RIGHT", dirArrow, "LEFT", -6, 0)
+    statusText:SetPoint("RIGHT", dirArrow, "LEFT", -2, 0)
     statusText:SetWidth(140)
     statusText:SetJustifyH("RIGHT")
     row._statusText = statusText
@@ -656,11 +656,11 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
         distSuffix = "  " .. ns.Util.FormatYards(dist)
         row._dirArrow:SetRotation(bearing)
         if row._dirArrow.SetVertexColor then
-            row._dirArrow:SetVertexColor(statusColor[1], statusColor[2], statusColor[3], 0.95)
+            row._dirArrow:SetVertexColor(statusColor[1], statusColor[2], statusColor[3], 1)
         end
         row._dirArrow:Show()
         row._statusText:ClearAllPoints()
-        row._statusText:SetPoint("RIGHT", row._dirArrow, "LEFT", -6, 0)
+        row._statusText:SetPoint("RIGHT", row._dirArrow, "LEFT", -2, 0)
     else
         row._dirArrow:Hide()
         row._statusText:ClearAllPoints()
