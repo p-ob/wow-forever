@@ -180,6 +180,9 @@ HarvesterDB = nil
 ---@field Show fun()
 ---@field Hide fun()
 ---@field IsShown fun(): boolean
+---@field SetCollapsed fun(collapsed: boolean)
+---@field ToggleCollapse fun(): boolean
+---@field IsCollapsed fun(): boolean
 ---@field Refresh fun()
 ---@field GetZoneName fun(mapID: integer): string
 
