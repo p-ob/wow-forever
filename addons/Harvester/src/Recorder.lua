@@ -60,10 +60,6 @@ local function recordAtPlayerPosition(category, rawName, gathered)
     if (isNew or addedVariant or isGathered) and ns.Share and ns.Share.BroadcastNode then
         ns.Share.BroadcastNode(node, resolvedName)
     end
-    local db = ns.Store.GetDB()
-    if isNew and db.announceNewNodes then
-        ns.Util.Print(string.format("Recorded %s at %s.", node.name, ns.Util.FormatCoords(x, y)))
-    end
     if ns.RefreshAll then
         ns.RefreshAll()
     end
