@@ -739,6 +739,44 @@ return function(T)
                 T.assertEqual(#afterErr, 3, "Mossy Footlocker recorded on Requires Lockpicking")
                 T.assertEqual(afterErr[3].category, "treasure", "skill-error footlocker categorized as treasure")
                 T.assertEqual(afterErr[3].count, 0, "unpicked footlocker has gather count 0")
+
+                -- Interrupted world Pick Lock followed by successful bag lockbox Pick Lock must NOT complete stale pending gather
+                state.px = 0.72
+                ns.Recorder.OnSpellCastSent("player", "Waterlogged Footlocker", "cast-interrupted", 1804)
+                ns.Recorder.OnSpellCastSent("player", "Iron Lockbox", "cast-bag-ok", 1804)
+                ns.Recorder.OnSpellCastSucceeded("player", "cast-bag-ok", 1804)
+                T.assertEqual(#ns.Store.GetNodesForMap(1429), 3, "excluded bag lockbox does not complete stale world footlocker cast")
+
+                -- Mismatched non-empty cast GUID must NOT complete a pending gather
+                ns.Recorder.OnSpellCastSent("player", "Waterlogged Footlocker", "cast-world-a", 1804)
+                ns.Recorder.OnSpellCastSucceeded("player", "cast-other-b", 1804)
+                T.assertEqual(#ns.Store.GetNodesForMap(1429), 3, "mismatched cast GUID does not complete pending gather")
+                ns.Recorder.ResetPending()
+
+                -- Portable bag chests (e.g. Sturdy Locked Chest) are rejected in both Pick Lock and Requires Lockpicking paths
+                local origContainer = _G.C_Container
+                local origGetItem = _G.GameTooltip.GetItem
+                _G.C_Container = {
+                    GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+                    GetContainerItemInfo = function(bag, slot)
+                        if bag == 0 and slot == 1 then
+                            return { itemName = "Sturdy Locked Chest", hyperlink = "|cff1eff00|Hitem:29569|h[Sturdy Locked Chest]|h|r" }
+                        end
+                        return nil
+                    end,
+                }
+                _G.GameTooltip.GetItem = function()
+                    return "Sturdy Locked Chest", "|cff1eff00|Hitem:29569|h[Sturdy Locked Chest]|h|r"
+                end
+                _G.GameTooltipTextLeft1 = { GetText = function() return "Sturdy Locked Chest" end }
+
+                ns.Recorder.OnSpellCastSent("player", "Sturdy Locked Chest", "cast-portable-chest", 1804)
+                ns.Recorder.OnSpellCastSucceeded("player", "cast-portable-chest", 1804)
+                ns.Recorder.OnUIErrorMessage(1, "Requires Lockpicking (175)")
+                T.assertEqual(#ns.Store.GetNodesForMap(1429), 3, "portable bag chest rejected in both Pick Lock and Requires Lockpicking paths")
+
+                _G.C_Container = origContainer
+                _G.GameTooltip.GetItem = origGetItem
             end,
         },
         {
