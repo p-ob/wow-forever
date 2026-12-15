@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Collapsed transient All Chat `Entered <Zone>` dividers lasting under 10 seconds with no messages in between (merging border ping-pongs back into the prior zone) so flight paths hugging zone borders no longer stack duplicate dividers.
+
 ## [1.5.0] - 2026-12-14
 
 ### Added
