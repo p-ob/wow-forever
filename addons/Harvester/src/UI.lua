@@ -23,6 +23,7 @@ local DETAIL_PAD_Y = 6
 local CHECK_TEXTURE = "Interface\\Buttons\\UI-CheckBox-Check"
 
 local mainFrame = nil
+local isCollapsed = false
 local rowPool = {}
 local zoneHeaderPool = {}
 local zoneNameCache = {}
@@ -412,6 +413,9 @@ function UI.Init()
     -- Keep Ready/Visited cooldowns and distances fresh while the browser is open.
     local refreshElapsed = 0
     f:SetScript("OnUpdate", function(_, elapsed)
+        if isCollapsed then
+            return
+        end
         refreshElapsed = refreshElapsed + elapsed
         if refreshElapsed >= 1.0 then
             refreshElapsed = 0
@@ -421,7 +425,7 @@ function UI.Init()
 
     Widgets.RegisterEscClosable("HarvesterMainFrame")
 
-    -- Header bar (shared POBUI marble + gold title + close button)
+    -- Header bar (shared POBUI marble + gold title + minimize & close buttons)
     local header = Widgets.CreateWindowHeader(f, {
         height = TITLE_HEIGHT,
         title = "Harvester",
@@ -432,11 +436,43 @@ function UI.Init()
         end,
     })
 
+    local collapseBtn = Widgets.CreateTitleButton(header, "-", Theme.CONTROL_HOVER, function()
+        UI.ToggleCollapse()
+    end)
+    if header._closeBtn then
+        collapseBtn:SetPoint("RIGHT", header._closeBtn, "LEFT", -2, 0)
+    else
+        collapseBtn:SetPoint("RIGHT", header, "RIGHT", -4, 0)
+    end
+    Widgets.AttachTooltip(
+        collapseBtn,
+        function()
+            return isCollapsed and "Expand Harvester" or "Minimize Harvester"
+        end,
+        "Collapses Harvester to its title bar (or double-click the title bar)."
+    )
+    f._collapseBtn = collapseBtn
+
+    local lastHeaderClickAt = 0
+    header:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        local now = Safe.TryNumber(GetTime) or 0
+        if (now - lastHeaderClickAt) <= 0.35 then
+            lastHeaderClickAt = 0
+            UI.ToggleCollapse()
+        else
+            lastHeaderClickAt = now
+        end
+    end)
+
     -- Single compact filter bar (Zone dropdown, Type dropdown, Status dropdown, Search box)
     local filterBar = CreateFrame("Frame", nil, f)
     filterBar:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 6, -6)
     filterBar:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -6, -6)
     filterBar:SetHeight(24)
+    f._filterBar = filterBar
 
     f._zoneDrop = Widgets.CreateDropdownButton(filterBar, 128, function(self)
         openDropdownMenu(self, "Filter Zone", buildZoneOptions(), uiState.zoneFilter, function(val)
@@ -477,6 +513,7 @@ function UI.Init()
     footerBar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 8)
     footerBar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 8)
     footerBar:SetHeight(24)
+    f._footerBar = footerBar
 
     f._resetVisitedBtn = Widgets.CreateActionButton(footerBar, "Reset Visited", function()
         closeDropdownMenu()
@@ -533,6 +570,7 @@ function UI.Init()
     listFrame:SetPoint("TOPLEFT", filterBar, "BOTTOMLEFT", 0, -6)
     listFrame:SetPoint("BOTTOMRIGHT", footerBar, "TOPRIGHT", 0, 6)
     Widgets.StylePanel(listFrame, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+    f._listFrame = listFrame
 
     local scrollFrame, scrollChild, _, updateScroll = Widgets.CreateScrollPane(listFrame, {
         childWidth = WINDOW_WIDTH - 34,
@@ -645,7 +683,7 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
 end
 
 function UI.Refresh()
-    if not mainFrame or not mainFrame:IsShown() then
+    if not mainFrame or not mainFrame:IsShown() or isCollapsed then
         return
     end
 
@@ -830,11 +868,57 @@ local function resetZoneExpansionForOpen()
     end
 end
 
+local function applyCollapsedState(collapsed)
+    isCollapsed = collapsed and true or false
+    if not mainFrame then
+        return
+    end
+    closeDropdownMenu()
+    if mainFrame.GetLeft and UIParent and UIParent.GetTop then
+        Widgets.AnchorToTopLeft(mainFrame)
+    end
+    if mainFrame._collapseBtn and mainFrame._collapseBtn._label then
+        mainFrame._collapseBtn._label:SetText(isCollapsed and "+" or "-")
+    end
+    if isCollapsed then
+        if mainFrame._filterBar then mainFrame._filterBar:Hide() end
+        if mainFrame._listFrame then mainFrame._listFrame:Hide() end
+        if mainFrame._footerBar then mainFrame._footerBar:Hide() end
+        mainFrame:SetHeight(TITLE_HEIGHT + 2)
+    else
+        mainFrame:SetHeight(WINDOW_HEIGHT)
+        if mainFrame._filterBar then mainFrame._filterBar:Show() end
+        if mainFrame._listFrame then mainFrame._listFrame:Show() end
+        if mainFrame._footerBar then mainFrame._footerBar:Show() end
+        if mainFrame:IsShown() then
+            UI.Refresh()
+        end
+    end
+end
+
+function UI.SetCollapsed(collapsed)
+    UI.Init()
+    applyCollapsedState(collapsed)
+end
+
+function UI.ToggleCollapse()
+    UI.Init()
+    applyCollapsedState(not isCollapsed)
+    return isCollapsed
+end
+
+function UI.IsCollapsed()
+    return isCollapsed
+end
+
 function UI.Show()
     UI.Init()
     if mainFrame then
         if not mainFrame:IsShown() then
             resetZoneExpansionForOpen()
+            if isCollapsed then
+                applyCollapsedState(false)
+            end
         end
         mainFrame:Show()
         UI.Refresh()
@@ -857,6 +941,9 @@ function UI.Toggle()
         return false
     end
     resetZoneExpansionForOpen()
+    if isCollapsed then
+        applyCollapsedState(false)
+    end
     mainFrame:Show()
     UI.Refresh()
     return true

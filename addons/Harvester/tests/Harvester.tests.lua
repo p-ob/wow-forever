@@ -882,6 +882,26 @@ return function(T)
 
                 ns.Commands.Handle("ui")
                 T.assertFalse(ns.UI.IsShown(), "/hv ui toggles UI closed")
+
+                -- Minimize / collapse button shrinks window to title bar and expands back cleanly
+                ns.UI.Show()
+                T.assertFalse(ns.UI.IsCollapsed(), "UI starts expanded")
+                T.assertEqual(frame._collapseBtn._label.text, "-", "minimize button shows '-' when expanded")
+                local collapseClick = frame._collapseBtn:GetScript("OnClick")
+                collapseClick(frame._collapseBtn)
+                T.assertTrue(ns.UI.IsCollapsed(), "clicking minimize button collapses Harvester")
+                T.assertEqual(frame._collapseBtn._label.text, "+", "minimize button shows '+' when collapsed")
+                T.assertFalse(frame._filterBar:IsShown(), "filter bar hidden when collapsed")
+                T.assertFalse(frame._listFrame:IsShown(), "list frame hidden when collapsed")
+                T.assertFalse(frame._footerBar:IsShown(), "footer bar hidden when collapsed")
+                T.assertEqual(frame.height, 30, "frame height shrinks to title bar when collapsed")
+
+                -- Closing while collapsed and reopening expands back to full window
+                ns.UI.Hide()
+                ns.UI.Show()
+                T.assertFalse(ns.UI.IsCollapsed(), "reopening Harvester resets collapsed state to expanded")
+                T.assertTrue(frame._listFrame:IsShown(), "list frame shown after reopen")
+                T.assertEqual(frame.height, 420, "frame height restored to full window")
             end,
         },
         {
