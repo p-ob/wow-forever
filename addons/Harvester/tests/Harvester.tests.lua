@@ -961,12 +961,28 @@ return function(T)
                 T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.4, 0.5), "W", "west compass direction")
                 T.assertEqual(ns.Util.CompassDirection(0.5, 0.5, 0.4, 0.4), "NW", "northwest compass direction")
 
+                state.facing = 0
                 ns.Store.MarkVisited(nWestfallFar.id)
                 ns.UI.Refresh()
                 local visitedStatus = frame._rowPool[1]._statusText.text
                 T.assertTrue(string.find(visitedStatus, "^Visited  %d+ yd$") ~= nil, "visited current-zone row shows yard distance cleanly")
-                T.assertTrue(frame._rowPool[1]._dirArrow:IsShown(), "compass pointer arrow shown for current-zone row")
-                T.assertTrue(frame._rowPool[1]._dirArrow.rotation > 0, "compass pointer arrow rotates toward NW target")
+                T.assertTrue(frame._rowPool[1]._dirArrow:IsShown(), "direction arrow shown for current-zone row")
+                local rotNorthFacing = frame._rowPool[1]._dirArrow.rotation
+                T.assertTrue(rotNorthFacing > 0, "arrow points left/NW when facing North")
+
+                -- Turning to face West (+pi/2) smoothly rotates the arrow via OnUpdate without rebuilding the list
+                state.facing = math.pi / 2
+                local onUpdate = frame:GetScript("OnUpdate")
+                onUpdate(frame, 0.016)
+                T.assertTrue(frame._rowPool[1]._dirArrow.rotation < rotNorthFacing, "arrow rotates smoothly when player turns")
+
+                -- Toggling the compass button switches to fixed North-Up mode (ignores player facing)
+                local compassClick = frame._compassBtn:GetScript("OnClick")
+                compassClick(frame._compassBtn)
+                T.assertFalse(ns.Store.GetDB().relativeArrows, "compass toggle switched to North-Up mode")
+                T.assertTrue(math.abs(frame._rowPool[1]._dirArrow.rotation - rotNorthFacing) < 0.001, "North-Up arrow uses cardinal bearing regardless of facing")
+                compassClick(frame._compassBtn)
+                T.assertTrue(ns.Store.GetDB().relativeArrows, "compass toggle switched back to Facing mode")
                 local tooltipLines = {}
                 _G.GameTooltip.SetOwner = function() tooltipLines = {} end
                 _G.GameTooltip.AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end

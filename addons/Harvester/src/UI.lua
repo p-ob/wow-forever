@@ -437,11 +437,25 @@ function UI.Init()
         closeDropdownMenu()
     end)
 
-    -- Keep Ready/Visited cooldowns and distances fresh while the browser is open.
+    -- Keep Ready/Visited cooldowns and distances fresh every 1s, and smoothly rotate direction arrows as you turn.
     local refreshElapsed = 0
+    local lastFacing = nil
     f:SetScript("OnUpdate", function(_, elapsed)
         if isCollapsed then
             return
+        end
+        local db = ns.Store.GetDB()
+        if db.relativeArrows ~= false then
+            local facing = Safe.TryNumber(GetPlayerFacing) or 0
+            if facing ~= lastFacing then
+                lastFacing = facing
+                for i = 1, #rowPool do
+                    local row = rowPool[i]
+                    if row:IsShown() and row._bearing and row._dirArrow and row._dirArrow:IsShown() then
+                        row._dirArrow:SetRotation(ns.Util.NormalizeAngle(row._bearing - facing))
+                    end
+                end
+            end
         end
         refreshElapsed = refreshElapsed + elapsed
         if refreshElapsed >= 1.0 then
@@ -535,12 +549,28 @@ function UI.Init()
     searchWrap:SetHeight(22)
     f._searchBox = searchWrap.editBox
 
-    -- Footer action bar (FarmHUD / Share / Reset Visited)
+    -- Footer action bar (Compass mode toggle on left; FarmHUD / Share / Reset Visited on right)
     local footerBar = CreateFrame("Frame", nil, f)
     footerBar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 8)
     footerBar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 8)
     footerBar:SetHeight(24)
     f._footerBar = footerBar
+
+    f._compassBtn = Widgets.CreateActionButton(footerBar, "Arrows: Facing", function()
+        closeDropdownMenu()
+        local db = ns.Store.GetDB()
+        db.relativeArrows = (db.relativeArrows == false)
+        lastFacing = nil
+        UI.Refresh()
+    end)
+    f._compassBtn:SetSize(102, 22)
+    f._compassBtn:SetPoint("LEFT", footerBar, "LEFT", 0, 0)
+    Widgets.AttachTooltip(
+        f._compassBtn,
+        "Direction Arrow Mode",
+        "Toggle between Facing (rotates as you turn) and North-Up (fixed map compass).",
+        "ANCHOR_TOP"
+    )
 
     f._resetVisitedBtn = Widgets.CreateActionButton(footerBar, "Reset Visited", function()
         closeDropdownMenu()
@@ -653,8 +683,15 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
     if playerMapID and node.mapID == playerMapID and px and py then
         local dist = ns.Util.YardsBetween(node.mapID, px, py, node.x, node.y)
         local bearing = ns.Util.BearingToTarget(px, py, node.x, node.y, node.mapID)
+        local db = ns.Store.GetDB()
+        local rot = bearing
+        if db.relativeArrows ~= false then
+            local facing = Safe.TryNumber(GetPlayerFacing) or 0
+            rot = ns.Util.NormalizeAngle(bearing - facing)
+        end
         distSuffix = "  " .. ns.Util.FormatYards(dist)
-        row._dirArrow:SetRotation(bearing)
+        row._bearing = bearing
+        row._dirArrow:SetRotation(rot)
         if row._dirArrow.SetVertexColor then
             row._dirArrow:SetVertexColor(statusColor[1], statusColor[2], statusColor[3], 1)
         end
@@ -662,6 +699,7 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
         row._statusText:ClearAllPoints()
         row._statusText:SetPoint("RIGHT", row._dirArrow, "LEFT", -2, 0)
     else
+        row._bearing = nil
         row._dirArrow:Hide()
         row._statusText:ClearAllPoints()
         row._statusText:SetPoint("RIGHT", row._delBtn, "LEFT", -8, 0)
@@ -734,6 +772,10 @@ function UI.Refresh()
     mainFrame._statusDrop._label:SetText(labelForOption(STATUS_OPTIONS, uiState.status, "All Status"))
 
     mainFrame._hudBtn:SetText(ns.FarmHUD.IsEnabled() and "HUD: On" or "FarmHUD")
+    if mainFrame._compassBtn then
+        local db = ns.Store.GetDB()
+        mainFrame._compassBtn:SetText(db.relativeArrows ~= false and "Arrows: Facing" or "Arrows: North")
+    end
 
     local rawPlayerMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
     local playerMapID = rawPlayerMapID and math.floor(rawPlayerMapID) or nil

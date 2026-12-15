@@ -54,6 +54,7 @@
 ---@field showMinimapPins boolean
 ---@field showRouteLines boolean
 ---@field syncSuperTrack boolean
+---@field relativeArrows boolean
 ---@field shareEnabled boolean
 ---@field locked boolean
 ---@field arriveYards number
