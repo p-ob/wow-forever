@@ -10,7 +10,7 @@ local Safe = POBCore.Safe
 local ICON_PATH = "Interface\\AddOns\\Harvester\\icon.tga"
 local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
 local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
-local PING_ICON_TEXTURE = "Interface\\Minimap\\UI-Minimap-Ping-Ring"
+local PING_ICON_TEXTURE = Theme.SEARCH_ICON_TEXTURE
 
 local WINDOW_WIDTH = 540
 local MINIMIZED_WIDTH = 330

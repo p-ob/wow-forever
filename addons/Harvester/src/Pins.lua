@@ -17,7 +17,7 @@ local MINIMAP_UPDATE_INTERVAL = 0.05
 local CONTINENT_ZOOM_THRESHOLD = 0.45
 local NEARBY_PING_YARDS = 150
 local PING_DURATION_SEC = 3.0
-local PING_RING_TEXTURE = "Interface\\Minimap\\UI-Minimap-Ping-Ring"
+local PING_RING_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_2"
 local minimapElapsed = 0
 
 ---@type { mapID: integer, x: number, y: number, startedAt: number, expiresAt: number }?
@@ -506,6 +506,9 @@ local function ensureWorldMapPingFrame()
     local ring = f:CreateTexture(nil, "OVERLAY")
     ring:SetAllPoints(f)
     ring:SetTexture(PING_RING_TEXTURE)
+    if ring.SetBlendMode then
+        ring:SetBlendMode("ADD")
+    end
     if ring.SetVertexColor then
         ring:SetVertexColor(1.0, 0.85, 0.2, 1.0)
     end
@@ -529,6 +532,9 @@ local function ensureMinimapPingFrame()
     local ring = f:CreateTexture(nil, "OVERLAY")
     ring:SetAllPoints(f)
     ring:SetTexture(PING_RING_TEXTURE)
+    if ring.SetBlendMode then
+        ring:SetBlendMode("ADD")
+    end
     if ring.SetVertexColor then
         ring:SetVertexColor(1.0, 0.85, 0.2, 1.0)
     end
