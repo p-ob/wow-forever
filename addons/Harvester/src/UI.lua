@@ -9,6 +9,7 @@ local Widgets = _G["POBUI"].Widgets
 local Safe = POBCore.Safe
 local ICON_PATH = "Interface\\AddOns\\Harvester\\icon.tga"
 local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
+local PING_ICON_PATH = "Interface\\AddOns\\Harvester\\ping.tga"
 local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
 
 local WINDOW_WIDTH = 540
@@ -247,9 +248,37 @@ local function acquireRow(index, parent)
     Widgets.AttachTooltip(delBtn, "Delete Spot", "Remove this recorded spot from Harvester.", "ANCHOR_LEFT")
     row._delBtn = delBtn
 
+    local pingBtn = Widgets.CreateStyledButton(header, "", 22, 22, function()
+        closeDropdownMenu()
+        local node = row._node
+        if node and ns.Pins and ns.Pins.PingNode then
+            ns.Pins.PingNode(node)
+        end
+    end)
+    pingBtn:SetPoint("RIGHT", delBtn, "LEFT", -4, 0)
+    local pingIcon = pingBtn:CreateTexture(nil, "OVERLAY")
+    pingIcon:SetSize(14, 14)
+    pingIcon:SetPoint("CENTER", pingBtn, "CENTER", 0, 0)
+    pingIcon:SetTexture(PING_ICON_PATH)
+    pingIcon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 0.95)
+    pingBtn._icon = pingIcon
+    pingBtn:HookScript("OnEnter", function(self)
+        self._icon:SetVertexColor(1, 1, 1, 1)
+    end)
+    pingBtn:HookScript("OnLeave", function(self)
+        self._icon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 0.95)
+    end)
+    Widgets.AttachTooltip(
+        pingBtn,
+        "Ping Spot",
+        "Drop a 3D waypoint pin on this spot and pulse it on your Minimap (if nearby) or open and pulse it on the World Map (if far away).",
+        "ANCHOR_LEFT"
+    )
+    row._pingBtn = pingBtn
+
     local dirArrow = header:CreateTexture(nil, "OVERLAY")
     dirArrow:SetSize(26, 26)
-    dirArrow:SetPoint("RIGHT", delBtn, "LEFT", -4, 0)
+    dirArrow:SetPoint("RIGHT", pingBtn, "LEFT", -4, 0)
     dirArrow:SetTexture(ARROW_TEXTURE)
     dirArrow:Hide()
     row._dirArrow = dirArrow
@@ -496,6 +525,8 @@ local function updateMiniRadar()
     end
 
     if spot and playerMapID and px and py then
+        mini._node = spot
+        mini:EnableMouse(true)
         local dist = ns.Util.YardsBetween(playerMapID, px, py, spot.x, spot.y)
         local bearing = ns.Util.BearingToTarget(px, py, spot.x, spot.y, playerMapID)
         local rot = bearing
@@ -524,7 +555,12 @@ local function updateMiniRadar()
         mini._icon:SetPoint("RIGHT", mini._text, "LEFT", -5, 0)
         mini._icon:Show()
     else
+        mini._node = nil
         mini._bearing = nil
+        mini:EnableMouse(false)
+        if mini._hoverBg then
+            mini._hoverBg:Hide()
+        end
         mini._icon:Hide()
         mini._arrow:Hide()
         mini._text:ClearAllPoints()
@@ -615,11 +651,17 @@ function UI.Init()
     )
     f._collapseBtn = collapseBtn
 
-    -- Compact inline mini-radar shown inside the title bar when minimized
-    local miniRadar = CreateFrame("Frame", nil, header)
+    -- Compact inline mini-radar shown inside the title bar when minimized (click to ping)
+    local miniRadar = CreateFrame("Button", nil, header)
     miniRadar:SetPoint("LEFT", header._title, "RIGHT", 8, 0)
     miniRadar:SetPoint("RIGHT", collapseBtn, "LEFT", -6, 0)
-    miniRadar:SetHeight(TITLE_HEIGHT)
+    miniRadar:SetHeight(TITLE_HEIGHT - 4)
+    local miniHoverBg = miniRadar:CreateTexture(nil, "BACKGROUND")
+    miniHoverBg:SetAllPoints(miniRadar)
+    setColor(miniHoverBg, Theme.ROW_HOVER)
+    miniHoverBg:Hide()
+    miniRadar._hoverBg = miniHoverBg
+
     local miniArrow = miniRadar:CreateTexture(nil, "OVERLAY")
     miniArrow:SetSize(24, 24)
     miniArrow:SetPoint("RIGHT", miniRadar, "RIGHT", 0, 0)
@@ -639,6 +681,30 @@ function UI.Init()
     miniIcon:Hide()
     miniRadar._icon = miniIcon
 
+    miniRadar:SetScript("OnEnter", function(self)
+        if self._node then
+            self._hoverBg:Show()
+        end
+    end)
+    miniRadar:SetScript("OnLeave", function(self)
+        self._hoverBg:Hide()
+    end)
+    miniRadar:SetScript("OnClick", function(self)
+        closeDropdownMenu()
+        if self._node and ns.Pins and ns.Pins.PingNode then
+            ns.Pins.PingNode(self._node)
+        end
+    end)
+    Widgets.AttachTooltip(
+        miniRadar,
+        function()
+            return miniRadar._node and "Ping Nearest Spot" or ""
+        end,
+        "Click to drop a 3D waypoint pin and pulse this spot on your Minimap (if nearby) or World Map (if far away).",
+        "ANCHOR_BOTTOM"
+    )
+
+    miniRadar:EnableMouse(false)
     miniRadar:Hide()
     f._miniRadar = miniRadar
 
@@ -874,7 +940,7 @@ local function renderNodeRow(rowIdx, node, parent, contentWidth, yOffset, active
         row._bearing = nil
         row._dirArrow:Hide()
         row._statusText:ClearAllPoints()
-        row._statusText:SetPoint("RIGHT", row._delBtn, "LEFT", -8, 0)
+        row._statusText:SetPoint("RIGHT", row._pingBtn, "LEFT", -8, 0)
     end
     row._statusText:SetText((rem > 0 and "Visited" or "Ready") .. distSuffix)
     row._statusText:SetTextColor(statusColor[1], statusColor[2], statusColor[3])
@@ -1160,7 +1226,7 @@ local function applyCollapsedState(collapsed)
         if mainFrame._filterBar then mainFrame._filterBar:Hide() end
         if mainFrame._listFrame then mainFrame._listFrame:Hide() end
         if mainFrame._footerBar then mainFrame._footerBar:Hide() end
-        mainFrame:SetSize(MINIMIZED_WIDTH, TITLE_HEIGHT + 2)
+        mainFrame:SetSize(MINIMIZED_WIDTH, TITLE_HEIGHT + 8)
         if mainFrame._miniRadar then
             mainFrame._miniRadar:Show()
             updateMiniRadar()

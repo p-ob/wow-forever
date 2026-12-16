@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Migrated Harvester's Node Browser UI (`UI.lua`) to the embedded shared `POBUI` library (`libs/POBUI/`) for theme palette, window chrome, draggable marble header, buttons, dropdowns, and search box (#164).
 
 ### Added
+- **Ping Spot button**: Added a Ping button on each Harvester Node Browser row that drops Blizzard's native 3D SuperTracked pin on the spot and pulses an animated ping ring on your Minimap when nearby (≤ 150 yd) or opens and pulses the spot on the World Map when far away.
 - **Minimized live mini-radar bar**: Collapsing Harvester now shrinks the title bar to a compact `330px` HUD strip displaying the nearest Ready spot (or active route target) with its category icon, live yard distance, and smoothly rotating direction arrow.
 - **Minimize/collapse button**: Added a `-` / `+` minimize button in the Harvester Node Browser title bar (and double-click title bar support) to collapse the window down to its title bar while keeping it pinned in place, matching Squawker.
 - **Lockpicking chests & footlockers**: Added **Pick Lock** (`1804`) and `Requires Lockpicking` skill-error recording for world locked chests, Rogue lockpicking footlockers (`Battered`, `Waterlogged`, `Dented`, `Mossy`, `Scarlet Footlocker`), and `Practice Lockbox` while ignoring bag lockboxes and locked doors; enabled `treasure` pins in `auto` filter mode so recorded chests appear on the World Map and Minimap by default.

@@ -15,7 +15,21 @@ local worldMapHooked = false
 
 local MINIMAP_UPDATE_INTERVAL = 0.05
 local CONTINENT_ZOOM_THRESHOLD = 0.45
+local NEARBY_PING_YARDS = 150
+local PING_DURATION_SEC = 3.0
+local PING_RING_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_2"
 local minimapElapsed = 0
+
+---@type { mapID: integer, x: number, y: number, startedAt: number, expiresAt: number, target: "minimap"|"worldmap" }?
+local activePing = nil
+local worldMapPingFrame = nil
+local minimapPingFrame = nil
+local pingAnimTicker = nil
+local positionWorldMapPing
+
+local function nowSec()
+    return Safe.TryNumber(GetTime) or 0
+end
 
 local function getWorldMapFrame()
     return _G["WorldMapFrame"]
@@ -215,21 +229,33 @@ function Pins.RefreshWorldMap()
 
     local db = ns.Store.GetDB()
     if not db.showWorldMapPins then
+        if positionWorldMapPing then
+            positionWorldMapPing()
+        end
         return
     end
 
     local mapID = wmf.GetMapID and wmf:GetMapID() or nil
     if not mapID then
+        if positionWorldMapPing then
+            positionWorldMapPing()
+        end
         return
     end
 
     local canvas = getWorldMapCanvas()
     if not canvas then
+        if positionWorldMapPing then
+            positionWorldMapPing()
+        end
         return
     end
     local width = canvas:GetWidth() or 0
     local height = canvas:GetHeight() or 0
     if width <= 0 or height <= 0 then
+        if positionWorldMapPing then
+            positionWorldMapPing()
+        end
         return
     end
 
@@ -327,6 +353,10 @@ function Pins.RefreshWorldMap()
             end
         end
     end
+
+    if positionWorldMapPing then
+        positionWorldMapPing()
+    end
 end
 
 local function acquireMinimapPin(index, minimap)
@@ -364,27 +394,43 @@ function Pins.UpdateMinimap()
     end
 
     local db = ns.Store.GetDB()
-    if not db.showMinimapPins then
+    local hasMinimapPing = activePing ~= nil and activePing.target == "minimap" and minimapPingFrame ~= nil
+    if not db.showMinimapPins and not hasMinimapPing then
+        if minimapPingFrame then
+            minimapPingFrame:Hide()
+        end
         return
     end
     if not C_Map or not C_Map.GetBestMapForUnit or not C_Map.GetPlayerMapPosition then
+        if minimapPingFrame then
+            minimapPingFrame:Hide()
+        end
         return
     end
 
     local mapID = C_Map.GetBestMapForUnit("player")
     if not mapID then
+        if minimapPingFrame then
+            minimapPingFrame:Hide()
+        end
         return
     end
     local pos = C_Map.GetPlayerMapPosition(mapID, "player")
     if not pos then
+        if minimapPingFrame then
+            minimapPingFrame:Hide()
+        end
         return
     end
     local px, py = pos:GetXY()
     if not px or not py then
+        if minimapPingFrame then
+            minimapPingFrame:Hide()
+        end
         return
     end
 
-    if ns.Store.CheckProximityVisits(mapID, px, py) then
+    if db.showMinimapPins and ns.Store.CheckProximityVisits(mapID, px, py) then
         Pins.RefreshWorldMap()
     end
 
@@ -404,50 +450,313 @@ function Pins.UpdateMinimap()
     local cosF = math.cos(-facing)
     local sinF = math.sin(-facing)
 
-    local profState = ns.Professions.GetState()
-    local nodes = ns.Store.GetNodesForMap(mapID, function(node)
-        if not ns.Professions.ShouldShowCategory(node.category, db, profState) then
-            return false
-        end
-        return ns.Store.IsNodeVisibleAt(node, mapID, px, py)
-    end)
+    if db.showMinimapPins then
+        local profState = ns.Professions.GetState()
+        local nodes = ns.Store.GetNodesForMap(mapID, function(node)
+            if not ns.Professions.ShouldShowCategory(node.category, db, profState) then
+                return false
+            end
+            return ns.Store.IsNodeVisibleAt(node, mapID, px, py)
+        end)
 
-    local activeTarget = ns.Route.GetCurrentTarget()
-    local shown = 0
-    for i = 1, #nodes do
-        local node = nodes[i]
-        local dxYards = (node.x - px) * mapW  -- positive = East
-        local dyYards = (py - node.y) * mapH  -- positive = North
-        local distYards = math.sqrt(dxYards * dxYards + dyYards * dyYards)
-        if distYards <= viewRadiusYards then
+        local activeTarget = ns.Route.GetCurrentTarget()
+        local shown = 0
+        for i = 1, #nodes do
+            local node = nodes[i]
+            local dxYards = (node.x - px) * mapW  -- positive = East
+            local dyYards = (py - node.y) * mapH  -- positive = North
+            local distYards = math.sqrt(dxYards * dxYards + dyYards * dyYards)
+            if distYards <= viewRadiusYards then
+                local rx = dxYards
+                local ry = dyYards
+                if rotateMinimap then
+                    rx = dxYards * cosF - dyYards * sinF
+                    ry = dxYards * sinF + dyYards * cosF
+                end
+                local scale = minimapRadiusPx / viewRadiusYards
+                shown = shown + 1
+                local pin = acquireMinimapPin(shown, minimap)
+                pin.icon:SetTexture(ns.Catalog.CATEGORY_ICONS[node.category] or node.icon or 136248)
+                local isTarget = activeTarget and activeTarget.id == node.id
+                if isTarget then
+                    pin:SetSize(15, 15)
+                    pin.bg:SetColorTexture(0.2, 0.95, 0.35, 0.95)
+                else
+                    pin:SetSize(12, 12)
+                    pin.bg:SetColorTexture(0, 0, 0, 0.78)
+                end
+                pin:ClearAllPoints()
+                pin:SetPoint("CENTER", minimap, "CENTER", rx * scale, ry * scale)
+                pin:Show()
+            end
+        end
+    end
+
+    -- Keep active minimap ping ring tracking the pinged spot as the player moves/rotates.
+    -- Clamp spots beyond viewRadiusYards (e.g. 140-150 yd nearby pings) onto the Minimap edge.
+    if activePing and minimapPingFrame then
+        local now = nowSec()
+        if now >= activePing.expiresAt then
+            activePing = nil
+            minimapPingFrame:Hide()
+            if worldMapPingFrame then
+                worldMapPingFrame:Hide()
+            end
+        elseif activePing.target == "minimap" and activePing.mapID == mapID then
+            local dxYards = (activePing.x - px) * mapW
+            local dyYards = (py - activePing.y) * mapH
+            local distYards = math.sqrt(dxYards * dxYards + dyYards * dyYards)
             local rx = dxYards
             local ry = dyYards
             if rotateMinimap then
                 rx = dxYards * cosF - dyYards * sinF
                 ry = dxYards * sinF + dyYards * cosF
             end
-            local scale = minimapRadiusPx / viewRadiusYards
-            shown = shown + 1
-            local pin = acquireMinimapPin(shown, minimap)
-            pin.icon:SetTexture(ns.Catalog.CATEGORY_ICONS[node.category] or node.icon or 136248)
-            local isTarget = activeTarget and activeTarget.id == node.id
-            if isTarget then
-                pin:SetSize(15, 15)
-                pin.bg:SetColorTexture(0.2, 0.95, 0.35, 0.95)
-            else
-                pin:SetSize(12, 12)
-                pin.bg:SetColorTexture(0, 0, 0, 0.78)
+            local scale = (distYards > viewRadiusYards and distYards > 0)
+                and (minimapRadiusPx / distYards)
+                or (minimapRadiusPx / viewRadiusYards)
+            minimapPingFrame:ClearAllPoints()
+            minimapPingFrame:SetPoint("CENTER", minimap, "CENTER", rx * scale, ry * scale)
+            minimapPingFrame:Show()
+        else
+            minimapPingFrame:Hide()
+        end
+    elseif minimapPingFrame then
+        minimapPingFrame:Hide()
+    end
+end
+
+local function ensureWorldMapPingFrame()
+    if worldMapPingFrame then
+        return worldMapPingFrame
+    end
+    local overlay = ensureWorldMapOverlay()
+    if not overlay then
+        return nil
+    end
+    local f = CreateFrame("Frame", "HarvesterWorldMapPing", overlay)
+    f:SetSize(24, 24)
+    f:SetFrameLevel((overlay:GetFrameLevel() or 2200) + 30)
+    local ring = f:CreateTexture(nil, "OVERLAY")
+    ring:SetAllPoints(f)
+    ring:SetTexture(PING_RING_TEXTURE)
+    if ring.SetBlendMode then
+        ring:SetBlendMode("ADD")
+    end
+    if ring.SetVertexColor then
+        ring:SetVertexColor(1.0, 0.85, 0.2, 1.0)
+    end
+    f._ring = ring
+    f:Hide()
+    worldMapPingFrame = f
+    return f
+end
+
+local function ensureMinimapPingFrame()
+    if minimapPingFrame then
+        return minimapPingFrame
+    end
+    local minimap = getMinimapFrame()
+    if not minimap then
+        return nil
+    end
+    local f = CreateFrame("Frame", "HarvesterMinimapPing", minimap)
+    f:SetSize(20, 20)
+    f:SetFrameLevel((minimap:GetFrameLevel() or 5) + 25)
+    local ring = f:CreateTexture(nil, "OVERLAY")
+    ring:SetAllPoints(f)
+    ring:SetTexture(PING_RING_TEXTURE)
+    if ring.SetBlendMode then
+        ring:SetBlendMode("ADD")
+    end
+    if ring.SetVertexColor then
+        ring:SetVertexColor(1.0, 0.85, 0.2, 1.0)
+    end
+    f._ring = ring
+    f:Hide()
+    minimapPingFrame = f
+    return f
+end
+
+positionWorldMapPing = function()
+    if not activePing or activePing.target ~= "worldmap" then
+        if worldMapPingFrame then
+            worldMapPingFrame:Hide()
+        end
+        return
+    end
+    local wmf = getWorldMapFrame()
+    if not wmf or not wmf:IsShown() then
+        if worldMapPingFrame then
+            worldMapPingFrame:Hide()
+        end
+        return
+    end
+    local shownMapID = wmf.GetMapID and wmf:GetMapID() or nil
+    if shownMapID ~= activePing.mapID then
+        if worldMapPingFrame then
+            worldMapPingFrame:Hide()
+        end
+        return
+    end
+    local overlay = ensureWorldMapOverlay()
+    local pf = ensureWorldMapPingFrame()
+    local canvas = getWorldMapCanvas()
+    if not overlay or not pf or not canvas then
+        return
+    end
+    local w = canvas:GetWidth() or overlay:GetWidth() or 0
+    local h = canvas:GetHeight() or overlay:GetHeight() or 0
+    if w <= 0 or h <= 0 then
+        return
+    end
+    pf:ClearAllPoints()
+    pf:SetPoint("CENTER", overlay, "TOPLEFT", activePing.x * w, -activePing.y * h)
+    pf:Show()
+end
+
+local function ensurePingAnimTicker()
+    if pingAnimTicker then
+        return pingAnimTicker
+    end
+    local f = CreateFrame("Frame", "HarvesterPingAnimTicker", UIParent)
+    f:SetScript("OnUpdate", function()
+        if not activePing then
+            if worldMapPingFrame then worldMapPingFrame:Hide() end
+            if minimapPingFrame then minimapPingFrame:Hide() end
+            f:Hide()
+            return
+        end
+        local now = nowSec()
+        if now >= activePing.expiresAt then
+            activePing = nil
+            if worldMapPingFrame then worldMapPingFrame:Hide() end
+            if minimapPingFrame then minimapPingFrame:Hide() end
+            f:Hide()
+            return
+        end
+        local cycle = (now - activePing.startedAt) % 1.0
+        local alpha = math.max(0, 1.0 - cycle)
+
+        if worldMapPingFrame and worldMapPingFrame:IsShown() then
+            local wmf = getWorldMapFrame()
+            local canvasScale = getWorldMapCanvasScale(wmf)
+            local size = (16 + cycle * 42) / math.max(0.5, canvasScale)
+            worldMapPingFrame:SetSize(size, size)
+            if worldMapPingFrame.SetAlpha then
+                worldMapPingFrame:SetAlpha(alpha)
             end
-            pin:ClearAllPoints()
-            pin:SetPoint("CENTER", minimap, "CENTER", rx * scale, ry * scale)
-            pin:Show()
+        end
+        if minimapPingFrame and minimapPingFrame:IsShown() then
+            local size = 14 + cycle * 34
+            minimapPingFrame:SetSize(size, size)
+            if minimapPingFrame.SetAlpha then
+                minimapPingFrame:SetAlpha(alpha)
+            end
+        end
+    end)
+    f:Hide()
+    pingAnimTicker = f
+    return f
+end
+
+local function setNativeSuperTrackPin(node)
+    local uiMapPoint = _G["UiMapPoint"]
+    if C_Map and C_Map.CanSetUserWaypointOnMap and C_Map.SetUserWaypoint and uiMapPoint and uiMapPoint.CreateFromCoordinates then
+        if C_Map.CanSetUserWaypointOnMap(node.mapID) then
+            local point = uiMapPoint.CreateFromCoordinates(node.mapID, node.x, node.y)
+            if point then
+                local okSet, wasSet = Safe.TryCall(C_Map.SetUserWaypoint, point)
+                if okSet and wasSet == true and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+                    C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+                end
+            end
         end
     end
+end
+
+---Ping a recorded node: drops Blizzard's native 3D SuperTracked pin and pulses on the Minimap
+---when nearby (<= 150 yd in current zone), or opens and pulses on the World Map when far away.
+---@param node HarvesterNode?
+---@return string? mode "nearby" | "worldmap" | nil
+function Pins.PingNode(node)
+    if not node or not node.mapID or not node.x or not node.y then
+        return nil
+    end
+
+    setNativeSuperTrackPin(node)
+
+    local playSound = _G["PlaySound"]
+    if type(playSound) == "function" then
+        local kit = _G["SOUNDKIT"]
+        local soundId = (type(kit) == "table" and kit.MAP_PING) or 1174
+        Safe.TryCall(playSound, soundId, "Master")
+    end
+
+    local isNearby = false
+    local rawPlayerMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+    local playerMapID = rawPlayerMapID and math.floor(rawPlayerMapID) or nil
+    if playerMapID and playerMapID == node.mapID then
+        local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, playerMapID, "player")
+        if okPos and type(pos) == "table" then
+            local okXY, px, py = Safe.TryCall(pos.GetXY, pos)
+            if okXY and px and py then
+                local dist = ns.Util.YardsBetween(playerMapID, px, py, node.x, node.y)
+                if dist <= NEARBY_PING_YARDS then
+                    isNearby = true
+                end
+            end
+        end
+    end
+
+    local now = nowSec()
+    activePing = {
+        mapID = node.mapID,
+        x = node.x,
+        y = node.y,
+        startedAt = now,
+        expiresAt = now + PING_DURATION_SEC,
+        target = isNearby and "minimap" or "worldmap",
+    }
+
+    if isNearby then
+        ensureMinimapPingFrame()
+        Pins.UpdateMinimap()
+        positionWorldMapPing()
+    else
+        if minimapPingFrame then
+            minimapPingFrame:Hide()
+        end
+        local openWorldMap = _G["OpenWorldMap"]
+        if type(openWorldMap) == "function" then
+            Safe.TryCall(openWorldMap, node.mapID)
+        else
+            local wmf = getWorldMapFrame()
+            if wmf then
+                if wmf.Show then
+                    wmf:Show()
+                end
+                if wmf.SetMapID then
+                    Safe.TryCall(wmf.SetMapID, wmf, node.mapID)
+                end
+            end
+        end
+        Pins.RefreshWorldMap()
+        positionWorldMapPing()
+    end
+
+    local ticker = ensurePingAnimTicker()
+    if ticker then
+        ticker:Show()
+    end
+
+    return isNearby and "nearby" or "worldmap"
 end
 
 function Pins.RefreshAll()
     Pins.RefreshWorldMap()
     Pins.UpdateMinimap()
+    positionWorldMapPing()
 end
 
 function Pins.Init()
