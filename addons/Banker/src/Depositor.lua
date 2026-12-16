@@ -300,6 +300,10 @@ function Depositor.DepositMatching(onComplete)
     if isDepositing then
         return false
     end
+    if ns.BagUpgrader and ns.BagUpgrader.IsUpgrading() then
+        ns.Util.PrintMessage("Wait for bag upgrades to finish before depositing matching items.")
+        return false
+    end
     if not ns.Scanner.IsBankOpen() then
         ns.Util.PrintMessage("Open your bank first to deposit matching items.")
         return false

@@ -92,10 +92,55 @@ BankerCharDB = nil
 ---@field DepositMatching fun(onComplete?: fun(depositedStacks: integer, depositedItems: integer, skippedFull: integer)): boolean
 ---@field RegisterSlashCommand fun()
 
+---@class BankerEquippedBagSlot
+---@field kind "bags"|"bank"
+---@field bagID integer
+---@field invSlot integer
+---@field slotIndex integer
+---@field label string
+---@field currentSlots integer
+---@field bagFamily integer
+---@field itemID? integer
+---@field itemName string
+---@field hyperlink? string
+
+---@class BankerCandidateBag
+---@field bagID integer
+---@field slot integer
+---@field itemID integer
+---@field slotCount integer
+---@field bagFamily integer
+---@field isNormal boolean
+---@field isBoE boolean
+---@field itemName string
+---@field hyperlink? string
+
+---@class BankerBagUpgradePlan
+---@field target BankerEquippedBagSlot
+---@field candidate BankerCandidateBag
+
+---@class BankerBagUpgrader
+---@field BankUsesPlayerBags fun(): boolean
+---@field GetPlayerEquippedBagSlots fun(): BankerEquippedBagSlot[]
+---@field GetBankEquippedBagSlots fun(): BankerEquippedBagSlot[]
+---@field GetBagItemSlotCount fun(bagID: integer, slot: integer, itemID: integer): integer?
+---@field FindCandidateBags fun(): BankerCandidateBag[]
+---@field PlanUpgrades fun(scope?: "bags"|"bank"|"all"): BankerBagUpgradePlan[]
+---@field IsUpgrading fun(): boolean
+---@field OnBindConfirm fun()
+---@field OnItemDataLoaded fun(itemID: any): boolean
+---@field Cancel fun()
+---@field ResetCache fun()
+---@field FormatPlanLine fun(plan: BankerBagUpgradePlan): string
+---@field PreviewUpgrades fun(scope?: "bags"|"bank"|"all"): BankerBagUpgradePlan[]
+---@field UpgradeBags fun(scope?: "bags"|"bank"|"all", onComplete?: fun(upgradedCount: integer, failedReason?: string)): boolean
+
 ---@class BankerBankButton
 ---@field EnsureButton fun(): any
+---@field EnsureUpgradeButton fun(): any
 ---@field Refresh fun()
 ---@field GetButton fun(): any
+---@field GetUpgradeButton fun(): any
 ---@field ResetForTest fun()
 
 ---@class BankerNS
@@ -105,6 +150,7 @@ BankerCharDB = nil
 ---@field GuildBankScanner BankerGuildBankScanner
 ---@field Tooltip BankerTooltip
 ---@field Depositor BankerDepositor
+---@field BagUpgrader BankerBagUpgrader
 ---@field BankButton BankerBankButton
 ---@field Commands BankerCommands
 ---@field Events Frame

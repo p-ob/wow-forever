@@ -41,8 +41,14 @@ frame:RegisterEvent("GUILDBANKFRAME_OPENED")
 frame:RegisterEvent("GUILDBANKFRAME_CLOSED")
 frame:RegisterEvent("GUILDBANKBAGSLOTS_CHANGED")
 frame:RegisterEvent("GUILDBANK_UPDATE_TABS")
+frame:RegisterEvent("EQUIP_BIND_CONFIRM")
+frame:RegisterEvent("EQUIP_BIND_REFUNDABLE_CONFIRM")
+frame:RegisterEvent("EQUIP_BIND_TRADEABLE_CONFIRM")
+frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+frame:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 
-frame:SetScript("OnEvent", function(_, event, arg1)
+frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" then
         if arg1 ~= addonName then
             return
@@ -66,6 +72,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "BANKFRAME_CLOSED" then
         buttonRefreshPending = false
         ns.Depositor.Cancel()
+        ns.BagUpgrader.Cancel()
         ns.Scanner.SetBankOpen(false)
         ns.BankButton.Refresh()
     elseif event == "PLAYERBANKSLOTS_CHANGED"
@@ -89,6 +96,17 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "GUILDBANK_UPDATE_TABS" then
         if ns.GuildBankScanner.IsGuildBankOpen() then
             ns.GuildBankScanner.ScanGuildBank()
+        end
+    elseif event == "EQUIP_BIND_CONFIRM"
+        or event == "EQUIP_BIND_REFUNDABLE_CONFIRM"
+        or event == "EQUIP_BIND_TRADEABLE_CONFIRM"
+    then
+        ns.BagUpgrader.OnBindConfirm()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        ns.BagUpgrader.Cancel()
+    elseif event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+        if arg2 ~= false and ns.BagUpgrader.OnItemDataLoaded(arg1) and ns.Scanner.IsBankOpen() then
+            scheduleButtonRefresh()
         end
     end
 end)
