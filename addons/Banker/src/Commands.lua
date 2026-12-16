@@ -10,13 +10,39 @@ function Commands.Register()
     local slashCmdList = _G.SlashCmdList
     if type(slashCmdList) == "table" then
         slashCmdList["BANKER"] = function(msg)
-            local cmd = type(msg) == "string" and string.lower(string.match(msg, "^%s*(.-)%s*$") or "") or ""
+            local raw = type(msg) == "string" and string.lower(string.match(msg, "^%s*(.-)%s*$") or "") or ""
+            local cmd, arg = string.match(raw, "^(%S+)%s*(.*)$")
+            cmd = cmd or ""
+            arg = arg or ""
+
             if cmd == "" or cmd == "deposit" then
                 ns.Depositor.DepositMatching()
+            elseif cmd == "bags" or cmd == "upgradebags" then
+                if arg == "preview" or arg == "check" then
+                    ns.BagUpgrader.PreviewUpgrades("bags")
+                else
+                    ns.BagUpgrader.UpgradeBags("bags")
+                end
+            elseif cmd == "bankbags" then
+                if arg == "preview" or arg == "check" then
+                    ns.BagUpgrader.PreviewUpgrades("bank")
+                else
+                    ns.BagUpgrader.UpgradeBags("bank")
+                end
+            elseif cmd == "upgrade" then
+                if arg == "preview" or arg == "check" then
+                    ns.BagUpgrader.PreviewUpgrades("all")
+                else
+                    ns.BagUpgrader.UpgradeBags("all")
+                end
             elseif cmd == "help" then
-                ns.Util.PrintMessage("Commands: /banker deposit — deposit bag items that already exist in your bank.")
+                ns.Util.PrintMessage("Commands:")
+                ns.Util.PrintMessage("  /banker deposit — deposit bag items that already exist in your bank.")
+                ns.Util.PrintMessage("  /banker bags [preview] — upgrade equipped inventory bags with larger bags.")
+                ns.Util.PrintMessage("  /banker bankbags [preview] — upgrade equipped bank bags (while bank is open).")
+                ns.Util.PrintMessage("  /banker upgrade [preview] — upgrade inventory bags (and bank bags when bank is open).")
             else
-                ns.Util.PrintMessage("Unknown command. Use /banker deposit or /banker help.")
+                ns.Util.PrintMessage("Unknown command. Use /banker deposit, /banker bags, /banker bankbags, /banker upgrade, or /banker help.")
             end
         end
     end

@@ -7,11 +7,15 @@ A lightweight addon for **World of Warcraft: Forever** that shows how many of an
 - **Tooltip bank counts:** Hover over any item — in your bags, a loot window, a vendor, the auction house, or a chat link — to see **In Bank** and the quantity stored in your current character's bank. Items you have banked are highlighted in gold and white, while items with `0` appear in muted gray.
 - **Guild bank counts:** If you're in a guild and visit your guild bank, tooltips also show **In Guild Bank** in green whenever your guild has at least 1 of that item stored across your viewable tabs.
 - **One-click Deposit Matching:** When your bank is open, click the **Deposit Matching** button at the top of the bank window (or run `/banker deposit`) to move any items from your bags that you already have stored in your character bank. Hover over the button to preview which items will be deposited before clicking.
+- **Bag Upgrade Helper:** Swap smaller equipped inventory or bank bags for larger bags in your inventory (or bank) without manually shuffling items around. Click the **Upgrade Bags** button at the top of the bank window, or use `/banker bags`, `/banker bankbags`, or `/banker upgrade` (add `preview` to check planned swaps first). Specialty bags (like Herb or Soul bags) are only replaced by larger bags of the same type, and Bind-on-Equip bags pause for your confirmation.
 - **Automatic sync:** Remembers your bank and guild bank contents between sessions and refreshes automatically whenever you visit your bank, visit your guild bank, or log in.
 
 ## Slash Commands
 
 - `/banker` or `/banker deposit` — Deposit matching items from your bags while your bank is open.
+- `/banker bags [preview]` — Upgrade equipped inventory bags with larger bags.
+- `/banker bankbags [preview]` — Upgrade equipped bank bags while your bank is open.
+- `/banker upgrade [preview]` — Upgrade inventory bags (and bank bags when your bank is open).
 - `/banker help` — Show available commands.
 
 ## Getting Started

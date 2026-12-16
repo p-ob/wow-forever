@@ -15,6 +15,7 @@ Scanner.lua
 GuildBankScanner.lua
 Tooltip.lua
 Depositor.lua
+BagUpgrader.lua
 BankButton.lua
 Commands.lua
 Events.lua

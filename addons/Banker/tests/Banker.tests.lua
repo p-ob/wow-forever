@@ -11,6 +11,14 @@ local function loadBanker()
     _G.C_GuildBank = nil
     _G.C_Item = nil
     _G.C_Timer = nil
+    _G.C_TooltipInfo = nil
+    _G.CONTAINER_SLOTS = nil
+    _G.GetInventoryItemID = nil
+    _G.GetInventoryItemLink = nil
+    _G.PickupInventoryItem = nil
+    _G.GetCursorInfo = nil
+    _G.ClearCursor = nil
+    _G.InCombatLockdown = nil
     _G.ItemLocation = nil
     _G.IsInGuild = nil
     _G.GetGuildInfo = nil
@@ -136,6 +144,7 @@ local function loadBanker()
     Mock.LoadModule("addons/Banker/src/GuildBankScanner.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Tooltip.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Depositor.lua", "Banker", ns)
+    Mock.LoadModule("addons/Banker/src/BagUpgrader.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/BankButton.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Commands.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Events.lua", "Banker", ns)
@@ -1436,12 +1445,14 @@ return function(T)
 
                 -- Slash command edge cases
                 _G.SlashCmdList["BANKER"]("help")
+                local afterHelp = #messages
                 _G.SlashCmdList["BANKER"]("bogus")
                 _G.SlashCmdList["BANKER"]("deposit")
-                T.assertEqual(#messages, 3, "prints help, unknown command, and bank-closed messages")
+                T.assertTrue(afterHelp >= 1, "help prints at least one line")
+                T.assertEqual(#messages, afterHelp + 2, "prints help, unknown command, and bank-closed messages")
                 T.assertTrue(string.find(messages[1], "Commands:", 1, true) ~= nil, "help mentions Commands")
-                T.assertTrue(string.find(messages[2], "Unknown command", 1, true) ~= nil, "unknown command warns user")
-                T.assertTrue(string.find(messages[3], "Open your bank first", 1, true) ~= nil, "deposit warns when bank closed")
+                T.assertTrue(string.find(messages[afterHelp + 1], "Unknown command", 1, true) ~= nil, "unknown command warns user")
+                T.assertTrue(string.find(messages[afterHelp + 2], "Open your bank first", 1, true) ~= nil, "deposit warns when bank closed")
 
                 -- BankButton hover preview truncation (> 8 distinct item types)
                 _G.BankFrame = { GetFrameLevel = function() return 5 end }
@@ -1515,6 +1526,444 @@ return function(T)
                 local btn = ns.BankButton.GetButton()
                 T.assertTrue(btn ~= nil, "creates deposit button")
                 T.assertEqual(btn.frameLevel, 520, "raises button above NineSlice and TitleContainer")
+            end,
+        },
+        {
+            name = "BagUpgrader plans inventory and bank bag upgrades respecting bag family and size",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                -- Bag definitions: itemID -> { slots, family, subClassID, name, isBoE }
+                local bagDefs = {
+                    [100] = { slots = 8, family = 0, subClassID = 0, name = "8-Slot Bag" },
+                    [101] = { slots = 10, family = 0, subClassID = 0, name = "10-Slot Bag" },
+                    [102] = { slots = 12, family = 0, subClassID = 0, name = "12-Slot Silk Bag", isBoE = true },
+                    [103] = { slots = 14, family = 0, subClassID = 0, name = "14-Slot Mageweave Bag" },
+                    [200] = { slots = 12, family = 32, subClassID = 2, name = "12-Slot Herb Bag" },
+                    [201] = { slots = 16, family = 32, subClassID = 2, name = "16-Slot Herb Bag" },
+                }
+
+                local equipped = {
+                    [31] = { bagID = 1, itemID = 101 }, -- Bag 1: 10-slot normal
+                    [32] = { bagID = 2, itemID = 200 }, -- Bag 2: 12-slot Herb
+                    [33] = { bagID = 3, itemID = nil }, -- Bag 3: Empty
+                    [34] = { bagID = 4, itemID = 102 }, -- Bag 4: 12-slot normal
+                    [65] = { bagID = 7, itemID = 100 }, -- Bank Bag 1: 8-slot normal
+                    [66] = { bagID = 8, itemID = nil }, -- Bank Bag 2: Empty
+                }
+
+                local bagIDToInv = { [1] = 31, [2] = 32, [3] = 33, [4] = 34, [6] = 64, [7] = 65, [8] = 66 }
+                local containers = {
+                    [0] = {
+                        numSlots = 16,
+                        family = 0,
+                        slots = {
+                            [1] = { itemID = 103, stackCount = 1, itemName = "14-Slot Mageweave Bag" },
+                            [2] = { itemID = 102, stackCount = 1, itemName = "12-Slot Silk Bag" },
+                            [3] = { itemID = 201, stackCount = 1, itemName = "16-Slot Herb Bag" },
+                            [4] = { itemID = 101, stackCount = 1, itemName = "10-Slot Bag" },
+                        },
+                    },
+                    [1] = { numSlots = 10, family = 0, slots = {} },
+                    [2] = { numSlots = 12, family = 32, slots = {} },
+                    [3] = { numSlots = 0, family = 0, slots = {} },
+                    [4] = { numSlots = 12, family = 0, slots = {} },
+                    [6] = { numSlots = 48, family = 0, slots = {} }, -- Built-in main bank
+                    [7] = { numSlots = 8, family = 0, slots = {} },
+                    [8] = { numSlots = 0, family = 0, slots = {} },
+                }
+
+                _G.C_Bank = {
+                    ShouldUsePlayerBagsInBank = function() return true end,
+                    FetchPurchasedBankTabIDs = function() return { 6, 7, 8 } end,
+                }
+                _G.C_Container = {
+                    ContainerIDToInventoryID = function(bagID) return bagIDToInv[bagID] end,
+                    GetContainerNumSlots = function(bagID)
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerNumFreeSlots = function(bagID)
+                        local c = containers[bagID]
+                        if not c then return 0, 0 end
+                        return c.numSlots, c.family
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    GetBagName = function(bagID)
+                        local inv = bagIDToInv[bagID]
+                        local eq = inv and equipped[inv]
+                        local def = eq and eq.itemID and bagDefs[eq.itemID]
+                        return def and def.name or nil
+                    end,
+                }
+                _G.GetInventoryItemID = function(_, invSlot)
+                    return equipped[invSlot] and equipped[invSlot].itemID or nil
+                end
+                _G.C_Item = {
+                    GetItemInfoInstant = function(itemID)
+                        local def = bagDefs[itemID]
+                        if not def then return nil end
+                        return itemID, "Container", "Bag", "INVTYPE_BAG", 133633, 1, def.subClassID
+                    end,
+                    GetItemFamily = function(itemID)
+                        return bagDefs[itemID] and bagDefs[itemID].family or 0
+                    end,
+                    GetItemInfo = function(itemID)
+                        local def = bagDefs[itemID]
+                        if not def then return nil end
+                        return def.name, nil, 1, 1, 0, "Container", "Bag", 1, "INVTYPE_BAG", 133633, 0, 1, def.subClassID, def.isBoE and 2 or 0
+                    end,
+                }
+                _G.C_TooltipInfo = {
+                    GetBagItem = function(bagID, slot)
+                        local info = containers[bagID] and containers[bagID].slots[slot]
+                        local def = info and bagDefs[info.itemID]
+                        if not def then return nil end
+                        return { lines = { { leftText = def.name }, { leftText = tostring(def.slots) .. " Slot Bag" } } }
+                    end,
+                }
+
+                -- Bank closed: only inventory upgrades planned.
+                local invPlans = ns.BagUpgrader.PlanUpgrades("bags")
+                T.assertEqual(#invPlans, 3, "plans 3 inventory upgrades (empty Bag 3, 10-slot Bag 1, 12-slot Herb Bag 2)")
+                T.assertEqual(invPlans[1].target.bagID, 3, "fills empty Bag 3 first")
+                T.assertEqual(invPlans[1].candidate.slotCount, 14, "assigns largest normal bag (14-slot) to empty slot")
+                T.assertEqual(invPlans[2].target.bagID, 1, "upgrades 10-slot Bag 1 second")
+                T.assertEqual(invPlans[2].candidate.slotCount, 12, "assigns 12-slot normal bag to Bag 1")
+                T.assertTrue(invPlans[2].candidate.isBoE, "marks unbound BoE candidate")
+                T.assertEqual(invPlans[3].target.bagID, 2, "upgrades 12-slot Herb Bag 2 with 16-slot Herb Bag")
+                T.assertEqual(invPlans[3].candidate.itemID, 201, "matches specialty bag family")
+
+                -- Bank open: scope 'bank' plans bank bag upgrades too (skipping built-in main bank tab 6).
+                fireEvent("BANKFRAME_OPENED")
+                local bankPlans = ns.BagUpgrader.PlanUpgrades("bank")
+                T.assertEqual(#bankPlans, 2, "plans 2 bank bag upgrades (empty Bank Bag 2, 8-slot Bank Bag 1)")
+                T.assertEqual(bankPlans[1].target.bagID, 8, "fills empty Bank Bag 2 first")
+                T.assertEqual(bankPlans[2].target.bagID, 7, "upgrades 8-slot Bank Bag 1 second")
+            end,
+        },
+        {
+            name = "BagUpgrader executes direct swap, candidate-inside-target move, and Classic empty-first fallback",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                local bagDefs = {
+                    [100] = { slots = 8, name = "8-Slot Bag" },
+                    [101] = { slots = 10, name = "10-Slot Bag" },
+                    [102] = { slots = 12, name = "12-Slot Bag" },
+                }
+
+                -- Simulate Classic empty-bag-first enforcement: PickupInventoryItem rejects non-empty bag!
+                local enforceEmptyBeforeUnequip = true
+                local cursor = nil -- { itemID, stackCount, itemName, fromBag, fromSlot }
+
+                local bagIDToInv = { [1] = 31, [2] = 32, [6] = 64, [7] = 65 }
+                local invToBagID = { [31] = 1, [32] = 2, [65] = 7 }
+                local equipped = { [31] = 101, [32] = 102, [65] = 100 }
+                local containers = {
+                    [0] = { numSlots = 4, slots = { [1] = { itemID = 9001, stackCount = 1, itemName = "Hearthstone" } } },
+                    -- Bag 1 (10-slot) has an item AND the new 12-slot bag sitting INSIDE it!
+                    [1] = {
+                        numSlots = 10,
+                        slots = {
+                            [1] = { itemID = 9002, stackCount = 5, itemName = "Linen Cloth" },
+                            [2] = { itemID = 102, stackCount = 1, itemName = "12-Slot Bag" },
+                        },
+                    },
+                    [2] = { numSlots = 12, slots = {} },
+                    -- Built-in main bank (48 slots)
+                    [6] = { numSlots = 48, slots = {} },
+                    -- Bank Bag 1 (tabID 7, 8-slot) has 1 item in it
+                    [7] = {
+                        numSlots = 8,
+                        slots = {
+                            [1] = { itemID = 9003, stackCount = 2, itemName = "Copper Ore" },
+                        },
+                    },
+                }
+
+                local function countOccupied(bagID)
+                    local c = containers[bagID]
+                    if not c then return 0 end
+                    local n = 0
+                    for s = 1, c.numSlots do
+                        if c.slots[s] then n = n + 1 end
+                    end
+                    return n
+                end
+
+                _G.C_Bank = {
+                    ShouldUsePlayerBagsInBank = function() return true end,
+                    FetchPurchasedBankTabIDs = function() return { 6, 7 } end,
+                }
+                _G.C_Container = {
+                    ContainerIDToInventoryID = function(bagID) return bagIDToInv[bagID] end,
+                    GetContainerNumSlots = function(bagID) return containers[bagID] and containers[bagID].numSlots or 0 end,
+                    GetContainerNumFreeSlots = function(bagID)
+                        local c = containers[bagID]
+                        if not c then return 0, 0 end
+                        return c.numSlots - countOccupied(bagID), 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    PickupContainerItem = function(bagID, slot)
+                        local c = containers[bagID]
+                        if not c then return end
+                        if cursor == nil then
+                            local item = c.slots[slot]
+                            if item then
+                                cursor = { itemID = item.itemID, stackCount = item.stackCount, itemName = item.itemName, fromBag = bagID, fromSlot = slot }
+                            end
+                        else
+                            local existing = c.slots[slot]
+                            if cursor.fromBag and cursor.fromSlot then
+                                containers[cursor.fromBag].slots[cursor.fromSlot] = existing
+                            end
+                            c.slots[slot] = { itemID = cursor.itemID, stackCount = cursor.stackCount, itemName = cursor.itemName }
+                            cursor = nil
+                        end
+                    end,
+                }
+                _G.GetInventoryItemID = function(_, invSlot) return equipped[invSlot] end
+                _G.PickupInventoryItem = function(invSlot)
+                    if not cursor then return end
+                    local bagID = invToBagID[invSlot]
+                    local newDef = bagDefs[cursor.itemID]
+                    if not bagID or not newDef then return end
+                    if enforceEmptyBeforeUnequip and countOccupied(bagID) > 0 then
+                        -- Server rejects unequipping non-empty bag; cursor keeps the item.
+                        return
+                    end
+                    local oldItemID = equipped[invSlot]
+                    if cursor.fromBag and cursor.fromSlot then
+                        containers[cursor.fromBag].slots[cursor.fromSlot] = nil
+                    end
+                    equipped[invSlot] = cursor.itemID
+                    containers[bagID].numSlots = newDef.slots
+                    if oldItemID then
+                        cursor = { itemID = oldItemID, stackCount = 1, itemName = bagDefs[oldItemID].name }
+                    else
+                        cursor = nil
+                    end
+                end
+                _G.GetCursorInfo = function()
+                    if cursor then return "item", cursor.itemID end
+                    return nil
+                end
+                _G.ClearCursor = function() cursor = nil end
+                _G.C_Item = {
+                    GetItemInfoInstant = function(itemID)
+                        if bagDefs[itemID] then
+                            return itemID, "Container", "Bag", "INVTYPE_BAG", 133633, 1, 0
+                        end
+                        return itemID, "Trade Goods", "Cloth", "", 132889, 7, 5
+                    end,
+                    GetItemFamily = function() return 0 end,
+                }
+                _G.C_TooltipInfo = {
+                    GetBagItem = function(bagID, slot)
+                        local info = containers[bagID] and containers[bagID].slots[slot]
+                        local def = info and bagDefs[info.itemID]
+                        if not def then return nil end
+                        return { lines = { { leftText = tostring(def.slots) .. " Slot Bag" } } }
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+
+                local completedCount, completedReason
+                local started = ns.BagUpgrader.UpgradeBags("all", function(count, reason)
+                    completedCount = count
+                    completedReason = reason
+                end)
+
+                T.assertTrue(started, "starts bag upgrade run")
+                T.assertEqual(completedReason, nil, "completes without error")
+                -- Cascading upgrade: 12-slot replaces 10-slot Bag 1, then the freed 10-slot replaces 8-slot Bank Bag 1!
+                T.assertEqual(completedCount, 2, "upgrades Bag 1 (10->12) and cascades freed 10-slot into Bank Bag 1 (8->10)")
+                T.assertEqual(equipped[31], 102, "Bag 1 now has 12-slot bag equipped")
+                T.assertEqual(containers[1].numSlots, 12, "Bag 1 now has 12 slots")
+                T.assertEqual(equipped[65], 101, "Bank Bag 1 now has the freed 10-slot bag equipped")
+                T.assertEqual(containers[7].numSlots, 10, "Bank Bag 1 now has 10 slots")
+            end,
+        },
+        {
+            name = "BagUpgrader pauses cleanly on EQUIP_BIND_CONFIRM and refuses in combat",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                local messages = {}
+                _G.DEFAULT_CHAT_FRAME = {
+                    AddMessage = function(_, msg) messages[#messages + 1] = msg end,
+                }
+
+                -- Combat refusal
+                _G.InCombatLockdown = function() return true end
+                T.assertFalse(ns.BagUpgrader.UpgradeBags("bags"), "refuses to run during combat")
+                _G.InCombatLockdown = function() return false end
+
+                -- BoE bind confirmation pause
+                local equipped = { [31] = 101 }
+                local containers = {
+                    [0] = { numSlots = 4, slots = { [1] = { itemID = 102, stackCount = 1, itemName = "BoE 12-Slot Bag" } } },
+                    [1] = { numSlots = 10, slots = {} },
+                }
+                _G.C_Container = {
+                    ContainerIDToInventoryID = function(bagID) return bagID == 1 and 31 or nil end,
+                    GetContainerNumSlots = function(bagID) return containers[bagID] and containers[bagID].numSlots or 0 end,
+                    GetContainerNumFreeSlots = function(bagID) return containers[bagID] and containers[bagID].numSlots or 0, 0 end,
+                    GetContainerItemInfo = function(bagID, slot) return containers[bagID] and containers[bagID].slots[slot] or nil end,
+                    PickupContainerItem = function() end,
+                }
+                _G.GetInventoryItemID = function(_, invSlot) return equipped[invSlot] end
+                _G.PickupInventoryItem = function()
+                    fireEvent("EQUIP_BIND_CONFIRM", 31)
+                end
+                _G.C_Item = {
+                    GetItemInfoInstant = function(itemID)
+                        if itemID == 101 or itemID == 102 then
+                            return itemID, "Container", "Bag", "INVTYPE_BAG", 133633, 1, 0
+                        end
+                        return nil
+                    end,
+                    GetItemFamily = function() return 0 end,
+                }
+                _G.C_TooltipInfo = {
+                    GetBagItem = function()
+                        return { lines = { { leftText = "12 Slot Bag" } } }
+                    end,
+                }
+
+                local doneCount, doneReason
+                ns.BagUpgrader.UpgradeBags("bags", function(count, reason)
+                    doneCount = count
+                    doneReason = reason
+                end)
+
+                T.assertEqual(doneCount, 0, "stops before counting unconfirmed BoE swap")
+                T.assertEqual(doneReason, "bind_confirm", "reports bind_confirm pause reason")
+            end,
+        },
+        {
+            name = "Commands and BankButton wire up bag upgrade commands and bank UI button",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                local previewScopes = {}
+                local upgradeScopes = {}
+                ns.BagUpgrader.PreviewUpgrades = function(scope)
+                    previewScopes[#previewScopes + 1] = scope
+                    return {}
+                end
+                ns.BagUpgrader.UpgradeBags = function(scope)
+                    upgradeScopes[#upgradeScopes + 1] = scope
+                    return true
+                end
+                ns.BagUpgrader.PlanUpgrades = function()
+                    return {
+                        {
+                            target = { kind = "bags", bagID = 1, invSlot = 31, slotIndex = 1, label = "Bag 1", currentSlots = 10, bagFamily = 0, itemName = "10-Slot Bag" },
+                            candidate = { bagID = 0, slot = 1, itemID = 102, slotCount = 12, bagFamily = 0, isNormal = true, isBoE = false, itemName = "12-Slot Bag" },
+                        },
+                    }
+                end
+
+                local slash = _G.SlashCmdList["BANKER"]
+                slash("bags")
+                slash("bags preview")
+                slash("bankbags")
+                slash("bankbags preview")
+                slash("upgrade")
+                slash("upgrade check")
+
+                T.assertEqual(upgradeScopes[1], "bags", "/banker bags calls UpgradeBags('bags')")
+                T.assertEqual(upgradeScopes[2], "bank", "/banker bankbags calls UpgradeBags('bank')")
+                T.assertEqual(upgradeScopes[3], "all", "/banker upgrade calls UpgradeBags('all')")
+                T.assertEqual(previewScopes[1], "bags", "/banker bags preview calls PreviewUpgrades('bags')")
+                T.assertEqual(previewScopes[2], "bank", "/banker bankbags preview calls PreviewUpgrades('bank')")
+                T.assertEqual(previewScopes[3], "all", "/banker upgrade check calls PreviewUpgrades('all')")
+
+                _G.BankFrame = { GetFrameLevel = function() return 10 end }
+                fireEvent("BANKFRAME_OPENED")
+                local upBtn = ns.BankButton.GetUpgradeButton()
+                T.assertTrue(upBtn ~= nil, "creates Upgrade Bags button on BankFrame")
+                T.assertTrue(upBtn.enabled, "enables Upgrade Bags button when upgrades are available")
+                T.assertEqual(upBtn._badgeText, "1", "displays available upgrade count badge")
+
+                upBtn.scripts.OnClick(upBtn)
+                T.assertEqual(upgradeScopes[4], "all", "clicking Upgrade Bags button calls UpgradeBags('all')")
+            end,
+        },
+        {
+            name = "BankButton refreshes Upgrade Bags button when uncached bag item finishes loading",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                local loaded = false
+                local requestedIDs = {}
+                _G.BankFrame = { GetFrameLevel = function() return 10 end }
+                _G.C_Container = {
+                    ContainerIDToInventoryID = function(bagID) return bagID == 1 and 31 or nil end,
+                    GetContainerNumSlots = function(bagID)
+                        if bagID == 0 then return 4 end
+                        if bagID == 1 then return 10 end
+                        return 0
+                    end,
+                    GetContainerNumFreeSlots = function(bagID)
+                        if bagID == 0 then return 3, 0 end
+                        if bagID == 1 then return 10, 0 end
+                        return 0, 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        if bagID == 0 and slot == 1 then
+                            return { itemID = 4242, stackCount = 1, itemName = "12-Slot Bag" }
+                        end
+                        return nil
+                    end,
+                }
+                _G.GetInventoryItemID = function(_, invSlot) return invSlot == 31 and 101 or nil end
+                _G.C_Item = {
+                    GetItemInfoInstant = function(itemID)
+                        if itemID == 4242 or itemID == 101 then
+                            return itemID, "Container", "Bag", "INVTYPE_BAG", 133633, 1, 0
+                        end
+                        return nil
+                    end,
+                    GetItemFamily = function() return 0 end,
+                    RequestLoadItemDataByID = function(itemID)
+                        requestedIDs[#requestedIDs + 1] = itemID
+                    end,
+                }
+                _G.C_TooltipInfo = {
+                    GetBagItem = function()
+                        if not loaded then
+                            return { lines = {} }
+                        end
+                        return { lines = { { leftText = "12 Slot Bag" } } }
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+                local upBtn = ns.BankButton.GetUpgradeButton()
+                T.assertFalse(upBtn.enabled, "starts disabled while bag item data is uncached")
+                T.assertEqual(requestedIDs[1], 4242, "requests async item data load for uncached bag")
+
+                -- Unrelated item load should not enable it.
+                fireEvent("ITEM_DATA_LOAD_RESULT", 9999, true)
+                T.assertFalse(upBtn.enabled, "ignores unrelated item load events")
+
+                -- Now the bag finishes loading.
+                loaded = true
+                fireEvent("ITEM_DATA_LOAD_RESULT", 4242, true)
+                T.assertTrue(upBtn.enabled, "enables Upgrade Bags button once bag item data loads")
+                T.assertEqual(upBtn._badgeText, "1", "updates badge count after item data loads")
             end,
         },
     })
