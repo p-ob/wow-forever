@@ -161,6 +161,7 @@ HarvesterDB = nil
 ---@field RefreshAll fun()
 ---@field RefreshWorldMap fun()
 ---@field UpdateMinimap fun()
+---@field PingNode fun(node: HarvesterNode?): string?
 
 ---@class HarvesterWaypointHUD
 ---@field Init fun()

@@ -828,7 +828,7 @@ return function(T)
         {
             name = "proximity mode shows nearby pins, hides distant or visited pins, and restores after cooldown",
             fn = function()
-                local ns, state = loadHarvester()
+                local ns, state, _, superTrackState = loadHarvester()
                 -- Player at (0.50, 0.50), mapW = 2000 -> 0.05 = 100 yd, 0.25 = 500 yd
                 local nearNode = ns.Store.RecordNode(1429, 0.55, 0.50, "Copper Vein", "mining", 134566)
                 local farNode = ns.Store.RecordNode(1429, 0.75, 0.50, "Tin Vein", "mining", 134579)
@@ -852,7 +852,7 @@ return function(T)
         {
             name = "Harvester UI toggles via /hv, groups zones with current-first order, and switches to flat zone filters",
             fn = function()
-                local ns, state = loadHarvester()
+                local ns, state, _, superTrackState = loadHarvester()
                 -- Stand in Westfall (alphabetically last) with two earlier non-current zones (Duskwood, Elwynn Forest)
                 state.mapID = 1436
                 local nElwynn = ns.Store.RecordNode(1429, 0.425, 0.613, "Copper Vein", "mining", 134566)
@@ -1003,6 +1003,34 @@ return function(T)
                 T.assertEqual(tooltipLines[1], "Recently Visited", "hover tooltip title shows Recently Visited")
                 T.assertTrue(string.find(tooltipLines[2] or "", "Respawn cooldown: %d+m remaining") ~= nil, "hover tooltip shows remaining cooldown")
 
+                -- Ping button drops 3D SuperTracked pin: nearby (<=150 yd) pings minimap without opening WorldMap; far opens WorldMap
+                local openedMapID = nil
+                _G.OpenWorldMap = function(mapID)
+                    openedMapID = mapID
+                    _G.WorldMapFrame:Show()
+                    _G.WorldMapFrame.mapID = mapID
+                end
+                _G.WorldMapFrame:Hide()
+
+                -- Nearby node (player at 0.105, 0.105; nWestfallFar at 0.100, 0.100 -> ~14 yd)
+                local nearbyMode = ns.Pins.PingNode(nWestfallFar)
+                T.assertEqual(nearbyMode, "nearby", "nearby node pings in nearby mode")
+                T.assertEqual(openedMapID, nil, "nearby ping does not open World Map")
+                T.assertEqual(superTrackState.waypoint.uiMapID, 1436, "nearby ping sets native 3D SuperTracked waypoint")
+                T.assertTrue(superTrackState.superTracked, "nearby ping activates SuperTrack")
+
+                -- Far node in another zone opens World Map to that zone and sets SuperTrack waypoint
+                local farMode = ns.Pins.PingNode(nElwynn)
+                T.assertEqual(farMode, "worldmap", "far/other-zone node pings in worldmap mode")
+                T.assertEqual(openedMapID, 1429, "far ping opens World Map to node's zone")
+                T.assertEqual(superTrackState.waypoint.uiMapID, 1429, "far ping sets native waypoint to target zone")
+
+                -- Row ping button invokes PingNode
+                openedMapID = nil
+                local pingClick = frame._rowPool[1]._pingBtn:GetScript("OnClick")
+                pingClick(frame._rowPool[1]._pingBtn)
+                T.assertEqual(superTrackState.waypoint.uiMapID, frame._rowPool[1]._node.mapID, "clicking row ping button pins that node")
+
                 T.assertTrue(ns.Store.DeleteNode(1429, nElwynn.id), "deletes single node")
                 T.assertEqual(#ns.Store.GetNodesForMap(1429), 0, "Elwynn node removed")
                 T.assertEqual(#ns.Store.GetNodesForMap(1436), 3, "Westfall nodes untouched")
@@ -1038,10 +1066,13 @@ return function(T)
                 T.assertFalse(frame._listFrame:IsShown(), "list frame hidden when collapsed")
                 T.assertFalse(frame._footerBar:IsShown(), "footer bar hidden when collapsed")
                 T.assertEqual(frame.width, 330, "frame width shrinks to compact mini-radar bar when collapsed")
-                T.assertEqual(frame.height, 30, "frame height shrinks to title bar when collapsed")
+                T.assertEqual(frame.height, 36, "frame height fits header cleanly inside 4px top/bottom frame insets when collapsed")
                 T.assertTrue(frame._miniRadar:IsShown(), "mini-radar strip shown when collapsed")
                 T.assertTrue(string.find(frame._miniRadar._text.text, "yd$") ~= nil, "mini-radar displays nearest Ready spot distance")
                 T.assertTrue(frame._miniRadar._arrow:IsShown(), "mini-radar displays direction arrow")
+                local miniClick = frame._miniRadar:GetScript("OnClick")
+                miniClick(frame._miniRadar)
+                T.assertEqual(superTrackState.waypoint.uiMapID, frame._miniRadar._node.mapID, "clicking collapsed mini-radar pings its spot")
                 local miniRotBefore = frame._miniRadar._arrow.rotation
                 state.facing = math.pi / 4
                 onUpdate(frame, 0.016)
@@ -1177,7 +1208,7 @@ return function(T)
         {
             name = "World Map pins show on zones and zoomed-in continents, hidden when zoomed out",
             fn = function()
-                local ns, state = loadHarvester()
+                local ns, state, _, superTrackState = loadHarvester()
                 local n1 = ns.Store.RecordNode(1429, 0.50, 0.50, "Copper Vein", "mining", 134566)
                 ns.Store.MarkVisited(n1.id)
 
