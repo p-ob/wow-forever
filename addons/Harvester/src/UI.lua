@@ -526,6 +526,7 @@ local function updateMiniRadar()
 
     if spot and playerMapID and px and py then
         mini._node = spot
+        mini:EnableMouse(true)
         local dist = ns.Util.YardsBetween(playerMapID, px, py, spot.x, spot.y)
         local bearing = ns.Util.BearingToTarget(px, py, spot.x, spot.y, playerMapID)
         local rot = bearing
@@ -556,6 +557,10 @@ local function updateMiniRadar()
     else
         mini._node = nil
         mini._bearing = nil
+        mini:EnableMouse(false)
+        if mini._hoverBg then
+            mini._hoverBg:Hide()
+        end
         mini._icon:Hide()
         mini._arrow:Hide()
         mini._text:ClearAllPoints()
@@ -699,6 +704,7 @@ function UI.Init()
         "ANCHOR_BOTTOM"
     )
 
+    miniRadar:EnableMouse(false)
     miniRadar:Hide()
     f._miniRadar = miniRadar
 

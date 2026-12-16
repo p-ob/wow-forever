@@ -828,7 +828,7 @@ return function(T)
         {
             name = "proximity mode shows nearby pins, hides distant or visited pins, and restores after cooldown",
             fn = function()
-                local ns, state, _, superTrackState = loadHarvester()
+                local ns, state = loadHarvester()
                 -- Player at (0.50, 0.50), mapW = 2000 -> 0.05 = 100 yd, 0.25 = 500 yd
                 local nearNode = ns.Store.RecordNode(1429, 0.55, 0.50, "Copper Vein", "mining", 134566)
                 local farNode = ns.Store.RecordNode(1429, 0.75, 0.50, "Tin Vein", "mining", 134579)
@@ -1007,8 +1007,8 @@ return function(T)
                 local openedMapID = nil
                 _G.OpenWorldMap = function(mapID)
                     openedMapID = mapID
+                    state.viewedMapID = mapID
                     _G.WorldMapFrame:Show()
-                    _G.WorldMapFrame.mapID = mapID
                 end
                 _G.WorldMapFrame:Hide()
 
@@ -1018,12 +1018,34 @@ return function(T)
                 T.assertEqual(openedMapID, nil, "nearby ping does not open World Map")
                 T.assertEqual(superTrackState.waypoint.uiMapID, 1436, "nearby ping sets native 3D SuperTracked waypoint")
                 T.assertTrue(superTrackState.superTracked, "nearby ping activates SuperTrack")
+                T.assertTrue(_G.HarvesterMinimapPing and _G.HarvesterMinimapPing:IsShown(), "nearby ping shows Minimap pulse ring")
 
-                -- Far node in another zone opens World Map to that zone and sets SuperTrack waypoint
+                -- Nearby ping between viewRadius (140 yd) and nearby cutoff (150 yd) clamps to Minimap edge and still works when regular minimap pins are hidden
+                local nEdge = ns.Store.RecordNode(1436, 0.1775, 0.105, "Copper Vein", "mining", 134566) -- 0.0725 * 2000 = 145 yd East
+                ns.Store.GetDB().showMinimapPins = false
+                local edgeMode = ns.Pins.PingNode(nEdge)
+                T.assertEqual(edgeMode, "nearby", "145 yd spot still pings in nearby mode")
+                T.assertTrue(_G.HarvesterMinimapPing:IsShown(), "edge nearby ping stays visible even with regular minimap pins disabled")
+                local edgePt = _G.HarvesterMinimapPing.points[1]
+                T.assertTrue(math.abs(edgePt[4] - (140 * 0.46)) < 0.01, "145 yd nearby ping clamps onto Minimap east edge")
+                ns.Store.GetDB().showMinimapPins = true
+                ns.Store.DeleteNode(1436, nEdge.id)
+
+                -- Far node in another zone opens World Map to that zone, hides Minimap ping, and shows World Map pulse ring
                 local farMode = ns.Pins.PingNode(nElwynn)
                 T.assertEqual(farMode, "worldmap", "far/other-zone node pings in worldmap mode")
                 T.assertEqual(openedMapID, 1429, "far ping opens World Map to node's zone")
                 T.assertEqual(superTrackState.waypoint.uiMapID, 1429, "far ping sets native waypoint to target zone")
+                T.assertFalse(_G.HarvesterMinimapPing:IsShown(), "far ping hides Minimap pulse ring")
+                T.assertTrue(_G.HarvesterWorldMapPing and _G.HarvesterWorldMapPing:IsShown(), "far ping shows World Map pulse ring")
+                local wmPt = _G.HarvesterWorldMapPing.points[1]
+                T.assertTrue(math.abs(wmPt[4] - (nElwynn.x * 1000)) < 0.01, "World Map ping X matches node canvas position")
+                T.assertTrue(math.abs(wmPt[5] - (-nElwynn.y * 667)) < 0.01, "World Map ping Y matches node canvas position")
+
+                -- Switching the World Map to another zone hides the World Map pulse ring
+                state.viewedMapID = 1436
+                ns.Pins.RefreshWorldMap()
+                T.assertFalse(_G.HarvesterWorldMapPing:IsShown(), "switching World Map zone hides active ping ring")
 
                 -- Row ping button invokes PingNode
                 openedMapID = nil
@@ -1070,9 +1092,12 @@ return function(T)
                 T.assertTrue(frame._miniRadar:IsShown(), "mini-radar strip shown when collapsed")
                 T.assertTrue(string.find(frame._miniRadar._text.text, "yd$") ~= nil, "mini-radar displays nearest Ready spot distance")
                 T.assertTrue(frame._miniRadar._arrow:IsShown(), "mini-radar displays direction arrow")
+                superTrackState.waypoint = nil
                 local miniClick = frame._miniRadar:GetScript("OnClick")
                 miniClick(frame._miniRadar)
                 T.assertEqual(superTrackState.waypoint.uiMapID, frame._miniRadar._node.mapID, "clicking collapsed mini-radar pings its spot")
+                T.assertEqual(superTrackState.waypoint.position.x, frame._miniRadar._node.x, "collapsed mini-radar ping sets spot X")
+                T.assertEqual(superTrackState.waypoint.position.y, frame._miniRadar._node.y, "collapsed mini-radar ping sets spot Y")
                 local miniRotBefore = frame._miniRadar._arrow.rotation
                 state.facing = math.pi / 4
                 onUpdate(frame, 0.016)
@@ -1208,7 +1233,7 @@ return function(T)
         {
             name = "World Map pins show on zones and zoomed-in continents, hidden when zoomed out",
             fn = function()
-                local ns, state, _, superTrackState = loadHarvester()
+                local ns, state = loadHarvester()
                 local n1 = ns.Store.RecordNode(1429, 0.50, 0.50, "Copper Vein", "mining", 134566)
                 ns.Store.MarkVisited(n1.id)
 
