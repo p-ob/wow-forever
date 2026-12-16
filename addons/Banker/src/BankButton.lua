@@ -61,6 +61,9 @@ local function showButtonTooltip(button)
     if ns.Depositor.IsDepositing() then
         tooltip:AddLine(" ")
         tooltip:AddLine("Depositing matching items...", 0.7, 0.7, 0.7)
+    elseif ns.BagUpgrader and ns.BagUpgrader.IsUpgrading() then
+        tooltip:AddLine(" ")
+        tooltip:AddLine("Waiting for bag upgrades to finish...", 0.7, 0.7, 0.7)
     else
         local matches, skippedFull = ns.Depositor.GetDepositPreview()
         tooltip:AddLine(" ")
@@ -135,6 +138,9 @@ local function showUpgradeButtonTooltip(button)
     if ns.BagUpgrader.IsUpgrading() then
         tooltip:AddLine(" ")
         tooltip:AddLine("Upgrading bags...", 0.7, 0.7, 0.7)
+    elseif ns.Depositor and ns.Depositor.IsDepositing() then
+        tooltip:AddLine(" ")
+        tooltip:AddLine("Waiting for deposit matching to finish...", 0.7, 0.7, 0.7)
     else
         local plans = ns.BagUpgrader.PlanUpgrades("all")
         tooltip:AddLine(" ")
@@ -560,6 +566,9 @@ function BankButton.Refresh()
     if ns.Depositor.IsDepositing() then
         setBadgeText(btn, "...")
         applyVisualState(btn, false)
+    elseif ns.BagUpgrader and ns.BagUpgrader.IsUpgrading() then
+        setBadgeText(btn, "")
+        applyVisualState(btn, false)
     else
         local matches = ns.Depositor.GetDepositPreview()
         if #matches > 0 then
@@ -586,6 +595,9 @@ function BankButton.Refresh()
 
         if ns.BagUpgrader.IsUpgrading() then
             setBadgeText(upBtn, "...")
+            applyVisualState(upBtn, false)
+        elseif ns.Depositor and ns.Depositor.IsDepositing() then
+            setBadgeText(upBtn, "")
             applyVisualState(upBtn, false)
         else
             local plans = ns.BagUpgrader.PlanUpgrades("all")

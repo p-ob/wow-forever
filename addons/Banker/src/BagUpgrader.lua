@@ -747,19 +747,73 @@ local function equipBagIntoInventorySlot(srcBag, srcSlot, targetInvSlot)
     return true
 end
 
+---@param bagID integer
+---@return integer? freeSlot
+local function findFirstFreeSlotInBag(bagID)
+    local cContainer = _G.C_Container
+    if type(cContainer) ~= "table" or type(cContainer.GetContainerNumSlots) ~= "function" then
+        return nil
+    end
+
+    local numSlots = cContainer.GetContainerNumSlots(bagID)
+    if ns.Util.IsSecret(numSlots) or type(numSlots) ~= "number" or numSlots <= 0 then
+        return nil
+    end
+
+    for slot = 1, numSlots do
+        local _, _, isLocked, _, _, isEmpty = ns.Util.ReadContainerSlot(bagID, slot)
+        if isEmpty and not isLocked then
+            return slot
+        end
+    end
+
+    return nil
+end
+
+---@return boolean
+local function hasLockedCandidateBag()
+    local cContainer = _G.C_Container
+    if type(cContainer) ~= "table" or type(cContainer.GetContainerNumSlots) ~= "function" then
+        return false
+    end
+
+    local bagIDs = getCandidateSourceContainerIDs()
+    for i = 1, #bagIDs do
+        local bagID = bagIDs[i]
+        local numSlots = cContainer.GetContainerNumSlots(bagID)
+        if not ns.Util.IsSecret(numSlots) and type(numSlots) == "number" and numSlots > 0 then
+            for slot = 1, numSlots do
+                local itemID, _, isLocked, _, _, isEmpty = ns.Util.ReadContainerSlot(bagID, slot)
+                if not isEmpty and itemID and isLocked then
+                    local isBag = inspectBagItemType(itemID)
+                    if isBag then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+
+    return false
+end
+
 ---@param preferredBag integer
 ---@param preferredSlot integer
 ---@param excludeBag integer
 ---@param preferPlayerBags boolean
+---@return integer? destBag, integer? destSlot
 local function depositCursorItemIfHeld(preferredBag, preferredSlot, excludeBag, preferPlayerBags)
     if not hasCursorItem() then
-        return
+        if preferredBag ~= excludeBag then
+            return preferredBag, preferredSlot
+        end
+        return nil, nil
     end
 
     local cContainer = _G.C_Container
     if type(cContainer) ~= "table" or type(cContainer.PickupContainerItem) ~= "function" then
         clearCursorSafe()
-        return
+        return nil, nil
     end
 
     -- Try placing back into the slot where the new bag came from if it's empty and not the swapped bag.
@@ -768,7 +822,7 @@ local function depositCursorItemIfHeld(preferredBag, preferredSlot, excludeBag, 
         if isEmpty and not isLocked then
             Safe.TryCall(cContainer.PickupContainerItem, preferredBag, preferredSlot)
             if not hasCursorItem() then
-                return
+                return preferredBag, preferredSlot
             end
         end
     end
@@ -776,11 +830,15 @@ local function depositCursorItemIfHeld(preferredBag, preferredSlot, excludeBag, 
     local destBag, destSlot = findFreeDestinationSlot(excludeBag, preferPlayerBags)
     if destBag and destSlot then
         Safe.TryCall(cContainer.PickupContainerItem, destBag, destSlot)
+        if not hasCursorItem() then
+            return destBag, destSlot
+        end
     end
 
     if hasCursorItem() then
         clearCursorSafe()
     end
+    return nil, nil
 end
 
 ---@return boolean
@@ -927,8 +985,9 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
     end
 
     local upgradedCount = 0
+    local replanWaitTicks = 0
 
-    ---@type { target: BankerEquippedBagSlot, candBag: integer, candSlot: integer, candItemID: integer, candSlots: integer, oldItemID?: integer, oldSlots: integer, phase: string, triedDirect: boolean, waitTicks: integer, pendingMove?: { srcBag: integer, srcSlot: integer, dstBag: integer, dstSlot: integer, itemID: integer, isCandidateMove: boolean, nextPhase: string } }?
+    ---@type { target: BankerEquippedBagSlot, candBag: integer, candSlot: integer, candItemID: integer, candSlots: integer, oldItemID?: integer, oldSlots: integer, phase: string, triedDirect: boolean, waitTicks: integer, stagedItems: { bagID: integer, slot: integer, itemID: integer }[], abortReason?: string, settleSlot?: { bagID: integer, slot: integer }, pendingMove?: { srcBag: integer, srcSlot: integer, dstBag: integer, dstSlot: integer, itemID: integer, isCandidateMove: boolean, isStagingMove: boolean, nextPhase: string } }?
     local current = nil
 
     local function finish(reason)
@@ -990,6 +1049,9 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
             phase = "prepare",
             triedDirect = false,
             waitTicks = 0,
+            stagedItems = {},
+            abortReason = nil,
+            settleSlot = nil,
             pendingMove = nil,
         }
     end
@@ -1004,13 +1066,51 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
         end
     end
 
+    ---@param reason string
+    local function failOrRestore(reason)
+        if current and #current.stagedItems > 0 then
+            current.abortReason = reason
+            current.phase = "restore_staged"
+            current.waitTicks = 0
+            scheduleNext()
+            return
+        end
+        finish(reason)
+    end
+
+    ---@param preferPlayerBags boolean
+    local function onSwapConfirmed(preferPlayerBags)
+        if not current then
+            return
+        end
+        local settleBag, settleSlot = depositCursorItemIfHeld(
+            current.candBag,
+            current.candSlot,
+            current.target.bagID,
+            preferPlayerBags
+        )
+        upgradedCount = upgradedCount + 1
+        if current.oldItemID and settleBag and settleSlot then
+            current.settleSlot = { bagID = settleBag, slot = settleSlot }
+        end
+        if #current.stagedItems > 0 then
+            current.phase = "restore_staged"
+            current.waitTicks = 0
+        elseif current.settleSlot then
+            current.phase = "wait_settle"
+            current.waitTicks = 0
+        else
+            current = nil
+        end
+        scheduleNext()
+    end
+
     step = function()
         if runId ~= activeRunId then
             return
         end
 
         if isInCombat() then
-            clearCursorSafe()
             finish("Entered combat.")
             return
         end
@@ -1023,14 +1123,19 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
         if not current then
             current = selectNextPlan()
             if not current then
+                if hasLockedCandidateBag() and replanWaitTicks < MAX_LOCK_WAIT_TICKS then
+                    replanWaitTicks = replanWaitTicks + 1
+                    scheduleNext()
+                    return
+                end
                 finish(nil)
                 return
             end
+            replanWaitTicks = 0
         end
 
         local target = current.target
         if target.kind == "bank" and not ns.Scanner.IsBankOpen() then
-            clearCursorSafe()
             finish("Bank was closed.")
             return
         end
@@ -1053,6 +1158,12 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
                 if pm.isCandidateMove then
                     current.candBag = pm.dstBag
                     current.candSlot = pm.dstSlot
+                elseif pm.isStagingMove then
+                    current.stagedItems[#current.stagedItems + 1] = {
+                        bagID = pm.dstBag,
+                        slot = pm.dstSlot,
+                        itemID = pm.itemID,
+                    }
                 end
                 local nextPhase = pm.nextPhase or "prepare"
                 current.pendingMove = nil
@@ -1065,10 +1176,29 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
             current.waitTicks = current.waitTicks + 1
             if current.waitTicks >= MAX_LOCK_WAIT_TICKS then
                 clearCursorSafe()
-                finish("Timed out waiting for an item move to complete.")
+                if pm.nextPhase == "restore_staged" then
+                    finish(current.abortReason or "Timed out restoring staged items.")
+                else
+                    failOrRestore("Timed out waiting for an item move to complete.")
+                end
                 return
             end
 
+            scheduleNext()
+            return
+        end
+
+        if current.phase == "wait_settle" then
+            local ss = current.settleSlot
+            if ss then
+                local _, _, isLocked = ns.Util.ReadContainerSlot(ss.bagID, ss.slot)
+                if isLocked and current.waitTicks < MAX_LOCK_WAIT_TICKS then
+                    current.waitTicks = current.waitTicks + 1
+                    scheduleNext()
+                    return
+                end
+            end
+            current = nil
             scheduleNext()
             return
         end
@@ -1085,10 +1215,7 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
                 or (newNumSlots > current.oldSlots and newNumSlots >= current.candSlots)
 
             if swapped then
-                depositCursorItemIfHeld(current.candBag, current.candSlot, target.bagID, preferPlayerBags)
-                upgradedCount = upgradedCount + 1
-                current = nil
-                scheduleNext()
+                onSwapConfirmed(preferPlayerBags)
                 return
             end
 
@@ -1108,7 +1235,73 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
                 return
             end
 
-            finish("Could not equip " .. tostring(target.label) .. " upgrade.")
+            failOrRestore("Could not equip " .. tostring(target.label) .. " upgrade.")
+            return
+        end
+
+        -- Recheck cursor before performing any container/inventory pickup so we never swap a player-held item.
+        if hasCursorItem() then
+            finish("Cursor is busy; stopped bag upgrade without clearing your cursor.")
+            return
+        end
+
+        if current.phase == "restore_staged" then
+            if #current.stagedItems == 0 then
+                if current.abortReason then
+                    finish(current.abortReason)
+                elseif current.settleSlot then
+                    current.phase = "wait_settle"
+                    current.waitTicks = 0
+                    scheduleNext()
+                else
+                    current = nil
+                    scheduleNext()
+                end
+                return
+            end
+
+            local staged = current.stagedItems[#current.stagedItems]
+            local curID, _, isLocked, _, _, isEmpty = ns.Util.ReadContainerSlot(staged.bagID, staged.slot)
+            if isLocked then
+                current.waitTicks = current.waitTicks + 1
+                if current.waitTicks >= MAX_LOCK_WAIT_TICKS then
+                    finish(current.abortReason or "Timed out waiting to restore staged items.")
+                    return
+                end
+                scheduleNext()
+                return
+            end
+
+            current.stagedItems[#current.stagedItems] = nil
+            if isEmpty or curID ~= staged.itemID then
+                scheduleNext()
+                return
+            end
+
+            local freeSlot = findFirstFreeSlotInBag(target.bagID)
+            if not freeSlot then
+                finish(current.abortReason or ("No free slots left in " .. target.label .. " to restore staged items."))
+                return
+            end
+
+            if not moveContainerItem(staged.bagID, staged.slot, target.bagID, freeSlot) then
+                finish(current.abortReason or ("Failed to restore staged item to " .. target.label .. "."))
+                return
+            end
+
+            current.pendingMove = {
+                srcBag = staged.bagID,
+                srcSlot = staged.slot,
+                dstBag = target.bagID,
+                dstSlot = freeSlot,
+                itemID = staged.itemID,
+                isCandidateMove = false,
+                isStagingMove = false,
+                nextPhase = "restore_staged",
+            }
+            current.phase = "wait_move"
+            current.waitTicks = 0
+            scheduleNext()
             return
         end
 
@@ -1118,12 +1311,12 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
             local dstBag, dstSlot = findFreeDestinationSlot(target.bagID, preferPlayerBags)
             if not dstBag or not dstSlot then
                 local hint = (not ns.Scanner.IsBankOpen()) and " Open your bank to use bank slots as temporary space." or ""
-                finish("Not enough free bag space to move the new bag out of " .. target.label .. "." .. hint)
+                failOrRestore("Not enough free bag space to move the new bag out of " .. target.label .. "." .. hint)
                 return
             end
 
             if not moveContainerItem(current.candBag, current.candSlot, dstBag, dstSlot) then
-                finish("Failed to move the new bag out of " .. target.label .. ".")
+                failOrRestore("Failed to move the new bag out of " .. target.label .. ".")
                 return
             end
 
@@ -1134,6 +1327,7 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
                 dstSlot = dstSlot,
                 itemID = current.candItemID,
                 isCandidateMove = true,
+                isStagingMove = false,
                 nextPhase = current.phase,
             }
             current.phase = "wait_move"
@@ -1149,12 +1343,12 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
                 local dstBag, dstSlot = findFreeDestinationSlot(target.bagID, preferPlayerBags)
                 if not dstBag or not dstSlot then
                     local hint = (not ns.Scanner.IsBankOpen()) and " Open your bank to use bank slots as temporary space." or ""
-                    finish("Not enough free space to empty " .. target.label .. "." .. hint)
+                    failOrRestore("Not enough free space to empty " .. target.label .. "." .. hint)
                     return
                 end
 
                 if not moveContainerItem(target.bagID, occSlot, dstBag, dstSlot) then
-                    finish("Failed to move an item out of " .. target.label .. ".")
+                    failOrRestore("Failed to move an item out of " .. target.label .. ".")
                     return
                 end
 
@@ -1165,6 +1359,7 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
                     dstSlot = dstSlot,
                     itemID = occItemID,
                     isCandidateMove = false,
+                    isStagingMove = true,
                     nextPhase = "empty_target",
                 }
                 current.phase = "wait_move"
@@ -1174,7 +1369,7 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
             elseif anyLocked then
                 current.waitTicks = current.waitTicks + 1
                 if current.waitTicks >= MAX_LOCK_WAIT_TICKS then
-                    finish("Timed out waiting for locked items in " .. target.label .. ".")
+                    failOrRestore("Timed out waiting for locked items in " .. target.label .. ".")
                     return
                 end
                 scheduleNext()
@@ -1188,7 +1383,7 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
         if candLocked then
             current.waitTicks = current.waitTicks + 1
             if current.waitTicks >= MAX_LOCK_WAIT_TICKS then
-                finish("Timed out waiting for the new bag to unlock.")
+                failOrRestore("Timed out waiting for the new bag to unlock.")
                 return
             end
             scheduleNext()
@@ -1196,8 +1391,13 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
         end
 
         if curCandID ~= current.candItemID then
-            -- Re-plan from fresh state if the candidate moved unexpectedly.
-            current = nil
+            -- Re-plan from fresh state if the candidate moved unexpectedly (restoring any staged items first).
+            if #current.stagedItems > 0 then
+                current.phase = "restore_staged"
+                current.waitTicks = 0
+            else
+                current = nil
+            end
             scheduleNext()
             return
         end
@@ -1208,7 +1408,7 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
         end
 
         if not equipBagIntoInventorySlot(current.candBag, current.candSlot, target.invSlot) then
-            finish("Failed to equip bag into " .. target.label .. ".")
+            failOrRestore("Failed to equip bag into " .. target.label .. ".")
             return
         end
 
@@ -1219,10 +1419,7 @@ function BagUpgrader.UpgradeBags(scope, onComplete)
             and ((equippedID == current.candItemID and newNumSlots >= current.candSlots)
                 or (newNumSlots > current.oldSlots and newNumSlots >= current.candSlots))
         then
-            depositCursorItemIfHeld(current.candBag, current.candSlot, target.bagID, preferPlayerBags)
-            upgradedCount = upgradedCount + 1
-            current = nil
-            scheduleNext()
+            onSwapConfirmed(preferPlayerBags)
             return
         end
 

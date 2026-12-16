@@ -1966,5 +1966,278 @@ return function(T)
                 T.assertEqual(upBtn._badgeText, "1", "updates badge count after item data loads")
             end,
         },
+        {
+            name = "BagUpgrader restores staged items after swap and waits for locked old bag before cascading",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                local bagDefs = {
+                    [100] = { slots = 8, name = "8-Slot Bag" },
+                    [101] = { slots = 10, name = "10-Slot Bag" },
+                    [102] = { slots = 12, name = "12-Slot Bag" },
+                }
+
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(_, fn)
+                        timers[#timers + 1] = fn
+                    end,
+                }
+
+                local cursor = nil
+                local oldBagLockTicksRemaining = 2
+                local bagIDToInv = { [1] = 31, [6] = 64, [7] = 65 }
+                local invToBagID = { [31] = 1, [65] = 7 }
+                local equipped = { [31] = 101, [65] = 100 }
+                local containers = {
+                    -- Backpack is completely full except slot 1 holds the 12-slot bag
+                    [0] = {
+                        numSlots = 2,
+                        slots = {
+                            [1] = { itemID = 102, stackCount = 1, itemName = "12-Slot Bag" },
+                            [2] = { itemID = 9001, stackCount = 1, itemName = "Hearthstone" },
+                        },
+                    },
+                    -- Bag 1 (10-slot) holds Linen Cloth which must overflow to bank tab 6
+                    [1] = {
+                        numSlots = 10,
+                        slots = {
+                            [1] = { itemID = 9002, stackCount = 5, itemName = "Linen Cloth" },
+                        },
+                    },
+                    [6] = { numSlots = 48, slots = {} },
+                    [7] = { numSlots = 8, slots = {} },
+                }
+
+                local function countOccupied(bagID)
+                    local c = containers[bagID]
+                    if not c then return 0 end
+                    local n = 0
+                    for s = 1, c.numSlots do
+                        if c.slots[s] then n = n + 1 end
+                    end
+                    return n
+                end
+
+                _G.C_Bank = {
+                    ShouldUsePlayerBagsInBank = function() return true end,
+                    FetchPurchasedBankTabIDs = function() return { 6, 7 } end,
+                }
+                _G.C_Container = {
+                    ContainerIDToInventoryID = function(bagID) return bagIDToInv[bagID] end,
+                    GetContainerNumSlots = function(bagID) return containers[bagID] and containers[bagID].numSlots or 0 end,
+                    GetContainerNumFreeSlots = function(bagID)
+                        local c = containers[bagID]
+                        if not c then return 0, 0 end
+                        return c.numSlots - countOccupied(bagID), 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        local item = containers[bagID] and containers[bagID].slots[slot]
+                        if not item then return nil end
+                        return {
+                            itemID = item.itemID,
+                            stackCount = item.stackCount,
+                            itemName = item.itemName,
+                            isLocked = item.isLocked == true,
+                        }
+                    end,
+                    PickupContainerItem = function(bagID, slot)
+                        local c = containers[bagID]
+                        if not c then return end
+                        if cursor == nil then
+                            local item = c.slots[slot]
+                            if item then
+                                cursor = { itemID = item.itemID, stackCount = item.stackCount, itemName = item.itemName, fromBag = bagID, fromSlot = slot }
+                            end
+                        else
+                            local existing = c.slots[slot]
+                            if cursor.fromBag and cursor.fromSlot then
+                                containers[cursor.fromBag].slots[cursor.fromSlot] = existing
+                            end
+                            local placed = {
+                                itemID = cursor.itemID,
+                                stackCount = cursor.stackCount,
+                                itemName = cursor.itemName,
+                                isLocked = cursor.lockOnPlace == true,
+                            }
+                            c.slots[slot] = placed
+                            cursor = nil
+                        end
+                    end,
+                }
+                _G.GetInventoryItemID = function(_, invSlot) return equipped[invSlot] end
+                _G.PickupInventoryItem = function(invSlot)
+                    if not cursor then return end
+                    local bagID = invToBagID[invSlot]
+                    local newDef = bagDefs[cursor.itemID]
+                    if not bagID or not newDef then return end
+                    if countOccupied(bagID) > 0 then
+                        return -- enforce empty before unequip
+                    end
+                    local oldItemID = equipped[invSlot]
+                    if cursor.fromBag and cursor.fromSlot then
+                        containers[cursor.fromBag].slots[cursor.fromSlot] = nil
+                    end
+                    equipped[invSlot] = cursor.itemID
+                    containers[bagID].numSlots = newDef.slots
+                    if oldItemID then
+                        cursor = {
+                            itemID = oldItemID,
+                            stackCount = 1,
+                            itemName = bagDefs[oldItemID].name,
+                            lockOnPlace = (oldItemID == 101),
+                        }
+                    else
+                        cursor = nil
+                    end
+                end
+                _G.GetCursorInfo = function()
+                    if cursor then return "item", cursor.itemID end
+                    return nil
+                end
+                _G.ClearCursor = function() cursor = nil end
+                _G.C_Item = {
+                    GetItemInfoInstant = function(itemID)
+                        if bagDefs[itemID] then
+                            return itemID, "Container", "Bag", "INVTYPE_BAG", 133633, 1, 0
+                        end
+                        return itemID, "Trade Goods", "Cloth", "", 132889, 7, 5
+                    end,
+                    GetItemFamily = function() return 0 end,
+                }
+                _G.C_TooltipInfo = {
+                    GetBagItem = function(bagID, slot)
+                        local info = containers[bagID] and containers[bagID].slots[slot]
+                        local def = info and bagDefs[info.itemID]
+                        if not def then return nil end
+                        return { lines = { { leftText = tostring(def.slots) .. " Slot Bag" } } }
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+
+                local doneCount, doneReason
+                ns.BagUpgrader.UpgradeBags("all", function(count, reason)
+                    doneCount = count
+                    doneReason = reason
+                end)
+
+                local guard = 0
+                while #timers > 0 and guard < 60 do
+                    guard = guard + 1
+                    local fn = table.remove(timers, 1)
+                    -- Unlock the placed 10-slot bag after 2 ticks to simulate latency settling.
+                    local placedOld = containers[0].slots[1]
+                    if placedOld and placedOld.itemID == 101 and placedOld.isLocked then
+                        oldBagLockTicksRemaining = oldBagLockTicksRemaining - 1
+                        if oldBagLockTicksRemaining <= 0 then
+                            placedOld.isLocked = false
+                        end
+                    end
+                    fn()
+                end
+
+                T.assertEqual(doneReason, nil, "completes without error")
+                T.assertEqual(doneCount, 2, "waits for locked 10-slot bag to settle and cascades it into Bank Bag 1")
+                T.assertEqual(containers[1].slots[1] and containers[1].slots[1].itemID, 9002, "restores Linen Cloth back into upgraded Bag 1 from bank overflow")
+                T.assertEqual(containers[6].slots[1], nil, "leaves no staged Linen Cloth stranded in bank")
+                T.assertEqual(equipped[65], 101, "Bank Bag 1 upgraded to freed 10-slot bag")
+            end,
+        },
+        {
+            name = "BagUpgrader stops without clearing player cursor mid-run and blocks Depositor reciprocally",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                fireEvent("ADDON_LOADED", "Banker")
+
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(_, fn)
+                        timers[#timers + 1] = fn
+                    end,
+                }
+
+                local clearedCursor = false
+                local cursorItem = nil
+                local containers = {
+                    [0] = { numSlots = 4, slots = { [1] = { itemID = 102, stackCount = 1, itemName = "12-Slot Bag" } } },
+                    [1] = { numSlots = 10, slots = { [1] = { itemID = 9002, stackCount = 1, itemName = "Linen Cloth" } } },
+                }
+
+                _G.BankFrame = { GetFrameLevel = function() return 10 end }
+                _G.C_Bank = { FetchPurchasedBankTabIDs = function() return { 6 } end }
+                _G.C_Container = {
+                    ContainerIDToInventoryID = function(bagID) return bagID == 1 and 31 or nil end,
+                    GetContainerNumSlots = function(bagID)
+                        if bagID == 6 then return 48 end
+                        return containers[bagID] and containers[bagID].numSlots or 0
+                    end,
+                    GetContainerNumFreeSlots = function(bagID)
+                        if bagID == 6 then return 47, 0 end
+                        return containers[bagID] and containers[bagID].numSlots or 0, 0
+                    end,
+                    GetContainerItemInfo = function(bagID, slot)
+                        if bagID == 6 and slot == 1 then
+                            return { itemID = 9002, stackCount = 5, itemName = "Linen Cloth" }
+                        end
+                        return containers[bagID] and containers[bagID].slots[slot] or nil
+                    end,
+                    PickupContainerItem = function() end,
+                }
+                _G.GetInventoryItemID = function(_, invSlot) return invSlot == 31 and 101 or nil end
+                _G.PickupInventoryItem = function() end
+                _G.GetCursorInfo = function()
+                    if cursorItem then return "item", cursorItem end
+                    return nil
+                end
+                _G.ClearCursor = function()
+                    clearedCursor = true
+                    cursorItem = nil
+                end
+                _G.C_Item = {
+                    GetItemInfoInstant = function(itemID)
+                        if itemID == 101 or itemID == 102 then
+                            return itemID, "Container", "Bag", "INVTYPE_BAG", 133633, 1, 0
+                        end
+                        return itemID, "Trade Goods", "Cloth", "", 132889, 7, 5
+                    end,
+                    GetItemFamily = function() return 0 end,
+                }
+                _G.C_TooltipInfo = {
+                    GetBagItem = function()
+                        return { lines = { { leftText = "12 Slot Bag" } } }
+                    end,
+                }
+
+                fireEvent("BANKFRAME_OPENED")
+
+                local doneReason
+                ns.BagUpgrader.UpgradeBags("bags", function(_, reason)
+                    doneReason = reason
+                end)
+
+                -- While upgrading: Depositor.DepositMatching is blocked and Deposit button is disabled!
+                T.assertTrue(ns.BagUpgrader.IsUpgrading(), "BagUpgrader is active")
+                T.assertFalse(ns.Depositor.DepositMatching(), "Depositor refuses to run while BagUpgrader is active")
+                local depositBtn = ns.BankButton.GetButton()
+                T.assertFalse(depositBtn.enabled, "Deposit Matching button is disabled while upgrading bags")
+
+                -- Advance through direct swap verification ticks so it enters empty_target, then player picks up an item!
+                while #timers > 0 and doneReason == nil do
+                    local fn = table.remove(timers, 1)
+                    if clearedCursor then
+                        -- Direct swap timed out and cleared its own cursor; now simulate player picking up an item before empty_target acts.
+                        clearedCursor = false
+                        cursorItem = 7777
+                    end
+                    fn()
+                end
+
+                T.assertTrue(doneReason ~= nil and string.find(doneReason, "Cursor is busy", 1, true) ~= nil, "stops when player holds an item on cursor mid-run")
+                T.assertFalse(clearedCursor, "does not clear the player's cursor")
+                T.assertEqual(cursorItem, 7777, "preserves the player's held cursor item")
+            end,
+        },
     })
 end
