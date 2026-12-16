@@ -9,8 +9,8 @@ local Widgets = _G["POBUI"].Widgets
 local Safe = POBCore.Safe
 local ICON_PATH = "Interface\\AddOns\\Harvester\\icon.tga"
 local TRASH_ICON_PATH = "Interface\\AddOns\\Harvester\\trash.tga"
+local PING_ICON_PATH = "Interface\\AddOns\\Harvester\\ping.tga"
 local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
-local PING_ICON_TEXTURE = Theme.SEARCH_ICON_TEXTURE
 
 local WINDOW_WIDTH = 540
 local MINIMIZED_WIDTH = 330
@@ -257,9 +257,9 @@ local function acquireRow(index, parent)
     end)
     pingBtn:SetPoint("RIGHT", delBtn, "LEFT", -4, 0)
     local pingIcon = pingBtn:CreateTexture(nil, "OVERLAY")
-    pingIcon:SetSize(15, 15)
+    pingIcon:SetSize(14, 14)
     pingIcon:SetPoint("CENTER", pingBtn, "CENTER", 0, 0)
-    pingIcon:SetTexture(PING_ICON_TEXTURE)
+    pingIcon:SetTexture(PING_ICON_PATH)
     pingIcon:SetVertexColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 0.95)
     pingBtn._icon = pingIcon
     pingBtn:HookScript("OnEnter", function(self)
