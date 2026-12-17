@@ -504,5 +504,65 @@ return function(T)
                 T.assertNil(ns.Actions.GetPhaseReasonInfo(nil), "nil reason returns nil")
             end,
         },
+        {
+            name = "UninviteMember and PromoteMemberToLeader preserve WoW: Forever surnames when UnitName omits them",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                Mock.SetState({ inGroup = true, isLeader = true })
+                _G.UnitIsGroupLeader = function(u) return u == "player" end
+                _G.GetNumGroupMembers = function() return 2 end
+
+                local kicked, promoted = {}, {}
+                _G.C_PartyInfo = _G.C_PartyInfo or {}
+                _G.C_PartyInfo.UninviteUnit = function(target)
+                    table.insert(kicked, target)
+                end
+                _G.C_PartyInfo.PromoteToLeader = function(target)
+                    table.insert(promoted, target)
+                end
+
+                local targetGuid = "Player-1001-0000BRIG"
+                _G.UnitExists = function(u) return u == "player" or u == "party1" end
+                _G.UnitGUID = function(u)
+                    if u == "party1" then return targetGuid end
+                    if u == "player" then return "Player-1001-0000SELF" end
+                    return nil
+                end
+                -- Simulate WoW: Forever first-name-only UnitName() while GetPlayerInfoByGUID has full surname
+                _G.UnitName = function(u)
+                    if u == "party1" then return "Brigadier", nil end
+                    if u == "player" then return "Rawand", nil end
+                    return nil
+                end
+                _G.UnitFullName = nil
+                _G.GetPlayerInfoByGUID = function(g)
+                    if g == targetGuid then
+                        return "Hunter", "HUNTER", "Human", "Human", 2, "Brigadier Brownbottom", "Camelot"
+                    end
+                    return nil
+                end
+
+                T.assertTrue(ns.Actions.UninviteMember("Brigadier Brownbottom-Camelot", "Brigadier Brownbottom", targetGuid), "uninvites surname player by GUID")
+                T.assertEqual(kicked[1], "Brigadier Brownbottom", "passes full surname to C_PartyInfo.UninviteUnit instead of first-name-only")
+
+                T.assertTrue(ns.Actions.UninviteMember("Brigadier Brownbottom-Camelot", "Brigadier Brownbottom", nil), "uninvites surname player even without GUID")
+                T.assertEqual(kicked[2], "Brigadier Brownbottom", "name fallback resolves full surname")
+
+                T.assertTrue(ns.Actions.PromoteMemberToLeader("Brigadier Brownbottom-Camelot", "Brigadier Brownbottom", targetGuid), "promotes surname player")
+                T.assertEqual(promoted[1], "Brigadier Brownbottom", "passes full surname to C_PartyInfo.PromoteToLeader")
+
+                -- Category-scoped IsSelfGroupLeader passes category through to UnitIsGroupLeader
+                local seenCat = nil
+                _G.UnitIsGroupLeader = function(u, cat)
+                    seenCat = cat
+                    return u == "player" and cat == 1
+                end
+                T.assertTrue(ns.Actions.IsSelfGroupLeader(1), "IsSelfGroupLeader honors Home party category")
+                T.assertEqual(seenCat, 1, "forwarded category 1 to UnitIsGroupLeader")
+                T.assertFalse(ns.Actions.IsSelfGroupLeader(2), "IsSelfGroupLeader returns false for non-leader category")
+            end,
+        },
     })
 end

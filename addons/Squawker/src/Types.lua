@@ -1139,8 +1139,8 @@
 ---@field FormatFriendTag fun(info?: SquawkerFriendStatus): string
 ---@field FormatFriendPip fun(info?: SquawkerFriendStatus): string
 -- Party Actions (Party/Actions.lua)
----@field IsSelfGroupLeader fun(): boolean
----@field CanManageGroup fun(): boolean
+---@field IsSelfGroupLeader fun(category?: integer): boolean
+---@field CanManageGroup fun(category?: integer): boolean
 ---@field GetPartyLootSettings fun(): integer, string, integer, string, string, string?
 ---@field FormatLootWarningBadge fun(): string?, boolean
 ---@field CheckPartyLootAlert fun(isChangeEvent?: boolean): boolean
@@ -1148,10 +1148,10 @@
 ---@field GetAvailableLootMethodOptions fun(): { id: integer, label: string }[]
 ---@field SetPartyLootMethod fun(methodId: integer, lootMasterName?: string): boolean
 ---@field SetPartyLootThreshold fun(threshold: integer): boolean
----@field PromoteMemberToLeader fun(memberKey: string, memberName?: string, memberGuid?: string): boolean
----@field SetMemberAssistant fun(memberKey: string, memberName?: string, memberGuid?: string, promote: boolean): boolean
+---@field PromoteMemberToLeader fun(memberKey: string, memberName?: string, memberGuid?: string, category?: integer): boolean
+---@field SetMemberAssistant fun(memberKey: string, memberName?: string, memberGuid?: string, promote: boolean, category?: integer): boolean
 ---@field SetMemberRaidMarker fun(memberKey: string, memberName?: string, memberGuid?: string, markerIndex: integer): boolean
----@field UninviteMember fun(memberKey: string, memberName?: string, memberGuid?: string, reason?: string): boolean
+---@field UninviteMember fun(memberKey: string, memberName?: string, memberGuid?: string, reason?: string, category?: integer): boolean
 ---@field DoReadyCheck fun(): boolean
 ---@field DoRolePoll fun(): boolean
 ---@field DoPullCountdown fun(seconds: integer): boolean

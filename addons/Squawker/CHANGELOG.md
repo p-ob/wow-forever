@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Expanded Auto-Thank for stranger resurrections & heals**: Extended **Auto-thank strangers** (**Settings → Social & Party**) beyond buffs to also send a delayed `/thank` when a stranger resurrects you (after accepting and coming back to life) or heals you, sharing the existing 60-second per-player cooldown and AFK/lockdown/12.0 secret-value guards.
 
 ### Fixed
+- Fixed kicking, promoting, and changing raid assistant status for party/raid members with WoW: Forever surnames (where `UnitName` omits the surname) by resolving full character names via `GetPlayerInfoByGUID` / `UnitFullName`, and scoped leader/management checks to the viewed party category.
 - Paginated the Party **Group → Share Quests** menu (15 per page with `Previous` / `Next` controls and a `(1-15 of N)` range header) and raised the batch share limit so players with more than 15 shareable quests can browse and share all of them, and added difficulty-colored native-style quest level tags (e.g. `[37+]`, `[40D]`) to each quest row.
 - Fixed sending WoW item/spell hyperlinks in Battle.net whispers briefly displaying duplicate messages by matching stripped formatting when reconciling optimistic local echoes against plain-text Battle.net server echoes (#188).
 - Collapsed transient All Chat `Entered <Zone>` dividers lasting under 10 seconds with no messages in between (merging border ping-pongs back into the prior zone) so flight paths hugging zone borders no longer stack duplicate dividers.

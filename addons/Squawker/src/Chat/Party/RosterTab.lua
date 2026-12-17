@@ -199,13 +199,13 @@ local function openMemberContextMenu(party, member)
                 end,
             })
         end
-        if member.phaseReason == 1 and Actions.IsSelfGroupLeader and Actions.IsSelfGroupLeader() and Actions.PromoteMemberToLeader then
+        if member.phaseReason == 1 and Actions.IsSelfGroupLeader and Actions.IsSelfGroupLeader(party and party.category or nil) and Actions.PromoteMemberToLeader then
             ensurePhaseDivider()
             table.insert(items, {
                 label = "Promote to Leader (Join Their Shard)",
                 color = Theme.GOLD_HIGHLIGHT,
                 onClick = function()
-                    Actions.PromoteMemberToLeader(member.key, displayName, member.guid)
+                    Actions.PromoteMemberToLeader(member.key, displayName, member.guid, party and party.category or nil)
                 end,
             })
         end
@@ -280,20 +280,21 @@ local function openMemberContextMenu(party, member)
         end
     end
 
-    if party.active and not member.left and not isSelf and Actions.IsSelfGroupLeader() then
+    local partyCat = party and party.category or nil
+    if party.active and not member.left and not isSelf and Actions.IsSelfGroupLeader(partyCat) then
         table.insert(items, { isDivider = true })
         table.insert(items, {
             label = "Promote to Leader",
             color = Theme.GOLD_HIGHLIGHT,
             onClick = function()
-                Actions.PromoteMemberToLeader(member.key, displayName, member.guid)
+                Actions.PromoteMemberToLeader(member.key, displayName, member.guid, partyCat)
             end,
         })
         if party.isRaid then
             table.insert(items, {
                 label = member.isAssistant and "Demote Assistant" or "Promote to Assistant",
                 onClick = function()
-                    Actions.SetMemberAssistant(member.key, displayName, member.guid, not member.isAssistant)
+                    Actions.SetMemberAssistant(member.key, displayName, member.guid, not member.isAssistant, partyCat)
                 end,
             })
         end
@@ -309,15 +310,15 @@ local function openMemberContextMenu(party, member)
     end
 
     if party.active and not member.left and not isSelf and Actions.UninviteMember then
-        local canKick = Actions.IsSelfGroupLeader()
-            or (party.isRaid and Actions.CanManageGroup() and not member.isLeader and not member.isAssistant)
+        local canKick = Actions.IsSelfGroupLeader(partyCat)
+            or (party.isRaid and Actions.CanManageGroup(partyCat) and not member.isLeader and not member.isAssistant)
         if canKick then
             table.insert(items, { isDivider = true })
             table.insert(items, {
                 label = party.isRaid and "Remove from Raid" or "Remove from Party",
                 color = Theme.DANGER,
                 onClick = function()
-                    Actions.UninviteMember(member.key, displayName, member.guid)
+                    Actions.UninviteMember(member.key, displayName, member.guid, nil, partyCat)
                 end,
             })
         end
@@ -743,8 +744,9 @@ function ChatUI.RenderPartyRoster(party)
     end
 
     local isLive = (party and party.active) and true or false
-    local isLeader = isLive and Actions.IsSelfGroupLeader()
-    local canManage = isLive and Actions.CanManageGroup()
+    local partyCat = party and party.category or nil
+    local isLeader = isLive and Actions.IsSelfGroupLeader(partyCat)
+    local canManage = isLive and Actions.CanManageGroup(partyCat)
 
     ui.partyInviteBar:SetShown(canManage)
     if ui.partyRulesBtn then

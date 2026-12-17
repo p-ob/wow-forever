@@ -25,20 +25,58 @@ local LOOT_THRESHOLD_INFO = {
     [5] = { label = "Legendary", hex = "ff8000" },
 }
 
+---@param category? integer
 ---@return boolean
-function Actions.IsSelfGroupLeader()
+function Actions.IsSelfGroupLeader(category)
     if UnitIsGroupLeader then
+        if type(category) == "number" then
+            return Util.SafeBool(UnitIsGroupLeader("player", category))
+        end
         return Util.SafeBool(UnitIsGroupLeader("player"))
     end
     return false
 end
 
+---@param category? integer
 ---@return boolean
-function Actions.CanManageGroup()
-    if Actions.IsSelfGroupLeader() then
+function Actions.CanManageGroup(category)
+    if Actions.IsSelfGroupLeader(category) then
         return true
     end
-    if IsInRaid and IsInRaid() and UnitIsGroupAssistant then
+    local inRaid = false
+    if IsInRaid then
+        if type(category) == "number" then
+            inRaid = IsInRaid(category) and true or false
+        else
+            inRaid = IsInRaid() and true or false
+        end
+    end
+    if not inRaid then
+        return false
+    end
+    if type(category) == "number" then
+        -- UnitIsGroupAssistant only accepts a unit token (no partyCategory), so check the
+        -- category's active party snapshot first and only fall back when that category is active.
+        local active = Store and Store.GetActiveParty and Store.GetActiveParty(category) or nil
+        if active and type(active.members) == "table" then
+            for mKey, member in pairs(active.members) do
+                if type(member) == "table" and not member.left then
+                    local mp = Store.GetPlayer and Store.GetPlayer(mKey) or nil
+                    if Util.IsSelfPlayer(mKey, mp) then
+                        return member.isAssistant and true or false
+                    end
+                end
+            end
+        end
+        local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or 1
+        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or 2
+        local otherCat = (category == instCat) and homeCat or instCat
+        local otherActive = (IsInGroup and IsInGroup(otherCat)) and true or false
+        if otherActive then
+            return false
+        end
+    end
+    if UnitIsGroupAssistant then
         return Util.SafeBool(UnitIsGroupAssistant("player"))
     end
     return false
@@ -243,24 +281,65 @@ function Actions.SetPartyLootThreshold(threshold)
     return false
 end
 
+---Resolves a live party/raid unit's full target string (preserving WoW: Forever surnames via
+---`GetPlayerInfoByGUID` / `UnitFullName` since `UnitName` often returns first-name-only).
+---@param unit UnitToken
+---@param uGuid? string
+---@return string? targetStr, string? shortName
+local function resolveLiveGroupUnitTarget(unit, uGuid)
+    local rawName, rawRealm = nil, nil
+    if type(uGuid) == "string" and uGuid ~= "" and GetPlayerInfoByGUID then
+        local okInfo, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, uGuid)
+        if okInfo then
+            rawName = Util.SafeString(infoName)
+            rawRealm = Util.SafeString(infoRealm)
+        end
+    end
+    if not rawName and UnitFullName then
+        local okF, fName, fRealm = Safe.TryCall(UnitFullName, unit)
+        if okF then
+            rawName = Util.SafeString(fName)
+            rawRealm = Util.SafeString(fRealm)
+        end
+    end
+    if not rawName and UnitName then
+        local okN, nName, nRealm = Safe.TryCall(UnitName, unit)
+        if okN then
+            rawName = Util.SafeString(nName)
+            rawRealm = Util.SafeString(nRealm)
+        end
+    end
+    if not rawName or rawName == "" then
+        return nil, nil
+    end
+
+    local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
+    local ownCompact = ownRealm:gsub("%s+", "")
+    local targetCompact = (type(rawRealm) == "string" and rawRealm ~= "") and rawRealm:gsub("%s+", "") or ""
+    if targetCompact ~= "" and (ownCompact == "" or targetCompact:lower() ~= ownCompact:lower()) then
+        return rawName .. "-" .. targetCompact, rawName
+    end
+    return rawName, rawName
+end
+
+---@type fun(memberKey: string, memberName?: string, memberGuid?: string): string?
+local resolveStrictGroupMemberTarget
+
 ---@param memberKey string
 ---@param memberName? string
 ---@param memberGuid? string
+---@param category? integer
 ---@return boolean
-function Actions.PromoteMemberToLeader(memberKey, memberName, memberGuid)
-    if not Actions.IsSelfGroupLeader() then
+function Actions.PromoteMemberToLeader(memberKey, memberName, memberGuid, category)
+    if not Actions.IsSelfGroupLeader(category) then
         Util.Print("Only the group leader can promote a new leader.")
         return false
     end
-    local unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
-    local target = nil
-    if unit and UnitName then
-        local uName, uRealm = UnitName(unit)
-        if not Util.HasSecret(uName, uRealm) and type(uName) == "string" and uName ~= "" then
-            target = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm:gsub("%s+", "")) or uName
-        end
+    local target = resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
+    if type(target) ~= "string" or target == "" then
+        Util.Print("Could not resolve live group member: " .. (memberName or memberKey) .. ".")
+        return false
     end
-    target = target or memberName or memberKey
     if C_PartyInfo and C_PartyInfo.PromoteToLeader then
         local ok = pcall(C_PartyInfo.PromoteToLeader, target)
         return ok and true or false
@@ -277,24 +356,25 @@ end
 ---@param memberName? string
 ---@param memberGuid? string
 ---@param promote boolean
+---@param category? integer
 ---@return boolean
-function Actions.SetMemberAssistant(memberKey, memberName, memberGuid, promote)
-    if not Actions.IsSelfGroupLeader() or not (IsInRaid and IsInRaid()) then
-        return false
-    end
-    local unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
-    local target = nil
-    if unit and UnitName then
-        local uName, uRealm = UnitName(unit)
-        if not Util.HasSecret(uName, uRealm) and type(uName) == "string" and uName ~= "" then
-            if type(uRealm) == "string" and uRealm ~= "" then
-                target = uName .. "-" .. uRealm:gsub("%s+", "")
-            else
-                target = uName
-            end
+function Actions.SetMemberAssistant(memberKey, memberName, memberGuid, promote, category)
+    local inRaid = false
+    if IsInRaid then
+        if type(category) == "number" then
+            inRaid = IsInRaid(category) and true or false
+        else
+            inRaid = IsInRaid() and true or false
         end
     end
-    target = target or memberName or memberKey
+    if not Actions.IsSelfGroupLeader(category) or not inRaid then
+        return false
+    end
+    local target = resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
+    if type(target) ~= "string" or target == "" then
+        Util.Print("Could not resolve live group member: " .. (memberName or memberKey) .. ".")
+        return false
+    end
     if promote and C_PartyInfo and C_PartyInfo.PromoteToAssistant then
         local ok = pcall(C_PartyInfo.PromoteToAssistant, target)
         return ok and true or false
@@ -329,7 +409,7 @@ end
 ---@param memberName? string
 ---@param memberGuid? string
 ---@return string? targetName
-local function resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
+resolveStrictGroupMemberTarget = function(memberKey, memberName, memberGuid)
     local normKey = (Util.NormalizePlayer and type(memberKey) == "string" and memberKey ~= "")
         and Util.NormalizePlayer(memberKey)
         or (type(memberKey) == "string" and memberKey or nil)
@@ -356,30 +436,18 @@ local function resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
         if UnitExists and UnitExists(u) then
             local uGuid = UnitGUID and UnitGUID(u) or nil
             local guidReadable = (not Util.HasSecret(uGuid)) and type(uGuid) == "string" and uGuid ~= ""
-            local uName, uRealm
-            if UnitName then
-                uName, uRealm = UnitName(u)
-            end
-            local nameReadable = (not Util.HasSecret(uName, uRealm)) and type(uName) == "string" and uName ~= ""
-            local targetStr = nil
-            if nameReadable then
-                if type(uRealm) == "string" and uRealm ~= "" then
-                    targetStr = uName .. "-" .. uRealm:gsub("%s+", "")
-                else
-                    targetStr = uName
-                end
-            end
+            local targetStr, fullShortName = resolveLiveGroupUnitTarget(u, guidReadable and uGuid or nil)
 
             if hasGuid and guidReadable and uGuid == memberGuid then
                 return targetStr or memberKey
             end
 
-            if targetStr and type(uName) == "string" and (not hasGuid or not guidReadable) then
+            if targetStr and (not hasGuid or not guidReadable) then
                 local uNorm = Util.NormalizePlayer and Util.NormalizePlayer(targetStr) or targetStr
                 local uNormLower = type(uNorm) == "string" and uNorm:lower() or nil
                 if normKeyLower and uNormLower and uNormLower == normKeyLower then
                     table.insert(nameCandidates, targetStr)
-                elseif shortNameLower and uName:lower() == shortNameLower then
+                elseif shortNameLower and type(fullShortName) == "string" and fullShortName:lower() == shortNameLower then
                     table.insert(nameCandidates, targetStr)
                 end
             end
@@ -396,9 +464,10 @@ end
 ---@param memberName? string
 ---@param memberGuid? string
 ---@param reason? string
+---@param category? integer
 ---@return boolean
-function Actions.UninviteMember(memberKey, memberName, memberGuid, reason)
-    if not Actions.CanManageGroup() then
+function Actions.UninviteMember(memberKey, memberName, memberGuid, reason, category)
+    if not Actions.CanManageGroup(category) then
         Util.Print("Only the group leader or raid assistant can remove group members.")
         return false
     end
@@ -408,6 +477,7 @@ function Actions.UninviteMember(memberKey, memberName, memberGuid, reason)
     end
     local target = resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
     if type(target) ~= "string" or target == "" then
+        Util.Print("Could not resolve live group member: " .. (memberName or memberKey) .. ".")
         return false
     end
     if C_PartyInfo and C_PartyInfo.UninviteUnit then
