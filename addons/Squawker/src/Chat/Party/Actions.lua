@@ -776,7 +776,7 @@ function Actions.GetShareableQuests()
                                 tagSuffix = "R"
                             elseif tagID == 41 or tagName == "PvP" then
                                 tagSuffix = "P"
-                            elseif tagID == 1 or tagID == 82 or tagID == 83 or tagName == "Group" or tagName == "Elite" then
+                            elseif tagID == 1 or tagName == "Group" or tagName == "Elite" then
                                 tagSuffix = "+"
                             end
                         end
