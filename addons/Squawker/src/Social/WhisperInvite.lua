@@ -314,9 +314,20 @@ function WhisperInvite.OnBNetWhisper(text, bnetKey, displayName, bnSenderID)
         if ownProjectID and type(info.wowProjectID) == "number" and info.wowProjectID ~= ownProjectID then
             return false
         end
-        local charKey = Util.NormalizePlayer(info.characterName)
-        if charKey and charKey ~= "" and isAlreadyInGroup(charKey, info.playerGuid) then
-            return false
+        local fullChar = info.characterName
+        if type(fullChar) == "string" then
+            if type(info.realmName) == "string" and info.realmName ~= "" and not fullChar:find("-", 1, true) then
+                fullChar = fullChar .. "-" .. info.realmName:gsub("%s+", "")
+            end
+            local charKey = Util.NormalizePlayer(fullChar)
+            if charKey and charKey ~= "" then
+                if isIgnored(charKey, info.playerGuid) then
+                    return false
+                end
+                if isAlreadyInGroup(charKey, info.playerGuid) then
+                    return false
+                end
+            end
         end
     end
 

@@ -249,7 +249,8 @@ local function isFriendOrIgnored(casterGUID, playerKey)
                 return true
             end
         elseif playerKey then
-            if ns.Actions.IsFriend(playerKey) then
+            local storedPlayer = Store.GetPlayer and Store.GetPlayer(playerKey) or nil
+            if ns.Actions.IsFriend(playerKey, storedPlayer) then
                 return true
             end
         end
@@ -626,6 +627,7 @@ end
 ---@param inviter any
 ---@return boolean tracked
 function AutoThank.OnResurrectRequest(inviter)
+    pendingResurrect = nil
     if not canPerformAutoThank(true) then
         return false
     end

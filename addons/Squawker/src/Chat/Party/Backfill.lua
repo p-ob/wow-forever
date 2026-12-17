@@ -105,14 +105,18 @@ end
 ---@param msg SquawkerPartyMessage
 ---@return string
 function PartyBackfill.EncodeMessage(msg)
-    return table.concat({
+    local parts = {
         tostring(math.floor(msg.t or 0)),
         esc(msg.senderKey or ""),
         esc(msg.senderName or ""),
         esc(msg.senderClass or ""),
         esc(msg.chatType or ""),
         esc(msg.m or ""),
-    }, ";")
+    }
+    if type(msg.dingId) == "string" and msg.dingId ~= "" then
+        table.insert(parts, esc(msg.dingId))
+    end
+    return table.concat(parts, ";")
 end
 
 ---@param record string
@@ -131,6 +135,10 @@ function PartyBackfill.DecodeMessage(record)
     if chatType and #chatType > 32 then
         chatType = nil
     end
+    local dingId = (#f >= 7) and unescOpt(f[7]) or nil
+    if dingId and #dingId > 128 then
+        dingId = nil
+    end
     return {
         t = math.floor(t),
         senderKey = unesc(f[2]),
@@ -138,6 +146,7 @@ function PartyBackfill.DecodeMessage(record)
         senderClass = unescOpt(f[4]),
         chatType = chatType,
         m = m,
+        dingId = dingId,
     }
 end
 

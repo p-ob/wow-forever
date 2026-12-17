@@ -115,6 +115,24 @@ return function(T)
                 T.assertTrue(ns.Interactions.REACTION_BY_ID["cheers"] ~= nil, "cheers icon exists")
                 T.assertTrue(ns.Interactions.REACTION_BY_ID["loot"] ~= nil, "loot icon exists")
                 T.assertTrue(ns.Interactions.REACTION_BY_ID["gg"] ~= nil, "gg icon exists")
+
+                -- PartyBackfill preserves dingId across encode/decode and merge
+                local encoded = ns.PartyBackfill.EncodeMessage({
+                    t = 1700000000,
+                    senderKey = "Alice-Camelot",
+                    senderName = "Alice",
+                    senderClass = "PALADIN",
+                    chatType = "Ding",
+                    m = "Alice reached Level 60!",
+                    dingId = dingId,
+                })
+                local decoded = ns.PartyBackfill.DecodeMessage(encoded)
+                T.assertNotNil(decoded, "decoded ding backfill message")
+                T.assertEqual(decoded.dingId, dingId, "backfill preserves dingId")
+                local fakeThread = { id = "p1", messages = {} }
+                local mergedCount = ns.Store.MergeBackfilledPartyMessages(fakeThread, { decoded })
+                T.assertEqual(mergedCount, 1, "merged backfilled ding message")
+                T.assertEqual(fakeThread.messages[1].dingId, dingId, "merged party message retains dingId")
             end,
         },
     })

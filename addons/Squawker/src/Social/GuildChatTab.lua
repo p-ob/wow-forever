@@ -662,6 +662,7 @@ function GuildChatTab.Refresh(guildRoster)
             table.insert(lines, {
                 t = n.t or 0,
                 text = formatted,
+                rawText = isDing and (n.m or "") or nil,
                 playerKey = n.senderKey,
                 senderName = n.senderName,
                 dingId = isDing and n.dingId or nil,

@@ -927,7 +927,7 @@
 ---@field ArchiveActiveParty fun(category?: integer)
 ---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean, category?: integer): SquawkerPartyThread?, boolean?
 ---@field RecordPartyMessage fun(senderKey: string, senderName: string, senderClass?: string, text: string, chatType?: string, lineID?: integer): string?
----@field RecordPartySystemMessage fun(text: string, chatType?: string, extra?: table): string?
+---@field RecordPartySystemMessage fun(text: string, chatType?: string, extra?: table, category?: integer): string?
 ---@field RecordPartyRollChat fun(text: string): boolean
 ---@field GetActiveParty fun(category?: integer): SquawkerPartyThread?
 ---@field GetActiveParties fun(): SquawkerPartyThread[]

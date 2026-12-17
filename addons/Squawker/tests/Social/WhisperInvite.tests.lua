@@ -109,6 +109,23 @@ return function(T)
                 ns.Store.SetWhisperInviteScope("both")
                 _G.C_PartyInfo.IsPartyFull = function() return true end
                 T.assertFalse(ns.WhisperInvite.OnBNetWhisper("raid", "alice#1234", "Alice", 10), "full group blocks invite")
+
+                -- Ignored BNet character is blocked
+                _G.C_PartyInfo.IsPartyFull = function() return false end
+                env.setNow(1060)
+                ns.Actions.GetBNetFriendInfo = function(bnetKey)
+                    return {
+                        bnetKey = bnetKey,
+                        isOnline = true,
+                        clientProgram = "WoW",
+                        characterName = "IgnoredPal",
+                        realmName = "Other Realm",
+                        gameAccountID = 88,
+                        wowProjectID = _G.WOW_PROJECT_ID,
+                    }
+                end
+                ns.Actions.IsIgnored = function(key) return key == "IgnoredPal-OtherRealm" end
+                T.assertFalse(ns.WhisperInvite.OnBNetWhisper("raid", "bob#5678", "Bob", 11), "ignored BNet character is not invited")
             end,
         },
     })

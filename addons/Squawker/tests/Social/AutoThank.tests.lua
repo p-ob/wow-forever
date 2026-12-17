@@ -471,6 +471,18 @@ return function(T)
                 env.setNow(2070)
                 T.assertFalse(ns.AutoThank.OnPlayerAlive(), "expired rez does not thank")
                 T.assertEqual(#env.emotes, 1, "no extra emote on expired rez")
+
+                -- Newer non-stranger rez clears prior pending stranger rez
+                _G.UnitIsDeadOrGhost = function(unit) return unit == "player" end
+                _G.IsInGuild = function() return true end
+                ns.Actions.IsGuildMember = function(key) return key == "Guild Res" or key == "Guild Res-Camelot" end
+                env.setNow(2100)
+                T.assertTrue(ns.AutoThank.OnResurrectRequest("First Stranger"), "tracks first stranger rez")
+                T.assertFalse(ns.AutoThank.OnResurrectRequest("Guild Res-Camelot"), "guildmate rez is skipped and clears pending")
+                _G.UnitIsDeadOrGhost = function() return false end
+                env.setNow(2105)
+                T.assertFalse(ns.AutoThank.OnPlayerAlive(), "stale stranger is not thanked after guildmate rez")
+                T.assertEqual(#env.emotes, 1, "no emote sent for cleared stranger rez")
             end,
         },
         {

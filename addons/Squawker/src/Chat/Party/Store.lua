@@ -847,12 +847,13 @@ end
 ---@param text string
 ---@param chatType? string
 ---@param extra? table
+---@param category? integer
 ---@return string? threadId
-function Store.RecordPartySystemMessage(text, chatType, extra)
+function Store.RecordPartySystemMessage(text, chatType, extra, category)
     if type(text) ~= "string" or text == "" then
         return nil
     end
-    local active = Store.GetActiveParty() or Store.SyncActiveParty()
+    local active = Store.GetActiveParty(category) or Store.SyncActiveParty(nil, false, category)
     if not active then
         return nil
     end
@@ -1265,9 +1266,10 @@ function Store.MergeBackfilledPartyMessages(thread, incoming)
             local dup = false
             for j = #existing, 1, -1 do
                 local e = existing[j]
-                if e.m == inc.m
-                    and (e.senderKey or ""):lower() == incKey
-                    and math.abs((e.t or 0) - inc.t) <= BACKFILL_MESSAGE_DEDUPE_WINDOW
+                if (type(inc.dingId) == "string" and inc.dingId ~= "" and e.dingId == inc.dingId)
+                    or (e.m == inc.m
+                        and (e.senderKey or ""):lower() == incKey
+                        and math.abs((e.t or 0) - inc.t) <= BACKFILL_MESSAGE_DEDUPE_WINDOW)
                 then
                     dup = true
                     break
@@ -1282,6 +1284,7 @@ function Store.MergeBackfilledPartyMessages(thread, incoming)
                     senderClass = inc.senderClass,
                     chatType = inc.chatType,
                     m = inc.m,
+                    dingId = inc.dingId,
                     backfilled = true,
                 }
                 if thread.runResetAt and msg.t < thread.runResetAt then

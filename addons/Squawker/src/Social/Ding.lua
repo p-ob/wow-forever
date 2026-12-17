@@ -165,6 +165,18 @@ local function decodeDingPayload(payload)
     return dingId, level, classToken, zone
 end
 
+---@param channel string
+---@return integer?
+local function getCategoryForGroupChannel(channel)
+    if channel == "INSTANCE_CHAT" then
+        return _G["LE_PARTY_CATEGORY_INSTANCE"] or 2
+    end
+    if channel == "PARTY" or channel == "RAID" then
+        return _G["LE_PARTY_CATEGORY_HOME"] or 1
+    end
+    return nil
+end
+
 ---@param text string
 ---@param channel "GUILD"|"PARTY"|"RAID"|"INSTANCE_CHAT"
 local function sendNormalChat(text, channel)
@@ -233,20 +245,21 @@ function Ding.OnPlayerLevelUp(newLevel)
                 end
             end
             if Comm and Comm.Send then
-                Comm.Send(MSG_TYPE_DING, payload, "GUILD")
+                Comm.Send(MSG_TYPE_DING, payload, "GUILD", nil, { defer = true })
             end
         end
         if groupChan then
             markDingSeen(groupChan .. ":" .. dingId)
+            local groupCategory = getCategoryForGroupChannel(groupChan)
             if Store.RecordPartySystemMessage then
-                local threadId = Store.RecordPartySystemMessage(milestoneText, "Ding", extra)
+                local threadId = Store.RecordPartySystemMessage(milestoneText, "Ding", extra, groupCategory)
                 if threadId then
                     notifyUI(threadId, true)
                     didAny = true
                 end
             end
             if Comm and Comm.Send then
-                Comm.Send(MSG_TYPE_DING, payload, groupChan)
+                Comm.Send(MSG_TYPE_DING, payload, groupChan, nil, { defer = true })
             end
         end
     end
@@ -318,8 +331,9 @@ function Ding.OnCommDing(payload, sender, channel)
             end
         end
     else
+        local groupCategory = getCategoryForGroupChannel(channel)
         if Store.RecordPartySystemMessage then
-            local threadId = Store.RecordPartySystemMessage(milestoneText, "Ding", extra)
+            local threadId = Store.RecordPartySystemMessage(milestoneText, "Ding", extra, groupCategory)
             if threadId then
                 notifyUI(threadId, false)
             end
