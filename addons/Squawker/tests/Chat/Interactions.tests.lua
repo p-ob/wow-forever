@@ -309,6 +309,25 @@ return function(T)
                 T.assertNotNil(peerLinks, "authentic peer SPL stored")
                 T.assertEqual(peerLinks[1].spellID, 116, "peer spellID decoded")
                 T.assertEqual(peerLinks[1].label, "Frostbolt (Rank 6)", "peer spell label decoded")
+
+                -- Mixed spell + item link preserves item link brackets in hash so lookup matches server echo
+                local mixedOut = "Use |cff71d5ff|Hspell:116:0|h[Frostbolt]|h|r with |cffffffff|Hitem:118::::::::1:::::::|h[Minor Healing Potion]|h|r"
+                local mixedEcho = "Use Frostbolt with |cffffffff|Hitem:118::::::::1:::::::|h[Minor Healing Potion]|h|r"
+                local sentMixed = ns.Interactions.SendSpellLinks("channel:Guild", mixedOut, { timestamp = ts + 60 })
+                T.assertTrue(sentMixed, "broadcasts SPL for mixed spell+item message")
+                local mixedLinks = ns.Interactions.GetSpellLinksForMessage("channel:Guild", selfKey, ts + 60, mixedEcho)
+                T.assertNotNil(mixedLinks, "mixed spell+item message resolves SPL despite item link brackets")
+
+                -- Longer spell labels are linked before shorter substrings ("Greater Heal" before "Heal")
+                local overlapEnriched = ns.Interactions.ApplySpellLinksToText("Cast Heal or Greater Heal!", {
+                    { spellID = 2054, label = "Heal" },
+                    { spellID = 2060, label = "Greater Heal" },
+                })
+                T.assertEqual(
+                    overlapEnriched,
+                    "Cast |cff71d5ff|Hspell:2054|h[Heal]|h|r or |cff71d5ff|Hspell:2060|h[Greater Heal]|h|r!",
+                    "links Greater Heal and Heal independently without clobbering"
+                )
             end,
         },
     })

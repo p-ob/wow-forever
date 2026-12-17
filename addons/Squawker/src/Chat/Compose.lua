@@ -1154,8 +1154,13 @@ local function sendFromComposeBox()
                 ChatUI.ClearReplyTarget()
             end
         end
+        local sentChunkCount = #chunks
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
+            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
+            sentChunkCount = math.max(1, #chunks - #remChunks)
+        end
         if replyThreadId and ns.Interactions and ns.Interactions.SendSpellLinks then
-            for ci = 1, #chunks do
+            for ci = 1, sentChunkCount do
                 local chunkText = chunks[ci]
                 if type(chunkText) == "string" and chunkText:find("|Hspell:", 1, true) then
                     ns.Interactions.SendSpellLinks(replyThreadId, chunkText, {
@@ -1177,11 +1182,6 @@ local function sendFromComposeBox()
         end
         state.pinnedToBottom = true
         if pendingThreadId and ChatUI.AddPendingSend then
-            local sentChunkCount = #chunks
-            if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
-                local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
-                sentChunkCount = math.max(1, #chunks - #remChunks)
-            end
             for i = 1, sentChunkCount do
                 ChatUI.AddPendingSend(pendingThreadId, chunks[i], pendingChannelName, pendingLangName)
             end

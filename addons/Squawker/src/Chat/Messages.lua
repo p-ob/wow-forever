@@ -456,6 +456,7 @@ end
 ---@field dividerTooltipLines? string[]
 ---@field senderKey? string
 ---@field dingId? string
+---@field sourceThreadId? string
 ---@field senderName? string
 ---@field rawText? string
 ---@field filteredBy? string
@@ -486,6 +487,7 @@ end
 ---@field zoneChannel? string
 ---@field senderKey? string
 ---@field dingId? string
+---@field sourceThreadId? string
 ---@field senderName? string
 ---@field rawText? string
 ---@field repeatCount? integer
@@ -1583,13 +1585,6 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
                     else
                         row.replyBar:Hide()
                     end
-
-                    if Interactions.GetSpellLinksForMessage and Interactions.ApplySpellLinksToText then
-                        local spellLinks = Interactions.GetSpellLinksForMessage(activeThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
-                        if spellLinks and #spellLinks > 0 then
-                            row.text:SetText(Interactions.ApplySpellLinksToText(entry.line, spellLinks))
-                        end
-                    end
                 else
                     row.replyBar:Hide()
                     renderRowReactions(row, {})
@@ -1597,6 +1592,30 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             else
                 row.replyBar:Hide()
                 renderRowReactions(row, {})
+            end
+
+            local enrichThreadId = entry.sourceThreadId or activeThreadId
+            if Interactions and Interactions.GetSpellLinksForMessage and Interactions.ApplySpellLinksToText
+                and type(enrichThreadId) == "string" and enrichThreadId ~= "" and enrichThreadId ~= "all"
+                and not entry.isFilteredSummary and not entry.isNotice
+                and type(entry.rawText) == "string" and entry.rawText ~= ""
+            then
+                local isBNetEnrich = (entry.isBNet or (enrichThreadId:sub(1, 5) == "bnet:")) and true or false
+                local enrichSender
+                if isBNetEnrich then
+                    local msgIsOutgoing = entry.isOutgoing
+                        or (type(entry.msgRef) == "table" and entry.msgRef.isOutgoing)
+                        or (entry.senderName == "You")
+                    enrichSender = msgIsOutgoing
+                        and (Interactions.GetSelfBNetKey and Interactions.GetSelfBNetKey() or nil)
+                        or (entry.bnetKey or enrichThreadId:sub(6))
+                else
+                    enrichSender = entry.senderKey or (Util.GetSelfIdentity and Util.GetSelfIdentity() or nil)
+                end
+                local spellLinks = Interactions.GetSpellLinksForMessage(enrichThreadId, enrichSender, entry.timestamp, entry.rawText, { isBNet = isBNetEnrich })
+                if spellLinks and #spellLinks > 0 then
+                    row.text:SetText(Interactions.ApplySpellLinksToText(entry.line, spellLinks))
+                end
             end
 
             row._hasReplyBar = hasReplyBar
@@ -2615,6 +2634,25 @@ function ChatUI.RenderActiveConversation()
 
         local itemIsLocationScoped = (kind == "all") and isLocationScopedChannel(chName) or isLocationScoped
         local entryZone = (itemIsLocationScoped and item.z) and Store.GetZoneName(item.z) or nil
+        local sourceThreadId = nil
+        if kind == "all" then
+            if chName == "Guild" or chName == "Officer" then
+                sourceThreadId = "channel:" .. chName
+            elseif chName == "Whisper" then
+                local dmPartner = isSelf and item.to or item.playerKey
+                if type(dmPartner) == "string" and dmPartner ~= "" then
+                    sourceThreadId = "dm:" .. dmPartner
+                end
+            elseif chName == "Party" or chName == "Raid" or chName == "Instance" then
+                local cat = (chName == "Instance")
+                    and (_G["LE_PARTY_CATEGORY_INSTANCE"] or 2)
+                    or (_G["LE_PARTY_CATEGORY_HOME"] or 1)
+                local ap = Store.GetActiveParty and (Store.GetActiveParty(cat) or Store.GetActiveParty()) or nil
+                if ap and ap.id then
+                    sourceThreadId = "party:" .. ap.id
+                end
+            end
+        end
 
         return {
             line = line,
@@ -2630,6 +2668,7 @@ function ChatUI.RenderActiveConversation()
             senderName = displayName,
             rawText = rawBody,
             msgRef = item.msg,
+            sourceThreadId = sourceThreadId,
         }
     end
 
@@ -3671,7 +3710,7 @@ if ns.Interactions and ns.Interactions.RegisterListener then
         if not ui.msgScroll or not ui.msgWrap or not ui.msgWrap:IsShown() then
             return
         end
-        if changedThreadId == state.activeThreadId and ChatUI.RenderActiveConversation then
+        if (changedThreadId == state.activeThreadId or state.activeThreadId == "all") and ChatUI.RenderActiveConversation then
             ChatUI.RenderActiveConversation()
         end
     end)

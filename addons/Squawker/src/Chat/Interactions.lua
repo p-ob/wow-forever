@@ -767,8 +767,8 @@ function Interactions.SendSpellLinks(threadId, sentText, opts)
         and Interactions.GetSelfBNetKey()
         or (Util.GetSelfIdentity and Util.GetSelfIdentity() or "You")
     local ts = (opts and type(opts.timestamp) == "number") and opts.timestamp or (time and time() or 0)
-    -- Hash the bracket-stripped text so it matches the plain-text echo WoW's server delivers to everyone.
-    local echoedText = sentText:gsub("|H[^|]+|h%[(.-)%]|h", "%1")
+    -- Strip brackets only from spell links (server preserves brackets on item/quest links).
+    local echoedText = sentText:gsub("|Hspell:[^|]+|h%[(.-)%]|h", "%1")
     local msgId = Interactions.ComputeMessageId(selfSenderKey, ts, echoedText, { isBNet = isBNet })
     if not msgId then
         return false, nil
@@ -834,10 +834,21 @@ function Interactions.ApplySpellLinksToText(formattedText, links)
     if formattedText:find("|Hspell:", 1, true) then
         return formattedText
     end
+    -- Process longer labels first so e.g. "Greater Heal" is linked before "Heal".
+    ---@type SquawkerSpellLinkRef[]
+    local ordered = {}
+    for i = 1, #links do
+        ordered[i] = links[i]
+    end
+    table.sort(ordered, function(a, b)
+        local la = (a and type(a.label) == "string") and #a.label or 0
+        local lb = (b and type(b.label) == "string") and #b.label or 0
+        return la > lb
+    end)
     -- Split around any existing hyperlinks so we never modify text inside another |H...|h link
     local result = formattedText
-    for i = 1, #links do
-        local l = links[i]
+    for i = 1, #ordered do
+        local l = ordered[i]
         if l and type(l.spellID) == "number" and l.spellID > 0 and type(l.label) == "string" and l.label ~= "" then
             local pat = escapeLuaPattern(l.label)
             local replacement = string.format("|cff71d5ff|Hspell:%d|h[%s]|h|r", l.spellID, l.label):gsub("%%", "%%%%")

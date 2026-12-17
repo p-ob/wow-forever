@@ -506,8 +506,13 @@ local function sendCurrentMessage()
             ns.Interactions.SendReplyLink(threadId, chunks[1] or trimmed, state.replyTarget, { timestamp = nowEpoch })
             setReplyTarget(nil)
         end
+        local sentChunkCount = #chunks
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
+            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
+            sentChunkCount = math.max(1, #chunks - #remChunks)
+        end
         if ns.Interactions and ns.Interactions.SendSpellLinks then
-            for ci = 1, #chunks do
+            for ci = 1, sentChunkCount do
                 local chunkText = chunks[ci]
                 if type(chunkText) == "string" and chunkText:find("|Hspell:", 1, true) then
                     ns.Interactions.SendSpellLinks(threadId, chunkText, { timestamp = nowEpoch })
@@ -525,11 +530,6 @@ local function sendCurrentMessage()
         end
         state.pinnedToBottom = true
         prunePendingGuildSends()
-        local sentChunkCount = #chunks
-        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
-            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
-            sentChunkCount = math.max(1, #chunks - #remChunks)
-        end
         local nowMono = GetTime and GetTime() or 0
         for i = 1, sentChunkCount do
             table.insert(state.pendingSends, {
