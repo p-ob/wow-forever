@@ -1144,13 +1144,25 @@ local function sendFromComposeBox()
         local trimmedText = Util.Trim(text)
         local chunks = (#trimmedText > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmedText, 255) or { trimmedText }
         local replyThreadId = pendingThreadId or state.activeThreadId
+        local sendTs = time and time() or 0
         if activeReply and activeReply.threadId == replyThreadId and ns.Interactions and ns.Interactions.SendReplyLink then
             ns.Interactions.SendReplyLink(replyThreadId, chunks[1] or trimmedText, activeReply, {
-                timestamp = time and time() or 0,
+                timestamp = sendTs,
                 allChatTarget = state.allChatTarget,
             })
             if ChatUI.ClearReplyTarget then
                 ChatUI.ClearReplyTarget()
+            end
+        end
+        if replyThreadId and ns.Interactions and ns.Interactions.SendSpellLinks then
+            for ci = 1, #chunks do
+                local chunkText = chunks[ci]
+                if type(chunkText) == "string" and chunkText:find("|Hspell:", 1, true) then
+                    ns.Interactions.SendSpellLinks(replyThreadId, chunkText, {
+                        timestamp = sendTs,
+                        allChatTarget = state.allChatTarget,
+                    })
+                end
             end
         end
         state.composeHistory:Push(text)

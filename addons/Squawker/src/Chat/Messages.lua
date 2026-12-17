@@ -85,6 +85,13 @@ function ChatUI.AddPendingSend(threadId, text, channelName, langName)
     schedulePendingPrune(PENDING_SEND_TTL + 0.1)
 end
 
+---@param text string
+---@return string
+local function normalizeLinkStrippedText(text)
+    local unlinked = text:gsub("|H[^|]+|h%[(.-)%]|h", "%1")
+    return Util.Trim(Util.StripChatFormatting(unlinked))
+end
+
 ---@param threadId string
 ---@param rawText? string
 ---@return boolean consumed
@@ -106,12 +113,19 @@ function ChatUI.ConsumePendingSend(threadId, rawText)
         end
     end
     local strippedNeedle = Util.Trim(Util.StripChatFormatting(needle))
-    if strippedNeedle ~= "" then
+    local unlinkedNeedle = normalizeLinkStrippedText(needle)
+    if strippedNeedle ~= "" or unlinkedNeedle ~= "" then
         for i = 1, #list do
             local p = list[i]
-            if p.threadId == threadId and Util.Trim(Util.StripChatFormatting(p.text)) == strippedNeedle then
-                table.remove(list, i)
-                return true
+            if p.threadId == threadId then
+                if strippedNeedle ~= "" and Util.Trim(Util.StripChatFormatting(p.text)) == strippedNeedle then
+                    table.remove(list, i)
+                    return true
+                end
+                if unlinkedNeedle ~= "" and normalizeLinkStrippedText(p.text) == unlinkedNeedle then
+                    table.remove(list, i)
+                    return true
+                end
             end
         end
     end
@@ -1568,6 +1582,13 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
                         hasReplyBar = true
                     else
                         row.replyBar:Hide()
+                    end
+
+                    if Interactions.GetSpellLinksForMessage and Interactions.ApplySpellLinksToText then
+                        local spellLinks = Interactions.GetSpellLinksForMessage(activeThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
+                        if spellLinks and #spellLinks > 0 then
+                            row.text:SetText(Interactions.ApplySpellLinksToText(entry.line, spellLinks))
+                        end
                     end
                 else
                     row.replyBar:Hide()

@@ -8,18 +8,19 @@ local Widgets = ns.Widgets
 local ChatUI = ns._ChatUI
 local ui = ChatUI.ui
 
-local PICKER_WIDTH = 324
+local PICKER_WIDTH = 368
 local PICKER_HEIGHT = 324
 local ROW_HEIGHT = 24
 local ROW_STEP = 25
 local ROW_IDLE_BG = { 0, 0, 0, 0 }
 local DEFAULT_HINT_TEXT = "Shift-click: multi"
 
-local TAB_ORDER = { "quests", "bags", "equipped" }
+local TAB_ORDER = { "quests", "bags", "equipped", "abilities" }
 local TAB_LABELS = {
     quests = "Quests",
     bags = "Bags",
     equipped = "Equipped",
+    abilities = "Abilities",
 }
 
 local QUALITY_HEX = {
@@ -76,7 +77,7 @@ local picker = {
     query = "",
     filtered = {},
     selectedIndex = 1,
-    tabCounts = { quests = 0, bags = 0, equipped = 0 },
+    tabCounts = { quests = 0, bags = 0, equipped = 0, abilities = 0 },
 }
 
 ---@param link string
@@ -427,15 +428,138 @@ local function collectEquippedEntries()
     return entries
 end
 
----Collects and filters insertable links for the given picker tab ("quests" | "bags" | "equipped" | "all").
----@param tabKey "quests"|"bags"|"equipped"|"all"
+---@param a SquawkerInsertPickerEntry
+---@param b SquawkerInsertPickerEntry
+---@return boolean
+local function compareAbilityEntries(a, b)
+    if a.nameLower ~= b.nameLower then
+        return a.nameLower < b.nameLower
+    end
+    return (a.subtextLower or "") < (b.subtextLower or "")
+end
+
+---@return SquawkerInsertPickerEntry[]
+local function collectAbilityEntries()
+    ---@type SquawkerInsertPickerEntry[]
+    local entries = {}
+    if not C_SpellBook then
+        return entries
+    end
+
+    local playerBank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+    local petBank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet) or 1
+    local spellType = (Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell) or 1
+    local petActionType = (Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.PetAction) or 4
+    ---@type table<string, boolean>
+    local seenLinks = {}
+
+    ---@param slot integer
+    ---@param bank integer
+    ---@param groupLabel? string
+    local function addSpellSlot(slot, bank, groupLabel)
+        if not C_SpellBook.GetSpellBookItemInfo then
+            return
+        end
+        local okInfo, info = pcall(C_SpellBook.GetSpellBookItemInfo, slot, bank)
+        if not okInfo or type(info) ~= "table" then
+            return
+        end
+        local itemType = Util.SafeNumber(info.itemType)
+        if itemType ~= nil and itemType ~= spellType and itemType ~= petActionType then
+            return
+        end
+        if not Util.HasSecret(info.isOffSpec) and info.isOffSpec then
+            return
+        end
+
+        local spellID = Util.SafeNumber(info.spellID) or Util.SafeNumber(info.actionID)
+        local link = nil
+        if C_SpellBook.GetSpellBookItemLink then
+            link = Safe.TryString(C_SpellBook.GetSpellBookItemLink, slot, bank)
+        end
+        if (not link or link == "") and spellID and spellID > 0 and C_Spell and C_Spell.GetSpellLink then
+            link = Safe.TryString(C_Spell.GetSpellLink, spellID)
+        end
+        if type(link) ~= "string" or link == "" or seenLinks[link] then
+            return
+        end
+        seenLinks[link] = true
+
+        local spellName = Util.SafeString(info.name) or extractLinkName(link) or (spellID and ("Spell #" .. spellID)) or "Ability"
+        local subName = Util.SafeString(info.subName)
+        local icon = (not Util.HasSecret(info.iconID)) and info.iconID or nil
+        if not icon and C_SpellBook.GetSpellBookItemTexture then
+            local okTex, tex = pcall(C_SpellBook.GetSpellBookItemTexture, slot, bank)
+            if okTex and not Util.HasSecret(tex) then
+                icon = tex
+            end
+        end
+
+        local subParts = {}
+        if subName and subName ~= "" then
+            table.insert(subParts, subName)
+        end
+        if type(groupLabel) == "string" and groupLabel ~= "" then
+            table.insert(subParts, groupLabel)
+        end
+        local subtext = table.concat(subParts, " · ")
+
+        table.insert(entries, {
+            id = "ability:" .. tostring(bank) .. ":" .. tostring(slot),
+            name = spellName,
+            nameLower = spellName:lower(),
+            subtext = subtext,
+            subtextLower = subtext:lower(),
+            link = link,
+            icon = icon,
+            category = "abilities",
+            colorHex = resolveItemHex(link, nil) ~= "ffffff" and resolveItemHex(link, nil) or "71d5ff",
+        })
+    end
+
+    if C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo then
+        local okLines, numLines = pcall(C_SpellBook.GetNumSpellBookSkillLines)
+        if okLines and not Util.HasSecret(numLines) and type(numLines) == "number" and numLines > 0 then
+            for lineIdx = 1, numLines do
+                local okLine, lineInfo = pcall(C_SpellBook.GetSpellBookSkillLineInfo, lineIdx)
+                if okLine and type(lineInfo) == "table" then
+                    local shouldHide = (not Util.HasSecret(lineInfo.shouldHide)) and lineInfo.shouldHide
+                    local offSpecID = Util.SafeNumber(lineInfo.offSpecID)
+                    if not shouldHide and (not offSpecID or offSpecID == 0) then
+                        local lineName = Util.SafeString(lineInfo.name)
+                        local offset = Util.SafeNumber(lineInfo.itemIndexOffset) or 0
+                        local count = Util.SafeNumber(lineInfo.numSpellBookItems) or 0
+                        for i = 1, count do
+                            addSpellSlot(offset + i, playerBank, lineName)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if C_SpellBook.HasPetSpells then
+        local okPet, numPetSpells = pcall(C_SpellBook.HasPetSpells)
+        if okPet and not Util.HasSecret(numPetSpells) and type(numPetSpells) == "number" and numPetSpells > 0 then
+            for slot = 1, numPetSpells do
+                addSpellSlot(slot, petBank, "Pet")
+            end
+        end
+    end
+
+    table.sort(entries, compareAbilityEntries)
+    return entries
+end
+
+---Collects and filters insertable links for the given picker tab ("quests" | "bags" | "equipped" | "abilities" | "all").
+---@param tabKey "quests"|"bags"|"equipped"|"abilities"|"all"
 ---@param query? string
 ---@return SquawkerInsertPickerEntry[]
 function ChatUI.GetInsertPickerEntries(tabKey, query)
     local all
     if tabKey == "all" then
         all = {}
-        local groups = { collectQuestEntries(), collectBagEntries(), collectEquippedEntries() }
+        local groups = { collectQuestEntries(), collectBagEntries(), collectEquippedEntries(), collectAbilityEntries() }
         for g = 1, #groups do
             local list = groups[g]
             for i = 1, #list do
@@ -446,6 +570,8 @@ function ChatUI.GetInsertPickerEntries(tabKey, query)
         all = collectBagEntries()
     elseif tabKey == "equipped" then
         all = collectEquippedEntries()
+    elseif tabKey == "abilities" then
+        all = collectAbilityEntries()
     else
         all = collectQuestEntries()
     end
@@ -727,6 +853,8 @@ local function renderPickerList(autoSwitchTab)
                 picker.emptyText:SetText("No active quests in your Quest Log.")
             elseif picker.activeTab == "bags" then
                 picker.emptyText:SetText("No linkable items found in your bags.")
+            elseif picker.activeTab == "abilities" then
+                picker.emptyText:SetText("No abilities found in your Spellbook.")
             else
                 picker.emptyText:SetText("No equipped items found.")
             end
@@ -801,7 +929,7 @@ local function ensurePickerFrame()
     closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -6)
     picker.closeBtn = closeBtn
 
-    local searchBox = Widgets.CreateSearchBox(frame, "Filter quests or items...", function(val)
+    local searchBox = Widgets.CreateSearchBox(frame, "Filter quests, items, or abilities...", function(val)
         picker.query = val or ""
         renderPickerList(picker.query ~= "")
     end, 0)
@@ -848,13 +976,13 @@ local function ensurePickerFrame()
     end
     picker.searchBox = searchBox
 
-    -- Tab bar: Quests | Bags | Equipped
+    -- Tab bar: Quests | Bags | Equipped | Abilities
     local tabBar = CreateFrame("Frame", nil, frame)
     tabBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -32)
     tabBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -32)
     tabBar:SetHeight(22)
 
-    local tabW = math.floor((PICKER_WIDTH - 16 - 8) / #TAB_ORDER)
+    local tabW = math.floor((PICKER_WIDTH - 16 - (4 * (#TAB_ORDER - 1))) / #TAB_ORDER)
     for i = 1, #TAB_ORDER do
         local key = TAB_ORDER[i]
         local btn = Widgets.CreateTabButton(tabBar, TAB_LABELS[key], function()

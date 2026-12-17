@@ -261,5 +261,55 @@ return function(T)
                 T.assertTrue(forged == nil, "forged RPL from non-author sender rejected")
             end,
         },
+        {
+            name = "Out-of-band SPL spell link enrichment round-trips over Comm, rejects spoofs, and re-injects clickable spell links",
+            fn = function()
+                Mock.Reset()
+                local commEnv = setupCommAPIs()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                ns.Comm.ResetState()
+                ns.Comm.Init()
+                ns.Interactions.ResetState()
+                _G.IsInGuild = function() return true end
+
+                local ts = 1700000500
+                local outgoing = "Pop |cff71d5ff|Hspell:20925:0|h[Holy Shield (Rank 1)]|h|r on pull!"
+                local serverEcho = "Pop Holy Shield (Rank 1) on pull!"
+
+                local sent, msgId = ns.Interactions.SendSpellLinks("channel:Guild", outgoing, { timestamp = ts })
+                T.assertTrue(sent, "broadcasts SPL packet over GUILD")
+                T.assertNotNil(msgId, "returns deterministic msgId")
+                T.assertEqual(#commEnv.sent, 1, "one SPL addon frame sent")
+                T.assertContains(commEnv.sent[1].message, "S1|SPL|", "uses SPL wire frame")
+
+                -- Self echo matches immediately and enriches plain server text back into clickable spell link
+                local selfKey = ns.Util.GetSelfIdentity()
+                local selfLinks = ns.Interactions.GetSpellLinksForMessage("channel:Guild", selfKey, ts, serverEcho)
+                T.assertNotNil(selfLinks, "self spell links found for plain server echo")
+                T.assertEqual(#selfLinks, 1, "one spell link extracted")
+                T.assertEqual(selfLinks[1].spellID, 20925, "spellID preserved")
+                T.assertEqual(selfLinks[1].label, "Holy Shield (Rank 1)", "label preserved")
+
+                local enriched = ns.Interactions.ApplySpellLinksToText("Rawand: Pop Holy Shield (Rank 1) on pull!", selfLinks)
+                T.assertEqual(
+                    enriched,
+                    "Rawand: Pop |cff71d5ff|Hspell:20925|h[Holy Shield (Rank 1)]|h|r on pull!",
+                    "re-injects clickable spell hyperlink cleanly"
+                )
+
+                -- Peer SPL from Jaina is accepted; forged SPL from Uther targeting Jaina is rejected
+                local peerEcho = "Try Frostbolt (Rank 6) here"
+                local jainaMsgId = ns.Interactions.ComputeMessageId("Jaina-Camelot", ts, peerEcho)
+                ns.Comm.OnAddonMessage("SQWK", "S1|SPL|" .. jainaMsgId .. "|99999~Fake Spell", "GUILD", "Uther-Camelot")
+                T.assertNil(ns.Interactions.GetSpellLinksForMessage("channel:Guild", "Jaina-Camelot", ts, peerEcho), "forged SPL from wrong sender rejected")
+
+                ns.Comm.OnAddonMessage("SQWK", "S1|SPL|" .. jainaMsgId .. "|116~Frostbolt (Rank 6)", "GUILD", "Jaina-Camelot")
+                local peerLinks = ns.Interactions.GetSpellLinksForMessage("channel:Guild", "Jaina-Camelot", ts, peerEcho)
+                T.assertNotNil(peerLinks, "authentic peer SPL stored")
+                T.assertEqual(peerLinks[1].spellID, 116, "peer spellID decoded")
+                T.assertEqual(peerLinks[1].label, "Frostbolt (Rank 6)", "peer spell label decoded")
+            end,
+        },
     })
 end

@@ -365,5 +365,90 @@ return function(T)
                 T.assertEqual(ChatUI.ui.composeInput:GetText(), q2 .. " " .. hearthLink .. " ", "appends bag item link")
             end,
         },
+        {
+            name = "Abilities tab collects player and pet spellbook abilities, skips unlearned/off-spec, and supports filtering and insertion",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local frostboltLink = "|cff71d5ff|Hspell:116:0|h[Frostbolt]|h|r"
+                local polymorphLink = "|cff71d5ff|Hspell:118:0|h[Polymorph]|h|r"
+                local biteLink = "|cff71d5ff|Hspell:17253:0|h[Bite]|h|r"
+
+                _G.Enum = _G.Enum or {}
+                _G.Enum.SpellBookSpellBank = { Player = 0, Pet = 1 }
+                _G.Enum.SpellBookItemType = { None = 0, Spell = 1, FutureSpell = 2, PetAction = 4, Flyout = 5 }
+
+                _G.C_SpellBook = {
+                    GetNumSpellBookSkillLines = function() return 3 end,
+                    GetSpellBookSkillLineInfo = function(idx)
+                        if idx == 1 then
+                            return { name = "Frost", itemIndexOffset = 0, numSpellBookItems = 2, shouldHide = false }
+                        elseif idx == 2 then
+                            return { name = "Arcane", itemIndexOffset = 2, numSpellBookItems = 2, shouldHide = false }
+                        elseif idx == 3 then
+                            return { name = "Fire", itemIndexOffset = 4, numSpellBookItems = 1, offSpecID = 63, shouldHide = false }
+                        end
+                    end,
+                    GetSpellBookItemInfo = function(slot, bank)
+                        if bank == 0 then
+                            if slot == 1 then
+                                return { itemType = 1, spellID = 116, name = "Frostbolt", subName = "Rank 6", iconID = 135846 }
+                            elseif slot == 2 then
+                                return { itemType = 2, spellID = 999, name = "Future Spell", subName = "" }
+                            elseif slot == 3 then
+                                return { itemType = 1, spellID = 118, name = "Polymorph", subName = "Rank 2", iconID = 136071 }
+                            elseif slot == 4 then
+                                return { itemType = 1, spellID = 118, name = "Polymorph", subName = "Rank 2", iconID = 136071 }
+                            end
+                        elseif bank == 1 and slot == 1 then
+                            return { itemType = 4, spellID = 17253, name = "Bite", subName = "Rank 3", iconID = 132127 }
+                        end
+                        return nil
+                    end,
+                    GetSpellBookItemLink = function(slot, bank)
+                        if bank == 0 and slot == 1 then return frostboltLink end
+                        if bank == 0 and (slot == 3 or slot == 4) then return polymorphLink end
+                        if bank == 1 and slot == 1 then return biteLink end
+                        return nil
+                    end,
+                    HasPetSpells = function() return 1, "PET" end,
+                }
+
+                local abilities = ChatUI.GetInsertPickerEntries("abilities")
+                T.assertEqual(#abilities, 3, "collects 2 unique player spells + 1 pet spell (skips future, off-spec, and duplicate)")
+                T.assertEqual(abilities[1].name, "Bite", "sorted alphabetically (Bite first)")
+                T.assertEqual(abilities[1].subtext, "Rank 3 · Pet", "pet spell includes rank and Pet subtext")
+                T.assertEqual(abilities[2].name, "Frostbolt", "Frostbolt second")
+                T.assertEqual(abilities[2].subtext, "Rank 6 · Frost", "player spell includes rank and school subtext")
+                T.assertEqual(abilities[3].name, "Polymorph", "Polymorph third")
+
+                local frostMatches = ChatUI.GetInsertPickerEntries("abilities", "frost")
+                T.assertEqual(#frostMatches, 1, "filters abilities by name or school")
+                T.assertEqual(frostMatches[1].link, frostboltLink, "returns Frostbolt hyperlink")
+
+                -- Cross-tab search from empty Quests tab finds and inserts ability
+                _G.C_QuestLog = nil
+                _G.C_Container = nil
+                _G.GetInventoryItemLink = nil
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                ChatUI.state.activeThreadId = "channel:General"
+                ChatUI.ConfigureComposeBar("write", "Message...", false)
+                ChatUI.OpenInsertPicker(ChatUI.ui.insertBtn)
+                local pUI = ChatUI._GetInsertPickerUI()
+                T.assertEqual(pUI.activeTab, "abilities", "auto-selects abilities tab when quests/bags/equipped are empty")
+                pUI.searchBox.editBox:SetText("poly")
+                T.assertEqual(#pUI.filtered, 1, "filters down to Polymorph")
+                pUI.searchBox.editBox:GetScript("OnEnterPressed")(pUI.searchBox.editBox)
+                T.assertEqual(ChatUI.ui.composeInput:GetText(), polymorphLink .. " ", "inserts ability hyperlink into compose")
+
+                -- Reconciling optimistic pending send when WoW server strips spell hyperlink & brackets to plain text
+                ChatUI.AddPendingSend("channel:Guild", frostboltLink, "Guild")
+                T.assertTrue(ChatUI.ConsumePendingSend("channel:Guild", "Frostbolt"), "reconciles stripped spell link echo without duplicate")
+            end,
+        },
     })
 end
