@@ -25,20 +25,29 @@ local LOOT_THRESHOLD_INFO = {
     [5] = { label = "Legendary", hex = "ff8000" },
 }
 
+---@param category? integer
 ---@return boolean
-function Actions.IsSelfGroupLeader()
+function Actions.IsSelfGroupLeader(category)
     if UnitIsGroupLeader then
+        if type(category) == "number" then
+            return Util.SafeBool(UnitIsGroupLeader("player", category))
+        end
         return Util.SafeBool(UnitIsGroupLeader("player"))
     end
     return false
 end
 
+---@param category? integer
 ---@return boolean
-function Actions.CanManageGroup()
-    if Actions.IsSelfGroupLeader() then
+function Actions.CanManageGroup(category)
+    if Actions.IsSelfGroupLeader(category) then
         return true
     end
-    if IsInRaid and IsInRaid() and UnitIsGroupAssistant then
+    local inRaid = false
+    if IsInRaid then
+        inRaid = (type(category) == "number") and (IsInRaid(category) and true or false) or (IsInRaid() and true or false)
+    end
+    if inRaid and UnitIsGroupAssistant then
         return Util.SafeBool(UnitIsGroupAssistant("player"))
     end
     return false
@@ -243,6 +252,47 @@ function Actions.SetPartyLootThreshold(threshold)
     return false
 end
 
+---Resolves a live party/raid unit's full target string (preserving WoW: Forever surnames via
+---`GetPlayerInfoByGUID` / `UnitFullName` since `UnitName` often returns first-name-only).
+---@param unit UnitToken
+---@param uGuid? string
+---@return string? targetStr, string? shortName
+local function resolveLiveGroupUnitTarget(unit, uGuid)
+    local rawName, rawRealm = nil, nil
+    if type(uGuid) == "string" and uGuid ~= "" and GetPlayerInfoByGUID then
+        local okInfo, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, uGuid)
+        if okInfo then
+            rawName = Util.SafeString(infoName)
+            rawRealm = Util.SafeString(infoRealm)
+        end
+    end
+    if not rawName and UnitFullName then
+        local okF, fName, fRealm = Safe.TryCall(UnitFullName, unit)
+        if okF then
+            rawName = Util.SafeString(fName)
+            rawRealm = Util.SafeString(fRealm)
+        end
+    end
+    if not rawName and UnitName then
+        local okN, nName, nRealm = Safe.TryCall(UnitName, unit)
+        if okN then
+            rawName = Util.SafeString(nName)
+            rawRealm = Util.SafeString(nRealm)
+        end
+    end
+    if not rawName or rawName == "" then
+        return nil, nil
+    end
+
+    local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
+    local ownCompact = ownRealm:gsub("%s+", "")
+    local targetCompact = (type(rawRealm) == "string" and rawRealm ~= "") and rawRealm:gsub("%s+", "") or ""
+    if targetCompact ~= "" and (ownCompact == "" or targetCompact:lower() ~= ownCompact:lower()) then
+        return rawName .. "-" .. targetCompact, rawName
+    end
+    return rawName, rawName
+end
+
 ---@param memberKey string
 ---@param memberName? string
 ---@param memberGuid? string
@@ -254,11 +304,9 @@ function Actions.PromoteMemberToLeader(memberKey, memberName, memberGuid)
     end
     local unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
     local target = nil
-    if unit and UnitName then
-        local uName, uRealm = UnitName(unit)
-        if not Util.HasSecret(uName, uRealm) and type(uName) == "string" and uName ~= "" then
-            target = (type(uRealm) == "string" and uRealm ~= "") and (uName .. "-" .. uRealm:gsub("%s+", "")) or uName
-        end
+    if unit then
+        local uGuid = UnitGUID and Safe.TryString(UnitGUID, unit) or memberGuid
+        target = resolveLiveGroupUnitTarget(unit, uGuid)
     end
     target = target or memberName or memberKey
     if C_PartyInfo and C_PartyInfo.PromoteToLeader then
@@ -284,15 +332,9 @@ function Actions.SetMemberAssistant(memberKey, memberName, memberGuid, promote)
     end
     local unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
     local target = nil
-    if unit and UnitName then
-        local uName, uRealm = UnitName(unit)
-        if not Util.HasSecret(uName, uRealm) and type(uName) == "string" and uName ~= "" then
-            if type(uRealm) == "string" and uRealm ~= "" then
-                target = uName .. "-" .. uRealm:gsub("%s+", "")
-            else
-                target = uName
-            end
-        end
+    if unit then
+        local uGuid = UnitGUID and Safe.TryString(UnitGUID, unit) or memberGuid
+        target = resolveLiveGroupUnitTarget(unit, uGuid)
     end
     target = target or memberName or memberKey
     if promote and C_PartyInfo and C_PartyInfo.PromoteToAssistant then
@@ -356,30 +398,18 @@ local function resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
         if UnitExists and UnitExists(u) then
             local uGuid = UnitGUID and UnitGUID(u) or nil
             local guidReadable = (not Util.HasSecret(uGuid)) and type(uGuid) == "string" and uGuid ~= ""
-            local uName, uRealm
-            if UnitName then
-                uName, uRealm = UnitName(u)
-            end
-            local nameReadable = (not Util.HasSecret(uName, uRealm)) and type(uName) == "string" and uName ~= ""
-            local targetStr = nil
-            if nameReadable then
-                if type(uRealm) == "string" and uRealm ~= "" then
-                    targetStr = uName .. "-" .. uRealm:gsub("%s+", "")
-                else
-                    targetStr = uName
-                end
-            end
+            local targetStr, fullShortName = resolveLiveGroupUnitTarget(u, guidReadable and uGuid or nil)
 
             if hasGuid and guidReadable and uGuid == memberGuid then
-                return targetStr or memberKey
+                return targetStr or memberName or memberKey
             end
 
-            if targetStr and type(uName) == "string" and (not hasGuid or not guidReadable) then
+            if targetStr and (not hasGuid or not guidReadable) then
                 local uNorm = Util.NormalizePlayer and Util.NormalizePlayer(targetStr) or targetStr
                 local uNormLower = type(uNorm) == "string" and uNorm:lower() or nil
                 if normKeyLower and uNormLower and uNormLower == normKeyLower then
                     table.insert(nameCandidates, targetStr)
-                elseif shortNameLower and uName:lower() == shortNameLower then
+                elseif shortNameLower and type(fullShortName) == "string" and fullShortName:lower() == shortNameLower then
                     table.insert(nameCandidates, targetStr)
                 end
             end
@@ -408,6 +438,7 @@ function Actions.UninviteMember(memberKey, memberName, memberGuid, reason)
     end
     local target = resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
     if type(target) ~= "string" or target == "" then
+        Util.Print("Could not resolve live group member: " .. (memberName or memberKey) .. ".")
         return false
     end
     if C_PartyInfo and C_PartyInfo.UninviteUnit then

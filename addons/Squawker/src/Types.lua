@@ -1139,8 +1139,8 @@
 ---@field FormatFriendTag fun(info?: SquawkerFriendStatus): string
 ---@field FormatFriendPip fun(info?: SquawkerFriendStatus): string
 -- Party Actions (Party/Actions.lua)
----@field IsSelfGroupLeader fun(): boolean
----@field CanManageGroup fun(): boolean
+---@field IsSelfGroupLeader fun(category?: integer): boolean
+---@field CanManageGroup fun(category?: integer): boolean
 ---@field GetPartyLootSettings fun(): integer, string, integer, string, string, string?
 ---@field FormatLootWarningBadge fun(): string?, boolean
 ---@field CheckPartyLootAlert fun(isChangeEvent?: boolean): boolean
