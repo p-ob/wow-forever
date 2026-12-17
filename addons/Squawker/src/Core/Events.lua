@@ -1293,7 +1293,17 @@ HANDLERS.UNIT_NAME_UPDATE = function(_, unitTarget)
         schedulePartySync()
     end
 end
-HANDLERS.UNIT_PHASE = HANDLERS.UNIT_NAME_UPDATE
+HANDLERS.UNIT_PHASE = function(_, unitTarget)
+    if Util.HasSecret(unitTarget) or type(unitTarget) ~= "string" then
+        return
+    end
+    if not (unitTarget == "player" or unitTarget:match("^party%d+$") or unitTarget:match("^raid%d+$")) then
+        return
+    end
+    if isInAnyGroup() then
+        schedulePartySync()
+    end
+end
 for i = 1, #QUEST_SESSION_EVENTS do HANDLERS[QUEST_SESSION_EVENTS[i]] = schedulePartySync end
 HANDLERS.ZONE_CHANGED_NEW_AREA = function()
     if ns._ChatUI and ns._ChatUI.RecordLiveZone then

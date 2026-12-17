@@ -174,8 +174,15 @@ local function openMemberContextMenu(party, member)
         or nil
     if phaseInfo then
         local syncState = Actions.GetPartySyncState and Actions.GetPartySyncState() or nil
+        local addedPhaseDivider = false
+        local function ensurePhaseDivider()
+            if not addedPhaseDivider then
+                table.insert(items, { isDivider = true })
+                addedPhaseDivider = true
+            end
+        end
         if (member.phaseReason == 0 or member.phaseReason == 3) and syncState and syncState.canStart and not syncState.exists and Actions.StartPartySync then
-            table.insert(items, { isDivider = true })
+            ensurePhaseDivider()
             table.insert(items, {
                 label = "Start Party Sync (Align Phase)",
                 color = Theme.GOLD_HIGHLIGHT,
@@ -183,16 +190,17 @@ local function openMemberContextMenu(party, member)
                     Actions.StartPartySync()
                 end,
             })
-        elseif syncState and syncState.exists and syncState.canStop and Actions.StopPartySync then
-            table.insert(items, { isDivider = true })
+        elseif (member.phaseReason == 0 or member.phaseReason == 3) and syncState and syncState.exists and syncState.canStop and Actions.StopPartySync then
+            ensurePhaseDivider()
             table.insert(items, {
                 label = "Stop Party Sync",
                 onClick = function()
                     Actions.StopPartySync()
                 end,
             })
-        elseif member.phaseReason == 1 and Actions.IsSelfGroupLeader and Actions.IsSelfGroupLeader() and Actions.PromoteMemberToLeader then
-            table.insert(items, { isDivider = true })
+        end
+        if member.phaseReason == 1 and Actions.IsSelfGroupLeader and Actions.IsSelfGroupLeader() and Actions.PromoteMemberToLeader then
+            ensurePhaseDivider()
             table.insert(items, {
                 label = "Promote to Leader (Join Their Shard)",
                 color = Theme.GOLD_HIGHLIGHT,
@@ -988,10 +996,10 @@ function ChatUI.RenderPartyRoster(party)
             statusTag = "|cff40ff40SPK|r"
         elseif voiceState and voiceState.isMuted then
             statusTag = "|cffff5555MUTE|r"
-        elseif voiceState and voiceState.inVoice then
-            statusTag = "|cff52c8ffVC|r"
         elseif phaseTagInfo then
             statusTag = "|cffc59bff" .. phaseTagInfo.tag .. "|r"
+        elseif voiceState and voiceState.inVoice then
+            statusTag = "|cff52c8ffVC|r"
         end
         local leaderSuffix = (m.isLeader and not isDeparted) and getLeaderIcon():gsub("%s+$", "") or nil
         if statusTag and leaderSuffix then

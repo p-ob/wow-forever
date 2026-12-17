@@ -820,6 +820,7 @@ function Store.RecordPartyMessage(senderKey, senderName, senderClass, text, chat
         role = existing and existing.role or nil,
         isDead = existing and existing.isDead or nil,
         isGhost = existing and existing.isGhost or nil,
+        phaseReason = existing and existing.phaseReason or nil,
         zone = existing and existing.zone or nil,
         raidTarget = existing and existing.raidTarget or nil,
         offline = existing and existing.offline or nil,
