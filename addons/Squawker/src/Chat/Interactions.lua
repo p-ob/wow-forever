@@ -44,7 +44,14 @@ local reactionsByThread = {}
 -- repliesByThread[threadId][replyMsgId] = { targetMsgId, targetSender, targetSnippet }
 local repliesByThread = {}
 
----@type { kind: "rxn"|"rpl", threadId: string, msgId: string }[]
+---@type table<string, table<string, SquawkerSpellLinkRef[]>>
+-- spellLinksByThread[threadId][msgId] = { { spellID, label }, ... }
+local spellLinksByThread = {}
+
+local MAX_SPELL_LINKS_PER_MSG = 5
+local MAX_SPELL_LABEL_LEN = 64
+
+---@type { kind: "rxn"|"rpl"|"spl", threadId: string, msgId: string }[]
 local trackedOrder = {}
 ---@type table<string, boolean>
 local trackedSet = {}
@@ -58,7 +65,7 @@ function Interactions.RegisterListener(fn)
     emitter.Register(fn)
 end
 
----@param kind "rxn"|"rpl"
+---@param kind "rxn"|"rpl"|"spl"
 ---@param threadId string
 ---@param msgId string
 local function trackEntry(kind, threadId, msgId)
@@ -81,12 +88,20 @@ local function trackEntry(kind, threadId, msgId)
                         reactionsByThread[oldest.threadId] = nil
                     end
                 end
-            else
+            elseif oldest.kind == "rpl" then
                 local tMap = repliesByThread[oldest.threadId]
                 if tMap then
                     tMap[oldest.msgId] = nil
                     if next(tMap) == nil then
                         repliesByThread[oldest.threadId] = nil
+                    end
+                end
+            else
+                local tMap = spellLinksByThread[oldest.threadId]
+                if tMap then
+                    tMap[oldest.msgId] = nil
+                    if next(tMap) == nil then
+                        spellLinksByThread[oldest.threadId] = nil
                     end
                 end
             end
@@ -687,15 +702,249 @@ local function onIncomingReply(payload, sender, channel)
     notifyListeners(threadId)
 end
 
+---@param threadId string
+---@param msgId string
+---@param links SquawkerSpellLinkRef[]
+local function storeSpellLinks(threadId, msgId, links)
+    local tMap = spellLinksByThread[threadId]
+    if not tMap then
+        tMap = {}
+        spellLinksByThread[threadId] = tMap
+    end
+    local isNew = (tMap[msgId] == nil)
+    tMap[msgId] = links
+    if isNew then
+        trackEntry("spl", threadId, msgId)
+    end
+end
+
+---Extracts spell hyperlinks (`|Hspell:<id>...|h[<label>]|h`) from outgoing chat text.
+---@param rawText? string
+---@return SquawkerSpellLinkRef[]
+function Interactions.ExtractSpellLinks(rawText)
+    ---@type SquawkerSpellLinkRef[]
+    local out = {}
+    if type(rawText) ~= "string" or rawText == "" or not rawText:find("|Hspell:", 1, true) then
+        return out
+    end
+    local seen = {}
+    for idStr, label in rawText:gmatch("|Hspell:(%d+)[^|]*|h%[(.-)%]|h") do
+        local spellID = tonumber(idStr)
+        local cleanLabel = sanitizeWireField(label, MAX_SPELL_LABEL_LEN)
+        if spellID and spellID > 0 and cleanLabel ~= "" then
+            spellID = math.floor(spellID)
+            local key = tostring(spellID) .. ":" .. cleanLabel
+            if not seen[key] then
+                seen[key] = true
+                table.insert(out, { spellID = spellID, label = cleanLabel })
+                if #out >= MAX_SPELL_LINKS_PER_MSG then
+                    break
+                end
+            end
+        end
+    end
+    return out
+end
+
+---Records and broadcasts out-of-band spell link metadata for a chat message just sent,
+---so Squawker peers (and your own echo) still render clickable spell tooltips when WoW strips `|Hspell:` links.
+---@param threadId string
+---@param sentText string
+---@param opts? { timestamp?: integer, allChatTarget?: { chatType?: string } }
+---@return boolean sent, string? msgId
+function Interactions.SendSpellLinks(threadId, sentText, opts)
+    if type(threadId) ~= "string" or threadId == "" or type(sentText) ~= "string" or sentText == "" then
+        return false, nil
+    end
+    local links = Interactions.ExtractSpellLinks(sentText)
+    if #links == 0 then
+        return false, nil
+    end
+
+    local kind = Comm.ParseThreadId(threadId)
+    local isBNet = (kind == "bnet")
+    local selfSenderKey = isBNet
+        and Interactions.GetSelfBNetKey()
+        or (Util.GetSelfIdentity and Util.GetSelfIdentity() or "You")
+    local ts = (opts and type(opts.timestamp) == "number") and opts.timestamp or (time and time() or 0)
+    -- Strip brackets only from spell links (server preserves brackets on item/quest links).
+    local echoedText = sentText:gsub("|Hspell:[^|]+|h%[(.-)%]|h", "%1")
+    local msgId = Interactions.ComputeMessageId(selfSenderKey, ts, echoedText, { isBNet = isBNet })
+    if not msgId then
+        return false, nil
+    end
+
+    storeSpellLinks(threadId, msgId, links)
+    notifyListeners(threadId)
+
+    local channel, target = Interactions.ResolveOutgoingTarget(threadId, opts)
+    local sent = false
+    if channel and Comm and Comm.Send then
+        local esc = Comm.EscapeWire
+        local pairParts = {}
+        for i = 1, #links do
+            local l = links[i]
+            table.insert(pairParts, tostring(l.spellID) .. "~" .. esc(l.label, "[%%|~;]"))
+        end
+        local payload = msgId .. "|" .. table.concat(pairParts, ";")
+        sent = Comm.Send("SPL", payload, channel, target) and true or false
+    end
+    return sent, msgId
+end
+
+---Looks up out-of-band spell link metadata for a rendered message (checking +/- 1 bucket for clock skew).
+---@param threadId? string
+---@param senderKey? string
+---@param timestamp? integer
+---@param rawText? string
+---@param opts? { isBNet?: boolean }
+---@return SquawkerSpellLinkRef[]?
+function Interactions.GetSpellLinksForMessage(threadId, senderKey, timestamp, rawText, opts)
+    if type(threadId) ~= "string" or threadId == "" or type(rawText) ~= "string" or rawText == "" then
+        return nil
+    end
+    local tMap = spellLinksByThread[threadId]
+    if not tMap then
+        return nil
+    end
+    local candidates = Interactions.GetCandidateMessageIds(senderKey, timestamp, rawText, opts)
+    for i = 1, #candidates do
+        local links = tMap[candidates[i]]
+        if links then
+            return links
+        end
+    end
+    return nil
+end
+
+---@param text string
+---@return string
+local function escapeLuaPattern(text)
+    return (text:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
+end
+
+---Re-injects clickable WoW spell hyperlinks into a formatted chat line when the server stripped them.
+---@param formattedText string
+---@param links? SquawkerSpellLinkRef[]
+---@return string
+function Interactions.ApplySpellLinksToText(formattedText, links)
+    if type(formattedText) ~= "string" or formattedText == "" or type(links) ~= "table" or #links == 0 then
+        return formattedText
+    end
+    if formattedText:find("|Hspell:", 1, true) then
+        return formattedText
+    end
+    -- Process longer labels first so e.g. "Greater Heal" is linked before "Heal".
+    ---@type SquawkerSpellLinkRef[]
+    local ordered = {}
+    for i = 1, #links do
+        ordered[i] = links[i]
+    end
+    table.sort(ordered, function(a, b)
+        local la = (a and type(a.label) == "string") and #a.label or 0
+        local lb = (b and type(b.label) == "string") and #b.label or 0
+        return la > lb
+    end)
+    -- Split around any existing hyperlinks so we never modify text inside another |H...|h link
+    local result = formattedText
+    for i = 1, #ordered do
+        local l = ordered[i]
+        if l and type(l.spellID) == "number" and l.spellID > 0 and type(l.label) == "string" and l.label ~= "" then
+            local pat = escapeLuaPattern(l.label)
+            local replacement = string.format("|cff71d5ff|Hspell:%d|h[%s]|h|r", l.spellID, l.label):gsub("%%", "%%%%")
+            local out = {}
+            local pos = 1
+            local len = #result
+            while pos <= len do
+                local hStart = result:find("|H", pos, true)
+                if not hStart then
+                    table.insert(out, (result:sub(pos):gsub(pat, replacement)))
+                    break
+                end
+                if hStart > pos then
+                    table.insert(out, (result:sub(pos, hStart - 1):gsub(pat, replacement)))
+                end
+                local hEnd = result:find("|h", hStart + 2, true)
+                local linkClose = hEnd and result:find("|h", hEnd + 2, true) or nil
+                if linkClose then
+                    table.insert(out, result:sub(hStart, linkClose + 1))
+                    pos = linkClose + 2
+                else
+                    table.insert(out, result:sub(hStart))
+                    break
+                end
+            end
+            result = table.concat(out)
+        end
+    end
+    return result
+end
+
+---@param payload string
+---@param sender SquawkerCommSender
+---@param channel string
+local function onIncomingSpellLinks(payload, sender, channel)
+    if type(payload) ~= "string" or payload == "" then
+        return
+    end
+    local msgId, rest = payload:match("^([^|]+)|(.+)$")
+    if not msgId or msgId == "" or not rest or rest == "" then
+        return
+    end
+    local threadId = Comm.ResolveIncomingThreadId(channel, sender)
+    if not threadId then
+        return
+    end
+    local authorSlug = msgId:match("^([^:]+):")
+    if not authorSlug or authorSlug == "" then
+        return
+    end
+    if sender.isBNet then
+        local expectedSlug = normalizeSenderSlug(sender.bnetKey, true)
+        if authorSlug ~= expectedSlug and authorSlug ~= "bnet" then
+            return
+        end
+    else
+        local expectedSlug = normalizeSenderSlug(sender.key, false)
+        if authorSlug ~= expectedSlug then
+            return
+        end
+    end
+
+    local split = Comm and Comm.SplitPlain
+    local unesc = Comm and Comm.UnescapeWire
+    if not split or not unesc then
+        return
+    end
+    local parts = split(rest, ";")
+    ---@type SquawkerSpellLinkRef[]
+    local links = {}
+    for i = 1, math.min(#parts, MAX_SPELL_LINKS_PER_MSG) do
+        local idStr, escLabel = parts[i]:match("^(%d+)~(.+)$")
+        local spellID = idStr and tonumber(idStr) or nil
+        local label = escLabel and sanitizeWireField(unesc(escLabel), MAX_SPELL_LABEL_LEN) or ""
+        if spellID and spellID > 0 and label ~= "" then
+            table.insert(links, { spellID = math.floor(spellID), label = label })
+        end
+    end
+    if #links == 0 then
+        return
+    end
+    storeSpellLinks(threadId, msgId, links)
+    notifyListeners(threadId)
+end
+
 if Comm and Comm.RegisterHandler then
     Comm.RegisterHandler("RXN", onIncomingReaction)
     Comm.RegisterHandler("RPL", onIncomingReply)
+    Comm.RegisterHandler("SPL", onIncomingSpellLinks)
 end
 
 ---Resets session reaction and reply state (intended for unit tests).
 function Interactions.ResetState()
     reactionsByThread = {}
     repliesByThread = {}
+    spellLinksByThread = {}
     trackedOrder = {}
     trackedSet = {}
 end

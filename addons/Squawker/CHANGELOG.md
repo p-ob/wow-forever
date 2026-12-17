@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Abilities tab in Insert Link picker & Squawker spell-link enrichment**:
+  - Added an **Abilities** tab to the chat compose **Insert Link** popover (`Quests | Bags | Equipped | Abilities`) listing known spellbook and pet abilities with rank/school subtext, spell hover tooltips, cross-tab search, and click/Shift-click insertion.
+  - Added out-of-band spell-link enrichment (`SPL` over `Core/Comm.lua`) so Squawker users in Guild, Officer, Party/Raid, and DMs see clickable blue `[Ability]` tooltips even when WoW: Forever's chat server strips `|Hspell:` links to plain text, and reconciled stripped spell-link echoes immediately with zero duplicate lines.
 - **Party Sync & live phase/shard mismatch badges**:
   - Added **Start Party Sync** / **Stop Party Sync** (`C_QuestSession`) to the Party header **Group** menu whenever Party Sync is available or active, plus live refresh on `QUEST_SESSION_*` and `UNIT_PHASE` events.
   - Added live `PHASED` / `SHARD` / `WAR MODE` / `TIMELINE` badges and reason labels (`UnitPhaseReason`) to Party Roster member cards, with contextual right-click actions to **Start Party Sync (Align Phase)** on quest-phased members or **Promote to Leader (Join Their Shard)** on sharded members.

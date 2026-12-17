@@ -1144,13 +1144,30 @@ local function sendFromComposeBox()
         local trimmedText = Util.Trim(text)
         local chunks = (#trimmedText > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmedText, 255) or { trimmedText }
         local replyThreadId = pendingThreadId or state.activeThreadId
+        local sendTs = time and time() or 0
         if activeReply and activeReply.threadId == replyThreadId and ns.Interactions and ns.Interactions.SendReplyLink then
             ns.Interactions.SendReplyLink(replyThreadId, chunks[1] or trimmedText, activeReply, {
-                timestamp = time and time() or 0,
+                timestamp = sendTs,
                 allChatTarget = state.allChatTarget,
             })
             if ChatUI.ClearReplyTarget then
                 ChatUI.ClearReplyTarget()
+            end
+        end
+        local sentChunkCount = #chunks
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
+            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
+            sentChunkCount = math.max(1, #chunks - #remChunks)
+        end
+        if replyThreadId and ns.Interactions and ns.Interactions.SendSpellLinks then
+            for ci = 1, sentChunkCount do
+                local chunkText = chunks[ci]
+                if type(chunkText) == "string" and chunkText:find("|Hspell:", 1, true) then
+                    ns.Interactions.SendSpellLinks(replyThreadId, chunkText, {
+                        timestamp = sendTs,
+                        allChatTarget = state.allChatTarget,
+                    })
+                end
             end
         end
         state.composeHistory:Push(text)
@@ -1165,11 +1182,6 @@ local function sendFromComposeBox()
         end
         state.pinnedToBottom = true
         if pendingThreadId and ChatUI.AddPendingSend then
-            local sentChunkCount = #chunks
-            if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
-                local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
-                sentChunkCount = math.max(1, #chunks - #remChunks)
-            end
             for i = 1, sentChunkCount do
                 ChatUI.AddPendingSend(pendingThreadId, chunks[i], pendingChannelName, pendingLangName)
             end

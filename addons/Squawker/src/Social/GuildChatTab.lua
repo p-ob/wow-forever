@@ -87,6 +87,13 @@ local function schedulePendingGuildPrune()
     end)
 end
 
+---@param text string
+---@return string
+local function normalizeLinkStrippedText(text)
+    local unlinked = text:gsub("|H[^|]+|h%[(.-)%]|h", "%1")
+    return Util.Trim(Util.StripChatFormatting(unlinked))
+end
+
 ---@param channelName string
 ---@param rawText? string
 ---@return boolean consumed
@@ -105,6 +112,23 @@ function GuildChatTab.ConsumePendingSend(channelName, rawText)
         if p.channel == channelName and p.text == needle then
             table.remove(list, i)
             return true
+        end
+    end
+    local strippedNeedle = Util.Trim(Util.StripChatFormatting(needle))
+    local unlinkedNeedle = normalizeLinkStrippedText(needle)
+    if strippedNeedle ~= "" or unlinkedNeedle ~= "" then
+        for i = 1, #list do
+            local p = list[i]
+            if p.channel == channelName then
+                if strippedNeedle ~= "" and Util.Trim(Util.StripChatFormatting(p.text)) == strippedNeedle then
+                    table.remove(list, i)
+                    return true
+                end
+                if unlinkedNeedle ~= "" and normalizeLinkStrippedText(p.text) == unlinkedNeedle then
+                    table.remove(list, i)
+                    return true
+                end
+            end
         end
     end
     return false
@@ -482,6 +506,19 @@ local function sendCurrentMessage()
             ns.Interactions.SendReplyLink(threadId, chunks[1] or trimmed, state.replyTarget, { timestamp = nowEpoch })
             setReplyTarget(nil)
         end
+        local sentChunkCount = #chunks
+        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
+            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
+            sentChunkCount = math.max(1, #chunks - #remChunks)
+        end
+        if ns.Interactions and ns.Interactions.SendSpellLinks then
+            for ci = 1, sentChunkCount do
+                local chunkText = chunks[ci]
+                if type(chunkText) == "string" and chunkText:find("|Hspell:", 1, true) then
+                    ns.Interactions.SendSpellLinks(threadId, chunkText, { timestamp = nowEpoch })
+                end
+            end
+        end
         state.composeHistory:Push(trimmed)
         state.composeHistory:Reset()
         if type(unsentRemainder) == "string" and unsentRemainder ~= "" then
@@ -493,11 +530,6 @@ local function sendCurrentMessage()
         end
         state.pinnedToBottom = true
         prunePendingGuildSends()
-        local sentChunkCount = #chunks
-        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
-            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
-            sentChunkCount = math.max(1, #chunks - #remChunks)
-        end
         local nowMono = GetTime and GetTime() or 0
         for i = 1, sentChunkCount do
             table.insert(state.pendingSends, {
@@ -729,6 +761,12 @@ function GuildChatTab.Refresh(guildRoster)
                 local summaries, canonicalId = Interactions.GetReactionsForMessage(threadId, entry.playerKey, entry.t, entry.rawText)
                 row._msgId = canonicalId or candidates[1]
                 hasReactionBar = renderGuildRowReactions(row, summaries)
+                if Interactions.GetSpellLinksForMessage and Interactions.ApplySpellLinksToText then
+                    local spellLinks = Interactions.GetSpellLinksForMessage(threadId, entry.playerKey, entry.t, entry.rawText)
+                    if spellLinks and #spellLinks > 0 then
+                        displayText = Interactions.ApplySpellLinksToText(displayText, spellLinks)
+                    end
+                end
                 local replyRef = Interactions.GetReplyForMessage(threadId, entry.playerKey, entry.t, entry.rawText)
                 if replyRef then
                     local snippetPart = (replyRef.targetSnippet and replyRef.targetSnippet ~= "")

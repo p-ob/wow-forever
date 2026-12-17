@@ -1280,7 +1280,7 @@
 ---@field link string
 ---@field icon? string|integer
 ---@field isQuestIcon? boolean
----@field category? "quests"|"bags"|"equipped"
+---@field category? "quests"|"bags"|"equipped"|"abilities"
 ---@field quality? integer
 ---@field count? integer
 ---@field colorHex? string
@@ -1360,7 +1360,7 @@
 ---@field HasInsertableCursor? fun(): boolean
 ---@field BuildLocationLinkText? fun(): string?
 ---@field GetUserWaypointLinkText? fun(): string?
----@field GetInsertPickerEntries? fun(tabKey: "quests"|"bags"|"equipped"|"all", query?: string): SquawkerInsertPickerEntry[]
+---@field GetInsertPickerEntries? fun(tabKey: "quests"|"bags"|"equipped"|"abilities"|"all", query?: string): SquawkerInsertPickerEntry[]
 ---@field IsInsertPickerShown? fun(): boolean
 ---@field HasInsertPickerFocus? fun(): boolean
 ---@field OpenInsertPicker? fun(anchor?: Frame)
@@ -1561,6 +1561,10 @@
 ---@field targetMsgId string
 ---@field targetSender string
 ---@field targetSnippet string
+
+---@class SquawkerSpellLinkRef
+---@field spellID integer
+---@field label string
 
 ---@class SquawkerReplyTarget
 ---@field threadId string

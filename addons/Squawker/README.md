@@ -30,7 +30,7 @@ Handy things you can do in a conversation:
 - Search the current conversation, and use `-word` to exclude a term.
 - Click a name to whisper them, or Shift-click to see their profile.
 - Click links to items, spells, quests, and achievements, and click web links to copy them.
-- Click the **Insert Link** button next to the message box to search and insert your active quests, bag items, equipped gear, current location, or map pin — or drag and drop an item or spell straight onto the message box.
+- Click the **Insert Link** button next to the message box to search and insert your active quests, bag items, equipped gear, spellbook & pet abilities, current location, or map pin — or drag and drop an item or spell straight onto the message box.
 - Right-click a message to copy it or look up the sender.
 - In Guild, Officer, Party/Raid, and Direct Message conversations, right-click a message to add quick icon reactions (Gratz!, Yes, Hype, Cheers, Loot, GG, and raid markers — with counts and a tooltip showing who reacted) or **Reply** inline — other Squawker users see the quoted preview above your reply, while players without Squawker just see your normal chat message.
 - When you or a guildmate/partymate running Squawker levels up, a celebratory **[Ding!]** milestone card appears in Guild and Party chat with a one-click **Gratz** reaction pill (with an optional setting to also post a normal chat ding).
