@@ -270,11 +270,15 @@ return function(T)
                     GetNumQuestLogEntries = function() return 3 end,
                     GetInfo = function(idx)
                         if idx == 1 then return { isHeader = true, title = "Deadmines" } end
-                        if idx == 2 then return { questID = 101, title = "The Defias Brotherhood" } end
-                        if idx == 3 then return { questID = 102, title = "Red Silk Bandanas" } end
+                        if idx == 2 then return { questID = 101, title = "The Defias Brotherhood", level = 22, suggestedGroup = 5 } end
+                        if idx == 3 then return { questID = 102, title = "Red Silk Bandanas", level = 17 } end
                     end,
                     IsPushableQuest = function(id) return id == 101 or id == 102 end,
                     IsOnMap = function(id) return id == 101 end,
+                    GetQuestTagInfo = function(id)
+                        if id == 101 then return { tagID = 81, tagName = "Dungeon" } end
+                        return nil
+                    end,
                     GetSelectedQuest = function() return selectedQuest end,
                     SetSelectedQuest = function(id) selectedQuest = id end,
                 }
@@ -285,6 +289,10 @@ return function(T)
                 local qs = ns.Actions.GetShareableQuests()
                 T.assertEqual(#qs, 2, "found 2 shareable quests (header skipped)")
                 T.assertTrue(qs[1].isOnMap, "first quest flagged isOnMap")
+                T.assertEqual(qs[1].level, 22, "captures quest level")
+                T.assertEqual(qs[1].tagSuffix, "D", "captures dungeon tag suffix")
+                T.assertEqual(qs[2].level, 17, "captures second quest level")
+                T.assertNil(qs[2].tagSuffix, "regular quest has no tag suffix")
 
                 Mock.SetState({ inGroup = true })
                 local shared = ns.Actions.ShareAllQuestsWithParty(false)

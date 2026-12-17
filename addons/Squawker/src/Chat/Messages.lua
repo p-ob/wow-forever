@@ -3154,10 +3154,40 @@ function ChatUI.BuildConversationPane(rightPane)
         return items
     end
 
+    local PARTY_QUESTS_PAGE_SIZE = 15
+
+    ---@param q SquawkerShareableQuest
+    ---@return string
+    local function formatQuestMenuLabel(q)
+        local prefix = ""
+        if type(q.level) == "number" and q.level > 0 then
+            local hex = "ffd100"
+            if GetQuestDifficultyColor then
+                local okC, c = pcall(GetQuestDifficultyColor, q.level)
+                if okC and type(c) == "table" and not Util.HasSecret(c.r, c.g, c.b)
+                    and type(c.r) == "number" and type(c.g) == "number" and type(c.b) == "number"
+                then
+                    local r = math.max(0, math.min(255, math.floor(c.r * 255 + 0.5)))
+                    local g = math.max(0, math.min(255, math.floor(c.g * 255 + 0.5)))
+                    local b = math.max(0, math.min(255, math.floor(c.b * 255 + 0.5)))
+                    hex = string.format("%02x%02x%02x", r, g, b)
+                end
+            end
+            local tag = (type(q.tagSuffix) == "string" and q.tagSuffix ~= "") and q.tagSuffix or ""
+            prefix = string.format("|cff%s[%d%s]|r ", hex, math.floor(q.level), tag)
+        end
+        return prefix .. q.title .. (q.isOnMap and "  |cff7c8798(Here)|r" or "")
+    end
+
+    local openPartyQuestsMenu
+
     ---@param includeBack? boolean
-    ---@return SquawkerContextMenuItem[]
-    function ChatUI.BuildPartyQuestsMenuItems(includeBack)
+    ---@param page? integer
+    ---@param onPageChange? fun(nextPage: integer)
+    ---@return SquawkerContextMenuItem[] items, string heading
+    function ChatUI.BuildPartyQuestsMenuItems(includeBack, page, onPageChange)
         local quests = Actions.GetShareableQuests and Actions.GetShareableQuests() or {}
+        local total = #quests
         local autoAccept = Store.GetAutoAcceptSharedQuests and Store.GetAutoAcceptSharedQuests() or false
         local autoAcceptItem = {
             label = (autoAccept and "[x] " or "[ ] ") .. "Auto-accept Shared Quests",
@@ -3182,21 +3212,21 @@ function ChatUI.BuildConversationPane(rightPane)
             table.insert(items, { isDivider = true })
         end
 
-        if #quests == 0 then
+        if total == 0 then
             table.insert(items, { label = "No shareable quests in your quest log", disabled = true })
             table.insert(items, { isDivider = true })
             table.insert(items, autoAcceptItem)
-            return items
+            return items, "Share Quests"
         end
 
         local onMapCount = 0
-        for i = 1, #quests do
+        for i = 1, total do
             if quests[i].isOnMap then
                 onMapCount = onMapCount + 1
             end
         end
         table.insert(items, {
-            label = "Share All Shareable Quests (" .. #quests .. ")",
+            label = "Share All Shareable Quests (" .. total .. ")",
             color = Theme.GOLD_HIGHLIGHT,
             onClick = function()
                 if Actions.ShareAllQuestsWithParty then
@@ -3204,7 +3234,7 @@ function ChatUI.BuildConversationPane(rightPane)
                 end
             end,
         })
-        if onMapCount > 0 and onMapCount < #quests then
+        if onMapCount > 0 and onMapCount < total then
             table.insert(items, {
                 label = "Share Current Zone Quests (" .. onMapCount .. ")",
                 onClick = function()
@@ -3215,10 +3245,16 @@ function ChatUI.BuildConversationPane(rightPane)
             })
         end
         table.insert(items, { isDivider = true })
-        for i = 1, math.min(#quests, 15) do
+
+        local totalPages = math.max(1, math.ceil(total / PARTY_QUESTS_PAGE_SIZE))
+        local curPage = math.max(1, math.min(totalPages, tonumber(page) or 1))
+        local startIdx = ((curPage - 1) * PARTY_QUESTS_PAGE_SIZE) + 1
+        local endIdx = math.min(total, startIdx + PARTY_QUESTS_PAGE_SIZE - 1)
+
+        for i = startIdx, endIdx do
             local q = quests[i]
             table.insert(items, {
-                label = q.title .. (q.isOnMap and "  |cff7c8798(Here)|r" or ""),
+                label = formatQuestMenuLabel(q),
                 onClick = function()
                     if Actions.ShareQuestWithParty then
                         Actions.ShareQuestWithParty(q.questID, q.title)
@@ -3226,9 +3262,49 @@ function ChatUI.BuildConversationPane(rightPane)
                 end,
             })
         end
+
+        if totalPages > 1 then
+            local switchPage = onPageChange or openPartyQuestsMenu
+            table.insert(items, { isDivider = true })
+            if curPage > 1 then
+                table.insert(items, {
+                    label = string.format("< Previous (%d/%d)", curPage - 1, totalPages),
+                    color = Theme.TEXT_GOLD,
+                    onClick = function()
+                        if switchPage then
+                            switchPage(curPage - 1)
+                        end
+                    end,
+                })
+            end
+            if curPage < totalPages then
+                table.insert(items, {
+                    label = string.format("Next (%d/%d) >", curPage + 1, totalPages),
+                    color = Theme.TEXT_GOLD,
+                    onClick = function()
+                        if switchPage then
+                            switchPage(curPage + 1)
+                        end
+                    end,
+                })
+            end
+        end
+
         table.insert(items, { isDivider = true })
         table.insert(items, autoAcceptItem)
-        return items
+        local heading = (totalPages > 1)
+            and string.format("Share Quests (%d-%d of %d)", startIdx, endIdx, total)
+            or ("Share Quests (" .. total .. ")")
+        return items, heading
+    end
+
+    ---@param page? integer
+    openPartyQuestsMenu = function(page)
+        local questItems, heading = ChatUI.BuildPartyQuestsMenuItems(true, page, openPartyQuestsMenu)
+        Widgets.ShowContextMenu(heading, questItems, {
+            anchor = ui.partyActionsBtn,
+            alignRight = true,
+        })
     end
 
     ---@return SquawkerContextMenuItem[]
@@ -3290,10 +3366,7 @@ function ChatUI.BuildConversationPane(rightPane)
         table.insert(items, {
             label = (#quests > 0) and ("Share Quests (" .. #quests .. ") >") or "Share Quests >",
             onClick = function()
-                Widgets.ShowContextMenu("Share Quests", ChatUI.BuildPartyQuestsMenuItems(true), {
-                    anchor = ui.partyActionsBtn,
-                    alignRight = true,
-                })
+                openPartyQuestsMenu(1)
             end,
         })
         table.insert(items, { isDivider = true })

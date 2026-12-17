@@ -725,6 +725,41 @@ return function(T)
                 findItem(questSubItems, "Share All Shareable Quests (2)").onClick()
                 findItem(questSubItems, "Share Current Zone Quests (1)").onClick()
 
+                -- Pagination & native-style level callouts when >15 shareable quests exist
+                local origGetQuests = ns.Actions.GetShareableQuests
+                local origDiffColor = _G.GetQuestDifficultyColor
+                _G.GetQuestDifficultyColor = function(lvl)
+                    if lvl >= 42 then return { r = 1.0, g = 0.5, b = 0.25 } end
+                    return { r = 1.0, g = 1.0, b = 0.0 }
+                end
+                ns.Actions.GetShareableQuests = function()
+                    local list = {}
+                    for idx = 1, 27 do
+                        table.insert(list, {
+                            questID = 200 + idx,
+                            title = "Quest " .. idx,
+                            isOnMap = (idx == 1),
+                            level = (idx == 1) and 37 or ((idx == 27) and 42 or 40),
+                            tagSuffix = (idx <= 5) and "+" or nil,
+                        })
+                    end
+                    return list
+                end
+                local page1Items, page1Heading = ChatUI.BuildPartyQuestsMenuItems(true, 1)
+                T.assertEqual(page1Heading, "Share Quests (1-15 of 27)", "page 1 heading shows 1-15 of 27")
+                T.assertNotNil(findItem(page1Items, "|cffffff00[37+]|r Quest 1  |cff7c8798(Here)|r"), "page 1 shows difficulty-colored [37+] tag")
+                T.assertNotNil(findItem(page1Items, "Next (2/2) >"), "page 1 includes Next page control")
+                T.assertNil(findItem(page1Items, "< Previous (0/2)"), "page 1 omits Previous control")
+
+                local page2Items, page2Heading = ChatUI.BuildPartyQuestsMenuItems(true, 2)
+                T.assertEqual(page2Heading, "Share Quests (16-27 of 27)", "page 2 heading shows 16-27 of 27")
+                T.assertNotNil(findItem(page2Items, "|cffff8040[42]|r Quest 27"), "page 2 shows remaining quests up to #27 with level color")
+                T.assertNotNil(findItem(page2Items, "< Previous (1/2)"), "page 2 includes Previous control")
+                T.assertNil(findItem(page2Items, "Next (3/2) >"), "page 2 omits Next control")
+
+                ns.Actions.GetShareableQuests = origGetQuests
+                _G.GetQuestDifficultyColor = origDiffColor
+
                 -- 3. Group leader: Roster bar shows both Invite and Rules dropdown; Rules menu supports loot/convert and two-step Reset Instances
                 isLeader = true
                 ChatUI.RenderPartyRoster(party)

@@ -414,6 +414,8 @@
 ---@field questID number
 ---@field title string
 ---@field isOnMap boolean
+---@field level? integer
+---@field tagSuffix? string
 
 ---@class SquawkerPartyLootRoll
 ---@field playerName string
@@ -1335,7 +1337,7 @@
 ---@field UpdateThreadSearchBoxWidth? fun()
 ---@field BuildPartyActionsMenuItems? fun(): SquawkerContextMenuItem[]
 ---@field BuildPartyPullMenuItems? fun(includeBack?: boolean): SquawkerContextMenuItem[]
----@field BuildPartyQuestsMenuItems? fun(includeBack?: boolean): SquawkerContextMenuItem[]
+---@field BuildPartyQuestsMenuItems? fun(includeBack?: boolean, page?: integer, onPageChange?: fun(nextPage: integer)): SquawkerContextMenuItem[], string
 ---@field BuildPartyRulesMenuItems? fun(party?: SquawkerPartyThread): SquawkerContextMenuItem[]
 ---@field ValidateAllChatTarget? fun()
 ---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
