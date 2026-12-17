@@ -656,7 +656,7 @@ local QUEST_SHARE_STAGGER_SEC = 0.60
 local QUEST_SHARE_SETTLE_SEC = 0.80
 local QUEST_SHARE_RETRY_DELAY_SEC = 2.50
 local QUEST_SHARE_MAX_RETRIES = 2
-local MAX_QUEST_SHARE_BATCH = 10
+local MAX_QUEST_SHARE_BATCH = 35
 
 local shareSessionToken = 0
 ---@type { token: integer, queue: SquawkerShareableQuest[], index: integer, pushedInPass: SquawkerShareableQuest[], retryQueue: SquawkerShareableQuest[], retrySeen: table<number, boolean>, retriesLeft: integer, prevSelected?: number }?
@@ -751,10 +751,62 @@ function Actions.GetShareableQuests()
                             onMap = true
                         end
                     end
+                    local qLevel = Util.SafeNumber(info.level)
+                    if (not qLevel or qLevel <= 0) and C_QuestLog.GetQuestDifficultyLevel then
+                        local okL, dLvl = pcall(C_QuestLog.GetQuestDifficultyLevel, qid)
+                        if okL then
+                            qLevel = Util.SafeNumber(dLvl)
+                        end
+                    end
+                    if qLevel and qLevel > 0 then
+                        qLevel = math.floor(qLevel)
+                    else
+                        qLevel = nil
+                    end
+
+                    local tagSuffix = nil
+                    if C_QuestLog.GetQuestTagInfo then
+                        local okT, tagInfo = pcall(C_QuestLog.GetQuestTagInfo, qid)
+                        if okT and type(tagInfo) == "table" then
+                            local tagID = Util.SafeNumber(tagInfo.tagID)
+                            local tagName = Util.SafeString(tagInfo.tagName)
+                            if tagID == 81 or tagName == "Dungeon" then
+                                tagSuffix = "D"
+                            elseif tagID == 62 or tagName == "Raid" then
+                                tagSuffix = "R"
+                            elseif tagID == 41 or tagName == "PvP" then
+                                tagSuffix = "P"
+                            elseif tagID == 1 or tagID == 82 or tagID == 83 or tagName == "Group" or tagName == "Elite" then
+                                tagSuffix = "+"
+                            end
+                        end
+                    end
+                    if not tagSuffix then
+                        local isElite = false
+                        if C_QuestLog.IsEliteQuest then
+                            local okE, eVal = pcall(C_QuestLog.IsEliteQuest, qid)
+                            if okE and not Util.HasSecret(eVal) and eVal then
+                                isElite = true
+                            end
+                        end
+                        local suggestedGroup = Util.SafeNumber(info.suggestedGroup)
+                        if (not suggestedGroup or suggestedGroup <= 0) and C_QuestLog.GetSuggestedGroupSize then
+                            local okG, gVal = pcall(C_QuestLog.GetSuggestedGroupSize, qid)
+                            if okG then
+                                suggestedGroup = Util.SafeNumber(gVal)
+                            end
+                        end
+                        if isElite or (suggestedGroup and suggestedGroup > 0) then
+                            tagSuffix = "+"
+                        end
+                    end
+
                     table.insert(out, {
                         questID = qid,
                         title = (type(info.title) == "string" and info.title ~= "") and info.title or ("Quest #" .. tostring(qid)),
                         isOnMap = onMap,
+                        level = qLevel,
+                        tagSuffix = tagSuffix,
                     })
                 end
             end
