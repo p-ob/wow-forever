@@ -45,9 +45,38 @@ function Actions.CanManageGroup(category)
     end
     local inRaid = false
     if IsInRaid then
-        inRaid = (type(category) == "number") and (IsInRaid(category) and true or false) or (IsInRaid() and true or false)
+        if type(category) == "number" then
+            inRaid = IsInRaid(category) and true or false
+        else
+            inRaid = IsInRaid() and true or false
+        end
     end
-    if inRaid and UnitIsGroupAssistant then
+    if not inRaid then
+        return false
+    end
+    if type(category) == "number" then
+        -- UnitIsGroupAssistant only accepts a unit token (no partyCategory), so check the
+        -- category's active party snapshot first and only fall back when that category is active.
+        local active = Store and Store.GetActiveParty and Store.GetActiveParty(category) or nil
+        if active and type(active.members) == "table" then
+            for mKey, member in pairs(active.members) do
+                if type(member) == "table" and not member.left then
+                    local mp = Store.GetPlayer and Store.GetPlayer(mKey) or nil
+                    if Util.IsSelfPlayer(mKey, mp) then
+                        return member.isAssistant and true or false
+                    end
+                end
+            end
+        end
+        local homeCat = _G["LE_PARTY_CATEGORY_HOME"] or 1
+        local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or 2
+        local otherCat = (category == instCat) and homeCat or instCat
+        local otherActive = (IsInGroup and IsInGroup(otherCat)) and true or false
+        if otherActive then
+            return false
+        end
+    end
+    if UnitIsGroupAssistant then
         return Util.SafeBool(UnitIsGroupAssistant("player"))
     end
     return false
@@ -293,22 +322,24 @@ local function resolveLiveGroupUnitTarget(unit, uGuid)
     return rawName, rawName
 end
 
+---@type fun(memberKey: string, memberName?: string, memberGuid?: string): string?
+local resolveStrictGroupMemberTarget
+
 ---@param memberKey string
 ---@param memberName? string
 ---@param memberGuid? string
+---@param category? integer
 ---@return boolean
-function Actions.PromoteMemberToLeader(memberKey, memberName, memberGuid)
-    if not Actions.IsSelfGroupLeader() then
+function Actions.PromoteMemberToLeader(memberKey, memberName, memberGuid, category)
+    if not Actions.IsSelfGroupLeader(category) then
         Util.Print("Only the group leader can promote a new leader.")
         return false
     end
-    local unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
-    local target = nil
-    if unit then
-        local uGuid = UnitGUID and Safe.TryString(UnitGUID, unit) or memberGuid
-        target = resolveLiveGroupUnitTarget(unit, uGuid)
+    local target = resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
+    if type(target) ~= "string" or target == "" then
+        Util.Print("Could not resolve live group member: " .. (memberName or memberKey) .. ".")
+        return false
     end
-    target = target or memberName or memberKey
     if C_PartyInfo and C_PartyInfo.PromoteToLeader then
         local ok = pcall(C_PartyInfo.PromoteToLeader, target)
         return ok and true or false
@@ -325,18 +356,25 @@ end
 ---@param memberName? string
 ---@param memberGuid? string
 ---@param promote boolean
+---@param category? integer
 ---@return boolean
-function Actions.SetMemberAssistant(memberKey, memberName, memberGuid, promote)
-    if not Actions.IsSelfGroupLeader() or not (IsInRaid and IsInRaid()) then
+function Actions.SetMemberAssistant(memberKey, memberName, memberGuid, promote, category)
+    local inRaid = false
+    if IsInRaid then
+        if type(category) == "number" then
+            inRaid = IsInRaid(category) and true or false
+        else
+            inRaid = IsInRaid() and true or false
+        end
+    end
+    if not Actions.IsSelfGroupLeader(category) or not inRaid then
         return false
     end
-    local unit = Actions.FindUnitToken(memberKey, memberName, memberGuid)
-    local target = nil
-    if unit then
-        local uGuid = UnitGUID and Safe.TryString(UnitGUID, unit) or memberGuid
-        target = resolveLiveGroupUnitTarget(unit, uGuid)
+    local target = resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
+    if type(target) ~= "string" or target == "" then
+        Util.Print("Could not resolve live group member: " .. (memberName or memberKey) .. ".")
+        return false
     end
-    target = target or memberName or memberKey
     if promote and C_PartyInfo and C_PartyInfo.PromoteToAssistant then
         local ok = pcall(C_PartyInfo.PromoteToAssistant, target)
         return ok and true or false
@@ -371,7 +409,7 @@ end
 ---@param memberName? string
 ---@param memberGuid? string
 ---@return string? targetName
-local function resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
+resolveStrictGroupMemberTarget = function(memberKey, memberName, memberGuid)
     local normKey = (Util.NormalizePlayer and type(memberKey) == "string" and memberKey ~= "")
         and Util.NormalizePlayer(memberKey)
         or (type(memberKey) == "string" and memberKey or nil)
@@ -401,7 +439,7 @@ local function resolveStrictGroupMemberTarget(memberKey, memberName, memberGuid)
             local targetStr, fullShortName = resolveLiveGroupUnitTarget(u, guidReadable and uGuid or nil)
 
             if hasGuid and guidReadable and uGuid == memberGuid then
-                return targetStr or memberName or memberKey
+                return targetStr or memberKey
             end
 
             if targetStr and (not hasGuid or not guidReadable) then
@@ -426,9 +464,10 @@ end
 ---@param memberName? string
 ---@param memberGuid? string
 ---@param reason? string
+---@param category? integer
 ---@return boolean
-function Actions.UninviteMember(memberKey, memberName, memberGuid, reason)
-    if not Actions.CanManageGroup() then
+function Actions.UninviteMember(memberKey, memberName, memberGuid, reason, category)
+    if not Actions.CanManageGroup(category) then
         Util.Print("Only the group leader or raid assistant can remove group members.")
         return false
     end
