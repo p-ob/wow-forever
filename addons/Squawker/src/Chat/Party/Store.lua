@@ -409,6 +409,11 @@ local function snapshotGroupMembers(thread)
                         uDead = true
                     end
 
+                    local uPhaseReason = nil
+                    if unit ~= "player" and not isOffline and UnitPhaseReason then
+                        uPhaseReason = Safe.TryNumber(UnitPhaseReason, unit)
+                    end
+
                     local uZone = raidZoneByUnit[unit]
                     if not uZone then
                         if unit == "player" then
@@ -441,6 +446,7 @@ local function snapshotGroupMembers(thread)
                         existingMember.role = uRole or existingMember.role
                         existingMember.isDead = uDead
                         existingMember.isGhost = uGhost
+                        existingMember.phaseReason = uPhaseReason
                         existingMember.zone = uZone or existingMember.zone
                         existingMember.left = nil
                         existingMember.offline = isOffline
@@ -460,6 +466,7 @@ local function snapshotGroupMembers(thread)
                             role = uRole,
                             isDead = uDead,
                             isGhost = uGhost,
+                            phaseReason = uPhaseReason,
                             zone = uZone,
                             left = nil,
                             offline = isOffline,
@@ -482,6 +489,7 @@ local function snapshotGroupMembers(thread)
                 or (m.guid and presentGuids[m.guid])
             if not stillHere then
                 m.left = true
+                m.phaseReason = nil
             else
                 m.left = nil
             end

@@ -1072,3 +1072,105 @@ function Actions.HandleQuestAcceptConfirm(name, questTitle)
     end
     return false
 end
+
+-- ============================================================================
+-- Party Sync & Phase Status (C_QuestSession / UnitPhaseReason)
+-- ============================================================================
+
+---@type table<integer, { tag: string, label: string, hint: string }>
+Actions.PHASE_REASON_INFO = {
+    [0] = {
+        tag = "PHASED",
+        label = "Different Quest Phase",
+        hint = "Start Party Sync to align quest phases with your group.",
+    },
+    [1] = {
+        tag = "SHARD",
+        label = "Different Shard/Layer",
+        hint = "Leave combat in the same zone to sync to the party leader's shard, or promote them to leader to join theirs.",
+    },
+    [2] = {
+        tag = "WAR MODE",
+        label = "War Mode Mismatch",
+        hint = "Toggle War Mode in a capital city to see each other.",
+    },
+    [3] = {
+        tag = "TIMELINE",
+        label = "Different Timeline",
+        hint = "Start Party Sync or switch to the same timeline to phase together.",
+    },
+    [4] = {
+        tag = "PHASED",
+        label = "Different Event Phase",
+        hint = "Players are in different event phases.",
+    },
+    [5] = {
+        tag = "PHASED",
+        label = "Different Rule Set",
+        hint = "Players are in different rule sets.",
+    },
+}
+
+---@param reason? number
+---@return { tag: string, label: string, hint: string }?
+function Actions.GetPhaseReasonInfo(reason)
+    if type(reason) ~= "number" then
+        return nil
+    end
+    return Actions.PHASE_REASON_INFO[reason] or {
+        tag = "PHASED",
+        label = "Phased Out",
+        hint = "This player is currently in a different phase.",
+    }
+end
+
+---@return SquawkerPartySyncState
+function Actions.GetPartySyncState()
+    if not C_QuestSession then
+        return { exists = false, joined = false, canStart = false, canStop = false, pending = false }
+    end
+    return {
+        exists = Safe.TryBool(C_QuestSession.Exists) and true or false,
+        joined = Safe.TryBool(C_QuestSession.HasJoined) and true or false,
+        canStart = Safe.TryBool(C_QuestSession.CanStart) and true or false,
+        canStop = Safe.TryBool(C_QuestSession.CanStop) and true or false,
+        pending = Safe.TryBool(C_QuestSession.HasPendingCommand) and true or false,
+    }
+end
+
+---@return boolean started
+function Actions.StartPartySync()
+    if not (IsInGroup and IsInGroup()) then
+        Util.Print("Join a party before starting Party Sync.")
+        return false
+    end
+    if not (C_QuestSession and C_QuestSession.RequestSessionStart) then
+        return false
+    end
+    if C_QuestSession.CanStart and not Safe.TryBool(C_QuestSession.CanStart) then
+        Util.Print("Party Sync is not currently available for this group.")
+        return false
+    end
+    local ok = Safe.TryCall(C_QuestSession.RequestSessionStart)
+    if ok then
+        Util.Print("Requested Party Sync with your group.")
+        return true
+    end
+    return false
+end
+
+---@return boolean stopped
+function Actions.StopPartySync()
+    if not (C_QuestSession and C_QuestSession.RequestSessionStop) then
+        return false
+    end
+    if C_QuestSession.CanStop and not Safe.TryBool(C_QuestSession.CanStop) then
+        return false
+    end
+    local ok = Safe.TryCall(C_QuestSession.RequestSessionStop)
+    if ok then
+        Util.Print("Stopped Party Sync.")
+        return true
+    end
+    return false
+end

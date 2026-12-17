@@ -398,6 +398,7 @@
 ---@field role? "TANK"|"HEALER"|"DAMAGER"
 ---@field isDead? boolean
 ---@field isGhost? boolean
+---@field phaseReason? number
 ---@field zone? string
 ---@field left? boolean
 ---@field offline? boolean
@@ -416,6 +417,13 @@
 ---@field isOnMap boolean
 ---@field level? integer
 ---@field tagSuffix? string
+
+---@class SquawkerPartySyncState
+---@field exists boolean
+---@field joined boolean
+---@field canStart boolean
+---@field canStop boolean
+---@field pending boolean
 
 ---@class SquawkerPartyLootRoll
 ---@field playerName string
@@ -1160,6 +1168,11 @@
 ---@field HandleQuestDetail fun(): boolean
 ---@field HandleQuestAcceptConfirm fun(name?: string, questTitle?: string): boolean
 ---@field HandleQuestPushInfoMessage fun(message?: string): boolean
+---@field PHASE_REASON_INFO? table<integer, { tag: string, label: string, hint: string }>
+---@field GetPhaseReasonInfo? fun(reason?: number): { tag: string, label: string, hint: string }?
+---@field GetPartySyncState? fun(): SquawkerPartySyncState
+---@field StartPartySync? fun(): boolean
+---@field StopPartySync? fun(): boolean
 -- Party Voice (Party/Voice.lua)
 ---@field IsVoiceAvailable fun(): boolean
 ---@field GetPartyVoiceChannel fun(): VoiceChatChannel?
