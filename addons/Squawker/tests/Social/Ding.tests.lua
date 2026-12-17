@@ -1,0 +1,121 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+return function(T)
+    local function setupEnv()
+        Mock.Reset()
+        local ns = Mock.LoadSquawkerActions()
+        ns.Store.Init()
+        ns.Comm.ResetState()
+        ns.Interactions.ResetState()
+        ns.Ding.ResetState()
+        ns.Ding.Init()
+
+        local addonSent = {}
+        _G.C_ChatInfo = _G.C_ChatInfo or {}
+        _G.C_ChatInfo.RegisterAddonMessagePrefix = function() return true end
+        _G.C_ChatInfo.SendAddonMessage = function(prefix, text, channel, target)
+            table.insert(addonSent, { prefix = prefix, text = text, channel = channel, target = target })
+            return 0
+        end
+
+        local normalChatSent = {}
+        _G.C_ChatInfo.SendChatMessage = function(text, channel)
+            table.insert(normalChatSent, { text = text, channel = channel })
+        end
+        _G.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        _G.C_ChatInfo.AreOutgoingAddonChatMessagesRestricted = function() return false end
+        ns.Comm.Init()
+
+        _G.GetRealZoneText = function() return "Stranglethorn Vale" end
+        _G.UnitClass = function() return "Mage", "MAGE" end
+        _G.IsInGuild = function() return true end
+        _G.IsInGroup = function() return false end
+        _G.IsInRaid = function() return false end
+
+        return {
+            ns = ns,
+            addonSent = addonSent,
+            normalChatSent = normalChatSent,
+        }
+    end
+
+    T.suite("Social/Ding", {
+        {
+            name = "Broadcasts Squawker-only Ding card by default and supports opt-in normal chat announce",
+            fn = function()
+                local env = setupEnv()
+                local ns = env.ns
+
+                T.assertTrue(ns.Store.GetShareDingMilestones(), "Squawker Ding cards enabled by default")
+                T.assertFalse(ns.Store.GetDingNormalChat(), "Normal chat ding disabled by default")
+
+                T.assertTrue(ns.Ding.OnPlayerLevelUp(40), "level 40 triggers Ding card")
+                T.assertEqual(#env.normalChatSent, 0, "does not spam normal chat by default")
+                T.assertTrue(#env.addonSent >= 1, "broadcasts DING over Comm to GUILD")
+                T.assertEqual(env.addonSent[1].channel, "GUILD", "sent to GUILD channel")
+
+                local notices = ns.Store.GetGuildNotices()
+                T.assertEqual(#notices, 1, "recorded local guild ding notice")
+                T.assertEqual(notices[1].kind, "ding", "notice kind is ding")
+                T.assertEqual(notices[1].level, 40, "notice stores level")
+                T.assertTrue(type(notices[1].dingId) == "string" and notices[1].dingId ~= "", "notice has deterministic dingId")
+
+                -- Duplicate level event in same session is ignored
+                T.assertFalse(ns.Ding.OnPlayerLevelUp(40), "duplicate level 40 ignored")
+
+                -- Opt-in normal chat announce
+                ns.Store.SetDingNormalChat(true)
+                T.assertTrue(ns.Ding.OnPlayerLevelUp(41), "level 41 announces with normal chat enabled")
+                T.assertEqual(#env.normalChatSent, 1, "sent normal chat ding when opted in")
+                T.assertEqual(env.normalChatSent[1].channel, "GUILD", "normal chat ding sent to GUILD")
+                T.assertTrue(env.normalChatSent[1].text:find("Level 41", 1, true) ~= nil, "normal chat text includes level")
+            end,
+        },
+        {
+            name = "Receives peer Ding over Comm, deduplicates, and supports one-click Gratz reaction pill",
+            fn = function()
+                local env = setupEnv()
+                local ns = env.ns
+
+                local dingId = "ding:alice:60:12345"
+                local payload = dingId .. "|60|PALADIN|Eastern Plaguelands"
+                local sender = { key = "Alice", name = "Alice", rawSender = "Alice-Camelot", isBNet = false }
+
+                ns.Ding.OnCommDing(payload, sender, "GUILD")
+                -- Duplicate ignored
+                ns.Ding.OnCommDing(payload, sender, "GUILD")
+
+                local notices = ns.Store.GetGuildNotices()
+                T.assertEqual(#notices, 1, "recorded one peer ding notice")
+                T.assertEqual(notices[1].kind, "ding", "peer notice kind is ding")
+                T.assertEqual(notices[1].dingId, dingId, "preserved peer dingId")
+                T.assertTrue(notices[1].m:find("60", 1, true) ~= nil, "milestone text includes level 60")
+
+                -- Starter Gratz pill appears even with 0 reactions
+                local starter = ns.Interactions.GetReactionsForId("channel:Guild", dingId, true)
+                T.assertEqual(#starter, 1, "starter Gratz pill present")
+                T.assertEqual(starter[1].id, "gratz", "starter pill is gratz")
+                T.assertEqual(starter[1].count, 0, "starter pill starts at 0")
+                T.assertEqual(starter[1].displayText, "Gratz", "starter pill text is Gratz")
+
+                -- Clicking Gratz toggles reaction and updates count
+                local added, sent = ns.Interactions.ToggleReaction("channel:Guild", dingId, "gratz")
+                T.assertTrue(added and sent, "toggled gratz reaction and broadcast over Comm")
+
+                local after = ns.Interactions.GetReactionsForId("channel:Guild", dingId, true)
+                T.assertEqual(after[1].count, 1, "gratz count incremented to 1")
+                T.assertEqual(after[1].displayText, "Gratz 1", "pill label updates to Gratz 1")
+                T.assertTrue(after[1].reactedBySelf, "marked reactedBySelf")
+
+                -- Richer reaction palette has all 12 icons
+                T.assertEqual(#ns.Interactions.REACTIONS, 12, "expanded reaction palette has 12 icons")
+                T.assertTrue(ns.Interactions.REACTION_BY_ID["gratz"] ~= nil, "gratz icon exists")
+                T.assertTrue(ns.Interactions.REACTION_BY_ID["fire"] ~= nil, "fire icon exists")
+                T.assertTrue(ns.Interactions.REACTION_BY_ID["cheers"] ~= nil, "cheers icon exists")
+                T.assertTrue(ns.Interactions.REACTION_BY_ID["loot"] ~= nil, "loot icon exists")
+                T.assertTrue(ns.Interactions.REACTION_BY_ID["gg"] ~= nil, "gg icon exists")
+            end,
+        },
+    })
+end

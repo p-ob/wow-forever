@@ -438,5 +438,77 @@ return function(T)
                 _G.hasanysecretvalues = function() return false end
             end,
         },
+        {
+            name = "Thanks stranger resurrections once accepted and alive, respecting TTL and stranger filter",
+            fn = function()
+                local env = setupEnv()
+                local ns = env.ns
+                ns.Store.SetAutoThankStrangerBuffs(true)
+
+                -- Player is dead when rez arrives
+                _G.UnitIsDeadOrGhost = function(unit) return unit == "player" end
+                T.assertTrue(ns.AutoThank.OnResurrectRequest("Kind Healer-Camelot"), "tracks stranger rez while dead")
+                -- Still dead: OnPlayerAlive does not fire emote yet
+                T.assertFalse(ns.AutoThank.OnPlayerAlive(), "does not thank while still dead")
+
+                -- Player accepts rez and comes back to life
+                _G.UnitIsDeadOrGhost = function() return false end
+                env.setNow(1008)
+                T.assertTrue(ns.AutoThank.OnPlayerAlive(), "schedules thank once alive")
+                env.flushTimers()
+                T.assertEqual(#env.emotes, 1, "sent one /thank after rez")
+                T.assertEqual(env.emotes[1].token, "THANK", "used THANK emote")
+                T.assertEqual(env.emotes[1].target, "Kind Healer", "stripped own realm for emote target")
+
+                -- Pending rez is cleared after thanking
+                T.assertFalse(ns.AutoThank.OnPlayerAlive(), "second OnPlayerAlive does not double-thank")
+
+                -- Expired rez (>65s) is ignored
+                _G.UnitIsDeadOrGhost = function(unit) return unit == "player" end
+                env.setNow(2000)
+                T.assertTrue(ns.AutoThank.OnResurrectRequest("Other Priest"), "tracks second rez")
+                _G.UnitIsDeadOrGhost = function() return false end
+                env.setNow(2070)
+                T.assertFalse(ns.AutoThank.OnPlayerAlive(), "expired rez does not thank")
+                T.assertEqual(#env.emotes, 1, "no extra emote on expired rez")
+            end,
+        },
+        {
+            name = "Thanks stranger heals via COMBAT_TEXT_UPDATE and shares 60s per-player cooldown",
+            fn = function()
+                local env = setupEnv()
+                local ns = env.ns
+                ns.Store.SetAutoThankStrangerBuffs(true)
+
+                local healCaster = "Passing Druid-Camelot"
+                _G.C_CombatText = {
+                    GetCurrentEventInfo = function()
+                        return healCaster, 420
+                    end,
+                }
+
+                T.assertFalse(ns.AutoThank.OnCombatTextUpdate("DAMAGE"), "ignores non-heal combat text")
+                T.assertTrue(ns.AutoThank.OnCombatTextUpdate("HEAL"), "thanks stranger heal")
+                env.flushTimers()
+                T.assertEqual(#env.emotes, 1, "sent /thank for stranger heal")
+                T.assertEqual(env.emotes[1].target, "Passing Druid", "thanked Passing Druid")
+
+                -- HoT tick or second heal within 60s cooldown is suppressed
+                env.setNow(1010)
+                T.assertFalse(ns.AutoThank.OnCombatTextUpdate("PERIODIC_HEAL"), "cooldown suppresses repeated heal thanks")
+
+                -- After 60s cooldown, thanks again
+                env.setNow(1065)
+                T.assertTrue(ns.AutoThank.OnCombatTextUpdate("HEAL_CRIT"), "thanks again after 60s cooldown")
+                env.flushTimers()
+                T.assertEqual(#env.emotes, 2, "sent second /thank after cooldown")
+
+                -- Guildmate heal is ignored
+                _G.IsInGuild = function() return true end
+                ns.Actions.IsGuildMember = function(key) return key == "Guildie Healer-Camelot" or key == "Guildie Healer" end
+                healCaster = "Guildie Healer-Camelot"
+                T.assertFalse(ns.AutoThank.OnCombatTextUpdate("HEAL"), "ignores guildmate heal")
+            end,
+        },
     })
 end

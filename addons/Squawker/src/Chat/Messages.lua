@@ -419,6 +419,7 @@ end
 ---@field reactionId? string
 ---@field reactionLabel? string
 ---@field actors? string[]
+---@field hintText? string
 ---@field _onToggle? fun(reactionId: string)
 ---@field rowRef? SquawkerChatMsgRow
 
@@ -440,6 +441,7 @@ end
 ---@field dividerTooltipTitle? string
 ---@field dividerTooltipLines? string[]
 ---@field senderKey? string
+---@field dingId? string
 ---@field senderName? string
 ---@field rawText? string
 ---@field filteredBy? string
@@ -469,6 +471,7 @@ end
 ---@field zone? string
 ---@field zoneChannel? string
 ---@field senderKey? string
+---@field dingId? string
 ---@field senderName? string
 ---@field rawText? string
 ---@field repeatCount? integer
@@ -1522,7 +1525,16 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.msgCandidateIds = nil
             row.canInteract = false
 
-            if threadSupportsInteractions and Interactions and not entry.isFilteredSummary and not entry.isNotice and type(entry.rawText) == "string" and entry.rawText ~= "" then
+            if threadSupportsInteractions and Interactions and type(entry.dingId) == "string" and entry.dingId ~= "" then
+                row.canInteract = true
+                row.msgId = entry.dingId
+                row.msgCandidateIds = { entry.dingId }
+                local summaries = Interactions.GetReactionsForId
+                    and Interactions.GetReactionsForId(activeThreadId, entry.dingId, true)
+                    or {}
+                hasReactionBar = renderRowReactions(row, summaries)
+                row.replyBar:Hide()
+            elseif threadSupportsInteractions and Interactions and not entry.isFilteredSummary and not entry.isNotice and type(entry.rawText) == "string" and entry.rawText ~= "" then
                 local isBNetRow = (entry.isBNet or (activeThreadId and activeThreadId:sub(1, 5) == "bnet:")) and true or false
                 local hashSender
                 if isBNetRow then
@@ -2114,7 +2126,12 @@ function ChatUI.RenderActiveConversation()
                 local line
                 ---@type string?
                 local rowSenderKey = m.senderKey
-                if rowSenderKey == "" then
+                if m.chatType == "Ding" then
+                    if rowSenderKey == "" then
+                        rowSenderKey = nil
+                    end
+                    line = string.format("%s|cffffd100[Ding!]|r %s", tsPrefix, msgText)
+                elseif rowSenderKey == "" then
                     rowSenderKey = nil
                     line = string.format("%s%s%s", tsPrefix, tag, msgText)
                 else
@@ -2128,6 +2145,7 @@ function ChatUI.RenderActiveConversation()
                     senderName = m.senderName or m.senderKey,
                     rawText = body,
                     msgRef = m,
+                    dingId = m.dingId,
                 })
             end
         end
@@ -2615,8 +2633,11 @@ function ChatUI.RenderActiveConversation()
                 local linkified = Util.FormatChatText(rawBody)
                 local msgText, isMatch = Util.HighlightText(linkified, posSearchQuery, "ffd84d")
                 local line
+                local isDing = (n.kind == "ding")
                 if n.kind == "motd" then
                     line = string.format("%s|cff80ff80[MOTD]|r |cffd8ccb4%s|r", tsPrefix, msgText)
+                elseif isDing then
+                    line = string.format("%s|cffffd100[Ding!]|r %s", tsPrefix, msgText)
                 else
                     line = string.format("%s|cffffd100[Achievement]|r |cffffe580%s|r", tsPrefix, msgText)
                 end
@@ -2627,7 +2648,8 @@ function ChatUI.RenderActiveConversation()
                     senderKey = n.senderKey,
                     senderName = n.senderName,
                     rawText = rawBody,
-                    isNotice = true,
+                    isNotice = not isDing,
+                    dingId = isDing and n.dingId or nil,
                 }
             end
             tailMergeFormatted(feedItems, notices, MAX_RENDERED_MESSAGES, formatFeedEntry, formatGuildNotice, rendered)

@@ -324,7 +324,65 @@ end
 Store.GetFriendAlertsEnabled, Store.SetFriendAlertsEnabled = makeBoolSetting(getConfig, "friendAlerts", true)
 Store.GetAutoAcceptSharedQuests, Store.SetAutoAcceptSharedQuests = makeBoolSetting(getConfig, "autoAcceptSharedQuests", false)
 Store.GetAutoThankStrangerBuffs, Store.SetAutoThankStrangerBuffs = makeBoolSetting(getConfig, "autoThankStrangerBuffs", false)
+Store.GetShareDingMilestones, Store.SetShareDingMilestones = makeBoolSetting(getConfig, "shareDingMilestones", true)
+Store.GetDingNormalChat, Store.SetDingNormalChat = makeBoolSetting(getConfig, "dingNormalChat", false)
+Store.GetWhisperInviteEnabled, Store.SetWhisperInviteEnabled = makeBoolSetting(getConfig, "whisperInviteEnabled", false)
 Store.IsFriendPinned, Store.ToggleFriendPinned = makeMapToggle(getConfig, "pinnedFriends", true)
+
+local DEFAULT_WHISPER_INVITE_KEYWORDS = { "inv", "invite", "+1" }
+
+---@return "both"|"guild"|"friends"
+function Store.GetWhisperInviteScope()
+    local cfg = getConfig()
+    local scope = cfg and cfg.whisperInviteScope or nil
+    if scope == "guild" or scope == "friends" then
+        return scope
+    end
+    return "both"
+end
+
+---@param scope? string
+function Store.SetWhisperInviteScope(scope)
+    local cfg = getConfig()
+    if not cfg then
+        return
+    end
+    if scope == "guild" or scope == "friends" then
+        cfg.whisperInviteScope = scope
+    else
+        cfg.whisperInviteScope = "both"
+    end
+end
+
+---@return string[]
+function Store.GetWhisperInviteKeywords()
+    local cfg = getConfig()
+    local list = cfg and cfg.whisperInviteKeywords or nil
+    if type(list) == "table" then
+        return list
+    end
+    return DEFAULT_WHISPER_INVITE_KEYWORDS
+end
+
+---@return string
+function Store.GetWhisperInviteKeywordsText()
+    local list = Store.GetWhisperInviteKeywords()
+    if #list == 0 then
+        return ""
+    end
+    return table.concat(list, ", ")
+end
+
+---@param input string|string[]|nil
+---@return string[]
+function Store.SetWhisperInviteKeywords(input)
+    local parsed = Util.ParseKeywordList(input)
+    local cfg = getConfig()
+    if cfg then
+        cfg.whisperInviteKeywords = parsed
+    end
+    return parsed
+end
 
 Store.GetChatCaptureEnter, Store.SetChatCaptureEnter = makeBoolSetting(getChatConfig, "captureEnter", true)
 Store.GetAutoReleaseFocusOnMove, Store.SetAutoReleaseFocusOnMove = makeBoolSetting(getChatConfig, "autoReleaseFocusOnMove", true)

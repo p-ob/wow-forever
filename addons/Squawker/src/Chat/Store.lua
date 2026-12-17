@@ -430,8 +430,9 @@ end
 ---@param playerName? string
 ---@param guid? string
 ---@param lineID? integer
+---@param extra? table
 ---@return boolean recorded, boolean isSelf
-local function recordOwnedLogMessage(listKey, maxLen, kind, text, trimText, playerName, guid, lineID)
+local function recordOwnedLogMessage(listKey, maxLen, kind, text, trimText, playerName, guid, lineID, extra)
     local db = Store.GetDB()
     if not db or type(text) ~= "string" then
         return false, false
@@ -455,6 +456,13 @@ local function recordOwnedLogMessage(listKey, maxLen, kind, text, trimText, play
         senderName = senderName,
         senderClass = senderClass,
     }
+    if type(extra) == "table" then
+        for k, v in pairs(extra) do
+            if entry[k] == nil then
+                entry[k] = v
+            end
+        end
+    end
     Util.StampEventSeq(entry)
     Util.PushBounded(db[listKey], entry, maxLen)
     return true, isSelf
@@ -507,14 +515,15 @@ function Store.GetSystemMessages(searchQuery)
     end)
 end
 
----@param kind "motd"|"achievement"
+---@param kind "motd"|"achievement"|"ding"
 ---@param text string
 ---@param playerName? string
 ---@param guid? string
 ---@param lineID? integer
+---@param extra? table
 ---@return boolean recorded, string? threadId
-function Store.RecordGuildNotice(kind, text, playerName, guid, lineID)
-    local ok = recordOwnedLogMessage("guildNotices", 50, kind, text, true, playerName, guid, lineID)
+function Store.RecordGuildNotice(kind, text, playerName, guid, lineID, extra)
+    local ok = recordOwnedLogMessage("guildNotices", 50, kind, text, true, playerName, guid, lineID, extra)
     if not ok then
         return false
     end

@@ -693,7 +693,7 @@ function Widgets.RenderReactionPills(bar, pills, summaries, onToggle)
                     if self.actors and #self.actors > 0 then
                         GameTooltip:AddLine(table.concat(self.actors, ", "), 0.9, 0.9, 0.9, true)
                     end
-                    GameTooltip:AddLine("Click to toggle", 0.55, 0.85, 0.65)
+                    GameTooltip:AddLine(self.hintText or "Click to toggle", 0.55, 0.85, 0.65)
                     GameTooltip:Show()
                 end
             end)
@@ -709,8 +709,9 @@ function Widgets.RenderReactionPills(bar, pills, summaries, onToggle)
         pill.reactionId = s.id
         pill.reactionLabel = s.label
         pill.actors = s.actors
+        pill.hintText = s.hintText
         pill.icon:SetTexture(s.icon)
-        local countStr = tostring(s.count)
+        local countStr = (type(s.displayText) == "string" and s.displayText ~= "") and s.displayText or tostring(s.count)
         pill.countText:SetText(countStr)
         if s.reactedBySelf then
             pill.bg:SetColorTexture(0.26, 0.20, 0.09, 0.95)
@@ -719,7 +720,8 @@ function Widgets.RenderReactionPills(bar, pills, summaries, onToggle)
             pill.bg:SetColorTexture(0.13, 0.11, 0.09, 0.90)
             pill.countText:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
         end
-        local pillW = 24 + (#countStr * 6)
+        local textW = (pill.countText.GetStringWidth and pill.countText:GetStringWidth()) or 0
+        local pillW = math.max(24 + (#countStr * 6), math.ceil(textW) + 24)
         pill:SetWidth(pillW)
         pill:ClearAllPoints()
         pill:SetPoint("LEFT", bar, "LEFT", x, 0)

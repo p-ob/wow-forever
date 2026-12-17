@@ -615,7 +615,7 @@ function GuildChatTab.Refresh(guildRoster)
     local channelId = Store.GetChannelId and Store.GetChannelId(state.channel) or nil
     local feedItems = channelId and Store.GetFeed and Store.GetFeed("all", channelId, nil, nil, nil, MAX_RENDERED_LINES) or {}
 
-    ---@type { t: integer, text: string, rawText?: string, playerKey?: string, senderName?: string }[]
+    ---@type { t: integer, text: string, rawText?: string, playerKey?: string, senderName?: string, dingId?: string }[]
     local lines = {}
     local chanHex = Util.GetChannelColor and Util.GetChannelColor(state.channel) or "40ff40"
 
@@ -651,8 +651,11 @@ function GuildChatTab.Refresh(guildRoster)
             local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
             local body = Util.FormatChatText and Util.FormatChatText(n.m or "") or (n.m or "")
             local formatted
+            local isDing = (n.kind == "ding")
             if n.kind == "motd" then
                 formatted = tsPrefix .. "|cff80ff80[MOTD]|r " .. body
+            elseif isDing then
+                formatted = tsPrefix .. "|cffffd100[Ding!]|r " .. body
             else
                 formatted = tsPrefix .. "|cffffd100[Guild]|r " .. body
             end
@@ -661,6 +664,7 @@ function GuildChatTab.Refresh(guildRoster)
                 text = formatted,
                 playerKey = n.senderKey,
                 senderName = n.senderName,
+                dingId = isDing and n.dingId or nil,
             })
         end
         table.sort(lines, function(a, b)
@@ -710,7 +714,14 @@ function GuildChatTab.Refresh(guildRoster)
 
         local displayText = entry.text
         local hasReactionBar = false
-        if Interactions and type(entry.rawText) == "string" and entry.rawText ~= "" then
+        if Interactions and type(entry.dingId) == "string" and entry.dingId ~= "" then
+            row._msgId = entry.dingId
+            row._msgCandidateIds = { entry.dingId }
+            local summaries = Interactions.GetReactionsForId
+                and Interactions.GetReactionsForId(threadId, entry.dingId, true)
+                or {}
+            hasReactionBar = renderGuildRowReactions(row, summaries)
+        elseif Interactions and type(entry.rawText) == "string" and entry.rawText ~= "" then
             local candidates = Interactions.GetCandidateMessageIds(entry.playerKey, entry.t, entry.rawText)
             if #candidates > 0 then
                 row._msgCandidateIds = candidates
