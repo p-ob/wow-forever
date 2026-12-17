@@ -3369,6 +3369,32 @@ function ChatUI.BuildConversationPane(rightPane)
                 openPartyQuestsMenu(1)
             end,
         })
+        local syncState = Actions.GetPartySyncState and Actions.GetPartySyncState() or nil
+        if syncState then
+            if syncState.exists then
+                if syncState.canStop and Actions.StopPartySync then
+                    table.insert(items, {
+                        label = "|cff40ff40Stop Party Sync|r",
+                        onClick = function()
+                            Actions.StopPartySync()
+                        end,
+                    })
+                else
+                    table.insert(items, {
+                        label = "|cff40ff40Party Sync Active|r",
+                        disabled = true,
+                    })
+                end
+            elseif syncState.canStart and Actions.StartPartySync then
+                table.insert(items, {
+                    label = "Start Party Sync",
+                    color = Theme.GOLD_HIGHLIGHT,
+                    onClick = function()
+                        Actions.StartPartySync()
+                    end,
+                })
+            end
+        end
         table.insert(items, { isDivider = true })
 
         if voiceAvailable then
