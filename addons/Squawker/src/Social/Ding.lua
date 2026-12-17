@@ -1,0 +1,356 @@
+---@type string, SquawkerNS
+local _, ns = ...
+
+local Util = ns.Util
+local Store = ns.Store
+local Comm = ns.Comm
+local Safe = POBCore.Safe
+
+---@class SquawkerDing
+local Ding = {}
+ns.Ding = Ding
+
+local MSG_TYPE_DING = "DING"
+local MAX_SEEN_DINGS = 200
+local MAX_ZONE_LEN = 64
+
+---@type integer?
+local lastAnnouncedLevel = nil
+---@type table<string, boolean>
+local seenDingSet = {}
+---@type string[]
+local seenDingOrder = {}
+
+---@param dedupeKey string
+---@return boolean isNew
+local function markDingSeen(dedupeKey)
+    if seenDingSet[dedupeKey] then
+        return false
+    end
+    seenDingSet[dedupeKey] = true
+    table.insert(seenDingOrder, dedupeKey)
+    while #seenDingOrder > MAX_SEEN_DINGS do
+        local old = table.remove(seenDingOrder, 1)
+        if old then
+            seenDingSet[old] = nil
+        end
+    end
+    return true
+end
+
+---@return string?
+local function getCurrentZone()
+    local z = (GetRealZoneText and Util.SafeString(GetRealZoneText()))
+        or (GetZoneText and Util.SafeString(GetZoneText()))
+        or nil
+    if not z then
+        return nil
+    end
+    z = Util.Trim(z)
+    if z == "" then
+        return nil
+    end
+    if #z > MAX_ZONE_LEN then
+        z = z:sub(1, MAX_ZONE_LEN)
+    end
+    return z
+end
+
+---@return string?
+local function getSelfClassToken()
+    if UnitClass then
+        local ok, _, token = Safe.TryCall(UnitClass, "player")
+        if ok then
+            return Util.SafeString(token)
+        end
+    end
+    return nil
+end
+
+---@param senderKey string
+---@param level integer
+---@param timestamp? integer
+---@return string
+function Ding.BuildDingId(senderKey, level, timestamp)
+    local norm = (type(senderKey) == "string" and senderKey ~= "") and senderKey:lower():gsub("[^%w%-]", "") or "player"
+    local ts = (type(timestamp) == "number" and timestamp > 0) and timestamp or (time and time() or 0)
+    local bucket = math.floor(ts / 60)
+    return "ding:" .. norm .. ":" .. tostring(level) .. ":" .. tostring(bucket)
+end
+
+---@param displayName string
+---@param classToken? string
+---@param level integer
+---@param zone? string
+---@return string
+function Ding.FormatMilestoneText(displayName, classToken, level, zone)
+    local coloredName = (Util.ColorizeName and Util.ColorizeName(displayName, classToken)) or displayName
+    local base = string.format("%s reached Level |cffffd100%d|r", coloredName, level)
+    if type(zone) == "string" and zone ~= "" then
+        return base .. " in |cffd8ccb4" .. zone .. "|r!"
+    end
+    return base .. "!"
+end
+
+---@param level integer
+---@param zone? string
+---@return string
+function Ding.BuildNormalChatText(level, zone)
+    if type(zone) == "string" and zone ~= "" then
+        return string.format("Ding! Level %d in %s!", level, zone)
+    end
+    return string.format("Ding! Level %d!", level)
+end
+
+---@param threadId? string
+---@param isSelf boolean
+local function notifyUI(threadId, isSelf)
+    if not threadId then
+        return
+    end
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.OnNewMessage then
+        ns.UI.ChatWindow.OnNewMessage(threadId, isSelf)
+    end
+    if threadId == "channel:Guild" and ns.UI and ns.UI.GuildView and ns.UI.GuildView.IsViewingGuildChat and ns.UI.GuildView.IsViewingGuildChat() then
+        ns.UI.GuildView.OnGuildChatMessage()
+    end
+    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Refresh then
+        ns.UI.MainWindow.Refresh({ fullChat = true })
+    elseif ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+        ns.UI.ChatWindow.Refresh()
+    end
+end
+
+---@param dingId string
+---@param level integer
+---@param classToken? string
+---@param zone? string
+---@return string
+local function encodeDingPayload(dingId, level, classToken, zone)
+    local esc = Comm and Comm.EscapeWire or function(s) return tostring(s or "") end
+    return table.concat({
+        esc(dingId),
+        tostring(level),
+        esc(classToken or ""),
+        esc(zone or ""),
+    }, "|")
+end
+
+---@param payload string
+---@return string? dingId, integer? level, string? classToken, string? zone
+local function decodeDingPayload(payload)
+    if type(payload) ~= "string" or payload == "" then
+        return nil, nil, nil, nil
+    end
+    local split = Comm and Comm.SplitPlain
+    local unesc = Comm and Comm.UnescapeWire
+    if not split or not unesc then
+        return nil, nil, nil, nil
+    end
+    local parts = split(payload, "|")
+    if #parts < 2 then
+        return nil, nil, nil, nil
+    end
+    local dingId = unesc(parts[1])
+    local level = tonumber(parts[2])
+    if type(dingId) ~= "string" or dingId == "" or not level or level < 2 or level > 200 then
+        return nil, nil, nil, nil
+    end
+    level = math.floor(level)
+    local classToken = (parts[3] and parts[3] ~= "") and unesc(parts[3]) or nil
+    local zone = (parts[4] and parts[4] ~= "") and unesc(parts[4]) or nil
+    if zone and #zone > MAX_ZONE_LEN then
+        zone = zone:sub(1, MAX_ZONE_LEN)
+    end
+    return dingId, level, classToken, zone
+end
+
+---@param channel string
+---@return integer?
+local function getCategoryForGroupChannel(channel)
+    if channel == "INSTANCE_CHAT" then
+        return _G["LE_PARTY_CATEGORY_INSTANCE"] or 2
+    end
+    if channel == "PARTY" or channel == "RAID" then
+        return _G["LE_PARTY_CATEGORY_HOME"] or 1
+    end
+    return nil
+end
+
+---@param text string
+---@param channel "GUILD"|"PARTY"|"RAID"|"INSTANCE_CHAT"
+local function sendNormalChat(text, channel)
+    if C_ChatInfo and Safe.TryBool(C_ChatInfo.InChatMessagingLockdown) then
+        return
+    end
+    if C_ChatInfo and C_ChatInfo.SendChatMessage then
+        Safe.TryCall(C_ChatInfo.SendChatMessage, text, channel)
+    end
+end
+
+---@param newLevel any
+---@return boolean announced
+function Ding.OnPlayerLevelUp(newLevel)
+    local level = Util.SafeNumber(newLevel)
+    if not level then
+        return false
+    end
+    level = math.floor(level)
+    if level < 2 then
+        return false
+    end
+    if lastAnnouncedLevel == level then
+        return false
+    end
+    lastAnnouncedLevel = level
+
+    local shareMilestones = (Store.GetShareDingMilestones == nil) or Store.GetShareDingMilestones()
+    local sendNormal = (Store.GetDingNormalChat ~= nil) and Store.GetDingNormalChat() or false
+    if not shareMilestones and not sendNormal then
+        return false
+    end
+
+    local inGuild = (IsInGuild and IsInGuild()) and true or false
+    local groupChan = (Comm and Comm.GetActiveGroupChannel and Comm.GetActiveGroupChannel()) or nil
+    if not inGuild and not groupChan then
+        return false
+    end
+
+    local zone = getCurrentZone()
+    local selfFullName, selfGuid = Util.GetSelfIdentity()
+    local selfKey, selfShort = Util.NormalizePlayer(selfFullName or "You")
+    local classToken = getSelfClassToken()
+    local dingId = Ding.BuildDingId(selfKey, level, time and time() or 0)
+    local milestoneText = Ding.FormatMilestoneText(selfShort or selfKey or "You", classToken, level, zone)
+    local payload = encodeDingPayload(dingId, level, classToken, zone)
+    local extra = {
+        dingId = dingId,
+        level = level,
+        zone = zone,
+        classToken = classToken,
+        senderKey = selfKey,
+        senderName = selfShort,
+    }
+
+    local didAny = false
+
+    if shareMilestones then
+        if inGuild then
+            markDingSeen("GUILD:" .. dingId)
+            if Store.RecordGuildNotice then
+                local ok, threadId = Store.RecordGuildNotice("ding", milestoneText, selfFullName, selfGuid, nil, extra)
+                if ok then
+                    notifyUI(threadId, true)
+                    didAny = true
+                end
+            end
+            if Comm and Comm.Send then
+                Comm.Send(MSG_TYPE_DING, payload, "GUILD", nil, { defer = true })
+            end
+        end
+        if groupChan then
+            markDingSeen(groupChan .. ":" .. dingId)
+            local groupCategory = getCategoryForGroupChannel(groupChan)
+            if Store.RecordPartySystemMessage then
+                local threadId = Store.RecordPartySystemMessage(milestoneText, "Ding", extra, groupCategory)
+                if threadId then
+                    notifyUI(threadId, true)
+                    didAny = true
+                end
+            end
+            if Comm and Comm.Send then
+                Comm.Send(MSG_TYPE_DING, payload, groupChan, nil, { defer = true })
+            end
+        end
+    end
+
+    if sendNormal then
+        local chatText = Ding.BuildNormalChatText(level, zone)
+        if inGuild then
+            sendNormalChat(chatText, "GUILD")
+            didAny = true
+        end
+        if groupChan then
+            sendNormalChat(chatText, groupChan)
+            didAny = true
+        end
+    end
+
+    return didAny
+end
+
+---@param payload string
+---@param sender SquawkerCommSender
+---@param channel string
+function Ding.OnCommDing(payload, sender, channel)
+    if type(sender) ~= "table" then
+        return
+    end
+    if type(sender.key) == "string" and sender.key ~= "" and Util.IsSelfPlayer and Util.IsSelfPlayer(sender.key) then
+        return
+    end
+    if channel ~= "GUILD" and channel ~= "PARTY" and channel ~= "RAID" and channel ~= "INSTANCE_CHAT" then
+        return
+    end
+    if Store.GetShareDingMilestones and not Store.GetShareDingMilestones() then
+        return
+    end
+
+    local dingId, level, classToken, zone = decodeDingPayload(payload)
+    if not dingId or not level then
+        return
+    end
+
+    local dedupeKey = channel .. ":" .. dingId
+    if not markDingSeen(dedupeKey) then
+        return
+    end
+
+    local rawSender = sender.key or sender.rawSender or sender.name or "Someone"
+    local senderKey, shortName = Util.NormalizePlayer(rawSender)
+    if not classToken and Store.GetPlayer then
+        local existing = Store.GetPlayer(senderKey)
+        classToken = existing and existing.class or nil
+    end
+
+    local milestoneText = Ding.FormatMilestoneText(shortName or senderKey, classToken, level, zone)
+    local extra = {
+        dingId = dingId,
+        level = level,
+        zone = zone,
+        classToken = classToken,
+        senderKey = senderKey,
+        senderName = shortName,
+    }
+
+    if channel == "GUILD" then
+        if Store.RecordGuildNotice then
+            local ok, threadId = Store.RecordGuildNotice("ding", milestoneText, senderKey, nil, nil, extra)
+            if ok then
+                notifyUI(threadId, false)
+            end
+        end
+    else
+        local groupCategory = getCategoryForGroupChannel(channel)
+        if Store.RecordPartySystemMessage then
+            local threadId = Store.RecordPartySystemMessage(milestoneText, "Ding", extra, groupCategory)
+            if threadId then
+                notifyUI(threadId, false)
+            end
+        end
+    end
+end
+
+function Ding.Init()
+    if Comm and Comm.RegisterHandler then
+        Comm.RegisterHandler(MSG_TYPE_DING, Ding.OnCommDing)
+    end
+end
+
+function Ding.ResetState()
+    lastAnnouncedLevel = nil
+    seenDingSet = {}
+    seenDingOrder = {}
+end
+
+Ding.Init()

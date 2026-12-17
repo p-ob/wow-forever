@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Squawker-to-Squawker Ding milestone cards & richer reaction palette**:
+  - Leveling up now shares a lightweight `[Ding!]` milestone card with Guild and Party members running Squawker (enabled by default; zero noise in standard chat for non-Squawker players), complete with a one-click **Gratz** reaction pill that tallies congratulations across peers.
+  - Added an opt-in **Also announce level-ups in normal Guild/Party chat** setting (**Settings → Social & Party**) for players who also want a classic `"Ding! Level N!"` message in standard chat.
+  - Expanded the message reaction palette from 7 to 12 icons, adding **Gratz!**, **Hype**, **Cheers**, **Loot**, and **GG** alongside the existing check and raid-marker reactions.
+- **Whisper-to-Invite** (**Settings → Social & Party**): Added an opt-in auto-invite feature that invites allowed players to your party or raid when they whisper an exact configured keyword (default `inv, invite, +1`) over character or Battle.net whispers, with configurable scope (**Friends & Guild**, **Guildmates Only**, or **Friends Only**), leader/assistant & full-group checks, and a 15-second per-sender cooldown.
+- **Expanded Auto-Thank for stranger resurrections & heals**: Extended **Auto-thank strangers** (**Settings → Social & Party**) beyond buffs to also send a delayed `/thank` when a stranger resurrects you (after accepting and coming back to life) or heals you, sharing the existing 60-second per-player cooldown and AFK/lockdown/12.0 secret-value guards.
+
 ### Fixed
 - Fixed sending WoW item/spell hyperlinks in Battle.net whispers briefly displaying duplicate messages by matching stripped formatting when reconciling optimistic local echoes against plain-text Battle.net server echoes (#188).
 - Collapsed transient All Chat `Entered <Zone>` dividers lasting under 10 seconds with no messages in between (merging border ping-pongs back into the prior zone) so flight paths hugging zone borders no longer stack duplicate dividers.

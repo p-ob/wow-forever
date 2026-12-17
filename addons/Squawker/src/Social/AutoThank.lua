@@ -12,19 +12,30 @@ ns.AutoThank = AutoThank
 local THANK_COOLDOWN_SECONDS = 60
 local RECIPROCAL_BUFF_WINDOW_SECONDS = 15
 local PENDING_CAST_TTL_SECONDS = 10
+local RESURRECT_TTL_SECONDS = 65
 local THANK_DELAY_MIN_SECONDS = 2.0
 local THANK_DELAY_MAX_SECONDS = 4.5
 local MAX_TRACKED_GUIDS = 200
 local CANDIDATE_TARGET_UNITS = { "target", "mouseover", "pet" }
+local HEAL_COMBAT_TEXT_TYPES = {
+    HEAL = true,
+    HEAL_CRIT = true,
+    PERIODIC_HEAL = true,
+    PERIODIC_HEAL_CRIT = true,
+}
 
 ---@type table<string, number>
 local lastThankedAtByGuid = {}
+---@type table<string, number>
+local lastThankedAtByKey = {}
 ---@type table<string, { targetKey: string, targetGuid?: string, sentAt: number }>
 local pendingOutgoingBuffs = {}
 ---@type table<string, number>
 local recentBuffedByGuid = {}
 ---@type table<string, number>
 local recentBuffedByKey = {}
+---@type { emoteTarget: string, playerKey: string, guid?: string, receivedAt: number }?
+local pendingResurrect = nil
 
 ---@return number
 local function pickThankDelay()
@@ -36,15 +47,16 @@ local function getNow()
     return Safe.TryNumber(GetTime) or (time and time() or 0)
 end
 
+---@param allowDead? boolean
 ---@return boolean
-local function canPerformAutoThank()
+local function canPerformAutoThank(allowDead)
     if not (Store.GetAutoThankStrangerBuffs and Store.GetAutoThankStrangerBuffs()) then
         return false
     end
     if C_ChatInfo and Safe.TryBool(C_ChatInfo.InChatMessagingLockdown) then
         return false
     end
-    if Safe.TryBool(UnitIsDeadOrGhost, "player") then
+    if not allowDead and Safe.TryBool(UnitIsDeadOrGhost, "player") then
         return false
     end
     if Safe.TryBool(UnitIsAFK, "player") then
@@ -127,7 +139,7 @@ local function wasRecentlyBuffedBySelf(casterGUID, playerKey, now)
     return false
 end
 
----@param casterGUID string
+---@param casterGUID? string
 ---@param sourceUnit? string
 ---@param playerKey string
 ---@return boolean
@@ -147,19 +159,40 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
         return false
     end
 
-    if UnitGUID then
-        if inRaid then
-            local count = Safe.TryNumber(GetNumGroupMembers) or 40
-            for i = 1, math.min(40, count) do
-                if Safe.TryString(UnitGUID, "raid" .. i) == casterGUID then
+    local keyLower = (type(playerKey) == "string" and playerKey ~= "") and playerKey:lower() or nil
+    local _, shortName = Util.NormalizePlayer(playerKey)
+    local shortLower = (type(shortName) == "string" and shortName ~= "") and shortName:lower() or nil
+
+    local function matchesGroupUnit(unit)
+        if casterGUID and UnitGUID and Safe.TryString(UnitGUID, unit) == casterGUID then
+            return true
+        end
+        if keyLower and (UnitFullName or UnitName) then
+            local okU, uName, uRealm = Safe.TryCall(UnitFullName or UnitName, unit)
+            local cleanName = okU and Util.SafeString(uName) or nil
+            if cleanName then
+                local cleanRealm = Util.SafeString(uRealm)
+                local full = (cleanRealm and cleanRealm ~= "") and (cleanName .. "-" .. cleanRealm:gsub("%s+", "")) or cleanName
+                local uKey, uShort = Util.NormalizePlayer(full)
+                if uKey:lower() == keyLower or (shortLower and uShort:lower() == shortLower) then
                     return true
                 end
             end
-        else
-            for i = 1, 4 do
-                if Safe.TryString(UnitGUID, "party" .. i) == casterGUID then
-                    return true
-                end
+        end
+        return false
+    end
+
+    if inRaid then
+        local count = Safe.TryNumber(GetNumGroupMembers) or 40
+        for i = 1, math.min(40, count) do
+            if matchesGroupUnit("raid" .. i) then
+                return true
+            end
+        end
+    else
+        for i = 1, 4 do
+            if matchesGroupUnit("party" .. i) then
+                return true
             end
         end
     end
@@ -170,9 +203,14 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
         if m and not m.left then
             return true
         end
-        for _, member in pairs(activeParty.members) do
-            if type(member) == "table" and not member.left and member.guid == casterGUID then
-                return true
+        for mKey, member in pairs(activeParty.members) do
+            if type(member) == "table" and not member.left then
+                if casterGUID and member.guid == casterGUID then
+                    return true
+                end
+                if keyLower and type(mKey) == "string" and mKey:lower() == keyLower then
+                    return true
+                end
             end
         end
     end
@@ -180,7 +218,7 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
     return false
 end
 
----@param casterGUID string
+---@param casterGUID? string
 ---@param sourceUnit? string
 ---@param playerKey string
 ---@return boolean
@@ -194,34 +232,143 @@ local function isGuildMate(casterGUID, sourceUnit, playerKey)
     if ns.Actions and ns.Actions.IsGuildMember and ns.Actions.IsGuildMember(playerKey, casterGUID) then
         return true
     end
-    if Safe.TryBool(_G["IsGuildMember"], casterGUID) then
+    if casterGUID and Safe.TryBool(_G["IsGuildMember"], casterGUID) then
         return true
     end
     return false
 end
 
----@param casterGUID string
+---@param casterGUID? string
+---@param playerKey? string
 ---@return boolean
-local function isFriendOrIgnored(casterGUID)
+local function isFriendOrIgnored(casterGUID, playerKey)
     if ns.Actions and ns.Actions.IsFriend then
-        ---@diagnostic disable-next-line: missing-fields
-        if ns.Actions.IsFriend(nil, { guid = casterGUID }) then
-            return true
+        if casterGUID then
+            ---@diagnostic disable-next-line: missing-fields
+            if ns.Actions.IsFriend(nil, { guid = casterGUID }) then
+                return true
+            end
+        elseif playerKey then
+            local storedPlayer = Store.GetPlayer and Store.GetPlayer(playerKey) or nil
+            if ns.Actions.IsFriend(playerKey, storedPlayer) then
+                return true
+            end
         end
     end
-    if C_FriendList and Safe.TryBool(C_FriendList.IsFriend, casterGUID) then
+    if casterGUID and C_FriendList and Safe.TryBool(C_FriendList.IsFriend, casterGUID) then
         return true
     end
-    if C_BattleNet then
+    if casterGUID and C_BattleNet then
         local ok, bnInfo = Safe.TryCall(C_BattleNet.GetAccountInfoByGUID, casterGUID)
         if ok and type(bnInfo) == "table" then
             return true
         end
     end
-    if C_FriendList and Safe.TryBool(C_FriendList.IsIgnoredByGuid, casterGUID) then
+    if casterGUID and C_FriendList and Safe.TryBool(C_FriendList.IsIgnoredByGuid, casterGUID) then
         return true
     end
+    if type(playerKey) == "string" and playerKey ~= "" and C_FriendList and C_FriendList.IsIgnored then
+        if Safe.TryBool(C_FriendList.IsIgnored, playerKey) then
+            return true
+        end
+        local _, shortName = Util.NormalizePlayer(playerKey)
+        if shortName and shortName ~= playerKey and Safe.TryBool(C_FriendList.IsIgnored, shortName) then
+            return true
+        end
+    end
     return false
+end
+
+---@param casterGUID? string
+---@param playerKey string
+---@param now number
+---@return boolean
+local function isOnThankCooldown(casterGUID, playerKey, now)
+    if casterGUID then
+        local prevAt = lastThankedAtByGuid[casterGUID]
+        if prevAt and (now - prevAt) < THANK_COOLDOWN_SECONDS then
+            return true
+        end
+    end
+    if type(playerKey) == "string" and playerKey ~= "" then
+        local prevKeyAt = lastThankedAtByKey[playerKey:lower()]
+        if prevKeyAt and (now - prevKeyAt) < THANK_COOLDOWN_SECONDS then
+            return true
+        end
+    end
+    return false
+end
+
+---@param casterGUID? string
+---@param playerKey string
+---@param now number
+local function recordThankCooldown(casterGUID, playerKey, now)
+    if casterGUID then
+        lastThankedAtByGuid[casterGUID] = now
+        pruneTimestampMap(lastThankedAtByGuid, now, THANK_COOLDOWN_SECONDS)
+    end
+    if type(playerKey) == "string" and playerKey ~= "" then
+        lastThankedAtByKey[playerKey:lower()] = now
+        pruneTimestampMap(lastThankedAtByKey, now, THANK_COOLDOWN_SECONDS)
+    end
+end
+
+---@param emoteTarget string
+local function scheduleThankEmote(emoteTarget)
+    local function sendThank()
+        if not canPerformAutoThank() then
+            return
+        end
+        Safe.TryCall(DoEmote, "THANK", emoteTarget)
+    end
+
+    if C_Timer and C_Timer.After then
+        C_Timer.After(pickThankDelay(), sendThank)
+    else
+        sendThank()
+    end
+end
+
+---@param rawName any
+---@return string? emoteTarget, string? playerKey, string? guid
+local function resolveNameIdentity(rawName)
+    local clean = Util.SafeString(rawName)
+    if not clean then
+        return nil, nil, nil
+    end
+    clean = Util.Trim(clean)
+    if clean == "" then
+        return nil, nil, nil
+    end
+
+    local dashPos = clean:find("-", 1, true)
+    local namePart = dashPos and clean:sub(1, dashPos - 1) or clean
+    local realmPart = dashPos and clean:sub(dashPos + 1) or ""
+    if namePart == "" then
+        return nil, nil, nil
+    end
+
+    local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
+    local ownCompact = ownRealm:gsub("%s+", "")
+    local targetCompact = (realmPart ~= "") and realmPart:gsub("%s+", "") or ""
+
+    local fullForKey = (targetCompact ~= "") and (namePart .. "-" .. targetCompact) or namePart
+    local playerKey = Util.NormalizePlayer(fullForKey)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return nil, nil, nil
+    end
+
+    local guid, isKnownNonPlayer = resolveTargetUnitGuid(playerKey:lower())
+    if isKnownNonPlayer then
+        return nil, nil, nil
+    end
+
+    local emoteTarget = namePart
+    if targetCompact ~= "" and ownCompact ~= "" and targetCompact:lower() ~= ownCompact:lower() then
+        emoteTarget = namePart .. "-" .. targetCompact
+    end
+
+    return emoteTarget, playerKey, guid
 end
 
 ---@param casterGUID string
@@ -317,13 +464,16 @@ local function processAddedAura(aura, now)
         return false
     end
 
-    local prevAt = lastThankedAtByGuid[casterGUID]
-    if prevAt and (now - prevAt) < THANK_COOLDOWN_SECONDS then
+    if isOnThankCooldown(casterGUID, "", now) then
         return false
     end
 
     local emoteTarget, playerKey = resolveCasterIdentity(casterGUID, sourceUnit)
     if not emoteTarget or not playerKey then
+        return false
+    end
+
+    if isOnThankCooldown(casterGUID, playerKey, now) then
         return false
     end
 
@@ -337,28 +487,15 @@ local function processAddedAura(aura, now)
     if isGuildMate(casterGUID, sourceUnit, playerKey) then
         return false
     end
-    if isFriendOrIgnored(casterGUID) then
+    if isFriendOrIgnored(casterGUID, playerKey) then
         return false
     end
     if wasRecentlyBuffedBySelf(casterGUID, playerKey, now) then
         return false
     end
 
-    lastThankedAtByGuid[casterGUID] = now
-    pruneTimestampMap(lastThankedAtByGuid, now, THANK_COOLDOWN_SECONDS)
-
-    local function sendThank()
-        if not canPerformAutoThank() then
-            return
-        end
-        Safe.TryCall(DoEmote, "THANK", emoteTarget)
-    end
-
-    if C_Timer and C_Timer.After then
-        C_Timer.After(pickThankDelay(), sendThank)
-    else
-        sendThank()
-    end
+    recordThankCooldown(casterGUID, playerKey, now)
+    scheduleThankEmote(emoteTarget)
 
     return true
 end
@@ -487,9 +624,125 @@ function AutoThank.OnUnitSpellcastFailed(unitTarget, castGUID)
     pendingOutgoingBuffs[castGUID] = nil
 end
 
+---@param inviter any
+---@return boolean tracked
+function AutoThank.OnResurrectRequest(inviter)
+    pendingResurrect = nil
+    if not canPerformAutoThank(true) then
+        return false
+    end
+    local emoteTarget, playerKey, guid = resolveNameIdentity(inviter)
+    if not emoteTarget or not playerKey then
+        return false
+    end
+    local selfInfo = guid and { guid = guid } or nil
+    ---@diagnostic disable-next-line: missing-fields
+    if Util.IsSelfPlayer(playerKey, selfInfo) then
+        return false
+    end
+    if isInPlayerGroup(guid, nil, playerKey) then
+        return false
+    end
+    if isGuildMate(guid, nil, playerKey) then
+        return false
+    end
+    if isFriendOrIgnored(guid, playerKey) then
+        return false
+    end
+
+    pendingResurrect = {
+        emoteTarget = emoteTarget,
+        playerKey = playerKey,
+        guid = guid,
+        receivedAt = getNow(),
+    }
+    return true
+end
+
+---@return boolean thanked
+function AutoThank.OnPlayerAlive()
+    local pending = pendingResurrect
+    if not pending then
+        return false
+    end
+    if Safe.TryBool(UnitIsDeadOrGhost, "player") then
+        return false
+    end
+    pendingResurrect = nil
+
+    local now = getNow()
+    if (now - pending.receivedAt) > RESURRECT_TTL_SECONDS then
+        return false
+    end
+    if not canPerformAutoThank() then
+        return false
+    end
+    if isOnThankCooldown(pending.guid, pending.playerKey, now) then
+        return false
+    end
+
+    recordThankCooldown(pending.guid, pending.playerKey, now)
+    scheduleThankEmote(pending.emoteTarget)
+    return true
+end
+
+---@param combatTextType any
+---@return boolean thanked
+function AutoThank.OnCombatTextUpdate(combatTextType)
+    if Util.HasSecret(combatTextType) or type(combatTextType) ~= "string" then
+        return false
+    end
+    if not HEAL_COMBAT_TEXT_TYPES[combatTextType] then
+        return false
+    end
+    if not canPerformAutoThank() then
+        return false
+    end
+
+    local getInfo = (C_CombatText and C_CombatText.GetCurrentEventInfo) or _G["GetCurrentCombatTextEventInfo"]
+    if type(getInfo) ~= "function" then
+        return false
+    end
+    local ok, casterName = Safe.TryCall(getInfo)
+    if not ok then
+        return false
+    end
+
+    local emoteTarget, playerKey, guid = resolveNameIdentity(casterName)
+    if not emoteTarget or not playerKey then
+        return false
+    end
+
+    local now = getNow()
+    if isOnThankCooldown(guid, playerKey, now) then
+        return false
+    end
+
+    local selfInfo = guid and { guid = guid } or nil
+    ---@diagnostic disable-next-line: missing-fields
+    if Util.IsSelfPlayer(playerKey, selfInfo) then
+        return false
+    end
+    if isInPlayerGroup(guid, nil, playerKey) then
+        return false
+    end
+    if isGuildMate(guid, nil, playerKey) then
+        return false
+    end
+    if isFriendOrIgnored(guid, playerKey) then
+        return false
+    end
+
+    recordThankCooldown(guid, playerKey, now)
+    scheduleThankEmote(emoteTarget)
+    return true
+end
+
 function AutoThank.ResetCooldowns()
     lastThankedAtByGuid = {}
+    lastThankedAtByKey = {}
     pendingOutgoingBuffs = {}
     recentBuffedByGuid = {}
     recentBuffedByKey = {}
+    pendingResurrect = nil
 end

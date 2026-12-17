@@ -855,6 +855,8 @@ function Mock.LoadSquawkerActions(ns)
         "Social/PlayerActions.lua",
         "Social/Presence.lua",
         "Social/AutoThank.lua",
+        "Social/WhisperInvite.lua",
+        "Social/Ding.lua",
         "Social/FriendsActions.lua",
         "Social/GuildActions.lua",
         "Social/GuildBankSync.lua",

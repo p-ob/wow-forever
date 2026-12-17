@@ -32,7 +32,8 @@ Handy things you can do in a conversation:
 - Click links to items, spells, quests, and achievements, and click web links to copy them.
 - Click the **Insert Link** button next to the message box to search and insert your active quests, bag items, equipped gear, current location, or map pin — or drag and drop an item or spell straight onto the message box.
 - Right-click a message to copy it or look up the sender.
-- In Guild, Officer, Party/Raid, and Direct Message conversations, right-click a message to add quick icon reactions (with counts and a tooltip showing who reacted) or **Reply** inline — other Squawker users see the quoted preview above your reply, while players without Squawker just see your normal chat message.
+- In Guild, Officer, Party/Raid, and Direct Message conversations, right-click a message to add quick icon reactions (Gratz!, Yes, Hype, Cheers, Loot, GG, and raid markers — with counts and a tooltip showing who reacted) or **Reply** inline — other Squawker users see the quoted preview above your reply, while players without Squawker just see your normal chat message.
+- When you or a guildmate/partymate running Squawker levels up, a celebratory **[Ding!]** milestone card appears in Guild and Party chat with a one-click **Gratz** reaction pill (with an optional setting to also post a normal chat ding).
 - Quiet noisy channels by folding repeated messages, or by collapsing, dimming, or hiding messages that match phrases you choose.
 - Use your usual slash commands (`/s`, `/y`, `/p`, `/w`, `/r`, `/roll`, `/me`, and more) right from the message box. Press `Tab` to cycle whisper targets and the up and down arrows to recall what you sent earlier.
 
@@ -85,7 +86,8 @@ Friends (character and Battle.net) are marked everywhere they appear, including 
 Open Settings with the gear icon or `/squawk settings`. Some of the options you can change:
 
 - **Appearance:** Font, font size, text outline, window opacity, and how transparent the window gets when you're not using it.
-- **Typing:** Use `Enter` or `/` to jump straight into the message box, use your Reply key to answer the last whisper, automatically step out of the message box (and undo stray movement letters) if you start moving or turning your camera while chat is still focused, choose whether to share when you're typing with other Squawker users in DMs, Party/Raid, and Guild chat, and optionally auto-thank strangers who buff you.
+- **Typing:** Use `Enter` or `/` to jump straight into the message box, use your Reply key to answer the last whisper, automatically step out of the message box (and undo stray movement letters) if you start moving or turning your camera while chat is still focused, and choose whether to share when you're typing with other Squawker users in DMs, Party/Raid, and Guild chat.
+- **Social & Party:** Share Squawker level-up Ding cards (and optionally announce level-ups in normal Guild/Party chat), auto-invite friends or guildmates who whisper a keyword (such as `inv`, `invite`, or `+1`), auto-thank strangers who buff, heal, or resurrect you, and auto-accept quests shared by your party.
 - **Alerts:** Sounds for whispers and party messages, name and keyword highlighting, and Battle.net friend online and offline notices.
 - **Noise control:** Fold repeated messages, filter public channels by phrase, and capture or skip NPC dialogue.
 - **Behavior:** Auto-collapse in combat, lock the window position, switch between automatic responsive, horizontal, or vertical (stacked) chat layouts for portrait or secondary monitors, show or hide the minimap button, and hide the default Blizzard chat and damage meter windows.

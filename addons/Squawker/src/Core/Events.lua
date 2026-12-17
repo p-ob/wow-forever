@@ -761,6 +761,9 @@ function HANDLERS.PLAYER_LEVEL_UP(_, level, hpDelta, powerDelta, _, _, strDelta,
     local msg = string.format("Congratulations! You reached level %d!%s", level, suffix)
     local recorded, threadId, isSelf = Store.RecordSystemMessage("level", msg, "", nil, nil)
     handleRecordedMessage(recorded, threadId, isSelf)
+    if ns.Ding and ns.Ding.OnPlayerLevelUp then
+        ns.Ding.OnPlayerLevelUp(level)
+    end
 end
 
 function HANDLERS.CHAT_MSG_SYSTEM(_, text, _, _, _, _, _, _, _, _, _, lineID)
@@ -1092,6 +1095,26 @@ end
 HANDLERS.UNIT_SPELLCAST_FAILED = onUnitSpellcastFailed
 HANDLERS.UNIT_SPELLCAST_INTERRUPTED = onUnitSpellcastFailed
 
+function HANDLERS.RESURRECT_REQUEST(_, inviter)
+    if ns.AutoThank and ns.AutoThank.OnResurrectRequest then
+        ns.AutoThank.OnResurrectRequest(inviter)
+    end
+end
+
+local function onPlayerAlive()
+    if ns.AutoThank and ns.AutoThank.OnPlayerAlive then
+        ns.AutoThank.OnPlayerAlive()
+    end
+end
+HANDLERS.PLAYER_ALIVE = onPlayerAlive
+HANDLERS.PLAYER_UNGHOST = onPlayerAlive
+
+function HANDLERS.COMBAT_TEXT_UPDATE(_, combatTextType)
+    if ns.AutoThank and ns.AutoThank.OnCombatTextUpdate then
+        ns.AutoThank.OnCombatTextUpdate(combatTextType)
+    end
+end
+
 function HANDLERS.CHAT_MSG_CHANNEL(_, text, playerName, _, channelName, _, _, _, _, channelBaseName, _, lineID, guid)
     if Util.HasSecret(text, playerName, channelName, channelBaseName, lineID, guid) then
         return
@@ -1165,6 +1188,9 @@ local function onBNetWhisperEvent(event, text, playerName, _, _, _, _, _, _, _, 
     local recorded, threadId, isSelf = Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnSenderID, text, isOutgoing, lineID)
     if not isOutgoing and threadId and ns.Typing and ns.Typing.ClearSender then
         ns.Typing.ClearSender(threadId, bnetKey)
+    end
+    if not isOutgoing and ns.WhisperInvite and ns.WhisperInvite.OnBNetWhisper then
+        ns.WhisperInvite.OnBNetWhisper(text, bnetKey, displayName, bnSenderID)
     end
     handleRecordedMessage(recorded, threadId, isSelf, text)
 end
@@ -1280,6 +1306,9 @@ for ev, chan in pairs(SIMPLE_CHAT_EVENTS) do
         local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, chan, chan, guid, lineID, nil, subtype)
         if not isSelf and threadId and ns.Typing and ns.Typing.ClearSender then
             ns.Typing.ClearSender(threadId, playerName)
+        end
+        if ev == "CHAT_MSG_WHISPER" and not isSelf and ns.WhisperInvite and ns.WhisperInvite.OnWhisper then
+            ns.WhisperInvite.OnWhisper(text, playerName, guid)
         end
         handleRecordedMessage(recorded, threadId, isSelf, text)
     end
@@ -1486,6 +1515,10 @@ local SAFE_REGISTER_EVENTS = {
     PLAYER_STARTED_LOOKING = true,
     PLAYER_STARTED_TURNING = true,
     PLAYER_STARTED_MOVING = true,
+    RESURRECT_REQUEST = true,
+    PLAYER_ALIVE = true,
+    PLAYER_UNGHOST = true,
+    COMBAT_TEXT_UPDATE = true,
 }
 for ev in pairs(BOSS_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
 for ev in pairs(BG_SYSTEM_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end

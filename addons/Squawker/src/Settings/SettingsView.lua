@@ -69,6 +69,33 @@ local function openChatLayoutMenu(anchor)
     end, { anchor = anchor })
 end
 
+local WHISPER_INVITE_SCOPE_OPTIONS = {
+    { value = "both", label = "Friends & Guild" },
+    { value = "guild", label = "Guildmates Only" },
+    { value = "friends", label = "Friends Only" },
+}
+
+---@return string
+local function formatWhisperInviteScopeLabel()
+    local cur = Store.GetWhisperInviteScope and Store.GetWhisperInviteScope() or "both"
+    for i = 1, #WHISPER_INVITE_SCOPE_OPTIONS do
+        if WHISPER_INVITE_SCOPE_OPTIONS[i].value == cur then
+            return WHISPER_INVITE_SCOPE_OPTIONS[i].label
+        end
+    end
+    return "Friends & Guild"
+end
+
+local function openWhisperInviteScopeMenu(anchor)
+    local cur = Store.GetWhisperInviteScope and Store.GetWhisperInviteScope() or "both"
+    Widgets.ShowSelectMenu("Whisper-Invite Allowed", WHISPER_INVITE_SCOPE_OPTIONS, cur, function(val)
+        if Store.SetWhisperInviteScope then
+            Store.SetWhisperInviteScope(val)
+        end
+        SettingsWindow.Refresh()
+    end, { anchor = anchor })
+end
+
 ---@return string
 local function formatFilterModeLabel()
     local cur = Store.GetFilterMode and Store.GetFilterMode() or "collapse"
@@ -562,6 +589,28 @@ function SettingsWindow.Refresh()
     if ui.autoThankBuffsCheck then
         ui.autoThankBuffsCheck.checked = Store.GetAutoThankStrangerBuffs and Store.GetAutoThankStrangerBuffs() or false
         ui.autoThankBuffsCheck.setChecked(ui.autoThankBuffsCheck.checked)
+    end
+    if ui.shareDingCheck then
+        ui.shareDingCheck.checked = (Store.GetShareDingMilestones == nil) or Store.GetShareDingMilestones()
+        ui.shareDingCheck.setChecked(ui.shareDingCheck.checked)
+    end
+    if ui.dingNormalChatCheck then
+        ui.dingNormalChatCheck.checked = Store.GetDingNormalChat and Store.GetDingNormalChat() or false
+        ui.dingNormalChatCheck.setChecked(ui.dingNormalChatCheck.checked)
+    end
+    if ui.whisperInviteCheck then
+        ui.whisperInviteCheck.checked = Store.GetWhisperInviteEnabled and Store.GetWhisperInviteEnabled() or false
+        ui.whisperInviteCheck.setChecked(ui.whisperInviteCheck.checked)
+    end
+    if ui.whisperInviteScopeDropdown then
+        ui.whisperInviteScopeDropdown.setValue(formatWhisperInviteScopeLabel())
+    end
+    if ui.whisperInviteKeywordsInput and ui.whisperInviteKeywordsInput.editBox and not ui.whisperInviteKeywordsInput.editBox:HasFocus() then
+        local invText = Store.GetWhisperInviteKeywordsText and Store.GetWhisperInviteKeywordsText() or ""
+        ui.whisperInviteKeywordsInput.editBox:SetText(invText)
+        if ui.whisperInviteKeywordsInput.placeholder then
+            ui.whisperInviteKeywordsInput.placeholder:SetShown(invText == "")
+        end
     end
     if ui.mentionsCheck then
         ui.mentionsCheck.checked = Store.GetHighlightMentions()
@@ -1243,15 +1292,119 @@ function SettingsWindow.Mount(parentPane)
     ui.autoThankBuffsCheck, y = createCheckboxRow(
         frame,
         y,
-        "Auto-thank strangers who buff you",
-        "Auto-Thank Stranger Buffs",
-        "Automatically performs a /thank emote after a short random delay when a player outside your party, raid, guild, and friends list casts a buff on you (60s cooldown per player).",
+        "Auto-thank strangers who buff, heal, or rez you",
+        "Auto-Thank Strangers",
+        "Automatically performs a /thank emote after a short random delay when a player outside your party, raid, guild, and friends list buffs, heals, or resurrects you (60s cooldown per player).",
         function(checked)
             if Store.SetAutoThankStrangerBuffs then
                 Store.SetAutoThankStrangerBuffs(checked)
             end
         end
     )
+
+    ui.shareDingCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Share level-up Ding cards with Squawker users",
+        "Squawker Ding Cards",
+        "Shows a level-up milestone card with a one-click Gratz reaction in Guild and Party chat for other Squawker users without adding noise to standard chat.",
+        function(checked)
+            if Store.SetShareDingMilestones then
+                Store.SetShareDingMilestones(checked)
+            end
+        end
+    )
+
+    ui.dingNormalChatCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Also announce level-ups in normal Guild/Party chat",
+        "Announce Ding in Standard Chat",
+        "Optionally posts a standard 'Ding! Level N!' message to Guild and/or Party chat whenever you level up.",
+        function(checked)
+            if Store.SetDingNormalChat then
+                Store.SetDingNormalChat(checked)
+            end
+        end
+    )
+
+    ui.whisperInviteCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Auto-invite on whisper keyword",
+        "Whisper-to-Invite",
+        "Automatically invites allowed players to your party or raid when they whisper an exact invite keyword (when you are ungrouped, group leader, or raid assistant).",
+        function(checked)
+            if Store.SetWhisperInviteEnabled then
+                Store.SetWhisperInviteEnabled(checked)
+            end
+        end
+    )
+
+    ui.whisperInviteScopeDropdown, y = createDropdownRow(
+        frame,
+        y + 2,
+        "Whisper-Invite Allowed",
+        "Whisper-Invite Scope",
+        "Choose who can trigger Whisper-to-Invite: Friends (character & Battle.net) and Guildmates, Guildmates only, or Friends only.",
+        openWhisperInviteScopeMenu
+    )
+
+    local invRow = CreateFrame("Frame", nil, frame)
+    invRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -(y + 2))
+    invRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -(y + 2))
+    invRow:SetHeight(24)
+
+    local invLabel = invRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    invLabel:SetPoint("LEFT", invRow, "LEFT", 2, 0)
+    invLabel:SetWidth(94)
+    invLabel:SetJustifyH("LEFT")
+    invLabel:SetText("Invite Keywords")
+    invLabel:SetTextColor(0.86, 0.80, 0.68)
+
+    local function saveWhisperInviteKeywords()
+        if not ui.whisperInviteKeywordsInput or not ui.whisperInviteKeywordsInput.editBox then
+            return
+        end
+        if Store.SetWhisperInviteKeywords then
+            Store.SetWhisperInviteKeywords(ui.whisperInviteKeywordsInput.editBox:GetText() or "")
+        end
+        local normalized = Store.GetWhisperInviteKeywordsText and Store.GetWhisperInviteKeywordsText() or ""
+        ui.whisperInviteKeywordsInput.editBox:SetText(normalized)
+        if ui.whisperInviteKeywordsInput.placeholder then
+            ui.whisperInviteKeywordsInput.placeholder:SetShown(normalized == "")
+        end
+    end
+
+    local invSaveBtn = Widgets.CreateActionButton(invRow, "Save", function()
+        saveWhisperInviteKeywords()
+        if ui.whisperInviteKeywordsInput and ui.whisperInviteKeywordsInput.editBox then
+            ui.whisperInviteKeywordsInput.editBox:ClearFocus()
+        end
+    end)
+    invSaveBtn:SetSize(46, 22)
+    invSaveBtn:SetPoint("RIGHT", invRow, "RIGHT", 0, 0)
+
+    ui.whisperInviteKeywordsInput = Widgets.CreateTextInput(invRow, {
+        placeholder = "e.g. inv, invite, +1",
+        maxLetters = 120,
+        onEnter = function()
+            saveWhisperInviteKeywords()
+            if ui.whisperInviteKeywordsInput and ui.whisperInviteKeywordsInput.editBox then
+                ui.whisperInviteKeywordsInput.editBox:ClearFocus()
+            end
+        end,
+        onBlur = saveWhisperInviteKeywords,
+    })
+    ui.whisperInviteKeywordsInput:SetHeight(22)
+    ui.whisperInviteKeywordsInput:SetPoint("LEFT", invLabel, "RIGHT", 6, 0)
+    ui.whisperInviteKeywordsInput:SetPoint("RIGHT", invSaveBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(
+        invRow,
+        "Whisper-to-Invite Keywords",
+        "Comma-separated exact whisper words that trigger an automatic party invite (default: inv, invite, +1)."
+    )
+    y = y + 30
 
     -- Section 6: Blizzard UI
     y = createSectionHeader(frame, y, "BLIZZARD UI")

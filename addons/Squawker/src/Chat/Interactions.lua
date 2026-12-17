@@ -15,7 +15,12 @@ Interactions.MAX_REPLY_SNIPPET_LEN = 90
 
 ---@type SquawkerReactionDef[]
 Interactions.REACTIONS = {
+    { id = "gratz", label = "Gratz!", icon = "Interface\\GroupFrame\\UI-Group-LeaderIcon" },
     { id = "check", label = "Yes", icon = "Interface\\RaidFrame\\ReadyCheck-Ready" },
+    { id = "fire", label = "Hype", icon = "Interface\\Icons\\Spell_Fire_Fire" },
+    { id = "cheers", label = "Cheers", icon = "Interface\\Icons\\INV_Drink_05" },
+    { id = "loot", label = "Loot", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
+    { id = "gg", label = "GG", icon = "Interface\\Icons\\Ability_DualWield" },
     { id = "star", label = "Star", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1" },
     { id = "skull", label = "Skull", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8" },
     { id = "diamond", label = "Diamond", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_3" },
@@ -394,6 +399,92 @@ function Interactions.ToggleReaction(threadId, msgId, reactionId, opts)
     return true, true
 end
 
+---@param merged table<string, table<string, SquawkerReactionActor>>
+---@return SquawkerReactionSummary[]
+local function buildReactionSummaries(merged)
+    ---@type SquawkerReactionSummary[]
+    local out = {}
+    for i = 1, #Interactions.REACTIONS do
+        local def = Interactions.REACTIONS[i]
+        local actorsMap = merged[def.id]
+        if actorsMap then
+            ---@type string[]
+            local names = {}
+            local reactedBySelf = false
+            for _, actor in pairs(actorsMap) do
+                table.insert(names, actor.name or "Someone")
+                if actor.isSelf then
+                    reactedBySelf = true
+                end
+            end
+            if #names > 0 then
+                table.sort(names, function(a, b)
+                    return a:lower() < b:lower()
+                end)
+                table.insert(out, {
+                    id = def.id,
+                    label = def.label,
+                    icon = def.icon,
+                    count = #names,
+                    reactedBySelf = reactedBySelf,
+                    actors = names,
+                })
+            end
+        end
+    end
+    return out
+end
+
+---Returns aggregated reactions for a specific deterministic message ID (e.g. Ding milestone cards).
+---@param threadId string
+---@param msgId string
+---@param includeGratzStarter? boolean
+---@return SquawkerReactionSummary[]
+function Interactions.GetReactionsForId(threadId, msgId, includeGratzStarter)
+    ---@type table<string, table<string, SquawkerReactionActor>>
+    local merged = {}
+    if type(threadId) == "string" and threadId ~= "" and type(msgId) == "string" and msgId ~= "" then
+        local tMap = reactionsByThread[threadId]
+        local mMap = tMap and tMap[msgId] or nil
+        if mMap then
+            for reactionId, rMap in pairs(mMap) do
+                if Interactions.REACTION_BY_ID[reactionId] then
+                    merged[reactionId] = rMap
+                end
+            end
+        end
+    end
+
+    local out = buildReactionSummaries(merged)
+    if includeGratzStarter then
+        local gratzDef = Interactions.REACTION_BY_ID["gratz"]
+        if gratzDef then
+            local foundGratz = nil
+            for i = 1, #out do
+                if out[i].id == "gratz" then
+                    foundGratz = out[i]
+                    break
+                end
+            end
+            if foundGratz then
+                foundGratz.displayText = "Gratz " .. tostring(foundGratz.count)
+            else
+                table.insert(out, 1, {
+                    id = gratzDef.id,
+                    label = gratzDef.label,
+                    icon = gratzDef.icon,
+                    count = 0,
+                    displayText = "Gratz",
+                    hintText = "Click to congratulate!",
+                    reactedBySelf = false,
+                    actors = {},
+                })
+            end
+        end
+    end
+    return out
+end
+
 ---Returns aggregated reaction pills for a message (checking +/- 1 bucket for clock skew).
 ---@param threadId? string
 ---@param senderKey? string
@@ -445,37 +536,7 @@ function Interactions.GetReactionsForMessage(threadId, senderKey, timestamp, raw
         return {}, matchedId
     end
 
-    ---@type SquawkerReactionSummary[]
-    local out = {}
-    for i = 1, #Interactions.REACTIONS do
-        local def = Interactions.REACTIONS[i]
-        local actorsMap = merged[def.id]
-        if actorsMap then
-            ---@type string[]
-            local names = {}
-            local reactedBySelf = false
-            for _, actor in pairs(actorsMap) do
-                table.insert(names, actor.name or "Someone")
-                if actor.isSelf then
-                    reactedBySelf = true
-                end
-            end
-            if #names > 0 then
-                table.sort(names, function(a, b)
-                    return a:lower() < b:lower()
-                end)
-                table.insert(out, {
-                    id = def.id,
-                    label = def.label,
-                    icon = def.icon,
-                    count = #names,
-                    reactedBySelf = reactedBySelf,
-                    actors = names,
-                })
-            end
-        end
-    end
-    return out, matchedId
+    return buildReactionSummaries(merged), matchedId
 end
 
 ---@param threadId string

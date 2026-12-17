@@ -93,6 +93,11 @@
 ---@field showWhatsNew? boolean
 ---@field lastSeenVersion? string
 ---@field autoThankStrangerBuffs? boolean
+---@field shareDingMilestones? boolean
+---@field dingNormalChat? boolean
+---@field whisperInviteEnabled? boolean
+---@field whisperInviteScope? "both"|"guild"|"friends"
+---@field whisperInviteKeywords? string[]
 
 ---@class SquawkerMessage
 ---@field t integer Unix timestamp
@@ -357,12 +362,16 @@
 
 ---@class SquawkerGuildNotice
 ---@field t integer
----@field kind "motd"|"achievement"
+---@field kind "motd"|"achievement"|"ding"
 ---@field m string
 ---@field owner? string
 ---@field senderKey? string
 ---@field senderName? string
 ---@field senderClass? string
+---@field dingId? string
+---@field level? integer
+---@field zone? string
+---@field classToken? string
 
 ---@class SquawkerDMStatusReply
 ---@field t integer
@@ -445,6 +454,10 @@
 ---@field m string
 ---@field _preReset? boolean
 ---@field backfilled? boolean Shared by a groupmate after a mid-run join or /reload
+---@field dingId? string
+---@field level? integer
+---@field zone? string
+---@field classToken? string
 
 ---@class SquawkerPartyThread
 ---@field id string
@@ -892,18 +905,29 @@
 ---@field SetAutoAcceptSharedQuests fun(enabled: boolean)
 ---@field GetAutoThankStrangerBuffs fun(): boolean
 ---@field SetAutoThankStrangerBuffs fun(enabled: boolean)
+---@field GetShareDingMilestones fun(): boolean
+---@field SetShareDingMilestones fun(enabled: boolean)
+---@field GetDingNormalChat fun(): boolean
+---@field SetDingNormalChat fun(enabled: boolean)
+---@field GetWhisperInviteEnabled fun(): boolean
+---@field SetWhisperInviteEnabled fun(enabled: boolean)
+---@field GetWhisperInviteScope fun(): "both"|"guild"|"friends"
+---@field SetWhisperInviteScope fun(scope?: string)
+---@field GetWhisperInviteKeywords fun(): string[]
+---@field GetWhisperInviteKeywordsText fun(): string
+---@field SetWhisperInviteKeywords fun(input: string|string[]|nil): string[]
 ---@field IsFriendPinned fun(pinKey?: string): boolean
 ---@field ToggleFriendPinned fun(pinKey?: string): boolean
 ---@field GetMessageTotals fun(): integer, integer
 ---@field GetGuildNotices fun(searchQuery?: string): SquawkerGuildNotice[]
----@field RecordGuildNotice fun(kind: string, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?
+---@field RecordGuildNotice fun(kind: string, text: string, playerName?: string, guid?: string, lineID?: integer, extra?: table): boolean, string?
 ---@field RecordDMStatusReply fun(kind: string, playerName: string, text: string, guid?: string, lineID?: integer): boolean, string?
 -- Party Threads & Loot (Party/Store.lua, Party/LootStore.lua)
 ---@field CleanupPartyMembers fun()
 ---@field ArchiveActiveParty fun(category?: integer)
 ---@field SyncActiveParty fun(partyGUID?: string, forceCreate?: boolean, category?: integer): SquawkerPartyThread?, boolean?
 ---@field RecordPartyMessage fun(senderKey: string, senderName: string, senderClass?: string, text: string, chatType?: string, lineID?: integer): string?
----@field RecordPartySystemMessage fun(text: string, chatType?: string): string?
+---@field RecordPartySystemMessage fun(text: string, chatType?: string, extra?: table, category?: integer): string?
 ---@field RecordPartyRollChat fun(text: string): boolean
 ---@field GetActiveParty fun(category?: integer): SquawkerPartyThread?
 ---@field GetActiveParties fun(): SquawkerPartyThread[]
@@ -1513,6 +1537,8 @@
 ---@field label string
 ---@field icon string
 ---@field count integer
+---@field displayText? string
+---@field hintText? string
 ---@field reactedBySelf boolean
 ---@field actors string[]
 
@@ -1554,6 +1580,8 @@
 ---@field Interactions? SquawkerInteractions
 ---@field FocusGuard? SquawkerFocusGuard
 ---@field AutoThank? SquawkerAutoThank
+---@field WhisperInvite? SquawkerWhisperInvite
+---@field Ding? SquawkerDing
 ---@field GuildBankSync? SquawkerGuildBankSync
 ---@field PartyBackfill? SquawkerPartyBackfill
 ---@field Store SquawkerStore
