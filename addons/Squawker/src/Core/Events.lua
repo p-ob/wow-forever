@@ -376,6 +376,14 @@ local DAMAGE_METER_EVENTS = {
     "DAMAGE_METER_RESET",
 }
 
+local QUEST_SESSION_EVENTS = {
+    "QUEST_SESSION_CREATED",
+    "QUEST_SESSION_DESTROYED",
+    "QUEST_SESSION_JOINED",
+    "QUEST_SESSION_LEFT",
+    "QUEST_SESSION_ENABLED_STATE_CHANGED",
+}
+
 ---@type string[]
 local VOICE_EVENTS = {
     "VOICE_CHAT_CHANNEL_JOINED",
@@ -1285,6 +1293,18 @@ HANDLERS.UNIT_NAME_UPDATE = function(_, unitTarget)
         schedulePartySync()
     end
 end
+HANDLERS.UNIT_PHASE = function(_, unitTarget)
+    if Util.HasSecret(unitTarget) or type(unitTarget) ~= "string" then
+        return
+    end
+    if not (unitTarget == "player" or unitTarget:match("^party%d+$") or unitTarget:match("^raid%d+$")) then
+        return
+    end
+    if isInAnyGroup() then
+        schedulePartySync()
+    end
+end
+for i = 1, #QUEST_SESSION_EVENTS do HANDLERS[QUEST_SESSION_EVENTS[i]] = schedulePartySync end
 HANDLERS.ZONE_CHANGED_NEW_AREA = function()
     if ns._ChatUI and ns._ChatUI.RecordLiveZone then
         ns._ChatUI.RecordLiveZone(getCurrentZoneName())
@@ -1519,7 +1539,9 @@ local SAFE_REGISTER_EVENTS = {
     PLAYER_ALIVE = true,
     PLAYER_UNGHOST = true,
     COMBAT_TEXT_UPDATE = true,
+    UNIT_PHASE = true,
 }
+for i = 1, #QUEST_SESSION_EVENTS do SAFE_REGISTER_EVENTS[QUEST_SESSION_EVENTS[i]] = true end
 for ev in pairs(BOSS_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
 for ev in pairs(BG_SYSTEM_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end
 for ev in pairs(NPC_CHAT_EVENTS) do SAFE_REGISTER_EVENTS[ev] = true end

@@ -169,6 +169,48 @@ local function openMemberContextMenu(party, member)
     end
 
     local memberGuid = member.guid or (mp and mp.guid)
+    local phaseInfo = (party.active and not member.left and not isSelf and member.phaseReason ~= nil and Actions.GetPhaseReasonInfo)
+        and Actions.GetPhaseReasonInfo(member.phaseReason)
+        or nil
+    if phaseInfo then
+        local syncState = Actions.GetPartySyncState and Actions.GetPartySyncState() or nil
+        local addedPhaseDivider = false
+        local function ensurePhaseDivider()
+            if not addedPhaseDivider then
+                table.insert(items, { isDivider = true })
+                addedPhaseDivider = true
+            end
+        end
+        if (member.phaseReason == 0 or member.phaseReason == 3) and syncState and syncState.canStart and not syncState.exists and Actions.StartPartySync then
+            ensurePhaseDivider()
+            table.insert(items, {
+                label = "Start Party Sync (Align Phase)",
+                color = Theme.GOLD_HIGHLIGHT,
+                onClick = function()
+                    Actions.StartPartySync()
+                end,
+            })
+        elseif (member.phaseReason == 0 or member.phaseReason == 3) and syncState and syncState.exists and syncState.canStop and Actions.StopPartySync then
+            ensurePhaseDivider()
+            table.insert(items, {
+                label = "Stop Party Sync",
+                onClick = function()
+                    Actions.StopPartySync()
+                end,
+            })
+        end
+        if member.phaseReason == 1 and Actions.IsSelfGroupLeader and Actions.IsSelfGroupLeader() and Actions.PromoteMemberToLeader then
+            ensurePhaseDivider()
+            table.insert(items, {
+                label = "Promote to Leader (Join Their Shard)",
+                color = Theme.GOLD_HIGHLIGHT,
+                onClick = function()
+                    Actions.PromoteMemberToLeader(member.key, displayName, member.guid)
+                end,
+            })
+        end
+    end
+
     local voiceState = (party.active and not member.left and Actions.GetMemberVoiceState)
         and Actions.GetMemberVoiceState(memberGuid)
         or nil
@@ -925,12 +967,21 @@ function ChatUI.RenderPartyRoster(party)
             elseif mp and mp.guild and mp.guild ~= "" then
                 table.insert(subParts, "|cff6fd68a<" .. mp.guild .. ">|r")
             end
+            local phaseInfo = (party.active and not isDeparted and not isOffline and m.phaseReason ~= nil and Actions.GetPhaseReasonInfo)
+                and Actions.GetPhaseReasonInfo(m.phaseReason)
+                or nil
+            if phaseInfo then
+                table.insert(subParts, "|cffc59bff" .. phaseInfo.label .. "|r")
+            end
             if #subParts == 0 then
                 table.insert(subParts, party.active and "In group" or "Party member")
             end
             card.subText:SetText("|cff8c96a6" .. table.concat(subParts, " · ") .. "|r")
         end
 
+        local phaseTagInfo = (party.active and not isDeparted and not isOffline and m.phaseReason ~= nil and Actions.GetPhaseReasonInfo)
+            and Actions.GetPhaseReasonInfo(m.phaseReason)
+            or nil
         local rState = party.active and Store.GetMemberReadyState(m.key) or nil
         local statusTag = nil
         if rState == "ready" then
@@ -945,6 +996,8 @@ function ChatUI.RenderPartyRoster(party)
             statusTag = "|cff40ff40SPK|r"
         elseif voiceState and voiceState.isMuted then
             statusTag = "|cffff5555MUTE|r"
+        elseif phaseTagInfo then
+            statusTag = "|cffc59bff" .. phaseTagInfo.tag .. "|r"
         elseif voiceState and voiceState.inVoice then
             statusTag = "|cff52c8ffVC|r"
         end

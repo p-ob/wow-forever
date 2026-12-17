@@ -760,6 +760,34 @@ return function(T)
                 ns.Actions.GetShareableQuests = origGetQuests
                 _G.GetQuestDifficultyColor = origDiffColor
 
+                -- Party Sync item appears in Group menu when available or active
+                local origGetSync = ns.Actions.GetPartySyncState
+                local origStartSync = ns.Actions.StartPartySync
+                local origStopSync = ns.Actions.StopPartySync
+                ns.Actions.GetPartySyncState = function()
+                    return { exists = false, joined = false, canStart = true, canStop = false, pending = false }
+                end
+                ns.Actions.StartPartySync = function() table.insert(actionLog, "sync:start") return true end
+                ns.Actions.StopPartySync = function() table.insert(actionLog, "sync:stop") return true end
+                local syncStartItems = ChatUI.BuildPartyActionsMenuItems()
+                local startSyncBtn = findItem(syncStartItems, "Start Party Sync")
+                T.assertNotNil(startSyncBtn, "Group menu shows Start Party Sync when available")
+                startSyncBtn.onClick()
+                T.assertEqual(actionLog[#actionLog], "sync:start", "clicking Start Party Sync invokes StartPartySync")
+
+                ns.Actions.GetPartySyncState = function()
+                    return { exists = true, joined = true, canStart = false, canStop = true, pending = false }
+                end
+                local syncStopItems = ChatUI.BuildPartyActionsMenuItems()
+                local stopSyncBtn = findItem(syncStopItems, "|cff40ff40Stop Party Sync|r")
+                T.assertNotNil(stopSyncBtn, "Group menu shows Stop Party Sync when active")
+                stopSyncBtn.onClick()
+                T.assertEqual(actionLog[#actionLog], "sync:stop", "clicking Stop Party Sync invokes StopPartySync")
+
+                ns.Actions.GetPartySyncState = origGetSync
+                ns.Actions.StartPartySync = origStartSync
+                ns.Actions.StopPartySync = origStopSync
+
                 -- 3. Group leader: Roster bar shows both Invite and Rules dropdown; Rules menu supports loot/convert and two-step Reset Instances
                 isLeader = true
                 ChatUI.RenderPartyRoster(party)
@@ -795,7 +823,7 @@ return function(T)
 
                 T.assertEqual(
                     table.concat(actionLog, ","),
-                    "ready,pull:10,rolepoll,pull:0,share:all,share:zone,method:2,thresh:3,convert,resetinst",
+                    "ready,pull:10,rolepoll,pull:0,share:all,share:zone,sync:start,sync:stop,method:2,thresh:3,convert,resetinst",
                     "all Group and Rules menu actions dispatched in order"
                 )
             end,

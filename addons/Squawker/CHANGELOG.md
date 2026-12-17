@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Abilities tab in Insert Link picker & Squawker spell-link enrichment**:
   - Added an **Abilities** tab to the chat compose **Insert Link** popover (`Quests | Bags | Equipped | Abilities`) listing known spellbook and pet abilities with rank/school subtext, spell hover tooltips, cross-tab search, and click/Shift-click insertion.
   - Added out-of-band spell-link enrichment (`SPL` over `Core/Comm.lua`) so Squawker users in Guild, Officer, Party/Raid, and DMs see clickable blue `[Ability]` tooltips even when WoW: Forever's chat server strips `|Hspell:` links to plain text, and reconciled stripped spell-link echoes immediately with zero duplicate lines.
+- **Party Sync & live phase/shard mismatch badges**:
+  - Added **Start Party Sync** / **Stop Party Sync** (`C_QuestSession`) to the Party header **Group** menu whenever Party Sync is available or active, plus live refresh on `QUEST_SESSION_*` and `UNIT_PHASE` events.
+  - Added live `PHASED` / `SHARD` / `WAR MODE` / `TIMELINE` badges and reason labels (`UnitPhaseReason`) to Party Roster member cards, with contextual right-click actions to **Start Party Sync (Align Phase)** on quest-phased members or **Promote to Leader (Join Their Shard)** on sharded members.
 - **Squawker-to-Squawker Ding milestone cards & richer reaction palette**:
   - Leveling up now shares a lightweight `[Ding!]` milestone card with Guild and Party members running Squawker (enabled by default; zero noise in standard chat for non-Squawker players), complete with a one-click **Gratz** reaction pill that tallies congratulations across peers.
   - Added an opt-in **Also announce level-ups in normal Guild/Party chat** setting (**Settings → Social & Party**) for players who also want a classic `"Ding! Level N!"` message in standard chat.

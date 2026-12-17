@@ -450,5 +450,59 @@ return function(T)
                 T.assertEqual(hiddenPopups[1], "QUEST_ACCEPT", "hides QUEST_ACCEPT static popup")
             end,
         },
+        {
+            name = "Party Sync state, start/stop actions, and UnitPhaseReason descriptions work cleanly",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                local startCalls, stopCalls = 0, 0
+                local sessionExists, canStart, canStop = false, true, false
+                _G.C_QuestSession = {
+                    Exists = function() return sessionExists end,
+                    HasJoined = function() return sessionExists end,
+                    CanStart = function() return canStart end,
+                    CanStop = function() return canStop end,
+                    HasPendingCommand = function() return false end,
+                    RequestSessionStart = function()
+                        startCalls = startCalls + 1
+                        sessionExists = true
+                        canStart = false
+                        canStop = true
+                    end,
+                    RequestSessionStop = function()
+                        stopCalls = stopCalls + 1
+                        sessionExists = false
+                        canStart = true
+                        canStop = false
+                    end,
+                }
+
+                -- Requires being in a group to start
+                Mock.SetState({ inGroup = false })
+                T.assertFalse(ns.Actions.StartPartySync(), "cannot start Party Sync while solo")
+                T.assertEqual(startCalls, 0, "RequestSessionStart not called solo")
+
+                Mock.SetState({ inGroup = true })
+                local st1 = ns.Actions.GetPartySyncState()
+                T.assertTrue(st1.canStart and not st1.exists, "reports canStart before session")
+                T.assertTrue(ns.Actions.StartPartySync(), "starts Party Sync when in group and allowed")
+                T.assertEqual(startCalls, 1, "RequestSessionStart called once")
+
+                local st2 = ns.Actions.GetPartySyncState()
+                T.assertTrue(st2.exists and st2.canStop, "reports active and canStop after starting")
+                T.assertTrue(ns.Actions.StopPartySync(), "stops Party Sync")
+                T.assertEqual(stopCalls, 1, "RequestSessionStop called once")
+
+                -- Phase reason lookup
+                local questPhase = ns.Actions.GetPhaseReasonInfo(0)
+                T.assertNotNil(questPhase, "reason 0 returns quest phasing info")
+                T.assertEqual(questPhase.tag, "PHASED", "reason 0 tag is PHASED")
+                local shardPhase = ns.Actions.GetPhaseReasonInfo(1)
+                T.assertEqual(shardPhase.tag, "SHARD", "reason 1 tag is SHARD")
+                T.assertNil(ns.Actions.GetPhaseReasonInfo(nil), "nil reason returns nil")
+            end,
+        },
     })
 end
