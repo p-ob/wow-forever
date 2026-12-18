@@ -250,9 +250,7 @@ function WhisperInvite.OnWhisper(text, playerName, guid)
     if prevAt and (now - prevAt) < INVITE_COOLDOWN_SECONDS then
         return false
     end
-    local hasInviteAction = (ns.Actions and ns.Actions.InvitePlayer)
-        or (C_PartyInfo and C_PartyInfo.InviteUnit)
-    if not hasInviteAction then
+    if not (C_PartyInfo and C_PartyInfo.InviteUnit) then
         return false
     end
 
@@ -262,7 +260,7 @@ function WhisperInvite.OnWhisper(text, playerName, guid)
     if ns.Actions and ns.Actions.InvitePlayer then
         local p = Store.GetPlayer and Store.GetPlayer(playerKey) or nil
         ns.Actions.InvitePlayer(playerKey, p)
-    elseif C_PartyInfo and C_PartyInfo.InviteUnit then
+    else
         Safe.TryCall(C_PartyInfo.InviteUnit, playerName)
     end
 

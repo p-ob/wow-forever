@@ -177,6 +177,10 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
         end
     end
 
+    if casterGUID and C_PartyInfo and C_PartyInfo.IsGUIDInGroup and Safe.TryBool(C_PartyInfo.IsGUIDInGroup, casterGUID) then
+        return true
+    end
+
     local inRaid = (IsInRaid and IsInRaid()) and true or false
     local inGroup = inRaid or ((IsInGroup and IsInGroup()) and true or false)
     if not inGroup then
@@ -185,8 +189,16 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
 
     local keyLower = (type(playerKey) == "string" and playerKey ~= "") and playerKey:lower() or nil
 
-    -- Check cached active party snapshot first (O(1) exact lookup) before scanning up to 40 raid unit tokens.
-    local activeParty = Store.GetActiveParty and Store.GetActiveParty() or nil
+    -- Pass an explicit party category when supported so Store.GetActiveParty stops at the tail active thread
+    -- instead of scanning archived parties.
+    local activeCat = nil
+    if IsInGroup and Util.GetPartyCategories then
+        local homeCat, instCat = Util.GetPartyCategories()
+        if not IsInGroup(999) then
+            activeCat = IsInGroup(instCat) and instCat or homeCat
+        end
+    end
+    local activeParty = Store.GetActiveParty and Store.GetActiveParty(activeCat) or nil
     if activeParty and type(activeParty.members) == "table" then
         local m = activeParty.members[playerKey]
         if m and not m.left then
