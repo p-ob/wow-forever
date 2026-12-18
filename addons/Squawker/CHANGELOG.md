@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+- Included backfilled party stats (`party.backfilledStats`) when computing **Party Awards** and archiving finished runs, so mid-run joiners see Awards and keep shared stats after leaving the group (#209).
 - Captured senderless server channel broadcasts (such as `LocalDefense` and `WorldDefense` `"<Zone> is under attack!"` alerts that arrive with an empty sender) and rendered them in their native channel, `All Chat`, and `#System` without polluting player analytics.
 - Captured senderless `CHAT_MSG_RAID_WARNING` alerts and additional system/group chat events (`CHAT_MSG_COLLECTED_APPEARANCE`, `CHAT_MSG_PET_INFO`, `CHAT_MSG_TARGETICONS`, `CHAT_MSG_PING`, `CHAT_MSG_GUILD_ITEM_LOOTED`, and `CHAT_MSG_MONSTER_PARTY`).
 

@@ -231,22 +231,32 @@ local function collectCombatMetrics(party, useArchived)
         bestDuration = nil
     end
 
-    -- Fall back to saved party.stats snapshot (for archived parties, or if live meter is restricted/empty)
-    if (useArchived or not anyLiveSources) and party and type(party.stats) == "table" and Actions.GetArchivedPartyStatsData then
-        local savedAny = false
-        for i = 1, #metrics do
-            local mKey = metrics[i].key
-            local data = Actions.GetArchivedPartyStatsData(party, mKey)
-            if data and data.sources and #data.sources > 0 then
-                metricData[mKey] = data
-                savedAny = true
-                if data.durationSeconds and (not bestDuration or data.durationSeconds > bestDuration) then
-                    bestDuration = data.durationSeconds
+    -- Fall back to saved party.stats snapshot (or shared party.backfilledStats for mid-run joiners)
+    if (useArchived or not anyLiveSources) and party and Actions.GetArchivedPartyStatsData then
+        ---@type SquawkerPartyThread?
+        local statsSource = nil
+        if type(party.stats) == "table" and type(party.stats.metrics) == "table" and next(party.stats.metrics) ~= nil then
+            statsSource = party
+        elseif type(party.backfilledStats) == "table" and type(party.backfilledStats.metrics) == "table" and next(party.backfilledStats.metrics) ~= nil then
+            ---@diagnostic disable-next-line: missing-fields
+            statsSource = { stats = party.backfilledStats } ---@type SquawkerPartyThread
+        end
+        if statsSource then
+            local savedAny = false
+            for i = 1, #metrics do
+                local mKey = metrics[i].key
+                local data = Actions.GetArchivedPartyStatsData(statsSource, mKey)
+                if data and data.sources and #data.sources > 0 then
+                    metricData[mKey] = data
+                    savedAny = true
+                    if data.durationSeconds and (not bestDuration or data.durationSeconds > bestDuration) then
+                        bestDuration = data.durationSeconds
+                    end
                 end
             end
-        end
-        if savedAny then
-            anySecrets = false
+            if savedAny then
+                anySecrets = false
+            end
         end
     end
 
