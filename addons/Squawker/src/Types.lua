@@ -500,7 +500,7 @@
 ---@field lastTime integer
 ---@field messages SquawkerBNetMessage[]
 
----@alias SquawkerSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system" | "addon" | "boss" | "bg" | "npc" | "achievement" | "tradeskill" | "warning"
+---@alias SquawkerSystemMessageKind "skill" | "emote" | "text_emote" | "level" | "rep" | "loot" | "money" | "system" | "addon" | "boss" | "bg" | "npc" | "achievement" | "tradeskill" | "warning" | "defense"
 
 ---@alias SquawkerCombatMessageKind "xp" | "honor" | "rep" | "loot" | "money" | "currency" | "misc"
 
@@ -518,6 +518,8 @@
 ---@field senderKey? string Normalized playerKey (for emotes)
 ---@field senderName? string Display name (for emotes)
 ---@field senderClass? string English class token (for emotes, if known)
+---@field channel? string Normalized channel name (for senderless defense/channel alerts)
+---@field zone? string Zone name (for zone-scoped channel alerts)
 
 ---@class SquawkerDMThreadSummary
 ---@field playerKey string
@@ -863,6 +865,8 @@
 ---@field GetBNetConversation fun(bnetKey: string): SquawkerBNetMessage[]
 ---@field RecordSystemMessage fun(kind: SquawkerSystemMessageKind, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?, boolean?
 ---@field GetSystemMessages fun(searchQuery?: string): SquawkerSystemMessage[]
+---@field RecordChannelAlert fun(channelName: string, text: string, zoneName?: string, lineID?: integer): boolean, string?, boolean?
+---@field GetChannelAlerts fun(channelName: string, searchQuery?: string): SquawkerSystemMessage[]
 ---@field RecordCombatMessage fun(kind: SquawkerCombatMessageKind, text: string, lineID?: integer): boolean, string?, boolean?
 ---@field GetCombatMessages fun(searchQuery?: string): SquawkerCombatMessage[]
 ---@field GetDMThreads fun(): SquawkerDMThreadSummary[]

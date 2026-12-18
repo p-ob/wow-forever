@@ -635,5 +635,82 @@ return function(T)
                 T.assertEqual(sys[3].m, "Ihr stellt Leichtes Ruestungsset her.", "localized self craft recorded")
             end,
         },
+        {
+            name = "Senderless LocalDefense and WorldDefense CHAT_MSG_CHANNEL alerts are captured without creating players",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                local notifiedThreads = {}
+                ns.UI = {
+                    ChatWindow = {
+                        OnNewMessage = function(threadId)
+                            table.insert(notifiedThreads, threadId)
+                        end,
+                    },
+                }
+                Mock.LoadModule("addons/Squawker/src/Core/Events.lua", "Squawker", ns)
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+
+                -- Server-generated defense alerts arrive with empty playerName
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "The Crossroads is under attack!", "", "", "3. LocalDefense - The Barrens", "", "", 0, 3, "LocalDefense", 0, 2101, "")
+                -- Duplicate lineID is ignored
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "The Crossroads is under attack!", "", "", "3. LocalDefense - The Barrens", "", "", 0, 3, "LocalDefense", 0, 2101, "")
+                -- WorldDefense alert
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "Orgrimmar is under attack!", "", "", "4. WorldDefense", "", "", 0, 4, "WorldDefense", 0, 2102, "")
+                -- Hidden addon channel with empty sender is ignored
+                Mock.FireEvent("CHAT_MSG_CHANNEL", "sync payload", "", "", "8. CKH1L12655286Z1443", "", "", 0, 8, "CKH1L12655286Z1443", 0, 2103, "")
+
+                local localAlerts = ns.Store.GetChannelAlerts("LocalDefense")
+                T.assertEqual(#localAlerts, 1, "one LocalDefense alert recorded")
+                T.assertEqual(localAlerts[1].kind, "defense", "alert kind is defense")
+                T.assertEqual(localAlerts[1].m, "The Crossroads is under attack!", "LocalDefense text preserved")
+                T.assertEqual(localAlerts[1].zone, "The Barrens", "LocalDefense zone extracted")
+
+                local worldAlerts = ns.Store.GetChannelAlerts("WorldDefense")
+                T.assertEqual(#worldAlerts, 1, "one WorldDefense alert recorded")
+                T.assertEqual(worldAlerts[1].m, "Orgrimmar is under attack!", "WorldDefense text preserved")
+
+                local sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 2, "both defense alerts also accessible via systemMessages")
+                T.assertEqual(notifiedThreads[1], "channel:LocalDefense", "notifies LocalDefense thread")
+                T.assertEqual(notifiedThreads[2], "channel:WorldDefense", "notifies WorldDefense thread")
+
+                -- No bogus player records created in db.players, yet defense channels are discoverable in sidebar
+                local db = ns.Store.GetDB()
+                T.assertNil(next(db.players), "no player records created for senderless alerts")
+                local known = ns.Store.GetKnownChannelNames()
+                local knownSet = {}
+                for i = 1, #known do
+                    knownSet[known[i]] = true
+                end
+                T.assertTrue(knownSet["WorldDefense"], "WorldDefense included in GetKnownChannelNames from defense alert")
+                T.assertTrue(knownSet["LocalDefense"], "LocalDefense included in GetKnownChannelNames from defense alert")
+            end,
+        },
+        {
+            name = "Senderless raid warnings and appearance/pet/targeticon/ping/guild-loot events are captured safely",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                Mock.LoadModule("addons/Squawker/src/Core/Events.lua", "Squawker", ns)
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+
+                Mock.FireEvent("CHAT_MSG_RAID_WARNING", "Server restarting in 15 minutes.", "", "", "", "", "", 0, 0, "", 0, 2201, "")
+                Mock.FireEvent("CHAT_MSG_COLLECTED_APPEARANCE", "Thunderfury has been added to your appearance collection.", "", "", "", "", "", 0, 0, "", 0, 2202, "")
+                Mock.FireEvent("CHAT_MSG_PET_INFO", "Your pet has gained a level!", "", "", "", "", "", 0, 0, "", 0, 2203, "")
+                Mock.FireEvent("CHAT_MSG_TARGETICONS", "Thrall sets Skull on Onyxia.", "", "", "", "", "", 0, 0, "", 0, 2204, "")
+                Mock.FireEvent("CHAT_MSG_PING", "Thrall pinged Assist.", "", "", "", "", "", 0, 0, "", 0, 2205, "")
+                Mock.FireEvent("CHAT_MSG_GUILD_ITEM_LOOTED", "%s has looted [Hand of Rag].", "Thrall-Camelot", "", "", "", "", 0, 0, "", 0, 2206, "Player-1-0001")
+
+                local sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 6, "all 6 system/group events captured")
+                T.assertEqual(sys[1].kind, "warning", "senderless raid warning stored as warning")
+                T.assertEqual(sys[2].kind, "loot", "collected appearance stored as loot")
+                T.assertEqual(sys[3].kind, "system", "pet info stored as system")
+                T.assertEqual(sys[4].m, "Thrall sets Skull on Onyxia.", "target icon notice recorded")
+                T.assertEqual(sys[5].m, "Thrall pinged Assist.", "ping notice recorded")
+                T.assertEqual(sys[6].m, "Thrall has looted [Hand of Rag].", "guild item looted formats sender name")
+            end,
+        },
     })
 end

@@ -511,8 +511,49 @@ end
 function Store.GetSystemMessages(searchQuery)
     local db = Store.GetDB()
     return getOwnedLogMessages(db and db.systemMessages or nil, searchQuery, function(m)
-        return tostring(m.m or "") .. " " .. tostring(m.senderName or "") .. " system"
+        return tostring(m.m or "") .. " " .. tostring(m.senderName or "") .. " " .. tostring(m.channel or "") .. " system"
     end)
+end
+
+---@param channelName string
+---@param text string
+---@param zoneName? string
+---@param lineID? integer
+---@return boolean recorded, string? threadId, boolean? isSelf
+function Store.RecordChannelAlert(channelName, text, zoneName, lineID)
+    if type(channelName) ~= "string" or channelName == "" then
+        return false
+    end
+    local ok, isSelf = recordOwnedLogMessage("systemMessages", Config.MAX_SYSTEM_MESSAGES or 200, "defense", text, true, "", nil, lineID, {
+        channel = channelName,
+        zone = (type(zoneName) == "string" and zoneName ~= "") and zoneName or nil,
+    })
+    if not ok then
+        return false
+    end
+    return true, "channel:" .. channelName, isSelf
+end
+
+---@param channelName string
+---@param searchQuery? string
+---@return SquawkerSystemMessage[]
+function Store.GetChannelAlerts(channelName, searchQuery)
+    if type(channelName) ~= "string" or channelName == "" then
+        return {}
+    end
+    local db = Store.GetDB()
+    local all = getOwnedLogMessages(db and db.systemMessages or nil, searchQuery, function(m)
+        return tostring(m.m or "") .. " " .. tostring(m.channel or "")
+    end)
+    ---@type SquawkerSystemMessage[]
+    local out = {}
+    for i = 1, #all do
+        local m = all[i]
+        if m.kind == "defense" and m.channel == channelName then
+            table.insert(out, m)
+        end
+    end
+    return out
 end
 
 ---@param kind "motd"|"achievement"|"ding"
