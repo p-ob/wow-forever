@@ -294,6 +294,7 @@ function Actions.ResetDamageMeter(partyId)
         or preferredActive
     if target then
         target.stats = nil
+        target.backfilledStats = nil
     end
     local shouldResetBlizzard = (not partyId) or (target == preferredActive)
     if shouldResetBlizzard and C_DamageMeter and type(C_DamageMeter.ResetAllCombatSessions) == "function" then

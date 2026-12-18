@@ -621,6 +621,15 @@ return function(T)
                 }
                 local resLocal = ns.Actions.ComputePartyAwards(party)
                 T.assertEqual(resLocal.totals.damage, 90000, "prefers local party.stats over backfilledStats when both exist")
+
+                -- ResetDamageMeter clears both local stats and backfilledStats so Awards does not restore stale totals
+                local db = ns.Store.GetDB()
+                table.insert(db.parties, party)
+                ns.Actions.ResetDamageMeter(party.id)
+                T.assertNil(party.stats, "ResetDamageMeter clears party.stats")
+                T.assertNil(party.backfilledStats, "ResetDamageMeter clears party.backfilledStats")
+                local resAfterReset = ns.Actions.ComputePartyAwards(party)
+                T.assertFalse(resAfterReset.hasCombatData, "Awards does not restore stale backfilledStats after ResetDamageMeter")
             end,
         },
     })

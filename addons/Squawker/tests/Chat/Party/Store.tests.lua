@@ -518,6 +518,30 @@ return function(T)
                 T.assertEqual(archived.stats.durationSeconds, 180, "promoted stats retain durationSeconds")
                 T.assertEqual(archived.stats.sharedBy, "Borin", "promoted stats retain sharedBy")
                 T.assertNil(archived.backfilledStats, "temporary backfilledStats field cleared after promotion")
+
+                -- ResetDamageMeter before archiving prevents stale backfilledStats from being archived
+                Mock.Reset()
+                local nsActions = Mock.LoadSquawkerActions()
+                nsActions.Store.Init()
+                Mock.SetState({ inGroup = true, zoneName = "Wailing Caverns" })
+                local active2 = nsActions.Store.SyncActiveParty("Party-BACKFILL-RESET")
+                active2.backfilledStats = {
+                    updatedAt = 600,
+                    durationSeconds = 120,
+                    sharedBy = "Borin",
+                    metrics = {
+                        damage = {
+                            durationSeconds = 120,
+                            maxAmount = 8000,
+                            totalAmount = 8000,
+                            sources = { { key = "borin", name = "Borin", totalAmount = 8000 } },
+                        },
+                    },
+                }
+                nsActions.Actions.ResetDamageMeter(active2.id)
+                T.assertNil(active2.backfilledStats, "ResetDamageMeter clears backfilledStats before archive")
+                nsActions.Store.ArchiveActiveParty()
+                T.assertEqual(#nsActions.Store.GetArchivedParties(), 0, "reset backfilled-only party is discarded on archive")
             end,
         },
     })
