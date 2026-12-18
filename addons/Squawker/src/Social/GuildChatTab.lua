@@ -757,17 +757,20 @@ function GuildChatTab.Refresh(guildRoster)
         elseif Interactions and type(entry.rawText) == "string" and entry.rawText ~= "" then
             local candidates = Interactions.GetCandidateMessageIds(entry.playerKey, entry.t, entry.rawText)
             if #candidates > 0 then
+                local lookupOpts = { candidates = candidates }
                 row._msgCandidateIds = candidates
-                local summaries, canonicalId = Interactions.GetReactionsForMessage(threadId, entry.playerKey, entry.t, entry.rawText)
+                local summaries, canonicalId = Interactions.GetReactionsForMessage(threadId, entry.playerKey, entry.t, entry.rawText, lookupOpts)
                 row._msgId = canonicalId or candidates[1]
                 hasReactionBar = renderGuildRowReactions(row, summaries)
-                if Interactions.GetSpellLinksForMessage and Interactions.ApplySpellLinksToText then
-                    local spellLinks = Interactions.GetSpellLinksForMessage(threadId, entry.playerKey, entry.t, entry.rawText)
+                if Interactions.GetSpellLinksForMessage and Interactions.ApplySpellLinksToText
+                    and (not Interactions.HasSpellLinksForThread or Interactions.HasSpellLinksForThread(threadId))
+                then
+                    local spellLinks = Interactions.GetSpellLinksForMessage(threadId, entry.playerKey, entry.t, entry.rawText, lookupOpts)
                     if spellLinks and #spellLinks > 0 then
                         displayText = Interactions.ApplySpellLinksToText(displayText, spellLinks)
                     end
                 end
-                local replyRef = Interactions.GetReplyForMessage(threadId, entry.playerKey, entry.t, entry.rawText)
+                local replyRef = Interactions.GetReplyForMessage(threadId, entry.playerKey, entry.t, entry.rawText, lookupOpts)
                 if replyRef then
                     local snippetPart = (replyRef.targetSnippet and replyRef.targetSnippet ~= "")
                         and (": " .. replyRef.targetSnippet)

@@ -104,7 +104,8 @@ end
 
 ---@param threadId? string
 ---@param isSelf boolean
-local function notifyUI(threadId, isSelf)
+---@param skipRefresh? boolean
+local function notifyUI(threadId, isSelf, skipRefresh)
     if not threadId then
         return
     end
@@ -114,6 +115,16 @@ local function notifyUI(threadId, isSelf)
     if threadId == "channel:Guild" and ns.UI and ns.UI.GuildView and ns.UI.GuildView.IsViewingGuildChat and ns.UI.GuildView.IsViewingGuildChat() then
         ns.UI.GuildView.OnGuildChatMessage()
     end
+    if not skipRefresh then
+        if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Refresh then
+            ns.UI.MainWindow.Refresh({ fullChat = true })
+        elseif ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end
+end
+
+local function refreshMainUI()
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Refresh then
         ns.UI.MainWindow.Refresh({ fullChat = true })
     elseif ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
@@ -158,9 +169,17 @@ local function decodeDingPayload(payload)
     end
     level = math.floor(level)
     local classToken = (parts[3] and parts[3] ~= "") and unesc(parts[3]) or nil
+    if classToken and not classToken:match("^[A-Z]+$") then
+        classToken = nil
+    end
     local zone = (parts[4] and parts[4] ~= "") and unesc(parts[4]) or nil
-    if zone and #zone > MAX_ZONE_LEN then
-        zone = zone:sub(1, MAX_ZONE_LEN)
+    if zone then
+        zone = Util.Trim(zone:gsub("[|\r\n]", ""))
+        if zone == "" then
+            zone = nil
+        elseif #zone > MAX_ZONE_LEN then
+            zone = zone:sub(1, MAX_ZONE_LEN)
+        end
     end
     return dingId, level, classToken, zone
 end
@@ -233,6 +252,7 @@ function Ding.OnPlayerLevelUp(newLevel)
     }
 
     local didAny = false
+    local recordedMilestone = false
 
     if shareMilestones then
         if inGuild then
@@ -240,7 +260,8 @@ function Ding.OnPlayerLevelUp(newLevel)
             if Store.RecordGuildNotice then
                 local ok, threadId = Store.RecordGuildNotice("ding", milestoneText, selfFullName, selfGuid, nil, extra)
                 if ok then
-                    notifyUI(threadId, true)
+                    notifyUI(threadId, true, true)
+                    recordedMilestone = true
                     didAny = true
                 end
             end
@@ -254,13 +275,17 @@ function Ding.OnPlayerLevelUp(newLevel)
             if Store.RecordPartySystemMessage then
                 local threadId = Store.RecordPartySystemMessage(milestoneText, "Ding", extra, groupCategory)
                 if threadId then
-                    notifyUI(threadId, true)
+                    notifyUI(threadId, true, true)
+                    recordedMilestone = true
                     didAny = true
                 end
             end
             if Comm and Comm.Send then
                 Comm.Send(MSG_TYPE_DING, payload, groupChan, nil, { defer = true })
             end
+        end
+        if recordedMilestone then
+            refreshMainUI()
         end
     end
 

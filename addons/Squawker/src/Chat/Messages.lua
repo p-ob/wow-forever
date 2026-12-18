@@ -1525,7 +1525,6 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.text:Show()
             Widgets.ApplyChatFont(row.text, fontSize)
             row.text:SetWidth(contentWidth - 8)
-            row.text:SetText(entry.line)
             row.highlight:SetShown(entry.isMatch)
             row.senderKey = entry.senderKey
             row.senderName = entry.senderName
@@ -1535,8 +1534,10 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.msgRef = entry.msgRef
             row.msgTimestamp = entry.timestamp
 
+            local displayLine = entry.line
             local hasReplyBar = false
             local hasReactionBar = false
+            local rowCandidates = nil
             row.msgId = nil
             row.msgCandidateIds = nil
             row.canInteract = false
@@ -1568,6 +1569,8 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
                 local idOpts = { isBNet = isBNetRow }
                 local candidates = Interactions.GetCandidateMessageIds(hashSender, entry.timestamp, entry.rawText, idOpts)
                 if #candidates > 0 then
+                    rowCandidates = candidates
+                    idOpts.candidates = candidates
                     row.canInteract = true
                     row.msgCandidateIds = candidates
                     local summaries, canonicalId = Interactions.GetReactionsForMessage(activeThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
@@ -1596,27 +1599,35 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
 
             local enrichThreadId = entry.sourceThreadId or activeThreadId
             if Interactions and Interactions.GetSpellLinksForMessage and Interactions.ApplySpellLinksToText
+                and (not Interactions.HasSpellLinksForThread or Interactions.HasSpellLinksForThread(enrichThreadId))
                 and type(enrichThreadId) == "string" and enrichThreadId ~= "" and enrichThreadId ~= "all"
                 and not entry.isFilteredSummary and not entry.isNotice
                 and type(entry.rawText) == "string" and entry.rawText ~= ""
             then
                 local isBNetEnrich = (entry.isBNet or (enrichThreadId:sub(1, 5) == "bnet:")) and true or false
-                local enrichSender
-                if isBNetEnrich then
-                    local msgIsOutgoing = entry.isOutgoing
-                        or (type(entry.msgRef) == "table" and entry.msgRef.isOutgoing)
-                        or (entry.senderName == "You")
-                    enrichSender = msgIsOutgoing
-                        and (Interactions.GetSelfBNetKey and Interactions.GetSelfBNetKey() or nil)
-                        or (entry.bnetKey or enrichThreadId:sub(6))
+                local spellLinks
+                if rowCandidates and enrichThreadId == activeThreadId then
+                    spellLinks = Interactions.GetSpellLinksForMessage(enrichThreadId, nil, entry.timestamp, entry.rawText, { isBNet = isBNetEnrich, candidates = rowCandidates })
                 else
-                    enrichSender = entry.senderKey or (Util.GetSelfIdentity and Util.GetSelfIdentity() or nil)
+                    local enrichSender
+                    if isBNetEnrich then
+                        local msgIsOutgoing = entry.isOutgoing
+                            or (type(entry.msgRef) == "table" and entry.msgRef.isOutgoing)
+                            or (entry.senderName == "You")
+                        enrichSender = msgIsOutgoing
+                            and (Interactions.GetSelfBNetKey and Interactions.GetSelfBNetKey() or nil)
+                            or (entry.bnetKey or enrichThreadId:sub(6))
+                    else
+                        enrichSender = entry.senderKey or (Util.GetSelfIdentity and Util.GetSelfIdentity() or nil)
+                    end
+                    spellLinks = Interactions.GetSpellLinksForMessage(enrichThreadId, enrichSender, entry.timestamp, entry.rawText, { isBNet = isBNetEnrich })
                 end
-                local spellLinks = Interactions.GetSpellLinksForMessage(enrichThreadId, enrichSender, entry.timestamp, entry.rawText, { isBNet = isBNetEnrich })
                 if spellLinks and #spellLinks > 0 then
-                    row.text:SetText(Interactions.ApplySpellLinksToText(entry.line, spellLinks))
+                    displayLine = Interactions.ApplySpellLinksToText(displayLine, spellLinks)
                 end
             end
+
+            row.text:SetText(displayLine)
 
             row._hasReplyBar = hasReplyBar
             row._hasReactionBar = hasReactionBar

@@ -85,6 +85,14 @@ return function(T)
                 T.assertTrue(ns.WhisperInvite.OnWhisper("+1", "Buddy-Camelot", "Player-1-0002"), "friends scope allows friend")
                 env.setNow(1030)
                 T.assertFalse(ns.WhisperInvite.OnWhisper("inv", "Guildie-Camelot", "Player-1-0001"), "friends-only scope blocks guildmate")
+
+                -- Missing C_PartyInfo.InviteUnit returns false without consuming cooldown
+                ns.Store.SetWhisperInviteScope("both")
+                local origInviteUnit = _G.C_PartyInfo.InviteUnit
+                _G.C_PartyInfo.InviteUnit = nil
+                T.assertFalse(ns.WhisperInvite.OnWhisper("inv", "Guildie-Camelot", "Player-1-0001"), "unavailable InviteUnit returns false")
+                _G.C_PartyInfo.InviteUnit = origInviteUnit
+                T.assertTrue(ns.WhisperInvite.OnWhisper("inv", "Guildie-Camelot", "Player-1-0001"), "cooldown not consumed when InviteUnit was unavailable")
             end,
         },
         {

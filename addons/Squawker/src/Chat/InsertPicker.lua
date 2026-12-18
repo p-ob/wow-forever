@@ -504,6 +504,7 @@ local function collectAbilityEntries()
         end
         local subtext = table.concat(subParts, " · ")
 
+        local hex = resolveItemHex(link, nil)
         table.insert(entries, {
             id = "ability:" .. tostring(bank) .. ":" .. tostring(slot),
             name = spellName,
@@ -513,7 +514,7 @@ local function collectAbilityEntries()
             link = link,
             icon = icon,
             category = "abilities",
-            colorHex = resolveItemHex(link, nil) ~= "ffffff" and resolveItemHex(link, nil) or "71d5ff",
+            colorHex = (hex ~= "ffffff") and hex or "71d5ff",
         })
     end
 
@@ -551,6 +552,39 @@ local function collectAbilityEntries()
     return entries
 end
 
+---@param all SquawkerInsertPickerEntry[]
+---@param query? string
+---@return SquawkerInsertPickerEntry[]
+local function filterPickerEntries(all, query)
+    local q = (type(query) == "string") and Util.Trim(query):lower() or ""
+    if q == "" then
+        return all
+    end
+
+    ---@type SquawkerInsertPickerEntry[]
+    local filtered = {}
+    for i = 1, #all do
+        local e = all[i]
+        if e.nameLower:find(q, 1, true) or (e.subtextLower ~= "" and e.subtextLower:find(q, 1, true)) then
+            table.insert(filtered, e)
+        end
+    end
+    return filtered
+end
+
+---@param tabKey "quests"|"bags"|"equipped"|"abilities"
+---@return SquawkerInsertPickerEntry[]
+local function collectEntriesForTab(tabKey)
+    if tabKey == "bags" then
+        return collectBagEntries()
+    elseif tabKey == "equipped" then
+        return collectEquippedEntries()
+    elseif tabKey == "abilities" then
+        return collectAbilityEntries()
+    end
+    return collectQuestEntries()
+end
+
 ---Collects and filters insertable links for the given picker tab ("quests" | "bags" | "equipped" | "abilities" | "all").
 ---@param tabKey "quests"|"bags"|"equipped"|"abilities"|"all"
 ---@param query? string
@@ -566,30 +600,11 @@ function ChatUI.GetInsertPickerEntries(tabKey, query)
                 table.insert(all, list[i])
             end
         end
-    elseif tabKey == "bags" then
-        all = collectBagEntries()
-    elseif tabKey == "equipped" then
-        all = collectEquippedEntries()
-    elseif tabKey == "abilities" then
-        all = collectAbilityEntries()
     else
-        all = collectQuestEntries()
+        all = collectEntriesForTab(tabKey)
     end
 
-    local q = (type(query) == "string") and Util.Trim(query):lower() or ""
-    if q == "" then
-        return all
-    end
-
-    ---@type SquawkerInsertPickerEntry[]
-    local filtered = {}
-    for i = 1, #all do
-        local e = all[i]
-        if e.nameLower:find(q, 1, true) or (e.subtextLower ~= "" and e.subtextLower:find(q, 1, true)) then
-            table.insert(filtered, e)
-        end
-    end
-    return filtered
+    return filterPickerEntries(all, query)
 end
 
 ---@param message string
@@ -771,17 +786,31 @@ local function updateFooterButtons()
     end
 end
 
+local function refreshPickerCache()
+    ---@type table<string, SquawkerInsertPickerEntry[]>
+    local cache = {}
+    for i = 1, #TAB_ORDER do
+        local key = TAB_ORDER[i]
+        cache[key] = collectEntriesForTab(key)
+    end
+    picker.rawEntriesByTab = cache
+end
+
 ---@param autoSwitchTab? boolean
 local function renderPickerList(autoSwitchTab)
     if not picker.frame or not picker.scrollChild then
         return
     end
 
+    if not picker.rawEntriesByTab then
+        refreshPickerCache()
+    end
+
     ---@type table<string, SquawkerInsertPickerEntry[]>
     local entriesByTab = {}
     for i = 1, #TAB_ORDER do
         local key = TAB_ORDER[i]
-        local list = ChatUI.GetInsertPickerEntries(key, picker.query)
+        local list = filterPickerEntries(picker.rawEntriesByTab[key] or {}, picker.query)
         entriesByTab[key] = list
         picker.tabCounts[key] = #list
     end
@@ -1115,8 +1144,10 @@ end
 
 function ChatUI.CloseInsertPicker()
     if not ChatUI.IsInsertPickerShown() then
+        picker.rawEntriesByTab = nil
         return
     end
+    picker.rawEntriesByTab = nil
     if picker.searchBox and picker.searchBox.editBox then
         picker.searchBox.editBox:ClearFocus()
     end
@@ -1142,6 +1173,7 @@ function ChatUI.OpenInsertPicker(anchor)
     ensurePickerFrame()
 
     picker.query = ""
+    refreshPickerCache()
     if picker.searchBox then
         picker.searchBox:Clear()
     end
