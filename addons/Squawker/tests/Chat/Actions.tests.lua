@@ -569,5 +569,77 @@ return function(T)
                 _G.print = origPrint
             end,
         },
+        {
+            name = "SendChat expands %t/%f, paces 3+ chunks on non-hardware channels, and /me splits long emotes",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                local sent = {}
+                local timers = {}
+                local lockdown = false
+                _G.UnitName = function(unit)
+                    if unit == "target" then return "Onyxia" end
+                    if unit == "focus" then return "Whelp" end
+                    return nil
+                end
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return lockdown end,
+                    SendChatMessage = function(msg, ctype, _, target)
+                        table.insert(sent, { msg = msg, ctype = ctype, target = target })
+                    end,
+                }
+                _G.C_Timer = {
+                    After = function(delay, fn)
+                        table.insert(timers, { delay = delay, fn = fn })
+                    end,
+                }
+
+                -- Token expansion on SendChat and /me
+                T.assertTrue(ns.Actions.SendChat("nuke %t, cc %f", "GUILD"), "SendChat succeeds with tokens")
+                T.assertEqual(sent[1].msg, "nuke Onyxia, cc Whelp", "SendChat expanded %t and %f")
+
+                local handledEmote = ns.Actions.ExecuteSlashCommand("/me points at %t")
+                T.assertTrue(handledEmote, "/me handled")
+                T.assertEqual(sent[2].ctype, "EMOTE", "/me sends EMOTE")
+                T.assertEqual(sent[2].msg, "points at Onyxia", "/me expanded %t")
+
+                -- Long /me splits into multiple chunks
+                sent = {}
+                local longEmote = string.rep("waves ", 55)
+                T.assertTrue(ns.Actions.ExecuteSlashCommand("/me " .. longEmote), "long /me handled")
+                T.assertTrue(#sent >= 2, "long /me split into multiple EMOTE chunks")
+
+                -- 3+ chunk GUILD message sends 2 immediately and paces chunk 3+ via C_Timer.After
+                sent = {}
+                timers = {}
+                local veryLong = string.rep("chunkword ", 65) -- ~650 bytes -> 3 chunks
+                T.assertTrue(ns.Actions.SendChat(veryLong, "GUILD"), "3-chunk GUILD send succeeds")
+                T.assertEqual(#sent, 2, "first 2 chunks sent synchronously")
+                T.assertEqual(#timers, 1, "3rd chunk scheduled via C_Timer.After")
+                timers[1].fn()
+                T.assertEqual(#sent, 3, "3rd chunk delivered when timer fires")
+
+                -- Hardware-protected SAY still sends all chunks synchronously (no C_Timer)
+                sent = {}
+                timers = {}
+                T.assertTrue(ns.Actions.SendChat(veryLong, "SAY"), "3-chunk SAY send succeeds")
+                T.assertEqual(#sent, 3, "SAY sends all chunks synchronously inside hardware event")
+                T.assertEqual(#timers, 0, "SAY does not defer chunks to C_Timer")
+
+                -- ExecuteSlashCommand returns slashMeta with expanded text and resolved threadId
+                sent = {}
+                local okSlash, rem, meta = ns.Actions.ExecuteSlashCommand("/g pulling %t now")
+                T.assertTrue(okSlash, "/g handled")
+                T.assertNil(rem, "no remainder")
+                T.assertNotNil(meta, "returns slashMeta for /g")
+                T.assertEqual(meta.text, "pulling Onyxia now", "slashMeta.text is expanded")
+                T.assertEqual(meta.threadId, "channel:Guild", "slashMeta.threadId resolves to channel:Guild")
+                T.assertEqual(meta.channelName, "Guild", "slashMeta.channelName resolves to Guild")
+
+                _G.C_Timer = nil
+            end,
+        },
     })
 end

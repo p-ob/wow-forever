@@ -461,5 +461,54 @@ return function(T)
                 _G.SOUNDKIT = nil
             end,
         },
+        {
+            name = "ExpandChatTokens expands %t/%f/%n outside hyperlinks and guards 12.0 secret values",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                ---@type string?
+                local targetName = "Defias Pillager"
+                ---@type string?
+                local focusName = "Edwin VanCleef"
+                local secretTarget = false
+                _G.UnitName = function(unit)
+                    if unit == "target" then
+                        return secretTarget and "__SECRET__" or targetName
+                    elseif unit == "focus" then
+                        return focusName
+                    end
+                    return nil
+                end
+                _G.issecretvalue = function(v)
+                    return v == "__SECRET__"
+                end
+
+                T.assertEqual(ns.Util.ExpandChatTokens("sheep %t!"), "sheep Defias Pillager!", "expands %t with trailing punctuation")
+                T.assertEqual(ns.Util.ExpandChatTokens("(%T) and %n"), "(Defias Pillager) and Defias Pillager", "expands %T and %n")
+                T.assertEqual(ns.Util.ExpandChatTokens("kick %f now (%F)"), "kick Edwin VanCleef now (Edwin VanCleef)", "expands %f and %F")
+
+                -- Word boundaries, escaped %%, and hyperlinks are untouched
+                T.assertEqual(ns.Util.ExpandChatTokens("100%t %test %for %%t"), "100%t %test %for %%t", "skips non-boundary and escaped tokens")
+                local link = "|cff71d5ff|Hspell:118:0|h[Polymorph %t]|h|r on %t"
+                T.assertEqual(
+                    ns.Util.ExpandChatTokens(link),
+                    "|cff71d5ff|Hspell:118:0|h[Polymorph %t]|h|r on Defias Pillager",
+                    "skips %t inside WoW hyperlinks while expanding outside"
+                )
+
+                -- Missing target/focus falls back to <no target>/<no focus>
+                targetName = nil
+                focusName = nil
+                T.assertEqual(ns.Util.ExpandChatTokens("%t / %f"), "<no target> / <no focus>", "falls back when target/focus missing")
+
+                -- Secret unit name preserves literal token instead of erroring
+                secretTarget = true
+                T.assertEqual(ns.Util.ExpandChatTokens("kill %t"), "kill %t", "preserves literal %t when UnitName is secret")
+
+                _G.issecretvalue = nil
+            end,
+        },
     })
 end

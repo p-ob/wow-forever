@@ -502,17 +502,21 @@ function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID, allowLeadingS
         return false
     end
 
+    local expanded = Util.ExpandChatTokens and Util.ExpandChatTokens(trimmed) or trimmed
+
     if C_BattleNet and C_BattleNet.SendWhisper then
-        if #trimmed <= 255 then
-            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, trimmed)
+        if #expanded <= 255 then
+            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, expanded)
             if ok and sent ~= false then
                 return true
             end
             return false
         end
-        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(trimmed, 255) or { trimmed:sub(1, 255) }
+        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(expanded, 255) or { expanded:sub(1, 255) }
+        local canPace = (#chunks >= 3) and (C_Timer ~= nil and C_Timer.After ~= nil)
+        local syncLimit = canPace and 2 or #chunks
         local sentCount = 0
-        for i = 1, #chunks do
+        for i = 1, syncLimit do
             local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, chunks[i])
             if ok and sent ~= false then
                 sentCount = sentCount + 1
@@ -520,19 +524,37 @@ function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID, allowLeadingS
                 break
             end
         end
-        if sentCount > 0 and sentCount < #chunks then
-            local remainderParts = {}
-            for i = sentCount + 1, #chunks do
-                table.insert(remainderParts, chunks[i])
+        if sentCount < syncLimit then
+            if sentCount > 0 then
+                local remainderParts = {}
+                for i = sentCount + 1, #chunks do
+                    table.insert(remainderParts, chunks[i])
+                end
+                Util.Print(string.format("Only sent %d of %d message parts; the remaining text was kept in the input box.", sentCount, #chunks))
+                return true, table.concat(remainderParts, " ")
             end
-            Util.Print(string.format("Only sent %d of %d message parts; the remaining text was kept in the input box.", sentCount, #chunks))
-            return true, table.concat(remainderParts, " ")
+            return false
+        end
+        if canPace then
+            for i = syncLimit + 1, #chunks do
+                local chunkText = chunks[i]
+                local delay = 0.35 * (i - syncLimit)
+                C_Timer.After(delay, function()
+                    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+                        return
+                    end
+                    if C_BattleNet and C_BattleNet.SendWhisper then
+                        pcall(C_BattleNet.SendWhisper, targetId, chunkText)
+                    end
+                end)
+            end
+            return true
         end
         return sentCount > 0
     end
     local legacySend = _G["BNSendWhisper"]
     if type(legacySend) == "function" then
-        local ok = pcall(legacySend, targetId, trimmed)
+        local ok = pcall(legacySend, targetId, expanded)
         if ok then
             return true
         end

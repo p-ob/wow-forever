@@ -228,6 +228,17 @@ function Actions.CanUnderstandLanguage(languageID, languageName)
     return false
 end
 
+local PACED_CHAT_TYPES = {
+    GUILD = true,
+    OFFICER = true,
+    PARTY = true,
+    RAID = true,
+    RAID_WARNING = true,
+    INSTANCE_CHAT = true,
+    WHISPER = true,
+}
+local CHUNK_PACE_SECONDS = 0.35
+
 ---@param message string
 ---@param chatType string
 ---@param target? string|integer
@@ -265,15 +276,19 @@ function Actions.SendChat(message, chatType, target, languageID, allowLeadingSla
         langArg = languageID
     end
 
+    local expanded = Util.ExpandChatTokens and Util.ExpandChatTokens(trimmed) or trimmed
+
     if C_ChatInfo and C_ChatInfo.SendChatMessage then
         local targetStr = resolvedTarget and tostring(resolvedTarget) or nil
-        if #trimmed <= 255 then
-            local ok = pcall(C_ChatInfo.SendChatMessage, trimmed, chatType, langArg, targetStr)
+        if #expanded <= 255 then
+            local ok = pcall(C_ChatInfo.SendChatMessage, expanded, chatType, langArg, targetStr)
             return ok and true or false
         end
-        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(trimmed, 255) or { trimmed:sub(1, 255) }
+        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(expanded, 255) or { expanded:sub(1, 255) }
+        local canPace = (#chunks >= 3) and (PACED_CHAT_TYPES[chatType] == true) and (C_Timer ~= nil and C_Timer.After ~= nil)
+        local syncLimit = canPace and 2 or #chunks
         local sentCount = 0
-        for i = 1, #chunks do
+        for i = 1, syncLimit do
             local ok = pcall(C_ChatInfo.SendChatMessage, chunks[i], chatType, langArg, targetStr)
             if ok then
                 sentCount = sentCount + 1
@@ -281,13 +296,31 @@ function Actions.SendChat(message, chatType, target, languageID, allowLeadingSla
                 break
             end
         end
-        if sentCount > 0 and sentCount < #chunks then
-            local remainderParts = {}
-            for i = sentCount + 1, #chunks do
-                table.insert(remainderParts, chunks[i])
+        if sentCount < syncLimit then
+            if sentCount > 0 then
+                local remainderParts = {}
+                for i = sentCount + 1, #chunks do
+                    table.insert(remainderParts, chunks[i])
+                end
+                Util.Print(string.format("Only sent %d of %d message parts; the remaining text was kept in the input box.", sentCount, #chunks))
+                return true, table.concat(remainderParts, " ")
             end
-            Util.Print(string.format("Only sent %d of %d message parts; the remaining text was kept in the input box.", sentCount, #chunks))
-            return true, table.concat(remainderParts, " ")
+            return false
+        end
+        if canPace then
+            for i = syncLimit + 1, #chunks do
+                local chunkText = chunks[i]
+                local delay = CHUNK_PACE_SECONDS * (i - syncLimit)
+                C_Timer.After(delay, function()
+                    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+                        return
+                    end
+                    if C_ChatInfo and C_ChatInfo.SendChatMessage then
+                        pcall(C_ChatInfo.SendChatMessage, chunkText, chatType, langArg, targetStr)
+                    end
+                end)
+            end
+            return true
         end
         return sentCount > 0
     end
@@ -427,31 +460,92 @@ function Actions.ExecuteSlashCommand(text)
         if args == "" then
             return true
         end
-        if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
-            Util.Print("Chat messaging is currently restricted during this encounter.")
-            return true
+        if not (C_ChatInfo and C_ChatInfo.SendChatMessage) then
+            return false
         end
-        if C_ChatInfo and C_ChatInfo.SendChatMessage then
-            pcall(C_ChatInfo.SendChatMessage, args, "EMOTE")
-            return true
-        end
-        return false
-    end
-
-    -- 3. Chat channel shorthands (/s, /y, /p, /ra, /rw, /i, /bg, /g, /o, /w, /r, /1../9)
-    local function withRemainder(prefix, _, remainder)
+        local _, remainder = Actions.SendChat(args, "EMOTE", nil, nil, true)
         if type(remainder) == "string" and remainder ~= "" then
-            return true, prefix .. " " .. remainder
+            return true, "/" .. cmd .. " " .. remainder
         end
         return true
     end
+
+    -- 3. Chat channel shorthands (/s, /y, /p, /ra, /rw, /i, /bg, /g, /o, /w, /r, /1../9)
+    ---@param rawArgs string
+    ---@param chatType string
+    ---@param target? string|integer
+    ---@param remainder? string
+    ---@return SquawkerSlashSendMeta
+    local function buildSlashMeta(rawArgs, chatType, target, remainder)
+        local expandedArgs = Util.ExpandChatTokens and Util.ExpandChatTokens(Util.Trim(rawArgs)) or Util.Trim(rawArgs)
+        local threadId = nil
+        local channelName = nil
+        if chatType == "GUILD" then
+            threadId = "channel:Guild"
+            channelName = "Guild"
+        elseif chatType == "OFFICER" then
+            threadId = "channel:Officer"
+            channelName = "Officer"
+        elseif chatType == "SAY" or chatType == "YELL" then
+            threadId = "channel:Local"
+            channelName = (chatType == "YELL") and "Yell" or "Local"
+        elseif chatType == "RAID_WARNING" then
+            local ap = Store and Store.GetActiveParty and Store.GetActiveParty() or nil
+            threadId = ap and ("party:" .. ap.id) or nil
+            channelName = "RaidWarning"
+        elseif chatType == "PARTY" or chatType == "RAID" or chatType == "INSTANCE_CHAT" then
+            local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
+            local ap = Store and Store.GetActiveParty and Store.GetActiveParty(chatType == "INSTANCE_CHAT" and instCat or nil) or nil
+            threadId = ap and ("party:" .. ap.id) or nil
+            channelName = (chatType == "RAID") and "Raid" or ((chatType == "INSTANCE_CHAT") and "Instance" or "Party")
+        elseif chatType == "WHISPER" then
+            local dmKey = (type(target) == "string" and target ~= "") and Util.NormalizePlayer(target) or nil
+            threadId = dmKey and ("dm:" .. dmKey) or nil
+            channelName = "Whisper"
+        elseif chatType == "BNET" then
+            threadId = (type(target) == "string" and target ~= "") and ("bnet:" .. target) or nil
+            channelName = "Whisper"
+        elseif chatType == "CHANNEL" then
+            local chanName = nil
+            if type(target) == "number" and GetChannelName then
+                local _, rawName = GetChannelName(target)
+                if not Util.HasSecret(rawName) and type(rawName) == "string" and rawName ~= "" then
+                    chanName = Util.ParseChannelInfo and Util.ParseChannelInfo(rawName, rawName) or rawName
+                end
+            elseif type(target) == "string" and target ~= "" then
+                chanName = Util.ParseChannelInfo and Util.ParseChannelInfo(target, target) or target
+            end
+            if chanName then
+                threadId = "channel:" .. chanName
+                channelName = chanName
+            end
+        end
+        return {
+            text = expandedArgs,
+            unsentBody = (type(remainder) == "string" and remainder ~= "") and remainder or nil,
+            chatType = chatType,
+            target = target,
+            threadId = threadId,
+            channelName = channelName,
+        }
+    end
+
+    local function withSlashSend(prefix, rawArgs, chatType, target, ok, remainder)
+        local meta = ok and buildSlashMeta(rawArgs, chatType, target, remainder) or nil
+        if type(remainder) == "string" and remainder ~= "" then
+            return true, prefix .. " " .. remainder, meta
+        end
+        return true, nil, meta
+    end
     if cmd == "rw" and args ~= "" then
-        return withRemainder("/" .. cmd, Actions.SendRaidWarning(args, true))
+        local ok, rem = Actions.SendRaidWarning(args, true)
+        return withSlashSend("/" .. cmd, args, "RAID_WARNING", nil, ok, rem)
     end
     if (cmd == "w" or cmd == "whisper" or cmd == "t" or cmd == "tell") and args ~= "" then
         local target, msg = args:match("^(%S+)%s+(.+)$")
         if target and msg then
-            return withRemainder("/" .. cmd .. " " .. target, Actions.SendChat(msg, "WHISPER", target, nil, true))
+            local ok, rem = Actions.SendChat(msg, "WHISPER", target, nil, true)
+            return withSlashSend("/" .. cmd .. " " .. target, msg, "WHISPER", target, ok, rem)
         end
         return false
     end
@@ -463,18 +557,21 @@ function Actions.ExecuteSlashCommand(text)
                 local bnetKey = threadId:match("^bnet:(.+)$")
                 if bnetKey and bnetKey ~= "" and Actions.SendBNetWhisper then
                     local thread = Store and Store.GetBNetThread and Store.GetBNetThread(bnetKey) or nil
-                    return withRemainder("/" .. cmd, Actions.SendBNetWhisper(bnetKey, args, thread and thread.lastAccountID or nil, true))
+                    local ok, rem = Actions.SendBNetWhisper(bnetKey, args, thread and thread.lastAccountID or nil, true)
+                    return withSlashSend("/" .. cmd, args, "BNET", bnetKey, ok, rem)
                 end
                 local dmKey = threadId:match("^dm:(.+)$")
                 if dmKey and dmKey ~= "" then
-                    return withRemainder("/" .. cmd, Actions.SendChat(args, "WHISPER", dmKey, nil, true))
+                    local ok, rem = Actions.SendChat(args, "WHISPER", dmKey, nil, true)
+                    return withSlashSend("/" .. cmd, args, "WHISPER", dmKey, ok, rem)
                 end
             end
         end
         if ChatEdit_GetLastTellTarget then
             local lastTell = ChatEdit_GetLastTellTarget()
             if not Util.HasSecret(lastTell) and type(lastTell) == "string" and lastTell ~= "" then
-                return withRemainder("/" .. cmd, Actions.SendChat(args, "WHISPER", lastTell, nil, true))
+                local ok, rem = Actions.SendChat(args, "WHISPER", lastTell, nil, true)
+                return withSlashSend("/" .. cmd, args, "WHISPER", lastTell, ok, rem)
             end
         end
         if Store and Store.GetDMThreads then
@@ -490,9 +587,13 @@ function Actions.ExecuteSlashCommand(text)
             end
             if best then
                 if best.isBNet and Actions.SendBNetWhisper then
-                    return withRemainder("/" .. cmd, Actions.SendBNetWhisper(best.bnetKey or best.playerKey, args, best.bnetAccountID, true))
+                    local bKey = best.bnetKey or best.playerKey
+                    local ok, rem = Actions.SendBNetWhisper(bKey, args, best.bnetAccountID, true)
+                    return withSlashSend("/" .. cmd, args, "BNET", bKey, ok, rem)
                 else
-                    return withRemainder("/" .. cmd, Actions.SendChat(args, "WHISPER", best.playerKey or best.name, nil, true))
+                    local wTarget = best.playerKey or best.name
+                    local ok, rem = Actions.SendChat(args, "WHISPER", wTarget, nil, true)
+                    return withSlashSend("/" .. cmd, args, "WHISPER", wTarget, ok, rem)
                 end
             end
         end
@@ -503,12 +604,14 @@ function Actions.ExecuteSlashCommand(text)
     if chanNumStr and args ~= "" then
         local chanNum = tonumber(chanNumStr)
         if chanNum and chanNum >= 1 and chanNum <= 20 then
-            return withRemainder("/" .. cmd, Actions.SendChat(args, "CHANNEL", chanNum, nil, true))
+            local ok, rem = Actions.SendChat(args, "CHANNEL", chanNum, nil, true)
+            return withSlashSend("/" .. cmd, args, "CHANNEL", chanNum, ok, rem)
         end
     end
     local shorthandType = CHAT_SHORTHANDS[cmd]
     if shorthandType and args ~= "" then
-        return withRemainder("/" .. cmd, Actions.SendChat(args, shorthandType, nil, nil, true))
+        local ok, rem = Actions.SendChat(args, shorthandType, nil, nil, true)
+        return withSlashSend("/" .. cmd, args, shorthandType, nil, ok, rem)
     end
 
     -- 4. Safe utility commands (/reload, /rl, /played, /afk, /dnd, /join, /leave, /who, /inv)

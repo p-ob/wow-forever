@@ -589,5 +589,60 @@ return function(T)
                 T.assertEqual(ChatUI.state.spokenLanguageName, nil, "default spokenLanguageName reset to nil")
             end,
         },
+        {
+            name = "Slash-sent messages invoke AddPendingSend, SendSpellLinks, and SendReplyLink with expanded tokens",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+
+                _G.UnitName = function(unit)
+                    if unit == "target" then return "Ragnaros" end
+                    return nil
+                end
+                _G.C_ChatInfo = {
+                    InChatMessagingLockdown = function() return false end,
+                    SendChatMessage = function() end,
+                }
+
+                local pendingCalls, spellCalls, replyCalls = {}, {}, {}
+                ChatUI.AddPendingSend = function(threadId, text, channelName)
+                    table.insert(pendingCalls, { threadId = threadId, text = text, channelName = channelName })
+                end
+                ns.Interactions = {
+                    SendSpellLinks = function(threadId, text)
+                        table.insert(spellCalls, { threadId = threadId, text = text })
+                    end,
+                    SendReplyLink = function(threadId, text, replyTarget)
+                        table.insert(replyCalls, { threadId = threadId, text = text, replyTarget = replyTarget })
+                    end,
+                }
+
+                ChatUI.state.activeThreadId = "channel:Guild"
+                ChatUI.state.replyTarget = {
+                    threadId = "channel:Guild",
+                    senderName = "Borin",
+                    snippet = "what spell?",
+                    fp = "fp-123",
+                }
+
+                local input = ChatUI.ui.composeInput
+                local onEnter = input:GetScript("OnEnterPressed")
+                local spellMsg = "/g cast |cff71d5ff|Hspell:133:0|h[Fireball]|h|r on %t"
+                input:SetText(spellMsg)
+                onEnter(input)
+
+                T.assertEqual(#pendingCalls, 1, "slash-sent /g calls AddPendingSend")
+                T.assertEqual(pendingCalls[1].threadId, "channel:Guild", "pending send targets channel:Guild")
+                T.assertContains(pendingCalls[1].text, "on Ragnaros", "pending send uses expanded %t text")
+                T.assertEqual(#spellCalls, 1, "slash-sent /g with spell link calls SendSpellLinks")
+                T.assertEqual(spellCalls[1].threadId, "channel:Guild", "SendSpellLinks targets channel:Guild")
+                T.assertEqual(#replyCalls, 1, "slash-sent /g matching replyTarget calls SendReplyLink")
+                T.assertNil(ChatUI.state.replyTarget, "replyTarget cleared after slash-sent reply")
+            end,
+        },
     })
 end

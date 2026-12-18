@@ -500,10 +500,11 @@ local function sendCurrentMessage()
             ns.Typing.NotifyStopped()
         end
         local nowEpoch = time and time() or 0
-        local chunks = (#trimmed > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmed, 255) or { trimmed }
+        local expanded = Util.ExpandChatTokens and Util.ExpandChatTokens(trimmed) or trimmed
+        local chunks = (#expanded > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(expanded, 255) or { expanded }
         local threadId = "channel:" .. state.channel
         if state.replyTarget and state.replyTarget.threadId == threadId and ns.Interactions and ns.Interactions.SendReplyLink then
-            ns.Interactions.SendReplyLink(threadId, chunks[1] or trimmed, state.replyTarget, { timestamp = nowEpoch })
+            ns.Interactions.SendReplyLink(threadId, chunks[1] or expanded, state.replyTarget, { timestamp = nowEpoch })
             setReplyTarget(nil)
         end
         local sentChunkCount = #chunks

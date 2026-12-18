@@ -1086,6 +1086,14 @@
 ---@field isArchived? boolean
 ---@field sources SquawkerDamageMeterSourceRow[]
 
+---@class SquawkerSlashSendMeta
+---@field text string
+---@field unsentBody? string
+---@field chatType string
+---@field target? string|integer
+---@field threadId? string
+---@field channelName? string
+
 ---@class SquawkerActions
 -- PlayerActions (Social/PlayerActions.lua)
 ---@field FindUnitToken fun(playerKey: string, displayName?: string, playerGuid?: string): UnitToken?
@@ -1227,7 +1235,7 @@
 ---@field GetJoinedChannelInfo fun(channelName: string): SquawkerJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): SquawkerSendTarget[]
 ---@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer, allowLeadingSlash?: boolean): boolean, string?
----@field ExecuteSlashCommand fun(text: string): boolean, string?
+---@field ExecuteSlashCommand fun(text: string): boolean, string?, SquawkerSlashSendMeta?
 ---@field SendWhisper fun(playerKey: string, player?: SquawkerPlayer, text: string): boolean, string?
 ---@field SendGroupChat fun(text: string, category?: integer): boolean, string?
 ---@field CanSendRaidWarning fun(): boolean
