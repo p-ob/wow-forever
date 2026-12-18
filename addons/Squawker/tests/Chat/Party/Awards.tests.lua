@@ -553,5 +553,75 @@ return function(T)
                 _G.Enum = nil
             end,
         },
+        {
+            name = "ComputePartyAwards falls back to party.backfilledStats when local stats are empty",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+                _G.C_DamageMeter = nil
+                _G.Enum = nil
+
+                local party = {
+                    id = "party-backfill",
+                    active = true,
+                    members = {
+                        ["alice"] = { key = "alice", name = "Alice", class = "MAGE", role = "DAMAGER" },
+                        ["borin"] = { key = "borin", name = "Borin", class = "WARRIOR", role = "TANK" },
+                    },
+                    messages = {},
+                    loot = {},
+                    backfilledStats = {
+                        updatedAt = 1000,
+                        durationSeconds = 240,
+                        sharedBy = "Borin",
+                        metrics = {
+                            damage = {
+                                durationSeconds = 240,
+                                maxAmount = 42000,
+                                totalAmount = 60000,
+                                sources = {
+                                    { key = "alice", playerKey = "alice", name = "Alice", classFilename = "MAGE", totalAmount = 42000, amountPerSecond = 175 },
+                                    { key = "borin", playerKey = "borin", name = "Borin", classFilename = "WARRIOR", totalAmount = 18000, amountPerSecond = 75 },
+                                },
+                            },
+                            damageTaken = {
+                                durationSeconds = 240,
+                                maxAmount = 25000,
+                                totalAmount = 28000,
+                                sources = {
+                                    { key = "borin", playerKey = "borin", name = "Borin", classFilename = "WARRIOR", totalAmount = 25000 },
+                                    { key = "alice", playerKey = "alice", name = "Alice", classFilename = "MAGE", totalAmount = 3000 },
+                                },
+                            },
+                        },
+                    },
+                }
+
+                local res = ns.Actions.ComputePartyAwards(party)
+                T.assertTrue(res.hasCombatData, "uses backfilledStats when live and local stats are absent")
+                T.assertNotNil(res.mvp, "crowns an MVP from backfilledStats")
+                T.assertEqual(res.durationSeconds, 240, "uses durationSeconds from backfilledStats")
+                T.assertEqual(res.totals.damage, 60000, "sums damage from backfilledStats")
+
+                -- When local party.stats is also present, prefer local stats over backfilledStats
+                party.stats = {
+                    updatedAt = 1100,
+                    durationSeconds = 300,
+                    metrics = {
+                        damage = {
+                            durationSeconds = 300,
+                            maxAmount = 90000,
+                            totalAmount = 90000,
+                            sources = {
+                                { key = "alice", playerKey = "alice", name = "Alice", classFilename = "MAGE", totalAmount = 90000, amountPerSecond = 300 },
+                            },
+                        },
+                    },
+                }
+                local resLocal = ns.Actions.ComputePartyAwards(party)
+                T.assertEqual(resLocal.totals.damage, 90000, "prefers local party.stats over backfilledStats when both exist")
+            end,
+        },
     })
 end

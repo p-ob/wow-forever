@@ -481,5 +481,44 @@ return function(T)
                 T.assertNil(active.members["Unknown-Camelot"], "legacy Unknown-Camelot duplicate removed")
             end,
         },
+        {
+            name = "ArchiveActiveParty preserves backfilledStats when no local stats were recorded",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local active = ns.Store.SyncActiveParty("Party-BACKFILL-ARCHIVE")
+                T.assertNotNil(active, "active party created")
+
+                active.backfilledStats = {
+                    updatedAt = 500,
+                    durationSeconds = 180,
+                    sharedBy = "Borin",
+                    metrics = {
+                        damage = {
+                            durationSeconds = 180,
+                            maxAmount = 15000,
+                            totalAmount = 15000,
+                            sources = {
+                                { key = "borin", name = "Borin", totalAmount = 15000 },
+                            },
+                        },
+                    },
+                }
+
+                ns.Store.ArchiveActiveParty()
+                local archivedList = ns.Store.GetArchivedParties()
+                T.assertEqual(#archivedList, 1, "party with only backfilledStats is archived instead of discarded")
+                local archived = archivedList[1]
+                T.assertNotNil(archived, "archived party exists")
+                T.assertFalse(archived.active, "party marked inactive")
+                T.assertNotNil(archived.stats, "backfilledStats promoted into archived party.stats")
+                T.assertEqual(archived.stats.durationSeconds, 180, "promoted stats retain durationSeconds")
+                T.assertEqual(archived.stats.sharedBy, "Borin", "promoted stats retain sharedBy")
+                T.assertNil(archived.backfilledStats, "temporary backfilledStats field cleared after promotion")
+            end,
+        },
     })
 end
