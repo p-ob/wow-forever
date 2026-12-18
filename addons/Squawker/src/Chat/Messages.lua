@@ -1845,6 +1845,11 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
         line = string.format("%s%s|cffffd100[Achievement]|r |cffffe580%s|r", tsPrefix, tag, msgText)
     elseif entry.kind == "warning" then
         line = string.format("%s%s|cffff6b6b%s|r", tsPrefix, tag, msgText)
+    elseif entry.kind == "defense" then
+        local chName = entry.channel or "LocalDefense"
+        local defColor = Util.GetChannelColor(chName)
+        local defTag = includeChannelTag and ("|cff" .. defColor .. "[" .. chName .. "]|r ") or ""
+        line = string.format("%s%s|cff%s%s|r", tsPrefix, defTag, defColor, msgText)
     elseif entry.kind == "emote" and entry.senderKey and entry.senderKey ~= "" then
         local p = Store.GetPlayer(entry.senderKey)
         local displayName = entry.senderName or (p and p.name) or entry.senderKey
@@ -1864,9 +1869,12 @@ local function formatSystemLine(entry, includeChannelTag, searchQuery)
         isMatch = isMatch,
         timestamp = entry.t,
         eventSeq = Util.GetEventSeq(entry),
+        zone = entry.zone,
+        zoneChannel = entry.channel,
         senderKey = entry.senderKey,
         senderName = entry.senderName,
         rawText = rawBody,
+        isNotice = (entry.kind == "defense") and true or nil,
     }
 end
 
@@ -2412,7 +2420,8 @@ function ChatUI.RenderActiveConversation()
         local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
         local sysStart = math.max(1, #sysMsgs - MAX_RENDERED_MESSAGES + 1)
         for i = sysStart, #sysMsgs do
-            table.insert(rendered, formatSystemLine(sysMsgs[i], false, state.threadSearchQuery))
+            local s = sysMsgs[i]
+            table.insert(rendered, formatSystemLine(s, s.kind == "defense", state.threadSearchQuery))
         end
 
         renderMessageLines(rendered, "No system messages recorded yet.\nLevel ups, skill ups, emotes, /roll results, and system notices will appear here.", true)
@@ -2683,8 +2692,21 @@ function ChatUI.RenderActiveConversation()
         }
     end
 
-    if kind == "all" and not Store.IsChatChannelMuted("System") then
-        local sysMsgs = Store.GetSystemMessages(state.threadSearchQuery)
+    if kind == "all" then
+        local sysMuted = Store.IsChatChannelMuted("System")
+        local rawSys = Store.GetSystemMessages(state.threadSearchQuery)
+        ---@type SquawkerSystemMessage[]
+        local sysMsgs = {}
+        for i = 1, #rawSys do
+            local s = rawSys[i]
+            if s.kind == "defense" then
+                if not Store.IsChatChannelMuted(s.channel or "LocalDefense") then
+                    table.insert(sysMsgs, s)
+                end
+            elseif not sysMuted then
+                table.insert(sysMsgs, s)
+            end
+        end
         if #sysMsgs > 0 then
             tailMergeFormatted(feedItems, sysMsgs, MAX_RENDERED_MESSAGES, formatFeedEntry, function(s)
                 return formatSystemLine(s, true, state.threadSearchQuery)
@@ -2724,6 +2746,18 @@ function ChatUI.RenderActiveConversation()
                 }
             end
             tailMergeFormatted(feedItems, notices, MAX_RENDERED_MESSAGES, formatFeedEntry, formatGuildNotice, rendered)
+        else
+            local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
+            for i = feedStart, #feedItems do
+                table.insert(rendered, formatFeedEntry(feedItems[i]))
+            end
+        end
+    elseif kind == "channel" and Store.GetChannelAlerts then
+        local alerts = Store.GetChannelAlerts(val, state.threadSearchQuery)
+        if #alerts > 0 then
+            tailMergeFormatted(feedItems, alerts, MAX_RENDERED_MESSAGES, formatFeedEntry, function(s)
+                return formatSystemLine(s, false, state.threadSearchQuery)
+            end, rendered)
         else
             local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
             for i = feedStart, #feedItems do

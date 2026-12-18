@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Captured senderless server channel broadcasts (such as `LocalDefense` and `WorldDefense` `"<Zone> is under attack!"` alerts that arrive with an empty sender) and rendered them in their native channel, `All Chat`, and `#System` without polluting player analytics.
+
 ## [1.6.0] - 2026-12-17
 
 ### Added

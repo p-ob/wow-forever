@@ -1132,6 +1132,16 @@ function HANDLERS.CHAT_MSG_CHANNEL(_, text, playerName, _, channelName, _, _, _,
     if not hasBase and not hasFull then
         return
     end
+    if type(playerName) ~= "string" or Util.Trim(playerName) == "" then
+        if type(text) == "string" and Util.Trim(text) ~= "" and Store.RecordChannelAlert then
+            local normChannel, zoneName = Util.ParseChannelInfo(channelBaseName, channelName)
+            if type(normChannel) == "string" and normChannel ~= "" and not Util.IsHiddenAddonChannel(normChannel) then
+                local recorded, threadId, isSelf = Store.RecordChannelAlert(normChannel, text, zoneName, lineID)
+                handleRecordedMessage(recorded, threadId, isSelf, text)
+            end
+        end
+        return
+    end
     local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, channelBaseName, channelName, guid, lineID)
     handleRecordedMessage(recorded, threadId, isSelf, text)
 end
