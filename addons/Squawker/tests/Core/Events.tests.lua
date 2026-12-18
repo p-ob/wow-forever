@@ -680,5 +680,30 @@ return function(T)
                 T.assertNil(next(db.players), "no player records created for senderless alerts")
             end,
         },
+        {
+            name = "Senderless raid warnings and appearance/pet/targeticon/ping/guild-loot events are captured safely",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                Mock.LoadModule("addons/Squawker/src/Core/Events.lua", "Squawker", ns)
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+
+                Mock.FireEvent("CHAT_MSG_RAID_WARNING", "Server restarting in 15 minutes.", "", "", "", "", "", 0, 0, "", 0, 2201, "")
+                Mock.FireEvent("CHAT_MSG_COLLECTED_APPEARANCE", "Thunderfury has been added to your appearance collection.", "", "", "", "", "", 0, 0, "", 0, 2202, "")
+                Mock.FireEvent("CHAT_MSG_PET_INFO", "Your pet has gained a level!", "", "", "", "", "", 0, 0, "", 0, 2203, "")
+                Mock.FireEvent("CHAT_MSG_TARGETICONS", "Thrall sets Skull on Onyxia.", "", "", "", "", "", 0, 0, "", 0, 2204, "")
+                Mock.FireEvent("CHAT_MSG_PING", "Thrall pinged Assist.", "", "", "", "", "", 0, 0, "", 0, 2205, "")
+                Mock.FireEvent("CHAT_MSG_GUILD_ITEM_LOOTED", "%s has looted [Hand of Rag].", "Thrall-Camelot", "", "", "", "", 0, 0, "", 0, 2206, "Player-1-0001")
+
+                local sys = ns.Store.GetSystemMessages()
+                T.assertEqual(#sys, 6, "all 6 system/group events captured")
+                T.assertEqual(sys[1].kind, "warning", "senderless raid warning stored as warning")
+                T.assertEqual(sys[2].kind, "loot", "collected appearance stored as loot")
+                T.assertEqual(sys[3].kind, "system", "pet info stored as system")
+                T.assertEqual(sys[4].m, "Thrall sets Skull on Onyxia.", "target icon notice recorded")
+                T.assertEqual(sys[5].m, "Thrall pinged Assist.", "ping notice recorded")
+                T.assertEqual(sys[6].m, "Thrall has looted [Hand of Rag].", "guild item looted formats sender name")
+            end,
+        },
     })
 end

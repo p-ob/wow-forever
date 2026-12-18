@@ -297,6 +297,8 @@ local SYSTEM_CHAT_EVENTS = {
     CHAT_MSG_OPENING = "tradeskill",
     CHAT_MSG_RESTRICTED = "warning",
     CHAT_MSG_FILTERED = "warning",
+    CHAT_MSG_COLLECTED_APPEARANCE = "loot",
+    CHAT_MSG_PET_INFO = "system",
 }
 
 ---@type table<string, SquawkerCombatMessageKind>
@@ -328,6 +330,7 @@ local NPC_CHAT_EVENTS = {
     CHAT_MSG_MONSTER_YELL = "yells",
     CHAT_MSG_MONSTER_EMOTE = "emote",
     CHAT_MSG_MONSTER_WHISPER = "whispers",
+    CHAT_MSG_MONSTER_PARTY = "says",
 }
 
 ---@type string[]
@@ -1333,6 +1336,18 @@ for ev, chan in pairs(SIMPLE_CHAT_EVENTS) do
         if Util.HasSecret(text, playerName, lineID, guid) then
             return
         end
+        if ev == "CHAT_MSG_RAID_WARNING" and (type(playerName) ~= "string" or Util.Trim(playerName) == "") then
+            if type(text) == "string" and Util.Trim(text) ~= "" and not Store.IsDuplicateLineID(lineID) then
+                if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
+                    local threadId = Store.RecordPartySystemMessage("|cffff4800[Raid Warning]|r " .. text, "RaidWarning")
+                    handleRecordedMessage(threadId ~= nil, threadId, true, nil, false)
+                else
+                    local recorded, threadId, isSelf = Store.RecordSystemMessage("warning", text, "", nil, nil)
+                    handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+                end
+            end
+            return
+        end
         local recorded, threadId, _, isSelf = Store.RecordMessage(text, playerName, chan, chan, guid, lineID, nil, subtype)
         if not isSelf and threadId and ns.Typing and ns.Typing.ClearSender then
             ns.Typing.ClearSender(threadId, playerName)
@@ -1468,6 +1483,53 @@ for ev, mode in pairs(NPC_CHAT_EVENTS) do
     end
 end
 
+HANDLERS.CHAT_MSG_TARGETICONS = function(_, text, _, _, _, _, _, _, _, _, _, lineID)
+    if Util.HasSecret(text, lineID) or type(text) ~= "string" or Util.Trim(text) == "" then
+        return
+    end
+    if Store.IsDuplicateLineID(lineID) then
+        return
+    end
+    if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
+        local threadId = Store.RecordPartySystemMessage("|cffffd100" .. text .. "|r", "LootAlert")
+        handleRecordedMessage(threadId ~= nil, threadId, true, nil, false)
+    else
+        local recorded, threadId, isSelf = Store.RecordSystemMessage("system", text, "", nil, nil)
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+    end
+end
+
+HANDLERS.CHAT_MSG_PING = function(_, text, _, _, _, _, _, _, _, _, _, lineID)
+    if Util.HasSecret(text, lineID) or type(text) ~= "string" or Util.Trim(text) == "" then
+        return
+    end
+    if Store.IsDuplicateLineID(lineID) then
+        return
+    end
+    if Store.GetActiveParty and Store.GetActiveParty() and Store.RecordPartySystemMessage then
+        local threadId = Store.RecordPartySystemMessage("|cff7ec8e3" .. text .. "|r", "BGAlert")
+        handleRecordedMessage(threadId ~= nil, threadId, true, nil, false)
+    else
+        local recorded, threadId, isSelf = Store.RecordSystemMessage("system", text, "", nil, nil)
+        handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+    end
+end
+
+HANDLERS.CHAT_MSG_GUILD_ITEM_LOOTED = function(_, text, playerName, _, _, _, _, _, _, _, _, lineID, guid)
+    if Util.HasSecret(text, playerName, lineID, guid) or type(text) ~= "string" or Util.Trim(text) == "" then
+        return
+    end
+    local cleanName = (type(playerName) == "string") and Util.Trim(playerName) or ""
+    local formatted = text
+    if cleanName ~= "" and text:find("%s", 1, true) then
+        local _, shortName = Util.NormalizePlayer(cleanName)
+        local safeName = (shortName or cleanName):gsub("%%", "%%%%")
+        formatted = (text:gsub("%%s", safeName))
+    end
+    local recorded, threadId, isSelf = Store.RecordSystemMessage("loot", formatted, playerName, guid, lineID)
+    handleRecordedMessage(recorded, threadId, isSelf, nil, false)
+end
+
 HANDLERS.QUEST_DETAIL = function()
     if ns.Actions and ns.Actions.HandleQuestDetail then
         ns.Actions.HandleQuestDetail()
@@ -1528,6 +1590,11 @@ local SAFE_REGISTER_EVENTS = {
     GUILDBANK_UPDATE_MONEY = true,
     GUILDBANKLOG_UPDATE = true,
     CHAT_MSG_GUILD_ACHIEVEMENT = true,
+    CHAT_MSG_GUILD_ITEM_LOOTED = true,
+    CHAT_MSG_COLLECTED_APPEARANCE = true,
+    CHAT_MSG_PET_INFO = true,
+    CHAT_MSG_TARGETICONS = true,
+    CHAT_MSG_PING = true,
     UNIT_FLAGS = true,
     PLAYER_ROLES_ASSIGNED = true,
     LANGUAGE_LIST_CHANGED = true,
