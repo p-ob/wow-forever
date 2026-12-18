@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-17
+
 ### Added
 - **Abilities tab in Insert Link picker & Squawker spell-link enrichment**:
   - Added an **Abilities** tab to the chat compose **Insert Link** popover (`Quests | Bags | Equipped | Abilities`) listing known spellbook and pet abilities with rank/school subtext, spell hover tooltips, cross-tab search, and click/Shift-click insertion.
