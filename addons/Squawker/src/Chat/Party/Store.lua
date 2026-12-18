@@ -631,10 +631,16 @@ function Store.ArchiveActiveParty(category)
             end
             local hasMsgs = thread.messages and #thread.messages > 0
             local hasLoot = thread.loot and #thread.loot > 0
-            local hasStats = type(thread.stats) == "table" and type(thread.stats.metrics) == "table" and next(thread.stats.metrics) ~= nil
+            local hasLocalStats = type(thread.stats) == "table" and type(thread.stats.metrics) == "table" and next(thread.stats.metrics) ~= nil
+            local hasBackfilledStats = type(thread.backfilledStats) == "table" and type(thread.backfilledStats.metrics) == "table" and next(thread.backfilledStats.metrics) ~= nil
+            local hasStats = hasLocalStats or hasBackfilledStats
             if not hasMsgs and not hasLoot and not hasStats then
                 table.remove(db.parties, i)
             else
+                if not hasLocalStats and hasBackfilledStats then
+                    thread.stats = thread.backfilledStats
+                    thread.backfilledStats = nil
+                end
                 thread.active = false
                 thread.endedAt = now
             end
