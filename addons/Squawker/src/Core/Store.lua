@@ -693,13 +693,32 @@ end
 
 ---@return string[]
 function Store.GetKnownChannelNames()
-    if not db or type(db.channels) ~= "table" then
+    if not db then
         return {}
     end
     local out = {}
-    for cid, name in pairs(db.channels) do
-        if activeChannelIds[cid] and type(name) == "string" and name ~= "" then
-            table.insert(out, name)
+    local seen = {}
+    if type(db.channels) == "table" then
+        for cid, name in pairs(db.channels) do
+            if activeChannelIds[cid] and type(name) == "string" and name ~= "" and not seen[name] then
+                seen[name] = true
+                table.insert(out, name)
+            end
+        end
+    end
+    if type(db.systemMessages) == "table" then
+        for i = 1, #db.systemMessages do
+            local m = db.systemMessages[i]
+            if type(m) == "table"
+                and m.kind == "defense"
+                and type(m.channel) == "string"
+                and m.channel ~= ""
+                and not seen[m.channel]
+                and Store.IsOwnedByCurrentChar(m.owner)
+            then
+                seen[m.channel] = true
+                table.insert(out, m.channel)
+            end
         end
     end
     return out

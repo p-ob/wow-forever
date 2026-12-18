@@ -1906,12 +1906,26 @@ local function tailMergeFormatted(listA, listB, limit, formatA, formatB, out)
         elseif ai < 1 then
             table.insert(mergedRev, { isB = true, item = listB[bi] })
             bi = bi - 1
-        elseif (listB[bi].t or 0) >= (listA[ai].t or 0) then
-            table.insert(mergedRev, { isB = true, item = listB[bi] })
-            bi = bi - 1
         else
-            table.insert(mergedRev, { isB = false, item = listA[ai] })
-            ai = ai - 1
+            local itemA = listA[ai]
+            local itemB = listB[bi]
+            local tA = itemA.t or 0
+            local tB = itemB.t or 0
+            local pickB
+            if tB ~= tA then
+                pickB = (tB > tA)
+            else
+                local seqA = Util.GetEventSeq(itemA.msg or itemA) or 0
+                local seqB = Util.GetEventSeq(itemB.msg or itemB) or 0
+                pickB = (seqB >= seqA)
+            end
+            if pickB then
+                table.insert(mergedRev, { isB = true, item = itemB })
+                bi = bi - 1
+            else
+                table.insert(mergedRev, { isB = false, item = itemA })
+                ai = ai - 1
+            end
         end
     end
     for i = #mergedRev, 1, -1 do

@@ -1141,6 +1141,9 @@ function HANDLERS.CHAT_MSG_CHANNEL(_, text, playerName, _, channelName, _, _, _,
             if type(normChannel) == "string" and normChannel ~= "" and not Util.IsHiddenAddonChannel(normChannel) then
                 local recorded, threadId, isSelf = Store.RecordChannelAlert(normChannel, text, zoneName, lineID)
                 handleRecordedMessage(recorded, threadId, isSelf, text)
+                if recorded then
+                    scheduleUIRefresh(true)
+                end
             end
         end
         return

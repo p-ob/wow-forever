@@ -675,9 +675,16 @@ return function(T)
                 T.assertEqual(notifiedThreads[1], "channel:LocalDefense", "notifies LocalDefense thread")
                 T.assertEqual(notifiedThreads[2], "channel:WorldDefense", "notifies WorldDefense thread")
 
-                -- No bogus player records created in db.players
+                -- No bogus player records created in db.players, yet defense channels are discoverable in sidebar
                 local db = ns.Store.GetDB()
                 T.assertNil(next(db.players), "no player records created for senderless alerts")
+                local known = ns.Store.GetKnownChannelNames()
+                local knownSet = {}
+                for i = 1, #known do
+                    knownSet[known[i]] = true
+                end
+                T.assertTrue(knownSet["WorldDefense"], "WorldDefense included in GetKnownChannelNames from defense alert")
+                T.assertTrue(knownSet["LocalDefense"], "LocalDefense included in GetKnownChannelNames from defense alert")
             end,
         },
         {
