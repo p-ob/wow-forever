@@ -1181,17 +1181,19 @@ Actions.PHASE_REASON_INFO = {
     },
 }
 
+local UNKNOWN_PHASE_REASON_INFO = {
+    tag = "PHASED",
+    label = "Phased Out",
+    hint = "This player is currently in a different phase.",
+}
+
 ---@param reason? number
 ---@return { tag: string, label: string, hint: string }?
 function Actions.GetPhaseReasonInfo(reason)
     if type(reason) ~= "number" then
         return nil
     end
-    return Actions.PHASE_REASON_INFO[reason] or {
-        tag = "PHASED",
-        label = "Phased Out",
-        hint = "This player is currently in a different phase.",
-    }
+    return Actions.PHASE_REASON_INFO[reason] or UNKNOWN_PHASE_REASON_INFO
 end
 
 ---@return SquawkerPartySyncState

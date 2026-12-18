@@ -74,7 +74,7 @@ function WhisperInvite.MatchesKeyword(text)
     local keywords = getActiveKeywords()
     for i = 1, #keywords do
         local kw = keywords[i]
-        if type(kw) == "string" and kw ~= "" and norm == Util.Trim(kw):lower() then
+        if type(kw) == "string" and kw ~= "" and (norm == kw or norm == Util.Trim(kw):lower()) then
             return true
         end
     end
@@ -200,10 +200,13 @@ function WhisperInvite.OnWhisper(text, playerName, guid)
     if Safe.HasAnySecret(text, playerName, guid) then
         return false
     end
-    if not WhisperInvite.CanAutoInvite() then
+    if not (Store.GetWhisperInviteEnabled and Store.GetWhisperInviteEnabled()) then
         return false
     end
     if not WhisperInvite.MatchesKeyword(text) then
+        return false
+    end
+    if not WhisperInvite.CanAutoInvite() then
         return false
     end
     if type(playerName) ~= "string" or playerName == "" then
@@ -247,6 +250,12 @@ function WhisperInvite.OnWhisper(text, playerName, guid)
     if prevAt and (now - prevAt) < INVITE_COOLDOWN_SECONDS then
         return false
     end
+    local hasInviteAction = (ns.Actions and ns.Actions.InvitePlayer)
+        or (C_PartyInfo and C_PartyInfo.InviteUnit)
+    if not hasInviteAction then
+        return false
+    end
+
     lastInvitedAtByKey[cdKey] = now
     pruneCooldowns(now)
 
@@ -255,8 +264,6 @@ function WhisperInvite.OnWhisper(text, playerName, guid)
         ns.Actions.InvitePlayer(playerKey, p)
     elseif C_PartyInfo and C_PartyInfo.InviteUnit then
         Safe.TryCall(C_PartyInfo.InviteUnit, playerName)
-    else
-        return false
     end
 
     if Util.Print then
@@ -274,10 +281,13 @@ function WhisperInvite.OnBNetWhisper(text, bnetKey, displayName, bnSenderID)
     if Safe.HasAnySecret(text, bnetKey, displayName, bnSenderID) then
         return false
     end
-    if not WhisperInvite.CanAutoInvite() then
+    if not (Store.GetWhisperInviteEnabled and Store.GetWhisperInviteEnabled()) then
         return false
     end
     if not WhisperInvite.MatchesKeyword(text) then
+        return false
+    end
+    if not WhisperInvite.CanAutoInvite() then
         return false
     end
 

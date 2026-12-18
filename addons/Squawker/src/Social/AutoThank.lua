@@ -139,6 +139,30 @@ local function wasRecentlyBuffedBySelf(casterGUID, playerKey, now)
     return false
 end
 
+---@param unit string
+---@param casterGUID? string
+---@param keyLower? string
+---@param shortLower? string
+---@return boolean
+local function matchesGroupUnit(unit, casterGUID, keyLower, shortLower)
+    if casterGUID and UnitGUID and Safe.TryString(UnitGUID, unit) == casterGUID then
+        return true
+    end
+    if keyLower and (UnitFullName or UnitName) then
+        local okU, uName, uRealm = Safe.TryCall(UnitFullName or UnitName, unit)
+        local cleanName = okU and Util.SafeString(uName) or nil
+        if cleanName then
+            local cleanRealm = Util.SafeString(uRealm)
+            local full = (cleanRealm and cleanRealm ~= "") and (cleanName .. "-" .. cleanRealm:gsub("%s+", "")) or cleanName
+            local uKey, uShort = Util.NormalizePlayer(full)
+            if uKey:lower() == keyLower or (shortLower and uShort:lower() == shortLower) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 ---@param casterGUID? string
 ---@param sourceUnit? string
 ---@param playerKey string
@@ -160,43 +184,8 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
     end
 
     local keyLower = (type(playerKey) == "string" and playerKey ~= "") and playerKey:lower() or nil
-    local _, shortName = Util.NormalizePlayer(playerKey)
-    local shortLower = (type(shortName) == "string" and shortName ~= "") and shortName:lower() or nil
 
-    local function matchesGroupUnit(unit)
-        if casterGUID and UnitGUID and Safe.TryString(UnitGUID, unit) == casterGUID then
-            return true
-        end
-        if keyLower and (UnitFullName or UnitName) then
-            local okU, uName, uRealm = Safe.TryCall(UnitFullName or UnitName, unit)
-            local cleanName = okU and Util.SafeString(uName) or nil
-            if cleanName then
-                local cleanRealm = Util.SafeString(uRealm)
-                local full = (cleanRealm and cleanRealm ~= "") and (cleanName .. "-" .. cleanRealm:gsub("%s+", "")) or cleanName
-                local uKey, uShort = Util.NormalizePlayer(full)
-                if uKey:lower() == keyLower or (shortLower and uShort:lower() == shortLower) then
-                    return true
-                end
-            end
-        end
-        return false
-    end
-
-    if inRaid then
-        local count = Safe.TryNumber(GetNumGroupMembers) or 40
-        for i = 1, math.min(40, count) do
-            if matchesGroupUnit("raid" .. i) then
-                return true
-            end
-        end
-    else
-        for i = 1, 4 do
-            if matchesGroupUnit("party" .. i) then
-                return true
-            end
-        end
-    end
-
+    -- Check cached active party snapshot first (O(1) exact lookup) before scanning up to 40 raid unit tokens.
     local activeParty = Store.GetActiveParty and Store.GetActiveParty() or nil
     if activeParty and type(activeParty.members) == "table" then
         local m = activeParty.members[playerKey]
@@ -211,6 +200,24 @@ local function isInPlayerGroup(casterGUID, sourceUnit, playerKey)
                 if keyLower and type(mKey) == "string" and mKey:lower() == keyLower then
                     return true
                 end
+            end
+        end
+    end
+
+    local _, shortName = Util.NormalizePlayer(playerKey)
+    local shortLower = (type(shortName) == "string" and shortName ~= "") and shortName:lower() or nil
+
+    if inRaid then
+        local count = Safe.TryNumber(GetNumGroupMembers) or 40
+        for i = 1, math.min(40, count) do
+            if matchesGroupUnit("raid" .. i, casterGUID, keyLower, shortLower) then
+                return true
+            end
+        end
+    else
+        for i = 1, 4 do
+            if matchesGroupUnit("party" .. i, casterGUID, keyLower, shortLower) then
+                return true
             end
         end
     end
@@ -348,13 +355,14 @@ local function resolveNameIdentity(rawName)
         return nil, nil, nil
     end
 
-    local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
-    local ownCompact = ownRealm:gsub("%s+", "")
     local targetCompact = (realmPart ~= "") and realmPart:gsub("%s+", "") or ""
-
     local fullForKey = (targetCompact ~= "") and (namePart .. "-" .. targetCompact) or namePart
     local playerKey = Util.NormalizePlayer(fullForKey)
     if type(playerKey) ~= "string" or playerKey == "" then
+        return nil, nil, nil
+    end
+
+    if Util.IsSelfPlayer(playerKey) then
         return nil, nil, nil
     end
 
@@ -364,8 +372,12 @@ local function resolveNameIdentity(rawName)
     end
 
     local emoteTarget = namePart
-    if targetCompact ~= "" and ownCompact ~= "" and targetCompact:lower() ~= ownCompact:lower() then
-        emoteTarget = namePart .. "-" .. targetCompact
+    if targetCompact ~= "" then
+        local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
+        local ownCompact = (ownRealm ~= "") and ownRealm:gsub("%s+", "") or ""
+        if ownCompact ~= "" and targetCompact:lower() ~= ownCompact:lower() then
+            emoteTarget = namePart .. "-" .. targetCompact
+        end
     end
 
     return emoteTarget, playerKey, guid
@@ -401,16 +413,17 @@ local function resolveCasterIdentity(casterGUID, sourceUnit)
         return nil, nil
     end
 
-    local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
-    local ownCompact = ownRealm:gsub("%s+", "")
     local targetCompact = (rawRealm and rawRealm ~= "") and rawRealm:gsub("%s+", "") or ""
-
     local fullForKey = (targetCompact ~= "") and (rawName .. "-" .. targetCompact) or rawName
     local playerKey = Util.NormalizePlayer(fullForKey)
 
     local emoteTarget = rawName
-    if targetCompact ~= "" and ownCompact ~= "" and targetCompact:lower() ~= ownCompact:lower() then
-        emoteTarget = rawName .. "-" .. targetCompact
+    if targetCompact ~= "" then
+        local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
+        local ownCompact = (ownRealm ~= "") and ownRealm:gsub("%s+", "") or ""
+        if ownCompact ~= "" and targetCompact:lower() ~= ownCompact:lower() then
+            emoteTarget = rawName .. "-" .. targetCompact
+        end
     end
 
     return emoteTarget, playerKey

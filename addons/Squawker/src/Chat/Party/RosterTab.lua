@@ -949,6 +949,10 @@ function ChatUI.RenderPartyRoster(party)
             card:SetAlpha(isDeadOrGhost and 0.78 or 1.0)
         end
 
+        local phaseInfo = (party.active and not isDeparted and not isOffline and m.phaseReason ~= nil and Actions.GetPhaseReasonInfo)
+            and Actions.GetPhaseReasonInfo(m.phaseReason)
+            or nil
+
         if not isCompact then
             local subParts = {}
             local lvl = m.level or (mp and mp.level)
@@ -969,9 +973,6 @@ function ChatUI.RenderPartyRoster(party)
             elseif mp and mp.guild and mp.guild ~= "" then
                 table.insert(subParts, "|cff6fd68a<" .. mp.guild .. ">|r")
             end
-            local phaseInfo = (party.active and not isDeparted and not isOffline and m.phaseReason ~= nil and Actions.GetPhaseReasonInfo)
-                and Actions.GetPhaseReasonInfo(m.phaseReason)
-                or nil
             if phaseInfo then
                 table.insert(subParts, "|cffc59bff" .. phaseInfo.label .. "|r")
             end
@@ -981,9 +982,6 @@ function ChatUI.RenderPartyRoster(party)
             card.subText:SetText("|cff8c96a6" .. table.concat(subParts, " · ") .. "|r")
         end
 
-        local phaseTagInfo = (party.active and not isDeparted and not isOffline and m.phaseReason ~= nil and Actions.GetPhaseReasonInfo)
-            and Actions.GetPhaseReasonInfo(m.phaseReason)
-            or nil
         local rState = party.active and Store.GetMemberReadyState(m.key) or nil
         local statusTag = nil
         if rState == "ready" then
@@ -998,8 +996,8 @@ function ChatUI.RenderPartyRoster(party)
             statusTag = "|cff40ff40SPK|r"
         elseif voiceState and voiceState.isMuted then
             statusTag = "|cffff5555MUTE|r"
-        elseif phaseTagInfo then
-            statusTag = "|cffc59bff" .. phaseTagInfo.tag .. "|r"
+        elseif phaseInfo then
+            statusTag = "|cffc59bff" .. phaseInfo.tag .. "|r"
         elseif voiceState and voiceState.inVoice then
             statusTag = "|cff52c8ffVC|r"
         end

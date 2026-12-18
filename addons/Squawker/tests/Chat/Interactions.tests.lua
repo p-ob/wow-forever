@@ -328,6 +328,20 @@ return function(T)
                     "Cast |cff71d5ff|Hspell:2054|h[Heal]|h|r or |cff71d5ff|Hspell:2060|h[Greater Heal]|h|r!",
                     "links Greater Heal and Heal independently without clobbering"
                 )
+
+                -- Already-bracketed spell labels (e.g. Battle.net echoes) do not get double-bracketed
+                local bracketedEnriched = ns.Interactions.ApplySpellLinksToText("Try [Fireball] now!", {
+                    { spellID = 133, label = "Fireball" },
+                })
+                T.assertEqual(
+                    bracketedEnriched,
+                    "Try |cff71d5ff|Hspell:133|h[Fireball]|h|r now!",
+                    "replaces bracketed spell label without double brackets"
+                )
+
+                -- Thread-level quick check returns true for Guild and false for empty threads
+                T.assertTrue(ns.Interactions.HasSpellLinksForThread("channel:Guild"), "HasSpellLinksForThread true for Guild")
+                T.assertFalse(ns.Interactions.HasSpellLinksForThread("channel:Officer"), "HasSpellLinksForThread false for empty thread")
             end,
         },
     })

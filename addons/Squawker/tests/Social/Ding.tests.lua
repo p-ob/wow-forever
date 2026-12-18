@@ -133,6 +133,14 @@ return function(T)
                 local mergedCount = ns.Store.MergeBackfilledPartyMessages(fakeThread, { decoded })
                 T.assertEqual(mergedCount, 1, "merged backfilled ding message")
                 T.assertEqual(fakeThread.messages[1].dingId, dingId, "merged party message retains dingId")
+
+                -- Peer payload sanitizes WoW escape pipes in zone and invalid class tokens
+                local dirtyPayload = "ding:bob:40:12345|40|bad_class|Stormwind%7CTInterface\\\\Icons\\\\Foo%7Ct"
+                ns.Ding.OnCommDing(dirtyPayload, { key = "Bob", name = "Bob", rawSender = "Bob-Camelot", isBNet = false }, "GUILD")
+                local noticesAfter = ns.Store.GetGuildNotices()
+                T.assertEqual(#noticesAfter, 2, "recorded sanitized peer ding notice")
+                T.assertTrue(noticesAfter[2].m:find("|T", 1, true) == nil, "stripped WoW escape pipe from peer zone")
+                T.assertNil(noticesAfter[2].classToken, "rejected invalid classToken from peer payload")
             end,
         },
     })

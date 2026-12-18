@@ -505,13 +505,15 @@ end
 ---@param senderKey? string
 ---@param timestamp? integer
 ---@param rawText? string
----@param opts? { isBNet?: boolean }
+---@param opts? { isBNet?: boolean, candidates?: string[] }
 ---@return SquawkerReactionSummary[] summaries, string? canonicalMsgId
 function Interactions.GetReactionsForMessage(threadId, senderKey, timestamp, rawText, opts)
     if type(threadId) ~= "string" or threadId == "" then
         return {}, nil
     end
-    local candidates = Interactions.GetCandidateMessageIds(senderKey, timestamp, rawText, opts)
+    local candidates = (opts and type(opts.candidates) == "table")
+        and opts.candidates
+        or Interactions.GetCandidateMessageIds(senderKey, timestamp, rawText, opts)
     if #candidates == 0 then
         return {}, nil
     end
@@ -619,7 +621,7 @@ end
 ---@param senderKey? string
 ---@param timestamp? integer
 ---@param rawText? string
----@param opts? { isBNet?: boolean }
+---@param opts? { isBNet?: boolean, candidates?: string[] }
 ---@return SquawkerReplyRef?
 function Interactions.GetReplyForMessage(threadId, senderKey, timestamp, rawText, opts)
     if type(threadId) ~= "string" or threadId == "" then
@@ -629,7 +631,9 @@ function Interactions.GetReplyForMessage(threadId, senderKey, timestamp, rawText
     if not tMap then
         return nil
     end
-    local candidates = Interactions.GetCandidateMessageIds(senderKey, timestamp, rawText, opts)
+    local candidates = (opts and type(opts.candidates) == "table")
+        and opts.candidates
+        or Interactions.GetCandidateMessageIds(senderKey, timestamp, rawText, opts)
     for i = 1, #candidates do
         local ref = tMap[candidates[i]]
         if ref then
@@ -792,12 +796,19 @@ function Interactions.SendSpellLinks(threadId, sentText, opts)
     return sent, msgId
 end
 
+---Returns true when any out-of-band spell link metadata is stored for the given thread.
+---@param threadId? string
+---@return boolean
+function Interactions.HasSpellLinksForThread(threadId)
+    return (type(threadId) == "string" and threadId ~= "" and spellLinksByThread[threadId] ~= nil) and true or false
+end
+
 ---Looks up out-of-band spell link metadata for a rendered message (checking +/- 1 bucket for clock skew).
 ---@param threadId? string
 ---@param senderKey? string
 ---@param timestamp? integer
 ---@param rawText? string
----@param opts? { isBNet?: boolean }
+---@param opts? { isBNet?: boolean, candidates?: string[] }
 ---@return SquawkerSpellLinkRef[]?
 function Interactions.GetSpellLinksForMessage(threadId, senderKey, timestamp, rawText, opts)
     if type(threadId) ~= "string" or threadId == "" or type(rawText) ~= "string" or rawText == "" then
@@ -807,7 +818,9 @@ function Interactions.GetSpellLinksForMessage(threadId, senderKey, timestamp, ra
     if not tMap then
         return nil
     end
-    local candidates = Interactions.GetCandidateMessageIds(senderKey, timestamp, rawText, opts)
+    local candidates = (opts and type(opts.candidates) == "table")
+        and opts.candidates
+        or Interactions.GetCandidateMessageIds(senderKey, timestamp, rawText, opts)
     for i = 1, #candidates do
         local links = tMap[candidates[i]]
         if links then
@@ -823,6 +836,15 @@ local function escapeLuaPattern(text)
     return (text:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
 end
 
+---@param a SquawkerSpellLinkRef
+---@param b SquawkerSpellLinkRef
+---@return boolean
+local function compareSpellLinksByLabelDesc(a, b)
+    local la = (a and type(a.label) == "string") and #a.label or 0
+    local lb = (b and type(b.label) == "string") and #b.label or 0
+    return la > lb
+end
+
 ---Re-injects clickable WoW spell hyperlinks into a formatted chat line when the server stripped them.
 ---@param formattedText string
 ---@param links? SquawkerSpellLinkRef[]
@@ -835,34 +857,39 @@ function Interactions.ApplySpellLinksToText(formattedText, links)
         return formattedText
     end
     -- Process longer labels first so e.g. "Greater Heal" is linked before "Heal".
-    ---@type SquawkerSpellLinkRef[]
-    local ordered = {}
-    for i = 1, #links do
-        ordered[i] = links[i]
+    local ordered = links
+    if #links > 1 then
+        ---@type SquawkerSpellLinkRef[]
+        ordered = {}
+        for i = 1, #links do
+            ordered[i] = links[i]
+        end
+        table.sort(ordered, compareSpellLinksByLabelDesc)
     end
-    table.sort(ordered, function(a, b)
-        local la = (a and type(a.label) == "string") and #a.label or 0
-        local lb = (b and type(b.label) == "string") and #b.label or 0
-        return la > lb
-    end)
     -- Split around any existing hyperlinks so we never modify text inside another |H...|h link
     local result = formattedText
     for i = 1, #ordered do
         local l = ordered[i]
         if l and type(l.spellID) == "number" and l.spellID > 0 and type(l.label) == "string" and l.label ~= "" then
-            local pat = escapeLuaPattern(l.label)
-            local replacement = string.format("|cff71d5ff|Hspell:%d|h[%s]|h|r", l.spellID, l.label):gsub("%%", "%%%%")
+            local pat = "(%[?)" .. escapeLuaPattern(l.label) .. "(%]?)"
+            local replacementLink = string.format("|cff71d5ff|Hspell:%d|h[%s]|h|r", l.spellID, l.label)
+            local function replaceMatch(openB, closeB)
+                if openB == "[" and closeB == "]" then
+                    return replacementLink
+                end
+                return openB .. replacementLink .. closeB
+            end
             local out = {}
             local pos = 1
             local len = #result
             while pos <= len do
                 local hStart = result:find("|H", pos, true)
                 if not hStart then
-                    table.insert(out, (result:sub(pos):gsub(pat, replacement)))
+                    table.insert(out, (result:sub(pos):gsub(pat, replaceMatch)))
                     break
                 end
                 if hStart > pos then
-                    table.insert(out, (result:sub(pos, hStart - 1):gsub(pat, replacement)))
+                    table.insert(out, (result:sub(pos, hStart - 1):gsub(pat, replaceMatch)))
                 end
                 local hEnd = result:find("|h", hStart + 2, true)
                 local linkClose = hEnd and result:find("|h", hEnd + 2, true) or nil
