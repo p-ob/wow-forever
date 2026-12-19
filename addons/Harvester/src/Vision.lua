@@ -138,12 +138,13 @@ local function restoreCVarSpec(spec)
     end
 end
 
-local function getGatherHintText()
+---@param cat HarvesterCategory
+local function getGatherHintText(cat)
     local key = Safe.TryString(GetBindingKey, "INTERACTTARGET")
     if key and key ~= "" then
-        return string.format("Press %s to gather", key)
+        return string.format("Press %s when in range", key)
     end
-    return "Ready to gather"
+    return (ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby"
 end
 
 local function createFramedIcon(parent, size)
@@ -632,7 +633,7 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
             showCalloutBanner(
                 cat,
                 resolvedName,
-                getGatherHintText(),
+                getGatherHintText(cat),
                 icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248
             )
         end

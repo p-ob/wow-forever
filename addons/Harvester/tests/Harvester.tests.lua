@@ -1398,11 +1398,21 @@ return function(T)
                 T.assertEqual(hit.name, "Copper Vein", "callout reports node name")
                 T.assertEqual(hit.category, "mining", "callout reports category")
                 T.assertTrue(ns.Vision.GetCalloutFrame():IsShown(), "callout frame shown")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._subText.text, "Mining Nearby", "falls back to neutral category hint when INTERACTTARGET is unbound")
                 T.assertEqual(#state.playedSounds, 1, "played chime once")
 
                 -- Same target does not re-chime
                 ns.Vision.OnSoftInteractChanged("GameObject-0-1-100", "GameObject-0-1-100")
                 T.assertEqual(#state.playedSounds, 1, "does not re-chime for same target")
+
+                -- When INTERACTTARGET is bound, callout qualifies the key prompt with 'when in range'
+                _G.GetBindingKey = function(action)
+                    if action == "INTERACTTARGET" then return "F" end
+                    return nil
+                end
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-100", "GameObject-0-1-100b")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._subText.text, "Press F when in range", "qualifies bound interact key hint with 'when in range'")
+                _G.GetBindingKey = nil
 
                 -- Herb is filtered out for Mining-only character in auto mode
                 state.softInteractName = "Peacebloom"
