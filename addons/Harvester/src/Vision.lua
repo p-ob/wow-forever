@@ -24,34 +24,38 @@ local CORE_CVARS = {
 }
 
 -- Optional ground-clutter CVars to clear decorative grass/flowers while farming.
+-- Entries with maxValue only lower the CVar if the player's current numeric value is higher.
 local CLUTTER_CVARS = {
-    { name = "groundEffectDensity", value = "16" },
-    { name = "groundEffectDist", value = "40" },
+    { name = "groundEffectDensity", value = "16", maxValue = 16 },
+    { name = "groundEffectDist", value = "40", maxValue = 40 },
 }
 
--- Strict keyword fallback for soft-interact objects not listed verbatim in Catalog.NODES.
--- Intentionally omits loose substring matching so unrelated world props/NPCs never false-positive.
+-- Strict word-bounded fallback for soft-interact objects not listed verbatim in Catalog.NODES.
+-- Intentionally avoids bare substring matching so props like "Chestnut" or "Obsidian Sentinel" never match.
 local SOFT_INTERACT_KEYWORDS = {
-    { pattern = "vein", category = "mining", plain = true },
-    { pattern = "deposit", category = "mining", plain = true },
-    { pattern = "mineral", category = "mining", plain = true },
-    { pattern = "obsidian", category = "mining", plain = true },
-    { pattern = "[^%a]ore[^%a]", category = "mining", plain = false },
-    { pattern = "school", category = "fishing", plain = true },
-    { pattern = "swarm", category = "fishing", plain = true },
-    { pattern = "wreckage", category = "fishing", plain = true },
-    { pattern = "debris", category = "fishing", plain = true },
-    { pattern = "pure water", category = "fishing", plain = true },
-    { pattern = "elemental water", category = "fishing", plain = true },
-    { pattern = "chest", category = "treasure", plain = true },
-    { pattern = "strongbox", category = "treasure", plain = true },
-    { pattern = "footlocker", category = "treasure", plain = true },
+    { pattern = "[^%a]vein[^%a]", category = "mining" },
+    { pattern = "[^%a]deposit[^%a]", category = "mining" },
+    { pattern = "[^%a]mineral vein[^%a]", category = "mining" },
+    { pattern = "[^%a]obsidian chunk[^%a]", category = "mining" },
+    { pattern = "[^%a]ore[^%a]", category = "mining" },
+    { pattern = "[^%a]school of ", category = "fishing" },
+    { pattern = "[^%a]school[^%a]", category = "fishing" },
+    { pattern = "[^%a]swarm[^%a]", category = "fishing" },
+    { pattern = "[^%a]wreckage[^%a]", category = "fishing" },
+    { pattern = "[^%a]floating debris[^%a]", category = "fishing" },
+    { pattern = "[^%a]pure water[^%a]", category = "fishing" },
+    { pattern = "[^%a]elemental water[^%a]", category = "fishing" },
+    { pattern = "[^%a]chest[^%a]", category = "treasure" },
+    { pattern = "[^%a]strongbox[^%a]", category = "treasure" },
+    { pattern = "[^%a]footlocker[^%a]", category = "treasure" },
 }
 
 local enabled = false
 ---@type table<string, string>
 local savedCVars = {}
 local calloutFrame = nil
+---@type HarvesterCategory?
+local activeCalloutCategory = nil
 local lastAlertTarget = nil
 local lastSoundAt = -999
 
@@ -78,6 +82,12 @@ local function applyCVarSpec(spec)
     if spec.minValue ~= nil then
         local curNum = tonumber(cur)
         if curNum and curNum >= spec.minValue then
+            return
+        end
+    end
+    if spec.maxValue ~= nil then
+        local curNum = tonumber(cur)
+        if curNum and curNum <= spec.maxValue then
             return
         end
     end
@@ -158,8 +168,7 @@ local function resolveSoftInteractNode(rawName)
     local padded = " " .. lower .. " "
     for i = 1, #SOFT_INTERACT_KEYWORDS do
         local rule = SOFT_INTERACT_KEYWORDS[i]
-        local hay = rule.plain and lower or padded
-        if string.find(hay, rule.pattern, 1, rule.plain) then
+        if string.find(padded, rule.pattern, 1, false) then
             local cat = rule.category
             return cat, cleanName, ns.Catalog.CATEGORY_ICONS[cat]
         end
@@ -170,8 +179,24 @@ end
 
 function Vision.HideCallout()
     lastAlertTarget = nil
+    activeCalloutCategory = nil
     if calloutFrame then
         calloutFrame:Hide()
+    end
+end
+
+function Vision.Refresh()
+    if not calloutFrame or not calloutFrame:IsShown() then
+        return
+    end
+    local db = ns.Store.GetDB()
+    if db.visionCallout == false then
+        calloutFrame:Hide()
+        activeCalloutCategory = nil
+        return
+    end
+    if activeCalloutCategory and not ns.Professions.ShouldShowCategory(activeCalloutCategory, db) then
+        Vision.HideCallout()
     end
 end
 
@@ -246,11 +271,12 @@ function Vision.SetClutter(on)
     return db.visionClutter
 end
 
----@param oldTarget any
+---@param _oldTarget any
 ---@param newTarget any
 ---@return { name: string, category: HarvesterCategory, icon: integer }?
-function Vision.OnSoftInteractChanged(oldTarget, newTarget)
-    if ns.Util.IsSecret(oldTarget) or ns.Util.IsSecret(newTarget) then
+function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
+    if ns.Util.IsSecret(newTarget) then
+        Vision.HideCallout()
         return nil
     end
     if not newTarget or newTarget == "" then
@@ -259,7 +285,9 @@ function Vision.OnSoftInteractChanged(oldTarget, newTarget)
     end
 
     local db = ns.Store.GetDB()
-    if db.visionCallout == false then
+    local showBanner = (db.visionCallout ~= false)
+    local playSoundAlert = (db.visionSound ~= false)
+    if not showBanner and not playSoundAlert then
         Vision.HideCallout()
         return nil
     end
@@ -281,16 +309,22 @@ function Vision.OnSoftInteractChanged(oldTarget, newTarget)
         return nil
     end
 
-    local f = ensureCalloutFrame()
-    local color = ns.Catalog.CATEGORY_COLORS[cat] or { r = 1, g = 0.85, b = 0.3 }
-    f._icon:SetTexture(icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248)
-    f._nameText:SetText(resolvedName)
-    f._nameText:SetTextColor(color.r, color.g, color.b)
-    f._subText:SetText((ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby")
-    f:Show()
+    if showBanner then
+        local f = ensureCalloutFrame()
+        local color = ns.Catalog.CATEGORY_COLORS[cat] or { r = 1, g = 0.85, b = 0.3 }
+        f._icon:SetTexture(icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248)
+        f._nameText:SetText(resolvedName)
+        f._nameText:SetTextColor(color.r, color.g, color.b)
+        f._subText:SetText((ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby")
+        activeCalloutCategory = cat
+        f:Show()
+    elseif calloutFrame then
+        calloutFrame:Hide()
+        activeCalloutCategory = nil
+    end
 
     local targetKey = tostring(newTarget)
-    if db.visionSound ~= false and targetKey ~= lastAlertTarget then
+    if playSoundAlert and targetKey ~= lastAlertTarget then
         local now = Safe.TryNumber(GetTime) or 0
         if (now - lastSoundAt) >= SOUND_COOLDOWN_SEC then
             playChime()

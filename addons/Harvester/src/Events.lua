@@ -8,6 +8,9 @@ function ns.RefreshAll()
     if ns.WaypointHUD and ns.WaypointHUD.Refresh then
         ns.WaypointHUD.Refresh()
     end
+    if ns.Vision and ns.Vision.Refresh then
+        ns.Vision.Refresh()
+    end
     if ns.UI and ns.UI.Refresh then
         ns.UI.Refresh()
     end
@@ -63,6 +66,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         ns.RefreshAll()
     elseif event == "SKILL_LINES_CHANGED" or event == "MINIMAP_UPDATE_TRACKING" then
         ns.Pins.RefreshAll()
+        if ns.Vision and ns.Vision.Refresh then
+            ns.Vision.Refresh()
+        end
     elseif event == "ZONE_CHANGED_NEW_AREA" then
         ns.RefreshAll()
     elseif event == "UNIT_SPELLCAST_SENT" then

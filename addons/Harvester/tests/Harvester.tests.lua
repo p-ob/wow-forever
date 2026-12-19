@@ -1352,6 +1352,15 @@ return function(T)
                 T.assertEqual(state.cvars.SoftTargetIconGameObject, "0", "restores SoftTargetIconGameObject")
                 T.assertEqual(state.cvars.SoftTargetInteractArc, "0", "restores SoftTargetInteractArc")
                 T.assertEqual(state.cvars.Outline, "3", "Outline remains untouched")
+
+                -- Clutter reduction never raises already-lower clutter CVars
+                state.cvars.groundEffectDensity = "0"
+                state.cvars.groundEffectDist = "20"
+                ns.Commands.Handle("vision on")
+                ns.Commands.Handle("vision clutter")
+                T.assertEqual(state.cvars.groundEffectDensity, "0", "preserves lower groundEffectDensity")
+                T.assertEqual(state.cvars.groundEffectDist, "20", "preserves lower groundEffectDist")
+                ns.Commands.Handle("vision off")
             end,
         },
         {
@@ -1387,26 +1396,57 @@ return function(T)
                 T.assertEqual(herbHitAll.category, "herbalism", "herb category detected")
                 T.assertEqual(#state.playedSounds, 2, "chime played after cooldown")
 
-                -- Non-gathering world objects never false-positive
+                -- Non-gathering world objects never false-positive (including substring traps)
                 state.softInteractName = "Box"
                 local propHit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-102")
                 T.assertEqual(propHit, nil, "unrelated prop 'Box' ignored")
                 T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "callout hidden for non-node")
 
+                state.softInteractName = "Chestnut"
+                T.assertEqual(ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-102b"), nil, "substring trap 'Chestnut' ignored")
+                state.softInteractName = "Obsidian Sentinel"
+                T.assertEqual(ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-102c"), nil, "substring trap 'Obsidian Sentinel' ignored")
+
                 -- Clearing soft-interact hides callout
                 state.softInteractName = "Copper Vein"
                 ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-103")
                 T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "callout shown again")
-                ns.Vision.OnSoftInteractChanged("GameObject-0-1-103", nil)
+
+                -- Changing filter via /hv filter hides now-filtered active callout
+                ns.Commands.Handle("filter herbalism")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "callout hidden when filter excludes active category")
+                ns.Commands.Handle("filter all")
+
+                -- Re-show Copper Vein, then clear via nil
+                ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-103b")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "callout shown before clear")
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-103b", nil)
                 T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "callout hidden when target clears")
 
-                -- 12.0 secret values are safely ignored without error
+                -- Disabling callout banner still allows independent chime
+                ns.Store.GetDB().visionCallout = false
+                ns.Store.GetDB().visionSound = true
+                state.now = state.now + 5
+                local soundsBefore = #state.playedSounds
+                state.softInteractName = "Copper Vein"
+                local soundOnlyHit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-104")
+                T.assertTrue(soundOnlyHit ~= nil, "node resolved when sound is enabled without banner")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "banner stays hidden when visionCallout is false")
+                T.assertEqual(#state.playedSounds, soundsBefore + 1, "chime still plays independently")
+                ns.Store.GetDB().visionCallout = true
+
+                -- 12.0 secret values: secret oldTarget does not block readable newTarget; secret newTarget hides stale banner
                 local secretMarker = {}
                 _G.issecretvalue = function(v)
                     return v == secretMarker
                 end
-                local secretHit = ns.Vision.OnSoftInteractChanged(nil, secretMarker)
-                T.assertEqual(secretHit, nil, "secret target GUID safely ignored")
+                local afterSecretOld = ns.Vision.OnSoftInteractChanged(secretMarker, "GameObject-0-1-105")
+                T.assertTrue(afterSecretOld ~= nil, "readable newTarget works even when oldTarget is secret")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "callout shown for readable newTarget")
+
+                local secretHit = ns.Vision.OnSoftInteractChanged("GameObject-0-1-105", secretMarker)
+                T.assertEqual(secretHit, nil, "secret newTarget GUID safely ignored")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "secret newTarget hides stale callout")
             end,
         },
     })

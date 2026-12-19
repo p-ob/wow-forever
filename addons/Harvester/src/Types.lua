@@ -191,6 +191,7 @@ HarvesterDB = nil
 ---@field SetClutter fun(on: boolean): boolean
 ---@field OnSoftInteractChanged fun(oldTarget: any, newTarget: any): { name: string, category: HarvesterCategory, icon: integer }?
 ---@field HideCallout fun()
+---@field Refresh fun()
 ---@field GetCalloutFrame fun(): any
 
 ---@class HarvesterUI
