@@ -53,8 +53,8 @@ BankerCharDB = nil
 ---@class BankerStore
 ---@field Init fun(): BankerDB
 ---@field GetDB fun(): BankerDB
----@field GetCurrentCharacterKey fun(): string
----@field GetCurrentCharacterRecord fun(): BankerCharacterRecord
+---@field GetCurrentCharacterKey fun(): string?
+---@field GetCurrentCharacterRecord fun(): BankerCharacterRecord?
 ---@field SetBankItems fun(items: table<integer, integer>, scannedAt?: integer)
 ---@field SetItemCount fun(itemID: integer, count: integer)
 ---@field GetCachedCount fun(itemID: integer): integer

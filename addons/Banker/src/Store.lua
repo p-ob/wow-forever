@@ -9,11 +9,77 @@ local DB_VERSION = 2
 local Store = {}
 ns.Store = Store
 
----@return string key, string name, string realm, string? classFile, string? faction
+---@class BankerCharacterIdentity
+---@field key string
+---@field name string
+---@field realm string
+---@field class? string
+---@field faction? string
+
+---@type BankerCharacterIdentity?
+local cachedIdentity = nil
+
+---@param existing? string
+---@param candidate? string
+---@return string?
+local function pickBestName(existing, candidate)
+    if type(candidate) ~= "string" or candidate == "" then
+        return existing
+    end
+    if type(existing) ~= "string" or existing == "" then
+        return candidate
+    end
+    -- Prefer WoW: Forever full "First Last" name over first-name-only variant
+    if existing:find(" ", 1, true) and not candidate:find(" ", 1, true) then
+        local firstWord = existing:match("^([^%s]+)")
+        if firstWord and firstWord:lower() == candidate:lower() then
+            return existing
+        end
+    end
+    return candidate
+end
+
+---@return BankerCharacterIdentity?
 local function readCurrentCharacterInfo()
-    local name = Safe.TryString(_G.UnitName, "player") or "Player"
+    local guid = Safe.TryString(_G.UnitGUID, "player")
     local realm = Safe.TryString(_G.GetRealmName) or ""
-    local key = realm ~= "" and (name .. "@" .. realm) or name
+
+    local name = nil
+    if guid then
+        local okInfo, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(_G.GetPlayerInfoByGUID, guid)
+        if okInfo then
+            if not Safe.IsSecret(infoName) and type(infoName) == "string" and infoName ~= "" then
+                name = infoName
+            end
+            if realm == "" and not Safe.IsSecret(infoRealm) and type(infoRealm) == "string" and infoRealm ~= "" then
+                realm = infoRealm
+            end
+        end
+    end
+
+    if not name then
+        local okFull, fullName, fullRealm = Safe.TryCall(_G.UnitFullName, "player")
+        if okFull then
+            if not Safe.IsSecret(fullName) and type(fullName) == "string" and fullName ~= "" then
+                name = fullName
+            end
+            if realm == "" and not Safe.IsSecret(fullRealm) and type(fullRealm) == "string" and fullRealm ~= "" then
+                realm = fullRealm
+            end
+        end
+    end
+
+    if not name then
+        local okName, firstName, secondVal = Safe.TryCall(_G.UnitName, "player")
+        if okName and not Safe.IsSecret(firstName) and type(firstName) == "string" and firstName ~= "" then
+            if not Safe.IsSecret(secondVal) and type(secondVal) == "string" and secondVal ~= "" and secondVal ~= realm then
+                -- WoW: Forever returns first name and surname separately from UnitName
+                name = firstName .. " " .. secondVal
+            else
+                name = firstName
+            end
+        end
+    end
 
     local classFile = nil
     local okClass, _, englishClass = Safe.TryCall(_G.UnitClass, "player")
@@ -27,42 +93,71 @@ local function readCurrentCharacterInfo()
         faction = englishFaction
     end
 
-    return key, name, realm, classFile, faction
+    local liveKey = nil
+    if guid then
+        liveKey = guid
+    elseif name then
+        liveKey = realm ~= "" and (name .. "@" .. realm) or name
+    end
+
+    if not liveKey then
+        return cachedIdentity
+    end
+
+    if cachedIdentity and cachedIdentity.key == liveKey then
+        cachedIdentity.name = pickBestName(cachedIdentity.name, name) or cachedIdentity.name
+        if realm ~= "" then
+            cachedIdentity.realm = realm
+        end
+        if classFile then
+            cachedIdentity.class = classFile
+        end
+        if faction then
+            cachedIdentity.faction = faction
+        end
+        return cachedIdentity
+    end
+
+    cachedIdentity = {
+        key = liveKey,
+        name = name or liveKey,
+        realm = realm,
+        class = classFile,
+        faction = faction,
+    }
+    return cachedIdentity
 end
 
 ---@param db BankerDB
----@param key string
----@param name string
----@param realm string
----@param classFile? string
----@param faction? string
+---@param identity BankerCharacterIdentity
 ---@return BankerCharacterRecord
-local function ensureCharacterRecord(db, key, name, realm, classFile, faction)
-    local record = db.characters[key]
+local function ensureCharacterRecord(db, identity)
+    local record = db.characters[identity.key]
     if type(record) ~= "table" then
         record = {
-            name = name,
-            realm = realm,
-            class = classFile,
-            faction = faction,
+            name = identity.name,
+            realm = identity.realm,
+            class = identity.class,
+            faction = identity.faction,
             bankItems = {},
             lastBankScan = nil,
         }
-        db.characters[key] = record
+        db.characters[identity.key] = record
     else
-        if type(record.name) ~= "string" or record.name == "" then
-            record.name = name
+        local bestName = pickBestName(record.name, identity.name)
+        if bestName then
+            record.name = bestName
         end
         if type(record.realm) ~= "string" then
-            record.realm = realm
-        elseif record.realm == "" and realm ~= "" then
-            record.realm = realm
+            record.realm = identity.realm
+        elseif identity.realm ~= "" then
+            record.realm = identity.realm
         end
-        if classFile then
-            record.class = classFile
+        if identity.class then
+            record.class = identity.class
         end
-        if faction then
-            record.faction = faction
+        if identity.faction then
+            record.faction = identity.faction
         end
         if type(record.bankItems) ~= "table" then
             record.bankItems = {}
@@ -166,9 +261,11 @@ function Store.Init()
         end
     end
 
-    local key, name, realm, classFile, faction = readCurrentCharacterInfo()
-    local charRecord = ensureCharacterRecord(db, key, name, realm, classFile, faction)
-    migrateLegacyCharDB(db, charRecord)
+    local identity = readCurrentCharacterInfo()
+    if identity then
+        local charRecord = ensureCharacterRecord(db, identity)
+        migrateLegacyCharDB(db, charRecord)
+    end
 
     return db
 end
@@ -178,23 +275,29 @@ function Store.GetDB()
     return Store.Init()
 end
 
----@return string
+---@return string?
 function Store.GetCurrentCharacterKey()
-    local key = readCurrentCharacterInfo()
-    return key
+    local identity = readCurrentCharacterInfo()
+    return identity and identity.key or nil
 end
 
----@return BankerCharacterRecord
+---@return BankerCharacterRecord?
 function Store.GetCurrentCharacterRecord()
     local db = Store.Init()
-    local key, name, realm, classFile, faction = readCurrentCharacterInfo()
-    return ensureCharacterRecord(db, key, name, realm, classFile, faction)
+    local identity = readCurrentCharacterInfo()
+    if not identity then
+        return nil
+    end
+    return ensureCharacterRecord(db, identity)
 end
 
 ---@param items table<integer, integer>
 ---@param scannedAt? integer
 function Store.SetBankItems(items, scannedAt)
     local charRecord = Store.GetCurrentCharacterRecord()
+    if not charRecord then
+        return
+    end
     charRecord.bankItems = copyPositiveItemMap(items)
     charRecord.lastBankScan = scannedAt or (type(time) == "function" and time() or 0)
 end
@@ -206,6 +309,9 @@ function Store.SetItemCount(itemID, count)
         return
     end
     local charRecord = Store.GetCurrentCharacterRecord()
+    if not charRecord then
+        return
+    end
     if type(count) == "number" and count > 0 then
         charRecord.bankItems[itemID] = count
     else
@@ -220,6 +326,9 @@ function Store.GetCachedCount(itemID)
         return 0
     end
     local charRecord = Store.GetCurrentCharacterRecord()
+    if not charRecord then
+        return 0
+    end
     local count = charRecord.bankItems[itemID]
     if type(count) == "number" and count > 0 then
         return count
@@ -230,12 +339,15 @@ end
 ---@return boolean
 function Store.HasScannedBank()
     local charRecord = Store.GetCurrentCharacterRecord()
-    return charRecord.lastBankScan ~= nil
+    return charRecord ~= nil and charRecord.lastBankScan ~= nil
 end
 
 ---@return integer[]
 function Store.GetCachedItemIDs()
     local charRecord = Store.GetCurrentCharacterRecord()
+    if not charRecord then
+        return {}
+    end
     local ids = {}
     for itemID, count in pairs(charRecord.bankItems) do
         if type(itemID) == "number" and type(count) == "number" and count > 0 then
@@ -253,22 +365,26 @@ function Store.GetAltBankCounts(itemID)
     end
 
     local db = Store.Init()
-    local currentKey, _, currentRealm, _, currentFaction = readCurrentCharacterInfo()
+    local identity = readCurrentCharacterInfo()
+    if not identity
+        or type(identity.realm) ~= "string" or identity.realm == ""
+        or type(identity.faction) ~= "string" or identity.faction == ""
+    then
+        return {}, 0
+    end
 
     ---@type BankerAltCountEntry[]
     local entries = {}
     local total = 0
 
     for charKey, record in pairs(db.characters) do
-        if charKey ~= currentKey and type(record) == "table" and type(record.bankItems) == "table" then
-            local realmMatch = currentRealm == ""
-                or type(record.realm) ~= "string"
-                or record.realm == ""
-                or record.realm == currentRealm
-            local factionMatch = not currentFaction
-                or type(record.faction) ~= "string"
-                or record.faction == ""
-                or record.faction == currentFaction
+        if charKey ~= identity.key and type(record) == "table" and type(record.bankItems) == "table" then
+            local realmMatch = type(record.realm) == "string"
+                and record.realm ~= ""
+                and record.realm == identity.realm
+            local factionMatch = type(record.faction) == "string"
+                and record.faction ~= ""
+                and record.faction == identity.faction
 
             if realmMatch and factionMatch then
                 local count = record.bankItems[itemID]
@@ -389,6 +505,7 @@ function Store.GetGuildBankCount(guildKey, itemID)
 end
 
 function Store.Reset()
+    cachedIdentity = nil
     _G.BankerDB = {
         version = DB_VERSION,
         characters = {},

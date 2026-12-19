@@ -7,9 +7,12 @@ local function loadBanker()
     _G.BankerDB = nil
     _G.BankerCharDB = nil
     _G.issecretvalue = nil
-    _G.UnitName = nil
+    _G.UnitGUID = nil
+    _G.GetPlayerInfoByGUID = nil
+    _G.UnitFullName = nil
+    _G.UnitName = function() return "TestChar" end
     _G.UnitClass = nil
-    _G.UnitFactionGroup = nil
+    _G.UnitFactionGroup = function() return "Alliance", "Alliance" end
     _G.C_ClassColor = nil
     _G.RAID_CLASS_COLORS = nil
     _G.C_Bank = nil
@@ -28,7 +31,7 @@ local function loadBanker()
     _G.ItemLocation = nil
     _G.IsInGuild = nil
     _G.GetGuildInfo = nil
-    _G.GetRealmName = nil
+    _G.GetRealmName = function() return "Camelot" end
     _G.GetNumGuildBankTabs = nil
     _G.GetGuildBankTabInfo = nil
     _G.GetCurrentGuildBankTab = nil
@@ -981,7 +984,7 @@ return function(T)
             end,
         },
         {
-            name = "GuildBankScanner clears tabs that lose view permission and updates emptied tabs only after query completes",
+            name = "GuildBankScanner preserves shared tabs when an alt lacks view permission and updates emptied tabs only after query completes",
             fn = function()
                 local ns, _, fireEvent = loadBanker()
                 fireEvent("ADDON_LOADED", "Banker")
@@ -1041,12 +1044,12 @@ return function(T)
                 T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 0, "clears confirmed-empty non-selected tab 2 after query completes")
                 fireEvent("GUILDBANKFRAME_CLOSED")
 
-                -- Re-seed tab 2, then lose view permission on tab 2 -> must clear stale cache
+                -- Re-seed tab 2, then open guild bank on an alt without view permission on tab 2 -> must preserve shared cache
                 ns.Store.SetGuildBankTabItems("Knights@Forever", 2, { [4306] = 15 })
                 T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 15, "seeded tab 2 count")
                 tab2Viewable = false
                 fireEvent("GUILDBANKFRAME_OPENED")
-                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 0, "clears cached snapshot when tab loses view permission")
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(4306), 15, "preserves shared tab snapshot when current char lacks view permission")
             end,
         },
         {
@@ -2448,6 +2451,98 @@ return function(T)
                 ns.Tooltip.OnTooltipItem(singleTooltip, { id = 2589 })
                 T.assertEqual(#singleLines, 2, "fallback tooltip adds In Bank and On Alts")
                 T.assertTrue(string.find(singleLines[2], "On Alts:", 1, true) ~= nil, "fallback formats On Alts line")
+            end,
+        },
+        {
+            name = "Store distinguishes Forever surnames and UnitGUIDs, retains cached identity when secret, and enforces strict realm/faction filtering",
+            fn = function()
+                local ns = loadBanker()
+
+                -- 1) Unavailable/secret identity defers migration and character writes
+                local secretSentinel = {}
+                _G.issecretvalue = function(v) return v == secretSentinel end
+                _G.UnitGUID = function() return secretSentinel end
+                _G.UnitName = function() return secretSentinel end
+                _G.BankerCharDB = {
+                    version = 1,
+                    bankItems = { [2589] = 11 },
+                    lastBankScan = 500,
+                    guildBanks = {},
+                }
+
+                ns.Store.Init()
+                T.assertNil(_G.BankerCharDB.migratedToAccountDB, "defers migration when identity is secret")
+                ns.Store.SetBankItems({ [2589] = 99 }, 600)
+                T.assertEqual(ns.Store.GetCachedCount(2589), 0, "does not write to a placeholder key when identity is unavailable")
+                T.assertNil(_G.BankerDB.characters["Player@Camelot"], "never creates Player@Realm placeholder")
+
+                -- 2) Two characters with the same first name and different Forever surnames stay distinct
+                _G.UnitGUID = function() return "Player-1-0001" end
+                _G.UnitName = function() return "Aria", "Thornfield" end
+                _G.UnitClass = function() return "Mage", "MAGE" end
+                _G.UnitFactionGroup = function() return "Alliance", "Alliance" end
+                _G.GetRealmName = function() return "Camelot" end
+
+                ns.Store.Init()
+                T.assertTrue(_G.BankerCharDB.migratedToAccountDB, "migrates legacy DB once valid identity is available")
+                T.assertEqual(ns.Store.GetCachedCount(2589), 11, "loads migrated items under real GUID key")
+                T.assertEqual(ns.Store.GetCurrentCharacterRecord().name, "Aria Thornfield", "combines first name and Forever surname")
+
+                -- While identity APIs temporarily become secret, retains cached identity and never shows self in On Alts
+                _G.UnitGUID = function() return secretSentinel end
+                _G.UnitName = function() return secretSentinel end
+                T.assertEqual(ns.Store.GetCachedCount(2589), 11, "retains cached identity when UnitGUID/UnitName become secret")
+                local selfAltEntries, selfAltTotal = ns.Store.GetAltBankCounts(2589)
+                T.assertEqual(selfAltTotal, 0, "does not report current character under On Alts when identity is temporarily secret")
+                T.assertEqual(#selfAltEntries, 0, "no false alt entries")
+
+                -- Switch to second character sharing the same first name ("Aria Ashford")
+                _G.UnitGUID = function() return "Player-1-0002" end
+                _G.UnitName = function() return "Aria", "Ashford" end
+                _G.UnitClass = function() return "Priest", "PRIEST" end
+                ns.Store.Init()
+                ns.Store.SetBankItems({ [2589] = 7 }, 1000)
+
+                local entries, total = ns.Store.GetAltBankCounts(2589)
+                T.assertEqual(total, 11, "sees other Aria with different surname/GUID as an alt")
+                T.assertEqual(#entries, 1, "one matching alt")
+                T.assertEqual(entries[1].name, "Aria Thornfield", "preserves full surname on alt display name")
+
+                -- 3) Records with missing realm or faction are excluded (strict realm/faction matching)
+                _G.BankerDB.characters["Player-1-0099"] = {
+                    name = "NoFaction",
+                    realm = "Camelot",
+                    faction = nil,
+                    bankItems = { [2589] = 50 },
+                    lastBankScan = 900,
+                }
+                _G.BankerDB.characters["Player-1-0098"] = {
+                    name = "NoRealm",
+                    realm = "",
+                    faction = "Alliance",
+                    bankItems = { [2589] = 40 },
+                    lastBankScan = 900,
+                }
+                entries, total = ns.Store.GetAltBankCounts(2589)
+                T.assertEqual(total, 11, "excludes alt records with unknown realm or faction")
+                T.assertEqual(#entries, 1, "only strict same-realm same-faction alt included")
+
+                -- If current character's faction is unknown, returns empty alt counts
+                ns.Store.Reset()
+                _G.UnitGUID = function() return "Player-1-0003" end
+                _G.UnitName = function() return "UnknownFaction" end
+                _G.UnitFactionGroup = function() return nil end
+                _G.GetRealmName = function() return "Camelot" end
+                _G.BankerDB.characters["Player-1-0001"] = {
+                    name = "Aria Thornfield",
+                    realm = "Camelot",
+                    faction = "Alliance",
+                    bankItems = { [2589] = 11 },
+                    lastBankScan = 900,
+                }
+                entries, total = ns.Store.GetAltBankCounts(2589)
+                T.assertEqual(total, 0, "returns 0 when current character faction is unknown")
+                T.assertEqual(#entries, 0, "returns empty list when current character faction is unknown")
             end,
         },
     })
