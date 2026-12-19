@@ -263,6 +263,21 @@ local function loadHarvester(overrides)
             { name = "Find Herbs", active = false, texture = 133939 },
         },
         now = 100,
+        drawGroundTextures = true,
+        softInteractName = nil,
+        playedSounds = {},
+        cvars = {
+            SoftTargetInteract = "1",
+            SoftTargetIconGameObject = "0",
+            SoftTargetIconInteract = "1",
+            SoftTargetLowPriorityIcons = "0",
+            SoftTargetInteractArc = "0",
+            SoftTargetInteractRange = "10.000000",
+            Outline = "0",
+            graphicsOutlineMode = "2",
+            groundEffectDensity = "128",
+            groundEffectDist = "200",
+        },
     }
     if overrides then
         for k, v in pairs(overrides) do
@@ -420,13 +435,30 @@ local function loadHarvester(overrides)
                 state.trackings[idx].active = on
             end
         end,
+        GetDrawGroundTextures = function()
+            return state.drawGroundTextures
+        end,
+        SetDrawGroundTextures = function(draw)
+            state.drawGroundTextures = draw and true or false
+        end,
     }
 
     _G.C_CVar = {
-        GetCVarBool = function()
-            return false
+        GetCVarBool = function(name)
+            return state.cvars[name] == "1"
+        end,
+        GetCVar = function(name)
+            return state.cvars[name]
+        end,
+        SetCVar = function(name, val)
+            state.cvars[name] = tostring(val)
+            return true
         end,
     }
+
+    _G.PlaySound = function(soundId)
+        state.playedSounds[#state.playedSounds + 1] = soundId
+    end
 
     _G.C_ChatInfo = {
         RegisterAddonMessagePrefix = function()
@@ -452,7 +484,10 @@ local function loadHarvester(overrides)
     _G.IsInRaid = function()
         return false
     end
-    _G.UnitName = function()
+    _G.UnitName = function(unit)
+        if unit == "softinteract" then
+            return state.softInteractName
+        end
         return "LocalPlayer"
     end
 
@@ -481,6 +516,7 @@ local function loadHarvester(overrides)
         "Pins.lua",
         "WaypointHUD.lua",
         "FarmHUD.lua",
+        "Vision.lua",
         "UI.lua",
         "Commands.lua",
         "Events.lua",
@@ -805,7 +841,7 @@ return function(T)
         {
             name = "toggles FarmHUD minimap overlay and restores original state",
             fn = function()
-                local ns = loadHarvester()
+                local ns, state = loadHarvester()
 
                 T.assertFalse(ns.FarmHUD.IsEnabled(), "FarmHUD initially off")
                 local origScale = _G.Minimap:GetScale()
@@ -814,15 +850,24 @@ return function(T)
                 ns.FarmHUD.Toggle()
                 T.assertTrue(ns.FarmHUD.IsEnabled(), "FarmHUD enabled")
                 T.assertFalse(_G.Minimap:IsMouseEnabled(), "minimap mouse disabled in HUD mode")
-                T.assertTrue(_G.Minimap:GetAlpha() < 0.5, "minimap semi-transparent")
+                T.assertEqual(state.drawGroundTextures, false, "minimap terrain hidden in HUD mode")
+                T.assertEqual(_G.Minimap:GetAlpha(), 0.85, "minimap dot alpha raised when terrain hidden")
                 T.assertTrue(_G.HarvesterFarmHUDCompass:IsShown(), "compass shown")
 
                 ns.FarmHUD.Toggle()
                 T.assertFalse(ns.FarmHUD.IsEnabled(), "FarmHUD disabled")
                 T.assertEqual(_G.Minimap:GetScale(), origScale, "scale restored")
                 T.assertEqual(_G.Minimap:GetAlpha(), origAlpha, "alpha restored")
+                T.assertEqual(state.drawGroundTextures, true, "minimap terrain restored")
                 T.assertTrue(_G.Minimap:IsMouseEnabled(), "minimap mouse restored")
                 T.assertFalse(_G.HarvesterFarmHUDCompass:IsShown(), "compass hidden")
+
+                -- Fallback to semi-transparent alpha when terrain hiding is disabled
+                ns.Store.GetDB().farmHudHideTerrain = false
+                ns.FarmHUD.Enable()
+                T.assertEqual(state.drawGroundTextures, true, "terrain stays visible when farmHudHideTerrain is false")
+                T.assertTrue(_G.Minimap:GetAlpha() < 0.5, "minimap semi-transparent when terrain is visible")
+                ns.FarmHUD.Disable()
             end,
         },
         {
@@ -1258,6 +1303,110 @@ return function(T)
                 _G.WorldMapFrame.zoomPercent = 0
                 ns.Pins.RefreshWorldMap()
                 T.assertTrue(_G.HarvesterWorldMapOverlay ~= nil, "world map overlay created")
+            end,
+        },
+        {
+            name = "FarmHUD hides minimap ground textures for brighter tracking dots and restores on disable",
+            fn = function()
+                local ns, state = loadHarvester()
+                T.assertEqual(state.drawGroundTextures, true, "terrain visible initially")
+                T.assertEqual(_G.Minimap:GetAlpha(), 1, "minimap full alpha initially")
+
+                ns.FarmHUD.Enable()
+                T.assertEqual(state.drawGroundTextures, false, "FarmHUD hides minimap terrain")
+                T.assertEqual(_G.Minimap:GetAlpha(), 0.85, "FarmHUD raises dot alpha when terrain is hidden")
+
+                ns.FarmHUD.Disable()
+                T.assertEqual(state.drawGroundTextures, true, "FarmHUD restores minimap terrain")
+                T.assertEqual(_G.Minimap:GetAlpha(), 1, "FarmHUD restores original alpha")
+            end,
+        },
+        {
+            name = "Gather Vision toggles soft-interact/outline CVars, optional clutter, and restores cleanly",
+            fn = function()
+                local ns, state = loadHarvester()
+                state.cvars.Outline = "3" -- Already higher than minimum 2, should be preserved
+
+                ns.Commands.Handle("vision on")
+                T.assertEqual(ns.Vision.IsEnabled(), true, "Vision enabled via slash command")
+                T.assertEqual(state.cvars.SoftTargetInteract, "3", "enables SoftTargetInteract always")
+                T.assertEqual(state.cvars.SoftTargetIconGameObject, "1", "enables game object interact icon")
+                T.assertEqual(state.cvars.SoftTargetLowPriorityIcons, "1", "enables low-priority icons")
+                T.assertEqual(state.cvars.SoftTargetInteractArc, "2", "widens interact arc")
+                T.assertEqual(state.cvars.Outline, "3", "preserves higher Outline setting")
+                T.assertEqual(state.cvars.groundEffectDensity, "128", "clutter untouched while opt-in is off")
+
+                -- Toggle clutter live while Vision is active
+                ns.Commands.Handle("vision clutter")
+                T.assertEqual(state.cvars.groundEffectDensity, "16", "reduces ground clutter density")
+                T.assertEqual(state.cvars.groundEffectDist, "40", "reduces ground clutter distance")
+
+                ns.Commands.Handle("vision clutter")
+                T.assertEqual(state.cvars.groundEffectDensity, "128", "restores clutter density when toggled off")
+                T.assertEqual(state.cvars.groundEffectDist, "200", "restores clutter distance when toggled off")
+
+                -- Disable restores all modified CVars
+                ns.Commands.Handle("vision off")
+                T.assertEqual(ns.Vision.IsEnabled(), false, "Vision disabled")
+                T.assertEqual(state.cvars.SoftTargetInteract, "1", "restores SoftTargetInteract")
+                T.assertEqual(state.cvars.SoftTargetIconGameObject, "0", "restores SoftTargetIconGameObject")
+                T.assertEqual(state.cvars.SoftTargetInteractArc, "0", "restores SoftTargetInteractArc")
+                T.assertEqual(state.cvars.Outline, "3", "Outline remains untouched")
+            end,
+        },
+        {
+            name = "Gather Vision soft-interact callout alerts on matching nodes, ignores props, and guards secrets",
+            fn = function()
+                local ns, state = loadHarvester()
+                -- Character has Mining only, filterMode = "auto"
+
+                -- Matching mining node shows callout and chimes
+                state.softInteractName = "Copper Vein"
+                local hit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-100")
+                T.assertTrue(hit ~= nil, "Copper Vein triggers callout")
+                T.assertEqual(hit.name, "Copper Vein", "callout reports node name")
+                T.assertEqual(hit.category, "mining", "callout reports category")
+                T.assertTrue(ns.Vision.GetCalloutFrame():IsShown(), "callout frame shown")
+                T.assertEqual(#state.playedSounds, 1, "played chime once")
+
+                -- Same target does not re-chime
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-100", "GameObject-0-1-100")
+                T.assertEqual(#state.playedSounds, 1, "does not re-chime for same target")
+
+                -- Herb is filtered out for Mining-only character in auto mode
+                state.softInteractName = "Peacebloom"
+                local herbHit = ns.Vision.OnSoftInteractChanged("GameObject-0-1-100", "GameObject-0-1-101")
+                T.assertEqual(herbHit, nil, "Peacebloom filtered out for Mining-only char")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "callout hidden when filtered")
+
+                -- Switching filter to all allows Peacebloom
+                ns.Store.GetDB().filterMode = "all"
+                state.now = state.now + 5
+                local herbHitAll = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-101")
+                T.assertTrue(herbHitAll ~= nil, "Peacebloom alerts when filter is all")
+                T.assertEqual(herbHitAll.category, "herbalism", "herb category detected")
+                T.assertEqual(#state.playedSounds, 2, "chime played after cooldown")
+
+                -- Non-gathering world objects never false-positive
+                state.softInteractName = "Box"
+                local propHit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-102")
+                T.assertEqual(propHit, nil, "unrelated prop 'Box' ignored")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "callout hidden for non-node")
+
+                -- Clearing soft-interact hides callout
+                state.softInteractName = "Copper Vein"
+                ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-103")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "callout shown again")
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-103", nil)
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "callout hidden when target clears")
+
+                -- 12.0 secret values are safely ignored without error
+                local secretMarker = {}
+                _G.issecretvalue = function(v)
+                    return v == secretMarker
+                end
+                local secretHit = ns.Vision.OnSoftInteractChanged(nil, secretMarker)
+                T.assertEqual(secretHit, nil, "secret target GUID safely ignored")
             end,
         },
     })

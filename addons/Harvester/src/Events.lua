@@ -23,6 +23,7 @@ eventFrame:RegisterEvent("UNIT_SPELLCAST_SENT")
 eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 eventFrame:RegisterEvent("UI_ERROR_MESSAGE")
 eventFrame:RegisterEvent("CHAT_MSG_ADDON")
+eventFrame:RegisterEvent("PLAYER_SOFT_INTERACT_CHANGED")
 eventFrame:RegisterEvent("PLAYER_LOGOUT")
 
 local tooltipHooked = false
@@ -48,6 +49,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             ns.Commands.Register()
             ns.WaypointHUD.Init()
             ns.FarmHUD.Init()
+            ns.Vision.Init()
             ns.UI.Init()
             ns.Pins.Init()
             hookTooltip()
@@ -71,9 +73,16 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         ns.Recorder.OnUIErrorMessage(arg1, arg2)
     elseif event == "CHAT_MSG_ADDON" then
         ns.Share.OnAddonMessage(arg1, arg2, arg3, arg4)
+    elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
+        if ns.Vision and ns.Vision.OnSoftInteractChanged then
+            ns.Vision.OnSoftInteractChanged(arg1, arg2)
+        end
     elseif event == "PLAYER_LOGOUT" then
         if ns.FarmHUD.IsEnabled() then
             ns.FarmHUD.Disable()
+        end
+        if ns.Vision and ns.Vision.IsEnabled() then
+            ns.Vision.Disable()
         end
     end
 end)

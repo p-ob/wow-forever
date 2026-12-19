@@ -21,6 +21,7 @@ Recorder.lua
 Pins.lua
 WaypointHUD.lua
 FarmHUD.lua
+Vision.lua
 UI.lua
 Commands.lua
 Events.lua

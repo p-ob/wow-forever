@@ -12,7 +12,8 @@ A profession-aware gathering helper for **World of Warcraft: Forever** that reme
   - By default, only shows nodes matching your character's active professions (Mining, Herbalism, Fishing).
 - **On-Screen Directional Waypoint:** Click any pin on the World Map, target the nearest node, or start a farming loop to bring up a draggable on-screen waypoint showing the resource's icon, live distance, and a rotating pointer arrow that turns with you. It also syncs with the game's built-in 3D screen waypoint pin.
 - **Farming Route Loops:** Generates an optimized loop through the known nodes in your current zone, draws the route on your World Map, and automatically advances to the next node as you arrive at each spot.
-- **Centered Farming Minimap (FarmHUD):** Toggle a semi-transparent minimap centered on your screen with cardinal directions (`N / E / S / W`) so native tracking dots are easy to spot while riding, without blocking mouse clicks in the world.
+- **Centered Farming Minimap (FarmHUD):** Toggle a centered minimap overlay with cardinal directions (`N / E / S / W`) that hides the map terrain so native yellow tracking dots shine brightly around your character without blocking mouse clicks in the world.
+- **Gather Vision (`/hv vision`):** Toggle on-screen visibility helpers while farming — adds floating icons and glowing outlines to nearby herbs, ore veins, and chests, flashes a compact on-screen callout with an optional chime when you face a node, and optionally reduces decorative ground clutter while active (automatically restoring your settings when turned off or on logout).
 - **Player-to-Player Node Sharing:** Automatically shares newly discovered nodes with guildmates and party/raid members who also run Harvester, and lets you push all nodes for a zone with the **Share** button in the Harvester window or `/hv share` (plus `/hv export` / `/hv import` for copying strings outside the game).
 
 ## Quick Start
@@ -33,6 +34,7 @@ Use `/hv` or `/harvester`:
 - `/hv route` — Start (or stop) an optimized farming loop in your current zone (`/hv route next`, `/hv route prev`, `/hv route stop`).
 - `/hv nearest` — Point the waypoint HUD to the closest known node in your current zone.
 - `/hv hud` — Toggle the centered transparent minimap overlay.
+- `/hv vision [on|off|clutter|callout|sound]` — Toggle Gather Vision node highlights, on-screen callouts, chimes, or ground clutter reduction.
 - `/hv filter <auto|all|mining|herbalism|fishing|treasure>` — Switch which resource types are shown.
 - `/hv pins` — Show or hide World Map and Minimap pins.
 - `/hv proximity [on|off|<yards>]` — Toggle proximity pin filtering or change the display radius (default `300` yards).

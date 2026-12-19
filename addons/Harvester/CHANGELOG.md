@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Stopped failed harvest attempts (`Requires Mining/Herbalism/Fishing`) from incrementing gather counts or re-broadcasting on repeated clicks; ungathered nodes now display `Gathered: 0` until actually gathered (#169).
 
 ### Changed
+- Upgraded FarmHUD to hide minimap ground terrain (`C_Minimap.SetDrawGroundTextures(false)`) while active and raise dot opacity (`0.85`) so native yellow tracking dots stand out brightly, restoring the previous setting on disable or logout (#225).
 - Added a direction arrow alongside yard distances on current-zone rows (`Ready  336 yd`, `Visited  180 yd`) with a live compass icon toggle in the footer (rotating Heading-Up vs fixed North-Up), and moved the remaining respawn cooldown into the row's hover tooltip.
 - Auto-sorted nodes in the player's current zone by proximity (closest spot first, updating live as you move) in the Harvester Node Browser.
 - Stopped printing `[Harvester] Recorded <node> at <x, y>.` chat messages when new nodes are recorded automatically.
@@ -21,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Migrated Harvester's Node Browser UI (`UI.lua`) to the embedded shared `POBUI` library (`libs/POBUI/`) for theme palette, window chrome, draggable marble header, buttons, dropdowns, and search box (#164).
 
 ### Added
+- **Gather Vision (`/hv vision` & footer Vision button)**: Added a toggleable farming visibility mode that enables floating soft-interact icons and outlines on nearby harvestable nodes, displays an on-screen node callout banner with an optional chime via `PLAYER_SOFT_INTERACT_CHANGED` (respecting active profession filters and 12.0 secret values), and supports optional ground clutter reduction (`/hv vision clutter`), cleanly restoring all player settings when disabled or on logout (#225).
 - **Ping Spot button**: Added a Ping button on each Harvester Node Browser row that drops Blizzard's native 3D SuperTracked pin on the spot and pulses an animated ping ring on your Minimap when nearby (≤ 150 yd) or opens and pulses the spot on the World Map when far away.
 - **Minimized live mini-radar bar**: Collapsing Harvester now shrinks the title bar to a compact `330px` HUD strip displaying the nearest Ready spot (or active route target) with its category icon, live yard distance, and smoothly rotating direction arrow.
 - **Minimize/collapse button**: Added a `-` / `+` minimize button in the Harvester Node Browser title bar (and double-click title bar support) to collapse the window down to its title bar while keeping it pinned in place, matching Squawker.
