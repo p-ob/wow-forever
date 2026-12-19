@@ -8,7 +8,6 @@
 ---@class TankerDB
 ---@field version integer
 ---@field locked boolean
----@field role TankerRoleSetting
 ---@field hideOutOfCombat boolean
 ---@field soundAlerts boolean
 ---@field showPackStrip boolean
@@ -16,14 +15,23 @@
 ---@field showHealerWatch boolean
 ---@field maxRows integer
 ---@field scale number
----@field pinnedHealer? string
 ---@field point? string
 ---@field relPoint? string
 ---@field x? number
 ---@field y? number
+---@field role? TankerRoleSetting -- legacy v1 field migrated into TankerCharDB
+---@field pinnedHealer? string -- legacy v1 field migrated into TankerCharDB
+
+---@class TankerCharDB
+---@field version integer
+---@field role TankerRoleSetting
+---@field pinnedHealer? string
 
 ---@type TankerDB?
 TankerDB = nil
+
+---@type TankerCharDB?
+TankerCharDB = nil
 
 ---@class TankerColor
 ---@field r number
@@ -116,6 +124,7 @@ TankerDB = nil
 ---@class TankerStore
 ---@field Init fun(): TankerDB
 ---@field GetDB fun(): TankerDB
+---@field GetCharDB fun(): TankerCharDB
 ---@field Reset fun(): TankerDB
 ---@field GetRoleSetting fun(): TankerRoleSetting
 ---@field SetRoleSetting fun(role: TankerRoleSetting): boolean

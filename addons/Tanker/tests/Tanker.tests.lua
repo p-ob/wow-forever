@@ -99,6 +99,7 @@ local function loadTanker()
     Mock.Reset()
     _G.POBCore = nil
     _G.TankerDB = nil
+    _G.TankerCharDB = nil
     _G.issecretvalue = nil
     _G.hasanysecretvalues = nil
     _G.C_Secrets = nil
@@ -893,6 +894,50 @@ return function(T)
                 tipShown = true
                 ns.UI.Refresh()
                 T.assertTrue(tipShown, "leaves tooltips owned by other frames untouched")
+            end,
+        },
+        {
+            name = "scopes role and pinnedHealer in TankerCharDB while keeping layout in TankerDB and migrating legacy fields",
+            fn = function()
+                local ns = loadTanker()
+
+                -- Simulate legacy v1 TankerDB with account-wide role & pinnedHealer
+                _G.TankerDB = {
+                    version = 1,
+                    role = "tank",
+                    pinnedHealer = "Elune",
+                    scale = 1.25,
+                    hideOutOfCombat = false,
+                }
+                _G.TankerCharDB = nil
+
+                ns.Store.Init()
+                T.assertEqual(ns.Store.GetRoleSetting(), "tank", "migrates legacy role to first character")
+                T.assertEqual(ns.Store.GetPinnedHealer(), "Elune", "migrates legacy pinnedHealer to first character")
+                T.assertNil(_G.TankerDB.role, "clears legacy role from account-wide TankerDB")
+                T.assertNil(_G.TankerDB.pinnedHealer, "clears legacy pinnedHealer from account-wide TankerDB")
+                T.assertEqual(ns.Store.GetDB().scale, 1.25, "preserves account-wide scale")
+
+                -- Verify /tanker role reports per-character role setting without error
+                local printed = {}
+                _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
+                ns.Commands.Handle("role")
+                T.assertTrue(string.find(printed[1] or "", "Role setting: tank", 1, true) ~= nil, "/tanker role reads from TankerCharDB")
+
+                -- Simulate logging onto an alt (fresh TankerCharDB, same account-wide TankerDB)
+                local mainCharDB = _G.TankerCharDB
+                _G.TankerCharDB = nil
+                ns.Store.Init()
+                T.assertEqual(ns.Store.GetRoleSetting(), "auto", "alt starts with default auto role")
+                T.assertNil(ns.Store.GetPinnedHealer(), "alt starts with no pinned healer")
+                T.assertEqual(ns.Store.GetDB().scale, 1.25, "alt inherits account-wide scale")
+                T.assertEqual(ns.Store.GetDB().hideOutOfCombat, false, "alt inherits account-wide toggles")
+
+                -- Setting role/healer on alt does not affect main's TankerCharDB
+                ns.Store.SetRoleSetting("dps")
+                ns.Store.SetPinnedHealer("Anduin")
+                T.assertEqual(mainCharDB.role, "tank", "main role remains isolated")
+                T.assertEqual(mainCharDB.pinnedHealer, "Elune", "main pinnedHealer remains isolated")
             end,
         },
     })
