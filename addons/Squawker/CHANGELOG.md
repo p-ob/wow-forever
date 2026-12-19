@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Brought **Social → Guild → Chat** to parity with the main Chat window: added the **Insert Link** (`+`) picker button, in-thread search filter, compose byte/chunk counter (`N/255` and multi-message chunk count up to 1,000 bytes), **Copy Message** and **Echo to Blizzard Chat (Report)** context actions, and self-mention/watchlist keyword highlighting (#208).
 - Included **Battle.net DMs in `All Chat`** (with chronological merging and unread clearing), added **Invite to Party**, **Edit Note**, and **View Profile** / `/who` actions for online Battle.net friends in DM menus and headers, and allowed starting Battle.net DMs from **New Direct Message...** (#206).
 - Enabled **message reactions, inline replies, and multi-thread typing indicators in `All Chat`** for Guild, Officer, Party/Raid, Character DM, and Battle.net DM messages (#207).
 - Added **Death Recap drill-down** to **Party → Stats → Deaths** using `C_DeathRecap`, showing the killing blow, attacker, damage, overkill, remaining HP, and relative timing both in expanded sub-rows and row hover tooltips (and preserving recaps in archived party runs) (#205).

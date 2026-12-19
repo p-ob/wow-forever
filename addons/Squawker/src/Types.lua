@@ -1404,9 +1404,9 @@
 ---@field GetInsertPickerEntries? fun(tabKey: "quests"|"bags"|"equipped"|"abilities"|"all", query?: string): SquawkerInsertPickerEntry[]
 ---@field IsInsertPickerShown? fun(): boolean
 ---@field HasInsertPickerFocus? fun(): boolean
----@field OpenInsertPicker? fun(anchor?: Frame)
+---@field OpenInsertPicker? fun(anchor?: Frame, opts?: SquawkerInsertPickerOpts)
 ---@field CloseInsertPicker? fun()
----@field ToggleInsertPicker? fun(anchor?: Frame)
+---@field ToggleInsertPicker? fun(anchor?: Frame, opts?: SquawkerInsertPickerOpts)
 ---@field UpdateInsertButtonState? fun(isOpen?: boolean)
 ---@field InsertTextIntoCompose? fun(text: string, keepFocus?: boolean): boolean
 ---@field HandleComposeCursorDrop? fun(): boolean
@@ -1414,6 +1414,13 @@
 ---@field ClearReplyTarget? fun()
 ---@field UpdateReplyBanner? fun()
 ---@field _GetInsertPickerUI? fun(): table
+
+---@class SquawkerInsertPickerOpts
+---@field onInsert? fun(text: string, keepFocus?: boolean): boolean
+---@field onStateChange? fun(isOpen: boolean)
+---@field onFocusAfterClose? fun()
+---@field anchorPoint? FramePoint
+---@field anchorRelPoint? FramePoint
 
 ---@class SquawkerReleaseItem
 ---@field title string

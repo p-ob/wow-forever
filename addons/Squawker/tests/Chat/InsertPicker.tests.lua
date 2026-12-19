@@ -448,6 +448,27 @@ return function(T)
                 -- Reconciling optimistic pending send when WoW server strips spell hyperlink & brackets to plain text
                 ChatUI.AddPendingSend("channel:Guild", frostboltLink, "Guild")
                 T.assertTrue(ChatUI.ConsumePendingSend("channel:Guild", "Frostbolt"), "reconciles stripped spell link echo without duplicate")
+
+                -- Custom target opts (used by Social -> Guild Chat) route inserts and state updates without touching main compose
+                local customInserted = {}
+                local stateChanges = {}
+                local customAnchor = CreateFrame("Button", nil, UIParent)
+                ChatUI.OpenInsertPicker(customAnchor, {
+                    onInsert = function(link)
+                        table.insert(customInserted, link)
+                        return true
+                    end,
+                    onStateChange = function(isOpen)
+                        table.insert(stateChanges, isOpen)
+                    end,
+                    anchorPoint = "BOTTOMLEFT",
+                    anchorRelPoint = "TOPLEFT",
+                })
+                T.assertEqual(stateChanges[1], true, "custom onStateChange notified on open")
+                pUI.searchBox.editBox:SetText("poly")
+                pUI.searchBox.editBox:GetScript("OnEnterPressed")(pUI.searchBox.editBox)
+                T.assertEqual(customInserted[1], polymorphLink, "custom onInsert received selected link")
+                T.assertEqual(stateChanges[2], false, "custom onStateChange notified on close")
             end,
         },
     })
