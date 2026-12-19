@@ -929,5 +929,102 @@ return function(T)
                 }), "non-WoW BNet friend is not eligible for WoW invite/profile")
             end,
         },
+        {
+            name = "Self Ding cards suppress 0-count Gratz starter in Chat and Guild Chat while showing peer Gratz tallies",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                Mock.Stub("IsInGuild", function() return true end)
+                Mock.Stub("GetGuildInfo", function() return "Knights of Camelot" end)
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+                Mock.FlushTimers()
+
+                local selfFullName, selfGuid = ns.Util.GetSelfIdentity()
+                local selfKey, selfShort = ns.Util.NormalizePlayer(selfFullName or "Aria-Camelot")
+                local selfDingId = ns.Ding.BuildDingId(selfKey, 25, 1700000100)
+                local peerDingId = "ding:borinironbrook-camelot:26:28333335"
+
+                ns.Store.RecordGuildNotice("ding", ns.Ding.FormatMilestoneText(selfShort, "MAGE", 25, "Westfall"), selfFullName, selfGuid, nil, {
+                    dingId = selfDingId,
+                    senderKey = selfKey,
+                    senderName = selfShort,
+                })
+                ns.Store.RecordGuildNotice("ding", ns.Ding.FormatMilestoneText("Borin Ironbrook", "HUNTER", 26, "Westfall"), "Borin Ironbrook-Camelot", "Player-1001-0000BBBB", nil, {
+                    dingId = peerDingId,
+                    senderKey = "Borin Ironbrook-Camelot",
+                    senderName = "Borin Ironbrook",
+                })
+
+                local ChatUI = ns._ChatUI
+                ChatUI.state.activeThreadId = "channel:Guild"
+                ChatUI.RenderActiveConversation()
+
+                local function findChatRow(msgId)
+                    for i = 1, #ChatUI.state.msgPool do
+                        local row = ChatUI.state.msgPool[i]
+                        if row and row:IsShown() and row.msgId == msgId then
+                            return row
+                        end
+                    end
+                    return nil
+                end
+
+                local mainFrame = ns.UI.MainWindow and ns.UI.MainWindow.GetFrame and ns.UI.MainWindow.GetFrame() or UIParent
+                ns.UI.GuildChatTab.SetChannel("Guild")
+                ns.UI.GuildChatTab.Refresh()
+
+                local function findGuildRow(frame, msgId)
+                    if not frame then
+                        return nil
+                    end
+                    if frame._msgId == msgId and frame:IsShown() then
+                        return frame
+                    end
+                    if frame.GetChildren then
+                        local children = { frame:GetChildren() }
+                        for i = 1, #children do
+                            local hit = findGuildRow(children[i], msgId)
+                            if hit then
+                                return hit
+                            end
+                        end
+                    end
+                    return nil
+                end
+
+                -- 1. Before any reactions: self card hides 0-count Gratz starter; peer card shows "Gratz"
+                local selfChatRow = findChatRow(selfDingId)
+                local peerChatRow = findChatRow(peerDingId)
+                T.assertNotNil(selfChatRow, "Chat renders self Ding row")
+                T.assertNotNil(peerChatRow, "Chat renders peer Ding row")
+                T.assertFalse(selfChatRow.reactionBar:IsShown(), "Chat hides 0-count Gratz starter on self Ding")
+                T.assertTrue(peerChatRow.reactionBar:IsShown(), "Chat shows Gratz starter on peer Ding")
+                T.assertEqual(peerChatRow.reactionPills[1].countText:GetText(), "Gratz", "Chat peer starter text is Gratz")
+
+                local selfGuildRow = findGuildRow(mainFrame, selfDingId)
+                local peerGuildRow = findGuildRow(mainFrame, peerDingId)
+                T.assertNotNil(selfGuildRow, "GuildChatTab renders self Ding row")
+                T.assertNotNil(peerGuildRow, "GuildChatTab renders peer Ding row")
+                T.assertFalse(selfGuildRow._reactionBar:IsShown(), "GuildChatTab hides 0-count Gratz starter on self Ding")
+                T.assertTrue(peerGuildRow._reactionBar:IsShown(), "GuildChatTab shows Gratz starter on peer Ding")
+                T.assertEqual(peerGuildRow._reactionPills[1].countText:GetText(), "Gratz", "GuildChatTab peer starter text is Gratz")
+
+                -- 2. After a peer reacts Gratz to the self Ding: both renderers show "Gratz 1"
+                ns.Comm.OnAddonMessage("SQWK", "S1|RXN|+|gratz|" .. selfDingId, "GUILD", "Borin Ironbrook-Camelot")
+                ChatUI.RenderActiveConversation()
+                ns.UI.GuildChatTab.Refresh()
+
+                local selfChatAfter = findChatRow(selfDingId)
+                T.assertNotNil(selfChatAfter, "Chat still renders self Ding row after peer Gratz")
+                T.assertTrue(selfChatAfter.reactionBar:IsShown(), "Chat shows Gratz tally on self Ding after peer reacts")
+                T.assertEqual(selfChatAfter.reactionPills[1].countText:GetText(), "Gratz 1", "Chat self Ding tally label is Gratz 1")
+
+                local selfGuildAfter = findGuildRow(mainFrame, selfDingId)
+                T.assertNotNil(selfGuildAfter, "GuildChatTab still renders self Ding row after peer Gratz")
+                T.assertTrue(selfGuildAfter._reactionBar:IsShown(), "GuildChatTab shows Gratz tally on self Ding after peer reacts")
+                T.assertEqual(selfGuildAfter._reactionPills[1].countText:GetText(), "Gratz 1", "GuildChatTab self Ding tally label is Gratz 1")
+            end,
+        },
     })
 end
