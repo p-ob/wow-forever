@@ -294,6 +294,9 @@ function Store.RecordPartyLootChat(text)
     if not active or type(text) ~= "string" or text == "" then
         return false
     end
+    -- Strip modern 12.0 Loot History hyperlink prefix (e.g. "|HlootHistory:79726081|h[Loot]|h: ")
+    text = text:gsub("^%s*|c%x%x%x%x%x%x%x%x|HlootHistory:[^|]+|h%[[^%]]+%]|h|r:?%s*", "")
+    text = text:gsub("^%s*|HlootHistory:[^|]+|h%[[^%]]+%]|h:?%s*", "")
     local itemLink = text:match("(|c%x%x%x%x%x%x%x%x|Hitem:[^|]+|h%[[^%]]+%]|h|r)")
         or text:match("(|cn[^:]+:|Hitem:[^|]+|h%[[^%]]+%]|h|r)")
         or text:match("(|Hitem:[^|]+|h%[[^%]]+%]|h)")

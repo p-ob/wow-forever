@@ -311,5 +311,37 @@ return function(T)
                 _G.C_LootHistory = nil
             end,
         },
+        {
+            name = "Strips 12.0 |HlootHistory:...|h[Loot]|h: prefix from CHAT_MSG_LOOT roll selections, passes, and winners",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Scarlet Monastery" })
+                Mock.SetUnit("party1", { name = "Yuna Chainheal", class = "SHAMAN", guid = "Player-1001-0000CCCC" })
+                Mock.SetGuidInfo("Player-1001-0000CCCC", "Shaman", "SHAMAN", "Orc", "Orc", 3, "Yuna Chainheal", "Camelot")
+                local active = ns.Store.SyncActiveParty("Party-LOOT-HIST-PREFIX")
+
+                local writLink = "|cnIQ3:|Hitem:262889::::::::40:1486:::::::::|h[Sealed Expert's Writ]|h|r"
+                local prefix = "|HlootHistory:79726081|h[Loot]|h: "
+
+                T.assertTrue(ns.Store.RecordPartyLootChat(prefix .. "Yuna Chainheal has selected Greed for: " .. writLink), "stripped prefix on selection")
+                T.assertTrue(ns.Store.RecordPartyLootChat(prefix .. "You have selected Need for: " .. writLink), "stripped prefix on self selection")
+                T.assertTrue(ns.Store.RecordPartyLootChat(prefix .. "You won: " .. writLink), "stripped prefix on self win")
+
+                local loot = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#loot, 1, "single writ entry recorded")
+                T.assertEqual(loot[1].winnerName, "Aria Thornfield", "self winner resolved cleanly without [Loot]: prefix")
+                T.assertEqual(loot[1].winnerRollType, "need", "winning roll type matched against self roll")
+                local foundYuna = false
+                for i = 1, #loot[1].rolls do
+                    if loot[1].rolls[i].playerName == "Yuna Chainheal" then
+                        foundYuna = true
+                    end
+                end
+                T.assertTrue(foundYuna, "party member roll name stripped of [Loot]: prefix")
+            end,
+        },
     })
 end
