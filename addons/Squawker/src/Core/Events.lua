@@ -476,6 +476,9 @@ function HANDLERS.ADDON_LOADED(_, loadedName)
 end
 
 function HANDLERS.PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
+    if Store.MigrateLegacyPerCharSettings then
+        Store.MigrateLegacyPerCharSettings()
+    end
     if isInitialLogin and not isReloadingUi then
         Store.RecordSessionStart()
     end

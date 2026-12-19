@@ -789,6 +789,7 @@
 ---@field SetChatLayoutMode fun(mode?: string)
 ---@field SetChatWindowShown fun(shown: boolean)
 ---@field SetChatWindowCollapsed fun(collapsed: boolean)
+---@field MigrateLegacyPerCharSettings fun()
 ---@field GetLastChatThread fun(): string?
 ---@field SetLastChatThread fun(threadId?: string)
 ---@field GetMainActiveTab fun(): "chat"|"friends"|"analytics"

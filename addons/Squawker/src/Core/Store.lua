@@ -556,6 +556,9 @@ function Store.Init()
     if Store.NormalizeStoredChannels then
         Store.NormalizeStoredChannels()
     end
+    if Store.MigrateLegacyPerCharSettings then
+        Store.MigrateLegacyPerCharSettings()
+    end
     if Store.PruneOldDailyBuckets then
         Store.PruneOldDailyBuckets()
     end

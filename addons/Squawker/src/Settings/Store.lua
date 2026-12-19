@@ -291,6 +291,35 @@ function Store.SetChatWindowCollapsed(collapsed)
     end
 end
 
+function Store.MigrateLegacyPerCharSettings()
+    local owner = Util.GetSelfGUID()
+    if not owner then
+        return
+    end
+
+    local cfg = getConfig()
+    if cfg and cfg.whisperInviteEnabled ~= nil then
+        if type(cfg.whisperInviteEnabledByChar) ~= "table" then
+            cfg.whisperInviteEnabledByChar = {}
+        end
+        if cfg.whisperInviteEnabledByChar[owner] == nil then
+            cfg.whisperInviteEnabledByChar[owner] = cfg.whisperInviteEnabled == true
+        end
+        cfg.whisperInviteEnabled = nil
+    end
+
+    local cw = getChatConfig()
+    if cw and type(cw.lastThreadId) == "string" and cw.lastThreadId ~= "" then
+        if type(cw.lastThreadIds) ~= "table" then
+            cw.lastThreadIds = {}
+        end
+        if cw.lastThreadIds[owner] == nil then
+            cw.lastThreadIds[owner] = cw.lastThreadId
+        end
+        cw.lastThreadId = nil
+    end
+end
+
 ---@return string?
 function Store.GetLastChatThread()
     local cw = getChatConfig()

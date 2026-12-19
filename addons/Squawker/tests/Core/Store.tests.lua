@@ -271,12 +271,12 @@ return function(T)
                 local nsA = Mock.LoadSquawkerCore()
                 nsA.Store.Init()
 
-                T.assertEqual(nsA.Store.GetLastChatThread(), "dm:Alice-Camelot", "migrates legacy lastThreadId to first character")
-                T.assertTrue(nsA.Store.GetWhisperInviteEnabled(), "migrates legacy whisperInviteEnabled to first character")
-                T.assertNil(_G.SquawkerDB.config.chatWindow.lastThreadId, "clears legacy lastThreadId after migration")
-                T.assertNil(_G.SquawkerDB.config.whisperInviteEnabled, "clears legacy whisperInviteEnabled after migration")
+                -- Legacy fields are migrated eagerly on Store.Init() before any getter is called,
+                -- so switching to an alt without opening Settings or receiving a whisper won't let the alt claim them.
+                T.assertNil(_G.SquawkerDB.config.chatWindow.lastThreadId, "clears legacy lastThreadId eagerly on Init")
+                T.assertNil(_G.SquawkerDB.config.whisperInviteEnabled, "clears legacy whisperInviteEnabled eagerly on Init")
 
-                -- Log onto alt B sharing the same account-wide SquawkerDB
+                -- Log directly onto alt B without ever calling GetLastChatThread/GetWhisperInviteEnabled on main A
                 Mock.SetState({ playerGuid = guidB })
                 local nsB = Mock.LoadSquawkerCore()
                 nsB.Store.Init()
@@ -284,6 +284,13 @@ return function(T)
                 T.assertNil(nsB.Store.GetLastChatThread(), "alt does not inherit main's lastThreadId")
                 T.assertFalse(nsB.Store.GetWhisperInviteEnabled(), "alt does not inherit main's whisperInviteEnabled")
                 T.assertEqual(nsB.Store.GetWhisperInviteKeywordsText(), "inv, +1", "whisper-invite keywords remain account-wide")
+
+                -- Verify main A received the migrated values
+                Mock.SetState({ playerGuid = guidA })
+                local nsA2 = Mock.LoadSquawkerCore()
+                nsA2.Store.Init()
+                T.assertEqual(nsA2.Store.GetLastChatThread(), "dm:Alice-Camelot", "main retains migrated lastThreadId")
+                T.assertTrue(nsA2.Store.GetWhisperInviteEnabled(), "main retains migrated whisperInviteEnabled")
 
                 -- Alt B updates its own thread and keeps whisper invite off; main A stays unaffected
                 nsB.Store.SetLastChatThread("channel:Trade")
