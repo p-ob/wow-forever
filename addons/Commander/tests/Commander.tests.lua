@@ -965,6 +965,13 @@ return function(T)
                 _G.GetShapeshiftFormID = function() return nil end
                 T.assertEqual(ns.Threat.GetEffectiveRole(), "healer", "Caster form -> healer")
 
+                -- Druid form switching still works in auto mode even when assigned TANK
+                _G.UnitGroupRolesAssigned = function() return "TANK" end
+                _G.GetShapeshiftFormID = function() return 1 end
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "dps", "assigned TANK Druid in Cat Form -> dps")
+                _G.GetShapeshiftFormID = function() return nil end
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "healer", "assigned TANK Druid in Caster form -> healer")
+
                 -- Explicit role override beats form detection
                 ns.Store.SetRoleSetting("tank")
                 T.assertEqual(ns.Threat.GetEffectiveRole(), "tank", "manual role overrides Druid form")
@@ -1146,6 +1153,43 @@ return function(T)
                 -- Toggle dispel watch off via slash command
                 ns.Commands.Handle("dispel")
                 T.assertFalse(f.dispelBar:IsShown(), "/commander dispel hides Dispel Watch strip")
+            end,
+        },
+        {
+            name = "does not report NO AGGRO or keep HUD visible when tank threat is restricted or unavailable",
+            fn = function()
+                local ns = loadCommander()
+                _G.InCombatLockdown = function() return false end
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitExists = function(u) return u == "player" or u == "party1" end
+                _G.UnitIsUnit = function(a, b) return a == b end
+                _G.UnitIsConnected = function() return true end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitAffectingCombat = function(u) return u == "party1" end
+                _G.UnitGroupRolesAssigned = function(u) return u == "party1" and "TANK" or "HEALER" end
+                _G.UnitName = function(u) return u == "party1" and "Uther" or "Malfurion" end
+                _G.UnitClass = function(u)
+                    if u == "party1" then return "Paladin", "PALADIN" end
+                    return "Druid", "DRUID"
+                end
+                _G.UnitHealth = function() return 9000 end
+                _G.UnitHealthMax = function() return 10000 end
+                _G.C_Secrets = {
+                    ShouldUnitThreatStateBeSecret = function(u) return u == "party1" end,
+                }
+                _G.C_UnitAuras = {
+                    GetAuraDataBySpellName = function() return { name = "Mark of the Wild" } end,
+                }
+
+                ns.UI.Init()
+                T.assertFalse(ns.UI.IsVisible(), "restricted tank threat does not keep HUD visible out of combat")
+
+                -- When manually shown, Tank Watch shows health % without false NO AGGRO label
+                ns.Commands.Handle("show")
+                local f = ns.UI.GetFrame()
+                T.assertEqual(f.groupBar.rightText.text, "90%", "restricted tank threat does not show NO AGGRO")
             end,
         },
     })

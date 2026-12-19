@@ -39,6 +39,13 @@ function Threat.GetEffectiveRole()
         return setting
     end
 
+    if ns.Watchdog and type(ns.Watchdog.GetDruidFormRole) == "function" then
+        local druidRole = ns.Watchdog.GetDruidFormRole()
+        if druidRole then
+            return druidRole
+        end
+    end
+
     local assigned = Safe.TryString(_G.UnitGroupRolesAssigned, "player")
     if assigned == "TANK" then
         return "tank"
@@ -46,13 +53,6 @@ function Threat.GetEffectiveRole()
         return "healer"
     elseif assigned == "DAMAGER" then
         return "dps"
-    end
-
-    if ns.Watchdog and type(ns.Watchdog.GetDruidFormRole) == "function" then
-        local druidRole = ns.Watchdog.GetDruidFormRole()
-        if druidRole then
-            return druidRole
-        end
     end
 
     if ns.Watchdog and ns.Watchdog.HasActiveTankStance() then

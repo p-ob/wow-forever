@@ -502,7 +502,7 @@ local function showGroupTooltip(owner)
             elseif t.healthSecret then
                 statusText = "|cffb3a282Restricted|r"
             elseif type(t.healthPct) == "number" then
-                local aggroTag = (t.inCombat and not t.hasAggro) and " |cffff9f40(No Aggro)|r" or ""
+                local aggroTag = (t.inCombat and t.threatStatus ~= nil and not t.hasAggro) and " |cffff9f40(No Aggro)|r" or ""
                 if t.healthPct < 35 then
                     statusText = string.format("|cffff4d4d%d%% LOW|r%s", t.healthPct, aggroTag)
                 elseif t.healthPct < 65 then
@@ -1097,7 +1097,7 @@ end
 local function hasUrgentTank(tanks)
     for i = 1, #tanks do
         local t = tanks[i]
-        if t.isDead or (type(t.healthPct) == "number" and t.healthPct < 50) or (t.inCombat and not t.hasAggro) then
+        if t.isDead or (type(t.healthPct) == "number" and t.healthPct < 50) or (t.inCombat and t.threatStatus ~= nil and not t.hasAggro) then
             return true
         end
     end
@@ -1266,7 +1266,7 @@ local function populateTankStrip(gBar, tanks)
     elseif type(t.healthPct) == "number" then
         if t.healthPct < 35 then
             rightStatus = string.format("%d%% LOW", t.healthPct)
-        elseif t.inCombat and not t.hasAggro then
+        elseif t.inCombat and t.threatStatus ~= nil and not t.hasAggro then
             rightStatus = string.format("%d%% NO AGGRO", t.healthPct)
         else
             rightStatus = string.format("%d%%", t.healthPct)
