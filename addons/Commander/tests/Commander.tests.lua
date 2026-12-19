@@ -1259,6 +1259,8 @@ return function(T)
 
                 ns.Commands.Handle("rows 8")
                 T.assertEqual(ns.Store.GetDB().maxRows, 8, "/commander rows sets maxRows")
+                T.assertFalse(ns.UI.IsVisible(), "HUD stays hidden out of combat")
+                T.assertEqual(p.rowsValText.text, "8", "open Options panel syncs even when HUD is hidden out of combat")
             end,
         },
     })

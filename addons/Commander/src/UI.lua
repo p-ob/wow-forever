@@ -1418,6 +1418,14 @@ function UI.Refresh()
     state.lastDispels = dispels
     state.lastPack = pack
 
+    -- Keep open Blizzard Options panel in sync even when the HUD is hidden out of combat
+    if ns.SettingsUI and ns.SettingsUI.GetPanel() then
+        local panel = ns.SettingsUI.GetPanel()
+        if type(panel.IsShown) == "function" and panel:IsShown() then
+            ns.SettingsUI.Refresh()
+        end
+    end
+
     -- Decide visibility
     if state.testMode == "off" and state.manualVisibility == "hide" then
         updateDangerPulse(f, "none")
@@ -1716,12 +1724,6 @@ function UI.Refresh()
             showPackTooltip(f.packFrame)
         else
             hideTooltip()
-        end
-    end
-    if ns.SettingsUI and ns.SettingsUI.GetPanel() then
-        local panel = ns.SettingsUI.GetPanel()
-        if type(panel.IsShown) == "function" and panel:IsShown() then
-            ns.SettingsUI.Refresh()
         end
     end
 end
