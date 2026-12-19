@@ -332,5 +332,38 @@ return function(T)
                 T.assertTrue(combatFiltered[1].m:find("320 experience", 1, true) ~= nil, "XP notice preserved")
             end,
         },
+        {
+            name = "GetAllBNetMessages honors optional limit and preserves chronological order across threads",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                local db = ns.Store.GetDB()
+                db.bnetThreads = {
+                    ["alice#1111"] = {
+                        name = "Alice",
+                        messages = {
+                            { t = 100, m = "a1", isOutgoing = false },
+                            { t = 300, m = "a2", isOutgoing = true },
+                            { t = 500, m = "a3", isOutgoing = false },
+                        },
+                    },
+                    ["bob#2222"] = {
+                        name = "Bob",
+                        messages = {
+                            { t = 200, m = "b1", isOutgoing = false },
+                            { t = 400, m = "b2", isOutgoing = true },
+                        },
+                    },
+                }
+
+                local limited = ns.Store.GetAllBNetMessages("", 3)
+                T.assertEqual(#limited, 3, "limit caps returned Battle.net messages to newest 3")
+                T.assertEqual(limited[1].m, "a2", "1st newest-3 message is chronological")
+                T.assertEqual(limited[2].m, "b2", "2nd newest-3 message is chronological")
+                T.assertEqual(limited[3].m, "a3", "3rd newest-3 message is newest")
+            end,
+        },
     })
 end

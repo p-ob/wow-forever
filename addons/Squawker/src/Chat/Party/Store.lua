@@ -639,8 +639,8 @@ function Store.ArchiveActiveParty(category)
             else
                 if not hasLocalStats and hasBackfilledStats then
                     thread.stats = thread.backfilledStats
-                    thread.backfilledStats = nil
                 end
+                thread.backfilledStats = nil
                 thread.active = false
                 thread.endedAt = now
             end

@@ -2794,35 +2794,66 @@ function ChatUI.RenderActiveConversation()
     if kind == "all" then
         local sysMuted = Store.IsChatChannelMuted("System")
         local rawSys = Store.GetSystemMessages(state.threadSearchQuery)
-        local bnetMsgs = Store.GetAllBNetMessages and Store.GetAllBNetMessages(state.threadSearchQuery) or {}
+        local bnetMsgs = Store.GetAllBNetMessages and Store.GetAllBNetMessages(state.threadSearchQuery, MAX_RENDERED_MESSAGES) or {}
         local syncColors = Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() or false
         local bnetInHex = syncColors and Util.GetChannelColor("BNetWhisper") or "52c8ff"
         local bnetOutHex = syncColors and Util.GetChannelColor("BNetWhisperInform") or "82d8ff"
         local posBNetQuery = Util.ParseSearchQuery(state.threadSearchQuery)
 
-        ---@type table[]
-        local extraItems = {}
-        for i = 1, #rawSys do
+        -- Keep at most the newest MAX_RENDERED_MESSAGES unmuted system/defense entries
+        ---@type SquawkerSystemMessage[]
+        local revSys = {}
+        for i = #rawSys, 1, -1 do
             local s = rawSys[i]
+            local include = false
             if s.kind == "defense" then
-                if not Store.IsChatChannelMuted(s.channel or "LocalDefense") then
-                    table.insert(extraItems, { _extraKind = "sys", t = s.t or 0, msg = s, sys = s })
-                end
+                include = not Store.IsChatChannelMuted(s.channel or "LocalDefense")
             elseif not sysMuted then
-                table.insert(extraItems, { _extraKind = "sys", t = s.t or 0, msg = s, sys = s })
+                include = true
+            end
+            if include then
+                revSys[#revSys + 1] = s
+                if #revSys >= MAX_RENDERED_MESSAGES then
+                    break
+                end
             end
         end
-        for i = 1, #bnetMsgs do
-            local bm = bnetMsgs[i]
-            table.insert(extraItems, { _extraKind = "bnet", t = bm.t or 0, msg = bm.msg, bnet = bm })
-        end
-        if #extraItems > 1 and #bnetMsgs > 0 and #rawSys > 0 then
-            table.sort(extraItems, function(a, b)
-                if a.t ~= b.t then
-                    return a.t < b.t
+
+        -- Tail-merge the two already-sorted lists (revSys is newest-first, bnetMsgs is oldest-first)
+        -- in O(MAX_RENDERED_MESSAGES) without re-sorting full histories
+        ---@type table[]
+        local extraItems = {}
+        local si = 1
+        local sn = #revSys
+        local bi = #bnetMsgs
+        local revMerged = {}
+        while #revMerged < MAX_RENDERED_MESSAGES and (si <= sn or bi >= 1) do
+            local pickBNet = false
+            if bi >= 1 and si <= sn then
+                local s = revSys[si]
+                local bm = bnetMsgs[bi]
+                local st = s.t or 0
+                local bt = bm.t or 0
+                if bt > st then
+                    pickBNet = true
+                elseif bt == st then
+                    pickBNet = (Util.GetEventSeq(bm.msg) or 0) >= (Util.GetEventSeq(s) or 0)
                 end
-                return (Util.GetEventSeq(a.msg) or 0) < (Util.GetEventSeq(b.msg) or 0)
-            end)
+            elseif bi >= 1 then
+                pickBNet = true
+            end
+            if pickBNet then
+                local bm = bnetMsgs[bi]
+                revMerged[#revMerged + 1] = { _extraKind = "bnet", t = bm.t or 0, msg = bm.msg, bnet = bm }
+                bi = bi - 1
+            else
+                local s = revSys[si]
+                revMerged[#revMerged + 1] = { _extraKind = "sys", t = s.t or 0, msg = s, sys = s }
+                si = si + 1
+            end
+        end
+        for i = #revMerged, 1, -1 do
+            extraItems[#extraItems + 1] = revMerged[i]
         end
 
         local function formatExtraItem(ex)

@@ -519,7 +519,8 @@ local function updateComposeCounter(text)
     if len < COMPOSE_COUNTER_THRESHOLD then
         if ui.composeCounter:IsShown() then
             ui.composeCounter:Hide()
-            if eb then
+            if eb and state.lastComposeRightInset ~= 8 then
+                state.lastComposeRightInset = 8
                 eb:ClearAllPoints()
                 eb:SetPoint("TOPLEFT", ui.composeInput, "TOPLEFT", 8, 0)
                 eb:SetPoint("BOTTOMRIGHT", ui.composeInput, "BOTTOMRIGHT", -8, 0)
@@ -542,9 +543,13 @@ local function updateComposeCounter(text)
         if cw < 36 then
             cw = 48
         end
-        eb:ClearAllPoints()
-        eb:SetPoint("TOPLEFT", ui.composeInput, "TOPLEFT", 8, 0)
-        eb:SetPoint("BOTTOMRIGHT", ui.composeInput, "BOTTOMRIGHT", -(math.ceil(cw) + 12), 0)
+        local rightInset = math.ceil(cw) + 12
+        if state.lastComposeRightInset ~= rightInset then
+            state.lastComposeRightInset = rightInset
+            eb:ClearAllPoints()
+            eb:SetPoint("TOPLEFT", ui.composeInput, "TOPLEFT", 8, 0)
+            eb:SetPoint("BOTTOMRIGHT", ui.composeInput, "BOTTOMRIGHT", -rightInset, 0)
+        end
     end
 end
 

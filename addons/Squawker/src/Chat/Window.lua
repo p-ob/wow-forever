@@ -10,7 +10,7 @@ local Widgets = ns.Widgets
 
 ns.UI = ns.UI or {}
 ---@class SquawkerChatWindow
----@field HandleDeferredSendFailure? fun(threadId?: string, failedChunks: string[], prefix?: string)
+---@field HandleDeferredSendFailure? fun(threadId?: string, failedChunks: string[], prefix?: string, composeThreadId?: string)
 local ChatWindow = {}
 ns.UI.ChatWindow = ChatWindow
 
@@ -381,6 +381,7 @@ function ChatUI.SelectThread(threadId)
     if type(threadId) ~= "string" or threadId == "" then
         threadId = "all"
     end
+    state.needsPerCharThreadRestore = false
     state.isFocused = true
     if state.activeThreadId ~= threadId then
         if ChatUI.CloseInsertPicker then
@@ -1201,6 +1202,24 @@ function ChatWindow.IsShown()
     return isMainWindowShown()
 end
 
+function ChatWindow.RestorePerCharLastThread()
+    if not state.needsPerCharThreadRestore then
+        return
+    end
+    if not (Util.GetSelfGUID and Util.GetSelfGUID()) then
+        return
+    end
+    state.needsPerCharThreadRestore = false
+    local lastThreadId = Store.GetLastChatThread and Store.GetLastChatThread() or nil
+    if type(lastThreadId) == "string" and lastThreadId ~= "" and lastThreadId ~= state.activeThreadId then
+        if ChatUI.SelectThread then
+            ChatUI.SelectThread(lastThreadId)
+        else
+            state.activeThreadId = lastThreadId
+        end
+    end
+end
+
 ---@param parentPane Frame
 ---@param mainFrame Frame
 function ChatWindow.Mount(parentPane, mainFrame)
@@ -1209,6 +1228,7 @@ function ChatWindow.Mount(parentPane, mainFrame)
     end
 
     local lastThreadId = Store.GetLastChatThread and Store.GetLastChatThread() or nil
+    state.needsPerCharThreadRestore = (Util.GetSelfGUID and Util.GetSelfGUID() == nil) and true or false
     if type(lastThreadId) == "string" and lastThreadId ~= "" then
         state.activeThreadId = lastThreadId
     end

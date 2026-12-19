@@ -1777,7 +1777,7 @@ function Widgets.CreateCopyDialog(opts)
     end
 
     local function buildDialog()
-        dialogFrame, _, titleFS = Widgets.CreateModalDialog({
+        local frame, _, title = Widgets.CreateModalDialog({
             name = frameName,
             width = 360,
             height = 96,
@@ -1786,6 +1786,8 @@ function Widgets.CreateCopyDialog(opts)
             onClose = dialog.Hide,
             playSound = play,
         })
+        dialogFrame = frame
+        titleFS = title
 
         inputWrap = CreateFrame("Frame", nil, dialogFrame)
         inputWrap:SetPoint("TOPLEFT", dialogFrame, "TOPLEFT", 12, -36)

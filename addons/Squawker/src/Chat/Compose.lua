@@ -844,6 +844,7 @@ local acState = {
     selectedIndex = 1,
     scrollOffset = 0,
     mode = nil,
+    userSelected = false,
 }
 
 ---@param value? string
@@ -862,6 +863,7 @@ end
 local AUTOCOMPLETE_CACHE_TTL = 2.0
 
 local acCache = nil
+local acSlashCache = nil
 
 ---@return integer
 local function getAutocompleteHistoryVersion()
@@ -871,6 +873,44 @@ end
 
 local function invalidateAutocompleteCache()
     acCache = nil
+    acSlashCache = nil
+end
+
+---@param useCache boolean
+---@return string[]
+local function getDynamicSlashCommands(useCache)
+    local now = GetTime and GetTime() or 0
+    if useCache and acSlashCache and (now - acSlashCache.builtAt) < AUTOCOMPLETE_CACHE_TTL then
+        return acSlashCache.cmds
+    end
+    ---@type string[]
+    local cmds = {}
+    ---@type table<string, boolean>
+    local seen = {}
+    if type(_G.SlashCmdList) == "table" then
+        for key in pairs(_G.SlashCmdList) do
+            if type(key) == "string" then
+                for idx = 1, 10 do
+                    local alias = _G["SLASH_" .. key .. idx]
+                    if type(alias) ~= "string" then
+                        break
+                    end
+                    if alias:sub(1, 1) == "/" then
+                        local aliasLower = alias:lower()
+                        if not seen[aliasLower] then
+                            seen[aliasLower] = true
+                            table.insert(cmds, alias)
+                        end
+                    end
+                end
+            end
+        end
+        table.sort(cmds, compareNamesAsc)
+    end
+    if useCache then
+        acSlashCache = { cmds = cmds, builtAt = now }
+    end
+    return cmds
 end
 
 ---@param preloadedDMs? SquawkerDMThreadSummary[]
@@ -1127,35 +1167,18 @@ local function getAutocompleteSuggestions(text, allowSingleSlash, useCache)
             end
         end
         -- Also discover dynamically registered addon slash commands from SlashCmdList
-        if type(_G.SlashCmdList) == "table" then
-            ---@type string[]
-            local dynamicCmds = {}
-            for key in pairs(_G.SlashCmdList) do
-                if type(key) == "string" then
-                    for idx = 1, 10 do
-                        local alias = _G["SLASH_" .. key .. idx]
-                        if type(alias) ~= "string" then
-                            break
-                        end
-                        if alias:sub(1, 1) == "/" then
-                            local aliasLower = alias:lower()
-                            if not seen[aliasLower] and startsWithIgnoreCase(aliasLower, fullNeedle) then
-                                seen[aliasLower] = true
-                                table.insert(dynamicCmds, alias)
-                            end
-                        end
-                    end
-                end
-            end
-            table.sort(dynamicCmds, compareNamesAsc)
-            for i = 1, #dynamicCmds do
-                local cmd = dynamicCmds[i]
+        local dynamicCmds = getDynamicSlashCommands(useCache == true)
+        for i = 1, #dynamicCmds do
+            local cmd = dynamicCmds[i]
+            local cmdLower = cmd:lower()
+            if not seen[cmdLower] and startsWithIgnoreCase(cmdLower, fullNeedle) then
+                seen[cmdLower] = true
                 table.insert(items, {
                     kind = "slash",
                     label = cmd,
                     insertText = prefix .. cmd,
                     subtext = "Addon command",
-                    isExact = (cmd:lower() == fullNeedle),
+                    isExact = (cmdLower == fullNeedle),
                 })
             end
         end
@@ -1178,10 +1201,10 @@ local function updateAutocompletePopupAnchor()
         return
     end
     local anchor = ui.composeBar
-    if ui.replyBanner and ui.replyBanner:IsShown() then
-        anchor = ui.replyBanner
-    elseif ui.typingBar and ui.typingText and ui.typingText:IsShown() then
+    if ui.typingBar and ui.typingText and ui.typingText:IsShown() then
         anchor = ui.typingBar
+    elseif ui.replyBanner and ui.replyBanner:IsShown() then
+        anchor = ui.replyBanner
     end
     popup:ClearAllPoints()
     popup:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 3)
@@ -1260,6 +1283,8 @@ function ChatUI.HideAutocompletePopup()
     acState.selectedIndex = 1
     acState.scrollOffset = 0
     acState.mode = nil
+    acState.userSelected = false
+    acSlashCache = nil
     if ui.autocompletePopup then
         ui.autocompletePopup:Hide()
     end
@@ -1288,6 +1313,7 @@ local function refreshAutocompletePopup(text, allowSingleSlash)
     acState.mode = mode
     acState.selectedIndex = initialIndex
     acState.scrollOffset = 0
+    acState.userSelected = false
     renderAutocompletePopup()
 end
 
@@ -1605,7 +1631,8 @@ end
 ---@param threadId? string
 ---@param failedChunks string[]
 ---@param prefix? string
-function ChatUI.HandleDeferredSendFailure(threadId, failedChunks, prefix)
+---@param composeThreadId? string
+function ChatUI.HandleDeferredSendFailure(threadId, failedChunks, prefix, composeThreadId)
     if type(failedChunks) ~= "table" or #failedChunks == 0 then
         return
     end
@@ -1616,7 +1643,7 @@ function ChatUI.HandleDeferredSendFailure(threadId, failedChunks, prefix)
     if type(prefix) == "string" and prefix ~= "" then
         remainder = prefix .. " " .. remainder
     end
-    local targetThread = threadId or state.activeThreadId
+    local targetThread = composeThreadId or threadId or state.activeThreadId
     if targetThread then
         local existing = state.drafts[targetThread]
         if type(existing) == "string" and Util.Trim(existing) ~= "" then
@@ -1639,6 +1666,33 @@ if ns.UI and ns.UI.ChatWindow then
     ns.UI.ChatWindow.HandleDeferredSendFailure = ChatUI.HandleDeferredSendFailure
 end
 
+local ALL_CHAT_ROUTING_PREFIX = {
+    GUILD = "/g",
+    OFFICER = "/o",
+    PARTY = "/p",
+    RAID = "/ra",
+    RAID_WARNING = "/rw",
+    INSTANCE_CHAT = "/i",
+    SAY = "/s",
+    YELL = "/y",
+}
+
+---@param target? { chatType?: string, target?: any }
+---@return string?
+local function resolveAllChatRoutingPrefix(target)
+    if type(target) ~= "table" then
+        return nil
+    end
+    local ct = target.chatType
+    if type(ct) == "string" and ALL_CHAT_ROUTING_PREFIX[ct] then
+        return ALL_CHAT_ROUTING_PREFIX[ct]
+    end
+    if ct == "CHANNEL" and type(target.target) == "number" and target.target >= 1 then
+        return "/" .. tostring(target.target)
+    end
+    return nil
+end
+
 ---@param rawInput string
 ---@param expandedBody string
 ---@param unsentInput? string
@@ -1653,7 +1707,11 @@ local function finalizeSentMessage(rawInput, expandedBody, unsentInput, unsentBo
         ns.Typing.NotifyStopped()
     end
     if Actions.BindDeferredSendContext then
-        Actions.BindDeferredSendContext(pendingThreadId or state.activeThreadId, slashPrefix)
+        local deferredPrefix = slashPrefix
+        if (not deferredPrefix or deferredPrefix == "") and state.activeThreadId == "all" then
+            deferredPrefix = resolveAllChatRoutingPrefix(state.allChatTarget)
+        end
+        Actions.BindDeferredSendContext(pendingThreadId or state.activeThreadId, deferredPrefix, state.activeThreadId)
     end
     local activeReply = state.replyTarget
     local chunks = (#expandedBody > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(expandedBody, 255) or { expandedBody }
@@ -2208,10 +2266,12 @@ function ChatUI.BuildComposeBar(rightPane)
         if ui.autocompletePopup and ui.autocompletePopup:IsShown() and #acState.items > 0 then
             if key == "UP" then
                 acState.selectedIndex = acState.selectedIndex - 1
+                acState.userSelected = true
                 renderAutocompletePopup()
                 return
             elseif key == "DOWN" then
                 acState.selectedIndex = acState.selectedIndex + 1
+                acState.userSelected = true
                 renderAutocompletePopup()
                 return
             end
@@ -2236,7 +2296,7 @@ function ChatUI.BuildComposeBar(rightPane)
         local reverse = IsShiftKeyDown and IsShiftKeyDown() or false
         if ui.autocompletePopup and ui.autocompletePopup:IsShown() and #acState.items > 0 then
             local selected = acState.items[acState.selectedIndex]
-            if selected and selected.kind == "bnet" then
+            if selected and (selected.kind == "bnet" or acState.userSelected) then
                 applyAutocompleteItem(selected)
                 return
             end
@@ -2330,6 +2390,7 @@ function ChatUI.BuildComposeBar(rightPane)
         row:SetScript("OnEnter", function(self)
             if self._itemIndex and acState.items[self._itemIndex] then
                 acState.selectedIndex = self._itemIndex
+                acState.userSelected = true
                 renderAutocompletePopup()
             end
         end)

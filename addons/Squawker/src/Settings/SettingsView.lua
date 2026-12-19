@@ -519,12 +519,24 @@ local function resetConfirmState()
     end
 end
 
+---@param panel? Frame
+---@return boolean
+local function isPanelVisible(panel)
+    if not panel then
+        return false
+    end
+    if type(panel.IsVisible) == "function" then
+        return panel:IsVisible() and true or false
+    end
+    return panel:IsShown() and true or false
+end
+
 local function anyPanelShown()
-    if state.panel and state.panel:IsShown() then
+    if isPanelVisible(state.panel) then
         return true
     end
     for i = 1, #state.panels do
-        if state.panels[i] and state.panels[i]:IsShown() then
+        if isPanelVisible(state.panels[i]) then
             return true
         end
     end
@@ -733,19 +745,85 @@ function SettingsWindow.Refresh()
     end
 end
 
+local function restoreEscProxyIfOptionsClosed()
+    if anyPanelShown() then
+        return
+    end
+    ---@type any
+    local sp = _G["SettingsPanel"]
+    if sp and sp.IsShown and sp:IsShown() then
+        return
+    end
+    ---@type any
+    local iof = _G["InterfaceOptionsFrame"]
+    if iof and iof.IsShown and iof:IsShown() then
+        return
+    end
+    local mw = ns.UI and ns.UI.MainWindow or nil
+    if mw and mw.SyncEscProxy then
+        mw.SyncEscProxy()
+    end
+end
+
+local function ensureOptionsHideHooked()
+    ---@type any
+    local sp = _G["SettingsPanel"]
+    if sp and not state.hookedSettingsPanelHide and type(sp.HookScript) == "function" then
+        state.hookedSettingsPanelHide = true
+        sp:HookScript("OnHide", function()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, restoreEscProxyIfOptionsClosed)
+            else
+                restoreEscProxyIfOptionsClosed()
+            end
+        end)
+    end
+    ---@type any
+    local iof = _G["InterfaceOptionsFrame"]
+    if iof and not state.hookedInterfaceOptionsHide and type(iof.HookScript) == "function" then
+        state.hookedInterfaceOptionsHide = true
+        iof:HookScript("OnHide", function()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, restoreEscProxyIfOptionsClosed)
+            else
+                restoreEscProxyIfOptionsClosed()
+            end
+        end)
+    end
+end
+
 function SettingsWindow.Open()
+    if InCombatLockdown and InCombatLockdown() then
+        Util.Print("Cannot open Squawker Settings during combat. Try again after combat.")
+        return
+    end
     SettingsWindow.Init()
+    ensureOptionsHideHooked()
     SettingsWindow.Refresh()
 
+    local mw = ns.UI and ns.UI.MainWindow or nil
+    if mw and mw.SetSuppressEscCollapse then
+        mw.SetSuppressEscCollapse(true)
+    end
+
+    local opened = false
     ---@type any
     local blizzSettings = _G["Settings"]
     if state.categoryID and type(blizzSettings) == "table" and type(blizzSettings.OpenToCategory) == "function" then
-        pcall(blizzSettings.OpenToCategory, state.categoryID)
+        opened = pcall(blizzSettings.OpenToCategory, state.categoryID) and true or false
+    elseif state.panel and type(_G.InterfaceOptionsFrame_OpenToCategory) == "function" then
+        opened = pcall(_G.InterfaceOptionsFrame_OpenToCategory, state.panel) and true or false
+    end
+
+    if mw and mw.SetSuppressEscCollapse then
+        mw.SetSuppressEscCollapse(false)
+    end
+
+    if opened then
         return
     end
-    if state.panel and type(_G.InterfaceOptionsFrame_OpenToCategory) == "function" then
-        pcall(_G.InterfaceOptionsFrame_OpenToCategory, state.panel)
-        return
+    if mw and mw.SyncEscProxy then
+        mw.SyncEscProxy()
     end
     Util.Print("Open Esc -> Options -> AddOns -> Squawker to configure settings.")
 end
@@ -764,6 +842,7 @@ function SettingsWindow.Toggle()
 end
 
 function SettingsWindow.OnActivate()
+    ensureOptionsHideHooked()
     resetConfirmState()
     SettingsWindow.Refresh()
 end
@@ -771,6 +850,11 @@ end
 function SettingsWindow.OnDeactivate()
     Widgets.HideContextMenu()
     resetConfirmState()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, restoreEscProxyIfOptionsClosed)
+    else
+        restoreEscProxyIfOptionsClosed()
+    end
 end
 
 function SettingsWindow.OnSizeChanged()
@@ -855,6 +939,7 @@ end
 local function createSettingsPage(globalName, displayName, subtitleText, parentName)
     ---@type any
     local canvas = CreateFrame("Frame", globalName, _G.UIParent)
+    canvas:Hide()
     canvas.name = displayName
     if parentName then
         canvas.parent = parentName
