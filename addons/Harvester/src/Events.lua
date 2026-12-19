@@ -97,7 +97,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             ns.FarmHUD.Disable()
         end
         if ns.Vision and ns.Vision.IsEnabled() then
-            ns.Vision.Disable()
+            ns.Vision.Shutdown()
         end
     end
 end)

@@ -274,6 +274,9 @@ local function loadHarvester(overrides)
             SoftTargetLowPriorityIcons = "0",
             SoftTargetInteractArc = "0",
             SoftTargetInteractRange = "10.000000",
+            SoftTargetWithLocked = "1",
+            SoftTargetInteractOnlyInRange = "1",
+            SoftTargetInteractRangeIsHard = "1",
             Outline = "0",
             graphicsOutlineMode = "2",
             groundEffectDensity = "128",
@@ -1334,12 +1337,26 @@ return function(T)
 
                 ns.Commands.Handle("vision on")
                 T.assertEqual(ns.Vision.IsEnabled(), true, "Vision enabled via slash command")
+                T.assertEqual(ns.Store.GetDB().visionEnabled, true, "persists visionEnabled in SavedVariables")
                 T.assertEqual(state.cvars.SoftTargetInteract, "3", "enables SoftTargetInteract always")
                 T.assertEqual(state.cvars.SoftTargetIconGameObject, "1", "enables game object interact icon")
                 T.assertEqual(state.cvars.SoftTargetLowPriorityIcons, "1", "enables low-priority icons")
                 T.assertEqual(state.cvars.SoftTargetInteractArc, "2", "widens interact arc")
+                T.assertEqual(state.cvars.SoftTargetWithLocked, "2", "allows soft-interact with locked target")
+                T.assertEqual(state.cvars.SoftTargetInteractOnlyInRange, "0", "clears SoftTargetInteractOnlyInRange")
+                T.assertEqual(state.cvars.SoftTargetInteractRangeIsHard, "0", "clears SoftTargetInteractRangeIsHard")
                 T.assertEqual(state.cvars.Outline, "3", "preserves higher Outline setting")
                 T.assertEqual(state.cvars.groundEffectDensity, "128", "clutter untouched while opt-in is off")
+
+                -- Shutdown restores CVars on logout without clearing persisted visionEnabled, and Init re-enables
+                ns.Vision.Shutdown()
+                T.assertEqual(ns.Vision.IsEnabled(), false, "Shutdown disables runtime Vision state")
+                T.assertEqual(ns.Store.GetDB().visionEnabled, true, "Shutdown preserves visionEnabled preference")
+                T.assertEqual(state.cvars.SoftTargetWithLocked, "1", "Shutdown restores SoftTargetWithLocked")
+                T.assertEqual(state.cvars.SoftTargetInteractOnlyInRange, "1", "Shutdown restores SoftTargetInteractOnlyInRange")
+                ns.Vision.Init()
+                T.assertEqual(ns.Vision.IsEnabled(), true, "Init auto-restores Vision when visionEnabled is true")
+                T.assertEqual(state.cvars.SoftTargetWithLocked, "2", "Init re-applies Vision CVars")
 
                 -- Toggle clutter live while Vision is active
                 ns.Commands.Handle("vision clutter")
@@ -1603,6 +1620,15 @@ return function(T)
                 p.scalePlusBtn:GetScript("OnClick")(p.scalePlusBtn)
                 T.assertEqual(ns.Store.GetDB().hudScale, 1.05, "HUD scale + increments by 0.05")
 
+                p.alertPlusBtn:GetScript("OnClick")(p.alertPlusBtn)
+                T.assertEqual(ns.Store.GetDB().proximityAlertYards, 70, "alert range + increments by 10 yd")
+                p.alertMinusBtn:GetScript("OnClick")(p.alertMinusBtn)
+                T.assertEqual(ns.Store.GetDB().proximityAlertYards, 60, "alert range - decrements by 10 yd")
+                p.toggles["proximityAlert"]:GetScript("OnClick")(p.toggles["proximityAlert"])
+                T.assertFalse(ns.Store.GetDB().proximityAlert, "checkbox toggles proximityAlert")
+                p.toggles["proximityAlert"]:GetScript("OnClick")(p.toggles["proximityAlert"])
+                T.assertTrue(ns.Store.GetDB().proximityAlert, "checkbox re-enables proximityAlert")
+
                 -- WaypointHUD honors relativeArrows = false (North-Up bearing ignores player facing)
                 ns.WaypointHUD.Init()
                 local targetNode = ns.Store.RecordNode(1429, 0.50, 0.40, "Copper Vein", "mining", 134566) -- due North
@@ -1617,6 +1643,64 @@ return function(T)
                 T.assertFalse(ns.Store.GetDB().relativeArrows, "checkbox turns relativeArrows off")
                 local rotNorthUp = _G.HarvesterWaypointHUD.arrow.rotation
                 T.assertTrue(math.abs(rotNorthUp) < 0.01, "North-Up WaypointHUD arrow points straight North regardless of facing")
+            end,
+        },
+        {
+            name = "Gather Vision known-spot proximity alerts trigger within range, enforce cooldown, and defer to live soft-interact",
+            fn = function()
+                local ns, state = loadHarvester()
+                -- mapW = 2000, mapH = 1500; player at (0.50, 0.50)
+                -- Node 45 yd due North: dy = 45 / 1500 = 0.03 -> y = 0.47
+                local miningNode = ns.Store.RecordNode(1429, 0.50, 0.47, "Copper Vein", "mining", 134566)
+                -- Herb 30 yd due East: dx = 30 / 2000 = 0.015 -> x = 0.515 (filtered out for Mining-only auto)
+                ns.Store.RecordNode(1429, 0.515, 0.50, "Peacebloom", "herbalism", 134212)
+                -- Far mining node 100 yd South: dy = 100 / 1500 = 0.0667 -> outside default 60 yd range
+                ns.Store.RecordNode(1429, 0.50, 0.5667, "Tin Vein", "mining", 134574)
+
+                -- Triggers for matching mining node within 60 yd
+                local alert = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(alert ~= nil, "alerts on nearby recorded mining node")
+                T.assertEqual(alert.node.id, miningNode.id, "selects matching unvisited mining node")
+                T.assertEqual(alert.direction, "N", "computes compass direction N")
+                T.assertTrue(ns.Vision.GetCalloutFrame():IsShown(), "shows callout banner")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._nameText.text, "Copper Vein", "banner title shows node name")
+                T.assertTrue(string.find(ns.Vision.GetCalloutFrame()._subText.text, "Known Spot", 1, true) ~= nil, "banner subtitle identifies known spot")
+                T.assertEqual(#state.playedSounds, 1, "plays chime on proximity alert")
+
+                -- Clearing soft-interact while a proximity banner is showing does NOT dismiss it
+                ns.Vision.OnSoftInteractChanged(nil, nil)
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "soft-interact clear leaves proximity banner visible")
+
+                -- Per-node cooldown prevents immediate re-alert
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "respects per-node alert cooldown")
+
+                -- ClearVisited resets proximity alert cooldowns too
+                ns.Store.ClearVisited()
+                state.now = state.now + 5
+                local reAlert = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(reAlert ~= nil, "re-alerts after ClearVisited resets cooldowns")
+
+                -- Visited nodes are skipped
+                ns.Store.ClearVisited()
+                ns.Store.MarkVisited(miningNode.id)
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "skips visited nodes")
+                ns.Store.ClearVisited()
+
+                -- Live soft-interact callout takes priority and blocks proximity alert from overwriting it
+                state.softInteractName = "Rich Thorium Vein"
+                local liveHit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-999")
+                T.assertTrue(liveHit ~= nil, "live soft-interact overrides proximity banner")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._nameText.text, "Rich Thorium Vein", "banner shows live node")
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alert defers while live soft-interact is shown")
+
+                -- Slash commands configure alert range and toggle
+                ns.Commands.Handle("vision alert 120")
+                T.assertEqual(ns.Store.GetDB().proximityAlert, true, "/hv vision alert 120 enables alerts")
+                T.assertEqual(ns.Store.GetDB().proximityAlertYards, 120, "/hv vision alert 120 sets radius to 120 yd")
+
+                ns.Commands.Handle("proximity alert off")
+                T.assertEqual(ns.Store.GetDB().proximityAlert, false, "/hv proximity alert off disables alerts")
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "disabled alerts return nil")
             end,
         },
     })

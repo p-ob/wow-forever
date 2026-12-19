@@ -35,6 +35,7 @@ local HUD_TOGGLES = {
     { key = "visionCallout", label = "Gather Vision node callouts" },
     { key = "visionSound", label = "Gather Vision node chime" },
     { key = "visionClutter", label = "Gather Vision reduce clutter" },
+    { key = "proximityAlert", label = "Known-spot proximity alerts" },
 }
 
 local state = {
@@ -146,6 +147,11 @@ local function toggleOption(key)
         db.visionCallout = (db.visionCallout == false)
         if not db.visionCallout and ns.Vision and ns.Vision.HideCallout then
             ns.Vision.HideCallout()
+        end
+    elseif key == "proximityAlert" then
+        db.proximityAlert = (db.proximityAlert == false)
+        if ns.Vision and ns.Vision.Refresh then
+            ns.Vision.Refresh()
         end
     else
         db[key] = not db[key]
@@ -320,6 +326,35 @@ local function buildCanvasPanel()
     end)
     scalePlusBtn:SetPoint("LEFT", scaleValText, "RIGHT", 6, 0)
     p.scalePlusBtn = scalePlusBtn
+
+    -- Alert Range stepper (same row, right half)
+    local alertLabel = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    alertLabel:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + colWidth, -(y + 4))
+    styleFont(alertLabel)
+    alertLabel:SetText("Alert Range:")
+
+    local alertMinusBtn = Widgets.CreateStyledButton(p, "-", 26, 22, function()
+        local db = ns.Store.GetDB()
+        db.proximityAlertYards = math.max(20, (db.proximityAlertYards or 60) - 10)
+        refreshAll()
+    end)
+    alertMinusBtn:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + colWidth + 128, -y)
+    p.alertMinusBtn = alertMinusBtn
+
+    local alertValText = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    alertValText:SetPoint("LEFT", alertMinusBtn, "RIGHT", 6, 0)
+    alertValText:SetWidth(48)
+    alertValText:SetJustifyH("CENTER")
+    styleFont(alertValText)
+    p.alertValText = alertValText
+
+    local alertPlusBtn = Widgets.CreateStyledButton(p, "+", 26, 22, function()
+        local db = ns.Store.GetDB()
+        db.proximityAlertYards = math.min(150, (db.proximityAlertYards or 60) + 10)
+        refreshAll()
+    end)
+    alertPlusBtn:SetPoint("LEFT", alertValText, "RIGHT", 6, 0)
+    p.alertPlusBtn = alertPlusBtn
     y = y + 36
 
     -- Section 4: Quick Actions
@@ -427,6 +462,7 @@ function SettingsUI.Refresh()
     p.radiusValText:SetText(string.format("%d yd", db.showRadiusYards or 300))
     p.cdValText:SetText(string.format("%dm", math.floor(((db.visitedCooldownSec or 600) / 60) + 0.5)))
     p.scaleValText:SetText(string.format("%.2fx", db.hudScale or 1.0))
+    p.alertValText:SetText(string.format("%d yd", db.proximityAlertYards or 60))
 
     if p.farmHudBtn._label then
         p.farmHudBtn._label:SetText((ns.FarmHUD and ns.FarmHUD.IsEnabled()) and "FarmHUD: On" or "FarmHUD: Off")
