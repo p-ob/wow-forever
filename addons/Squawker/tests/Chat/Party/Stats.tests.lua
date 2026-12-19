@@ -649,5 +649,133 @@ return function(T)
                 T.assertEqual(#party.stats.sessions, 3, "all 3 sessions preserved")
             end,
         },
+        {
+            name = "GetDeathRecapSpellRows and SnapshotActivePartyStats extract, guard secrets, and archive death recaps (#205)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerActions()
+                ns.Store.Init()
+
+                local recapEvents = {
+                    [42] = {
+                        {
+                            event = "SPELL_DAMAGE",
+                            spellId = 18392,
+                            spellName = "Fireball",
+                            sourceName = "Onyxia",
+                            amount = 3800,
+                            overkill = 450,
+                            currentHP = 0,
+                            timestamp = 100.5,
+                        },
+                        {
+                            event = "SWING_DAMAGE",
+                            sourceName = "Onyxia",
+                            amount = 1400,
+                            currentHP = 3350,
+                            timestamp = 99.1,
+                        },
+                        {
+                            event = "ENVIRONMENTAL_DAMAGE",
+                            environmentalType = "LAVA",
+                            amount = 600,
+                            currentHP = 4750,
+                            timestamp = 97.5,
+                        },
+                    },
+                    [99] = {
+                        {
+                            event = "SPELL_DAMAGE",
+                            spellId = 18392,
+                            spellName = "__SECRET__",
+                            sourceName = "__SECRET__",
+                            amount = "__SECRET__",
+                            timestamp = 200.0,
+                        },
+                    },
+                }
+
+                _G.C_DeathRecap = {
+                    HasRecapEvents = function(id) return recapEvents[id] ~= nil end,
+                    GetRecapEvents = function(id) return recapEvents[id] or {} end,
+                    GetRecapMaxHealth = function(id) return id == 42 and 5400 or nil end,
+                }
+                _G.issecretvalue = function(v)
+                    return v == "__SECRET__"
+                end
+
+                local rows = ns.Actions.GetDeathRecapSpellRows(42, 8)
+                T.assertEqual(#rows, 3, "extracted 3 death recap events")
+                T.assertTrue(rows[1].isDeathRecap, "row 1 marked isDeathRecap")
+                T.assertTrue(rows[1].isDeadly, "killing blow marked isDeadly")
+                T.assertEqual(rows[1].name, "Fireball", "spell name preserved")
+                T.assertEqual(rows[1].sourceName, "Onyxia", "attacker sourceName preserved")
+                T.assertEqual(rows[1].totalAmount, 3800, "damage amount preserved")
+                T.assertEqual(rows[1].overkillAmount, 450, "overkill preserved")
+                T.assertEqual(rows[1].currentHP, 0, "remaining HP preserved")
+                T.assertEqual(rows[1].maxHealth, 5400, "maxHealth preserved")
+                T.assertEqual(rows[1].relativeTime, 0, "killing blow relativeTime is 0")
+
+                T.assertEqual(rows[2].name, "Melee", "SWING_DAMAGE labeled Melee")
+                T.assertFalse(rows[2].isDeadly, "non-fatal hit not marked deadly")
+                T.assertTrue(math.abs(rows[2].relativeTime - (-1.4)) < 0.01, "relativeTime computed vs killing blow")
+
+                T.assertEqual(rows[3].name, "Lava", "ENVIRONMENTAL_DAMAGE formatted cleanly")
+
+                -- Secret fields do not throw and preserve amountIsSecret
+                local secretRows = ns.Actions.GetDeathRecapSpellRows(99, 8)
+                T.assertEqual(#secretRows, 1, "secret recap event handled safely")
+                T.assertTrue(secretRows[1].amountIsSecret, "flags secret damage amount")
+                T.assertNil(secretRows[1].sourceName, "drops secret sourceName")
+
+                -- GetDamageMeterSourceSpells routes Deaths metric with deathRecapID through C_DeathRecap
+                -- and SnapshotActivePartyStats + GetArchivedSourceSpells preserves recap rows across archival
+                _G.Enum = {
+                    DamageMeterType = { DamageDone = 0, Deaths = 9 },
+                    DamageMeterSessionType = { Overall = 0, Current = 1 },
+                }
+                _G.C_DamageMeter = {
+                    IsDamageMeterAvailable = function() return true, "" end,
+                    GetAvailableCombatSessions = function() return {} end,
+                    GetCombatSessionFromType = function(_, meterType)
+                        if meterType == 9 then
+                            return {
+                                maxAmount = 1,
+                                totalAmount = 1,
+                                durationSeconds = 120,
+                                combatSources = {
+                                    {
+                                        sourceGUID = "Player-1001-0000DEAD",
+                                        name = "Borin",
+                                        classFilename = "WARRIOR",
+                                        totalAmount = 1,
+                                        deathRecapID = 42,
+                                        deathTimeSeconds = 85,
+                                    },
+                                },
+                            }
+                        end
+                        return nil
+                    end,
+                }
+
+                Mock.SetState({ inGroup = true, zoneName = "Onyxia's Lair" })
+                local party = ns.Store.SyncActiveParty("Party-RECAP")
+                T.assertTrue(ns.Actions.SnapshotActivePartyStats(party), "snapshot captured deaths metric with recap")
+                local archData = ns.Actions.GetArchivedPartyStatsData(party, "deaths")
+                T.assertNotNil(archData, "archived deaths data present")
+                T.assertEqual(#archData.sources, 1, "1 archived death source")
+                local archSpells = ns.Actions.GetArchivedSourceSpells(archData.sources[1])
+                T.assertEqual(#archSpells, 3, "archived death recap rows preserved")
+                T.assertTrue(archSpells[1].isDeathRecap, "archived row retains isDeathRecap")
+                T.assertEqual(archSpells[1].sourceName, "Onyxia", "archived row retains sourceName")
+                T.assertEqual(archSpells[1].overkillAmount, 450, "archived row retains overkillAmount")
+
+                _G.C_DeathRecap = nil
+                _G.C_DamageMeter = nil
+                _G.Enum = nil
+                _G.issecretvalue = nil
+            end,
+        },
     })
 end

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Added **Death Recap drill-down** to **Party → Stats → Deaths** using `C_DeathRecap`, showing the killing blow, attacker, damage, overkill, remaining HP, and relative timing both in expanded sub-rows and row hover tooltips (and preserving recaps in archived party runs) (#205).
 - Expanded standard WoW target/focus chat tokens (`%t`, `%T`, `%n`, `%N`, `%f`, `%F`) before sending messages across chat, whispers, Battle.net DMs, and `/me` emotes, while skipping WoW hyperlinks and guarding 12.0 secret unit names (#204).
 
 ### Fixed

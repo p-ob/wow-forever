@@ -1004,6 +1004,11 @@
 ---@field overkillAmount? number
 ---@field isAvoidable? boolean
 ---@field isDeadly? boolean
+---@field isDeathRecap? boolean
+---@field sourceName? string
+---@field currentHP? number
+---@field maxHealth? number
+---@field relativeTime? number
 
 ---@class SquawkerPartyStatsSourceSnapshot
 ---@field key string
@@ -1070,6 +1075,11 @@
 ---@field overkillAmount? number
 ---@field isAvoidable boolean
 ---@field isDeadly boolean
+---@field isDeathRecap? boolean
+---@field sourceName? string
+---@field currentHP? number
+---@field maxHealth? number
+---@field relativeTime? number
 ---@field amountIsSecret boolean
 ---@field rateIsSecret boolean
 ---@field archivedSpells? SquawkerPartyStatsSpellSnapshot[]
@@ -1224,6 +1234,7 @@
 ---@field ResolveDamageMeterSession fun(sessionKey?: string): SquawkerDamageMeterSessionOption
 ---@field GetDamageMeterSessionData fun(sessionOpt: SquawkerDamageMeterSessionOption, metricKey?: string): SquawkerDamageMeterSessionData?
 ---@field GetDamageMeterSourceSpells fun(sessionOpt: SquawkerDamageMeterSessionOption, metricKey?: string, source: SquawkerDamageMeterSourceRow, maxSpells?: integer): SquawkerDamageMeterSpellRow[]
+---@field GetDeathRecapSpellRows fun(recapID?: number, maxEvents?: integer): SquawkerDamageMeterSpellRow[]
 ---@field BuildDamageMeterReportLines fun(sessionData?: SquawkerDamageMeterSessionData, limit?: integer): string[], string?
 ---@field ReportDamageMeterToParty fun(sessionData?: SquawkerDamageMeterSessionData, limit?: integer): boolean, string?
 -- Party Awards (Party/Awards.lua)
