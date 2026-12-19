@@ -220,5 +220,96 @@ return function(T)
                 _G.LOOT_ITEM = nil
             end,
         },
+        {
+            name = "Deduplicates START_LOOT_ROLL and SyncEncounterLootDrop in both orders, preserves simultaneous copies, and expires stale pending rolls",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                Mock.SetState({ inGroup = true, zoneName = "Scarlet Monastery" })
+                local active = ns.Store.SyncActiveParty("Party-ROLL-ENC")
+
+                local capLink = "|cnIQ2:|Hitem:9859::::::::40:1486::1:1:12727:1:28:4522:::::|h[Archer's Cap of the Tiger]|h|r"
+                local ringLink = "|cnIQ2:|Hitem:11999::::::::40:::::::|h[Emerald Ring]|h|r"
+                local nowTs = time()
+
+                _G.GetLootRollItemLink = function(rollID)
+                    if rollID == 9 or rollID == 10 then return capLink end
+                    if rollID == 11 then return ringLink end
+                    return nil
+                end
+                _G.C_LootHistory = {
+                    GetSortedInfoForDrop = function(_, lootListKey)
+                        if lootListKey == 79712001 or lootListKey == 79712002 then
+                            return { itemHyperlink = capLink, rollInfos = {} }
+                        end
+                        if lootListKey == 79712003 then
+                            return { itemHyperlink = ringLink, rollInfos = {} }
+                        end
+                        return nil
+                    end,
+                }
+
+                -- 1. START_LOOT_ROLL first, then SyncEncounterLootDrop -> single row upgraded to enc: with rollID preserved
+                T.assertTrue(ns.Store.RecordPartyLootRollStart(9), "recorded START_LOOT_ROLL #9")
+                T.assertTrue(ns.Store.SyncEncounterLootDrop(0, 79712001), "synced matching encounter drop")
+                local loot = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#loot, 1, "merged roll:9 and enc:0:79712001 into 1 row")
+                T.assertEqual(loot[1].id, "enc:0:79712001", "adopted encounter drop id")
+                T.assertEqual(loot[1].rollID, 9, "preserved rollID on adopted row")
+                T.assertTrue(loot[1].pending == true, "still pending while within timeout")
+
+                -- 2. Second genuine copy of the same item stays separate
+                T.assertTrue(ns.Store.RecordPartyLootRollStart(10), "recorded second simultaneous copy roll #10")
+                T.assertTrue(ns.Store.SyncEncounterLootDrop(0, 79712002), "synced second encounter drop")
+                loot = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#loot, 2, "two simultaneous copies of the same item remain 2 separate rows")
+
+                -- 3. Reverse order: SyncEncounterLootDrop first, then START_LOOT_ROLL -> single row linked via rollID
+                T.assertTrue(ns.Store.SyncEncounterLootDrop(0, 79712003), "synced ring encounter drop first")
+                T.assertFalse(ns.Store.RecordPartyLootRollStart(11), "START_LOOT_ROLL attaches to existing pending enc: row instead of duplicating")
+                loot = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#loot, 3, "reverse order produced 1 row for ring (3 total)")
+
+                -- 4. Legacy SavedVariables duplicate (roll: + enc: at same timestamp) is pruned and stale pending rolls expire after 240s
+                table.insert(active.loot, {
+                    id = "roll:99",
+                    t = nowTs - 600,
+                    itemLink = capLink,
+                    itemName = "Archer's Cap of the Tiger",
+                    itemID = 9859,
+                    quality = 2,
+                    rolls = {},
+                    pending = true,
+                })
+                table.insert(active.loot, {
+                    id = "enc:0:999999",
+                    t = nowTs - 600,
+                    itemLink = capLink,
+                    itemName = "Archer's Cap of the Tiger",
+                    itemID = 9859,
+                    quality = 2,
+                    rolls = {},
+                    pending = true,
+                })
+                loot = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#loot, 4, "legacy roll:99 duplicate pruned against enc:0:999999")
+                ---@type SquawkerPartyLootItem?
+                local expiredRow = nil
+                for i = 1, #loot do
+                    if loot[i].id == "enc:0:999999" then
+                        expiredRow = loot[i]
+                        break
+                    end
+                end
+                T.assertTrue(expiredRow ~= nil, "enc:0:999999 row kept")
+                T.assertNil(expiredRow.pending, "stale pending flag cleared after 240s")
+                T.assertTrue(expiredRow.expired == true, "stale unresolved roll marked expired")
+
+                _G.GetLootRollItemLink = nil
+                _G.C_LootHistory = nil
+            end,
+        },
     })
 end
