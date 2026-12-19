@@ -631,16 +631,198 @@ function Actions.ResolveStatSourcePlayerKey(sourceRow)
     return sourceRow.playerKey
 end
 
+local DEATH_MELEE_ICON = "Interface\\Icons\\INV_Sword_04"
+local DEATH_ENV_ICON = "Interface\\Icons\\Spell_Fire_Fire"
+
+---@param envType? string
+---@return string
+local function formatEnvironmentalType(envType)
+    if type(envType) ~= "string" or envType == "" then
+        return "Environmental"
+    end
+    local lower = envType:lower()
+    return lower:sub(1, 1):upper() .. lower:sub(2)
+end
+
+---Reads fatal/recent combat events for a death recap ID via C_DeathRecap and
+---converts them into SquawkerDamageMeterSpellRow entries for drill-down display.
+---@param recapID? number
+---@param maxEvents? integer
+---@return SquawkerDamageMeterSpellRow[]
+function Actions.GetDeathRecapSpellRows(recapID, maxEvents)
+    if type(recapID) ~= "number" or recapID <= 0 or not C_DeathRecap then
+        return {}
+    end
+    if type(C_DeathRecap.HasRecapEvents) == "function" then
+        local okHas, hasEvents = pcall(C_DeathRecap.HasRecapEvents, recapID)
+        if not okHas or isSecret(hasEvents) or not hasEvents then
+            return {}
+        end
+    end
+    if type(C_DeathRecap.GetRecapEvents) ~= "function" then
+        return {}
+    end
+    local okEv, rawEvents = pcall(C_DeathRecap.GetRecapEvents, recapID)
+    if not okEv or isSecret(rawEvents) or type(rawEvents) ~= "table" or #rawEvents == 0 then
+        return {}
+    end
+
+    local maxHealth = nil
+    if type(C_DeathRecap.GetRecapMaxHealth) == "function" then
+        local okMax, rawMaxHP = pcall(C_DeathRecap.GetRecapMaxHealth, recapID)
+        if okMax and not isSecret(rawMaxHP) and type(rawMaxHP) == "number" and rawMaxHP > 0 then
+            maxHealth = rawMaxHP
+        end
+    end
+
+    local limit = (type(maxEvents) == "number" and maxEvents > 0) and maxEvents or 8
+    local count = math.min(#rawEvents, limit)
+    local parsed = {}
+    local maxHit = 0
+    local latestTs = nil
+    local latestIdx = nil
+    local anyFatal = false
+
+    for i = 1, count do
+        local ev = rawEvents[i]
+        if type(ev) == "table" then
+            local rawEvent = rawget(ev, "event")
+            local rawSpellId = rawget(ev, "spellId")
+            if rawSpellId == nil then
+                rawSpellId = rawget(ev, "spellID")
+            end
+            local rawSpellName = rawget(ev, "spellName")
+            local rawSourceName = rawget(ev, "sourceName")
+            local rawAmount = rawget(ev, "amount")
+            local rawOverkill = rawget(ev, "overkill")
+            local rawCurrentHP = rawget(ev, "currentHP")
+            local rawTs = rawget(ev, "timestamp")
+            local rawEnv = rawget(ev, "environmentalType")
+
+            local evType = (not isSecret(rawEvent) and type(rawEvent) == "string") and rawEvent or nil
+            local spellId = (not isSecret(rawSpellId) and type(rawSpellId) == "number" and rawSpellId > 0) and rawSpellId or nil
+            local sourceName = (not isSecret(rawSourceName) and type(rawSourceName) == "string" and rawSourceName ~= "") and rawSourceName or nil
+            local amtIsSecret = isSecret(rawAmount)
+            local amount = (not amtIsSecret and type(rawAmount) == "number") and math.abs(rawAmount) or 0
+            local overkill = (not isSecret(rawOverkill) and type(rawOverkill) == "number" and rawOverkill > 0) and rawOverkill or nil
+            local currentHP = (not isSecret(rawCurrentHP) and type(rawCurrentHP) == "number") and math.max(0, rawCurrentHP) or nil
+            local ts = (not isSecret(rawTs) and type(rawTs) == "number") and rawTs or nil
+            local envType = (not isSecret(rawEnv) and type(rawEnv) == "string" and rawEnv ~= "") and rawEnv or nil
+
+            local spellName = (not isSecret(rawSpellName) and type(rawSpellName) == "string" and rawSpellName ~= "") and rawSpellName or nil
+            local spellIcon = nil
+            if spellId then
+                local cachedName, cachedIcon = getCachedSpellMeta(spellId)
+                spellName = spellName or cachedName
+                spellIcon = cachedIcon
+            end
+            if not spellName then
+                if evType == "SWING_DAMAGE" then
+                    spellName = "Melee"
+                elseif evType == "ENVIRONMENTAL_DAMAGE" or envType then
+                    spellName = formatEnvironmentalType(envType)
+                elseif spellId then
+                    spellName = "Spell #" .. tostring(spellId)
+                else
+                    spellName = "Fatal Hit"
+                end
+            end
+            if not spellIcon then
+                if evType == "SWING_DAMAGE" then
+                    spellIcon = DEATH_MELEE_ICON
+                elseif evType == "ENVIRONMENTAL_DAMAGE" or envType then
+                    spellIcon = DEATH_ENV_ICON
+                end
+            end
+
+            local isFatal = (overkill ~= nil)
+                or (evType == "SPELL_INSTAKILL")
+                or (currentHP ~= nil and currentHP <= 0)
+            if isFatal then
+                anyFatal = true
+            end
+            if amount > maxHit then
+                maxHit = amount
+            end
+            local entryIdx = #parsed + 1
+            if ts ~= nil and (latestTs == nil or ts > latestTs) then
+                latestTs = ts
+                latestIdx = entryIdx
+            end
+
+            table.insert(parsed, {
+                spellID = spellId,
+                name = spellName,
+                icon = spellIcon,
+                sourceName = sourceName,
+                totalAmount = amtIsSecret and rawAmount or amount,
+                amountIsSecret = amtIsSecret,
+                overkillAmount = overkill,
+                currentHP = currentHP,
+                maxHealth = maxHealth,
+                timestamp = ts,
+                isDeadly = isFatal,
+            })
+        end
+    end
+
+    if #parsed == 0 then
+        return {}
+    end
+
+    if not anyFatal then
+        parsed[latestIdx or 1].isDeadly = true
+    end
+
+    local barMax = (maxHealth and maxHealth > maxHit) and maxHealth or maxHit
+    ---@type SquawkerDamageMeterSpellRow[]
+    local out = {}
+    for i = 1, #parsed do
+        local p = parsed[i]
+        local relTime = (latestTs ~= nil and p.timestamp ~= nil) and (p.timestamp - latestTs) or nil
+        table.insert(out, {
+            spellID = p.spellID,
+            name = p.name,
+            icon = p.icon,
+            totalAmount = p.totalAmount,
+            amountPerSecond = nil,
+            maxAmount = barMax,
+            sourceTotal = maxHealth or maxHit,
+            overkillAmount = p.overkillAmount,
+            isAvoidable = false,
+            isDeadly = p.isDeadly,
+            isDeathRecap = true,
+            sourceName = p.sourceName,
+            currentHP = p.currentHP,
+            maxHealth = p.maxHealth,
+            relativeTime = relTime,
+            amountIsSecret = p.amountIsSecret,
+            rateIsSecret = false,
+        })
+    end
+
+    return out
+end
+
 ---@param sessionOpt SquawkerDamageMeterSessionOption
 ---@param metricKey? string
 ---@param source SquawkerDamageMeterSourceRow
 ---@param maxSpells? integer
 ---@return SquawkerDamageMeterSpellRow[]
 function Actions.GetDamageMeterSourceSpells(sessionOpt, metricKey, source, maxSpells)
-    if not C_DamageMeter or not source then
+    if not source then
         return {}
     end
     local metric = Actions.GetPartyStatMetric(metricKey)
+    if metric.key == "deaths" and type(source.deathRecapID) == "number" and source.deathRecapID > 0 then
+        local recapRows = Actions.GetDeathRecapSpellRows(source.deathRecapID, maxSpells)
+        if #recapRows > 0 then
+            return recapRows
+        end
+    end
+    if not C_DamageMeter then
+        return {}
+    end
     local meterType = resolveDamageMeterType(metric.enumKey, metric.fallback)
 
     local ok, rawDetail
@@ -841,6 +1023,11 @@ local function snapshotMetricsForSession(sessionOpt, maxSpells)
                                     overkillAmount = sp.overkillAmount,
                                     isAvoidable = sp.isAvoidable or nil,
                                     isDeadly = sp.isDeadly or nil,
+                                    isDeathRecap = sp.isDeathRecap or nil,
+                                    sourceName = sp.sourceName,
+                                    currentHP = sp.currentHP,
+                                    maxHealth = sp.maxHealth,
+                                    relativeTime = sp.relativeTime,
                                 })
                             end
                         end
@@ -1086,12 +1273,18 @@ function Actions.GetArchivedSourceSpells(source)
         return {}
     end
     local maxAmt = 0
+    local maxHP = nil
     for i = 1, #source.archivedSpells do
-        local amt = source.archivedSpells[i].totalAmount or 0
+        local sp = source.archivedSpells[i]
+        local amt = sp.totalAmount or 0
         if amt > maxAmt then
             maxAmt = amt
         end
+        if type(sp.maxHealth) == "number" and (not maxHP or sp.maxHealth > maxHP) then
+            maxHP = sp.maxHealth
+        end
     end
+    local barMax = (maxHP and maxHP > maxAmt) and maxHP or maxAmt
     ---@type SquawkerDamageMeterSpellRow[]
     local out = {}
     for i = 1, #source.archivedSpells do
@@ -1102,11 +1295,16 @@ function Actions.GetArchivedSourceSpells(source)
             icon = sp.icon,
             totalAmount = sp.totalAmount or 0,
             amountPerSecond = sp.amountPerSecond,
-            maxAmount = maxAmt,
-            sourceTotal = source.totalAmount,
+            maxAmount = sp.isDeathRecap and barMax or maxAmt,
+            sourceTotal = sp.isDeathRecap and (maxHP or maxAmt) or source.totalAmount,
             overkillAmount = sp.overkillAmount,
             isAvoidable = sp.isAvoidable and true or false,
             isDeadly = sp.isDeadly and true or false,
+            isDeathRecap = sp.isDeathRecap and true or nil,
+            sourceName = sp.sourceName,
+            currentHP = sp.currentHP,
+            maxHealth = sp.maxHealth,
+            relativeTime = sp.relativeTime,
             amountIsSecret = false,
             rateIsSecret = false,
         })

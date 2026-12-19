@@ -202,7 +202,33 @@ local function getOrCreateStatRow(index)
             else
                 GameTooltip:AddLine(sp.name or "Spell", 1, 0.92, 0.72)
             end
-            if not sp.amountIsSecret and type(sp.totalAmount) == "number" then
+            if sp.isDeathRecap then
+                GameTooltip:AddLine(" ")
+                if type(sp.sourceName) == "string" and sp.sourceName ~= "" then
+                    GameTooltip:AddDoubleLine("Source:", sp.sourceName, 0.72, 0.76, 0.84, 1, 0.82, 0.45)
+                end
+                if not sp.amountIsSecret and type(sp.totalAmount) == "number" then
+                    GameTooltip:AddDoubleLine("Damage:", "-" .. Actions.FormatStatAmount(sp.totalAmount), 0.72, 0.76, 0.84, 1, 0.42, 0.36)
+                end
+                if sp.overkillAmount and sp.overkillAmount > 0 then
+                    GameTooltip:AddDoubleLine("Overkill:", Actions.FormatStatAmount(sp.overkillAmount), 0.72, 0.76, 0.84, 0.95, 0.55, 0.45)
+                end
+                if type(sp.currentHP) == "number" then
+                    if type(sp.maxHealth) == "number" and sp.maxHealth > 0 then
+                        local pct = math.floor((sp.currentHP / sp.maxHealth) * 100 + 0.5)
+                        GameTooltip:AddDoubleLine(
+                            "Remaining HP:",
+                            string.format("%s / %s (%d%%)", Actions.FormatStatAmount(sp.currentHP), Actions.FormatStatAmount(sp.maxHealth), pct),
+                            0.72, 0.76, 0.84, 0.88, 0.9, 0.88
+                        )
+                    else
+                        GameTooltip:AddDoubleLine("Remaining HP:", Actions.FormatStatAmount(sp.currentHP), 0.72, 0.76, 0.84, 0.88, 0.9, 0.88)
+                    end
+                end
+                if type(sp.relativeTime) == "number" then
+                    GameTooltip:AddDoubleLine("Timing:", string.format("%.1fs before death", sp.relativeTime), 0.72, 0.76, 0.84, 0.78, 0.82, 0.88)
+                end
+            elseif not sp.amountIsSecret and type(sp.totalAmount) == "number" then
                 GameTooltip:AddLine(" ")
                 GameTooltip:AddDoubleLine("Total:", Actions.FormatStatAmount(sp.totalAmount), 0.72, 0.76, 0.84, 1, 1, 1)
                 if not sp.rateIsSecret and type(sp.amountPerSecond) == "number" and sp.amountPerSecond > 0 then
@@ -238,7 +264,34 @@ local function getOrCreateStatRow(index)
             if src.deathTimeSeconds and src.deathTimeSeconds > 0 then
                 GameTooltip:AddDoubleLine("Died at:", Actions.FormatStatDuration(src.deathTimeSeconds), 0.72, 0.76, 0.84, 1, 0.45, 0.45)
             end
-            GameTooltip:AddLine("Left-click: toggle spell breakdown  ·  Right-click: options", 0.52, 0.56, 0.64)
+            local rowMetric = (sd and sd.metric) or Actions.GetPartyStatMetric(state.partyStatsMetricKey)
+            if rowMetric and rowMetric.key == "deaths" then
+                local recapRows = (src.archivedSpells and #src.archivedSpells > 0)
+                    and Actions.GetArchivedSourceSpells(src)
+                    or (src.deathRecapID and Actions.GetDeathRecapSpellRows and Actions.GetDeathRecapSpellRows(src.deathRecapID, 5) or nil)
+                if recapRows and #recapRows > 0 then
+                    local fatal = recapRows[1]
+                    for ri = 1, #recapRows do
+                        if recapRows[ri].isDeadly then
+                            fatal = recapRows[ri]
+                            break
+                        end
+                    end
+                    if fatal then
+                        local killedBy = fatal.name or "Unknown"
+                        if type(fatal.sourceName) == "string" and fatal.sourceName ~= "" then
+                            killedBy = killedBy .. " (" .. fatal.sourceName .. ")"
+                        end
+                        if not fatal.amountIsSecret and type(fatal.totalAmount) == "number" and fatal.totalAmount > 0 then
+                            killedBy = killedBy .. " -" .. Actions.FormatStatAmount(fatal.totalAmount)
+                        end
+                        GameTooltip:AddDoubleLine("Killed by:", killedBy, 0.72, 0.76, 0.84, 1, 0.55, 0.45)
+                    end
+                end
+                GameTooltip:AddLine("Left-click: toggle death recap  ·  Right-click: options", 0.52, 0.56, 0.64)
+            else
+                GameTooltip:AddLine("Left-click: toggle spell breakdown  ·  Right-click: options", 0.52, 0.56, 0.64)
+            end
             GameTooltip:Show()
         end
     end)
@@ -785,7 +838,15 @@ function ChatUI.RenderPartyStats(party)
                 subRow.bar:ClearAllPoints()
                 subRow.bar:SetPoint("TOPLEFT", subRow, "TOPLEFT", 20, -2)
                 subRow.bar:SetPoint("BOTTOMRIGHT", subRow, "BOTTOMRIGHT", -2, 2)
-                subRow.bar:SetStatusBarColor(0.78, 0.64, 0.34, 0.22)
+                if sp.isDeathRecap then
+                    if sp.isDeadly then
+                        subRow.bar:SetStatusBarColor(0.85, 0.24, 0.24, 0.32)
+                    else
+                        subRow.bar:SetStatusBarColor(0.76, 0.36, 0.26, 0.22)
+                    end
+                else
+                    subRow.bar:SetStatusBarColor(0.78, 0.64, 0.34, 0.22)
+                end
 
                 if sp.maxAmount ~= nil and sp.totalAmount ~= nil then
                     if sp.amountIsSecret or Safe.IsSecret(sp.maxAmount) then
@@ -804,7 +865,14 @@ function ChatUI.RenderPartyStats(party)
                 end
 
                 local tags = ""
-                if sp.isDeadly then
+                if sp.isDeathRecap then
+                    if type(sp.sourceName) == "string" and sp.sourceName ~= "" then
+                        tags = tags .. " |cff9aa4b4(" .. sp.sourceName .. ")|r"
+                    end
+                    if sp.isDeadly then
+                        tags = tags .. " |cffff5555[Killing Blow]|r"
+                    end
+                elseif sp.isDeadly then
                     tags = tags .. " |cffff5555[Deadly]|r"
                 elseif sp.isAvoidable then
                     tags = tags .. " |cffffd166[Avoidable]|r"
@@ -817,6 +885,15 @@ function ChatUI.RenderPartyStats(party)
                 if sp.amountIsSecret then
                     subRow.valueText:SetFormattedText("%.0f", sp.totalAmount)
                     subRow.valueText:SetTextColor(0.84, 0.80, 0.72)
+                elseif sp.isDeathRecap then
+                    local relStr = (type(sp.relativeTime) == "number") and string.format("|cff7c8798%.1fs|r  ", sp.relativeTime) or ""
+                    local dmgStr = (type(sp.totalAmount) == "number" and sp.totalAmount > 0)
+                        and ("|cffff6b52-" .. Actions.FormatStatAmount(sp.totalAmount) .. "|r")
+                        or "|cffc8c2b60|r"
+                    local okStr = (sp.overkillAmount and sp.overkillAmount > 0)
+                        and ("  |cff9aa4b4(OK " .. Actions.FormatStatAmount(sp.overkillAmount) .. ")|r")
+                        or ""
+                    subRow.valueText:SetText(relStr .. dmgStr .. okStr)
                 else
                     local spAmt = Actions.FormatStatAmount(sp.totalAmount)
                     local pctStr = ""
