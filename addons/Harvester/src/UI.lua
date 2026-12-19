@@ -850,6 +850,20 @@ function UI.Init()
     f._hudBtn:SetSize(74, 22)
     f._hudBtn:SetPoint("RIGHT", f._shareBtn, "LEFT", -6, 0)
 
+    f._visionBtn = Widgets.CreateActionButton(footerBar, "Vision", function()
+        closeDropdownMenu()
+        ns.Vision.Toggle()
+        UI.Refresh()
+    end)
+    f._visionBtn:SetSize(78, 22)
+    f._visionBtn:SetPoint("RIGHT", f._hudBtn, "LEFT", -6, 0)
+    Widgets.AttachTooltip(
+        f._visionBtn,
+        "Gather Vision",
+        "Highlight nearby herbs, ore veins, and chests with floating icons, outlines, and on-screen callouts. Restores your settings when turned off or on logout.",
+        "ANCHOR_TOP"
+    )
+
     -- Scrollable node list container
     local listFrame = CreateFrame("Frame", nil, f)
     listFrame:SetPoint("TOPLEFT", filterBar, "BOTTOMLEFT", 0, -6)
@@ -1012,6 +1026,9 @@ function UI.Refresh()
     mainFrame._statusDrop._label:SetText(labelForOption(STATUS_OPTIONS, uiState.status, "All Status"))
 
     mainFrame._hudBtn:SetText(ns.FarmHUD.IsEnabled() and "HUD: On" or "FarmHUD")
+    if mainFrame._visionBtn then
+        mainFrame._visionBtn:SetText(ns.Vision.IsEnabled() and "Vision: On" or "Vision")
+    end
     if mainFrame._compassBtn and mainFrame._compassBtn._icon then
         local db = ns.Store.GetDB()
         if db.relativeArrows ~= false then

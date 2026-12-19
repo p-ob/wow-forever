@@ -9,7 +9,7 @@ local Safe = POBCore.Safe
 local enabled = false
 local compassFrame = nil
 
----@type { parent: any, points: table[], scale: number, alpha: number, mouseEnabled: boolean, ignoreRotate?: boolean }?
+---@type { parent: any, points: table[], scale: number, alpha: number, mouseEnabled: boolean, ignoreRotate?: boolean, drawGroundTextures?: boolean }?
 local savedMinimapState = nil
 
 local function getMinimap()
@@ -71,6 +71,17 @@ function FarmHUD.Enable()
         Safe.TryCall(C_Minimap.SetIgnoreRotateMinimap, true)
     end
 
+    local db = ns.Store.GetDB()
+    local prevDrawGround = nil
+    local hidTerrain = false
+    if db.farmHudHideTerrain ~= false and C_Minimap and C_Minimap.GetDrawGroundTextures and C_Minimap.SetDrawGroundTextures then
+        prevDrawGround = Safe.TryBool(C_Minimap.GetDrawGroundTextures) == true
+        local okHide = Safe.TryCall(C_Minimap.SetDrawGroundTextures, false)
+        if okHide then
+            hidTerrain = true
+        end
+    end
+
     savedMinimapState = {
         parent = minimap:GetParent(),
         points = points,
@@ -78,14 +89,15 @@ function FarmHUD.Enable()
         alpha = minimap:GetAlpha() or 1,
         mouseEnabled = wasMouseEnabled,
         ignoreRotate = prevIgnoreRotate,
+        drawGroundTextures = prevDrawGround,
     }
 
-    local db = ns.Store.GetDB()
     minimap:SetParent(UIParent)
     minimap:ClearAllPoints()
     minimap:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     minimap:SetScale(db.farmHudScale or 1.8)
-    minimap:SetAlpha(db.farmHudAlpha or 0.25)
+    local targetAlpha = hidTerrain and (db.farmHudDotAlpha or 0.85) or (db.farmHudAlpha or 0.25)
+    minimap:SetAlpha(targetAlpha)
     if minimap.EnableMouse then
         minimap:EnableMouse(false)
     end
@@ -118,6 +130,9 @@ function FarmHUD.Disable()
         end
         if savedMinimapState.ignoreRotate ~= nil then
             Safe.TryCall(C_Minimap and C_Minimap.SetIgnoreRotateMinimap, savedMinimapState.ignoreRotate)
+        end
+        if savedMinimapState.drawGroundTextures ~= nil then
+            Safe.TryCall(C_Minimap and C_Minimap.SetDrawGroundTextures, savedMinimapState.drawGroundTextures)
         end
     end
     savedMinimapState = nil

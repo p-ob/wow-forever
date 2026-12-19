@@ -66,6 +66,11 @@
 ---@field hudScale number
 ---@field farmHudScale number
 ---@field farmHudAlpha number
+---@field farmHudDotAlpha number
+---@field farmHudHideTerrain boolean
+---@field visionClutter boolean
+---@field visionCallout boolean
+---@field visionSound boolean
 ---@field waypointPoint? string
 ---@field waypointRelPoint? string
 ---@field waypointX? number
@@ -177,6 +182,18 @@ HarvesterDB = nil
 ---@field Disable fun(): boolean
 ---@field IsEnabled fun(): boolean
 
+---@class HarvesterVision
+---@field Init fun()
+---@field Toggle fun(): boolean
+---@field Enable fun(): boolean
+---@field Disable fun(): boolean
+---@field IsEnabled fun(): boolean
+---@field SetClutter fun(on: boolean): boolean
+---@field OnSoftInteractChanged fun(oldTarget: any, newTarget: any): { name: string, category: HarvesterCategory, icon: integer }?
+---@field HideCallout fun()
+---@field Refresh fun()
+---@field GetCalloutFrame fun(): any
+
 ---@class HarvesterUI
 ---@field Init fun()
 ---@field Toggle fun(): boolean
@@ -204,6 +221,7 @@ HarvesterDB = nil
 ---@field Pins HarvesterPins
 ---@field WaypointHUD HarvesterWaypointHUD
 ---@field FarmHUD HarvesterFarmHUD
+---@field Vision HarvesterVision
 ---@field UI HarvesterUI
 ---@field Commands HarvesterCommands
 ---@field RefreshAll fun()

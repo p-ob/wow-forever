@@ -39,6 +39,7 @@ local function printHelp()
     ns.Util.Print("  /hv route [next|prev|stop] — Start/stop an optimized farming loop in this zone")
     ns.Util.Print("  /hv nearest — Point the waypoint HUD to the nearest known node")
     ns.Util.Print("  /hv hud — Toggle the centered FarmHUD minimap overlay")
+    ns.Util.Print("  /hv vision [on|off|clutter|callout|sound] — Toggle Gather Vision node highlights and callouts")
     ns.Util.Print("  /hv filter <auto|all|mining|herbalism|fishing|treasure> — Set node filter")
     ns.Util.Print("  /hv pins — Toggle World Map & Minimap pins")
     ns.Util.Print("  /hv proximity [on|off|<yards>] — Only show nearby unvisited pins (default 300 yd)")
@@ -71,7 +72,8 @@ local function printStatus()
     local route = ns.Route.GetActiveRoute()
     local routeStr = route and string.format("Active (%d/%d)", route.currentIndex, #route.nodeIds) or "Inactive"
 
-    ns.Util.Print(string.format("Professions: %s | Filter: %s", profStr, db.filterMode))
+    local visionStr = (ns.Vision and ns.Vision.IsEnabled()) and "On" or "Off"
+    ns.Util.Print(string.format("Professions: %s | Filter: %s | Vision: %s", profStr, db.filterMode, visionStr))
     ns.Util.Print(string.format("Nodes: %d in this zone (%d total across %d zones) | Route: %s", zoneCount, totalNodes, totalZones, routeStr))
 end
 
@@ -156,6 +158,36 @@ function Commands.Handle(msg)
     elseif cmd == "hud" then
         local isOn = ns.FarmHUD.Toggle()
         ns.Util.Print("FarmHUD " .. (isOn and "enabled." or "disabled."))
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
+    elseif cmd == "vision" then
+        local sub = string.lower(rest)
+        if sub == "on" then
+            ns.Vision.Enable()
+            ns.Util.Print("Gather Vision enabled (icons, outlines, and callouts active).")
+        elseif sub == "off" then
+            ns.Vision.Disable()
+            ns.Util.Print("Gather Vision disabled (settings restored).")
+        elseif sub == "clutter" then
+            local clutterOn = ns.Vision.SetClutter(not db.visionClutter)
+            ns.Util.Print("Gather Vision ground clutter reduction " .. (clutterOn and "enabled." or "disabled."))
+        elseif sub == "callout" then
+            db.visionCallout = (db.visionCallout == false)
+            if not db.visionCallout then
+                ns.Vision.HideCallout()
+            end
+            ns.Util.Print("Gather Vision on-screen node callouts " .. (db.visionCallout and "enabled." or "disabled."))
+        elseif sub == "sound" then
+            db.visionSound = (db.visionSound == false)
+            ns.Util.Print("Gather Vision node chime " .. (db.visionSound and "enabled." or "disabled."))
+        else
+            local isOn = ns.Vision.Toggle()
+            ns.Util.Print("Gather Vision " .. (isOn and "enabled (icons, outlines, and callouts active)." or "disabled (settings restored)."))
+        end
+        if ns.UI and ns.UI.Refresh then
+            ns.UI.Refresh()
+        end
     elseif cmd == "filter" then
         local mode = string.lower(rest)
         if VALID_FILTERS[mode] then
