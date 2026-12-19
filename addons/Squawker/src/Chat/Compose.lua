@@ -1666,6 +1666,33 @@ if ns.UI and ns.UI.ChatWindow then
     ns.UI.ChatWindow.HandleDeferredSendFailure = ChatUI.HandleDeferredSendFailure
 end
 
+local ALL_CHAT_ROUTING_PREFIX = {
+    GUILD = "/g",
+    OFFICER = "/o",
+    PARTY = "/p",
+    RAID = "/ra",
+    RAID_WARNING = "/rw",
+    INSTANCE_CHAT = "/i",
+    SAY = "/s",
+    YELL = "/y",
+}
+
+---@param target? { chatType?: string, target?: any }
+---@return string?
+local function resolveAllChatRoutingPrefix(target)
+    if type(target) ~= "table" then
+        return nil
+    end
+    local ct = target.chatType
+    if type(ct) == "string" and ALL_CHAT_ROUTING_PREFIX[ct] then
+        return ALL_CHAT_ROUTING_PREFIX[ct]
+    end
+    if ct == "CHANNEL" and type(target.target) == "number" and target.target >= 1 then
+        return "/" .. tostring(target.target)
+    end
+    return nil
+end
+
 ---@param rawInput string
 ---@param expandedBody string
 ---@param unsentInput? string
@@ -1680,7 +1707,11 @@ local function finalizeSentMessage(rawInput, expandedBody, unsentInput, unsentBo
         ns.Typing.NotifyStopped()
     end
     if Actions.BindDeferredSendContext then
-        Actions.BindDeferredSendContext(pendingThreadId or state.activeThreadId, slashPrefix, state.activeThreadId)
+        local deferredPrefix = slashPrefix
+        if (not deferredPrefix or deferredPrefix == "") and state.activeThreadId == "all" then
+            deferredPrefix = resolveAllChatRoutingPrefix(state.allChatTarget)
+        end
+        Actions.BindDeferredSendContext(pendingThreadId or state.activeThreadId, deferredPrefix, state.activeThreadId)
     end
     local activeReply = state.replyTarget
     local chunks = (#expandedBody > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(expandedBody, 255) or { expandedBody }

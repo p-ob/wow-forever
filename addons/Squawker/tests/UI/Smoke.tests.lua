@@ -1211,14 +1211,20 @@ return function(T)
                     T.assertFalse(subs[i].panel:IsShown(), "subcategory canvas " .. i .. " starts hidden on creation")
                 end
 
-                -- Opening Blizzard Settings (which hides UISpecialFrames like SquawkerMainEscProxy) must NOT collapse Squawker
+                -- Opening Blizzard Settings (which hides UISpecialFrames like SquawkerMainEscProxy) must NOT collapse Squawker,
+                -- and closing Blizzard SettingsPanel restores SquawkerMainEscProxy even after switching to another Options category
                 ns.UI.MainWindow.Show("chat")
                 T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "MainWindow starts expanded before opening Settings")
                 local escProxy = _G["SquawkerMainEscProxy"]
                 T.assertNotNil(escProxy, "SquawkerMainEscProxy exists")
+                local origSettingsPanel = _G["SettingsPanel"]
+                local fakeSettingsPanel = CreateFrame("Frame", "FakeSettingsPanel", UIParent)
+                fakeSettingsPanel:Hide()
+                _G["SettingsPanel"] = fakeSettingsPanel
                 local origOpenToCategory = _G.Settings.OpenToCategory
                 _G.Settings.OpenToCategory = function(catID)
                     openedCategoryID = catID
+                    fakeSettingsPanel:Show()
                     if escProxy and escProxy:IsShown() then
                         escProxy:Hide()
                     end
@@ -1227,7 +1233,16 @@ return function(T)
                 settingsBtn:GetScript("OnClick")(settingsBtn, "LeftButton")
                 T.assertEqual(openedCategoryID, 88, "Settings.OpenToCategory called")
                 T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "opening Blizzard Settings does not collapse Squawker")
+                T.assertFalse(escProxy:IsShown(), "escProxy stays hidden while SettingsPanel is open")
+                -- Simulate switching away from Squawker category while SettingsPanel remains open, then closing SettingsPanel
+                ns.UI.SettingsWindow.OnDeactivate()
+                Mock.FlushTimers()
+                T.assertFalse(escProxy:IsShown(), "escProxy remains hidden while SettingsPanel is still open on another category")
+                fakeSettingsPanel:Hide()
+                Mock.FlushTimers()
+                T.assertTrue(escProxy:IsShown(), "closing SettingsPanel restores escProxy so Escape-to-collapse still works")
                 _G.Settings.OpenToCategory = origOpenToCategory
+                _G["SettingsPanel"] = origSettingsPanel
 
                 -- Opening Settings is blocked cleanly during combat lockdown
                 openedCategoryID = nil

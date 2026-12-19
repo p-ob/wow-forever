@@ -745,12 +745,60 @@ function SettingsWindow.Refresh()
     end
 end
 
+local function restoreEscProxyIfOptionsClosed()
+    if anyPanelShown() then
+        return
+    end
+    ---@type any
+    local sp = _G["SettingsPanel"]
+    if sp and sp.IsShown and sp:IsShown() then
+        return
+    end
+    ---@type any
+    local iof = _G["InterfaceOptionsFrame"]
+    if iof and iof.IsShown and iof:IsShown() then
+        return
+    end
+    local mw = ns.UI and ns.UI.MainWindow or nil
+    if mw and mw.SyncEscProxy then
+        mw.SyncEscProxy()
+    end
+end
+
+local function ensureOptionsHideHooked()
+    ---@type any
+    local sp = _G["SettingsPanel"]
+    if sp and not state.hookedSettingsPanelHide and type(sp.HookScript) == "function" then
+        state.hookedSettingsPanelHide = true
+        sp:HookScript("OnHide", function()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, restoreEscProxyIfOptionsClosed)
+            else
+                restoreEscProxyIfOptionsClosed()
+            end
+        end)
+    end
+    ---@type any
+    local iof = _G["InterfaceOptionsFrame"]
+    if iof and not state.hookedInterfaceOptionsHide and type(iof.HookScript) == "function" then
+        state.hookedInterfaceOptionsHide = true
+        iof:HookScript("OnHide", function()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, restoreEscProxyIfOptionsClosed)
+            else
+                restoreEscProxyIfOptionsClosed()
+            end
+        end)
+    end
+end
+
 function SettingsWindow.Open()
     if InCombatLockdown and InCombatLockdown() then
         Util.Print("Cannot open Squawker Settings during combat. Try again after combat.")
         return
     end
     SettingsWindow.Init()
+    ensureOptionsHideHooked()
     SettingsWindow.Refresh()
 
     local mw = ns.UI and ns.UI.MainWindow or nil
@@ -794,6 +842,7 @@ function SettingsWindow.Toggle()
 end
 
 function SettingsWindow.OnActivate()
+    ensureOptionsHideHooked()
     resetConfirmState()
     SettingsWindow.Refresh()
 end
@@ -801,24 +850,10 @@ end
 function SettingsWindow.OnDeactivate()
     Widgets.HideContextMenu()
     resetConfirmState()
-    local function restoreEscProxy()
-        if anyPanelShown() then
-            return
-        end
-        ---@type any
-        local sp = _G["SettingsPanel"]
-        if sp and sp.IsShown and sp:IsShown() then
-            return
-        end
-        local mw = ns.UI and ns.UI.MainWindow or nil
-        if mw and mw.SyncEscProxy then
-            mw.SyncEscProxy()
-        end
-    end
     if C_Timer and C_Timer.After then
-        C_Timer.After(0, restoreEscProxy)
+        C_Timer.After(0, restoreEscProxyIfOptionsClosed)
     else
-        restoreEscProxy()
+        restoreEscProxyIfOptionsClosed()
     end
 end
 

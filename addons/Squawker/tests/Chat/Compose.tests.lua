@@ -875,6 +875,27 @@ return function(T)
                 T.assertEqual(input:GetText(), "/g part3", "remainder restored into active compose input box")
                 ns._ChatUI.RemovePendingSends = origRemovePending
 
+                -- 14. Prefix-less All Chat send binds an explicit routing prefix (e.g. /g) so changing target to Say before a deferred failure never misroutes
+                local boundThread, boundPrefix, boundComposeThread = nil, nil, nil
+                local origBind = ns.Actions.BindDeferredSendContext
+                local origSendChat = ns.Actions.SendChat
+                ns.Actions.BindDeferredSendContext = function(tid, pfx, ctid)
+                    boundThread, boundPrefix, boundComposeThread = tid, pfx, ctid
+                end
+                ns.Actions.SendChat = function()
+                    return true, nil
+                end
+                ns._ChatUI.state.activeThreadId = "all"
+                ns._ChatUI.state.allChatTarget = { chatType = "GUILD", label = "Guild" }
+                ns._ChatUI.ValidateAllChatTarget = function() end
+                input:SetText("prefixless guild message")
+                onEnter(input)
+                T.assertEqual(boundThread, "channel:Guild", "prefix-less All Chat Guild send binds destination pending thread")
+                T.assertEqual(boundPrefix, "/g", "prefix-less All Chat Guild send preserves explicit /g routing prefix")
+                T.assertEqual(boundComposeThread, "all", "prefix-less All Chat Guild send binds All Chat compose thread")
+                ns.Actions.BindDeferredSendContext = origBind
+                ns.Actions.SendChat = origSendChat
+
                 -- Clean up dynamic globals
                 _G["SLASH_TESTADDON1"] = nil
                 _G.SlashCmdList["TESTADDON"] = nil
