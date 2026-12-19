@@ -17,6 +17,8 @@ UI.GuildChatTab = GuildChatTab
 local MAX_RENDERED_LINES = 120
 local LINE_PAD_Y = 3
 local COMPOSE_HEIGHT = 26
+local COMPOSE_MAX_BYTES = 1000
+local COMPOSE_COUNTER_THRESHOLD = 200
 
 local ui = {
     container = nil,
@@ -24,6 +26,7 @@ local ui = {
     topBar = nil,
     guildBtn = nil,
     officerBtn = nil,
+    searchBox = nil,
     feedPanel = nil,
     scrollFrame = nil,
     scrollChild = nil,
@@ -31,7 +34,9 @@ local ui = {
     jumpBtn = nil,
     emptyText = nil,
     composeRow = nil,
+    insertBtn = nil,
     composeInput = nil,
+    composeCounter = nil,
     sendBtn = nil,
     typingBar = nil,
     typingText = nil,
@@ -43,6 +48,7 @@ local ui = {
 
 local state = {
     channel = "Guild", -- "Guild" | "Officer"
+    searchQuery = "",
     pinnedToBottom = true,
     lastContentHeight = 1,
     composeHistory = Widgets.CreateComposeHistory(25),
@@ -250,12 +256,14 @@ end
 
 ---@class SquawkerGuildChatRow: Frame
 ---@field _bg Texture
+---@field _highlight? Texture
 ---@field _text FontString
 ---@field _reactionBar Frame
 ---@field _reactionPills SquawkerGuildReactionPill[]
 ---@field _playerKey? string
 ---@field _senderName? string
 ---@field _rawText? string
+---@field _msgRef? SquawkerMessage
 ---@field _msgId? string
 ---@field _msgCandidateIds? string[]
 
@@ -315,9 +323,27 @@ end
 
 ---@param row SquawkerGuildChatRow
 local function showLineContextMenu(row)
+    local rawText = row and row._rawText or nil
+    local msgRef = row and row._msgRef or nil
+    local cleanCopy = Util.StripChatFormatting(tostring(rawText or ""))
     local playerKey = row and row._playerKey or nil
     local displayName = row and row._senderName or nil
     if not playerKey or playerKey == "" then
+        if cleanCopy == "" then
+            return
+        end
+        ---@type SquawkerContextMenuItem[]
+        local noticeItems = {
+            {
+                label = "Copy Message",
+                onClick = function()
+                    if UI.CopyDialog then
+                        UI.CopyDialog.Show(cleanCopy, "Copy Message (Ctrl+C)")
+                    end
+                end,
+            },
+        }
+        Widgets.ShowContextMenu(state.channel .. " Notice", noticeItems)
         return
     end
     local p = Store.GetPlayer(playerKey)
@@ -355,6 +381,17 @@ local function showLineContextMenu(row)
         table.insert(items, { isDivider = true })
     end
 
+    if cleanCopy ~= "" then
+        table.insert(items, {
+            label = "Copy Message",
+            onClick = function()
+                if UI.CopyDialog then
+                    UI.CopyDialog.Show(cleanCopy, "Copy Message (Ctrl+C)")
+                end
+            end,
+        })
+    end
+
     if not isSelf then
         table.insert(items, {
             label = "Direct Message",
@@ -382,6 +419,15 @@ local function showLineContextMenu(row)
             end
         end,
     })
+    if Actions.EchoChatLink then
+        table.insert(items, { isDivider = true })
+        table.insert(items, {
+            label = "Echo to Blizzard Chat (Report)",
+            onClick = function()
+                Actions.EchoChatLink(playerKey, Store.GetPlayer(playerKey), msgRef)
+            end,
+        })
+    end
     Widgets.ShowContextMenu(Util.ColorizeName(name, p and p.class or nil), items)
 end
 
@@ -397,7 +443,13 @@ local function getOrCreateLine(idx)
         row:SetHyperlinksEnabled(true)
     end
 
-    local bg = row:CreateTexture(nil, "BACKGROUND")
+    local highlight = row:CreateTexture(nil, "BACKGROUND")
+    highlight:SetAllPoints(row)
+    Widgets.SetColor(highlight, Theme.ROW_MATCH)
+    highlight:Hide()
+    row._highlight = highlight
+
+    local bg = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     bg:SetAllPoints(row)
     bg:SetColorTexture(0, 0, 0, 0)
     row._bg = bg
@@ -420,7 +472,7 @@ local function getOrCreateLine(idx)
 
     Widgets.AttachChatHyperlinks(row)
     row:SetScript("OnMouseUp", function(self, button)
-        if button == "RightButton" and self._playerKey then
+        if button == "RightButton" and (self._playerKey or (type(self._rawText) == "string" and self._rawText ~= "")) then
             Util.PlayUISound("click")
             showLineContextMenu(self)
         end
@@ -443,13 +495,108 @@ local function hideLinePool()
         ui.linePool[i]._playerKey = nil
         ui.linePool[i]._senderName = nil
         ui.linePool[i]._rawText = nil
+        ui.linePool[i]._msgRef = nil
         ui.linePool[i]._msgId = nil
         ui.linePool[i]._msgCandidateIds = nil
+        if ui.linePool[i]._highlight then
+            ui.linePool[i]._highlight:Hide()
+        end
         if ui.linePool[i]._reactionBar then
             ui.linePool[i]._reactionBar:Hide()
         end
         ui.linePool[i]:Hide()
     end
+end
+
+---@param text? string
+local function updateComposeCounter(text)
+    if not ui.composeCounter or not ui.composeInput then
+        return
+    end
+    local s = type(text) == "string" and text or ""
+    local len = #s
+    local eb = ui.composeInput.editBox
+    if len < COMPOSE_COUNTER_THRESHOLD then
+        if ui.composeCounter:IsShown() then
+            ui.composeCounter:Hide()
+            if eb then
+                eb:ClearAllPoints()
+                eb:SetPoint("TOPLEFT", ui.composeInput, "TOPLEFT", 8, 0)
+                eb:SetPoint("BOTTOMRIGHT", ui.composeInput, "BOTTOMRIGHT", -8, 0)
+            end
+        end
+        return
+    end
+    if len <= 255 then
+        ui.composeCounter:SetText(string.format("%d/255", len))
+        ui.composeCounter:SetTextColor(0.95, 0.72, 0.30)
+    else
+        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(s, 255) or { s }
+        local n = math.max(2, #chunks)
+        ui.composeCounter:SetText(string.format("%d/255 (%d msgs)", len, n))
+        ui.composeCounter:SetTextColor(0.95, 0.80, 0.42)
+    end
+    ui.composeCounter:Show()
+    if eb then
+        local cw = (ui.composeCounter.GetStringWidth and ui.composeCounter:GetStringWidth()) or 48
+        if cw < 36 then
+            cw = 48
+        end
+        eb:ClearAllPoints()
+        eb:SetPoint("TOPLEFT", ui.composeInput, "TOPLEFT", 8, 0)
+        eb:SetPoint("BOTTOMRIGHT", ui.composeInput, "BOTTOMRIGHT", -(math.ceil(cw) + 12), 0)
+    end
+end
+
+---@param isOpen boolean
+local function updateInsertButtonState(isOpen)
+    if not ui.insertBtn then
+        return
+    end
+    if isOpen then
+        if ui.insertBtn._bg then
+            Widgets.SetColor(ui.insertBtn._bg, Theme.TAB_ACTIVE)
+        end
+        Widgets.SetBorderColor(ui.insertBtn, Theme.BORDER_GOLD)
+        if ui.insertBtn._label then
+            ui.insertBtn._label:SetTextColor(1, 0.90, 0.56)
+        end
+    else
+        if ui.insertBtn._bg then
+            Widgets.SetColor(ui.insertBtn._bg, Theme.CONTROL_BG)
+        end
+        Widgets.SetBorderColor(ui.insertBtn, Theme.BORDER_SUBTLE)
+        if ui.insertBtn._label then
+            ui.insertBtn._label:SetTextColor(0.92, 0.86, 0.74)
+        end
+    end
+end
+
+---@param text string
+---@param keepFocus? boolean
+---@return boolean inserted
+local function insertTextIntoGuildCompose(text, keepFocus)
+    if type(text) ~= "string" or text == "" or not ui.composeInput or not ui.composeInput.editBox then
+        return false
+    end
+    local eb = ui.composeInput.editBox
+    local current = eb:GetText() or ""
+    if #current + #text + 1 > COMPOSE_MAX_BYTES then
+        Util.Print("Message is too long to insert that link.")
+        return false
+    end
+    local needsSpace = (current ~= "" and not current:match("%s$") and not text:match("^%s"))
+    local nextText = needsSpace and (current .. " " .. text) or (current .. text)
+    eb:SetText(nextText)
+    if eb.SetCursorPosition then
+        eb:SetCursorPosition(#nextText)
+    end
+    state.drafts[state.channel] = nextText
+    updateComposeCounter(nextText)
+    if keepFocus ~= false then
+        eb:SetFocus()
+    end
+    return true
 end
 
 ---@param row SquawkerGuildChatRow
@@ -525,9 +672,11 @@ local function sendCurrentMessage()
         if type(unsentRemainder) == "string" and unsentRemainder ~= "" then
             state.drafts[state.channel] = unsentRemainder
             ui.composeInput:SetText(unsentRemainder)
+            updateComposeCounter(unsentRemainder)
         else
             state.drafts[state.channel] = ""
             ui.composeInput:SetText("")
+            updateComposeCounter("")
         end
         state.pinnedToBottom = true
         prunePendingGuildSends()
@@ -556,11 +705,16 @@ function GuildChatTab.SetChannel(channel)
     if ns.Typing and ns.Typing.NotifyStopped then
         ns.Typing.NotifyStopped()
     end
+    if ns._ChatUI and ns._ChatUI.CloseInsertPicker then
+        ns._ChatUI.CloseInsertPicker()
+    end
     setReplyTarget(nil)
     state.channel = channel
     state.pinnedToBottom = true
     if ui.composeInput then
-        ui.composeInput:SetText(state.drafts[channel] or "")
+        local restored = state.drafts[channel] or ""
+        ui.composeInput:SetText(restored)
+        updateComposeCounter(restored)
     end
     if UI.SocialView and UI.SocialView.Refresh then
         UI.SocialView.Refresh()
@@ -591,14 +745,14 @@ function GuildChatTab.Refresh(guildRoster)
     end
 
     if ui.topBar then
-        ui.topBar:SetShown(canOfficer)
+        ui.topBar:Show()
     end
     if ui.officerBtn then
         ui.officerBtn:SetShown(canOfficer)
     end
     if ui.feedPanel and ui.composeRow then
         ui.feedPanel:ClearAllPoints()
-        if canOfficer and ui.topBar then
+        if ui.topBar then
             ui.feedPanel:SetPoint("TOPLEFT", ui.topBar, "BOTTOMLEFT", 0, -5)
         else
             ui.feedPanel:SetPoint("TOPLEFT", ui.container, "TOPLEFT", 0, 0)
@@ -646,20 +800,36 @@ function GuildChatTab.Refresh(guildRoster)
 
     -- Gather messages
     local channelId = Store.GetChannelId and Store.GetChannelId(state.channel) or nil
-    local feedItems = channelId and Store.GetFeed and Store.GetFeed("all", channelId, nil, nil, nil, MAX_RENDERED_LINES) or {}
+    local posSearchQuery, excludeSearchTerms = Util.ParseSearchQuery(state.searchQuery)
+    local searchNeedle = posSearchQuery:lower()
+    local hasSearchFilter = (searchNeedle ~= "") or (#excludeSearchTerms > 0)
+    local alertKeywords, alertSelfName = nil, nil
+    if not hasSearchFilter and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
+        alertKeywords, alertSelfName = Store.GetActiveAlertKeywords()
+    end
+    local feedItems = channelId and Store.GetFeed and Store.GetFeed("all", channelId, nil, nil, hasSearchFilter and state.searchQuery or nil, MAX_RENDERED_LINES) or {}
 
-    ---@type { t: integer, text: string, rawText?: string, playerKey?: string, senderName?: string, dingId?: string }[]
+    ---@type { t: integer, text: string, rawText?: string, playerKey?: string, senderName?: string, dingId?: string, isMatch?: boolean, msgRef?: SquawkerMessage }[]
     local lines = {}
     local chanHex = Util.GetChannelColor and Util.GetChannelColor(state.channel) or "40ff40"
 
     for i = 1, #feedItems do
         local item = feedItems[i]
         local p = Store.GetPlayer and Store.GetPlayer(item.playerKey) or nil
+        local isSelf = Util.IsSelfPlayer and Util.IsSelfPlayer(item.playerKey, p) or false
         local senderName = (p and p.name) or Util.StripRealm(item.playerKey or "")
         local senderClass = p and p.class or nil
         local ts = Util.FormatMessageTimestamp and Util.FormatMessageTimestamp(item.t) or ""
         local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
-        local body = Util.FormatChatText and Util.FormatChatText(item.m or "") or (item.m or "")
+        local rawBody = Util.FormatChatText and Util.FormatChatText(item.m or "") or (item.m or "")
+        local body, isMatch
+        if posSearchQuery ~= "" and Util.HighlightText then
+            body, isMatch = Util.HighlightText(rawBody, posSearchQuery, "ffd84d")
+        elseif not isSelf and (alertKeywords or alertSelfName) and Util.HighlightAlertKeywords then
+            body, isMatch = Util.HighlightAlertKeywords(rawBody, alertKeywords, alertSelfName, "ffaa33")
+        else
+            body, isMatch = rawBody, false
+        end
         local repeatTag = (item.repeatCount and item.repeatCount > 1)
             and (" |cff8c96a6(x" .. tostring(item.repeatCount) .. ")|r")
             or ""
@@ -673,16 +843,22 @@ function GuildChatTab.Refresh(guildRoster)
             rawText = item.m,
             playerKey = item.playerKey,
             senderName = senderName,
+            isMatch = isMatch,
+            msgRef = item.msg,
         })
     end
 
     if state.channel == "Guild" and Store.GetGuildNotices then
-        local notices = Store.GetGuildNotices()
+        local notices = Store.GetGuildNotices(hasSearchFilter and state.searchQuery or nil)
         for i = 1, #notices do
             local n = notices[i]
             local ts = Util.FormatMessageTimestamp and Util.FormatMessageTimestamp(n.t) or ""
             local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
-            local body = Util.FormatChatText and Util.FormatChatText(n.m or "") or (n.m or "")
+            local rawBody = Util.FormatChatText and Util.FormatChatText(n.m or "") or (n.m or "")
+            local body, isMatch = rawBody, false
+            if posSearchQuery ~= "" and Util.HighlightText then
+                body, isMatch = Util.HighlightText(rawBody, posSearchQuery, "ffd84d")
+            end
             local formatted
             local isDing = (n.kind == "ding")
             if n.kind == "motd" then
@@ -695,10 +871,11 @@ function GuildChatTab.Refresh(guildRoster)
             table.insert(lines, {
                 t = n.t or 0,
                 text = formatted,
-                rawText = isDing and (n.m or "") or nil,
+                rawText = n.m or "",
                 playerKey = n.senderKey,
                 senderName = n.senderName,
                 dingId = isDing and n.dingId or nil,
+                isMatch = isMatch,
             })
         end
         table.sort(lines, function(a, b)
@@ -710,7 +887,7 @@ function GuildChatTab.Refresh(guildRoster)
     end
 
     prunePendingGuildSends()
-    if #state.pendingSends > 0 then
+    if #state.pendingSends > 0 and not hasSearchFilter then
         local selfKey, selfName, selfClass = resolveSelfGuildSender()
         for i = 1, #state.pendingSends do
             local pend = state.pendingSends[i]
@@ -743,8 +920,12 @@ function GuildChatTab.Refresh(guildRoster)
         row._playerKey = entry.playerKey
         row._senderName = entry.senderName
         row._rawText = entry.rawText
+        row._msgRef = entry.msgRef
         row._msgId = nil
         row._msgCandidateIds = nil
+        if row._highlight then
+            row._highlight:SetShown(entry.isMatch and true or false)
+        end
 
         local displayText = entry.text
         local hasReactionBar = false
@@ -799,11 +980,15 @@ function GuildChatTab.Refresh(guildRoster)
     end
 
     if #lines == 0 then
-        ui.emptyText:SetText(
-            state.channel == "Officer"
-                and "No Officer chat messages yet.\nType below to send a message."
-                or "No Guild chat messages yet.\nType below to say hello!"
-        )
+        if hasSearchFilter then
+            ui.emptyText:SetText("No " .. state.channel .. " messages match \"" .. tostring(state.searchQuery) .. "\".")
+        else
+            ui.emptyText:SetText(
+                state.channel == "Officer"
+                    and "No Officer chat messages yet.\nType below to send a message."
+                    or "No Guild chat messages yet.\nType below to say hello!"
+            )
+        end
         ui.emptyText:Show()
     else
         ui.emptyText:Hide()
@@ -835,6 +1020,9 @@ function GuildChatTab.OnDeactivate()
     if ns.Typing and ns.Typing.NotifyStopped then
         ns.Typing.NotifyStopped()
     end
+    if ns._ChatUI and ns._ChatUI.CloseInsertPicker then
+        ns._ChatUI.CloseInsertPicker()
+    end
     if ui.composeInput then
         state.drafts[state.channel] = ui.composeInput:GetText() or ""
         ui.composeInput:ClearFocus()
@@ -857,7 +1045,7 @@ function GuildChatTab.Mount(container, mainFrame)
     ui.container = container
     ui.mainFrame = mainFrame
 
-    -- Top bar: Guild / Officer channel toggle + Open in Chat button
+    -- Top bar: Guild / Officer channel toggle + in-thread search
     local topBar = CreateFrame("Frame", nil, container)
     topBar:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
     topBar:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, 0)
@@ -876,7 +1064,14 @@ function GuildChatTab.Mount(container, mainFrame)
     officerBtn:SetPoint("LEFT", guildBtn, "RIGHT", 4, 0)
     officerBtn:Hide()
     ui.officerBtn = officerBtn
-    topBar:Hide()
+
+    local searchBox = Widgets.CreateSearchBox(topBar, "Filter chat...", function(q)
+        state.searchQuery = Util.Trim(q or "")
+        GuildChatTab.Refresh()
+    end)
+    searchBox:SetSize(160, 20)
+    searchBox:SetPoint("RIGHT", topBar, "RIGHT", 0, 0)
+    ui.searchBox = searchBox
 
     -- Bottom compose row
     local composeRow = CreateFrame("Frame", nil, container)
@@ -885,6 +1080,26 @@ function GuildChatTab.Mount(container, mainFrame)
     composeRow:SetHeight(COMPOSE_HEIGHT)
     ui.composeRow = composeRow
 
+    local insertBtn = Widgets.CreateActionButton(composeRow, "+", function()
+        if ns._ChatUI and ns._ChatUI.ToggleInsertPicker then
+            ns._ChatUI.ToggleInsertPicker(ui.insertBtn, {
+                onInsert = insertTextIntoGuildCompose,
+                onStateChange = updateInsertButtonState,
+                onFocusAfterClose = function()
+                    if ui.composeInput and ui.composeInput.editBox then
+                        ui.composeInput.editBox:SetFocus()
+                    end
+                end,
+                anchorPoint = "BOTTOMLEFT",
+                anchorRelPoint = "TOPLEFT",
+            })
+        end
+    end)
+    insertBtn:SetSize(26, COMPOSE_HEIGHT)
+    insertBtn:SetPoint("LEFT", composeRow, "LEFT", 0, 0)
+    Widgets.AttachTooltip(insertBtn, "Insert Link", "Insert quests, bag items, equipped gear, abilities, location, or map pin.")
+    ui.insertBtn = insertBtn
+
     local sendBtn = Widgets.CreateActionButton(composeRow, "Send", sendCurrentMessage)
     sendBtn:SetSize(58, COMPOSE_HEIGHT)
     sendBtn:SetPoint("RIGHT", composeRow, "RIGHT", 0, 0)
@@ -892,11 +1107,12 @@ function GuildChatTab.Mount(container, mainFrame)
 
     local composeInput = Widgets.CreateTextInput(composeRow, {
         placeholder = "Message Guild chat...",
-        maxLetters = 510,
+        maxLetters = COMPOSE_MAX_BYTES,
         onEnter = function()
             sendCurrentMessage()
         end,
         onChanged = function(txt, userInput)
+            updateComposeCounter(txt)
             if userInput and ns.Typing and ns.Typing.NotifyTextChanged then
                 ns.Typing.NotifyTextChanged("channel:" .. state.channel, txt)
             end
@@ -907,8 +1123,15 @@ function GuildChatTab.Mount(container, mainFrame)
             end
         end,
     })
-    composeInput:SetPoint("TOPLEFT", composeRow, "TOPLEFT", 0, 0)
+    composeInput:SetPoint("TOPLEFT", insertBtn, "TOPRIGHT", 4, 0)
     composeInput:SetPoint("BOTTOMRIGHT", sendBtn, "BOTTOMLEFT", -4, 0)
+
+    local composeCounter = composeInput:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    Widgets.SetFontSize(composeCounter, 10)
+    composeCounter:SetPoint("RIGHT", composeInput, "RIGHT", -6, 0)
+    composeCounter:SetJustifyH("RIGHT")
+    composeCounter:Hide()
+    ui.composeCounter = composeCounter
     composeInput.editBox:SetScript("OnKeyDown", function(self, key)
         if key == "UP" then
             local nextText, changed = state.composeHistory:Step(-1, self:GetText() or "")
@@ -946,6 +1169,7 @@ function GuildChatTab.Mount(container, mainFrame)
             borderFrame = composeInput,
             onRollback = function(restoredText)
                 state.drafts[state.channel] = restoredText
+                updateComposeCounter(restoredText)
                 if composeInput.placeholder then
                     composeInput.placeholder:SetShown(restoredText == "")
                 end

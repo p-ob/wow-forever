@@ -630,7 +630,8 @@ local function selectPickerEntry(entry, keepOpen)
     if not entry or type(entry.link) ~= "string" or entry.link == "" then
         return
     end
-    local inserted = ChatUI.InsertTextIntoCompose and ChatUI.InsertTextIntoCompose(entry.link, not keepOpen) or false
+    local insertFn = (picker.activeOpts and picker.activeOpts.onInsert) or ChatUI.InsertTextIntoCompose
+    local inserted = insertFn and insertFn(entry.link, not keepOpen) or false
     if inserted then
         if keepOpen then
             flashPickerFeedback("Added to chat")
@@ -949,9 +950,10 @@ local function ensurePickerFrame()
 
     -- Top row: search box + close button
     local closeBtn = Widgets.CreateCloseButton(frame, function()
+        local focusFn = (picker.activeOpts and picker.activeOpts.onFocusAfterClose) or ChatUI.FocusComposeInput
         ChatUI.CloseInsertPicker()
-        if ChatUI.FocusComposeInput then
-            ChatUI.FocusComposeInput()
+        if focusFn then
+            focusFn()
         end
     end)
     closeBtn:SetSize(22, 22)
@@ -970,9 +972,10 @@ local function ensurePickerFrame()
             searchBox.editBox:SetAltArrowKeyMode(false)
         end
         searchBox.editBox:SetScript("OnEscapePressed", function()
+            local focusFn = (picker.activeOpts and picker.activeOpts.onFocusAfterClose) or ChatUI.FocusComposeInput
             ChatUI.CloseInsertPicker()
-            if ChatUI.FocusComposeInput then
-                ChatUI.FocusComposeInput()
+            if focusFn then
+                focusFn()
             end
         end)
         searchBox.editBox:SetScript("OnArrowPressed", function(_, key)
@@ -1041,9 +1044,10 @@ local function ensurePickerFrame()
 
     local locBtn = Widgets.CreateActionButton(footer, "Location", function()
         local locText = ChatUI.BuildLocationLinkText()
-        if locText and ChatUI.InsertTextIntoCompose then
+        local insertFn = (picker.activeOpts and picker.activeOpts.onInsert) or ChatUI.InsertTextIntoCompose
+        if locText and insertFn then
             local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
-            local ok = ChatUI.InsertTextIntoCompose(locText, not keepOpen)
+            local ok = insertFn(locText, not keepOpen)
             if ok then
                 if keepOpen then
                     flashPickerFeedback("Added location")
@@ -1077,9 +1081,10 @@ local function ensurePickerFrame()
 
     local pinBtn = Widgets.CreateActionButton(footer, "Map Pin", function()
         local pinLink = ChatUI.GetUserWaypointLinkText()
-        if pinLink and ChatUI.InsertTextIntoCompose then
+        local insertFn = (picker.activeOpts and picker.activeOpts.onInsert) or ChatUI.InsertTextIntoCompose
+        if pinLink and insertFn then
             local keepOpen = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
-            local ok = ChatUI.InsertTextIntoCompose(pinLink, not keepOpen)
+            local ok = insertFn(pinLink, not keepOpen)
             if ok then
                 if keepOpen then
                     flashPickerFeedback("Added map pin")
@@ -1145,8 +1150,11 @@ end
 function ChatUI.CloseInsertPicker()
     if not ChatUI.IsInsertPickerShown() then
         picker.rawEntriesByTab = nil
+        picker.activeOpts = nil
         return
     end
+    local prevOpts = picker.activeOpts
+    picker.activeOpts = nil
     picker.rawEntriesByTab = nil
     if picker.searchBox and picker.searchBox.editBox then
         picker.searchBox.editBox:ClearFocus()
@@ -1157,7 +1165,9 @@ function ChatUI.CloseInsertPicker()
     if picker.catcher then
         picker.catcher:Hide()
     end
-    if ChatUI.UpdateInsertButtonState then
+    if prevOpts and prevOpts.onStateChange then
+        prevOpts.onStateChange(false)
+    elseif ChatUI.UpdateInsertButtonState then
         ChatUI.UpdateInsertButtonState(false)
     end
     if GameTooltip then
@@ -1166,12 +1176,17 @@ function ChatUI.CloseInsertPicker()
 end
 
 ---@param anchor? Frame
-function ChatUI.OpenInsertPicker(anchor)
+---@param opts? SquawkerInsertPickerOpts
+function ChatUI.OpenInsertPicker(anchor, opts)
     if Widgets.IsContextMenuShown and Widgets.IsContextMenuShown() then
         Widgets.HideContextMenu()
     end
+    if ChatUI.IsInsertPickerShown() then
+        ChatUI.CloseInsertPicker()
+    end
     ensurePickerFrame()
 
+    picker.activeOpts = opts
     picker.query = ""
     refreshPickerCache()
     if picker.searchBox then
@@ -1183,16 +1198,20 @@ function ChatUI.OpenInsertPicker(anchor)
     end
 
     local anchorFrame = anchor or ui.insertBtn or ui.composeBar
+    local pt = (opts and opts.anchorPoint) or "BOTTOMRIGHT"
+    local relPt = (opts and opts.anchorRelPoint) or "TOPRIGHT"
     picker.frame:ClearAllPoints()
     if anchorFrame then
-        picker.frame:SetPoint("BOTTOMRIGHT", anchorFrame, "TOPRIGHT", 0, 4)
+        picker.frame:SetPoint(pt, anchorFrame, relPt, 0, 4)
     else
         picker.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     end
 
     picker.catcher:Show()
     picker.frame:Show()
-    if ChatUI.UpdateInsertButtonState then
+    if opts and opts.onStateChange then
+        opts.onStateChange(true)
+    elseif ChatUI.UpdateInsertButtonState then
         ChatUI.UpdateInsertButtonState(true)
     end
     renderPickerList(true)
@@ -1203,14 +1222,16 @@ function ChatUI.OpenInsertPicker(anchor)
 end
 
 ---@param anchor? Frame
-function ChatUI.ToggleInsertPicker(anchor)
+---@param opts? SquawkerInsertPickerOpts
+function ChatUI.ToggleInsertPicker(anchor, opts)
     if ChatUI.IsInsertPickerShown() then
+        local focusFn = (picker.activeOpts and picker.activeOpts.onFocusAfterClose) or ChatUI.FocusComposeInput
         ChatUI.CloseInsertPicker()
-        if ChatUI.FocusComposeInput then
-            ChatUI.FocusComposeInput()
+        if focusFn then
+            focusFn()
         end
     else
-        ChatUI.OpenInsertPicker(anchor)
+        ChatUI.OpenInsertPicker(anchor, opts)
     end
 end
 
