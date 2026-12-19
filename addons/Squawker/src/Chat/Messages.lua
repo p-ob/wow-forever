@@ -564,7 +564,8 @@ end
 ---@param row SquawkerChatMsgRow
 ---@return SquawkerRowInteractionSnapshot?
 local function captureRowInteraction(row)
-    if not row or not row.canInteract or not row.msgId or not state.activeThreadId then
+    local targetThreadId = (row and row.sourceThreadId) or state.activeThreadId
+    if not row or not row.canInteract or not row.msgId or not targetThreadId or targetThreadId == "all" then
         return nil
     end
     local rawText = row.rawText
@@ -581,7 +582,7 @@ local function captureRowInteraction(row)
         end
     end
     return {
-        threadId = state.activeThreadId,
+        threadId = targetThreadId,
         msgId = row.msgId,
         candidateIds = cids,
         senderName = resolveReplySenderName(row),
@@ -593,6 +594,29 @@ end
 local function startReplyFromSnapshot(snap)
     if not snap or not ChatUI.SetReplyTarget then
         return
+    end
+    if state.activeThreadId == "all" and snap.threadId and snap.threadId ~= "all" then
+        if snap.threadId:sub(1, 3) == "dm:" or snap.threadId:sub(1, 5) == "bnet:" then
+            if ChatUI.SelectThread then
+                ChatUI.SelectThread(snap.threadId)
+            end
+        elseif snap.threadId == "channel:Guild" then
+            state.allChatTarget = { chatType = "GUILD", label = "Guild" }
+            ChatWindow.Refresh()
+        elseif snap.threadId == "channel:Officer" then
+            state.allChatTarget = { chatType = "OFFICER", label = "Officer" }
+            ChatWindow.Refresh()
+        elseif snap.threadId:sub(1, 6) == "party:" then
+            local partyId = snap.threadId:sub(7)
+            local party = Store.GetPartyById and Store.GetPartyById(partyId) or nil
+            if party and party.active then
+                local _, instCat = Util.GetPartyCategories()
+                local ct = (party.category == instCat) and "INSTANCE_CHAT" or (party.isRaid and "RAID" or "PARTY")
+                local lbl = (ct == "INSTANCE_CHAT") and "Instance" or (ct == "RAID" and "Raid" or "Party")
+                state.allChatTarget = { chatType = ct, label = lbl }
+                ChatWindow.Refresh()
+            end
+        end
     end
     ChatUI.SetReplyTarget({
         threadId = snap.threadId,
@@ -1432,8 +1456,9 @@ end
 local function renderRowReactions(row, summaries)
     return Widgets.RenderReactionPills(row.reactionBar, row.reactionPills, summaries, function(reactionId)
         local Interactions = ns.Interactions
-        if Interactions and row.msgId and state.activeThreadId then
-            Interactions.ToggleReaction(state.activeThreadId, row.msgId, reactionId, {
+        local targetThreadId = row.sourceThreadId or state.activeThreadId
+        if Interactions and row.msgId and targetThreadId and targetThreadId ~= "all" then
+            Interactions.ToggleReaction(targetThreadId, row.msgId, reactionId, {
                 candidateIds = row.msgCandidateIds,
             })
         end
@@ -1477,7 +1502,8 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
     local fontSize = Store.GetChatFontSize()
     local Interactions = ns.Interactions
     local activeThreadId = state.activeThreadId
-    local threadSupportsInteractions = (Interactions and activeThreadId and activeThreadId ~= "all")
+    local isAllChat = (activeThreadId == "all")
+    local activeSupportsInteractions = (Interactions and activeThreadId and not isAllChat)
         and Interactions.SupportsThread(activeThreadId)
         or false
 
@@ -1507,6 +1533,7 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.msgId = nil
             row.msgCandidateIds = nil
             row.msgTimestamp = nil
+            row.sourceThreadId = nil
             row.canInteract = nil
             row._hasReplyBar = nil
             row._hasReactionBar = nil
@@ -1567,17 +1594,28 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
             row.msgCandidateIds = nil
             row.canInteract = false
 
-            if threadSupportsInteractions and Interactions and type(entry.dingId) == "string" and entry.dingId ~= "" then
+            local rowThreadId = isAllChat and entry.sourceThreadId or activeThreadId
+            local rowSupportsInteractions = false
+            if Interactions and type(rowThreadId) == "string" and rowThreadId ~= "" and rowThreadId ~= "all" then
+                if isAllChat then
+                    rowSupportsInteractions = Interactions.SupportsThread(rowThreadId)
+                else
+                    rowSupportsInteractions = activeSupportsInteractions
+                end
+            end
+            row.sourceThreadId = rowThreadId
+
+            if rowSupportsInteractions and Interactions and type(entry.dingId) == "string" and entry.dingId ~= "" then
                 row.canInteract = true
                 row.msgId = entry.dingId
                 row.msgCandidateIds = { entry.dingId }
                 local summaries = Interactions.GetReactionsForId
-                    and Interactions.GetReactionsForId(activeThreadId, entry.dingId, true)
+                    and Interactions.GetReactionsForId(rowThreadId, entry.dingId, true)
                     or {}
                 hasReactionBar = renderRowReactions(row, summaries)
                 row.replyBar:Hide()
-            elseif threadSupportsInteractions and Interactions and not entry.isFilteredSummary and not entry.isNotice and type(entry.rawText) == "string" and entry.rawText ~= "" then
-                local isBNetRow = (entry.isBNet or (activeThreadId and activeThreadId:sub(1, 5) == "bnet:")) and true or false
+            elseif rowSupportsInteractions and Interactions and not entry.isFilteredSummary and not entry.isNotice and type(entry.rawText) == "string" and entry.rawText ~= "" then
+                local isBNetRow = (entry.isBNet or (rowThreadId and rowThreadId:sub(1, 5) == "bnet:")) and true or false
                 local hashSender
                 if isBNetRow then
                     local msgIsOutgoing = entry.isOutgoing
@@ -1586,7 +1624,7 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
                     if msgIsOutgoing then
                         hashSender = Interactions.GetSelfBNetKey and Interactions.GetSelfBNetKey() or nil
                     else
-                        hashSender = entry.bnetKey or (activeThreadId and activeThreadId:sub(6)) or nil
+                        hashSender = entry.bnetKey or (rowThreadId and rowThreadId:sub(6)) or nil
                     end
                 else
                     hashSender = entry.senderKey or (Util.GetSelfIdentity and Util.GetSelfIdentity() or nil)
@@ -1598,11 +1636,11 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
                     idOpts.candidates = candidates
                     row.canInteract = true
                     row.msgCandidateIds = candidates
-                    local summaries, canonicalId = Interactions.GetReactionsForMessage(activeThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
+                    local summaries, canonicalId = Interactions.GetReactionsForMessage(rowThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
                     row.msgId = canonicalId or candidates[1]
                     hasReactionBar = renderRowReactions(row, summaries)
 
-                    local replyRef = Interactions.GetReplyForMessage(activeThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
+                    local replyRef = Interactions.GetReplyForMessage(rowThreadId, hashSender, entry.timestamp, entry.rawText, idOpts)
                     if replyRef then
                         local snippetPart = (replyRef.targetSnippet and replyRef.targetSnippet ~= "")
                             and (": " .. replyRef.targetSnippet)
@@ -1968,6 +2006,20 @@ function ChatUI.RenderActiveConversation()
     end
 
     local isDM = (kind == "dm")
+    local isBNet = (kind == "bnet")
+    local bnetProfileKey = nil
+    if isBNet then
+        local thread = Store.GetBNetThread(val)
+        local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+        if bnInfo and bnInfo.isOnline and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" then
+            local normChar = Util.NormalizePlayer(bnInfo.characterName)
+            local existingChar = Store.FindPlayerByName
+                and (Store.FindPlayerByName(normChar) or Store.FindPlayerByName(bnInfo.characterName))
+                or nil
+            bnetProfileKey = existingChar or normChar
+        end
+    end
+    local showDMHeaderBtns = isDM or (isBNet and bnetProfileKey ~= nil)
     local isParty = (kind == "party")
     local activeParty = isParty and Store.GetPartyById(val) or nil
     local isLiveParty = (activeParty and activeParty.active) and true or false
@@ -1978,8 +2030,8 @@ function ChatUI.RenderActiveConversation()
     local voiceMuted = inPartyVoice and Actions.IsVoiceMuted and Actions.IsVoiceMuted() or false
     local voiceDeaf = inPartyVoice and Actions.IsVoiceDeafened and Actions.IsVoiceDeafened() or false
 
-    ui.dmProfileBtn:SetShown(isDM)
-    ui.dmWhoBtn:SetShown(isDM)
+    ui.dmProfileBtn:SetShown(showDMHeaderBtns)
+    ui.dmWhoBtn:SetShown(showDMHeaderBtns)
     if ui.partyActionsBtn then
         ui.partyActionsBtn:SetShown(isLiveParty)
         if ui.partyActionsBtn._label then
@@ -2042,7 +2094,7 @@ function ChatUI.RenderActiveConversation()
     ui.threadSearchBox:SetShown(showThreadSearch)
     if showThreadSearch and ui.threadSearchBox and ui.threadHeader then
         ui.threadSearchBox:ClearAllPoints()
-        if isDM and ui.dmWhoBtn then
+        if showDMHeaderBtns and ui.dmWhoBtn then
             ui.threadSearchBox:SetPoint("RIGHT", ui.dmWhoBtn, "LEFT", -6, 0)
         elseif isParty then
             if partyAnchor then
@@ -2403,6 +2455,13 @@ function ChatUI.RenderActiveConversation()
         end
         setThreadHeaderSub(table.concat(subParts, "  |cff5e6775·|r "))
 
+        if showDMHeaderBtns and ui.dmWhoBtn then
+            if ui.dmWhoBtn._label then
+                ui.dmWhoBtn._label:SetText(Actions.IsWhoPending() and "..." or "/who")
+            end
+            Widgets.SetActionButtonEnabled(ui.dmWhoBtn, true)
+        end
+
         if bnInfo and not bnInfo.isOnline then
             ChatUI.ConfigureComposeBar("readonly", nil, false, nil, nil, displayName .. " is currently offline on Battle.net")
         else
@@ -2734,22 +2793,70 @@ function ChatUI.RenderActiveConversation()
     if kind == "all" then
         local sysMuted = Store.IsChatChannelMuted("System")
         local rawSys = Store.GetSystemMessages(state.threadSearchQuery)
-        ---@type SquawkerSystemMessage[]
-        local sysMsgs = {}
+        local bnetMsgs = Store.GetAllBNetMessages and Store.GetAllBNetMessages(state.threadSearchQuery) or {}
+        local syncColors = Store.GetSyncBlizzardChannelColors and Store.GetSyncBlizzardChannelColors() or false
+        local bnetInHex = syncColors and Util.GetChannelColor("BNetWhisper") or "52c8ff"
+        local bnetOutHex = syncColors and Util.GetChannelColor("BNetWhisperInform") or "82d8ff"
+        local posBNetQuery = Util.ParseSearchQuery(state.threadSearchQuery)
+
+        ---@type table[]
+        local extraItems = {}
         for i = 1, #rawSys do
             local s = rawSys[i]
             if s.kind == "defense" then
                 if not Store.IsChatChannelMuted(s.channel or "LocalDefense") then
-                    table.insert(sysMsgs, s)
+                    table.insert(extraItems, { _extraKind = "sys", t = s.t or 0, msg = s, sys = s })
                 end
             elseif not sysMuted then
-                table.insert(sysMsgs, s)
+                table.insert(extraItems, { _extraKind = "sys", t = s.t or 0, msg = s, sys = s })
             end
         end
-        if #sysMsgs > 0 then
-            tailMergeFormatted(feedItems, sysMsgs, MAX_RENDERED_MESSAGES, formatFeedEntry, function(s)
-                return formatSystemLine(s, true, state.threadSearchQuery)
-            end, rendered)
+        for i = 1, #bnetMsgs do
+            local bm = bnetMsgs[i]
+            table.insert(extraItems, { _extraKind = "bnet", t = bm.t or 0, msg = bm.msg, bnet = bm })
+        end
+        if #extraItems > 1 and #bnetMsgs > 0 and #rawSys > 0 then
+            table.sort(extraItems, function(a, b)
+                if a.t ~= b.t then
+                    return a.t < b.t
+                end
+                return (Util.GetEventSeq(a.msg) or 0) < (Util.GetEventSeq(b.msg) or 0)
+            end)
+        end
+
+        local function formatExtraItem(ex)
+            if ex._extraKind == "bnet" then
+                local bm = ex.bnet
+                local tsPrefix = Util.FormatChatTimestampPrefix(bm.t)
+                local body = tostring(bm.m or "")
+                local linkified = Util.FormatChatText(body)
+                local msgText, isHighlight = Util.HighlightText(linkified, posBNetQuery, "ffd84d")
+                local tag = "|cff" .. bnetInHex .. "[BNet]|r "
+                local senderDisplay = bm.isOutgoing
+                    and ("|cff" .. bnetOutHex .. "To " .. bm.displayName .. "|r")
+                    or ("|cff" .. bnetInHex .. bm.displayName .. "|r")
+                local line = syncColors
+                    and string.format("%s%s%s: |cff%s%s|r", tsPrefix, tag, senderDisplay, bm.isOutgoing and bnetOutHex or bnetInHex, msgText)
+                    or string.format("%s%s%s: %s", tsPrefix, tag, senderDisplay, msgText)
+                return {
+                    line = line,
+                    isMatch = isHighlight,
+                    timestamp = bm.t,
+                    eventSeq = Util.GetEventSeq(bm.msg),
+                    senderName = bm.isOutgoing and "You" or bm.displayName,
+                    rawText = body,
+                    isBNet = true,
+                    bnetKey = bm.bnetKey,
+                    isOutgoing = bm.isOutgoing,
+                    msgRef = bm.msg,
+                    sourceThreadId = "bnet:" .. bm.bnetKey,
+                }
+            end
+            return formatSystemLine(ex.sys, true, state.threadSearchQuery)
+        end
+
+        if #extraItems > 0 then
+            tailMergeFormatted(feedItems, extraItems, MAX_RENDERED_MESSAGES, formatFeedEntry, formatExtraItem, rendered)
         else
             local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
             for i = feedStart, #feedItems do
@@ -3204,6 +3311,16 @@ function ChatUI.BuildConversationPane(rightPane)
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
         if kind == "dm" and ns.UI and ns.UI.OpenPlayerProfile then
             ns.UI.OpenPlayerProfile(val)
+        elseif kind == "bnet" and ns.UI and ns.UI.OpenPlayerProfile then
+            local thread = Store.GetBNetThread(val)
+            local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+            if bnInfo and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" then
+                local normChar = Util.NormalizePlayer(bnInfo.characterName)
+                local existingChar = Store.FindPlayerByName
+                    and (Store.FindPlayerByName(normChar) or Store.FindPlayerByName(bnInfo.characterName))
+                    or nil
+                ns.UI.OpenPlayerProfile(existingChar or normChar)
+            end
         end
     end)
     ui.dmProfileBtn:SetSize(54, 22)
@@ -3219,6 +3336,18 @@ function ChatUI.BuildConversationPane(rightPane)
             end)
             if started and ui.dmWhoBtn._label then
                 ui.dmWhoBtn._label:SetText("...")
+            end
+        elseif kind == "bnet" then
+            local thread = Store.GetBNetThread(val)
+            local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+            if bnInfo and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" then
+                local normChar = Util.NormalizePlayer(bnInfo.characterName)
+                local started = Actions.LookupWho(normChar, Store.GetPlayer(normChar), function()
+                    ChatWindow.Refresh()
+                end)
+                if started and ui.dmWhoBtn._label then
+                    ui.dmWhoBtn._label:SetText("...")
+                end
             end
         end
     end)

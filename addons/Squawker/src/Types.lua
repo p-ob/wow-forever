@@ -492,6 +492,14 @@
 ---@field m string
 ---@field isOutgoing boolean
 
+---@class SquawkerAllBNetMessage
+---@field t integer
+---@field m string
+---@field isOutgoing boolean
+---@field bnetKey string
+---@field displayName string
+---@field msg SquawkerBNetMessage
+
 ---@class SquawkerBNetThread
 ---@field key string
 ---@field battleTag? string
@@ -863,6 +871,7 @@
 ---@field RecordBNetMessage fun(bnetKey: string, displayName: string, battleTag?: string, bnetAccountID?: integer, text: string, isOutgoing: boolean, lineID?: integer): boolean, string?, boolean?
 ---@field GetBNetThread fun(bnetKey: string): SquawkerBNetThread?
 ---@field GetBNetConversation fun(bnetKey: string): SquawkerBNetMessage[]
+---@field GetAllBNetMessages fun(searchQuery?: string): SquawkerAllBNetMessage[]
 ---@field RecordSystemMessage fun(kind: SquawkerSystemMessageKind, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?, boolean?
 ---@field GetSystemMessages fun(searchQuery?: string): SquawkerSystemMessage[]
 ---@field RecordChannelAlert fun(channelName: string, text: string, zoneName?: string, lineID?: integer): boolean, string?, boolean?
@@ -1565,6 +1574,7 @@
 ---@field name string
 ---@field class? string
 ---@field expiresAt number
+---@field threadId? string
 
 ---@class SquawkerReactionDef
 ---@field id string

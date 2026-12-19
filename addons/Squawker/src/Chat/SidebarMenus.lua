@@ -75,9 +75,17 @@ local function openHeaderMenu(e)
             label = "New Direct Message...",
             color = Theme.SUCCESS,
             onClick = function()
-                Widgets.ShowPromptDialog("New Direct Message (character name)", "", "Open DM", function(input)
+                Widgets.ShowPromptDialog("New Direct Message (character name or BattleTag)", "", "Open DM", function(input)
                     local clean = Util.Trim(input)
                     if clean ~= "" then
+                        local bnFriend = Actions.FindBNetFriendByName and Actions.FindBNetFriendByName(clean) or nil
+                        if bnFriend and ChatWindow.OpenBNetDM then
+                            local bKey = (type(bnFriend.battleTag) == "string" and bnFriend.battleTag ~= "")
+                                and bnFriend.battleTag
+                                or tostring(bnFriend.bnetAccountID or clean)
+                            ChatWindow.OpenBNetDM(bKey)
+                            return
+                        end
                         local normalizedKey = Util.NormalizePlayer(clean)
                         local existingKey = Store.FindPlayerByName
                             and (Store.FindPlayerByName(normalizedKey) or Store.FindPlayerByName(clean))
@@ -148,6 +156,52 @@ local function openDMMenu(e)
         local heading = Actions.GetBNetIconMarkup(14) .. " |cff52c8ff" .. displayName .. "|r"
         ---@type SquawkerContextMenuItem[]
         local items = {}
+        if bnInfo and bnInfo.isOnline then
+            if type(bnInfo.gameAccountID) == "number" and bnInfo.gameAccountID > 0 and BNInviteFriend then
+                table.insert(items, {
+                    label = "Invite to Party",
+                    onClick = function()
+                        pcall(BNInviteFriend, bnInfo.gameAccountID)
+                    end,
+                })
+            elseif type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" and Actions.InvitePlayer then
+                table.insert(items, {
+                    label = "Invite to Party",
+                    onClick = function()
+                        Actions.InvitePlayer(bnInfo.characterName)
+                    end,
+                })
+            end
+        end
+        if bnInfo and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" and ns.UI and ns.UI.OpenPlayerProfile then
+            local normChar = Util.NormalizePlayer(bnInfo.characterName)
+            local existingCharKey = Store.FindPlayerByName
+                and (Store.FindPlayerByName(normChar) or Store.FindPlayerByName(bnInfo.characterName))
+                or nil
+            local profileKey = existingCharKey or normChar
+            if profileKey and profileKey ~= "" then
+                table.insert(items, {
+                    label = "View Profile",
+                    onClick = function()
+                        ns.UI.OpenPlayerProfile(profileKey)
+                    end,
+                })
+            end
+        end
+        if bnInfo and type(bnInfo.bnetAccountID) == "number" and bnInfo.bnetAccountID > 0 and Actions.SetBNetFriendNote and Widgets.ShowPromptDialog then
+            table.insert(items, {
+                label = "Edit Note...",
+                onClick = function()
+                    Widgets.ShowPromptDialog("Friend Note for " .. displayName, bnInfo.note or "", "Save Note", function(noteText)
+                        Actions.SetBNetFriendNote(bnInfo.bnetAccountID, noteText)
+                        ChatWindow.Refresh()
+                    end)
+                end,
+            })
+        end
+        if #items > 0 then
+            table.insert(items, { isDivider = true })
+        end
         if e.unread and e.unread > 0 and dmThreadId then
             table.insert(items, {
                 label = "Mark as Read",

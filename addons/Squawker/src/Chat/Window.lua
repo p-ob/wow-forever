@@ -248,7 +248,7 @@ local function isThreadCoveredByActiveView(threadId)
             local chName = threadId:sub(9)
             return not Store.IsChatChannelMuted(chName)
         end
-        if threadId:sub(1, 3) == "dm:" or threadId:sub(1, 6) == "party:" then
+        if threadId:sub(1, 3) == "dm:" or threadId:sub(1, 5) == "bnet:" or threadId:sub(1, 6) == "party:" then
             return true
         end
     end

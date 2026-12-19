@@ -828,5 +828,63 @@ return function(T)
                 )
             end,
         },
+        {
+            name = "All Chat includes Battle.net DMs and enables per-row reactions and inline replies (#206, #207)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                Mock.SetState({ inGuild = true })
+                _G.IsInGuild = function() return true end
+                ns.Actions.GetBNetFriendInfo = function(key)
+                    if key == "elara#1234" then
+                        return {
+                            bnetKey = "elara#1234",
+                            bnetAccountID = 77,
+                            displayName = "Elara",
+                            isOnline = true,
+                            gameAccountID = 8801,
+                        }
+                    end
+                    return nil
+                end
+
+                local parent = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(parent)
+                ChatUI.BuildConversationPane(parent)
+
+                ns.Store.RecordMessage("guild hello", "Borin-Camelot", "Guild", "Guild", "Player-1001-0000BBBB", 701)
+                ns.Store.RecordBNetMessage("elara#1234", "Elara", "elara#1234", 77, "bnet hello", false, 702)
+
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.RenderActiveConversation()
+
+                ---@type any
+                local foundGuild = nil
+                ---@type any
+                local foundBNet = nil
+                for i = 1, #ChatUI.state.msgPool do
+                    local row = ChatUI.state.msgPool[i]
+                    if row and row:IsShown() then
+                        if row.rawText == "guild hello" then
+                            foundGuild = row
+                        elseif row.rawText == "bnet hello" then
+                            foundBNet = row
+                        end
+                    end
+                end
+
+                T.assertNotNil(foundGuild, "All Chat renders Guild message")
+                T.assertTrue(foundGuild.canInteract == true, "Guild row in All Chat supports reactions and replies")
+                T.assertEqual(foundGuild.sourceThreadId, "channel:Guild", "Guild row tracks sourceThreadId")
+
+                T.assertNotNil(foundBNet, "All Chat renders Battle.net DM message")
+                T.assertTrue(foundBNet.isBNet == true, "BNet row flagged isBNet")
+                T.assertTrue(foundBNet.canInteract == true, "BNet row in All Chat supports reactions and replies")
+                T.assertEqual(foundBNet.sourceThreadId, "bnet:elara#1234", "BNet row tracks sourceThreadId")
+            end,
+        },
     })
 end

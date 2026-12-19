@@ -203,6 +203,13 @@ return function(T)
 
                 Mock.FireEvent("BN_CHAT_MSG_ADDON", ns.Comm.PREFIX, "S1|TYP|1", "WHISPER", 8801)
                 T.assertEqual(ns.Typing.FormatForThread("bnet:elara#1234"), "Elara is typing...", "incoming BNet typer tracked")
+
+                -- All Chat aggregates typers across BNet, Guild, Party, and DMs with context label
+                T.assertEqual(ns.Typing.FormatForThread("all"), "Elara is typing in Battle.net...", "All Chat shows BNet typer with context")
+                Mock.FireEvent("CHAT_MSG_ADDON", ns.Comm.PREFIX, "S1|TYP|1", "GUILD", "Borin-Camelot")
+                T.assertEqual(ns.Typing.FormatForThread("all"), "Borin and Elara are typing...", "All Chat combines typers across threads")
+                ns.Store.ToggleChatChannelMuted("Guild")
+                T.assertEqual(ns.Typing.FormatForThread("all"), "Elara is typing in Battle.net...", "All Chat skips typers from muted channels")
             end,
         },
     })

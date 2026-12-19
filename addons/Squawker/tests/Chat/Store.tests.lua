@@ -124,7 +124,7 @@ return function(T)
             end,
         },
         {
-            name = "ClearAllChatVisibleUnread clears unmuted channels, DMs, and parties while preserving BNet and muted channels",
+            name = "ClearAllChatVisibleUnread clears unmuted channels, DMs, BNet DMs, and parties while preserving muted channels",
             fn = function()
                 Mock.Reset()
                 local ns = Mock.LoadSquawkerCore()
@@ -144,9 +144,18 @@ return function(T)
                 T.assertEqual(ns.Store.GetUnread("channel:Trade"), 0, "unmuted Trade cleared")
                 T.assertEqual(ns.Store.GetUnread("dm:Borin Ironbrook-Camelot"), 0, "character DM cleared")
                 T.assertEqual(ns.Store.GetUnread("party:123"), 0, "party cleared")
+                T.assertEqual(ns.Store.GetUnread("bnet:alex#1234"), 0, "BNet DM cleared when visible in All Chat")
                 T.assertEqual(ns.Store.GetUnread("channel:Trade (Services)"), 1, "chat-muted channel preserved")
-                T.assertEqual(ns.Store.GetUnread("bnet:alex#1234"), 1, "BNet DM preserved")
                 T.assertFalse(ns.Store.IsChannelMuted("Trade (Services)"), "chat mute does not affect Analytics mute")
+
+                -- GetAllBNetMessages returns chronological messages across owned BNet threads with search filtering
+                ns.Store.RecordBNetMessage("alex#1234", "Alex", "alex#1234", 42, "heading to Onyxia", false, 5001)
+                ns.Store.RecordBNetMessage("elara#9999", "Elara", "elara#9999", 43, "need a tank?", false, 5002)
+                local allBNet = ns.Store.GetAllBNetMessages()
+                T.assertEqual(#allBNet, 2, "returns all owned BNet messages")
+                local filteredBNet = ns.Store.GetAllBNetMessages("onyxia")
+                T.assertEqual(#filteredBNet, 1, "filters BNet messages by body")
+                T.assertEqual(filteredBNet[1].bnetKey, "alex#1234", "matched correct BNet thread")
             end,
         },
         {

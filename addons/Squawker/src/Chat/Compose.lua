@@ -1258,6 +1258,24 @@ local function sendFromComposeBox()
     end
 end
 
+---@return string?
+local function resolveAllChatComposeThreadId()
+    local ct = state.allChatTarget and state.allChatTarget.chatType or nil
+    if ct == "GUILD" then
+        return "channel:Guild"
+    elseif ct == "OFFICER" then
+        return "channel:Officer"
+    elseif ct == "PARTY" or ct == "RAID" or ct == "INSTANCE_CHAT" or ct == "RAID_WARNING" then
+        local homeCat, instCat = Util.GetPartyCategories()
+        local targetCat = (ct == "INSTANCE_CHAT") and instCat or homeCat
+        local ap = Store.GetActiveParty and (Store.GetActiveParty(targetCat) or Store.GetActiveParty()) or nil
+        if ap and ap.id then
+            return "party:" .. ap.id
+        end
+    end
+    return nil
+end
+
 function ChatUI.UpdateReplyBanner()
     if not ui.replyBanner or not ui.replyBannerText then
         return
@@ -1265,7 +1283,11 @@ function ChatUI.UpdateReplyBanner()
     local target = state.replyTarget
     local kind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or nil
     local hideForSubTab = (kind == "party" and state.partySubTab ~= "chat")
-    if target and not hideForSubTab and target.threadId == state.activeThreadId then
+    local matchesActive = target ~= nil and (
+        target.threadId == state.activeThreadId
+        or (state.activeThreadId == "all" and target.threadId == resolveAllChatComposeThreadId())
+    )
+    if target and not hideForSubTab and matchesActive then
         local snippet = (type(target.snippet) == "string" and target.snippet ~= "")
             and (": \"" .. target.snippet .. "\"")
             or ""
