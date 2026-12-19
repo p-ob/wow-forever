@@ -750,12 +750,19 @@ function Actions.GetDeathRecapSpellRows(recapID, maxEvents)
                 latestIdx = entryIdx
             end
 
+            local displayAmount
+            if amtIsSecret then
+                displayAmount = rawAmount
+            else
+                displayAmount = amount
+            end
+
             table.insert(parsed, {
                 spellID = spellId,
                 name = spellName,
                 icon = spellIcon,
                 sourceName = sourceName,
-                totalAmount = amtIsSecret and rawAmount or amount,
+                totalAmount = displayAmount,
                 amountIsSecret = amtIsSecret,
                 overkillAmount = overkill,
                 currentHP = currentHP,

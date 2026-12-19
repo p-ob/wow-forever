@@ -270,7 +270,7 @@ local function getOrCreateStatRow(index)
                     and Actions.GetArchivedSourceSpells(src)
                     or (src.deathRecapID and Actions.GetDeathRecapSpellRows and Actions.GetDeathRecapSpellRows(src.deathRecapID, 5) or nil)
                 if recapRows and #recapRows > 0 then
-                    local fatal = recapRows[1]
+                    local fatal = nil
                     for ri = 1, #recapRows do
                         if recapRows[ri].isDeadly then
                             fatal = recapRows[ri]
