@@ -68,9 +68,12 @@
 ---@field farmHudAlpha number
 ---@field farmHudDotAlpha number
 ---@field farmHudHideTerrain boolean
+---@field visionEnabled boolean
 ---@field visionClutter boolean
 ---@field visionCallout boolean
 ---@field visionSound boolean
+---@field proximityAlert boolean
+---@field proximityAlertYards number
 ---@field waypointPoint? string
 ---@field waypointRelPoint? string
 ---@field waypointX? number
@@ -198,9 +201,12 @@ HarvesterCharDB = nil
 ---@field Toggle fun(): boolean
 ---@field Enable fun(): boolean
 ---@field Disable fun(): boolean
+---@field Shutdown fun()
 ---@field IsEnabled fun(): boolean
 ---@field SetClutter fun(on: boolean): boolean
 ---@field OnSoftInteractChanged fun(oldTarget: any, newTarget: any): { name: string, category: HarvesterCategory, icon: integer }?
+---@field CheckProximityAlert fun(mapID?: integer, px?: number, py?: number): { node: HarvesterNode, dist: number, direction: string }?
+---@field ResetProximityAlerts fun()
 ---@field OnSpellCastSent fun(unit: string?, spellID: integer?)
 ---@field HideCallout fun()
 ---@field Refresh fun()

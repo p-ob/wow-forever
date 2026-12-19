@@ -10,9 +10,11 @@ local Safe = POBCore.Safe
 
 local SOUND_COOLDOWN_SEC = 2.0
 local CALLOUT_DURATION_SEC = 2.0
+local PROXIMITY_CHECK_INTERVAL = 0.5
+local NODE_ALERT_COOLDOWN_SEC = 120.0
 
 -- Core Forever (12.0 engine) CVars that add floating icons and outlines to nearby harvestable objects.
--- Entries with minValue = true only raise the CVar if the player's current numeric value is lower.
+-- Entries with minValue only raise the CVar if the player's current numeric value is lower.
 local CORE_CVARS = {
     { name = "SoftTargetInteract", value = "3" },
     { name = "SoftTargetIconGameObject", value = "1" },
@@ -20,6 +22,9 @@ local CORE_CVARS = {
     { name = "SoftTargetLowPriorityIcons", value = "1" },
     { name = "SoftTargetInteractArc", value = "2" },
     { name = "SoftTargetInteractRange", value = "45" },
+    { name = "SoftTargetWithLocked", value = "2", minValue = 2 },
+    { name = "SoftTargetInteractOnlyInRange", value = "0" },
+    { name = "SoftTargetInteractRangeIsHard", value = "0" },
     { name = "Outline", value = "2", minValue = 2 },
     { name = "graphicsOutlineMode", value = "2", minValue = 2 },
 }
@@ -55,11 +60,17 @@ local enabled = false
 ---@type table<string, string>
 local savedCVars = {}
 local calloutFrame = nil
+local proximityTicker = nil
+local proximityElapsed = 0
 ---@type HarvesterCategory?
 local activeCalloutCategory = nil
+---@type "softinteract"|"proximity"|nil
+local activeCalloutSource = nil
 local calloutToken = 0
 local lastAlertTarget = nil
 local lastSoundAt = -999
+---@type table<integer, number>
+local alertedNodes = {}
 
 local function getCVar(name)
     if not C_CVar or not C_CVar.GetCVar then
@@ -182,14 +193,57 @@ end
 local function dismissBanner()
     calloutToken = calloutToken + 1
     activeCalloutCategory = nil
+    activeCalloutSource = nil
     if calloutFrame then
         calloutFrame:Hide()
+    end
+end
+
+local function showCalloutBanner(cat, titleText, subText, iconId, source)
+    local f = ensureCalloutFrame()
+    local color = ns.Catalog.CATEGORY_COLORS[cat] or { r = 1, g = 0.85, b = 0.3 }
+    f._icon:SetTexture(iconId or ns.Catalog.CATEGORY_ICONS[cat] or 136248)
+    f._nameText:SetText(titleText)
+    f._nameText:SetTextColor(color.r, color.g, color.b)
+    f._subText:SetText(subText)
+    activeCalloutCategory = cat
+    activeCalloutSource = source
+    f:Show()
+
+    calloutToken = calloutToken + 1
+    local token = calloutToken
+    if C_Timer and C_Timer.After then
+        Safe.TryCall(C_Timer.After, CALLOUT_DURATION_SEC, function()
+            if token == calloutToken then
+                dismissBanner()
+            end
+        end)
+    end
+end
+
+local function maybePlayChime(now)
+    if (now - lastSoundAt) >= SOUND_COOLDOWN_SEC then
+        playChime()
+        lastSoundAt = now
     end
 end
 
 function Vision.HideCallout()
     lastAlertTarget = nil
     dismissBanner()
+end
+
+local function clearSoftInteractBanner()
+    lastAlertTarget = nil
+    if activeCalloutSource == "softinteract" then
+        dismissBanner()
+    end
+end
+
+function Vision.ResetProximityAlerts()
+    for k in pairs(alertedNodes) do
+        alertedNodes[k] = nil
+    end
 end
 
 ---@param unit string?
@@ -215,6 +269,10 @@ function Vision.Refresh()
         dismissBanner()
         return
     end
+    if activeCalloutSource == "proximity" and db.proximityAlert == false then
+        dismissBanner()
+        return
+    end
     if activeCalloutCategory and not ns.Professions.ShouldShowCategory(activeCalloutCategory, db) then
         Vision.HideCallout()
     end
@@ -224,7 +282,16 @@ function Vision.GetCalloutFrame()
     return calloutFrame
 end
 
+local function restoreAllCVars()
+    for name, prev in pairs(savedCVars) do
+        setCVar(name, prev)
+        savedCVars[name] = nil
+    end
+end
+
 function Vision.Enable()
+    local db = ns.Store.GetDB()
+    db.visionEnabled = true
     if enabled then
         return true
     end
@@ -233,7 +300,6 @@ function Vision.Enable()
         applyCVarSpec(CORE_CVARS[i])
     end
 
-    local db = ns.Store.GetDB()
     if db.visionClutter then
         for i = 1, #CLUTTER_CVARS do
             applyCVarSpec(CLUTTER_CVARS[i])
@@ -245,18 +311,26 @@ function Vision.Enable()
 end
 
 function Vision.Disable()
+    local db = ns.Store.GetDB()
+    db.visionEnabled = false
     if not enabled then
         return false
     end
 
-    for name, prev in pairs(savedCVars) do
-        setCVar(name, prev)
-        savedCVars[name] = nil
-    end
-
+    restoreAllCVars()
     Vision.HideCallout()
     enabled = false
     return true
+end
+
+---Restore modified CVars cleanly on logout without clearing the persisted visionEnabled preference.
+function Vision.Shutdown()
+    if not enabled then
+        return
+    end
+    restoreAllCVars()
+    Vision.HideCallout()
+    enabled = false
 end
 
 function Vision.Toggle()
@@ -296,11 +370,11 @@ end
 ---@return { name: string, category: HarvesterCategory, icon: integer }?
 function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
     if ns.Util.IsSecret(newTarget) then
-        Vision.HideCallout()
+        clearSoftInteractBanner()
         return nil
     end
     if not newTarget or newTarget == "" then
-        Vision.HideCallout()
+        clearSoftInteractBanner()
         return nil
     end
 
@@ -308,24 +382,24 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
     local showBanner = (db.visionCallout ~= false)
     local playSoundAlert = (db.visionSound ~= false)
     if not showBanner and not playSoundAlert then
-        Vision.HideCallout()
+        clearSoftInteractBanner()
         return nil
     end
 
     local rawName = Safe.TryString(UnitName, "softinteract")
     if not rawName or rawName == "" then
-        Vision.HideCallout()
+        clearSoftInteractBanner()
         return nil
     end
 
     local cat, resolvedName, icon = resolveSoftInteractNode(rawName)
     if not cat or not resolvedName then
-        Vision.HideCallout()
+        clearSoftInteractBanner()
         return nil
     end
 
     if not ns.Professions.ShouldShowCategory(cat, db) then
-        Vision.HideCallout()
+        clearSoftInteractBanner()
         return nil
     end
 
@@ -334,35 +408,21 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
 
     if showBanner then
         if isNewTarget then
-            local f = ensureCalloutFrame()
-            local color = ns.Catalog.CATEGORY_COLORS[cat] or { r = 1, g = 0.85, b = 0.3 }
-            f._icon:SetTexture(icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248)
-            f._nameText:SetText(resolvedName)
-            f._nameText:SetTextColor(color.r, color.g, color.b)
-            f._subText:SetText((ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby")
-            activeCalloutCategory = cat
-            f:Show()
-
-            calloutToken = calloutToken + 1
-            local token = calloutToken
-            if C_Timer and C_Timer.After then
-                Safe.TryCall(C_Timer.After, CALLOUT_DURATION_SEC, function()
-                    if token == calloutToken then
-                        dismissBanner()
-                    end
-                end)
-            end
+            showCalloutBanner(
+                cat,
+                resolvedName,
+                (ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby",
+                icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248,
+                "softinteract"
+            )
         end
-    elseif calloutFrame then
+    elseif calloutFrame and activeCalloutSource == "softinteract" then
         dismissBanner()
     end
 
     if playSoundAlert and isNewTarget then
         local now = Safe.TryNumber(GetTime) or 0
-        if (now - lastSoundAt) >= SOUND_COOLDOWN_SEC then
-            playChime()
-            lastSoundAt = now
-        end
+        maybePlayChime(now)
     end
     lastAlertTarget = targetKey
 
@@ -373,6 +433,135 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
     }
 end
 
+---@param mapID integer?
+---@param px number?
+---@param py number?
+---@return { node: HarvesterNode, dist: number, direction: string }?
+function Vision.CheckProximityAlert(mapID, px, py)
+    local db = ns.Store.GetDB()
+    if db.proximityAlert == false then
+        return nil
+    end
+
+    local showBanner = (db.visionCallout ~= false)
+    local playSoundAlert = (db.visionSound ~= false)
+    if not showBanner and not playSoundAlert then
+        return nil
+    end
+
+    -- Wait for any currently shown callout (live soft-interact or an active proximity banner)
+    -- to finish before announcing another recorded spot; live soft-interact still overrides anytime.
+    if calloutFrame and calloutFrame:IsShown() then
+        return nil
+    end
+
+    local now = Safe.TryNumber(GetTime) or 0
+    -- In sound-only mode, defer announcing another spot until the chime cooldown has elapsed
+    -- so we never consume a spot's 120s cooldown without actually notifying the player.
+    if not showBanner and (now - lastSoundAt) < SOUND_COOLDOWN_SEC then
+        return nil
+    end
+
+    if not mapID or not px or not py then
+        local rawMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+        if not rawMapID then
+            return nil
+        end
+        mapID = math.floor(rawMapID)
+        local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, mapID, "player")
+        if not okPos or type(pos) ~= "table" then
+            return nil
+        end
+        local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
+        if not okXY or type(x) ~= "number" or type(y) ~= "number" then
+            return nil
+        end
+        px, py = x, y
+    end
+
+    local radius = db.proximityAlertYards or 60
+    if radius <= 0 then
+        return nil
+    end
+    local minRadius = (db.visitRadiusYards or 25) + 5
+    if radius < minRadius then
+        radius = minRadius
+    end
+
+    local profState = ns.Professions.GetState()
+    local nodes = ns.Store.GetNodesForMap(mapID, function(node)
+        if not ns.Professions.ShouldShowCategory(node.category, db, profState) then
+            return false
+        end
+        if ns.Store.IsVisited(node.id) then
+            return false
+        end
+        local lastAt = alertedNodes[node.id]
+        if lastAt and (now - lastAt) < NODE_ALERT_COOLDOWN_SEC then
+            return false
+        end
+        return true
+    end)
+
+    local bestNode = nil
+    local bestDist = nil
+    for i = 1, #nodes do
+        local node = nodes[i]
+        local d = ns.Util.YardsBetween(mapID, px, py, node.x, node.y)
+        if d <= radius and (not bestDist or d < bestDist) then
+            bestDist = d
+            bestNode = node
+        end
+    end
+
+    if not bestNode or not bestDist then
+        return nil
+    end
+
+    alertedNodes[bestNode.id] = now
+
+    local dir = ns.Util.CompassDirection(px, py, bestNode.x, bestNode.y, mapID)
+    local title = (bestNode.name and bestNode.name ~= "")
+        and bestNode.name
+        or (ns.Catalog.SPOT_LABELS[bestNode.category] or "Resource Spot")
+    local subText = string.format("Known Spot - %s %s", ns.Util.FormatYards(bestDist), dir)
+
+    if showBanner then
+        showCalloutBanner(
+            bestNode.category,
+            title,
+            subText,
+            bestNode.icon or ns.Catalog.CATEGORY_ICONS[bestNode.category] or 136248,
+            "proximity"
+        )
+    end
+
+    if playSoundAlert then
+        maybePlayChime(now)
+    end
+
+    return {
+        node = bestNode,
+        dist = bestDist,
+        direction = dir,
+    }
+end
+
 function Vision.Init()
-    -- Vision initializes lazily when toggled via /hv vision or the UI button.
+    local db = ns.Store.GetDB()
+    if db.visionEnabled then
+        Vision.Enable()
+    end
+
+    if not proximityTicker and _G.UIParent then
+        local f = CreateFrame("Frame", "HarvesterProximityAlertTicker", _G.UIParent)
+        f:SetScript("OnUpdate", function(_, elapsed)
+            proximityElapsed = proximityElapsed + elapsed
+            if proximityElapsed >= PROXIMITY_CHECK_INTERVAL then
+                proximityElapsed = 0
+                Vision.CheckProximityAlert()
+            end
+        end)
+        proximityTicker = f
+    end
 end

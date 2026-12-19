@@ -40,7 +40,7 @@ local function printHelp()
     ns.Util.Print("  /hv route [next|prev|stop] — Start/stop an optimized farming loop in this zone")
     ns.Util.Print("  /hv nearest — Point the waypoint HUD to the nearest known node")
     ns.Util.Print("  /hv hud — Toggle the centered FarmHUD minimap overlay")
-    ns.Util.Print("  /hv vision [on|off|clutter|callout|sound] — Toggle Gather Vision node highlights and callouts")
+    ns.Util.Print("  /hv vision [on|off|clutter|callout|sound|alert [on|off|<yards>]] — Toggle Gather Vision highlights and alerts")
     ns.Util.Print("  /hv filter <auto|all|mining|herbalism|fishing|treasure> — Set node filter")
     ns.Util.Print("  /hv pins — Toggle World Map & Minimap pins")
     ns.Util.Print("  /hv proximity [on|off|<yards>] — Only show nearby unvisited pins (default 300 yd)")
@@ -167,7 +167,9 @@ function Commands.Handle(msg)
             ns.UI.Refresh()
         end
     elseif cmd == "vision" then
-        local sub = string.lower(rest)
+        local sub, subArg = string.match(string.lower(rest), "^(%S+)%s*(.*)$")
+        sub = sub or ""
+        subArg = ns.Util.Trim(subArg or "")
         if sub == "on" then
             ns.Vision.Enable()
             ns.Util.Print("Gather Vision enabled (icons, outlines, and callouts active).")
@@ -186,12 +188,33 @@ function Commands.Handle(msg)
         elseif sub == "sound" then
             db.visionSound = (db.visionSound == false)
             ns.Util.Print("Gather Vision node chime " .. (db.visionSound and "enabled." or "disabled."))
+        elseif sub == "alert" then
+            local yards = tonumber(subArg)
+            if yards and yards >= 30 then
+                db.proximityAlert = true
+                db.proximityAlertYards = math.min(150, math.floor(yards))
+                ns.Util.Print(string.format("Known-spot proximity alerts enabled within %d yd.", db.proximityAlertYards))
+            elseif subArg == "on" then
+                db.proximityAlert = true
+                ns.Util.Print(string.format("Known-spot proximity alerts enabled (%d yd range).", db.proximityAlertYards or 60))
+            elseif subArg == "off" then
+                db.proximityAlert = false
+                ns.Vision.Refresh()
+                ns.Util.Print("Known-spot proximity alerts disabled.")
+            else
+                db.proximityAlert = (db.proximityAlert == false)
+                ns.Vision.Refresh()
+                ns.Util.Print("Known-spot proximity alerts " .. (db.proximityAlert and string.format("enabled (%d yd range).", db.proximityAlertYards or 60) or "disabled."))
+            end
         else
             local isOn = ns.Vision.Toggle()
             ns.Util.Print("Gather Vision " .. (isOn and "enabled (icons, outlines, and callouts active)." or "disabled (settings restored)."))
         end
         if ns.UI and ns.UI.Refresh then
             ns.UI.Refresh()
+        end
+        if ns.SettingsUI and ns.SettingsUI.Refresh then
+            ns.SettingsUI.Refresh()
         end
     elseif cmd == "filter" then
         local mode = string.lower(rest)
@@ -213,6 +236,36 @@ function Commands.Handle(msg)
             ns.RefreshAll()
         end
     elseif cmd == "proximity" then
+        local sub, subArg = string.match(string.lower(rest), "^(%S+)%s*(.*)$")
+        sub = sub or ""
+        subArg = ns.Util.Trim(subArg or "")
+        if sub == "alert" then
+            local yards = tonumber(subArg)
+            if yards and yards >= 30 then
+                db.proximityAlert = true
+                db.proximityAlertYards = math.min(150, math.floor(yards))
+                ns.Util.Print(string.format("Known-spot proximity alerts enabled within %d yd.", db.proximityAlertYards))
+            elseif subArg == "on" then
+                db.proximityAlert = true
+                ns.Util.Print(string.format("Known-spot proximity alerts enabled (%d yd range).", db.proximityAlertYards or 60))
+            elseif subArg == "off" then
+                db.proximityAlert = false
+                if ns.Vision and ns.Vision.Refresh then
+                    ns.Vision.Refresh()
+                end
+                ns.Util.Print("Known-spot proximity alerts disabled.")
+            else
+                db.proximityAlert = (db.proximityAlert == false)
+                if ns.Vision and ns.Vision.Refresh then
+                    ns.Vision.Refresh()
+                end
+                ns.Util.Print("Known-spot proximity alerts " .. (db.proximityAlert and string.format("enabled (%d yd range).", db.proximityAlertYards or 60) or "disabled."))
+            end
+            if ns.RefreshAll then
+                ns.RefreshAll()
+            end
+            return
+        end
         local arg = string.lower(rest)
         local yards = tonumber(arg)
         if yards and yards >= 30 then

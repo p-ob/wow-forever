@@ -28,9 +28,12 @@ Store.DEFAULTS = {
     farmHudAlpha = 0.25,
     farmHudDotAlpha = 0.85,
     farmHudHideTerrain = true,
+    visionEnabled = false,
     visionClutter = false,
     visionCallout = true,
     visionSound = true,
+    proximityAlert = true,
+    proximityAlertYards = 60,
     waypointPoint = "CENTER",
     waypointRelPoint = "CENTER",
     waypointX = 0,
@@ -437,6 +440,9 @@ end
 function Store.ClearVisited()
     for k in pairs(visitedAt) do
         visitedAt[k] = nil
+    end
+    if ns.Vision and ns.Vision.ResetProximityAlerts then
+        ns.Vision.ResetProximityAlerts()
     end
 end
 
