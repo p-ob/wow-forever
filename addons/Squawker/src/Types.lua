@@ -1330,6 +1330,14 @@
 ---@field enteredSeq? integer
 ---@field channels? string[]
 
+---@class SquawkerAutocompleteItem
+---@field kind "whisper"|"bnet"|"mention"|"slash"
+---@field label string
+---@field insertText string
+---@field subtext? string
+---@field bnetKey? string
+---@field isExact? boolean
+
 ---@class SquawkerChatInternal
 ---@field ui table<string, any>
 ---@field state table<string, any>
@@ -1356,8 +1364,11 @@
 ---@field OpenAllChatTargetMenu fun()
 ---@field OpenLocalModeMenu fun()
 ---@field GetActiveSpokenLanguage fun(): integer?, string?, boolean
----@field GetWhisperAutocompleteCandidates fun(prefix?: string): string[]
+---@field GetWhisperAutocompleteCandidates fun(prefix?: string, preloadedDMs?: SquawkerDMThreadSummary[]): string[]
 ---@field AutocompleteWhisperTarget fun(reverse?: boolean): boolean
+---@field GetAutocompleteSuggestions? fun(text?: string, allowSingleSlash?: boolean): SquawkerAutocompleteItem[], string?
+---@field HideAutocompletePopup? fun()
+---@field _GetAutocompleteUI? fun(): table
 ---@field CycleComposeTarget fun(reverse?: boolean): boolean
 ---@field SaveCurrentDraft fun()
 ---@field RestoreDraftForThread fun(threadId: string)
