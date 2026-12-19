@@ -841,6 +841,40 @@ return function(T)
                 T.assertEqual(dmCalls, 1, "live prefix narrowing shares one GetDMThreads snapshot across keystrokes")
                 ns.Store.GetDMThreads = origGetDMThreads
 
+                -- 12. Arrow-key selection in /w popover followed by Tab applies the selected candidate (not matches[1])
+                input:SetText("/w ")
+                onTextChanged(input, true)
+                T.assertTrue(acUI.popup:IsShown() and #acUI.state.items >= 2, "popover opens with multiple /w candidates")
+                local onArrow = input:GetScript("OnArrowPressed")
+                onArrow(input, "DOWN")
+                local secondItem = acUI.state.items[acUI.state.selectedIndex]
+                T.assertTrue(secondItem ~= nil and acUI.state.selectedIndex == 2, "Down arrow moves selection to 2nd candidate")
+                onTab(input)
+                if secondItem.kind == "bnet" then
+                    T.assertEqual(openedBNetKey, secondItem.bnetKey, "Tab applies arrow-selected Battle.net candidate")
+                else
+                    T.assertEqual(input:GetText(), secondItem.insertText, "Tab applies arrow-selected whisper candidate instead of matches[1]")
+                end
+
+                -- 13. HandleDeferredSendFailure restores text into composeThreadId while clearing pending sends on pendingThreadId
+                local removedPendingThread, removedPendingChunks = nil, nil
+                local origRemovePending = ns._ChatUI.RemovePendingSends
+                ns._ChatUI.RemovePendingSends = function(tid, chunks)
+                    removedPendingThread = tid
+                    removedPendingChunks = chunks
+                end
+                ns._ChatUI.state.activeThreadId = "all"
+                ns._ChatUI.state.drafts["all"] = nil
+                ns._ChatUI.state.drafts["channel:Guild"] = nil
+                input:SetText("")
+                ns._ChatUI.HandleDeferredSendFailure("channel:Guild", { "part3" }, "/g", "all")
+                T.assertEqual(removedPendingThread, "channel:Guild", "pending sends removed from destination thread")
+                T.assertEqual(removedPendingChunks and removedPendingChunks[1], "part3", "failed chunk passed to RemovePendingSends")
+                T.assertNil(ns._ChatUI.state.drafts["channel:Guild"], "destination thread draft not polluted with /g remainder")
+                T.assertEqual(ns._ChatUI.state.drafts["all"], "/g part3", "remainder restored into active compose thread draft")
+                T.assertEqual(input:GetText(), "/g part3", "remainder restored into active compose input box")
+                ns._ChatUI.RemovePendingSends = origRemovePending
+
                 -- Clean up dynamic globals
                 _G["SLASH_TESTADDON1"] = nil
                 _G.SlashCmdList["TESTADDON"] = nil

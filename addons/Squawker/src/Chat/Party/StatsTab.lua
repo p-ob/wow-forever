@@ -226,7 +226,10 @@ local function getOrCreateStatRow(index)
                     end
                 end
                 if type(sp.relativeTime) == "number" then
-                    GameTooltip:AddDoubleLine("Timing:", string.format("%.1fs before death", sp.relativeTime), 0.72, 0.76, 0.84, 0.78, 0.82, 0.88)
+                    local timingLabel = (sp.relativeTime == 0)
+                        and "At death (0.0s)"
+                        or string.format("%.1fs before death", math.abs(sp.relativeTime))
+                    GameTooltip:AddDoubleLine("Timing:", timingLabel, 0.72, 0.76, 0.84, 0.78, 0.82, 0.88)
                 end
             elseif not sp.amountIsSecret and type(sp.totalAmount) == "number" then
                 GameTooltip:AddLine(" ")

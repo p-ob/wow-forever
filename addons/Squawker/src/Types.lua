@@ -878,7 +878,7 @@
 ---@field RecordBNetMessage fun(bnetKey: string, displayName: string, battleTag?: string, bnetAccountID?: integer, text: string, isOutgoing: boolean, lineID?: integer): boolean, string?, boolean?
 ---@field GetBNetThread fun(bnetKey: string): SquawkerBNetThread?
 ---@field GetBNetConversation fun(bnetKey: string): SquawkerBNetMessage[]
----@field GetAllBNetMessages fun(searchQuery?: string): SquawkerAllBNetMessage[]
+---@field GetAllBNetMessages fun(searchQuery?: string, limit?: integer): SquawkerAllBNetMessage[]
 ---@field RecordSystemMessage fun(kind: SquawkerSystemMessageKind, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?, boolean?
 ---@field GetSystemMessages fun(searchQuery?: string): SquawkerSystemMessage[]
 ---@field RecordChannelAlert fun(channelName: string, text: string, zoneName?: string, lineID?: integer): boolean, string?, boolean?
@@ -1267,7 +1267,7 @@
 ---@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer, allowLeadingSlash?: boolean): boolean, string?
 ---@field HasPendingPacedSend fun(destKey: string): boolean
 ---@field EnqueuePacedChunks fun(destKey: string, chunks: string[], startIndex: integer, sendFn: fun(chunkText: string): boolean)
----@field BindDeferredSendContext fun(threadId?: string, prefix?: string)
+---@field BindDeferredSendContext fun(threadId?: string, prefix?: string, composeThreadId?: string)
 ---@field ExecuteSlashCommand fun(text: string): boolean, string?, SquawkerSlashSendMeta?
 ---@field SendWhisper fun(playerKey: string, player?: SquawkerPlayer, text: string): boolean, string?
 ---@field SendGroupChat fun(text: string, category?: integer): boolean, string?
@@ -1411,7 +1411,7 @@
 ---@field ValidateAllChatTarget? fun()
 ---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
 ---@field RemovePendingSends? fun(threadId?: string, texts: string[])
----@field HandleDeferredSendFailure? fun(threadId?: string, failedChunks: string[], prefix?: string)
+---@field HandleDeferredSendFailure? fun(threadId?: string, failedChunks: string[], prefix?: string, composeThreadId?: string)
 ---@field ConsumePendingSend? fun(threadId: string, text: string): boolean
 ---@field LayoutPartyTabBar? fun()
 ---@field ResolveCursorLink? fun(): string?

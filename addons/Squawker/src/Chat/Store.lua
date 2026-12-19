@@ -402,8 +402,9 @@ end
 ---Returns chronological Battle.net whisper messages across all threads owned by the current character
 ---(used to merge Battle.net DMs into "All Chat").
 ---@param searchQuery? string
+---@param limit? integer
 ---@return SquawkerAllBNetMessage[]
-function Store.GetAllBNetMessages(searchQuery)
+function Store.GetAllBNetMessages(searchQuery, limit)
     local db = Store.GetDB()
     if not db or type(db.bnetThreads) ~= "table" then
         return {}
@@ -411,13 +412,15 @@ function Store.GetAllBNetMessages(searchQuery)
     local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
     local needle = posQuery:lower()
     local hasFilter = (needle ~= "") or (#excludeTerms > 0)
+    local maxCount = (type(limit) == "number" and limit > 0) and limit or nil
     ---@type SquawkerAllBNetMessage[]
     local out = {}
     for bnetKey, thread in pairs(db.bnetThreads) do
         if type(thread) == "table" and type(thread.messages) == "table" then
             local displayName = (type(thread.name) == "string" and thread.name ~= "") and thread.name or bnetKey
             local nameLower = displayName:lower()
-            for i = 1, #thread.messages do
+            local matchedInThread = 0
+            for i = #thread.messages, 1, -1 do
                 local m = thread.messages[i]
                 if type(m) == "table" then
                     local body = tostring(m.m or "")
@@ -432,6 +435,10 @@ function Store.GetAllBNetMessages(searchQuery)
                             displayName = displayName,
                             msg = m,
                         })
+                        matchedInThread = matchedInThread + 1
+                        if maxCount and matchedInThread >= maxCount then
+                            break
+                        end
                     end
                 end
             end
@@ -443,6 +450,15 @@ function Store.GetAllBNetMessages(searchQuery)
         end
         return (Util.GetEventSeq(a.msg) or 0) < (Util.GetEventSeq(b.msg) or 0)
     end)
+    if maxCount and #out > maxCount then
+        ---@type SquawkerAllBNetMessage[]
+        local tail = {}
+        local startIdx = #out - maxCount + 1
+        for i = startIdx, #out do
+            tail[#tail + 1] = out[i]
+        end
+        return tail
+    end
     return out
 end
 

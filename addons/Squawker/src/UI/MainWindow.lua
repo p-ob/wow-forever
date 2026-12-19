@@ -82,6 +82,15 @@ local function syncEscProxy()
     state.syncingEscProxy = false
 end
 
+---@param suppress boolean
+function MainWindow.SetSuppressEscCollapse(suppress)
+    state.suppressEscCollapse = suppress and true or false
+end
+
+function MainWindow.SyncEscProxy()
+    syncEscProxy()
+end
+
 local function updateNavVisuals()
     local tabs = { "chat", "social", "analytics" }
     for i = 1, #tabs do
@@ -967,10 +976,20 @@ function MainWindow.Init()
     ui.escProxy:SetSize(1, 1)
     ui.escProxy:Hide()
     ui.escProxy:SetScript("OnHide", function()
-        if state.syncingEscProxy then
+        if state.syncingEscProxy or state.suppressEscCollapse then
             return
         end
         if UIParent and UIParent.IsShown and not UIParent:IsShown() then
+            return
+        end
+        ---@type any
+        local sp = _G["SettingsPanel"]
+        if sp and sp.IsShown and sp:IsShown() then
+            return
+        end
+        ---@type any
+        local iof = _G["InterfaceOptionsFrame"]
+        if iof and iof.IsShown and iof:IsShown() then
             return
         end
         if Widgets.IsContextMenuShown and Widgets.IsContextMenuShown() then

@@ -542,6 +542,26 @@ return function(T)
                 T.assertNil(active2.backfilledStats, "ResetDamageMeter clears backfilledStats before archive")
                 nsActions.Store.ArchiveActiveParty()
                 T.assertEqual(#nsActions.Store.GetArchivedParties(), 0, "reset backfilled-only party is discarded on archive")
+
+                -- Archiving a party that has BOTH local stats and backfilledStats clears dead backfilledStats
+                Mock.SetState({ inGroup = true, zoneName = "Shadowfang Keep" })
+                local active3 = nsActions.Store.SyncActiveParty("Party-BOTH-STATS")
+                active3.stats = {
+                    updatedAt = 700,
+                    durationSeconds = 90,
+                    metrics = { damage = { totalAmount = 20000, sources = {} } },
+                }
+                active3.backfilledStats = {
+                    updatedAt = 650,
+                    durationSeconds = 60,
+                    sharedBy = "Borin",
+                    metrics = { damage = { totalAmount = 5000, sources = {} } },
+                }
+                nsActions.Store.ArchiveActiveParty()
+                local archived3 = nsActions.Store.GetArchivedParties()[1]
+                T.assertNotNil(archived3, "party with local + backfilled stats archived")
+                T.assertEqual(archived3.stats.durationSeconds, 90, "local stats kept over backfilledStats")
+                T.assertNil(archived3.backfilledStats, "dead backfilledStats cleared on archive when local stats exist")
             end,
         },
     })

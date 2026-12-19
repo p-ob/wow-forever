@@ -1202,6 +1202,40 @@ return function(T)
                 T.assertNotNil(settingsBtn, "title-bar gear button exists")
                 settingsBtn:GetScript("OnClick")(settingsBtn, "LeftButton")
                 T.assertEqual(openedCategoryID, 88, "title-bar gear button opens Blizzard Options -> AddOns -> Squawker")
+
+                -- Settings canvas panels start hidden until Blizzard Options shows them
+                local rootPanel = ns.UI.SettingsWindow.GetPanel()
+                T.assertNotNil(rootPanel, "root settings canvas exists")
+                T.assertFalse(rootPanel:IsShown(), "root settings canvas starts hidden on creation")
+                for i = 1, #subs do
+                    T.assertFalse(subs[i].panel:IsShown(), "subcategory canvas " .. i .. " starts hidden on creation")
+                end
+
+                -- Opening Blizzard Settings (which hides UISpecialFrames like SquawkerMainEscProxy) must NOT collapse Squawker
+                ns.UI.MainWindow.Show("chat")
+                T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "MainWindow starts expanded before opening Settings")
+                local escProxy = _G["SquawkerMainEscProxy"]
+                T.assertNotNil(escProxy, "SquawkerMainEscProxy exists")
+                local origOpenToCategory = _G.Settings.OpenToCategory
+                _G.Settings.OpenToCategory = function(catID)
+                    openedCategoryID = catID
+                    if escProxy and escProxy:IsShown() then
+                        escProxy:Hide()
+                    end
+                end
+                openedCategoryID = nil
+                settingsBtn:GetScript("OnClick")(settingsBtn, "LeftButton")
+                T.assertEqual(openedCategoryID, 88, "Settings.OpenToCategory called")
+                T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "opening Blizzard Settings does not collapse Squawker")
+                _G.Settings.OpenToCategory = origOpenToCategory
+
+                -- Opening Settings is blocked cleanly during combat lockdown
+                openedCategoryID = nil
+                local origInCombatLockdown = _G.InCombatLockdown
+                _G.InCombatLockdown = function() return true end
+                ns.UI.SettingsWindow.Open()
+                T.assertNil(openedCategoryID, "Settings.OpenToCategory is not called during combat lockdown")
+                _G.InCombatLockdown = origInCombatLockdown
             end,
         },
     })

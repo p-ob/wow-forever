@@ -650,7 +650,7 @@ end
 ---@param maxEvents? integer
 ---@return SquawkerDamageMeterSpellRow[]
 function Actions.GetDeathRecapSpellRows(recapID, maxEvents)
-    if type(recapID) ~= "number" or recapID <= 0 or not C_DeathRecap then
+    if isSecret(recapID) or type(recapID) ~= "number" or recapID <= 0 or not C_DeathRecap then
         return {}
     end
     if type(C_DeathRecap.HasRecapEvents) == "function" then

@@ -41,28 +41,6 @@ function Typing.RegisterListener(fn)
     emitter.Register(fn)
 end
 
----@param allChatTarget? { chatType?: string }
----@return string?
-local function resolveAllChatThreadId(allChatTarget)
-    if type(allChatTarget) ~= "table" then
-        return nil
-    end
-    local ct = allChatTarget.chatType
-    if ct == "GUILD" then
-        return "channel:Guild"
-    elseif ct == "OFFICER" then
-        return "channel:Officer"
-    elseif ct == "PARTY" or ct == "RAID" or ct == "INSTANCE_CHAT" then
-        local homeCat, instCat = Util.GetPartyCategories()
-        local cat = (ct == "INSTANCE_CHAT") and instCat or homeCat
-        local party = (Store and Store.GetActiveParty) and (Store.GetActiveParty(cat) or Store.GetActiveParty()) or nil
-        if party and party.active and party.id then
-            return "party:" .. party.id
-        end
-    end
-    return nil
-end
-
 ---Resolves the addon comm channel & target for an outgoing typing indicator on `threadId`.
 ---@param threadId? string
 ---@param opts? { allChatTarget?: { chatType?: string } }
@@ -320,9 +298,9 @@ end
 ---Returns the currently active (non-expired) typers for `threadId`.
 ---When `threadId == "all"`, aggregates active typers across all All Chat-visible threads.
 ---@param threadId? string
----@param opts? { allChatTarget?: { chatType?: string } }
+---@param _opts? { allChatTarget?: { chatType?: string } }
 ---@return SquawkerTypingEntry[]
-function Typing.GetTypers(threadId, opts)
+function Typing.GetTypers(threadId, _opts)
     if type(threadId) ~= "string" or threadId == "" then
         return {}
     end

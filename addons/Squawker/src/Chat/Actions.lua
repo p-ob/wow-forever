@@ -241,6 +241,7 @@ local CHUNK_PACE_SECONDS = 0.35
 
 ---@class SquawkerDeferredBatch
 ---@field threadId? string
+---@field composeThreadId? string
 ---@field prefix? string
 
 ---@class SquawkerPacedEntry
@@ -266,7 +267,7 @@ local function notifyDeferredFailure(batch, failedChunks)
     end
     Util.Print("Could not send deferred message part(s); remaining text was kept in the input box.")
     if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.HandleDeferredSendFailure then
-        ns.UI.ChatWindow.HandleDeferredSendFailure(batch.threadId, failedChunks, batch.prefix)
+        ns.UI.ChatWindow.HandleDeferredSendFailure(batch.threadId, failedChunks, batch.prefix, batch.composeThreadId)
     end
 end
 
@@ -357,7 +358,7 @@ function Actions.EnqueuePacedChunks(destKey, chunks, startIndex, sendFn)
         pacedQueues[destKey] = q
     end
     ---@type SquawkerDeferredBatch
-    local batch = { threadId = nil, prefix = nil }
+    local batch = { threadId = nil, composeThreadId = nil, prefix = nil }
     lastDeferredBatch = batch
     for i = startIndex, #chunks do
         table.insert(q.entries, {
@@ -371,9 +372,11 @@ end
 
 ---@param threadId? string
 ---@param prefix? string
-function Actions.BindDeferredSendContext(threadId, prefix)
+---@param composeThreadId? string
+function Actions.BindDeferredSendContext(threadId, prefix, composeThreadId)
     if lastDeferredBatch then
         lastDeferredBatch.threadId = threadId
+        lastDeferredBatch.composeThreadId = composeThreadId
         lastDeferredBatch.prefix = prefix
         lastDeferredBatch = nil
     end
