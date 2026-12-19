@@ -1208,9 +1208,9 @@ function ChatWindow.Mount(parentPane, mainFrame)
         return
     end
 
-    local cfg = Store.GetChatWindowConfig()
-    if type(cfg.lastThreadId) == "string" and cfg.lastThreadId ~= "" then
-        state.activeThreadId = cfg.lastThreadId
+    local lastThreadId = Store.GetLastChatThread and Store.GetLastChatThread() or nil
+    if type(lastThreadId) == "string" and lastThreadId ~= "" then
+        state.activeThreadId = lastThreadId
     end
 
     ui.frame = mainFrame
