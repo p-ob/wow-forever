@@ -794,9 +794,58 @@ return function(T)
                 onEnter(input)
                 T.assertEqual(executedCmd, "/dance", "exact complete command sends directly on Enter")
 
-                -- Clean up dynamic global
+                -- 8. Exact addon command (/dan) is preferred as initial selection over curated /dance
+                _G["SLASH_DANADDON1"] = "/dan"
+                _G.SlashCmdList["DANADDON"] = function() end
+                executedCmd = nil
+                input:SetText("/dan")
+                onTextChanged(input, true)
+                T.assertTrue(acUI.popup:IsShown(), "popover opens for /dan")
+                T.assertEqual(acUI.state.items[acUI.state.selectedIndex].label, "/dan", "exact addon command selected over prefix-matching curated /dance")
+                onEnter(input)
+                T.assertEqual(executedCmd, "/dan", "Enter executes exact /dan instead of replacing with /dance")
+
+                -- 9. Non-empty programmatic SetText dismisses open autocomplete popup
+                input:SetText("hi @b")
+                onTextChanged(input, true)
+                T.assertTrue(acUI.popup:IsShown(), "popover opens for @b before programmatic edit")
+                input:SetText("unsent remainder chunk")
+                onTextChanged(input, false)
+                T.assertFalse(acUI.popup:IsShown(), "non-empty programmatic edit hides stale autocomplete popup")
+
+                -- 10. Battle.net-only /w completes via Tab even after Escape dismisses the popup
+                openedBNetKey = nil
+                input:SetText("/w el")
+                onTextChanged(input, true)
+                T.assertTrue(acUI.popup:IsShown(), "popover opens for /w el")
+                onEscape(input)
+                T.assertFalse(acUI.popup:IsShown(), "Escape dismisses /w el popover")
+                onTab(input)
+                T.assertEqual(openedBNetKey, "elara#1234", "Tab fallback still opens Battle.net DM after Escape")
+
+                -- 11. OnEditFocusLost invalidates cache; consecutive live prefix edits share one GetDMThreads snapshot
+                local onFocusLost = input:GetScript("OnEditFocusLost")
+                onFocusLost(input)
+                local dmCalls = 0
+                local origGetDMThreads = ns.Store.GetDMThreads
+                ns.Store.GetDMThreads = function()
+                    dmCalls = dmCalls + 1
+                    return origGetDMThreads()
+                end
+                input:SetText("/w e")
+                onTextChanged(input, true)
+                input:SetText("/w el")
+                onTextChanged(input, true)
+                input:SetText("/w ela")
+                onTextChanged(input, true)
+                T.assertEqual(dmCalls, 1, "live prefix narrowing shares one GetDMThreads snapshot across keystrokes")
+                ns.Store.GetDMThreads = origGetDMThreads
+
+                -- Clean up dynamic globals
                 _G["SLASH_TESTADDON1"] = nil
                 _G.SlashCmdList["TESTADDON"] = nil
+                _G["SLASH_DANADDON1"] = nil
+                _G.SlashCmdList["DANADDON"] = nil
             end,
         },
     })

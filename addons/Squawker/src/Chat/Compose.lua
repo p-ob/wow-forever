@@ -505,8 +505,9 @@ end
 --- 2. Online character friends & online guildmates
 --- 3. Recent DM partners and recent chatters in Store
 ---@param prefix? string
+---@param preloadedDMs? SquawkerDMThreadSummary[]
 ---@return string[]
-function ChatUI.GetWhisperAutocompleteCandidates(prefix)
+function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
     local needle = (type(prefix) == "string") and prefix:lower() or ""
     local needleLen = #needle
     ---@type string[]
@@ -651,9 +652,8 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix)
     flushSortedBatch(guildBatch)
 
     -- 3a. Recent DM partners (character DMs, sorted strictly by recency rather than sidebar pin order)
-    if Store.GetDMThreads then
-        local dms = Store.GetDMThreads()
-        if type(dms) == "table" then
+    local dms = (type(preloadedDMs) == "table") and preloadedDMs or (Store.GetDMThreads and Store.GetDMThreads() or nil)
+    if type(dms) == "table" then
             ---@type SquawkerDMThreadSummary[]
             local charDMs = {}
             for i = 1, #dms do
@@ -668,7 +668,6 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix)
                 local p = Store.GetPlayer and Store.GetPlayer(dm.playerKey) or nil
                 addCandidate(dm.playerKey or dm.name, dm.playerKey, p)
             end
-        end
     end
 
     -- 3b. Recent chatters in Store (most recent first)
@@ -860,13 +859,25 @@ local function startsWithIgnoreCase(value, needle)
     return value:lower():sub(1, #needle) == needle
 end
 
----@param cmdPrefix string
----@param partial string
----@return SquawkerAutocompleteItem[]
-local function collectBNetAutocompleteItems(cmdPrefix, partial)
-    local needle = (type(partial) == "string") and partial:lower() or ""
-    ---@type SquawkerAutocompleteItem[]
-    local onlineItems = {}
+local AUTOCOMPLETE_CACHE_TTL = 2.0
+
+local acCache = nil
+
+---@return integer
+local function getAutocompleteHistoryVersion()
+    local db = Store.GetDB and Store.GetDB() or nil
+    return (db and type(db.totalMessages) == "number") and db.totalMessages or 0
+end
+
+local function invalidateAutocompleteCache()
+    acCache = nil
+end
+
+---@param preloadedDMs? SquawkerDMThreadSummary[]
+---@return { label: string, subtext: string, bnetKey: string, fields: string[] }[]
+local function collectBNetCandidatePool(preloadedDMs)
+    ---@type { label: string, subtext: string, bnetKey: string, fields: string[] }[]
+    local entries = {}
     ---@type table<string, boolean>
     local seen = {}
 
@@ -880,25 +891,31 @@ local function collectBNetAutocompleteItems(cmdPrefix, partial)
                     if info and info.isOnline and type(info.bnetKey) == "string" and info.bnetKey ~= "" then
                         local keyLower = info.bnetKey:lower()
                         if not seen[keyLower] then
-                            local matched = startsWithIgnoreCase(info.displayName, needle)
-                                or startsWithIgnoreCase(info.characterName, needle)
-                                or startsWithIgnoreCase(info.battleTag, needle)
-                                or startsWithIgnoreCase(info.accountName, needle)
-                            if matched then
-                                seen[keyLower] = true
-                                local subtext = "Battle.net"
-                                if type(info.characterName) == "string" and info.characterName ~= ""
-                                    and info.characterName:lower() ~= info.displayName:lower() then
-                                    subtext = "Battle.net · " .. info.characterName
-                                end
-                                table.insert(onlineItems, {
-                                    kind = "bnet",
-                                    label = info.displayName,
-                                    insertText = cmdPrefix .. info.displayName .. " ",
-                                    subtext = subtext,
-                                    bnetKey = info.bnetKey,
-                                })
+                            seen[keyLower] = true
+                            local subtext = "Battle.net"
+                            if type(info.characterName) == "string" and info.characterName ~= ""
+                                and info.characterName:lower() ~= info.displayName:lower() then
+                                subtext = "Battle.net · " .. info.characterName
                             end
+                            local fields = {}
+                            if type(info.displayName) == "string" and info.displayName ~= "" then
+                                table.insert(fields, info.displayName)
+                            end
+                            if type(info.characterName) == "string" and info.characterName ~= "" then
+                                table.insert(fields, info.characterName)
+                            end
+                            if type(info.battleTag) == "string" and info.battleTag ~= "" then
+                                table.insert(fields, info.battleTag)
+                            end
+                            if type(info.accountName) == "string" and info.accountName ~= "" then
+                                table.insert(fields, info.accountName)
+                            end
+                            table.insert(entries, {
+                                label = info.displayName,
+                                subtext = subtext,
+                                bnetKey = info.bnetKey,
+                                fields = fields,
+                            })
                         end
                     end
                 end
@@ -906,44 +923,67 @@ local function collectBNetAutocompleteItems(cmdPrefix, partial)
         end
     end
 
-    table.sort(onlineItems, function(a, b)
+    table.sort(entries, function(a, b)
         return a.label:lower() < b.label:lower()
     end)
 
-    -- Also include recent Battle.net DM threads not already listed above
-    if Store.GetDMThreads then
-        local dms = Store.GetDMThreads()
-        if type(dms) == "table" then
-            ---@type SquawkerDMThreadSummary[]
-            local bnetDMs = {}
-            for i = 1, #dms do
-                local dm = dms[i]
-                if type(dm) == "table" and dm.isBNet and type(dm.bnetKey) == "string" and dm.bnetKey ~= "" then
-                    table.insert(bnetDMs, dm)
-                end
+    -- Also include recent Battle.net DM threads not already listed above (reusing shared DM snapshot)
+    local dms = (type(preloadedDMs) == "table") and preloadedDMs or (Store.GetDMThreads and Store.GetDMThreads() or nil)
+    if type(dms) == "table" then
+        ---@type SquawkerDMThreadSummary[]
+        local bnetDMs = {}
+        for i = 1, #dms do
+            local dm = dms[i]
+            if type(dm) == "table" and dm.isBNet and type(dm.bnetKey) == "string" and dm.bnetKey ~= "" then
+                table.insert(bnetDMs, dm)
             end
-            table.sort(bnetDMs, compareDMRecencyDesc)
-            for i = 1, #bnetDMs do
-                local dm = bnetDMs[i]
-                local keyLower = dm.bnetKey:lower()
-                if not seen[keyLower] then
-                    local display = (type(dm.name) == "string" and dm.name ~= "") and dm.name or dm.bnetKey
-                    if startsWithIgnoreCase(display, needle) or startsWithIgnoreCase(dm.bnetKey, needle) then
-                        seen[keyLower] = true
-                        table.insert(onlineItems, {
-                            kind = "bnet",
-                            label = display,
-                            insertText = cmdPrefix .. display .. " ",
-                            subtext = "Battle.net",
-                            bnetKey = dm.bnetKey,
-                        })
-                    end
-                end
+        end
+        table.sort(bnetDMs, compareDMRecencyDesc)
+        for i = 1, #bnetDMs do
+            local dm = bnetDMs[i]
+            local keyLower = dm.bnetKey:lower()
+            if not seen[keyLower] then
+                seen[keyLower] = true
+                local display = (type(dm.name) == "string" and dm.name ~= "") and dm.name or dm.bnetKey
+                table.insert(entries, {
+                    label = display,
+                    subtext = "Battle.net",
+                    bnetKey = dm.bnetKey,
+                    fields = { display, dm.bnetKey },
+                })
             end
         end
     end
 
-    return onlineItems
+    return entries
+end
+
+---@param needBNet boolean
+---@param useCache boolean
+---@return string[] chars, { label: string, subtext: string, bnetKey: string, fields: string[] }[]? bnet
+local function getAutocompleteCandidatePool(needBNet, useCache)
+    local now = GetTime and GetTime() or 0
+    local histVer = getAutocompleteHistoryVersion()
+    if useCache and acCache and acCache.histVer == histVer and (now - acCache.builtAt) < AUTOCOMPLETE_CACHE_TTL then
+        if needBNet and acCache.bnet == nil then
+            acCache.bnet = collectBNetCandidatePool(acCache.dmThreads)
+        end
+        return acCache.chars, acCache.bnet
+    end
+
+    local dmThreads = Store.GetDMThreads and Store.GetDMThreads() or nil
+    local chars = ChatUI.GetWhisperAutocompleteCandidates("", dmThreads)
+    local bnet = needBNet and collectBNetCandidatePool(dmThreads) or nil
+    if useCache then
+        acCache = {
+            chars = chars,
+            bnet = bnet,
+            dmThreads = dmThreads,
+            builtAt = now,
+            histVer = histVer,
+        }
+    end
+    return chars, bnet
 end
 
 ---@param text? string
@@ -990,11 +1030,11 @@ local function parseAutocompleteContext(text, allowSingleSlash)
     return nil, nil, nil
 end
 
----Returns structured autocomplete suggestions for the given compose text.
 ---@param text? string
 ---@param allowSingleSlash? boolean
+---@param useCache? boolean
 ---@return SquawkerAutocompleteItem[] items, string? mode
-function ChatUI.GetAutocompleteSuggestions(text, allowSingleSlash)
+local function getAutocompleteSuggestions(text, allowSingleSlash, useCache)
     local mode, prefix, query = parseAutocompleteContext(text, allowSingleSlash)
     if not mode or not prefix or not query then
         return {}, nil
@@ -1004,30 +1044,55 @@ function ChatUI.GetAutocompleteSuggestions(text, allowSingleSlash)
     local items = {}
 
     if mode == "whisper" then
-        local charMatches = ChatUI.GetWhisperAutocompleteCandidates(query)
-        for i = 1, #charMatches do
-            local name = charMatches[i]
-            table.insert(items, {
-                kind = "whisper",
-                label = name,
-                insertText = prefix .. name .. " ",
-                subtext = "Whisper",
-            })
+        local needle = query:lower()
+        local chars, bnetPool = getAutocompleteCandidatePool(true, useCache == true)
+        for i = 1, #chars do
+            local name = chars[i]
+            if startsWithIgnoreCase(name, needle) then
+                table.insert(items, {
+                    kind = "whisper",
+                    label = name,
+                    insertText = prefix .. name .. " ",
+                    subtext = "Whisper",
+                })
+            end
         end
-        local bnetMatches = collectBNetAutocompleteItems(prefix, query)
-        for i = 1, #bnetMatches do
-            table.insert(items, bnetMatches[i])
+        if type(bnetPool) == "table" then
+            for i = 1, #bnetPool do
+                local entry = bnetPool[i]
+                local matched = (needle == "")
+                if not matched then
+                    for fi = 1, #entry.fields do
+                        if startsWithIgnoreCase(entry.fields[fi], needle) then
+                            matched = true
+                            break
+                        end
+                    end
+                end
+                if matched then
+                    table.insert(items, {
+                        kind = "bnet",
+                        label = entry.label,
+                        insertText = prefix .. entry.label .. " ",
+                        subtext = entry.subtext,
+                        bnetKey = entry.bnetKey,
+                    })
+                end
+            end
         end
     elseif mode == "mention" then
-        local charMatches = ChatUI.GetWhisperAutocompleteCandidates(query)
-        for i = 1, #charMatches do
-            local name = charMatches[i]
-            table.insert(items, {
-                kind = "mention",
-                label = "@" .. name,
-                insertText = prefix .. name .. " ",
-                subtext = "Mention",
-            })
+        local needle = query:lower()
+        local chars = getAutocompleteCandidatePool(false, useCache == true)
+        for i = 1, #chars do
+            local name = chars[i]
+            if startsWithIgnoreCase(name, needle) then
+                table.insert(items, {
+                    kind = "mention",
+                    label = "@" .. name,
+                    insertText = prefix .. name .. " ",
+                    subtext = "Mention",
+                })
+            end
         end
     elseif mode == "slash_sub" then
         local needle = query:lower()
@@ -1097,6 +1162,14 @@ function ChatUI.GetAutocompleteSuggestions(text, allowSingleSlash)
     end
 
     return items, mode
+end
+
+---Returns structured autocomplete suggestions for the given compose text.
+---@param text? string
+---@param allowSingleSlash? boolean
+---@return SquawkerAutocompleteItem[] items, string? mode
+function ChatUI.GetAutocompleteSuggestions(text, allowSingleSlash)
+    return getAutocompleteSuggestions(text, allowSingleSlash, false)
 end
 
 local function updateAutocompletePopupAnchor()
@@ -1199,14 +1272,21 @@ local function refreshAutocompletePopup(text, allowSingleSlash)
         ChatUI.HideAutocompletePopup()
         return
     end
-    local items, mode = ChatUI.GetAutocompleteSuggestions(text, allowSingleSlash)
+    local items, mode = getAutocompleteSuggestions(text, allowSingleSlash, true)
     if #items == 0 then
         ChatUI.HideAutocompletePopup()
         return
     end
+    local initialIndex = 1
+    for i = 1, #items do
+        if items[i].isExact then
+            initialIndex = i
+            break
+        end
+    end
     acState.items = items
     acState.mode = mode
-    acState.selectedIndex = 1
+    acState.selectedIndex = initialIndex
     acState.scrollOffset = 0
     renderAutocompletePopup()
 end
@@ -1257,7 +1337,7 @@ end
 
 ---@param reverse? boolean
 ---@return boolean completed
-local function autocompleteNonWhisperViaTab(reverse)
+local function autocompleteViaTabFallback(reverse)
     if not ui.composeInput then
         return false
     end
@@ -1268,8 +1348,8 @@ local function autocompleteNonWhisperViaTab(reverse)
         end
     end
     local currentText = ui.composeInput:GetText() or ""
-    local items, mode = ChatUI.GetAutocompleteSuggestions(currentText, true)
-    if #items == 0 or mode == "whisper" then
+    local items = getAutocompleteSuggestions(currentText, true, false)
+    if #items == 0 then
         return false
     end
     local targetIdx = reverse and #items or 1
@@ -2118,7 +2198,7 @@ function ChatUI.BuildComposeBar(rightPane)
                 ns.Typing.NotifyTextChanged(state.activeThreadId, text, { allChatTarget = state.allChatTarget })
             end
             refreshAutocompletePopup(text, false)
-        elseif text == "" then
+        else
             ChatUI.HideAutocompletePopup()
         end
         ui.composePlaceholder:SetShown(text == "")
@@ -2164,7 +2244,7 @@ function ChatUI.BuildComposeBar(rightPane)
         if ChatUI.AutocompleteWhisperTarget(reverse) then
             return
         end
-        if autocompleteNonWhisperViaTab(reverse) then
+        if autocompleteViaTabFallback(reverse) then
             return
         end
         ChatUI.CycleComposeTarget(reverse)
@@ -2205,6 +2285,7 @@ function ChatUI.BuildComposeBar(rightPane)
     ui.composeInput:SetScript("OnEditFocusLost", function()
         state.lastSlashFocusTime = nil
         ChatUI.HideAutocompletePopup()
+        invalidateAutocompleteCache()
         Widgets.SetColor(ui.inputWrap._bg, Theme.CONTROL_BG)
         if ns.Typing and ns.Typing.NotifyStopped then
             ns.Typing.NotifyStopped()
