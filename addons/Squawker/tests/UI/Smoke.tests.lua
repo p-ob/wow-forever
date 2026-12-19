@@ -52,7 +52,7 @@ return function(T)
                 -- Show main window and exercise every primary tab
                 ns.UI.MainWindow.Show()
                 T.assertTrue(ns.UI.MainWindow.IsShown(), "MainWindow is shown")
-                local tabs = { "chat", "social", "analytics", "settings", "chat" }
+                local tabs = { "chat", "social", "analytics", "chat" }
                 for i = 1, #tabs do
                     ns.UI.MainWindow.SetTab(tabs[i])
                     T.assertEqual(ns.UI.MainWindow.GetActiveTab(), tabs[i], "switched to tab " .. tabs[i])
@@ -417,12 +417,23 @@ return function(T)
                 T.assertTrue(ns.Store.HasSeenWelcome(), "Esc marks welcomeSeen = true")
 
                 -- 4. Re-opening Welcome via OpenWelcome and completing via WelcomeView.Complete
+                local openedCategoryID = nil
+                Mock.Stub("Settings", {
+                    RegisterCanvasLayoutCategory = function(panel, name)
+                        return { name = name, GetID = function() return 77 end }
+                    end,
+                    RegisterAddOnCategory = function() end,
+                    OpenToCategory = function(id)
+                        openedCategoryID = id
+                    end,
+                })
                 mw.OpenWelcome()
                 T.assertTrue(wv.IsShown(), "OpenWelcome opens standalone Welcome dialog")
                 wv.Complete("settings")
                 T.assertFalse(wv.IsShown(), "Complete closes Welcome dialog")
                 T.assertTrue(mw.IsShown(), "Complete opens MainWindow")
-                T.assertEqual(mw.GetActiveTab(), "settings", "Complete('settings') opens Settings tab")
+                T.assertEqual(mw.GetActiveTab(), "chat", "Complete('settings') keeps MainWindow on chat tab")
+                T.assertEqual(openedCategoryID, 77, "Complete('settings') opens native Blizzard Options -> AddOns -> Squawker")
                 T.assertTrue(ns.Store.HasSeenWelcome(), "Complete keeps welcomeSeen = true")
 
                 -- 5. Existing DB on boot does not auto-open Welcome
@@ -1126,6 +1137,49 @@ return function(T)
                 T.assertEqual(bootRel, bootTitleBar, "collapse button starts anchored to titleBar on login")
                 T.assertEqual(bootRelPt, "RIGHT", "collapse button relativePoint is RIGHT on login")
                 T.assertEqual(bootX, -4, "collapse button x offset is -4 on login")
+            end,
+        },
+        {
+            name = "SettingsView mounts directly into native Blizzard Options -> AddOns canvas and wires /squawk settings and header gear button",
+            fn = function()
+                Mock.Reset()
+                local registeredPanel = nil
+                local addedCategory = nil
+                local openedCategoryID = nil
+                Mock.Stub("Settings", {
+                    RegisterCanvasLayoutCategory = function(panel, name)
+                        registeredPanel = panel
+                        return {
+                            name = name,
+                            GetID = function() return 88 end,
+                        }
+                    end,
+                    RegisterAddOnCategory = function(cat)
+                        addedCategory = cat
+                    end,
+                    OpenToCategory = function(id)
+                        openedCategoryID = id
+                    end,
+                })
+
+                local ns = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+
+                T.assertNotNil(registeredPanel, "registers SquawkerOptionsPanel canvas with Blizzard Settings")
+                T.assertNotNil(addedCategory, "adds Squawker category to Blizzard AddOns")
+                T.assertEqual(ns.UI.SettingsView.GetCategoryID(), 88, "captures Squawker category ID")
+                T.assertEqual(ns.UI.SettingsView.GetPanel(), registeredPanel, "GetPanel returns registered canvas")
+
+                -- /squawk settings opens Blizzard Options directly to Squawker
+                SlashCmdList["SQUAWKER"]("settings")
+                T.assertEqual(openedCategoryID, 88, "/squawk settings opens Blizzard Options -> AddOns -> Squawker")
+
+                -- Title-bar gear button also opens Blizzard Options directly to Squawker
+                openedCategoryID = nil
+                local _, _, settingsBtn = ns.UI.MainWindow.GetTitleControls()
+                T.assertNotNil(settingsBtn, "title-bar gear button exists")
+                settingsBtn:GetScript("OnClick")(settingsBtn, "LeftButton")
+                T.assertEqual(openedCategoryID, 88, "title-bar gear button opens Blizzard Options -> AddOns -> Squawker")
             end,
         },
     })

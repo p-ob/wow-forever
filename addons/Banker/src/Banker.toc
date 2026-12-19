@@ -10,6 +10,8 @@
 ## SavedVariablesPerCharacter: BankerCharDB
 
 Libs\POBCore\Safe.lua
+Libs\POBUI\Theme.lua
+Libs\POBUI\Widgets.lua
 Util.lua
 Store.lua
 Scanner.lua
@@ -18,5 +20,6 @@ Tooltip.lua
 Depositor.lua
 BagUpgrader.lua
 BankButton.lua
+SettingsUI.lua
 Commands.lua
 Events.lua

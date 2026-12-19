@@ -14,6 +14,9 @@ function ns.RefreshAll()
     if ns.UI and ns.UI.Refresh then
         ns.UI.Refresh()
     end
+    if ns.SettingsUI and ns.SettingsUI.Refresh then
+        ns.SettingsUI.Refresh()
+    end
 end
 
 local eventFrame = CreateFrame("Frame", "HarvesterEventFrame")
@@ -54,6 +57,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             ns.FarmHUD.Init()
             ns.Vision.Init()
             ns.UI.Init()
+            if ns.SettingsUI then
+                ns.SettingsUI.Init()
+            end
             ns.Pins.Init()
             hookTooltip()
         elseif arg1 == "Blizzard_WorldMap" then

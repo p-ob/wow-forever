@@ -17,6 +17,10 @@ function Commands.Register()
 
             if cmd == "" or cmd == "deposit" then
                 ns.Depositor.DepositMatching()
+            elseif cmd == "settings" or cmd == "options" or cmd == "config" then
+                if ns.SettingsUI then
+                    ns.SettingsUI.Open()
+                end
             elseif cmd == "bags" or cmd == "upgradebags" then
                 if arg == "preview" or arg == "check" then
                     ns.BagUpgrader.PreviewUpgrades("bags")
@@ -37,12 +41,13 @@ function Commands.Register()
                 end
             elseif cmd == "help" then
                 ns.Util.PrintMessage("Commands:")
+                ns.Util.PrintMessage("  /banker settings — open Banker in Options -> AddOns.")
                 ns.Util.PrintMessage("  /banker deposit — deposit bag items that already exist in your bank.")
                 ns.Util.PrintMessage("  /banker bags [preview] — upgrade equipped inventory bags with larger bags.")
                 ns.Util.PrintMessage("  /banker bankbags [preview] — upgrade equipped bank bags (while bank is open).")
                 ns.Util.PrintMessage("  /banker upgrade [preview] — upgrade inventory bags (and bank bags when bank is open).")
             else
-                ns.Util.PrintMessage("Unknown command. Use /banker deposit, /banker bags, /banker bankbags, /banker upgrade, or /banker help.")
+                ns.Util.PrintMessage("Unknown command. Use /banker settings, /banker deposit, /banker bags, /banker bankbags, /banker upgrade, or /banker help.")
             end
         end
     end

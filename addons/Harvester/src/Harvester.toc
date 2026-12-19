@@ -24,5 +24,6 @@ WaypointHUD.lua
 FarmHUD.lua
 Vision.lua
 UI.lua
+SettingsUI.lua
 Commands.lua
 Events.lua

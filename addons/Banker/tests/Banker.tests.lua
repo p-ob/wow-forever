@@ -42,6 +42,9 @@ local function loadBanker()
     _G.DEFAULT_CHAT_FRAME = nil
     _G.SlashCmdList = {}
     _G.SLASH_BANKER1 = nil
+    _G.Settings = nil
+    _G.InterfaceOptions_AddCategory = nil
+    _G.InterfaceOptionsFrame_OpenToCategory = nil
     _G.TooltipDataProcessor = nil
     _G.GameTooltip = nil
     _G.ItemRefTooltip = nil
@@ -65,88 +68,134 @@ local function loadBanker()
 
     local registeredEvents = {}
     local onEventHandler = nil
+    local function makeMockTexture()
+        return {
+            desaturated = false,
+            shown = true,
+            SetAllPoints = function() end,
+            SetPoint = function() end,
+            ClearAllPoints = function() end,
+            SetSize = function() end,
+            SetWidth = function() end,
+            SetHeight = function() end,
+            SetColorTexture = function() end,
+            SetTexture = function() end,
+            SetTexCoord = function() end,
+            SetDesaturated = function(self, val)
+                self.desaturated = val and true or false
+            end,
+            SetVertexColor = function() end,
+            Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown = false end,
+            IsShown = function(self) return self.shown end,
+        }
+    end
+    local function makeMockFontString()
+        return {
+            text = "",
+            shown = false,
+            SetAllPoints = function() end,
+            SetPoint = function() end,
+            ClearAllPoints = function() end,
+            SetWidth = function() end,
+            SetJustifyH = function() end,
+            SetTextColor = function() end,
+            SetShadowOffset = function() end,
+            SetShadowColor = function() end,
+            SetText = function(self, t)
+                self.text = t
+            end,
+            Show = function(self)
+                self.shown = true
+            end,
+            Hide = function(self)
+                self.shown = false
+            end,
+        }
+    end
     _G.CreateFrame = function(frameType)
+        local scripts = {}
         if frameType == "Button" then
-            local scripts = {}
             local btn = {
                 enabled = true,
                 shown = false,
                 frameLevel = 1,
                 scripts = scripts,
                 SetSize = function() end,
+                SetWidth = function() end,
+                SetHeight = function() end,
                 SetPoint = function() end,
                 ClearAllPoints = function() end,
+                EnableMouse = function() end,
                 RegisterForClicks = function() end,
                 SetHighlightTexture = function() end,
+                SetFontObject = function() end,
+                SetAlpha = function() end,
                 SetFrameLevel = function(self, level)
                     self.frameLevel = level
                 end,
+                Enable = function(self) self.enabled = true end,
+                Disable = function(self) self.enabled = false end,
                 SetEnabled = function(self, enabled)
                     self.enabled = enabled
                 end,
                 IsEnabled = function(self)
                     return self.enabled
                 end,
-                CreateTexture = function()
-                    return {
-                        desaturated = false,
-                        SetAllPoints = function() end,
-                        SetPoint = function() end,
-                        ClearAllPoints = function() end,
-                        SetColorTexture = function() end,
-                        SetTexture = function() end,
-                        SetTexCoord = function() end,
-                        SetDesaturated = function(self, val)
-                            self.desaturated = val and true or false
-                        end,
-                        SetVertexColor = function() end,
-                    }
-                end,
-                CreateFontString = function()
-                    return {
-                        text = "",
-                        shown = false,
-                        SetPoint = function() end,
-                        SetJustifyH = function() end,
-                        SetTextColor = function() end,
-                        SetText = function(self, t)
-                            self.text = t
-                        end,
-                        Show = function(self)
-                            self.shown = true
-                        end,
-                        Hide = function(self)
-                            self.shown = false
-                        end,
-                    }
-                end,
+                CreateTexture = makeMockTexture,
+                CreateFontString = makeMockFontString,
                 Show = function(self)
                     self.shown = true
                 end,
                 Hide = function(self)
                     self.shown = false
                 end,
+                IsShown = function(self)
+                    return self.shown
+                end,
                 SetScript = function(_, scriptType, fn)
                     scripts[scriptType] = fn
+                end,
+                GetScript = function(_, scriptType)
+                    return scripts[scriptType]
                 end,
             }
             return btn
         end
 
         return {
+            scripts = scripts,
+            shown = true,
+            SetSize = function() end,
+            SetWidth = function() end,
+            SetHeight = function() end,
+            SetPoint = function() end,
+            ClearAllPoints = function() end,
+            EnableMouse = function() end,
+            SetAlpha = function() end,
+            CreateTexture = makeMockTexture,
+            CreateFontString = makeMockFontString,
+            Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown = false end,
+            IsShown = function(self) return self.shown end,
             RegisterEvent = function(_, ev)
                 registeredEvents[ev] = true
             end,
             SetScript = function(_, scriptType, fn)
+                scripts[scriptType] = fn
                 if scriptType == "OnEvent" then
                     onEventHandler = fn
                 end
+            end,
+            GetScript = function(_, scriptType)
+                return scripts[scriptType]
             end,
         }
     end
 
     local ns = {}
     Mock.LoadModule("libs/POBCore/Safe.lua", "Banker", ns)
+    Mock.LoadPOBUI("Banker")
     Mock.LoadModule("addons/Banker/src/Util.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Store.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Scanner.lua", "Banker", ns)
@@ -155,6 +204,7 @@ local function loadBanker()
     Mock.LoadModule("addons/Banker/src/Depositor.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/BagUpgrader.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/BankButton.lua", "Banker", ns)
+    Mock.LoadModule("addons/Banker/src/SettingsUI.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Commands.lua", "Banker", ns)
     Mock.LoadModule("addons/Banker/src/Events.lua", "Banker", ns)
 
@@ -2543,6 +2593,110 @@ return function(T)
                 entries, total = ns.Store.GetAltBankCounts(2589)
                 T.assertEqual(total, 0, "returns 0 when current character faction is unknown")
                 T.assertEqual(#entries, 0, "returns empty list when current character faction is unknown")
+            end,
+        },
+        {
+            name = "SettingsUI registers native Blizzard Options panel, wires /banker settings, and controls tooltip and bank button options",
+            fn = function()
+                local ns, _, fireEvent = loadBanker()
+                local registeredPanel = nil
+                local addedCategory = nil
+                local openedCategoryID = nil
+                Mock.Stub("Settings", {
+                    RegisterCanvasLayoutCategory = function(panel, name)
+                        registeredPanel = panel
+                        return {
+                            name = name,
+                            GetID = function() return 63 end,
+                        }
+                    end,
+                    RegisterAddOnCategory = function(cat)
+                        addedCategory = cat
+                    end,
+                    OpenToCategory = function(id)
+                        openedCategoryID = id
+                    end,
+                })
+
+                fireEvent("ADDON_LOADED", "Banker")
+
+                T.assertTrue(registeredPanel ~= nil, "registers Banker canvas with Blizzard Settings")
+                T.assertTrue(addedCategory ~= nil, "adds Banker category to Blizzard AddOns")
+                T.assertEqual(ns.SettingsUI.GetCategoryID(), 63, "captures Banker category ID")
+
+                -- /banker settings opens Blizzard Options straight to Banker
+                _G.SlashCmdList["BANKER"]("settings")
+                T.assertEqual(openedCategoryID, 63, "/banker settings opens Banker category")
+
+                -- Toggle showZeroBankCount off -> hides "In Bank: 0" line on tooltip
+                local p = ns.SettingsUI.GetPanel()
+                p.toggles["showZeroBankCount"].scripts["OnClick"](p.toggles["showZeroBankCount"])
+                T.assertFalse(ns.Store.GetSetting("showZeroBankCount"), "toggles showZeroBankCount off")
+
+                local lines = {}
+                local tip = {
+                    AddDoubleLine = function(_, left, right)
+                        lines[#lines + 1] = left .. ":" .. right
+                    end,
+                }
+                ns.Tooltip.OnTooltipItem(tip, { id = 9999 })
+                T.assertEqual(#lines, 0, "omits In Bank: 0 line when showZeroBankCount is false")
+
+                -- Reset defaults restores showZeroBankCount
+                p.resetDefaultsBtn.scripts["OnClick"](p.resetDefaultsBtn)
+                T.assertTrue(ns.Store.GetSetting("showZeroBankCount"), "Reset Defaults restores showZeroBankCount")
+                ns.Tooltip.OnTooltipItem(tip, { id = 9999 })
+                T.assertEqual(#lines, 1, "restores In Bank: 0 line after reset")
+
+                -- Toggling showBankButtons off hides bank frame buttons even when bank is open
+                _G.BankFrame = { GetFrameLevel = function() return 10 end }
+                ns.Scanner.SetBankOpen(true)
+                ns.BankButton.Refresh()
+                T.assertTrue(ns.BankButton.GetButton().shown, "bank button shown when showBankButtons is true")
+                p.toggles["showBankButtons"].scripts["OnClick"](p.toggles["showBankButtons"])
+                T.assertFalse(ns.Store.GetSetting("showBankButtons"), "toggles showBankButtons off")
+                T.assertFalse(ns.BankButton.GetButton().shown, "hides bank button when showBankButtons is false")
+
+                -- Clear Cached Data requires two-click confirmation, wipes cached data, preserves settings, and blocks stale legacy alt re-import
+                ns.Store.SetBankItems({ [2589] = 10 }, 1000)
+                ns.Store.SetGuildBankTabItems("GuildA@Camelot", 1, { [2589] = 20 }, 1000)
+                T.assertTrue(p.cacheSummaryText.text:find("|cffffffff1|r guild bank", 1, true) ~= nil, "summary refreshes automatically when guild bank cache updates while panel is shown")
+
+                -- First click arms confirmation without wiping data
+                p.clearCacheBtn.scripts["OnClick"](p.clearCacheBtn)
+                T.assertEqual(ns.Store.GetCachedCount(2589), 10, "first click arms confirmation without clearing cached items")
+                T.assertTrue(p.clearCacheHintText.text:find("account-wide", 1, true) ~= nil, "confirmation hint spells out account-wide scope")
+
+                -- Second click confirms and clears all cached data while preserving settings
+                p.clearCacheBtn.scripts["OnClick"](p.clearCacheBtn)
+                T.assertEqual(ns.Store.GetCachedCount(2589), 0, "second click clears cached bank items")
+                T.assertEqual(ns.Store.GetGuildBankCount("GuildA@Camelot", 2589), 0, "second click clears cached guild bank items")
+                T.assertFalse(ns.Store.GetSetting("showBankButtons"), "Clear Cached Data preserves user settings")
+
+                -- An unmigrated alt logging in after ClearCache must not re-import pre-clear legacy BankerCharDB snapshots
+                _G.UnitGUID = function() return "Player-1-0099" end
+                _G.UnitName = function() return "LegacyAlt" end
+                _G.BankerCharDB = {
+                    version = 1,
+                    bankItems = { [2589] = 42 },
+                    lastBankScan = 500,
+                    guildBanks = {
+                        ["GuildA@Camelot"] = {
+                            tabs = { [1] = { [2589] = 99 } },
+                            lastScan = 500,
+                        },
+                    },
+                }
+                ns.Store.Init()
+                T.assertEqual(ns.Store.GetCachedCount(2589), 0, "pre-clear legacy alt bank items are not re-imported after ClearCache")
+                T.assertEqual(ns.Store.GetGuildBankCount("GuildA@Camelot", 2589), 0, "pre-clear legacy guild bank cache is not re-imported after ClearCache")
+                T.assertTrue(_G.BankerCharDB.migratedToAccountDB, "legacy BankerCharDB is still marked migrated")
+
+                -- RefreshIfShown does not update summary while panel is hidden
+                p:Hide()
+                local hiddenSummary = p.cacheSummaryText.text
+                ns.Store.SetBankItems({ [2589] = 7 }, 2000)
+                T.assertEqual(p.cacheSummaryText.text, hiddenSummary, "does not refresh summary while options panel is hidden")
             end,
         },
     })

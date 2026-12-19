@@ -19,10 +19,18 @@
 ---@field count integer
 ---@field class? string
 
+---@class BankerSettings
+---@field showZeroBankCount boolean
+---@field showAltCounts boolean
+---@field showGuildBankCount boolean
+---@field showBankButtons boolean
+
 ---@class BankerDB
 ---@field version integer
 ---@field characters table<string, BankerCharacterRecord>
 ---@field guildBanks table<string, BankerGuildBankRecord>
+---@field settings? BankerSettings
+---@field cacheClearedAt? integer
 
 ---@class BankerCharDB
 ---@field version integer
@@ -65,6 +73,12 @@ BankerCharDB = nil
 ---@field ClearGuildBankTab fun(guildKey: string, tabIndex: integer)
 ---@field PruneGuildBankTabs fun(guildKey: string, maxTabs: integer)
 ---@field GetGuildBankCount fun(guildKey: string, itemID: integer): integer
+---@field GetSettings fun(): BankerSettings
+---@field GetSetting fun(key: string): boolean
+---@field SetSetting fun(key: string, value: boolean)
+---@field ResetSettings fun()
+---@field GetCacheSummary fun(): integer, integer, boolean
+---@field ClearCache fun()
 ---@field Reset fun()
 
 ---@class BankerScanner
@@ -171,6 +185,15 @@ BankerCharDB = nil
 ---@field GetUpgradeButton fun(): any
 ---@field ResetForTest fun()
 
+---@class BankerSettingsUI
+---@field Init fun()
+---@field Refresh fun()
+---@field RefreshIfShown fun()
+---@field Open fun()
+---@field GetPanel fun(): any
+---@field GetCategoryID fun(): any
+---@field ResetForTest fun()
+
 ---@class BankerNS
 ---@field Util BankerUtil
 ---@field Store BankerStore
@@ -180,5 +203,6 @@ BankerCharDB = nil
 ---@field Depositor BankerDepositor
 ---@field BagUpgrader BankerBagUpgrader
 ---@field BankButton BankerBankButton
+---@field SettingsUI BankerSettingsUI
 ---@field Commands BankerCommands
 ---@field Events Frame

@@ -215,6 +215,8 @@ function WaypointHUD.Refresh()
     if not hudFrame then
         return
     end
+    local db = ns.Store.GetDB()
+    hudFrame:SetScale(db.hudScale or 1.0)
     local target, idx, count = ns.Route.GetCurrentTarget()
     if not target then
         hudFrame:Hide()
@@ -281,16 +283,22 @@ function WaypointHUD.Update(skipArrivalCheck)
     end
 
     local dist = ns.Util.YardsBetween(mapID, px, py, target.x, target.y)
-    local facing = Safe.TryNumber(GetPlayerFacing) or 0
-    local relAngle = ns.Util.RelativeAngle(px, py, target.x, target.y, facing, mapID)
+    local db = ns.Store.GetDB()
+    local arrowAngle
+    if db.relativeArrows == false then
+        arrowAngle = ns.Util.BearingToTarget(px, py, target.x, target.y, mapID)
+    else
+        local facing = Safe.TryNumber(GetPlayerFacing) or 0
+        arrowAngle = ns.Util.RelativeAngle(px, py, target.x, target.y, facing, mapID)
+    end
 
-    -- Position arrow around the icon ring: relAngle = 0 is straight UP (0, +R), +pi/2 is LEFT (-R, 0)
-    local ox = -math.sin(relAngle) * ORBIT_RADIUS
-    local oy = math.cos(relAngle) * ORBIT_RADIUS
+    -- Position arrow around the icon ring: arrowAngle = 0 is straight UP (0, +R), +pi/2 is LEFT (-R, 0)
+    local ox = -math.sin(arrowAngle) * ORBIT_RADIUS
+    local oy = math.cos(arrowAngle) * ORBIT_RADIUS
     hudFrame.arrow:ClearAllPoints()
     hudFrame.arrow:SetPoint("CENTER", hudFrame.badge, "CENTER", ox, oy)
     if hudFrame.arrow.SetRotation then
-        hudFrame.arrow:SetRotation(relAngle)
+        hudFrame.arrow:SetRotation(arrowAngle)
     end
     hudFrame.arrow:Show()
 

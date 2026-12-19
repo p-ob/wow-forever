@@ -123,11 +123,15 @@ function WelcomeView.Complete(targetTab)
     if ui.frame and ui.frame:IsShown() then
         ui.frame:Hide()
     end
-    local dest = targetTab or "chat"
+    local openSettings = (targetTab == "settings")
+    local dest = openSettings and "chat" or (targetTab or "chat")
     if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenTab then
         ns.UI.MainWindow.OpenTab(dest)
     elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.Show then
         ns.UI.MainWindow.Show(dest)
+    end
+    if openSettings and ns.UI and ns.UI.SettingsWindow and ns.UI.SettingsWindow.Open then
+        ns.UI.SettingsWindow.Open()
     end
 end
 

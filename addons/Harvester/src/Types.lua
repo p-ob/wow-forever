@@ -217,6 +217,15 @@ HarvesterCharDB = nil
 ---@field IsCollapsed fun(): boolean
 ---@field Refresh fun()
 ---@field GetZoneName fun(mapID: integer): string
+---@field GetFrame fun(): any
+
+---@class HarvesterSettingsUI
+---@field Init fun()
+---@field Refresh fun()
+---@field Open fun()
+---@field GetPanel fun(): any
+---@field GetCategoryID fun(): any
+---@field ResetForTest fun()
 
 ---@class HarvesterCommands
 ---@field Register fun()
@@ -235,5 +244,6 @@ HarvesterCharDB = nil
 ---@field FarmHUD HarvesterFarmHUD
 ---@field Vision HarvesterVision
 ---@field UI HarvesterUI
+---@field SettingsUI HarvesterSettingsUI
 ---@field Commands HarvesterCommands
 ---@field RefreshAll fun()

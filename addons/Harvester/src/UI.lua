@@ -651,10 +651,20 @@ function UI.Init()
     )
     f._collapseBtn = collapseBtn
 
+    local settingsBtn = Widgets.CreateTitleIconButton(header, "Interface\\Buttons\\UI-OptionsButton", Theme.CONTROL_HOVER, function()
+        closeDropdownMenu()
+        if ns.SettingsUI then
+            ns.SettingsUI.Open()
+        end
+    end)
+    settingsBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -2, 0)
+    Widgets.AttachTooltip(settingsBtn, "Harvester Settings", "Open Harvester in Options -> AddOns (/hv settings).")
+    f._settingsBtn = settingsBtn
+
     -- Compact inline mini-radar shown inside the title bar when minimized (click to ping)
     local miniRadar = CreateFrame("Button", nil, header)
     miniRadar:SetPoint("LEFT", header._title, "RIGHT", 8, 0)
-    miniRadar:SetPoint("RIGHT", collapseBtn, "LEFT", -6, 0)
+    miniRadar:SetPoint("RIGHT", settingsBtn, "LEFT", -6, 0)
     miniRadar:SetHeight(TITLE_HEIGHT - 4)
     local miniHoverBg = miniRadar:CreateTexture(nil, "BACKGROUND")
     miniHoverBg:SetAllPoints(miniRadar)
@@ -1315,4 +1325,8 @@ end
 
 function UI.IsShown()
     return mainFrame ~= nil and mainFrame:IsShown() == true
+end
+
+function UI.GetFrame()
+    return mainFrame
 end

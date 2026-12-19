@@ -5,6 +5,28 @@ local Safe = POBCore.Safe
 
 local DB_VERSION = 2
 
+---@type BankerSettings
+local DEFAULT_SETTINGS = {
+    showZeroBankCount = true,
+    showAltCounts = true,
+    showGuildBankCount = true,
+    showBankButtons = true,
+}
+
+---@param settings table
+---@return BankerSettings
+local function ensureSettings(settings)
+    if type(settings) ~= "table" then
+        settings = {}
+    end
+    for k, v in pairs(DEFAULT_SETTINGS) do
+        if settings[k] == nil then
+            settings[k] = v
+        end
+    end
+    return settings
+end
+
 ---@class BankerStore
 local Store = {}
 ns.Store = Store
@@ -190,12 +212,15 @@ local function migrateLegacyCharDB(db, charRecord)
     end
 
     -- Migrate personal bank items if this character has no newer snapshot in BankerDB
+    local clearedAt = type(db.cacheClearedAt) == "number" and db.cacheClearedAt or nil
     if type(legacy.bankItems) == "table" then
         local legacyScan = type(legacy.lastBankScan) == "number" and legacy.lastBankScan or nil
+        local blockedByClear = clearedAt ~= nil and (legacyScan == nil or legacyScan <= clearedAt)
         local currentScan = type(charRecord.lastBankScan) == "number" and charRecord.lastBankScan or nil
         local hasCurrentItems = next(charRecord.bankItems) ~= nil
-        local shouldImportBank = (currentScan == nil and not hasCurrentItems)
-            or (legacyScan ~= nil and (currentScan == nil or legacyScan > currentScan))
+        local shouldImportBank = (not blockedByClear)
+            and ((currentScan == nil and not hasCurrentItems)
+                or (legacyScan ~= nil and (currentScan == nil or legacyScan > currentScan)))
 
         if shouldImportBank then
             local copied = copyPositiveItemMap(legacy.bankItems)
@@ -216,11 +241,12 @@ local function migrateLegacyCharDB(db, charRecord)
                 and type(legacyGuild.tabs) == "table"
             then
                 local existingGuild = db.guildBanks[guildKey]
-                local legacyScan = type(legacyGuild.lastScan) == "number" and legacyGuild.lastScan or 0
+                local legacyScan = type(legacyGuild.lastScan) == "number" and legacyGuild.lastScan or nil
+                local blockedByClear = clearedAt ~= nil and (legacyScan == nil or legacyScan <= clearedAt)
                 local existingScan = (type(existingGuild) == "table" and type(existingGuild.lastScan) == "number")
                     and existingGuild.lastScan or -1
 
-                if type(existingGuild) ~= "table" or legacyScan > existingScan then
+                if (not blockedByClear) and (type(existingGuild) ~= "table" or (legacyScan or 0) > existingScan) then
                     local copiedTabs = {}
                     for tabIndex, tabItems in pairs(legacyGuild.tabs) do
                         if type(tabIndex) == "number" and tabIndex >= 1 and type(tabItems) == "table" then
@@ -229,7 +255,7 @@ local function migrateLegacyCharDB(db, charRecord)
                     end
                     db.guildBanks[guildKey] = {
                         tabs = copiedTabs,
-                        lastScan = type(legacyGuild.lastScan) == "number" and legacyGuild.lastScan or nil,
+                        lastScan = legacyScan,
                     }
                 end
             end
@@ -247,6 +273,7 @@ function Store.Init()
             version = DB_VERSION,
             characters = {},
             guildBanks = {},
+            settings = ensureSettings({}),
         }
         _G.BankerDB = db
     else
@@ -259,6 +286,7 @@ function Store.Init()
         if type(db.guildBanks) ~= "table" then
             db.guildBanks = {}
         end
+        db.settings = ensureSettings(db.settings)
     end
 
     local identity = readCurrentCharacterInfo()
@@ -300,6 +328,9 @@ function Store.SetBankItems(items, scannedAt)
     end
     charRecord.bankItems = copyPositiveItemMap(items)
     charRecord.lastBankScan = scannedAt or (type(time) == "function" and time() or 0)
+    if ns.SettingsUI and ns.SettingsUI.RefreshIfShown then
+        ns.SettingsUI.RefreshIfShown()
+    end
 end
 
 ---@param itemID integer
@@ -441,6 +472,9 @@ function Store.SetGuildBankTabItems(guildKey, tabIndex, items, scannedAt)
 
     record.tabs[tabIndex] = copyPositiveItemMap(items)
     record.lastScan = scannedAt or (type(time) == "function" and time() or 0)
+    if ns.SettingsUI and ns.SettingsUI.RefreshIfShown then
+        ns.SettingsUI.RefreshIfShown()
+    end
 end
 
 ---@param guildKey string
@@ -504,12 +538,79 @@ function Store.GetGuildBankCount(guildKey, itemID)
     return total
 end
 
+---@return BankerSettings
+function Store.GetSettings()
+    local db = _G.BankerDB
+    if type(db) == "table" and type(db.settings) == "table" then
+        return db.settings
+    end
+    db = Store.Init()
+    db.settings = ensureSettings(db.settings)
+    return db.settings
+end
+
+---@param key string
+---@return boolean
+function Store.GetSetting(key)
+    local db = _G.BankerDB
+    local settings = (type(db) == "table" and type(db.settings) == "table") and db.settings or Store.GetSettings()
+    if settings[key] ~= nil then
+        return settings[key] == true
+    end
+    return DEFAULT_SETTINGS[key] == true
+end
+
+---@param key string
+---@param value boolean
+function Store.SetSetting(key, value)
+    if DEFAULT_SETTINGS[key] == nil then
+        return
+    end
+    local settings = Store.GetSettings()
+    settings[key] = value and true or false
+end
+
+function Store.ResetSettings()
+    local db = Store.Init()
+    db.settings = ensureSettings({})
+end
+
+---@return integer charCount, integer guildCount, boolean currentScanned
+function Store.GetCacheSummary()
+    local db = Store.Init()
+    local chars = 0
+    for _, record in pairs(db.characters) do
+        if type(record) == "table" and (record.lastBankScan ~= nil or (type(record.bankItems) == "table" and next(record.bankItems) ~= nil)) then
+            chars = chars + 1
+        end
+    end
+    local guilds = 0
+    for _, record in pairs(db.guildBanks) do
+        if type(record) == "table" and type(record.tabs) == "table" and next(record.tabs) ~= nil then
+            guilds = guilds + 1
+        end
+    end
+    return chars, guilds, Store.HasScannedBank()
+end
+
+function Store.ClearCache()
+    local db = Store.Init()
+    db.characters = {}
+    db.guildBanks = {}
+    db.cacheClearedAt = (type(time) == "function" and time()) or 1
+    local identity = readCurrentCharacterInfo()
+    if identity then
+        ensureCharacterRecord(db, identity)
+    end
+end
+
 function Store.Reset()
     cachedIdentity = nil
     _G.BankerDB = {
         version = DB_VERSION,
         characters = {},
         guildBanks = {},
+        settings = ensureSettings({}),
     }
     _G.BankerCharDB = nil
 end
