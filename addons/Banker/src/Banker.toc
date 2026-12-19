@@ -6,6 +6,7 @@
 ## X-AutoRelease: false
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Banker\icon.tga
+## SavedVariables: BankerDB
 ## SavedVariablesPerCharacter: BankerCharDB
 
 Libs\POBCore\Safe.lua

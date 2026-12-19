@@ -131,8 +131,8 @@ end
 local function scanSingleTab(guildKey, tab, getItemInfo, getItemLink)
     local viewState = getTabViewableState(tab)
     if viewState == "denied" then
+        -- Preserve shared account-wide tab snapshots when an alt lacks view permission.
         hydratedTabs[tab] = nil
-        ns.Store.ClearGuildBankTab(guildKey, tab)
         return false
     end
     if viewState ~= "viewable" then
