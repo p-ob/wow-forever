@@ -1676,13 +1676,57 @@ return function(T)
 
                 -- ClearVisited resets proximity alert cooldowns too
                 ns.Store.ClearVisited()
+                ns.Vision.HideCallout()
                 state.now = state.now + 5
                 local reAlert = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
                 T.assertTrue(reAlert ~= nil, "re-alerts after ClearVisited resets cooldowns")
 
+                -- While a proximity banner is still shown, a second nearby spot waits instead of replacing it
+                local secondNode = ns.Store.RecordNode(1429, 0.50, 0.465, "Iron Deposit", "mining", 134570) -- ~52.5 yd North
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "waits for active proximity banner to finish before announcing second spot")
+                -- Once the banner hides, the second spot is still eligible (cooldown was not consumed)
+                ns.Vision.HideCallout()
+                state.now = state.now + 5
+                local secondAlert = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(secondAlert ~= nil and secondAlert.node.id == secondNode.id, "second spot alerts once previous banner finishes")
+
+                -- Sound-only mode defers alerting while sound cooldown is active without burning node cooldown
+                ns.Store.ClearVisited()
+                ns.Vision.HideCallout()
+                ns.Store.GetDB().visionCallout = false
+                ns.Store.GetDB().visionSound = true
+                local soundsBefore = #state.playedSounds
+                state.now = state.now + 5
+                local soundAlert1 = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(soundAlert1 ~= nil, "sound-only mode alerts first spot")
+                T.assertEqual(#state.playedSounds, soundsBefore + 1, "sound-only mode plays chime for first spot")
+                -- 0.5s later, sound cooldown (2s) is still active -> defers second spot instead of silently consuming cooldown
+                state.now = state.now + 0.5
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "sound-only mode defers while chime is on cooldown")
+                -- After chime cooldown expires, second spot alerts and chimes
+                state.now = state.now + 2.5
+                local soundAlert2 = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(soundAlert2 ~= nil and soundAlert2.node.id == secondNode.id, "second spot alerts in sound-only mode once chime cooldown expires")
+                T.assertEqual(#state.playedSounds, soundsBefore + 2, "sound-only mode plays chime for deferred second spot")
+                ns.Store.GetDB().visionCallout = true
+
+                -- Alert range stays strictly above visitRadiusYards (25 yd default -> effective min 30 yd)
+                ns.Store.ClearVisited()
+                ns.Vision.HideCallout()
+                ns.Store.GetDB().proximityAlertYards = 20
+                -- Node at 28 yd North (outside 25 yd visit radius, inside 30 yd effective floor)
+                local nearVisitNode = ns.Store.RecordNode(1429, 0.50, 0.50 - (28 / 1500), "Silver Vein", "mining", 134572)
+                state.now = state.now + 5
+                local floorAlert = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(floorAlert ~= nil and floorAlert.node.id == nearVisitNode.id, "alert range clamps above visitRadiusYards so spots notify before auto-visit")
+                ns.Store.GetDB().proximityAlertYards = 60
+
                 -- Visited nodes are skipped
                 ns.Store.ClearVisited()
+                ns.Vision.HideCallout()
                 ns.Store.MarkVisited(miningNode.id)
+                ns.Store.MarkVisited(secondNode.id)
+                ns.Store.MarkVisited(nearVisitNode.id)
                 T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "skips visited nodes")
                 ns.Store.ClearVisited()
 

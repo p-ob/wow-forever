@@ -449,8 +449,16 @@ function Vision.CheckProximityAlert(mapID, px, py)
         return nil
     end
 
-    -- Never overwrite an active live soft-interact callout with a recorded-spot alert.
-    if calloutFrame and calloutFrame:IsShown() and activeCalloutSource == "softinteract" then
+    -- Wait for any currently shown callout (live soft-interact or an active proximity banner)
+    -- to finish before announcing another recorded spot; live soft-interact still overrides anytime.
+    if calloutFrame and calloutFrame:IsShown() then
+        return nil
+    end
+
+    local now = Safe.TryNumber(GetTime) or 0
+    -- In sound-only mode, defer announcing another spot until the chime cooldown has elapsed
+    -- so we never consume a spot's 120s cooldown without actually notifying the player.
+    if not showBanner and (now - lastSoundAt) < SOUND_COOLDOWN_SEC then
         return nil
     end
 
@@ -475,8 +483,11 @@ function Vision.CheckProximityAlert(mapID, px, py)
     if radius <= 0 then
         return nil
     end
+    local minRadius = (db.visitRadiusYards or 25) + 5
+    if radius < minRadius then
+        radius = minRadius
+    end
 
-    local now = Safe.TryNumber(GetTime) or 0
     local profState = ns.Professions.GetState()
     local nodes = ns.Store.GetNodesForMap(mapID, function(node)
         if not ns.Professions.ShouldShowCategory(node.category, db, profState) then

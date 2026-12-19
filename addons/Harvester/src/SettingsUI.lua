@@ -335,7 +335,7 @@ local function buildCanvasPanel()
 
     local alertMinusBtn = Widgets.CreateStyledButton(p, "-", 26, 22, function()
         local db = ns.Store.GetDB()
-        db.proximityAlertYards = math.max(20, (db.proximityAlertYards or 60) - 10)
+        db.proximityAlertYards = math.max(30, (db.proximityAlertYards or 60) - 10)
         refreshAll()
     end)
     alertMinusBtn:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + colWidth + 128, -y)

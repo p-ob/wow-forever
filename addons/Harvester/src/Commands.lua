@@ -190,7 +190,7 @@ function Commands.Handle(msg)
             ns.Util.Print("Gather Vision node chime " .. (db.visionSound and "enabled." or "disabled."))
         elseif sub == "alert" then
             local yards = tonumber(subArg)
-            if yards and yards >= 20 then
+            if yards and yards >= 30 then
                 db.proximityAlert = true
                 db.proximityAlertYards = math.min(150, math.floor(yards))
                 ns.Util.Print(string.format("Known-spot proximity alerts enabled within %d yd.", db.proximityAlertYards))
@@ -241,7 +241,7 @@ function Commands.Handle(msg)
         subArg = ns.Util.Trim(subArg or "")
         if sub == "alert" then
             local yards = tonumber(subArg)
-            if yards and yards >= 20 then
+            if yards and yards >= 30 then
                 db.proximityAlert = true
                 db.proximityAlertYards = math.min(150, math.floor(yards))
                 ns.Util.Print(string.format("Known-spot proximity alerts enabled within %d yd.", db.proximityAlertYards))
