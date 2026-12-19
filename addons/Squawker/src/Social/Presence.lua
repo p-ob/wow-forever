@@ -562,6 +562,51 @@ function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID, allowLeadingS
     return false
 end
 
+---Returns true when a Battle.net friend is online in the same WoW client/project.
+---@param info? SquawkerBNetFriendInfo
+---@return boolean
+function Actions.IsBNetFriendInSameWoW(info)
+    if not info or not info.isOnline
+        or (info.clientProgram ~= "WoW" and info.clientProgram ~= "WoWC")
+        or type(info.characterName) ~= "string" or info.characterName == ""
+    then
+        return false
+    end
+    local ownProjectID = (type(_G["WOW_PROJECT_ID"]) == "number") and _G["WOW_PROJECT_ID"] or nil
+    if ownProjectID and type(info.wowProjectID) == "number" and info.wowProjectID ~= ownProjectID then
+        return false
+    end
+    return true
+end
+
+---Resolves a realm-qualified Squawker playerKey for a same-WoW Battle.net friend,
+---plus whether the character is on the local realm (eligible for /who).
+---@param info? SquawkerBNetFriendInfo
+---@return string? playerKey, boolean isLocalRealm
+function Actions.ResolveBNetFriendPlayerKey(info)
+    if not info or not Actions.IsBNetFriendInSameWoW(info) then
+        return nil, false
+    end
+    local charName = info.characterName --[[@as string]]
+    local realm = (type(info.realmName) == "string" and info.realmName ~= "") and info.realmName or nil
+    local qualified = (realm and not charName:find("-", 1, true)) and (charName .. "-" .. realm) or charName
+    local normKey = Util.NormalizePlayer(qualified)
+    if not normKey or normKey == "" then
+        return nil, false
+    end
+    local existing = Store and Store.FindPlayerByName and Store.FindPlayerByName(normKey) or nil
+    local isLocalRealm = true
+    if realm then
+        local localRealm = (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName and GetRealmName()) or ""
+        local compactFriend = realm:gsub("[%s%-']", ""):lower()
+        local compactLocal = tostring(localRealm):gsub("[%s%-']", ""):lower()
+        if compactLocal ~= "" and compactFriend ~= "" then
+            isLocalRealm = (compactFriend == compactLocal)
+        end
+    end
+    return existing or normKey, isLocalRealm
+end
+
 ---@param bnetKey string
 ---@param fallbackAccountID? integer
 ---@return boolean invited

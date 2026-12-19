@@ -156,6 +156,11 @@ return function(T)
                 local filteredBNet = ns.Store.GetAllBNetMessages("onyxia")
                 T.assertEqual(#filteredBNet, 1, "filters BNet messages by body")
                 T.assertEqual(filteredBNet[1].bnetKey, "alex#1234", "matched correct BNet thread")
+                local excludedBNet = ns.Store.GetAllBNetMessages("-onyxia")
+                T.assertEqual(#excludedBNet, 1, "negative exclusion rejects matching BNet body even when displayName lacks term")
+                T.assertEqual(excludedBNet[1].bnetKey, "elara#9999", "only non-excluded BNet message remains")
+                T.assertTrue((ns.Util.GetEventSeq(allBNet[1].msg) or 0) > 0, "RecordBNetMessage stamps eventSeq for same-second ordering")
+                T.assertTrue((ns.Util.GetEventSeq(allBNet[2].msg) or 0) > (ns.Util.GetEventSeq(allBNet[1].msg) or 0), "later BNet message has higher eventSeq")
             end,
         },
         {

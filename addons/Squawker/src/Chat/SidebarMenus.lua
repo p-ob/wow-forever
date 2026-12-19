@@ -79,11 +79,8 @@ local function openHeaderMenu(e)
                     local clean = Util.Trim(input)
                     if clean ~= "" then
                         local bnFriend = Actions.FindBNetFriendByName and Actions.FindBNetFriendByName(clean) or nil
-                        if bnFriend and ChatWindow.OpenBNetDM then
-                            local bKey = (type(bnFriend.battleTag) == "string" and bnFriend.battleTag ~= "")
-                                and bnFriend.battleTag
-                                or tostring(bnFriend.bnetAccountID or clean)
-                            ChatWindow.OpenBNetDM(bKey)
+                        if bnFriend and type(bnFriend.bnetKey) == "string" and bnFriend.bnetKey ~= "" and ChatWindow.OpenBNetDM then
+                            ChatWindow.OpenBNetDM(bnFriend.bnetKey)
                             return
                         end
                         local normalizedKey = Util.NormalizePlayer(clean)
@@ -156,29 +153,17 @@ local function openDMMenu(e)
         local heading = Actions.GetBNetIconMarkup(14) .. " |cff52c8ff" .. displayName .. "|r"
         ---@type SquawkerContextMenuItem[]
         local items = {}
-        if bnInfo and bnInfo.isOnline then
-            if type(bnInfo.gameAccountID) == "number" and bnInfo.gameAccountID > 0 and BNInviteFriend then
-                table.insert(items, {
-                    label = "Invite to Party",
-                    onClick = function()
-                        pcall(BNInviteFriend, bnInfo.gameAccountID)
-                    end,
-                })
-            elseif type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" and Actions.InvitePlayer then
-                table.insert(items, {
-                    label = "Invite to Party",
-                    onClick = function()
-                        Actions.InvitePlayer(bnInfo.characterName)
-                    end,
-                })
-            end
+        local sameWoW = bnInfo and Actions.IsBNetFriendInSameWoW and Actions.IsBNetFriendInSameWoW(bnInfo) or false
+        if sameWoW and bnInfo and type(bnInfo.gameAccountID) == "number" and bnInfo.gameAccountID > 0 and Actions.InviteBNetFriend then
+            table.insert(items, {
+                label = "Invite to Party",
+                onClick = function()
+                    Actions.InviteBNetFriend(bnKey, dm.bnetAccountID)
+                end,
+            })
         end
-        if bnInfo and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" and ns.UI and ns.UI.OpenPlayerProfile then
-            local normChar = Util.NormalizePlayer(bnInfo.characterName)
-            local existingCharKey = Store.FindPlayerByName
-                and (Store.FindPlayerByName(normChar) or Store.FindPlayerByName(bnInfo.characterName))
-                or nil
-            local profileKey = existingCharKey or normChar
+        if sameWoW and bnInfo and Actions.ResolveBNetFriendPlayerKey and ns.UI and ns.UI.OpenPlayerProfile then
+            local profileKey = Actions.ResolveBNetFriendPlayerKey(bnInfo)
             if profileKey and profileKey ~= "" then
                 table.insert(items, {
                     label = "View Profile",

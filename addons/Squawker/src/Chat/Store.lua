@@ -356,6 +356,9 @@ function Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnetAccountID,
         m = text,
         isOutgoing = isOutgoing and true or false,
     }
+    if Util.StampEventSeq then
+        Util.StampEventSeq(msg)
+    end
     table.insert(thread.messages, msg)
 
     local maxPer = (db.config and db.config.maxMessagesPerPlayer) or Config.DEFAULT_MAX_PER_PLAYER or 200
@@ -419,8 +422,7 @@ function Store.GetAllBNetMessages(searchQuery)
                 if type(m) == "table" then
                     local body = tostring(m.m or "")
                     local ok = (not hasFilter)
-                        or Util.MatchesSearchQuery(body:lower(), needle, excludeTerms)
-                        or Util.MatchesSearchQuery(nameLower, needle, excludeTerms)
+                        or Util.MatchesSearchQuery(nameLower .. " " .. body:lower(), needle, excludeTerms)
                     if ok then
                         table.insert(out, {
                             t = m.t or 0,

@@ -2008,18 +2008,18 @@ function ChatUI.RenderActiveConversation()
     local isDM = (kind == "dm")
     local isBNet = (kind == "bnet")
     local bnetProfileKey = nil
+    local bnetCanWho = false
     if isBNet then
         local thread = Store.GetBNetThread(val)
         local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
-        if bnInfo and bnInfo.isOnline and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" then
-            local normChar = Util.NormalizePlayer(bnInfo.characterName)
-            local existingChar = Store.FindPlayerByName
-                and (Store.FindPlayerByName(normChar) or Store.FindPlayerByName(bnInfo.characterName))
-                or nil
-            bnetProfileKey = existingChar or normChar
+        if bnInfo and Actions.ResolveBNetFriendPlayerKey then
+            local pKey, isLocalRealm = Actions.ResolveBNetFriendPlayerKey(bnInfo)
+            bnetProfileKey = pKey
+            bnetCanWho = (pKey ~= nil) and isLocalRealm
         end
     end
-    local showDMHeaderBtns = isDM or (isBNet and bnetProfileKey ~= nil)
+    local showDMProfileBtn = isDM or (isBNet and bnetProfileKey ~= nil)
+    local showDMWhoBtn = isDM or (isBNet and bnetCanWho)
     local isParty = (kind == "party")
     local activeParty = isParty and Store.GetPartyById(val) or nil
     local isLiveParty = (activeParty and activeParty.active) and true or false
@@ -2030,8 +2030,8 @@ function ChatUI.RenderActiveConversation()
     local voiceMuted = inPartyVoice and Actions.IsVoiceMuted and Actions.IsVoiceMuted() or false
     local voiceDeaf = inPartyVoice and Actions.IsVoiceDeafened and Actions.IsVoiceDeafened() or false
 
-    ui.dmProfileBtn:SetShown(showDMHeaderBtns)
-    ui.dmWhoBtn:SetShown(showDMHeaderBtns)
+    ui.dmProfileBtn:SetShown(showDMProfileBtn)
+    ui.dmWhoBtn:SetShown(showDMWhoBtn)
     if ui.partyActionsBtn then
         ui.partyActionsBtn:SetShown(isLiveParty)
         if ui.partyActionsBtn._label then
@@ -2094,8 +2094,10 @@ function ChatUI.RenderActiveConversation()
     ui.threadSearchBox:SetShown(showThreadSearch)
     if showThreadSearch and ui.threadSearchBox and ui.threadHeader then
         ui.threadSearchBox:ClearAllPoints()
-        if showDMHeaderBtns and ui.dmWhoBtn then
+        if showDMWhoBtn and ui.dmWhoBtn then
             ui.threadSearchBox:SetPoint("RIGHT", ui.dmWhoBtn, "LEFT", -6, 0)
+        elseif showDMProfileBtn and ui.dmProfileBtn then
+            ui.threadSearchBox:SetPoint("RIGHT", ui.dmProfileBtn, "LEFT", -6, 0)
         elseif isParty then
             if partyAnchor then
                 ui.threadSearchBox:SetPoint("RIGHT", partyAnchor, "LEFT", -6, 0)
@@ -2455,7 +2457,7 @@ function ChatUI.RenderActiveConversation()
         end
         setThreadHeaderSub(table.concat(subParts, "  |cff5e6775·|r "))
 
-        if showDMHeaderBtns and ui.dmWhoBtn then
+        if showDMWhoBtn and ui.dmWhoBtn then
             if ui.dmWhoBtn._label then
                 ui.dmWhoBtn._label:SetText(Actions.IsWhoPending() and "..." or "/who")
             end
@@ -2762,12 +2764,11 @@ function ChatUI.RenderActiveConversation()
                     sourceThreadId = "dm:" .. dmPartner
                 end
             elseif chName == "Party" or chName == "Raid" or chName == "Instance" then
-                local cat = (chName == "Instance")
-                    and (_G["LE_PARTY_CATEGORY_INSTANCE"] or 2)
-                    or (_G["LE_PARTY_CATEGORY_HOME"] or 1)
-                local ap = Store.GetActiveParty and (Store.GetActiveParty(cat) or Store.GetActiveParty()) or nil
-                if ap and ap.id then
-                    sourceThreadId = "party:" .. ap.id
+                local recordedPartyThread = (type(item.msg) == "table" and type(item.msg.pt) == "string" and item.msg.pt ~= "")
+                    and item.msg.pt
+                    or nil
+                if recordedPartyThread then
+                    sourceThreadId = recordedPartyThread
                 end
             end
         end
@@ -3311,15 +3312,12 @@ function ChatUI.BuildConversationPane(rightPane)
         local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
         if kind == "dm" and ns.UI and ns.UI.OpenPlayerProfile then
             ns.UI.OpenPlayerProfile(val)
-        elseif kind == "bnet" and ns.UI and ns.UI.OpenPlayerProfile then
+        elseif kind == "bnet" and ns.UI and ns.UI.OpenPlayerProfile and Actions.ResolveBNetFriendPlayerKey then
             local thread = Store.GetBNetThread(val)
             local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
-            if bnInfo and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" then
-                local normChar = Util.NormalizePlayer(bnInfo.characterName)
-                local existingChar = Store.FindPlayerByName
-                    and (Store.FindPlayerByName(normChar) or Store.FindPlayerByName(bnInfo.characterName))
-                    or nil
-                ns.UI.OpenPlayerProfile(existingChar or normChar)
+            local profileKey = Actions.ResolveBNetFriendPlayerKey(bnInfo)
+            if profileKey and profileKey ~= "" then
+                ns.UI.OpenPlayerProfile(profileKey)
             end
         end
     end)
@@ -3337,12 +3335,12 @@ function ChatUI.BuildConversationPane(rightPane)
             if started and ui.dmWhoBtn._label then
                 ui.dmWhoBtn._label:SetText("...")
             end
-        elseif kind == "bnet" then
+        elseif kind == "bnet" and Actions.ResolveBNetFriendPlayerKey then
             local thread = Store.GetBNetThread(val)
             local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
-            if bnInfo and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" then
-                local normChar = Util.NormalizePlayer(bnInfo.characterName)
-                local started = Actions.LookupWho(normChar, Store.GetPlayer(normChar), function()
+            local profileKey, isLocalRealm = Actions.ResolveBNetFriendPlayerKey(bnInfo)
+            if profileKey and profileKey ~= "" and isLocalRealm then
+                local started = Actions.LookupWho(profileKey, Store.GetPlayer(profileKey), function()
                     ChatWindow.Refresh()
                 end)
                 if started and ui.dmWhoBtn._label then
