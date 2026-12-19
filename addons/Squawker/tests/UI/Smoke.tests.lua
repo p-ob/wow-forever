@@ -1140,18 +1140,29 @@ return function(T)
             end,
         },
         {
-            name = "SettingsView mounts directly into native Blizzard Options -> AddOns canvas and wires /squawk settings and header gear button",
+            name = "SettingsView mounts directly into native Blizzard Options -> AddOns canvas with subcategories and wires /squawk settings and header gear button",
             fn = function()
                 Mock.Reset()
                 local registeredPanel = nil
                 local addedCategory = nil
+                local registeredSubs = {}
                 local openedCategoryID = nil
+                local nextSubID = 100
                 Mock.Stub("Settings", {
                     RegisterCanvasLayoutCategory = function(panel, name)
                         registeredPanel = panel
                         return {
                             name = name,
                             GetID = function() return 88 end,
+                        }
+                    end,
+                    RegisterCanvasLayoutSubcategory = function(parentCat, panel, name)
+                        nextSubID = nextSubID + 1
+                        local id = nextSubID
+                        registeredSubs[#registeredSubs + 1] = { parent = parentCat, panel = panel, name = name, id = id }
+                        return {
+                            name = name,
+                            GetID = function() return id end,
                         }
                     end,
                     RegisterAddOnCategory = function(cat)
@@ -1169,6 +1180,17 @@ return function(T)
                 T.assertNotNil(addedCategory, "adds Squawker category to Blizzard AddOns")
                 T.assertEqual(ns.UI.SettingsView.GetCategoryID(), 88, "captures Squawker category ID")
                 T.assertEqual(ns.UI.SettingsView.GetPanel(), registeredPanel, "GetPanel returns registered canvas")
+
+                -- Registers 5 subcategories under the root Squawker category
+                local subs = ns.UI.SettingsView.GetSubcategories()
+                T.assertEqual(#registeredSubs, 5, "registers 5 subcategories via Settings.RegisterCanvasLayoutSubcategory")
+                T.assertEqual(#subs, 5, "GetSubcategories exposes all 5 subcategories")
+                local expectedNames = { "Chat & Filters", "Alerts & Sounds", "Social & Party", "Blizzard UI", "Data & Updates" }
+                for i = 1, #expectedNames do
+                    T.assertEqual(registeredSubs[i].name, expectedNames[i], "subcategory " .. i .. " name matches")
+                    T.assertEqual(registeredSubs[i].parent, addedCategory, "subcategory " .. i .. " attaches to root Squawker category")
+                    T.assertEqual(subs[i].categoryID, registeredSubs[i].id, "subcategory " .. i .. " captures category ID")
+                end
 
                 -- /squawk settings opens Blizzard Options directly to Squawker
                 SlashCmdList["SQUAWKER"]("settings")
