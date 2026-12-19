@@ -986,6 +986,43 @@ local function tryHandleBareChannelSwitch(trimmed)
     return false
 end
 
+---@param threadId? string
+---@param failedChunks string[]
+---@param prefix? string
+function ChatUI.HandleDeferredSendFailure(threadId, failedChunks, prefix)
+    if type(failedChunks) ~= "table" or #failedChunks == 0 then
+        return
+    end
+    if ChatUI.RemovePendingSends then
+        ChatUI.RemovePendingSends(threadId, failedChunks)
+    end
+    local remainder = table.concat(failedChunks, " ")
+    if type(prefix) == "string" and prefix ~= "" then
+        remainder = prefix .. " " .. remainder
+    end
+    local targetThread = threadId or state.activeThreadId
+    if targetThread then
+        local existing = state.drafts[targetThread]
+        if type(existing) == "string" and Util.Trim(existing) ~= "" then
+            state.drafts[targetThread] = existing .. " " .. remainder
+        else
+            state.drafts[targetThread] = remainder
+        end
+        if ui.composeInput and state.activeThreadId == targetThread then
+            local curText = ui.composeInput:GetText() or ""
+            if Util.Trim(curText) == "" then
+                ui.composeInput:SetText(state.drafts[targetThread])
+            else
+                ui.composeInput:SetText(curText .. " " .. remainder)
+            end
+        end
+    end
+end
+
+if ns.UI and ns.UI.ChatWindow then
+    ns.UI.ChatWindow.HandleDeferredSendFailure = ChatUI.HandleDeferredSendFailure
+end
+
 ---@param rawInput string
 ---@param expandedBody string
 ---@param unsentInput? string
@@ -993,19 +1030,26 @@ end
 ---@param pendingThreadId? string
 ---@param pendingChannelName? string
 ---@param pendingLangName? string
-local function finalizeSentMessage(rawInput, expandedBody, unsentInput, unsentBody, pendingThreadId, pendingChannelName, pendingLangName)
+---@param explicitChatType? string
+---@param slashPrefix? string
+local function finalizeSentMessage(rawInput, expandedBody, unsentInput, unsentBody, pendingThreadId, pendingChannelName, pendingLangName, explicitChatType, slashPrefix)
     if ns.Typing and ns.Typing.NotifyStopped then
         ns.Typing.NotifyStopped()
+    end
+    if Actions.BindDeferredSendContext then
+        Actions.BindDeferredSendContext(pendingThreadId or state.activeThreadId, slashPrefix)
     end
     local activeReply = state.replyTarget
     local chunks = (#expandedBody > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(expandedBody, 255) or { expandedBody }
     local replyThreadId = pendingThreadId or state.activeThreadId
     local sendTs = time and time() or 0
+    local interactionOpts = {
+        timestamp = sendTs,
+        allChatTarget = state.allChatTarget,
+        chatType = explicitChatType,
+    }
     if activeReply and activeReply.threadId == replyThreadId and ns.Interactions and ns.Interactions.SendReplyLink then
-        ns.Interactions.SendReplyLink(replyThreadId, chunks[1] or expandedBody, activeReply, {
-            timestamp = sendTs,
-            allChatTarget = state.allChatTarget,
-        })
+        ns.Interactions.SendReplyLink(replyThreadId, chunks[1] or expandedBody, activeReply, interactionOpts)
         if ChatUI.ClearReplyTarget then
             ChatUI.ClearReplyTarget()
         end
@@ -1019,10 +1063,7 @@ local function finalizeSentMessage(rawInput, expandedBody, unsentInput, unsentBo
         for ci = 1, sentChunkCount do
             local chunkText = chunks[ci]
             if type(chunkText) == "string" and chunkText:find("|Hspell:", 1, true) then
-                ns.Interactions.SendSpellLinks(replyThreadId, chunkText, {
-                    timestamp = sendTs,
-                    allChatTarget = state.allChatTarget,
-                })
+                ns.Interactions.SendSpellLinks(replyThreadId, chunkText, interactionOpts)
             end
         end
     end
@@ -1065,7 +1106,9 @@ local function sendFromComposeBox()
                         slashMeta.unsentBody,
                         slashMeta.threadId,
                         slashMeta.channelName,
-                        nil
+                        nil,
+                        slashMeta.chatType,
+                        slashMeta.prefix
                     )
                     return false
                 end

@@ -613,11 +613,11 @@ return function(T)
                     table.insert(pendingCalls, { threadId = threadId, text = text, channelName = channelName })
                 end
                 ns.Interactions = {
-                    SendSpellLinks = function(threadId, text)
-                        table.insert(spellCalls, { threadId = threadId, text = text })
+                    SendSpellLinks = function(threadId, text, opts)
+                        table.insert(spellCalls, { threadId = threadId, text = text, opts = opts })
                     end,
-                    SendReplyLink = function(threadId, text, replyTarget)
-                        table.insert(replyCalls, { threadId = threadId, text = text, replyTarget = replyTarget })
+                    SendReplyLink = function(threadId, text, replyTarget, opts)
+                        table.insert(replyCalls, { threadId = threadId, text = text, replyTarget = replyTarget, opts = opts })
                     end,
                 }
 
@@ -641,7 +641,17 @@ return function(T)
                 T.assertEqual(#spellCalls, 1, "slash-sent /g with spell link calls SendSpellLinks")
                 T.assertEqual(spellCalls[1].threadId, "channel:Guild", "SendSpellLinks targets channel:Guild")
                 T.assertEqual(#replyCalls, 1, "slash-sent /g matching replyTarget calls SendReplyLink")
+                T.assertEqual(replyCalls[1].opts.chatType, "GUILD", "passes explicit slash chatType to interaction routing")
                 T.assertNil(ChatUI.state.replyTarget, "replyTarget cleared after slash-sent reply")
+
+                -- HandleDeferredSendFailure removes pending echoes and restores remainder to compose box
+                local removedCalls = {}
+                ChatUI.RemovePendingSends = function(tid, chunks)
+                    table.insert(removedCalls, { tid = tid, chunks = chunks })
+                end
+                ChatUI.HandleDeferredSendFailure("channel:Guild", { "part three" }, "/g")
+                T.assertEqual(#removedCalls, 1, "deferred failure removes unsent pending echoes")
+                T.assertEqual(input:GetText(), "/g part three", "deferred failure restores remainder with slash prefix")
             end,
         },
     })

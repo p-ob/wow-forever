@@ -85,6 +85,31 @@ function ChatUI.AddPendingSend(threadId, text, channelName, langName)
     schedulePendingPrune(PENDING_SEND_TTL + 0.1)
 end
 
+---@param threadId? string
+---@param texts string[]
+function ChatUI.RemovePendingSends(threadId, texts)
+    if type(state.pendingSends) ~= "table" or #state.pendingSends == 0 or type(texts) ~= "table" or #texts == 0 then
+        return
+    end
+    local removed = false
+    for ti = 1, #texts do
+        local needle = Util.Trim(texts[ti] or "")
+        if needle ~= "" then
+            for i = #state.pendingSends, 1, -1 do
+                local p = state.pendingSends[i]
+                if (not threadId or p.threadId == threadId) and p.text == needle then
+                    table.remove(state.pendingSends, i)
+                    removed = true
+                    break
+                end
+            end
+        end
+    end
+    if removed and ui.msgScroll and ChatUI.RenderActiveConversation then
+        ChatUI.RenderActiveConversation()
+    end
+end
+
 ---@param text string
 ---@return string
 local function normalizeLinkStrippedText(text)

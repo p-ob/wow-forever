@@ -638,6 +638,65 @@ return function(T)
                 T.assertEqual(meta.threadId, "channel:Guild", "slashMeta.threadId resolves to channel:Guild")
                 T.assertEqual(meta.channelName, "Guild", "slashMeta.channelName resolves to Guild")
 
+                -- Serialized paced queue preserves A1, A2, A3, B order when B is sent before A3 timer fires
+                sent = {}
+                timers = {}
+                local msgA = string.rep("alpha ", 95) -- 3 chunks
+                T.assertTrue(ns.Actions.SendChat(msgA, "GUILD"), "3-chunk msgA sent")
+                T.assertEqual(#sent, 2, "A1 and A2 sent immediately")
+                T.assertTrue(ns.Actions.SendChat("msgB followup", "GUILD"), "msgB queued behind A3")
+                T.assertEqual(#sent, 2, "msgB does not jump ahead of A3")
+                T.assertEqual(#timers, 1, "single sequential drain timer active")
+                timers[1].fn()
+                T.assertEqual(#sent, 3, "A3 delivered before msgB")
+                T.assertTrue(sent[3].msg:find("alpha", 1, true) ~= nil, "3rd delivered chunk is A3")
+                T.assertEqual(#timers, 2, "next drain timer scheduled for msgB")
+                timers[2].fn()
+                T.assertEqual(#sent, 4, "msgB delivered after A3")
+                T.assertEqual(sent[4].msg, "msgB followup", "4th delivered chunk is msgB")
+
+                -- Deferred failure (lockdown before timer fires) reports failed chunks and clears queue
+                sent = {}
+                timers = {}
+                ---@type any
+                local failedReport = nil
+                ns.UI = ns.UI or {}
+                ns.UI.ChatWindow = ns.UI.ChatWindow or {}
+                ns.UI.ChatWindow.HandleDeferredSendFailure = function(tid, chunks, prefix)
+                    failedReport = { threadId = tid, chunks = chunks, prefix = prefix }
+                end
+                T.assertTrue(ns.Actions.SendChat(msgA, "GUILD"), "3-chunk msgA sent before lockdown")
+                ns.Actions.BindDeferredSendContext("channel:Guild", "/g")
+                lockdown = true
+                timers[1].fn()
+                T.assertNotNil(failedReport, "deferred lockdown failure invokes HandleDeferredSendFailure")
+                T.assertEqual(failedReport.threadId, "channel:Guild", "reports bound threadId")
+                T.assertEqual(failedReport.prefix, "/g", "reports bound slash prefix")
+                T.assertEqual(#failedReport.chunks, 1, "reports undelivered 3rd chunk")
+                lockdown = false
+
+                -- Home vs Instance group category resolution for /p, /ra, /rw, /i
+                local origGetActive = ns.Store.GetActiveParty
+                ns.Store.GetActiveParty = function(cat)
+                    if cat == 2 then
+                        return { id = "inst-1", active = true, category = 2 }
+                    elseif cat == 1 then
+                        return { id = "home-1", active = true, category = 1, isRaid = true }
+                    end
+                    return { id = "inst-1", active = true, category = 2 }
+                end
+                local _, _, pMeta = ns.Actions.ExecuteSlashCommand("/p subgroup call")
+                T.assertEqual(pMeta.threadId, "party:home-1", "/p targets home party even when instance group exists")
+                T.assertEqual(pMeta.chatType, "PARTY", "/p preserves chatType PARTY")
+                local _, _, iMeta = ns.Actions.ExecuteSlashCommand("/bg inc stables")
+                T.assertEqual(iMeta.threadId, "party:inst-1", "/bg targets instance party")
+                ns.Store.GetActiveParty = origGetActive
+
+                -- Case-insensitive canonical DM key resolution via Store.FindPlayerByName
+                ns.Store.RecordMessage("hey", "Borin-Camelot", "Whisper", "Whisper", "Player-1-0001", 901)
+                local _, _, wMeta = ns.Actions.ExecuteSlashCommand("/w borin hello")
+                T.assertEqual(wMeta.threadId, "dm:Borin-Camelot", "/w borin resolves canonical stored dm:Borin-Camelot key")
+
                 _G.C_Timer = nil
             end,
         },

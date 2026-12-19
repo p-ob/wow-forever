@@ -239,6 +239,146 @@ local PACED_CHAT_TYPES = {
 }
 local CHUNK_PACE_SECONDS = 0.35
 
+---@class SquawkerDeferredBatch
+---@field threadId? string
+---@field prefix? string
+
+---@class SquawkerPacedEntry
+---@field text string
+---@field sendFn fun(chunkText: string): boolean
+---@field batch SquawkerDeferredBatch
+
+---@class SquawkerPacedQueue
+---@field entries SquawkerPacedEntry[]
+---@field timerActive boolean
+
+---@type table<string, SquawkerPacedQueue>
+local pacedQueues = {}
+
+---@type SquawkerDeferredBatch?
+local lastDeferredBatch = nil
+
+---@param batch SquawkerDeferredBatch
+---@param failedChunks string[]
+local function notifyDeferredFailure(batch, failedChunks)
+    if #failedChunks == 0 then
+        return
+    end
+    Util.Print("Could not send deferred message part(s); remaining text was kept in the input box.")
+    if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.HandleDeferredSendFailure then
+        ns.UI.ChatWindow.HandleDeferredSendFailure(batch.threadId, failedChunks, batch.prefix)
+    end
+end
+
+---@param destKey string
+local function scheduleQueueDrain(destKey)
+    local q = pacedQueues[destKey]
+    if not q or q.timerActive or #q.entries == 0 then
+        return
+    end
+    if not (C_Timer and C_Timer.After) then
+        return
+    end
+    q.timerActive = true
+    C_Timer.After(CHUNK_PACE_SECONDS, function()
+        local cur = pacedQueues[destKey]
+        if not cur then
+            return
+        end
+        cur.timerActive = false
+        local item = table.remove(cur.entries, 1)
+        if not item then
+            pacedQueues[destKey] = nil
+            return
+        end
+
+        local inLockdown = (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) and true or false
+        local sentOk = false
+        if not inLockdown then
+            sentOk = item.sendFn(item.text) and true or false
+        end
+
+        if not sentOk then
+            ---@type SquawkerDeferredBatch[]
+            local batchOrder = { item.batch }
+            ---@type table<SquawkerDeferredBatch, string[]>
+            local failedByBatch = { [item.batch] = { item.text } }
+
+            if inLockdown then
+                while #cur.entries > 0 do
+                    local nextItem = table.remove(cur.entries, 1)
+                    if not failedByBatch[nextItem.batch] then
+                        failedByBatch[nextItem.batch] = {}
+                        table.insert(batchOrder, nextItem.batch)
+                    end
+                    table.insert(failedByBatch[nextItem.batch], nextItem.text)
+                end
+            else
+                local i = 1
+                while i <= #cur.entries do
+                    if cur.entries[i].batch == item.batch then
+                        local sameItem = table.remove(cur.entries, i)
+                        table.insert(failedByBatch[item.batch], sameItem.text)
+                    else
+                        i = i + 1
+                    end
+                end
+            end
+
+            for bi = 1, #batchOrder do
+                local b = batchOrder[bi]
+                notifyDeferredFailure(b, failedByBatch[b])
+            end
+        end
+
+        if #cur.entries > 0 then
+            scheduleQueueDrain(destKey)
+        else
+            pacedQueues[destKey] = nil
+        end
+    end)
+end
+
+---@param destKey string
+---@return boolean
+function Actions.HasPendingPacedSend(destKey)
+    local q = pacedQueues[destKey]
+    return q ~= nil and #q.entries > 0
+end
+
+---@param destKey string
+---@param chunks string[]
+---@param startIndex integer
+---@param sendFn fun(chunkText: string): boolean
+function Actions.EnqueuePacedChunks(destKey, chunks, startIndex, sendFn)
+    local q = pacedQueues[destKey]
+    if not q then
+        q = { entries = {}, timerActive = false }
+        pacedQueues[destKey] = q
+    end
+    ---@type SquawkerDeferredBatch
+    local batch = { threadId = nil, prefix = nil }
+    lastDeferredBatch = batch
+    for i = startIndex, #chunks do
+        table.insert(q.entries, {
+            text = chunks[i],
+            sendFn = sendFn,
+            batch = batch,
+        })
+    end
+    scheduleQueueDrain(destKey)
+end
+
+---@param threadId? string
+---@param prefix? string
+function Actions.BindDeferredSendContext(threadId, prefix)
+    if lastDeferredBatch then
+        lastDeferredBatch.threadId = threadId
+        lastDeferredBatch.prefix = prefix
+        lastDeferredBatch = nil
+    end
+end
+
 ---@param message string
 ---@param chatType string
 ---@param target? string|integer
@@ -246,6 +386,7 @@ local CHUNK_PACE_SECONDS = 0.35
 ---@param allowLeadingSlash? boolean
 ---@return boolean sent, string? unsentRemainder
 function Actions.SendChat(message, chatType, target, languageID, allowLeadingSlash)
+    lastDeferredBatch = nil
     local trimmed = Util.Trim(message)
     if trimmed == "" then
         return false
@@ -280,17 +421,31 @@ function Actions.SendChat(message, chatType, target, languageID, allowLeadingSla
 
     if C_ChatInfo and C_ChatInfo.SendChatMessage then
         local targetStr = resolvedTarget and tostring(resolvedTarget) or nil
-        if #expanded <= 255 then
-            local ok = pcall(C_ChatInfo.SendChatMessage, expanded, chatType, langArg, targetStr)
+        local destKey = chatType .. ":" .. (targetStr or "")
+        local chunks = (#expanded > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(expanded, 255) or { expanded }
+        local function sendOne(chunkText)
+            if not (C_ChatInfo and C_ChatInfo.SendChatMessage) then
+                return false
+            end
+            local ok = pcall(C_ChatInfo.SendChatMessage, chunkText, chatType, langArg, targetStr)
             return ok and true or false
         end
-        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(expanded, 255) or { expanded:sub(1, 255) }
+
+        -- Serialize behind any already-queued paced chunks for this destination
+        if PACED_CHAT_TYPES[chatType] and Actions.HasPendingPacedSend(destKey) and C_Timer and C_Timer.After then
+            Actions.EnqueuePacedChunks(destKey, chunks, 1, sendOne)
+            return true
+        end
+
+        if #chunks == 1 then
+            return sendOne(chunks[1])
+        end
+
         local canPace = (#chunks >= 3) and (PACED_CHAT_TYPES[chatType] == true) and (C_Timer ~= nil and C_Timer.After ~= nil)
         local syncLimit = canPace and 2 or #chunks
         local sentCount = 0
         for i = 1, syncLimit do
-            local ok = pcall(C_ChatInfo.SendChatMessage, chunks[i], chatType, langArg, targetStr)
-            if ok then
+            if sendOne(chunks[i]) then
                 sentCount = sentCount + 1
             else
                 break
@@ -308,18 +463,7 @@ function Actions.SendChat(message, chatType, target, languageID, allowLeadingSla
             return false
         end
         if canPace then
-            for i = syncLimit + 1, #chunks do
-                local chunkText = chunks[i]
-                local delay = CHUNK_PACE_SECONDS * (i - syncLimit)
-                C_Timer.After(delay, function()
-                    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
-                        return
-                    end
-                    if C_ChatInfo and C_ChatInfo.SendChatMessage then
-                        pcall(C_ChatInfo.SendChatMessage, chunkText, chatType, langArg, targetStr)
-                    end
-                end)
-            end
+            Actions.EnqueuePacedChunks(destKey, chunks, syncLimit + 1, sendOne)
             return true
         end
         return sentCount > 0
@@ -471,15 +615,17 @@ function Actions.ExecuteSlashCommand(text)
     end
 
     -- 3. Chat channel shorthands (/s, /y, /p, /ra, /rw, /i, /bg, /g, /o, /w, /r, /1../9)
+    ---@param prefix string
     ---@param rawArgs string
     ---@param chatType string
     ---@param target? string|integer
     ---@param remainder? string
     ---@return SquawkerSlashSendMeta
-    local function buildSlashMeta(rawArgs, chatType, target, remainder)
+    local function buildSlashMeta(prefix, rawArgs, chatType, target, remainder)
         local expandedArgs = Util.ExpandChatTokens and Util.ExpandChatTokens(Util.Trim(rawArgs)) or Util.Trim(rawArgs)
         local threadId = nil
         local channelName = nil
+        local homeCat, instCat = Util.GetPartyCategories()
         if chatType == "GUILD" then
             threadId = "channel:Guild"
             channelName = "Guild"
@@ -490,16 +636,24 @@ function Actions.ExecuteSlashCommand(text)
             threadId = "channel:Local"
             channelName = (chatType == "YELL") and "Yell" or "Local"
         elseif chatType == "RAID_WARNING" then
-            local ap = Store and Store.GetActiveParty and Store.GetActiveParty() or nil
+            local ap = Store and Store.GetActiveParty and Store.GetActiveParty(homeCat) or nil
             threadId = ap and ("party:" .. ap.id) or nil
             channelName = "RaidWarning"
         elseif chatType == "PARTY" or chatType == "RAID" or chatType == "INSTANCE_CHAT" then
-            local instCat = _G["LE_PARTY_CATEGORY_INSTANCE"] or (Enum and Enum.PartyCategory and Enum.PartyCategory.Instance) or 2
-            local ap = Store and Store.GetActiveParty and Store.GetActiveParty(chatType == "INSTANCE_CHAT" and instCat or nil) or nil
+            local targetCat = (chatType == "INSTANCE_CHAT") and instCat or homeCat
+            local ap = Store and Store.GetActiveParty and Store.GetActiveParty(targetCat) or nil
             threadId = ap and ("party:" .. ap.id) or nil
             channelName = (chatType == "RAID") and "Raid" or ((chatType == "INSTANCE_CHAT") and "Instance" or "Party")
         elseif chatType == "WHISPER" then
-            local dmKey = (type(target) == "string" and target ~= "") and Util.NormalizePlayer(target) or nil
+            local dmKey = nil
+            if type(target) == "string" and target ~= "" then
+                local normKey, shortTarget = Util.NormalizePlayer(target)
+                local resolved = Store and Store.FindPlayerByName and Store.FindPlayerByName(normKey) or nil
+                if not resolved and shortTarget and shortTarget ~= "" then
+                    resolved = Store and Store.FindPlayerByName and Store.FindPlayerByName(shortTarget) or nil
+                end
+                dmKey = resolved or normKey
+            end
             threadId = dmKey and ("dm:" .. dmKey) or nil
             channelName = "Whisper"
         elseif chatType == "BNET" then
@@ -523,6 +677,7 @@ function Actions.ExecuteSlashCommand(text)
         return {
             text = expandedArgs,
             unsentBody = (type(remainder) == "string" and remainder ~= "") and remainder or nil,
+            prefix = prefix,
             chatType = chatType,
             target = target,
             threadId = threadId,
@@ -531,7 +686,7 @@ function Actions.ExecuteSlashCommand(text)
     end
 
     local function withSlashSend(prefix, rawArgs, chatType, target, ok, remainder)
-        local meta = ok and buildSlashMeta(rawArgs, chatType, target, remainder) or nil
+        local meta = ok and buildSlashMeta(prefix, rawArgs, chatType, target, remainder) or nil
         if type(remainder) == "string" and remainder ~= "" then
             return true, prefix .. " " .. remainder, meta
         end

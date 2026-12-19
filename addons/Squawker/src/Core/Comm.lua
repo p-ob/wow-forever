@@ -891,7 +891,7 @@ end
 
 ---Resolves the addon comm `(channel, target)` for an outgoing packet on `threadId`.
 ---@param threadId? string
----@param opts? { allChatTarget?: { chatType?: string } }
+---@param opts? { allChatTarget?: { chatType?: string }, chatType?: string }
 ---@return "WHISPER"|"PARTY"|"RAID"|"INSTANCE_CHAT"|"GUILD"|"OFFICER"|"BNET"|nil channel, string|integer|nil target
 function Comm.ResolveThreadOutgoingTarget(threadId, opts)
     local kind, val = Comm.ParseThreadId(threadId)
@@ -918,6 +918,12 @@ function Comm.ResolveThreadOutgoingTarget(threadId, opts)
         local party = Store and Store.GetPartyById and Store.GetPartyById(val) or nil
         if not party or not party.active then
             return nil, nil
+        end
+        local explicit = opts and opts.chatType
+        if explicit == "PARTY" or explicit == "RAID" or explicit == "INSTANCE_CHAT" then
+            return explicit, nil
+        elseif explicit == "RAID_WARNING" then
+            return party.isRaid and "RAID" or "PARTY", nil
         end
         local _, instCat = Util.GetPartyCategories()
         if party.category == instCat then

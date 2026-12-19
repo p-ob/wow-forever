@@ -505,20 +505,30 @@ function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID, allowLeadingS
     local expanded = Util.ExpandChatTokens and Util.ExpandChatTokens(trimmed) or trimmed
 
     if C_BattleNet and C_BattleNet.SendWhisper then
-        if #expanded <= 255 then
-            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, expanded)
-            if ok and sent ~= false then
-                return true
+        local destKey = "BNET:" .. tostring(targetId)
+        local chunks = (#expanded > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(expanded, 255) or { expanded }
+        local function sendOne(chunkText)
+            if not (C_BattleNet and C_BattleNet.SendWhisper) then
+                return false
             end
-            return false
+            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, chunkText)
+            return (ok and sent ~= false) and true or false
         end
-        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(expanded, 255) or { expanded:sub(1, 255) }
-        local canPace = (#chunks >= 3) and (C_Timer ~= nil and C_Timer.After ~= nil)
+
+        if Actions.HasPendingPacedSend and Actions.HasPendingPacedSend(destKey) and Actions.EnqueuePacedChunks and C_Timer and C_Timer.After then
+            Actions.EnqueuePacedChunks(destKey, chunks, 1, sendOne)
+            return true
+        end
+
+        if #chunks == 1 then
+            return sendOne(chunks[1])
+        end
+
+        local canPace = (#chunks >= 3) and (Actions.EnqueuePacedChunks ~= nil) and (C_Timer ~= nil and C_Timer.After ~= nil)
         local syncLimit = canPace and 2 or #chunks
         local sentCount = 0
         for i = 1, syncLimit do
-            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, chunks[i])
-            if ok and sent ~= false then
+            if sendOne(chunks[i]) then
                 sentCount = sentCount + 1
             else
                 break
@@ -536,18 +546,7 @@ function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID, allowLeadingS
             return false
         end
         if canPace then
-            for i = syncLimit + 1, #chunks do
-                local chunkText = chunks[i]
-                local delay = 0.35 * (i - syncLimit)
-                C_Timer.After(delay, function()
-                    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
-                        return
-                    end
-                    if C_BattleNet and C_BattleNet.SendWhisper then
-                        pcall(C_BattleNet.SendWhisper, targetId, chunkText)
-                    end
-                end)
-            end
+            Actions.EnqueuePacedChunks(destKey, chunks, syncLimit + 1, sendOne)
             return true
         end
         return sentCount > 0

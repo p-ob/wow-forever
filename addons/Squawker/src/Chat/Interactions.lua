@@ -576,7 +576,7 @@ end
 ---@param threadId string
 ---@param sentText string
 ---@param targetRef SquawkerReplyTarget
----@param opts? { timestamp?: integer, allChatTarget?: { chatType?: string } }
+---@param opts? { timestamp?: integer, allChatTarget?: { chatType?: string }, chatType?: string }
 ---@return boolean sent, string? replyMsgId
 function Interactions.SendReplyLink(threadId, sentText, targetRef, opts)
     if type(threadId) ~= "string" or threadId == "" or type(sentText) ~= "string" or type(targetRef) ~= "table" then
@@ -754,7 +754,7 @@ end
 ---so Squawker peers (and your own echo) still render clickable spell tooltips when WoW strips `|Hspell:` links.
 ---@param threadId string
 ---@param sentText string
----@param opts? { timestamp?: integer, allChatTarget?: { chatType?: string } }
+---@param opts? { timestamp?: integer, allChatTarget?: { chatType?: string }, chatType?: string }
 ---@return boolean sent, string? msgId
 function Interactions.SendSpellLinks(threadId, sentText, opts)
     if type(threadId) ~= "string" or threadId == "" or type(sentText) ~= "string" or sentText == "" then

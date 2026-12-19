@@ -1089,6 +1089,7 @@
 ---@class SquawkerSlashSendMeta
 ---@field text string
 ---@field unsentBody? string
+---@field prefix? string
 ---@field chatType string
 ---@field target? string|integer
 ---@field threadId? string
@@ -1235,6 +1236,9 @@
 ---@field GetJoinedChannelInfo fun(channelName: string): SquawkerJoinedChannelInfo?
 ---@field GetAvailableSendTargets fun(): SquawkerSendTarget[]
 ---@field SendChat fun(message: string, chatType: string, target?: string|integer, languageID?: integer, allowLeadingSlash?: boolean): boolean, string?
+---@field HasPendingPacedSend fun(destKey: string): boolean
+---@field EnqueuePacedChunks fun(destKey: string, chunks: string[], startIndex: integer, sendFn: fun(chunkText: string): boolean)
+---@field BindDeferredSendContext fun(threadId?: string, prefix?: string)
 ---@field ExecuteSlashCommand fun(text: string): boolean, string?, SquawkerSlashSendMeta?
 ---@field SendWhisper fun(playerKey: string, player?: SquawkerPlayer, text: string): boolean, string?
 ---@field SendGroupChat fun(text: string, category?: integer): boolean, string?
@@ -1366,6 +1370,8 @@
 ---@field BuildPartyRulesMenuItems? fun(party?: SquawkerPartyThread): SquawkerContextMenuItem[]
 ---@field ValidateAllChatTarget? fun()
 ---@field AddPendingSend? fun(threadId: string, text: string, channelName?: string, langName?: string)
+---@field RemovePendingSends? fun(threadId?: string, texts: string[])
+---@field HandleDeferredSendFailure? fun(threadId?: string, failedChunks: string[], prefix?: string)
 ---@field ConsumePendingSend? fun(threadId: string, text: string): boolean
 ---@field LayoutPartyTabBar? fun()
 ---@field ResolveCursorLink? fun(): string?
