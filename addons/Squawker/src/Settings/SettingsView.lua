@@ -223,6 +223,9 @@ local state = {
     confirmToken = 0,
     baseContentHeight = 0,
     contentHeight = 0,
+    panel = nil,
+    categoryID = nil,
+    registered = false,
 }
 
 ---@param list number[]
@@ -546,10 +549,13 @@ local function updateScrollLayout()
 end
 
 function SettingsWindow.Refresh()
-    if not ui.parentPane or not ui.parentPane:IsShown() then
+    if not ui.parentPane then
         return
     end
-    if ns.UI and ns.UI.MainWindow and not ns.UI.MainWindow.IsTabVisible("settings") then
+    if state.panel and not state.panel:IsShown() then
+        return
+    end
+    if not ui.parentPane:IsShown() then
         return
     end
 
@@ -748,22 +754,34 @@ function SettingsWindow.Refresh()
     end
 end
 
-function SettingsWindow.Show()
-    if ns.UI and ns.UI.MainWindow then
-        ns.UI.MainWindow.OpenTab("settings")
+function SettingsWindow.Open()
+    SettingsWindow.Init()
+    SettingsWindow.Refresh()
+
+    ---@type any
+    local blizzSettings = _G["Settings"]
+    if state.categoryID and type(blizzSettings) == "table" and type(blizzSettings.OpenToCategory) == "function" then
+        pcall(blizzSettings.OpenToCategory, state.categoryID)
+        return
     end
+    if state.panel and type(_G.InterfaceOptionsFrame_OpenToCategory) == "function" then
+        pcall(_G.InterfaceOptionsFrame_OpenToCategory, state.panel)
+        return
+    end
+    Util.Print("Open Esc -> Options -> AddOns -> Squawker to configure settings.")
+end
+
+function SettingsWindow.Show()
+    SettingsWindow.Open()
 end
 
 function SettingsWindow.Hide()
-    if ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.GetActiveTab() == "settings" then
-        ns.UI.MainWindow.ToggleTab("settings")
-    end
+    Widgets.HideContextMenu()
+    resetConfirmState()
 end
 
 function SettingsWindow.Toggle()
-    if ns.UI and ns.UI.MainWindow then
-        ns.UI.MainWindow.ToggleTab("settings")
-    end
+    SettingsWindow.Open()
 end
 
 function SettingsWindow.OnActivate()
@@ -781,31 +799,50 @@ function SettingsWindow.OnSizeChanged()
     updateScrollLayout()
 end
 
-local function tryRegisterBlizzardAddOnCategory()
-    local blizzSettings = _G["Settings"]
-    if type(blizzSettings) ~= "table" or not blizzSettings.RegisterCanvasLayoutCategory or not blizzSettings.RegisterAddOnCategory then
+---@return Frame?
+function SettingsWindow.GetPanel()
+    return state.panel
+end
+
+---@return any
+function SettingsWindow.GetCategoryID()
+    return state.categoryID
+end
+
+function SettingsWindow.ResetForTest()
+    ui = {}
+    state.confirmResetAll = false
+    state.confirmToken = 0
+    state.baseContentHeight = 0
+    state.contentHeight = 0
+    state.panel = nil
+    state.categoryID = nil
+    state.registered = false
+end
+
+local function registerCanvasCategory(canvas)
+    if state.registered then
         return
     end
-    local canvas = CreateFrame("Frame")
-    local title = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", canvas, "TOPLEFT", 16, -16)
-    title:SetText("Squawker")
-
-    local desc = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    desc:SetText("Configure Squawker Chat, window opacity, minimap launcher, and storage limits.")
-
-    local openBtn = CreateFrame("Button", nil, canvas, "UIPanelButtonTemplate")
-    openBtn:SetSize(180, 26)
-    openBtn:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
-    openBtn:SetText("Open Squawker Settings")
-    openBtn:SetScript("OnClick", function()
-        SettingsWindow.Show()
-    end)
-
-    local ok, category = pcall(blizzSettings.RegisterCanvasLayoutCategory, canvas, "Squawker")
-    if ok and category then
-        pcall(blizzSettings.RegisterAddOnCategory, category)
+    ---@type any
+    local blizzSettings = _G["Settings"]
+    if type(blizzSettings) == "table"
+        and type(blizzSettings.RegisterCanvasLayoutCategory) == "function"
+        and type(blizzSettings.RegisterAddOnCategory) == "function"
+    then
+        local ok, category = pcall(blizzSettings.RegisterCanvasLayoutCategory, canvas, "Squawker", "Squawker")
+        if ok and category then
+            pcall(blizzSettings.RegisterAddOnCategory, category)
+            if type(category.GetID) == "function" then
+                state.categoryID = category:GetID()
+            else
+                state.categoryID = category.ID
+            end
+            state.registered = true
+        end
+    elseif type(_G.InterfaceOptions_AddCategory) == "function" then
+        pcall(_G.InterfaceOptions_AddCategory, canvas)
+        state.registered = true
     end
 end
 
@@ -1627,10 +1664,44 @@ function SettingsWindow.Mount(parentPane)
     state.baseContentHeight = ui.lowerContentBaseY + ly + 24 + BOTTOM_PADDING
     state.contentHeight = state.baseContentHeight
 
-    tryRegisterBlizzardAddOnCategory()
     updateScrollLayout()
 end
 
 function SettingsWindow.Init()
-    -- Mounted inside MainWindow during MainWindow.Init()
+    if state.panel then
+        registerCanvasCategory(state.panel)
+        return
+    end
+
+    ---@type any
+    local canvas = CreateFrame("Frame", "SquawkerOptionsPanel", _G.UIParent)
+    canvas.name = "Squawker"
+
+    local title = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", canvas, "TOPLEFT", 16, -14)
+    title:SetText("Squawker")
+
+    local subtitle = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    subtitle:SetText("Configure chat appearance, notifications, social features, Blizzard UI integration, and storage (/squawk settings).")
+
+    local body = CreateFrame("Frame", nil, canvas)
+    body:SetPoint("TOPLEFT", canvas, "TOPLEFT", 8, -56)
+    body:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -8, 8)
+
+    state.panel = canvas
+    SettingsWindow.Mount(body)
+
+    canvas:SetScript("OnShow", function()
+        SettingsWindow.OnActivate()
+    end)
+    canvas:SetScript("OnHide", function()
+        SettingsWindow.OnDeactivate()
+    end)
+    canvas:SetScript("OnSizeChanged", function()
+        SettingsWindow.OnSizeChanged()
+    end)
+
+    registerCanvasCategory(canvas)
+    SettingsWindow.Refresh()
 end

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- Mounted Squawker's Settings directly into WoW's native **Esc → Options → AddOns → Squawker** panel instead of a custom in-window Settings tab; clicking the title-bar gear icon or running `/squawk settings` now jumps straight to the native Blizzard Options panel (#232).
+
 ### Added
 - Expanded chat compose autocomplete with a compact suggestion popover supporting `@mentions`, online/recent Battle.net friends in `/w` (selecting opens their Battle.net DM), `/squawk` subcommands, built-in slash commands & common emotes, and dynamically registered addon slash commands, with `Up`/`Down`, `Tab`, `Enter`, `Escape`, and mouse selection (#211).
 - Brought **Social → Guild → Chat** to parity with the main Chat window: added the **Insert Link** (`+`) picker button, in-thread search filter, compose byte/chunk counter (`N/255` and multi-message chunk count up to 1,000 bytes), **Copy Message** and **Echo to Blizzard Chat (Report)** context actions, and self-mention/watchlist keyword highlighting (#208).

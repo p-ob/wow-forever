@@ -5,6 +5,28 @@ local Safe = POBCore.Safe
 
 local DB_VERSION = 2
 
+---@type BankerSettings
+local DEFAULT_SETTINGS = {
+    showZeroBankCount = true,
+    showAltCounts = true,
+    showGuildBankCount = true,
+    showBankButtons = true,
+}
+
+---@param settings table
+---@return BankerSettings
+local function ensureSettings(settings)
+    if type(settings) ~= "table" then
+        settings = {}
+    end
+    for k, v in pairs(DEFAULT_SETTINGS) do
+        if settings[k] == nil then
+            settings[k] = v
+        end
+    end
+    return settings
+end
+
 ---@class BankerStore
 local Store = {}
 ns.Store = Store
@@ -247,6 +269,7 @@ function Store.Init()
             version = DB_VERSION,
             characters = {},
             guildBanks = {},
+            settings = ensureSettings({}),
         }
         _G.BankerDB = db
     else
@@ -259,6 +282,7 @@ function Store.Init()
         if type(db.guildBanks) ~= "table" then
             db.guildBanks = {}
         end
+        db.settings = ensureSettings(db.settings)
     end
 
     local identity = readCurrentCharacterInfo()
@@ -504,12 +528,73 @@ function Store.GetGuildBankCount(guildKey, itemID)
     return total
 end
 
+---@return BankerSettings
+function Store.GetSettings()
+    local db = Store.Init()
+    db.settings = ensureSettings(db.settings)
+    return db.settings
+end
+
+---@param key string
+---@return boolean
+function Store.GetSetting(key)
+    local settings = Store.GetSettings()
+    if settings[key] ~= nil then
+        return settings[key] == true
+    end
+    return DEFAULT_SETTINGS[key] == true
+end
+
+---@param key string
+---@param value boolean
+function Store.SetSetting(key, value)
+    if DEFAULT_SETTINGS[key] == nil then
+        return
+    end
+    local settings = Store.GetSettings()
+    settings[key] = value and true or false
+end
+
+function Store.ResetSettings()
+    local db = Store.Init()
+    db.settings = ensureSettings({})
+end
+
+---@return integer charCount, integer guildCount, boolean currentScanned
+function Store.GetCacheSummary()
+    local db = Store.Init()
+    local chars = 0
+    for _, record in pairs(db.characters) do
+        if type(record) == "table" and (record.lastBankScan ~= nil or (type(record.bankItems) == "table" and next(record.bankItems) ~= nil)) then
+            chars = chars + 1
+        end
+    end
+    local guilds = 0
+    for _, record in pairs(db.guildBanks) do
+        if type(record) == "table" and type(record.tabs) == "table" and next(record.tabs) ~= nil then
+            guilds = guilds + 1
+        end
+    end
+    return chars, guilds, Store.HasScannedBank()
+end
+
+function Store.ClearCache()
+    local db = Store.Init()
+    db.characters = {}
+    db.guildBanks = {}
+    local identity = readCurrentCharacterInfo()
+    if identity then
+        ensureCharacterRecord(db, identity)
+    end
+end
+
 function Store.Reset()
     cachedIdentity = nil
     _G.BankerDB = {
         version = DB_VERSION,
         characters = {},
         guildBanks = {},
+        settings = ensureSettings({}),
     }
     _G.BankerCharDB = nil
 end

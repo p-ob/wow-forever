@@ -146,51 +146,60 @@ function Tooltip.OnTooltipItem(tooltip, data)
     end
 
     local count = ns.Scanner.GetBankCount(itemID)
-    if hasDoubleLine then
-        if count > 0 then
-            tooltip:AddDoubleLine(
-                "In Bank",
-                tostring(count),
-                COLOR_ACTIVE_LABEL_R, COLOR_ACTIVE_LABEL_G, COLOR_ACTIVE_LABEL_B,
-                COLOR_ACTIVE_VALUE_R, COLOR_ACTIVE_VALUE_G, COLOR_ACTIVE_VALUE_B
-            )
-        else
-            tooltip:AddDoubleLine(
-                "In Bank",
-                "0",
-                COLOR_EMPTY_R, COLOR_EMPTY_G, COLOR_EMPTY_B,
-                COLOR_EMPTY_R, COLOR_EMPTY_G, COLOR_EMPTY_B
-            )
-        end
-    else
-        tooltip:AddLine(Tooltip.FormatLine(count), 1, 1, 1)
-    end
-
-    local altEntries, altTotal = ns.Store.GetAltBankCounts(itemID)
-    if altTotal > 0 then
+    local showZero = (not ns.Store.GetSetting) or ns.Store.GetSetting("showZeroBankCount")
+    if count > 0 or showZero then
         if hasDoubleLine then
-            tooltip:AddDoubleLine(
-                "On Alts",
-                Tooltip.FormatAltSummary(altEntries, altTotal),
-                COLOR_ALT_LABEL_R, COLOR_ALT_LABEL_G, COLOR_ALT_LABEL_B,
-                COLOR_ACTIVE_VALUE_R, COLOR_ACTIVE_VALUE_G, COLOR_ACTIVE_VALUE_B
-            )
+            if count > 0 then
+                tooltip:AddDoubleLine(
+                    "In Bank",
+                    tostring(count),
+                    COLOR_ACTIVE_LABEL_R, COLOR_ACTIVE_LABEL_G, COLOR_ACTIVE_LABEL_B,
+                    COLOR_ACTIVE_VALUE_R, COLOR_ACTIVE_VALUE_G, COLOR_ACTIVE_VALUE_B
+                )
+            else
+                tooltip:AddDoubleLine(
+                    "In Bank",
+                    "0",
+                    COLOR_EMPTY_R, COLOR_EMPTY_G, COLOR_EMPTY_B,
+                    COLOR_EMPTY_R, COLOR_EMPTY_G, COLOR_EMPTY_B
+                )
+            end
         else
-            tooltip:AddLine(Tooltip.FormatAltLine(altEntries, altTotal), 1, 1, 1)
+            tooltip:AddLine(Tooltip.FormatLine(count), 1, 1, 1)
         end
     end
 
-    local guildCount = ns.GuildBankScanner and ns.GuildBankScanner.GetGuildBankCount(itemID) or 0
-    if guildCount > 0 then
-        if hasDoubleLine then
-            tooltip:AddDoubleLine(
-                "In Guild Bank",
-                tostring(guildCount),
-                COLOR_GUILD_LABEL_R, COLOR_GUILD_LABEL_G, COLOR_GUILD_LABEL_B,
-                COLOR_ACTIVE_VALUE_R, COLOR_ACTIVE_VALUE_G, COLOR_ACTIVE_VALUE_B
-            )
-        else
-            tooltip:AddLine(Tooltip.FormatGuildLine(guildCount), 1, 1, 1)
+    local showAlts = (not ns.Store.GetSetting) or ns.Store.GetSetting("showAltCounts")
+    if showAlts then
+        local altEntries, altTotal = ns.Store.GetAltBankCounts(itemID)
+        if altTotal > 0 then
+            if hasDoubleLine then
+                tooltip:AddDoubleLine(
+                    "On Alts",
+                    Tooltip.FormatAltSummary(altEntries, altTotal),
+                    COLOR_ALT_LABEL_R, COLOR_ALT_LABEL_G, COLOR_ALT_LABEL_B,
+                    COLOR_ACTIVE_VALUE_R, COLOR_ACTIVE_VALUE_G, COLOR_ACTIVE_VALUE_B
+                )
+            else
+                tooltip:AddLine(Tooltip.FormatAltLine(altEntries, altTotal), 1, 1, 1)
+            end
+        end
+    end
+
+    local showGuild = (not ns.Store.GetSetting) or ns.Store.GetSetting("showGuildBankCount")
+    if showGuild then
+        local guildCount = ns.GuildBankScanner and ns.GuildBankScanner.GetGuildBankCount(itemID) or 0
+        if guildCount > 0 then
+            if hasDoubleLine then
+                tooltip:AddDoubleLine(
+                    "In Guild Bank",
+                    tostring(guildCount),
+                    COLOR_GUILD_LABEL_R, COLOR_GUILD_LABEL_G, COLOR_GUILD_LABEL_B,
+                    COLOR_ACTIVE_VALUE_R, COLOR_ACTIVE_VALUE_G, COLOR_ACTIVE_VALUE_B
+                )
+            else
+                tooltip:AddLine(Tooltip.FormatGuildLine(guildCount), 1, 1, 1)
+            end
         end
     end
 end

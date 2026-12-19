@@ -55,6 +55,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
         ns.Store.Init()
         ns.Tooltip.Init()
+        if ns.SettingsUI then
+            ns.SettingsUI.Init()
+        end
         ns.Commands.Register()
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.Store.Init()
@@ -69,6 +72,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         ns.Scanner.SetBankOpen(true)
         ns.Scanner.ScanBank()
         ns.BankButton.Refresh()
+        if ns.SettingsUI then
+            ns.SettingsUI.Refresh()
+        end
     elseif event == "BANKFRAME_CLOSED" then
         buttonRefreshPending = false
         ns.Depositor.Cancel()

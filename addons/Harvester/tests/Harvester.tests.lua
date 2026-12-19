@@ -292,6 +292,9 @@ local function loadHarvester(overrides)
         end,
     }
     _G.SlashCmdList = {}
+    _G.Settings = nil
+    _G.InterfaceOptions_AddCategory = nil
+    _G.InterfaceOptionsFrame_OpenToCategory = nil
     _G.UIParent = makeMockFrame("Frame", "UIParent", nil)
     _G.Minimap = makeMockFrame("Frame", "Minimap", _G.UIParent)
     _G.GameTooltip = makeMockFrame("GameTooltip", "GameTooltip", _G.UIParent)
@@ -519,6 +522,7 @@ local function loadHarvester(overrides)
         "FarmHUD.lua",
         "Vision.lua",
         "UI.lua",
+        "SettingsUI.lua",
         "Commands.lua",
         "Events.lua",
     }
@@ -1528,6 +1532,68 @@ return function(T)
                 T.assertNil(_G.HarvesterDB.filterMode, "clears restored legacy filterMode even when HarvesterCharDB already exists")
                 T.assertEqual(ns.Store.GetFilterMode(), "herbalism", "preserves existing HarvesterCharDB.filterMode")
                 T.assertTrue(ns.Professions.ShouldShowCategory("herbalism", ns.Store.GetDB()), "filtering uses HarvesterCharDB, not stale account field")
+            end,
+        },
+        {
+            name = "SettingsUI registers native Blizzard Options panel and wires /hv settings, header gear button, and controls",
+            fn = function()
+                local ns = loadHarvester()
+                local registeredPanel = nil
+                local addedCategory = nil
+                local openedCategoryID = nil
+                _G.Settings = {
+                    RegisterCanvasLayoutCategory = function(panel, name)
+                        registeredPanel = panel
+                        return {
+                            name = name,
+                            GetID = function() return 55 end,
+                        }
+                    end,
+                    RegisterAddOnCategory = function(cat)
+                        addedCategory = cat
+                    end,
+                    OpenToCategory = function(id)
+                        openedCategoryID = id
+                    end,
+                }
+
+                ns.UI.Init()
+                ns.SettingsUI.Init()
+
+                T.assertTrue(registeredPanel ~= nil, "registers Harvester canvas with Blizzard Settings")
+                T.assertTrue(addedCategory ~= nil, "adds Harvester category to Blizzard AddOns")
+                T.assertEqual(ns.SettingsUI.GetCategoryID(), 55, "captures category ID")
+
+                -- /hv settings opens Blizzard Options straight to Harvester
+                ns.Commands.Handle("settings")
+                T.assertEqual(openedCategoryID, 55, "/hv settings opens Harvester category")
+
+                -- Header gear button also opens Harvester category
+                openedCategoryID = nil
+                local mainFrame = ns.UI.GetFrame()
+                T.assertTrue(mainFrame ~= nil and mainFrame._settingsBtn ~= nil, "header gear button exists")
+                mainFrame._settingsBtn:GetScript("OnClick")(mainFrame._settingsBtn)
+                T.assertEqual(openedCategoryID, 55, "header gear button opens Harvester category")
+
+                -- Interactive controls on the Options panel update Store + HUD
+                local p = ns.SettingsUI.GetPanel()
+                p.filterButtons[3]:GetScript("OnClick")(p.filterButtons[3]) -- Mining
+                T.assertEqual(ns.Store.GetFilterMode(), "mining", "filter button sets per-character filterMode")
+
+                p.toggles["showWorldMapPins"]:GetScript("OnClick")(p.toggles["showWorldMapPins"])
+                T.assertFalse(ns.Store.GetDB().showWorldMapPins, "checkbox toggles showWorldMapPins")
+
+                p.toggles["shareEnabled"]:GetScript("OnClick")(p.toggles["shareEnabled"])
+                T.assertFalse(ns.Store.GetDB().shareEnabled, "checkbox toggles shareEnabled")
+
+                p.radiusPlusBtn:GetScript("OnClick")(p.radiusPlusBtn)
+                T.assertEqual(ns.Store.GetDB().showRadiusYards, 350, "proximity radius + increments by 50 yd")
+
+                p.cdPlusBtn:GetScript("OnClick")(p.cdPlusBtn)
+                T.assertEqual(ns.Store.GetDB().visitedCooldownSec, 660, "visited cooldown + increments by 60s")
+
+                p.scalePlusBtn:GetScript("OnClick")(p.scalePlusBtn)
+                T.assertEqual(ns.Store.GetDB().hudScale, 1.05, "HUD scale + increments by 0.05")
             end,
         },
     })

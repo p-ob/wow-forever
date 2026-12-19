@@ -14,6 +14,7 @@ A profession-aware gathering helper for **World of Warcraft: Forever** that reme
 - **Farming Route Loops:** Generates an optimized loop through the known nodes in your current zone, draws the route on your World Map, and automatically advances to the next node as you arrive at each spot.
 - **Centered Farming Minimap (FarmHUD):** Toggle a centered minimap overlay with cardinal directions (`N / E / S / W`) that hides the map terrain so native yellow tracking dots shine brightly around your character without blocking mouse clicks in the world.
 - **Gather Vision (`/hv vision`):** Toggle on-screen visibility helpers while farming — adds floating icons and glowing outlines to nearby herbs, ore veins, and chests, flashes a compact on-screen callout with an optional chime when you face a node, and optionally reduces decorative ground clutter while active (automatically restoring your settings when turned off or on logout).
+- **Settings Panel (`Esc → Options → AddOns → Harvester`):** Configure your per-character node filter, map pins, proximity radius, visited cooldown, Waypoint HUD scale and lock, Gather Vision options, and live node sharing from WoW's native AddOns menu — or jump straight there with the gear icon or `/hv settings`.
 - **Player-to-Player Node Sharing:** Automatically shares newly discovered nodes with guildmates and party/raid members who also run Harvester, and lets you push all nodes for a zone with the **Share** button in the Harvester window or `/hv share` (plus `/hv export` / `/hv import` for copying strings outside the game).
 
 ## Quick Start
@@ -30,6 +31,7 @@ A profession-aware gathering helper for **World of Warcraft: Forever** that reme
 Use `/hv` or `/harvester`:
 
 - `/hv` or `/hv ui` — Open or close the Harvester node browser window.
+- `/hv settings` — Open Harvester in **Options → AddOns** *(also `options` or `config`)*.
 - `/hv status` — Show your detected professions, filter mode, node counts, and route status in chat.
 - `/hv route` — Start (or stop) an optimized farming loop in your current zone (`/hv route next`, `/hv route prev`, `/hv route stop`).
 - `/hv nearest` — Point the waypoint HUD to the closest known node in your current zone.

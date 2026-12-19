@@ -35,6 +35,7 @@ end
 local function printHelp()
     ns.Util.Print("Commands (/hv or /harvester):")
     ns.Util.Print("  /hv — Toggle the Harvester node browser window")
+    ns.Util.Print("  /hv settings — Open Harvester in Options -> AddOns")
     ns.Util.Print("  /hv status — Show active professions, zone node counts, and route status")
     ns.Util.Print("  /hv route [next|prev|stop] — Start/stop an optimized farming loop in this zone")
     ns.Util.Print("  /hv nearest — Point the waypoint HUD to the nearest known node")
@@ -87,6 +88,10 @@ function Commands.Handle(msg)
 
     if cmd == "ui" or cmd == "show" or cmd == "open" or cmd == "window" then
         ns.UI.Toggle()
+    elseif cmd == "settings" or cmd == "options" or cmd == "config" then
+        if ns.SettingsUI then
+            ns.SettingsUI.Open()
+        end
     elseif cmd == "help" or cmd == "?" then
         printHelp()
     elseif cmd == "status" then

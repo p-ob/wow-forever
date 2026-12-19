@@ -215,6 +215,8 @@ function WaypointHUD.Refresh()
     if not hudFrame then
         return
     end
+    local db = ns.Store.GetDB()
+    hudFrame:SetScale(db.hudScale or 1.0)
     local target, idx, count = ns.Route.GetCurrentTarget()
     if not target then
         hudFrame:Hide()

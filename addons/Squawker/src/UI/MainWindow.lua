@@ -23,7 +23,7 @@ local ui = {
 }
 
 local state = {
-    activeTab = "chat",       -- "chat" | "social" | "analytics" | "settings"
+    activeTab = "chat",       -- "chat" | "social" | "analytics"
     previousTab = "chat",     -- "chat" | "social" | "analytics"
     isCollapsed = false,
     expandedWidth = Layout.CHAT_WIDTH,
@@ -64,8 +64,6 @@ local function getViewModule(tab)
         return UI.SocialView
     elseif tab == "analytics" then
         return UI.AnalyticsView
-    elseif tab == "settings" then
-        return UI.SettingsView
     end
     return nil
 end
@@ -89,14 +87,6 @@ local function updateNavVisuals()
     for i = 1, #tabs do
         local key = tabs[i]
         Widgets.SetTabActive(ui.navButtons[key], state.activeTab == key)
-    end
-
-    if ui.settingsBtn then
-        local settingsActive = (state.activeTab == "settings")
-        Widgets.SetColor(ui.settingsBtn._bg, settingsActive and Theme.TAB_ACTIVE or { 0.10, 0.08, 0.06, 0.65 })
-        if ui.settingsBtn._accent then
-            ui.settingsBtn._accent:SetShown(settingsActive)
-        end
     end
 end
 
@@ -270,21 +260,17 @@ local function applyCollapsedState(collapsed, skipPersist, skipSound, isCombatAu
     end
 end
 
----@param tab "chat"|"social"|"analytics"|"settings"
+---@param tab "chat"|"social"|"analytics"
 function MainWindow.SetTab(tab)
-    if tab ~= "chat" and tab ~= "social" and tab ~= "analytics" and tab ~= "settings" then
+    if tab ~= "chat" and tab ~= "social" and tab ~= "analytics" then
         tab = "chat"
     end
     local prev = state.activeTab
     if prev ~= tab then
         notifyDeactivate(prev)
-        if prev == "chat" or prev == "social" or prev == "analytics" then
-            state.previousTab = prev
-        end
+        state.previousTab = prev
         state.activeTab = tab
-        if tab == "chat" or tab == "social" or tab == "analytics" then
-            Store.SetMainActiveTab(tab)
-        end
+        Store.SetMainActiveTab(tab)
     end
 
     for key, pane in pairs(ui.panes) do
@@ -298,7 +284,7 @@ function MainWindow.SetTab(tab)
     end
 end
 
----@param tab "chat"|"social"|"analytics"|"settings"
+---@param tab "chat"|"social"|"analytics"
 function MainWindow.OpenTab(tab)
     if not ui.frame then
         return
@@ -328,17 +314,13 @@ function MainWindow.OpenWelcome()
     end
 end
 
----@param tab "chat"|"social"|"analytics"|"settings"
+---@param tab "chat"|"social"|"analytics"
 function MainWindow.ToggleTab(tab)
     if not ui.frame then
         return
     end
     if ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab then
-        if tab == "settings" then
-            MainWindow.SetTab(state.previousTab or "chat")
-        else
-            MainWindow.Hide()
-        end
+        MainWindow.Hide()
         return
     end
     MainWindow.OpenTab(tab)
@@ -359,7 +341,7 @@ function MainWindow.GetTitleControls()
     return ui.closeBtn, ui.collapseBtn, ui.settingsBtn, ui.titleBar
 end
 
----@return "chat"|"social"|"analytics"|"settings"
+---@return "chat"|"social"|"analytics"
 function MainWindow.GetActiveTab()
     return state.activeTab
 end
@@ -374,7 +356,7 @@ function MainWindow.IsCollapsed()
     return state.isCollapsed and true or false
 end
 
----@param tab "chat"|"social"|"analytics"|"settings"
+---@param tab "chat"|"social"|"analytics"
 ---@return boolean
 function MainWindow.IsTabVisible(tab)
     return (ui.frame and ui.frame:IsShown() and not state.isCollapsed and state.activeTab == tab) and true or false
@@ -399,7 +381,7 @@ function MainWindow.ToggleCollapse()
     applyCollapsedState(not state.isCollapsed)
 end
 
----@param tab? "chat"|"social"|"analytics"|"settings"
+---@param tab? "chat"|"social"|"analytics"
 function MainWindow.Show(tab)
     if not ui.frame then
         return
@@ -853,31 +835,18 @@ local function buildTitleBar(parent)
     ui.collapseBtn = collapseBtn
 
     local settingsBtn = Widgets.CreateTitleIconButton(titleBar, "Interface\\Buttons\\UI-OptionsButton", Theme.CONTROL_HOVER, function()
-        if state.isCollapsed then
-            MainWindow.SetTab("settings")
-            applyCollapsedState(false)
-        elseif state.activeTab == "settings" then
-            MainWindow.SetTab(state.previousTab or "chat")
-        else
-            MainWindow.SetTab("settings")
+        if UI.SettingsWindow and UI.SettingsWindow.Open then
+            UI.SettingsWindow.Open()
         end
     end, "tab")
     settingsBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -4, 0)
-    local settingsAccent = settingsBtn:CreateTexture(nil, "ARTWORK")
-    settingsAccent:SetPoint("BOTTOMLEFT", settingsBtn, "BOTTOMLEFT", 1, 1)
-    settingsAccent:SetPoint("BOTTOMRIGHT", settingsBtn, "BOTTOMRIGHT", -1, 1)
-    settingsAccent:SetHeight(2)
-    Widgets.SetColor(settingsAccent, Theme.ACCENT)
-    settingsAccent:Hide()
-    settingsBtn._accent = settingsAccent
     settingsBtn:SetScript("OnLeave", function(self)
-        local active = (state.activeTab == "settings")
-        Widgets.SetColor(self._bg, active and Theme.TAB_ACTIVE or { 0.10, 0.08, 0.06, 0.65 })
+        Widgets.SetColor(self._bg, { 0.10, 0.08, 0.06, 0.65 })
         if GameTooltip then
             GameTooltip:Hide()
         end
     end)
-    Widgets.AttachTooltip(settingsBtn, "Squawker Settings", "Toggle font size, Enter capture, opacity, and storage settings (/squawk settings).")
+    Widgets.AttachTooltip(settingsBtn, "Squawker Settings", "Open Squawker in Options -> AddOns (/squawk settings).")
     ui.settingsBtn = settingsBtn
 end
 
@@ -1048,11 +1017,6 @@ function MainWindow.Init()
     analyticsPane:Hide()
     ui.panes.analytics = analyticsPane
 
-    local settingsPane = CreateFrame("Frame", nil, body)
-    settingsPane:SetAllPoints(body)
-    settingsPane:Hide()
-    ui.panes.settings = settingsPane
-
     -- Create standalone Player Profile card anchored to Main when first opened
     if UI.DetailDrawer and UI.DetailDrawer.Create then
         UI.DetailDrawer.Create(frame, function()
@@ -1074,9 +1038,6 @@ function MainWindow.Init()
     end
     if UI.AnalyticsView and UI.AnalyticsView.Mount then
         UI.AnalyticsView.Mount(analyticsPane, frame)
-    end
-    if UI.SettingsView and UI.SettingsView.Mount then
-        UI.SettingsView.Mount(settingsPane)
     end
     if UI.WelcomeView and UI.WelcomeView.Init then
         UI.WelcomeView.Init()

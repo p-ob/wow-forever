@@ -536,7 +536,8 @@ function BankButton.EnsureUpgradeButton()
 end
 
 function BankButton.Refresh()
-    if not ns.Scanner.IsBankOpen() then
+    local buttonsEnabled = (not ns.Store or not ns.Store.GetSetting) or ns.Store.GetSetting("showBankButtons")
+    if not ns.Scanner.IsBankOpen() or not buttonsEnabled then
         if depositButton and type(depositButton.Hide) == "function" then
             depositButton:Hide()
         end
