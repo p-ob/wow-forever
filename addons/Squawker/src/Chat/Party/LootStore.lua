@@ -77,26 +77,36 @@ end
 ---@param active SquawkerPartyThread
 ---@param itemLink string
 ---@param allowCompletedWithin? integer
+---@param allowExpiredWithin? integer
 ---@return SquawkerPartyLootItem?
-local function findMatchingLootEntry(active, itemLink, allowCompletedWithin)
+local function findMatchingLootEntry(active, itemLink, allowCompletedWithin, allowExpiredWithin)
     if not active or type(active.loot) ~= "table" then
         return nil
     end
     local targetName = itemLink:match("|h%[([^%]]+)%]|h")
     local targetID = tonumber(itemLink:match("|Hitem:(%d+)"))
     local now = time()
+    ---@type SquawkerPartyLootItem?
+    local expiredFallback = nil
     for i = #active.loot, 1, -1 do
         local entry = active.loot[i]
         if isSameLootItem(entry.itemLink, entry.itemID, entry.itemName, itemLink, targetID, targetName) then
-            if entry.pending and (now - (entry.t or 0)) <= 240 then
+            local age = now - (entry.t or 0)
+            if entry.pending and age <= PENDING_ROLL_TIMEOUT then
                 return entry
             end
-            if allowCompletedWithin and (now - (entry.t or 0)) <= allowCompletedWithin then
+            if allowCompletedWithin and (not entry.pending) and (not entry.expired) and age <= allowCompletedWithin then
                 return entry
+            end
+            if allowExpiredWithin and not expiredFallback
+                and entry.expired and (not entry.winnerName) and (not entry.allPassed)
+                and age <= allowExpiredWithin
+            then
+                expiredFallback = entry
             end
         end
     end
-    return nil
+    return expiredFallback
 end
 
 ---@param lootList SquawkerPartyLootItem[]
@@ -165,7 +175,8 @@ end
 ---@param classToken? string
 ---@param rollType "need"|"greed"|"disenchant"|"pass"|"transmog"
 ---@param rollValue? integer
-local function upsertLootRoll(entry, displayName, playerKey, classToken, rollType, rollValue)
+---@param isWinner? boolean
+local function upsertLootRoll(entry, displayName, playerKey, classToken, rollType, rollValue, isWinner)
     entry.rolls = entry.rolls or {}
     local targetLower = (playerKey or displayName):lower()
     local nameLower = displayName:lower()
@@ -184,6 +195,9 @@ local function upsertLootRoll(entry, displayName, playerKey, classToken, rollTyp
             if rollValue ~= nil then
                 r.roll = rollValue
             end
+            if isWinner ~= nil then
+                r.isWinner = isWinner and true or nil
+            end
             entry._rollsDirty = true
             return
         end
@@ -194,6 +208,7 @@ local function upsertLootRoll(entry, displayName, playerKey, classToken, rollTyp
         playerClass = classToken,
         rollType = rollType,
         roll = rollValue,
+        isWinner = isWinner and true or nil,
     })
     entry._rollsDirty = true
 end
@@ -447,7 +462,7 @@ function Store.RecordPartyLootChat(text)
         allPassed = true
     end
     if allPassed then
-        local entry = findMatchingLootEntry(active, itemLink) or createLootEntry(active, itemLink, nil, qty, false)
+        local entry = findMatchingLootEntry(active, itemLink, nil, 600) or createLootEntry(active, itemLink, nil, qty, false)
         if not entry then
             return false
         end
@@ -480,7 +495,7 @@ function Store.RecordPartyLootChat(text)
         end
     end
     if winPlayer then
-        local entry = findMatchingLootEntry(active, itemLink, 15) or createLootEntry(active, itemLink, nil, qty, false)
+        local entry = findMatchingLootEntry(active, itemLink, 15, 600) or createLootEntry(active, itemLink, nil, qty, false)
         if not entry then
             return false
         end
@@ -625,8 +640,8 @@ function Store.SyncEncounterLootDrop(encounterID, lootListKey)
 
     local allPassed = (not Util.HasSecret(drop.allPassed)) and drop.allPassed and true or nil
     entry.allPassed = allPassed
-    entry.rolls = {}
-    if type(drop.rollInfos) == "table" then
+    entry.rolls = entry.rolls or {}
+    if type(drop.rollInfos) == "table" and #drop.rollInfos > 0 then
         for i = 1, #drop.rollInfos do
             local ri = drop.rollInfos[i]
             if type(ri) == "table"
@@ -644,18 +659,20 @@ function Store.SyncEncounterLootDrop(encounterID, lootListKey)
                 end
                 if st ~= 4 then -- skip NoRoll
                     local dName, pKey, cls = Store.ResolvePartyParticipant(active, ri.playerName)
-                    table.insert(entry.rolls, {
-                        playerName = dName,
-                        playerKey = pKey,
-                        playerClass = ri.playerClass or cls,
-                        rollType = rType,
-                        roll = type(ri.roll) == "number" and ri.roll or nil,
-                        isWinner = ri.isWinner and true or nil,
-                    })
+                    upsertLootRoll(
+                        entry,
+                        dName,
+                        pKey,
+                        ri.playerClass or cls,
+                        rType,
+                        type(ri.roll) == "number" and ri.roll or nil,
+                        ri.isWinner and true or nil
+                    )
                 end
             end
         end
         sortLootRolls(entry.rolls)
+        entry._rollsDirty = nil
     end
 
     if type(drop.winner) == "table"
@@ -697,16 +714,22 @@ function Store.GetPartyLoot(partyId, minQuality)
         local p = thread.loot[i]
         if p.pending and (not p.rolls or #p.rolls == 0) then
             local isRollEntry = type(p.id) == "string" and p.id:sub(1, 5) == "roll:"
+            local pRollID = isRollEntry and (p.rollID or tonumber(p.id:sub(6))) or nil
             local pruned = false
             for j = #thread.loot, 1, -1 do
                 if j ~= i then
                     local other = thread.loot[j]
                     local delta = math.abs((other.t or 0) - (p.t or 0))
                     if isSameLootItem(p.itemLink, p.itemID, p.itemName, other.itemLink, other.itemID, other.itemName) then
+                        local otherIsResolved = (not other.pending) and (not other.expired)
+                            and (other.winnerName ~= nil or other.allPassed == true)
                         local otherIsEnc = type(other.id) == "string" and other.id:sub(1, 4) == "enc:"
-                        if (not other.pending and delta <= PENDING_ROLL_TIMEOUT)
-                            or (isRollEntry and otherIsEnc and delta <= ROLL_ENC_MERGE_WINDOW)
-                        then
+                        local compatibleRollPair = isRollEntry and otherIsEnc and delta <= ROLL_ENC_MERGE_WINDOW
+                            and (other.rollID == nil or (pRollID ~= nil and other.rollID == pRollID))
+                        if (otherIsResolved and delta <= PENDING_ROLL_TIMEOUT) or compatibleRollPair then
+                            if compatibleRollPair and other.rollID == nil and pRollID ~= nil then
+                                other.rollID = pRollID
+                            end
                             table.remove(thread.loot, i)
                             pruned = true
                             break

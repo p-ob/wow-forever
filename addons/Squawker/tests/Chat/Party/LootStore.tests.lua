@@ -307,6 +307,105 @@ return function(T)
                 T.assertNil(expiredRow.pending, "stale pending flag cleared after 240s")
                 T.assertTrue(expiredRow.expired == true, "stale unresolved roll marked expired")
 
+                -- 5. Starting a new roll (#12) for the same item and rendering before its C_LootHistory event does NOT get pruned by enc:0:79712001 (rollID=9)
+                _G.GetLootRollItemLink = function(rollID)
+                    if rollID == 12 then return capLink end
+                    return nil
+                end
+                T.assertTrue(ns.Store.RecordPartyLootRollStart(12), "recorded separate live roll #12")
+                loot = ns.Store.GetPartyLoot(active.id, 2)
+                T.assertEqual(#loot, 5, "live roll #12 is not pruned by existing enc row with different rollID")
+
+                -- 6. Adopting a roll row with empty C_LootHistory rollInfos preserves chat-recorded rolls
+                local chatRollLink = "|cnIQ2:|Hitem:12001::::::::40:::::::|h[Preserved Cloak]|h|r"
+                _G.GetLootRollItemLink = function(rollID)
+                    if rollID == 13 then return chatRollLink end
+                    return nil
+                end
+                _G.C_LootHistory = {
+                    GetSortedInfoForDrop = function(_, lootListKey)
+                        if lootListKey == 79712013 then
+                            return { itemHyperlink = chatRollLink, rollInfos = {} }
+                        end
+                        return nil
+                    end,
+                }
+                T.assertTrue(ns.Store.RecordPartyLootRollStart(13), "recorded START_LOOT_ROLL #13")
+                T.assertTrue(ns.Store.RecordPartyLootChat("Greed Roll - 77 for " .. chatRollLink .. " by Borin"), "recorded chat roll before encounter sync")
+                T.assertTrue(ns.Store.SyncEncounterLootDrop(0, 79712013), "adopted roll #13 with empty rollInfos")
+                loot = ns.Store.GetPartyLoot(active.id, 2)
+                ---@type SquawkerPartyLootItem?
+                local preserved = nil
+                for i = 1, #loot do
+                    if loot[i].id == "enc:0:79712013" then
+                        preserved = loot[i]
+                        break
+                    end
+                end
+                T.assertTrue(preserved ~= nil, "adopted row found")
+                T.assertEqual(#preserved.rolls, 1, "chat-recorded roll preserved despite empty rollInfos")
+                T.assertEqual(preserved.rolls[1].roll, 77, "preserved roll value intact")
+
+                -- 7. Late winner chat resolves an expired row instead of creating a duplicate
+                local lateLink = "|cnIQ2:|Hitem:12002::::::::40:::::::|h[Late Helm]|h|r"
+                table.insert(active.loot, {
+                    id = "enc:0:79712014",
+                    t = nowTs - 300,
+                    itemLink = lateLink,
+                    itemName = "Late Helm",
+                    itemID = 12002,
+                    quality = 2,
+                    rolls = {},
+                    pending = true,
+                })
+                ns.Store.GetPartyLoot(active.id, 2) -- expires the row
+                T.assertTrue(ns.Store.RecordPartyLootChat("Borin won: " .. lateLink), "late winner resolves expired row")
+                loot = ns.Store.GetPartyLoot(active.id, 2)
+                local lateMatches = 0
+                ---@type SquawkerPartyLootItem?
+                local lateRow = nil
+                for i = 1, #loot do
+                    if loot[i].itemID == 12002 then
+                        lateMatches = lateMatches + 1
+                        lateRow = loot[i]
+                    end
+                end
+                T.assertEqual(lateMatches, 1, "late winner did not duplicate expired row")
+                T.assertTrue(lateRow ~= nil and lateRow.winnerName == "Borin", "expired row updated with winner")
+                T.assertNil(lateRow.expired, "expired flag cleared once resolved")
+
+                -- 8. Two distinct expired enc: drops of the same item both remain visible (neither prunes the other)
+                local twinLink = "|cnIQ2:|Hitem:12003::::::::40:::::::|h[Twin Bracers]|h|r"
+                table.insert(active.loot, {
+                    id = "enc:0:79712015",
+                    t = nowTs - 400,
+                    itemLink = twinLink,
+                    itemName = "Twin Bracers",
+                    itemID = 12003,
+                    quality = 2,
+                    rolls = {},
+                    pending = true,
+                })
+                table.insert(active.loot, {
+                    id = "enc:0:79712016",
+                    t = nowTs - 370,
+                    itemLink = twinLink,
+                    itemName = "Twin Bracers",
+                    itemID = 12003,
+                    quality = 2,
+                    rolls = {},
+                    pending = true,
+                })
+                loot = ns.Store.GetPartyLoot(active.id, 2)
+                local twinCount = 0
+                for i = 1, #loot do
+                    if loot[i].itemID == 12003 then
+                        twinCount = twinCount + 1
+                        T.assertTrue(loot[i].expired == true, "twin unresolved drop marked expired")
+                    end
+                end
+                T.assertEqual(twinCount, 2, "two distinct unresolved drops both stay visible after expiration")
+
                 _G.GetLootRollItemLink = nil
                 _G.C_LootHistory = nil
             end,
