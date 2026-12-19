@@ -515,12 +515,15 @@ return function(T)
                 _G.GetNumGroupMembers = function() return 2 end
 
                 local kicked, promoted = {}, {}
+                local kickedExact, promotedExact = {}, {}
                 _G.C_PartyInfo = _G.C_PartyInfo or {}
-                _G.C_PartyInfo.UninviteUnit = function(target)
+                _G.C_PartyInfo.UninviteUnit = function(target, _reason, exact)
                     table.insert(kicked, target)
+                    table.insert(kickedExact, exact)
                 end
-                _G.C_PartyInfo.PromoteToLeader = function(target)
+                _G.C_PartyInfo.PromoteToLeader = function(target, exact)
                     table.insert(promoted, target)
+                    table.insert(promotedExact, exact)
                 end
 
                 local targetGuid = "Player-1001-0000BRIG"
@@ -546,12 +549,21 @@ return function(T)
 
                 T.assertTrue(ns.Actions.UninviteMember("Brigadier Brownbottom-Camelot", "Brigadier Brownbottom", targetGuid), "uninvites surname player by GUID")
                 T.assertEqual(kicked[1], "Brigadier Brownbottom", "passes full surname to C_PartyInfo.UninviteUnit instead of first-name-only")
+                T.assertTrue(kickedExact[1] == true, "passes exactNameMatch=true to C_PartyInfo.UninviteUnit")
 
                 T.assertTrue(ns.Actions.UninviteMember("Brigadier Brownbottom-Camelot", "Brigadier Brownbottom", nil), "uninvites surname player even without GUID")
                 T.assertEqual(kicked[2], "Brigadier Brownbottom", "name fallback resolves full surname")
+                T.assertTrue(kickedExact[2] == true, "name fallback also passes exactNameMatch=true")
 
                 T.assertTrue(ns.Actions.PromoteMemberToLeader("Brigadier Brownbottom-Camelot", "Brigadier Brownbottom", targetGuid), "promotes surname player")
                 T.assertEqual(promoted[1], "Brigadier Brownbottom", "passes full surname to C_PartyInfo.PromoteToLeader")
+                T.assertTrue(promotedExact[1] == true, "passes exactNameMatch=true to C_PartyInfo.PromoteToLeader")
+
+                -- When GetRealmName() is empty on WoW: Forever, do not append -Realm suffix from GetPlayerInfoByGUID
+                _G.GetRealmName = function() return "" end
+                T.assertTrue(ns.Actions.UninviteMember("Brigadier Brownbottom", "Brigadier Brownbottom", targetGuid), "uninvites when GetRealmName() is empty")
+                T.assertEqual(kicked[3], "Brigadier Brownbottom", "omits -Realm suffix when own realm is empty")
+                T.assertTrue(kickedExact[3] == true, "still passes exactNameMatch=true when own realm is empty")
 
                 -- Category-scoped IsSelfGroupLeader passes category through to UnitIsGroupLeader
                 local seenCat = nil

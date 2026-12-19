@@ -1609,8 +1609,11 @@ local function renderMessageLines(lines, emptyMessage, includeCurrentFooter, liv
                 row.canInteract = true
                 row.msgId = entry.dingId
                 row.msgCandidateIds = { entry.dingId }
+                local isSelfDing = (type(entry.senderKey) == "string" and entry.senderKey ~= "")
+                    and Util.IsSelfPlayer
+                    and Util.IsSelfPlayer(entry.senderKey, Store.GetPlayer and Store.GetPlayer(entry.senderKey) or nil)
                 local summaries = Interactions.GetReactionsForId
-                    and Interactions.GetReactionsForId(rowThreadId, entry.dingId, true)
+                    and Interactions.GetReactionsForId(rowThreadId, entry.dingId, not isSelfDing)
                     or {}
                 hasReactionBar = renderRowReactions(row, summaries)
                 row.replyBar:Hide()

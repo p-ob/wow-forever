@@ -92,12 +92,16 @@ return function(T)
                 T.assertEqual(notices[1].dingId, dingId, "preserved peer dingId")
                 T.assertTrue(notices[1].m:find("60", 1, true) ~= nil, "milestone text includes level 60")
 
-                -- Starter Gratz pill appears even with 0 reactions
+                -- Starter Gratz pill appears even with 0 reactions for peers
                 local starter = ns.Interactions.GetReactionsForId("channel:Guild", dingId, true)
                 T.assertEqual(#starter, 1, "starter Gratz pill present")
                 T.assertEqual(starter[1].id, "gratz", "starter pill is gratz")
                 T.assertEqual(starter[1].count, 0, "starter pill starts at 0")
                 T.assertEqual(starter[1].displayText, "Gratz", "starter pill text is Gratz")
+
+                -- Own ding card omits 0-count starter Gratz prompt
+                local selfBefore = ns.Interactions.GetReactionsForId("channel:Guild", dingId, false)
+                T.assertEqual(#selfBefore, 0, "no 0-count starter Gratz pill on own ding")
 
                 -- Clicking Gratz toggles reaction and updates count
                 local added, sent = ns.Interactions.ToggleReaction("channel:Guild", dingId, "gratz")
@@ -107,6 +111,11 @@ return function(T)
                 T.assertEqual(after[1].count, 1, "gratz count incremented to 1")
                 T.assertEqual(after[1].displayText, "Gratz 1", "pill label updates to Gratz 1")
                 T.assertTrue(after[1].reactedBySelf, "marked reactedBySelf")
+
+                -- Existing Gratz tally still renders with "Gratz N" label even without starter prompt
+                local selfAfter = ns.Interactions.GetReactionsForId("channel:Guild", dingId, false)
+                T.assertEqual(#selfAfter, 1, "shows Gratz tally once others react")
+                T.assertEqual(selfAfter[1].displayText, "Gratz 1", "formats existing Gratz count as Gratz 1")
 
                 -- Richer reaction palette has all 12 icons
                 T.assertEqual(#ns.Interactions.REACTIONS, 12, "expanded reaction palette has 12 icons")
