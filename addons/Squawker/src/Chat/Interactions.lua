@@ -471,7 +471,8 @@ function Interactions.GetReactionsForId(threadId, msgId, includeGratzStarter)
     end
 
     local out = buildReactionSummaries(merged)
-    if includeGratzStarter then
+    local isDingId = (type(msgId) == "string" and msgId:sub(1, 5) == "ding:")
+    if includeGratzStarter or isDingId then
         local gratzDef = Interactions.REACTION_BY_ID["gratz"]
         if gratzDef then
             local foundGratz = nil
@@ -483,7 +484,7 @@ function Interactions.GetReactionsForId(threadId, msgId, includeGratzStarter)
             end
             if foundGratz then
                 foundGratz.displayText = "Gratz " .. tostring(foundGratz.count)
-            else
+            elseif includeGratzStarter then
                 table.insert(out, 1, {
                     id = gratzDef.id,
                     label = gratzDef.label,

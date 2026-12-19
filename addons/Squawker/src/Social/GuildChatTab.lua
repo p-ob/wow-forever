@@ -937,8 +937,11 @@ function GuildChatTab.Refresh(guildRoster)
         if Interactions and type(entry.dingId) == "string" and entry.dingId ~= "" then
             row._msgId = entry.dingId
             row._msgCandidateIds = { entry.dingId }
+            local isSelfDing = (type(entry.playerKey) == "string" and entry.playerKey ~= "")
+                and Util.IsSelfPlayer
+                and Util.IsSelfPlayer(entry.playerKey, Store.GetPlayer and Store.GetPlayer(entry.playerKey) or nil)
             local summaries = Interactions.GetReactionsForId
-                and Interactions.GetReactionsForId(threadId, entry.dingId, true)
+                and Interactions.GetReactionsForId(threadId, entry.dingId, not isSelfDing)
                 or {}
             hasReactionBar = renderGuildRowReactions(row, summaries)
         elseif Interactions and type(entry.rawText) == "string" and entry.rawText ~= "" then

@@ -341,12 +341,12 @@ function Actions.PromoteMemberToLeader(memberKey, memberName, memberGuid, catego
         return false
     end
     if C_PartyInfo and C_PartyInfo.PromoteToLeader then
-        local ok = pcall(C_PartyInfo.PromoteToLeader, target)
+        local ok = pcall(C_PartyInfo.PromoteToLeader, target, true)
         return ok and true or false
     end
     local legacyPromote = _G["PromoteToLeader"]
     if type(legacyPromote) == "function" then
-        local ok = pcall(legacyPromote, target)
+        local ok = pcall(legacyPromote, target, true)
         return ok and true or false
     end
     return false
@@ -376,10 +376,10 @@ function Actions.SetMemberAssistant(memberKey, memberName, memberGuid, promote, 
         return false
     end
     if promote and C_PartyInfo and C_PartyInfo.PromoteToAssistant then
-        local ok = pcall(C_PartyInfo.PromoteToAssistant, target)
+        local ok = pcall(C_PartyInfo.PromoteToAssistant, target, true)
         return ok and true or false
     elseif (not promote) and C_PartyInfo and C_PartyInfo.DemoteAssistant then
-        local ok = pcall(C_PartyInfo.DemoteAssistant, target)
+        local ok = pcall(C_PartyInfo.DemoteAssistant, target, true)
         return ok and true or false
     end
     return false
@@ -481,21 +481,27 @@ function Actions.UninviteMember(memberKey, memberName, memberGuid, reason, categ
         return false
     end
     if C_PartyInfo and C_PartyInfo.UninviteUnit then
-        local ok
+        local ok, err
         if type(reason) == "string" and reason ~= "" then
-            ok = pcall(C_PartyInfo.UninviteUnit, target, reason)
+            ok, err = pcall(C_PartyInfo.UninviteUnit, target, reason, true)
         else
-            ok = pcall(C_PartyInfo.UninviteUnit, target)
+            ok, err = pcall(C_PartyInfo.UninviteUnit, target, nil, true)
+        end
+        if not ok and err then
+            Util.Print("Could not remove " .. target .. ": " .. tostring(err))
         end
         return ok and true or false
     end
     local legacyUninvite = _G["UninviteUnit"]
     if type(legacyUninvite) == "function" then
-        local ok
+        local ok, err
         if type(reason) == "string" and reason ~= "" then
-            ok = pcall(legacyUninvite, target, reason)
+            ok, err = pcall(legacyUninvite, target, reason, true)
         else
-            ok = pcall(legacyUninvite, target)
+            ok, err = pcall(legacyUninvite, target, nil, true)
+        end
+        if not ok and err then
+            Util.Print("Could not remove " .. target .. ": " .. tostring(err))
         end
         return ok and true or false
     end
