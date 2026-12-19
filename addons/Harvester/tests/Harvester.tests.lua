@@ -239,6 +239,7 @@ local function loadHarvester(overrides)
     _G.POBCore = nil
     _G.POBUI = nil
     _G.HarvesterDB = nil
+    _G.HarvesterCharDB = nil
     _G.issecretvalue = nil
     _G.hasanysecretvalues = nil
     _G.SLASH_HARVESTER1 = nil
@@ -1389,7 +1390,7 @@ return function(T)
                 T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "callout hidden when filtered")
 
                 -- Switching filter to all allows Peacebloom
-                ns.Store.GetDB().filterMode = "all"
+                ns.Store.SetFilterMode("all")
                 state.now = state.now + 5
                 local herbHitAll = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-101")
                 T.assertTrue(herbHitAll ~= nil, "Peacebloom alerts when filter is all")
@@ -1447,6 +1448,45 @@ return function(T)
                 local secretHit = ns.Vision.OnSoftInteractChanged("GameObject-0-1-105", secretMarker)
                 T.assertEqual(secretHit, nil, "secret newTarget GUID safely ignored")
                 T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "secret newTarget hides stale callout")
+            end,
+        },
+        {
+            name = "Store scopes filterMode per character in HarvesterCharDB and migrates legacy HarvesterDB.filterMode once",
+            fn = function()
+                local ns = loadHarvester()
+
+                -- Simulate legacy HarvesterDB with account-wide filterMode override
+                _G.HarvesterDB = {
+                    version = 2,
+                    filterMode = "mining",
+                    nodes = {},
+                }
+                _G.HarvesterCharDB = nil
+
+                ns.Store.Init()
+                T.assertEqual(ns.Store.GetFilterMode(), "mining", "migrates legacy filterMode to first character")
+                T.assertNil(_G.HarvesterDB.filterMode, "clears legacy filterMode from account-wide HarvesterDB")
+                T.assertTrue(ns.Professions.ShouldShowCategory("mining", ns.Store.GetDB()), "shows mining under migrated filter")
+                T.assertFalse(ns.Professions.ShouldShowCategory("herbalism", ns.Store.GetDB()), "hides herbalism under migrated filter")
+
+                -- Simulate logging onto an alt (fresh HarvesterCharDB, same account-wide HarvesterDB)
+                local mainCharDB = _G.HarvesterCharDB
+                _G.HarvesterCharDB = nil
+                ns.Store.Init()
+                T.assertEqual(ns.Store.GetFilterMode(), "auto", "alt defaults to auto filterMode")
+
+                -- Changing filterMode on alt via /hv filter does not affect main's HarvesterCharDB
+                ns.Commands.Handle("filter herbalism")
+                T.assertEqual(ns.Store.GetFilterMode(), "herbalism", "alt updates its own filterMode")
+                T.assertEqual(mainCharDB.filterMode, "mining", "main's filterMode remains isolated")
+
+                -- Restoring a legacy HarvesterDB.filterMode while an existing versioned HarvesterCharDB
+                -- is present must clear the stale account field without overwriting HarvesterCharDB
+                _G.HarvesterDB.filterMode = "fishing"
+                ns.Store.Init()
+                T.assertNil(_G.HarvesterDB.filterMode, "clears restored legacy filterMode even when HarvesterCharDB already exists")
+                T.assertEqual(ns.Store.GetFilterMode(), "herbalism", "preserves existing HarvesterCharDB.filterMode")
+                T.assertTrue(ns.Professions.ShouldShowCategory("herbalism", ns.Store.GetDB()), "filtering uses HarvesterCharDB, not stale account field")
             end,
         },
     })

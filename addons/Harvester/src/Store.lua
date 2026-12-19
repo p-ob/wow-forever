@@ -10,7 +10,6 @@ local Safe = POBCore.Safe
 Store.DEFAULTS = {
     version = 2,
     nextNodeId = 1,
-    filterMode = "auto",
     showWorldMapPins = true,
     showMinimapPins = true,
     showRouteLines = true,
@@ -37,6 +36,21 @@ Store.DEFAULTS = {
     waypointX = 0,
     waypointY = 180,
     nodes = {},
+}
+
+---@type HarvesterCharDB
+Store.CHAR_DEFAULTS = {
+    version = 1,
+    filterMode = "auto",
+}
+
+local VALID_FILTER_MODES = {
+    auto = true,
+    all = true,
+    mining = true,
+    herbalism = true,
+    fishing = true,
+    treasure = true,
 }
 
 local visitedAt = {}
@@ -75,6 +89,26 @@ function Store.Init()
         end
         db.version = 2
     end
+
+    local isNewCharDB = type(HarvesterCharDB) ~= "table" or HarvesterCharDB.version == nil
+    if type(HarvesterCharDB) ~= "table" then
+        HarvesterCharDB = {}
+    end
+    local charDB = HarvesterCharDB
+    if db.filterMode ~= nil then
+        -- One-time migration of legacy account-wide filterMode into the first
+        -- character that loads; always clear it from HarvesterDB so a restored
+        -- legacy account DB can never shadow HarvesterCharDB or bleed onto alts.
+        if isNewCharDB and VALID_FILTER_MODES[db.filterMode] then
+            charDB.filterMode = db.filterMode
+        end
+        db.filterMode = nil
+    end
+    charDB.version = Store.CHAR_DEFAULTS.version
+    if not VALID_FILTER_MODES[charDB.filterMode] then
+        charDB.filterMode = Store.CHAR_DEFAULTS.filterMode
+    end
+
     return db
 end
 
@@ -83,6 +117,29 @@ function Store.GetDB()
         return Store.Init()
     end
     return HarvesterDB
+end
+
+function Store.GetCharDB()
+    if type(HarvesterCharDB) ~= "table" or HarvesterCharDB.version == nil then
+        Store.Init()
+    end
+    return HarvesterCharDB
+end
+
+function Store.GetFilterMode()
+    local charDB = Store.GetCharDB()
+    if VALID_FILTER_MODES[charDB.filterMode] then
+        return charDB.filterMode
+    end
+    return Store.CHAR_DEFAULTS.filterMode
+end
+
+function Store.SetFilterMode(mode)
+    if not VALID_FILTER_MODES[mode] then
+        return false
+    end
+    Store.GetCharDB().filterMode = mode
+    return true
 end
 
 local function isGenericNodeName(name)

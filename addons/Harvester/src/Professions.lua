@@ -67,7 +67,7 @@ function Professions.GetState()
 end
 
 function Professions.ShouldShowCategory(category, db, profState)
-    local mode = (db and db.filterMode) or "auto"
+    local mode = (db and db.filterMode) or (ns.Store and ns.Store.GetFilterMode and ns.Store.GetFilterMode()) or "auto"
     if mode == "all" then
         return true
     end

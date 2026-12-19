@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Stopped failed harvest attempts (`Requires Mining/Herbalism/Fishing`) from incrementing gather counts or re-broadcasting on repeated clicks; ungathered nodes now display `Gathered: 0` until actually gathered (#169).
 
 ### Changed
+- Scoped `filterMode` per character in `HarvesterCharDB` (defaulting to `"auto"`, with one-time migration from legacy `HarvesterDB.filterMode`) so manually overriding `/hv filter` on one character does not bleed onto alts, while keeping recorded nodes and HUD settings account-wide (#223).
 - Upgraded FarmHUD to hide minimap ground terrain (`C_Minimap.SetDrawGroundTextures(false)`) while active and raise dot opacity (`0.85`) so native yellow tracking dots stand out brightly, restoring the previous setting on disable or logout (#225).
 - Added a direction arrow alongside yard distances on current-zone rows (`Ready  336 yd`, `Visited  180 yd`) with a live compass icon toggle in the footer (rotating Heading-Up vs fixed North-Up), and moved the remaining respawn cooldown into the row's hover tooltip.
 - Auto-sorted nodes in the player's current zone by proximity (closest spot first, updating live as you move) in the Harvester Node Browser.

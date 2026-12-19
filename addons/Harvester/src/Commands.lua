@@ -73,7 +73,7 @@ local function printStatus()
     local routeStr = route and string.format("Active (%d/%d)", route.currentIndex, #route.nodeIds) or "Inactive"
 
     local visionStr = (ns.Vision and ns.Vision.IsEnabled()) and "On" or "Off"
-    ns.Util.Print(string.format("Professions: %s | Filter: %s | Vision: %s", profStr, db.filterMode, visionStr))
+    ns.Util.Print(string.format("Professions: %s | Filter: %s | Vision: %s", profStr, ns.Store.GetFilterMode(), visionStr))
     ns.Util.Print(string.format("Nodes: %d in this zone (%d total across %d zones) | Route: %s", zoneCount, totalNodes, totalZones, routeStr))
 end
 
@@ -191,13 +191,13 @@ function Commands.Handle(msg)
     elseif cmd == "filter" then
         local mode = string.lower(rest)
         if VALID_FILTERS[mode] then
-            db.filterMode = mode
+            ns.Store.SetFilterMode(mode)
             ns.Util.Print("Node filter set to: " .. mode)
             if ns.RefreshAll then
                 ns.RefreshAll()
             end
         else
-            ns.Util.Print("Usage: /hv filter <auto|all|mining|herbalism|fishing|treasure> (current: " .. db.filterMode .. ")")
+            ns.Util.Print("Usage: /hv filter <auto|all|mining|herbalism|fishing|treasure> (current: " .. ns.Store.GetFilterMode() .. ")")
         end
     elseif cmd == "pins" then
         local nextVal = not db.showWorldMapPins

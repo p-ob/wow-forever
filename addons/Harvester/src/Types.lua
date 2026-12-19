@@ -49,7 +49,7 @@
 ---@class HarvesterDB
 ---@field version integer
 ---@field nextNodeId integer
----@field filterMode HarvesterFilterMode
+---@field filterMode? HarvesterFilterMode -- legacy field migrated into HarvesterCharDB
 ---@field showWorldMapPins boolean
 ---@field showMinimapPins boolean
 ---@field showRouteLines boolean
@@ -77,8 +77,15 @@
 ---@field waypointY? number
 ---@field nodes table<integer, HarvesterNode[]>
 
+---@class HarvesterCharDB
+---@field version integer
+---@field filterMode HarvesterFilterMode
+
 ---@type HarvesterDB?
 HarvesterDB = nil
+
+---@type HarvesterCharDB?
+HarvesterCharDB = nil
 
 ---@class HarvesterUtil
 ---@field IsSecret fun(v: any): boolean
@@ -113,8 +120,12 @@ HarvesterDB = nil
 
 ---@class HarvesterStore
 ---@field DEFAULTS HarvesterDB
+---@field CHAR_DEFAULTS HarvesterCharDB
 ---@field Init fun(): HarvesterDB
 ---@field GetDB fun(): HarvesterDB
+---@field GetCharDB fun(): HarvesterCharDB
+---@field GetFilterMode fun(): HarvesterFilterMode
+---@field SetFilterMode fun(mode: HarvesterFilterMode): boolean
 ---@field RecordNode fun(mapID: integer, x: number, y: number, name: string, category: HarvesterCategory, icon: integer, opts?: { gathered?: boolean }): HarvesterNode, boolean, boolean
 ---@field MergeSharedNode fun(mapID: integer, x: number, y: number, name: string, category: HarvesterCategory, icon: integer): HarvesterNode, boolean
 ---@field GetNodesForMap fun(mapID: integer, filterFn?: fun(node: HarvesterNode): boolean): HarvesterNode[]
