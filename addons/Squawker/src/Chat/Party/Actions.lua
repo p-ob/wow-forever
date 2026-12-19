@@ -316,7 +316,7 @@ local function resolveLiveGroupUnitTarget(unit, uGuid)
     local ownRealm = (GetRealmName and Util.SafeString(GetRealmName())) or ""
     local ownCompact = ownRealm:gsub("%s+", "")
     local targetCompact = (type(rawRealm) == "string" and rawRealm ~= "") and rawRealm:gsub("%s+", "") or ""
-    if targetCompact ~= "" and (ownCompact == "" or targetCompact:lower() ~= ownCompact:lower()) then
+    if targetCompact ~= "" and ownCompact ~= "" and targetCompact:lower() ~= ownCompact:lower() then
         return rawName .. "-" .. targetCompact, rawName
     end
     return rawName, rawName

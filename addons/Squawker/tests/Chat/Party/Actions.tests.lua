@@ -559,6 +559,12 @@ return function(T)
                 T.assertEqual(promoted[1], "Brigadier Brownbottom", "passes full surname to C_PartyInfo.PromoteToLeader")
                 T.assertTrue(promotedExact[1] == true, "passes exactNameMatch=true to C_PartyInfo.PromoteToLeader")
 
+                -- When GetRealmName() is empty on WoW: Forever, do not append -Realm suffix from GetPlayerInfoByGUID
+                _G.GetRealmName = function() return "" end
+                T.assertTrue(ns.Actions.UninviteMember("Brigadier Brownbottom", "Brigadier Brownbottom", targetGuid), "uninvites when GetRealmName() is empty")
+                T.assertEqual(kicked[3], "Brigadier Brownbottom", "omits -Realm suffix when own realm is empty")
+                T.assertTrue(kickedExact[3] == true, "still passes exactNameMatch=true when own realm is empty")
+
                 -- Category-scoped IsSelfGroupLeader passes category through to UnitIsGroupLeader
                 local seenCat = nil
                 _G.UnitIsGroupLeader = function(u, cat)
