@@ -469,6 +469,16 @@ return function(T)
                 pUI.searchBox.editBox:GetScript("OnEnterPressed")(pUI.searchBox.editBox)
                 T.assertEqual(customInserted[1], polymorphLink, "custom onInsert received selected link")
                 T.assertEqual(stateChanges[2], false, "custom onStateChange notified on close")
+
+                -- Escape on custom InsertPicker restores custom focus target instead of Main Chat
+                local customFocused = 0
+                ChatUI.OpenInsertPicker(customAnchor, {
+                    onFocusAfterClose = function()
+                        customFocused = customFocused + 1
+                    end,
+                })
+                pUI.searchBox.editBox:GetScript("OnEscapePressed")(pUI.searchBox.editBox)
+                T.assertEqual(customFocused, 1, "Escape invokes custom onFocusAfterClose")
             end,
         },
     })

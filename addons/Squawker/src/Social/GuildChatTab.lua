@@ -324,6 +324,7 @@ end
 ---@param row SquawkerGuildChatRow
 local function showLineContextMenu(row)
     local rawText = row and row._rawText or nil
+    local msgRef = row and row._msgRef or nil
     local cleanCopy = Util.StripChatFormatting(tostring(rawText or ""))
     local playerKey = row and row._playerKey or nil
     local displayName = row and row._senderName or nil
@@ -423,7 +424,7 @@ local function showLineContextMenu(row)
         table.insert(items, {
             label = "Echo to Blizzard Chat (Report)",
             onClick = function()
-                Actions.EchoChatLink(playerKey, Store.GetPlayer(playerKey), row._msgRef)
+                Actions.EchoChatLink(playerKey, Store.GetPlayer(playerKey), msgRef)
             end,
         })
     end
@@ -514,8 +515,16 @@ local function updateComposeCounter(text)
     end
     local s = type(text) == "string" and text or ""
     local len = #s
+    local eb = ui.composeInput.editBox
     if len < COMPOSE_COUNTER_THRESHOLD then
-        ui.composeCounter:Hide()
+        if ui.composeCounter:IsShown() then
+            ui.composeCounter:Hide()
+            if eb then
+                eb:ClearAllPoints()
+                eb:SetPoint("TOPLEFT", ui.composeInput, "TOPLEFT", 8, 0)
+                eb:SetPoint("BOTTOMRIGHT", ui.composeInput, "BOTTOMRIGHT", -8, 0)
+            end
+        end
         return
     end
     if len <= 255 then
@@ -528,6 +537,15 @@ local function updateComposeCounter(text)
         ui.composeCounter:SetTextColor(0.95, 0.80, 0.42)
     end
     ui.composeCounter:Show()
+    if eb then
+        local cw = (ui.composeCounter.GetStringWidth and ui.composeCounter:GetStringWidth()) or 48
+        if cw < 36 then
+            cw = 48
+        end
+        eb:ClearAllPoints()
+        eb:SetPoint("TOPLEFT", ui.composeInput, "TOPLEFT", 8, 0)
+        eb:SetPoint("BOTTOMRIGHT", ui.composeInput, "BOTTOMRIGHT", -(math.ceil(cw) + 12), 0)
+    end
 end
 
 ---@param isOpen boolean
@@ -789,7 +807,7 @@ function GuildChatTab.Refresh(guildRoster)
     if not hasSearchFilter and Store.GetActiveAlertKeywords and Util.HighlightAlertKeywords then
         alertKeywords, alertSelfName = Store.GetActiveAlertKeywords()
     end
-    local feedItems = channelId and Store.GetFeed and Store.GetFeed("all", channelId, hasSearchFilter and state.searchQuery or nil, nil, nil, MAX_RENDERED_LINES) or {}
+    local feedItems = channelId and Store.GetFeed and Store.GetFeed("all", channelId, nil, nil, hasSearchFilter and state.searchQuery or nil, MAX_RENDERED_LINES) or {}
 
     ---@type { t: integer, text: string, rawText?: string, playerKey?: string, senderName?: string, dingId?: string, isMatch?: boolean, msgRef?: SquawkerMessage }[]
     local lines = {}

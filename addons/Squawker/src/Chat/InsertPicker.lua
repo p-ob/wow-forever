@@ -950,9 +950,10 @@ local function ensurePickerFrame()
 
     -- Top row: search box + close button
     local closeBtn = Widgets.CreateCloseButton(frame, function()
+        local focusFn = (picker.activeOpts and picker.activeOpts.onFocusAfterClose) or ChatUI.FocusComposeInput
         ChatUI.CloseInsertPicker()
-        if ChatUI.FocusComposeInput then
-            ChatUI.FocusComposeInput()
+        if focusFn then
+            focusFn()
         end
     end)
     closeBtn:SetSize(22, 22)
@@ -971,9 +972,10 @@ local function ensurePickerFrame()
             searchBox.editBox:SetAltArrowKeyMode(false)
         end
         searchBox.editBox:SetScript("OnEscapePressed", function()
+            local focusFn = (picker.activeOpts and picker.activeOpts.onFocusAfterClose) or ChatUI.FocusComposeInput
             ChatUI.CloseInsertPicker()
-            if ChatUI.FocusComposeInput then
-                ChatUI.FocusComposeInput()
+            if focusFn then
+                focusFn()
             end
         end)
         searchBox.editBox:SetScript("OnArrowPressed", function(_, key)
