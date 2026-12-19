@@ -1,9 +1,9 @@
----@type string, TankerNS
+---@type string, CommanderNS
 local _, ns = ...
 
 local Safe = POBCore.Safe
 
----@class TankerThreat
+---@class CommanderThreat
 local Threat = {}
 ns.Threat = Threat
 
@@ -17,7 +17,10 @@ local STATUS_LABELS = {
 local TANK_CLASSES = {
     PALADIN = true,
     WARRIOR = true,
-    DRUID = true,
+}
+
+local HEALER_CLASSES = {
+    PRIEST = true,
 }
 
 ---@param status? integer
@@ -29,17 +32,26 @@ function Threat.GetStatusLabel(status)
     return "No Threat"
 end
 
----@return TankerEffectiveRole
+---@return CommanderEffectiveRole
 function Threat.GetEffectiveRole()
     local setting = ns.Store.GetRoleSetting()
-    if setting == "tank" or setting == "dps" then
+    if setting == "tank" or setting == "healer" or setting == "dps" then
         return setting
+    end
+
+    if ns.Watchdog and type(ns.Watchdog.GetDruidFormRole) == "function" then
+        local druidRole = ns.Watchdog.GetDruidFormRole()
+        if druidRole then
+            return druidRole
+        end
     end
 
     local assigned = Safe.TryString(_G.UnitGroupRolesAssigned, "player")
     if assigned == "TANK" then
         return "tank"
-    elseif assigned == "DAMAGER" or assigned == "HEALER" then
+    elseif assigned == "HEALER" then
+        return "healer"
+    elseif assigned == "DAMAGER" then
         return "dps"
     end
 
@@ -50,6 +62,9 @@ function Threat.GetEffectiveRole()
     local classFile = ns.Util.SafeUnitClass("player")
     if classFile and TANK_CLASSES[classFile] then
         return "tank"
+    end
+    if classFile and HEALER_CLASSES[classFile] then
+        return "healer"
     end
 
     return "dps"
@@ -150,8 +165,8 @@ local function collectGroupUnits()
     return units
 end
 
----@param a TankerThreatEntry
----@param b TankerThreatEntry
+---@param a CommanderThreatEntry
+---@param b CommanderThreatEntry
 ---@return boolean
 local function sortThreatEntries(a, b)
     if a.isTanking ~= b.isTanking then
@@ -180,7 +195,7 @@ local function hasAttackableTarget()
     return true
 end
 
----@return TankerThreatSnapshot
+---@return CommanderThreatSnapshot
 function Threat.GetTargetThreatSnapshot()
     local globalStatus = readThreatSituation("player", nil)
 
@@ -321,8 +336,8 @@ local PACK_STATE_PRIORITY = {
     secure = 4,
 }
 
----@param a TankerPackMob
----@param b TankerPackMob
+---@param a CommanderPackMob
+---@param b CommanderPackMob
 ---@return boolean
 local function sortPackMobs(a, b)
     local pa = PACK_STATE_PRIORITY[a.state] or 9
@@ -333,7 +348,7 @@ local function sortPackMobs(a, b)
     return a.name < b.name
 end
 
----@return TankerPackSummary
+---@return CommanderPackSummary
 function Threat.ScanPackAggro()
     local summary = {
         engaged = 0,
@@ -433,7 +448,7 @@ end
 
 ---@param prevStatus? integer
 ---@param newStatus? integer
----@param role? TankerEffectiveRole
+---@param role? CommanderEffectiveRole
 ---@return "warning"|"danger"|nil
 function Threat.EvaluateAlert(prevStatus, newStatus, role)
     if type(newStatus) ~= "number" or type(prevStatus) ~= "number" or prevStatus == newStatus then

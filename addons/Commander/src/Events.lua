@@ -1,4 +1,4 @@
----@type string, TankerNS
+---@type string, CommanderNS
 local addonName, ns = ...
 
 local frame = CreateFrame("Frame")
@@ -42,6 +42,12 @@ local function stopCombatTicker()
     combatTicker = nil
 end
 
+---@param unit any
+---@return boolean
+local function isGroupUnit(unit)
+    return type(unit) == "string" and (string.sub(unit, 1, 5) == "party" or string.sub(unit, 1, 4) == "raid")
+end
+
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -54,6 +60,8 @@ frame:RegisterEvent("UNIT_AURA")
 frame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 frame:RegisterEvent("UNIT_POWER_UPDATE")
 frame:RegisterEvent("UNIT_MAXPOWER")
+frame:RegisterEvent("UNIT_HEALTH")
+frame:RegisterEvent("UNIT_MAXHEALTH")
 frame:RegisterEvent("UNIT_CONNECTION")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
@@ -93,14 +101,16 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             scheduleRefresh()
         end
     elseif event == "UNIT_AURA" then
-        if arg1 == "player" or (type(arg1) == "string" and (string.sub(arg1, 1, 5) == "party" or string.sub(arg1, 1, 4) == "raid")) then
+        if arg1 == "player" or isGroupUnit(arg1) then
             scheduleRefresh()
         end
     elseif event == "UNIT_POWER_UPDATE"
         or event == "UNIT_MAXPOWER"
+        or event == "UNIT_HEALTH"
+        or event == "UNIT_MAXHEALTH"
         or event == "UNIT_CONNECTION"
     then
-        if type(arg1) == "string" and (string.sub(arg1, 1, 5) == "party" or string.sub(arg1, 1, 4) == "raid") then
+        if isGroupUnit(arg1) then
             scheduleRefresh()
         end
     end

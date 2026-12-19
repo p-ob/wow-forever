@@ -1,68 +1,37 @@
----@type string, TankerNS
+---@type string, CommanderNS
 local _, ns = ...
 
 local Safe = POBCore.Safe
 
----@class TankerHealerWatch
-local HealerWatch = {}
-ns.HealerWatch = HealerWatch
+---@class CommanderTankWatch
+local TankWatch = {}
+ns.TankWatch = TankWatch
 
-local MANA_POWER_TYPE = 0
-
-local HEALER_CLASSES = {
-    PRIEST = true,
+local TANK_CLASSES = {
+    WARRIOR = true,
     PALADIN = true,
     DRUID = true,
-    SHAMAN = true,
 }
 
 ---@param unit string
----@return boolean
-local function isDrinking(unit)
-    ---@type any
-    local cSecrets = _G.C_Secrets
-    if type(cSecrets) == "table" and Safe.TryBool(cSecrets.ShouldAurasBeSecret) == true then
-        return false
-    end
-    ---@type any
-    local cUnitAuras = _G.C_UnitAuras
-    local getAura = type(cUnitAuras) == "table" and cUnitAuras.GetAuraDataBySpellName or nil
-    if type(getAura) ~= "function" then
-        return false
-    end
-    local okDrink, drink = Safe.TryCall(getAura, unit, "Drink", "HELPFUL")
-    if okDrink and drink ~= nil then
-        return true
-    end
-    local okFood, foodDrink = Safe.TryCall(getAura, unit, "Food & Drink", "HELPFUL")
-    if okFood and foodDrink ~= nil then
-        return true
-    end
-    return false
-end
-
----@param unit string
 ---@return number?, boolean
-local function readManaPercent(unit)
+local function readHealthPercent(unit)
     ---@type any
     local cSecrets = _G.C_Secrets
     if type(cSecrets) == "table" then
-        if Safe.TryBool(cSecrets.ShouldUnitPowerBeSecret, unit, MANA_POWER_TYPE) == true then
-            return nil, true
-        end
-        if Safe.TryBool(cSecrets.ShouldUnitPowerMaxBeSecret, unit, MANA_POWER_TYPE) == true then
+        if Safe.TryBool(cSecrets.ShouldUnitHealthMaxBeSecret, unit) == true then
             return nil, true
         end
     end
 
-    local unitPower = _G.UnitPower
-    local unitPowerMax = _G.UnitPowerMax
-    if type(unitPower) ~= "function" or type(unitPowerMax) ~= "function" then
+    local unitHealth = _G.UnitHealth
+    local unitHealthMax = _G.UnitHealthMax
+    if type(unitHealth) ~= "function" or type(unitHealthMax) ~= "function" then
         return nil, false
     end
 
-    local cur = unitPower(unit, MANA_POWER_TYPE)
-    local max = unitPowerMax(unit, MANA_POWER_TYPE)
+    local cur = unitHealth(unit)
+    local max = unitHealthMax(unit)
     if Safe.HasAnySecret(cur, max) then
         return nil, true
     end
@@ -80,7 +49,7 @@ end
 
 ---@param unit string
 ---@return boolean, integer?
-local function readHealerAggro(unit)
+local function readTankAggro(unit)
     ---@type any
     local cSecrets = _G.C_Secrets
     if type(cSecrets) == "table" and Safe.TryBool(cSecrets.ShouldUnitThreatStateBeSecret, unit) == true then
@@ -94,56 +63,53 @@ local function readHealerAggro(unit)
 end
 
 ---@param unit string
----@return TankerHealerEntry
+---@return CommanderTankEntry
 local function buildEntry(unit)
     local name = ns.Util.SafeUnitName(unit) or unit
     local classFile = ns.Util.SafeUnitClass(unit)
     local isOffline = Safe.TryBool(_G.UnitIsConnected, unit) == false
     local isDead = Safe.TryBool(_G.UnitIsDeadOrGhost, unit) == true
-    local manaPct, manaSecret = nil, false
+    local inCombat = (not isOffline and not isDead) and (Safe.TryBool(_G.UnitAffectingCombat, unit) == true) or false
+    local healthPct, healthSecret = nil, false
     if not isOffline and not isDead then
-        manaPct, manaSecret = readManaPercent(unit)
+        healthPct, healthSecret = readHealthPercent(unit)
     end
     local hasAggro, threatStatus = false, nil
     if not isOffline and not isDead then
-        hasAggro, threatStatus = readHealerAggro(unit)
+        hasAggro, threatStatus = readTankAggro(unit)
     end
-    local drinking = (not isOffline and not isDead) and isDrinking(unit) or false
 
     return {
         unit = unit,
         name = name,
         classFile = classFile,
-        manaPct = manaPct,
-        manaSecret = manaSecret,
+        healthPct = healthPct,
+        healthSecret = healthSecret,
         isDead = isDead,
         isOffline = isOffline,
-        isDrinking = drinking,
+        inCombat = inCombat,
         hasAggro = hasAggro,
         threatStatus = threatStatus,
     }
 end
 
----@param a TankerHealerEntry
----@param b TankerHealerEntry
+---@param a CommanderTankEntry
+---@param b CommanderTankEntry
 ---@return boolean
-local function sortHealers(a, b)
-    if a.hasAggro ~= b.hasAggro then
-        return a.hasAggro
-    end
+local function sortTanks(a, b)
     if a.isDead ~= b.isDead then
         return a.isDead
     end
-    local aMana = type(a.manaPct) == "number" and a.manaPct or 101
-    local bMana = type(b.manaPct) == "number" and b.manaPct or 101
-    if aMana ~= bMana then
-        return aMana < bMana
+    local aHp = type(a.healthPct) == "number" and a.healthPct or 101
+    local bHp = type(b.healthPct) == "number" and b.healthPct or 101
+    if aHp ~= bHp then
+        return aHp < bHp
     end
     return a.name < b.name
 end
 
----@return TankerHealerEntry[]
-function HealerWatch.GetWatchedHealers()
+---@return CommanderTankEntry[]
+function TankWatch.GetWatchedTanks()
     local isInRaid = Safe.TryBool(_G.IsInRaid) == true
     local isInGroup = Safe.TryBool(_G.IsInGroup) == true
     local numMembers = Safe.TryNumber(_G.GetNumGroupMembers) or 0
@@ -174,13 +140,13 @@ function HealerWatch.GetWatchedHealers()
         return {}
     end
 
-    local pinned = ns.Store.GetPinnedHealer()
+    local pinned = ns.Store.GetPinnedTank()
     local pinnedLower = pinned and string.lower(pinned) or nil
 
     local selected = {}
     local seen = {}
 
-    -- 1. Pinned healer and explicitly assigned HEALER roles
+    -- 1. Pinned tank, explicitly assigned TANK roles, or MAINTANK assignment
     for i = 1, #groupUnits do
         local unit = groupUnits[i]
         local matched = false
@@ -192,7 +158,11 @@ function HealerWatch.GetWatchedHealers()
             end
         end
 
-        if not matched and Safe.TryString(_G.UnitGroupRolesAssigned, unit) == "HEALER" then
+        if not matched and Safe.TryString(_G.UnitGroupRolesAssigned, unit) == "TANK" then
+            matched = true
+        end
+
+        if not matched and Safe.TryBool(_G.GetPartyAssignment, "MAINTANK", unit) == true then
             matched = true
         end
 
@@ -203,30 +173,30 @@ function HealerWatch.GetWatchedHealers()
     end
 
     -- 2. Smart fallback for Classic 5-man parties with no role assignments:
-    --    if there is exactly one healer-capable class in the party, or any Priest, watch them.
+    --    if there is exactly one tank-capable class, or any Warrior, watch them.
     if #selected == 0 and not isInRaid then
-        local healerClassUnits = {}
-        local priestUnits = {}
+        local tankClassUnits = {}
+        local warriorUnits = {}
         for i = 1, #groupUnits do
             local unit = groupUnits[i]
             local classFile = ns.Util.SafeUnitClass(unit)
-            if classFile and HEALER_CLASSES[classFile] then
-                healerClassUnits[#healerClassUnits + 1] = unit
-                if classFile == "PRIEST" then
-                    priestUnits[#priestUnits + 1] = unit
+            if classFile and TANK_CLASSES[classFile] then
+                tankClassUnits[#tankClassUnits + 1] = unit
+                if classFile == "WARRIOR" then
+                    warriorUnits[#warriorUnits + 1] = unit
                 end
             end
         end
 
-        if #healerClassUnits == 1 then
-            selected[#selected + 1] = buildEntry(healerClassUnits[1])
-        elseif #priestUnits >= 1 then
-            for i = 1, #priestUnits do
-                selected[#selected + 1] = buildEntry(priestUnits[i])
+        if #tankClassUnits == 1 then
+            selected[#selected + 1] = buildEntry(tankClassUnits[1])
+        elseif #warriorUnits >= 1 then
+            for i = 1, #warriorUnits do
+                selected[#selected + 1] = buildEntry(warriorUnits[i])
             end
         end
     end
 
-    table.sort(selected, sortHealers)
+    table.sort(selected, sortTanks)
     return selected
 end
