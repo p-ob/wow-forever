@@ -109,7 +109,7 @@ return function(T)
                 T.assertEqual(#feed, 2, "both legacy messages merged under LFG")
                 T.assertNil(feed[1].sh, "unsharded legacy message has nil shard")
                 T.assertEqual(feed[2].sh, "52", "legacy LookingForGroup 52 message backfills shard 52")
-                T.assertEqual(ns.Store.GetChatWindowConfig().lastThreadId, "channel:LFG", "lastThreadId migrated to channel:LFG")
+                T.assertEqual(ns.Store.GetLastChatThread(), "channel:LFG", "lastThreadId migrated to channel:LFG")
                 T.assertTrue(ns.Store.IsChatChannelMuted("LFG"), "chat mute migrated to LFG")
                 T.assertTrue(ns.Store.IsChannelMuted("LFG"), "analytics mute migrated to LFG")
 
@@ -160,7 +160,7 @@ return function(T)
                 T.assertEqual(renamed.previousNames and renamed.previousNames[1], "Old First", "previous name recorded")
                 T.assertEqual(ns.Store.GetUnread("dm:Old First-Camelot"), 0, "old DM unread cleared")
                 T.assertEqual(ns.Store.GetUnread("dm:Renamed-Camelot"), 1, "unread migrated to new DM thread")
-                T.assertEqual(ns.Store.GetChatWindowConfig().lastThreadId, "dm:Renamed-Camelot", "lastThreadId migrated")
+                T.assertEqual(ns.Store.GetLastChatThread(), "dm:Renamed-Camelot", "lastThreadId migrated")
 
                 -- Both old incoming/outgoing and new incoming whispers stay in ONE unified DM conversation
                 local dms = ns.Store.GetDMThreads()
@@ -247,6 +247,50 @@ return function(T)
                     "localized UNKNOWNOBJECT does not clobber existing display name"
                 )
                 _G.UNKNOWNOBJECT = prevUnk
+            end,
+        },
+        {
+            name = "Scopes lastThreadId and whisperInviteEnabled per character with one-time legacy migration",
+            fn = function()
+                Mock.Reset()
+                local guidA = "Player-1001-0000CHRA"
+                local guidB = "Player-1001-0000CHRB"
+                Mock.SetState({ playerGuid = guidA })
+
+                _G.SquawkerDB = {
+                    version = 2,
+                    config = {
+                        whisperInviteEnabled = true,
+                        whisperInviteKeywords = { "inv", "+1" },
+                        chatWindow = {
+                            lastThreadId = "dm:Alice-Camelot",
+                        },
+                    },
+                }
+
+                local nsA = Mock.LoadSquawkerCore()
+                nsA.Store.Init()
+
+                T.assertEqual(nsA.Store.GetLastChatThread(), "dm:Alice-Camelot", "migrates legacy lastThreadId to first character")
+                T.assertTrue(nsA.Store.GetWhisperInviteEnabled(), "migrates legacy whisperInviteEnabled to first character")
+                T.assertNil(_G.SquawkerDB.config.chatWindow.lastThreadId, "clears legacy lastThreadId after migration")
+                T.assertNil(_G.SquawkerDB.config.whisperInviteEnabled, "clears legacy whisperInviteEnabled after migration")
+
+                -- Log onto alt B sharing the same account-wide SquawkerDB
+                Mock.SetState({ playerGuid = guidB })
+                local nsB = Mock.LoadSquawkerCore()
+                nsB.Store.Init()
+
+                T.assertNil(nsB.Store.GetLastChatThread(), "alt does not inherit main's lastThreadId")
+                T.assertFalse(nsB.Store.GetWhisperInviteEnabled(), "alt does not inherit main's whisperInviteEnabled")
+                T.assertEqual(nsB.Store.GetWhisperInviteKeywordsText(), "inv, +1", "whisper-invite keywords remain account-wide")
+
+                -- Alt B updates its own thread and keeps whisper invite off; main A stays unaffected
+                nsB.Store.SetLastChatThread("channel:Trade")
+                nsB.Store.SetWhisperInviteEnabled(false)
+                T.assertEqual(nsB.Store.GetLastChatThread(), "channel:Trade", "alt stores its own lastThreadId")
+                T.assertEqual(_G.SquawkerDB.config.chatWindow.lastThreadIds[guidA], "dm:Alice-Camelot", "main's lastThreadId stays isolated")
+                T.assertTrue(_G.SquawkerDB.config.whisperInviteEnabledByChar[guidA], "main's whisperInviteEnabled stays isolated")
             end,
         },
     })

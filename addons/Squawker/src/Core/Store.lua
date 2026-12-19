@@ -108,6 +108,7 @@ local function createDefaultChatWindowConfig()
         collapsed = false,
         locked = false,
         lastThreadId = nil,
+        lastThreadIds = {},
         captureEnter = true,
         autoReleaseFocusOnMove = true,
         sendTypingIndicators = true,
@@ -194,6 +195,12 @@ local function ensureDefaults(target, isFresh)
         if type(target.config.chatWindow.pinnedDMs) ~= "table" then
             target.config.chatWindow.pinnedDMs = {}
         end
+        if type(target.config.chatWindow.lastThreadIds) ~= "table" then
+            target.config.chatWindow.lastThreadIds = {}
+        end
+    end
+    if type(target.config.whisperInviteEnabledByChar) ~= "table" then
+        target.config.whisperInviteEnabledByChar = {}
     end
     if type(target.config.minimap) ~= "table" then
         target.config.minimap = { angle = 225, hidden = false }
@@ -978,6 +985,15 @@ function Store.RenamePlayerKey(oldKey, newKey, newDisplayName, recordPreviousNam
         migrateOwnerPartnerMap(cw.dismissedDMs)
         if cw.lastThreadId == ("dm:" .. oldKey) then
             cw.lastThreadId = "dm:" .. newKey
+        end
+        if type(cw.lastThreadIds) == "table" then
+            local oldDm = "dm:" .. oldKey
+            local newDm = "dm:" .. newKey
+            for ownerKey, tid in pairs(cw.lastThreadIds) do
+                if tid == oldDm then
+                    cw.lastThreadIds[ownerKey] = newDm
+                end
+            end
         end
         migrateOwnerPartnerMap(cw.pinnedDMs)
     end

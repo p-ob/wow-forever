@@ -291,12 +291,50 @@ function Store.SetChatWindowCollapsed(collapsed)
     end
 end
 
+---@return string?
+function Store.GetLastChatThread()
+    local cw = getChatConfig()
+    if not cw then
+        return nil
+    end
+    local owner = Util.GetSelfGUID()
+    if owner then
+        if type(cw.lastThreadIds) == "table" and type(cw.lastThreadIds[owner]) == "string" and cw.lastThreadIds[owner] ~= "" then
+            return cw.lastThreadIds[owner]
+        end
+        if type(cw.lastThreadId) == "string" and cw.lastThreadId ~= "" then
+            local migrated = cw.lastThreadId
+            if type(cw.lastThreadIds) ~= "table" then
+                cw.lastThreadIds = {}
+            end
+            cw.lastThreadIds[owner] = migrated
+            cw.lastThreadId = nil
+            return migrated
+        end
+        return nil
+    end
+    if type(cw.lastThreadId) == "string" and cw.lastThreadId ~= "" then
+        return cw.lastThreadId
+    end
+    return nil
+end
+
 ---@param threadId? string
 function Store.SetLastChatThread(threadId)
     local cw = getChatConfig()
-    if cw then
-        cw.lastThreadId = threadId
+    if not cw then
+        return
     end
+    local owner = Util.GetSelfGUID()
+    if owner then
+        if type(cw.lastThreadIds) ~= "table" then
+            cw.lastThreadIds = {}
+        end
+        cw.lastThreadIds[owner] = (type(threadId) == "string" and threadId ~= "") and threadId or nil
+        cw.lastThreadId = nil
+        return
+    end
+    cw.lastThreadId = threadId
 end
 
 ---@return "chat"|"social"|"analytics"
@@ -326,7 +364,51 @@ Store.GetAutoAcceptSharedQuests, Store.SetAutoAcceptSharedQuests = makeBoolSetti
 Store.GetAutoThankStrangerBuffs, Store.SetAutoThankStrangerBuffs = makeBoolSetting(getConfig, "autoThankStrangerBuffs", false)
 Store.GetShareDingMilestones, Store.SetShareDingMilestones = makeBoolSetting(getConfig, "shareDingMilestones", true)
 Store.GetDingNormalChat, Store.SetDingNormalChat = makeBoolSetting(getConfig, "dingNormalChat", false)
-Store.GetWhisperInviteEnabled, Store.SetWhisperInviteEnabled = makeBoolSetting(getConfig, "whisperInviteEnabled", false)
+
+---@return boolean
+function Store.GetWhisperInviteEnabled()
+    local cfg = getConfig()
+    if not cfg then
+        return false
+    end
+    local owner = Util.GetSelfGUID()
+    if owner then
+        if type(cfg.whisperInviteEnabledByChar) == "table" and cfg.whisperInviteEnabledByChar[owner] ~= nil then
+            return cfg.whisperInviteEnabledByChar[owner] == true
+        end
+        if cfg.whisperInviteEnabled ~= nil then
+            local migrated = cfg.whisperInviteEnabled == true
+            if type(cfg.whisperInviteEnabledByChar) ~= "table" then
+                cfg.whisperInviteEnabledByChar = {}
+            end
+            cfg.whisperInviteEnabledByChar[owner] = migrated
+            cfg.whisperInviteEnabled = nil
+            return migrated
+        end
+        return false
+    end
+    return cfg.whisperInviteEnabled == true
+end
+
+---@param enabled boolean
+function Store.SetWhisperInviteEnabled(enabled)
+    local cfg = getConfig()
+    if not cfg then
+        return
+    end
+    local val = enabled and true or false
+    local owner = Util.GetSelfGUID()
+    if owner then
+        if type(cfg.whisperInviteEnabledByChar) ~= "table" then
+            cfg.whisperInviteEnabledByChar = {}
+        end
+        cfg.whisperInviteEnabledByChar[owner] = val
+        cfg.whisperInviteEnabled = nil
+        return
+    end
+    cfg.whisperInviteEnabled = val
+end
+
 Store.IsFriendPinned, Store.ToggleFriendPinned = makeMapToggle(getConfig, "pinnedFriends", true)
 
 local DEFAULT_WHISPER_INVITE_KEYWORDS = { "inv", "invite", "+1" }

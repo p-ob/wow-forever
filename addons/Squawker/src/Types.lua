@@ -33,6 +33,7 @@
 ---@field chatLayoutMode? "auto"|"horizontal"|"vertical"
 ---@field lastTab? "chat"|"social"|"analytics"
 ---@field lastThreadId? string
+---@field lastThreadIds? table<string, string>
 ---@field captureEnter? boolean
 ---@field autoReleaseFocusOnMove? boolean
 ---@field sendTypingIndicators? boolean
@@ -96,6 +97,7 @@
 ---@field shareDingMilestones? boolean
 ---@field dingNormalChat? boolean
 ---@field whisperInviteEnabled? boolean
+---@field whisperInviteEnabledByChar? table<string, boolean>
 ---@field whisperInviteScope? "both"|"guild"|"friends"
 ---@field whisperInviteKeywords? string[]
 
@@ -787,6 +789,7 @@
 ---@field SetChatLayoutMode fun(mode?: string)
 ---@field SetChatWindowShown fun(shown: boolean)
 ---@field SetChatWindowCollapsed fun(collapsed: boolean)
+---@field GetLastChatThread fun(): string?
 ---@field SetLastChatThread fun(threadId?: string)
 ---@field GetMainActiveTab fun(): "chat"|"friends"|"analytics"
 ---@field SetMainActiveTab fun(tab: string)

@@ -44,6 +44,17 @@ function Store.NormalizeStoredChannels()
                 db.config.chatWindow.lastThreadId = "channel:" .. norm
             end
         end
+        if type(db.config.chatWindow.lastThreadIds) == "table" then
+            for ownerKey, tid in pairs(db.config.chatWindow.lastThreadIds) do
+                if type(tid) == "string" and tid:sub(1, 8) == "channel:" then
+                    local chName = tid:sub(9)
+                    local norm = Util.NormalizeChannelName(chName, chName)
+                    if norm ~= chName then
+                        db.config.chatWindow.lastThreadIds[ownerKey] = "channel:" .. norm
+                    end
+                end
+            end
+        end
     end
 
     local needsRemap = false
