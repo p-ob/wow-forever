@@ -986,6 +986,108 @@ local function tryHandleBareChannelSwitch(trimmed)
     return false
 end
 
+---@param threadId? string
+---@param failedChunks string[]
+---@param prefix? string
+function ChatUI.HandleDeferredSendFailure(threadId, failedChunks, prefix)
+    if type(failedChunks) ~= "table" or #failedChunks == 0 then
+        return
+    end
+    if ChatUI.RemovePendingSends then
+        ChatUI.RemovePendingSends(threadId, failedChunks)
+    end
+    local remainder = table.concat(failedChunks, " ")
+    if type(prefix) == "string" and prefix ~= "" then
+        remainder = prefix .. " " .. remainder
+    end
+    local targetThread = threadId or state.activeThreadId
+    if targetThread then
+        local existing = state.drafts[targetThread]
+        if type(existing) == "string" and Util.Trim(existing) ~= "" then
+            state.drafts[targetThread] = existing .. " " .. remainder
+        else
+            state.drafts[targetThread] = remainder
+        end
+        if ui.composeInput and state.activeThreadId == targetThread then
+            local curText = ui.composeInput:GetText() or ""
+            if Util.Trim(curText) == "" then
+                ui.composeInput:SetText(state.drafts[targetThread])
+            else
+                ui.composeInput:SetText(curText .. " " .. remainder)
+            end
+        end
+    end
+end
+
+if ns.UI and ns.UI.ChatWindow then
+    ns.UI.ChatWindow.HandleDeferredSendFailure = ChatUI.HandleDeferredSendFailure
+end
+
+---@param rawInput string
+---@param expandedBody string
+---@param unsentInput? string
+---@param unsentBody? string
+---@param pendingThreadId? string
+---@param pendingChannelName? string
+---@param pendingLangName? string
+---@param explicitChatType? string
+---@param slashPrefix? string
+local function finalizeSentMessage(rawInput, expandedBody, unsentInput, unsentBody, pendingThreadId, pendingChannelName, pendingLangName, explicitChatType, slashPrefix)
+    if ns.Typing and ns.Typing.NotifyStopped then
+        ns.Typing.NotifyStopped()
+    end
+    if Actions.BindDeferredSendContext then
+        Actions.BindDeferredSendContext(pendingThreadId or state.activeThreadId, slashPrefix)
+    end
+    local activeReply = state.replyTarget
+    local chunks = (#expandedBody > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(expandedBody, 255) or { expandedBody }
+    local replyThreadId = pendingThreadId or state.activeThreadId
+    local sendTs = time and time() or 0
+    local interactionOpts = {
+        timestamp = sendTs,
+        allChatTarget = state.allChatTarget,
+        chatType = explicitChatType,
+    }
+    if activeReply and activeReply.threadId == replyThreadId and ns.Interactions and ns.Interactions.SendReplyLink then
+        ns.Interactions.SendReplyLink(replyThreadId, chunks[1] or expandedBody, activeReply, interactionOpts)
+        if ChatUI.ClearReplyTarget then
+            ChatUI.ClearReplyTarget()
+        end
+    end
+    local sentChunkCount = #chunks
+    if type(unsentBody) == "string" and unsentBody ~= "" and Util.SplitChatMessage then
+        local remChunks = Util.SplitChatMessage(unsentBody, 255)
+        sentChunkCount = math.max(1, #chunks - #remChunks)
+    end
+    if replyThreadId and ns.Interactions and ns.Interactions.SendSpellLinks then
+        for ci = 1, sentChunkCount do
+            local chunkText = chunks[ci]
+            if type(chunkText) == "string" and chunkText:find("|Hspell:", 1, true) then
+                ns.Interactions.SendSpellLinks(replyThreadId, chunkText, interactionOpts)
+            end
+        end
+    end
+    state.composeHistory:Push(rawInput)
+    state.composeHistory:Reset()
+    state.whisperAutocomplete = nil
+    if type(unsentInput) == "string" and unsentInput ~= "" then
+        state.drafts[state.activeThreadId] = unsentInput
+        ui.composeInput:SetText(unsentInput)
+    else
+        state.drafts[state.activeThreadId] = nil
+        ui.composeInput:SetText("")
+    end
+    state.pinnedToBottom = true
+    if pendingThreadId and ChatUI.AddPendingSend then
+        for i = 1, sentChunkCount do
+            ChatUI.AddPendingSend(pendingThreadId, chunks[i], pendingChannelName, pendingLangName)
+        end
+        if ui.msgScroll and ChatUI.RenderActiveConversation then
+            ChatUI.RenderActiveConversation()
+        end
+    end
+end
+
 local function sendFromComposeBox()
     local text = ui.composeInput:GetText() or ""
     local trimmed = Util.Trim(text)
@@ -994,8 +1096,22 @@ local function sendFromComposeBox()
     end
     if trimmed:sub(1, 1) == "/" then
         if Actions.ExecuteSlashCommand then
-            local handled, unsentSlash = Actions.ExecuteSlashCommand(trimmed)
+            local handled, unsentSlash, slashMeta = Actions.ExecuteSlashCommand(trimmed)
             if handled then
+                if slashMeta and type(slashMeta.text) == "string" and slashMeta.text ~= "" then
+                    finalizeSentMessage(
+                        text,
+                        slashMeta.text,
+                        unsentSlash,
+                        slashMeta.unsentBody,
+                        slashMeta.threadId,
+                        slashMeta.channelName,
+                        nil,
+                        slashMeta.chatType,
+                        slashMeta.prefix
+                    )
+                    return false
+                end
                 state.composeHistory:Push(text)
                 state.composeHistory:Reset()
                 state.whisperAutocomplete = nil
@@ -1137,58 +1253,8 @@ local function sendFromComposeBox()
     end
 
     if sent then
-        if ns.Typing and ns.Typing.NotifyStopped then
-            ns.Typing.NotifyStopped()
-        end
-        local activeReply = state.replyTarget
-        local trimmedText = Util.Trim(text)
-        local chunks = (#trimmedText > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(trimmedText, 255) or { trimmedText }
-        local replyThreadId = pendingThreadId or state.activeThreadId
-        local sendTs = time and time() or 0
-        if activeReply and activeReply.threadId == replyThreadId and ns.Interactions and ns.Interactions.SendReplyLink then
-            ns.Interactions.SendReplyLink(replyThreadId, chunks[1] or trimmedText, activeReply, {
-                timestamp = sendTs,
-                allChatTarget = state.allChatTarget,
-            })
-            if ChatUI.ClearReplyTarget then
-                ChatUI.ClearReplyTarget()
-            end
-        end
-        local sentChunkCount = #chunks
-        if type(unsentRemainder) == "string" and unsentRemainder ~= "" and Util.SplitChatMessage then
-            local remChunks = Util.SplitChatMessage(unsentRemainder, 255)
-            sentChunkCount = math.max(1, #chunks - #remChunks)
-        end
-        if replyThreadId and ns.Interactions and ns.Interactions.SendSpellLinks then
-            for ci = 1, sentChunkCount do
-                local chunkText = chunks[ci]
-                if type(chunkText) == "string" and chunkText:find("|Hspell:", 1, true) then
-                    ns.Interactions.SendSpellLinks(replyThreadId, chunkText, {
-                        timestamp = sendTs,
-                        allChatTarget = state.allChatTarget,
-                    })
-                end
-            end
-        end
-        state.composeHistory:Push(text)
-        state.composeHistory:Reset()
-        state.whisperAutocomplete = nil
-        if type(unsentRemainder) == "string" and unsentRemainder ~= "" then
-            state.drafts[state.activeThreadId] = unsentRemainder
-            ui.composeInput:SetText(unsentRemainder)
-        else
-            state.drafts[state.activeThreadId] = nil
-            ui.composeInput:SetText("")
-        end
-        state.pinnedToBottom = true
-        if pendingThreadId and ChatUI.AddPendingSend then
-            for i = 1, sentChunkCount do
-                ChatUI.AddPendingSend(pendingThreadId, chunks[i], pendingChannelName, pendingLangName)
-            end
-            if ui.msgScroll and ChatUI.RenderActiveConversation then
-                ChatUI.RenderActiveConversation()
-            end
-        end
+        local expandedText = Util.ExpandChatTokens and Util.ExpandChatTokens(Util.Trim(text)) or Util.Trim(text)
+        finalizeSentMessage(text, expandedText, unsentRemainder, unsentRemainder, pendingThreadId, pendingChannelName, pendingLangName)
     end
 end
 

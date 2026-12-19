@@ -502,37 +502,58 @@ function Actions.SendBNetWhisper(bnetKey, text, fallbackAccountID, allowLeadingS
         return false
     end
 
+    local expanded = Util.ExpandChatTokens and Util.ExpandChatTokens(trimmed) or trimmed
+
     if C_BattleNet and C_BattleNet.SendWhisper then
-        if #trimmed <= 255 then
-            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, trimmed)
-            if ok and sent ~= false then
-                return true
+        local destKey = "BNET:" .. tostring(targetId)
+        local chunks = (#expanded > 255 and Util.SplitChatMessage) and Util.SplitChatMessage(expanded, 255) or { expanded }
+        local function sendOne(chunkText)
+            if not (C_BattleNet and C_BattleNet.SendWhisper) then
+                return false
             end
-            return false
+            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, chunkText)
+            return (ok and sent ~= false) and true or false
         end
-        local chunks = Util.SplitChatMessage and Util.SplitChatMessage(trimmed, 255) or { trimmed:sub(1, 255) }
+
+        if Actions.HasPendingPacedSend and Actions.HasPendingPacedSend(destKey) and Actions.EnqueuePacedChunks and C_Timer and C_Timer.After then
+            Actions.EnqueuePacedChunks(destKey, chunks, 1, sendOne)
+            return true
+        end
+
+        if #chunks == 1 then
+            return sendOne(chunks[1])
+        end
+
+        local canPace = (#chunks >= 3) and (Actions.EnqueuePacedChunks ~= nil) and (C_Timer ~= nil and C_Timer.After ~= nil)
+        local syncLimit = canPace and 2 or #chunks
         local sentCount = 0
-        for i = 1, #chunks do
-            local ok, sent = pcall(C_BattleNet.SendWhisper, targetId, chunks[i])
-            if ok and sent ~= false then
+        for i = 1, syncLimit do
+            if sendOne(chunks[i]) then
                 sentCount = sentCount + 1
             else
                 break
             end
         end
-        if sentCount > 0 and sentCount < #chunks then
-            local remainderParts = {}
-            for i = sentCount + 1, #chunks do
-                table.insert(remainderParts, chunks[i])
+        if sentCount < syncLimit then
+            if sentCount > 0 then
+                local remainderParts = {}
+                for i = sentCount + 1, #chunks do
+                    table.insert(remainderParts, chunks[i])
+                end
+                Util.Print(string.format("Only sent %d of %d message parts; the remaining text was kept in the input box.", sentCount, #chunks))
+                return true, table.concat(remainderParts, " ")
             end
-            Util.Print(string.format("Only sent %d of %d message parts; the remaining text was kept in the input box.", sentCount, #chunks))
-            return true, table.concat(remainderParts, " ")
+            return false
+        end
+        if canPace then
+            Actions.EnqueuePacedChunks(destKey, chunks, syncLimit + 1, sendOne)
+            return true
         end
         return sentCount > 0
     end
     local legacySend = _G["BNSendWhisper"]
     if type(legacySend) == "function" then
-        local ok = pcall(legacySend, targetId, trimmed)
+        local ok = pcall(legacySend, targetId, expanded)
         if ok then
             return true
         end

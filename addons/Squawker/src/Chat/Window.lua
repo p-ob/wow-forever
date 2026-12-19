@@ -10,6 +10,7 @@ local Widgets = ns.Widgets
 
 ns.UI = ns.UI or {}
 ---@class SquawkerChatWindow
+---@field HandleDeferredSendFailure? fun(threadId?: string, failedChunks: string[], prefix?: string)
 local ChatWindow = {}
 ns.UI.ChatWindow = ChatWindow
 

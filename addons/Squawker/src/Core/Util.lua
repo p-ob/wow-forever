@@ -1292,6 +1292,92 @@ end
 
 ---Splits a long outgoing chat message into chunks of at most `maxBytes` (default 255),
 ---splitting cleanly on word boundaries without ever breaking WoW hyperlinks or UTF-8 characters.
+---Expands standard WoW chat unit tokens (%t/%T/%n/%N -> target, %f/%F -> focus)
+---outside WoW hyperlinks while guarding 12.0 secret unit names.
+---@param text string
+---@return string
+function Util.ExpandChatTokens(text)
+    if type(text) ~= "string" or not text:find("%", 1, true) then
+        return text
+    end
+
+    local function resolveUnitToken(unit, fallback, literal)
+        if not UnitName then
+            return fallback
+        end
+        local name = UnitName(unit)
+        if Util.HasSecret(name) then
+            return literal
+        end
+        if type(name) == "string" and name ~= "" then
+            return name
+        end
+        return fallback
+    end
+
+    local function expandPlainSegment(seg)
+        if not seg:find("%", 1, true) then
+            return seg
+        end
+        local out = {}
+        local len = #seg
+        local i = 1
+        while i <= len do
+            local p = seg:find("%", i, true)
+            if not p then
+                table.insert(out, seg:sub(i))
+                break
+            end
+            if p > i then
+                table.insert(out, seg:sub(i, p - 1))
+            end
+            local tok = seg:sub(p + 1, p + 1)
+            local lower = tok:lower()
+            local prevCh = (p > 1) and seg:sub(p - 1, p - 1) or ""
+            local nextCh = (p + 2 <= len) and seg:sub(p + 2, p + 2) or ""
+            local boundaryOk = (prevCh == "" or (not prevCh:match("[%w%%]")))
+                and (nextCh == "" or (not nextCh:match("%w")))
+            if boundaryOk and (lower == "t" or lower == "n") then
+                table.insert(out, resolveUnitToken("target", "<no target>", "%" .. tok))
+                i = p + 2
+            elseif boundaryOk and lower == "f" then
+                table.insert(out, resolveUnitToken("focus", "<no focus>", "%" .. tok))
+                i = p + 2
+            else
+                table.insert(out, "%")
+                i = p + 1
+            end
+        end
+        return table.concat(out)
+    end
+
+    -- Skip WoW hyperlinks (|cxxxxxxxx|H...|h...|h|r or |H...|h...|h)
+    local parts = {}
+    local idx = 1
+    local total = #text
+    while idx <= total do
+        local cs, ce = text:find("|c%x%x%x%x%x%x%x%x|H.-|h.-|h|r", idx)
+        local hs, he = text:find("|H.-|h.-|h", idx)
+        local ms, me = nil, nil
+        if cs and (not hs or cs <= hs) then
+            ms, me = cs, ce
+        elseif hs then
+            ms, me = hs, he
+        end
+        if ms and me then
+            if ms > idx then
+                table.insert(parts, expandPlainSegment(text:sub(idx, ms - 1)))
+            end
+            table.insert(parts, text:sub(ms, me))
+            idx = me + 1
+        else
+            table.insert(parts, expandPlainSegment(text:sub(idx)))
+            break
+        end
+    end
+    return table.concat(parts)
+end
+
 ---@param text string
 ---@param maxBytes? integer
 ---@return string[] chunks
