@@ -828,5 +828,106 @@ return function(T)
                 )
             end,
         },
+        {
+            name = "All Chat includes Battle.net DMs and enables per-row reactions and inline replies (#206, #207)",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                Mock.SetState({ inGuild = true })
+                _G.IsInGuild = function() return true end
+                ns.Actions.GetBNetFriendInfo = function(key)
+                    if key == "elara#1234" then
+                        return {
+                            bnetKey = "elara#1234",
+                            bnetAccountID = 77,
+                            displayName = "Elara",
+                            isOnline = true,
+                            gameAccountID = 8801,
+                        }
+                    end
+                    return nil
+                end
+
+                local parent = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(parent)
+                ChatUI.BuildConversationPane(parent)
+
+                ns.Store.RecordMessage("guild hello", "Borin-Camelot", "Guild", "Guild", "Player-1001-0000BBBB", 701)
+                ns.Store.RecordBNetMessage("elara#1234", "Elara", "elara#1234", 77, "bnet hello", false, 702)
+
+                ChatUI.state.activeThreadId = "all"
+                ChatUI.RenderActiveConversation()
+
+                ---@type any
+                local foundGuild = nil
+                ---@type any
+                local foundBNet = nil
+                for i = 1, #ChatUI.state.msgPool do
+                    local row = ChatUI.state.msgPool[i]
+                    if row and row:IsShown() then
+                        if row.rawText == "guild hello" then
+                            foundGuild = row
+                        elseif row.rawText == "bnet hello" then
+                            foundBNet = row
+                        end
+                    end
+                end
+
+                T.assertNotNil(foundGuild, "All Chat renders Guild message")
+                T.assertTrue(foundGuild.canInteract == true, "Guild row in All Chat supports reactions and replies")
+                T.assertEqual(foundGuild.sourceThreadId, "channel:Guild", "Guild row tracks sourceThreadId")
+
+                T.assertNotNil(foundBNet, "All Chat renders Battle.net DM message")
+                T.assertTrue(foundBNet.isBNet == true, "BNet row flagged isBNet")
+                T.assertTrue(foundBNet.canInteract == true, "BNet row in All Chat supports reactions and replies")
+                T.assertEqual(foundBNet.sourceThreadId, "bnet:elara#1234", "BNet row tracks sourceThreadId")
+
+                -- Old party messages from an archived group do not become interactive in a new group
+                Mock.SetState({ inGroup = true, zoneName = "Deadmines" })
+                local p1 = ns.Store.SyncActiveParty("Party-OLD")
+                ns.Store.RecordMessage("old group msg", "Borin-Camelot", "Party", "Party", "Player-1001-0000BBBB", 703)
+                Mock.SetState({ inGroup = false })
+                ns.Store.ArchiveActiveParty()
+                Mock.SetState({ inGroup = true, zoneName = "Stockade" })
+                local p2 = ns.Store.SyncActiveParty("Party-NEW")
+                T.assertTrue(p1.id ~= p2.id, "new party has distinct ID")
+                ChatUI.RenderActiveConversation()
+                ---@type any
+                local foundOldParty = nil
+                for i = 1, #ChatUI.state.msgPool do
+                    local row = ChatUI.state.msgPool[i]
+                    if row and row:IsShown() and row.rawText == "old group msg" then
+                        foundOldParty = row
+                    end
+                end
+                T.assertNotNil(foundOldParty, "old party message rendered in All Chat")
+                T.assertEqual(foundOldParty.sourceThreadId, "party:" .. p1.id, "old party message keeps original party threadId")
+                T.assertFalse(foundOldParty.canInteract, "archived party message is not interactive in new group")
+
+                -- Cross-realm / non-WoW BNet friend eligibility
+                local keyOtherRealm, isLocalOther = ns.Actions.ResolveBNetFriendPlayerKey({
+                    bnetKey = "other#1",
+                    bnetAccountID = 90,
+                    displayName = "Other",
+                    isOnline = true,
+                    clientProgram = "WoW",
+                    characterName = "Borin",
+                    realmName = "Stormrage",
+                })
+                T.assertEqual(keyOtherRealm, "Borin-Stormrage", "cross-realm BNet friend preserves remote realm in key")
+                T.assertFalse(isLocalOther, "cross-realm BNet friend is marked non-local for /who")
+                T.assertFalse(ns.Actions.IsBNetFriendInSameWoW({
+                    bnetKey = "ow#1",
+                    bnetAccountID = 91,
+                    displayName = "OWFriend",
+                    isOnline = true,
+                    clientProgram = "Pro",
+                    characterName = "Tracer",
+                }), "non-WoW BNet friend is not eligible for WoW invite/profile")
+            end,
+        },
     })
 end

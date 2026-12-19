@@ -145,6 +145,9 @@ function ChatUI.OpenAllChatTargetMenu()
             color = hexToRGBA(chHex),
             onClick = function()
                 state.allChatTarget = t
+                if ChatUI.UpdateReplyBanner then
+                    ChatUI.UpdateReplyBanner()
+                end
                 ChatWindow.Refresh()
                 if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then
                     ui.composeInput:SetFocus()
@@ -394,11 +397,17 @@ function ChatUI.ValidateAllChatTarget()
             local t = targets[i]
             if t.chatType == cur.chatType and t.target == cur.target then
                 state.allChatTarget = t
+                if ChatUI.UpdateReplyBanner then
+                    ChatUI.UpdateReplyBanner()
+                end
                 return
             end
         end
     end
     state.allChatTarget = targets[1]
+    if ChatUI.UpdateReplyBanner then
+        ChatUI.UpdateReplyBanner()
+    end
 end
 
 local WHISPER_COMMANDS = {
@@ -782,6 +791,9 @@ function ChatUI.CycleComposeTarget(reverse)
         end
         local nextIdx = ((idx - 1 + step) % #targets) + 1
         state.allChatTarget = targets[nextIdx]
+        if ChatUI.UpdateReplyBanner then
+            ChatUI.UpdateReplyBanner()
+        end
         if ChatWindow.Refresh then
             ChatWindow.Refresh()
         end
@@ -1088,6 +1100,24 @@ local function finalizeSentMessage(rawInput, expandedBody, unsentInput, unsentBo
     end
 end
 
+---@return string?
+local function resolveAllChatComposeThreadId()
+    local ct = state.allChatTarget and state.allChatTarget.chatType or nil
+    if ct == "GUILD" then
+        return "channel:Guild"
+    elseif ct == "OFFICER" then
+        return "channel:Officer"
+    elseif ct == "PARTY" or ct == "RAID" or ct == "INSTANCE_CHAT" or ct == "RAID_WARNING" then
+        local homeCat, instCat = Util.GetPartyCategories()
+        local targetCat = (ct == "INSTANCE_CHAT") and instCat or homeCat
+        local ap = Store.GetActiveParty and (Store.GetActiveParty(targetCat) or Store.GetActiveParty()) or nil
+        if ap and ap.id then
+            return "party:" .. ap.id
+        end
+    end
+    return nil
+end
+
 local function sendFromComposeBox()
     local text = ui.composeInput:GetText() or ""
     local trimmed = Util.Trim(text)
@@ -1162,8 +1192,7 @@ local function sendFromComposeBox()
         local ct = state.allChatTarget.chatType
         if ct == "RAID_WARNING" then
             sent, unsentRemainder = Actions.SendRaidWarning(text)
-            local ap = Store.GetActiveParty and Store.GetActiveParty() or nil
-            pendingThreadId = ap and ("party:" .. ap.id) or nil
+            pendingThreadId = resolveAllChatComposeThreadId()
             pendingChannelName = "RaidWarning"
         else
             local langId, langName, isNonDefault = nil, nil, false
@@ -1184,8 +1213,7 @@ local function sendFromComposeBox()
                 pendingThreadId = "channel:Officer"
                 pendingChannelName = "Officer"
             elseif ct == "PARTY" or ct == "RAID" or ct == "INSTANCE_CHAT" then
-                local ap = Store.GetActiveParty and Store.GetActiveParty() or nil
-                pendingThreadId = ap and ("party:" .. ap.id) or nil
+                pendingThreadId = resolveAllChatComposeThreadId()
                 pendingChannelName = (ct == "RAID") and "Raid" or ((ct == "INSTANCE_CHAT") and "Instance" or "Party")
             elseif ct == "CHANNEL" and state.allChatTarget.label then
                 pendingThreadId = "channel:" .. state.allChatTarget.label
@@ -1265,7 +1293,11 @@ function ChatUI.UpdateReplyBanner()
     local target = state.replyTarget
     local kind = ChatUI.ParseThreadId and ChatUI.ParseThreadId(state.activeThreadId) or nil
     local hideForSubTab = (kind == "party" and state.partySubTab ~= "chat")
-    if target and not hideForSubTab and target.threadId == state.activeThreadId then
+    local matchesActive = target ~= nil and (
+        target.threadId == state.activeThreadId
+        or (state.activeThreadId == "all" and target.threadId == resolveAllChatComposeThreadId())
+    )
+    if target and not hideForSubTab and matchesActive then
         local snippet = (type(target.snippet) == "string" and target.snippet ~= "")
             and (": \"" .. target.snippet .. "\"")
             or ""

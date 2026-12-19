@@ -290,23 +290,80 @@ local function compareTyperAsc(a, b)
     return (a.name or ""):lower() < (b.name or ""):lower()
 end
 
+---@param threadId string
+---@return string?
+local function getThreadTypingLabel(threadId)
+    if threadId == "channel:Guild" then
+        return "Guild"
+    elseif threadId == "channel:Officer" then
+        return "Officer"
+    elseif threadId:sub(1, 6) == "party:" then
+        return "Party"
+    elseif threadId:sub(1, 5) == "bnet:" then
+        return "Battle.net"
+    elseif threadId:sub(1, 3) == "dm:" then
+        return "Whisper"
+    end
+    return nil
+end
+
+---@param threadId string
+---@return boolean
+local function isThreadVisibleInAllChat(threadId)
+    if threadId:sub(1, 8) == "channel:" then
+        local chName = threadId:sub(9)
+        return not (ns.Store and ns.Store.IsChatChannelMuted and ns.Store.IsChatChannelMuted(chName))
+    end
+    return threadId:sub(1, 3) == "dm:" or threadId:sub(1, 5) == "bnet:" or threadId:sub(1, 6) == "party:"
+end
+
 ---Returns the currently active (non-expired) typers for `threadId`.
+---When `threadId == "all"`, aggregates active typers across all All Chat-visible threads.
 ---@param threadId? string
 ---@param opts? { allChatTarget?: { chatType?: string } }
 ---@return SquawkerTypingEntry[]
 function Typing.GetTypers(threadId, opts)
-    local targetThread = threadId
-    if targetThread == "all" and opts and opts.allChatTarget then
-        targetThread = resolveAllChatThreadId(opts.allChatTarget)
-    end
-    if type(targetThread) ~= "string" or targetThread == "" then
-        return {}
-    end
-    local map = typersByThread[targetThread]
-    if not map then
+    if type(threadId) ~= "string" or threadId == "" then
         return {}
     end
     local now = nowSec()
+    if threadId == "all" then
+        ---@type SquawkerTypingEntry[]
+        local active = {}
+        local seen = {}
+        for tid, map in pairs(typersByThread) do
+            if isThreadVisibleInAllChat(tid) then
+                local anyExpired = false
+                for k, entry in pairs(map) do
+                    if entry.expiresAt <= now then
+                        map[k] = nil
+                        anyExpired = true
+                    else
+                        local dedupeKey = (entry.key or entry.name or k):lower()
+                        if not seen[dedupeKey] then
+                            seen[dedupeKey] = true
+                            table.insert(active, {
+                                key = entry.key,
+                                name = entry.name,
+                                expiresAt = entry.expiresAt,
+                                threadId = tid,
+                            })
+                        end
+                    end
+                end
+                if anyExpired and next(map) == nil then
+                    typersByThread[tid] = nil
+                end
+            end
+        end
+        table.sort(active, compareTyperAsc)
+        return active
+    end
+
+    local map = typersByThread[threadId]
+    if not map then
+        return {}
+    end
     ---@type SquawkerTypingEntry[]
     local active = {}
     local anyExpired = false
@@ -319,7 +376,7 @@ function Typing.GetTypers(threadId, opts)
         end
     end
     if anyExpired and next(map) == nil then
-        typersByThread[targetThread] = nil
+        typersByThread[threadId] = nil
     end
     table.sort(active, compareTyperAsc)
     return active
@@ -336,7 +393,14 @@ function Typing.FormatForThread(threadId, opts)
         return nil
     end
     if n == 1 then
-        return (active[1].name or "Someone") .. " is typing..."
+        local first = active[1]
+        if threadId == "all" and type(first.threadId) == "string" then
+            local ctxLabel = getThreadTypingLabel(first.threadId)
+            if ctxLabel then
+                return (first.name or "Someone") .. " is typing in " .. ctxLabel .. "..."
+            end
+        end
+        return (first.name or "Someone") .. " is typing..."
     elseif n == 2 then
         return (active[1].name or "Someone") .. " and " .. (active[2].name or "Someone") .. " are typing..."
     end

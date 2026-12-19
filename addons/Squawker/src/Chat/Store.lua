@@ -356,6 +356,9 @@ function Store.RecordBNetMessage(bnetKey, displayName, battleTag, bnetAccountID,
         m = text,
         isOutgoing = isOutgoing and true or false,
     }
+    if Util.StampEventSeq then
+        Util.StampEventSeq(msg)
+    end
     table.insert(thread.messages, msg)
 
     local maxPer = (db.config and db.config.maxMessagesPerPlayer) or Config.DEFAULT_MAX_PER_PLAYER or 200
@@ -392,6 +395,53 @@ function Store.GetBNetConversation(bnetKey)
     end
     table.sort(out, function(a, b)
         return (a.t or 0) < (b.t or 0)
+    end)
+    return out
+end
+
+---Returns chronological Battle.net whisper messages across all threads owned by the current character
+---(used to merge Battle.net DMs into "All Chat").
+---@param searchQuery? string
+---@return SquawkerAllBNetMessage[]
+function Store.GetAllBNetMessages(searchQuery)
+    local db = Store.GetDB()
+    if not db or type(db.bnetThreads) ~= "table" then
+        return {}
+    end
+    local posQuery, excludeTerms = Util.ParseSearchQuery(searchQuery)
+    local needle = posQuery:lower()
+    local hasFilter = (needle ~= "") or (#excludeTerms > 0)
+    ---@type SquawkerAllBNetMessage[]
+    local out = {}
+    for bnetKey, thread in pairs(db.bnetThreads) do
+        if type(thread) == "table" and type(thread.messages) == "table" then
+            local displayName = (type(thread.name) == "string" and thread.name ~= "") and thread.name or bnetKey
+            local nameLower = displayName:lower()
+            for i = 1, #thread.messages do
+                local m = thread.messages[i]
+                if type(m) == "table" then
+                    local body = tostring(m.m or "")
+                    local ok = (not hasFilter)
+                        or Util.MatchesSearchQuery(nameLower .. " " .. body:lower(), needle, excludeTerms)
+                    if ok then
+                        table.insert(out, {
+                            t = m.t or 0,
+                            m = body,
+                            isOutgoing = m.isOutgoing and true or false,
+                            bnetKey = bnetKey,
+                            displayName = displayName,
+                            msg = m,
+                        })
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.t ~= b.t then
+            return a.t < b.t
+        end
+        return (Util.GetEventSeq(a.msg) or 0) < (Util.GetEventSeq(b.msg) or 0)
     end)
     return out
 end
@@ -939,8 +989,8 @@ function Store.ClearAllUnread()
     unreadCounts = {}
 end
 
----Clears unread badges for threads visible in "All Chat" (unmuted channels, DMs, and parties),
----leaving Battle.net DMs and muted channels untouched.
+---Clears unread badges for threads visible in "All Chat" (unmuted channels, DMs, Battle.net DMs, and parties),
+---leaving muted channels untouched.
 function Store.ClearAllChatVisibleUnread()
     for threadId in pairs(unreadCounts) do
         if threadId:sub(1, 8) == "channel:" then
@@ -948,7 +998,7 @@ function Store.ClearAllChatVisibleUnread()
             if not Store.IsChatChannelMuted(chName) then
                 unreadCounts[threadId] = nil
             end
-        elseif threadId:sub(1, 3) == "dm:" or threadId:sub(1, 6) == "party:" then
+        elseif threadId:sub(1, 3) == "dm:" or threadId:sub(1, 5) == "bnet:" or threadId:sub(1, 6) == "party:" then
             unreadCounts[threadId] = nil
         end
     end

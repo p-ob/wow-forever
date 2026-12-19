@@ -122,6 +122,7 @@
 ---@field z? integer
 ---@field sh? string
 ---@field to? string
+---@field pt? string Party threadId ("party:<id>") recorded when this message arrived in a group
 ---@field m string
 ---@field playerKey string
 ---@field msg SquawkerMessage
@@ -491,6 +492,14 @@
 ---@field t integer
 ---@field m string
 ---@field isOutgoing boolean
+
+---@class SquawkerAllBNetMessage
+---@field t integer
+---@field m string
+---@field isOutgoing boolean
+---@field bnetKey string
+---@field displayName string
+---@field msg SquawkerBNetMessage
 
 ---@class SquawkerBNetThread
 ---@field key string
@@ -863,6 +872,7 @@
 ---@field RecordBNetMessage fun(bnetKey: string, displayName: string, battleTag?: string, bnetAccountID?: integer, text: string, isOutgoing: boolean, lineID?: integer): boolean, string?, boolean?
 ---@field GetBNetThread fun(bnetKey: string): SquawkerBNetThread?
 ---@field GetBNetConversation fun(bnetKey: string): SquawkerBNetMessage[]
+---@field GetAllBNetMessages fun(searchQuery?: string): SquawkerAllBNetMessage[]
 ---@field RecordSystemMessage fun(kind: SquawkerSystemMessageKind, text: string, playerName?: string, guid?: string, lineID?: integer): boolean, string?, boolean?
 ---@field GetSystemMessages fun(searchQuery?: string): SquawkerSystemMessage[]
 ---@field RecordChannelAlert fun(channelName: string, text: string, zoneName?: string, lineID?: integer): boolean, string?, boolean?
@@ -1153,6 +1163,8 @@
 ---@field GetBNetFriendByGameAccountID fun(gameAccountID: integer): SquawkerBNetFriendInfo?
 ---@field FindBNetFriendByName fun(nameOrTag: string): SquawkerBNetFriendInfo?
 ---@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer, allowLeadingSlash?: boolean): boolean, string?
+---@field IsBNetFriendInSameWoW fun(info?: SquawkerBNetFriendInfo): boolean
+---@field ResolveBNetFriendPlayerKey fun(info?: SquawkerBNetFriendInfo): string?, boolean
 ---@field InviteBNetFriend fun(bnetKey: string, fallbackAccountID?: integer): boolean
 ---@field GetFriendInfo fun(playerKey?: string, player?: SquawkerPlayer): SquawkerFriendStatus?
 ---@field GetPlayerPresence fun(playerKey?: string, player?: SquawkerPlayer): SquawkerPlayerPresence
@@ -1565,6 +1577,7 @@
 ---@field name string
 ---@field class? string
 ---@field expiresAt number
+---@field threadId? string
 
 ---@class SquawkerReactionDef
 ---@field id string

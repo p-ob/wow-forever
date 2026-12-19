@@ -1240,6 +1240,7 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
         local partyThreadId = Store.RecordPartyMessage(playerKey, p.name, p.class, text, groupChatType or normChannel, lineID)
         if partyThreadId then
             threadId = partyThreadId
+            msgRecord.pt = partyThreadId
         end
     elseif normChannel == "Whisper" then
         local dmPartner = recipientKey or playerKey
