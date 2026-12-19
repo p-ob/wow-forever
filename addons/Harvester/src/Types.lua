@@ -196,6 +196,21 @@ HarvesterCharDB = nil
 ---@field Disable fun(): boolean
 ---@field IsEnabled fun(): boolean
 
+---@class HarvesterCompassArrow
+---@field angle number
+---@field minDist number
+---@field primary HarvesterNode
+---@field nodes HarvesterNode[]
+---@field count integer
+
+---@class HarvesterProximityAlertResult
+---@field node HarvesterNode
+---@field nodes HarvesterNode[]
+---@field dist number
+---@field direction string
+---@field arrows HarvesterCompassArrow[]
+---@field merged? boolean
+
 ---@class HarvesterVision
 ---@field Init fun()
 ---@field Toggle fun(): boolean
@@ -205,12 +220,16 @@ HarvesterCharDB = nil
 ---@field IsEnabled fun(): boolean
 ---@field SetClutter fun(on: boolean): boolean
 ---@field OnSoftInteractChanged fun(oldTarget: any, newTarget: any): { name: string, category: HarvesterCategory, icon: integer }?
----@field CheckProximityAlert fun(mapID?: integer, px?: number, py?: number): { node: HarvesterNode, dist: number, direction: string }?
+---@field ClusterArrows fun(mapID: integer, px: number, py: number, nodes: HarvesterNode[], facing?: number, relativeArrows?: boolean): HarvesterCompassArrow[]
+---@field UpdateProximityCompass fun(mapID?: integer, px?: number, py?: number): HarvesterCompassArrow[]?
+---@field CheckProximityAlert fun(mapID?: integer, px?: number, py?: number): HarvesterProximityAlertResult?
 ---@field ResetProximityAlerts fun()
 ---@field OnSpellCastSent fun(unit: string?, spellID: integer?)
 ---@field HideCallout fun()
+---@field HideProximityRing fun()
 ---@field Refresh fun()
 ---@field GetCalloutFrame fun(): any
+---@field GetProximityRingFrame fun(): any
 
 ---@class HarvesterUI
 ---@field Init fun()

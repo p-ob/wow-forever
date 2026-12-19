@@ -10,8 +10,15 @@ local Safe = POBCore.Safe
 
 local SOUND_COOLDOWN_SEC = 2.0
 local CALLOUT_DURATION_SEC = 2.0
+local PROXIMITY_RING_DURATION_SEC = 4.0
 local PROXIMITY_CHECK_INTERVAL = 0.5
+local COMPASS_UPDATE_INTERVAL = 0.05
 local NODE_ALERT_COOLDOWN_SEC = 120.0
+local ARROW_OVERLAP_RAD = math.rad(35)
+local RING_ORBIT_RADIUS = 96
+local RING_ICON_RADIUS = 72
+local RING_LABEL_RADIUS = 122
+local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
 
 -- Core Forever (12.0 engine) CVars that add floating icons and outlines to nearby harvestable objects.
 -- Entries with minValue only raise the CVar if the player's current numeric value is lower.
@@ -60,13 +67,16 @@ local enabled = false
 ---@type table<string, string>
 local savedCVars = {}
 local calloutFrame = nil
+local proximityRingFrame = nil
 local proximityTicker = nil
 local proximityElapsed = 0
+local compassElapsed = 0
 ---@type HarvesterCategory?
 local activeCalloutCategory = nil
----@type "softinteract"|"proximity"|nil
-local activeCalloutSource = nil
+---@type { mapID: integer, nodes: HarvesterNode[], nodesById: table<integer, boolean> }?
+local activeProximityCluster = nil
 local calloutToken = 0
+local proximityToken = 0
 local lastAlertTarget = nil
 local lastSoundAt = -999
 ---@type table<integer, number>
@@ -154,6 +164,70 @@ local function ensureCalloutFrame()
     return f
 end
 
+local function acquireRingMarker(f, index)
+    local pool = f._markers
+    local marker = pool[index]
+    if marker then
+        return marker
+    end
+
+    local arrow = f:CreateTexture(nil, "OVERLAY")
+    arrow:SetSize(26, 26)
+    arrow:SetTexture(ARROW_TEXTURE)
+    arrow:Hide()
+
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(14, 14)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:Hide()
+
+    local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if type(label.SetShadowOffset) == "function" then
+        label:SetShadowOffset(1, -1)
+    end
+    if type(label.SetShadowColor) == "function" then
+        label:SetShadowColor(0, 0, 0, 1)
+    end
+    label:SetJustifyH("CENTER")
+    label:Hide()
+
+    marker = {
+        arrow = arrow,
+        icon = icon,
+        label = label,
+    }
+    pool[index] = marker
+    return marker
+end
+
+local function ensureProximityRingFrame()
+    if proximityRingFrame then
+        return proximityRingFrame
+    end
+
+    local f = CreateFrame("Frame", "HarvesterProximityRing", UIParent)
+    f:SetSize(310, 310)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    f:SetFrameStrata("MEDIUM")
+    f:EnableMouse(false)
+    f._markers = {}
+
+    f:SetScript("OnUpdate", function(_, elapsed)
+        if not activeProximityCluster then
+            return
+        end
+        compassElapsed = compassElapsed + (elapsed or 0)
+        if compassElapsed >= COMPASS_UPDATE_INTERVAL then
+            compassElapsed = 0
+            Vision.UpdateProximityCompass()
+        end
+    end)
+
+    f:Hide()
+    proximityRingFrame = f
+    return f
+end
+
 local function playChime()
     local playSound = _G["PlaySound"]
     if type(playSound) ~= "function" then
@@ -193,13 +267,29 @@ end
 local function dismissBanner()
     calloutToken = calloutToken + 1
     activeCalloutCategory = nil
-    activeCalloutSource = nil
     if calloutFrame then
         calloutFrame:Hide()
     end
 end
 
-local function showCalloutBanner(cat, titleText, subText, iconId, source)
+local function dismissProximityRing()
+    proximityToken = proximityToken + 1
+    activeProximityCluster = nil
+    compassElapsed = 0
+    if proximityRingFrame then
+        if proximityRingFrame._markers then
+            for i = 1, #proximityRingFrame._markers do
+                local m = proximityRingFrame._markers[i]
+                m.arrow:Hide()
+                m.icon:Hide()
+                m.label:Hide()
+            end
+        end
+        proximityRingFrame:Hide()
+    end
+end
+
+local function showCalloutBanner(cat, titleText, subText, iconId)
     local f = ensureCalloutFrame()
     local color = ns.Catalog.CATEGORY_COLORS[cat] or { r = 1, g = 0.85, b = 0.3 }
     f._icon:SetTexture(iconId or ns.Catalog.CATEGORY_ICONS[cat] or 136248)
@@ -207,7 +297,6 @@ local function showCalloutBanner(cat, titleText, subText, iconId, source)
     f._nameText:SetTextColor(color.r, color.g, color.b)
     f._subText:SetText(subText)
     activeCalloutCategory = cat
-    activeCalloutSource = source
     f:Show()
 
     calloutToken = calloutToken + 1
@@ -216,6 +305,21 @@ local function showCalloutBanner(cat, titleText, subText, iconId, source)
         Safe.TryCall(C_Timer.After, CALLOUT_DURATION_SEC, function()
             if token == calloutToken then
                 dismissBanner()
+            end
+        end)
+    end
+end
+
+local function showProximityRing()
+    local f = ensureProximityRingFrame()
+    f:Show()
+
+    proximityToken = proximityToken + 1
+    local token = proximityToken
+    if C_Timer and C_Timer.After then
+        Safe.TryCall(C_Timer.After, PROXIMITY_RING_DURATION_SEC, function()
+            if token == proximityToken then
+                dismissProximityRing()
             end
         end)
     end
@@ -233,11 +337,13 @@ function Vision.HideCallout()
     dismissBanner()
 end
 
+function Vision.HideProximityRing()
+    dismissProximityRing()
+end
+
 local function clearSoftInteractBanner()
     lastAlertTarget = nil
-    if activeCalloutSource == "softinteract" then
-        dismissBanner()
-    end
+    dismissBanner()
 end
 
 function Vision.ResetProximityAlerts()
@@ -252,34 +358,43 @@ function Vision.OnSpellCastSent(unit, spellID)
     if ns.Util.IsSecret(unit) or ns.Util.IsSecret(spellID) then
         return
     end
-    if unit ~= "player" or not calloutFrame or not calloutFrame:IsShown() then
+    if unit ~= "player" then
         return
     end
     if ns.Catalog.CategoryFromSpell(spellID) then
-        dismissBanner()
+        if calloutFrame and calloutFrame:IsShown() then
+            dismissBanner()
+        end
+        if proximityRingFrame and proximityRingFrame:IsShown() then
+            dismissProximityRing()
+        end
     end
 end
 
 function Vision.Refresh()
-    if not calloutFrame or not calloutFrame:IsShown() then
-        return
-    end
     local db = ns.Store.GetDB()
-    if db.visionCallout == false then
-        dismissBanner()
-        return
+    if calloutFrame and calloutFrame:IsShown() then
+        if db.visionCallout == false then
+            dismissBanner()
+        elseif activeCalloutCategory and not ns.Professions.ShouldShowCategory(activeCalloutCategory, db) then
+            Vision.HideCallout()
+        end
     end
-    if activeCalloutSource == "proximity" and db.proximityAlert == false then
-        dismissBanner()
-        return
-    end
-    if activeCalloutCategory and not ns.Professions.ShouldShowCategory(activeCalloutCategory, db) then
-        Vision.HideCallout()
+    if proximityRingFrame and proximityRingFrame:IsShown() then
+        if db.visionCallout == false or db.proximityAlert == false then
+            dismissProximityRing()
+        else
+            Vision.UpdateProximityCompass()
+        end
     end
 end
 
 function Vision.GetCalloutFrame()
     return calloutFrame
+end
+
+function Vision.GetProximityRingFrame()
+    return proximityRingFrame
 end
 
 local function restoreAllCVars()
@@ -319,6 +434,7 @@ function Vision.Disable()
 
     restoreAllCVars()
     Vision.HideCallout()
+    Vision.HideProximityRing()
     enabled = false
     return true
 end
@@ -330,6 +446,7 @@ function Vision.Shutdown()
     end
     restoreAllCVars()
     Vision.HideCallout()
+    Vision.HideProximityRing()
     enabled = false
 end
 
@@ -408,15 +525,15 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
 
     if showBanner then
         if isNewTarget then
+            dismissProximityRing()
             showCalloutBanner(
                 cat,
                 resolvedName,
                 (ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby",
-                icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248,
-                "softinteract"
+                icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248
             )
         end
-    elseif calloutFrame and activeCalloutSource == "softinteract" then
+    elseif calloutFrame then
         dismissBanner()
     end
 
@@ -433,50 +550,281 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
     }
 end
 
+local function getPlayerMapAndPos()
+    local rawMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
+    if not rawMapID then
+        return nil, nil, nil
+    end
+    local mapID = math.floor(rawMapID)
+    local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, mapID, "player")
+    if not okPos or type(pos) ~= "table" then
+        return mapID, nil, nil
+    end
+    local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
+    if not okXY or type(x) ~= "number" or type(y) ~= "number" then
+        return mapID, nil, nil
+    end
+    return mapID, x, y
+end
+
+---Group nearby nodes into directional compass arrows, merging nodes whose bearings
+---fall within ARROW_OVERLAP_RAD (~35 degrees) so arrows never visually stack on top of each other.
+---@param mapID integer
+---@param px number
+---@param py number
+---@param nodes HarvesterNode[]
+---@param facing number?
+---@param relativeArrows boolean?
+---@return HarvesterCompassArrow[]
+function Vision.ClusterArrows(mapID, px, py, nodes, facing, relativeArrows)
+    local entries = {}
+    for i = 1, #nodes do
+        local node = nodes[i]
+        local d = ns.Util.YardsBetween(mapID, px, py, node.x, node.y)
+        local ang
+        if relativeArrows == false then
+            ang = ns.Util.BearingToTarget(px, py, node.x, node.y, mapID)
+        else
+            ang = ns.Util.RelativeAngle(px, py, node.x, node.y, facing or 0, mapID)
+        end
+        entries[#entries + 1] = {
+            node = node,
+            dist = d,
+            angle = ang,
+        }
+    end
+
+    table.sort(entries, function(a, b)
+        if a.dist ~= b.dist then
+            return a.dist < b.dist
+        end
+        return (a.node.id or 0) < (b.node.id or 0)
+    end)
+
+    ---@type { angle: number, sumSin: number, sumCos: number, minDist: number, primary: HarvesterNode, nodes: HarvesterNode[], count: integer }[]
+    local groups = {}
+    for i = 1, #entries do
+        local e = entries[i]
+        local bestGroup = nil
+        local bestDiff = nil
+        for j = 1, #groups do
+            local g = groups[j]
+            local diff = math.abs(ns.Util.NormalizeAngle(e.angle - g.angle))
+            if diff <= ARROW_OVERLAP_RAD and (not bestDiff or diff < bestDiff) then
+                bestDiff = diff
+                bestGroup = g
+            end
+        end
+
+        if bestGroup then
+            bestGroup.count = bestGroup.count + 1
+            bestGroup.nodes[#bestGroup.nodes + 1] = e.node
+            bestGroup.sumSin = bestGroup.sumSin + math.sin(e.angle)
+            bestGroup.sumCos = bestGroup.sumCos + math.cos(e.angle)
+            bestGroup.angle = math.atan2(bestGroup.sumSin, bestGroup.sumCos)
+        else
+            groups[#groups + 1] = {
+                angle = e.angle,
+                sumSin = math.sin(e.angle),
+                sumCos = math.cos(e.angle),
+                minDist = e.dist,
+                primary = e.node,
+                nodes = { e.node },
+                count = 1,
+            }
+        end
+    end
+
+    -- Updating a group's circular mean can pull it within ARROW_OVERLAP_RAD of another group;
+    -- iteratively merge the closest overlapping pair until all remaining arrows are separated.
+    while #groups > 1 do
+        local mergeA, mergeB, bestDiff = nil, nil, nil
+        for i = 1, #groups - 1 do
+            for j = i + 1, #groups do
+                local diff = math.abs(ns.Util.NormalizeAngle(groups[i].angle - groups[j].angle))
+                if diff <= ARROW_OVERLAP_RAD and (not bestDiff or diff < bestDiff) then
+                    bestDiff = diff
+                    mergeA, mergeB = i, j
+                end
+            end
+        end
+        if not mergeA or not mergeB then
+            break
+        end
+        -- Groups are ordered by minDist ascending, so mergeB always folds into closer mergeA.
+        local dst = groups[mergeA]
+        local src = groups[mergeB]
+        dst.count = dst.count + src.count
+        for k = 1, #src.nodes do
+            dst.nodes[#dst.nodes + 1] = src.nodes[k]
+        end
+        dst.sumSin = dst.sumSin + src.sumSin
+        dst.sumCos = dst.sumCos + src.sumCos
+        dst.angle = math.atan2(dst.sumSin, dst.sumCos)
+        if src.minDist < dst.minDist then
+            dst.minDist = src.minDist
+            dst.primary = src.primary
+        end
+        table.remove(groups, mergeB)
+    end
+
+    ---@type HarvesterCompassArrow[]
+    local out = {}
+    for i = 1, #groups do
+        local g = groups[i]
+        out[i] = {
+            angle = g.angle,
+            minDist = g.minDist,
+            primary = g.primary,
+            nodes = g.nodes,
+            count = g.count,
+        }
+    end
+    return out
+end
+
 ---@param mapID integer?
 ---@param px number?
 ---@param py number?
----@return { node: HarvesterNode, dist: number, direction: string }?
+---@return HarvesterCompassArrow[]?
+function Vision.UpdateProximityCompass(mapID, px, py)
+    if not activeProximityCluster or not proximityRingFrame or not proximityRingFrame:IsShown() then
+        return nil
+    end
+
+    if not mapID or not px or not py then
+        mapID, px, py = getPlayerMapAndPos()
+        if not mapID or not px or not py then
+            return nil
+        end
+    end
+
+    if mapID ~= activeProximityCluster.mapID then
+        dismissProximityRing()
+        return nil
+    end
+
+    local db = ns.Store.GetDB()
+    local profState = ns.Professions.GetState()
+    ---@type HarvesterNode[]
+    local liveNodes = {}
+    local liveById = {}
+    for i = 1, #activeProximityCluster.nodes do
+        local node = activeProximityCluster.nodes[i]
+        if not ns.Store.IsVisited(node.id) and ns.Professions.ShouldShowCategory(node.category, db, profState) then
+            liveNodes[#liveNodes + 1] = node
+            liveById[node.id] = true
+        end
+    end
+
+    if #liveNodes == 0 then
+        dismissProximityRing()
+        return nil
+    end
+
+    activeProximityCluster.nodes = liveNodes
+    activeProximityCluster.nodesById = liveById
+
+    local facing = Safe.TryNumber(GetPlayerFacing) or 0
+    local arrows = Vision.ClusterArrows(mapID, px, py, liveNodes, facing, db.relativeArrows ~= false)
+    if #arrows == 0 then
+        dismissProximityRing()
+        return nil
+    end
+
+    for i = 1, #arrows do
+        local g = arrows[i]
+        local marker = acquireRingMarker(proximityRingFrame, i)
+        local sinA = math.sin(g.angle)
+        local cosA = math.cos(g.angle)
+
+        local ax = -sinA * RING_ORBIT_RADIUS
+        local ay = cosA * RING_ORBIT_RADIUS
+        marker.arrow:ClearAllPoints()
+        marker.arrow:SetPoint("CENTER", proximityRingFrame, "CENTER", ax, ay)
+        if marker.arrow.SetRotation then
+            marker.arrow:SetRotation(g.angle)
+        end
+        local sz = (g.count > 1) and 30 or 26
+        marker.arrow:SetSize(sz, sz)
+        local ac = ns.Catalog.CATEGORY_COLORS[g.primary.category] or { r = 1, g = 0.85, b = 0.25 }
+        marker.arrow:SetVertexColor(ac.r, ac.g, ac.b, 0.95)
+        marker.arrow:Show()
+
+        local ix = -sinA * RING_ICON_RADIUS
+        local iy = cosA * RING_ICON_RADIUS
+        marker.icon:ClearAllPoints()
+        marker.icon:SetPoint("CENTER", proximityRingFrame, "CENTER", ix, iy)
+        marker.icon:SetTexture(g.primary.icon or ns.Catalog.CATEGORY_ICONS[g.primary.category] or 136248)
+        marker.icon:Show()
+
+        local distStr = ns.Util.FormatYards(g.minDist)
+        if g.count > 1 then
+            distStr = string.format("%s (%d)", distStr, g.count)
+        end
+        local lx = -sinA * RING_LABEL_RADIUS
+        local ly = cosA * RING_LABEL_RADIUS
+        marker.label:ClearAllPoints()
+        marker.label:SetPoint("CENTER", proximityRingFrame, "CENTER", lx, ly)
+        marker.label:SetText(distStr)
+        if g.minDist <= 35 then
+            marker.label:SetTextColor(0.3, 1.0, 0.45)
+        else
+            marker.label:SetTextColor(0.95, 0.92, 0.82)
+        end
+        marker.label:Show()
+    end
+
+    for i = #arrows + 1, #proximityRingFrame._markers do
+        local m = proximityRingFrame._markers[i]
+        m.arrow:Hide()
+        m.icon:Hide()
+        m.label:Hide()
+    end
+
+    return arrows
+end
+
+---@param mapID integer?
+---@param px number?
+---@param py number?
+---@return HarvesterProximityAlertResult?
 function Vision.CheckProximityAlert(mapID, px, py)
     local db = ns.Store.GetDB()
     if db.proximityAlert == false then
         return nil
     end
 
-    local showBanner = (db.visionCallout ~= false)
+    local showVisual = (db.visionCallout ~= false)
     local playSoundAlert = (db.visionSound ~= false)
-    if not showBanner and not playSoundAlert then
+    if not showVisual and not playSoundAlert then
         return nil
     end
 
-    -- Wait for any currently shown callout (live soft-interact or an active proximity banner)
-    -- to finish before announcing another recorded spot; live soft-interact still overrides anytime.
+    -- Live soft-interact callouts always take priority over recorded-spot alerts.
     if calloutFrame and calloutFrame:IsShown() then
         return nil
     end
 
-    local now = Safe.TryNumber(GetTime) or 0
-    -- In sound-only mode, defer announcing another spot until the chime cooldown has elapsed
-    -- so we never consume a spot's 120s cooldown without actually notifying the player.
-    if not showBanner and (now - lastSoundAt) < SOUND_COOLDOWN_SEC then
-        return nil
+    if not mapID or not px or not py then
+        mapID, px, py = getPlayerMapAndPos()
+        if not mapID or not px or not py then
+            return nil
+        end
     end
 
-    if not mapID or not px or not py then
-        local rawMapID = Safe.TryNumber(C_Map and C_Map.GetBestMapForUnit, "player")
-        if not rawMapID then
-            return nil
-        end
-        mapID = math.floor(rawMapID)
-        local okPos, pos = Safe.TryCall(C_Map and C_Map.GetPlayerMapPosition, mapID, "player")
-        if not okPos or type(pos) ~= "table" then
-            return nil
-        end
-        local okXY, x, y = Safe.TryCall(pos.GetXY, pos)
-        if not okXY or type(x) ~= "number" or type(y) ~= "number" then
-            return nil
-        end
-        px, py = x, y
+    local isActiveProximity = (
+        proximityRingFrame ~= nil
+        and proximityRingFrame:IsShown()
+        and activeProximityCluster ~= nil
+        and activeProximityCluster.mapID == mapID
+    )
+
+    local now = Safe.TryNumber(GetTime) or 0
+    -- In sound-only mode, defer announcing another cluster until the chime cooldown has elapsed
+    -- so we never consume a spot's 120s cooldown without actually notifying the player.
+    if not isActiveProximity and not showVisual and (now - lastSoundAt) < SOUND_COOLDOWN_SEC then
+        return nil
     end
 
     local radius = db.proximityAlertYards or 60
@@ -503,37 +851,77 @@ function Vision.CheckProximityAlert(mapID, px, py)
         return true
     end)
 
-    local bestNode = nil
-    local bestDist = nil
+    local inRange = {}
     for i = 1, #nodes do
         local node = nodes[i]
         local d = ns.Util.YardsBetween(mapID, px, py, node.x, node.y)
-        if d <= radius and (not bestDist or d < bestDist) then
-            bestDist = d
-            bestNode = node
+        if d <= radius then
+            inRange[#inRange + 1] = { node = node, dist = d }
         end
     end
 
-    if not bestNode or not bestDist then
+    if #inRange == 0 then
         return nil
     end
 
-    alertedNodes[bestNode.id] = now
+    table.sort(inRange, function(a, b)
+        if a.dist ~= b.dist then
+            return a.dist < b.dist
+        end
+        return (a.node.id or 0) < (b.node.id or 0)
+    end)
 
-    local dir = ns.Util.CompassDirection(px, py, bestNode.x, bestNode.y, mapID)
-    local title = (bestNode.name and bestNode.name ~= "")
-        and bestNode.name
-        or (ns.Catalog.SPOT_LABELS[bestNode.category] or "Resource Spot")
-    local subText = string.format("Known Spot - %s %s", ns.Util.FormatYards(bestDist), dir)
+    -- Mark every node in this cluster alerted at once so nearby nodes don't fire separate pings.
+    ---@type HarvesterNode[]
+    local newNodes = {}
+    for i = 1, #inRange do
+        local node = inRange[i].node
+        alertedNodes[node.id] = now
+        newNodes[i] = node
+    end
 
-    if showBanner then
-        showCalloutBanner(
-            bestNode.category,
-            title,
-            subText,
-            bestNode.icon or ns.Catalog.CATEGORY_ICONS[bestNode.category] or 136248,
-            "proximity"
-        )
+    -- If proximity arrows are already showing for this zone, silently fold newly entered
+    -- cluster nodes into them (updating arrows and counts live without playing another chime).
+    if isActiveProximity and activeProximityCluster then
+        for i = 1, #newNodes do
+            local node = newNodes[i]
+            if not activeProximityCluster.nodesById[node.id] then
+                activeProximityCluster.nodes[#activeProximityCluster.nodes + 1] = node
+                activeProximityCluster.nodesById[node.id] = true
+            end
+        end
+        local arrows = Vision.UpdateProximityCompass(mapID, px, py) or {}
+        local primary = (arrows[1] and arrows[1].primary) or newNodes[1]
+        local dist = (arrows[1] and arrows[1].minDist) or inRange[1].dist
+        local dir = ns.Util.CompassDirection(px, py, primary.x, primary.y, mapID)
+        return {
+            node = primary,
+            nodes = activeProximityCluster.nodes,
+            dist = dist,
+            direction = dir,
+            arrows = arrows,
+            merged = true,
+        }
+    end
+
+    local primary = newNodes[1]
+    local closestDist = inRange[1].dist
+    local dir = ns.Util.CompassDirection(px, py, primary.x, primary.y, mapID)
+    local facing = Safe.TryNumber(GetPlayerFacing) or 0
+    local arrows = Vision.ClusterArrows(mapID, px, py, newNodes, facing, db.relativeArrows ~= false)
+
+    if showVisual then
+        local nodesById = {}
+        for i = 1, #newNodes do
+            nodesById[newNodes[i].id] = true
+        end
+        activeProximityCluster = {
+            mapID = mapID,
+            nodes = newNodes,
+            nodesById = nodesById,
+        }
+        showProximityRing()
+        arrows = Vision.UpdateProximityCompass(mapID, px, py) or arrows
     end
 
     if playSoundAlert then
@@ -541,9 +929,11 @@ function Vision.CheckProximityAlert(mapID, px, py)
     end
 
     return {
-        node = bestNode,
-        dist = bestDist,
+        node = primary,
+        nodes = newNodes,
+        dist = closestDist,
         direction = dir,
+        arrows = arrows,
     }
 end
 
