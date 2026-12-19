@@ -30,6 +30,7 @@ local function makeMockFontString()
         shown = true,
         SetPoint = function() end,
         ClearAllPoints = function() end,
+        SetWidth = function() end,
         SetJustifyH = function() end,
         SetTextColor = function() end,
         SetWordWrap = function() end,
@@ -64,7 +65,13 @@ local function makeMockWidget()
         events = {},
         SetWidth = function(self, w) self.width = w end,
         SetHeight = function(self, h) self.height = h end,
+        SetSize = function(self, w, h) self.width = w; self.height = h end,
         SetScale = function(self, s) self.scale = s end,
+        SetAlpha = function(self, a) self.alpha = a end,
+        Enable = function(self) self.enabled = true end,
+        Disable = function(self) self.enabled = false end,
+        SetEnabled = function(self, enabled) self.enabled = enabled == true end,
+        SetFontObject = function() end,
         SetClampedToScreen = function() end,
         SetMovable = function() end,
         EnableMouse = function(self, enabled) self.mouseEnabled = enabled end,
@@ -139,6 +146,9 @@ local function loadCommander()
     _G.SlashCmdList = {}
     _G.SLASH_COMMANDER1 = nil
     _G.SLASH_COMMANDER2 = nil
+    _G.Settings = nil
+    _G.InterfaceOptions_AddCategory = nil
+    _G.InterfaceOptionsFrame_OpenToCategory = nil
 
     local printed = {}
     _G.DEFAULT_CHAT_FRAME = {
@@ -168,6 +178,7 @@ local function loadCommander()
     Mock.LoadModule("addons/Commander/src/TankWatch.lua", "Commander", ns)
     Mock.LoadModule("addons/Commander/src/DispelWatch.lua", "Commander", ns)
     Mock.LoadModule("addons/Commander/src/UI.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/SettingsUI.lua", "Commander", ns)
     Mock.LoadModule("addons/Commander/src/Commands.lua", "Commander", ns)
     eventFrame = nil
     Mock.LoadModule("addons/Commander/src/Events.lua", "Commander", ns)
@@ -1190,6 +1201,64 @@ return function(T)
                 ns.Commands.Handle("show")
                 local f = ns.UI.GetFrame()
                 T.assertEqual(f.groupBar.rightText.text, "90%", "restricted tank threat does not show NO AGGRO")
+            end,
+        },
+        {
+            name = "registers native Blizzard Options panel and wires /commander settings, header button, and controls",
+            fn = function()
+                local ns = loadCommander()
+                local registeredPanel = nil
+                local addedCategory = nil
+                local openedCategoryID = nil
+                _G.Settings = {
+                    RegisterCanvasLayoutCategory = function(panel, name)
+                        registeredPanel = panel
+                        return {
+                            name = name,
+                            GetID = function() return 42 end,
+                        }
+                    end,
+                    RegisterAddOnCategory = function(cat)
+                        addedCategory = cat
+                    end,
+                    OpenToCategory = function(id)
+                        openedCategoryID = id
+                    end,
+                }
+
+                ns.UI.Init()
+                ns.SettingsUI.Init()
+
+                T.assertTrue(registeredPanel ~= nil, "registers Commander canvas with Blizzard Settings")
+                T.assertTrue(addedCategory ~= nil, "adds Commander category to Blizzard AddOns")
+                T.assertEqual(ns.SettingsUI.GetCategoryID(), 42, "captures category ID")
+
+                -- /commander settings opens Blizzard Options straight to Commander
+                ns.Commands.Handle("settings")
+                T.assertEqual(openedCategoryID, 42, "/commander settings opens Commander category")
+
+                -- Header gear button also opens Commander category
+                openedCategoryID = nil
+                local hud = ns.UI.GetFrame()
+                hud.settingsBtn.scripts["OnClick"](hud.settingsBtn)
+                T.assertEqual(openedCategoryID, 42, "header gear button opens Commander category")
+
+                -- Interactive controls on the Options panel update Store + HUD
+                local p = ns.SettingsUI.GetPanel()
+                p.roleButtons[3].scripts["OnClick"](p.roleButtons[3]) -- Healer
+                T.assertEqual(ns.Store.GetRoleSetting(), "healer", "role button sets role to healer")
+
+                p.toggles["showDispelWatch"].scripts["OnClick"](p.toggles["showDispelWatch"])
+                T.assertFalse(ns.Store.GetDB().showDispelWatch, "dispel checkbox toggles showDispelWatch")
+
+                p.scalePlusBtn.scripts["OnClick"](p.scalePlusBtn)
+                T.assertEqual(ns.Store.GetDB().scale, 1.05, "scale + button increments by 0.05")
+
+                p.rowsPlusBtn.scripts["OnClick"](p.rowsPlusBtn)
+                T.assertEqual(ns.Store.GetDB().maxRows, 6, "rows + button increments maxRows")
+
+                ns.Commands.Handle("rows 8")
+                T.assertEqual(ns.Store.GetDB().maxRows, 8, "/commander rows sets maxRows")
             end,
         },
     })

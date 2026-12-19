@@ -193,6 +193,14 @@ CommanderCharDB = nil
 ---@field GetFrame fun(): any
 ---@field ResetForTest fun()
 
+---@class CommanderSettingsUI
+---@field Init fun()
+---@field Refresh fun()
+---@field Open fun()
+---@field GetPanel fun(): any
+---@field GetCategoryID fun(): any
+---@field ResetForTest fun()
+
 ---@class CommanderCommands
 ---@field Register fun()
 ---@field Handle fun(msg: any)
@@ -206,5 +214,6 @@ CommanderCharDB = nil
 ---@field TankWatch CommanderTankWatch
 ---@field DispelWatch CommanderDispelWatch
 ---@field UI CommanderUI
+---@field SettingsUI CommanderSettingsUI
 ---@field Commands CommanderCommands
 ---@field Events Frame

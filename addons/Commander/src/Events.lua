@@ -75,6 +75,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         ns.Store.Init()
         ns.Commands.Register()
         ns.UI.Init()
+        if ns.SettingsUI then
+            ns.SettingsUI.Init()
+        end
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.Store.Init()
         ns.UI.Init()

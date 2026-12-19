@@ -9,6 +9,7 @@ ns.Commands = Commands
 
 local function printHelp()
     ns.Util.PrintMessage("Commands:")
+    ns.Util.PrintMessage("  /commander settings — open Commander in Options -> AddOns")
     ns.Util.PrintMessage("  /commander toggle — show or hide the Commander HUD")
     ns.Util.PrintMessage("  /commander test [detailed|coarse|off] — preview detailed or secret-safe mode")
     ns.Util.PrintMessage("  /commander lock | unlock — lock or unlock dragging")
@@ -22,6 +23,7 @@ local function printHelp()
     ns.Util.PrintMessage("  /commander groupwatch — toggle Healer/Tank Watch strip")
     ns.Util.PrintMessage("  /commander dispel — toggle Dispel Watch strip")
     ns.Util.PrintMessage("  /commander scale <0.5-2.0> — resize the HUD")
+    ns.Util.PrintMessage("  /commander rows <1-12> — set max threat rows")
     ns.Util.PrintMessage("  /commander reset — reset settings and position")
 end
 
@@ -69,6 +71,10 @@ function Commands.Handle(msg)
 
     if cmd == "" or cmd == "help" then
         printHelp()
+    elseif cmd == "settings" or cmd == "config" or cmd == "options" then
+        if ns.SettingsUI then
+            ns.SettingsUI.Open()
+        end
     elseif cmd == "toggle" or cmd == "show" or cmd == "hide" then
         if cmd == "show" then
             ns.UI.SetVisible(true)
@@ -136,6 +142,15 @@ function Commands.Handle(msg)
             ns.Util.PrintMessage(string.format("Scale set to %.2f.", num))
         else
             ns.Util.PrintMessage("Usage: /commander scale <0.5-2.0>")
+        end
+    elseif cmd == "rows" then
+        local num = tonumber(rest)
+        if num and num >= 1 and num <= 12 then
+            db.maxRows = math.floor(num + 0.5)
+            ns.UI.Refresh()
+            ns.Util.PrintMessage("Max threat rows set to " .. tostring(db.maxRows) .. ".")
+        else
+            ns.Util.PrintMessage("Usage: /commander rows <1-12>")
         end
     elseif cmd == "reset" then
         ns.Store.Reset()

@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Migrated the HUD theme palette and border helper (`UI.lua`) to the embedded shared `POBUI` library (`libs/POBUI/`) (#164).
 
 ### Added
+- **Native Options Panel (`Esc → Options → AddOns → Commander`):** Configure per-character role (`Auto`/`Tank`/`Healer`/`DPS`), pinned healer/tank, strip & alert toggles, HUD scale, max threat rows, preview mode, lock, and reset directly in Blizzard Options — reachable via `/commander settings` (or `/cmd settings`) and a new gear button in the HUD header.
+- `/commander rows <1-12>` slash command to configure max visible threat rows.
 - **Tank Watch** strip (active in Healer mode): tracks group tanks' health percentage, combat aggro state, and dead/offline status with automatic detection (assigned role, main tank, or 5-man fallback) and `/commander tank [name|clear]` pinning.
 - **Dispel Watch** strip (active in Healer mode): scans party and raid members for debuffs curable by your class (Curse/Poison for Druids, Magic/Disease for Priests, Magic/Poison/Disease for Paladins, Poison/Disease for Shamans, Curse for Mages) with color-coded display and hover tooltip.
 - **Healer Buff Watchdog**: reminds healers when key buffs are missing (Mark of the Wild / Gift of the Wild, Fortitude, Paladin Blessings, Shaman Shields).

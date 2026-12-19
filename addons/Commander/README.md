@@ -18,7 +18,9 @@ A lightweight, role-aware combat and group awareness HUD for **World of Warcraft
 
 ## Using Commander
 
-Drag the Commander window anywhere on screen while unlocked (positions save automatically), or click the lock button in the top-right corner of the title bar. By default, it hides out of combat unless a buff/stance is missing, someone needs a dispel, or your watched healer/tank needs attention.
+Drag the Commander window anywhere on screen while unlocked (positions save automatically), or use the buttons in the top-right corner of the title bar to lock dragging or open **Options → AddOns → Commander**. By default, the HUD hides out of combat unless a buff/stance is missing, someone needs a dispel, or your watched healer/tank needs attention.
+
+All settings (per-character role and pinned healer/tank, strip and alert toggles, HUD scale, max threat rows, preview mode, lock, and reset) can be configured directly under **Esc → Options → AddOns → Commander** or via `/commander settings`.
 
 In `auto` role mode, Commander follows your group role assignment and automatically adapts to Druid forms (Bear/Dire Bear = Tank, Cat/Moonkin = DPS, Caster/Tree of Life = Healer). You can also override your role per character at any time.
 
@@ -26,6 +28,7 @@ In `auto` role mode, Commander follows your group role assignment and automatica
 
 Use `/commander` or `/cmd`:
 
+- `/commander settings` — Open Commander under **Esc → Options → AddOns**.
 - `/commander test` — Cycle preview modes (`detailed` → `coarse` → `off`) to position and test the HUD out of combat.
 - `/commander lock` / `/commander unlock` — Lock or unlock frame dragging.
 - `/commander role <auto|tank|healer|dps>` — Set your active role per character (default: `auto`).
@@ -38,6 +41,7 @@ Use `/commander` or `/cmd`:
 - `/commander groupwatch` — Toggle the Healer Watch / Tank Watch strip.
 - `/commander dispel` — Toggle the Dispel Watch strip.
 - `/commander scale <0.5-2.0>` — Resize the HUD.
+- `/commander rows <1-12>` — Set the maximum number of visible threat rows.
 - `/commander toggle` — Manually show or hide the HUD.
 - `/commander reset` — Reset settings and window position to defaults.
 
