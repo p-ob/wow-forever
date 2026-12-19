@@ -174,6 +174,12 @@ local function getOrCreateLootRow(index)
 
     row:SetScript("OnEnter", function(self)
         self.hoverBg:Show()
+        if not self._hoveringLink and not self.isRollSubRow and self.lootItem and self.lootItem.expired and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Loot Roll Unresolved", 0.96, 0.56, 0.28)
+            GameTooltip:AddLine("This roll started in-game but never received a winner or pass result from the server. The roll may have timed out, been cancelled, or bugged out.", 0.88, 0.84, 0.76, true)
+            GameTooltip:Show()
+        end
     end)
     row:SetScript("OnLeave", function(self)
         self._hoveringLink = false
@@ -364,7 +370,13 @@ function ChatUI.RenderPartyLoot(party)
         row.lootItem = item
         row.rollEntry = nil
 
-        row.bg:SetColorTexture(isExpanded and 0.22 or 0, isExpanded and 0.16 or 0, isExpanded and 0.10 or 0, isExpanded and 0.45 or 0)
+        if isExpanded then
+            row.bg:SetColorTexture(0.22, 0.16, 0.10, 0.45)
+        elseif item.expired and not item.winnerName and not item.allPassed then
+            row.bg:SetColorTexture(0.24, 0.12, 0.04, 0.24)
+        else
+            row.bg:SetColorTexture(0, 0, 0, 0)
+        end
         row.treeLine:Hide()
         if hasRolls then
             row.expandLabel:Hide()
@@ -399,6 +411,8 @@ function ChatUI.RenderPartyLoot(party)
             local winnerColored = Util.ColorizeName(item.winnerName, item.winnerClass)
             local rollBadge = formatRollBadge(item.winnerRollType, item.winnerRoll)
             row.outcomeText:SetText(winnerColored .. "  " .. rollBadge)
+        elseif item.expired then
+            row.outcomeText:SetText("|cffe88a42Unresolved (!)|r")
         else
             row.outcomeText:SetText("|cff8c96a6Dropped|r")
         end

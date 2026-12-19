@@ -452,6 +452,8 @@
 ---@field allPassed? boolean
 ---@field rolls SquawkerPartyLootRoll[]
 ---@field pending? boolean
+---@field expired? boolean
+---@field rollID? integer
 ---@field backfilled? boolean Shared by a groupmate after a mid-run join or /reload
 ---@field _rollsDirty? boolean
 
