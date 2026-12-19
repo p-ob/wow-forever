@@ -654,5 +654,150 @@ return function(T)
                 T.assertEqual(input:GetText(), "/g part three", "deferred failure restores remainder with slash prefix")
             end,
         },
+        {
+            name = "GetAutocompleteSuggestions and popover support @mentions, slash commands/emotes, dynamic SlashCmdList, and Battle.net friends",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                ChatUI.ui.inputWrap:Show()
+
+                -- Seed party member, online BNet friend, and dynamic addon slash command
+                Mock.SetState({ inGroup = true })
+                local party = ns.Store.SyncActiveParty("Party-AC-1", true)
+                party.members["Borin-Camelot"] = { key = "Borin-Camelot", name = "Borin" }
+                party.members["Bram-Camelot"] = { key = "Bram-Camelot", name = "Bram" }
+
+                Mock.Stub("BNGetNumFriends", function() return 1 end)
+                Mock.Stub("C_BattleNet", {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 77,
+                            accountName = "Elara",
+                            battleTag = "Elara#1234",
+                            gameAccountInfo = {
+                                isOnline = true,
+                                clientProgram = "WoW",
+                                characterName = "Elaria",
+                                realmName = "Camelot",
+                                gameAccountID = 7701,
+                            },
+                        }
+                    end,
+                })
+                _G["SLASH_TESTADDON1"] = "/testcmd"
+                _G.SlashCmdList = _G.SlashCmdList or {}
+                _G.SlashCmdList["TESTADDON"] = function() end
+
+                -- 1. @mention suggestions & boundary guard
+                local mentionItems, mentionMode = ChatUI.GetAutocompleteSuggestions("hey @bo")
+                T.assertEqual(mentionMode, "mention", "detects @mention after whitespace")
+                T.assertEqual(#mentionItems, 1, "filters @mention candidates by prefix")
+                T.assertEqual(mentionItems[1].label, "@Borin", "formats @mention label")
+                T.assertEqual(mentionItems[1].insertText, "hey @Borin ", "preserves preceding message text with trailing space")
+
+                local emailItems, emailMode = ChatUI.GetAutocompleteSuggestions("mail user@bo")
+                T.assertNil(emailMode, "ignores @ inside non-whitespace word (e.g. email)")
+                T.assertEqual(#emailItems, 0, "no suggestions for mid-word @")
+
+                -- 2. Slash commands, /squawk subcommands, emotes, and dynamic SlashCmdList
+                local invItems, invMode = ChatUI.GetAutocompleteSuggestions("/in")
+                T.assertEqual(invMode, "slash", "detects slash command prefix")
+                T.assertTrue(#invItems >= 2, "matches /inv and /invite")
+                T.assertEqual(invItems[1].label, "/inv", "curated /inv appears first")
+                T.assertEqual(invItems[1].insertText, "/inv ", "argument-taking command includes trailing space")
+
+                local subItems, subMode = ChatUI.GetAutocompleteSuggestions("/squawk se")
+                T.assertEqual(subMode, "slash_sub", "detects /squawk subcommand")
+                T.assertEqual(#subItems, 1, "matches /squawk settings")
+                T.assertEqual(subItems[1].insertText, "/squawk settings", "subcommand insertText omits trailing space")
+
+                local dynItems = ChatUI.GetAutocompleteSuggestions("/testc")
+                T.assertEqual(#dynItems, 1, "discovers dynamically registered SlashCmdList command")
+                T.assertEqual(dynItems[1].label, "/testcmd", "dynamic command label matches")
+
+                -- Single-letter slash does not pop up on live typing unless allowSingleSlash is true
+                local liveSingle = ChatUI.GetAutocompleteSuggestions("/d", false)
+                T.assertEqual(#liveSingle, 0, "1-letter slash suppressed on live typing")
+                local tabSingle = ChatUI.GetAutocompleteSuggestions("/d", true)
+                T.assertTrue(#tabSingle >= 1, "1-letter slash allowed when explicitly triggered via Tab")
+
+                -- 3. Battle.net friend appears in /w suggestions and selecting it opens OpenBNetDM
+                local whisperItems, whisperMode = ChatUI.GetAutocompleteSuggestions("/w el")
+                T.assertEqual(whisperMode, "whisper", "detects /w context")
+                T.assertEqual(#whisperItems, 1, "matches online Battle.net friend")
+                T.assertEqual(whisperItems[1].kind, "bnet", "marks Battle.net suggestion kind")
+                T.assertEqual(whisperItems[1].bnetKey, "elara#1234", "captures bnetKey")
+                T.assertContains(whisperItems[1].subtext or "", "Battle.net", "subtext labels Battle.net")
+
+                local openedBNetKey = nil
+                ns.UI.ChatWindow.OpenBNetDM = function(key) openedBNetKey = key end
+
+                local input = ChatUI.ui.composeInput
+                local onTextChanged = input:GetScript("OnTextChanged")
+                local onEnter = input:GetScript("OnEnterPressed")
+                local onTab = input:GetScript("OnTabPressed")
+                local onArrow = input:GetScript("OnArrowPressed")
+                local onEscape = input:GetScript("OnEscapePressed")
+                local acUI = ChatUI._GetAutocompleteUI()
+
+                -- Live typing /w el opens popover; Enter selects BNet friend and opens BNet DM
+                input:SetText("/w el")
+                onTextChanged(input, true)
+                T.assertTrue(acUI.popup:IsShown(), "popover opens on live typing /w el")
+                onEnter(input)
+                T.assertEqual(openedBNetKey, "elara#1234", "Enter on Battle.net suggestion opens BNet DM")
+                T.assertEqual(input:GetText(), "", "compose input cleared after opening BNet DM")
+                T.assertFalse(acUI.popup:IsShown(), "popover hides after selection")
+
+                -- 4. Keyboard navigation (DOWN/UP) + Enter on @mention keeps focus and inserts mention
+                input:SetText("hi @b")
+                onTextChanged(input, true)
+                T.assertTrue(acUI.popup:IsShown(), "popover opens for @b")
+                T.assertEqual(acUI.state.selectedIndex, 1, "first candidate selected by default")
+                onArrow(input, "DOWN")
+                T.assertEqual(acUI.state.selectedIndex, 2, "DOWN advances selection inside popover")
+                onEnter(input)
+                T.assertEqual(input:GetText(), "hi @Bram ", "Enter inserts selected @mention")
+                T.assertFalse(acUI.popup:IsShown(), "popover hides after @mention completion")
+
+                -- 5. Escape hides popover without clearing focus or reply target
+                local clearFocusCount = 0
+                local origClearFocus = input.ClearFocus
+                input.ClearFocus = function(self)
+                    clearFocusCount = clearFocusCount + 1
+                    if origClearFocus then origClearFocus(self) end
+                end
+                input:SetText("/in")
+                onTextChanged(input, true)
+                T.assertTrue(acUI.popup:IsShown(), "popover opens for /in")
+                onEscape(input)
+                T.assertFalse(acUI.popup:IsShown(), "Escape dismisses popover")
+                T.assertEqual(clearFocusCount, 0, "Escape keeps compose focus when dismissing popover")
+
+                -- 6. Tab completes slash command even after Escape dismissed the popover
+                onTab(input)
+                T.assertEqual(input:GetText(), "/inv ", "Tab completes /in to /inv ")
+
+                -- 7. Exact complete command (/dance) sends immediately on Enter rather than re-inserting
+                local executedCmd = nil
+                ns.Actions.ExecuteSlashCommand = function(cmd)
+                    executedCmd = cmd
+                    return true
+                end
+                input:SetText("/dance")
+                onTextChanged(input, true)
+                onEnter(input)
+                T.assertEqual(executedCmd, "/dance", "exact complete command sends directly on Enter")
+
+                -- Clean up dynamic global
+                _G["SLASH_TESTADDON1"] = nil
+                _G.SlashCmdList["TESTADDON"] = nil
+            end,
+        },
     })
 end

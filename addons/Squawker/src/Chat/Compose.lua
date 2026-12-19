@@ -220,6 +220,9 @@ function ChatUI.RestoreDraftForThread(threadId)
     local draft = state.drafts[threadId] or ""
     state.composeHistory:Reset()
     state.whisperAutocomplete = nil
+    if ChatUI.HideAutocompletePopup then
+        ChatUI.HideAutocompletePopup()
+    end
     ui.composeInput:SetText(draft)
     ui.composeInput:SetCursorPosition(#draft)
     if ui.composePlaceholder then
@@ -249,6 +252,9 @@ end
 
 function ChatUI.ConfigureComposeBar(mode, placeholderText, showCycleBtn, cycleLabel, cycleColorHex, readOnlyMessage, joinChannelName)
     if mode == "readonly" then
+        if ChatUI.HideAutocompletePopup then
+            ChatUI.HideAutocompletePopup()
+        end
         if ChatUI.CloseInsertPicker then
             ChatUI.CloseInsertPicker()
         end
@@ -756,7 +762,525 @@ function ChatUI.AutocompleteWhisperTarget(reverse)
     if ui.inputWrap and ui.inputWrap:IsShown() then
         ui.composeInput:SetFocus()
     end
+    if ChatUI.HideAutocompletePopup then
+        ChatUI.HideAutocompletePopup()
+    end
     return true
+end
+
+local MAX_AUTOCOMPLETE_ROWS = 6
+local AUTOCOMPLETE_ROW_HEIGHT = 22
+local AUTOCOMPLETE_POPUP_WIDTH = 280
+local AUTOCOMPLETE_PADDING = 4
+
+---@type { cmd: string, desc: string, addSpace: boolean }[]
+local AUTOCOMPLETE_SLASH_COMMANDS = {
+    -- Chat channels
+    { cmd = "/s", desc = "Say", addSpace = true },
+    { cmd = "/say", desc = "Say", addSpace = true },
+    { cmd = "/y", desc = "Yell", addSpace = true },
+    { cmd = "/yell", desc = "Yell", addSpace = true },
+    { cmd = "/p", desc = "Party chat", addSpace = true },
+    { cmd = "/party", desc = "Party chat", addSpace = true },
+    { cmd = "/ra", desc = "Raid chat", addSpace = true },
+    { cmd = "/raid", desc = "Raid chat", addSpace = true },
+    { cmd = "/rw", desc = "Raid Warning", addSpace = true },
+    { cmd = "/i", desc = "Instance chat", addSpace = true },
+    { cmd = "/bg", desc = "Battleground chat", addSpace = true },
+    { cmd = "/g", desc = "Guild chat", addSpace = true },
+    { cmd = "/guild", desc = "Guild chat", addSpace = true },
+    { cmd = "/o", desc = "Officer chat", addSpace = true },
+    { cmd = "/officer", desc = "Officer chat", addSpace = true },
+    { cmd = "/w", desc = "Whisper player", addSpace = true },
+    { cmd = "/whisper", desc = "Whisper player", addSpace = true },
+    { cmd = "/r", desc = "Reply to whisper", addSpace = false },
+    { cmd = "/me", desc = "Custom emote", addSpace = true },
+    -- Common utility commands
+    { cmd = "/inv", desc = "Invite to group", addSpace = true },
+    { cmd = "/invite", desc = "Invite to group", addSpace = true },
+    { cmd = "/who", desc = "Search players", addSpace = true },
+    { cmd = "/roll", desc = "Roll random number", addSpace = false },
+    { cmd = "/join", desc = "Join chat channel", addSpace = true },
+    { cmd = "/leave", desc = "Leave chat channel", addSpace = true },
+    { cmd = "/afk", desc = "Toggle AFK", addSpace = false },
+    { cmd = "/dnd", desc = "Toggle Do Not Disturb", addSpace = false },
+    { cmd = "/played", desc = "Show time played", addSpace = false },
+    { cmd = "/reload", desc = "Reload UI", addSpace = false },
+    -- Squawker commands
+    { cmd = "/squawk", desc = "Toggle Squawker", addSpace = false },
+    { cmd = "/squawk settings", desc = "Open Squawker settings", addSpace = false },
+    { cmd = "/squawk whatsnew", desc = "Open What's New", addSpace = false },
+    { cmd = "/squawk reset", desc = "Reset window layout", addSpace = false },
+    { cmd = "/squawk help", desc = "Show Squawker help", addSpace = false },
+    -- Common emotes
+    { cmd = "/dance", desc = "Emote", addSpace = false },
+    { cmd = "/wave", desc = "Emote", addSpace = false },
+    { cmd = "/cheer", desc = "Emote", addSpace = false },
+    { cmd = "/thank", desc = "Emote", addSpace = false },
+    { cmd = "/bow", desc = "Emote", addSpace = false },
+    { cmd = "/salute", desc = "Emote", addSpace = false },
+    { cmd = "/clap", desc = "Emote", addSpace = false },
+    { cmd = "/laugh", desc = "Emote", addSpace = false },
+    { cmd = "/sit", desc = "Emote", addSpace = false },
+    { cmd = "/cry", desc = "Emote", addSpace = false },
+    { cmd = "/shrug", desc = "Emote", addSpace = false },
+    { cmd = "/hug", desc = "Emote", addSpace = false },
+    { cmd = "/bye", desc = "Emote", addSpace = false },
+    { cmd = "/grats", desc = "Emote", addSpace = false },
+    { cmd = "/point", desc = "Emote", addSpace = false },
+    { cmd = "/ready", desc = "Emote", addSpace = false },
+}
+
+---@type { name: string, desc: string }[]
+local SQUAWK_SUBCOMMANDS = {
+    { name = "settings", desc = "Open Squawker settings" },
+    { name = "whatsnew", desc = "Open What's New" },
+    { name = "reset", desc = "Reset window layout" },
+    { name = "help", desc = "Show Squawker help" },
+}
+
+local acState = {
+    ---@type SquawkerAutocompleteItem[]
+    items = {},
+    selectedIndex = 1,
+    scrollOffset = 0,
+    mode = nil,
+}
+
+---@param value? string
+---@param needle string
+---@return boolean
+local function startsWithIgnoreCase(value, needle)
+    if type(value) ~= "string" or value == "" then
+        return false
+    end
+    if needle == "" then
+        return true
+    end
+    return value:lower():sub(1, #needle) == needle
+end
+
+---@param cmdPrefix string
+---@param partial string
+---@return SquawkerAutocompleteItem[]
+local function collectBNetAutocompleteItems(cmdPrefix, partial)
+    local needle = (type(partial) == "string") and partial:lower() or ""
+    ---@type SquawkerAutocompleteItem[]
+    local onlineItems = {}
+    ---@type table<string, boolean>
+    local seen = {}
+
+    if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo and Actions.ExtractBNetFriendInfo then
+        local okNum, numBN = pcall(BNGetNumFriends)
+        if okNum and type(numBN) == "number" and numBN > 0 then
+            for i = 1, numBN do
+                local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
+                if okInfo and bn then
+                    local info = Actions.ExtractBNetFriendInfo(bn, i)
+                    if info and info.isOnline and type(info.bnetKey) == "string" and info.bnetKey ~= "" then
+                        local keyLower = info.bnetKey:lower()
+                        if not seen[keyLower] then
+                            local matched = startsWithIgnoreCase(info.displayName, needle)
+                                or startsWithIgnoreCase(info.characterName, needle)
+                                or startsWithIgnoreCase(info.battleTag, needle)
+                                or startsWithIgnoreCase(info.accountName, needle)
+                            if matched then
+                                seen[keyLower] = true
+                                local subtext = "Battle.net"
+                                if type(info.characterName) == "string" and info.characterName ~= ""
+                                    and info.characterName:lower() ~= info.displayName:lower() then
+                                    subtext = "Battle.net · " .. info.characterName
+                                end
+                                table.insert(onlineItems, {
+                                    kind = "bnet",
+                                    label = info.displayName,
+                                    insertText = cmdPrefix .. info.displayName .. " ",
+                                    subtext = subtext,
+                                    bnetKey = info.bnetKey,
+                                })
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    table.sort(onlineItems, function(a, b)
+        return a.label:lower() < b.label:lower()
+    end)
+
+    -- Also include recent Battle.net DM threads not already listed above
+    if Store.GetDMThreads then
+        local dms = Store.GetDMThreads()
+        if type(dms) == "table" then
+            ---@type SquawkerDMThreadSummary[]
+            local bnetDMs = {}
+            for i = 1, #dms do
+                local dm = dms[i]
+                if type(dm) == "table" and dm.isBNet and type(dm.bnetKey) == "string" and dm.bnetKey ~= "" then
+                    table.insert(bnetDMs, dm)
+                end
+            end
+            table.sort(bnetDMs, compareDMRecencyDesc)
+            for i = 1, #bnetDMs do
+                local dm = bnetDMs[i]
+                local keyLower = dm.bnetKey:lower()
+                if not seen[keyLower] then
+                    local display = (type(dm.name) == "string" and dm.name ~= "") and dm.name or dm.bnetKey
+                    if startsWithIgnoreCase(display, needle) or startsWithIgnoreCase(dm.bnetKey, needle) then
+                        seen[keyLower] = true
+                        table.insert(onlineItems, {
+                            kind = "bnet",
+                            label = display,
+                            insertText = cmdPrefix .. display .. " ",
+                            subtext = "Battle.net",
+                            bnetKey = dm.bnetKey,
+                        })
+                    end
+                end
+            end
+        end
+    end
+
+    return onlineItems
+end
+
+---@param text? string
+---@param allowSingleSlash? boolean
+---@return string? mode, string? prefix, string? query
+local function parseAutocompleteContext(text, allowSingleSlash)
+    if type(text) ~= "string" or text == "" then
+        return nil, nil, nil
+    end
+
+    -- 1. /w, /whisper, /t, /tell <partial>
+    local whisperCmd, whisperPartial = parseWhisperAutocompleteInput(text)
+    if whisperCmd then
+        return "whisper", whisperCmd, whisperPartial or ""
+    end
+
+    -- 2. @mention at start of message or after whitespace (never mid-word like foo@bar)
+    local beforeAt, mentionPartial = text:match("^(.-)@([%w_%-]*)$")
+    if beforeAt ~= nil and (beforeAt == "" or beforeAt:sub(-1):match("%s") ~= nil) then
+        return "mention", beforeAt .. "@", mentionPartial or ""
+    end
+
+    -- 3. /squawk <subcommand>
+    local squawkPrefix, squawkSub = text:match("^(%s*/[Ss][Qq][Uu][Aa][Ww][Kk]%s+)(%a*)$")
+    if squawkPrefix then
+        return "slash_sub", squawkPrefix, squawkSub or ""
+    end
+
+    -- 4. /command (2+ letters on live typing, or 0+ letters when explicitly triggered via Tab)
+    local slashLead, slashPartial = text:match("^(%s*/)(%a[%w]*)$")
+    if slashLead and slashPartial then
+        if #slashPartial >= 2 or allowSingleSlash then
+            return "slash", slashLead:sub(1, -2), slashPartial
+        end
+        return nil, nil, nil
+    end
+    if allowSingleSlash then
+        local bareLead = text:match("^(%s*)/$")
+        if bareLead ~= nil then
+            return "slash", bareLead, ""
+        end
+    end
+
+    return nil, nil, nil
+end
+
+---Returns structured autocomplete suggestions for the given compose text.
+---@param text? string
+---@param allowSingleSlash? boolean
+---@return SquawkerAutocompleteItem[] items, string? mode
+function ChatUI.GetAutocompleteSuggestions(text, allowSingleSlash)
+    local mode, prefix, query = parseAutocompleteContext(text, allowSingleSlash)
+    if not mode or not prefix or not query then
+        return {}, nil
+    end
+
+    ---@type SquawkerAutocompleteItem[]
+    local items = {}
+
+    if mode == "whisper" then
+        local charMatches = ChatUI.GetWhisperAutocompleteCandidates(query)
+        for i = 1, #charMatches do
+            local name = charMatches[i]
+            table.insert(items, {
+                kind = "whisper",
+                label = name,
+                insertText = prefix .. name .. " ",
+                subtext = "Whisper",
+            })
+        end
+        local bnetMatches = collectBNetAutocompleteItems(prefix, query)
+        for i = 1, #bnetMatches do
+            table.insert(items, bnetMatches[i])
+        end
+    elseif mode == "mention" then
+        local charMatches = ChatUI.GetWhisperAutocompleteCandidates(query)
+        for i = 1, #charMatches do
+            local name = charMatches[i]
+            table.insert(items, {
+                kind = "mention",
+                label = "@" .. name,
+                insertText = prefix .. name .. " ",
+                subtext = "Mention",
+            })
+        end
+    elseif mode == "slash_sub" then
+        local needle = query:lower()
+        for i = 1, #SQUAWK_SUBCOMMANDS do
+            local sub = SQUAWK_SUBCOMMANDS[i]
+            if startsWithIgnoreCase(sub.name, needle) then
+                table.insert(items, {
+                    kind = "slash",
+                    label = "/squawk " .. sub.name,
+                    insertText = prefix .. sub.name,
+                    subtext = sub.desc,
+                    isExact = (sub.name == needle),
+                })
+            end
+        end
+    elseif mode == "slash" then
+        local fullNeedle = "/" .. query:lower()
+        ---@type table<string, boolean>
+        local seen = {}
+        for i = 1, #AUTOCOMPLETE_SLASH_COMMANDS do
+            local def = AUTOCOMPLETE_SLASH_COMMANDS[i]
+            local cmdLower = def.cmd:lower()
+            if startsWithIgnoreCase(cmdLower, fullNeedle) then
+                seen[cmdLower] = true
+                table.insert(items, {
+                    kind = "slash",
+                    label = def.cmd,
+                    insertText = prefix .. def.cmd .. (def.addSpace and " " or ""),
+                    subtext = def.desc,
+                    isExact = (cmdLower == fullNeedle),
+                })
+            end
+        end
+        -- Also discover dynamically registered addon slash commands from SlashCmdList
+        if type(_G.SlashCmdList) == "table" then
+            ---@type string[]
+            local dynamicCmds = {}
+            for key in pairs(_G.SlashCmdList) do
+                if type(key) == "string" then
+                    for idx = 1, 10 do
+                        local alias = _G["SLASH_" .. key .. idx]
+                        if type(alias) ~= "string" then
+                            break
+                        end
+                        if alias:sub(1, 1) == "/" then
+                            local aliasLower = alias:lower()
+                            if not seen[aliasLower] and startsWithIgnoreCase(aliasLower, fullNeedle) then
+                                seen[aliasLower] = true
+                                table.insert(dynamicCmds, alias)
+                            end
+                        end
+                    end
+                end
+            end
+            table.sort(dynamicCmds, compareNamesAsc)
+            for i = 1, #dynamicCmds do
+                local cmd = dynamicCmds[i]
+                table.insert(items, {
+                    kind = "slash",
+                    label = cmd,
+                    insertText = prefix .. cmd,
+                    subtext = "Addon command",
+                    isExact = (cmd:lower() == fullNeedle),
+                })
+            end
+        end
+    end
+
+    return items, mode
+end
+
+local function updateAutocompletePopupAnchor()
+    local popup = ui.autocompletePopup
+    if not popup or not ui.composeBar then
+        return
+    end
+    local anchor = ui.composeBar
+    if ui.replyBanner and ui.replyBanner:IsShown() then
+        anchor = ui.replyBanner
+    elseif ui.typingBar and ui.typingText and ui.typingText:IsShown() then
+        anchor = ui.typingBar
+    end
+    popup:ClearAllPoints()
+    popup:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 3)
+end
+
+local function renderAutocompletePopup()
+    local popup = ui.autocompletePopup
+    if not popup or not popup._rows then
+        return
+    end
+    local items = acState.items
+    local total = #items
+    if total == 0 then
+        popup:Hide()
+        return
+    end
+
+    if acState.selectedIndex < 1 then
+        acState.selectedIndex = total
+    elseif acState.selectedIndex > total then
+        acState.selectedIndex = 1
+    end
+
+    local visibleCount = math.min(total, MAX_AUTOCOMPLETE_ROWS)
+    if acState.selectedIndex <= acState.scrollOffset then
+        acState.scrollOffset = acState.selectedIndex - 1
+    elseif acState.selectedIndex > acState.scrollOffset + visibleCount then
+        acState.scrollOffset = acState.selectedIndex - visibleCount
+    end
+    local maxOffset = math.max(0, total - visibleCount)
+    if acState.scrollOffset > maxOffset then
+        acState.scrollOffset = maxOffset
+    elseif acState.scrollOffset < 0 then
+        acState.scrollOffset = 0
+    end
+
+    local popupH = (visibleCount * AUTOCOMPLETE_ROW_HEIGHT) + (AUTOCOMPLETE_PADDING * 2)
+    popup:SetSize(AUTOCOMPLETE_POPUP_WIDTH, popupH)
+    updateAutocompletePopupAnchor()
+
+    for i = 1, MAX_AUTOCOMPLETE_ROWS do
+        local row = popup._rows[i]
+        local itemIdx = acState.scrollOffset + i
+        local item = (i <= visibleCount) and items[itemIdx] or nil
+        if item then
+            row._itemIndex = itemIdx
+            row._label:SetText(item.label)
+            if item.kind == "bnet" then
+                row._label:SetTextColor(0.32, 0.82, 1.0, 1.0)
+                row._subtext:SetTextColor(0.45, 0.78, 0.96, 0.9)
+            elseif item.kind == "slash" then
+                row._label:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3], 1.0)
+                row._subtext:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.95)
+            else
+                row._label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3], 1.0)
+                row._subtext:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3], 0.95)
+            end
+            row._subtext:SetText(item.subtext or "")
+            if itemIdx == acState.selectedIndex then
+                Widgets.SetColor(row._bg, Theme.TAB_ACTIVE)
+            else
+                row._bg:SetColorTexture(0, 0, 0, 0)
+            end
+            row:Show()
+        else
+            row._itemIndex = nil
+            row:Hide()
+        end
+    end
+
+    popup:Show()
+end
+
+function ChatUI.HideAutocompletePopup()
+    acState.items = {}
+    acState.selectedIndex = 1
+    acState.scrollOffset = 0
+    acState.mode = nil
+    if ui.autocompletePopup then
+        ui.autocompletePopup:Hide()
+    end
+end
+
+---@param text string
+---@param allowSingleSlash? boolean
+local function refreshAutocompletePopup(text, allowSingleSlash)
+    if not ui.autocompletePopup or not ui.inputWrap or not ui.inputWrap:IsShown() then
+        ChatUI.HideAutocompletePopup()
+        return
+    end
+    local items, mode = ChatUI.GetAutocompleteSuggestions(text, allowSingleSlash)
+    if #items == 0 then
+        ChatUI.HideAutocompletePopup()
+        return
+    end
+    acState.items = items
+    acState.mode = mode
+    acState.selectedIndex = 1
+    acState.scrollOffset = 0
+    renderAutocompletePopup()
+end
+
+---@param item? SquawkerAutocompleteItem
+---@return boolean applied
+local function applyAutocompleteItem(item)
+    if not item or not ui.composeInput then
+        return false
+    end
+    ChatUI.HideAutocompletePopup()
+    state.whisperAutocomplete = nil
+    state.composeHistory:Reset()
+
+    if item.kind == "bnet" and item.bnetKey then
+        ui.composeInput:SetText("")
+        if ui.composePlaceholder then
+            ui.composePlaceholder:SetShown(true)
+        end
+        updateComposeCounter("")
+        if state.activeThreadId then
+            state.drafts[state.activeThreadId] = nil
+        end
+        if ChatWindow.OpenBNetDM then
+            ChatWindow.OpenBNetDM(item.bnetKey)
+        end
+        if ui.inputWrap and ui.inputWrap:IsShown() then
+            ui.composeInput:SetFocus()
+        end
+        return true
+    end
+
+    local nextText = item.insertText or ""
+    ui.composeInput:SetText(nextText)
+    if ui.composeInput.SetCursorPosition then
+        ui.composeInput:SetCursorPosition(#nextText)
+    end
+    if ui.composePlaceholder then
+        ui.composePlaceholder:SetShown(nextText == "")
+    end
+    updateComposeCounter(nextText)
+    ChatUI.SaveCurrentDraft()
+    if ui.inputWrap and ui.inputWrap:IsShown() then
+        ui.composeInput:SetFocus()
+    end
+    return true
+end
+
+---@param reverse? boolean
+---@return boolean completed
+local function autocompleteNonWhisperViaTab(reverse)
+    if not ui.composeInput then
+        return false
+    end
+    if ui.autocompletePopup and ui.autocompletePopup:IsShown() and #acState.items > 0 then
+        local selected = acState.items[acState.selectedIndex]
+        if selected then
+            return applyAutocompleteItem(selected)
+        end
+    end
+    local currentText = ui.composeInput:GetText() or ""
+    local items, mode = ChatUI.GetAutocompleteSuggestions(currentText, true)
+    if #items == 0 or mode == "whisper" then
+        return false
+    end
+    local targetIdx = reverse and #items or 1
+    return applyAutocompleteItem(items[targetIdx])
+end
+
+function ChatUI._GetAutocompleteUI()
+    return {
+        popup = ui.autocompletePopup,
+        state = acState,
+    }
 end
 
 ---Cycles the active compose target (Tab / Shift+Tab):
@@ -1119,6 +1643,7 @@ local function resolveAllChatComposeThreadId()
 end
 
 local function sendFromComposeBox()
+    ChatUI.HideAutocompletePopup()
     local text = ui.composeInput:GetText() or ""
     local trimmed = Util.Trim(text)
     if trimmed == "" then
@@ -1592,11 +2117,25 @@ function ChatUI.BuildComposeBar(rightPane)
             if ns.Typing and ns.Typing.NotifyTextChanged then
                 ns.Typing.NotifyTextChanged(state.activeThreadId, text, { allChatTarget = state.allChatTarget })
             end
+            refreshAutocompletePopup(text, false)
+        elseif text == "" then
+            ChatUI.HideAutocompletePopup()
         end
         ui.composePlaceholder:SetShown(text == "")
         updateComposeCounter(text)
     end)
     ui.composeInput:SetScript("OnArrowPressed", function(_, key)
+        if ui.autocompletePopup and ui.autocompletePopup:IsShown() and #acState.items > 0 then
+            if key == "UP" then
+                acState.selectedIndex = acState.selectedIndex - 1
+                renderAutocompletePopup()
+                return
+            elseif key == "DOWN" then
+                acState.selectedIndex = acState.selectedIndex + 1
+                renderAutocompletePopup()
+                return
+            end
+        end
         if key == "UP" then
             stepComposeHistory(-1)
         elseif key == "DOWN" then
@@ -1604,6 +2143,10 @@ function ChatUI.BuildComposeBar(rightPane)
         end
     end)
     ui.composeInput:SetScript("OnEscapePressed", function(self)
+        if ui.autocompletePopup and ui.autocompletePopup:IsShown() then
+            ChatUI.HideAutocompletePopup()
+            return
+        end
         if state.replyTarget and ChatUI.ClearReplyTarget then
             ChatUI.ClearReplyTarget()
         end
@@ -1611,11 +2154,34 @@ function ChatUI.BuildComposeBar(rightPane)
     end)
     ui.composeInput:SetScript("OnTabPressed", function()
         local reverse = IsShiftKeyDown and IsShiftKeyDown() or false
-        if not ChatUI.AutocompleteWhisperTarget(reverse) then
-            ChatUI.CycleComposeTarget(reverse)
+        if ui.autocompletePopup and ui.autocompletePopup:IsShown() and #acState.items > 0 then
+            local selected = acState.items[acState.selectedIndex]
+            if selected and selected.kind == "bnet" then
+                applyAutocompleteItem(selected)
+                return
+            end
         end
+        if ChatUI.AutocompleteWhisperTarget(reverse) then
+            return
+        end
+        if autocompleteNonWhisperViaTab(reverse) then
+            return
+        end
+        ChatUI.CycleComposeTarget(reverse)
     end)
     ui.composeInput:SetScript("OnEnterPressed", function(self)
+        if ui.autocompletePopup and ui.autocompletePopup:IsShown() and #acState.items > 0 then
+            local selected = acState.items[acState.selectedIndex]
+            local currentText = self:GetText() or ""
+            if selected and (
+                selected.kind == "bnet"
+                or (not selected.isExact and Util.Trim(selected.insertText):lower() ~= Util.Trim(currentText):lower())
+            ) then
+                applyAutocompleteItem(selected)
+                return
+            end
+            ChatUI.HideAutocompletePopup()
+        end
         state.lastComposeEnterTime = GetTime()
         local handedOff = sendFromComposeBox()
         if not handedOff then
@@ -1638,11 +2204,65 @@ function ChatUI.BuildComposeBar(rightPane)
     end)
     ui.composeInput:SetScript("OnEditFocusLost", function()
         state.lastSlashFocusTime = nil
+        ChatUI.HideAutocompletePopup()
         Widgets.SetColor(ui.inputWrap._bg, Theme.CONTROL_BG)
         if ns.Typing and ns.Typing.NotifyStopped then
             ns.Typing.NotifyStopped()
         end
     end)
+
+    -- Autocomplete suggestion popover anchored above composeBar / replyBanner / typingBar
+    local acPopup = CreateFrame("Frame", nil, rightPane)
+    acPopup:SetSize(AUTOCOMPLETE_POPUP_WIDTH, AUTOCOMPLETE_ROW_HEIGHT + (AUTOCOMPLETE_PADDING * 2))
+    acPopup:SetPoint("BOTTOMLEFT", ui.composeBar, "TOPLEFT", 0, 3)
+    acPopup:EnableMouse(true)
+    if acPopup.SetFrameLevel and rightPane.GetFrameLevel then
+        acPopup:SetFrameLevel((rightPane:GetFrameLevel() or 10) + 25)
+    end
+    Widgets.StylePanel(acPopup, Theme.PANEL_BG, Theme.BORDER_GOLD)
+    acPopup._rows = {}
+
+    for rowIdx = 1, MAX_AUTOCOMPLETE_ROWS do
+        local row = CreateFrame("Button", nil, acPopup)
+        row:SetHeight(AUTOCOMPLETE_ROW_HEIGHT)
+        row:SetPoint("TOPLEFT", acPopup, "TOPLEFT", AUTOCOMPLETE_PADDING, -(AUTOCOMPLETE_PADDING + (rowIdx - 1) * AUTOCOMPLETE_ROW_HEIGHT))
+        row:SetPoint("TOPRIGHT", acPopup, "TOPRIGHT", -AUTOCOMPLETE_PADDING, -(AUTOCOMPLETE_PADDING + (rowIdx - 1) * AUTOCOMPLETE_ROW_HEIGHT))
+
+        local rowBg = row:CreateTexture(nil, "BACKGROUND")
+        rowBg:SetAllPoints(row)
+        rowBg:SetColorTexture(0, 0, 0, 0)
+        row._bg = rowBg
+
+        local subtextFS = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        subtextFS:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+        subtextFS:SetJustifyH("RIGHT")
+        subtextFS:SetWordWrap(false)
+        row._subtext = subtextFS
+
+        local labelFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        labelFS:SetPoint("LEFT", row, "LEFT", 6, 0)
+        labelFS:SetPoint("RIGHT", subtextFS, "LEFT", -8, 0)
+        labelFS:SetJustifyH("LEFT")
+        labelFS:SetWordWrap(false)
+        row._label = labelFS
+
+        row:SetScript("OnEnter", function(self)
+            if self._itemIndex and acState.items[self._itemIndex] then
+                acState.selectedIndex = self._itemIndex
+                renderAutocompletePopup()
+            end
+        end)
+        row:SetScript("OnMouseDown", function(self)
+            if self._itemIndex and acState.items[self._itemIndex] then
+                applyAutocompleteItem(acState.items[self._itemIndex])
+            end
+        end)
+        row:Hide()
+        acPopup._rows[rowIdx] = row
+    end
+
+    acPopup:Hide()
+    ui.autocompletePopup = acPopup
     if ns.FocusGuard and ns.FocusGuard.Register then
         ns.FocusGuard.Register(ui.composeInput, {
             worldOnly = false,
