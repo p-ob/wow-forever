@@ -635,6 +635,39 @@ function Vision.ClusterArrows(mapID, px, py, nodes, facing, relativeArrows)
         end
     end
 
+    -- Updating a group's circular mean can pull it within ARROW_OVERLAP_RAD of another group;
+    -- iteratively merge the closest overlapping pair until all remaining arrows are separated.
+    while #groups > 1 do
+        local mergeA, mergeB, bestDiff = nil, nil, nil
+        for i = 1, #groups - 1 do
+            for j = i + 1, #groups do
+                local diff = math.abs(ns.Util.NormalizeAngle(groups[i].angle - groups[j].angle))
+                if diff <= ARROW_OVERLAP_RAD and (not bestDiff or diff < bestDiff) then
+                    bestDiff = diff
+                    mergeA, mergeB = i, j
+                end
+            end
+        end
+        if not mergeA or not mergeB then
+            break
+        end
+        -- Groups are ordered by minDist ascending, so mergeB always folds into closer mergeA.
+        local dst = groups[mergeA]
+        local src = groups[mergeB]
+        dst.count = dst.count + src.count
+        for k = 1, #src.nodes do
+            dst.nodes[#dst.nodes + 1] = src.nodes[k]
+        end
+        dst.sumSin = dst.sumSin + src.sumSin
+        dst.sumCos = dst.sumCos + src.sumCos
+        dst.angle = math.atan2(dst.sumSin, dst.sumCos)
+        if src.minDist < dst.minDist then
+            dst.minDist = src.minDist
+            dst.primary = src.primary
+        end
+        table.remove(groups, mergeB)
+    end
+
     ---@type HarvesterCompassArrow[]
     local out = {}
     for i = 1, #groups do

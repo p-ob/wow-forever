@@ -1710,6 +1710,33 @@ return function(T)
                 T.assertTrue(math.abs(ns.Util.NormalizeAngle(rotFacingWest - rotFacingNorth)) > 1.0, "radial arrows rotate with player facing")
                 _G.GetPlayerFacing = function() return 0 end
 
+                -- Regression: three non-identical bearings (0 deg at 40 yd, 36 deg at 50 yd, 20 deg at 60 yd)
+                -- converge into a single arrow after updating group means (no lingering 0 deg vs 28 deg overlap)
+                local function nodeAtBearing(id, distYd, deg)
+                    local rad = math.rad(deg)
+                    local dxYd = -math.sin(rad) * distYd
+                    local dyYd = math.cos(rad) * distYd
+                    return {
+                        id = id,
+                        mapID = 1429,
+                        x = 0.50 + (dxYd / 2000),
+                        y = 0.50 - (dyYd / 1500),
+                        name = "Copper Vein",
+                        category = "mining",
+                        icon = 134566,
+                        count = 1,
+                        lastSeen = 1,
+                    }
+                end
+                local converged = ns.Vision.ClusterArrows(1429, 0.50, 0.50, {
+                    nodeAtBearing(901, 40, 0),
+                    nodeAtBearing(902, 50, 36),
+                    nodeAtBearing(903, 60, 20),
+                }, 0, true)
+                T.assertEqual(#converged, 1, "converges transitively overlapping bearings (0/36/20 deg) into 1 arrow")
+                T.assertEqual(converged[1].count, 3, "converged arrow counts all 3 nodes")
+                T.assertEqual(converged[1].primary.id, 901, "converged arrow keeps closest node as primary")
+
                 -- Fresh cluster alerts ALL in-range spots in one ping (no sequential spam)
                 ns.Store.ClearVisited()
                 ns.Vision.HideProximityRing()
