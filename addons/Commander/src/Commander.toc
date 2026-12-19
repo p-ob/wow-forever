@@ -1,0 +1,24 @@
+## Interface: 16001
+## Title: Commander
+## Notes: Role-aware combat HUD with secret-safe threat, pack aggro, buff watchdog, tank/healer watch, and dispel alerts.
+## Author: P-OB
+## Version: 0.1.0
+## X-AutoRelease: false
+## Category: P-OB
+## IconTexture: Interface\AddOns\Commander\icon.tga
+## SavedVariables: CommanderDB
+## SavedVariablesPerCharacter: CommanderCharDB
+
+Libs\POBCore\Safe.lua
+Libs\POBUI\Theme.lua
+Libs\POBUI\Widgets.lua
+Util.lua
+Store.lua
+Threat.lua
+Watchdog.lua
+HealerWatch.lua
+TankWatch.lua
+DispelWatch.lua
+UI.lua
+Commands.lua
+Events.lua

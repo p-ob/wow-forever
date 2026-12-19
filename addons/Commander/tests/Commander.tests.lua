@@ -94,12 +94,12 @@ local function makeMockWidget()
     return obj
 end
 
----@return TankerNS, string[], any
-local function loadTanker()
+---@return CommanderNS, string[], any
+local function loadCommander()
     Mock.Reset()
     _G.POBCore = nil
-    _G.TankerDB = nil
-    _G.TankerCharDB = nil
+    _G.CommanderDB = nil
+    _G.CommanderCharDB = nil
     _G.issecretvalue = nil
     _G.hasanysecretvalues = nil
     _G.C_Secrets = nil
@@ -121,11 +121,14 @@ local function loadTanker()
     _G.IsInRaid = nil
     _G.GetNumGroupMembers = nil
     _G.UnitGroupRolesAssigned = nil
+    _G.GetPartyAssignment = nil
     _G.UnitDetailedThreatSituation = nil
     _G.UnitThreatSituation = nil
     _G.GetThreatStatusColor = nil
     _G.UnitPower = nil
     _G.UnitPowerMax = nil
+    _G.UnitHealth = nil
+    _G.UnitHealthMax = nil
     _G.GetShapeshiftFormID = nil
     _G.GetShapeshiftForm = nil
     _G.PlaySound = nil
@@ -134,8 +137,8 @@ local function loadTanker()
     _G.RAID_CLASS_COLORS = nil
     _G.UIParent = {}
     _G.SlashCmdList = {}
-    _G.SLASH_TANKER1 = nil
-    _G.SLASH_TANKER2 = nil
+    _G.SLASH_COMMANDER1 = nil
+    _G.SLASH_COMMANDER2 = nil
 
     local printed = {}
     _G.DEFAULT_CHAT_FRAME = {
@@ -155,17 +158,19 @@ local function loadTanker()
     end
 
     local ns = {}
-    Mock.LoadModule("libs/POBCore/Safe.lua", "Tanker", {})
-    Mock.LoadPOBUI("Tanker")
-    Mock.LoadModule("addons/Tanker/src/Util.lua", "Tanker", ns)
-    Mock.LoadModule("addons/Tanker/src/Store.lua", "Tanker", ns)
-    Mock.LoadModule("addons/Tanker/src/Threat.lua", "Tanker", ns)
-    Mock.LoadModule("addons/Tanker/src/Watchdog.lua", "Tanker", ns)
-    Mock.LoadModule("addons/Tanker/src/HealerWatch.lua", "Tanker", ns)
-    Mock.LoadModule("addons/Tanker/src/UI.lua", "Tanker", ns)
-    Mock.LoadModule("addons/Tanker/src/Commands.lua", "Tanker", ns)
+    Mock.LoadModule("libs/POBCore/Safe.lua", "Commander", {})
+    Mock.LoadPOBUI("Commander")
+    Mock.LoadModule("addons/Commander/src/Util.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/Store.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/Threat.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/Watchdog.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/HealerWatch.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/TankWatch.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/DispelWatch.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/UI.lua", "Commander", ns)
+    Mock.LoadModule("addons/Commander/src/Commands.lua", "Commander", ns)
     eventFrame = nil
-    Mock.LoadModule("addons/Tanker/src/Events.lua", "Tanker", ns)
+    Mock.LoadModule("addons/Commander/src/Events.lua", "Commander", ns)
 
     ns.Store.Init()
     ns.Commands.Register()
@@ -176,11 +181,11 @@ end
 local SECRET_TOKEN = {}
 
 return function(T)
-    T.suite("Tanker Threat Engine", {
+    T.suite("Commander Threat Engine", {
         {
             name = "sorts party threat entries and calculates tank lead over #2",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.IsInGroup = function() return true end
                 _G.IsInRaid = function() return false end
                 _G.GetNumGroupMembers = function() return 3 end
@@ -224,7 +229,7 @@ return function(T)
         {
             name = "falls back to coarse mode when C_Secrets marks threat values secret",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.C_Secrets = {
                     ShouldUnitThreatValuesBeSecret = function() return true end,
                     ShouldUnitThreatStateBeSecret = function() return false end,
@@ -252,7 +257,7 @@ return function(T)
         {
             name = "falls back safely when UnitDetailedThreatSituation returns secret values",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.issecretvalue = function(v) return v == SECRET_TOKEN end
                 _G.UnitExists = function(u) return u == "target" or u == "player" end
                 _G.UnitCanAttack = function() return true end
@@ -272,7 +277,7 @@ return function(T)
         {
             name = "handles fully restricted threat state without errors",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.C_Secrets = {
                     ShouldUnitThreatValuesBeSecret = function() return true end,
                     ShouldUnitThreatStateBeSecret = function() return true end,
@@ -291,7 +296,7 @@ return function(T)
         {
             name = "scans nearby nameplates for pack aggro while skipping current target",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.C_NamePlate = {
                     GetNamePlates = function()
                         return {
@@ -331,7 +336,7 @@ return function(T)
         {
             name = "computes gapToTankRaw when another group member is tanking",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.IsInGroup = function() return true end
                 _G.IsInRaid = function() return false end
                 _G.GetNumGroupMembers = function() return 2 end
@@ -364,7 +369,7 @@ return function(T)
         {
             name = "falls back to coarse mode when any group member has secret threat values",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.IsInGroup = function() return true end
                 _G.IsInRaid = function() return false end
                 _G.GetNumGroupMembers = function() return 2 end
@@ -393,7 +398,7 @@ return function(T)
         {
             name = "preserves nil and secret mob threat results without falling back to global threat",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.issecretvalue = function(v) return v == SECRET_TOKEN end
                 _G.C_NamePlate = {
                     GetNamePlates = function()
@@ -424,7 +429,7 @@ return function(T)
         {
             name = "evaluates role-aware threat transition alerts",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 T.assertEqual(ns.Threat.EvaluateAlert(3, 2, "tank"), "warning", "tank 3->2 warns")
                 T.assertEqual(ns.Threat.EvaluateAlert(2, 1, "tank"), "danger", "tank 2->1 danger")
                 T.assertEqual(ns.Threat.EvaluateAlert(3, 0, "tank"), "danger", "tank 3->0 danger")
@@ -437,11 +442,11 @@ return function(T)
         },
     })
 
-    T.suite("Tanker Watchdog & Healer Watch", {
+    T.suite("Commander Watchdog & Healer Watch", {
         {
             name = "detects missing and active Righteous Fury for Paladins",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.UnitClass = function() return "Paladin", "PALADIN" end
                 local rfActive = false
                 _G.C_UnitAuras = {
@@ -467,7 +472,7 @@ return function(T)
         {
             name = "suppresses false warnings when auras are secret",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.UnitClass = function() return "Paladin", "PALADIN" end
                 _G.C_Secrets = {
                     ShouldAurasBeSecret = function() return true end,
@@ -482,7 +487,7 @@ return function(T)
         {
             name = "checks Warrior Defensive Stance and Druid Bear Form",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.UnitClass = function() return "Warrior", "WARRIOR" end
                 _G.GetShapeshiftFormID = function() return 17 end
                 T.assertTrue(ns.Watchdog.Check().missing, "warrior battle stance warns")
@@ -498,7 +503,7 @@ return function(T)
         {
             name = "tracks assigned healers, sorts aggro and lowest mana first, and detects drinking",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.IsInGroup = function() return true end
                 _G.IsInRaid = function() return false end
                 _G.GetNumGroupMembers = function() return 3 end
@@ -533,7 +538,7 @@ return function(T)
         {
             name = "auto-detects lone healer class in 5-man party and handles secret mana",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.IsInGroup = function() return true end
                 _G.IsInRaid = function() return false end
                 _G.GetNumGroupMembers = function() return 3 end
@@ -565,11 +570,11 @@ return function(T)
         },
     })
 
-    T.suite("Tanker UI & Slash Commands", {
+    T.suite("Commander UI & Slash Commands", {
         {
             name = "supports test modes, role changes, healer pinning, scale, and reset",
             fn = function()
-                local ns, printed = loadTanker()
+                local ns, printed = loadCommander()
                 ns.UI.Init()
 
                 ns.Commands.Handle("test detailed")
@@ -602,7 +607,7 @@ return function(T)
         {
             name = "keeps manually shown HUD visible out of combat and toggles from actual visibility",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 ns.UI.Init()
 
                 -- Default hideOutOfCombat=true hides frame out of combat
@@ -621,7 +626,7 @@ return function(T)
         {
             name = "resets saved target threat status on target change to prevent false aggro alarms",
             fn = function()
-                local ns, _, eventFrame = loadTanker()
+                local ns, _, eventFrame = loadCommander()
                 local soundCount = 0
                 _G.PlaySound = function()
                     soundCount = soundCount + 1
@@ -650,7 +655,7 @@ return function(T)
         {
             name = "refreshes healer watch on UNIT_CONNECTION for group members",
             fn = function()
-                local ns, _, eventFrame = loadTanker()
+                local ns, _, eventFrame = loadCommander()
                 T.assertTrue(eventFrame.events["UNIT_CONNECTION"] == true, "registers UNIT_CONNECTION")
 
                 _G.IsInGroup = function() return true end
@@ -658,7 +663,7 @@ return function(T)
                 _G.GetNumGroupMembers = function() return 2 end
                 _G.UnitExists = function(u) return u == "party1" end
                 _G.UnitIsUnit = function() return false end
-                _G.UnitGroupRolesAssigned = function() return "HEALER" end
+                _G.UnitGroupRolesAssigned = function(u) return u == "party1" and "HEALER" or "TANK" end
                 _G.UnitName = function() return "Elune" end
                 _G.UnitClass = function() return "Priest", "PRIEST" end
                 _G.UnitIsDeadOrGhost = function() return false end
@@ -681,7 +686,7 @@ return function(T)
         {
             name = "pins player row below maxRows when player falls outside top threat entries",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.InCombatLockdown = function() return true end
                 _G.IsInGroup = function() return true end
                 _G.IsInRaid = function() return false end
@@ -719,7 +724,7 @@ return function(T)
         {
             name = "captures loose pack mob target and triggers audio alerts on healer aggro or loose mob",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 local sounds = {}
                 _G.PlaySound = function(id) sounds[#sounds + 1] = id end
                 _G.InCombatLockdown = function() return true end
@@ -774,8 +779,8 @@ return function(T)
         {
             name = "converts scaled drag stop and legacy CENTER anchors to top-left in frame coordinates",
             fn = function()
-                local ns = loadTanker()
-                _G.TankerDB = { point = "CENTER", relPoint = "CENTER", x = 320, y = -40, scale = 1.25 }
+                local ns = loadCommander()
+                _G.CommanderDB = { point = "CENTER", relPoint = "CENTER", x = 320, y = -40, scale = 1.25 }
                 ns.Store.Init()
                 _G.UIParent = {
                     GetTop = function() return 1000 end,
@@ -800,7 +805,7 @@ return function(T)
         {
             name = "pulses danger for loose pack mobs while tanking target, and suppresses loose-pack alarms in DPS role",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 local sounds = {}
                 _G.PlaySound = function(id) sounds[#sounds + 1] = id end
                 _G.InCombatLockdown = function() return true end
@@ -841,7 +846,7 @@ return function(T)
         {
             name = "refreshes visible strip tooltips on combat updates and hides them when data clears",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
                 _G.InCombatLockdown = function() return true end
                 _G.IsInGroup = function() return true end
                 _G.GetNumGroupMembers = function() return 2 end
@@ -849,7 +854,7 @@ return function(T)
                 _G.UnitIsUnit = function() return false end
                 _G.UnitIsConnected = function() return true end
                 _G.UnitIsDeadOrGhost = function() return false end
-                _G.UnitGroupRolesAssigned = function() return "HEALER" end
+                _G.UnitGroupRolesAssigned = function(u) return u == "party1" and "HEALER" or "TANK" end
                 _G.UnitName = function() return "Elune" end
                 _G.UnitClass = function() return "Priest", "PRIEST" end
                 local mana = 400
@@ -884,8 +889,8 @@ return function(T)
                 T.assertTrue(tipShown, "tooltip remains shown while healer strip visible")
                 T.assertTrue(string.find(tipLines[2] or "", "20%%") ~= nil, "live refresh updates visible healer tooltip to 20%")
 
-                -- Hide healer strip -> tooltip owned by healerBar should hide
-                ns.Store.GetDB().showHealerWatch = false
+                -- Hide group strip -> tooltip owned by groupBar should hide
+                ns.Store.GetDB().showGroupWatch = false
                 ns.UI.Refresh()
                 T.assertFalse(tipShown, "hides tooltip when its strip disappears")
 
@@ -897,47 +902,250 @@ return function(T)
             end,
         },
         {
-            name = "scopes role and pinnedHealer in TankerCharDB while keeping layout in TankerDB and migrating legacy fields",
+            name = "scopes role, pinnedHealer, and pinnedTank in CommanderCharDB while keeping layout in CommanderDB",
             fn = function()
-                local ns = loadTanker()
+                local ns = loadCommander()
 
-                -- Simulate legacy v1 TankerDB with account-wide role & pinnedHealer
-                _G.TankerDB = {
-                    version = 1,
-                    role = "tank",
-                    pinnedHealer = "Elune",
-                    scale = 1.25,
-                    hideOutOfCombat = false,
-                }
-                _G.TankerCharDB = nil
+                ns.Store.GetDB().scale = 1.25
+                ns.Store.GetDB().hideOutOfCombat = false
+                ns.Store.SetRoleSetting("healer")
+                ns.Store.SetPinnedHealer("Elune")
+                ns.Store.SetPinnedTank("Uther")
 
-                ns.Store.Init()
-                T.assertEqual(ns.Store.GetRoleSetting(), "tank", "migrates legacy role to first character")
-                T.assertEqual(ns.Store.GetPinnedHealer(), "Elune", "migrates legacy pinnedHealer to first character")
-                T.assertNil(_G.TankerDB.role, "clears legacy role from account-wide TankerDB")
-                T.assertNil(_G.TankerDB.pinnedHealer, "clears legacy pinnedHealer from account-wide TankerDB")
-                T.assertEqual(ns.Store.GetDB().scale, 1.25, "preserves account-wide scale")
-
-                -- Verify /tanker role reports per-character role setting without error
+                -- Verify /commander role reports per-character role setting without error
                 local printed = {}
                 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
                 ns.Commands.Handle("role")
-                T.assertTrue(string.find(printed[1] or "", "Role setting: tank", 1, true) ~= nil, "/tanker role reads from TankerCharDB")
+                T.assertTrue(string.find(printed[1] or "", "Role setting: healer", 1, true) ~= nil, "/commander role reads from CommanderCharDB")
 
-                -- Simulate logging onto an alt (fresh TankerCharDB, same account-wide TankerDB)
-                local mainCharDB = _G.TankerCharDB
-                _G.TankerCharDB = nil
+                -- Simulate logging onto an alt (fresh CommanderCharDB, same account-wide CommanderDB)
+                local mainCharDB = _G.CommanderCharDB
+                _G.CommanderCharDB = nil
                 ns.Store.Init()
                 T.assertEqual(ns.Store.GetRoleSetting(), "auto", "alt starts with default auto role")
                 T.assertNil(ns.Store.GetPinnedHealer(), "alt starts with no pinned healer")
+                T.assertNil(ns.Store.GetPinnedTank(), "alt starts with no pinned tank")
                 T.assertEqual(ns.Store.GetDB().scale, 1.25, "alt inherits account-wide scale")
                 T.assertEqual(ns.Store.GetDB().hideOutOfCombat, false, "alt inherits account-wide toggles")
 
-                -- Setting role/healer on alt does not affect main's TankerCharDB
+                -- Setting role/pins on alt does not affect main's CommanderCharDB
                 ns.Store.SetRoleSetting("dps")
                 ns.Store.SetPinnedHealer("Anduin")
-                T.assertEqual(mainCharDB.role, "tank", "main role remains isolated")
+                ns.Store.SetPinnedTank("Bolvar")
+                T.assertEqual(mainCharDB.role, "healer", "main role remains isolated")
                 T.assertEqual(mainCharDB.pinnedHealer, "Elune", "main pinnedHealer remains isolated")
+                T.assertEqual(mainCharDB.pinnedTank, "Uther", "main pinnedTank remains isolated")
+            end,
+        },
+    })
+
+    T.suite("Commander Healer Mode (Druid Forms, Watchdog, Tank Watch & Dispel Watch)", {
+        {
+            name = "auto-detects Druid role from shapeshift form (Bear=tank, Cat/Moonkin=dps, Caster/Tree=healer)",
+            fn = function()
+                local ns = loadCommander()
+                _G.UnitClass = function() return "Druid", "DRUID" end
+                _G.UnitGroupRolesAssigned = function() return "NONE" end
+
+                _G.GetShapeshiftFormID = function() return 5 end
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "tank", "Bear Form -> tank")
+
+                _G.GetShapeshiftFormID = function() return 8 end
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "tank", "Dire Bear Form -> tank")
+
+                _G.GetShapeshiftFormID = function() return 1 end
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "dps", "Cat Form -> dps")
+
+                _G.GetShapeshiftFormID = function() return 31 end
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "dps", "Moonkin Form -> dps")
+
+                _G.GetShapeshiftFormID = function() return 2 end
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "healer", "Tree of Life -> healer")
+
+                _G.GetShapeshiftFormID = function() return nil end
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "healer", "Caster form -> healer")
+
+                -- Explicit role override beats form detection
+                ns.Store.SetRoleSetting("tank")
+                T.assertEqual(ns.Threat.GetEffectiveRole(), "tank", "manual role overrides Druid form")
+            end,
+        },
+        {
+            name = "checks healer buffs in Watchdog for Druid, Priest, Paladin, and Shaman",
+            fn = function()
+                local ns = loadCommander()
+                local activeBuff = nil
+                _G.C_UnitAuras = {
+                    GetAuraDataBySpellName = function(_, name)
+                        if name == activeBuff then
+                            return { name = name }
+                        end
+                        return nil
+                    end,
+                }
+
+                _G.UnitClass = function() return "Druid", "DRUID" end
+                local st = ns.Watchdog.Check("healer")
+                T.assertTrue(st.applicable, "druid healer watchdog applicable")
+                T.assertTrue(st.missing, "Mark of the Wild missing")
+                T.assertEqual(st.label, "Mark of the Wild Missing", "druid missing label")
+
+                activeBuff = "Gift of the Wild"
+                st = ns.Watchdog.Check("healer")
+                T.assertTrue(st.active, "Gift of the Wild satisfies druid healer buff")
+                T.assertFalse(st.missing, "not missing when buffed")
+
+                activeBuff = nil
+                _G.UnitClass = function() return "Priest", "PRIEST" end
+                st = ns.Watchdog.Check("healer")
+                T.assertTrue(st.missing, "Fortitude missing")
+                T.assertEqual(st.label, "Fortitude Missing", "priest missing label")
+
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return true end }
+                st = ns.Watchdog.Check("healer")
+                T.assertTrue(st.secret, "suppresses healer buff warning when auras secret")
+                T.assertFalse(st.missing, "missing false when secret")
+            end,
+        },
+        {
+            name = "tracks assigned and pinned tanks in TankWatch with secret-safe health",
+            fn = function()
+                local ns = loadCommander()
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 3 end
+                _G.UnitExists = function(u) return u == "party1" or u == "party2" end
+                _G.UnitIsUnit = function() return false end
+                _G.UnitIsConnected = function() return true end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitAffectingCombat = function() return true end
+                _G.UnitGroupRolesAssigned = function(u) return u == "party1" and "TANK" or "DAMAGER" end
+                _G.UnitName = function(u) return u == "party1" and "Uther" or "Jaina" end
+                _G.UnitClass = function(u) return u == "party1" and "Paladin" or "Mage", u == "party1" and "PALADIN" or "MAGE" end
+                _G.UnitHealth = function() return 4500 end
+                _G.UnitHealthMax = function() return 10000 end
+                _G.UnitThreatSituation = function() return 3 end
+
+                local tanks = ns.TankWatch.GetWatchedTanks()
+                T.assertEqual(#tanks, 1, "tracks assigned tank")
+                T.assertEqual(tanks[1].name, "Uther", "tank name")
+                T.assertEqual(tanks[1].healthPct, 45, "calculates tank health pct")
+                T.assertTrue(tanks[1].hasAggro, "tank has aggro")
+
+                -- Secret health max is handled safely
+                _G.C_Secrets = { ShouldUnitHealthMaxBeSecret = function() return true end }
+                tanks = ns.TankWatch.GetWatchedTanks()
+                T.assertEqual(#tanks, 1, "still tracks tank when health secret")
+                T.assertTrue(tanks[1].healthSecret, "marks healthSecret")
+                T.assertNil(tanks[1].healthPct, "healthPct nil when secret")
+
+                -- Tank pinning via slash command
+                _G.C_Secrets = nil
+                _G.UnitGroupRolesAssigned = function() return "NONE" end
+                ns.Commands.Handle("tank Jaina")
+                T.assertEqual(ns.Store.GetPinnedTank(), "Jaina", "/commander tank sets pinnedTank")
+                tanks = ns.TankWatch.GetWatchedTanks()
+                T.assertEqual(#tanks, 1, "pinned tank tracked")
+                T.assertEqual(tanks[1].name, "Jaina", "pinned tank matched by name")
+            end,
+        },
+        {
+            name = "detects curable debuffs per class in DispelWatch and respects secret auras",
+            fn = function()
+                local ns = loadCommander()
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitExists = function(u) return u == "player" or u == "party1" end
+                _G.UnitIsUnit = function(a, b) return a == b end
+                _G.UnitIsConnected = function() return true end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitName = function(u) return u == "player" and "Malfurion" or "Uther" end
+                _G.UnitClass = function(u)
+                    if u == "player" then return "Druid", "DRUID" end
+                    return "Paladin", "PALADIN"
+                end
+
+                _G.C_UnitAuras = {
+                    GetDebuffDataByIndex = function(u, idx)
+                        if u == "party1" and idx == 1 then
+                            return { name = "Shadow Word: Pain", dispelName = "Magic", icon = 123 }
+                        elseif u == "party1" and idx == 2 then
+                            return { name = "Curse of Weakness", dispelName = "Curse", icon = 456 }
+                        elseif u == "player" and idx == 1 then
+                            return { name = "Venom Sting", dispelName = "Poison", icon = 789 }
+                        end
+                        return nil
+                    end,
+                }
+
+                -- Druid can cure Curse & Poison (ignores Magic on party1, sorts player first)
+                local dispels = ns.DispelWatch.GetDispellableDebuffs()
+                T.assertEqual(#dispels, 2, "finds 2 Druid-curable debuffs")
+                T.assertEqual(dispels[1].name, "Malfurion", "sorts player debuff first")
+                T.assertEqual(dispels[1].dispelType, "Poison", "poison debuff on player")
+                T.assertEqual(dispels[2].name, "Uther", "party1 debuff second")
+                T.assertEqual(dispels[2].dispelType, "Curse", "curse debuff on party1")
+
+                -- Secret aura gate returns empty list safely
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return true end }
+                dispels = ns.DispelWatch.GetDispellableDebuffs()
+                T.assertEqual(#dispels, 0, "returns empty list when auras are secret")
+            end,
+        },
+        {
+            name = "renders Tank Watch, Dispel Watch, and Healer Aggro Alert banner in healer mode",
+            fn = function()
+                local ns = loadCommander()
+                local sounds = {}
+                _G.PlaySound = function(id) sounds[#sounds + 1] = id end
+                _G.InCombatLockdown = function() return true end
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitExists = function(u) return u == "player" or u == "party1" end
+                _G.UnitIsUnit = function(a, b) return a == b end
+                _G.UnitIsConnected = function() return true end
+                _G.UnitIsDeadOrGhost = function() return false end
+                _G.UnitAffectingCombat = function() return true end
+                _G.UnitGroupRolesAssigned = function(u) return u == "party1" and "TANK" or "HEALER" end
+                _G.UnitName = function(u) return u == "party1" and "Uther" or "Malfurion" end
+                _G.UnitClass = function(u)
+                    if u == "party1" then return "Paladin", "PALADIN" end
+                    return "Druid", "DRUID"
+                end
+                _G.UnitHealth = function() return 5500 end
+                _G.UnitHealthMax = function() return 10000 end
+                -- Global threat status 3 on healer even with no hostile target
+                _G.UnitThreatSituation = function(u)
+                    if u == "player" then return 3 end
+                    return 3
+                end
+                _G.C_UnitAuras = {
+                    GetAuraDataBySpellName = function() return { name = "Mark of the Wild" } end,
+                    GetDebuffDataByIndex = function(u, idx)
+                        if u == "party1" and idx == 1 then
+                            return { name = "Curse of Agony", dispelName = "Curse", icon = 456 }
+                        end
+                        return nil
+                    end,
+                }
+
+                ns.UI.Init()
+                local f = ns.UI.GetFrame()
+                T.assertTrue(f.aggroBanner:IsShown(), "shows AGGRO ON YOU banner when healer has global threat >= 2")
+                T.assertTrue(f.glowEdges[1]:IsShown(), "pulses danger border on healer aggro")
+                T.assertEqual(#sounds, 1, "fires danger sound on healer aggro")
+                T.assertTrue(f.groupBar:IsShown(), "shows Tank Watch strip in healer mode")
+                T.assertTrue(string.find(f.groupBar.leftText.text, "Uther", 1, true) ~= nil, "Tank Watch names the tank")
+                T.assertEqual(f.groupBar.rightText.text, "55%", "Tank Watch shows tank health pct")
+                T.assertTrue(f.dispelBar:IsShown(), "shows Dispel Watch strip when curable debuff exists")
+                T.assertTrue(string.find(f.dispelBar.leftText.text, "Curse", 1, true) ~= nil, "Dispel Watch names dispel type")
+                T.assertEqual(f.dispelBar.rightText.text, "Curse of Agony", "Dispel Watch names debuff")
+
+                -- Toggle dispel watch off via slash command
+                ns.Commands.Handle("dispel")
+                T.assertFalse(f.dispelBar:IsShown(), "/commander dispel hides Dispel Watch strip")
             end,
         },
     })

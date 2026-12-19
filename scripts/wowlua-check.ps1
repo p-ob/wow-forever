@@ -28,7 +28,7 @@
     Emit raw diagnostic objects as JSON.
 .EXAMPLE
     .\scripts\wowlua-check.ps1 -Addon Squawker
-    .\scripts\wowlua-check.ps1 -Addon Tanker -All
+    .\scripts\wowlua-check.ps1 -Addon Commander -All
     .\scripts\wowlua-check.ps1
 #>
 [CmdletBinding()]

@@ -1,9 +1,9 @@
----@type string, TankerNS
+---@type string, CommanderNS
 local _, ns = ...
 
 local Safe = POBCore.Safe
 
----@class TankerUtil
+---@class CommanderUtil
 local Util = {}
 ns.Util = Util
 
@@ -276,6 +276,6 @@ end
 function Util.PrintMessage(message)
     local chatFrame = _G.DEFAULT_CHAT_FRAME
     if type(chatFrame) == "table" and type(chatFrame.AddMessage) == "function" then
-        chatFrame:AddMessage("|cffffd100Tanker:|r " .. tostring(message))
+        chatFrame:AddMessage("|cffffd100Commander:|r " .. tostring(message))
     end
 end

@@ -1,11 +1,11 @@
----@type string, TankerNS
+---@type string, CommanderNS
 local _, ns = ...
 
----@class TankerStore
+---@class CommanderStore
 local Store = {}
 ns.Store = Store
 
-local DB_VERSION = 2
+local DB_VERSION = 1
 local CHAR_DB_VERSION = 1
 
 local DEFAULTS = {
@@ -15,7 +15,8 @@ local DEFAULTS = {
     soundAlerts = true,
     showPackStrip = true,
     showWatchdog = true,
-    showHealerWatch = true,
+    showGroupWatch = true,
+    showDispelWatch = true,
     maxRows = 5,
     scale = 1.0,
     point = "TOP",
@@ -28,12 +29,13 @@ local CHAR_DEFAULTS = {
     version = CHAR_DB_VERSION,
     role = "auto",
     pinnedHealer = nil,
+    pinnedTank = nil,
 }
 
 ---@param value any
 ---@return boolean
 local function isValidRole(value)
-    return value == "auto" or value == "tank" or value == "dps"
+    return value == "auto" or value == "tank" or value == "healer" or value == "dps"
 end
 
 ---@param db table
@@ -55,25 +57,7 @@ local function applyDefaults(db)
 end
 
 ---@param charDB table
----@param accountDB? table
----@param isNewCharDB boolean
-local function applyCharDefaults(charDB, accountDB, isNewCharDB)
-    if isNewCharDB and type(accountDB) == "table" then
-        -- One-time migration of legacy account-wide role/pinnedHealer into the first
-        -- character that loads, then clear them from TankerDB so they don't bleed onto alts.
-        if isValidRole(accountDB.role) then
-            charDB.role = accountDB.role
-        end
-        if type(accountDB.pinnedHealer) == "string" then
-            local trimmed = ns.Util.Trim(accountDB.pinnedHealer)
-            if trimmed ~= "" then
-                charDB.pinnedHealer = trimmed
-            end
-        end
-        accountDB.role = nil
-        accountDB.pinnedHealer = nil
-    end
-
+local function applyCharDefaults(charDB)
     charDB.version = CHAR_DB_VERSION
     for key, defaultVal in pairs(CHAR_DEFAULTS) do
         if charDB[key] == nil then
@@ -89,69 +73,74 @@ local function applyCharDefaults(charDB, accountDB, isNewCharDB)
     else
         charDB.pinnedHealer = nil
     end
+    if type(charDB.pinnedTank) == "string" then
+        local trimmed = ns.Util.Trim(charDB.pinnedTank)
+        charDB.pinnedTank = trimmed ~= "" and trimmed or nil
+    else
+        charDB.pinnedTank = nil
+    end
 end
 
----@return TankerDB, TankerCharDB
+---@return CommanderDB, CommanderCharDB
 local function ensureDBs()
     ---@type any
-    local db = _G.TankerDB
+    local db = _G.CommanderDB
     if type(db) ~= "table" then
         db = {}
-        _G.TankerDB = db
+        _G.CommanderDB = db
     end
     applyDefaults(db)
 
     ---@type any
-    local charDB = _G.TankerCharDB
-    local isNewCharDB = type(charDB) ~= "table" or charDB.version == nil
+    local charDB = _G.CommanderCharDB
     if type(charDB) ~= "table" then
         charDB = {}
-        _G.TankerCharDB = charDB
+        _G.CommanderCharDB = charDB
     end
-    applyCharDefaults(charDB, db, isNewCharDB)
+    applyCharDefaults(charDB)
 
     return db, charDB
 end
 
----@return TankerDB
+---@return CommanderDB
 function Store.Init()
     local db = ensureDBs()
     return db
 end
 
----@return TankerDB
+---@return CommanderDB
 function Store.GetDB()
     local db = ensureDBs()
     return db
 end
 
----@return TankerCharDB
+---@return CommanderCharDB
 function Store.GetCharDB()
     local _, charDB = ensureDBs()
     return charDB
 end
 
----@return TankerDB
+---@return CommanderDB
 function Store.Reset()
     ---@type any
     local db = {}
-    _G.TankerDB = db
+    _G.CommanderDB = db
     applyDefaults(db)
 
     ---@type any
     local charDB = {}
-    _G.TankerCharDB = charDB
-    applyCharDefaults(charDB, nil, false)
+    _G.CommanderCharDB = charDB
+    applyCharDefaults(charDB)
 
     return db
 end
 
----@return TankerRoleSetting
+---@return CommanderRoleSetting
 function Store.GetRoleSetting()
     return Store.GetCharDB().role
 end
 
----@param role TankerRoleSetting
+---@param role CommanderRoleSetting
 ---@return boolean
 function Store.SetRoleSetting(role)
     if not isValidRole(role) then
@@ -177,5 +166,24 @@ function Store.SetPinnedHealer(name)
         Store.GetCharDB().pinnedHealer = nil
     else
         Store.GetCharDB().pinnedHealer = trimmed
+    end
+end
+
+---@return string?
+function Store.GetPinnedTank()
+    local name = Store.GetCharDB().pinnedTank
+    if type(name) == "string" and name ~= "" then
+        return name
+    end
+    return nil
+end
+
+---@param name? string
+function Store.SetPinnedTank(name)
+    local trimmed = ns.Util.Trim(name)
+    if trimmed == "" then
+        Store.GetCharDB().pinnedTank = nil
+    else
+        Store.GetCharDB().pinnedTank = trimmed
     end
 end

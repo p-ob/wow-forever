@@ -1,7 +1,7 @@
----@type string, TankerNS
+---@type string, CommanderNS
 local _, ns = ...
 
----@class TankerUI
+---@class CommanderUI
 local UI = {}
 ns.UI = UI
 
@@ -15,7 +15,8 @@ local LAYOUT = {
     COARSE_BAR_HEIGHT = 23,
     PACK_HEIGHT = 26,
     PACK_BAR_HEIGHT = 4,
-    HEALER_BAR_HEIGHT = 20,
+    GROUP_BAR_HEIGHT = 20,
+    DISPEL_BAR_HEIGHT = 20,
     ALERT_THROTTLE_SECONDS = 3.0,
 }
 
@@ -24,10 +25,13 @@ local SharedTheme = _G["POBUI"].Theme
 local SharedWidgets = _G["POBUI"].Widgets
 
 local THEME = setmetatable({
-    ADDON_ICON = "Interface\\AddOns\\Tanker\\icon.tga",
+    ADDON_ICON = "Interface\\AddOns\\Commander\\icon.tga",
     PACK_ICON = "Interface\\Icons\\Ability_Defend",
     HEALER_ICON = "Interface\\Icons\\Spell_Holy_FlashHeal",
+    TANK_ICON = "Interface\\Icons\\Ability_Warrior_DefensiveStance",
     DRINK_ICON = "Interface\\Icons\\INV_Drink_07",
+    DISPEL_ICON = "Interface\\Icons\\Spell_Nature_RemoveCurse",
+    AGGRO_ICON = "Interface\\Icons\\Ability_Physical_Taunt",
     DEFAULT_WATCHDOG_ICON = "Interface\\Icons\\Spell_Holy_SealOfFury",
 
     HEADER_TINT = { 0.15, 0.12, 0.09, 0.88 },
@@ -35,6 +39,8 @@ local THEME = setmetatable({
     CONTROL_BG = { 0.10, 0.08, 0.06, 0.72 },
     WATCHDOG_BG = { 0.34, 0.13, 0.09, 0.95 },
     WATCHDOG_BORDER = { 0.90, 0.56, 0.18, 0.92 },
+    AGGRO_BG = { 0.45, 0.08, 0.08, 0.96 },
+    AGGRO_BORDER = { 0.98, 0.28, 0.24, 0.96 },
     DANGER = { 0.95, 0.24, 0.20 },
     WARNING = { 0.96, 0.62, 0.16 },
     SECRET_BAR = { 0.50, 0.44, 0.35 },
@@ -49,6 +55,13 @@ local THEME = setmetatable({
     end,
 })
 
+local DISPEL_COLORS = {
+    Magic = { 0.20, 0.60, 0.95 },
+    Curse = { 0.65, 0.25, 0.90 },
+    Poison = { 0.15, 0.72, 0.24 },
+    Disease = { 0.70, 0.50, 0.20 },
+}
+
 local WOW_BACKDROP = {
     bgFile = THEME.PANEL_BG_TEXTURE,
     edgeFile = THEME.PANEL_EDGE_TEXTURE,
@@ -62,15 +75,22 @@ local state = {
     mainFrame = nil,
     ---@type "auto"|"show"|"hide"
     manualVisibility = "auto",
-    ---@type TankerTestMode
+    ---@type CommanderTestMode
     testMode = "off",
     lastTargetStatus = nil,
     lastHealerAggro = false,
+    lastSelfHealerAggro = false,
     lastPackLoose = 0,
     lastAlertAt = 0,
-    ---@type TankerHealerEntry[]
+    ---@type CommanderEffectiveRole
+    lastRole = "tank",
+    ---@type CommanderHealerEntry[]
     lastHealers = {},
-    ---@type TankerPackSummary?
+    ---@type CommanderTankEntry[]
+    lastTanks = {},
+    ---@type CommanderDispelEntry[]
+    lastDispels = {},
+    ---@type CommanderPackSummary?
     lastPack = nil,
     pulseMode = "none",
     pulseElapsed = 0,
@@ -108,7 +128,7 @@ local function styleFontString(fs)
 end
 
 ---@param tex any
----@param path string
+---@param path string|integer
 ---@param crop boolean
 local function applyIconTexture(tex, path, crop)
     if type(tex.SetTexture) == "function" then
@@ -183,7 +203,7 @@ local function playAlertSound(alertKind)
 end
 
 ---@param status? integer
----@param role TankerEffectiveRole
+---@param role CommanderEffectiveRole
 ---@return number, number, number
 local function getRoleAwareStatusColor(status, role)
     if type(status) ~= "number" then
@@ -267,17 +287,30 @@ local function normalizeTopAnchorIfNeeded(frame)
     anchorToTopLeft(frame, true)
 end
 
----@return TankerThreatSnapshot, TankerPackSummary, TankerWatchdogState, TankerHealerEntry[]
+---@return CommanderThreatSnapshot, CommanderPackSummary, CommanderWatchdogState, CommanderHealerEntry[], CommanderTankEntry[], CommanderDispelEntry[]
 local function buildTestData()
     local role = ns.Threat.GetEffectiveRole()
-    local watchdog = {
-        applicable = true,
-        active = false,
-        missing = true,
-        label = "Righteous Fury Missing (Preview)",
-        icon = THEME.DEFAULT_WATCHDOG_ICON,
-        secret = false,
-    }
+    local watchdog
+    if role == "healer" then
+        watchdog = {
+            applicable = true,
+            active = false,
+            missing = true,
+            label = "Mark of the Wild Missing (Preview)",
+            icon = "Interface\\Icons\\Spell_Nature_Regeneration",
+            secret = false,
+        }
+    else
+        watchdog = {
+            applicable = true,
+            active = false,
+            missing = true,
+            label = "Righteous Fury Missing (Preview)",
+            icon = THEME.DEFAULT_WATCHDOG_ICON,
+            secret = false,
+        }
+    end
+
     local looseMob = {
         unit = "nameplate4",
         name = "Defias Pillager",
@@ -325,6 +358,40 @@ local function buildTestData()
             threatStatus = 0,
         },
     }
+    local tanks = {
+        {
+            unit = "party1",
+            name = "Uther",
+            classFile = "PALADIN",
+            healthPct = 62,
+            healthSecret = false,
+            isDead = false,
+            isOffline = false,
+            inCombat = true,
+            hasAggro = true,
+            threatStatus = 3,
+        },
+    }
+    local dispels = {
+        {
+            unit = "party1",
+            name = "Uther",
+            classFile = "PALADIN",
+            debuffName = "Curse of Weakness",
+            dispelType = "Curse",
+            icon = THEME.DISPEL_ICON,
+            isPlayer = false,
+        },
+        {
+            unit = "party2",
+            name = "Pyroblast",
+            classFile = "MAGE",
+            debuffName = "Venom Sting",
+            dispelType = "Poison",
+            icon = THEME.DISPEL_ICON,
+            isPlayer = false,
+        },
+    }
 
     if state.testMode == "coarse" then
         local snapshot = {
@@ -336,10 +403,10 @@ local function buildTestData()
             statusLabel = role == "tank" and "Losing Aggro" or "High Threat",
             targetOfTarget = "Uther",
             targetOfTargetClass = "PALADIN",
-            playerGlobalStatus = 2,
+            playerGlobalStatus = role == "tank" and 2 or 1,
             stateSecret = false,
         }
-        return snapshot, pack, watchdog, healers
+        return snapshot, pack, watchdog, healers, tanks, dispels
     end
 
     local entries = {
@@ -401,22 +468,63 @@ local function buildTestData()
         leadRaw = entries[1].rawThreat - entries[2].rawThreat,
         secondPct = entries[2].scaledPct,
         gapToTankRaw = nil,
-        status = 3,
-        statusLabel = "Tanking",
+        status = role == "healer" and 0 or 3,
+        statusLabel = role == "healer" and "Safe" or "Tanking",
         targetOfTarget = "You",
         targetOfTargetClass = "PALADIN",
-        playerGlobalStatus = 3,
+        playerGlobalStatus = role == "healer" and 0 or 3,
         stateSecret = false,
     }
-    return snapshot, pack, watchdog, healers
+    return snapshot, pack, watchdog, healers, tanks, dispels
 end
 
 ---@param owner any
-local function showHealerTooltip(owner)
+local function showGroupTooltip(owner)
     local tooltip = _G.GameTooltip
     if type(tooltip) ~= "table" or type(tooltip.SetOwner) ~= "function" then
         return
     end
+    if state.lastRole == "healer" then
+        local tanks = state.lastTanks
+        if not tanks or #tanks == 0 then
+            return
+        end
+        tooltip:SetOwner(owner, "ANCHOR_TOP")
+        tooltip:SetText("Tank Watch", 1.0, 0.82, 0.0)
+        for i = 1, #tanks do
+            local t = tanks[i]
+            local nameText = ns.Util.ClassColorText(t.name, t.classFile)
+            local statusText
+            if t.isDead then
+                statusText = "|cff999999DEAD|r"
+            elseif t.isOffline then
+                statusText = "|cff999999OFFLINE|r"
+            elseif t.healthSecret then
+                statusText = "|cffb3a282Restricted|r"
+            elseif type(t.healthPct) == "number" then
+                local aggroTag = (t.inCombat and not t.hasAggro) and " |cffff9f40(No Aggro)|r" or ""
+                if t.healthPct < 35 then
+                    statusText = string.format("|cffff4d4d%d%% LOW|r%s", t.healthPct, aggroTag)
+                elseif t.healthPct < 65 then
+                    statusText = string.format("|cffffb033%d%%|r%s", t.healthPct, aggroTag)
+                else
+                    statusText = string.format("|cff66dd77%d%%|r%s", t.healthPct, aggroTag)
+                end
+            else
+                statusText = "--%"
+            end
+            if type(tooltip.AddDoubleLine) == "function" then
+                tooltip:AddDoubleLine(nameText, statusText, 1, 1, 1, 1, 1, 1)
+            elseif type(tooltip.AddLine) == "function" then
+                tooltip:AddLine(nameText .. "  " .. statusText, 1, 1, 1)
+            end
+        end
+        if type(tooltip.Show) == "function" then
+            tooltip:Show()
+        end
+        return
+    end
+
     local healers = state.lastHealers
     if not healers or #healers == 0 then
         return
@@ -450,6 +558,34 @@ local function showHealerTooltip(owner)
             tooltip:AddDoubleLine(nameText, statusText, 1, 1, 1, 1, 1, 1)
         elseif type(tooltip.AddLine) == "function" then
             tooltip:AddLine(nameText .. "  " .. statusText, 1, 1, 1)
+        end
+    end
+    if type(tooltip.Show) == "function" then
+        tooltip:Show()
+    end
+end
+
+---@param owner any
+local function showDispelTooltip(owner)
+    local tooltip = _G.GameTooltip
+    if type(tooltip) ~= "table" or type(tooltip.SetOwner) ~= "function" then
+        return
+    end
+    local dispels = state.lastDispels
+    if not dispels or #dispels == 0 then
+        return
+    end
+    tooltip:SetOwner(owner, "ANCHOR_TOP")
+    tooltip:SetText("Dispel Watch", 1.0, 0.82, 0.0)
+    for i = 1, #dispels do
+        local d = dispels[i]
+        local nameText = ns.Util.ClassColorText(d.name, d.classFile)
+        local c = DISPEL_COLORS[d.dispelType] or { 0.85, 0.80, 0.70 }
+        local debuffText = ns.Util.ColorText(d.dispelType .. ": " .. d.debuffName, c[1], c[2], c[3])
+        if type(tooltip.AddDoubleLine) == "function" then
+            tooltip:AddDoubleLine(nameText, debuffText, 1, 1, 1, 1, 1, 1)
+        elseif type(tooltip.AddLine) == "function" then
+            tooltip:AddLine(nameText .. "  " .. debuffText, 1, 1, 1)
         end
     end
     if type(tooltip.Show) == "function" then
@@ -654,6 +790,32 @@ local function syncLockButton(f)
     end
 end
 
+---@param parent any
+---@param bgColor number[]
+---@param borderColor number[]
+---@param defaultIcon string
+---@return any
+local function createBannerFrame(parent, bgColor, borderColor, defaultIcon)
+    local banner = CreateFrame("Frame", nil, parent)
+    banner:SetHeight(LAYOUT.BANNER_HEIGHT)
+    local bg = banner:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(banner)
+    bg:SetColorTexture(bgColor[1], bgColor[2], bgColor[3], bgColor[4])
+    addBorder(banner, borderColor)
+    local iconFrame = createFramedIcon(banner, 13)
+    iconFrame:SetPoint("LEFT", banner, "LEFT", 4, 0)
+    applyIconTexture(iconFrame.tex, defaultIcon, true)
+    banner.icon = iconFrame.tex
+    local text = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    text:SetPoint("LEFT", iconFrame, "RIGHT", 5, 0)
+    text:SetPoint("RIGHT", banner, "RIGHT", -5, 0)
+    text:SetJustifyH("LEFT")
+    styleFontString(text)
+    banner.text = text
+    banner:Hide()
+    return banner
+end
+
 ---@return any
 local function ensureFrame()
     if state.mainFrame then
@@ -663,7 +825,7 @@ local function ensureFrame()
     local db = ns.Store.GetDB()
     local template = _G.BackdropTemplateMixin and "BackdropTemplate" or nil
     ---@type any
-    local f = CreateFrame("Frame", "TankerMainFrame", _G.UIParent, template)
+    local f = CreateFrame("Frame", "CommanderMainFrame", _G.UIParent, template)
     f:SetWidth(LAYOUT.WIDTH)
     f:SetHeight(92)
     f:SetClampedToScreen(true)
@@ -683,7 +845,6 @@ local function ensureFrame()
         anchorToTopLeft(self)
     end)
 
-    -- Carved stone WoW: Forever frame matching Squawker
     if type(f.SetBackdrop) == "function" then
         f:SetBackdrop(WOW_BACKDROP)
         if type(f.SetBackdropColor) == "function" then
@@ -706,7 +867,6 @@ local function ensureFrame()
         f.hasBackdrop = false
     end
 
-    -- Inner edge glow strips for smooth urgency pulse
     local glowTop = f:CreateTexture(nil, "OVERLAY")
     glowTop:SetHeight(2)
     glowTop:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
@@ -729,7 +889,7 @@ local function ensureFrame()
     glowRight:Hide()
     f.glowEdges = { glowTop, glowBot, glowLeft, glowRight }
 
-    -- Marble header bar matching Squawker's CreateHeaderBar
+    -- Marble header bar
     local header = CreateFrame("Frame", nil, f)
     header:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
     header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
@@ -761,7 +921,6 @@ local function ensureFrame()
     applyIconTexture(headerIconFrame.tex, THEME.ADDON_ICON, false)
     f.headerIcon = headerIconFrame.tex
 
-    -- Compact bronze-framed Lock toggle button in header
     local lockBtn = CreateFrame("Button", nil, header)
     lockBtn:SetWidth(16)
     lockBtn:SetHeight(16)
@@ -781,7 +940,7 @@ local function ensureFrame()
         if type(tooltip) == "table" and type(tooltip.SetOwner) == "function" then
             local locked = ns.Store.GetDB().locked == true
             tooltip:SetOwner(self, "ANCHOR_TOP")
-            tooltip:SetText(locked and "Tanker: Locked" or "Tanker: Unlocked", 1.0, 0.82, 0.0)
+            tooltip:SetText(locked and "Commander: Locked" or "Commander: Unlocked", 1.0, 0.82, 0.0)
             if type(tooltip.AddLine) == "function" then
                 tooltip:AddLine(locked and "Click to unlock and drag the HUD." or "Drag the HUD to move. Click to lock.", 0.92, 0.86, 0.72, true)
             end
@@ -804,11 +963,11 @@ local function ensureFrame()
     local titleText = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     titleText:SetPoint("LEFT", headerIconFrame, "RIGHT", 5, 0)
     if type(titleText.SetWidth) == "function" then
-        titleText:SetWidth(108)
+        titleText:SetWidth(122)
     end
     titleText:SetJustifyH("LEFT")
     styleFontString(titleText)
-    titleText:SetText("Tanker")
+    titleText:SetText("Commander")
     f.titleText = titleText
 
     local summaryText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -819,33 +978,20 @@ local function ensureFrame()
     summaryText:SetText("")
     f.summaryText = summaryText
 
-    -- Watchdog banner (crimson-bronze accent + framed spell icon)
-    local watchdogFrame = CreateFrame("Frame", nil, f)
-    watchdogFrame:SetHeight(LAYOUT.BANNER_HEIGHT)
-    local watchdogBg = watchdogFrame:CreateTexture(nil, "BACKGROUND")
-    watchdogBg:SetAllPoints(watchdogFrame)
-    watchdogBg:SetColorTexture(THEME.WATCHDOG_BG[1], THEME.WATCHDOG_BG[2], THEME.WATCHDOG_BG[3], THEME.WATCHDOG_BG[4])
-    addBorder(watchdogFrame, THEME.WATCHDOG_BORDER)
-    local watchdogIconFrame = createFramedIcon(watchdogFrame, 13)
-    watchdogIconFrame:SetPoint("LEFT", watchdogFrame, "LEFT", 4, 0)
-    applyIconTexture(watchdogIconFrame.tex, THEME.DEFAULT_WATCHDOG_ICON, true)
-    watchdogFrame.icon = watchdogIconFrame.tex
-    local watchdogText = watchdogFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    watchdogText:SetPoint("LEFT", watchdogIconFrame, "RIGHT", 5, 0)
-    watchdogText:SetPoint("RIGHT", watchdogFrame, "RIGHT", -5, 0)
-    watchdogText:SetJustifyH("LEFT")
-    styleFontString(watchdogText)
-    watchdogFrame.text = watchdogText
-    watchdogFrame:Hide()
-    f.watchdogFrame = watchdogFrame
+    -- Healer Aggro Alert banner
+    f.aggroBanner = createBannerFrame(f, THEME.AGGRO_BG, THEME.AGGRO_BORDER, THEME.AGGRO_ICON)
+    f.aggroBanner.text:SetText("|cffffffffAGGRO ON YOU!|r")
 
-    -- Detailed rows pool (with framed class icons)
+    -- Watchdog banner (tank stance/buff or healer buff)
+    f.watchdogFrame = createBannerFrame(f, THEME.WATCHDOG_BG, THEME.WATCHDOG_BORDER, THEME.DEFAULT_WATCHDOG_ICON)
+
+    -- Detailed rows pool
     f.rows = {}
     for i = 1, 12 do
         f.rows[i] = createThreatRow(f, LAYOUT.ROW_HEIGHT, true)
     end
 
-    -- Pinned player row + divider (shown when player falls below maxRows)
+    -- Pinned player row + divider
     local pinnedDivider = f:CreateTexture(nil, "ARTWORK")
     pinnedDivider:SetHeight(1)
     pinnedDivider:SetColorTexture(THEME.BORDER[1], THEME.BORDER[2], THEME.BORDER[3], 0.55)
@@ -864,7 +1010,7 @@ local function ensureFrame()
     emptyText:Hide()
     f.emptyText = emptyText
 
-    -- Pack Aggro strip (recessed stone inset + segmented bar + actionable label + hover tooltip)
+    -- Pack Aggro strip
     local packFrame = CreateFrame("Frame", nil, f)
     packFrame:SetHeight(LAYOUT.PACK_HEIGHT)
     packFrame:EnableMouse(true)
@@ -913,19 +1059,28 @@ local function ensureFrame()
     packFrame:Hide()
     f.packFrame = packFrame
 
-    -- Healer Watch strip (with framed class/drink/heal icon + hover tooltip)
-    local healerBar = createThreatRow(f, LAYOUT.HEALER_BAR_HEIGHT, true)
-    applyIconTexture(healerBar.icon, THEME.HEALER_ICON, true)
-    healerBar:EnableMouse(true)
-    healerBar:SetScript("OnEnter", showHealerTooltip)
-    healerBar:SetScript("OnLeave", hideTooltip)
-    f.healerBar = healerBar
+    -- Group Watch strip (Healer Watch in tank/dps mode, Tank Watch in healer mode)
+    local groupBar = createThreatRow(f, LAYOUT.GROUP_BAR_HEIGHT, true)
+    applyIconTexture(groupBar.icon, THEME.HEALER_ICON, true)
+    groupBar:EnableMouse(true)
+    groupBar:SetScript("OnEnter", showGroupTooltip)
+    groupBar:SetScript("OnLeave", hideTooltip)
+    f.groupBar = groupBar
+    f.healerBar = groupBar -- alias for readability
+
+    -- Dispel Watch strip (shown in healer mode when curable debuffs exist)
+    local dispelBar = createThreatRow(f, LAYOUT.DISPEL_BAR_HEIGHT, true)
+    applyIconTexture(dispelBar.icon, THEME.DISPEL_ICON, true)
+    dispelBar:EnableMouse(true)
+    dispelBar:SetScript("OnEnter", showDispelTooltip)
+    dispelBar:SetScript("OnLeave", hideTooltip)
+    f.dispelBar = dispelBar
 
     state.mainFrame = f
     return f
 end
 
----@param healers TankerHealerEntry[]
+---@param healers CommanderHealerEntry[]
 ---@return boolean
 local function hasUrgentHealer(healers)
     for i = 1, #healers do
@@ -937,8 +1092,20 @@ local function hasUrgentHealer(healers)
     return false
 end
 
+---@param tanks CommanderTankEntry[]
+---@return boolean
+local function hasUrgentTank(tanks)
+    for i = 1, #tanks do
+        local t = tanks[i]
+        if t.isDead or (type(t.healthPct) == "number" and t.healthPct < 50) or (t.inCombat and not t.hasAggro) then
+            return true
+        end
+    end
+    return false
+end
+
 ---@param row any
----@param entry TankerThreatEntry
+---@param entry CommanderThreatEntry
 ---@param rank integer
 local function populateThreatRow(row, entry, rank)
     local r, g, b = ns.Util.GetClassColor(entry.classFile)
@@ -969,7 +1136,7 @@ local function populateThreatRow(row, entry, rank)
 end
 
 ---@param packFrame any
----@param pack TankerPackSummary
+---@param pack CommanderPackSummary
 local function updatePackSegments(packFrame, pack)
     local segs = packFrame.segments
     if not segs or pack.engaged <= 0 then
@@ -1003,6 +1170,129 @@ local function updatePackSegments(packFrame, pack)
     end
 end
 
+---@param gBar any
+---@param healers CommanderHealerEntry[]
+local function populateHealerStrip(gBar, healers)
+    local h = healers[1]
+    if h.isDrinking then
+        applyIconTexture(gBar.icon, THEME.DRINK_ICON, true)
+    elseif h.hasAggro or not ns.Util.SetClassIcon(gBar.icon, h.classFile) then
+        applyIconTexture(gBar.icon, THEME.HEALER_ICON, true)
+    end
+
+    gBar:SetMinMaxValues(0, 100)
+    if h.hasAggro then
+        gBar:SetStatusBarColor(0.88, 0.16, 0.16, 0.95)
+        gBar:SetValue(100)
+    elseif h.isDead or h.isOffline then
+        gBar:SetStatusBarColor(0.45, 0.42, 0.38, 0.85)
+        gBar:SetValue(0)
+    elseif type(h.manaPct) == "number" then
+        if h.manaPct < 25 then
+            gBar:SetStatusBarColor(0.90, 0.42, 0.10, 0.92)
+        elseif h.isDrinking then
+            gBar:SetStatusBarColor(0.18, 0.62, 0.92, 0.92)
+        else
+            gBar:SetStatusBarColor(0.12, 0.44, 0.88, 0.92)
+        end
+        gBar:SetValue(h.manaPct)
+    else
+        gBar:SetStatusBarColor(0.22, 0.44, 0.72, 0.82)
+        gBar:SetValue(100)
+    end
+
+    local extra = #healers > 1 and string.format(" |cffcbb994(+%d)|r", #healers - 1) or ""
+    gBar.leftText:SetText(h.name .. extra)
+
+    local rightStatus
+    if h.hasAggro then
+        rightStatus = "|cffffffffAGGRO!|r"
+    elseif h.isDead then
+        rightStatus = "DEAD"
+    elseif h.isOffline then
+        rightStatus = "OFFLINE"
+    elseif h.manaSecret then
+        rightStatus = "Secret"
+    elseif type(h.manaPct) == "number" then
+        if h.isDrinking then
+            rightStatus = string.format("Drink %d%%", h.manaPct)
+        elseif h.manaPct < 25 then
+            rightStatus = string.format("%d%% LOW", h.manaPct)
+        else
+            rightStatus = string.format("%d%%", h.manaPct)
+        end
+    else
+        rightStatus = "--%"
+    end
+    gBar.rightText:SetText(rightStatus)
+end
+
+---@param gBar any
+---@param tanks CommanderTankEntry[]
+local function populateTankStrip(gBar, tanks)
+    local t = tanks[1]
+    if not ns.Util.SetClassIcon(gBar.icon, t.classFile) then
+        applyIconTexture(gBar.icon, THEME.TANK_ICON, true)
+    end
+
+    gBar:SetMinMaxValues(0, 100)
+    if t.isDead or t.isOffline then
+        gBar:SetStatusBarColor(0.45, 0.42, 0.38, 0.85)
+        gBar:SetValue(0)
+    elseif type(t.healthPct) == "number" then
+        if t.healthPct < 35 then
+            gBar:SetStatusBarColor(0.88, 0.18, 0.16, 0.95)
+        elseif t.healthPct < 65 then
+            gBar:SetStatusBarColor(0.92, 0.54, 0.12, 0.92)
+        else
+            gBar:SetStatusBarColor(0.20, 0.66, 0.28, 0.92)
+        end
+        gBar:SetValue(t.healthPct)
+    else
+        gBar:SetStatusBarColor(0.26, 0.56, 0.34, 0.82)
+        gBar:SetValue(100)
+    end
+
+    local extra = #tanks > 1 and string.format(" |cffcbb994(+%d)|r", #tanks - 1) or ""
+    gBar.leftText:SetText(ns.Util.FormatRoleIcon("TANK", 12) .. " " .. t.name .. extra)
+
+    local rightStatus
+    if t.isDead then
+        rightStatus = "DEAD"
+    elseif t.isOffline then
+        rightStatus = "OFFLINE"
+    elseif t.healthSecret then
+        rightStatus = "Secret"
+    elseif type(t.healthPct) == "number" then
+        if t.healthPct < 35 then
+            rightStatus = string.format("%d%% LOW", t.healthPct)
+        elseif t.inCombat and not t.hasAggro then
+            rightStatus = string.format("%d%% NO AGGRO", t.healthPct)
+        else
+            rightStatus = string.format("%d%%", t.healthPct)
+        end
+    else
+        rightStatus = "--%"
+    end
+    gBar.rightText:SetText(rightStatus)
+end
+
+---@param dBar any
+---@param dispels CommanderDispelEntry[]
+local function populateDispelStrip(dBar, dispels)
+    local d = dispels[1]
+    applyIconTexture(dBar.icon, d.icon or THEME.DISPEL_ICON, true)
+
+    local c = DISPEL_COLORS[d.dispelType] or { 0.65, 0.35, 0.85 }
+    dBar:SetMinMaxValues(0, 100)
+    dBar:SetValue(100)
+    dBar:SetStatusBarColor(c[1], c[2], c[3], 0.88)
+
+    local extra = #dispels > 1 and string.format(" |cffcbb994(+%d)|r", #dispels - 1) or ""
+    dBar.leftText:SetText(d.dispelType .. ": " .. ns.Util.ClassColorText(d.name, d.classFile) .. extra)
+    dBar.rightText:SetText(d.debuffName)
+end
+
 function UI.Init()
     ensureFrame()
     UI.Refresh()
@@ -1016,15 +1306,35 @@ function UI.Refresh()
     syncLockButton(f)
 
     local role = ns.Threat.GetEffectiveRole()
-    local snapshot, pack, watchdog, healers
+    state.lastRole = role
+
+    local snapshot, pack, watchdog, healers, tanks, dispels
 
     if state.testMode ~= "off" then
-        snapshot, pack, watchdog, healers = buildTestData()
+        snapshot, pack, watchdog, healers, tanks, dispels = buildTestData()
     else
         snapshot = ns.Threat.GetTargetThreatSnapshot()
         pack = db.showPackStrip and ns.Threat.ScanPackAggro() or { engaged = 0, secure = 0, slipping = 0, loose = 0, secretCount = 0, mobs = {} }
-        watchdog = (db.showWatchdog and role == "tank") and ns.Watchdog.Check() or { applicable = false, active = false, missing = false, secret = false }
-        healers = db.showHealerWatch and ns.HealerWatch.GetWatchedHealers() or {}
+        watchdog = (db.showWatchdog and (role == "tank" or role == "healer"))
+            and ns.Watchdog.Check(role)
+            or { applicable = false, active = false, missing = false, secret = false }
+
+        if db.showGroupWatch then
+            if role == "healer" then
+                healers = {}
+                tanks = ns.TankWatch.GetWatchedTanks()
+            else
+                healers = ns.HealerWatch.GetWatchedHealers()
+                tanks = {}
+            end
+        else
+            healers = {}
+            tanks = {}
+        end
+
+        dispels = (db.showDispelWatch and role == "healer")
+            and ns.DispelWatch.GetDispellableDebuffs()
+            or {}
 
         -- Evaluate threat, healer aggro, and loose-mob transition alerts on live data
         local alertKind = nil
@@ -1035,7 +1345,16 @@ function UI.Refresh()
             state.lastTargetStatus = nil
         end
 
-        local healerAggroNow = (#healers > 0 and healers[1].hasAggro == true)
+        local selfHealerAggroNow = (role == "healer") and (
+            (type(snapshot.playerGlobalStatus) == "number" and snapshot.playerGlobalStatus >= 2)
+            or (snapshot.hasTarget and type(snapshot.status) == "number" and snapshot.status >= 2)
+        )
+        if selfHealerAggroNow and not state.lastSelfHealerAggro then
+            alertKind = "danger"
+        end
+        state.lastSelfHealerAggro = selfHealerAggroNow
+
+        local healerAggroNow = (role ~= "healer") and (#healers > 0 and healers[1].hasAggro == true)
         if healerAggroNow and not state.lastHealerAggro then
             alertKind = "danger"
         end
@@ -1053,6 +1372,8 @@ function UI.Refresh()
     end
 
     state.lastHealers = healers
+    state.lastTanks = tanks
+    state.lastDispels = dispels
     state.lastPack = pack
 
     -- Decide visibility
@@ -1060,7 +1381,7 @@ function UI.Refresh()
         updateDangerPulse(f, "none")
         f:Hide()
         local owner = getVisibleTooltipOwner()
-        if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
+        if owner == f.groupBar or owner == f.dispelBar or owner == f.packFrame or owner == f.lockBtn then
             hideTooltip()
         end
         return
@@ -1068,22 +1389,32 @@ function UI.Refresh()
 
     local inCombat = isInCombat()
     local inGroup = isInAnyGroup()
-    local showWatchdogBanner = db.showWatchdog and role == "tank" and watchdog.missing and (state.testMode ~= "off" or inCombat or inGroup or snapshot.hasTarget)
-    local showHealerStrip = db.showHealerWatch and #healers > 0
+    local selfHealerHasAggro = (role == "healer") and (
+        (type(snapshot.playerGlobalStatus) == "number" and snapshot.playerGlobalStatus >= 2)
+        or (snapshot.hasTarget and type(snapshot.status) == "number" and snapshot.status >= 2)
+    )
+    local showWatchdogBanner = db.showWatchdog
+        and (role == "tank" or role == "healer")
+        and watchdog.missing
+        and (state.testMode ~= "off" or inCombat or inGroup or snapshot.hasTarget)
+    local showGroupStrip = db.showGroupWatch and ((role == "healer" and #tanks > 0) or (role ~= "healer" and #healers > 0))
+    local showDispelStrip = db.showDispelWatch and role == "healer" and #dispels > 0
     local showPackStrip = db.showPackStrip and (pack.engaged > 0)
 
     local shouldShow = (state.testMode ~= "off")
         or (state.manualVisibility == "show")
         or (not db.hideOutOfCombat)
         or inCombat
+        or selfHealerHasAggro
         or showWatchdogBanner
-        or (inGroup and showHealerStrip and hasUrgentHealer(healers))
+        or showDispelStrip
+        or (inGroup and showGroupStrip and (role == "healer" and hasUrgentTank(tanks) or hasUrgentHealer(healers)))
 
     if not shouldShow then
         updateDangerPulse(f, "none")
         f:Hide()
         local owner = getVisibleTooltipOwner()
-        if owner == f.healerBar or owner == f.packFrame or owner == f.lockBtn then
+        if owner == f.groupBar or owner == f.dispelBar or owner == f.packFrame or owner == f.lockBtn then
             hideTooltip()
         end
         return
@@ -1093,14 +1424,15 @@ function UI.Refresh()
     normalizeTopAnchorIfNeeded(f)
 
     -- Header title with native WoW role icon
-    local roleIcon = ns.Util.FormatRoleIcon(role == "tank" and "TANK" or "DAMAGER", 13)
+    local iconRole = role == "tank" and "TANK" or (role == "healer" and "HEALER" or "DAMAGER")
+    local roleIcon = ns.Util.FormatRoleIcon(iconRole, 13)
     local modeTag = ""
     if state.testMode ~= "off" then
         modeTag = " |cffcbb994[Preview]|r"
     elseif snapshot.mode == "coarse" then
         modeTag = " |cff7fd47f[Safe]|r"
     end
-    f.titleText:SetText("Tanker " .. roleIcon .. modeTag)
+    f.titleText:SetText("Commander " .. roleIcon .. modeTag)
 
     -- Header right summary
     if snapshot.mode == "detailed" then
@@ -1120,20 +1452,21 @@ function UI.Refresh()
         f.summaryText:SetText(inCombat and "|cffe6d2a2In Combat|r" or "|cffada085Standby|r")
     end
 
-    -- Border color & urgency pulse (evaluate independent urgency sources by priority)
+    -- Border color & urgency pulse
     local borderR, borderG, borderB = THEME.BORDER[1], THEME.BORDER[2], THEME.BORDER[3]
     ---@type "none"|"danger"|"warning"
     local pulseMode = "none"
 
-    local healerHasAggro = showHealerStrip and healers[1].hasAggro == true
+    local healerHasAggro = (role ~= "healer") and showGroupStrip and #healers > 0 and healers[1].hasAggro == true
+    local tankCritical = (role == "healer") and showGroupStrip and #tanks > 0 and (tanks[1].isDead or (type(tanks[1].healthPct) == "number" and tanks[1].healthPct < 35))
     local targetStatus = (snapshot.hasTarget and type(snapshot.status) == "number") and snapshot.status or nil
     local targetDanger = (role == "tank" and targetStatus ~= nil and targetStatus <= 1)
-        or (role == "dps" and targetStatus ~= nil and targetStatus >= 2)
+        or (role ~= "tank" and targetStatus ~= nil and targetStatus >= 2)
     local tankPackLoose = (role == "tank" and showPackStrip and (pack.loose or 0) > 0)
     local tankTargetSlipping = (role == "tank" and targetStatus == 2)
-    local dpsHighThreat = (role == "dps" and targetStatus == 1)
+    local nonTankHighThreat = (role ~= "tank" and targetStatus == 1)
 
-    if healerHasAggro or targetDanger or tankPackLoose then
+    if selfHealerHasAggro or healerHasAggro or targetDanger or tankPackLoose or tankCritical then
         borderR, borderG, borderB = THEME.DANGER[1], THEME.DANGER[2], THEME.DANGER[3]
         pulseMode = "danger"
     elseif tankTargetSlipping then
@@ -1144,14 +1477,28 @@ function UI.Refresh()
         if inCombat or state.testMode ~= "off" then
             pulseMode = "warning"
         end
-    elseif dpsHighThreat then
+    elseif showDispelStrip then
+        local c = DISPEL_COLORS[dispels[1].dispelType] or { 0.65, 0.35, 0.85 }
+        borderR, borderG, borderB = c[1], c[2], c[3]
+    elseif nonTankHighThreat then
         borderR, borderG, borderB = 0.98, 0.78, 0.16
     end
     setBorderColor(f, borderR, borderG, borderB)
     updateDangerPulse(f, pulseMode)
 
-    -- Layout vertical stack (grows cleanly downward from TOP)
+    -- Layout vertical stack
     local yOffset = LAYOUT.HEADER_HEIGHT + 9
+
+    -- 0. Healer Aggro Alert banner
+    if selfHealerHasAggro then
+        f.aggroBanner:ClearAllPoints()
+        f.aggroBanner:SetPoint("TOPLEFT", f, "TOPLEFT", LAYOUT.PAD, -yOffset)
+        f.aggroBanner:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LAYOUT.PAD, -yOffset)
+        f.aggroBanner:Show()
+        yOffset = yOffset + LAYOUT.BANNER_HEIGHT + 4
+    else
+        f.aggroBanner:Hide()
+    end
 
     -- 1. Watchdog banner
     if showWatchdogBanner then
@@ -1159,7 +1506,7 @@ function UI.Refresh()
         f.watchdogFrame:SetPoint("TOPLEFT", f, "TOPLEFT", LAYOUT.PAD, -yOffset)
         f.watchdogFrame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LAYOUT.PAD, -yOffset)
         applyIconTexture(f.watchdogFrame.icon, watchdog.icon or THEME.DEFAULT_WATCHDOG_ICON, true)
-        f.watchdogFrame.text:SetText("|cffffd166" .. (watchdog.label or "Tank Buff Missing") .. "|r")
+        f.watchdogFrame.text:SetText("|cffffd166" .. (watchdog.label or "Buff Missing") .. "|r")
         f.watchdogFrame:Show()
         yOffset = yOffset + LAYOUT.BANNER_HEIGHT + 4
     else
@@ -1189,7 +1536,6 @@ function UI.Refresh()
             yOffset = yOffset + LAYOUT.ROW_HEIGHT + LAYOUT.ROW_GAP
         end
 
-        -- Pin player's own row at the bottom if they fall below maxRows
         if snapshot.playerEntry and type(snapshot.playerRank) == "number" and snapshot.playerRank > count then
             f.pinnedDivider:ClearAllPoints()
             f.pinnedDivider:SetPoint("TOPLEFT", f, "TOPLEFT", LAYOUT.PAD + 2, -(yOffset + 1))
@@ -1242,7 +1588,7 @@ function UI.Refresh()
         yOffset = yOffset + 16 + 4
     end
 
-    -- 3. Pack Aggro strip (segmented bar + actionable loose callout)
+    -- 3. Pack Aggro strip
     if showPackStrip then
         f.packFrame:ClearAllPoints()
         f.packFrame:SetPoint("TOPLEFT", f, "TOPLEFT", LAYOUT.PAD, -yOffset)
@@ -1277,78 +1623,49 @@ function UI.Refresh()
         f.packFrame:Hide()
     end
 
-    -- 4. Healer Watch strip
-    if showHealerStrip then
-        local h = healers[1]
-        local hBar = f.healerBar
-        hBar:ClearAllPoints()
-        hBar:SetPoint("TOPLEFT", f, "TOPLEFT", LAYOUT.PAD, -yOffset)
-        hBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LAYOUT.PAD, -yOffset)
-
-        if h.isDrinking then
-            applyIconTexture(hBar.icon, THEME.DRINK_ICON, true)
-        elseif h.hasAggro or not ns.Util.SetClassIcon(hBar.icon, h.classFile) then
-            applyIconTexture(hBar.icon, THEME.HEALER_ICON, true)
-        end
-
-        hBar:SetMinMaxValues(0, 100)
-        if h.hasAggro then
-            hBar:SetStatusBarColor(0.88, 0.16, 0.16, 0.95)
-            hBar:SetValue(100)
-        elseif h.isDead or h.isOffline then
-            hBar:SetStatusBarColor(0.45, 0.42, 0.38, 0.85)
-            hBar:SetValue(0)
-        elseif type(h.manaPct) == "number" then
-            if h.manaPct < 25 then
-                hBar:SetStatusBarColor(0.90, 0.42, 0.10, 0.92)
-            elseif h.isDrinking then
-                hBar:SetStatusBarColor(0.18, 0.62, 0.92, 0.92)
-            else
-                hBar:SetStatusBarColor(0.12, 0.44, 0.88, 0.92)
-            end
-            hBar:SetValue(h.manaPct)
+    -- 4. Group Watch strip (Tank Watch when healing, Healer Watch when tanking/DPS)
+    if showGroupStrip then
+        local gBar = f.groupBar
+        gBar:ClearAllPoints()
+        gBar:SetPoint("TOPLEFT", f, "TOPLEFT", LAYOUT.PAD, -yOffset)
+        gBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LAYOUT.PAD, -yOffset)
+        if role == "healer" then
+            populateTankStrip(gBar, tanks)
         else
-            hBar:SetStatusBarColor(0.22, 0.44, 0.72, 0.82)
-            hBar:SetValue(100)
+            populateHealerStrip(gBar, healers)
         end
-
-        local extra = #healers > 1 and string.format(" |cffcbb994(+%d)|r", #healers - 1) or ""
-        hBar.leftText:SetText(h.name .. extra)
-
-        local rightStatus
-        if h.hasAggro then
-            rightStatus = "|cffffffffAGGRO!|r"
-        elseif h.isDead then
-            rightStatus = "DEAD"
-        elseif h.isOffline then
-            rightStatus = "OFFLINE"
-        elseif h.manaSecret then
-            rightStatus = "Secret"
-        elseif type(h.manaPct) == "number" then
-            if h.isDrinking then
-                rightStatus = string.format("Drink %d%%", h.manaPct)
-            elseif h.manaPct < 25 then
-                rightStatus = string.format("%d%% LOW", h.manaPct)
-            else
-                rightStatus = string.format("%d%%", h.manaPct)
-            end
-        else
-            rightStatus = "--%"
-        end
-        hBar.rightText:SetText(rightStatus)
-        hBar:Show()
-        yOffset = yOffset + LAYOUT.HEALER_BAR_HEIGHT + 4
+        gBar:Show()
+        yOffset = yOffset + LAYOUT.GROUP_BAR_HEIGHT + 4
     else
-        f.healerBar:Hide()
+        f.groupBar:Hide()
+    end
+
+    -- 5. Dispel Watch strip (when healing and curable debuffs exist)
+    if showDispelStrip then
+        local dBar = f.dispelBar
+        dBar:ClearAllPoints()
+        dBar:SetPoint("TOPLEFT", f, "TOPLEFT", LAYOUT.PAD, -yOffset)
+        dBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LAYOUT.PAD, -yOffset)
+        populateDispelStrip(dBar, dispels)
+        dBar:Show()
+        yOffset = yOffset + LAYOUT.DISPEL_BAR_HEIGHT + 4
+    else
+        f.dispelBar:Hide()
     end
 
     f:SetHeight(yOffset + 5)
 
-    -- Refresh or hide an already-visible tooltip owned by Tanker strips
+    -- Refresh or hide an already-visible tooltip owned by Commander strips
     local owner = getVisibleTooltipOwner()
-    if owner == f.healerBar then
-        if showHealerStrip then
-            showHealerTooltip(f.healerBar)
+    if owner == f.groupBar then
+        if showGroupStrip then
+            showGroupTooltip(f.groupBar)
+        else
+            hideTooltip()
+        end
+    elseif owner == f.dispelBar then
+        if showDispelStrip then
+            showDispelTooltip(f.dispelBar)
         else
             hideTooltip()
         end
@@ -1398,7 +1715,7 @@ function UI.SetLocked(locked)
     end
 end
 
----@param mode TankerTestMode
+---@param mode CommanderTestMode
 function UI.SetTestMode(mode)
     if mode ~= "off" and mode ~= "detailed" and mode ~= "coarse" then
         mode = "off"
@@ -1410,12 +1727,12 @@ function UI.SetTestMode(mode)
     UI.Refresh()
 end
 
----@return TankerTestMode
+---@return CommanderTestMode
 function UI.GetTestMode()
     return state.testMode
 end
 
----@return TankerTestMode
+---@return CommanderTestMode
 function UI.CycleTestMode()
     if state.testMode == "off" then
         UI.SetTestMode("detailed")
@@ -1451,9 +1768,13 @@ function UI.ResetForTest()
     state.testMode = "off"
     state.lastTargetStatus = nil
     state.lastHealerAggro = false
+    state.lastSelfHealerAggro = false
     state.lastPackLoose = 0
     state.lastAlertAt = 0
+    state.lastRole = "tank"
     state.lastHealers = {}
+    state.lastTanks = {}
+    state.lastDispels = {}
     state.lastPack = nil
     state.pulseMode = "none"
     state.pulseElapsed = 0
