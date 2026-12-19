@@ -1479,6 +1479,14 @@ return function(T)
                 ns.Commands.Handle("filter herbalism")
                 T.assertEqual(ns.Store.GetFilterMode(), "herbalism", "alt updates its own filterMode")
                 T.assertEqual(mainCharDB.filterMode, "mining", "main's filterMode remains isolated")
+
+                -- Restoring a legacy HarvesterDB.filterMode while an existing versioned HarvesterCharDB
+                -- is present must clear the stale account field without overwriting HarvesterCharDB
+                _G.HarvesterDB.filterMode = "fishing"
+                ns.Store.Init()
+                T.assertNil(_G.HarvesterDB.filterMode, "clears restored legacy filterMode even when HarvesterCharDB already exists")
+                T.assertEqual(ns.Store.GetFilterMode(), "herbalism", "preserves existing HarvesterCharDB.filterMode")
+                T.assertTrue(ns.Professions.ShouldShowCategory("herbalism", ns.Store.GetDB()), "filtering uses HarvesterCharDB, not stale account field")
             end,
         },
     })

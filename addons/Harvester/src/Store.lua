@@ -95,10 +95,11 @@ function Store.Init()
         HarvesterCharDB = {}
     end
     local charDB = HarvesterCharDB
-    if isNewCharDB and db.filterMode ~= nil then
+    if db.filterMode ~= nil then
         -- One-time migration of legacy account-wide filterMode into the first
-        -- character that loads, then clear it from HarvesterDB so it doesn't bleed onto alts.
-        if VALID_FILTER_MODES[db.filterMode] then
+        -- character that loads; always clear it from HarvesterDB so a restored
+        -- legacy account DB can never shadow HarvesterCharDB or bleed onto alts.
+        if isNewCharDB and VALID_FILTER_MODES[db.filterMode] then
             charDB.filterMode = db.filterMode
         end
         db.filterMode = nil
