@@ -7,6 +7,7 @@
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Harvester\icon.tga
 ## SavedVariables: HarvesterDB
+## SavedVariablesPerCharacter: HarvesterCharDB
 
 Libs\POBCore\Safe.lua
 Libs\POBUI\Theme.lua
