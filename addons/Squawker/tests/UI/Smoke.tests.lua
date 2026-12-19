@@ -418,7 +418,7 @@ return function(T)
 
                 -- 4. Re-opening Welcome via OpenWelcome and completing via WelcomeView.Complete
                 local openedCategoryID = nil
-                _G.Settings = {
+                Mock.Stub("Settings", {
                     RegisterCanvasLayoutCategory = function(panel, name)
                         return { name = name, GetID = function() return 77 end }
                     end,
@@ -426,9 +426,7 @@ return function(T)
                     OpenToCategory = function(id)
                         openedCategoryID = id
                     end,
-                }
-                ns.UI.SettingsView.ResetForTest()
-                ns.UI.SettingsView.Init()
+                })
                 mw.OpenWelcome()
                 T.assertTrue(wv.IsShown(), "OpenWelcome opens standalone Welcome dialog")
                 wv.Complete("settings")
@@ -1148,7 +1146,7 @@ return function(T)
                 local registeredPanel = nil
                 local addedCategory = nil
                 local openedCategoryID = nil
-                _G.Settings = {
+                Mock.Stub("Settings", {
                     RegisterCanvasLayoutCategory = function(panel, name)
                         registeredPanel = panel
                         return {
@@ -1162,7 +1160,7 @@ return function(T)
                     OpenToCategory = function(id)
                         openedCategoryID = id
                     end,
-                }
+                })
 
                 local ns = Mock.LoadSquawkerFull()
                 Mock.FireEvent("ADDON_LOADED", "Squawker")

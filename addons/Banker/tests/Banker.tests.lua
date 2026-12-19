@@ -2602,7 +2602,7 @@ return function(T)
                 local registeredPanel = nil
                 local addedCategory = nil
                 local openedCategoryID = nil
-                _G.Settings = {
+                Mock.Stub("Settings", {
                     RegisterCanvasLayoutCategory = function(panel, name)
                         registeredPanel = panel
                         return {
@@ -2616,7 +2616,7 @@ return function(T)
                     OpenToCategory = function(id)
                         openedCategoryID = id
                     end,
-                }
+                })
 
                 fireEvent("ADDON_LOADED", "Banker")
 
@@ -2657,11 +2657,46 @@ return function(T)
                 T.assertFalse(ns.Store.GetSetting("showBankButtons"), "toggles showBankButtons off")
                 T.assertFalse(ns.BankButton.GetButton().shown, "hides bank button when showBankButtons is false")
 
-                -- Clear Cached Data wipes cached characters & guild banks while preserving settings
+                -- Clear Cached Data requires two-click confirmation, wipes cached data, preserves settings, and blocks stale legacy alt re-import
                 ns.Store.SetBankItems({ [2589] = 10 }, 1000)
+                ns.Store.SetGuildBankTabItems("GuildA@Camelot", 1, { [2589] = 20 }, 1000)
+                T.assertTrue(p.cacheSummaryText.text:find("|cffffffff1|r guild bank", 1, true) ~= nil, "summary refreshes automatically when guild bank cache updates while panel is shown")
+
+                -- First click arms confirmation without wiping data
                 p.clearCacheBtn.scripts["OnClick"](p.clearCacheBtn)
-                T.assertEqual(ns.Store.GetCachedCount(2589), 0, "Clear Cached Data clears cached bank items")
+                T.assertEqual(ns.Store.GetCachedCount(2589), 10, "first click arms confirmation without clearing cached items")
+                T.assertTrue(p.clearCacheHintText.text:find("account-wide", 1, true) ~= nil, "confirmation hint spells out account-wide scope")
+
+                -- Second click confirms and clears all cached data while preserving settings
+                p.clearCacheBtn.scripts["OnClick"](p.clearCacheBtn)
+                T.assertEqual(ns.Store.GetCachedCount(2589), 0, "second click clears cached bank items")
+                T.assertEqual(ns.Store.GetGuildBankCount("GuildA@Camelot", 2589), 0, "second click clears cached guild bank items")
                 T.assertFalse(ns.Store.GetSetting("showBankButtons"), "Clear Cached Data preserves user settings")
+
+                -- An unmigrated alt logging in after ClearCache must not re-import pre-clear legacy BankerCharDB snapshots
+                _G.UnitGUID = function() return "Player-1-0099" end
+                _G.UnitName = function() return "LegacyAlt" end
+                _G.BankerCharDB = {
+                    version = 1,
+                    bankItems = { [2589] = 42 },
+                    lastBankScan = 500,
+                    guildBanks = {
+                        ["GuildA@Camelot"] = {
+                            tabs = { [1] = { [2589] = 99 } },
+                            lastScan = 500,
+                        },
+                    },
+                }
+                ns.Store.Init()
+                T.assertEqual(ns.Store.GetCachedCount(2589), 0, "pre-clear legacy alt bank items are not re-imported after ClearCache")
+                T.assertEqual(ns.Store.GetGuildBankCount("GuildA@Camelot", 2589), 0, "pre-clear legacy guild bank cache is not re-imported after ClearCache")
+                T.assertTrue(_G.BankerCharDB.migratedToAccountDB, "legacy BankerCharDB is still marked migrated")
+
+                -- RefreshIfShown does not update summary while panel is hidden
+                p:Hide()
+                local hiddenSummary = p.cacheSummaryText.text
+                ns.Store.SetBankItems({ [2589] = 7 }, 2000)
+                T.assertEqual(p.cacheSummaryText.text, hiddenSummary, "does not refresh summary while options panel is hidden")
             end,
         },
     })

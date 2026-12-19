@@ -30,6 +30,7 @@
 ---@field characters table<string, BankerCharacterRecord>
 ---@field guildBanks table<string, BankerGuildBankRecord>
 ---@field settings? BankerSettings
+---@field cacheClearedAt? integer
 
 ---@class BankerCharDB
 ---@field version integer
@@ -187,6 +188,7 @@ BankerCharDB = nil
 ---@class BankerSettingsUI
 ---@field Init fun()
 ---@field Refresh fun()
+---@field RefreshIfShown fun()
 ---@field Open fun()
 ---@field GetPanel fun(): any
 ---@field GetCategoryID fun(): any

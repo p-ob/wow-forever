@@ -1541,7 +1541,7 @@ return function(T)
                 local registeredPanel = nil
                 local addedCategory = nil
                 local openedCategoryID = nil
-                _G.Settings = {
+                Mock.Stub("Settings", {
                     RegisterCanvasLayoutCategory = function(panel, name)
                         registeredPanel = panel
                         return {
@@ -1555,7 +1555,7 @@ return function(T)
                     OpenToCategory = function(id)
                         openedCategoryID = id
                     end,
-                }
+                })
 
                 ns.UI.Init()
                 ns.SettingsUI.Init()
@@ -1589,11 +1589,34 @@ return function(T)
                 p.radiusPlusBtn:GetScript("OnClick")(p.radiusPlusBtn)
                 T.assertEqual(ns.Store.GetDB().showRadiusYards, 350, "proximity radius + increments by 50 yd")
 
+                -- Proximity steppers match /hv proximity bounds (30 yd minimum, no upper cap)
+                ns.Commands.Handle("proximity 1500")
+                p.radiusPlusBtn:GetScript("OnClick")(p.radiusPlusBtn)
+                T.assertEqual(ns.Store.GetDB().showRadiusYards, 1550, "proximity radius + does not clamp down values above 1000 yd")
+                ns.Commands.Handle("proximity 30")
+                p.radiusMinusBtn:GetScript("OnClick")(p.radiusMinusBtn)
+                T.assertEqual(ns.Store.GetDB().showRadiusYards, 30, "proximity radius - clamps at 30 yd minimum")
+
                 p.cdPlusBtn:GetScript("OnClick")(p.cdPlusBtn)
                 T.assertEqual(ns.Store.GetDB().visitedCooldownSec, 660, "visited cooldown + increments by 60s")
 
                 p.scalePlusBtn:GetScript("OnClick")(p.scalePlusBtn)
                 T.assertEqual(ns.Store.GetDB().hudScale, 1.05, "HUD scale + increments by 0.05")
+
+                -- WaypointHUD honors relativeArrows = false (North-Up bearing ignores player facing)
+                ns.WaypointHUD.Init()
+                local targetNode = ns.Store.RecordNode(1429, 0.50, 0.40, "Copper Vein", "mining", 134566) -- due North
+                ns.Route.SetSingleTarget(targetNode)
+                _G.GetPlayerFacing = function() return math.pi / 2 end -- facing West
+                ns.Store.GetDB().relativeArrows = true
+                ns.WaypointHUD.Refresh()
+                local rotRotating = _G.HarvesterWaypointHUD.arrow.rotation
+                T.assertTrue(math.abs(rotRotating) > 0.5, "rotating WaypointHUD arrow accounts for player facing")
+
+                p.toggles["relativeArrows"]:GetScript("OnClick")(p.toggles["relativeArrows"])
+                T.assertFalse(ns.Store.GetDB().relativeArrows, "checkbox turns relativeArrows off")
+                local rotNorthUp = _G.HarvesterWaypointHUD.arrow.rotation
+                T.assertTrue(math.abs(rotNorthUp) < 0.01, "North-Up WaypointHUD arrow points straight North regardless of facing")
             end,
         },
     })

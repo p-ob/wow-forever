@@ -25,7 +25,24 @@ local state = {
     panel = nil,
     categoryID = nil,
     registered = false,
+    confirmClearCache = false,
+    confirmToken = 0,
 }
+
+local function resetClearCacheConfirm()
+    state.confirmClearCache = false
+    local p = state.panel
+    if not p then
+        return
+    end
+    if p.clearCacheBtn and p.clearCacheBtn._label then
+        p.clearCacheBtn._label:SetText("Clear Cached Data")
+        p.clearCacheBtn._label:SetTextColor(1, 0.82, 0)
+    end
+    if p.clearCacheHintText then
+        p.clearCacheHintText:SetText("")
+    end
+end
 
 ---@param fs any
 local function styleFont(fs)
@@ -196,15 +213,39 @@ local function buildCanvasPanel()
     p.depositBtn = depositBtn
     y = y + 32
 
-    local clearCacheBtn = Widgets.CreateStyledButton(p, "Clear Cached Data", 132, 24, function()
+    local clearCacheBtn = Widgets.CreateStyledButton(p, "Clear Cached Data", 142, 24, function()
+        if not state.confirmClearCache then
+            state.confirmClearCache = true
+            state.confirmToken = state.confirmToken + 1
+            local token = state.confirmToken
+            if p.clearCacheBtn._label then
+                p.clearCacheBtn._label:SetText("Confirm Clear All")
+                p.clearCacheBtn._label:SetTextColor(1.0, 0.35, 0.32)
+            end
+            if p.clearCacheHintText then
+                p.clearCacheHintText:SetText("|cffff6655Click again to clear all cached characters and guild banks (account-wide).|r")
+            end
+            local cTimer = _G.C_Timer
+            if type(cTimer) == "table" and type(cTimer.After) == "function" then
+                cTimer.After(4, function()
+                    if state.confirmClearCache and state.confirmToken == token then
+                        resetClearCacheConfirm()
+                    end
+                end)
+            end
+            return
+        end
+
+        resetClearCacheConfirm()
         ns.Store.ClearCache()
-        ns.Util.PrintMessage("Cleared cached character and guild bank data.")
+        ns.Util.PrintMessage("Cleared cached character and guild bank data across all characters.")
         SettingsUI.Refresh()
     end)
     clearCacheBtn:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -y)
     p.clearCacheBtn = clearCacheBtn
 
     local resetDefaultsBtn = Widgets.CreateStyledButton(p, "Reset Defaults", 114, 24, function()
+        resetClearCacheConfirm()
         ns.Store.ResetSettings()
         if ns.BankButton and ns.BankButton.Refresh then
             ns.BankButton.Refresh()
@@ -214,9 +255,22 @@ local function buildCanvasPanel()
     end)
     resetDefaultsBtn:SetPoint("LEFT", clearCacheBtn, "RIGHT", 8, 0)
     p.resetDefaultsBtn = resetDefaultsBtn
+    y = y + 30
+
+    local clearCacheHintText = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    clearCacheHintText:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -y)
+    clearCacheHintText:SetWidth(CONTENT_WIDTH)
+    clearCacheHintText:SetJustifyH("LEFT")
+    styleFont(clearCacheHintText)
+    clearCacheHintText:SetText("")
+    p.clearCacheHintText = clearCacheHintText
 
     p:SetScript("OnShow", function()
+        resetClearCacheConfirm()
         SettingsUI.Refresh()
+    end)
+    p:SetScript("OnHide", function()
+        resetClearCacheConfirm()
     end)
 
     state.panel = p
@@ -280,6 +334,12 @@ function SettingsUI.Refresh()
     end
 end
 
+function SettingsUI.RefreshIfShown()
+    if state.panel and state.panel:IsShown() then
+        SettingsUI.Refresh()
+    end
+end
+
 function SettingsUI.Open()
     SettingsUI.Init()
     SettingsUI.Refresh()
@@ -311,4 +371,6 @@ function SettingsUI.ResetForTest()
     state.panel = nil
     state.categoryID = nil
     state.registered = false
+    state.confirmClearCache = false
+    state.confirmToken = 0
 end
