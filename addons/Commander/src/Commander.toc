@@ -20,5 +20,6 @@ HealerWatch.lua
 TankWatch.lua
 DispelWatch.lua
 UI.lua
+SettingsUI.lua
 Commands.lua
 Events.lua

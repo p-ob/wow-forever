@@ -960,10 +960,52 @@ local function ensureFrame()
     f.lockBtn = lockBtn
     syncLockButton(f)
 
+    -- Compact bronze-framed Settings button next to lock button
+    local settingsBtn = CreateFrame("Button", nil, header)
+    settingsBtn:SetWidth(16)
+    settingsBtn:SetHeight(16)
+    settingsBtn:SetPoint("RIGHT", lockBtn, "LEFT", -3, 0)
+    local settingsBg = settingsBtn:CreateTexture(nil, "BACKGROUND")
+    settingsBg:SetAllPoints(settingsBtn)
+    settingsBg:SetColorTexture(THEME.CONTROL_BG[1], THEME.CONTROL_BG[2], THEME.CONTROL_BG[3], THEME.CONTROL_BG[4])
+    settingsBtn.bg = settingsBg
+    addBorder(settingsBtn, THEME.BORDER_SUBTLE)
+    local settingsIcon = settingsBtn:CreateTexture(nil, "ARTWORK")
+    settingsIcon:SetWidth(12)
+    settingsIcon:SetHeight(12)
+    settingsIcon:SetPoint("CENTER", settingsBtn, "CENTER", 0, 0)
+    applyIconTexture(settingsIcon, "Interface\\Buttons\\UI-OptionsButton", false)
+    settingsBtn.icon = settingsIcon
+    settingsBtn:SetScript("OnEnter", function(self)
+        self.bg:SetColorTexture(THEME.CONTROL_HOVER[1], THEME.CONTROL_HOVER[2], THEME.CONTROL_HOVER[3], THEME.CONTROL_HOVER[4])
+        local tooltip = _G.GameTooltip
+        if type(tooltip) == "table" and type(tooltip.SetOwner) == "function" then
+            tooltip:SetOwner(self, "ANCHOR_TOP")
+            tooltip:SetText("Commander Settings", 1.0, 0.82, 0.0)
+            if type(tooltip.AddLine) == "function" then
+                tooltip:AddLine("Open Commander in Options -> AddOns.", 0.92, 0.86, 0.72, true)
+            end
+            if type(tooltip.Show) == "function" then
+                tooltip:Show()
+            end
+        end
+    end)
+    settingsBtn:SetScript("OnLeave", function(self)
+        self.bg:SetColorTexture(THEME.CONTROL_BG[1], THEME.CONTROL_BG[2], THEME.CONTROL_BG[3], THEME.CONTROL_BG[4])
+        hideTooltip()
+    end)
+    settingsBtn:SetScript("OnClick", function()
+        playSound("click")
+        if ns.SettingsUI then
+            ns.SettingsUI.Open()
+        end
+    end)
+    f.settingsBtn = settingsBtn
+
     local titleText = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     titleText:SetPoint("LEFT", headerIconFrame, "RIGHT", 5, 0)
     if type(titleText.SetWidth) == "function" then
-        titleText:SetWidth(122)
+        titleText:SetWidth(114)
     end
     titleText:SetJustifyH("LEFT")
     styleFontString(titleText)
@@ -972,7 +1014,7 @@ local function ensureFrame()
 
     local summaryText = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     summaryText:SetPoint("LEFT", titleText, "RIGHT", 4, 0)
-    summaryText:SetPoint("RIGHT", lockBtn, "LEFT", -5, 0)
+    summaryText:SetPoint("RIGHT", settingsBtn, "LEFT", -4, 0)
     summaryText:SetJustifyH("RIGHT")
     styleFontString(summaryText)
     summaryText:SetText("")
@@ -1376,12 +1418,20 @@ function UI.Refresh()
     state.lastDispels = dispels
     state.lastPack = pack
 
+    -- Keep open Blizzard Options panel in sync even when the HUD is hidden out of combat
+    if ns.SettingsUI and ns.SettingsUI.GetPanel() then
+        local panel = ns.SettingsUI.GetPanel()
+        if type(panel.IsShown) == "function" and panel:IsShown() then
+            ns.SettingsUI.Refresh()
+        end
+    end
+
     -- Decide visibility
     if state.testMode == "off" and state.manualVisibility == "hide" then
         updateDangerPulse(f, "none")
         f:Hide()
         local owner = getVisibleTooltipOwner()
-        if owner == f.groupBar or owner == f.dispelBar or owner == f.packFrame or owner == f.lockBtn then
+        if owner == f.groupBar or owner == f.dispelBar or owner == f.packFrame or owner == f.lockBtn or owner == f.settingsBtn then
             hideTooltip()
         end
         return
@@ -1414,7 +1464,7 @@ function UI.Refresh()
         updateDangerPulse(f, "none")
         f:Hide()
         local owner = getVisibleTooltipOwner()
-        if owner == f.groupBar or owner == f.dispelBar or owner == f.packFrame or owner == f.lockBtn then
+        if owner == f.groupBar or owner == f.dispelBar or owner == f.packFrame or owner == f.lockBtn or owner == f.settingsBtn then
             hideTooltip()
         end
         return
