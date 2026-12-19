@@ -201,6 +201,7 @@ HarvesterCharDB = nil
 ---@field IsEnabled fun(): boolean
 ---@field SetClutter fun(on: boolean): boolean
 ---@field OnSoftInteractChanged fun(oldTarget: any, newTarget: any): { name: string, category: HarvesterCategory, icon: integer }?
+---@field OnSpellCastSent fun(unit: string?, spellID: integer?)
 ---@field HideCallout fun()
 ---@field Refresh fun()
 ---@field GetCalloutFrame fun(): any

@@ -73,6 +73,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         ns.RefreshAll()
     elseif event == "UNIT_SPELLCAST_SENT" then
         ns.Recorder.OnSpellCastSent(arg1, arg2, arg3, arg4)
+        if ns.Vision and ns.Vision.OnSpellCastSent then
+            ns.Vision.OnSpellCastSent(arg1, arg4)
+        end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         ns.Recorder.OnSpellCastSucceeded(arg1, arg2, arg3)
     elseif event == "UI_ERROR_MESSAGE" then

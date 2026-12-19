@@ -1451,6 +1451,47 @@ return function(T)
             end,
         },
         {
+            name = "Gather Vision callout auto-hides after 2s, ignores stale timers, and dismisses when gathering starts",
+            fn = function()
+                local ns, state = loadHarvester()
+                local timers = {}
+                _G.C_Timer = {
+                    After = function(delay, fn)
+                        timers[#timers + 1] = { delay = delay, fn = fn }
+                    end,
+                }
+
+                -- Showing Copper Vein schedules a 2s auto-hide timer
+                state.softInteractName = "Copper Vein"
+                ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-200")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "callout shown on first node")
+                T.assertEqual(#timers, 1, "scheduled one auto-hide timer")
+                T.assertEqual(timers[1].delay, 2.0, "auto-hide timer is 2.0s")
+
+                -- Switching to a second node schedules a fresh timer; firing the stale first timer does not hide it
+                state.softInteractName = "Tin Vein"
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-200", "GameObject-0-1-201")
+                T.assertEqual(#timers, 2, "scheduled second timer for new node")
+                timers[1].fn()
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "stale timer does not hide newer callout")
+
+                -- Firing the active timer hides the callout; re-firing same target does not re-pop banner
+                timers[2].fn()
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "active timer auto-hides callout")
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-201", "GameObject-0-1-201")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "same target does not re-pop banner after auto-hide")
+
+                -- Gathering spellcast immediately dismisses banner; non-gathering cast leaves it alone
+                state.softInteractName = "Copper Vein"
+                ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-202")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "callout shown before cast")
+                ns.Vision.OnSpellCastSent("player", 133) -- Fireball (non-gathering)
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "non-gathering cast keeps callout")
+                ns.Vision.OnSpellCastSent("player", 2575) -- Mining
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "gathering cast dismisses callout immediately")
+            end,
+        },
+        {
             name = "Store scopes filterMode per character in HarvesterCharDB and migrates legacy HarvesterDB.filterMode once",
             fn = function()
                 local ns = loadHarvester()

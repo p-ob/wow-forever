@@ -9,6 +9,7 @@ local Widgets = _G["POBUI"].Widgets
 local Safe = POBCore.Safe
 
 local SOUND_COOLDOWN_SEC = 2.0
+local CALLOUT_DURATION_SEC = 2.0
 
 -- Core Forever (12.0 engine) CVars that add floating icons and outlines to nearby harvestable objects.
 -- Entries with minValue = true only raise the CVar if the player's current numeric value is lower.
@@ -56,6 +57,7 @@ local savedCVars = {}
 local calloutFrame = nil
 ---@type HarvesterCategory?
 local activeCalloutCategory = nil
+local calloutToken = 0
 local lastAlertTarget = nil
 local lastSoundAt = -999
 
@@ -177,11 +179,30 @@ local function resolveSoftInteractNode(rawName)
     return nil, nil, nil
 end
 
-function Vision.HideCallout()
-    lastAlertTarget = nil
+local function dismissBanner()
+    calloutToken = calloutToken + 1
     activeCalloutCategory = nil
     if calloutFrame then
         calloutFrame:Hide()
+    end
+end
+
+function Vision.HideCallout()
+    lastAlertTarget = nil
+    dismissBanner()
+end
+
+---@param unit string?
+---@param spellID integer?
+function Vision.OnSpellCastSent(unit, spellID)
+    if ns.Util.IsSecret(unit) or ns.Util.IsSecret(spellID) then
+        return
+    end
+    if unit ~= "player" or not calloutFrame or not calloutFrame:IsShown() then
+        return
+    end
+    if ns.Catalog.CategoryFromSpell(spellID) then
+        dismissBanner()
     end
 end
 
@@ -191,8 +212,7 @@ function Vision.Refresh()
     end
     local db = ns.Store.GetDB()
     if db.visionCallout == false then
-        calloutFrame:Hide()
-        activeCalloutCategory = nil
+        dismissBanner()
         return
     end
     if activeCalloutCategory and not ns.Professions.ShouldShowCategory(activeCalloutCategory, db) then
@@ -309,22 +329,35 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
         return nil
     end
 
+    local targetKey = tostring(newTarget)
+    local isNewTarget = (targetKey ~= lastAlertTarget)
+
     if showBanner then
-        local f = ensureCalloutFrame()
-        local color = ns.Catalog.CATEGORY_COLORS[cat] or { r = 1, g = 0.85, b = 0.3 }
-        f._icon:SetTexture(icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248)
-        f._nameText:SetText(resolvedName)
-        f._nameText:SetTextColor(color.r, color.g, color.b)
-        f._subText:SetText((ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby")
-        activeCalloutCategory = cat
-        f:Show()
+        if isNewTarget then
+            local f = ensureCalloutFrame()
+            local color = ns.Catalog.CATEGORY_COLORS[cat] or { r = 1, g = 0.85, b = 0.3 }
+            f._icon:SetTexture(icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248)
+            f._nameText:SetText(resolvedName)
+            f._nameText:SetTextColor(color.r, color.g, color.b)
+            f._subText:SetText((ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby")
+            activeCalloutCategory = cat
+            f:Show()
+
+            calloutToken = calloutToken + 1
+            local token = calloutToken
+            if C_Timer and C_Timer.After then
+                Safe.TryCall(C_Timer.After, CALLOUT_DURATION_SEC, function()
+                    if token == calloutToken then
+                        dismissBanner()
+                    end
+                end)
+            end
+        end
     elseif calloutFrame then
-        calloutFrame:Hide()
-        activeCalloutCategory = nil
+        dismissBanner()
     end
 
-    local targetKey = tostring(newTarget)
-    if playSoundAlert and targetKey ~= lastAlertTarget then
+    if playSoundAlert and isNewTarget then
         local now = Safe.TryNumber(GetTime) or 0
         if (now - lastSoundAt) >= SOUND_COOLDOWN_SEC then
             playChime()
