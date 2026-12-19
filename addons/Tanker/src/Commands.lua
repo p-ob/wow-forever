@@ -59,7 +59,7 @@ function Commands.Handle(msg)
     elseif cmd == "role" then
         local roleArg = string.lower(rest)
         if roleArg == "" then
-            ns.Util.PrintMessage("Role setting: " .. db.role .. " (active: " .. ns.Threat.GetEffectiveRole() .. ").")
+            ns.Util.PrintMessage("Role setting: " .. ns.Store.GetRoleSetting() .. " (active: " .. ns.Threat.GetEffectiveRole() .. ").")
         elseif ns.Store.SetRoleSetting(roleArg) then
             ns.UI.Refresh()
             ns.Util.PrintMessage("Role set to " .. roleArg .. " (active: " .. ns.Threat.GetEffectiveRole() .. ").")

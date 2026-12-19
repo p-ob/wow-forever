@@ -7,6 +7,7 @@
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Tanker\icon.tga
 ## SavedVariables: TankerDB
+## SavedVariablesPerCharacter: TankerCharDB
 
 Libs\POBCore\Safe.lua
 Libs\POBUI\Theme.lua
