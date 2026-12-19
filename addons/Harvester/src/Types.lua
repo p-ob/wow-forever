@@ -226,8 +226,10 @@ HarvesterCharDB = nil
 ---@field ResetProximityAlerts fun()
 ---@field OnSpellCastSent fun(unit: string?, spellID: integer?)
 ---@field HideCallout fun()
+---@field HideProximityRing fun()
 ---@field Refresh fun()
 ---@field GetCalloutFrame fun(): any
+---@field GetProximityRingFrame fun(): any
 
 ---@class HarvesterUI
 ---@field Init fun()
