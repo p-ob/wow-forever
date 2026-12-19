@@ -225,6 +225,8 @@ HarvesterCharDB = nil
 ---@field CheckProximityAlert fun(mapID?: integer, px?: number, py?: number): HarvesterProximityAlertResult?
 ---@field ResetProximityAlerts fun()
 ---@field OnSpellCastSent fun(unit: string?, spellID: integer?)
+---@field OnCombatStart fun()
+---@field OnCombatEnd fun()
 ---@field HideCallout fun()
 ---@field HideProximityRing fun()
 ---@field Refresh fun()

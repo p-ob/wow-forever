@@ -4,20 +4,19 @@ local _, ns = ...
 local Vision = {}
 ns.Vision = Vision
 
-local Theme = _G["POBUI"].Theme
-local Widgets = _G["POBUI"].Widgets
 local Safe = POBCore.Safe
 
 local SOUND_COOLDOWN_SEC = 2.0
 local CALLOUT_DURATION_SEC = 2.0
 local PROXIMITY_RING_DURATION_SEC = 4.0
+local FADE_OUT_SEC = 0.40
 local PROXIMITY_CHECK_INTERVAL = 0.5
 local COMPASS_UPDATE_INTERVAL = 0.05
 local NODE_ALERT_COOLDOWN_SEC = 120.0
 local ARROW_OVERLAP_RAD = math.rad(35)
-local RING_ORBIT_RADIUS = 96
-local RING_ICON_RADIUS = 72
-local RING_LABEL_RADIUS = 122
+local RING_ORBIT_RADIUS = 98
+local RING_ICON_RADIUS = 68
+local RING_LABEL_RADIUS = 126
 local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
 
 -- Core Forever (12.0 engine) CVars that add floating icons and outlines to nearby harvestable objects.
@@ -77,10 +76,21 @@ local activeCalloutCategory = nil
 local activeProximityCluster = nil
 local calloutToken = 0
 local proximityToken = 0
+local calloutAge = 0
+local ringAge = 0
 local lastAlertTarget = nil
 local lastSoundAt = -999
+local inCombat = false
 ---@type table<integer, number>
 local alertedNodes = {}
+
+local function isPlayerInCombat()
+    if inCombat then
+        return true
+    end
+    return Safe.TryBool(UnitAffectingCombat, "player") == true
+        or Safe.TryBool(InCombatLockdown) == true
+end
 
 local function getCVar(name)
     if not C_CVar or not C_CVar.GetCVar then
@@ -128,36 +138,85 @@ local function restoreCVarSpec(spec)
     end
 end
 
+---@param cat HarvesterCategory
+local function getGatherHintText(cat)
+    local key = Safe.TryString(GetBindingKey, "INTERACTTARGET")
+    if key and key ~= "" then
+        return string.format("Press %s when in range", key)
+    end
+    return (ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby"
+end
+
+local function createFramedIcon(parent, size)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetSize(size, size)
+
+    local outer = holder:CreateTexture(nil, "BACKGROUND", nil, -2)
+    outer:SetPoint("TOPLEFT", holder, "TOPLEFT", -2, 2)
+    outer:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 2, -2)
+    outer:SetColorTexture(0, 0, 0, 0.85)
+
+    local rim = holder:CreateTexture(nil, "BACKGROUND", nil, -1)
+    rim:SetPoint("TOPLEFT", holder, "TOPLEFT", -1, 1)
+    rim:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 1, -1)
+    rim:SetColorTexture(1, 0.85, 0.3, 0.9)
+
+    local tex = holder:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints(holder)
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    holder._rim = rim
+    holder._tex = tex
+    return holder
+end
+
 local function ensureCalloutFrame()
     if calloutFrame then
         return calloutFrame
     end
 
     local f = CreateFrame("Frame", "HarvesterVisionCallout", UIParent)
-    f:SetSize(240, 42)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, -140)
+    f:SetSize(220, 72)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, -175)
     f:SetFrameStrata("MEDIUM")
     f:EnableMouse(false)
-    Widgets.StylePanel(f, Theme.PANEL_BG, Theme.BORDER_GOLD)
 
-    local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(26, 26)
-    icon:SetPoint("LEFT", f, "LEFT", 10, 0)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    f._icon = icon
+    local iconHolder = createFramedIcon(f, 32)
+    iconHolder:SetPoint("TOP", f, "TOP", 0, -2)
+    f._iconHolder = iconHolder
+    f._icon = iconHolder._tex
 
-    local nameText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    nameText:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -1)
-    nameText:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-    nameText:SetJustifyH("LEFT")
+    local nameText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    nameText:SetPoint("TOP", iconHolder, "BOTTOM", 0, -6)
+    nameText:SetJustifyH("CENTER")
+    if type(nameText.SetShadowOffset) == "function" then
+        nameText:SetShadowOffset(1, -1)
+    end
+    if type(nameText.SetShadowColor) == "function" then
+        nameText:SetShadowColor(0, 0, 0, 1)
+    end
     f._nameText = nameText
 
     local subText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    subText:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 10, 1)
-    subText:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-    subText:SetJustifyH("LEFT")
-    subText:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+    subText:SetPoint("TOP", nameText, "BOTTOM", 0, -2)
+    subText:SetJustifyH("CENTER")
+    subText:SetTextColor(0.92, 0.89, 0.80)
+    if type(subText.SetShadowOffset) == "function" then
+        subText:SetShadowOffset(1, -1)
+    end
+    if type(subText.SetShadowColor) == "function" then
+        subText:SetShadowColor(0, 0, 0, 1)
+    end
     f._subText = subText
+
+    f:SetScript("OnUpdate", function(self, elapsed)
+        calloutAge = calloutAge + (elapsed or 0)
+        local fadeStart = CALLOUT_DURATION_SEC - FADE_OUT_SEC
+        if calloutAge >= fadeStart and self.SetAlpha then
+            local rem = math.max(0, CALLOUT_DURATION_SEC - calloutAge)
+            self:SetAlpha(rem / FADE_OUT_SEC)
+        end
+    end)
 
     f:Hide()
     calloutFrame = f
@@ -176,10 +235,8 @@ local function acquireRingMarker(f, index)
     arrow:SetTexture(ARROW_TEXTURE)
     arrow:Hide()
 
-    local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(14, 14)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    icon:Hide()
+    local iconHolder = createFramedIcon(f, 24)
+    iconHolder:Hide()
 
     local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if type(label.SetShadowOffset) == "function" then
@@ -193,7 +250,8 @@ local function acquireRingMarker(f, index)
 
     marker = {
         arrow = arrow,
-        icon = icon,
+        iconHolder = iconHolder,
+        icon = iconHolder._tex,
         label = label,
     }
     pool[index] = marker
@@ -206,17 +264,24 @@ local function ensureProximityRingFrame()
     end
 
     local f = CreateFrame("Frame", "HarvesterProximityRing", UIParent)
-    f:SetSize(310, 310)
+    f:SetSize(320, 320)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     f:SetFrameStrata("MEDIUM")
     f:EnableMouse(false)
     f._markers = {}
 
-    f:SetScript("OnUpdate", function(_, elapsed)
+    f:SetScript("OnUpdate", function(self, elapsed)
         if not activeProximityCluster then
             return
         end
-        compassElapsed = compassElapsed + (elapsed or 0)
+        local dt = elapsed or 0
+        ringAge = ringAge + dt
+        local fadeStart = PROXIMITY_RING_DURATION_SEC - FADE_OUT_SEC
+        if ringAge >= fadeStart and self.SetAlpha then
+            local rem = math.max(0, PROXIMITY_RING_DURATION_SEC - ringAge)
+            self:SetAlpha(rem / FADE_OUT_SEC)
+        end
+        compassElapsed = compassElapsed + dt
         if compassElapsed >= COMPASS_UPDATE_INTERVAL then
             compassElapsed = 0
             Vision.UpdateProximityCompass()
@@ -266,22 +331,30 @@ end
 
 local function dismissBanner()
     calloutToken = calloutToken + 1
+    calloutAge = 0
     activeCalloutCategory = nil
     if calloutFrame then
+        if calloutFrame.SetAlpha then
+            calloutFrame:SetAlpha(1)
+        end
         calloutFrame:Hide()
     end
 end
 
 local function dismissProximityRing()
     proximityToken = proximityToken + 1
+    ringAge = 0
     activeProximityCluster = nil
     compassElapsed = 0
     if proximityRingFrame then
+        if proximityRingFrame.SetAlpha then
+            proximityRingFrame:SetAlpha(1)
+        end
         if proximityRingFrame._markers then
             for i = 1, #proximityRingFrame._markers do
                 local m = proximityRingFrame._markers[i]
                 m.arrow:Hide()
-                m.icon:Hide()
+                m.iconHolder:Hide()
                 m.label:Hide()
             end
         end
@@ -293,10 +366,17 @@ local function showCalloutBanner(cat, titleText, subText, iconId)
     local f = ensureCalloutFrame()
     local color = ns.Catalog.CATEGORY_COLORS[cat] or { r = 1, g = 0.85, b = 0.3 }
     f._icon:SetTexture(iconId or ns.Catalog.CATEGORY_ICONS[cat] or 136248)
+    if f._iconHolder and f._iconHolder._rim then
+        f._iconHolder._rim:SetColorTexture(color.r, color.g, color.b, 0.90)
+    end
     f._nameText:SetText(titleText)
     f._nameText:SetTextColor(color.r, color.g, color.b)
     f._subText:SetText(subText)
     activeCalloutCategory = cat
+    calloutAge = 0
+    if f.SetAlpha then
+        f:SetAlpha(1)
+    end
     f:Show()
 
     calloutToken = calloutToken + 1
@@ -312,6 +392,10 @@ end
 
 local function showProximityRing()
     local f = ensureProximityRingFrame()
+    ringAge = 0
+    if f.SetAlpha then
+        f:SetAlpha(1)
+    end
     f:Show()
 
     proximityToken = proximityToken + 1
@@ -350,6 +434,26 @@ function Vision.ResetProximityAlerts()
     for k in pairs(alertedNodes) do
         alertedNodes[k] = nil
     end
+end
+
+function Vision.OnCombatStart()
+    inCombat = true
+    -- Refund cooldowns for spots currently shown on the ring so they come right back
+    -- after combat ends if the player is still nearby.
+    if activeProximityCluster and activeProximityCluster.nodes then
+        for i = 1, #activeProximityCluster.nodes do
+            local id = activeProximityCluster.nodes[i].id
+            if id then
+                alertedNodes[id] = nil
+            end
+        end
+    end
+    dismissProximityRing()
+end
+
+function Vision.OnCombatEnd()
+    inCombat = false
+    Vision.CheckProximityAlert()
 end
 
 ---@param unit string?
@@ -529,7 +633,7 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
             showCalloutBanner(
                 cat,
                 resolvedName,
-                (ns.Catalog.CATEGORY_LABELS[cat] or "Resource") .. " Nearby",
+                getGatherHintText(cat),
                 icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248
             )
         end
@@ -688,6 +792,10 @@ end
 ---@param py number?
 ---@return HarvesterCompassArrow[]?
 function Vision.UpdateProximityCompass(mapID, px, py)
+    if isPlayerInCombat() then
+        dismissProximityRing()
+        return nil
+    end
     if not activeProximityCluster or not proximityRingFrame or not proximityRingFrame:IsShown() then
         return nil
     end
@@ -753,10 +861,11 @@ function Vision.UpdateProximityCompass(mapID, px, py)
 
         local ix = -sinA * RING_ICON_RADIUS
         local iy = cosA * RING_ICON_RADIUS
-        marker.icon:ClearAllPoints()
-        marker.icon:SetPoint("CENTER", proximityRingFrame, "CENTER", ix, iy)
+        marker.iconHolder:ClearAllPoints()
+        marker.iconHolder:SetPoint("CENTER", proximityRingFrame, "CENTER", ix, iy)
+        marker.iconHolder._rim:SetColorTexture(ac.r, ac.g, ac.b, 0.90)
         marker.icon:SetTexture(g.primary.icon or ns.Catalog.CATEGORY_ICONS[g.primary.category] or 136248)
-        marker.icon:Show()
+        marker.iconHolder:Show()
 
         local distStr = ns.Util.FormatYards(g.minDist)
         if g.count > 1 then
@@ -778,7 +887,7 @@ function Vision.UpdateProximityCompass(mapID, px, py)
     for i = #arrows + 1, #proximityRingFrame._markers do
         local m = proximityRingFrame._markers[i]
         m.arrow:Hide()
-        m.icon:Hide()
+        m.iconHolder:Hide()
         m.label:Hide()
     end
 
@@ -792,6 +901,9 @@ end
 function Vision.CheckProximityAlert(mapID, px, py)
     local db = ns.Store.GetDB()
     if db.proximityAlert == false then
+        return nil
+    end
+    if isPlayerInCombat() then
         return nil
     end
 
