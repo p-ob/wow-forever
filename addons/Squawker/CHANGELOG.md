@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Changed
+- Organized Squawker's native **Esc → Options → AddOns → Squawker** settings into expandable Blizzard subcategories (**Squawker** root for Appearance & Window, plus **Chat & Filters**, **Alerts & Sounds**, **Social & Party**, **Blizzard UI**, and **Data & Updates**).
 - Mounted Squawker's Settings directly into WoW's native **Esc → Options → AddOns → Squawker** panel instead of a custom in-window Settings tab; clicking the title-bar gear icon or running `/squawk settings` now jumps straight to the native Blizzard Options panel (#232).
 
 ### Added

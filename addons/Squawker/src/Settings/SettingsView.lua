@@ -13,7 +13,6 @@ ns.UI.SettingsWindow = SettingsWindow
 ns.UI.SettingsView = SettingsWindow
 
 local MAX_CONTENT_WIDTH = 560
-local BOTTOM_PADDING = 14
 local BLIZZ_WARNING_HEIGHT = 26
 local FONT_STEPS = { 11, 12, 13, 14, 16, 18 }
 local OPACITY_STEPS = { 0.70, 0.80, 0.85, 0.90, 0.95, 1.00 }
@@ -221,9 +220,10 @@ local ui = {}
 local state = {
     confirmResetAll = false,
     confirmToken = 0,
-    baseContentHeight = 0,
-    contentHeight = 0,
+    lastBlizzWarningShown = nil,
     panel = nil,
+    panels = {},
+    subPages = {},
     categoryID = nil,
     registered = false,
 }
@@ -519,43 +519,23 @@ local function resetConfirmState()
     end
 end
 
-local function updateScrollLayout()
-    if not ui.scrollFrame or not ui.scrollChild or not ui.content then
-        return
+local function anyPanelShown()
+    if state.panel and state.panel:IsShown() then
+        return true
     end
-    local viewW = Widgets.GetMeasuredWidth(ui.scrollFrame, MAX_CONTENT_WIDTH)
-    local viewH = Widgets.GetMeasuredHeight(ui.scrollFrame, 300)
-    local contentW = math.max(280, math.min(MAX_CONTENT_WIDTH, viewW))
-
-    ui.scrollChild:SetWidth(math.max(1, viewW))
-    ui.scrollChild:SetHeight(math.max(viewH, state.contentHeight))
-
-    ui.content:SetWidth(contentW)
-    ui.content:SetHeight(state.contentHeight)
-
-    local btnWidth = math.max(90, math.floor((contentW - 28 - 8) / 2))
-    if ui.showWelcomeBtn and ui.whatsNewBtn then
-        ui.showWelcomeBtn:SetWidth(btnWidth)
-        ui.whatsNewBtn:SetWidth(btnWidth)
+    for i = 1, #state.panels do
+        if state.panels[i] and state.panels[i]:IsShown() then
+            return true
+        end
     end
-    if ui.resetSessionBtn and ui.resetAllBtn then
-        ui.resetSessionBtn:SetWidth(btnWidth)
-        ui.resetAllBtn:SetWidth(btnWidth)
-    end
-
-    if ui.updateScroll then
-        Widgets.ApplyScrollHeight(ui.scrollFrame, ui.scrollChild, ui.updateScroll, state.contentHeight)
-    end
+    return false
 end
 
 function SettingsWindow.Refresh()
-    if not ui.parentPane then
+    if not state.panel then
         return
     end
-    if state.panel and not state.panel:IsShown() then
-        return
-    end
-    if not ui.parentPane:IsShown() then
+    if not anyPanelShown() then
         return
     end
 
@@ -710,14 +690,12 @@ function SettingsWindow.Refresh()
             end
         end
     end
-    if ui.lowerContent and ui.lowerContentBaseY and ui.content and state.lastBlizzWarningShown ~= showBlizzWarning then
+    if ui.lowerContent and ui.lowerContentBaseY and ui.blizzBody and state.lastBlizzWarningShown ~= showBlizzWarning then
         state.lastBlizzWarningShown = showBlizzWarning
         local extra = showBlizzWarning and BLIZZ_WARNING_HEIGHT or 0
         ui.lowerContent:ClearAllPoints()
-        ui.lowerContent:SetPoint("TOPLEFT", ui.content, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
-        ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.content, "BOTTOMRIGHT", 0, 0)
-        state.contentHeight = state.baseContentHeight + extra
-        updateScrollLayout()
+        ui.lowerContent:SetPoint("TOPLEFT", ui.blizzBody, "TOPLEFT", 0, -(ui.lowerContentBaseY + extra))
+        ui.lowerContent:SetPoint("BOTTOMRIGHT", ui.blizzBody, "BOTTOMRIGHT", 0, 0)
     end
     if ui.opacityStepper then
         local pct = math.floor((Store.GetWindowOpacity() * 100) + 0.5)
@@ -733,7 +711,8 @@ function SettingsWindow.Refresh()
         end
     end
     if ui.showWhatsNewCheck then
-        ui.showWhatsNewCheck.setChecked((not Store.ShouldShowWhatsNew) or Store.ShouldShowWhatsNew())
+        ui.showWhatsNewCheck.checked = (not Store.ShouldShowWhatsNew) or Store.ShouldShowWhatsNew()
+        ui.showWhatsNewCheck.setChecked(ui.showWhatsNewCheck.checked)
     end
 
     local total, maxPer, maxTotal, playerCount, archivedCount = Store.GetStorageSummary()
@@ -787,7 +766,6 @@ end
 function SettingsWindow.OnActivate()
     resetConfirmState()
     SettingsWindow.Refresh()
-    updateScrollLayout()
 end
 
 function SettingsWindow.OnDeactivate()
@@ -796,7 +774,6 @@ function SettingsWindow.OnDeactivate()
 end
 
 function SettingsWindow.OnSizeChanged()
-    updateScrollLayout()
 end
 
 ---@return Frame?
@@ -809,19 +786,35 @@ function SettingsWindow.GetCategoryID()
     return state.categoryID
 end
 
+---@return { key: string, name: string, panel: Frame, categoryID: any }[]
+function SettingsWindow.GetSubcategories()
+    return state.subPages
+end
+
 function SettingsWindow.ResetForTest()
     ui = {}
     state.confirmResetAll = false
     state.confirmToken = 0
-    state.baseContentHeight = 0
-    state.contentHeight = 0
+    state.lastBlizzWarningShown = nil
     state.panel = nil
+    state.panels = {}
+    state.subPages = {}
     state.categoryID = nil
     state.registered = false
 end
 
-local function registerCanvasCategory(canvas)
-    if state.registered then
+local function extractCategoryID(category)
+    if type(category) ~= "table" then
+        return nil
+    end
+    if type(category.GetID) == "function" then
+        return category:GetID()
+    end
+    return category.ID
+end
+
+local function registerCanvasCategories()
+    if state.registered or not state.panel then
         return
     end
     ---@type any
@@ -830,54 +823,69 @@ local function registerCanvasCategory(canvas)
         and type(blizzSettings.RegisterCanvasLayoutCategory) == "function"
         and type(blizzSettings.RegisterAddOnCategory) == "function"
     then
-        local ok, category = pcall(blizzSettings.RegisterCanvasLayoutCategory, canvas, "Squawker", "Squawker")
-        if ok and category then
-            pcall(blizzSettings.RegisterAddOnCategory, category)
-            if type(category.GetID) == "function" then
-                state.categoryID = category:GetID()
-            else
-                state.categoryID = category.ID
+        local ok, rootCategory = pcall(blizzSettings.RegisterCanvasLayoutCategory, state.panel, "Squawker", "Squawker")
+        if ok and rootCategory then
+            pcall(blizzSettings.RegisterAddOnCategory, rootCategory)
+            state.categoryID = extractCategoryID(rootCategory)
+            if type(blizzSettings.RegisterCanvasLayoutSubcategory) == "function" then
+                for i = 1, #state.subPages do
+                    local sub = state.subPages[i]
+                    local subOk, subCat = pcall(blizzSettings.RegisterCanvasLayoutSubcategory, rootCategory, sub.panel, sub.name, sub.name)
+                    if subOk and subCat then
+                        sub.categoryID = extractCategoryID(subCat)
+                    end
+                end
             end
             state.registered = true
         end
     elseif type(_G.InterfaceOptions_AddCategory) == "function" then
-        pcall(_G.InterfaceOptions_AddCategory, canvas)
+        pcall(_G.InterfaceOptions_AddCategory, state.panel)
+        for i = 1, #state.subPages do
+            pcall(_G.InterfaceOptions_AddCategory, state.subPages[i].panel)
+        end
         state.registered = true
     end
 end
 
----@param parentPane Frame
-function SettingsWindow.Mount(parentPane)
-    if ui.parentPane then
-        return
+---@param globalName string
+---@param displayName string
+---@param subtitleText string
+---@param parentName? string
+---@return Frame canvas, Frame body
+local function createSettingsPage(globalName, displayName, subtitleText, parentName)
+    ---@type any
+    local canvas = CreateFrame("Frame", globalName, _G.UIParent)
+    canvas.name = displayName
+    if parentName then
+        canvas.parent = parentName
     end
 
-    ui.parentPane = parentPane
+    local title = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", canvas, "TOPLEFT", 16, -14)
+    title:SetText(parentName and ("Squawker — " .. displayName) or displayName)
 
-    local scrollFrame, scrollChild, scrollTrack, updateScroll = Widgets.CreateScrollPane(parentPane, {
-        left = 0,
-        top = 0,
-        right = -10,
-        bottom = 0,
-        trackWidth = 6,
-        trackRight = 0,
-        trackTop = 0,
-        trackBottom = 0,
-        childWidth = MAX_CONTENT_WIDTH,
-        wheelStep = 36,
-    })
-    ui.scrollFrame = scrollFrame
-    ui.scrollChild = scrollChild
-    ui.scrollTrack = scrollTrack
-    ui.updateScroll = updateScroll
+    local subtitle = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    subtitle:SetText(subtitleText)
 
-    local frame = CreateFrame("Frame", nil, scrollChild)
-    frame:SetPoint("TOP", scrollChild, "TOP", 0, 0)
-    frame:SetSize(MAX_CONTENT_WIDTH, 1)
-    ui.content = frame
+    local body = CreateFrame("Frame", nil, canvas)
+    body:SetPoint("TOPLEFT", canvas, "TOPLEFT", 4, -56)
+    body:SetSize(MAX_CONTENT_WIDTH, 520)
 
+    canvas:SetScript("OnShow", function()
+        SettingsWindow.OnActivate()
+    end)
+    canvas:SetScript("OnHide", function()
+        SettingsWindow.OnDeactivate()
+    end)
+
+    state.panels[#state.panels + 1] = canvas
+    return canvas, body
+end
+
+---@param frame Frame
+local function buildAppearancePage(frame)
     local y = 4
-    local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
 
     -- Section 1: Appearance & Window
     y = createSectionHeader(frame, y, "APPEARANCE & WINDOW")
@@ -1040,7 +1048,11 @@ function SettingsWindow.Mount(parentPane)
         "Recenters Squawker to its default size and position, unlocks the window, and resets the Player Profile popup position (keeps all saved chat history and settings)."
     )
     ui.resetLayoutBtn = resetLayoutBtn
-    y = y + 30
+end
+
+---@param frame Frame
+local function buildChatFiltersPage(frame)
+    local y = 4
 
     -- Section 2: Chat & Input
     y = createSectionHeader(frame, y, "CHAT & INPUT")
@@ -1096,6 +1108,93 @@ function SettingsWindow.Mount(parentPane)
             end
         end
     )
+
+    -- Section 4: Spam & Filters
+    y = createSectionHeader(frame, y + 6, "SPAM & FILTERS")
+
+    ui.foldSpamCheck, y = createCheckboxRow(
+        frame,
+        y,
+        "Fold consecutive duplicate spam (x2, x3...)",
+        "Fold Duplicate Spam",
+        "Collapses back-to-back identical messages from the same player within 2 minutes into a single line with a repeat counter.",
+        function(checked)
+            Store.SetChatFoldSpam(checked)
+            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+                ns.UI.ChatWindow.Refresh()
+            end
+        end
+    )
+
+    ui.filterModeDropdown, y = createDropdownRow(
+        frame,
+        y + 2,
+        "Filter Display Mode",
+        "Spam / Topic Filter Mode",
+        "Controls how public-channel messages matching your Filter Keywords appear in Chat: Collapse into a clickable summary row, Dim in place, or Hide. Analytics is never affected.",
+        openFilterModeMenu
+    )
+
+    local filterRow = CreateFrame("Frame", nil, frame)
+    filterRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -(y + 2))
+    filterRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -(y + 2))
+    filterRow:SetHeight(24)
+
+    local filterLabel = filterRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    filterLabel:SetPoint("LEFT", filterRow, "LEFT", 2, 0)
+    filterLabel:SetWidth(94)
+    filterLabel:SetJustifyH("LEFT")
+    filterLabel:SetText("Filter Keywords")
+    filterLabel:SetTextColor(0.86, 0.80, 0.68)
+
+    local function saveFilterKeywords()
+        if not ui.filterKeywordInput or not ui.filterKeywordInput.editBox then
+            return
+        end
+        Store.SetFilterKeywords(ui.filterKeywordInput.editBox:GetText() or "")
+        local normalized = Store.GetFilterKeywordsText()
+        ui.filterKeywordInput.editBox:SetText(normalized)
+        if ui.filterKeywordInput.placeholder then
+            ui.filterKeywordInput.placeholder:SetShown(normalized == "")
+        end
+        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
+            ns.UI.ChatWindow.Refresh()
+        end
+    end
+
+    local filterSaveBtn = Widgets.CreateActionButton(filterRow, "Save", function()
+        saveFilterKeywords()
+        if ui.filterKeywordInput and ui.filterKeywordInput.editBox then
+            ui.filterKeywordInput.editBox:ClearFocus()
+        end
+    end)
+    filterSaveBtn:SetSize(46, 22)
+    filterSaveBtn:SetPoint("RIGHT", filterRow, "RIGHT", 0, 0)
+
+    ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, {
+        placeholder = "e.g. boost, gdkp, wts carry",
+        maxLetters = 200,
+        onEnter = function()
+            saveFilterKeywords()
+            if ui.filterKeywordInput and ui.filterKeywordInput.editBox then
+                ui.filterKeywordInput.editBox:ClearFocus()
+            end
+        end,
+        onBlur = saveFilterKeywords,
+    })
+    ui.filterKeywordInput:SetHeight(22)
+    ui.filterKeywordInput:SetPoint("LEFT", filterLabel, "RIGHT", 6, 0)
+    ui.filterKeywordInput:SetPoint("RIGHT", filterSaveBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(
+        filterRow,
+        "Public Chat Filter Keywords",
+        "Comma-separated keywords/phrases to collapse, dim, or hide in public channels (General, Trade, LFG, Local, custom). Never filters DMs, Guild, or Party chat, and never affects Analytics."
+    )
+end
+
+---@param frame Frame
+local function buildAlertsPage(frame)
+    local y = 4
 
     -- Section 3: Alerts & Sounds
     y = createSectionHeader(frame, y, "ALERTS & SOUNDS")
@@ -1215,89 +1314,11 @@ function SettingsWindow.Mount(parentPane)
             end
         end
     )
+end
 
-    -- Section 4: Spam & Filters
-    y = createSectionHeader(frame, y, "SPAM & FILTERS")
-
-    ui.foldSpamCheck, y = createCheckboxRow(
-        frame,
-        y,
-        "Fold consecutive duplicate spam (x2, x3...)",
-        "Fold Duplicate Spam",
-        "Collapses back-to-back identical messages from the same player within 2 minutes into a single line with a repeat counter.",
-        function(checked)
-            Store.SetChatFoldSpam(checked)
-            if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
-                ns.UI.ChatWindow.Refresh()
-            end
-        end
-    )
-
-    ui.filterModeDropdown, y = createDropdownRow(
-        frame,
-        y + 2,
-        "Filter Display Mode",
-        "Spam / Topic Filter Mode",
-        "Controls how public-channel messages matching your Filter Keywords appear in Chat: Collapse into a clickable summary row, Dim in place, or Hide. Analytics is never affected.",
-        openFilterModeMenu
-    )
-
-    local filterRow = CreateFrame("Frame", nil, frame)
-    filterRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -(y + 2))
-    filterRow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -(y + 2))
-    filterRow:SetHeight(24)
-
-    local filterLabel = filterRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    filterLabel:SetPoint("LEFT", filterRow, "LEFT", 2, 0)
-    filterLabel:SetWidth(94)
-    filterLabel:SetJustifyH("LEFT")
-    filterLabel:SetText("Filter Keywords")
-    filterLabel:SetTextColor(0.86, 0.80, 0.68)
-
-    local function saveFilterKeywords()
-        if not ui.filterKeywordInput or not ui.filterKeywordInput.editBox then
-            return
-        end
-        Store.SetFilterKeywords(ui.filterKeywordInput.editBox:GetText() or "")
-        local normalized = Store.GetFilterKeywordsText()
-        ui.filterKeywordInput.editBox:SetText(normalized)
-        if ui.filterKeywordInput.placeholder then
-            ui.filterKeywordInput.placeholder:SetShown(normalized == "")
-        end
-        if ns.UI and ns.UI.ChatWindow and ns.UI.ChatWindow.Refresh then
-            ns.UI.ChatWindow.Refresh()
-        end
-    end
-
-    local filterSaveBtn = Widgets.CreateActionButton(filterRow, "Save", function()
-        saveFilterKeywords()
-        if ui.filterKeywordInput and ui.filterKeywordInput.editBox then
-            ui.filterKeywordInput.editBox:ClearFocus()
-        end
-    end)
-    filterSaveBtn:SetSize(46, 22)
-    filterSaveBtn:SetPoint("RIGHT", filterRow, "RIGHT", 0, 0)
-
-    ui.filterKeywordInput = Widgets.CreateTextInput(filterRow, {
-        placeholder = "e.g. boost, gdkp, wts carry",
-        maxLetters = 200,
-        onEnter = function()
-            saveFilterKeywords()
-            if ui.filterKeywordInput and ui.filterKeywordInput.editBox then
-                ui.filterKeywordInput.editBox:ClearFocus()
-            end
-        end,
-        onBlur = saveFilterKeywords,
-    })
-    ui.filterKeywordInput:SetHeight(22)
-    ui.filterKeywordInput:SetPoint("LEFT", filterLabel, "RIGHT", 6, 0)
-    ui.filterKeywordInput:SetPoint("RIGHT", filterSaveBtn, "LEFT", -4, 0)
-    Widgets.AttachTooltip(
-        filterRow,
-        "Public Chat Filter Keywords",
-        "Comma-separated keywords/phrases to collapse, dim, or hide in public channels (General, Trade, LFG, Local, custom). Never filters DMs, Guild, or Party chat, and never affects Analytics."
-    )
-    y = y + 30
+---@param frame Frame
+local function buildSocialPartyPage(frame)
+    local y = 4
 
     -- Section 5: Social & Party
     y = createSectionHeader(frame, y, "SOCIAL & PARTY")
@@ -1441,7 +1462,12 @@ function SettingsWindow.Mount(parentPane)
         "Whisper-to-Invite Keywords",
         "Comma-separated exact whisper words that trigger an automatic party invite (default: inv, invite, +1)."
     )
-    y = y + 30
+end
+
+---@param frame Frame
+local function buildBlizzardUIPage(frame)
+    ui.blizzBody = frame
+    local y = 4
 
     -- Section 6: Blizzard UI
     y = createSectionHeader(frame, y, "BLIZZARD UI")
@@ -1514,19 +1540,25 @@ function SettingsWindow.Mount(parentPane)
             end
         end
     )
+end
+
+---@param frame Frame
+local function buildDataUpdatesPage(frame)
+    local ly = 4
+    local btnWidth = math.floor((MAX_CONTENT_WIDTH - 28 - 8) / 2)
 
     -- Section 7: Storage & Data
-    ly = createSectionHeader(lowerContent, ly, "STORAGE & DATA")
+    ly = createSectionHeader(frame, ly, "STORAGE & DATA")
 
-    ui.storageStats = lowerContent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    ui.storageStats:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 16, -ly)
-    ui.storageStats:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -16, -ly)
+    ui.storageStats = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.storageStats:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -ly)
+    ui.storageStats:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -16, -ly)
     ui.storageStats:SetJustifyH("LEFT")
     ui.storageStats:SetWordWrap(false)
     ly = ly + 20
 
     ui.maxTotalStepper, ly = createStepperRow(
-        lowerContent,
+        frame,
         ly,
         "Max Saved Messages (Total)",
         "Global Message Cap",
@@ -1540,7 +1572,7 @@ function SettingsWindow.Mount(parentPane)
     )
 
     ui.maxPerPlayerStepper, ly = createStepperRow(
-        lowerContent,
+        frame,
         ly,
         "Max Saved Messages (Per Player)",
         "Per-Player Message Cap",
@@ -1556,7 +1588,7 @@ function SettingsWindow.Mount(parentPane)
     -- Reset buttons row
     ly = ly + 8
 
-    local resetSessionBtn = Widgets.CreateActionButton(lowerContent, "Reset Session", function()
+    local resetSessionBtn = Widgets.CreateActionButton(frame, "Reset Session", function()
         Store.ResetSession()
         if ns.UI and ns.UI.Refresh then
             ns.UI.Refresh()
@@ -1565,11 +1597,11 @@ function SettingsWindow.Mount(parentPane)
         Util.Print("Session counters cleared.")
     end)
     resetSessionBtn:SetSize(btnWidth, 24)
-    resetSessionBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
+    resetSessionBtn:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -ly)
     Widgets.AttachTooltip(resetSessionBtn, "Reset Session", "Clears only the current Session counters while keeping all saved history intact.")
     ui.resetSessionBtn = resetSessionBtn
 
-    ui.resetAllBtn = Widgets.CreateActionButton(lowerContent, "Reset All Data", function()
+    ui.resetAllBtn = Widgets.CreateActionButton(frame, "Reset All Data", function()
         if not state.confirmResetAll then
             state.confirmResetAll = true
             state.confirmToken = state.confirmToken + 1
@@ -1606,15 +1638,15 @@ function SettingsWindow.Mount(parentPane)
         Util.Print("All saved Squawker data wiped.")
     end)
     ui.resetAllBtn:SetSize(btnWidth, 24)
-    ui.resetAllBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    ui.resetAllBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -ly)
     Widgets.AttachTooltip(ui.resetAllBtn, "Reset All Data", "Permanently wipes all saved players, messages, DMs, and past parties from SquawkerDB (requires two clicks).")
     ly = ly + 30
 
     -- Section 8: Setup & Updates
-    ly = createSectionHeader(lowerContent, ly, "SETUP & UPDATES")
+    ly = createSectionHeader(frame, ly + 4, "SETUP & UPDATES")
 
     ui.showWhatsNewCheck, ly = createCheckboxRow(
-        lowerContent,
+        frame,
         ly,
         "Show 'What's New' dialog on updates",
         "Show What's New on Updates",
@@ -1631,7 +1663,7 @@ function SettingsWindow.Mount(parentPane)
     )
 
     ly = ly + 4
-    local showWelcomeBtn = Widgets.CreateActionButton(lowerContent, "Show Welcome", function()
+    local showWelcomeBtn = Widgets.CreateActionButton(frame, "Show Welcome", function()
         if ns.UI and ns.UI.WelcomeView and ns.UI.WelcomeView.Show then
             ns.UI.WelcomeView.Show()
         elseif ns.UI and ns.UI.MainWindow and ns.UI.MainWindow.OpenWelcome then
@@ -1639,7 +1671,7 @@ function SettingsWindow.Mount(parentPane)
         end
     end)
     showWelcomeBtn:SetSize(btnWidth, 24)
-    showWelcomeBtn:SetPoint("TOPLEFT", lowerContent, "TOPLEFT", 14, -ly)
+    showWelcomeBtn:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -ly)
     Widgets.AttachTooltip(
         showWelcomeBtn,
         "Show Welcome Screen",
@@ -1647,61 +1679,85 @@ function SettingsWindow.Mount(parentPane)
     )
     ui.showWelcomeBtn = showWelcomeBtn
 
-    local whatsNewBtn = Widgets.CreateActionButton(lowerContent, "What's New", function()
+    local whatsNewBtn = Widgets.CreateActionButton(frame, "What's New", function()
         if ns.UI and ns.UI.WhatsNewView and ns.UI.WhatsNewView.Show then
             ns.UI.WhatsNewView.Show()
         end
     end)
     whatsNewBtn:SetSize(btnWidth, 24)
-    whatsNewBtn:SetPoint("TOPRIGHT", lowerContent, "TOPRIGHT", -14, -ly)
+    whatsNewBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -ly)
     Widgets.AttachTooltip(
         whatsNewBtn,
         "What's New",
         "Opens the release highlights dialog showing recent Squawker updates."
     )
     ui.whatsNewBtn = whatsNewBtn
-
-    state.baseContentHeight = ui.lowerContentBaseY + ly + 24 + BOTTOM_PADDING
-    state.contentHeight = state.baseContentHeight
-
-    updateScrollLayout()
 end
 
 function SettingsWindow.Init()
     if state.panel then
-        registerCanvasCategory(state.panel)
+        registerCanvasCategories()
         return
     end
 
-    ---@type any
-    local canvas = CreateFrame("Frame", "SquawkerOptionsPanel", _G.UIParent)
-    canvas.name = "Squawker"
+    local rootPanel, rootBody = createSettingsPage(
+        "SquawkerOptionsPanel",
+        "Squawker",
+        "Window layout, typography, opacity, and minimap launcher (/squawk settings)."
+    )
+    state.panel = rootPanel
+    buildAppearancePage(rootBody)
 
-    local title = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", canvas, "TOPLEFT", 16, -14)
-    title:SetText("Squawker")
+    local subDefs = {
+        {
+            key = "chat",
+            globalName = "SquawkerOptionsChatPanel",
+            name = "Chat & Filters",
+            subtitle = "Key capture, movement focus guard, NPC chat, spam folding, and public channel filters.",
+            build = buildChatFiltersPage,
+        },
+        {
+            key = "alerts",
+            globalName = "SquawkerOptionsAlertsPanel",
+            name = "Alerts & Sounds",
+            subtitle = "DM and Party alert sounds, UI sounds, mention highlights, keyword watchlist, and friend notices.",
+            build = buildAlertsPage,
+        },
+        {
+            key = "social",
+            globalName = "SquawkerOptionsSocialPanel",
+            name = "Social & Party",
+            subtitle = "Shared quests, instance stat resets, auto-thank, Ding milestones, and whisper-to-invite.",
+            build = buildSocialPartyPage,
+        },
+        {
+            key = "blizzard",
+            globalName = "SquawkerOptionsBlizzardPanel",
+            name = "Blizzard UI",
+            subtitle = "Default Blizzard chat frame visibility, General chat health check, and Damage Meter integration.",
+            build = buildBlizzardUIPage,
+        },
+        {
+            key = "data",
+            globalName = "SquawkerOptionsDataPanel",
+            name = "Data & Updates",
+            subtitle = "Saved message retention limits, session/data reset, Welcome setup, and release highlights.",
+            build = buildDataUpdatesPage,
+        },
+    }
 
-    local subtitle = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    subtitle:SetText("Configure chat appearance, notifications, social features, Blizzard UI integration, and storage (/squawk settings).")
+    for i = 1, #subDefs do
+        local def = subDefs[i]
+        local subPanel, subBody = createSettingsPage(def.globalName, def.name, def.subtitle, "Squawker")
+        def.build(subBody)
+        state.subPages[#state.subPages + 1] = {
+            key = def.key,
+            name = def.name,
+            panel = subPanel,
+            categoryID = nil,
+        }
+    end
 
-    local body = CreateFrame("Frame", nil, canvas)
-    body:SetPoint("TOPLEFT", canvas, "TOPLEFT", 8, -56)
-    body:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -8, 8)
-
-    state.panel = canvas
-    SettingsWindow.Mount(body)
-
-    canvas:SetScript("OnShow", function()
-        SettingsWindow.OnActivate()
-    end)
-    canvas:SetScript("OnHide", function()
-        SettingsWindow.OnDeactivate()
-    end)
-    canvas:SetScript("OnSizeChanged", function()
-        SettingsWindow.OnSizeChanged()
-    end)
-
-    registerCanvasCategory(canvas)
+    registerCanvasCategories()
     SettingsWindow.Refresh()
 end
