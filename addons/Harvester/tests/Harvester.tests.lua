@@ -1680,15 +1680,50 @@ return function(T)
                 state.now = state.now + 5
                 local reAlert = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
                 T.assertTrue(reAlert ~= nil, "re-alerts after ClearVisited resets cooldowns")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._compass:IsShown(), true, "proximity alert shows compass dial")
+                T.assertEqual(#reAlert.arrows, 1, "single nearby node renders 1 compass arrow")
 
-                -- While a proximity banner is still shown, a second nearby spot waits instead of replacing it
-                local secondNode = ns.Store.RecordNode(1429, 0.50, 0.465, "Iron Deposit", "mining", 134570) -- ~52.5 yd North
-                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "waits for active proximity banner to finish before announcing second spot")
-                -- Once the banner hides, the second spot is still eligible (cooldown was not consumed)
+                -- While a proximity banner is active, a second nearby spot folds into the cluster without re-chiming
+                local soundsBeforeFold = #state.playedSounds
+                local secondNode = ns.Store.RecordNode(1429, 0.50, 0.465, "Iron Deposit", "mining", 134570) -- ~52.5 yd North (overlaps miningNode bearing)
+                local folded = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(folded ~= nil and folded.merged == true, "folds newly entered cluster spot into active banner")
+                T.assertEqual(#folded.nodes, 2, "active cluster now tracks both spots")
+                T.assertEqual(#folded.arrows, 1, "overlapping bearings (both due North) merge into 1 arrow")
+                T.assertEqual(folded.arrows[1].count, 2, "merged arrow reports 2 clustered nodes")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._nameText.text, "2 Ore Spots", "banner title updates to clustered spot count")
+                T.assertEqual(#state.playedSounds, soundsBeforeFold, "folding into active cluster does not play a second chime")
+
+                -- Adding a third spot in a distinct direction (due East) produces a second separate arrow
+                local eastNode = ns.Store.RecordNode(1429, 0.52, 0.50, "Gold Vein", "mining", 134568) -- 40 yd East
+                local foldedEast = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(foldedEast ~= nil and foldedEast.merged == true, "folds distinct-direction spot into cluster")
+                T.assertEqual(#foldedEast.nodes, 3, "active cluster tracks all 3 spots")
+                T.assertEqual(#foldedEast.arrows, 2, "2 overlapping North + 1 East produce 2 compass arrows")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._compassArrows[1]:IsShown(), true, "first compass arrow shown")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._compassArrows[2]:IsShown(), true, "second compass arrow shown")
+
+                -- Turning the player rotates compass arrows live
+                local rotFacingNorth = ns.Vision.GetCalloutFrame()._compassArrows[1].rotation
+                _G.GetPlayerFacing = function() return math.pi / 2 end -- facing West
+                ns.Vision.UpdateProximityCompass(1429, 0.50, 0.50)
+                local rotFacingWest = ns.Vision.GetCalloutFrame()._compassArrows[1].rotation
+                T.assertTrue(math.abs(ns.Util.NormalizeAngle(rotFacingWest - rotFacingNorth)) > 1.0, "compass arrows rotate with player facing")
+                _G.GetPlayerFacing = function() return 0 end
+
+                -- Fresh cluster alerts ALL in-range spots in one ping (no sequential spam)
+                ns.Store.ClearVisited()
                 ns.Vision.HideCallout()
+                local soundsBeforeCluster = #state.playedSounds
                 state.now = state.now + 5
-                local secondAlert = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
-                T.assertTrue(secondAlert ~= nil and secondAlert.node.id == secondNode.id, "second spot alerts once previous banner finishes")
+                local clusterAlert = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(clusterAlert ~= nil, "triggers single clustered alert for all in-range spots")
+                T.assertEqual(#clusterAlert.nodes, 3, "clusters all 3 in-range spots at once")
+                T.assertEqual(#clusterAlert.arrows, 2, "clusters 2 overlapping North + 1 East into 2 arrows")
+                T.assertEqual(#state.playedSounds, soundsBeforeCluster + 1, "plays only 1 chime for entire cluster")
+                -- Subsequent check after hiding banner does not re-ping any of the 3 spots (all on cooldown)
+                ns.Vision.HideCallout()
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "all clustered spots share cooldown after single ping")
 
                 -- Sound-only mode defers alerting while sound cooldown is active without burning node cooldown
                 ns.Store.ClearVisited()
@@ -1698,21 +1733,26 @@ return function(T)
                 local soundsBefore = #state.playedSounds
                 state.now = state.now + 5
                 local soundAlert1 = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
-                T.assertTrue(soundAlert1 ~= nil, "sound-only mode alerts first spot")
-                T.assertEqual(#state.playedSounds, soundsBefore + 1, "sound-only mode plays chime for first spot")
-                -- 0.5s later, sound cooldown (2s) is still active -> defers second spot instead of silently consuming cooldown
+                T.assertTrue(soundAlert1 ~= nil, "sound-only mode alerts first cluster")
+                T.assertEqual(#state.playedSounds, soundsBefore + 1, "sound-only mode plays chime for first cluster")
+                -- 0.5s later, add a brand new node while sound cooldown (2s) is still active -> defers without burning cooldown
+                local soundNode2 = ns.Store.RecordNode(1429, 0.48, 0.50, "Mithril Deposit", "mining", 134576) -- 40 yd West
                 state.now = state.now + 0.5
                 T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "sound-only mode defers while chime is on cooldown")
-                -- After chime cooldown expires, second spot alerts and chimes
+                -- After chime cooldown expires, new spot alerts and chimes
                 state.now = state.now + 2.5
                 local soundAlert2 = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
-                T.assertTrue(soundAlert2 ~= nil and soundAlert2.node.id == secondNode.id, "second spot alerts in sound-only mode once chime cooldown expires")
-                T.assertEqual(#state.playedSounds, soundsBefore + 2, "sound-only mode plays chime for deferred second spot")
+                T.assertTrue(soundAlert2 ~= nil and soundAlert2.node.id == soundNode2.id, "deferred spot alerts in sound-only mode once chime cooldown expires")
+                T.assertEqual(#state.playedSounds, soundsBefore + 2, "sound-only mode plays chime for deferred spot")
                 ns.Store.GetDB().visionCallout = true
 
                 -- Alert range stays strictly above visitRadiusYards (25 yd default -> effective min 30 yd)
                 ns.Store.ClearVisited()
                 ns.Vision.HideCallout()
+                ns.Store.MarkVisited(miningNode.id)
+                ns.Store.MarkVisited(secondNode.id)
+                ns.Store.MarkVisited(eastNode.id)
+                ns.Store.MarkVisited(soundNode2.id)
                 ns.Store.GetDB().proximityAlertYards = 20
                 -- Node at 28 yd North (outside 25 yd visit radius, inside 30 yd effective floor)
                 local nearVisitNode = ns.Store.RecordNode(1429, 0.50, 0.50 - (28 / 1500), "Silver Vein", "mining", 134572)
@@ -1726,14 +1766,17 @@ return function(T)
                 ns.Vision.HideCallout()
                 ns.Store.MarkVisited(miningNode.id)
                 ns.Store.MarkVisited(secondNode.id)
+                ns.Store.MarkVisited(eastNode.id)
+                ns.Store.MarkVisited(soundNode2.id)
                 ns.Store.MarkVisited(nearVisitNode.id)
                 T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "skips visited nodes")
                 ns.Store.ClearVisited()
 
-                -- Live soft-interact callout takes priority and blocks proximity alert from overwriting it
+                -- Live soft-interact callout takes priority, hides compass, and blocks proximity alert
                 state.softInteractName = "Rich Thorium Vein"
                 local liveHit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-999")
                 T.assertTrue(liveHit ~= nil, "live soft-interact overrides proximity banner")
+                T.assertEqual(ns.Vision.GetCalloutFrame()._compass:IsShown(), false, "live soft-interact hides proximity compass dial")
                 T.assertEqual(ns.Vision.GetCalloutFrame()._nameText.text, "Rich Thorium Vein", "banner shows live node")
                 T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alert defers while live soft-interact is shown")
 
