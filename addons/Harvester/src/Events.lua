@@ -30,6 +30,8 @@ eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 eventFrame:RegisterEvent("UI_ERROR_MESSAGE")
 eventFrame:RegisterEvent("CHAT_MSG_ADDON")
 eventFrame:RegisterEvent("PLAYER_SOFT_INTERACT_CHANGED")
+eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("PLAYER_LOGOUT")
 
 local tooltipHooked = false
@@ -91,6 +93,14 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
         if ns.Vision and ns.Vision.OnSoftInteractChanged then
             ns.Vision.OnSoftInteractChanged(arg1, arg2)
+        end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if ns.Vision and ns.Vision.OnCombatStart then
+            ns.Vision.OnCombatStart()
+        end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if ns.Vision and ns.Vision.OnCombatEnd then
+            ns.Vision.OnCombatEnd()
         end
     elseif event == "PLAYER_LOGOUT" then
         if ns.FarmHUD.IsEnabled() then

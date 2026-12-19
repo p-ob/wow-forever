@@ -1805,6 +1805,23 @@ return function(T)
                 T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), false, "live soft-interact hides proximity ring")
                 T.assertEqual(ns.Vision.GetCalloutFrame()._nameText.text, "Rich Thorium Vein", "banner shows live node")
                 T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alert defers while live soft-interact is shown")
+                ns.Vision.HideCallout()
+
+                -- Combat pauses/hides proximity ring without burning cooldowns, and restores on combat end
+                ns.Store.ClearVisited()
+                ns.Vision.HideProximityRing()
+                state.now = state.now + 5
+                local beforeCombat = ns.Vision.CheckProximityAlert(1429, 0.50, 0.50)
+                T.assertTrue(beforeCombat ~= nil, "proximity ring shows before combat")
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "ring visible before combat")
+
+                ns.Vision.OnCombatStart()
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), false, "entering combat hides proximity ring")
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alerts suppressed during combat")
+
+                state.now = state.now + 5
+                ns.Vision.OnCombatEnd()
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "leaving combat brings proximity ring back online")
 
                 -- Slash commands configure alert range and toggle
                 ns.Commands.Handle("vision alert 120")
