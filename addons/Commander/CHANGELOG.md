@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- Updated Commander's addon logo and in-game icon (`icon.tga`) to a multi-role crossed-swords, shield, and golden starburst crest matching the P-OB addon suite.
 - Renamed **Tanker** to **Commander** (`/commander`, `/cmd`) with clean `CommanderDB` and per-character `CommanderCharDB` SavedVariables, expanding it into a role-aware combat HUD for Tanks, Healers, and DPS.
 - Extended `/commander role <auto|tank|healer|dps>` with a dedicated `healer` role and automatic Druid shapeshift form detection in `auto` mode (Bear / Dire Bear = Tank, Cat / Moonkin = DPS, Caster / Tree of Life = Healer).
 - Scoped `role`, `pinnedHealer`, and `pinnedTank` per character in `CommanderCharDB` while keeping frame layout, scale, and display toggles account-wide (#221).
