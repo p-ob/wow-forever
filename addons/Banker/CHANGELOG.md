@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Account-wide bank & guild bank sharing (`BankerDB`):** Automatically migrates existing per-character caches into an account-wide database so guild bank tooltip counts are shared across all characters in the same guild, and item tooltips now display an **On Alts** line showing bank counts across same-realm, same-faction characters (with class-colored names).
 - **Bag Upgrade Helper** (`BagUpgrader.lua`): automatically swaps smaller (or empty) equipped inventory and bank bag slots with larger bags found in your inventory or open bank, moving bags out of the target bag and emptying items to free slots (including open bank overflow) when needed, preserving specialty bag families, and pausing cleanly on Bind-on-Equip confirmations. Accessible via the new **Upgrade Bags** bank window button (with hover preview and badge count) and `/banker bags [preview]`, `/banker bankbags [preview]`, and `/banker upgrade [preview]`.
 - Custom **Banker** addon logo (`assets/logo.png`) and in-game `64×64` icon (`src/icon.tga`), replacing the placeholder icon.
 - Initial **Banker** addon showing a right-aligned `In Bank` count on item tooltips for the current character (highlighted in gold/white when banked, muted gray when `0`).

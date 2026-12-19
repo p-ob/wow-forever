@@ -5,11 +5,34 @@
 ---@field tabs table<integer, table<integer, integer>>
 ---@field lastScan? integer
 
+---@class BankerCharacterRecord
+---@field name string
+---@field realm string
+---@field class? string
+---@field faction? string
+---@field bankItems table<integer, integer>
+---@field lastBankScan? integer
+
+---@class BankerAltCountEntry
+---@field key string
+---@field name string
+---@field count integer
+---@field class? string
+
+---@class BankerDB
+---@field version integer
+---@field characters table<string, BankerCharacterRecord>
+---@field guildBanks table<string, BankerGuildBankRecord>
+
 ---@class BankerCharDB
 ---@field version integer
 ---@field bankItems table<integer, integer>
 ---@field lastBankScan? integer
 ---@field guildBanks table<string, BankerGuildBankRecord>
+---@field migratedToAccountDB? boolean
+
+---@type BankerDB?
+BankerDB = nil
 
 ---@type BankerCharDB?
 BankerCharDB = nil
@@ -28,13 +51,16 @@ BankerCharDB = nil
 ---@field Register fun()
 
 ---@class BankerStore
----@field Init fun(): BankerCharDB
----@field GetDB fun(): BankerCharDB
+---@field Init fun(): BankerDB
+---@field GetDB fun(): BankerDB
+---@field GetCurrentCharacterKey fun(): string
+---@field GetCurrentCharacterRecord fun(): BankerCharacterRecord
 ---@field SetBankItems fun(items: table<integer, integer>, scannedAt?: integer)
 ---@field SetItemCount fun(itemID: integer, count: integer)
 ---@field GetCachedCount fun(itemID: integer): integer
 ---@field HasScannedBank fun(): boolean
 ---@field GetCachedItemIDs fun(): integer[]
+---@field GetAltBankCounts fun(itemID: integer): BankerAltCountEntry[], integer
 ---@field SetGuildBankTabItems fun(guildKey: string, tabIndex: integer, items: table<integer, integer>, scannedAt?: integer)
 ---@field ClearGuildBankTab fun(guildKey: string, tabIndex: integer)
 ---@field PruneGuildBankTabs fun(guildKey: string, maxTabs: integer)
@@ -69,6 +95,8 @@ BankerCharDB = nil
 ---@class BankerTooltip
 ---@field ExtractItemID fun(tooltip: any, data?: table): integer?
 ---@field FormatLine fun(count: integer): string
+---@field FormatAltSummary fun(entries: BankerAltCountEntry[], total: integer): string
+---@field FormatAltLine fun(entries: BankerAltCountEntry[], total: integer): string
 ---@field FormatGuildLine fun(count: integer): string
 ---@field OnTooltipItem fun(tooltip: any, data?: table)
 ---@field Init fun()

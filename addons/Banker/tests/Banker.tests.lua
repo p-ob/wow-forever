@@ -4,8 +4,14 @@ local Mock = require("wow_mock")
 local function loadBanker()
     Mock.Reset()
     _G.POBCore = nil
+    _G.BankerDB = nil
     _G.BankerCharDB = nil
     _G.issecretvalue = nil
+    _G.UnitName = nil
+    _G.UnitClass = nil
+    _G.UnitFactionGroup = nil
+    _G.C_ClassColor = nil
+    _G.RAID_CLASS_COLORS = nil
     _G.C_Bank = nil
     _G.C_Container = nil
     _G.C_GuildBank = nil
@@ -161,12 +167,12 @@ end
 return function(T)
     T.suite("Banker", {
         {
-            name = "Store initializes SavedVariablesPerCharacter and tracks item counts",
+            name = "Store initializes account-wide BankerDB and tracks current character item counts",
             fn = function()
                 local ns = loadBanker()
 
                 local db = ns.Store.Init()
-                T.assertEqual(db.version, 1, "initializes db version")
+                T.assertEqual(db.version, 2, "initializes db version")
                 T.assertFalse(ns.Store.HasScannedBank(), "not scanned before first bank visit")
                 T.assertEqual(ns.Store.GetCachedCount(1234), 0, "unknown item returns 0")
 
@@ -2237,6 +2243,211 @@ return function(T)
                 T.assertTrue(doneReason ~= nil and string.find(doneReason, "Cursor is busy", 1, true) ~= nil, "stops when player holds an item on cursor mid-run")
                 T.assertFalse(clearedCursor, "does not clear the player's cursor")
                 T.assertEqual(cursorItem, 7777, "preserves the player's held cursor item")
+            end,
+        },
+        {
+            name = "Store migrates legacy BankerCharDB into account-wide BankerDB and prefers newer guild bank scans",
+            fn = function()
+                local ns = loadBanker()
+
+                _G.UnitName = function() return "Arthas" end
+                _G.GetRealmName = function() return "Camelot" end
+                _G.UnitClass = function() return "Paladin", "PALADIN" end
+                _G.UnitFactionGroup = function() return "Alliance", "Alliance" end
+
+                _G.BankerCharDB = {
+                    version = 1,
+                    bankItems = { [2589] = 14, [4306] = 0 },
+                    lastBankScan = 1000,
+                    guildBanks = {
+                        ["Knights@Camelot"] = {
+                            tabs = { [1] = { [2589] = 50 } },
+                            lastScan = 900,
+                        },
+                    },
+                }
+
+                ns.Store.Init()
+                T.assertTrue(_G.BankerCharDB.migratedToAccountDB, "marks legacy DB migrated")
+                T.assertEqual(ns.Store.GetCachedCount(2589), 14, "migrates personal bank items")
+                T.assertTrue(ns.Store.HasScannedBank(), "migrates lastBankScan")
+                T.assertEqual(ns.Store.GetGuildBankCount("Knights@Camelot", 2589), 50, "migrates guild bank cache")
+
+                -- Now log onto an alt with an older legacy guild bank cache; it must not overwrite the newer scan
+                _G.UnitName = function() return "Jaina" end
+                _G.UnitClass = function() return "Mage", "MAGE" end
+                _G.BankerCharDB = {
+                    version = 1,
+                    bankItems = { [2589] = 6 },
+                    lastBankScan = 800,
+                    guildBanks = {
+                        ["Knights@Camelot"] = {
+                            tabs = { [1] = { [2589] = 10 } },
+                            lastScan = 500,
+                        },
+                    },
+                }
+
+                ns.Store.Init()
+                T.assertEqual(ns.Store.GetCachedCount(2589), 6, "migrates alt personal bank items")
+                T.assertEqual(ns.Store.GetGuildBankCount("Knights@Camelot", 2589), 50, "keeps newer guild bank scan")
+
+                -- Logging onto a third alt with an even newer legacy guild bank cache updates it
+                _G.UnitName = function() return "Uther" end
+                _G.BankerCharDB = {
+                    version = 1,
+                    bankItems = {},
+                    lastBankScan = 1200,
+                    guildBanks = {
+                        ["Knights@Camelot"] = {
+                            tabs = { [1] = { [2589] = 75 } },
+                            lastScan = 1200,
+                        },
+                    },
+                }
+                ns.Store.Init()
+                T.assertEqual(ns.Store.GetGuildBankCount("Knights@Camelot", 2589), 75, "adopts newer guild bank scan")
+            end,
+        },
+        {
+            name = "Store shares guild bank cache and alt bank counts across same-realm same-faction alts",
+            fn = function()
+                local ns = loadBanker()
+
+                _G.GetRealmName = function() return "Camelot" end
+                _G.IsInGuild = function() return true end
+                _G.GetGuildInfo = function() return "Knights" end
+
+                -- Main (Alliance, Camelot) scans personal bank and guild bank
+                _G.UnitName = function() return "Main" end
+                _G.UnitClass = function() return "Warrior", "WARRIOR" end
+                _G.UnitFactionGroup = function() return "Alliance", "Alliance" end
+                ns.Store.Init()
+                ns.Store.SetBankItems({ [2589] = 20 }, 1000)
+                ns.Store.SetGuildBankTabItems("Knights@Camelot", 1, { [2589] = 100 }, 1000)
+
+                -- Bankalt (Alliance, Camelot)
+                _G.UnitName = function() return "Bankalt" end
+                _G.UnitClass = function() return "Mage", "MAGE" end
+                _G.UnitFactionGroup = function() return "Alliance", "Alliance" end
+                ns.Store.Init()
+                ns.Store.SetBankItems({ [2589] = 35 }, 1001)
+
+                -- Opposite faction alt (Horde, Camelot) should be excluded
+                _G.UnitName = function() return "Orcbank" end
+                _G.UnitClass = function() return "Shaman", "SHAMAN" end
+                _G.UnitFactionGroup = function() return "Horde", "Horde" end
+                ns.Store.Init()
+                ns.Store.SetBankItems({ [2589] = 99 }, 1002)
+
+                -- Different realm alt (Alliance, OtherRealm) should be excluded
+                _G.UnitName = function() return "Remote" end
+                _G.GetRealmName = function() return "OtherRealm" end
+                _G.UnitClass = function() return "Rogue", "ROGUE" end
+                _G.UnitFactionGroup = function() return "Alliance", "Alliance" end
+                ns.Store.Init()
+                ns.Store.SetBankItems({ [2589] = 88 }, 1003)
+
+                -- Switch to a fresh Alliance alt on Camelot
+                _G.UnitName = function() return "NewAlt" end
+                _G.GetRealmName = function() return "Camelot" end
+                _G.UnitClass = function() return "Priest", "PRIEST" end
+                _G.UnitFactionGroup = function() return "Alliance", "Alliance" end
+                ns.Store.Init()
+                ns.GuildBankScanner.InvalidateGuildKey()
+
+                -- Immediately sees guild bank count without visiting guild bank
+                T.assertEqual(ns.GuildBankScanner.GetGuildBankCount(2589), 100, "shares guild bank cache across alts in same guild")
+
+                -- Sees only same-realm, same-faction alts sorted by count desc
+                local entries, total = ns.Store.GetAltBankCounts(2589)
+                T.assertEqual(total, 55, "sums only same-realm same-faction alt bank counts")
+                T.assertEqual(#entries, 2, "excludes self, opposite faction, and other realm")
+                T.assertEqual(entries[1].name, "Bankalt", "highest count alt first")
+                T.assertEqual(entries[1].count, 35, "first alt count")
+                T.assertEqual(entries[2].name, "Main", "second alt next")
+                T.assertEqual(entries[2].count, 20, "second alt count")
+            end,
+        },
+        {
+            name = "Tooltip displays On Alts summary with class colors, truncation, and single-line fallback",
+            fn = function()
+                local ns = loadBanker()
+
+                _G.GetRealmName = function() return "Camelot" end
+                _G.UnitFactionGroup = function() return "Alliance", "Alliance" end
+                _G.C_ClassColor = {
+                    GetClassColor = function(classFile)
+                        local hexes = {
+                            WARRIOR = "ffc69b6d",
+                            MAGE = "ff3fc7eb",
+                            PRIEST = "ffffffff",
+                            ROGUE = "fffff468",
+                        }
+                        if hexes[classFile] then
+                            return { GenerateHexColor = function() return hexes[classFile] end }
+                        end
+                        return nil
+                    end,
+                }
+
+                -- Seed 4 alts
+                local alts = {
+                    { name = "Alpha", class = "WARRIOR", count = 30 },
+                    { name = "Bravo", class = "MAGE", count = 15 },
+                    { name = "Charlie", class = "PRIEST", count = 10 },
+                    { name = "Delta", class = "ROGUE", count = 5 },
+                }
+                for i = 1, #alts do
+                    _G.UnitName = function() return alts[i].name end
+                    _G.UnitClass = function() return alts[i].class, alts[i].class end
+                    ns.Store.Init()
+                    ns.Store.SetBankItems({ [2589] = alts[i].count }, 1000 + i)
+                end
+
+                -- Switch to current character with 4 in bank
+                _G.UnitName = function() return "Current" end
+                _G.UnitClass = function() return "Paladin", "PALADIN" end
+                ns.Store.Init()
+                ns.Store.SetBankItems({ [2589] = 4 }, 2000)
+
+                local doubleLines = {}
+                local doubleTooltip = {
+                    AddDoubleLine = function(_, left, right)
+                        doubleLines[#doubleLines + 1] = { left = left, right = right }
+                    end,
+                }
+
+                ns.Tooltip.OnTooltipItem(doubleTooltip, { id = 2589 })
+                T.assertEqual(#doubleLines, 2, "adds In Bank and On Alts lines")
+                T.assertEqual(doubleLines[1].left, "In Bank", "first line is In Bank")
+                T.assertEqual(doubleLines[1].right, "4", "current char count")
+                T.assertEqual(doubleLines[2].left, "On Alts", "second line is On Alts")
+                T.assertEqual(
+                    doubleLines[2].right,
+                    "60 (|cffc69b6dAlpha|r: 30, |cff3fc7ebBravo|r: 15, |cffffffffCharlie|r: 10, +1 more)",
+                    "formats top 3 class-colored alts with +N more"
+                )
+
+                -- Item with 0 on alts omits On Alts line
+                doubleLines = {}
+                ns.Tooltip.OnTooltipItem(doubleTooltip, { id = 9999 })
+                T.assertEqual(#doubleLines, 1, "omits On Alts line when no alts have the item")
+
+                -- Single-alt formatting omits duplicate count after name
+                local singleSummary = ns.Tooltip.FormatAltSummary({ { key = "Alpha@Camelot", name = "Alpha", count = 12, class = "WARRIOR" } }, 12)
+                T.assertEqual(singleSummary, "12 (|cffc69b6dAlpha|r)", "single alt shows count once")
+
+                -- Single-line fallback tooltip
+                local singleLines = {}
+                local singleTooltip = {
+                    AddLine = function(_, text)
+                        singleLines[#singleLines + 1] = text
+                    end,
+                }
+                ns.Tooltip.OnTooltipItem(singleTooltip, { id = 2589 })
+                T.assertEqual(#singleLines, 2, "fallback tooltip adds In Bank and On Alts")
+                T.assertTrue(string.find(singleLines[2], "On Alts:", 1, true) ~= nil, "fallback formats On Alts line")
             end,
         },
     })
