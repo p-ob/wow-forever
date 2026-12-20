@@ -521,12 +521,12 @@ function buildBackdrops() {
     c.rect(ox + 54, oy + 20, 28, 1, [255, 255, 255, 170]);
   }
 
-  // --- (3,0) Ocean / Boat Deck (Sparkling sea waves & wooden ship rail) ---
+  // --- (3,0) Ocean (Open sparkling sea sky & layered waves for boat voyages) ---
   {
     const ox = 384, oy = 0;
     // Bright sea sky
-    for (let y = 0; y < 62; y++) {
-      const t = y / 62;
+    for (let y = 0; y < 58; y++) {
+      const t = y / 58;
       c.rect(ox, oy + y, 128, 1, [
         Math.round(88 + t * 80),
         Math.round(176 + t * 50),
@@ -534,33 +534,27 @@ function buildBackdrops() {
         255,
       ]);
     }
-    // Warm sun & clouds
-    c.ellipse(ox + 102, oy + 24, 10, 10, hex("#fff2a6"));
-    c.ellipse(ox + 102, oy + 24, 16, 16, [255, 238, 140, 55]);
-    c.ellipse(ox + 34, oy + 26, 16, 6, hex("#ffffff"));
-    // Deep sparkling sea
-    for (let y = 62; y < 104; y++) {
-      const t = (y - 62) / 42;
+    // Warm sun & fluffy cloud
+    c.ellipse(ox + 102, oy + 22, 10, 10, hex("#fff2a6"));
+    c.ellipse(ox + 102, oy + 22, 16, 16, [255, 238, 140, 55]);
+    c.ellipse(ox + 34, oy + 24, 16, 6, hex("#ffffff"));
+    // Deep sparkling sea all the way to the bottom
+    for (let y = 58; y < 128; y++) {
+      const t = (y - 58) / 70;
       c.rect(ox, oy + y, 128, 1, [
-        Math.round(28 + t * 14),
-        Math.round(108 + t * 38),
-        Math.round(178 + t * 24),
+        Math.round(22 + t * 18),
+        Math.round(102 + t * 44),
+        Math.round(174 + t * 30),
         255,
       ]);
     }
-    // Whitecap wave crests
+    // Layered whitecap wave crests
     for (let wx = 6; wx < 120; wx += 26) {
-      c.rect(ox + wx, oy + 72, 12, 2, hex("#b8e8ff"));
-      c.rect(ox + wx + 10, oy + 86, 14, 2, hex("#d6f4ff"));
+      c.rect(ox + wx, oy + 68, 12, 2, hex("#b8e8ff"));
+      c.rect(ox + wx + 10, oy + 84, 14, 2, hex("#d6f4ff"));
+      c.rect(ox + wx + 4, oy + 104, 16, 2, hex("#9be0ff"));
+      c.rect(ox + wx + 12, oy + 118, 12, 2, hex("#c2eeff"));
     }
-    // Wooden ship deck & railing at bottom
-    c.rect(ox, oy + 96, 128, 4, hex("#8a582e"));
-    c.rect(ox, oy + 95, 128, 1, hex("#b37844"));
-    for (let px = 12; px < 128; px += 24) {
-      c.rect(ox + px, oy + 100, 4, 10, hex("#6b4220"));
-    }
-    c.rect(ox, oy + 108, 128, 20, hex("#7d4f28"));
-    c.rect(ox, oy + 108, 128, 2, hex("#9e6839"));
   }
 
   // --- (2,1) Underwater (Sunbeams, swaying kelp & sandy seafloor) ---
@@ -879,20 +873,24 @@ function buildOverlays() {
     t.rect(16, 24, 12, 2, hex("#d6f6ff"));
   });
 
-  // 18: lifering (Boat orange & white life preserver worn around pet)
+  // 18: lifering (Little wooden boat hull with a tiny life preserver on the side!)
   cell(18, (t) => {
-    for (let y = 5; y <= 27; y++) {
-      for (let x = 5; x <= 27; x++) {
-        const dx = x - 16;
-        const dy = y - 16;
-        const d = Math.hypot(dx, dy);
-        if (d <= 10.5 && d >= 5.2) {
-          const isBand = (Math.abs(dx) <= 2.2) || (Math.abs(dy) <= 2.2);
-          t.rect(x, y, 1, 1, isBand ? hex("#fff7eb") : hex("#ff5926"));
-        }
-      }
-    }
-    t.rect(10, 8, 3, 2, hex("#ff9966"));
+    // Wooden boat hull (wide top gunwale tapering to keel)
+    t.rect(3, 14, 26, 3, hex("#b87a40"));
+    t.rect(4, 17, 24, 3, hex("#945b2b"));
+    t.rect(6, 20, 20, 3, hex("#7a4820"));
+    t.rect(9, 23, 14, 2, hex("#5c3416"));
+    // Plank highlight
+    t.rect(5, 15, 22, 1, hex("#d99c5b"));
+    // Tiny orange-and-white life preserver hanging on the side of the boat
+    t.ellipse(16, 19, 3, 3, hex("#ff5926"));
+    t.rect(15, 18, 2, 2, hex("#7a4820"));
+    t.rect(15, 16, 2, 1, hex("#fff7eb"));
+    t.rect(15, 21, 2, 1, hex("#fff7eb"));
+    t.rect(13, 18, 1, 2, hex("#fff7eb"));
+    t.rect(18, 18, 1, 2, hex("#fff7eb"));
+    // Subtle white sea foam ripples along the waterline
+    t.rect(5, 25, 22, 2, hex("#d6f5ff"));
   });
 
   // 19: bubbles (Underwater snorkel mask + yellow snorkel tube + rising bubbles!)
