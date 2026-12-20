@@ -184,6 +184,9 @@ local function triggerVisual(reactionId, durationOverride)
     if ns.RoamUI then
         ns.RoamUI.TriggerReaction(reactionId, durationOverride)
     end
+    if ns.Sound then
+        ns.Sound.PlayReaction(reactionId)
+    end
     if Hooks.OnReaction then
         Hooks.OnReaction(reactionId, durationOverride)
     end

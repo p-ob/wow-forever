@@ -394,6 +394,7 @@ local function buildRoamFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         ns.Sim.Pet(pet, now)
         RoamUI.TriggerReaction("pet_boop")
+        if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, nil) end
     end)
 
@@ -454,6 +455,7 @@ function RoamUI.LetOut(manual)
         RoamUI.TriggerReaction(persistent, 0)
     elseif manual then
         RoamUI.TriggerReaction("wave", 2.5)
+        if ns.Sound then ns.Sound.Play("hop", { manual = true }) end
     end
     return true, nil
 end

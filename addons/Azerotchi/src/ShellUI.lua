@@ -308,6 +308,7 @@ local function buildShellFrame()
         ns.Sim.Feed(pet, nil, now)
         ShellUI.TriggerReaction("eat")
         if ns.RoamUI then ns.RoamUI.TriggerReaction("eat") end
+        if ns.Sound then ns.Sound.PlayReaction("eat", { manual = true }) end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else
@@ -327,6 +328,7 @@ local function buildShellFrame()
         ns.Sim.Pet(pet, now)
         ShellUI.TriggerReaction("pet_boop")
         if ns.RoamUI then ns.RoamUI.TriggerReaction("pet_boop") end
+        if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else
@@ -336,6 +338,7 @@ local function buildShellFrame()
 
     createShellButton(f, 40, -78, 28, "Nap / Menagerie", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Menagerie & Settings.", function(_, button)
         if button == "RightButton" then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             if ns.MenagerieUI then ns.MenagerieUI.Toggle() end
             return
         end
@@ -350,6 +353,7 @@ local function buildShellFrame()
         ns.Sim.Nap(pet, nil, now)
         ShellUI.TriggerReaction("sleep", 3.5)
         if ns.RoamUI then ns.RoamUI.TriggerReaction("sleep", 3.5) end
+        if ns.Sound then ns.Sound.PlayReaction("sleep", { manual = true }) end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else

@@ -41,9 +41,13 @@ function ns.OnPetUpdated(pet, result)
     if didHatch then
         if ns.ShellUI then ns.ShellUI.TriggerReaction("hatch") end
         if ns.RoamUI then ns.RoamUI.TriggerReaction("hatch") end
+        if ns.Sound then ns.Sound.PlayReaction("hatch", { milestone = true }) end
     elseif didEvolve then
         if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
         if ns.RoamUI then ns.RoamUI.TriggerReaction("evolve") end
+        if ns.Sound then ns.Sound.PlayReaction("evolve", { milestone = true }) end
+    elseif pet and result and result.becameGrumpy then
+        if ns.Sound then ns.Sound.PlayVoice("grumpy") end
     end
     if ns.MenagerieUI and ns.MenagerieUI.IsShown() then
         ns.MenagerieUI.Refresh()

@@ -1,0 +1,140 @@
+---@type string, AzerotchiNS
+local _, ns = ...
+
+---@type AzerotchiSoundModule
+---@diagnostic disable-next-line: missing-fields
+local Sound = {}
+ns.Sound = Sound
+
+local SOUND_ROOT = "Interface\\AddOns\\Azerotchi\\Sounds\\"
+Sound.THROTTLE_SECONDS = 1.5
+
+Sound.FILES = {
+    button = SOUND_ROOT .. "button.wav",
+    eat = SOUND_ROOT .. "eat.wav",
+    drink = SOUND_ROOT .. "drink.wav",
+    nap = SOUND_ROOT .. "nap.wav",
+    hop = SOUND_ROOT .. "hop.wav",
+    sick = SOUND_ROOT .. "sick.wav",
+    celebrate = SOUND_ROOT .. "celebrate.wav",
+    fanfare = SOUND_ROOT .. "fanfare.wav",
+    voice_egg = SOUND_ROOT .. "voice_egg.wav",
+}
+
+local VALID_MOODS = {
+    happy = true,
+    sad = true,
+    grumpy = true,
+}
+
+local lastAutoPlayAt = -999
+
+---@param path string
+---@param opts? { manual?: boolean, milestone?: boolean, now?: number }
+---@return boolean played
+local function playPath(path, opts)
+    local settings = ns.Store.GetSettings()
+    if settings.soundEnabled == false then
+        return false
+    end
+
+    local isManual = opts and opts.manual == true
+    local isMilestone = opts and opts.milestone == true
+
+    if (not isManual) and (not isMilestone) and settings.quietInCombat ~= false then
+        if ns.Hooks and ns.Hooks.IsInCombat() then
+            return false
+        end
+    end
+
+    local now = (opts and opts.now) or ns.Store.Now()
+    if (not isManual) and (not isMilestone) and (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS then
+        return false
+    end
+
+    local channel = settings.soundChannel or "SFX"
+    if type(PlaySoundFile) == "function" then
+        local ok = pcall(PlaySoundFile, path, channel)
+        if not ok then
+            return false
+        end
+    end
+
+    if not isManual then
+        lastAutoPlayAt = now
+    end
+    return true
+end
+
+---Plays a shared care or milestone sound cue.
+---@param cueId AzerotchiSoundCue
+---@param opts? { manual?: boolean, milestone?: boolean, now?: number }
+---@return boolean played
+function Sound.Play(cueId, opts)
+    local path = Sound.FILES[cueId]
+    if not path then
+        return false
+    end
+    return playPath(path, opts)
+end
+
+---Resolves the sound file path for a companion's species-specific voice mood.
+---@param pet? AzerotchiPet
+---@param mood? AzerotchiVoiceMood
+---@return string
+function Sound.GetVoicePath(pet, mood)
+    if not pet or pet.stage == "egg" or pet.species == "mystery" then
+        return Sound.FILES.voice_egg
+    end
+    local cleanMood = (mood and VALID_MOODS[mood]) and mood or "happy"
+    local sp = ns.Species.IsValid(pet.species) and pet.species or "gryphon"
+    return SOUND_ROOT .. "voice_" .. sp .. "_" .. cleanMood .. ".wav"
+end
+
+---Plays the active companion's species-specific voice chirp for the given mood.
+---@param mood? AzerotchiVoiceMood
+---@param opts? { manual?: boolean, milestone?: boolean, now?: number, pet?: AzerotchiPet }
+---@return boolean played
+function Sound.PlayVoice(mood, opts)
+    local pet = (opts and opts.pet) or ns.Store.GetActivePet()
+    local path = Sound.GetVoicePath(pet, mood)
+    return playPath(path, opts)
+end
+
+---Maps a reaction ID to the appropriate cozy SFX or species voice.
+---@param reactionId AzerotchiReactionId
+---@param opts? { manual?: boolean, milestone?: boolean, now?: number }
+---@return boolean played
+function Sound.PlayReaction(reactionId, opts)
+    if reactionId == "dungeon_clear" or reactionId == "level_up" or reactionId == "hatch" or reactionId == "evolve" then
+        local mOpts = {
+            manual = opts and opts.manual,
+            milestone = true,
+            now = opts and opts.now,
+        }
+        return Sound.Play("fanfare", mOpts)
+    elseif reactionId == "quest_complete" or reactionId == "boss_kill" or reactionId == "dance" then
+        return Sound.Play("celebrate", opts)
+    elseif reactionId == "eat" then
+        return Sound.Play("eat", opts)
+    elseif reactionId == "drink" then
+        return Sound.Play("drink", opts)
+    elseif reactionId == "sleep" then
+        return Sound.Play("nap", opts)
+    elseif reactionId == "sick" then
+        return Sound.Play("sick", opts)
+    elseif reactionId == "death" or reactionId == "falling" then
+        return Sound.PlayVoice("sad", opts)
+    elseif reactionId == "grumpy" then
+        return Sound.PlayVoice("grumpy", opts)
+    elseif reactionId == "pet_boop" or reactionId == "thanks" or reactionId == "wave" then
+        local pet = ns.Store.GetActivePet()
+        local mood = (pet and pet.isGrumpy) and "grumpy" or "happy"
+        return Sound.PlayVoice(mood, opts)
+    end
+    return false
+end
+
+function Sound.ResetThrottleForTest()
+    lastAutoPlayAt = -999
+end

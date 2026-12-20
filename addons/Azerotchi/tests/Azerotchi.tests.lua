@@ -128,6 +128,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/Sim.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Assets.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Animator.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/Sound.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Store.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/ShellUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/RoamUI.lua", "Azerotchi", ns)
@@ -1082,6 +1083,50 @@ return function(T)
                 _G.GetInstanceInfo = nil
                 _G.C_Secrets = nil
                 _G.C_UnitAuras = nil
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Cozy SFX & Species Voices", {
+        {
+            name = "resolves per-species mood voices and respects mute, channel, combat-quiet, and throttle",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 800000 })
+                local pet = ns.Store.AdoptEgg("murloc", "Bloop", 800000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                local played = {}
+                _G.PlaySoundFile = function(path, channel)
+                    played[#played + 1] = { path = path, channel = channel }
+                    return true
+                end
+
+                -- Egg stage uses crystalline egg voice
+                T.assertEqual(ns.Sound.GetVoicePath(pet, "happy"), ns.Sound.FILES.voice_egg, "egg uses voice_egg")
+
+                -- Hatched Murloc resolves happy, sad, and grumpy voice variations
+                pet.stage = "baby"
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "happy"), "voice_murloc_happy.wav", 1, true) ~= nil, "murloc happy voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sad"), "voice_murloc_sad.wav", 1, true) ~= nil, "murloc sad voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "grumpy"), "voice_murloc_grumpy.wav", 1, true) ~= nil, "murloc grumpy voice")
+
+                -- Channel routing & anti-spam throttle for automatic cues
+                ns.Store.GetSettings().soundChannel = "Dialog"
+                T.assertTrue(ns.Sound.PlayReaction("eat", { now = 800010 }), "plays eat cue")
+                T.assertEqual(played[#played].channel, "Dialog", "uses configured audio channel")
+                T.assertFalse(ns.Sound.PlayReaction("drink", { now = 800010.5 }), "throttles rapid automatic cue within 1.5s")
+                T.assertTrue(ns.Sound.Play("button", { manual = true, now = 800010.5 }), "manual click bypasses auto throttle")
+
+                -- Quiet in Combat suppresses minor cues, but still allows milestones like dungeon_clear
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.Sound.PlayReaction("eat", { now = 800020 }), "suppresses minor cue in combat when quietInCombat=true")
+                T.assertTrue(ns.Sound.PlayReaction("dungeon_clear", { now = 800020 }), "milestones still play fanfare")
+
+                -- Master mute blocks everything
+                ns.Store.GetSettings().soundEnabled = false
+                T.assertFalse(ns.Sound.Play("fanfare", { manual = true, milestone = true, now = 800030 }), "mute blocks all SFX")
+
+                _G.PlaySoundFile = nil
             end,
         },
     })
