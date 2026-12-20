@@ -1,0 +1,187 @@
+---@type string, AzerotchiNS
+local _, ns = ...
+
+---@type AzerotchiCommandsModule
+---@diagnostic disable-next-line: missing-fields
+local Commands = {}
+ns.Commands = Commands
+
+---@param str? string
+---@return string
+local function trim(str)
+    if type(str) ~= "string" then
+        return ""
+    end
+    local trimmed = str:match("^%s*(.-)%s*$")
+    return trimmed or ""
+end
+
+---@param pet AzerotchiPet
+---@return string
+local function formatSpeciesLabel(pet)
+    if pet.species == "mystery" then
+        return "Mystery Egg"
+    end
+    local info = ns.Species.Get(pet.species)
+    return (info and info.name) or tostring(pet.species)
+end
+
+local function printHelp()
+    ns.Print("Commands (/azerotchi or /tchi):")
+    ns.Print("  /tchi status - Show your active companion")
+    ns.Print("  /tchi adopt <gryphon|wyvern|moonkin|whelpling|murloc|mystery> [name] - Adopt a new egg")
+    ns.Print("  /tchi feed | pet | nap - Care for your companion")
+    ns.Print("  /tchi list - List all companions in your account-wide Menagerie")
+    ns.Print("  /tchi switch <id> - Switch active companion")
+    ns.Print("  /tchi shared - Toggle shared account pet vs. per-character pet")
+end
+
+local function printStatus()
+    local pet = ns.Store.GetActivePet()
+    if not pet then
+        local raceFile = type(UnitRace) == "function" and select(2, UnitRace("player")) or nil
+        local faction = type(UnitFactionGroup) == "function" and UnitFactionGroup("player") or nil
+        local affinity = ns.Species.GetAffinity(raceFile, faction)
+        ns.Print("No active companion yet! Try /tchi adopt " .. affinity .. " or /tchi adopt mystery")
+        return
+    end
+
+    local result = ns.Store.TickActivePet()
+    if ns.OnPetUpdated then
+        ns.OnPetUpdated(pet, result)
+    end
+
+    local moodState = ns.Sim.GetMoodState(pet)
+    local prog, target = ns.Sim.GetStageProgress(pet)
+    local line = string.format(
+        "%s (%s, %s) — %s | Fullness: %d%% | Energy: %d%% | Mood: %d%% | Growth: %d/%d",
+        pet.name,
+        formatSpeciesLabel(pet),
+        pet.stage,
+        moodState,
+        math.floor(pet.fullness + 0.5),
+        math.floor(pet.energy + 0.5),
+        math.floor(pet.mood + 0.5),
+        math.floor(prog + 0.5),
+        target
+    )
+    ns.Print(line)
+end
+
+---@param msg? string
+function Commands.Handle(msg)
+    local cleaned = trim(msg)
+    local cmd, rest = cleaned:match("^(%S+)%s*(.*)$")
+    cmd = cmd and string.lower(cmd) or "status"
+    rest = trim(rest)
+
+    if cmd == "" or cmd == "status" then
+        printStatus()
+        return
+    end
+
+    if cmd == "help" then
+        printHelp()
+        return
+    end
+
+    if cmd == "adopt" then
+        local speciesArg, petName = rest:match("^(%S+)%s*(.*)$")
+        if not speciesArg or speciesArg == "" then
+            ns.Print("Usage: /tchi adopt <gryphon|wyvern|moonkin|whelpling|murloc|mystery> [name]")
+            return
+        end
+        local choice = string.lower(speciesArg)
+        if choice ~= "mystery" and not ns.Species.IsValid(choice) then
+            ns.Print("Unknown species '" .. speciesArg .. "'. Valid: gryphon, wyvern, moonkin, whelpling, murloc, mystery")
+            return
+        end
+        ---@cast choice AzerotchiEggChoice
+        local pet = ns.Store.AdoptEgg(choice, trim(petName))
+        ns.Print("Adopted " .. pet.name .. " (" .. formatSpeciesLabel(pet) .. ", id: " .. pet.id .. ")!")
+        if ns.OnPetUpdated then
+            ns.OnPetUpdated(pet, nil)
+        end
+        return
+    end
+
+    if cmd == "feed" or cmd == "pet" or cmd == "nap" then
+        local pet = ns.Store.GetActivePet()
+        if not pet then
+            ns.Print("You don't have an active companion yet. Use /tchi adopt <species|mystery>.")
+            return
+        end
+        local now = ns.Store.Now()
+        ns.Store.TickActivePet(now)
+        if cmd == "feed" then
+            ns.Sim.Feed(pet, nil, now)
+            ns.Print("You tossed " .. pet.name .. " a tasty snack! (Fullness: " .. math.floor(pet.fullness + 0.5) .. "%)")
+        elseif cmd == "pet" then
+            ns.Sim.Pet(pet, now)
+            ns.Print("You gave " .. pet.name .. " a gentle boop! (Mood: " .. math.floor(pet.mood + 0.5) .. "%)")
+        else
+            ns.Sim.Nap(pet, nil, now)
+            ns.Print("You tucked " .. pet.name .. " in for a quick nap. (Energy: " .. math.floor(pet.energy + 0.5) .. "%)")
+        end
+        if ns.OnPetUpdated then
+            ns.OnPetUpdated(pet, nil)
+        end
+        return
+    end
+
+    if cmd == "list" then
+        local pets = ns.Store.ListPets()
+        if #pets == 0 then
+            ns.Print("Your Menagerie is empty. Adopt an egg with /tchi adopt <species|mystery>.")
+            return
+        end
+        local activeId = ns.Store.GetActivePetId()
+        ns.Print("Menagerie (" .. tostring(#pets) .. "):")
+        for i = 1, #pets do
+            local p = pets[i]
+            local marker = (p.id == activeId) and " [Active]" or " (Paused)"
+            ns.Print("  " .. p.id .. ": " .. p.name .. " — " .. formatSpeciesLabel(p) .. " (" .. p.stage .. ")" .. marker)
+        end
+        return
+    end
+
+    if cmd == "switch" then
+        if rest == "" then
+            ns.Print("Usage: /tchi switch <pet-id> (see /tchi list)")
+            return
+        end
+        if ns.Store.SetActivePet(rest) then
+            local pet = ns.Store.GetActivePet()
+            if pet then
+                ns.Print("Switched active companion to " .. pet.name .. " (" .. pet.id .. ").")
+                if ns.OnPetUpdated then
+                    ns.OnPetUpdated(pet, nil)
+                end
+            end
+        else
+            ns.Print("No companion found with id '" .. rest .. "'.")
+        end
+        return
+    end
+
+    if cmd == "shared" then
+        local nextShared = not ns.Store.GetSettings().sharedPet
+        ns.Store.SetSharedMode(nextShared)
+        if nextShared then
+            ns.Print("Shared Account Pet mode enabled — one companion now travels across all your characters.")
+        else
+            ns.Print("Per-Character Pet mode enabled — each character tracks its own active companion.")
+        end
+        return
+    end
+
+    printHelp()
+end
+
+function Commands.Register()
+    _G["SLASH_AZEROTCHI1"] = "/azerotchi"
+    _G["SLASH_AZEROTCHI2"] = "/tchi"
+    SlashCmdList["AZEROTCHI"] = function(msg)
+        Commands.Handle(msg)
+    end
+end
