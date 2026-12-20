@@ -1,0 +1,181 @@
+---@type string, AzerotchiNS
+local _, ns = ...
+
+---@type AzerotchiAssetsModule
+---@diagnostic disable-next-line: missing-fields
+local Assets = {}
+ns.Assets = Assets
+
+local TEX_ROOT = "Interface\\AddOns\\Azerotchi\\Textures\\"
+
+Assets.TEXTURES = {
+    shell = TEX_ROOT .. "shell.tga",
+    backdrops = TEX_ROOT .. "backdrops.tga",
+    overlays = TEX_ROOT .. "overlays.tga",
+    eggs = TEX_ROOT .. "eggs.tga",
+    pets = {
+        gryphon = TEX_ROOT .. "pet_gryphon.tga",
+        wyvern = TEX_ROOT .. "pet_wyvern.tga",
+        moonkin = TEX_ROOT .. "pet_moonkin.tga",
+        whelpling = TEX_ROOT .. "pet_whelpling.tga",
+        murloc = TEX_ROOT .. "pet_murloc.tga",
+    },
+}
+
+-- Row index (0-based) in eggs.tga (4 cols x 8 rows of 32x32).
+---@type table<AzerotchiEggChoice, integer>
+Assets.EGG_ROWS = {
+    gryphon = 0,
+    wyvern = 1,
+    moonkin = 2,
+    whelpling = 3,
+    murloc = 4,
+    mystery = 5,
+}
+
+-- Row index (0-based) in pet_<species>.tga (8 cols x 8 rows of 32x32).
+-- Cols 0..3 = baby, Cols 4..7 = adult.
+---@type table<AzerotchiAnimRow, integer>
+Assets.ANIM_ROWS = {
+    idle = 0,
+    happy = 1,
+    eat = 2,
+    sleep = 3,
+    scared = 4,
+    grumpy = 5,
+    walk = 6,
+    emote = 7,
+}
+
+-- Cell index (0..15) in overlays.tga (4x4 grid of 32x32).
+---@type table<AzerotchiOverlayId, integer>
+Assets.OVERLAY_CELLS = {
+    heart = 0,
+    snack = 1,
+    drink = 2,
+    zzz = 3,
+    grumpy = 4,
+    scared = 5,
+    music = 6,
+    quest = 7,
+    star = 8,
+    confetti = 9,
+    helm = 10,
+    wave = 11,
+    fish = 12,
+    sparkle = 13,
+    badge_egg = 14,
+    lock_open = 15,
+}
+
+-- Cell (col, row) in backdrops.tga (2x2 grid of 128x128).
+---@type table<AzerotchiBackdropId, { col: integer, row: integer }>
+Assets.BACKDROP_CELLS = {
+    forest = { col = 0, row = 0 },
+    inn = { col = 1, row = 0 },
+    snow = { col = 0, row = 1 },
+    dungeon = { col = 1, row = 1 },
+}
+
+-- Rich catalog of expressive reactions & base states so every WoW event feels distinct.
+---@type table<AzerotchiReactionId, AzerotchiReactionDef>
+Assets.REACTIONS = {
+    -- Persistent base states
+    idle = { anim = "idle", overlay = nil, motion = "none", fps = 3, duration = 0, priority = 0 },
+    happy = { anim = "happy", overlay = "sparkle", motion = "bob", fps = 5, duration = 0, priority = 0 },
+    sleep = { anim = "sleep", overlay = "zzz", motion = "breathe", fps = 2, duration = 0, priority = 0 },
+    grumpy = { anim = "grumpy", overlay = "grumpy", motion = "none", fps = 3, duration = 0, priority = 0 },
+    walk = { anim = "walk", overlay = nil, motion = "bob", fps = 6, duration = 0, priority = 0 },
+
+    -- Gameplay & emote one-shot reactions
+    eat = { anim = "eat", overlay = "snack", motion = "chomp", fps = 6, duration = 3.5, priority = 20 },
+    drink = { anim = "eat", overlay = "drink", motion = "chomp", fps = 5, duration = 3.5, priority = 20 },
+    death = { anim = "scared", overlay = "scared", motion = "shiver", fps = 8, duration = 5.0, priority = 50 },
+    falling = { anim = "scared", overlay = "scared", motion = "shiver", fps = 10, duration = 2.0, priority = 40 },
+    dungeon_clear = { anim = "happy", overlay = "confetti", motion = "victory_jump", fps = 8, duration = 6.0, priority = 60 },
+    boss_kill = { anim = "happy", overlay = "helm", motion = "hop", fps = 7, duration = 4.0, priority = 45 },
+    boss_pull = { anim = "emote", overlay = "helm", motion = "bob", fps = 6, duration = 3.0, priority = 35 },
+    quest_complete = { anim = "happy", overlay = "quest", motion = "hop", fps = 7, duration = 4.0, priority = 35 },
+    level_up = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 55 },
+    thanks = { anim = "emote", overlay = "heart", motion = "hop", fps = 6, duration = 3.0, priority = 25 },
+    wave = { anim = "emote", overlay = "wave", motion = "bob", fps = 6, duration = 3.0, priority = 25 },
+    dance = { anim = "emote", overlay = "music", motion = "dance", fps = 7, duration = 5.0, priority = 30 },
+    pet_boop = { anim = "happy", overlay = "heart", motion = "hop", fps = 7, duration = 3.0, priority = 30 },
+    fishing = { anim = "idle", overlay = "fish", motion = "bob", fps = 4, duration = 3.5, priority = 15 },
+    swimming = { anim = "walk", overlay = "fish", motion = "bob", fps = 5, duration = 3.0, priority = 15 },
+    hatch = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
+    evolve = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
+}
+
+---Returns texture path and UV texcoords for an egg frame (1..4).
+---@param species AzerotchiEggChoice
+---@param frameIndex integer
+---@return string texture
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+function Assets.GetEggTexCoords(species, frameIndex)
+    local row = Assets.EGG_ROWS[species] or Assets.EGG_ROWS.mystery
+    local col = ((frameIndex - 1) % 4)
+    local u1 = col / 4
+    local u2 = (col + 1) / 4
+    local v1 = row / 8
+    local v2 = (row + 1) / 8
+    return Assets.TEXTURES.eggs, u1, u2, v1, v2
+end
+
+---Returns texture path and UV texcoords for a baby or adult pet frame (1..4).
+---@param species AzerotchiSpeciesId
+---@param stage "baby"|"adult"
+---@param animRow AzerotchiAnimRow
+---@param frameIndex integer
+---@param flipX? boolean
+---@return string texture
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+function Assets.GetPetTexCoords(species, stage, animRow, frameIndex, flipX)
+    local tex = Assets.TEXTURES.pets[species] or Assets.TEXTURES.pets.gryphon
+    local row = Assets.ANIM_ROWS[animRow] or 0
+    local colBase = (stage == "adult") and 4 or 0
+    local col = colBase + ((frameIndex - 1) % 4)
+    local u1 = col / 8
+    local u2 = (col + 1) / 8
+    local v1 = row / 8
+    local v2 = (row + 1) / 8
+    if flipX then
+        return tex, u2, u1, v1, v2
+    end
+    return tex, u1, u2, v1, v2
+end
+
+---Returns texture path and UV texcoords for a 32x32 reaction overlay icon.
+---@param overlayId AzerotchiOverlayId
+---@return string? texture
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+function Assets.GetOverlayTexCoords(overlayId)
+    local idx = Assets.OVERLAY_CELLS[overlayId]
+    if idx == nil then
+        return nil, 0, 1, 0, 1
+    end
+    local col = idx % 4
+    local row = math.floor(idx / 4)
+    return Assets.TEXTURES.overlays, col / 4, (col + 1) / 4, row / 4, (row + 1) / 4
+end
+
+---Returns texture path and UV texcoords for a 128x128 zone backdrop.
+---@param backdropId AzerotchiBackdropId
+---@return string texture
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+function Assets.GetBackdropTexCoords(backdropId)
+    local cell = Assets.BACKDROP_CELLS[backdropId] or Assets.BACKDROP_CELLS.forest
+    return Assets.TEXTURES.backdrops, cell.col / 2, (cell.col + 1) / 2, cell.row / 2, (cell.row + 1) / 2
+end

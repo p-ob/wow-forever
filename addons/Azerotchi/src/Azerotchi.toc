@@ -10,6 +10,8 @@
 
 Species.lua
 Sim.lua
+Assets.lua
+Animator.lua
 Store.lua
 Commands.lua
 Init.lua
