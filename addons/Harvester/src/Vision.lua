@@ -32,12 +32,15 @@ local CORE_CVARS = {
     { name = "SoftTargetWithLocked", value = "2", minValue = 2 },
     { name = "SoftTargetInteractOnlyInRange", value = "0" },
     { name = "SoftTargetInteractRangeIsHard", value = "0" },
-    { name = "SoftTargetNameplateInteract", value = "1" },
-    { name = "SoftTargetNameplateSize", value = "56", minValue = 56 },
-    { name = "SoftTargetWorldtextSize", value = "48", minValue = 48 },
-    { name = "SoftTargetWorldtextNearScale", value = "1.5", minValue = 1.5 },
     { name = "Outline", value = "2", minValue = 2 },
     { name = "graphicsOutlineMode", value = "2", minValue = 2 },
+}
+
+-- Temporary CVars applied ONLY while soft-targeting a matching harvestable node,
+-- and restored immediately when soft-interact leaves the node (so NPCs/quest givers stay untouched).
+local NODE_BOOST_CVARS = {
+    { name = "SoftTargetNameplateInteract", value = "1" },
+    { name = "SoftTargetNameplateSize", value = "56", minValue = 56 },
 }
 
 -- Optional ground-clutter CVars to clear decorative grass/flowers while farming.
@@ -70,6 +73,8 @@ local SOFT_INTERACT_KEYWORDS = {
 local enabled = false
 ---@type table<string, string>
 local savedCVars = {}
+---@type table<string, string>
+local savedNodeBoostCVars = {}
 local calloutFrame = nil
 local proximityRingFrame = nil
 local nodeHighlightFrame = nil
@@ -148,6 +153,38 @@ local function restoreCVarSpec(spec)
     if prev ~= nil then
         setCVar(spec.name, prev)
         savedCVars[spec.name] = nil
+    end
+end
+
+local function applyNodeBoostCVars()
+    if isPlayerInCombat() then
+        return
+    end
+    for i = 1, #NODE_BOOST_CVARS do
+        local spec = NODE_BOOST_CVARS[i]
+        if savedNodeBoostCVars[spec.name] == nil then
+            local cur = getCVar(spec.name)
+            if cur ~= nil then
+                local shouldApply = true
+                if spec.minValue ~= nil then
+                    local curNum = tonumber(cur)
+                    if curNum and curNum >= spec.minValue then
+                        shouldApply = false
+                    end
+                end
+                if shouldApply and cur ~= spec.value then
+                    savedNodeBoostCVars[spec.name] = cur
+                    setCVar(spec.name, spec.value)
+                end
+            end
+        end
+    end
+end
+
+local function restoreNodeBoostCVars()
+    for name, prev in pairs(savedNodeBoostCVars) do
+        setCVar(name, prev)
+        savedNodeBoostCVars[name] = nil
     end
 end
 
@@ -374,6 +411,7 @@ end
 local function dismissNodeHighlight(keepPending)
     if not keepPending then
         activeHighlight = nil
+        restoreNodeBoostCVars()
     end
     highlightPulse = 0
     if nodeHighlightFrame then
@@ -444,6 +482,7 @@ end
 ---@return boolean
 local function attachNodeHighlight(category, icon)
     activeHighlight = { category = category, icon = icon }
+    applyNodeBoostCVars()
     local plate = getSafeSoftInteractPlate()
     if not plate then
         if nodeHighlightFrame then
@@ -683,6 +722,7 @@ function Vision.GetNodeHighlightFrame()
 end
 
 local function restoreAllCVars()
+    restoreNodeBoostCVars()
     for name, prev in pairs(savedCVars) do
         setCVar(name, prev)
         savedCVars[name] = nil

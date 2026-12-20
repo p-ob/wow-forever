@@ -1370,10 +1370,10 @@ return function(T)
                 T.assertEqual(state.cvars.SoftTargetWithLocked, "2", "allows soft-interact with locked target")
                 T.assertEqual(state.cvars.SoftTargetInteractOnlyInRange, "0", "clears SoftTargetInteractOnlyInRange")
                 T.assertEqual(state.cvars.SoftTargetInteractRangeIsHard, "0", "clears SoftTargetInteractRangeIsHard")
-                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "1", "enables SoftTargetNameplateInteract")
-                T.assertEqual(state.cvars.SoftTargetNameplateSize, "56", "boosts SoftTargetNameplateSize")
-                T.assertEqual(state.cvars.SoftTargetWorldtextSize, "48", "boosts SoftTargetWorldtextSize")
-                T.assertEqual(state.cvars.SoftTargetWorldtextNearScale, "1.5", "boosts SoftTargetWorldtextNearScale")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "keeps SoftTargetNameplateInteract untouched globally")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "keeps SoftTargetNameplateSize untouched globally")
+                T.assertEqual(state.cvars.SoftTargetWorldtextSize, "32", "keeps SoftTargetWorldtextSize untouched")
+                T.assertEqual(state.cvars.SoftTargetWorldtextNearScale, "1.0", "keeps SoftTargetWorldtextNearScale untouched")
                 T.assertEqual(state.cvars.Outline, "3", "preserves higher Outline setting")
                 T.assertEqual(state.cvars.groundEffectDensity, "128", "clutter untouched while opt-in is off")
 
@@ -1402,10 +1402,6 @@ return function(T)
                 T.assertEqual(state.cvars.SoftTargetInteract, "1", "restores SoftTargetInteract")
                 T.assertEqual(state.cvars.SoftTargetIconGameObject, "0", "restores SoftTargetIconGameObject")
                 T.assertEqual(state.cvars.SoftTargetInteractArc, "0", "restores SoftTargetInteractArc")
-                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "restores SoftTargetNameplateInteract")
-                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "restores SoftTargetNameplateSize")
-                T.assertEqual(state.cvars.SoftTargetWorldtextSize, "32", "restores SoftTargetWorldtextSize")
-                T.assertEqual(state.cvars.SoftTargetWorldtextNearScale, "1.0", "restores SoftTargetWorldtextNearScale")
                 T.assertEqual(state.cvars.Outline, "3", "Outline remains untouched")
 
                 -- Clutter reduction never raises already-lower clutter CVars
@@ -1530,6 +1526,8 @@ return function(T)
                 local hit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-300")
                 T.assertTrue(hit ~= nil, "node resolved before nameplate arrives")
                 T.assertEqual(ns.Vision.GetNodeHighlightFrame(), nil, "no highlight frame shown until plate exists")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "1", "enables SoftTargetNameplateInteract while on a harvestable node")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "56", "boosts SoftTargetNameplateSize while on a harvestable node")
 
                 state.softInteractPlate = plate
                 ns.Vision.OnNamePlateAdded("softinteract")
@@ -1545,15 +1543,27 @@ return function(T)
                 ns.Vision.OnNamePlateAdded("softinteract")
                 T.assertEqual(hl:IsShown(), true, "highlight re-attaches when plate reappears")
 
-                -- Starting a gather cast dismisses the highlight
+                -- Starting a gather cast dismisses the highlight and restores node-only CVars
                 ns.Vision.OnSpellCastSent("player", 2575)
                 T.assertEqual(hl:IsShown(), false, "highlight dismisses when mining begins")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "restores SoftTargetNameplateInteract after mining starts")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "restores SoftTargetNameplateSize after mining starts")
+
+                -- Soft-targeting an NPC leaves nameplate CVars completely untouched
+                state.softInteractName = "Peacekeeper"
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-300", "Creature-0-1-400")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "NPC soft-interact does not enable SoftTargetNameplateInteract")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "NPC soft-interact does not scale SoftTargetNameplateSize")
 
                 -- Forbidden nameplate is gracefully ignored without errors
                 plate.forbidden = true
+                state.softInteractName = "Copper Vein"
                 state.now = state.now + 5
-                ns.Vision.OnSoftInteractChanged("GameObject-0-1-300", "GameObject-0-1-301")
+                ns.Vision.OnSoftInteractChanged("Creature-0-1-400", "GameObject-0-1-301")
                 T.assertEqual(hl:IsShown(), false, "forbidden softinteract plate is skipped safely")
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-301", nil)
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "restores SoftTargetNameplateInteract when target clears")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "restores SoftTargetNameplateSize when target clears")
             end,
         },
         {
