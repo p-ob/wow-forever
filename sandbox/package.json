@@ -1,0 +1,13 @@
+{
+  "name": "wow-forever-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local interactive WoW: Forever addon sandbox and Admin Console powered by @wowlua/web",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@wowlua/web": "https://github.com/DomenikIrrgang/wowlua/releases/download/v0.13.17/wowlua-web-0.13.17.tgz"
+  }
+}
