@@ -70,6 +70,8 @@ local function defaultSettings()
         quietInCombat = true,
         soundChannel = "SFX",
         minimized = false,
+        lockPosition = false,
+        combatShellMode = "stay",
         showMinimapButton = true,
         minimapAngle = 195,
         shellScale = 1.0,

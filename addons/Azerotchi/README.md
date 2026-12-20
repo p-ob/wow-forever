@@ -16,9 +16,9 @@ Everything in Azerotchi is clickable—no slash commands required:
 - **Minimap Button:** Left-click to show or hide your companion shell anytime; Right-click to open the Quick Menu; drag to reposition around the Minimap.
 - **Care Buttons (bottom of the shell):** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap**.
 - **Shell Rim Buttons:** Open your **Menagerie**, open the **Quick Menu / Settings** (Right-click jumps straight to AddOn Settings), **Minimize** to a compact badge, or **Let Out / Call Home** to toggle free-range roaming.
-- **Right-Click Anywhere:** Right-click the shell, minimized badge, or Minimap button for the Quick Menu (Let Out / Call Home, Minimize, Menagerie, Adopt New Egg, AddOn Settings, Show/Hide).
+- **Right-Click Anywhere:** Right-click the shell, minimized badge, or Minimap button for the Quick Menu (Let Out / Call Home, Minimize, Menagerie, Adopt New Egg, Lock/Unlock Position, AddOn Settings, Show/Hide).
 - **Roaming Pet:** Left-click to boop your roaming companion; Right-click to call them back into their shell.
-- **AddOn Settings:** Configure roaming, combat auto-contain, scale, minimap button, and sound effects under **Esc → Options → AddOns → Azerotchi**.
+- **AddOn Settings:** Configure roaming, combat shell behavior (Stay, Fade click-through, Minimize, or Hide), position lock, scale, minimap button, and sound effects under **Esc → Options → AddOns → Azerotchi**.
 
 *(Optional slash commands are also available via `/azerotchi` or `/tchi`—type `/tchi help` for the list.)*
 

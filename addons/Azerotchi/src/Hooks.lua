@@ -788,10 +788,16 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         if ns.RoamUI then
             ns.RoamUI.OnCombatStart(now)
         end
+        if ns.ShellUI and ns.ShellUI.OnCombatStart then
+            ns.ShellUI.OnCombatStart()
+        end
     elseif event == "PLAYER_REGEN_ENABLED" then
         state.inCombat = false
         if ns.RoamUI then
             ns.RoamUI.OnCombatEnd(now)
+        end
+        if ns.ShellUI and ns.ShellUI.OnCombatEnd then
+            ns.ShellUI.OnCombatEnd()
         end
     elseif event == "ENCOUNTER_START" then
         triggerVisual("boss_pull")
