@@ -953,6 +953,105 @@ function buildOverlays() {
     t.rect(24, 6, 1, 3, hex("#ffffff"));
   });
 
+  // 24: gear_tank (Winged steel battle helm + mini buckler crest)
+  cell(24, (t) => {
+    // Steel dome helm
+    t.ellipse(16, 18, 9, 7, hex("#8a97ad"));
+    t.ellipse(15, 16, 7, 5, hex("#b6c4db"));
+    t.rect(14, 10, 4, 14, hex("#e8b83a")); // golden crest
+    t.rect(7, 21, 18, 3, hex("#6a768c")); // brow guard
+    // Little side wings
+    t.rect(3, 13, 4, 4, hex("#eef5ff"));
+    t.rect(4, 11, 3, 3, hex("#ffffff"));
+    t.rect(25, 13, 4, 4, hex("#eef5ff"));
+    t.rect(25, 11, 3, 3, hex("#ffffff"));
+    // Tiny buckler badge on right side
+    t.ellipse(26, 24, 4, 4, hex("#8c5a2b"));
+    t.ellipse(26, 24, 2, 2, hex("#e8b83a"));
+  });
+
+  // 25: gear_healer (Radiant golden healer halo + light sparkles)
+  cell(25, (t) => {
+    for (let y = 10; y <= 22; y++) {
+      for (let x = 5; x <= 27; x++) {
+        const dx = (x - 16) / 9.5;
+        const dy = (y - 16) / 3.8;
+        const d = Math.hypot(dx, dy);
+        if (d <= 1.05 && d >= 0.62) {
+          t.rect(x, y, 1, 1, y < 16 ? hex("#fff3a6") : hex("#ffd233"));
+        }
+      }
+    }
+    // Twinkling holy light sparkles
+    t.rect(6, 7, 3, 1, hex("#ffffff"));
+    t.rect(7, 6, 1, 3, hex("#ffffff"));
+    t.rect(23, 8, 3, 1, hex("#fff2a6"));
+    t.rect(24, 7, 1, 3, hex("#fff2a6"));
+    t.rect(15, 5, 2, 2, hex("#ffffff"));
+  });
+
+  // 26: gear_caster (Pointy arcane wizard hat + glowing star)
+  cell(26, (t) => {
+    // Wide brim
+    t.ellipse(16, 22, 12, 3, hex("#3b2d75"));
+    t.rect(6, 20, 20, 2, hex("#e8b83a")); // gold hatband
+    // Pointed cone curving slightly right
+    for (let i = 0; i < 14; i++) {
+      const w = Math.max(1, Math.round(8 - i * 0.55));
+      const shift = Math.round(i * 0.25);
+      t.rect(16 - w + shift, 20 - i, w * 2 + 1, 1, i % 3 === 0 ? hex("#4d3b94") : hex("#3b2d75"));
+    }
+    // Glowing cyan arcane star on hat front
+    t.rect(14, 15, 3, 1, hex("#7be8ff"));
+    t.rect(15, 14, 1, 3, hex("#ffffff"));
+    // Tip sparkle
+    t.rect(21, 5, 2, 2, hex("#ffe45c"));
+  });
+
+  // 27: gear_hunter (Feathered green ranger cap + crimson feather)
+  cell(27, (t) => {
+    // Forest-green ranger hood/cap
+    t.ellipse(15, 19, 9, 6, hex("#2d6e3e"));
+    t.ellipse(14, 17, 7, 4, hex("#3f8f52"));
+    t.rect(6, 21, 18, 3, hex("#593a20")); // leather trim
+    t.rect(13, 21, 4, 3, hex("#d9a236")); // brass clasp
+    // Bold crimson feather tucked on right
+    t.line(21, 18, 27, 8, hex("#e63946"));
+    t.line(22, 18, 28, 9, hex("#ff6b6b"));
+    t.rect(26, 7, 2, 2, hex("#fff2cc"));
+  });
+
+  // 28: gear_dualwield (Crimson rogue bandana + glinting twin daggers)
+  cell(28, (t) => {
+    // Crimson headband + trailing knot tails
+    t.rect(6, 17, 18, 5, hex("#b8252f"));
+    t.rect(7, 18, 16, 2, hex("#e63946"));
+    t.rect(24, 18, 4, 2, hex("#991c24"));
+    t.rect(26, 20, 3, 3, hex("#b8252f"));
+    t.rect(23, 21, 3, 3, hex("#e63946"));
+    // Crossed mini steel daggers crest on center
+    t.line(11, 12, 20, 21, hex("#d9e4f5"));
+    t.line(20, 12, 11, 21, hex("#d9e4f5"));
+    t.rect(10, 11, 2, 2, hex("#ffffff"));
+    t.rect(20, 11, 2, 2, hex("#ffffff"));
+  });
+
+  // 29: gear_twohand (Horned iron berserker helm + gold trim)
+  cell(29, (t) => {
+    // Iron dome
+    t.ellipse(16, 19, 9, 6, hex("#5c6370"));
+    t.ellipse(16, 17, 7, 4, hex("#7d8696"));
+    t.rect(7, 21, 18, 3, hex("#d9a236")); // gold rim
+    t.rect(15, 13, 2, 11, hex("#d9a236")); // noseguard
+    // Curved ivory horns on both sides
+    t.rect(4, 15, 4, 3, hex("#f5ebd6"));
+    t.rect(3, 12, 3, 4, hex("#ffffff"));
+    t.rect(4, 10, 2, 2, hex("#e3d4b8"));
+    t.rect(24, 15, 4, 3, hex("#f5ebd6"));
+    t.rect(26, 12, 3, 4, hex("#ffffff"));
+    t.rect(26, 10, 2, 2, hex("#e3d4b8"));
+  });
+
   return sheet;
 }
 

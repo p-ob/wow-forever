@@ -17,6 +17,7 @@ local state = {
     chkAutoContain = nil,
     chkMinimized = nil,
     chkLockPosition = nil,
+    chkCombatGear = nil,
     chkMinimap = nil,
     chkSound = nil,
     chkQuietCombat = nil,
@@ -243,7 +244,14 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkMinimap = createCheckbox(p, PAD, -368, "Show Minimap Button (Left-click toggle, Right-click quick menu)", function(checked)
+    state.chkCombatGear = createCheckbox(p, PAD, -368, "Equip Role / Gear Outfit in Combat (helm, halo, wizard hat, etc.)", function(checked)
+        ns.Store.GetSettings().combatGearEnabled = checked
+        if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+            ns.Hooks.SyncPersistentReaction()
+        end
+    end)
+
+    state.chkMinimap = createCheckbox(p, PAD, -390, "Show Minimap Button (Left-click toggle, Right-click quick menu)", function(checked)
         if ns.MinimapButton then
             ns.MinimapButton.SetShown(checked)
         else
@@ -252,13 +260,13 @@ local function buildCanvasPanel()
     end)
 
     local combatLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    combatLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -396)
+    combatLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -418)
     combatLbl:SetText("Shell in Combat:")
 
     state.combatShellButtons = {}
     for i = 1, #COMBAT_SHELL_OPTIONS do
         local opt = COMBAT_SHELL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 70, -392, 64, opt.label, function()
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 70, -414, 64, opt.label, function()
             ns.Store.GetSettings().combatShellMode = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyCombatState() end
             SettingsUI.Refresh()
@@ -268,13 +276,13 @@ local function buildCanvasPanel()
     end
 
     local scaleLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -424)
+    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -446)
     scaleLbl:SetText("Shell Scale:")
 
     state.scaleButtons = {}
     for i = 1, #SCALE_OPTIONS do
         local opt = SCALE_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 58, -420, 52, opt.label, function()
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 58, -442, 52, opt.label, function()
             ns.Store.GetSettings().shellScale = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyScale() end
             SettingsUI.Refresh()
@@ -285,28 +293,28 @@ local function buildCanvasPanel()
 
     -- Section 4: Sound Effects
     local secAudio = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -454)
+    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -474)
     secAudio:SetText("Sound Effects")
 
-    state.chkSound = createCheckbox(p, PAD, -474, "Enable Companion Sound Effects & Voices", function(checked)
+    state.chkSound = createCheckbox(p, PAD, -494, "Enable Companion Sound Effects & Voices", function(checked)
         ns.Store.GetSettings().soundEnabled = checked
         if checked and ns.Sound then
             ns.Sound.PlayVoice("happy", { manual = true })
         end
     end)
 
-    state.chkQuietCombat = createCheckbox(p, PAD, -496, "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
+    state.chkQuietCombat = createCheckbox(p, PAD, -516, "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
         ns.Store.GetSettings().quietInCombat = checked
     end)
 
     local chLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -524)
+    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -542)
     chLbl:SetText("Audio Channel:")
 
     state.channelButtons = {}
     for i = 1, #CHANNEL_OPTIONS do
         local opt = CHANNEL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, -520, 58, opt.label, function()
+        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, -538, 58, opt.label, function()
             ns.Store.GetSettings().soundChannel = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             SettingsUI.Refresh()
@@ -315,16 +323,16 @@ local function buildCanvasPanel()
         state.channelButtons[i] = ctl
     end
 
-    createPillButton(p, PAD + 292, -520, 86, "Test Voice", function()
+    createPillButton(p, PAD + 292, -538, 86, "Test Voice", function()
         if ns.Sound then ns.Sound.PlayVoice("happy", { manual = true }) end
     end)
 
     -- Quick Action Buttons
-    createPillButton(p, PAD, -554, 130, "Open Menagerie", function()
+    createPillButton(p, PAD, -570, 130, "Open Menagerie", function()
         if ns.MenagerieUI then ns.MenagerieUI.Show() end
     end)
 
-    createPillButton(p, PAD + 140, -554, 130, "Reset Shell Position", function()
+    createPillButton(p, PAD + 140, -570, 130, "Reset Shell Position", function()
         local s = ns.Store.GetSettings()
         s.point = nil
         s.relPoint = nil
@@ -387,6 +395,7 @@ function SettingsUI.Refresh()
     if state.chkAutoContain then state.chkAutoContain.SetChecked(s.autoContainInCombat) end
     if state.chkMinimized then state.chkMinimized.SetChecked(s.minimized) end
     if state.chkLockPosition then state.chkLockPosition.SetChecked(s.lockPosition) end
+    if state.chkCombatGear then state.chkCombatGear.SetChecked(s.combatGearEnabled ~= false) end
     if state.chkMinimap then state.chkMinimap.SetChecked(s.showMinimapButton ~= false) end
     if state.chkSound then state.chkSound.SetChecked(s.soundEnabled ~= false) end
     if state.chkQuietCombat then state.chkQuietCombat.SetChecked(s.quietInCombat ~= false) end

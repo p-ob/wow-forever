@@ -1412,5 +1412,81 @@ return function(T)
                 _G.InCombatLockdown = nil
             end,
         },
+        {
+            name = "Combat outfits resolve from player gear/role, equip on pull, swap on equipment change, and stow after combat",
+            fn = function()
+                local ns = loadAzerotchi({ now = 970000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 970000)
+                pet.stage = "baby"
+
+                -- Pure loadout resolution across all 6 archetypes
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ offEquipLoc = "INVTYPE_SHIELD", classFile = "WARRIOR" }), "combat_tank", "shield -> combat_tank")
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ role = "TANK", classFile = "DRUID" }), "combat_tank", "TANK role -> combat_tank")
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ role = "HEALER", classFile = "PALADIN" }), "combat_healer", "HEALER role -> combat_healer")
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ classFile = "HUNTER" }), "combat_hunter", "Hunter -> combat_hunter")
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ rangedClassID = 2, rangedSubClassID = 2, classFile = "WARRIOR" }), "combat_hunter", "Bow equipped -> combat_hunter")
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ mainClassID = 2, offClassID = 2, classFile = "ROGUE" }), "combat_dualwield", "Dual weapons -> combat_dualwield")
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ mainSubClassID = 10, classFile = "MAGE" }), "combat_caster", "Staff Mage -> combat_caster")
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ mainSubClassID = 10, classFile = "PRIEST" }), "combat_healer", "Staff Priest -> combat_healer")
+                T.assertEqual(ns.Hooks.ResolveCombatLoadout({ mainEquipLoc = "INVTYPE_2HWEAPON", classFile = "WARRIOR" }), "combat_twohand", "2H Warrior -> combat_twohand")
+
+                -- Live slot inspection via GetInventoryItemID + C_Item.GetItemInfoInstant
+                local equipped = { [16] = 1001, [17] = 1002 }
+                local items = {
+                    [1001] = { equipLoc = "INVTYPE_WEAPON", classID = 2, subClassID = 7 },
+                    [1002] = { equipLoc = "INVTYPE_SHIELD", classID = 4, subClassID = 6 },
+                    [1003] = { equipLoc = "INVTYPE_2HWEAPON", classID = 2, subClassID = 10 },
+                }
+                _G.UnitClass = function() return "Warrior", "WARRIOR" end
+                _G.UnitGroupRolesAssigned = function() return "NONE" end
+                _G.GetInventoryItemID = function(_, slot) return equipped[slot] end
+                _G.C_Item = {
+                    GetItemInfoInstant = function(id)
+                        local it = items[id]
+                        if not it then return nil end
+                        return id, "", "", it.equipLoc, 0, it.classID, it.subClassID
+                    end,
+                }
+
+                T.assertEqual(ns.Hooks.RefreshCombatLoadout(), "combat_tank", "inspects live shield into combat_tank")
+
+                -- Entering combat equips outfit; leaving combat stows it
+                local triggered = {}
+                ns.Hooks.OnReaction = function(id) triggered[#triggered + 1] = id end
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "combat_tank", "equips combat_tank on pull")
+                T.assertEqual(triggered[#triggered], "combat_tank", "triggers combat_tank visual")
+
+                -- Swapping to a staff as a Mage mid-combat updates outfit live
+                _G.UnitClass = function() return "Mage", "MAGE" end
+                equipped = { [16] = 1003 }
+                ns.Hooks.HandleEvent("PLAYER_EQUIPMENT_CHANGED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "combat_caster", "swaps to combat_caster live on equipment change")
+
+                -- Disabling combatGearEnabled mid-combat immediately clears displayed outfit; re-enabling equips and stows cleanly after combat
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+                ns.ShellUI.TriggerReaction("combat_caster", 0)
+                ns.Store.GetSettings().combatGearEnabled = false
+                ns.Hooks.SyncPersistentReaction()
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "combatGearEnabled=false suppresses combat outfit")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "disabling combatGearEnabled clears displayed outfit immediately")
+
+                ns.Store.GetSettings().combatGearEnabled = true
+                ns.Hooks.SyncPersistentReaction()
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "combat_caster", "re-enabling combatGearEnabled mid-combat equips outfit")
+
+                -- Leaving combat stows combat outfit from both Hooks and ShellUI
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "stows combat outfit when leaving combat")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "clears displayed outfit on ShellUI after combat ends")
+
+                _G.UnitClass = nil
+                _G.UnitGroupRolesAssigned = nil
+                _G.GetInventoryItemID = nil
+                _G.C_Item = nil
+            end,
+        },
     })
 end
