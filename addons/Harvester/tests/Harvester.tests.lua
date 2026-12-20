@@ -354,6 +354,12 @@ local function loadHarvester(overrides)
     _G.GetPlayerFacing = function()
         return state.facing
     end
+    _G.UnitIsGhost = function(unit)
+        if unit == "player" then
+            return state.isGhost == true
+        end
+        return false
+    end
     _G.GetProfessions = function()
         local ids = {}
         for i = 1, #state.profs do
@@ -889,6 +895,12 @@ return function(T)
                 -- Within 300 yd -> visible; beyond 300 yd -> hidden
                 T.assertTrue(ns.Store.IsNodeVisibleAt(nearNode, 1429, 0.50, 0.50), "100 yd node is visible")
                 T.assertFalse(ns.Store.IsNodeVisibleAt(farNode, 1429, 0.50, 0.50), "500 yd node is hidden")
+
+                -- Walking within 25 yd as a ghost does not mark the node visited
+                state.isGhost = true
+                T.assertFalse(ns.Store.CheckProximityVisits(1429, 0.545, 0.50), "ghost does not mark nodes visited on corpse run")
+                T.assertFalse(ns.Store.IsVisited(nearNode.id), "node remains unvisited while player is a ghost")
+                state.isGhost = false
 
                 -- Walking within 25 yd marks it visited and hides its pin
                 local changed = ns.Store.CheckProximityVisits(1429, 0.545, 0.50)
@@ -1832,6 +1844,17 @@ return function(T)
                 state.now = state.now + 5
                 ns.Vision.OnCombatEnd()
                 T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "leaving combat brings proximity ring back online")
+
+                -- Ghost form (corpse run) pauses/hides proximity ring without burning cooldowns, and resumes on resurrect
+                state.isGhost = true
+                ns.Vision.OnGhostStateChanged()
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), false, "becoming a ghost hides proximity ring")
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alerts suppressed while player is a ghost")
+
+                state.now = state.now + 5
+                state.isGhost = false
+                ns.Vision.OnGhostStateChanged()
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "resurrecting from ghost brings proximity ring back online")
 
                 -- Slash commands configure alert range and toggle
                 ns.Commands.Handle("vision alert 120")

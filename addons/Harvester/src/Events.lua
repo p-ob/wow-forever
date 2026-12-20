@@ -32,6 +32,8 @@ eventFrame:RegisterEvent("CHAT_MSG_ADDON")
 eventFrame:RegisterEvent("PLAYER_SOFT_INTERACT_CHANGED")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("PLAYER_ALIVE")
+eventFrame:RegisterEvent("PLAYER_UNGHOST")
 eventFrame:RegisterEvent("PLAYER_LOGOUT")
 
 local tooltipHooked = false
@@ -101,6 +103,10 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if ns.Vision and ns.Vision.OnCombatEnd then
             ns.Vision.OnCombatEnd()
+        end
+    elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+        if ns.Vision and ns.Vision.OnGhostStateChanged then
+            ns.Vision.OnGhostStateChanged()
         end
     elseif event == "PLAYER_LOGOUT" then
         if ns.FarmHUD.IsEnabled() then

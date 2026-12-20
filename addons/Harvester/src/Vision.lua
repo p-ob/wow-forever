@@ -92,6 +92,10 @@ local function isPlayerInCombat()
         or Safe.TryBool(InCombatLockdown) == true
 end
 
+local function isPlayerGhost()
+    return Safe.TryBool(UnitIsGhost, "player") == true
+end
+
 local function getCVar(name)
     if not C_CVar or not C_CVar.GetCVar then
         return nil
@@ -456,6 +460,24 @@ function Vision.OnCombatEnd()
     Vision.CheckProximityAlert()
 end
 
+function Vision.OnGhostStateChanged()
+    if isPlayerGhost() then
+        -- Refund cooldowns for spots currently shown on the ring so they can alert
+        -- normally once the player recovers their body.
+        if activeProximityCluster and activeProximityCluster.nodes then
+            for i = 1, #activeProximityCluster.nodes do
+                local id = activeProximityCluster.nodes[i].id
+                if id then
+                    alertedNodes[id] = nil
+                end
+            end
+        end
+        dismissProximityRing()
+    else
+        Vision.CheckProximityAlert()
+    end
+end
+
 ---@param unit string?
 ---@param spellID integer?
 function Vision.OnSpellCastSent(unit, spellID)
@@ -792,7 +814,7 @@ end
 ---@param py number?
 ---@return HarvesterCompassArrow[]?
 function Vision.UpdateProximityCompass(mapID, px, py)
-    if isPlayerInCombat() then
+    if isPlayerInCombat() or isPlayerGhost() then
         dismissProximityRing()
         return nil
     end
@@ -903,7 +925,10 @@ function Vision.CheckProximityAlert(mapID, px, py)
     if db.proximityAlert == false then
         return nil
     end
-    if isPlayerInCombat() then
+    if isPlayerInCombat() or isPlayerGhost() then
+        if proximityRingFrame and proximityRingFrame:IsShown() then
+            dismissProximityRing()
+        end
         return nil
     end
 
