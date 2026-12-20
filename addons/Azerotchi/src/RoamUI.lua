@@ -391,22 +391,6 @@ local function buildRoamFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, nil) end
     end)
 
-    f:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        local pet = ns.Store.GetActivePet()
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(pet and pet.name or "Azerotchi", 1, 0.88, 0.45)
-        if state.currentPerch then
-            GameTooltip:AddLine("Perching on: " .. state.currentPerch.label, 0.72, 0.88, 1.0)
-        end
-        GameTooltip:AddLine("Left-click: Pet / Boop", 0.9, 0.93, 0.98)
-        GameTooltip:AddLine("Right-click: Return to shell", 0.9, 0.93, 0.98)
-        GameTooltip:Show()
-    end)
-    f:SetScript("OnLeave", function()
-        if GameTooltip then GameTooltip:Hide() end
-    end)
-
     f:SetScript("OnUpdate", function(_, dt)
         RoamUI.Step(dt)
     end)
