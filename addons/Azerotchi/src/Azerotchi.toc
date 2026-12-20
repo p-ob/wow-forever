@@ -15,6 +15,7 @@ Animator.lua
 Sound.lua
 Store.lua
 ShellUI.lua
+MinimapButton.lua
 RoamUI.lua
 AdoptionUI.lua
 MenagerieUI.lua

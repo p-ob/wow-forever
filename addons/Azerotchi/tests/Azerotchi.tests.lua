@@ -54,9 +54,11 @@ local function loadAzerotchi(opts)
             SetTexture = function(self, t) self.texture = t end,
             SetTexCoord = function(self, u1, u2, v1, v2) self.uv = { u1, u2, v1, v2 } end,
             SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+            SetBlendMode = function() end,
             SetAlpha = function(self, a) self.alpha = a end,
             Show = function(self) self.shown = true end,
             Hide = function(self) self.shown = false end,
+            SetShown = function(self, v) self.shown = v == true end,
             IsShown = function(self) return self.shown end,
         }
     end
@@ -78,6 +80,7 @@ local function loadAzerotchi(opts)
         SetOwner = function() end,
         SetText = function() end,
         AddLine = function() end,
+        AddDoubleLine = function() end,
         Show = function() end,
         Hide = function() end,
     }
@@ -86,6 +89,7 @@ local function loadAzerotchi(opts)
             name = name,
             shown = true,
             scale = 1,
+            frameLevel = 1,
             text = "",
             events = {},
             scripts = {},
@@ -95,6 +99,10 @@ local function loadAzerotchi(opts)
             SetWidth = function() end,
             SetHeight = function() end,
             SetScale = function(self, sc) self.scale = sc end,
+            SetFrameStrata = function() end,
+            SetFrameLevel = function(self, lvl) self.frameLevel = lvl end,
+            GetFrameLevel = function(self) return self.frameLevel end,
+            SetAllPoints = function() end,
             SetPoint = function() end,
             ClearAllPoints = function() end,
             GetPoint = function() return "CENTER", _G.UIParent, "CENTER", 0, 0 end,
@@ -102,7 +110,7 @@ local function loadAzerotchi(opts)
             EnableMouse = function() end,
             SetClampedToScreen = function() end,
             RegisterForDrag = function() end,
-            RegisterForClicks = function() end,
+            RegisterForClicks = function(self, ...) self.clickButtons = { ... } end,
             SetAutoFocus = function() end,
             SetMaxLetters = function() end,
             SetFontObject = function() end,
@@ -111,6 +119,7 @@ local function loadAzerotchi(opts)
             ClearFocus = function() end,
             Show = function(self) self.shown = true end,
             Hide = function(self) self.shown = false end,
+            SetShown = function(self, v) self.shown = v == true end,
             IsShown = function(self) return self.shown end,
             CreateTexture = function() return makeMockTex() end,
             CreateFontString = function() return makeMockFS() end,
@@ -131,6 +140,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/Sound.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Store.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/ShellUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/MinimapButton.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/RoamUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
@@ -1167,6 +1177,49 @@ return function(T)
                 T.assertFalse(ns.Sound.Play("fanfare", { manual = true, milestone = true, now = 800030 }), "mute blocks all SFX")
 
                 _G.PlaySoundFile = nil
+            end,
+        },
+        {
+            name = "MinimapButton toggles shell, opens quick menu on right-click, and respects showMinimapButton setting",
+            fn = function()
+                local prevMinimap = _G.Minimap
+                _G.Minimap = {
+                    GetWidth = function() return 140 end,
+                    GetCenter = function() return 1200, 700 end,
+                    GetEffectiveScale = function() return 1 end,
+                }
+                local ns, env = loadAzerotchi({ now = 900000 })
+                ns.Store.AdoptEgg("gryphon", "Pip", 900000)
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+                ns.MinimapButton.Init()
+
+                T.assertTrue(ns.MinimapButton.IsShown(), "minimap button shown by default")
+                local mmBtn = env.frames["AzerotchiMinimapButton"]
+                T.assertNotNil(mmBtn, "minimap button frame created")
+
+                -- Left-click hides then shows shell
+                mmBtn.scripts.OnClick(mmBtn, "LeftButton")
+                T.assertFalse(ns.ShellUI.IsShown(), "left-click hides shell")
+                mmBtn.scripts.OnClick(mmBtn, "LeftButton")
+                T.assertTrue(ns.ShellUI.IsShown(), "second left-click restores shell")
+
+                -- Right-click opens and backdrop (registered for AnyUp) closes context menu
+                mmBtn.scripts.OnClick(mmBtn, "RightButton")
+                local menu = env.frames["AzerotchiContextMenu"]
+                local backdrop = env.frames["AzerotchiContextMenuBackdrop"]
+                T.assertNotNil(menu, "context menu created")
+                T.assertTrue(menu:IsShown(), "right-click opens quick menu")
+                T.assertEqual(backdrop and backdrop.clickButtons and backdrop.clickButtons[1], "AnyUp", "backdrop registers AnyUp so outside right-clicks dismiss menu")
+                backdrop.scripts.OnClick(backdrop, "RightButton")
+                T.assertFalse(menu:IsShown(), "outside click on backdrop closes quick menu")
+
+                -- Setting hides minimap button
+                ns.MinimapButton.SetShown(false)
+                T.assertFalse(ns.MinimapButton.IsShown(), "SetShown(false) hides minimap button")
+                T.assertFalse(ns.Store.GetSettings().showMinimapButton, "persists showMinimapButton=false")
+
+                _G.Minimap = prevMinimap
             end,
         },
     })

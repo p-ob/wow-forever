@@ -70,6 +70,8 @@
 ---@field quietInCombat boolean
 ---@field soundChannel AzerotchiSoundChannel
 ---@field minimized boolean
+---@field showMinimapButton boolean
+---@field minimapAngle number
 ---@field shellScale number
 ---@field point? string
 ---@field relPoint? string
@@ -218,8 +220,18 @@ AzerotchiDB = nil
 ---@field Show fun()
 ---@field Hide fun()
 ---@field Toggle fun()
+---@field IsShown fun(): boolean
+---@field ToggleContextMenu fun(anchorFrame?: any)
+---@field HideContextMenu fun()
 ---@field SetRoamHidden fun(hidden: boolean)
 ---@field Refresh fun()
+
+---@class AzerotchiMinimapButtonModule
+---@field Init fun()
+---@field Refresh fun()
+---@field SetShown fun(shown: boolean)
+---@field IsShown fun(): boolean
+---@field ResetPosition fun()
 
 ---@class AzerotchiPerch
 ---@field id string
@@ -314,6 +326,7 @@ AzerotchiDB = nil
 ---@field Sound AzerotchiSoundModule
 ---@field Store AzerotchiStoreModule
 ---@field ShellUI AzerotchiShellUIModule
+---@field MinimapButton AzerotchiMinimapButtonModule
 ---@field RoamUI AzerotchiRoamUIModule
 ---@field AdoptionUI AzerotchiAdoptionUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule

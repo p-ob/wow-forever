@@ -16,6 +16,7 @@ local state = {
     chkContainedOnly = nil,
     chkAutoContain = nil,
     chkMinimized = nil,
+    chkMinimap = nil,
     chkSound = nil,
     chkQuietCombat = nil,
     scaleButtons = {},
@@ -225,14 +226,22 @@ local function buildCanvasPanel()
         end
     end)
 
+    state.chkMinimap = createCheckbox(p, PAD, -354, "Show Minimap Button (Left-click toggle, Right-click quick menu)", function(checked)
+        if ns.MinimapButton then
+            ns.MinimapButton.SetShown(checked)
+        else
+            ns.Store.GetSettings().showMinimapButton = checked
+        end
+    end)
+
     local scaleLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -362)
+    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -384)
     scaleLbl:SetText("Shell Scale:")
 
     state.scaleButtons = {}
     for i = 1, #SCALE_OPTIONS do
         local opt = SCALE_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 78 + (i - 1) * 58, -358, 52, opt.label, function()
+        local ctl = createPillButton(p, PAD + 78 + (i - 1) * 58, -380, 52, opt.label, function()
             ns.Store.GetSettings().shellScale = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyScale() end
             SettingsUI.Refresh()
@@ -243,28 +252,28 @@ local function buildCanvasPanel()
 
     -- Section 4: Sound Effects
     local secAudio = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -396)
+    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -418)
     secAudio:SetText("Sound Effects")
 
-    state.chkSound = createCheckbox(p, PAD, -418, "Enable Companion Sound Effects & Voices", function(checked)
+    state.chkSound = createCheckbox(p, PAD, -440, "Enable Companion Sound Effects & Voices", function(checked)
         ns.Store.GetSettings().soundEnabled = checked
         if checked and ns.Sound then
             ns.Sound.PlayVoice("happy", { manual = true })
         end
     end)
 
-    state.chkQuietCombat = createCheckbox(p, PAD, -442, "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
+    state.chkQuietCombat = createCheckbox(p, PAD, -464, "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
         ns.Store.GetSettings().quietInCombat = checked
     end)
 
     local chLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -472)
+    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -494)
     chLbl:SetText("Audio Channel:")
 
     state.channelButtons = {}
     for i = 1, #CHANNEL_OPTIONS do
         local opt = CHANNEL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, -468, 58, opt.label, function()
+        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, -490, 58, opt.label, function()
             ns.Store.GetSettings().soundChannel = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             SettingsUI.Refresh()
@@ -273,16 +282,16 @@ local function buildCanvasPanel()
         state.channelButtons[i] = ctl
     end
 
-    createPillButton(p, PAD + 292, -468, 86, "Test Voice", function()
+    createPillButton(p, PAD + 292, -490, 86, "Test Voice", function()
         if ns.Sound then ns.Sound.PlayVoice("happy", { manual = true }) end
     end)
 
     -- Quick Action Buttons
-    createPillButton(p, PAD, -506, 130, "Open Menagerie", function()
+    createPillButton(p, PAD, -528, 130, "Open Menagerie", function()
         if ns.MenagerieUI then ns.MenagerieUI.Show() end
     end)
 
-    createPillButton(p, PAD + 140, -506, 130, "Reset Shell Position", function()
+    createPillButton(p, PAD + 140, -528, 130, "Reset Shell Position", function()
         local s = ns.Store.GetSettings()
         s.point = nil
         s.relPoint = nil
@@ -291,7 +300,10 @@ local function buildCanvasPanel()
         if ns.ShellUI then
             ns.ShellUI.SetMinimized(s.minimized)
         end
-        ns.Print("Shell position reset to default.")
+        if ns.MinimapButton then
+            ns.MinimapButton.ResetPosition()
+        end
+        ns.Print("Shell and Minimap button positions reset to default.")
     end)
 
     p:SetScript("OnShow", function()
@@ -341,6 +353,7 @@ function SettingsUI.Refresh()
     if state.chkContainedOnly then state.chkContainedOnly.SetChecked(s.containedOnly) end
     if state.chkAutoContain then state.chkAutoContain.SetChecked(s.autoContainInCombat) end
     if state.chkMinimized then state.chkMinimized.SetChecked(s.minimized) end
+    if state.chkMinimap then state.chkMinimap.SetChecked(s.showMinimapButton ~= false) end
     if state.chkSound then state.chkSound.SetChecked(s.soundEnabled ~= false) end
     if state.chkQuietCombat then state.chkQuietCombat.SetChecked(s.quietInCombat ~= false) end
 
