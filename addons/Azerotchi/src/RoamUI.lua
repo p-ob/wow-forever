@@ -1,0 +1,764 @@
+---@type string, AzerotchiNS
+local _, ns = ...
+
+---@type AzerotchiRoamUIModule
+---@diagnostic disable-next-line: missing-fields
+local RoamUI = {}
+ns.RoamUI = RoamUI
+
+local WALK_SPEED = 36
+local HOP_DURATION = 0.65
+local HOP_ARC_HEIGHT = 48
+local PERCH_STAY_SECONDS = 22.0
+local PERCH_PAD_X = 24
+local MIN_PERCH_WIDTH = 72
+local FALLBACK_Y = 34
+
+local PERCH_SOURCES = {
+    { id = "actionbar", label = "Action Bar", frames = { "MainActionBar", "MainMenuBar", "ElvUI_Bar1", "BT4Bar1", "DominosFrame1" } },
+    { id = "chat", label = "Chat Frame", frames = { "SquawkerMainFrame", "ChatFrame1" } },
+    { id = "player", label = "Player Frame", frames = { "PlayerFrame" } },
+    { id = "minimap", label = "Minimap", frames = { "MinimapCluster", "Minimap" } },
+}
+
+local REACTION_BUBBLES = {
+    eat = "*munch*",
+    drink = "*sip*",
+    death = "Eek!!",
+    sick = "*cough*",
+    falling = "Waaah!",
+    dungeon_clear = "Victory!!",
+    boss_kill = "We did it!",
+    boss_pull = "Go get 'em!",
+    quest_complete = "Quest done!",
+    level_up = "Ding!!",
+    thanks = "Thanks!",
+    wave = "Hiya!",
+    dance = "*boogie*",
+    pet_boop = "*happy*",
+    fishing = "Ooh, fish!",
+    swimming = "*splash*",
+    hatch = "Hello!",
+    evolve = "All grown!",
+}
+
+local roamFrame = nil
+local petTex = nil
+local overlayTex = nil
+local bubbleFrame = nil
+local bubbleText = nil
+local animator = nil
+local renderedPetId = nil
+
+local state = {
+    initialized = false,
+    uncontained = false,
+    pendingDungeonClear = false,
+    calmSince = nil,
+    posX = 480,
+    posY = FALLBACK_Y,
+    facing = 1,
+    walking = true,
+    phaseRemaining = 4.0,
+    perchRemaining = PERCH_STAY_SECONDS,
+    perchSyncAccum = 0,
+    bubbleRemaining = 0,
+    currentPerch = nil,
+    hop = nil,
+}
+
+---@return number uiW, number uiH, number uiScale
+local function getUIBounds()
+    local uiScale = 1.0
+    local uiW = 1280
+    local uiH = 720
+    if UIParent then
+        if type(UIParent.GetEffectiveScale) == "function" then
+            local s = UIParent:GetEffectiveScale()
+            if type(s) == "number" and s > 0 then uiScale = s end
+        end
+        if type(UIParent.GetWidth) == "function" then
+            local w = UIParent:GetWidth()
+            if type(w) == "number" and w > 0 then uiW = w end
+        end
+        if type(UIParent.GetHeight) == "function" then
+            local h = UIParent:GetHeight()
+            if type(h) == "number" and h > 0 then uiH = h end
+        end
+    end
+    return uiW, uiH, uiScale
+end
+
+---@param frameName string
+---@param uiW number
+---@param uiH number
+---@param uiScale number
+---@return number? minX, number? maxX, number? topY
+local function measureFrameTopPerch(frameName, uiW, uiH, uiScale)
+    local f = _G[frameName]
+    if type(f) ~= "table" then
+        return nil, nil, nil
+    end
+    if type(f.IsVisible) == "function" then
+        if f:IsVisible() ~= true then
+            return nil, nil, nil
+        end
+    elseif type(f.IsShown) == "function" and f:IsShown() ~= true then
+        return nil, nil, nil
+    end
+    if type(f.GetLeft) ~= "function" or type(f.GetRight) ~= "function" or type(f.GetTop) ~= "function" then
+        return nil, nil, nil
+    end
+
+    local okL, left = pcall(f.GetLeft, f)
+    local okR, right = pcall(f.GetRight, f)
+    local okT, top = pcall(f.GetTop, f)
+    if not (okL and okR and okT) or type(left) ~= "number" or type(right) ~= "number" or type(top) ~= "number" then
+        return nil, nil, nil
+    end
+
+    local fScale = uiScale
+    if type(f.GetEffectiveScale) == "function" then
+        local okS, s = pcall(f.GetEffectiveScale, f)
+        if okS and type(s) == "number" and s > 0 then
+            fScale = s
+        end
+    end
+    local ratio = fScale / uiScale
+    local x1 = left * ratio
+    local x2 = right * ratio
+    local yTop = top * ratio
+
+    if (x2 - x1) < MIN_PERCH_WIDTH then
+        return nil, nil, nil
+    end
+    if yTop < 16 or yTop > (uiH - 72) then
+        return nil, nil, nil
+    end
+
+    local minX = ns.Sim.Clamp(x1 + PERCH_PAD_X, 36, uiW - 36)
+    local maxX = ns.Sim.Clamp(x2 - PERCH_PAD_X, minX, uiW - 36)
+    return minX, maxX, yTop
+end
+
+---Discovers all currently visible UI surfaces (Action Bar, Chat Frame, Player Frame, Minimap, Screen Bottom).
+---@return AzerotchiPerch[]
+function RoamUI.DiscoverPerches()
+    local uiW, uiH, uiScale = getUIBounds()
+    ---@type AzerotchiPerch[]
+    local found = {}
+
+    for i = 1, #PERCH_SOURCES do
+        local src = PERCH_SOURCES[i]
+        for j = 1, #src.frames do
+            local minX, maxX, yTop = measureFrameTopPerch(src.frames[j], uiW, uiH, uiScale)
+            if minX and maxX and yTop then
+                found[#found + 1] = {
+                    id = src.id,
+                    label = src.label,
+                    minX = minX,
+                    maxX = maxX,
+                    y = yTop,
+                }
+                break
+            end
+        end
+    end
+
+    -- Always include Screen Bottom as a safe fallback perch.
+    found[#found + 1] = {
+        id = "bottom",
+        label = "Screen Bottom",
+        minX = math.max(36, (uiW * 0.5) - 260),
+        maxX = math.min(uiW - 36, (uiW * 0.5) + 260),
+        y = FALLBACK_Y,
+    }
+    return found
+end
+
+---@param perches AzerotchiPerch[]
+---@param desiredId? string
+---@return AzerotchiPerch
+local function selectTargetPerch(perches, desiredId)
+    if desiredId then
+        for i = 1, #perches do
+            if perches[i].id == desiredId then
+                return perches[i]
+            end
+        end
+    end
+
+    local mode = ns.Store.GetSettings().roamPerch or "multi"
+    if mode == "bottom" then
+        return perches[#perches]
+    end
+    if mode == "actionbar" then
+        for i = 1, #perches do
+            if perches[i].id == "actionbar" then
+                return perches[i]
+            end
+        end
+        return perches[#perches]
+    end
+
+    -- "multi" (Explore UI): prefer cycling to a different visible perch when possible.
+    local curId = state.currentPerch and state.currentPerch.id or nil
+    if #perches > 1 and curId then
+        local candidates = {}
+        for i = 1, #perches do
+            if perches[i].id ~= curId then
+                candidates[#candidates + 1] = perches[i]
+            end
+        end
+        if #candidates > 0 then
+            local pick = candidates[math.random(1, #candidates)]
+            return pick
+        end
+    end
+    return perches[1]
+end
+
+local function applyRoamPosition()
+    if not roamFrame then
+        return
+    end
+    roamFrame:ClearAllPoints()
+    roamFrame:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", state.posX, state.posY)
+end
+
+---@return string
+function RoamUI.GetCurrentPerchId()
+    return (state.currentPerch and state.currentPerch.id) or "bottom"
+end
+
+---Starts a smooth parabolic hop to another discovered UI perch (or a specific perchId).
+---@param perchId? string
+---@return boolean
+function RoamUI.HopToPerch(perchId)
+    local perches = RoamUI.DiscoverPerches()
+    local target = selectTargetPerch(perches, perchId)
+    if not target then
+        return false
+    end
+
+    local targetX = (target.minX + target.maxX) * 0.5
+    if not state.uncontained or not state.currentPerch then
+        state.currentPerch = target
+        state.posX = targetX
+        state.posY = target.y
+        state.perchRemaining = PERCH_STAY_SECONDS
+        applyRoamPosition()
+        return true
+    end
+
+    state.hop = {
+        fromX = state.posX,
+        fromY = state.posY,
+        toX = targetX,
+        toY = target.y,
+        targetPerch = target,
+        elapsed = 0,
+        duration = HOP_DURATION,
+    }
+    state.facing = (targetX >= state.posX) and 1 or -1
+    if animator then
+        animator:SetFacing(state.facing)
+        animator:SetBaseState("happy")
+    end
+    RoamUI.ShowBubble("*hop!*", 1.2)
+    return true
+end
+
+---@return boolean allowed
+---@return string? reason
+function RoamUI.CanLeaveShell()
+    local pet = ns.Store.GetActivePet()
+    if not pet then
+        return false, "no_pet"
+    end
+    if pet.stage == "egg" then
+        return false, "egg"
+    end
+    local settings = ns.Store.GetSettings()
+    if settings.containedOnly then
+        return false, "contained_only"
+    end
+    if ns.Hooks and ns.Hooks.IsInstanceContainmentActive() then
+        return false, "instance"
+    end
+    if settings.autoContainInCombat and ns.Hooks and ns.Hooks.IsInCombat() then
+        return false, "combat"
+    end
+    return true, nil
+end
+
+---@return boolean
+function RoamUI.IsUncontained()
+    return state.uncontained == true
+end
+
+---@return number?
+function RoamUI.GetCalmSince()
+    return state.calmSince
+end
+
+---@param now? number
+---@return number remainingSeconds
+function RoamUI.GetCalmRemaining(now)
+    if state.uncontained then
+        return 0
+    end
+    if not state.calmSince then
+        local settings = ns.Store.GetSettings()
+        return settings.calmCooldownSec or 180
+    end
+    local ts = now or ns.Store.Now()
+    local cooldown = ns.Store.GetSettings().calmCooldownSec or 180
+    local elapsed = ts - state.calmSince
+    if elapsed >= cooldown then
+        return 0
+    end
+    return cooldown - elapsed
+end
+
+---@param text? string
+---@param duration? number
+function RoamUI.ShowBubble(text, duration)
+    if not bubbleFrame or not bubbleText then
+        return
+    end
+    if type(text) ~= "string" or text == "" then
+        state.bubbleRemaining = 0
+        bubbleFrame:Hide()
+        return
+    end
+    bubbleText:SetText(text)
+    state.bubbleRemaining = duration or 3.0
+    bubbleFrame:Show()
+end
+
+local function syncShellVisibility()
+    if ns.ShellUI and ns.ShellUI.SetRoamHidden then
+        ns.ShellUI.SetRoamHidden(state.uncontained)
+    end
+end
+
+local function buildRoamFrame()
+    local f = CreateFrame("Button", "AzerotchiRoamFrame", UIParent)
+    f:SetSize(64, 64)
+    f:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", state.posX, state.posY)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    if f.RegisterForClicks then
+        f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
+
+    petTex = f:CreateTexture(nil, "ARTWORK")
+    petTex:SetSize(64, 64)
+    petTex:SetPoint("CENTER", f, "CENTER", 0, 0)
+
+    overlayTex = f:CreateTexture(nil, "OVERLAY")
+    overlayTex:SetSize(28, 28)
+    overlayTex:SetPoint("TOPRIGHT", f, "TOPRIGHT", 6, 10)
+    overlayTex:Hide()
+
+    bubbleFrame = CreateFrame("Frame", "AzerotchiRoamBubble", f)
+    bubbleFrame:SetSize(96, 22)
+    bubbleFrame:SetPoint("BOTTOM", f, "TOP", 0, 4)
+
+    local bBorder = bubbleFrame:CreateTexture(nil, "BACKGROUND")
+    bBorder:SetAllPoints(bubbleFrame)
+    bBorder:SetColorTexture(0.85, 0.64, 0.23, 0.95)
+
+    local bInner = bubbleFrame:CreateTexture(nil, "BORDER")
+    bInner:SetPoint("TOPLEFT", bubbleFrame, "TOPLEFT", 1, -1)
+    bInner:SetPoint("BOTTOMRIGHT", bubbleFrame, "BOTTOMRIGHT", -1, 1)
+    bInner:SetColorTexture(0.10, 0.14, 0.23, 0.96)
+
+    bubbleText = bubbleFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bubbleText:SetPoint("CENTER", bubbleFrame, "CENTER", 0, 0)
+    bubbleText:SetText("")
+    bubbleFrame:Hide()
+
+    f:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            RoamUI.Contain("manual")
+            return
+        end
+        local pet = ns.Store.GetActivePet()
+        if not pet then
+            return
+        end
+        local now = ns.Store.Now()
+        local tickRes = ns.Store.TickActivePet(now)
+        if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
+        ns.Sim.Pet(pet, now)
+        RoamUI.TriggerReaction("pet_boop")
+        if ns.OnPetUpdated then ns.OnPetUpdated(pet, nil) end
+    end)
+
+    f:SetScript("OnUpdate", function(_, dt)
+        RoamUI.Step(dt)
+    end)
+
+    f:Hide()
+    return f
+end
+
+function RoamUI.Init()
+    if state.initialized then
+        return
+    end
+    state.initialized = true
+    animator = ns.Animator.Create({ species = "gryphon", stage = "baby", baseState = "walk" })
+    roamFrame = buildRoamFrame()
+    state.calmSince = ns.Store.Now()
+    RoamUI.Refresh()
+end
+
+---Releases the companion from its shell into Uncontained roaming mode (if allowed).
+---@param manual? boolean
+---@return boolean released
+---@return string? blockedReason
+function RoamUI.LetOut(manual)
+    if not state.initialized then
+        RoamUI.Init()
+    end
+    local allowed, reason = RoamUI.CanLeaveShell()
+    if not allowed then
+        return false, reason
+    end
+    if state.uncontained then
+        return true, nil
+    end
+
+    local perches = RoamUI.DiscoverPerches()
+    local initialPerch = selectTargetPerch(perches, nil)
+    state.currentPerch = initialPerch
+    state.posX = (initialPerch.minX + initialPerch.maxX) * 0.5
+    state.posY = initialPerch.y
+    state.hop = nil
+
+    state.uncontained = true
+    state.walking = true
+    state.phaseRemaining = 4.0
+    state.perchRemaining = PERCH_STAY_SECONDS
+    if roamFrame then
+        applyRoamPosition()
+        roamFrame:Show()
+    end
+    RoamUI.Refresh()
+    syncShellVisibility()
+    local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+    if persistent then
+        RoamUI.TriggerReaction(persistent, 0)
+    elseif manual then
+        RoamUI.TriggerReaction("wave", 2.5)
+    end
+    return true, nil
+end
+
+---Recalls the companion back into its shell.
+---@param reason? string
+---@param now? number
+function RoamUI.Contain(reason, now)
+    local wasOut = state.uncontained
+    state.uncontained = false
+    state.hop = nil
+    state.bubbleRemaining = 0
+    if reason == "setting" then
+        state.pendingDungeonClear = false
+    end
+    if animator then
+        animator:ClearReaction()
+    end
+    if bubbleFrame then
+        bubbleFrame:Hide()
+    end
+    if roamFrame then
+        roamFrame:Hide()
+    end
+    if reason == "combat" then
+        state.calmSince = nil
+    elseif reason == "manual" or reason == "instance" or reason == "setting" then
+        state.calmSince = now or ns.Store.Now()
+    end
+    if wasOut then
+        syncShellVisibility()
+        local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+        if persistent and ns.ShellUI then
+            ns.ShellUI.TriggerReaction(persistent, 0)
+        end
+    end
+end
+
+---@param now? number
+function RoamUI.OnCombatStart(now)
+    state.calmSince = nil
+    local settings = ns.Store.GetSettings()
+    if settings.autoContainInCombat and state.uncontained then
+        RoamUI.Contain("combat", now)
+    end
+end
+
+---@param now? number
+function RoamUI.OnCombatEnd(now)
+    local ts = now or ns.Store.Now()
+    state.calmSince = ts
+    if state.pendingDungeonClear then
+        state.pendingDungeonClear = false
+        local ok = RoamUI.LetOut(false)
+        if ok then
+            RoamUI.TriggerReaction("dungeon_clear", 6.0)
+        end
+    end
+end
+
+---@param now? number
+function RoamUI.OnInstanceStateChanged(now)
+    if ns.Hooks and ns.Hooks.IsInstanceContainmentActive() then
+        state.pendingDungeonClear = false
+        if state.uncontained then
+            RoamUI.Contain("instance", now)
+        end
+        state.calmSince = nil
+    elseif not state.calmSince and not (ns.Hooks and ns.Hooks.IsInCombat()) then
+        state.calmSince = now or ns.Store.Now()
+    end
+end
+
+---@param now? number
+function RoamUI.OnInstanceClear(now)
+    state.calmSince = now or ns.Store.Now()
+    local ok, reason = RoamUI.LetOut(false)
+    if ok then
+        state.pendingDungeonClear = false
+        RoamUI.TriggerReaction("dungeon_clear", 6.0)
+    elseif reason == "combat" then
+        -- Queue finale until combat drops so it plays immediately without waiting the full calm cooldown.
+        state.pendingDungeonClear = true
+    end
+end
+
+---@param now? number
+---@return boolean released
+function RoamUI.CheckCalmTimer(now)
+    if state.uncontained then
+        return false
+    end
+    if not state.calmSince then
+        return false
+    end
+    local allowed = RoamUI.CanLeaveShell()
+    if not allowed then
+        return false
+    end
+    if RoamUI.GetCalmRemaining(now) <= 0 then
+        local ok = RoamUI.LetOut(false)
+        if ok then
+            RoamUI.ShowBubble("Stretch time!", 2.5)
+        end
+        return ok
+    end
+    return false
+end
+
+---@param reactionId AzerotchiReactionId
+---@param durationOverride? number
+function RoamUI.TriggerReaction(reactionId, durationOverride)
+    if not state.uncontained or not animator then
+        return
+    end
+    local accepted = animator:TriggerReaction(reactionId, durationOverride)
+    if accepted then
+        local text = REACTION_BUBBLES[reactionId]
+        if text then
+            RoamUI.ShowBubble(text, (durationOverride and durationOverride > 0) and durationOverride or 3.0)
+        end
+        animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+    end
+end
+
+---@param expectedReaction AzerotchiReactionId
+function RoamUI.ClearReactionIf(expectedReaction)
+    if animator and animator:GetCurrentReactionId() == expectedReaction then
+        animator:ClearReaction()
+        RoamUI.ShowBubble(nil)
+    end
+end
+
+---@param dt number
+function RoamUI.Step(dt)
+    if not state.uncontained or not animator or not roamFrame then
+        return
+    end
+    local allowed, reason = RoamUI.CanLeaveShell()
+    if not allowed then
+        RoamUI.Contain(reason)
+        return
+    end
+    local pet = ns.Store.GetActivePet()
+    if not pet then
+        RoamUI.Contain("no_pet")
+        return
+    end
+    if renderedPetId ~= pet.id then
+        RoamUI.Refresh()
+    end
+
+    if state.bubbleRemaining > 0 then
+        state.bubbleRemaining = state.bubbleRemaining - dt
+        if state.bubbleRemaining <= 0 then
+            state.bubbleRemaining = 0
+            if bubbleFrame then bubbleFrame:Hide() end
+        end
+    end
+
+    -- Handle active parabolic jump between UI perches!
+    if state.hop then
+        state.hop.elapsed = state.hop.elapsed + dt
+        local t = ns.Sim.Clamp(state.hop.elapsed / state.hop.duration, 0, 1)
+        local arc = math.sin(t * math.pi) * HOP_ARC_HEIGHT
+        state.posX = state.hop.fromX + (state.hop.toX - state.hop.fromX) * t
+        state.posY = state.hop.fromY + (state.hop.toY - state.hop.fromY) * t + arc
+        applyRoamPosition()
+
+        if t >= 1 then
+            state.currentPerch = state.hop.targetPerch
+            state.posX = state.hop.toX
+            state.posY = state.hop.toY
+            state.hop = nil
+            state.walking = true
+            state.phaseRemaining = 4.0
+            state.perchRemaining = PERCH_STAY_SECONDS
+            animator:SetBaseState("walk")
+            applyRoamPosition()
+        end
+
+        animator:Step(dt)
+        animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+        return
+    end
+
+    -- Re-sync persistent conditions (death/sick) if a timed celebration expired or companion switched.
+    if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
+        local persistent = ns.Hooks.GetPersistentReaction()
+        if persistent then
+            animator:TriggerReaction(persistent, 0)
+        end
+    end
+
+    -- Periodically remeasure current perch so moved/closed UI frames never leave the pet floating.
+    state.perchSyncAccum = (state.perchSyncAccum or 0) + dt
+    if state.perchSyncAccum >= 0.5 and state.currentPerch then
+        state.perchSyncAccum = 0
+        local perches = RoamUI.DiscoverPerches()
+        local refreshed = nil
+        for i = 1, #perches do
+            if perches[i].id == state.currentPerch.id then
+                refreshed = perches[i]
+                break
+            end
+        end
+        if refreshed then
+            state.currentPerch = refreshed
+            state.posX = ns.Sim.Clamp(state.posX, refreshed.minX, refreshed.maxX)
+            state.posY = refreshed.y
+            applyRoamPosition()
+        else
+            RoamUI.HopToPerch()
+            animator:Step(dt)
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+            return
+        end
+    end
+
+    local hasReaction = animator.activeReaction ~= nil
+    if not hasReaction then
+        -- In Explore UI ("multi") mode, periodically hop to another visible UI component!
+        local mode = ns.Store.GetSettings().roamPerch or "multi"
+        if mode == "multi" then
+            state.perchRemaining = state.perchRemaining - dt
+            if state.perchRemaining <= 0 then
+                state.perchRemaining = PERCH_STAY_SECONDS
+                local perches = RoamUI.DiscoverPerches()
+                if #perches > 1 then
+                    RoamUI.HopToPerch()
+                    animator:Step(dt)
+                    animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+                    return
+                end
+            end
+        end
+
+        state.phaseRemaining = state.phaseRemaining - dt
+        if state.phaseRemaining <= 0 then
+            state.walking = not state.walking
+            if state.walking then
+                state.phaseRemaining = 4.5
+                animator:SetBaseState("walk")
+            else
+                state.phaseRemaining = 3.0
+                animator:SyncFromPet(pet)
+            end
+        end
+
+        if state.walking then
+            local perch = state.currentPerch
+            local minX = perch and perch.minX or 380
+            local maxX = perch and perch.maxX or 900
+            state.posX = state.posX + (state.facing * WALK_SPEED * dt)
+            if state.posX >= maxX then
+                state.posX = maxX
+                state.facing = -1
+            elseif state.posX <= minX then
+                state.posX = minX
+                state.facing = 1
+            end
+            animator:SetFacing(state.facing)
+            animator:SetBaseState("walk")
+            applyRoamPosition()
+        end
+    end
+
+    animator:Step(dt)
+    animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+end
+
+function RoamUI.Refresh()
+    if not state.initialized then
+        return
+    end
+    local pet = ns.Store.GetActivePet()
+    if not pet or pet.stage == "egg" then
+        if state.uncontained then
+            RoamUI.Contain("egg")
+        end
+        renderedPetId = nil
+        return
+    end
+
+    if animator then
+        if renderedPetId ~= pet.id then
+            animator:ClearReaction()
+            renderedPetId = pet.id
+        end
+        animator:SyncFromPet(pet)
+        if state.walking and not animator.activeReaction then
+            animator:SetBaseState("walk")
+        end
+        if state.uncontained then
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+        end
+    end
+end
+
+---@return AzerotchiAnimatorInstance?
+function RoamUI.GetAnimator()
+    return animator
+end
+
+---@return number
+function RoamUI.GetPosX()
+    return state.posX
+end

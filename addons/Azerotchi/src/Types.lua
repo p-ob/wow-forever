@@ -9,6 +9,7 @@
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"
+---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"
 ---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"hatch"|"evolve"
 
@@ -61,6 +62,7 @@
 ---@field containedOnly boolean
 ---@field autoContainInCombat boolean
 ---@field calmCooldownSec number
+---@field roamPerch AzerotchiRoamPerchMode
 ---@field minimized boolean
 ---@field shellScale number
 ---@field point? string
@@ -210,7 +212,39 @@ AzerotchiDB = nil
 ---@field Show fun()
 ---@field Hide fun()
 ---@field Toggle fun()
+---@field SetRoamHidden fun(hidden: boolean)
 ---@field Refresh fun()
+
+---@class AzerotchiPerch
+---@field id string
+---@field label string
+---@field minX number
+---@field maxX number
+---@field y number
+
+---@class AzerotchiRoamUIModule
+---@field Init fun()
+---@field DiscoverPerches fun(): AzerotchiPerch[]
+---@field GetCurrentPerchId fun(): string
+---@field HopToPerch fun(perchId?: string): boolean
+---@field CanLeaveShell fun(): boolean, string?
+---@field IsUncontained fun(): boolean
+---@field GetCalmSince fun(): number?
+---@field GetCalmRemaining fun(now?: number): number
+---@field ShowBubble fun(text?: string, duration?: number)
+---@field LetOut fun(manual?: boolean): boolean, string?
+---@field Contain fun(reason?: string, now?: number)
+---@field OnCombatStart fun(now?: number)
+---@field OnCombatEnd fun(now?: number)
+---@field OnInstanceStateChanged fun(now?: number)
+---@field OnInstanceClear fun(now?: number)
+---@field CheckCalmTimer fun(now?: number): boolean
+---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
+---@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId)
+---@field Step fun(dt: number)
+---@field Refresh fun()
+---@field GetAnimator fun(): AzerotchiAnimatorInstance?
+---@field GetPosX fun(): number
 
 ---@class AzerotchiAdoptionUIModule
 ---@field Init fun()
@@ -246,6 +280,7 @@ AzerotchiDB = nil
 ---@field UpdateInstanceAndZone fun()
 ---@field IsInstanceContainmentActive fun(): boolean
 ---@field IsInCombat fun(): boolean
+---@field GetPersistentReaction fun(): AzerotchiReactionId?
 ---@field CheckPlayerAuras fun(now?: number)
 ---@field TriggerDungeonClear fun(now?: number)
 ---@field HandleTextEmote fun(text: any, now?: number)
@@ -262,6 +297,7 @@ AzerotchiDB = nil
 ---@field Animator AzerotchiAnimatorModule
 ---@field Store AzerotchiStoreModule
 ---@field ShellUI AzerotchiShellUIModule
+---@field RoamUI AzerotchiRoamUIModule
 ---@field AdoptionUI AzerotchiAdoptionUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule
 ---@field SettingsUI AzerotchiSettingsUIModule

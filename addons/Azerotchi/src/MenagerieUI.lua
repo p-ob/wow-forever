@@ -67,6 +67,9 @@ local function createPetRow(parent, y)
                 ns.ShellUI.Show()
                 ns.ShellUI.Refresh()
             end
+            if ns.RoamUI then
+                ns.RoamUI.Refresh()
+            end
             MenagerieUI.Refresh()
         end
     end)

@@ -130,6 +130,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/Animator.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Store.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/ShellUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/RoamUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/SettingsUI.lua", "Azerotchi", ns)
@@ -888,6 +889,199 @@ return function(T)
                 _G.IsInInstance = nil
                 _G.GetInstanceInfo = nil
                 _G.GetRealZoneText = nil
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Uncontained Mode (Free-Range Roaming & Calm Timer)", {
+        {
+            name = "enforces anti-yo-yo calm cooldown after combat and supports manual /tchi roam",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 400000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 400000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Eggs cannot roam outside the shell
+                local okEgg, reasonEgg = ns.RoamUI.LetOut(true)
+                T.assertFalse(okEgg, "egg blocked from roaming")
+                T.assertEqual(reasonEgg, "egg", "reason is egg")
+
+                -- Once hatched, manual /tchi roam lets pet out immediately
+                pet.stage = "baby"
+                ns.Commands.Handle("roam")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "pet roaming after /tchi roam")
+
+                -- Entering combat zips pet back into shell
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "auto-contained on combat pull")
+                T.assertEqual(ns.RoamUI.GetCalmSince(), nil, "calm timer cleared during combat")
+
+                -- Leaving combat starts 180s calm cooldown
+                env.setNow(400030)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertEqual(ns.RoamUI.GetCalmSince(), 400030, "calm timer started on combat end")
+
+                -- 60s later: still contained (no yo-yoing between pulls!)
+                T.assertFalse(ns.RoamUI.CheckCalmTimer(400090), "stays contained before calm cooldown expires")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "still contained at +60s")
+
+                -- Another pull resets calm timer
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                env.setNow(400120)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertFalse(ns.RoamUI.CheckCalmTimer(400250), "still contained after reset (+130s < 180s)")
+
+                -- After full 180s of uninterrupted calm, pet wanders back out automatically
+                T.assertTrue(ns.RoamUI.CheckCalmTimer(400305), "auto-releases after uninterrupted calm")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "now roaming freely")
+
+                -- Walking Step moves posX along screen edge
+                local x0 = ns.RoamUI.GetPosX()
+                ns.RoamUI.Step(1.0)
+                T.assertTrue(ns.RoamUI.GetPosX() ~= x0, "roaming pet walks horizontally along screen edge")
+
+                -- Contained Mode Only blocks roaming and recalls pet immediately
+                ns.Store.GetSettings().containedOnly = true
+                ns.RoamUI.Contain("setting")
+                local okOnly, reasonOnly = ns.RoamUI.LetOut(true)
+                T.assertFalse(okOnly, "containedOnly blocks LetOut")
+                T.assertEqual(reasonOnly, "contained_only", "reason is contained_only")
+            end,
+        },
+        {
+            name = "stays strictly contained inside dungeons and pops out to celebrate on dungeon clear",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 500000 })
+                local pet = ns.Store.AdoptEgg("whelpling", "Ember", 500000)
+                pet.stage = "adult"
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Roaming outside before entering dungeon
+                T.assertTrue(ns.RoamUI.LetOut(true), "roaming outside")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "is uncontained")
+
+                -- Enter dungeon -> immediately recalled and blocked from leaving
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetInstanceInfo = function() return "The Deadmines", "party", 1, "Normal", 5, 0, false, 36 end
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "recalled on entering dungeon")
+                local okInst, reasonInst = ns.RoamUI.LetOut(true)
+                T.assertFalse(okInst, "cannot leave shell inside uncleared dungeon")
+                T.assertEqual(reasonInst, "instance", "reason is instance")
+
+                -- Dungeon cleared -> pops out to celebrate with dungeon_clear!
+                ns.Hooks.HandleEvent("LFG_COMPLETION_REWARD")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "pops out to celebrate on dungeon clear")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "dungeon_clear", "playing dungeon_clear celebration")
+
+                _G.IsInInstance = nil
+                _G.GetInstanceInfo = nil
+            end,
+        },
+        {
+            name = "discovers multiple visible UI perches (Action Bar, Chat Frame) and hops cleanly between them",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 600000 })
+                local pet = ns.Store.AdoptEgg("murloc", "Bloop", 600000)
+                pet.stage = "baby"
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Mock visible MainActionBar and SquawkerMainFrame (isolate from other suites' globals)
+                local prevPlayer, prevCluster, prevMinimap = _G.PlayerFrame, _G.MinimapCluster, _G.Minimap
+                _G.PlayerFrame = nil
+                _G.MinimapCluster = nil
+                _G.Minimap = nil
+                _G.MainActionBar = {
+                    IsShown = function() return true end,
+                    GetLeft = function() return 400 end,
+                    GetRight = function() return 880 end,
+                    GetTop = function() return 90 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                }
+                _G.SquawkerMainFrame = {
+                    IsShown = function() return true end,
+                    GetLeft = function() return 20 end,
+                    GetRight = function() return 360 end,
+                    GetTop = function() return 260 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                }
+
+                local perches = ns.RoamUI.DiscoverPerches()
+                T.assertEqual(#perches, 3, "discovered actionbar + chat + bottom fallback")
+                T.assertEqual(perches[1].id, "actionbar", "actionbar perch discovered")
+                T.assertEqual(perches[2].id, "chat", "chat perch discovered")
+
+                T.assertTrue(ns.RoamUI.LetOut(false), "released onto first perch")
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "actionbar", "starts perched on action bar")
+
+                -- Parabolic hop over to Chat Frame
+                T.assertTrue(ns.RoamUI.HopToPerch("chat"), "initiated hop to chat frame")
+                ns.RoamUI.Step(0.35)
+                ns.RoamUI.Step(0.40)
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "chat", "landed cleanly on top of chat frame")
+
+                _G.MainActionBar = nil
+                _G.SquawkerMainFrame = nil
+                _G.PlayerFrame = prevPlayer
+                _G.MinimapCluster = prevCluster
+                _G.Minimap = prevMinimap
+            end,
+        },
+        {
+            name = "handles combat reload, queued dungeon clear, persistent sick sync, and roaming evolution",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 700000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 700000)
+                pet.stage = "baby"
+                pet.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- /reload mid-combat: InCombatLockdown() blocks LetOut even without PLAYER_REGEN_DISABLED
+                _G.InCombatLockdown = function() return true end
+                local okReload, reasonReload = ns.RoamUI.LetOut(true)
+                T.assertFalse(okReload, "blocks roam when InCombatLockdown is true")
+                T.assertEqual(reasonReload, "combat", "reason is combat")
+
+                -- Dungeon clear while still in combat queues celebration until combat ends
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetInstanceInfo = function() return "The Deadmines", "party", 1, "Normal", 5, 0, false, 36 end
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                ns.Hooks.HandleEvent("LFG_COMPLETION_REWARD")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "waits for combat to drop before popping out")
+
+                _G.InCombatLockdown = function() return false end
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "immediately pops out once combat drops")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "dungeon_clear", "plays queued dungeon_clear")
+
+                -- Evolving while roaming triggers evolve on RoamUI animator
+                ns.RoamUI.GetAnimator():ClearReaction()
+                pet.stage = "baby"
+                pet.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+                local res = ns.Sim.AddGrowthXP(pet, 20, "questing", 700010, "Alliance")
+                ns.OnPetUpdated(pet, res)
+                T.assertEqual(pet.stage, "adult", "evolved to adult")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "evolve", "roaming animator plays evolve")
+
+                -- Persistent sick state acquired inside shell syncs when letting pet out
+                ns.RoamUI.Contain("manual")
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return false end }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function() return nil end,
+                    GetDebuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = "Poison", dispelName = "Poison" } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertTrue(ns.RoamUI.LetOut(true), "let out while sick")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "sick", "synced persistent sick reaction onto RoamUI")
+
+                _G.InCombatLockdown = nil
+                _G.IsInInstance = nil
+                _G.GetInstanceInfo = nil
+                _G.C_Secrets = nil
+                _G.C_UnitAuras = nil
             end,
         },
     })

@@ -65,6 +65,7 @@ local function defaultSettings()
         containedOnly = false,
         autoContainInCombat = true,
         calmCooldownSec = 180,
+        roamPerch = "multi",
         minimized = false,
         shellScale = 1.0,
         point = nil,

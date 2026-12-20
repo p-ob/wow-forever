@@ -181,6 +181,9 @@ local function triggerVisual(reactionId, durationOverride)
     if ns.ShellUI then
         ns.ShellUI.TriggerReaction(reactionId, durationOverride)
     end
+    if ns.RoamUI then
+        ns.RoamUI.TriggerReaction(reactionId, durationOverride)
+    end
     if Hooks.OnReaction then
         Hooks.OnReaction(reactionId, durationOverride)
     end
@@ -191,6 +194,9 @@ local function clearVisualIf(expectedReaction)
     local anim = ns.ShellUI and ns.ShellUI.GetAnimator() or nil
     if anim and anim:GetCurrentReactionId() == expectedReaction then
         anim:ClearReaction()
+    end
+    if ns.RoamUI then
+        ns.RoamUI.ClearReactionIf(expectedReaction)
     end
 end
 
@@ -273,6 +279,9 @@ function Hooks.UpdateInstanceAndZone()
     if ns.ShellUI then
         ns.ShellUI.SetBackdrop(biome)
     end
+    if ns.RoamUI then
+        ns.RoamUI.OnInstanceStateChanged()
+    end
 end
 
 ---Returns true when the companion must remain strictly contained due to an active dungeon/instance.
@@ -283,7 +292,25 @@ end
 
 ---@return boolean
 function Hooks.IsInCombat()
-    return state.inCombat == true
+    if state.inCombat == true then
+        return true
+    end
+    if type(InCombatLockdown) == "function" and InCombatLockdown() == true then
+        return true
+    end
+    return false
+end
+
+---Returns any active persistent reaction ("death" or "sick") so ShellUI/RoamUI can sync across transitions.
+---@return AzerotchiReactionId?
+function Hooks.GetPersistentReaction()
+    if state.isDead then
+        return "death"
+    end
+    if state.isSick then
+        return "sick"
+    end
+    return nil
 end
 
 ---Scans player buffs & debuffs out of combat (secret-safe) to mirror eating, drinking, and sickness.
@@ -396,6 +423,9 @@ function Hooks.TriggerDungeonClear(now)
     adjustMood(20)
     awardGrowth(40, "combat", ts)
     triggerVisual("dungeon_clear", 6.0)
+    if ns.RoamUI then
+        ns.RoamUI.OnInstanceClear(ts)
+    end
     if Hooks.OnInstanceClear then
         Hooks.OnInstanceClear()
     end
@@ -502,6 +532,10 @@ function Hooks.PollMovement(now)
         return
     end
 
+    if ns.RoamUI then
+        ns.RoamUI.CheckCalmTimer(ts)
+    end
+
     if (ts - state.lastMoveAt) < 20 then
         return
     end
@@ -566,8 +600,14 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_REGEN_DISABLED" then
         state.inCombat = true
+        if ns.RoamUI then
+            ns.RoamUI.OnCombatStart(now)
+        end
     elseif event == "PLAYER_REGEN_ENABLED" then
         state.inCombat = false
+        if ns.RoamUI then
+            ns.RoamUI.OnCombatEnd(now)
+        end
     elseif event == "ENCOUNTER_START" then
         triggerVisual("boss_pull")
     elseif event == "ENCOUNTER_END" then
@@ -624,6 +664,7 @@ function Hooks.Init()
         return
     end
     state.registered = true
+    state.inCombat = (type(InCombatLockdown) == "function" and InCombatLockdown() == true)
 
     local f = CreateFrame("Frame")
     for i = 1, #HOOK_EVENTS do
