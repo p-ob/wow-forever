@@ -298,6 +298,7 @@ AzerotchiDB = nil
 
 ---@class AzerotchiSoundModule
 ---@field THROTTLE_SECONDS number
+---@field MILESTONE_THROTTLE_SECONDS number
 ---@field FILES table<AzerotchiSoundCue, string>
 ---@field Play fun(cueId: AzerotchiSoundCue, opts?: { manual?: boolean, milestone?: boolean, now?: number }): boolean
 ---@field GetVoicePath fun(pet?: AzerotchiPet, mood?: AzerotchiVoiceMood): string

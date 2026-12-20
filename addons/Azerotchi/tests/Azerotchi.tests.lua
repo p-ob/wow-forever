@@ -1117,10 +1117,46 @@ return function(T)
                 T.assertFalse(ns.Sound.PlayReaction("drink", { now = 800010.5 }), "throttles rapid automatic cue within 1.5s")
                 T.assertTrue(ns.Sound.Play("button", { manual = true, now = 800010.5 }), "manual click bypasses auto throttle")
 
-                -- Quiet in Combat suppresses minor cues, but still allows milestones like dungeon_clear
+                -- Quiet in Combat suppresses minor cues, but still allows milestones like dungeon_clear and boss_kill
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
                 T.assertFalse(ns.Sound.PlayReaction("eat", { now = 800020 }), "suppresses minor cue in combat when quietInCombat=true")
+                T.assertFalse(ns.Sound.PlayReaction("quest_complete", { now = 800020 }), "quest_complete still suppressed in combat")
+                T.assertTrue(ns.Sound.PlayReaction("boss_kill", { now = 800020 }), "boss_kill survives combat suppression")
                 T.assertTrue(ns.Sound.PlayReaction("dungeon_clear", { now = 800020 }), "milestones still play fanfare")
+
+                -- Duplicate identical milestone fanfares within the coalescing window are suppressed (e.g. hatch + level_up)
+                T.assertFalse(ns.Sound.PlayReaction("hatch", { now = 800020.2 }), "coalesces duplicate fanfare milestone within window")
+                T.assertTrue(ns.Sound.PlayReaction("hatch", { now = 800022.0 }), "allows milestone again after coalescing window")
+
+                -- Uses GetTime() high-resolution clock when opts.now is omitted
+                local fakeMono = 100.0
+                _G.GetTime = function() return fakeMono end
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Sound.PlayReaction("eat"), "plays using GetTime clock")
+                fakeMono = 101.2
+                T.assertFalse(ns.Sound.PlayReaction("drink"), "throttles at +1.2s via GetTime")
+                fakeMono = 101.6
+                T.assertTrue(ns.Sound.PlayReaction("drink"), "plays at +1.6s via GetTime")
+                _G.GetTime = nil
+
+                -- Rejected PlaySoundFile return (false) does not report success or advance throttle
+                ns.Sound.ResetThrottleForTest()
+                _G.PlaySoundFile = function() return false end
+                T.assertFalse(ns.Sound.PlayReaction("eat", { now = 800025 }), "returns false when PlaySoundFile rejects playback")
+                _G.PlaySoundFile = function(path, channel)
+                    played[#played + 1] = { path = path, channel = channel }
+                    return true
+                end
+                T.assertTrue(ns.Sound.PlayReaction("drink", { now = 800025.1 }), "failed playback did not advance auto throttle")
+
+                -- Unavailable PlaySoundFile returns false
+                _G.PlaySoundFile = nil
+                T.assertFalse(ns.Sound.Play("button", { manual = true, now = 800026 }), "returns false when PlaySoundFile is unavailable")
+                _G.PlaySoundFile = function(path, channel)
+                    played[#played + 1] = { path = path, channel = channel }
+                    return true
+                end
 
                 -- Master mute blocks everything
                 ns.Store.GetSettings().soundEnabled = false

@@ -8,6 +8,7 @@ ns.Sound = Sound
 
 local SOUND_ROOT = "Interface\\AddOns\\Azerotchi\\Sounds\\"
 Sound.THROTTLE_SECONDS = 1.5
+Sound.MILESTONE_THROTTLE_SECONDS = 1.5
 
 Sound.FILES = {
     button = SOUND_ROOT .. "button.wav",
@@ -28,6 +29,16 @@ local VALID_MOODS = {
 }
 
 local lastAutoPlayAt = -999
+local lastMilestonePath = nil
+local lastMilestonePlayAt = -999
+
+---@return number
+local function getClockNow()
+    if type(GetTime) == "function" then
+        return GetTime()
+    end
+    return ns.Store.Now()
+end
 
 ---@param path string
 ---@param opts? { manual?: boolean, milestone?: boolean, now?: number }
@@ -47,20 +58,32 @@ local function playPath(path, opts)
         end
     end
 
-    local now = (opts and opts.now) or ns.Store.Now()
-    if (not isManual) and (not isMilestone) and (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS then
-        return false
-    end
-
-    local channel = settings.soundChannel or "SFX"
-    if type(PlaySoundFile) == "function" then
-        local ok = pcall(PlaySoundFile, path, channel)
-        if not ok then
+    local now = (opts and opts.now) or getClockNow()
+    if not isManual then
+        if isMilestone then
+            if path == lastMilestonePath and (now - lastMilestonePlayAt) < Sound.MILESTONE_THROTTLE_SECONDS then
+                return false
+            end
+        elseif (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS then
             return false
         end
     end
 
+    if type(PlaySoundFile) ~= "function" then
+        return false
+    end
+
+    local channel = settings.soundChannel or "SFX"
+    local ok, willPlay = pcall(PlaySoundFile, path, channel)
+    if not ok or not willPlay then
+        return false
+    end
+
     if not isManual then
+        if isMilestone then
+            lastMilestonePath = path
+            lastMilestonePlayAt = now
+        end
         lastAutoPlayAt = now
     end
     return true
@@ -113,7 +136,14 @@ function Sound.PlayReaction(reactionId, opts)
             now = opts and opts.now,
         }
         return Sound.Play("fanfare", mOpts)
-    elseif reactionId == "quest_complete" or reactionId == "boss_kill" or reactionId == "dance" then
+    elseif reactionId == "boss_kill" then
+        local mOpts = {
+            manual = opts and opts.manual,
+            milestone = true,
+            now = opts and opts.now,
+        }
+        return Sound.Play("celebrate", mOpts)
+    elseif reactionId == "quest_complete" or reactionId == "dance" then
         return Sound.Play("celebrate", opts)
     elseif reactionId == "eat" then
         return Sound.Play("eat", opts)
@@ -137,4 +167,6 @@ end
 
 function Sound.ResetThrottleForTest()
     lastAutoPlayAt = -999
+    lastMilestonePath = nil
+    lastMilestonePlayAt = -999
 end
