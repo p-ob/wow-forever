@@ -195,12 +195,53 @@ AzerotchiDB = nil
 ---@class AzerotchiAnimatorModule
 ---@field Create fun(opts?: { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }): AzerotchiAnimatorInstance
 
+---@class AzerotchiShellUIModule
+---@field Init fun()
+---@field SetBackdrop fun(backdropId: AzerotchiBackdropId)
+---@field GetBackdrop fun(): AzerotchiBackdropId
+---@field ApplyScale fun()
+---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
+---@field GetAnimator fun(): AzerotchiAnimatorInstance?
+---@field SetMinimized fun(minimized: boolean)
+---@field Show fun()
+---@field Hide fun()
+---@field Toggle fun()
+---@field Refresh fun()
+
+---@class AzerotchiAdoptionUIModule
+---@field Init fun()
+---@field Refresh fun()
+---@field Show fun()
+---@field Hide fun()
+---@field IsShown fun(): boolean
+
+---@class AzerotchiMenagerieUIModule
+---@field Init fun()
+---@field SetPage fun(page: integer)
+---@field GetPage fun(): integer
+---@field Refresh fun()
+---@field Show fun()
+---@field Hide fun()
+---@field Toggle fun()
+---@field IsShown fun(): boolean
+
+---@class AzerotchiSettingsUIModule
+---@field Init fun()
+---@field Refresh fun()
+---@field Open fun()
+---@field GetPanel fun(): any
+---@field GetCategoryID fun(): any
+
 ---@class AzerotchiNS
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
 ---@field Assets AzerotchiAssetsModule
 ---@field Animator AzerotchiAnimatorModule
 ---@field Store AzerotchiStoreModule
+---@field ShellUI AzerotchiShellUIModule
+---@field AdoptionUI AzerotchiAdoptionUIModule
+---@field MenagerieUI AzerotchiMenagerieUIModule
+---@field SettingsUI AzerotchiSettingsUIModule
 ---@field Commands AzerotchiCommandsModule
 ---@field Print fun(msg: string)
 ---@field OnPetUpdated fun(pet?: AzerotchiPet, result?: AzerotchiTickResult)

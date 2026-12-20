@@ -29,7 +29,10 @@ end
 local function printHelp()
     ns.Print("Commands (/azerotchi or /tchi):")
     ns.Print("  /tchi status - Show your active companion")
-    ns.Print("  /tchi adopt <gryphon|wyvern|moonkin|whelpling|murloc|mystery> [name] - Adopt a new egg")
+    ns.Print("  /tchi show | hide | mini - Show, hide, or minimize the shell")
+    ns.Print("  /tchi menagerie - Open the companion Menagerie")
+    ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
+    ns.Print("  /tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] [name] - Open Egg Picker or adopt directly")
     ns.Print("  /tchi feed | pet | nap - Care for your companion")
     ns.Print("  /tchi list - List all companions in your account-wide Menagerie")
     ns.Print("  /tchi switch <id> - Switch active companion")
@@ -85,10 +88,41 @@ function Commands.Handle(msg)
         return
     end
 
+    if cmd == "show" then
+        if ns.ShellUI then ns.ShellUI.Show() end
+        return
+    end
+
+    if cmd == "hide" then
+        if ns.ShellUI then ns.ShellUI.Hide() end
+        return
+    end
+
+    if cmd == "mini" or cmd == "minimize" then
+        if ns.ShellUI then
+            ns.ShellUI.SetMinimized(not ns.Store.GetSettings().minimized)
+        end
+        return
+    end
+
+    if cmd == "menagerie" then
+        if ns.MenagerieUI then ns.MenagerieUI.Toggle() end
+        return
+    end
+
+    if cmd == "settings" then
+        if ns.SettingsUI then ns.SettingsUI.Open() end
+        return
+    end
+
     if cmd == "adopt" then
         local speciesArg, petName = rest:match("^(%S+)%s*(.*)$")
         if not speciesArg or speciesArg == "" then
-            ns.Print("Usage: /tchi adopt <gryphon|wyvern|moonkin|whelpling|murloc|mystery> [name]")
+            if ns.AdoptionUI then
+                ns.AdoptionUI.Show()
+            else
+                ns.Print("Usage: /tchi adopt <gryphon|wyvern|moonkin|whelpling|murloc|mystery> [name]")
+            end
             return
         end
         local choice = string.lower(speciesArg)

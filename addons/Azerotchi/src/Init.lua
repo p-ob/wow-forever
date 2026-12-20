@@ -14,20 +14,27 @@ end
 ---@param pet? AzerotchiPet
 ---@param result? AzerotchiTickResult
 function ns.OnPetUpdated(pet, result)
-    if not pet or not result then
-        return
+    if pet and result then
+        if result.hatched then
+            local info = ns.Species.Get(pet.species)
+            local label = (info and info.name) or tostring(pet.species)
+            ns.Print(pet.name .. " hatched into a baby " .. label .. "!")
+            if ns.ShellUI then ns.ShellUI.TriggerReaction("hatch") end
+        elseif result.evolved then
+            local info = ns.Species.Get(pet.species)
+            local label = (info and info.name) or tostring(pet.species)
+            ns.Print(pet.name .. " grew into an adult " .. label .. "!")
+            if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
+        end
+        if result.becameGrumpy then
+            ns.Print(pet.name .. " is feeling grumpy. Toss them a snack or a quick pet!")
+        end
     end
-    if result.hatched then
-        local info = ns.Species.Get(pet.species)
-        local label = (info and info.name) or tostring(pet.species)
-        ns.Print(pet.name .. " hatched into a baby " .. label .. "!")
-    elseif result.evolved then
-        local info = ns.Species.Get(pet.species)
-        local label = (info and info.name) or tostring(pet.species)
-        ns.Print(pet.name .. " grew into an adult " .. label .. "!")
+    if ns.ShellUI then
+        ns.ShellUI.Refresh()
     end
-    if result.becameGrumpy then
-        ns.Print(pet.name .. " is feeling grumpy. Toss them a snack or a quick pet!")
+    if ns.MenagerieUI and ns.MenagerieUI.IsShown() then
+        ns.MenagerieUI.Refresh()
     end
 end
 
@@ -58,10 +65,19 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         ns.Store.Init()
         ns.Commands.Register()
     elseif event == "PLAYER_LOGIN" then
+        if ns.ShellUI then ns.ShellUI.Init() end
+        if ns.AdoptionUI then ns.AdoptionUI.Init() end
+        if ns.MenagerieUI then ns.MenagerieUI.Init() end
+        if ns.SettingsUI then ns.SettingsUI.Init() end
+
         local pet = ns.Store.ActivateSessionPet()
         if pet then
             local result = ns.Store.TickActivePet()
             ns.OnPetUpdated(pet, result)
+            if ns.ShellUI then ns.ShellUI.Show() end
+        else
+            if ns.ShellUI then ns.ShellUI.Show() end
+            if ns.AdoptionUI then ns.AdoptionUI.Show() end
         end
         startTicker()
     elseif event == "PLAYER_LOGOUT" then
