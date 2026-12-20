@@ -133,9 +133,9 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
         local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(overlayId)
         if oTex then
             local icon = btn:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(16, 16)
+            icon:SetSize(20, 20)
             icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-            icon:SetTexture(oTex)
+            icon:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
             icon:SetTexCoord(ou1, ou2, ov1, ov2)
         end
     end
@@ -146,57 +146,6 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
 
     btn:SetScript("OnClick", onClick)
     bindTooltip(btn, tooltipTitle, { tooltipBody })
-    shellInteractives[#shellInteractives + 1] = btn
-    return btn
-end
-
----@param parent any
----@param x number
----@param y number
----@param opts { minusBar?: boolean, overlayId?: AzerotchiOverlayId, texture?: string, title: string, lines: string[] }
----@param onClick fun(self: any, button?: string)
----@return any
-local function createRimButton(parent, x, y, opts, onClick)
-    local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(20, 20)
-    btn:SetPoint("CENTER", parent, "CENTER", x, y)
-    if btn.RegisterForClicks then
-        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    end
-
-    if opts.overlayId then
-        local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(opts.overlayId)
-        if oTex then
-            local icon = btn:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(13, 13)
-            icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-            icon:SetTexture(oTex)
-            icon:SetTexCoord(ou1, ou2, ov1, ov2)
-        end
-    elseif opts.texture then
-        local icon = btn:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(13, 13)
-        icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        icon:SetTexture(opts.texture)
-    elseif opts.minusBar then
-        local barShadow = btn:CreateTexture(nil, "ARTWORK")
-        barShadow:SetSize(10, 4)
-        barShadow:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        barShadow:SetColorTexture(0.11, 0.09, 0.15, 0.95)
-
-        local bar = btn:CreateTexture(nil, "OVERLAY")
-        bar:SetSize(8, 2)
-        bar:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        bar:SetColorTexture(1.0, 0.96, 0.80, 0.98)
-    end
-
-    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetSize(16, 16)
-    hl:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    hl:SetColorTexture(1, 0.95, 0.65, 0.28)
-
-    btn:SetScript("OnClick", onClick)
-    bindTooltip(btn, opts.title, opts.lines)
     shellInteractives[#shellInteractives + 1] = btn
     return btn
 end
@@ -619,52 +568,6 @@ local function buildShellFrame()
             ShellUI.Refresh()
         end
     end, "zzz")
-
-    -- Rim utility buttons aligned over the 4 round brass studs baked into shell.tga
-    createRimButton(f, -78, -14, {
-        overlayId = "badge_egg",
-        title = "Menagerie",
-        lines = { "Swap companions, rename, or adopt new eggs." },
-    }, function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if ns.MenagerieUI then
-            ns.MenagerieUI.Toggle()
-        end
-    end)
-
-    createRimButton(f, -74, -50, {
-        texture = "Interface\\Buttons\\UI-OptionsButton",
-        title = "Menu & Settings",
-        lines = {
-            "Left-click: Open Quick Menu.",
-            "Right-click: Open AddOn Settings.",
-        },
-    }, function(self, button)
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if button == "RightButton" then
-            if ns.SettingsUI then ns.SettingsUI.Open() end
-        else
-            ShellUI.ToggleContextMenu(self)
-        end
-    end)
-
-    createRimButton(f, 78, -14, {
-        minusBar = true,
-        title = "Minimize to Badge",
-        lines = { "Shrink the shell into a compact draggable pill." },
-    }, function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        ShellUI.SetMinimized(true)
-    end)
-
-    createRimButton(f, 74, -50, {
-        overlayId = "lock_open",
-        title = "Let Out / Call Home",
-        lines = { "Toggle free-range roaming along your UI." },
-    }, function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        toggleRoamAction()
-    end)
 
     -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
     f:SetScript("OnUpdate", function(_, dt)
