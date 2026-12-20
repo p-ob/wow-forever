@@ -151,6 +151,9 @@ local function buildCanvasPanel()
 
     state.chkContainedOnly = createCheckbox(p, PAD, -146, "Contained Mode Only (always keep companion inside its shell)", function(checked)
         ns.Store.GetSettings().containedOnly = checked
+        if checked and ns.RoamUI then
+            ns.RoamUI.Contain("setting")
+        end
     end)
 
     state.chkAutoContain = createCheckbox(p, PAD, -172, "Auto-Contain in Combat (zip back into shell on combat pull)", function(checked)

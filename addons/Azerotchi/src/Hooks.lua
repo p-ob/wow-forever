@@ -181,6 +181,9 @@ local function triggerVisual(reactionId, durationOverride)
     if ns.ShellUI then
         ns.ShellUI.TriggerReaction(reactionId, durationOverride)
     end
+    if ns.RoamUI then
+        ns.RoamUI.TriggerReaction(reactionId, durationOverride)
+    end
     if Hooks.OnReaction then
         Hooks.OnReaction(reactionId, durationOverride)
     end
@@ -191,6 +194,9 @@ local function clearVisualIf(expectedReaction)
     local anim = ns.ShellUI and ns.ShellUI.GetAnimator() or nil
     if anim and anim:GetCurrentReactionId() == expectedReaction then
         anim:ClearReaction()
+    end
+    if ns.RoamUI then
+        ns.RoamUI.ClearReactionIf(expectedReaction)
     end
 end
 
@@ -272,6 +278,9 @@ function Hooks.UpdateInstanceAndZone()
     local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance)
     if ns.ShellUI then
         ns.ShellUI.SetBackdrop(biome)
+    end
+    if ns.RoamUI then
+        ns.RoamUI.OnInstanceStateChanged()
     end
 end
 
@@ -396,6 +405,9 @@ function Hooks.TriggerDungeonClear(now)
     adjustMood(20)
     awardGrowth(40, "combat", ts)
     triggerVisual("dungeon_clear", 6.0)
+    if ns.RoamUI then
+        ns.RoamUI.OnInstanceClear(ts)
+    end
     if Hooks.OnInstanceClear then
         Hooks.OnInstanceClear()
     end
@@ -502,6 +514,10 @@ function Hooks.PollMovement(now)
         return
     end
 
+    if ns.RoamUI then
+        ns.RoamUI.CheckCalmTimer(ts)
+    end
+
     if (ts - state.lastMoveAt) < 20 then
         return
     end
@@ -566,8 +582,14 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_REGEN_DISABLED" then
         state.inCombat = true
+        if ns.RoamUI then
+            ns.RoamUI.OnCombatStart(now)
+        end
     elseif event == "PLAYER_REGEN_ENABLED" then
         state.inCombat = false
+        if ns.RoamUI then
+            ns.RoamUI.OnCombatEnd(now)
+        end
     elseif event == "ENCOUNTER_START" then
         triggerVisual("boss_pull")
     elseif event == "ENCOUNTER_END" then

@@ -16,6 +16,7 @@ local badgeFrame = nil
 local animator = nil
 local currentBackdrop = "forest"
 local renderedPetId = nil
+local roamHidden = false
 
 local screenBgTex = nil
 local petTex = nil
@@ -353,8 +354,8 @@ local function buildShellFrame()
         end
     end)
 
-    -- Rim utility buttons (Menagerie left, Minimize right)
-    createRimButton(f, -66, 60, "M", "Menagerie & Settings", function()
+    -- Rim utility buttons (Menagerie left, Minimize right, Let Out / Call Home lower-right rim)
+    createRimButton(f, -66, 60, "M", "Menagerie", function()
         if ns.MenagerieUI then
             ns.MenagerieUI.Toggle()
         end
@@ -362,10 +363,32 @@ local function buildShellFrame()
     createRimButton(f, 66, 60, "-", "Minimize to Badge", function()
         ShellUI.SetMinimized(true)
     end)
+    createRimButton(f, 76, 36, "U", "Let Out / Call Home (Uncontained Mode)", function()
+        if not ns.RoamUI then
+            return
+        end
+        if ns.RoamUI.IsUncontained() then
+            ns.RoamUI.Contain("manual")
+            ns.Print("Called your companion back into its shell.")
+        else
+            local ok, reason = ns.RoamUI.LetOut(true)
+            if not ok then
+                if reason == "contained_only" then
+                    ns.Print("Contained Mode Only is enabled in AddOn Settings.")
+                elseif reason == "instance" then
+                    ns.Print("Your companion stays safely inside its shell until the dungeon is cleared.")
+                elseif reason == "combat" then
+                    ns.Print("Your companion stays inside its shell during combat.")
+                elseif reason == "egg" then
+                    ns.Print("Your egg needs to hatch before it can roam outside!")
+                end
+            end
+        end
+    end)
 
-    -- Live animation stepper (only runs while shell is visible)
+    -- Live animation stepper (only runs while shell is visible and pet is inside)
     f:SetScript("OnUpdate", function(_, dt)
-        if not animator then
+        if not animator or roamHidden then
             return
         end
         animator:Step(dt)
@@ -480,6 +503,22 @@ function ShellUI.Toggle()
     end
 end
 
+---@param hidden boolean
+function ShellUI.SetRoamHidden(hidden)
+    roamHidden = hidden == true
+    if petTex then
+        if roamHidden then
+            petTex:Hide()
+        else
+            petTex:Show()
+        end
+    end
+    if overlayTex and roamHidden then
+        overlayTex:Hide()
+    end
+    ShellUI.Refresh()
+end
+
 function ShellUI.Refresh()
     if not shellFrame then
         return
@@ -526,7 +565,9 @@ function ShellUI.Refresh()
             renderedPetId = pet.id
         end
         animator:SyncFromPet(pet)
-        animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26)
+        if not roamHidden then
+            animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26)
+        end
     else
         renderedPetId = pet.id
     end
@@ -535,7 +576,7 @@ function ShellUI.Refresh()
         nameText:SetText(pet.name)
     end
     if stageText then
-        stageText:SetText(stageLabel(pet))
+        stageText:SetText(roamHidden and "Roaming" or stageLabel(pet))
     end
 
     local prog, target = ns.Sim.GetStageProgress(pet)

@@ -210,7 +210,29 @@ AzerotchiDB = nil
 ---@field Show fun()
 ---@field Hide fun()
 ---@field Toggle fun()
+---@field SetRoamHidden fun(hidden: boolean)
 ---@field Refresh fun()
+
+---@class AzerotchiRoamUIModule
+---@field Init fun()
+---@field CanLeaveShell fun(): boolean, string?
+---@field IsUncontained fun(): boolean
+---@field GetCalmSince fun(): number?
+---@field GetCalmRemaining fun(now?: number): number
+---@field ShowBubble fun(text?: string, duration?: number)
+---@field LetOut fun(manual?: boolean): boolean, string?
+---@field Contain fun(reason?: string, now?: number)
+---@field OnCombatStart fun(now?: number)
+---@field OnCombatEnd fun(now?: number)
+---@field OnInstanceStateChanged fun(now?: number)
+---@field OnInstanceClear fun(now?: number)
+---@field CheckCalmTimer fun(now?: number): boolean
+---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
+---@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId)
+---@field Step fun(dt: number)
+---@field Refresh fun()
+---@field GetAnimator fun(): AzerotchiAnimatorInstance?
+---@field GetPosX fun(): number
 
 ---@class AzerotchiAdoptionUIModule
 ---@field Init fun()
@@ -262,6 +284,7 @@ AzerotchiDB = nil
 ---@field Animator AzerotchiAnimatorModule
 ---@field Store AzerotchiStoreModule
 ---@field ShellUI AzerotchiShellUIModule
+---@field RoamUI AzerotchiRoamUIModule
 ---@field AdoptionUI AzerotchiAdoptionUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule
 ---@field SettingsUI AzerotchiSettingsUIModule

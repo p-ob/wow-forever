@@ -30,6 +30,7 @@ local function printHelp()
     ns.Print("Commands (/azerotchi or /tchi):")
     ns.Print("  /tchi status - Show your active companion")
     ns.Print("  /tchi show | hide | mini - Show, hide, or minimize the shell")
+    ns.Print("  /tchi roam | contain - Let your companion out to roam or call them back into the shell")
     ns.Print("  /tchi menagerie - Open the companion Menagerie")
     ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
     ns.Print("  /tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] [name] - Open Egg Picker or adopt directly")
@@ -101,6 +102,34 @@ function Commands.Handle(msg)
     if cmd == "mini" or cmd == "minimize" then
         if ns.ShellUI then
             ns.ShellUI.SetMinimized(not ns.Store.GetSettings().minimized)
+        end
+        return
+    end
+
+    if cmd == "roam" or cmd == "letout" then
+        if ns.RoamUI then
+            local ok, reason = ns.RoamUI.LetOut(true)
+            if ok then
+                ns.Print("Your companion hopped out of its shell to roam!")
+            elseif reason == "contained_only" then
+                ns.Print("Contained Mode Only is enabled in AddOn Settings.")
+            elseif reason == "instance" then
+                ns.Print("Your companion stays safely inside its shell until the dungeon is cleared.")
+            elseif reason == "combat" then
+                ns.Print("Your companion stays inside its shell during combat.")
+            elseif reason == "egg" then
+                ns.Print("Your egg needs to hatch before it can roam outside!")
+            else
+                ns.Print("Adopt a companion first with /tchi adopt.")
+            end
+        end
+        return
+    end
+
+    if cmd == "contain" or cmd == "home" then
+        if ns.RoamUI then
+            ns.RoamUI.Contain("manual")
+            ns.Print("Called your companion back into its shell.")
         end
         return
     end

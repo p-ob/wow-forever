@@ -33,6 +33,9 @@ function ns.OnPetUpdated(pet, result)
     if ns.ShellUI then
         ns.ShellUI.Refresh()
     end
+    if ns.RoamUI then
+        ns.RoamUI.Refresh()
+    end
     if ns.MenagerieUI and ns.MenagerieUI.IsShown() then
         ns.MenagerieUI.Refresh()
     end
@@ -66,6 +69,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         ns.Commands.Register()
     elseif event == "PLAYER_LOGIN" then
         if ns.ShellUI then ns.ShellUI.Init() end
+        if ns.RoamUI then ns.RoamUI.Init() end
         if ns.AdoptionUI then ns.AdoptionUI.Init() end
         if ns.MenagerieUI then ns.MenagerieUI.Init() end
         if ns.SettingsUI then ns.SettingsUI.Init() end
