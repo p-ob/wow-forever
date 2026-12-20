@@ -194,7 +194,8 @@ function bundleAddon(addonName) {
             if (TEXT_EXTENSIONS.has(ext)) {
                 files[relPath] = fs.readFileSync(fullPath, "utf8");
             } else {
-                binaryFiles[relPath] = fs.readFileSync(fullPath).toString("base64");
+                const assetPath = relPath.replace(/^src\//, "");
+                binaryFiles[assetPath] = fs.readFileSync(fullPath).toString("base64");
             }
         },
         skipAddonNonRuntime,
@@ -219,7 +220,8 @@ function bundleAddon(addonName) {
                     if (TEXT_EXTENSIONS.has(ext)) {
                         files[relPath] = fs.readFileSync(fullPath, "utf8");
                     } else {
-                        binaryFiles[relPath] = fs.readFileSync(fullPath).toString("base64");
+                        const assetPath = relPath.replace(/^src\//, "");
+                        binaryFiles[assetPath] = fs.readFileSync(fullPath).toString("base64");
                     }
                 },
                 skipAddonNonRuntime,
@@ -230,12 +232,18 @@ function bundleAddon(addonName) {
     files["src/_sandbox_boot.lua"] = SANDBOX_BOOT_LUA;
 
     const loadOrder = ["src/_sandbox_boot.lua", ...meta.files.map((f) => `src/${f}`)];
+    const assetPaths = Object.keys(binaryFiles);
     const addonSection = { title: meta.title };
     if (meta.savedVariables.length > 0) {
         addonSection["saved-variables"] = meta.savedVariables;
     }
     if (meta.savedVariablesPerChar.length > 0) {
         addonSection["saved-variables-per-character"] = meta.savedVariablesPerChar;
+    }
+
+    const buildSection = { "load-order": loadOrder };
+    if (assetPaths.length > 0) {
+        buildSection.assets = assetPaths;
     }
 
     const manifest = {
@@ -248,7 +256,7 @@ function bundleAddon(addonName) {
         addon: addonSection,
         flavors: { camelot: {} },
         check: { lua: true },
-        build: { "load-order": loadOrder },
+        build: buildSection,
     };
 
     files["wowlua.json"] = JSON.stringify(manifest, null, 2);
@@ -357,7 +365,12 @@ function handleWatch(req, res, addonName) {
 
 const server = http.createServer((req, res) => {
     const parsed = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-    const pathname = decodeURIComponent(parsed.pathname);
+    let pathname;
+    try {
+        pathname = decodeURIComponent(parsed.pathname);
+    } catch {
+        return sendJson(res, 400, { error: "Malformed URL encoding" });
+    }
 
     if (pathname === "/api/config") {
         return sendJson(res, 200, {

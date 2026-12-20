@@ -20,7 +20,22 @@ const KEY_MAP = {
 };
 
 export function luaQuote(str) {
-    return JSON.stringify(String(str ?? ""));
+    const s = String(str ?? "");
+    let out = '"';
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        const code = s.charCodeAt(i);
+        if (ch === "\\") {
+            out += "\\\\";
+        } else if (ch === '"') {
+            out += '\\"';
+        } else if (code < 32 || code === 127) {
+            out += "\\" + String(code).padStart(3, "0");
+        } else {
+            out += ch;
+        }
+    }
+    return out + '"';
 }
 
 export class SandboxClient {
@@ -160,9 +175,9 @@ export class SandboxClient {
                     tostring(m.prefix or ""),
                     tostring(m.target or ""),
                     tostring(m.message or "")
-                }, "\t")
+                }, "\\t")
             end
-            print("__DRAIN_ADDON__" .. tostring(#msgs) .. "\n" .. table.concat(lines, "\n"))
+            print("__DRAIN_ADDON__" .. tostring(#msgs) .. "\\n" .. table.concat(lines, "\\n"))
         `);
         const marker = (out || []).find((o) => o.text && o.text.startsWith("__DRAIN_ADDON__"));
         if (!marker) return [];

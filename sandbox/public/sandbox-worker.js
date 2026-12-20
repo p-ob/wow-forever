@@ -76,18 +76,18 @@ function base64ToBytes(b64) {
 
 onmessage = async (event) => {
     const m = event.data;
-    if (m.wasm !== undefined) {
-        await start(m.wasm);
-        return;
-    }
-    await start();
-
-    if (m.resize !== undefined) {
-        screen?.resize(m.resize[0], m.resize[1]);
-        return;
-    }
-
     try {
+        if (m.wasm !== undefined) {
+            await start(m.wasm);
+            return;
+        }
+        await start();
+
+        if (m.resize !== undefined) {
+            screen?.resize(m.resize[0], m.resize[1]);
+            return;
+        }
+
         let result;
         if (m.canvas !== undefined) {
             screen = await createScreen(m.canvas);
@@ -163,6 +163,10 @@ onmessage = async (event) => {
         }
         postMessage({ id: m.id, result });
     } catch (error) {
-        postMessage({ id: m.id, error: String(error?.message ?? error) });
+        if (m.id !== undefined) {
+            postMessage({ id: m.id, error: String(error?.message ?? error) });
+        } else {
+            post({ kind: "error", text: String(error?.message ?? error) });
+        }
     }
 };

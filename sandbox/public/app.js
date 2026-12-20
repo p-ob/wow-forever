@@ -95,7 +95,44 @@ const luaInput = document.getElementById("luaInput");
 const runLuaBtn = document.getElementById("runLuaBtn");
 const clearLuaBtn = document.getElementById("clearLuaBtn");
 
-const clientA = new SandboxClient("Player A", "Hero");
+const PLAYERS = {
+    A: {
+        name: "Hero",
+        realm: "Camelot",
+        fullName: "Hero-Camelot",
+        guid: "Player-16001-00000001",
+        class: "PALADIN",
+        level: 20,
+    },
+    B: {
+        name: "Elara",
+        realm: "Camelot",
+        fullName: "Elara-Camelot",
+        guid: "Player-16001-00000002",
+        class: "PRIEST",
+        level: 20,
+    },
+};
+
+function makePlayerProfile(player) {
+    return JSON.stringify({
+        character: {
+            name: player.name,
+            realm: player.realm,
+            guid: player.guid,
+            class: player.class,
+            level: player.level,
+        },
+    });
+}
+
+function matchesWhisperTarget(target, receiver) {
+    const t = String(target || "").trim().toLowerCase();
+    if (!t) return false;
+    return t === receiver.name.toLowerCase() || t === receiver.fullName.toLowerCase();
+}
+
+const clientA = new SandboxClient("Player A", PLAYERS.A.name);
 let clientB = null;
 let clientBAttached = false;
 let twoPlayerMode = false;
@@ -107,6 +144,7 @@ let blizzardUiLoaded = false;
 let currentAddon = "";
 let lastBundle = null;
 let paused = false;
+let currentSpeed = 1;
 let logFilter = "all";
 let watchSource = null;
 const logEntries = [];
@@ -192,9 +230,16 @@ function appendLog(kind, text, stack = "", tag = "") {
         category,
         text: display,
         stack,
+        el: null,
     };
     logEntries.push(entry);
-    if (logEntries.length > 500) logEntries.shift();
+    if (logEntries.length > 500) {
+        const evicted = logEntries.shift();
+        if (evicted?.el && evicted.el.parentNode) {
+            evicted.el.remove();
+            evicted.el = null;
+        }
+    }
     if (matchesFilter(entry)) {
         renderLogEntry(entry);
     }
@@ -219,6 +264,7 @@ function renderLogEntry(entry) {
         st.textContent = entry.stack;
         el.appendChild(st);
     }
+    entry.el = el;
     logFeed.appendChild(el);
     logFeed.scrollTop = logFeed.scrollHeight;
 }
@@ -226,6 +272,7 @@ function renderLogEntry(entry) {
 function rerenderLog() {
     logFeed.innerHTML = "";
     for (const entry of logEntries) {
+        entry.el = null;
         if (matchesFilter(entry)) renderLogEntry(entry);
     }
 }
@@ -276,19 +323,33 @@ async function linkABParty() {
         appendLog("system", "Enable 2-Player Split mode to link Player A and Player B in a party.");
         return;
     }
+    const pA = PLAYERS.A;
+    const pB = PLAYERS.B;
     await Promise.all([
         clientA.world(`
-            mock.setPlayer({ name = "Hero", class = "PALADIN", level = 20 })
             mock.leaveGroup()
-            mock.addToGroup(mock.spawnUnit({ name = "Elara", class = "PRIEST", level = 20, reaction = "friendly" }))
+            mock.addToGroup(mock.spawnUnit({
+                name = ${luaQuote(pB.name)},
+                realm = ${luaQuote(pB.realm)},
+                guid = ${luaQuote(pB.guid)},
+                class = ${luaQuote(pB.class)},
+                level = ${pB.level},
+                reaction = "friendly",
+            }))
         `),
         clientB.world(`
-            mock.setPlayer({ name = "Elara", class = "PRIEST", level = 20 })
             mock.leaveGroup()
-            mock.addToGroup(mock.spawnUnit({ name = "Hero", class = "PALADIN", level = 20, reaction = "friendly" }))
+            mock.addToGroup(mock.spawnUnit({
+                name = ${luaQuote(pA.name)},
+                realm = ${luaQuote(pA.realm)},
+                guid = ${luaQuote(pA.guid)},
+                class = ${luaQuote(pA.class)},
+                level = ${pA.level},
+                reaction = "friendly",
+            }))
         `),
     ]);
-    appendLog("system", "Linked Player A (Hero-Camelot) and Player B (Elara-Camelot) into a 2-player party.");
+    appendLog("system", `Linked Player A (${pA.fullName}) and Player B (${pB.fullName}) into a 2-player party.`);
 }
 
 function startBridgeLoop() {
@@ -301,17 +362,26 @@ function startBridgeLoop() {
                 clientA.drainSentAddonMessages(),
                 clientB.drainSentAddonMessages(),
             ]);
+            let forwarded = false;
             for (const m of fromA) {
                 const channel = m.chatType || "PARTY";
-                await clientB.receiveAddonMessage(m.prefix, m.message, channel, "Hero-Camelot");
+                if (channel.toUpperCase() === "WHISPER" && !matchesWhisperTarget(m.target, PLAYERS.B)) {
+                    continue;
+                }
+                await clientB.receiveAddonMessage(m.prefix, m.message, channel, PLAYERS.A.fullName);
                 appendLog("system", `Bridge A → B [${channel}] ${m.prefix}: ${m.message}`);
+                forwarded = true;
             }
             for (const m of fromB) {
                 const channel = m.chatType || "PARTY";
-                await clientA.receiveAddonMessage(m.prefix, m.message, channel, "Elara-Camelot");
+                if (channel.toUpperCase() === "WHISPER" && !matchesWhisperTarget(m.target, PLAYERS.A)) {
+                    continue;
+                }
+                await clientA.receiveAddonMessage(m.prefix, m.message, channel, PLAYERS.B.fullName);
                 appendLog("system", `Bridge B → A [${channel}] ${m.prefix}: ${m.message}`);
+                forwarded = true;
             }
-            if (fromA.length > 0 || fromB.length > 0) {
+            if (forwarded) {
                 await refreshOutboundMessages();
             }
         } catch {
@@ -329,14 +399,16 @@ function stopBridgeLoop() {
     }
 }
 
-async function bootClient(c, bundle, playerName) {
+async function bootClient(c, bundle, playerConfig) {
     const loaded = await c.loadBundle(bundle);
     const started = await c.run({
         flavor: "camelot",
         blizzardUI: blizzardUiLoaded,
+        profileText: makePlayerProfile(playerConfig),
     });
-    if (started.ok && playerName) {
-        await c.world(`mock.setPlayer({ name = ${luaQuote(playerName)} })`);
+    if (started.ok) {
+        await c.setPaused(paused);
+        await c.setSpeed(currentSpeed);
     }
     return { loaded, started };
 }
@@ -386,10 +458,10 @@ async function loadAndRunAddon(addonName) {
         const bundle = await res.json();
         lastBundle = bundle;
 
-        const jobs = [bootClient(clientA, bundle, "Hero")];
+        const jobs = [bootClient(clientA, bundle, PLAYERS.A)];
         if (twoPlayerMode) {
             await ensureClientB();
-            jobs.push(bootClient(clientB, bundle, "Elara"));
+            jobs.push(bootClient(clientB, bundle, PLAYERS.B));
         }
         const results = await Promise.all(jobs);
 
@@ -451,9 +523,9 @@ async function refreshOutboundMessages() {
                     tostring(m.prefix or ""),
                     tostring(m.target or ""),
                     tostring(m.message or "")
-                }, "\t")
+                }, "\\t")
             end
-            print("__OUTBOUND_JSON__" .. table.concat(lines, "\n"))
+            print("__OUTBOUND_JSON__" .. table.concat(lines, "\\n"))
         `);
         const marker = (out || []).find((o) => o.text && o.text.startsWith("__OUTBOUND_JSON__"));
         const raw = marker ? marker.text.slice("__OUTBOUND_JSON__".length) : "";
@@ -470,7 +542,9 @@ async function refreshOutboundMessages() {
             item.className = "outbound-item";
             const meta = document.createElement("div");
             meta.className = "outbound-meta";
-            meta.innerHTML = `<span>[${chatType}] ${prefix}${target ? ` → ${target}` : ""}</span>`;
+            const metaLabel = document.createElement("span");
+            metaLabel.textContent = `[${chatType}] ${prefix}${target ? ` → ${target}` : ""}`;
+            meta.appendChild(metaLabel);
             const echoBtn = document.createElement("button");
             echoBtn.className = "btn btn-sm";
             echoBtn.textContent = "Echo as Peer";
@@ -506,7 +580,7 @@ twoPlayerBtn.addEventListener("click", async () => {
         try {
             await ensureClientB();
             if (lastBundle) {
-                const res = await bootClient(clientB, lastBundle, "Elara");
+                const res = await bootClient(clientB, lastBundle, PLAYERS.B);
                 if (!res.started.ok) {
                     appendLog("error", `Player B start error: ${res.started.error || "unknown"}`);
                 }
@@ -602,6 +676,7 @@ stepFrameBtn.addEventListener("click", async () => {
 
 speedSelect.addEventListener("change", async () => {
     const sp = Number(speedSelect.value) || 1;
+    currentSpeed = sp;
     await Promise.all(allClients().map((c) => c.setSpeed(sp)));
     appendLog("system", `Clock speed set to ${sp}x.`);
 });
@@ -737,7 +812,8 @@ print("Formed 5-player party (Elara, Borin, Vex, Zul)")`,
     }
 })
 print("Joined Cozy Guild")`,
-    lootRoll: `local id = mock.startLootRoll({ itemID = 5191, name = "Cruel Barb", quality = 3, duration = 60 })
+    lootRoll: `mock.defineItem(5191, { name = "Cruel Barb", quality = 3, icon = 135346 })
+local id = mock.startLootRoll({ item = 5191, rollTime = 60 })
 print("Started loot roll #" .. tostring(id) .. " for [Cruel Barb]")`,
 };
 
