@@ -89,6 +89,9 @@ local function loadAzerotchi(opts)
             name = name,
             shown = true,
             scale = 1,
+            alpha = 1,
+            mouseEnabled = true,
+            moving = false,
             frameLevel = 1,
             text = "",
             events = {},
@@ -99,6 +102,7 @@ local function loadAzerotchi(opts)
             SetWidth = function() end,
             SetHeight = function() end,
             SetScale = function(self, sc) self.scale = sc end,
+            SetAlpha = function(self, a) self.alpha = a end,
             SetFrameStrata = function() end,
             SetFrameLevel = function(self, lvl) self.frameLevel = lvl end,
             GetFrameLevel = function(self) return self.frameLevel end,
@@ -107,7 +111,9 @@ local function loadAzerotchi(opts)
             ClearAllPoints = function() end,
             GetPoint = function() return "CENTER", _G.UIParent, "CENTER", 0, 0 end,
             SetMovable = function() end,
-            EnableMouse = function() end,
+            EnableMouse = function(self, v) self.mouseEnabled = v == true end,
+            StartMoving = function(self) self.moving = true end,
+            StopMovingOrSizing = function(self) self.moving = false end,
             SetClampedToScreen = function() end,
             RegisterForDrag = function() end,
             RegisterForClicks = function(self, ...) self.clickButtons = { ... } end,
@@ -1334,6 +1340,62 @@ return function(T)
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "campfire", "ShellUI restores persistent campfire after timed reaction expires")
 
                 _G.C_UnitAuras = nil
+            end,
+        },
+        {
+            name = "ShellUI Lock Position disables dragging and Combat Shell modes (fade, minimize, hide) restore cleanly",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 960000 })
+                ns.Store.AdoptEgg("gryphon", "Pip", 960000)
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                local sf = env.frames["AzerotchiShellFrame"]
+                local bf = env.frames["AzerotchiBadgeFrame"]
+
+                -- Lock Position blocks StartMoving
+                ns.ShellUI.SetLocked(true)
+                T.assertTrue(ns.ShellUI.IsLocked(), "SetLocked(true) persists lock")
+                sf.scripts.OnDragStart(sf)
+                T.assertFalse(sf.moving, "locked shell does not start moving on drag")
+                ns.ShellUI.SetLocked(false)
+                sf.scripts.OnDragStart(sf)
+                T.assertTrue(sf.moving, "unlocked shell moves on drag")
+                sf.scripts.OnDragStop(sf)
+                T.assertFalse(sf.moving, "drag stop clears moving")
+
+                -- Combat mode: fade (dims to 0.35 and becomes click-through)
+                ns.Store.GetSettings().combatShellMode = "fade"
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertTrue(sf:IsShown(), "fade mode keeps shell visible")
+                T.assertTrue(sf.alpha < 0.5, "fade mode dims shell alpha in combat")
+                T.assertFalse(sf.mouseEnabled, "fade mode disables mouse (click-through) in combat")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertEqual(sf.alpha, 1.0, "fade mode restores full alpha after combat")
+                T.assertTrue(sf.mouseEnabled, "fade mode restores mouse interaction after combat")
+
+                -- Combat mode: minimize (shows badge in combat without overwriting settings.minimized)
+                ns.Store.GetSettings().combatShellMode = "minimize"
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(sf:IsShown(), "minimize mode hides full shell in combat")
+                T.assertTrue(bf:IsShown(), "minimize mode shows compact badge in combat")
+                T.assertFalse(ns.Store.GetSettings().minimized, "combat minimize does not overwrite saved minimized setting")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(sf:IsShown(), "minimize mode restores full shell after combat")
+                T.assertFalse(bf:IsShown(), "minimize mode hides badge after combat")
+
+                -- Combat mode: hide (hides in combat, restores after, but respects manual Hide)
+                ns.Store.GetSettings().combatShellMode = "hide"
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.ShellUI.IsShown(), "hide mode hides shell in combat")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(ns.ShellUI.IsShown(), "hide mode restores shell after combat")
+
+                -- Manual Hide stays hidden across combat
+                ns.ShellUI.Hide()
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertFalse(ns.ShellUI.IsShown(), "manually hidden shell stays hidden after combat")
             end,
         },
     })

@@ -10,6 +10,7 @@
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
+---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
 ---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"|"campfire"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
@@ -71,6 +72,8 @@
 ---@field quietInCombat boolean
 ---@field soundChannel AzerotchiSoundChannel
 ---@field minimized boolean
+---@field lockPosition boolean
+---@field combatShellMode AzerotchiCombatShellMode
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
 ---@field shellScale number
@@ -230,6 +233,11 @@ AzerotchiDB = nil
 ---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field GetAnimator fun(): AzerotchiAnimatorInstance?
 ---@field SetMinimized fun(minimized: boolean)
+---@field SetLocked fun(locked: boolean)
+---@field IsLocked fun(): boolean
+---@field OnCombatStart fun()
+---@field OnCombatEnd fun()
+---@field ApplyCombatState fun()
 ---@field Show fun()
 ---@field Hide fun()
 ---@field Toggle fun()

@@ -13,6 +13,7 @@ local SCREEN_OFFSET_Y = 1 -- aligns cleanly with shell.tga cavity (y: 80..174 of
 
 local shellFrame = nil
 local badgeFrame = nil
+local shellInteractives = {}
 local contextMenuFrame = nil
 local contextMenuBackdrop = nil
 local contextMenuRows = {}
@@ -21,6 +22,9 @@ local currentBackdrop = "forest"
 local displayedBackdrop = nil
 local renderedPetId = nil
 local roamHidden = false
+local userHidden = false
+local inCombatState = false
+local combatFadeAlpha = 0.35
 
 local screenBgTex = nil
 local petTex = nil
@@ -142,6 +146,7 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
 
     btn:SetScript("OnClick", onClick)
     bindTooltip(btn, tooltipTitle, { tooltipBody })
+    shellInteractives[#shellInteractives + 1] = btn
     return btn
 end
 
@@ -195,6 +200,7 @@ local function createRimButton(parent, x, y, opts, onClick)
 
     btn:SetScript("OnClick", onClick)
     bindTooltip(btn, opts.title, opts.lines)
+    shellInteractives[#shellInteractives + 1] = btn
     return btn
 end
 
@@ -320,6 +326,12 @@ function ShellUI.ToggleContextMenu(anchorFrame)
             end,
         },
         {
+            label = settings.lockPosition and "Unlock Shell Position" or "Lock Shell Position",
+            action = function()
+                ShellUI.SetLocked(not settings.lockPosition)
+            end,
+        },
+        {
             label = "AddOn Settings",
             action = function()
                 if ns.SettingsUI then ns.SettingsUI.Open() end
@@ -415,11 +427,17 @@ local function makeDraggable(frame)
     frame:SetClampedToScreen(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", function(self)
+        if ShellUI.IsLocked() then
+            return
+        end
         if self.StartMoving then
             self:StartMoving()
         end
     end)
     frame:SetScript("OnDragStop", function(self)
+        if ShellUI.IsLocked() then
+            return
+        end
         if self.StopMovingOrSizing then
             self:StopMovingOrSizing()
         end
@@ -742,13 +760,80 @@ function ShellUI.GetAnimator()
     return animator
 end
 
----@param minimized boolean
-function ShellUI.SetMinimized(minimized)
-    local settings = ns.Store.GetSettings()
-    settings.minimized = minimized == true
+---@param clickThrough boolean
+local function setClickThrough(clickThrough)
+    local enable = not clickThrough
+    if shellFrame and shellFrame.EnableMouse then
+        shellFrame:EnableMouse(enable)
+    end
+    for i = 1, #shellInteractives do
+        local btn = shellInteractives[i]
+        if btn and btn.EnableMouse then
+            btn:EnableMouse(enable)
+        end
+    end
+    if badgeFrame and badgeFrame.EnableMouse then
+        badgeFrame:EnableMouse(enable)
+    end
+end
+
+---@param locked boolean
+function ShellUI.SetLocked(locked)
+    ns.Store.GetSettings().lockPosition = locked == true
+end
+
+---@return boolean
+function ShellUI.IsLocked()
+    return ns.Store.GetSettings().lockPosition == true
+end
+
+function ShellUI.ApplyCombatState()
     if not shellFrame or not badgeFrame then
         return
     end
+    local settings = ns.Store.GetSettings()
+    local mode = settings.combatShellMode or "stay"
+
+    if userHidden then
+        if shellFrame then shellFrame:Hide() end
+        if badgeFrame then badgeFrame:Hide() end
+        return
+    end
+
+    if inCombatState then
+        if mode == "hide" then
+            ShellUI.HideContextMenu()
+            shellFrame:Hide()
+            badgeFrame:Hide()
+            return
+        elseif mode == "minimize" then
+            ShellUI.HideContextMenu()
+            shellFrame:Hide()
+            applySavedPosition(badgeFrame)
+            badgeFrame:Show()
+            if badgeFrame.SetAlpha then badgeFrame:SetAlpha(1.0) end
+            setClickThrough(false)
+            return
+        elseif mode == "fade" then
+            ShellUI.HideContextMenu()
+            if settings.minimized then
+                shellFrame:Hide()
+                badgeFrame:Show()
+            else
+                badgeFrame:Hide()
+                shellFrame:Show()
+            end
+            if shellFrame.SetAlpha then shellFrame:SetAlpha(combatFadeAlpha) end
+            if badgeFrame.SetAlpha then badgeFrame:SetAlpha(combatFadeAlpha) end
+            setClickThrough(true)
+            return
+        end
+    end
+
+    -- Normal (out of combat or "stay" mode)
+    if shellFrame.SetAlpha then shellFrame:SetAlpha(1.0) end
+    if badgeFrame.SetAlpha then badgeFrame:SetAlpha(1.0) end
+    setClickThrough(false)
     if settings.minimized then
         shellFrame:Hide()
         applySavedPosition(badgeFrame)
@@ -758,6 +843,28 @@ function ShellUI.SetMinimized(minimized)
         applySavedPosition(shellFrame)
         shellFrame:Show()
     end
+end
+
+function ShellUI.OnCombatStart()
+    inCombatState = true
+    ShellUI.ApplyCombatState()
+end
+
+function ShellUI.OnCombatEnd()
+    inCombatState = false
+    ShellUI.ApplyCombatState()
+end
+
+---@param minimized boolean
+function ShellUI.SetMinimized(minimized)
+    local settings = ns.Store.GetSettings()
+    settings.minimized = minimized == true
+    if not shellFrame or not badgeFrame then
+        return
+    end
+    if not userHidden then
+        ShellUI.ApplyCombatState()
+    end
     ShellUI.Refresh()
 end
 
@@ -765,18 +872,13 @@ function ShellUI.Show()
     if not shellFrame then
         ShellUI.Init()
     end
-    local settings = ns.Store.GetSettings()
-    if settings.minimized then
-        if badgeFrame then badgeFrame:Show() end
-        if shellFrame then shellFrame:Hide() end
-    else
-        if shellFrame then shellFrame:Show() end
-        if badgeFrame then badgeFrame:Hide() end
-    end
+    userHidden = false
+    ShellUI.ApplyCombatState()
     ShellUI.Refresh()
 end
 
 function ShellUI.Hide()
+    userHidden = true
     ShellUI.HideContextMenu()
     if shellFrame then shellFrame:Hide() end
     if badgeFrame then badgeFrame:Hide() end
