@@ -432,7 +432,7 @@ local function ensureNodeHighlightFrame()
 
     local f = CreateFrame("Frame", "HarvesterNodeHighlight", UIParent)
     f:SetSize(116, 116)
-    f:SetFrameStrata("MEDIUM")
+    f:SetFrameStrata("HIGH")
     f:EnableMouse(false)
 
     local glow = f:CreateTexture(nil, "BACKGROUND")
@@ -509,8 +509,21 @@ local function attachNodeHighlight(category, icon, unitHint)
         token = plate.namePlateUnitToken
     end
     f._anchorUnit = token
+    local anchorTarget = plate
+    local offsetY = 34
+    if type(plate.UnitFrame) == "table" and type(plate.UnitFrame.SoftTargetFrame) == "table" then
+        local stf = plate.UnitFrame.SoftTargetFrame
+        local okForb, isForb = true, false
+        if stf.IsForbidden then
+            okForb, isForb = Safe.TryCall(stf.IsForbidden, stf)
+        end
+        if okForb and not isForb then
+            anchorTarget = stf
+            offsetY = 0
+        end
+    end
     f:ClearAllPoints()
-    f:SetPoint("CENTER", plate, "CENTER", 0, 16)
+    f:SetPoint("CENTER", anchorTarget, "CENTER", 0, offsetY)
     f._glow:SetVertexColor(c.r, c.g, c.b, 0.85)
     f._arrow:SetVertexColor(c.r, c.g, c.b, 1.0)
     f._iconHolder._rim:SetColorTexture(c.r, c.g, c.b, 0.95)
