@@ -223,6 +223,13 @@ AzerotchiDB = nil
 ---@field Toggle fun()
 ---@field IsShown fun(): boolean
 
+---@class AzerotchiSettingsUIModule
+---@field Init fun()
+---@field Refresh fun()
+---@field Open fun()
+---@field GetPanel fun(): any
+---@field GetCategoryID fun(): any
+
 ---@class AzerotchiNS
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
@@ -232,6 +239,7 @@ AzerotchiDB = nil
 ---@field ShellUI AzerotchiShellUIModule
 ---@field AdoptionUI AzerotchiAdoptionUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule
+---@field SettingsUI AzerotchiSettingsUIModule
 ---@field Commands AzerotchiCommandsModule
 ---@field Print fun(msg: string)
 ---@field OnPetUpdated fun(pet?: AzerotchiPet, result?: AzerotchiTickResult)

@@ -132,6 +132,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/ShellUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/SettingsUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Init.lua", "Azerotchi", ns)
 
@@ -637,6 +638,32 @@ return function(T)
                 ns.ShellUI.TriggerReaction("dungeon_clear", 3.0)
                 local anim = ns.ShellUI.GetAnimator()
                 T.assertEqual(anim:GetCurrentReactionId(), "dungeon_clear", "shell animator playing dungeon_clear")
+            end,
+        },
+        {
+            name = "mounts SettingsUI into native Blizzard Options -> AddOns and opens via /tchi settings",
+            fn = function()
+                local registeredName = nil
+                local openedCategoryId = nil
+                _G.Settings = {
+                    RegisterCanvasLayoutCategory = function(panel, name)
+                        registeredName = name
+                        return { GetID = function() return 42 end, panel = panel }
+                    end,
+                    RegisterAddOnCategory = function() end,
+                    OpenToCategory = function(id)
+                        openedCategoryId = id
+                    end,
+                }
+                local ns, env = loadAzerotchi({ now = 50000 })
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                T.assertEqual(registeredName, "Azerotchi", "registered Azerotchi native settings category")
+                T.assertEqual(ns.SettingsUI.GetCategoryID(), 42, "stored category ID")
+
+                ns.Commands.Handle("settings")
+                T.assertEqual(openedCategoryId, 42, "/tchi settings opens native AddOn category")
+                _G.Settings = nil
             end,
         },
     })

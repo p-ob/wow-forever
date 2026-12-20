@@ -14,7 +14,8 @@ Use `/azerotchi` or `/tchi`:
 
 - `/tchi` or `/tchi status` — Show your active companion's stage, species, and mood.
 - `/tchi show` / `/tchi hide` / `/tchi mini` — Show, hide, or minimize the companion shell to a compact badge.
-- `/tchi menagerie` — Open the account-wide Menagerie & Settings panel.
+- `/tchi menagerie` — Open your account-wide companion Menagerie.
+- `/tchi settings` — Open Azerotchi settings under **Esc → Options → AddOns**.
 - `/tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] [name]` — Open the Egg Adoption Picker or adopt directly.
 - `/tchi feed` — Toss your companion a snack.
 - `/tchi pet` — Pet your companion to cheer them up.

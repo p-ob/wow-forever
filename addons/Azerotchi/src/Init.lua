@@ -68,6 +68,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.ShellUI then ns.ShellUI.Init() end
         if ns.AdoptionUI then ns.AdoptionUI.Init() end
         if ns.MenagerieUI then ns.MenagerieUI.Init() end
+        if ns.SettingsUI then ns.SettingsUI.Init() end
 
         local pet = ns.Store.ActivateSessionPet()
         if pet then

@@ -1,0 +1,304 @@
+---@type string, AzerotchiNS
+local _, ns = ...
+
+---@type AzerotchiSettingsUIModule
+---@diagnostic disable-next-line: missing-fields
+local SettingsUI = {}
+ns.SettingsUI = SettingsUI
+
+local PAD = 16
+
+local state = {
+    panel = nil,
+    categoryID = nil,
+    registered = false,
+    chkShared = nil,
+    chkContainedOnly = nil,
+    chkAutoContain = nil,
+    chkMinimized = nil,
+    scaleButtons = {},
+    calmButtons = {},
+}
+
+local SCALE_OPTIONS = {
+    { value = 0.8, label = "0.8x" },
+    { value = 1.0, label = "1.0x" },
+    { value = 1.2, label = "1.2x" },
+}
+
+local CALM_OPTIONS = {
+    { value = 120, label = "2 min" },
+    { value = 180, label = "3 min" },
+    { value = 300, label = "5 min" },
+}
+
+---@param parent any
+---@param x number
+---@param y number
+---@param label string
+---@param onToggle fun(checked: boolean)
+---@return table
+local function createCheckbox(parent, x, y, label, onToggle)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(440, 22)
+    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+
+    local boxBorder = btn:CreateTexture(nil, "BACKGROUND")
+    boxBorder:SetSize(16, 16)
+    boxBorder:SetPoint("LEFT", btn, "LEFT", 0, 0)
+    boxBorder:SetColorTexture(0.55, 0.45, 0.22, 0.85)
+
+    local boxBg = btn:CreateTexture(nil, "BORDER")
+    boxBg:SetPoint("TOPLEFT", boxBorder, "TOPLEFT", 1, -1)
+    boxBg:SetPoint("BOTTOMRIGHT", boxBorder, "BOTTOMRIGHT", -1, 1)
+    boxBg:SetColorTexture(0.08, 0.10, 0.16, 0.98)
+
+    local boxCheck = btn:CreateTexture(nil, "ARTWORK")
+    boxCheck:SetSize(10, 10)
+    boxCheck:SetPoint("CENTER", boxBorder, "CENTER", 0, 0)
+    boxCheck:SetColorTexture(0.95, 0.78, 0.26, 0.98)
+
+    local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    txt:SetPoint("LEFT", boxBg, "RIGHT", 8, 0)
+    txt:SetJustifyH("LEFT")
+    txt:SetText(label)
+
+    local ctl = { checked = false }
+    function ctl.SetChecked(val)
+        ctl.checked = val == true
+        if ctl.checked then
+            boxCheck:Show()
+        else
+            boxCheck:Hide()
+        end
+    end
+
+    btn:SetScript("OnClick", function()
+        ctl.SetChecked(not ctl.checked)
+        onToggle(ctl.checked)
+    end)
+
+    return ctl
+end
+
+---@param parent any
+---@param x number
+---@param y number
+---@param w number
+---@param label string
+---@param onClick fun()
+---@return table
+local function createPillButton(parent, x, y, w, label, onClick)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(w, 22)
+    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+
+    local bg = btn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(btn)
+    bg:SetColorTexture(0.15, 0.21, 0.34, 0.95)
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(btn)
+    hl:SetColorTexture(0.95, 0.82, 0.42, 0.22)
+
+    local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    txt:SetText(label)
+
+    btn:SetScript("OnClick", onClick)
+
+    local ctl = {
+        btn = btn,
+        bg = bg,
+    }
+    function ctl.SetActive(active)
+        if active then
+            bg:SetColorTexture(0.85, 0.64, 0.23, 0.92)
+        else
+            bg:SetColorTexture(0.15, 0.21, 0.34, 0.95)
+        end
+    end
+    return ctl
+end
+
+local function buildCanvasPanel()
+    local p = CreateFrame("Frame", "AzerotchiSettingsPanel", UIParent)
+    p.name = "Azerotchi"
+
+    local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -PAD)
+    title:SetText("Azerotchi")
+
+    local subtitle = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    subtitle:SetText("Cozy WoW-native pocket companion settings. Manage your companions in the Menagerie.")
+
+    -- Section 1: Companion Mode
+    local secMode = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secMode:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -64)
+    secMode:SetText("Companion Mode")
+
+    state.chkShared = createCheckbox(p, PAD, -86, "Shared Account Pet (bring one companion across all characters)", function(checked)
+        ns.Store.SetSharedMode(checked)
+        if ns.ShellUI then ns.ShellUI.Refresh() end
+        if ns.MenagerieUI and ns.MenagerieUI.IsShown() then ns.MenagerieUI.Refresh() end
+    end)
+
+    -- Section 2: Containment & Roaming
+    local secContain = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secContain:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -124)
+    secContain:SetText("Containment & Roaming")
+
+    state.chkContainedOnly = createCheckbox(p, PAD, -146, "Contained Mode Only (always keep companion inside its shell)", function(checked)
+        ns.Store.GetSettings().containedOnly = checked
+    end)
+
+    state.chkAutoContain = createCheckbox(p, PAD, -172, "Auto-Contain in Combat (zip back into shell on combat pull)", function(checked)
+        ns.Store.GetSettings().autoContainInCombat = checked
+    end)
+
+    local calmLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    calmLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -204)
+    calmLbl:SetText("Calm Cooldown (out of combat before roaming):")
+
+    state.calmButtons = {}
+    for i = 1, #CALM_OPTIONS do
+        local opt = CALM_OPTIONS[i]
+        local ctl = createPillButton(p, PAD + (i - 1) * 66, -222, 60, opt.label, function()
+            ns.Store.GetSettings().calmCooldownSec = opt.value
+            SettingsUI.Refresh()
+        end)
+        ctl.value = opt.value
+        state.calmButtons[i] = ctl
+    end
+
+    -- Section 3: Display & Quick Actions
+    local secDisp = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secDisp:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -262)
+    secDisp:SetText("Display")
+
+    state.chkMinimized = createCheckbox(p, PAD, -284, "Minimize Shell to Compact Badge", function(checked)
+        if ns.ShellUI then
+            ns.ShellUI.SetMinimized(checked)
+        else
+            ns.Store.GetSettings().minimized = checked
+        end
+    end)
+
+    local scaleLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -316)
+    scaleLbl:SetText("Shell Scale:")
+
+    state.scaleButtons = {}
+    for i = 1, #SCALE_OPTIONS do
+        local opt = SCALE_OPTIONS[i]
+        local ctl = createPillButton(p, PAD + 78 + (i - 1) * 58, -312, 52, opt.label, function()
+            ns.Store.GetSettings().shellScale = opt.value
+            if ns.ShellUI then ns.ShellUI.ApplyScale() end
+            SettingsUI.Refresh()
+        end)
+        ctl.value = opt.value
+        state.scaleButtons[i] = ctl
+    end
+
+    -- Quick Action Buttons
+    createPillButton(p, PAD, -356, 130, "Open Menagerie", function()
+        if ns.MenagerieUI then ns.MenagerieUI.Show() end
+    end)
+
+    createPillButton(p, PAD + 140, -356, 130, "Reset Shell Position", function()
+        local s = ns.Store.GetSettings()
+        s.point = nil
+        s.relPoint = nil
+        s.x = nil
+        s.y = nil
+        if ns.ShellUI then
+            ns.ShellUI.SetMinimized(s.minimized)
+        end
+        ns.Print("Shell position reset to default.")
+    end)
+
+    p:SetScript("OnShow", function()
+        SettingsUI.Refresh()
+    end)
+
+    state.panel = p
+    return p
+end
+
+function SettingsUI.Init()
+    if state.registered then
+        return
+    end
+
+    local panel = buildCanvasPanel()
+    ---@type any
+    local settingsApi = _G.Settings
+    if type(settingsApi) == "table"
+        and type(settingsApi.RegisterCanvasLayoutCategory) == "function"
+        and type(settingsApi.RegisterAddOnCategory) == "function"
+    then
+        local ok, category = pcall(settingsApi.RegisterCanvasLayoutCategory, panel, "Azerotchi", "Azerotchi")
+        if ok and category then
+            pcall(settingsApi.RegisterAddOnCategory, category)
+            if type(category.GetID) == "function" then
+                state.categoryID = category:GetID()
+            else
+                state.categoryID = category.ID
+            end
+            state.registered = true
+        end
+    elseif type(_G.InterfaceOptions_AddCategory) == "function" then
+        pcall(_G.InterfaceOptions_AddCategory, panel)
+        state.registered = true
+    end
+
+    SettingsUI.Refresh()
+end
+
+function SettingsUI.Refresh()
+    if not state.panel then
+        return
+    end
+    local s = ns.Store.GetSettings()
+    if state.chkShared then state.chkShared.SetChecked(s.sharedPet) end
+    if state.chkContainedOnly then state.chkContainedOnly.SetChecked(s.containedOnly) end
+    if state.chkAutoContain then state.chkAutoContain.SetChecked(s.autoContainInCombat) end
+    if state.chkMinimized then state.chkMinimized.SetChecked(s.minimized) end
+
+    for i = 1, #state.scaleButtons do
+        local ctl = state.scaleButtons[i]
+        ctl.SetActive(math.abs((s.shellScale or 1.0) - ctl.value) < 0.01)
+    end
+    for i = 1, #state.calmButtons do
+        local ctl = state.calmButtons[i]
+        ctl.SetActive((s.calmCooldownSec or 180) == ctl.value)
+    end
+end
+
+function SettingsUI.Open()
+    SettingsUI.Init()
+    SettingsUI.Refresh()
+
+    ---@type any
+    local settingsApi = _G.Settings
+    if state.categoryID and type(settingsApi) == "table" and type(settingsApi.OpenToCategory) == "function" then
+        pcall(settingsApi.OpenToCategory, state.categoryID)
+        return
+    end
+    if state.panel and type(_G.InterfaceOptionsFrame_OpenToCategory) == "function" then
+        pcall(_G.InterfaceOptionsFrame_OpenToCategory, state.panel)
+        return
+    end
+    ns.Print("Open Esc -> Options -> AddOns -> Azerotchi to configure settings.")
+end
+
+---@return any
+function SettingsUI.GetPanel()
+    return state.panel
+end
+
+---@return any
+function SettingsUI.GetCategoryID()
+    return state.categoryID
+end
