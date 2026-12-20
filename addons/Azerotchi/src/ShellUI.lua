@@ -307,6 +307,7 @@ local function buildShellFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         ns.Sim.Feed(pet, nil, now)
         ShellUI.TriggerReaction("eat")
+        if ns.RoamUI then ns.RoamUI.TriggerReaction("eat") end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else
@@ -325,6 +326,7 @@ local function buildShellFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         ns.Sim.Pet(pet, now)
         ShellUI.TriggerReaction("pet_boop")
+        if ns.RoamUI then ns.RoamUI.TriggerReaction("pet_boop") end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else
@@ -347,6 +349,7 @@ local function buildShellFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         ns.Sim.Nap(pet, nil, now)
         ShellUI.TriggerReaction("sleep", 3.5)
+        if ns.RoamUI then ns.RoamUI.TriggerReaction("sleep", 3.5) end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else

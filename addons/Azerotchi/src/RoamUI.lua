@@ -61,6 +61,7 @@ local state = {
     walking = true,
     phaseRemaining = 4.0,
     perchRemaining = PERCH_STAY_SECONDS,
+    perchSyncAccum = 0,
     bubbleRemaining = 0,
     currentPerch = nil,
     hop = nil,
@@ -98,7 +99,11 @@ local function measureFrameTopPerch(frameName, uiW, uiH, uiScale)
     if type(f) ~= "table" then
         return nil, nil, nil
     end
-    if type(f.IsShown) == "function" and f:IsShown() ~= true then
+    if type(f.IsVisible) == "function" then
+        if f:IsVisible() ~= true then
+            return nil, nil, nil
+        end
+    elseif type(f.IsShown) == "function" and f:IsShown() ~= true then
         return nil, nil, nil
     end
     if type(f.GetLeft) ~= "function" or type(f.GetRight) ~= "function" or type(f.GetTop) ~= "function" then
@@ -633,6 +638,39 @@ function RoamUI.Step(dt)
         animator:Step(dt)
         animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
         return
+    end
+
+    -- Re-sync persistent conditions (death/sick) if a timed celebration expired or companion switched.
+    if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
+        local persistent = ns.Hooks.GetPersistentReaction()
+        if persistent then
+            animator:TriggerReaction(persistent, 0)
+        end
+    end
+
+    -- Periodically remeasure current perch so moved/closed UI frames never leave the pet floating.
+    state.perchSyncAccum = (state.perchSyncAccum or 0) + dt
+    if state.perchSyncAccum >= 0.5 and state.currentPerch then
+        state.perchSyncAccum = 0
+        local perches = RoamUI.DiscoverPerches()
+        local refreshed = nil
+        for i = 1, #perches do
+            if perches[i].id == state.currentPerch.id then
+                refreshed = perches[i]
+                break
+            end
+        end
+        if refreshed then
+            state.currentPerch = refreshed
+            state.posX = ns.Sim.Clamp(state.posX, refreshed.minX, refreshed.maxX)
+            state.posY = refreshed.y
+            applyRoamPosition()
+        else
+            RoamUI.HopToPerch()
+            animator:Step(dt)
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+            return
+        end
     end
 
     local hasReaction = animator.activeReaction ~= nil
