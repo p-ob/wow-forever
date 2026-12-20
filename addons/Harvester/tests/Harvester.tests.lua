@@ -277,6 +277,10 @@ local function loadHarvester(overrides)
             SoftTargetWithLocked = "1",
             SoftTargetInteractOnlyInRange = "1",
             SoftTargetInteractRangeIsHard = "1",
+            SoftTargetNameplateInteract = "0",
+            SoftTargetNameplateSize = "19",
+            SoftTargetWorldtextSize = "32",
+            SoftTargetWorldtextNearScale = "1.0",
             Outline = "0",
             graphicsOutlineMode = "2",
             groundEffectDensity = "128",
@@ -466,6 +470,15 @@ local function loadHarvester(overrides)
         SetCVar = function(name, val)
             state.cvars[name] = tostring(val)
             return true
+        end,
+    }
+
+    _G.C_NamePlate = {
+        GetNamePlateForUnit = function(unit)
+            if unit == "softinteract" then
+                return state.softInteractPlate
+            end
+            return nil
         end,
     }
 
@@ -1357,6 +1370,10 @@ return function(T)
                 T.assertEqual(state.cvars.SoftTargetWithLocked, "2", "allows soft-interact with locked target")
                 T.assertEqual(state.cvars.SoftTargetInteractOnlyInRange, "0", "clears SoftTargetInteractOnlyInRange")
                 T.assertEqual(state.cvars.SoftTargetInteractRangeIsHard, "0", "clears SoftTargetInteractRangeIsHard")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "1", "enables SoftTargetNameplateInteract")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "56", "boosts SoftTargetNameplateSize")
+                T.assertEqual(state.cvars.SoftTargetWorldtextSize, "48", "boosts SoftTargetWorldtextSize")
+                T.assertEqual(state.cvars.SoftTargetWorldtextNearScale, "1.5", "boosts SoftTargetWorldtextNearScale")
                 T.assertEqual(state.cvars.Outline, "3", "preserves higher Outline setting")
                 T.assertEqual(state.cvars.groundEffectDensity, "128", "clutter untouched while opt-in is off")
 
@@ -1385,6 +1402,10 @@ return function(T)
                 T.assertEqual(state.cvars.SoftTargetInteract, "1", "restores SoftTargetInteract")
                 T.assertEqual(state.cvars.SoftTargetIconGameObject, "0", "restores SoftTargetIconGameObject")
                 T.assertEqual(state.cvars.SoftTargetInteractArc, "0", "restores SoftTargetInteractArc")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "restores SoftTargetNameplateInteract")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "restores SoftTargetNameplateSize")
+                T.assertEqual(state.cvars.SoftTargetWorldtextSize, "32", "restores SoftTargetWorldtextSize")
+                T.assertEqual(state.cvars.SoftTargetWorldtextNearScale, "1.0", "restores SoftTargetWorldtextNearScale")
                 T.assertEqual(state.cvars.Outline, "3", "Outline remains untouched")
 
                 -- Clutter reduction never raises already-lower clutter CVars
@@ -1491,6 +1512,48 @@ return function(T)
                 local secretHit = ns.Vision.OnSoftInteractChanged("GameObject-0-1-105", secretMarker)
                 T.assertEqual(secretHit, nil, "secret newTarget GUID safely ignored")
                 T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "secret newTarget hides stale callout")
+            end,
+        },
+        {
+            name = "Gather Vision anchors pulsing 3D node highlight to softinteract nameplate and handles late/forbidden plates",
+            fn = function()
+                local ns, state = loadHarvester()
+                local plate = makeMockFrame("Frame", "SoftInteractPlate", _G.UIParent)
+                plate.forbidden = false
+                plate.IsForbidden = function(self)
+                    return self.forbidden
+                end
+
+                -- Late nameplate arrival: soft-interact fires first, nameplate spawns afterwards
+                state.softInteractName = "Copper Vein"
+                state.softInteractPlate = nil
+                local hit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-300")
+                T.assertTrue(hit ~= nil, "node resolved before nameplate arrives")
+                T.assertEqual(ns.Vision.GetNodeHighlightFrame(), nil, "no highlight frame shown until plate exists")
+
+                state.softInteractPlate = plate
+                ns.Vision.OnNamePlateAdded("softinteract")
+                local hl = ns.Vision.GetNodeHighlightFrame()
+                T.assertTrue(hl ~= nil and hl:IsShown(), "highlight attaches when softinteract nameplate spawns")
+                T.assertEqual(hl._anchorPlate, plate, "highlight anchored to softinteract plate")
+
+                -- Nameplate removal detaches and hides highlight
+                ns.Vision.OnNamePlateRemoved("softinteract")
+                T.assertEqual(hl:IsShown(), false, "highlight hides when softinteract plate is removed")
+
+                -- Re-adding the plate while soft-interact is still active re-attaches it
+                ns.Vision.OnNamePlateAdded("softinteract")
+                T.assertEqual(hl:IsShown(), true, "highlight re-attaches when plate reappears")
+
+                -- Starting a gather cast dismisses the highlight
+                ns.Vision.OnSpellCastSent("player", 2575)
+                T.assertEqual(hl:IsShown(), false, "highlight dismisses when mining begins")
+
+                -- Forbidden nameplate is gracefully ignored without errors
+                plate.forbidden = true
+                state.now = state.now + 5
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-300", "GameObject-0-1-301")
+                T.assertEqual(hl:IsShown(), false, "forbidden softinteract plate is skipped safely")
             end,
         },
         {
