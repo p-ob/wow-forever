@@ -1391,11 +1391,25 @@ return function(T)
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
                 T.assertTrue(ns.ShellUI.IsShown(), "hide mode restores shell after combat")
 
-                -- Manual Hide stays hidden across combat
+                -- Manual Hide stays hidden across combat, and Toggle() during combat Hide cancels visibility cleanly
                 ns.ShellUI.Hide()
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
                 T.assertFalse(ns.ShellUI.IsShown(), "manually hidden shell stays hidden after combat")
+
+                ns.ShellUI.Show()
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.ShellUI.IsShown(), "combat Hide hides shell during combat")
+                ns.ShellUI.Toggle() -- user clicks hide while combat-hidden
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertFalse(ns.ShellUI.IsShown(), "Toggle during combat Hide keeps shell hidden after combat")
+
+                -- Combat reload syncs via Hooks.IsInCombat()
+                _G.InCombatLockdown = function() return true end
+                ns.Store.GetSettings().combatShellMode = "fade"
+                ns.ShellUI.Show()
+                T.assertTrue(sf.alpha < 0.5, "Show() during active InCombatLockdown applies Fade immediately")
+                _G.InCombatLockdown = nil
             end,
         },
     })

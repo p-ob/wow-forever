@@ -298,7 +298,7 @@ function ShellUI.ToggleContextMenu(anchorFrame)
 
     local settings = ns.Store.GetSettings()
     local isRoaming = ns.RoamUI and ns.RoamUI.IsUncontained()
-    local isShown = ShellUI.IsShown()
+    local isRequestedShown = not userHidden
 
     local items = {
         {
@@ -338,7 +338,7 @@ function ShellUI.ToggleContextMenu(anchorFrame)
             end,
         },
         {
-            label = isShown and "Hide Shell" or "Show Shell",
+            label = isRequestedShown and "Hide Shell" or "Show Shell",
             action = function()
                 ShellUI.Toggle()
             end,
@@ -800,7 +800,8 @@ function ShellUI.ApplyCombatState()
         return
     end
 
-    if inCombatState then
+    local inCombat = inCombatState or (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() == true)
+    if inCombat then
         if mode == "hide" then
             ShellUI.HideContextMenu()
             shellFrame:Hide()
@@ -818,9 +819,11 @@ function ShellUI.ApplyCombatState()
             ShellUI.HideContextMenu()
             if settings.minimized then
                 shellFrame:Hide()
+                applySavedPosition(badgeFrame)
                 badgeFrame:Show()
             else
                 badgeFrame:Hide()
+                applySavedPosition(shellFrame)
                 shellFrame:Show()
             end
             if shellFrame.SetAlpha then shellFrame:SetAlpha(combatFadeAlpha) end
@@ -893,7 +896,7 @@ function ShellUI.Toggle()
     if not shellFrame then
         ShellUI.Init()
     end
-    if ShellUI.IsShown() then
+    if not userHidden then
         ShellUI.Hide()
     else
         ShellUI.Show()
