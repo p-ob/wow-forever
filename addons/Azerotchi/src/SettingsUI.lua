@@ -246,6 +246,9 @@ local function buildCanvasPanel()
 
     state.chkCombatGear = createCheckbox(p, PAD, -368, "Equip Role / Gear Outfit in Combat (helm, halo, wizard hat, etc.)", function(checked)
         ns.Store.GetSettings().combatGearEnabled = checked
+        if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+            ns.Hooks.SyncPersistentReaction()
+        end
     end)
 
     state.chkMinimap = createCheckbox(p, PAD, -390, "Show Minimap Button (Left-click toggle, Right-click quick menu)", function(checked)

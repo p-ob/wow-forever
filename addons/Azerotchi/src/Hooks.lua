@@ -487,6 +487,10 @@ local function syncPersistentVisual()
     end
 end
 
+function Hooks.SyncPersistentReaction()
+    syncPersistentVisual()
+end
+
 function Hooks.UpdateInstanceAndZone()
     local inInst = false
     if type(IsInInstance) == "function" then

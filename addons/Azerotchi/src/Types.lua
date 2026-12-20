@@ -326,6 +326,7 @@ AzerotchiDB = nil
 ---@field IsInCombat fun(): boolean
 ---@field IsAtCampfire fun(): boolean
 ---@field GetPersistentReaction fun(): AzerotchiReactionId?
+---@field SyncPersistentReaction fun()
 ---@field CheckPlayerAuras fun(now?: number)
 ---@field TriggerDungeonClear fun(now?: number)
 ---@field HandleTextEmote fun(text: any, now?: number)

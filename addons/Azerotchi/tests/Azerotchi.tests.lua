@@ -1464,14 +1464,23 @@ return function(T)
                 ns.Hooks.HandleEvent("PLAYER_EQUIPMENT_CHANGED")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "combat_caster", "swaps to combat_caster live on equipment change")
 
-                -- Disabling combatGearEnabled suppresses combat outfit
+                -- Disabling combatGearEnabled mid-combat immediately clears displayed outfit; re-enabling equips and stows cleanly after combat
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+                ns.ShellUI.TriggerReaction("combat_caster", 0)
                 ns.Store.GetSettings().combatGearEnabled = false
+                ns.Hooks.SyncPersistentReaction()
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "combatGearEnabled=false suppresses combat outfit")
-                ns.Store.GetSettings().combatGearEnabled = true
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "disabling combatGearEnabled clears displayed outfit immediately")
 
-                -- Leaving combat stows combat outfit
+                ns.Store.GetSettings().combatGearEnabled = true
+                ns.Hooks.SyncPersistentReaction()
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "combat_caster", "re-enabling combatGearEnabled mid-combat equips outfit")
+
+                -- Leaving combat stows combat outfit from both Hooks and ShellUI
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "stows combat outfit when leaving combat")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "clears displayed outfit on ShellUI after combat ends")
 
                 _G.UnitClass = nil
                 _G.UnitGroupRolesAssigned = nil
