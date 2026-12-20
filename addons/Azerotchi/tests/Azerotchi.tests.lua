@@ -58,6 +58,8 @@ local function loadAzerotchi(opts)
     local ns = {}
     Mock.LoadModule("addons/Azerotchi/src/Species.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Sim.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/Assets.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/Animator.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Store.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Init.lua", "Azerotchi", ns)
@@ -380,6 +382,111 @@ return function(T)
 
                 ns.Commands.Handle("status")
                 T.assertTrue(#env.printed > 0, "printed status output")
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Assets & Sprite Animator", {
+        {
+            name = "computes exact UV texcoords for eggs, baby/adult pets, flipX, overlays, and backdrops",
+            fn = function()
+                local ns = loadAzerotchi()
+
+                -- Egg coords: mystery is row 5 (of 8), frame 2 is col 1 (of 4)
+                local eTex, eu1, eu2, ev1, ev2 = ns.Assets.GetEggTexCoords("mystery", 2)
+                T.assertEqual(eTex, ns.Assets.TEXTURES.eggs, "uses eggs texture")
+                T.assertEqual(eu1, 0.25, "egg u1")
+                T.assertEqual(eu2, 0.50, "egg u2")
+                T.assertEqual(ev1, 5 / 8, "egg v1")
+                T.assertEqual(ev2, 6 / 8, "egg v2")
+
+                -- Baby vs Adult pet coords + flipX mirroring
+                local bTex, bu1, bu2, bv1, bv2 = ns.Assets.GetPetTexCoords("murloc", "baby", "happy", 1, false)
+                T.assertEqual(bTex, ns.Assets.TEXTURES.pets.murloc, "uses murloc texture")
+                T.assertEqual(bu1, 0, "baby col 0 u1")
+                T.assertEqual(bu2, 1 / 8, "baby col 0 u2")
+                T.assertEqual(bv1, 1 / 8, "happy row 1 v1")
+                T.assertEqual(bv2, 2 / 8, "happy row 1 v2")
+
+                local _, au1, au2 = ns.Assets.GetPetTexCoords("murloc", "adult", "happy", 1, true)
+                T.assertEqual(au1, 5 / 8, "adult flipped u1 swapped")
+                T.assertEqual(au2, 4 / 8, "adult flipped u2 swapped")
+
+                -- Overlays & backdrops
+                local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("confetti")
+                T.assertEqual(oTex, ns.Assets.TEXTURES.overlays, "uses overlays texture")
+                T.assertEqual(ou1, 0.25, "confetti col 1 u1")
+                T.assertEqual(ou2, 0.50, "confetti col 1 u2")
+                T.assertEqual(ov1, 0.50, "confetti row 2 v1")
+                T.assertEqual(ov2, 0.75, "confetti row 2 v2")
+
+                local bgTex, bgu1, bgu2, bgv1, bgv2 = ns.Assets.GetBackdropTexCoords("dungeon")
+                T.assertEqual(bgTex, ns.Assets.TEXTURES.backdrops, "uses backdrops texture")
+                T.assertEqual(bgu1, 0.5, "dungeon col 1")
+                T.assertEqual(bgu2, 1.0, "dungeon col 1 end")
+                T.assertEqual(bgv1, 0.5, "dungeon row 1")
+                T.assertEqual(bgv2, 1.0, "dungeon row 1 end")
+            end,
+        },
+        {
+            name = "plays expressive one-shot reactions with priority and returns to base mood state",
+            fn = function()
+                local ns = loadAzerotchi()
+                local anim = ns.Animator.Create({ species = "whelpling", stage = "adult", baseState = "idle" })
+
+                -- Trigger death reaction (priority 50, shiver motion, scared overlay)
+                T.assertTrue(anim:TriggerReaction("death", 2.0), "triggered death reaction")
+                local s1 = anim:Step(0.25)
+                T.assertEqual(s1.reactionId, "death", "active reaction is death")
+                T.assertEqual(s1.overlayId, "scared", "uses scared overlay")
+                T.assertTrue(s1.offsetX ~= 0, "shiver produces horizontal shake offset")
+
+                -- Lower-priority fishing reaction cannot interrupt death
+                T.assertFalse(anim:TriggerReaction("fishing"), "lower-priority reaction blocked")
+                -- Higher-priority dungeon_clear CAN override
+                T.assertTrue(anim:TriggerReaction("dungeon_clear", 1.0), "higher-priority dungeon_clear overrides")
+                local s2 = anim:Step(0.2)
+                T.assertEqual(s2.reactionId, "dungeon_clear", "active reaction is dungeon_clear")
+                T.assertEqual(s2.overlayId, "confetti", "uses confetti overlay")
+                T.assertTrue(s2.offsetY > 0, "victory_jump produces vertical hop")
+
+                -- After remaining duration expires, automatically returns to baseState
+                local s3 = anim:Step(1.0)
+                T.assertEqual(s3.reactionId, "idle", "returned to base idle state after expiry")
+            end,
+        },
+        {
+            name = "applies texcoords and motion offsets cleanly to WoW Texture regions",
+            fn = function()
+                local ns = loadAzerotchi()
+                local anim = ns.Animator.Create({ species = "gryphon", stage = "baby", baseState = "idle" })
+                anim:TriggerReaction("eat", 2.0)
+                anim:Step(0.2)
+
+                local petCalls = { tex = nil, uv = nil, pt = nil }
+                local ovCalls = { tex = nil, shown = false, alpha = 0 }
+                local petTex = {
+                    SetTexture = function(_, t) petCalls.tex = t end,
+                    SetTexCoord = function(_, u1, u2, v1, v2) petCalls.uv = { u1, u2, v1, v2 } end,
+                    ClearAllPoints = function() end,
+                    SetPoint = function(_, p, _, _, x, y) petCalls.pt = { p, x, y } end,
+                }
+                local ovTex = {
+                    SetTexture = function(_, t) ovCalls.tex = t end,
+                    SetTexCoord = function() end,
+                    SetAlpha = function(_, a) ovCalls.alpha = a end,
+                    ClearAllPoints = function() end,
+                    SetPoint = function() end,
+                    Show = function() ovCalls.shown = true end,
+                    Hide = function() ovCalls.shown = false end,
+                }
+
+                anim:ApplyToTextures(petTex, ovTex, {}, 0, 0, 18, 18)
+                T.assertEqual(petCalls.tex, ns.Assets.TEXTURES.pets.gryphon, "applied gryphon texture")
+                T.assertTrue(petCalls.uv ~= nil, "applied pet texcoords")
+                T.assertEqual(ovCalls.tex, ns.Assets.TEXTURES.overlays, "applied overlay texture")
+                T.assertTrue(ovCalls.shown, "showed snack overlay during eat reaction")
+                T.assertTrue(ovCalls.alpha > 0, "overlay visible alpha")
             end,
         },
     })

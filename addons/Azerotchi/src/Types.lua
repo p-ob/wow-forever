@@ -6,6 +6,11 @@
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiWeightCategory "combat"|"fishing"|"questing"|"travel"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
+---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"
+---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"
+---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -124,9 +129,77 @@ AzerotchiDB = nil
 ---@field Register fun()
 ---@field Handle fun(msg?: string)
 
+---@class AzerotchiReactionDef
+---@field anim AzerotchiAnimRow
+---@field overlay? AzerotchiOverlayId
+---@field motion AzerotchiMotionType
+---@field fps number
+---@field duration number
+---@field priority integer
+
+---@class AzerotchiRenderSnapshot
+---@field reactionId AzerotchiReactionId
+---@field frameIndex integer
+---@field texture string
+---@field u1 number
+---@field u2 number
+---@field v1 number
+---@field v2 number
+---@field offsetX number
+---@field offsetY number
+---@field overlayId? AzerotchiOverlayId
+---@field overlayTexture? string
+---@field ou1 number
+---@field ou2 number
+---@field ov1 number
+---@field ov2 number
+---@field overlayOffsetY number
+---@field overlayAlpha number
+
+---@class AzerotchiAssetsModule
+---@field TEXTURES { shell: string, backdrops: string, overlays: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
+---@field EGG_ROWS table<AzerotchiEggChoice, integer>
+---@field ANIM_ROWS table<AzerotchiAnimRow, integer>
+---@field OVERLAY_CELLS table<AzerotchiOverlayId, integer>
+---@field BACKDROP_CELLS table<AzerotchiBackdropId, { col: integer, row: integer }>
+---@field REACTIONS table<AzerotchiReactionId, AzerotchiReactionDef>
+---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number
+---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
+---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId): string?, number, number, number, number
+---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
+
+---@class AzerotchiAnimatorInstance
+---@field species AzerotchiEggChoice
+---@field stage AzerotchiStage
+---@field baseState AzerotchiReactionId
+---@field activeReaction? AzerotchiReactionId
+---@field reactionRemaining number
+---@field reactionPriority integer
+---@field facing integer
+---@field elapsed number
+---@field frameIndex integer
+---@field offsetX number
+---@field offsetY number
+---@field overlayOffsetY number
+---@field danceFlip boolean
+---@field SyncFromPet fun(self: AzerotchiAnimatorInstance, pet: AzerotchiPet)
+---@field SetBaseState fun(self: AzerotchiAnimatorInstance, state: AzerotchiReactionId)
+---@field SetFacing fun(self: AzerotchiAnimatorInstance, dir: integer)
+---@field TriggerReaction fun(self: AzerotchiAnimatorInstance, reactionId: AzerotchiReactionId, durationOverride?: number): boolean
+---@field ClearReaction fun(self: AzerotchiAnimatorInstance)
+---@field GetCurrentReactionId fun(self: AzerotchiAnimatorInstance): AzerotchiReactionId
+---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
+---@field GetRenderSnapshot fun(self: AzerotchiAnimatorInstance): AzerotchiRenderSnapshot
+---@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number)
+
+---@class AzerotchiAnimatorModule
+---@field Create fun(opts?: { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }): AzerotchiAnimatorInstance
+
 ---@class AzerotchiNS
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
+---@field Assets AzerotchiAssetsModule
+---@field Animator AzerotchiAnimatorModule
 ---@field Store AzerotchiStoreModule
 ---@field Commands AzerotchiCommandsModule
 ---@field Print fun(msg: string)

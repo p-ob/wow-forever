@@ -1,0 +1,1108 @@
+#!/usr/bin/env node
+/**
+ * Procedural 2D pixel-art asset generator for Azerotchi.
+ * Generates power-of-two 32-bit uncompressed BGRA .tga textures in
+ * addons/Azerotchi/src/Textures/ (bottom-left origin, matching WoW's TGA convention).
+ *
+ * Usage:
+ *   node addons/Azerotchi/art/generate_assets.mjs
+ *   node addons/Azerotchi/art/generate_assets.mjs --preview <outDir>
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const TEX_DIR = path.resolve(__dirname, "..", "src", "Textures");
+fs.mkdirSync(TEX_DIR, { recursive: true });
+
+// ---------------------------------------------------------------------------
+// Pixel Canvas & Encoders (TGA + PNG for preview contact sheets)
+// ---------------------------------------------------------------------------
+
+class Canvas {
+  constructor(width, height) {
+    this.width = width;
+    this.height = height;
+    this.data = new Uint8Array(width * height * 4); // RGBA
+  }
+
+  set(x, y, r, g, b, a = 255) {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.height) return;
+    const idx = (iy * this.width + ix) * 4;
+    if (a === 255) {
+      this.data[idx] = r;
+      this.data[idx + 1] = g;
+      this.data[idx + 2] = b;
+      this.data[idx + 3] = 255;
+    } else if (a > 0) {
+      const sa = a / 255;
+      const da = this.data[idx + 3] / 255;
+      const outA = sa + da * (1 - sa);
+      if (outA > 0) {
+        this.data[idx] = Math.round((r * sa + this.data[idx] * da * (1 - sa)) / outA);
+        this.data[idx + 1] = Math.round((g * sa + this.data[idx + 1] * da * (1 - sa)) / outA);
+        this.data[idx + 2] = Math.round((b * sa + this.data[idx + 2] * da * (1 - sa)) / outA);
+        this.data[idx + 3] = Math.round(outA * 255);
+      }
+    }
+  }
+
+  get(x, y) {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) return [0, 0, 0, 0];
+    const idx = (y * this.width + x) * 4;
+    return [this.data[idx], this.data[idx + 1], this.data[idx + 2], this.data[idx + 3]];
+  }
+
+  rect(x, y, w, h, color) {
+    const [r, g, b, a = 255] = color;
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        this.set(x + dx, y + dy, r, g, b, a);
+      }
+    }
+  }
+
+  ellipse(cx, cy, rx, ry, color) {
+    const [r, g, b, a = 255] = color;
+    const x0 = Math.floor(cx - rx - 1);
+    const x1 = Math.ceil(cx + rx + 1);
+    const y0 = Math.floor(cy - ry - 1);
+    const y1 = Math.ceil(cy + ry + 1);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const nx = (x - cx) / rx;
+        const ny = (y - cy) / ry;
+        if (nx * nx + ny * ny <= 1.0) {
+          this.set(x, y, r, g, b, a);
+        }
+      }
+    }
+  }
+
+  line(x0, y0, x1, y1, color) {
+    const [r, g, b, a = 255] = color;
+    let dx = Math.abs(x1 - x0);
+    let dy = Math.abs(y1 - y0);
+    let sx = x0 < x1 ? 1 : -1;
+    let sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    let x = x0;
+    let y = y0;
+    while (true) {
+      this.set(x, y, r, g, b, a);
+      if (x === x1 && y === y1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; x += sx; }
+      if (e2 < dx) { err += dx; y += sy; }
+    }
+  }
+
+  outline(outlineColor, x0 = 0, y0 = 0, w = this.width, h = this.height) {
+    const [or, og, ob, oa = 255] = outlineColor;
+    const toPaint = [];
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        if (this.get(x, y)[3] === 0) {
+          const n =
+            (x > x0 && this.get(x - 1, y)[3] > 180) ||
+            (x < x0 + w - 1 && this.get(x + 1, y)[3] > 180) ||
+            (y > y0 && this.get(x, y - 1)[3] > 180) ||
+            (y < y0 + h - 1 && this.get(x, y + 1)[3] > 180);
+          if (n) toPaint.push([x, y]);
+        }
+      }
+    }
+    for (const [x, y] of toPaint) {
+      this.set(x, y, or, og, ob, oa);
+    }
+  }
+
+  blit(src, dx, dy) {
+    for (let y = 0; y < src.height; y++) {
+      for (let x = 0; x < src.width; x++) {
+        const [r, g, b, a] = src.get(x, y);
+        if (a > 0) this.set(dx + x, dy + y, r, g, b, a);
+      }
+    }
+  }
+
+  scaleNearest(factor) {
+    const out = new Canvas(this.width * factor, this.height * factor);
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        const c = this.get(x, y);
+        if (c[3] > 0) {
+          out.rect(x * factor, y * factor, factor, factor, c);
+        }
+      }
+    }
+    return out;
+  }
+
+  writeTGA(filePath) {
+    const header = Buffer.alloc(18, 0);
+    header[2] = 2; // uncompressed true-color
+    header.writeUInt16LE(this.width, 12);
+    header.writeUInt16LE(this.height, 14);
+    header[16] = 32; // 32-bit BGRA
+    header[17] = 0x08; // 8 alpha bits, bottom-left origin
+
+    const pixels = Buffer.alloc(this.width * this.height * 4);
+    let p = 0;
+    for (let y = this.height - 1; y >= 0; y--) {
+      for (let x = 0; x < this.width; x++) {
+        const idx = (y * this.width + x) * 4;
+        pixels[p++] = this.data[idx + 2]; // B
+        pixels[p++] = this.data[idx + 1]; // G
+        pixels[p++] = this.data[idx];     // R
+        pixels[p++] = this.data[idx + 3]; // A
+      }
+    }
+    fs.writeFileSync(filePath, Buffer.concat([header, pixels]));
+  }
+
+  writePNG(filePath) {
+    const crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      crcTable[n] = c >>> 0;
+    }
+    const crc32 = (buf) => {
+      let c = 0xffffffff;
+      for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const chunk = (type, data) => {
+      const len = Buffer.alloc(4);
+      len.writeUInt32BE(data.length, 0);
+      const t = Buffer.from(type, "ascii");
+      const crcBuf = Buffer.alloc(4);
+      crcBuf.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+      return Buffer.concat([len, t, data, crcBuf]);
+    };
+
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(this.width, 0);
+    ihdr.writeUInt32BE(this.height, 4);
+    ihdr[8] = 8; // bit depth
+    ihdr[9] = 6; // RGBA
+
+    const raw = Buffer.alloc((this.width * 4 + 1) * this.height);
+    for (let y = 0; y < this.height; y++) {
+      const rowStart = y * (this.width * 4 + 1);
+      raw[rowStart] = 0; // filter None
+      for (let x = 0; x < this.width; x++) {
+        const s = (y * this.width + x) * 4;
+        const d = rowStart + 1 + x * 4;
+        raw[d] = this.data[s];
+        raw[d + 1] = this.data[s + 1];
+        raw[d + 2] = this.data[s + 2];
+        raw[d + 3] = this.data[s + 3];
+      }
+    }
+
+    const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const idat = zlib.deflateSync(raw);
+    fs.writeFileSync(
+      filePath,
+      Buffer.concat([sig, chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0))])
+    );
+  }
+}
+
+function hex(str, a = 255) {
+  const s = str.replace("#", "");
+  return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16), a];
+}
+
+// ---------------------------------------------------------------------------
+// 1. Round / Egg-Shaped Azerotchi Shell (256x256, alpha-masked)
+// ---------------------------------------------------------------------------
+
+function buildShell() {
+  const c = new Canvas(256, 256);
+  const cx = 128;
+  const cy = 138;
+
+  const OUTLINE = hex("#1b1626");
+  const GOLD_DARK = hex("#8a5d1c");
+  const GOLD_MID = hex("#d8a33a");
+  const GOLD_BRIGHT = hex("#fae08c");
+  const SHELL_DEEP = hex("#223859");
+  const SHELL_MID = hex("#30517d");
+  const SHELL_LIGHT = hex("#4571a8");
+  const SHELL_SHINE = hex("#6fa2d8");
+  const RUNE_GLOW = hex("#7be3f6", 190);
+  const SCREEN_BORDER = hex("#1d1610");
+  const SCREEN_BEVEL = hex("#59432a");
+
+  // Top brass keyring charm loop
+  for (let y = 6; y <= 34; y++) {
+    for (let x = 110; x <= 146; x++) {
+      const dx = (x - cx) / 16;
+      const dy = (y - 20) / 13;
+      const d = dx * dx + dy * dy;
+      if (d <= 1.0 && d >= 0.38) {
+        const isOuter = d >= 0.82 || d <= 0.48;
+        c.set(x, y, ...(isOuter ? OUTLINE : (y < 18 ? GOLD_BRIGHT : GOLD_MID)));
+      }
+    }
+  }
+  // Keyring collar mount
+  c.rect(116, 28, 24, 10, GOLD_DARK);
+  c.rect(118, 29, 20, 7, GOLD_MID);
+  c.rect(120, 30, 16, 3, GOLD_BRIGHT);
+
+  // Egg-shaped oval body (slightly narrower near top, rounder at bottom)
+  for (let y = 32; y <= 248; y++) {
+    const ny = (y - cy) / 106;
+    if (Math.abs(ny) > 1.0) continue;
+    const taper = 1.0 + ny * 0.14; // egg silhouette: wider below center
+    const rx = 96 * taper;
+    for (let x = 20; x <= 236; x++) {
+      const nx = (x - cx) / rx;
+      const d = nx * nx + ny * ny;
+      if (d > 1.0) continue;
+
+      if (d > 0.945) {
+        c.set(x, y, ...OUTLINE);
+      } else if (d > 0.855) {
+        // Beveled antique gold trim
+        const light = -nx * 0.6 - ny * 0.6;
+        c.set(x, y, ...(light > 0.25 ? GOLD_BRIGHT : (light > -0.25 ? GOLD_MID : GOLD_DARK)));
+      } else if (d > 0.82) {
+        c.set(x, y, ...OUTLINE);
+      } else {
+        // Enameled twilight-blue Azerothian shell with subtle radial shading
+        const shade = -nx * 0.45 - ny * 0.55;
+        if (shade > 0.42) {
+          c.set(x, y, ...SHELL_SHINE);
+        } else if (shade > 0.08) {
+          c.set(x, y, ...SHELL_LIGHT);
+        } else if (shade > -0.35) {
+          c.set(x, y, ...SHELL_MID);
+        } else {
+          c.set(x, y, ...SHELL_DEEP);
+        }
+      }
+    }
+  }
+
+  // Glossy crescent highlight on upper-left shoulder (clamped inside shell)
+  for (let y = 58; y <= 84; y++) {
+    for (let x = 66; x <= 94; x++) {
+      const dx = (x - 80) / 11;
+      const dy = (y - 70) / 12;
+      if (dx * dx + dy * dy <= 0.6 && (x - 84) * (x - 84) + (y - 75) * (y - 75) > 95) {
+        c.set(x, y, 210, 236, 255, 95);
+      }
+    }
+  }
+
+  // Subtle arcane rune dots on left & right shell flanks
+  const runeSpots = [
+    [46, 126], [44, 134], [46, 142],
+    [210, 126], [212, 134], [210, 142],
+  ];
+  for (const [rx, ry] of runeSpots) {
+    c.rect(rx - 1, ry - 1, 3, 3, RUNE_GLOW);
+  }
+
+  // Recessed rounded screen frame seated cleanly inside the egg curve (x: 66..190, y: 78..176)
+  const sx0 = 66, sy0 = 78, sw = 124, sh = 98;
+  for (let y = sy0 - 5; y < sy0 + sh + 5; y++) {
+    for (let x = sx0 - 5; x < sx0 + sw + 5; x++) {
+      const dx = Math.max(0, sx0 - x, x - (sx0 + sw - 1));
+      const dy = Math.max(0, sy0 - y, y - (sy0 + sh - 1));
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist <= 5) {
+        if (dist >= 3.5) c.set(x, y, ...SCREEN_BORDER);
+        else if (dist >= 1.5) c.set(x, y, ...(y < sy0 + 2 ? GOLD_DARK : SCREEN_BEVEL));
+        else c.set(x, y, ...OUTLINE);
+      }
+    }
+  }
+  // Clear inner screen window to translucent dark backing so backdrop renders cleanly
+  c.rect(sx0 + 2, sy0 + 2, sw - 4, sh - 4, [18, 22, 30, 235]);
+
+  // 3 recessed button wells along the lower arc (left, center, right)
+  const btnCenters = [[88, 206], [128, 214], [168, 206]];
+  for (const [bx, by] of btnCenters) {
+    c.ellipse(bx, by, 14, 14, OUTLINE);
+    c.ellipse(bx, by, 12, 12, GOLD_DARK);
+    c.ellipse(bx, by - 1, 10, 10, GOLD_MID);
+    c.ellipse(bx - 2, by - 3, 5, 4, GOLD_BRIGHT);
+  }
+
+  return c;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Zone-Aware Pixel Backdrops (256x256 -> 2x2 grid of 128x128)
+// ---------------------------------------------------------------------------
+
+function buildBackdrops() {
+  const c = new Canvas(256, 256);
+
+  // --- (0,0) Forest (Elwynn / Teldrassil) ---
+  {
+    const ox = 0, oy = 0;
+    for (let y = 0; y < 128; y++) {
+      const t = y / 128;
+      const sky = y < 84
+        ? [Math.round(92 + t * 55), Math.round(168 + t * 45), Math.round(230 - t * 20), 255]
+        : [58, 122, 54, 255];
+      c.rect(ox, oy + y, 128, 1, sky);
+    }
+    // Fluffy pixel clouds
+    const drawCloud = (cx, cy) => {
+      c.ellipse(cx, cy, 14, 6, hex("#eef7ff"));
+      c.ellipse(cx - 8, cy + 2, 9, 5, hex("#d6ebff"));
+      c.ellipse(cx + 9, cy + 2, 10, 5, hex("#ffffff"));
+    };
+    drawCloud(30, 22);
+    drawCloud(92, 30);
+    // Distant hills
+    c.ellipse(32, 90, 52, 24, hex("#4c9652"));
+    c.ellipse(104, 92, 56, 26, hex("#3d8246"));
+    // Pine trees
+    const drawPine = (tx, ty, h) => {
+      c.rect(tx - 2, ty, 5, 10, hex("#5c3d22"));
+      for (let i = 0; i < 3; i++) {
+        const w = Math.round((h * 0.45) - i * 3);
+        const top = ty - h + i * Math.round(h * 0.28);
+        for (let r = 0; r < 14; r++) {
+          const span = Math.max(1, Math.round((r / 14) * w));
+          c.rect(tx - span, top + r, span * 2 + 1, 1, r < 6 ? hex("#2f6e3a") : hex("#23542d"));
+        }
+      }
+    };
+    drawPine(20, 82, 34);
+    drawPine(108, 84, 38);
+    drawPine(94, 80, 26);
+    // Foreground meadow & wildflowers
+    c.rect(ox, oy + 86, 128, 42, hex("#59a848"));
+    c.rect(ox, oy + 86, 128, 4, hex("#75c458"));
+    c.rect(ox, oy + 112, 128, 16, hex("#448a38"));
+    const flowers = [[18, 98, "#ffe26a"], [44, 106, "#ff87a2"], [86, 100, "#fff29c"], [112, 108, "#8ce0ff"]];
+    for (const [fx, fy, col] of flowers) {
+      c.rect(ox + fx, oy + fy, 3, 3, hex(col));
+    }
+  }
+
+  // --- (1,0) Inn / Tavern (Resting) ---
+  {
+    const ox = 128, oy = 0;
+    // Warm timber wall
+    c.rect(ox, oy, 128, 90, hex("#593a24"));
+    for (let y = 0; y < 90; y += 12) {
+      c.rect(ox, oy + y, 128, 2, hex("#422918"));
+    }
+    // Vertical beams
+    c.rect(ox + 6, oy, 8, 90, hex("#3a2213"));
+    c.rect(ox + 114, oy, 8, 90, hex("#3a2213"));
+    // Stone hearth fireplace in center-left
+    c.rect(ox + 28, oy + 38, 44, 52, hex("#69625d"));
+    c.rect(ox + 32, oy + 42, 36, 48, hex("#524c48"));
+    c.rect(ox + 36, oy + 56, 28, 34, hex("#1d1412"));
+    // Cozy glowing fire
+    c.ellipse(ox + 50, oy + 82, 12, 9, hex("#ff6a1a"));
+    c.ellipse(ox + 50, oy + 83, 8, 6, hex("#ffae2b"));
+    c.ellipse(ox + 50, oy + 85, 4, 4, hex("#fff199"));
+    // Warm hearth glow aura
+    c.ellipse(ox + 50, oy + 80, 26, 20, [255, 160, 60, 40]);
+    // Hanging lantern on right
+    c.rect(ox + 96, oy + 12, 2, 14, hex("#2b211a"));
+    c.rect(ox + 91, oy + 26, 12, 14, hex("#3a2b1d"));
+    c.rect(ox + 93, oy + 28, 8, 10, hex("#ffd666"));
+    c.ellipse(ox + 97, oy + 33, 16, 14, [255, 210, 90, 45]);
+    // Wooden floor
+    c.rect(ox, oy + 90, 128, 38, hex("#7d5232"));
+    c.rect(ox, oy + 90, 128, 3, hex("#9c6b43"));
+    for (let x = 0; x < 128; x += 24) {
+      c.rect(ox + x, oy + 93, 2, 35, hex("#5e3b22"));
+    }
+  }
+
+  // --- (0,1) Snow (Dun Morogh / Winterspring) ---
+  {
+    const ox = 0, oy = 128;
+    for (let y = 0; y < 90; y++) {
+      const t = y / 90;
+      c.rect(ox, oy + y, 128, 1, [Math.round(38 + t * 50), Math.round(68 + t * 65), Math.round(125 + t * 55), 255]);
+    }
+    // Snowy mountain peaks
+    for (let r = 0; r < 46; r++) {
+      c.rect(ox + 34 - r, oy + 38 + r, r * 2 + 1, 1, r < 16 ? hex("#eef7ff") : hex("#738fb5"));
+      c.rect(ox + 92 - r, oy + 44 + r, r * 2 + 1, 1, r < 14 ? hex("#e3f2ff") : hex("#5d78a1"));
+    }
+    // Snowdrifts ground
+    c.rect(ox, oy + 86, 128, 42, hex("#d9ecff"));
+    c.ellipse(ox + 32, oy + 92, 46, 12, hex("#f2f9ff"));
+    c.ellipse(ox + 98, oy + 96, 50, 14, hex("#ffffff"));
+    // Falling pixel snowflakes
+    const flakes = [[14, 18], [46, 12], [72, 26], [110, 16], [26, 48], [82, 54], [118, 44]];
+    for (const [fx, fy] of flakes) {
+      c.rect(ox + fx, oy + fy, 2, 2, hex("#ffffff"));
+    }
+  }
+
+  // --- (1,1) Dungeon (Deadmines / Shadowfang) ---
+  {
+    const ox = 128, oy = 128;
+    c.rect(ox, oy, 128, 128, hex("#272b38"));
+    // Stone bricks
+    for (let row = 0; row < 8; row++) {
+      const by = oy + row * 12;
+      c.rect(ox, by, 128, 1, hex("#191c26"));
+      const shift = (row % 2) * 12;
+      for (let col = 0; col < 6; col++) {
+        c.rect(ox + shift + col * 24, by, 1, 12, hex("#191c26"));
+      }
+    }
+    // Dungeon archway
+    c.ellipse(ox + 64, oy + 62, 26, 32, hex("#141720"));
+    c.rect(ox + 38, oy + 62, 52, 30, hex("#141720"));
+    // Wall torches
+    const drawTorch = (tx, ty) => {
+      c.rect(ox + tx, oy + ty + 6, 4, 10, hex("#593a24"));
+      c.ellipse(ox + tx + 2, oy + ty + 4, 4, 5, hex("#ff7722"));
+      c.ellipse(ox + tx + 2, oy + ty + 4, 2, 3, hex("#ffe26a"));
+      c.ellipse(ox + tx + 2, oy + ty + 4, 14, 14, [255, 140, 40, 45]);
+    };
+    drawTorch(18, 42);
+    drawTorch(104, 42);
+    // Mossy stone floor
+    c.rect(ox, oy + 90, 128, 38, hex("#394052"));
+    c.rect(ox, oy + 90, 128, 3, hex("#4c556b"));
+    c.rect(ox + 16, oy + 98, 14, 4, hex("#3c6e47"));
+    c.rect(ox + 92, oy + 106, 18, 4, hex("#3c6e47"));
+  }
+
+  return c;
+}
+
+// ---------------------------------------------------------------------------
+// 3. Expressive Pixel Overlay Icons (128x128 -> 4x4 grid of 32x32)
+// ---------------------------------------------------------------------------
+
+function buildOverlays() {
+  const sheet = new Canvas(128, 128);
+  const OUTLINE = hex("#1b1626");
+
+  const cell = (idx, drawFn) => {
+    const col = idx % 4;
+    const row = Math.floor(idx / 4);
+    const tile = new Canvas(32, 32);
+    drawFn(tile);
+    tile.outline(OUTLINE);
+    sheet.blit(tile, col * 32, row * 32);
+  };
+
+  // 0: heart
+  cell(0, (t) => {
+    t.ellipse(11, 13, 6, 6, hex("#ff4d6d"));
+    t.ellipse(21, 13, 6, 6, hex("#ff4d6d"));
+    for (let y = 14; y <= 25; y++) {
+      const span = Math.max(0, Math.round(11 - (y - 14) * 1.0));
+      t.rect(16 - span, y, span * 2, 1, hex("#e63556"));
+    }
+    t.rect(9, 10, 3, 3, hex("#ffb3c1"));
+  });
+
+  // 1: snack (roast drumstick)
+  cell(1, (t) => {
+    t.ellipse(13, 15, 8, 6, hex("#c96d2c"));
+    t.ellipse(12, 13, 6, 4, hex("#e68a3e"));
+    t.rect(9, 11, 4, 2, hex("#ffd18a"));
+    t.line(19, 18, 25, 22, hex("#f5ebd6"));
+    t.line(19, 19, 25, 23, hex("#e3d4b8"));
+    t.ellipse(26, 21, 2, 2, hex("#ffffff"));
+    t.ellipse(25, 24, 2, 2, hex("#ffffff"));
+  });
+
+  // 2: drink (sapphire mana/water flask)
+  cell(2, (t) => {
+    t.rect(13, 6, 6, 3, hex("#b87c3e")); // cork
+    t.rect(12, 9, 8, 4, hex("#c9e4ff")); // neck
+    t.ellipse(16, 20, 8, 8, hex("#4aa3ff"));
+    t.ellipse(16, 21, 6, 6, hex("#2274e6"));
+    t.rect(11, 16, 3, 4, hex("#a8dcff"));
+    t.rect(22, 8, 2, 2, hex("#9be3ff"));
+    t.rect(25, 12, 2, 2, hex("#d6f5ff"));
+  });
+
+  // 3: zzz
+  cell(3, (t) => {
+    const drawZ = (x, y, s, col) => {
+      t.rect(x, y, s, 2, col);
+      t.line(x + s - 1, y + 1, x, y + s - 2, col);
+      t.line(x + s - 2, y + 1, x + 1, y + s - 2, col);
+      t.rect(x, y + s - 2, s, 2, col);
+    };
+    drawZ(7, 17, 7, hex("#a99cff"));
+    drawZ(15, 11, 6, hex("#c8bfff"));
+    drawZ(22, 6, 5, hex("#e6e0ff"));
+  });
+
+  // 4: grumpy storm cloud + lightning
+  cell(4, (t) => {
+    t.ellipse(11, 13, 6, 5, hex("#596075"));
+    t.ellipse(18, 11, 7, 6, hex("#6c748c"));
+    t.ellipse(22, 14, 5, 4, hex("#4c5266"));
+    t.rect(9, 14, 15, 4, hex("#4c5266"));
+    t.line(16, 18, 13, 22, hex("#ffe24a"));
+    t.line(13, 22, 18, 22, hex("#ffe24a"));
+    t.line(18, 22, 14, 27, hex("#ffae2b"));
+  });
+
+  // 5: scared (sweat drop + exclamation)
+  cell(5, (t) => {
+    t.ellipse(11, 19, 4, 5, hex("#66d4ff"));
+    t.rect(10, 12, 2, 4, hex("#66d4ff"));
+    t.rect(9, 17, 2, 3, hex("#d6f6ff"));
+    t.rect(20, 8, 4, 11, hex("#ff5964"));
+    t.rect(20, 22, 4, 4, hex("#ff5964"));
+  });
+
+  // 6: music notes
+  cell(6, (t) => {
+    t.rect(12, 8, 11, 3, hex("#ffd64a"));
+    t.rect(12, 10, 2, 12, hex("#ffd64a"));
+    t.rect(21, 10, 2, 10, hex("#ffd64a"));
+    t.ellipse(10, 22, 4, 3, hex("#66e3ff"));
+    t.ellipse(19, 20, 4, 3, hex("#66e3ff"));
+  });
+
+  // 7: quest golden !
+  cell(7, (t) => {
+    t.rect(13, 6, 6, 13, hex("#ffd233"));
+    t.rect(14, 7, 2, 10, hex("#fff2a6"));
+    t.rect(13, 22, 6, 5, hex("#ffd233"));
+    t.rect(6, 10, 3, 3, hex("#fff5b8"));
+    t.rect(23, 14, 3, 3, hex("#fff5b8"));
+  });
+
+  // 8: star (level up / evolve)
+  cell(8, (t) => {
+    t.ellipse(16, 16, 5, 5, hex("#ffe45c"));
+    t.rect(14, 5, 4, 22, hex("#ffd233"));
+    t.rect(5, 14, 22, 4, hex("#ffd233"));
+    t.rect(15, 8, 2, 16, hex("#ffffff"));
+    t.rect(8, 15, 16, 2, hex("#ffffff"));
+  });
+
+  // 9: confetti + mini crown (dungeon clear!)
+  cell(9, (t) => {
+    // Mini gold crown
+    t.rect(8, 17, 16, 7, hex("#f5b82e"));
+    t.rect(8, 11, 3, 6, hex("#ffd84d"));
+    t.rect(14, 9, 4, 8, hex("#ffd84d"));
+    t.rect(21, 11, 3, 6, hex("#ffd84d"));
+    t.rect(15, 19, 2, 2, hex("#ff4d6d"));
+    // Confetti bits
+    t.rect(5, 6, 3, 3, hex("#59d4ff"));
+    t.rect(24, 6, 3, 3, hex("#ff6699"));
+    t.rect(25, 15, 2, 2, hex("#7dff7d"));
+    t.rect(5, 15, 2, 2, hex("#ffe45c"));
+  });
+
+  // 10: tiny battle helm (boss pull / kill)
+  cell(10, (t) => {
+    t.ellipse(16, 16, 9, 8, hex("#8f9bb3"));
+    t.ellipse(15, 14, 7, 5, hex("#bac6db"));
+    t.rect(14, 8, 4, 15, hex("#e8b83a"));
+    t.rect(9, 17, 14, 3, hex("#242936"));
+    t.rect(6, 10, 3, 4, hex("#fff2cc"));
+    t.rect(23, 10, 3, 4, hex("#fff2cc"));
+  });
+
+  // 11: wave / sparkle burst (/wave, /thanks)
+  cell(11, (t) => {
+    t.ellipse(16, 17, 6, 6, hex("#ffcf9e"));
+    t.rect(11, 8, 3, 8, hex("#ffcf9e"));
+    t.rect(15, 7, 3, 9, hex("#ffcf9e"));
+    t.rect(19, 9, 3, 7, hex("#ffcf9e"));
+    t.rect(6, 7, 3, 2, hex("#7be3f6"));
+    t.rect(24, 9, 3, 2, hex("#7be3f6"));
+  });
+
+  // 12: fish (fishing / swimming)
+  cell(12, (t) => {
+    t.ellipse(14, 16, 8, 5, hex("#4aa3ff"));
+    t.ellipse(13, 15, 6, 3, hex("#8cd3ff"));
+    t.rect(21, 13, 5, 6, hex("#2c78d4"));
+    t.rect(9, 15, 2, 2, hex("#1b1626"));
+    t.rect(6, 8, 2, 2, hex("#b8f0ff"));
+    t.rect(24, 8, 2, 2, hex("#b8f0ff"));
+  });
+
+  // 13: sparkle
+  cell(13, (t) => {
+    const spark = (x, y, r, col) => {
+      t.rect(x - r, y, r * 2 + 1, 1, col);
+      t.rect(x, y - r, 1, r * 2 + 1, col);
+      t.rect(x, y, 1, 1, hex("#ffffff"));
+    };
+    spark(12, 12, 5, hex("#ffe45c"));
+    spark(22, 19, 4, hex("#7be3f6"));
+    spark(10, 23, 3, hex("#ffb3d9"));
+  });
+
+  // 14: badge_egg
+  cell(14, (t) => {
+    t.ellipse(16, 17, 8, 10, hex("#f7ebd2"));
+    t.ellipse(14, 14, 4, 5, hex("#ffffff"));
+    t.rect(12, 19, 3, 3, hex("#d99a36"));
+    t.rect(18, 14, 3, 3, hex("#d99a36"));
+  });
+
+  // 15: lock_open (Uncontained "Let Out" icon)
+  cell(15, (t) => {
+    t.rect(9, 15, 14, 11, hex("#e8b83a"));
+    t.rect(11, 17, 10, 7, hex("#ffd866"));
+    t.rect(15, 19, 2, 4, hex("#593a14"));
+    t.rect(11, 7, 2, 8, hex("#bac6db"));
+    t.rect(11, 7, 10, 2, hex("#bac6db"));
+    t.rect(19, 7, 2, 5, hex("#bac6db"));
+  });
+
+  return sheet;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Species Eggs Sheet (256x128 -> 6 rows? Wait: 6 species x 4 frames of 32x32)
+//    Layout: 8 cols x 4 rows of 32x32 -> actually let's use 128x256 (4 cols x 8 rows)
+//    Rows 0..5 = gryphon, wyvern, moonkin, whelpling, murloc, mystery
+// ---------------------------------------------------------------------------
+
+function buildEggs() {
+  const sheet = new Canvas(128, 256);
+  const OUTLINE = hex("#1b1626");
+
+  const eggSpecs = [
+    { base: "#f5e3ba", shade: "#cfa86b", spot: "#8f5927", hi: "#fff7e0" }, // 0: gryphon
+    { base: "#e8b46b", shade: "#b87433", spot: "#a62b2b", hi: "#ffe3ad" }, // 1: wyvern
+    { base: "#4d5999", shade: "#2f386e", spot: "#8ce8ff", hi: "#8292db" }, // 2: moonkin
+    { base: "#c43737", shade: "#7d1b1b", spot: "#ff9b38", hi: "#f06959" }, // 3: whelpling
+    { base: "#4dc4b0", shade: "#2a857b", spot: "#ff7a6b", hi: "#9ef2e0" }, // 4: murloc
+    { base: "#7342b8", shade: "#47247d", spot: "#ffd84d", hi: "#b380f2", mystery: true }, // 5: mystery
+  ];
+
+  for (let row = 0; row < eggSpecs.length; row++) {
+    const spec = eggSpecs[row];
+    for (let frame = 0; frame < 4; frame++) {
+      const t = new Canvas(32, 32);
+      const tilt = frame === 1 ? -1 : (frame === 2 ? 1 : 0);
+      const bounce = frame === 3 ? -1 : 0;
+
+      // Shadow
+      t.ellipse(16, 27, 8, 2, [20, 16, 30, 90]);
+
+      // Egg shape
+      for (let y = 7; y <= 26; y++) {
+        const ny = (y - 17) / 10;
+        const rx = 8.5 * (1 + ny * 0.22);
+        const cx = 16 + tilt * (1 - ny * 0.5);
+        for (let x = 5; x <= 27; x++) {
+          const nx = (x - cx) / rx;
+          if (nx * nx + ny * ny <= 1.0) {
+            const col = (nx > 0.35 || ny > 0.45) ? hex(spec.shade) : (nx < -0.35 && ny < -0.2 ? hex(spec.hi) : hex(spec.base));
+            t.set(x, y + bounce, ...col);
+          }
+        }
+      }
+
+      // Pattern spots or mystery ?
+      if (spec.mystery) {
+        const q = hex(spec.spot);
+        t.rect(14 + tilt, 12 + bounce, 5, 2, q);
+        t.rect(17 + tilt, 14 + bounce, 2, 2, q);
+        t.rect(15 + tilt, 16 + bounce, 3, 2, q);
+        t.rect(15 + tilt, 20 + bounce, 2, 2, q);
+      } else {
+        t.ellipse(13 + tilt, 14 + bounce, 2, 2, hex(spec.spot));
+        t.ellipse(19 + tilt, 19 + bounce, 2, 2, hex(spec.spot));
+        t.rect(12 + tilt, 21 + bounce, 2, 2, hex(spec.spot));
+      }
+
+      // Frame 3: glowing hatch sparkles!
+      if (frame === 3) {
+        t.rect(6, 9, 2, 2, hex("#fff5a8"));
+        t.rect(24, 11, 2, 2, hex("#fff5a8"));
+      }
+
+      t.outline(OUTLINE);
+      sheet.blit(t, frame * 32, row * 32);
+    }
+  }
+
+  return sheet;
+}
+
+// ---------------------------------------------------------------------------
+// 5. Species Animated Sprite Sheets (256x256 -> 8 cols x 8 rows of 32x32)
+//    Cols 0..3 = Baby (4 frames), Cols 4..7 = Adult (4 frames)
+//    Rows: 0=idle, 1=happy, 2=eat, 3=sleep, 4=scared, 5=grumpy, 6=walk, 7=emote
+// ---------------------------------------------------------------------------
+
+const SPECIES_PALETTES = {
+  gryphon: {
+    body: "#d99b43", shade: "#9e6622", belly: "#f7ecd5",
+    wing: "#8f5624", crest: "#f5c85b", beak: "#f5a623", eye: "#1b1626",
+    style: "gryphon",
+  },
+  wyvern: {
+    body: "#c97b36", shade: "#8c4b19", belly: "#f2d6a7",
+    wing: "#a33329", crest: "#6e2922", beak: "#f2e6cf", eye: "#1b1626",
+    style: "wyvern",
+  },
+  moonkin: {
+    body: "#6d5b8c", shade: "#463861", belly: "#d9cfe8",
+    wing: "#524373", crest: "#c99a49", beak: "#f2b84b", eye: "#ffe866",
+    style: "moonkin",
+  },
+  whelpling: {
+    body: "#d13b3b", shade: "#8c1d24", belly: "#f5c26b",
+    wing: "#a3222b", crest: "#ff9b38", beak: "#ffd866", eye: "#fff266",
+    style: "whelpling",
+  },
+  murloc: {
+    body: "#3db89e", shade: "#1f7d70", belly: "#b5f2df",
+    wing: "#ff7059", crest: "#ff8c59", beak: "#ffd866", eye: "#fff7cc",
+    style: "murloc",
+  },
+};
+
+function drawPetFrame(pal, isAdult, row, frame) {
+  const t = new Canvas(32, 32);
+  const OUTLINE = hex("#1b1626");
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
+  const EYE = hex(pal.eye);
+  const WHITE = hex("#ffffff");
+  const BLUSH = hex("#ff8ca6", 180);
+
+  // Per-row animation dynamics
+  let bobY = 0;
+  let shiftX = 0;
+  let wingLift = 0;
+  let legPhase = 0;
+
+  if (row === 0) { // idle
+    bobY = (frame === 1 || frame === 2) ? -1 : 0;
+    wingLift = frame === 2 ? -1 : 0;
+  } else if (row === 1) { // happy / celebrate
+    bobY = (frame === 1 || frame === 3) ? -3 : (frame === 2 ? -4 : 0);
+    wingLift = -3;
+  } else if (row === 2) { // eat / drink
+    bobY = (frame % 2 === 1) ? 1 : 0;
+  } else if (row === 3) { // sleep
+    bobY = 4 + (frame >= 2 ? 1 : 0);
+  } else if (row === 4) { // scared
+    shiftX = (frame % 2 === 0) ? -1 : 1;
+    bobY = 1;
+  } else if (row === 5) { // grumpy
+    bobY = (frame === 2) ? 1 : 0;
+  } else if (row === 6) { // walk
+    bobY = (frame % 2 === 1) ? -2 : 0;
+    legPhase = frame % 2 === 0 ? -1 : 1;
+  } else if (row === 7) { // emote / dance / wave
+    bobY = (frame === 1 || frame === 3) ? -2 : 0;
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+    wingLift = (frame % 2 === 1) ? -3 : -1;
+  }
+
+  const cx = 16 + shiftX;
+  const baseY = (isAdult ? 17 : 19) + bobY;
+
+  // Ground shadow
+  t.ellipse(16, 28, isAdult ? 9 : 7, 2, [20, 16, 30, 85]);
+
+  // Tail (species-specific)
+  if (pal.style === "whelpling" || pal.style === "wyvern") {
+    t.line(cx + 5, baseY + 4, cx + 11, baseY + 2 + (frame % 2), SHADE);
+    t.line(cx + 5, baseY + 5, cx + 11, baseY + 3 + (frame % 2), BODY);
+    t.rect(cx + 10, baseY + 1 + (frame % 2), 3, 3, CREST);
+  } else if (pal.style === "gryphon") {
+    t.line(cx + 5, baseY + 4, cx + 10, baseY + 1, SHADE);
+    t.ellipse(cx + 11, baseY + 1, 2, 2, CREST);
+  }
+
+  // Wings / fins (back layer)
+  if (pal.style !== "murloc") {
+    const wy = baseY + wingLift;
+    const ww = isAdult ? 6 : 4;
+    const wh = isAdult ? 5 : 3;
+    t.ellipse(cx - 8, wy, ww, wh, WING);
+    t.ellipse(cx + 8, wy, ww, wh, WING);
+  } else {
+    // Murloc dorsal spines
+    const spineCount = isAdult ? 4 : 3;
+    for (let s = 0; s < spineCount; s++) {
+      t.rect(cx - 4 + s * 3, baseY - (isAdult ? 10 : 8) + (s % 2), 2, 4, WING);
+    }
+  }
+
+  // Body (plump & cute; larger/taller for Adult)
+  const bodyRx = isAdult ? 8 : 6.5;
+  const bodyRy = row === 3 ? (isAdult ? 6 : 5) : (isAdult ? 7.5 : 6);
+  t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+  t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+  t.ellipse(cx, baseY + 3, bodyRx * 0.62, bodyRy * 0.58, BELLY);
+
+  // Head
+  const headY = row === 3 ? baseY : baseY - (isAdult ? 6 : 5);
+  const headRx = isAdult ? 7.5 : 6.5;
+  const headRy = isAdult ? 6.5 : 5.5;
+  t.ellipse(cx, headY, headRx, headRy, BODY);
+  t.ellipse(cx - 1, headY - 2, headRx * 0.5, headRy * 0.35, BELLY);
+
+  // Species headwear / ears / horns / antlers
+  if (pal.style === "gryphon") {
+    // Tufted ears + crest
+    t.rect(cx - 6, headY - 7, 3, 4, CREST);
+    t.rect(cx + 3, headY - 7, 3, 4, CREST);
+    if (isAdult) t.rect(cx - 2, headY - 8, 4, 3, CREST);
+  } else if (pal.style === "wyvern") {
+    // Swept horns + mane
+    t.line(cx - 5, headY - 5, cx - 8, headY - 8, BEAK);
+    t.line(cx + 5, headY - 5, cx + 8, headY - 8, BEAK);
+    if (isAdult) t.ellipse(cx, headY - 5, 5, 2, CREST);
+  } else if (pal.style === "moonkin") {
+    // Cute Moonkin antlers!
+    t.line(cx - 4, headY - 5, cx - 7, headY - 9, CREST);
+    t.line(cx + 4, headY - 5, cx + 7, headY - 9, CREST);
+    if (isAdult) {
+      t.rect(cx - 9, headY - 9, 2, 2, CREST);
+      t.rect(cx + 7, headY - 9, 2, 2, CREST);
+    }
+  } else if (pal.style === "whelpling") {
+    // Dragon horns
+    t.rect(cx - 5, headY - 7, 2, 4, CREST);
+    t.rect(cx + 3, headY - 7, 2, 4, CREST);
+    if (isAdult) {
+      t.rect(cx - 6, headY - 9, 2, 3, BEAK);
+      t.rect(cx + 4, headY - 9, 2, 3, BEAK);
+    }
+  } else if (pal.style === "murloc") {
+    // Big cheeky Murloc head crest fin
+    t.rect(cx - 1, headY - 8, 3, 4, CREST);
+    if (isAdult) {
+      t.rect(cx - 4, headY - 7, 2, 3, WING);
+      t.rect(cx + 3, headY - 7, 2, 3, WING);
+    }
+  }
+
+  // Legs / feet (hidden when sleeping)
+  if (row !== 3) {
+    t.rect(cx - 4 + legPhase, baseY + (isAdult ? 8 : 6), 3, 3, SHADE);
+    t.rect(cx + 1 - legPhase, baseY + (isAdult ? 8 : 6), 3, 3, SHADE);
+  }
+
+  // Expressive Eyes & Mouth per Row!
+  const exL = cx - 3;
+  const exR = cx + 2;
+  const ey = headY;
+
+  if (row === 3) {
+    // Sleeping: closed cozy eyes (- -)
+    t.rect(exL - 1, ey, 3, 1, OUTLINE);
+    t.rect(exR, ey, 3, 1, OUTLINE);
+  } else if (row === 1 || row === 7) {
+    // Happy / Emote: joyful arc eyes (^ ^) + rosy blush
+    t.rect(exL - 1, ey, 1, 1, OUTLINE);
+    t.rect(exL, ey - 1, 1, 1, OUTLINE);
+    t.rect(exL + 1, ey, 1, 1, OUTLINE);
+    t.rect(exR, ey, 1, 1, OUTLINE);
+    t.rect(exR + 1, ey - 1, 1, 1, OUTLINE);
+    t.rect(exR + 2, ey, 1, 1, OUTLINE);
+    t.rect(exL - 2, ey + 2, 2, 1, BLUSH);
+    t.rect(exR + 2, ey + 2, 2, 1, BLUSH);
+  } else if (row === 4) {
+    // Scared: wide O O eyes
+    t.rect(exL - 1, ey - 1, 3, 3, WHITE);
+    t.rect(exR, ey - 1, 3, 3, WHITE);
+    t.set(exL, ey, ...OUTLINE);
+    t.set(exR + 1, ey, ...OUTLINE);
+  } else if (row === 5) {
+    // Grumpy: furrowed brows > <
+    t.rect(exL - 1, ey, 2, 2, EYE);
+    t.rect(exR + 1, ey, 2, 2, EYE);
+    t.line(exL - 1, ey - 2, exL + 1, ey - 1, OUTLINE);
+    t.line(exR + 2, ey - 2, exR, ey - 1, OUTLINE);
+  } else {
+    // Idle / Eat / Walk: cute blinking eyes
+    const blink = (row === 0 && frame === 3);
+    if (blink) {
+      t.rect(exL - 1, ey, 3, 1, OUTLINE);
+      t.rect(exR, ey, 3, 1, OUTLINE);
+    } else {
+      t.rect(exL - 1, ey - 1, 2, 2, EYE);
+      t.rect(exR + 1, ey - 1, 2, 2, EYE);
+      t.set(exL - 1, ey - 1, ...WHITE);
+      t.set(exR + 1, ey - 1, ...WHITE);
+    }
+  }
+
+  // Beak / Snout / Eating mouth
+  if (row === 2 && frame % 2 === 1) {
+    // Open chomping mouth!
+    t.rect(cx - 2, ey + 2, 4, 3, hex("#ff667d"));
+    t.rect(cx - 1, ey + 2, 2, 1, BEAK);
+  } else if (pal.style === "gryphon" || pal.style === "moonkin") {
+    t.rect(cx - 1, ey + 1, 3, 2, BEAK);
+  } else if (pal.style === "murloc") {
+    t.rect(cx - 2, ey + 2, 5, 1, OUTLINE);
+    t.set(cx - 1, ey + 3, ...WHITE);
+    t.set(cx + 1, ey + 3, ...WHITE);
+  } else {
+    t.rect(cx - 1, ey + 2, 3, 1, OUTLINE);
+  }
+
+  t.outline(OUTLINE);
+  return t;
+}
+
+function buildSpeciesSheet(speciesId) {
+  const pal = SPECIES_PALETTES[speciesId];
+  const sheet = new Canvas(256, 256);
+  for (let row = 0; row < 8; row++) {
+    for (let frame = 0; frame < 4; frame++) {
+      // Baby in cols 0..3
+      const baby = drawPetFrame(pal, false, row, frame);
+      sheet.blit(baby, frame * 32, row * 32);
+      // Adult in cols 4..7
+      const adult = drawPetFrame(pal, true, row, frame);
+      sheet.blit(adult, (frame + 4) * 32, row * 32);
+    }
+  }
+  return sheet;
+}
+
+// ---------------------------------------------------------------------------
+// Main Execution
+// ---------------------------------------------------------------------------
+
+const outputs = [];
+function save(name, canvas) {
+  const outPath = path.join(TEX_DIR, name);
+  canvas.writeTGA(outPath);
+  outputs.push({ name, canvas });
+  console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${canvas.width}x${canvas.height})`);
+}
+
+console.log("Generating Azerotchi pixel-art TGA textures...");
+const shell = buildShell();
+save("shell.tga", shell);
+
+const backdrops = buildBackdrops();
+save("backdrops.tga", backdrops);
+
+const overlays = buildOverlays();
+save("overlays.tga", overlays);
+
+const eggs = buildEggs();
+save("eggs.tga", eggs);
+
+for (const id of Object.keys(SPECIES_PALETTES)) {
+  save(`pet_${id}.tga`, buildSpeciesSheet(id));
+}
+
+// Optional PNG contact sheet preview (for visual inspection / PR screenshots)
+const previewIdx = process.argv.indexOf("--preview");
+if (previewIdx !== -1 && process.argv[previewIdx + 1]) {
+  const previewDir = process.argv[previewIdx + 1];
+  fs.mkdirSync(previewDir, { recursive: true });
+  shell.writePNG(path.join(previewDir, "preview-shell.png"));
+  backdrops.scaleNearest(2).writePNG(path.join(previewDir, "preview-backdrops.png"));
+  overlays.scaleNearest(3).writePNG(path.join(previewDir, "preview-overlays.png"));
+  eggs.scaleNearest(2).writePNG(path.join(previewDir, "preview-eggs.png"));
+  const petSheets = {};
+  for (const { name, canvas } of outputs) {
+    if (name.startsWith("pet_")) {
+      const id = name.replace("pet_", "").replace(".tga", "");
+      petSheets[id] = canvas;
+      canvas.scaleNearest(2).writePNG(path.join(previewDir, `preview-${name.replace(".tga", ".png")}`));
+    }
+  }
+
+  // Composite showcase PNG: 4 live shells + all 5 species (baby/adult) + 6 eggs
+  const crop = (src, sx, sy, w, h) => {
+    const out = new Canvas(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const c = src.get(sx + x, sy + y);
+        if (c[3] > 0) out.set(x, y, ...c);
+      }
+    }
+    return out;
+  };
+
+  const showcase = new Canvas(1088, 520);
+  showcase.rect(0, 0, 1088, 520, hex("#141926"));
+
+  const cards = [
+    { bg: [0, 0], pet: "gryphon", adult: false, row: 1, frame: 1, ov: 9 },   // Forest + Baby Gryphon + Dungeon Clear crown
+    { bg: [1, 0], pet: "moonkin", adult: true,  row: 3, frame: 0, ov: 3 },   // Inn + Adult Moonkin + Sleeping Zzz
+    { bg: [1, 1], pet: "whelpling", adult: true, row: 1, frame: 2, ov: 10 }, // Dungeon + Adult Whelpling + Boss Helm
+    { bg: [0, 1], pet: "murloc",  adult: false, row: 2, frame: 1, ov: 1 },   // Snow + Baby Murloc + Eating Drumstick
+  ];
+
+  cards.forEach((card, i) => {
+    const ox = 20 + i * 264;
+    const oy = 18;
+    // Draw shell
+    showcase.blit(shell, ox, oy);
+    // Draw recessed zone backdrop (120x94 inside screen x:68..188, y:80..174)
+    const bgTile = crop(backdrops, card.bg[0] * 128 + 4, card.bg[1] * 128 + 16, 120, 94);
+    showcase.blit(bgTile, ox + 68, oy + 80);
+    // Draw pet sprite (32x32 -> 2x = 64x64)
+    const col = (card.adult ? 4 : 0) + card.frame;
+    const petSprite = crop(petSheets[card.pet], col * 32, card.row * 32, 32, 32).scaleNearest(2);
+    showcase.blit(petSprite, ox + 90, oy + 104);
+    // Draw reaction overlay (32x32)
+    const ovTile = crop(overlays, (card.ov % 4) * 32, Math.floor(card.ov / 4) * 32, 32, 32);
+    showcase.blit(ovTile, ox + 150, oy + 86);
+  });
+
+  // Divider
+  showcase.rect(24, 294, 1040, 2, hex("#2b364d"));
+
+  // Bottom-left strip: All 5 starter species (Baby + Adult side by side)
+  const spOrder = ["gryphon", "wyvern", "moonkin", "whelpling", "murloc"];
+  spOrder.forEach((id, i) => {
+    const bx = 28 + i * 116;
+    const baby = crop(petSheets[id], 0, 0, 32, 32).scaleNearest(2);
+    const adult = crop(petSheets[id], 4 * 32, 0, 32, 32).scaleNearest(2);
+    showcase.blit(baby, bx, 322);
+    showcase.blit(adult, bx + 48, 316);
+  });
+
+  // Bottom-right strip: All 6 Eggs (frame 3 sparkle)
+  for (let r = 0; r < 6; r++) {
+    const ex = 632 + r * 72;
+    const eggTile = crop(eggs, 3 * 32, r * 32, 32, 32).scaleNearest(2);
+    showcase.blit(eggTile, ex, 322);
+  }
+
+  // Bottom reaction overlay bar (12 key gameplay overlays)
+  for (let ov = 0; ov < 12; ov++) {
+    const ox = 48 + ov * 84;
+    const ovTile = crop(overlays, (ov % 4) * 32, Math.floor(ov / 4) * 32, 32, 32).scaleNearest(2);
+    showcase.blit(ovTile, ox, 424);
+  }
+
+  showcase.writePNG(path.join(previewDir, "azerotchi-showcase.png"));
+  console.log(`Wrote PNG previews to ${previewDir}`);
+}

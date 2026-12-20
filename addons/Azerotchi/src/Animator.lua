@@ -1,0 +1,260 @@
+---@type string, AzerotchiNS
+local _, ns = ...
+
+---@type AzerotchiAnimatorModule
+---@diagnostic disable-next-line: missing-fields
+local Animator = {}
+ns.Animator = Animator
+
+local PI = math.pi
+
+---@param moodState AzerotchiMoodState
+---@return AzerotchiReactionId
+local function moodToBaseState(moodState)
+    if moodState == "grumpy" then
+        return "grumpy"
+    elseif moodState == "sleepy" then
+        return "sleep"
+    elseif moodState == "happy" then
+        return "happy"
+    end
+    return "idle"
+end
+
+---@param motion AzerotchiMotionType
+---@param elapsed number
+---@param frameIndex integer
+---@return number offsetX
+---@return number offsetY
+---@return boolean danceFlip
+---@return number overlayOffsetY
+local function computeMotion(motion, elapsed, frameIndex)
+    local offsetX = 0
+    local offsetY = 0
+    local danceFlip = false
+    local overlayOffsetY = math.sin(elapsed * 3.5) * 2.5
+
+    if motion == "hop" then
+        offsetY = math.abs(math.sin(elapsed * PI * 2.5)) * 7
+    elseif motion == "victory_jump" then
+        offsetY = math.abs(math.sin(elapsed * PI * 3.2)) * 11
+        overlayOffsetY = math.sin(elapsed * 6.0) * 4
+    elseif motion == "shiver" then
+        offsetX = ((frameIndex % 2 == 0) and -2.5 or 2.5)
+    elseif motion == "chomp" then
+        offsetY = (frameIndex % 2 == 1) and -1.5 or 0.5
+    elseif motion == "bob" then
+        offsetY = math.sin(elapsed * PI * 2.0) * 3
+    elseif motion == "breathe" then
+        offsetY = math.sin(elapsed * PI * 0.8) * 1
+        overlayOffsetY = (elapsed * 4) % 8
+    elseif motion == "dance" then
+        offsetX = math.sin(elapsed * PI * 2.0) * 4
+        offsetY = math.abs(math.sin(elapsed * PI * 4.0)) * 5
+        danceFlip = (math.floor(elapsed * 2) % 2) == 1
+    end
+
+    return offsetX, offsetY, danceFlip, overlayOffsetY
+end
+
+---Creates a new stateful sprite animator instance.
+---@param opts? { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }
+---@return AzerotchiAnimatorInstance
+function Animator.Create(opts)
+    opts = opts or {}
+
+    ---@type AzerotchiAnimatorInstance
+    ---@diagnostic disable-next-line: missing-fields
+    local inst = {
+        species = opts.species or "gryphon",
+        stage = opts.stage or "baby",
+        baseState = opts.baseState or "idle",
+        activeReaction = nil,
+        reactionRemaining = 0,
+        reactionPriority = -1,
+        facing = (opts.facing == -1) and -1 or 1,
+        elapsed = 0,
+        frameIndex = 1,
+        offsetX = 0,
+        offsetY = 0,
+        overlayOffsetY = 0,
+        danceFlip = false,
+    }
+
+    ---@param pet AzerotchiPet
+    function inst:SyncFromPet(pet)
+        self.species = pet.species
+        self.stage = pet.stage
+        self.baseState = moodToBaseState(ns.Sim.GetMoodState(pet))
+    end
+
+    ---@param state AzerotchiReactionId
+    function inst:SetBaseState(state)
+        if ns.Assets.REACTIONS[state] then
+            self.baseState = state
+        end
+    end
+
+    ---@param dir integer
+    function inst:SetFacing(dir)
+        self.facing = (dir == -1) and -1 or 1
+    end
+
+    ---@param reactionId AzerotchiReactionId
+    ---@param durationOverride? number
+    ---@return boolean
+    function inst:TriggerReaction(reactionId, durationOverride)
+        local def = ns.Assets.REACTIONS[reactionId]
+        if not def then
+            return false
+        end
+        -- Respect priority so minor events don't interrupt major celebrations or death reactions.
+        if self.activeReaction and def.priority < self.reactionPriority then
+            return false
+        end
+        self.activeReaction = reactionId
+        self.reactionPriority = def.priority
+        self.reactionRemaining = durationOverride or (def.duration > 0 and def.duration or 3.0)
+        self.elapsed = 0
+        self.frameIndex = 1
+        return true
+    end
+
+    function inst:ClearReaction()
+        self.activeReaction = nil
+        self.reactionRemaining = 0
+        self.reactionPriority = -1
+        self.elapsed = 0
+        self.frameIndex = 1
+    end
+
+    ---@return AzerotchiReactionId
+    function inst:GetCurrentReactionId()
+        if self.activeReaction then
+            return self.activeReaction
+        end
+        return self.baseState
+    end
+
+    ---@param dt number
+    ---@return AzerotchiRenderSnapshot
+    function inst:Step(dt)
+        if dt and dt > 0 then
+            self.elapsed = self.elapsed + dt
+            if self.activeReaction then
+                self.reactionRemaining = self.reactionRemaining - dt
+                if self.reactionRemaining <= 0 then
+                    self:ClearReaction()
+                end
+            end
+        end
+
+        local reactionId = self:GetCurrentReactionId()
+        local def = ns.Assets.REACTIONS[reactionId] or ns.Assets.REACTIONS.idle
+        local fps = def.fps > 0 and def.fps or 3
+        self.frameIndex = (math.floor(self.elapsed * fps) % 4) + 1
+
+        local ox, oy, dFlip, ovY = computeMotion(def.motion, self.elapsed, self.frameIndex)
+        self.offsetX = ox
+        self.offsetY = oy
+        self.danceFlip = dFlip
+        self.overlayOffsetY = ovY
+
+        return self:GetRenderSnapshot()
+    end
+
+    ---@return AzerotchiRenderSnapshot
+    function inst:GetRenderSnapshot()
+        local reactionId = self:GetCurrentReactionId()
+        local def = ns.Assets.REACTIONS[reactionId] or ns.Assets.REACTIONS.idle
+        local flipX = (self.facing == -1)
+        if self.danceFlip then
+            flipX = not flipX
+        end
+
+        local tex, u1, u2, v1, v2
+        if self.stage == "egg" then
+            tex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(self.species, self.frameIndex)
+        else
+            local sp = (self.species == "mystery") and "gryphon" or self.species
+            ---@cast sp AzerotchiSpeciesId
+            local st = (self.stage == "adult") and "adult" or "baby"
+            tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, def.anim, self.frameIndex, flipX)
+        end
+
+        local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
+        if def.overlay then
+            ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(def.overlay)
+        end
+
+        local ovAlpha = 1.0
+        if self.activeReaction and self.reactionRemaining < 0.4 then
+            ovAlpha = ns.Sim.Clamp(self.reactionRemaining / 0.4, 0, 1)
+        end
+
+        ---@type AzerotchiRenderSnapshot
+        return {
+            reactionId = reactionId,
+            frameIndex = self.frameIndex,
+            texture = tex,
+            u1 = u1,
+            u2 = u2,
+            v1 = v1,
+            v2 = v2,
+            offsetX = self.offsetX,
+            offsetY = self.offsetY,
+            overlayId = def.overlay,
+            overlayTexture = ovTex,
+            ou1 = ou1,
+            ou2 = ou2,
+            ov1 = ov1,
+            ov2 = ov2,
+            overlayOffsetY = self.overlayOffsetY,
+            overlayAlpha = ovAlpha,
+        }
+    end
+
+    ---Applies the current animation frame and offsets directly to WoW Texture regions.
+    ---@param petTex any
+    ---@param overlayTex? any
+    ---@param anchorFrame? any
+    ---@param baseX? number
+    ---@param baseY? number
+    ---@param overlayBaseX? number
+    ---@param overlayBaseY? number
+    function inst:ApplyToTextures(petTex, overlayTex, anchorFrame, baseX, baseY, overlayBaseX, overlayBaseY)
+        local snap = self:GetRenderSnapshot()
+        if petTex then
+            petTex:SetTexture(snap.texture)
+            petTex:SetTexCoord(snap.u1, snap.u2, snap.v1, snap.v2)
+            if anchorFrame then
+                petTex:ClearAllPoints()
+                petTex:SetPoint("CENTER", anchorFrame, "CENTER", (baseX or 0) + snap.offsetX, (baseY or 0) + snap.offsetY)
+            end
+        end
+        if overlayTex then
+            if snap.overlayTexture then
+                overlayTex:SetTexture(snap.overlayTexture)
+                overlayTex:SetTexCoord(snap.ou1, snap.ou2, snap.ov1, snap.ov2)
+                if overlayTex.SetAlpha then
+                    overlayTex:SetAlpha(snap.overlayAlpha)
+                end
+                if anchorFrame then
+                    overlayTex:ClearAllPoints()
+                    overlayTex:SetPoint(
+                        "CENTER",
+                        anchorFrame,
+                        "CENTER",
+                        (overlayBaseX or 20) + snap.offsetX,
+                        (overlayBaseY or 20) + snap.offsetY + snap.overlayOffsetY
+                    )
+                end
+                overlayTex:Show()
+            else
+                overlayTex:Hide()
+            end
+        end
+    end
+
+    return inst
+end
