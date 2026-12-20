@@ -1104,11 +1104,15 @@ return function(T)
                 -- Egg stage uses crystalline egg voice
                 T.assertEqual(ns.Sound.GetVoicePath(pet, "happy"), ns.Sound.FILES.voice_egg, "egg uses voice_egg")
 
-                -- Hatched Murloc resolves happy, sad, and grumpy voice variations
+                -- Hatched Murloc resolves all 7 per-species voice & foley variations
                 pet.stage = "baby"
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "happy"), "voice_murloc_happy.wav", 1, true) ~= nil, "murloc happy voice")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sad"), "voice_murloc_sad.wav", 1, true) ~= nil, "murloc sad voice")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "grumpy"), "voice_murloc_grumpy.wav", 1, true) ~= nil, "murloc grumpy voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "happy"), "voice_murloc_happy.mp3", 1, true) ~= nil, "murloc happy voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sad"), "voice_murloc_sad.mp3", 1, true) ~= nil, "murloc sad voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "grumpy"), "voice_murloc_grumpy.mp3", 1, true) ~= nil, "murloc grumpy voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sick"), "voice_murloc_sick.mp3", 1, true) ~= nil, "murloc sick voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "eat"), "voice_murloc_eat.mp3", 1, true) ~= nil, "murloc eat foley")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "drink"), "voice_murloc_drink.mp3", 1, true) ~= nil, "murloc drink foley")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "hop"), "voice_murloc_hop.mp3", 1, true) ~= nil, "murloc hop foley")
 
                 -- Channel routing & anti-spam throttle for automatic cues
                 ns.Store.GetSettings().soundChannel = "Dialog"

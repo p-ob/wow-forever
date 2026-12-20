@@ -455,7 +455,7 @@ function RoamUI.LetOut(manual)
         RoamUI.TriggerReaction(persistent, 0)
     elseif manual then
         RoamUI.TriggerReaction("wave", 2.5)
-        if ns.Sound then ns.Sound.Play("hop", { manual = true }) end
+        if ns.Sound then ns.Sound.PlayVoice("hop", { manual = true }) end
     end
     return true, nil
 end

@@ -11,21 +11,21 @@ Sound.THROTTLE_SECONDS = 1.5
 Sound.MILESTONE_THROTTLE_SECONDS = 1.5
 
 Sound.FILES = {
-    button = SOUND_ROOT .. "button.wav",
-    eat = SOUND_ROOT .. "eat.wav",
-    drink = SOUND_ROOT .. "drink.wav",
-    nap = SOUND_ROOT .. "nap.wav",
-    hop = SOUND_ROOT .. "hop.wav",
-    sick = SOUND_ROOT .. "sick.wav",
-    celebrate = SOUND_ROOT .. "celebrate.wav",
-    fanfare = SOUND_ROOT .. "fanfare.wav",
-    voice_egg = SOUND_ROOT .. "voice_egg.wav",
+    button = SOUND_ROOT .. "button.mp3",
+    nap = SOUND_ROOT .. "nap.mp3",
+    celebrate = SOUND_ROOT .. "celebrate.mp3",
+    fanfare = SOUND_ROOT .. "fanfare.mp3",
+    voice_egg = SOUND_ROOT .. "voice_egg.mp3",
 }
 
 local VALID_MOODS = {
     happy = true,
     sad = true,
     grumpy = true,
+    sick = true,
+    eat = true,
+    drink = true,
+    hop = true,
 }
 
 local lastAutoPlayAt = -999
@@ -111,7 +111,7 @@ function Sound.GetVoicePath(pet, mood)
     end
     local cleanMood = (mood and VALID_MOODS[mood]) and mood or "happy"
     local sp = ns.Species.IsValid(pet.species) and pet.species or "gryphon"
-    return SOUND_ROOT .. "voice_" .. sp .. "_" .. cleanMood .. ".wav"
+    return SOUND_ROOT .. "voice_" .. sp .. "_" .. cleanMood .. ".mp3"
 end
 
 ---Plays the active companion's species-specific voice chirp for the given mood.
@@ -146,13 +146,13 @@ function Sound.PlayReaction(reactionId, opts)
     elseif reactionId == "quest_complete" or reactionId == "dance" then
         return Sound.Play("celebrate", opts)
     elseif reactionId == "eat" then
-        return Sound.Play("eat", opts)
+        return Sound.PlayVoice("eat", opts)
     elseif reactionId == "drink" then
-        return Sound.Play("drink", opts)
+        return Sound.PlayVoice("drink", opts)
     elseif reactionId == "sleep" then
         return Sound.Play("nap", opts)
     elseif reactionId == "sick" then
-        return Sound.Play("sick", opts)
+        return Sound.PlayVoice("sick", opts)
     elseif reactionId == "death" or reactionId == "falling" then
         return Sound.PlayVoice("sad", opts)
     elseif reactionId == "grumpy" then
