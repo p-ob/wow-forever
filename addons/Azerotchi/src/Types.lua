@@ -10,7 +10,7 @@
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -136,6 +136,8 @@ AzerotchiDB = nil
 ---@field fps number
 ---@field duration number
 ---@field priority integer
+---@field tint? number[]
+---@field overlayTint? number[]
 
 ---@class AzerotchiRenderSnapshot
 ---@field reactionId AzerotchiReactionId
@@ -147,6 +149,7 @@ AzerotchiDB = nil
 ---@field v2 number
 ---@field offsetX number
 ---@field offsetY number
+---@field tint? number[]
 ---@field overlayId? AzerotchiOverlayId
 ---@field overlayTexture? string
 ---@field ou1 number
@@ -155,6 +158,7 @@ AzerotchiDB = nil
 ---@field ov2 number
 ---@field overlayOffsetY number
 ---@field overlayAlpha number
+---@field overlayTint? number[]
 
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, backdrops: string, overlays: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
@@ -234,6 +238,8 @@ AzerotchiDB = nil
 
 ---@class AzerotchiHooksModule
 ---@field FINAL_BOSS_ENCOUNTERS table<integer, boolean>
+---@field TRIGGER_CHANCE table<string, number>
+---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
 ---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean): AzerotchiBackdropId

@@ -87,10 +87,20 @@ Assets.REACTIONS = {
     grumpy = { anim = "grumpy", overlay = "grumpy", motion = "none", fps = 3, duration = 0, priority = 0 },
     walk = { anim = "walk", overlay = nil, motion = "bob", fps = 6, duration = 0, priority = 0 },
 
-    -- Gameplay & emote one-shot reactions
+    -- Gameplay & emote reactions (duration = 0 means persistent until explicitly cleared)
     eat = { anim = "eat", overlay = "snack", motion = "chomp", fps = 6, duration = 3.5, priority = 20 },
     drink = { anim = "eat", overlay = "drink", motion = "chomp", fps = 5, duration = 3.5, priority = 20 },
-    death = { anim = "scared", overlay = "scared", motion = "shiver", fps = 8, duration = 5.0, priority = 50 },
+    death = { anim = "scared", overlay = "scared", motion = "shiver", fps = 8, duration = 0, priority = 50 },
+    sick = {
+        anim = "scared",
+        overlay = "scared",
+        motion = "breathe",
+        fps = 4,
+        duration = 0,
+        priority = 32,
+        tint = { 0.66, 0.96, 0.58 },
+        overlayTint = { 0.48, 0.98, 0.40 },
+    },
     falling = { anim = "scared", overlay = "scared", motion = "shiver", fps = 10, duration = 2.0, priority = 40 },
     dungeon_clear = { anim = "happy", overlay = "confetti", motion = "victory_jump", fps = 8, duration = 6.0, priority = 60 },
     boss_kill = { anim = "happy", overlay = "helm", motion = "hop", fps = 7, duration = 4.0, priority = 45 },
