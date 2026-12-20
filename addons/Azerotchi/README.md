@@ -8,23 +8,18 @@ A cozy, 2D pocket companion for **World of Warcraft: Forever** that grows from a
 - **Light, Stress-Free Care:** Keep your companion happy with quick snacks, pets, and naps. Pets never die—if neglected for a while they just get grumpy until you spend a little time with them.
 - **Account-Wide Menagerie:** Raise a tailored companion for each character or toggle shared mode to bring one buddy across all your alts. Companions resting in your Menagerie pause safely without losing mood or fullness.
 
-## Slash Commands
+## How to Use It
 
-Use `/azerotchi` or `/tchi`:
+Everything in Azerotchi is clickable—no slash commands required:
 
-- `/tchi` or `/tchi status` — Show your active companion's stage, species, and mood.
-- `/tchi show` / `/tchi hide` / `/tchi mini` — Show, hide, or minimize the companion shell to a compact badge.
-- `/tchi roam` / `/tchi contain` — Let your hatched companion roam freely along the bottom of your screen or call them back into the shell.
-- `/tchi menagerie` — Open your account-wide companion Menagerie.
-- `/tchi settings` — Open Azerotchi settings under **Esc → Options → AddOns**.
-- `/tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] [name]` — Open the Egg Adoption Picker or adopt directly.
-- `/tchi feed` — Toss your companion a snack.
-- `/tchi pet` — Pet your companion to cheer them up.
-- `/tchi nap` — Tuck your companion in for a quick nap.
-- `/tchi list` — List all companions in your account-wide Menagerie.
-- `/tchi switch <id>` — Switch your active companion.
-- `/tchi shared` — Toggle between one shared account pet and per-character pets.
-- `/tchi help` — Show available commands.
+- **Minimap Button:** Left-click to show or hide your companion shell anytime; Right-click to open the Quick Menu; drag to reposition around the Minimap.
+- **Care Buttons (bottom of the shell):** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap**.
+- **Shell Rim Buttons:** Open your **Menagerie**, open the **Quick Menu / Settings** (Right-click jumps straight to AddOn Settings), **Minimize** to a compact badge, or **Let Out / Call Home** to toggle free-range roaming.
+- **Right-Click Anywhere:** Right-click the shell, minimized badge, or Minimap button for the Quick Menu (Let Out / Call Home, Minimize, Menagerie, Adopt New Egg, AddOn Settings, Show/Hide).
+- **Roaming Pet:** Left-click to boop your roaming companion; Right-click to call them back into their shell.
+- **AddOn Settings:** Configure roaming, combat auto-contain, scale, minimap button, and sound effects under **Esc → Options → AddOns → Azerotchi**.
+
+*(Optional slash commands are also available via `/azerotchi` or `/tchi`—type `/tchi help` for the list.)*
 
 ## Installation
 

@@ -13,6 +13,9 @@ local SCREEN_OFFSET_Y = 1 -- aligns cleanly with shell.tga cavity (y: 80..174 of
 
 local shellFrame = nil
 local badgeFrame = nil
+local contextMenuFrame = nil
+local contextMenuBackdrop = nil
+local contextMenuRows = {}
 local animator = nil
 local currentBackdrop = "forest"
 local renderedPetId = nil
@@ -111,8 +114,9 @@ end
 ---@param tooltipTitle string
 ---@param tooltipBody string
 ---@param onClick fun(self: any, button?: string)
+---@param overlayId? AzerotchiOverlayId
 ---@return any
-local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, onClick)
+local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, onClick, overlayId)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(size, size)
     btn:SetPoint("CENTER", parent, "CENTER", x, y)
@@ -120,9 +124,20 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
+    if overlayId then
+        local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(overlayId)
+        if oTex then
+            local icon = btn:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(16, 16)
+            icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+            icon:SetTexture(oTex)
+            icon:SetTexCoord(ou1, ou2, ov1, ov2)
+        end
+    end
+
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(btn)
-    hl:SetColorTexture(1, 0.95, 0.65, 0.25)
+    hl:SetColorTexture(1, 0.95, 0.65, 0.28)
 
     btn:SetScript("OnClick", onClick)
     bindTooltip(btn, tooltipTitle, { tooltipBody })
@@ -132,31 +147,238 @@ end
 ---@param parent any
 ---@param x number
 ---@param y number
----@param glyph string
----@param tooltipTitle string
----@param onClick fun()
+---@param opts { glyph?: string, overlayId?: AzerotchiOverlayId, texture?: string, title: string, lines: string[] }
+---@param onClick fun(self: any, button?: string)
 ---@return any
-local function createRimButton(parent, x, y, glyph, tooltipTitle, onClick)
+local function createRimButton(parent, x, y, opts, onClick)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(20, 20)
+    btn:SetSize(24, 24)
     btn:SetPoint("CENTER", parent, "CENTER", x, y)
+    if btn.RegisterForClicks then
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
 
-    local bg = btn:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(btn)
-    bg:SetColorTexture(0.12, 0.18, 0.30, 0.92)
+    local border = btn:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints(btn)
+    border:SetColorTexture(0.85, 0.64, 0.23, 0.95)
 
-    local border = btn:CreateTexture(nil, "BORDER")
-    border:SetPoint("TOPLEFT", btn, "TOPLEFT", -1, 1)
-    border:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 1, -1)
-    border:SetColorTexture(0.85, 0.64, 0.23, 0.9)
+    local bg = btn:CreateTexture(nil, "BORDER")
+    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+    bg:SetColorTexture(0.11, 0.16, 0.28, 0.96)
 
-    local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    txt:SetText(glyph)
+    if opts.overlayId then
+        local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(opts.overlayId)
+        if oTex then
+            local icon = btn:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(16, 16)
+            icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+            icon:SetTexture(oTex)
+            icon:SetTexCoord(ou1, ou2, ov1, ov2)
+        end
+    elseif opts.texture then
+        local icon = btn:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(16, 16)
+        icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        icon:SetTexture(opts.texture)
+    elseif opts.glyph then
+        local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        txt:SetText(opts.glyph)
+    end
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(1, 0.95, 0.65, 0.24)
 
     btn:SetScript("OnClick", onClick)
-    bindTooltip(btn, tooltipTitle, { "Click to open." })
+    bindTooltip(btn, opts.title, opts.lines)
     return btn
+end
+
+local function toggleRoamAction()
+    if not ns.RoamUI then
+        return
+    end
+    if ns.RoamUI.IsUncontained() then
+        ns.RoamUI.Contain("manual")
+        ns.Print("Called your companion back into its shell.")
+    else
+        local ok, reason = ns.RoamUI.LetOut(true)
+        if not ok then
+            if reason == "contained_only" then
+                ns.Print("Contained Mode Only is enabled in AddOn Settings.")
+            elseif reason == "instance" then
+                ns.Print("Your companion stays safely inside its shell until the dungeon is cleared.")
+            elseif reason == "combat" then
+                ns.Print("Your companion stays inside its shell during combat.")
+            elseif reason == "egg" then
+                ns.Print("Your egg needs to hatch before it can roam outside!")
+            end
+        end
+    end
+end
+
+local function ensureContextMenu()
+    if contextMenuFrame then
+        return contextMenuFrame
+    end
+
+    local backdrop = CreateFrame("Button", "AzerotchiContextMenuBackdrop", UIParent)
+    backdrop:SetAllPoints(UIParent)
+    backdrop:SetFrameStrata("DIALOG")
+    backdrop:SetFrameLevel(90)
+    backdrop:SetScript("OnClick", function()
+        ShellUI.HideContextMenu()
+    end)
+    backdrop:Hide()
+    contextMenuBackdrop = backdrop
+
+    local menu = CreateFrame("Frame", "AzerotchiContextMenu", UIParent)
+    menu:SetFrameStrata("DIALOG")
+    menu:SetFrameLevel(100)
+    menu:SetClampedToScreen(true)
+    menu:EnableMouse(true)
+
+    local border = menu:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints(menu)
+    border:SetColorTexture(0.85, 0.64, 0.23, 0.96)
+
+    local bg = menu:CreateTexture(nil, "BORDER")
+    bg:SetPoint("TOPLEFT", menu, "TOPLEFT", 2, -2)
+    bg:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -2, 2)
+    bg:SetColorTexture(0.09, 0.13, 0.22, 0.97)
+
+    local header = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    header:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, -8)
+    header:SetText("Azerotchi")
+
+    menu:SetScript("OnHide", function()
+        if contextMenuBackdrop then
+            contextMenuBackdrop:Hide()
+        end
+    end)
+
+    if type(UISpecialFrames) == "table" then
+        table.insert(UISpecialFrames, "AzerotchiContextMenu")
+    end
+
+    menu:Hide()
+    contextMenuFrame = menu
+    return menu
+end
+
+function ShellUI.HideContextMenu()
+    if contextMenuFrame then
+        contextMenuFrame:Hide()
+    end
+    if contextMenuBackdrop then
+        contextMenuBackdrop:Hide()
+    end
+end
+
+---@param anchorFrame? any
+function ShellUI.ToggleContextMenu(anchorFrame)
+    local menu = ensureContextMenu()
+    if menu:IsShown() then
+        ShellUI.HideContextMenu()
+        return
+    end
+
+    local settings = ns.Store.GetSettings()
+    local isRoaming = ns.RoamUI and ns.RoamUI.IsUncontained()
+    local isShown = ShellUI.IsShown()
+
+    local items = {
+        {
+            label = isRoaming and "Call Companion Home" or "Let Out to Roam",
+            action = function()
+                toggleRoamAction()
+            end,
+        },
+        {
+            label = settings.minimized and "Expand Shell" or "Minimize to Badge",
+            action = function()
+                ShellUI.SetMinimized(not settings.minimized)
+            end,
+        },
+        {
+            label = "Menagerie",
+            action = function()
+                if ns.MenagerieUI then ns.MenagerieUI.Show() end
+            end,
+        },
+        {
+            label = "Adopt New Egg",
+            action = function()
+                if ns.AdoptionUI then ns.AdoptionUI.Show() end
+            end,
+        },
+        {
+            label = "AddOn Settings",
+            action = function()
+                if ns.SettingsUI then ns.SettingsUI.Open() end
+            end,
+        },
+        {
+            label = isShown and "Hide Shell" or "Show Shell",
+            action = function()
+                ShellUI.Toggle()
+            end,
+        },
+    }
+
+    local rowH = 22
+    local menuW = 166
+    local topOffset = 24
+    for i = 1, #items do
+        local row = contextMenuRows[i]
+        if not row then
+            row = CreateFrame("Button", nil, menu)
+            row:SetSize(menuW - 12, rowH)
+            row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, -(topOffset + (i - 1) * rowH))
+
+            local hl = row:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints(row)
+            hl:SetColorTexture(0.95, 0.80, 0.36, 0.22)
+
+            local txt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            txt:SetPoint("LEFT", row, "LEFT", 6, 0)
+            txt:SetJustifyH("LEFT")
+            row._label = txt
+            contextMenuRows[i] = row
+        end
+        local item = items[i]
+        row._label:SetText(item.label)
+        row:SetScript("OnClick", function()
+            ShellUI.HideContextMenu()
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            item.action()
+        end)
+        row:Show()
+    end
+    for i = #items + 1, #contextMenuRows do
+        contextMenuRows[i]:Hide()
+    end
+
+    menu:SetSize(menuW, topOffset + (#items * rowH) + 8)
+    menu:ClearAllPoints()
+    if anchorFrame and anchorFrame.GetPoint then
+        local aw = (anchorFrame.GetWidth and anchorFrame:GetWidth()) or 0
+        if aw > 100 then
+            menu:SetPoint("TOPRIGHT", anchorFrame, "TOPLEFT", 8, -24)
+        else
+            menu:SetPoint("TOPRIGHT", anchorFrame, "BOTTOMLEFT", -2, 0)
+        end
+    else
+        menu:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
+
+    if contextMenuBackdrop then
+        contextMenuBackdrop:Show()
+    end
+    menu:Show()
 end
 
 local function savePosition(frame)
@@ -231,10 +453,22 @@ local function buildBadgeFrame()
     badgeLabel:SetJustifyH("LEFT")
     badgeLabel:SetText("Azerotchi")
 
-    f:SetScript("OnClick", function()
+    if f.RegisterForClicks then
+        f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
+    f:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            ShellUI.ToggleContextMenu(self)
+            return
+        end
         ShellUI.SetMinimized(false)
     end)
-    bindTooltip(f, "Azerotchi (Minimized)", { "Click to expand your companion shell.", "Drag to reposition." })
+    bindTooltip(f, "Azerotchi (Minimized)", {
+        "Left-click to expand your companion shell.",
+        "Right-click for Quick Menu.",
+        "Drag to reposition.",
+    })
 
     f:Hide()
     return f
@@ -245,6 +479,12 @@ local function buildShellFrame()
     f:SetSize(SHELL_SIZE, SHELL_SIZE)
     applySavedPosition(f)
     makeDraggable(f)
+    f:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            ShellUI.ToggleContextMenu(self)
+        end
+    end)
 
     local shellTex = f:CreateTexture(nil, "BACKGROUND")
     shellTex:SetAllPoints(f)
@@ -314,7 +554,7 @@ local function buildShellFrame()
         else
             ShellUI.Refresh()
         end
-    end)
+    end, "snack")
 
     createShellButton(f, 0, -86, 28, "Pet / Boop", "Give your companion a gentle boop (+Mood).", function()
         local pet = ns.Store.GetActivePet()
@@ -334,12 +574,12 @@ local function buildShellFrame()
         else
             ShellUI.Refresh()
         end
-    end)
+    end, "heart")
 
-    createShellButton(f, 40, -78, 28, "Nap / Menagerie", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Menagerie & Settings.", function(_, button)
+    createShellButton(f, 40, -78, 28, "Nap / Quick Menu", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Quick Menu.", function(self, button)
         if button == "RightButton" then
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-            if ns.MenagerieUI then ns.MenagerieUI.Toggle() end
+            ShellUI.ToggleContextMenu(self)
             return
         end
         local pet = ns.Store.GetActivePet()
@@ -359,38 +599,52 @@ local function buildShellFrame()
         else
             ShellUI.Refresh()
         end
-    end)
+    end, "zzz")
 
-    -- Rim utility buttons (Menagerie left, Minimize right, Let Out / Call Home lower-right rim)
-    createRimButton(f, -66, 60, "M", "Menagerie", function()
+    -- Rim utility buttons with clear icons (Menagerie, Menu/Settings, Minimize, Let Out / Call Home)
+    createRimButton(f, -68, 60, {
+        overlayId = "badge_egg",
+        title = "Menagerie",
+        lines = { "Swap companions, rename, or adopt new eggs." },
+    }, function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if ns.MenagerieUI then
             ns.MenagerieUI.Toggle()
         end
     end)
-    createRimButton(f, 66, 60, "-", "Minimize to Badge", function()
+
+    createRimButton(f, -78, 30, {
+        texture = "Interface\\Buttons\\UI-OptionsButton",
+        title = "Menu & Settings",
+        lines = {
+            "Left-click: Open Quick Menu.",
+            "Right-click: Open AddOn Settings.",
+        },
+    }, function(self, button)
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if button == "RightButton" then
+            if ns.SettingsUI then ns.SettingsUI.Open() end
+        else
+            ShellUI.ToggleContextMenu(self)
+        end
+    end)
+
+    createRimButton(f, 68, 60, {
+        glyph = "-",
+        title = "Minimize to Badge",
+        lines = { "Shrink the shell into a compact draggable pill." },
+    }, function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         ShellUI.SetMinimized(true)
     end)
-    createRimButton(f, 76, 36, "U", "Let Out / Call Home (Uncontained Mode)", function()
-        if not ns.RoamUI then
-            return
-        end
-        if ns.RoamUI.IsUncontained() then
-            ns.RoamUI.Contain("manual")
-            ns.Print("Called your companion back into its shell.")
-        else
-            local ok, reason = ns.RoamUI.LetOut(true)
-            if not ok then
-                if reason == "contained_only" then
-                    ns.Print("Contained Mode Only is enabled in AddOn Settings.")
-                elseif reason == "instance" then
-                    ns.Print("Your companion stays safely inside its shell until the dungeon is cleared.")
-                elseif reason == "combat" then
-                    ns.Print("Your companion stays inside its shell during combat.")
-                elseif reason == "egg" then
-                    ns.Print("Your egg needs to hatch before it can roam outside!")
-                end
-            end
-        end
+
+    createRimButton(f, 78, 30, {
+        overlayId = "lock_open",
+        title = "Let Out / Call Home",
+        lines = { "Toggle free-range roaming along your UI." },
+    }, function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        toggleRoamAction()
     end)
 
     -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
@@ -496,16 +750,21 @@ function ShellUI.Show()
 end
 
 function ShellUI.Hide()
+    ShellUI.HideContextMenu()
     if shellFrame then shellFrame:Hide() end
     if badgeFrame then badgeFrame:Hide() end
+end
+
+---@return boolean
+function ShellUI.IsShown()
+    return ((shellFrame and shellFrame:IsShown()) or (badgeFrame and badgeFrame:IsShown())) == true
 end
 
 function ShellUI.Toggle()
     if not shellFrame then
         ShellUI.Init()
     end
-    local anyShown = (shellFrame and shellFrame:IsShown()) or (badgeFrame and badgeFrame:IsShown())
-    if anyShown then
+    if ShellUI.IsShown() then
         ShellUI.Hide()
     else
         ShellUI.Show()
@@ -627,5 +886,8 @@ function ShellUI.Refresh()
             badgeIconTex:SetTexture(pTex)
             badgeIconTex:SetTexCoord(pu1, pu2, pv1, pv2)
         end
+    end
+    if ns.MinimapButton then
+        ns.MinimapButton.Refresh()
     end
 end

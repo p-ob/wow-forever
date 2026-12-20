@@ -70,6 +70,8 @@ local function defaultSettings()
         quietInCombat = true,
         soundChannel = "SFX",
         minimized = false,
+        showMinimapButton = true,
+        minimapAngle = 195,
         shellScale = 1.0,
         point = nil,
         relPoint = nil,
