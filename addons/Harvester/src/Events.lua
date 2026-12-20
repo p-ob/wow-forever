@@ -30,6 +30,8 @@ eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 eventFrame:RegisterEvent("UI_ERROR_MESSAGE")
 eventFrame:RegisterEvent("CHAT_MSG_ADDON")
 eventFrame:RegisterEvent("PLAYER_SOFT_INTERACT_CHANGED")
+eventFrame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+eventFrame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("PLAYER_ALIVE")
@@ -95,6 +97,14 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
         if ns.Vision and ns.Vision.OnSoftInteractChanged then
             ns.Vision.OnSoftInteractChanged(arg1, arg2)
+        end
+    elseif event == "NAME_PLATE_UNIT_ADDED" then
+        if ns.Vision and ns.Vision.OnNamePlateAdded then
+            ns.Vision.OnNamePlateAdded(arg1)
+        end
+    elseif event == "NAME_PLATE_UNIT_REMOVED" then
+        if ns.Vision and ns.Vision.OnNamePlateRemoved then
+            ns.Vision.OnNamePlateRemoved(arg1)
         end
     elseif event == "PLAYER_REGEN_DISABLED" then
         if ns.Vision and ns.Vision.OnCombatStart then

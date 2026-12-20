@@ -220,6 +220,8 @@ HarvesterCharDB = nil
 ---@field IsEnabled fun(): boolean
 ---@field SetClutter fun(on: boolean): boolean
 ---@field OnSoftInteractChanged fun(oldTarget: any, newTarget: any): { name: string, category: HarvesterCategory, icon: integer }?
+---@field OnNamePlateAdded fun(unit: any)
+---@field OnNamePlateRemoved fun(unit: any)
 ---@field ClusterArrows fun(mapID: integer, px: number, py: number, nodes: HarvesterNode[], facing?: number, relativeArrows?: boolean): HarvesterCompassArrow[]
 ---@field UpdateProximityCompass fun(mapID?: integer, px?: number, py?: number): HarvesterCompassArrow[]?
 ---@field CheckProximityAlert fun(mapID?: integer, px?: number, py?: number): HarvesterProximityAlertResult?
@@ -233,6 +235,7 @@ HarvesterCharDB = nil
 ---@field Refresh fun()
 ---@field GetCalloutFrame fun(): any
 ---@field GetProximityRingFrame fun(): any
+---@field GetNodeHighlightFrame fun(): any
 
 ---@class HarvesterUI
 ---@field Init fun()

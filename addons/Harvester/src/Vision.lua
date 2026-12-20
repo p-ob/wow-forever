@@ -18,6 +18,7 @@ local RING_ORBIT_RADIUS = 98
 local RING_ICON_RADIUS = 68
 local RING_LABEL_RADIUS = 126
 local ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
+local GLOW_TEXTURE = "Interface\\Cooldown\\star4"
 
 -- Core Forever (12.0 engine) CVars that add floating icons and outlines to nearby harvestable objects.
 -- Entries with minValue only raise the CVar if the player's current numeric value is lower.
@@ -33,6 +34,12 @@ local CORE_CVARS = {
     { name = "SoftTargetInteractRangeIsHard", value = "0" },
     { name = "Outline", value = "2", minValue = 2 },
     { name = "graphicsOutlineMode", value = "2", minValue = 2 },
+}
+
+-- Temporary CVar applied ONLY while soft-targeting a matching harvestable node,
+-- and restored immediately when soft-interact leaves the node (so NPCs/quest givers stay untouched).
+local NODE_BOOST_CVARS = {
+    { name = "SoftTargetNameplateInteract", value = "1" },
 }
 
 -- Optional ground-clutter CVars to clear decorative grass/flowers while farming.
@@ -65,13 +72,19 @@ local SOFT_INTERACT_KEYWORDS = {
 local enabled = false
 ---@type table<string, string>
 local savedCVars = {}
+---@type table<string, string>
+local savedNodeBoostCVars = {}
 local calloutFrame = nil
 local proximityRingFrame = nil
+local nodeHighlightFrame = nil
 local proximityTicker = nil
 local proximityElapsed = 0
 local compassElapsed = 0
 ---@type HarvesterCategory?
 local activeCalloutCategory = nil
+---@type { category: HarvesterCategory, icon: integer }?
+local activeHighlight = nil
+local highlightPulse = 0
 ---@type { mapID: integer, nodes: HarvesterNode[], nodesById: table<integer, boolean> }?
 local activeProximityCluster = nil
 local calloutToken = 0
@@ -139,6 +152,38 @@ local function restoreCVarSpec(spec)
     if prev ~= nil then
         setCVar(spec.name, prev)
         savedCVars[spec.name] = nil
+    end
+end
+
+local function applyNodeBoostCVars()
+    if not enabled or isPlayerInCombat() then
+        return
+    end
+    for i = 1, #NODE_BOOST_CVARS do
+        local spec = NODE_BOOST_CVARS[i]
+        if savedNodeBoostCVars[spec.name] == nil then
+            local cur = getCVar(spec.name)
+            if cur ~= nil then
+                local shouldApply = true
+                if spec.minValue ~= nil then
+                    local curNum = tonumber(cur)
+                    if curNum and curNum >= spec.minValue then
+                        shouldApply = false
+                    end
+                end
+                if shouldApply and cur ~= spec.value then
+                    savedNodeBoostCVars[spec.name] = cur
+                    setCVar(spec.name, spec.value)
+                end
+            end
+        end
+    end
+end
+
+local function restoreNodeBoostCVars()
+    for name, prev in pairs(savedNodeBoostCVars) do
+        setCVar(name, prev)
+        savedNodeBoostCVars[name] = nil
     end
 end
 
@@ -345,6 +390,149 @@ local function dismissBanner()
     end
 end
 
+local function getSafeNamePlateForUnit(unit)
+    if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then
+        return nil
+    end
+    local ok, plate = Safe.TryCall(C_NamePlate.GetNamePlateForUnit, unit)
+    if not ok or type(plate) ~= "table" then
+        return nil
+    end
+    if plate.IsForbidden then
+        local okForb, isForb = Safe.TryCall(plate.IsForbidden, plate)
+        if not okForb or isForb then
+            return nil
+        end
+    end
+    return plate
+end
+
+local function getSafeSoftInteractPlate()
+    return getSafeNamePlateForUnit("softinteract")
+end
+
+local function dismissNodeHighlight(keepPending)
+    if not keepPending then
+        activeHighlight = nil
+        restoreNodeBoostCVars()
+    end
+    highlightPulse = 0
+    if nodeHighlightFrame then
+        nodeHighlightFrame._anchorPlate = nil
+        nodeHighlightFrame._anchorUnit = nil
+        nodeHighlightFrame:ClearAllPoints()
+        nodeHighlightFrame:Hide()
+    end
+end
+
+local function ensureNodeHighlightFrame()
+    if nodeHighlightFrame then
+        return nodeHighlightFrame
+    end
+
+    local f = CreateFrame("Frame", "HarvesterNodeHighlight", UIParent)
+    f:SetSize(116, 116)
+    f:SetFrameStrata("HIGH")
+    f:EnableMouse(false)
+
+    local glow = f:CreateTexture(nil, "BACKGROUND")
+    glow:SetSize(100, 100)
+    glow:SetPoint("CENTER", f, "CENTER", 0, 0)
+    glow:SetTexture(GLOW_TEXTURE)
+    if type(glow.SetBlendMode) == "function" then
+        glow:SetBlendMode("ADD")
+    end
+    f._glow = glow
+
+    local iconHolder = createFramedIcon(f, 34)
+    iconHolder:SetPoint("CENTER", f, "CENTER", 0, 0)
+    f._iconHolder = iconHolder
+    f._icon = iconHolder._tex
+
+    local arrow = f:CreateTexture(nil, "OVERLAY")
+    arrow:SetSize(48, 48)
+    arrow:SetTexture(ARROW_TEXTURE)
+    if type(arrow.SetRotation) == "function" then
+        arrow:SetRotation(math.pi)
+    end
+    arrow:SetPoint("BOTTOM", iconHolder, "TOP", 0, 2)
+    f._arrow = arrow
+
+    f:SetScript("OnUpdate", function(self, elapsed)
+        local plate = self._anchorPlate
+        if not plate or (plate.IsShown and not plate:IsShown()) then
+            dismissNodeHighlight(true)
+            return
+        end
+        highlightPulse = highlightPulse + (elapsed or 0)
+        local wave = 0.5 + 0.5 * math.sin(highlightPulse * 5.0)
+        local glowSize = 84 + wave * 32
+        self._glow:SetSize(glowSize, glowSize)
+        if type(self._glow.SetAlpha) == "function" then
+            self._glow:SetAlpha(0.45 + wave * 0.50)
+        end
+        local bob = 2 + math.sin(highlightPulse * 6.0) * 4
+        self._arrow:ClearAllPoints()
+        self._arrow:SetPoint("BOTTOM", self._iconHolder, "TOP", 0, bob)
+    end)
+
+    f:Hide()
+    nodeHighlightFrame = f
+    return f
+end
+
+---@param category HarvesterCategory
+---@param icon integer
+---@param unitHint? string
+---@return boolean
+local function attachNodeHighlight(category, icon, unitHint)
+    activeHighlight = { category = category, icon = icon }
+    applyNodeBoostCVars()
+    local plate = getSafeSoftInteractPlate()
+    if not plate then
+        if nodeHighlightFrame then
+            nodeHighlightFrame._anchorPlate = nil
+            nodeHighlightFrame._anchorUnit = nil
+            nodeHighlightFrame:ClearAllPoints()
+            nodeHighlightFrame:Hide()
+        end
+        return false
+    end
+
+    local f = ensureNodeHighlightFrame()
+    local c = ns.Catalog.CATEGORY_COLORS[category] or { r = 1, g = 0.85, b = 0.3 }
+    f._anchorPlate = plate
+    local token = nil
+    if type(unitHint) == "string" and unitHint ~= "" and getSafeNamePlateForUnit(unitHint) == plate then
+        token = unitHint
+    elseif type(plate.namePlateUnitToken) == "string" and plate.namePlateUnitToken ~= "" then
+        token = plate.namePlateUnitToken
+    end
+    f._anchorUnit = token
+    local anchorTarget = plate
+    local offsetY = 34
+    if type(plate.UnitFrame) == "table" and type(plate.UnitFrame.SoftTargetFrame) == "table" then
+        local stf = plate.UnitFrame.SoftTargetFrame
+        local okForb, isForb = true, false
+        if stf.IsForbidden then
+            okForb, isForb = Safe.TryCall(stf.IsForbidden, stf)
+        end
+        if okForb and not isForb then
+            anchorTarget = stf
+            offsetY = 0
+        end
+    end
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", anchorTarget, "CENTER", 0, offsetY)
+    f._glow:SetVertexColor(c.r, c.g, c.b, 0.85)
+    f._arrow:SetVertexColor(c.r, c.g, c.b, 1.0)
+    f._iconHolder._rim:SetColorTexture(c.r, c.g, c.b, 0.95)
+    f._icon:SetTexture(icon or ns.Catalog.CATEGORY_ICONS[category] or 136248)
+    highlightPulse = 0
+    f:Show()
+    return true
+end
+
 local function dismissProximityRing()
     proximityToken = proximityToken + 1
     ringAge = 0
@@ -423,6 +611,7 @@ end
 function Vision.HideCallout()
     lastAlertTarget = nil
     dismissBanner()
+    dismissNodeHighlight()
 end
 
 function Vision.HideProximityRing()
@@ -432,6 +621,7 @@ end
 local function clearSoftInteractBanner()
     lastAlertTarget = nil
     dismissBanner()
+    dismissNodeHighlight()
 end
 
 function Vision.ResetProximityAlerts()
@@ -494,6 +684,51 @@ function Vision.OnSpellCastSent(unit, spellID)
         if proximityRingFrame and proximityRingFrame:IsShown() then
             dismissProximityRing()
         end
+        dismissNodeHighlight()
+    end
+end
+
+---@param unit any
+function Vision.OnNamePlateAdded(unit)
+    if ns.Util.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return
+    end
+    if not activeHighlight then
+        return
+    end
+    local db = ns.Store.GetDB()
+    if db.visionCallout == false or not ns.Professions.ShouldShowCategory(activeHighlight.category, db) then
+        dismissNodeHighlight()
+        return
+    end
+    local plate = getSafeSoftInteractPlate()
+    if not plate then
+        return
+    end
+    if nodeHighlightFrame and nodeHighlightFrame:IsShown() and nodeHighlightFrame._anchorPlate == plate then
+        if not nodeHighlightFrame._anchorUnit and getSafeNamePlateForUnit(unit) == plate then
+            nodeHighlightFrame._anchorUnit = unit
+        end
+        return
+    end
+    attachNodeHighlight(activeHighlight.category, activeHighlight.icon, unit)
+end
+
+---@param unit any
+function Vision.OnNamePlateRemoved(unit)
+    if ns.Util.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return
+    end
+    if not nodeHighlightFrame or not nodeHighlightFrame:IsShown() then
+        return
+    end
+    local anchor = nodeHighlightFrame._anchorPlate
+    local matchesUnit = (unit == "softinteract")
+        or (nodeHighlightFrame._anchorUnit ~= nil and nodeHighlightFrame._anchorUnit == unit)
+        or (anchor ~= nil and getSafeNamePlateForUnit(unit) == anchor)
+        or (anchor ~= nil and getSafeSoftInteractPlate() ~= anchor)
+    if matchesUnit then
+        dismissNodeHighlight(true)
     end
 end
 
@@ -504,6 +739,11 @@ function Vision.Refresh()
             dismissBanner()
         elseif activeCalloutCategory and not ns.Professions.ShouldShowCategory(activeCalloutCategory, db) then
             Vision.HideCallout()
+        end
+    end
+    if activeHighlight or (nodeHighlightFrame and nodeHighlightFrame:IsShown()) then
+        if db.visionCallout == false or (activeHighlight and not ns.Professions.ShouldShowCategory(activeHighlight.category, db)) then
+            dismissNodeHighlight()
         end
     end
     if proximityRingFrame and proximityRingFrame:IsShown() then
@@ -523,7 +763,12 @@ function Vision.GetProximityRingFrame()
     return proximityRingFrame
 end
 
+function Vision.GetNodeHighlightFrame()
+    return nodeHighlightFrame
+end
+
 local function restoreAllCVars()
+    restoreNodeBoostCVars()
     for name, prev in pairs(savedCVars) do
         setCVar(name, prev)
         savedCVars[name] = nil
@@ -650,17 +895,24 @@ function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
     local isNewTarget = (targetKey ~= lastAlertTarget)
 
     if showBanner then
+        local resolvedIcon = icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248
         if isNewTarget then
             dismissProximityRing()
             showCalloutBanner(
                 cat,
                 resolvedName,
                 getGatherHintText(cat),
-                icon or ns.Catalog.CATEGORY_ICONS[cat] or 136248
+                resolvedIcon
             )
+            attachNodeHighlight(cat, resolvedIcon)
+        elseif not nodeHighlightFrame or not nodeHighlightFrame:IsShown() then
+            attachNodeHighlight(cat, resolvedIcon)
         end
-    elseif calloutFrame then
-        dismissBanner()
+    else
+        if calloutFrame then
+            dismissBanner()
+        end
+        dismissNodeHighlight()
     end
 
     if playSoundAlert and isNewTarget then
