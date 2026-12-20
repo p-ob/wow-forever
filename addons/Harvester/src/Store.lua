@@ -449,6 +449,9 @@ end
 ---Mark any nodes within visitRadiusYards of the player as visited.
 ---Returns true if at least one node transitioned to visited.
 function Store.CheckProximityVisits(mapID, px, py)
+    if Safe.TryBool(UnitIsGhost, "player") == true then
+        return false
+    end
     local db = Store.GetDB()
     local list = db.nodes[mapID]
     if not list or not px or not py then

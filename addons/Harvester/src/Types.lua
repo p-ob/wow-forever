@@ -227,6 +227,7 @@ HarvesterCharDB = nil
 ---@field OnSpellCastSent fun(unit: string?, spellID: integer?)
 ---@field OnCombatStart fun()
 ---@field OnCombatEnd fun()
+---@field OnGhostStateChanged fun()
 ---@field HideCallout fun()
 ---@field HideProximityRing fun()
 ---@field Refresh fun()
