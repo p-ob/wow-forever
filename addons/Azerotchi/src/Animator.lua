@@ -52,6 +52,18 @@ local function computeMotion(motion, elapsed, frameIndex)
         offsetX = math.sin(elapsed * PI * 2.0) * 4
         offsetY = math.abs(math.sin(elapsed * PI * 4.0)) * 5
         danceFlip = (math.floor(elapsed * 2) % 2) == 1
+    elseif motion == "windswept" then
+        offsetX = math.sin(elapsed * PI * 7.0) * 3.0 - 1.5
+        offsetY = math.sin(elapsed * PI * 3.5) * 2.0 + 2.0
+        overlayOffsetY = math.sin(elapsed * 9.0) * 3.0
+    elseif motion == "tiptoe" then
+        offsetX = math.sin(elapsed * PI * 1.2) * 2.0
+        offsetY = -2.0 + math.abs(math.sin(elapsed * PI * 1.2)) * 1.5
+        overlayOffsetY = math.sin(elapsed * 2.5) * 1.5
+    elseif motion == "swirl" then
+        offsetX = math.cos(elapsed * PI * 2.5) * 3.5
+        offsetY = math.sin(elapsed * PI * 2.5) * 3.5 + 2.0
+        overlayOffsetY = math.sin(elapsed * 5.0) * 3.0
     end
 
     return offsetX, offsetY, danceFlip, overlayOffsetY

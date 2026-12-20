@@ -489,11 +489,11 @@ function buildBackdrops() {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Expressive Pixel Overlay Icons (128x128 -> 4x4 grid of 32x32)
+// 3. Expressive Pixel Overlay Icons (128x256 -> 4x8 grid of 32x32)
 // ---------------------------------------------------------------------------
 
 function buildOverlays() {
-  const sheet = new Canvas(128, 128);
+  const sheet = new Canvas(128, 256);
   const OUTLINE = hex("#1b1626");
 
   const cell = (idx, drawFn) => {
@@ -671,6 +671,110 @@ function buildOverlays() {
     t.rect(11, 7, 2, 8, hex("#bac6db"));
     t.rect(11, 7, 10, 2, hex("#bac6db"));
     t.rect(19, 7, 2, 5, hex("#bac6db"));
+  });
+
+  // 16: campfire (Cozy Fire rest)
+  cell(16, (t) => {
+    // Stone ring & crossed logs
+    t.ellipse(16, 25, 10, 3, hex("#6b6560"));
+    t.line(8, 25, 24, 21, hex("#6e4423"));
+    t.line(8, 24, 24, 20, hex("#8a572f"));
+    t.line(8, 21, 24, 25, hex("#5c361a"));
+    t.line(8, 20, 24, 24, hex("#7d4d27"));
+    // Outer orange flame
+    t.ellipse(16, 17, 8, 7, hex("#ff5e1a"));
+    t.ellipse(16, 12, 5, 5, hex("#ff6e1f"));
+    t.rect(14, 6, 4, 5, hex("#ff7f24"));
+    // Mid golden flame
+    t.ellipse(16, 18, 5, 5, hex("#ffae2b"));
+    t.ellipse(16, 14, 3, 4, hex("#ffc83d"));
+    // Bright core + sparks
+    t.ellipse(16, 19, 3, 3, hex("#fff49c"));
+    t.rect(10, 8, 2, 2, hex("#ffe26a"));
+    t.rect(22, 6, 2, 2, hex("#ffae2b"));
+  });
+
+  // 17: wind (Flight path windswept streaks)
+  cell(17, (t) => {
+    // Fast horizontal wind streaks + curl
+    t.rect(5, 9, 17, 2, hex("#d6f4ff"));
+    t.rect(20, 7, 4, 2, hex("#9be2ff"));
+    t.rect(22, 9, 2, 3, hex("#9be2ff"));
+    t.rect(4, 15, 22, 3, hex("#ffffff"));
+    t.rect(7, 21, 15, 2, hex("#8cd3ff"));
+    t.rect(20, 22, 4, 2, hex("#66bfff"));
+    t.rect(18, 24, 3, 2, hex("#66bfff"));
+  });
+
+  // 18: lifering (Boat / swimming orange life preserver)
+  cell(18, (t) => {
+    for (let y = 5; y <= 27; y++) {
+      for (let x = 5; x <= 27; x++) {
+        const dx = x - 16;
+        const dy = y - 16;
+        const d = Math.hypot(dx, dy);
+        if (d <= 10.5 && d >= 5.2) {
+          const isBand = (Math.abs(dx) <= 2.2) || (Math.abs(dy) <= 2.2);
+          t.rect(x, y, 1, 1, isBand ? hex("#fff7eb") : hex("#ff5926"));
+        }
+      }
+    }
+    t.rect(10, 8, 3, 2, hex("#ff9966"));
+  });
+
+  // 19: bubbles (Underwater diving air bubbles)
+  cell(19, (t) => {
+    const bubble = (cx, cy, r) => {
+      t.ellipse(cx, cy, r, r, hex("#59c8ff"));
+      t.ellipse(cx, cy, Math.max(1, r - 1), Math.max(1, r - 1), hex("#9be6ff"));
+      t.rect(cx - Math.max(1, r - 2), cy - Math.max(1, r - 2), 2, 2, hex("#ffffff"));
+    };
+    bubble(12, 21, 5);
+    bubble(21, 14, 4);
+    bubble(14, 9, 3);
+  });
+
+  // 20: stealth (Shadow puff + sneaky eyes)
+  cell(20, (t) => {
+    t.ellipse(12, 16, 6, 5, hex("#3b3759"));
+    t.ellipse(20, 16, 6, 5, hex("#2d2945"));
+    t.ellipse(16, 13, 7, 5, hex("#4a456e"));
+    // Sneaky glowing eyes
+    t.rect(11, 15, 3, 2, hex("#ffe26a"));
+    t.rect(18, 15, 3, 2, hex("#ffe26a"));
+  });
+
+  // 21: hearth (Blue swirling Hearthstone rune)
+  cell(21, (t) => {
+    t.ellipse(16, 17, 9, 10, hex("#c9d4e3"));
+    t.ellipse(15, 16, 7, 8, hex("#e6eef7"));
+    // Glowing blue swirl
+    t.ellipse(16, 17, 5, 5, hex("#33a8ff"));
+    t.ellipse(16, 17, 3, 3, hex("#8ce0ff"));
+    t.rect(15, 16, 2, 2, hex("#ffffff"));
+    t.rect(16, 11, 4, 2, hex("#33a8ff"));
+    t.rect(12, 21, 4, 2, hex("#33a8ff"));
+  });
+
+  // 22: mail (Parchment envelope + wax seal)
+  cell(22, (t) => {
+    t.rect(6, 10, 20, 14, hex("#f5e6c4"));
+    t.rect(7, 11, 18, 12, hex("#fff5dc"));
+    t.line(6, 10, 16, 18, hex("#c9b086"));
+    t.line(25, 10, 16, 18, hex("#c9b086"));
+    t.ellipse(16, 17, 3, 3, hex("#d93232"));
+    t.rect(15, 16, 2, 1, hex("#ff8080"));
+  });
+
+  // 23: coin (Gold coin for AH / Vendor)
+  cell(23, (t) => {
+    t.ellipse(16, 16, 8, 9, hex("#d9981e"));
+    t.ellipse(16, 16, 6, 7, hex("#ffd233"));
+    t.rect(14, 11, 3, 10, hex("#fff099"));
+    t.rect(11, 12, 2, 3, hex("#ffffff"));
+    // Sparkle corner
+    t.rect(23, 7, 3, 1, hex("#ffffff"));
+    t.rect(24, 6, 1, 3, hex("#ffffff"));
   });
 
   return sheet;

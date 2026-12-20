@@ -16,6 +16,7 @@ Sound.FILES = {
     celebrate = SOUND_ROOT .. "celebrate.mp3",
     fanfare = SOUND_ROOT .. "fanfare.mp3",
     voice_egg = SOUND_ROOT .. "voice_egg.mp3",
+    campfire = SOUND_ROOT .. "campfire.mp3",
 }
 
 local VALID_MOODS = {
@@ -151,13 +152,21 @@ function Sound.PlayReaction(reactionId, opts)
         return Sound.PlayVoice("drink", opts)
     elseif reactionId == "sleep" then
         return Sound.Play("nap", opts)
+    elseif reactionId == "campfire" then
+        return Sound.Play("campfire", opts)
     elseif reactionId == "sick" then
         return Sound.PlayVoice("sick", opts)
     elseif reactionId == "death" or reactionId == "falling" then
         return Sound.PlayVoice("sad", opts)
     elseif reactionId == "grumpy" then
         return Sound.PlayVoice("grumpy", opts)
-    elseif reactionId == "pet_boop" or reactionId == "thanks" or reactionId == "wave" then
+    elseif reactionId == "pet_boop"
+        or reactionId == "thanks"
+        or reactionId == "wave"
+        or reactionId == "landing"
+        or reactionId == "mail"
+        or reactionId == "shopping"
+    then
         local pet = ns.Store.GetActivePet()
         local mood = (pet and pet.isGrumpy) and "grumpy" or "happy"
         return Sound.PlayVoice(mood, opts)
