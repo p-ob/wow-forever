@@ -40,17 +40,85 @@ local function loadAzerotchi(opts)
     }
 
     local eventFrame = nil
-    _G.CreateFrame = function()
+    local namedFrames = {}
+    local function makeMockTex()
+        return {
+            shown = true,
+            alpha = 1,
+            SetAllPoints = function() end,
+            SetPoint = function() end,
+            ClearAllPoints = function() end,
+            SetSize = function() end,
+            SetWidth = function() end,
+            SetHeight = function() end,
+            SetTexture = function(self, t) self.texture = t end,
+            SetTexCoord = function(self, u1, u2, v1, v2) self.uv = { u1, u2, v1, v2 } end,
+            SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+            SetAlpha = function(self, a) self.alpha = a end,
+            Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown = false end,
+            IsShown = function(self) return self.shown end,
+        }
+    end
+    local function makeMockFS()
+        return {
+            text = "",
+            shown = true,
+            SetPoint = function() end,
+            ClearAllPoints = function() end,
+            SetJustifyH = function() end,
+            SetText = function(self, t) self.text = tostring(t or "") end,
+            Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown = false end,
+            IsShown = function(self) return self.shown end,
+        }
+    end
+    _G.UIParent = {}
+    _G.GameTooltip = {
+        SetOwner = function() end,
+        SetText = function() end,
+        AddLine = function() end,
+        Show = function() end,
+        Hide = function() end,
+    }
+    _G.CreateFrame = function(_, name)
         local f = {
+            name = name,
+            shown = true,
+            scale = 1,
+            text = "",
             events = {},
             scripts = {},
-            RegisterEvent = function(self, ev)
-                self.events[ev] = true
-            end,
-            SetScript = function(self, name, fn)
-                self.scripts[name] = fn
-            end,
+            RegisterEvent = function(self, ev) self.events[ev] = true end,
+            SetScript = function(self, s, fn) self.scripts[s] = fn end,
+            SetSize = function() end,
+            SetWidth = function() end,
+            SetHeight = function() end,
+            SetScale = function(self, sc) self.scale = sc end,
+            SetPoint = function() end,
+            ClearAllPoints = function() end,
+            GetPoint = function() return "CENTER", _G.UIParent, "CENTER", 0, 0 end,
+            SetMovable = function() end,
+            EnableMouse = function() end,
+            SetClampedToScreen = function() end,
+            RegisterForDrag = function() end,
+            RegisterForClicks = function() end,
+            SetAutoFocus = function() end,
+            SetMaxLetters = function() end,
+            SetFontObject = function() end,
+            GetText = function(self) return self.text end,
+            SetText = function(self, t) self.text = tostring(t or "") end,
+            ClearFocus = function() end,
+            Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown = false end,
+            IsShown = function(self) return self.shown end,
+            CreateTexture = function() return makeMockTex() end,
+            CreateFontString = function() return makeMockFS() end,
         }
+        if name then
+            namedFrames[name] = f
+            _G[name] = f
+        end
         eventFrame = f
         return f
     end
@@ -61,6 +129,9 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/Assets.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Animator.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Store.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/ShellUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Init.lua", "Azerotchi", ns)
 
@@ -72,6 +143,7 @@ local function loadAzerotchi(opts)
         getNow = function() return now end,
         printed = printed,
         eventFrame = eventFrame,
+        frames = namedFrames,
         getTickerCount = function() return tickerCount end,
     }
     return ns, env
@@ -519,6 +591,52 @@ return function(T)
                 T.assertEqual(cleared.offsetX, 0, "no stale dance offsetX")
                 T.assertEqual(cleared.offsetY, 0, "no stale dance offsetY")
                 T.assertTrue(cleared.u1 < cleared.u2, "no stale dance flipX")
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Contained Mode UI, Adoption Picker & Menagerie", {
+        {
+            name = "opens Adoption Picker on first login when no pet exists and toggles shell/badge cleanly",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 30000 })
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                T.assertTrue(ns.AdoptionUI.IsShown(), "adoption picker opens automatically on first login")
+                T.assertTrue(env.frames.AzerotchiShellFrame:IsShown(), "shell frame visible")
+                T.assertFalse(env.frames.AzerotchiBadgeFrame:IsShown(), "badge hidden while shell expanded")
+
+                -- Minimize swaps shell -> badge and persists setting
+                ns.Commands.Handle("mini")
+                T.assertTrue(ns.Store.GetSettings().minimized, "persisted minimized=true")
+                T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "shell hidden when minimized")
+                T.assertTrue(env.frames.AzerotchiBadgeFrame:IsShown(), "badge shown when minimized")
+
+                -- Restore shell
+                ns.Commands.Handle("mini")
+                T.assertFalse(ns.Store.GetSettings().minimized, "persisted minimized=false")
+                T.assertTrue(env.frames.AzerotchiShellFrame:IsShown(), "shell restored")
+
+                -- Menagerie toggle
+                ns.Commands.Handle("menagerie")
+                T.assertTrue(ns.MenagerieUI.IsShown(), "menagerie opened via /tchi menagerie")
+                ns.Commands.Handle("menagerie")
+                T.assertFalse(ns.MenagerieUI.IsShown(), "menagerie closed on second toggle")
+            end,
+        },
+        {
+            name = "syncs shell backdrop, reaction triggers, and refresh without error",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 40000 })
+                ns.Store.AdoptEgg("gryphon", "Pip", 40000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                T.assertFalse(ns.AdoptionUI.IsShown(), "skips adoption picker when active pet exists")
+                ns.ShellUI.SetBackdrop("dungeon")
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "dungeon", "updated shell backdrop")
+                ns.ShellUI.TriggerReaction("dungeon_clear", 3.0)
+                local anim = ns.ShellUI.GetAnimator()
+                T.assertEqual(anim:GetCurrentReactionId(), "dungeon_clear", "shell animator playing dungeon_clear")
             end,
         },
     })

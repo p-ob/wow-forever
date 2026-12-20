@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Contained Mode round/egg Azerotchi shell UI with recessed screen, need pips, curved care buttons, minimized badge pill, Egg Adoption Picker (Choose vs. Mystery with racial affinity highlight), and account-wide Menagerie & Settings panel (#250).
 - 2D color pixel-art assets (alpha-masked round/egg Azerotchi shell, 4 zone backdrops, 16 expressive reaction overlays, 6 animated eggs, and 8-state Baby/Adult sprite sheets for all 5 starter species) plus `Assets.lua` & `Animator.lua` sprite-sheet and micro-motion animation engine (#247).
 - Initial Azerotchi scaffold, data-driven starter species roster (Gryphon, Wyvern, Moonkin Hatchling, Whelpling, Murloc), and Mystery Egg playstyle weighting.
 - Core pet simulation with Fullness, Energy, and Mood needs, offline decay cap, grumpy-not-dead state, and Egg → Baby → Adult progression.

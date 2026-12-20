@@ -13,5 +13,8 @@ Sim.lua
 Assets.lua
 Animator.lua
 Store.lua
+ShellUI.lua
+AdoptionUI.lua
+MenagerieUI.lua
 Commands.lua
 Init.lua
