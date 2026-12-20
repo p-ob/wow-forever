@@ -16,9 +16,18 @@ local state = {
     chkContainedOnly = nil,
     chkAutoContain = nil,
     chkMinimized = nil,
+    chkSound = nil,
+    chkQuietCombat = nil,
     scaleButtons = {},
     calmButtons = {},
     perchButtons = {},
+    channelButtons = {},
+}
+
+local CHANNEL_OPTIONS = {
+    { value = "SFX", label = "SFX" },
+    { value = "Dialog", label = "Dialog" },
+    { value = "Master", label = "Master" },
 }
 
 local PERCH_OPTIONS = {
@@ -232,12 +241,48 @@ local function buildCanvasPanel()
         state.scaleButtons[i] = ctl
     end
 
+    -- Section 4: Sound Effects
+    local secAudio = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -396)
+    secAudio:SetText("Sound Effects")
+
+    state.chkSound = createCheckbox(p, PAD, -418, "Enable Companion Sound Effects & Voices", function(checked)
+        ns.Store.GetSettings().soundEnabled = checked
+        if checked and ns.Sound then
+            ns.Sound.PlayVoice("happy", { manual = true })
+        end
+    end)
+
+    state.chkQuietCombat = createCheckbox(p, PAD, -442, "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
+        ns.Store.GetSettings().quietInCombat = checked
+    end)
+
+    local chLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -472)
+    chLbl:SetText("Audio Channel:")
+
+    state.channelButtons = {}
+    for i = 1, #CHANNEL_OPTIONS do
+        local opt = CHANNEL_OPTIONS[i]
+        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, -468, 58, opt.label, function()
+            ns.Store.GetSettings().soundChannel = opt.value
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            SettingsUI.Refresh()
+        end)
+        ctl.value = opt.value
+        state.channelButtons[i] = ctl
+    end
+
+    createPillButton(p, PAD + 292, -468, 86, "Test Voice", function()
+        if ns.Sound then ns.Sound.PlayVoice("happy", { manual = true }) end
+    end)
+
     -- Quick Action Buttons
-    createPillButton(p, PAD, -400, 130, "Open Menagerie", function()
+    createPillButton(p, PAD, -506, 130, "Open Menagerie", function()
         if ns.MenagerieUI then ns.MenagerieUI.Show() end
     end)
 
-    createPillButton(p, PAD + 140, -400, 130, "Reset Shell Position", function()
+    createPillButton(p, PAD + 140, -506, 130, "Reset Shell Position", function()
         local s = ns.Store.GetSettings()
         s.point = nil
         s.relPoint = nil
@@ -296,6 +341,8 @@ function SettingsUI.Refresh()
     if state.chkContainedOnly then state.chkContainedOnly.SetChecked(s.containedOnly) end
     if state.chkAutoContain then state.chkAutoContain.SetChecked(s.autoContainInCombat) end
     if state.chkMinimized then state.chkMinimized.SetChecked(s.minimized) end
+    if state.chkSound then state.chkSound.SetChecked(s.soundEnabled ~= false) end
+    if state.chkQuietCombat then state.chkQuietCombat.SetChecked(s.quietInCombat ~= false) end
 
     for i = 1, #state.scaleButtons do
         local ctl = state.scaleButtons[i]
@@ -308,6 +355,10 @@ function SettingsUI.Refresh()
     for i = 1, #state.perchButtons do
         local ctl = state.perchButtons[i]
         ctl.SetActive((s.roamPerch or "multi") == ctl.value)
+    end
+    for i = 1, #state.channelButtons do
+        local ctl = state.channelButtons[i]
+        ctl.SetActive((s.soundChannel or "SFX") == ctl.value)
     end
 end
 

@@ -12,6 +12,7 @@ Species.lua
 Sim.lua
 Assets.lua
 Animator.lua
+Sound.lua
 Store.lua
 ShellUI.lua
 RoamUI.lua

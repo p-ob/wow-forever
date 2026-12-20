@@ -128,6 +128,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/Sim.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Assets.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Animator.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/Sound.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Store.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/ShellUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/RoamUI.lua", "Azerotchi", ns)
@@ -1082,6 +1083,90 @@ return function(T)
                 _G.GetInstanceInfo = nil
                 _G.C_Secrets = nil
                 _G.C_UnitAuras = nil
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Cozy SFX & Species Voices", {
+        {
+            name = "resolves per-species mood voices and respects mute, channel, combat-quiet, and throttle",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 800000 })
+                local pet = ns.Store.AdoptEgg("murloc", "Bloop", 800000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                local played = {}
+                _G.PlaySoundFile = function(path, channel)
+                    played[#played + 1] = { path = path, channel = channel }
+                    return true
+                end
+
+                -- Egg stage uses crystalline egg voice
+                T.assertEqual(ns.Sound.GetVoicePath(pet, "happy"), ns.Sound.FILES.voice_egg, "egg uses voice_egg")
+
+                -- Hatched Murloc resolves all 7 per-species voice & foley variations
+                pet.stage = "baby"
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "happy"), "voice_murloc_happy.mp3", 1, true) ~= nil, "murloc happy voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sad"), "voice_murloc_sad.mp3", 1, true) ~= nil, "murloc sad voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "grumpy"), "voice_murloc_grumpy.mp3", 1, true) ~= nil, "murloc grumpy voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sick"), "voice_murloc_sick.mp3", 1, true) ~= nil, "murloc sick voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "eat"), "voice_murloc_eat.mp3", 1, true) ~= nil, "murloc eat foley")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "drink"), "voice_murloc_drink.mp3", 1, true) ~= nil, "murloc drink foley")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "hop"), "voice_murloc_hop.mp3", 1, true) ~= nil, "murloc hop foley")
+
+                -- Channel routing & anti-spam throttle for automatic cues
+                ns.Store.GetSettings().soundChannel = "Dialog"
+                T.assertTrue(ns.Sound.PlayReaction("eat", { now = 800010 }), "plays eat cue")
+                T.assertEqual(played[#played].channel, "Dialog", "uses configured audio channel")
+                T.assertFalse(ns.Sound.PlayReaction("drink", { now = 800010.5 }), "throttles rapid automatic cue within 1.5s")
+                T.assertTrue(ns.Sound.Play("button", { manual = true, now = 800010.5 }), "manual click bypasses auto throttle")
+
+                -- Quiet in Combat suppresses minor cues, but still allows milestones like dungeon_clear and boss_kill
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.Sound.PlayReaction("eat", { now = 800020 }), "suppresses minor cue in combat when quietInCombat=true")
+                T.assertFalse(ns.Sound.PlayReaction("quest_complete", { now = 800020 }), "quest_complete still suppressed in combat")
+                T.assertTrue(ns.Sound.PlayReaction("boss_kill", { now = 800020 }), "boss_kill survives combat suppression")
+                T.assertTrue(ns.Sound.PlayReaction("dungeon_clear", { now = 800020 }), "milestones still play fanfare")
+
+                -- Duplicate identical milestone fanfares within the coalescing window are suppressed (e.g. hatch + level_up)
+                T.assertFalse(ns.Sound.PlayReaction("hatch", { now = 800020.2 }), "coalesces duplicate fanfare milestone within window")
+                T.assertTrue(ns.Sound.PlayReaction("hatch", { now = 800022.0 }), "allows milestone again after coalescing window")
+
+                -- Uses GetTime() high-resolution clock when opts.now is omitted
+                local fakeMono = 100.0
+                _G.GetTime = function() return fakeMono end
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Sound.PlayReaction("eat"), "plays using GetTime clock")
+                fakeMono = 101.2
+                T.assertFalse(ns.Sound.PlayReaction("drink"), "throttles at +1.2s via GetTime")
+                fakeMono = 101.6
+                T.assertTrue(ns.Sound.PlayReaction("drink"), "plays at +1.6s via GetTime")
+                _G.GetTime = nil
+
+                -- Rejected PlaySoundFile return (false) does not report success or advance throttle
+                ns.Sound.ResetThrottleForTest()
+                _G.PlaySoundFile = function() return false end
+                T.assertFalse(ns.Sound.PlayReaction("eat", { now = 800025 }), "returns false when PlaySoundFile rejects playback")
+                _G.PlaySoundFile = function(path, channel)
+                    played[#played + 1] = { path = path, channel = channel }
+                    return true
+                end
+                T.assertTrue(ns.Sound.PlayReaction("drink", { now = 800025.1 }), "failed playback did not advance auto throttle")
+
+                -- Unavailable PlaySoundFile returns false
+                _G.PlaySoundFile = nil
+                T.assertFalse(ns.Sound.Play("button", { manual = true, now = 800026 }), "returns false when PlaySoundFile is unavailable")
+                _G.PlaySoundFile = function(path, channel)
+                    played[#played + 1] = { path = path, channel = channel }
+                    return true
+                end
+
+                -- Master mute blocks everything
+                ns.Store.GetSettings().soundEnabled = false
+                T.assertFalse(ns.Sound.Play("fanfare", { manual = true, milestone = true, now = 800030 }), "mute blocks all SFX")
+
+                _G.PlaySoundFile = nil
             end,
         },
     })

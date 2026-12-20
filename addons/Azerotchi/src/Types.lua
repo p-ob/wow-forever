@@ -10,6 +10,9 @@
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
+---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"
+---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"sick"|"eat"|"drink"|"hop"
+---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"
 ---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"hatch"|"evolve"
 
@@ -63,6 +66,9 @@
 ---@field autoContainInCombat boolean
 ---@field calmCooldownSec number
 ---@field roamPerch AzerotchiRoamPerchMode
+---@field soundEnabled boolean
+---@field quietInCombat boolean
+---@field soundChannel AzerotchiSoundChannel
 ---@field minimized boolean
 ---@field shellScale number
 ---@field point? string
@@ -290,11 +296,22 @@ AzerotchiDB = nil
 ---@field Init fun()
 ---@field ResetStateForTest fun()
 
+---@class AzerotchiSoundModule
+---@field THROTTLE_SECONDS number
+---@field MILESTONE_THROTTLE_SECONDS number
+---@field FILES table<AzerotchiSoundCue, string>
+---@field Play fun(cueId: AzerotchiSoundCue, opts?: { manual?: boolean, milestone?: boolean, now?: number }): boolean
+---@field GetVoicePath fun(pet?: AzerotchiPet, mood?: AzerotchiVoiceMood): string
+---@field PlayVoice fun(mood?: AzerotchiVoiceMood, opts?: { manual?: boolean, milestone?: boolean, now?: number, pet?: AzerotchiPet }): boolean
+---@field PlayReaction fun(reactionId: AzerotchiReactionId, opts?: { manual?: boolean, milestone?: boolean, now?: number }): boolean
+---@field ResetThrottleForTest fun()
+
 ---@class AzerotchiNS
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
 ---@field Assets AzerotchiAssetsModule
 ---@field Animator AzerotchiAnimatorModule
+---@field Sound AzerotchiSoundModule
 ---@field Store AzerotchiStoreModule
 ---@field ShellUI AzerotchiShellUIModule
 ---@field RoamUI AzerotchiRoamUIModule

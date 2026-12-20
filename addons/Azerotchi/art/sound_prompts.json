@@ -1,0 +1,245 @@
+{
+  "outputFormat": "mp3_44100_128",
+  "clips": [
+    {
+      "id": "button",
+      "duration": 0.5,
+      "influence": 0.65,
+      "prompt": "World of Warcraft wooden UI button click, single crisp warm tavern wood tap, dry clean sound effect"
+    },
+    {
+      "id": "nap",
+      "duration": 1.5,
+      "influence": 0.6,
+      "prompt": "World of Warcraft tavern inn lullaby, three gentle descending plucked Celtic harp notes, cozy warm fantasy RPG chime"
+    },
+    {
+      "id": "celebrate",
+      "duration": 1.4,
+      "influence": 0.6,
+      "prompt": "World of Warcraft quest cheer chime, bright joyful ascending Celtic harp glissando with soft magical sparkle, clean RPG sound effect"
+    },
+    {
+      "id": "fanfare",
+      "duration": 2.3,
+      "influence": 0.6,
+      "prompt": "World of Warcraft dungeon victory fanfare, heroic warm French horn fifths with shimmering harp arpeggio, classic fantasy RPG level up sound"
+    },
+    {
+      "id": "voice_egg",
+      "duration": 1.1,
+      "influence": 0.6,
+      "prompt": "World of Warcraft magical companion egg wiggling, soft shell tap with delicate shimmering arcane chime, clean RPG sound effect"
+    },
+    {
+      "id": "voice_gryphon_happy",
+      "duration": 0.9,
+      "influence": 0.6,
+      "prompt": "Proud happy melodic eagle-like chirp whistle from a World of Warcraft baby Gryphon companion, crisp isolated creature vocalization"
+    },
+    {
+      "id": "voice_gryphon_sad",
+      "duration": 1.0,
+      "influence": 0.6,
+      "prompt": "Soft plaintive downward mournful bird whimper coo from a World of Warcraft baby Gryphon companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_gryphon_grumpy",
+      "duration": 0.9,
+      "influence": 0.6,
+      "prompt": "Annoyed sharp double raptor squawk bark from a World of Warcraft baby Gryphon companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_gryphon_sick",
+      "duration": 1.0,
+      "influence": 0.6,
+      "prompt": "Weak sickly bird sneeze followed by a pathetic raspy cough chirp from a World of Warcraft baby Gryphon companion, isolated creature sound"
+    },
+    {
+      "id": "voice_gryphon_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Crisp rapid bird beak pecking and crunching dry food with a tiny pleased chirp, World of Warcraft baby Gryphon eating, close-mic foley"
+    },
+    {
+      "id": "voice_gryphon_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Quick delicate water droplet sipping with a bird beak and tiny liquid swallow, World of Warcraft baby Gryphon drinking water, close-mic foley"
+    },
+    {
+      "id": "voice_gryphon_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Brisk feathery wing flutter lift followed by a light talon tap landing, World of Warcraft baby Gryphon hopping, clean foley"
+    },
+    {
+      "id": "voice_wyvern_happy",
+      "duration": 1.1,
+      "influence": 0.65,
+      "prompt": "Affectionate happy big-cat cub purring trill and cute playful lion cub meow chirp, warm Warcraft Wind Rider companion sound, isolated"
+    },
+    {
+      "id": "voice_wyvern_sad",
+      "duration": 1.0,
+      "influence": 0.6,
+      "prompt": "Low sad whimpering sigh and drooping whine from a World of Warcraft baby Wyvern companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_wyvern_grumpy",
+      "duration": 0.9,
+      "influence": 0.6,
+      "prompt": "Indignant deep chesty snarling cub growl and sharp huff from a World of Warcraft baby Wyvern companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_wyvern_sick",
+      "duration": 1.1,
+      "influence": 0.65,
+      "prompt": "Small lion cub pathetic weak cough and soft low whimpering tummy groan, sick animal companion vocalization, clean isolated"
+    },
+    {
+      "id": "voice_wyvern_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Loud crunchy biting and chewing on a meaty biscuit snack with a happy low purr, World of Warcraft baby Wyvern eating, close-mic foley"
+    },
+    {
+      "id": "voice_wyvern_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Rapid rhythmic tongue lapping water from a bowl with wet liquid splashes, World of Warcraft baby Wyvern drinking water, close-mic foley"
+    },
+    {
+      "id": "voice_wyvern_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Soft padded feline paw pounce jump with a brief leathery wing snap, World of Warcraft baby Wyvern hopping, clean foley"
+    },
+    {
+      "id": "voice_moonkin_happy",
+      "duration": 1.1,
+      "influence": 0.6,
+      "prompt": "Cheerful melodic three-note owl hoot hoo-hoo-hooo from a World of Warcraft Moonkin Hatchling companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_moonkin_sad",
+      "duration": 1.1,
+      "influence": 0.6,
+      "prompt": "Wistful sad descending two-note owl hoot from a World of Warcraft Moonkin Hatchling companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_moonkin_grumpy",
+      "duration": 0.9,
+      "influence": 0.6,
+      "prompt": "Annoyed quick low ruffled-feathers hooting huff from a World of Warcraft Moonkin Hatchling companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_moonkin_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Weak wheezy coughing sneeze and tired raspy little hoot from a World of Warcraft Moonkin Hatchling companion, isolated creature sound"
+    },
+    {
+      "id": "voice_moonkin_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Quick crunchy nibbling on berries and seeds with soft beak clicks, World of Warcraft Moonkin Hatchling eating, close-mic foley"
+    },
+    {
+      "id": "voice_moonkin_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Gentle bubbling water sips and soft liquid gulp, World of Warcraft Moonkin Hatchling drinking water, close-mic foley"
+    },
+    {
+      "id": "voice_moonkin_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Puffy owl feather wing-fluff hop with a soft plump landing thump, World of Warcraft Moonkin Hatchling hopping, clean foley"
+    },
+    {
+      "id": "voice_whelpling_happy",
+      "duration": 1.1,
+      "influence": 0.6,
+      "prompt": "Excited high baby dragon chirp followed by a playful little puff of crackling hearth fire, World of Warcraft Dragon Whelpling companion, isolated"
+    },
+    {
+      "id": "voice_whelpling_sad",
+      "duration": 1.0,
+      "influence": 0.6,
+      "prompt": "Soft mournful high dragon whimper squeak trailing into a faint smoky sigh, World of Warcraft Dragon Whelpling companion, isolated"
+    },
+    {
+      "id": "voice_whelpling_grumpy",
+      "duration": 1.0,
+      "influence": 0.6,
+      "prompt": "Grumpy indignant dragon snort followed by a sharp crackling flame sneeze puff, World of Warcraft Dragon Whelpling companion, isolated"
+    },
+    {
+      "id": "voice_whelpling_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Weak sickly dragon cough and pathetic sputtering smoky hiccup, World of Warcraft Dragon Whelpling companion, isolated creature sound"
+    },
+    {
+      "id": "voice_whelpling_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Crispy crunchy chewing on a roasted snack with a tiny warm ember sizzle, World of Warcraft Dragon Whelpling eating, close-mic foley"
+    },
+    {
+      "id": "voice_whelpling_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Two distinct bubbly water gulps followed by a tiny puff of warm steam hiss, World of Warcraft Dragon Whelpling drinking water, close-mic foley"
+    },
+    {
+      "id": "voice_whelpling_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Snappy small leathery dragon wing flap jump and light scaly claw landing tap, World of Warcraft Dragon Whelpling hopping, clean foley"
+    },
+    {
+      "id": "voice_murloc_happy",
+      "duration": 1.0,
+      "influence": 0.6,
+      "prompt": "Cheerful playful bubbly wet throat warble mrglrglrgl from a World of Warcraft baby Murloc companion, iconic fantasy creature vocalization, isolated"
+    },
+    {
+      "id": "voice_murloc_sad",
+      "duration": 1.1,
+      "influence": 0.6,
+      "prompt": "Sad slow droopy wet gurgling whimper from a World of Warcraft baby Murloc companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_murloc_grumpy",
+      "duration": 0.9,
+      "influence": 0.6,
+      "prompt": "Annoyed rapid splashing wet bubbly throat gargle squawk from a World of Warcraft baby Murloc companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_murloc_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Weak queasy wet bubbly throat groan and pathetic burping cough from a World of Warcraft baby Murloc companion, isolated creature sound"
+    },
+    {
+      "id": "voice_murloc_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Sloppy enthusiastic wet chomping and crunchy fish gulping, World of Warcraft baby Murloc eating, close-mic foley"
+    },
+    {
+      "id": "voice_murloc_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Noisy bubbly water slurping and splashing liquid gulps, World of Warcraft baby Murloc drinking water, close-mic foley"
+    },
+    {
+      "id": "voice_murloc_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Playful wet webbed-foot frog hop and tiny water puddle splash landing, World of Warcraft baby Murloc hopping, clean foley"
+    }
+  ]
+}

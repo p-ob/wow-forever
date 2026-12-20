@@ -18,6 +18,10 @@ tools/
 .worktrees/
 sandbox/node_modules/
 
+# Local secrets / API keys
+.env
+.env.*
+
 # OS & editor files
 .vscode/settings.json
 .DS_Store
