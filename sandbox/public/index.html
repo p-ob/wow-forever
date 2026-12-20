@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WoW: Forever Sandbox — Admin Console</title>
+    <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-dot" id="statusDot"></span>
+            <div>
+                <h1>WoW: Forever Sandbox</h1>
+                <span class="subtitle" id="statusText">Initializing @wowlua/web…</span>
+            </div>
+        </div>
+
+        <div class="toolbar-controls">
+            <label class="field-inline">
+                <span>Addon</span>
+                <select id="addonSelect"></select>
+            </label>
+            <button id="reloadBtn" class="btn btn-primary" title="Reload addon files from disk">Reload</button>
+            <label class="toggle-inline" title="Automatically reload when files in addons/<Name>/src or libs/ change">
+                <input type="checkbox" id="autoReloadToggle" checked />
+                <span>Auto-Reload</span>
+            </label>
+            <button id="twoPlayerBtn" class="btn" title="Run Player A and Player B side-by-side with automatic CHAT_MSG_ADDON bridging">2-Player Split</button>
+            <div class="divider"></div>
+            <button id="blizzardUiBtn" class="btn" title="Optionally load Blizzard Camelot FrameXML (~36 MB cached in browser)">Load Blizzard UI</button>
+            <button id="wowFolderBtn" class="btn" title="Link local World of Warcraft folder for real textures &amp; fonts (never uploaded)">Link WoW Folder</button>
+            <button id="screenshotBtn" class="btn" title="Download 2x PNG screenshot of the viewport">Screenshot</button>
+        </div>
+    </header>
+
+    <main class="workspace">
+        <section class="viewport-column">
+            <div class="canvas-grid" id="canvasGrid">
+                <div class="canvas-stage active-target" id="stageA" data-player="A">
+                    <div class="player-badge" id="badgeA">Player A • Hero-Camelot</div>
+                    <canvas id="gameCanvasA" width="1280" height="720"></canvas>
+                    <div class="canvas-overlay" id="canvasOverlayA">
+                        <div class="overlay-card">
+                            <div class="spinner"></div>
+                            <p id="overlayMessageA">Starting emulated WoW: Forever (camelot) client…</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="canvas-stage hidden" id="stageB" data-player="B">
+                    <div class="player-badge" id="badgeB">Player B • Elara-Camelot</div>
+                    <canvas id="gameCanvasB" width="1280" height="720"></canvas>
+                    <div class="canvas-overlay hidden" id="canvasOverlayB">
+                        <div class="overlay-card">
+                            <div class="spinner"></div>
+                            <p id="overlayMessageB">Starting Player B…</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="slash-bar">
+                <form id="slashForm" class="slash-form">
+                    <select id="targetSelect" class="target-select hidden" title="Which player receives slash commands, time skips, world triggers, and Lua">
+                        <option value="A">Target: Player A</option>
+                        <option value="B">Target: Player B</option>
+                        <option value="BOTH">Target: Both (A + B)</option>
+                    </select>
+                    <input
+                        id="slashInput"
+                        type="text"
+                        placeholder="Run a slash command (e.g. /tchi status, /tchi adopt gryphon Pip, /squawk)…"
+                        autocomplete="off"
+                    />
+                    <button type="submit" class="btn btn-primary">Send</button>
+                </form>
+                <div class="quick-chips" id="quickChips"></div>
+            </div>
+
+            <section class="log-panel">
+                <div class="log-header">
+                    <div class="log-tabs">
+                        <span class="log-title">Chat &amp; Output</span>
+                        <button class="chip-btn active" data-log-filter="all">All</button>
+                        <button class="chip-btn" data-log-filter="chat">Chat</button>
+                        <button class="chip-btn" data-log-filter="error">Errors</button>
+                    </div>
+                    <button id="clearLogBtn" class="btn btn-sm">Clear</button>
+                </div>
+                <div id="logFeed" class="log-feed"></div>
+            </section>
+        </section>
+
+        <aside class="admin-console">
+            <nav class="console-tabs">
+                <button class="tab-btn active" data-tab="world">Time &amp; World</button>
+                <button class="tab-btn" data-tab="social">Social / Peer</button>
+                <button class="tab-btn" data-tab="lua">Lua / Mock</button>
+            </nav>
+
+            <!-- TAB 1: TIME & WORLD -->
+            <div class="tab-pane active" data-pane="world">
+                <div class="card">
+                    <h3>Animation &amp; Clock</h3>
+                    <div class="btn-row">
+                        <button id="pauseBtn" class="btn">Pause</button>
+                        <button id="stepFrameBtn" class="btn" title="Advance one 60 FPS frame (16.7ms)">Step 1 Frame</button>
+                        <label class="field-inline compact">
+                            <span>Speed</span>
+                            <select id="speedSelect">
+                                <option value="0.25">0.25x</option>
+                                <option value="0.5">0.5x</option>
+                                <option value="1" selected>1x</option>
+                                <option value="2">2x</option>
+                                <option value="4">4x</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="hint">Fast-forward virtual time (ticks timers, hatching, evolution, &amp; mood decay):</p>
+                    <div class="btn-grid-5">
+                        <button class="btn btn-sm" data-skip="300">+5m</button>
+                        <button class="btn btn-sm" data-skip="900">+15m</button>
+                        <button class="btn btn-sm" data-skip="3600">+1h</button>
+                        <button class="btn btn-sm" data-skip="21600">+6h</button>
+                        <button class="btn btn-sm" data-skip="86400">+24h</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>World &amp; Gameplay Triggers</h3>
+                    <div class="btn-grid-2">
+                        <button class="btn btn-sm" data-world-action="enterCombat">Enter Combat</button>
+                        <button class="btn btn-sm" data-world-action="leaveCombat">Leave Combat</button>
+                        <button class="btn btn-sm" data-world-action="bossKill">Boss Kill</button>
+                        <button class="btn btn-sm" data-world-action="levelUp">Level Up</button>
+                        <button class="btn btn-sm" data-world-action="playerDeath">Player Death</button>
+                        <button class="btn btn-sm" data-world-action="playerRes">Resurrect</button>
+                        <button class="btn btn-sm" data-world-action="restOn">Enter Inn (Rest)</button>
+                        <button class="btn btn-sm" data-world-action="restOff">Leave Inn</button>
+                    </div>
+                    <div class="btn-row spaced">
+                        <span class="mini-label">Weather:</span>
+                        <button class="btn btn-sm" data-world-action="weatherClear">Clear</button>
+                        <button class="btn btn-sm" data-world-action="weatherRain">Rain</button>
+                        <button class="btn btn-sm" data-world-action="weatherSnow">Snow</button>
+                    </div>
+                    <div class="btn-row spaced">
+                        <span class="mini-label">Time:</span>
+                        <button class="btn btn-sm" data-world-action="timeDawn">Dawn</button>
+                        <button class="btn btn-sm" data-world-action="timeNoon">Noon</button>
+                        <button class="btn btn-sm" data-world-action="timeNight">Night</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Fire Custom Game Event</h3>
+                    <form id="customEventForm" class="stack-form">
+                        <input id="eventNameInput" type="text" placeholder="Event name (e.g. PLAYER_LEVEL_UP)" required />
+                        <input id="eventArgsInput" type="text" placeholder='Optional Lua args (e.g. 21, 10, 5)' />
+                        <button type="submit" class="btn btn-primary btn-sm">Fire Event</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- TAB 2: SOCIAL / PEER -->
+            <div class="tab-pane" data-pane="social">
+                <div class="card">
+                    <h3>Simulate Peer Chat &amp; Emotes</h3>
+                    <form id="peerChatForm" class="stack-form">
+                        <div class="row-2">
+                            <input id="peerSenderInput" type="text" value="Elara-Camelot" placeholder="Sender name" />
+                            <select id="peerChannelSelect">
+                                <option value="PARTY">PARTY</option>
+                                <option value="WHISPER">WHISPER</option>
+                                <option value="GUILD">GUILD</option>
+                                <option value="SAY">SAY</option>
+                                <option value="YELL">YELL</option>
+                                <option value="EMOTE">EMOTE</option>
+                            </select>
+                        </div>
+                        <input id="peerMessageInput" type="text" placeholder="Message from simulated player…" required />
+                        <button type="submit" class="btn btn-primary btn-sm">Send as Peer</button>
+                    </form>
+                    <div class="btn-row spaced">
+                        <span class="mini-label">Emotes:</span>
+                        <button class="btn btn-sm" data-peer-emote="pets your companion affectionately.">/pet</button>
+                        <button class="btn btn-sm" data-peer-emote="waves at you.">/wave</button>
+                        <button class="btn btn-sm" data-peer-emote="cheers for you!">/cheer</button>
+                        <button class="btn btn-sm" data-peer-emote="dances with you!">/dance</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Inject Addon Message (CHAT_MSG_ADDON)</h3>
+                    <form id="addonMsgForm" class="stack-form">
+                        <div class="row-2">
+                            <input id="addonPrefixInput" type="text" value="AZEROTCHI" placeholder="Prefix (e.g. AZEROTCHI)" required />
+                            <select id="addonChannelSelect">
+                                <option value="PARTY">PARTY</option>
+                                <option value="WHISPER">WHISPER</option>
+                                <option value="GUILD">GUILD</option>
+                                <option value="RAID">RAID</option>
+                            </select>
+                        </div>
+                        <input id="addonSenderInput" type="text" value="Elara-Camelot" placeholder="Sender" required />
+                        <input id="addonPayloadInput" type="text" placeholder="Payload string (e.g. PLAYDATE:HELLO:gryphon:Pip)" required />
+                        <button type="submit" class="btn btn-primary btn-sm">Inject Addon Message</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h3>Group &amp; Guild State</h3>
+                    <div class="btn-grid-2">
+                        <button class="btn btn-sm" data-social-action="linkABParty">Link Party (A + B)</button>
+                        <button class="btn btn-sm" data-social-action="formParty">Form 5-Player Party</button>
+                        <button class="btn btn-sm" data-social-action="leaveParty">Leave Party</button>
+                        <button class="btn btn-sm" data-social-action="joinGuild">Join Guild</button>
+                        <button class="btn btn-sm" data-social-action="lootRoll">Trigger Loot Roll</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header-row">
+                        <h3>Outbound Addon Messages</h3>
+                        <button id="refreshOutboundBtn" class="btn btn-sm">Refresh</button>
+                    </div>
+                    <p class="hint">Messages sent by your addon via <code>C_ChatInfo.SendAddonMessage</code>:</p>
+                    <div id="outboundList" class="outbound-list">
+                        <div class="empty-state">No outbound addon messages yet.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: LUA / MOCK -->
+            <div class="tab-pane" data-pane="lua">
+                <div class="card">
+                    <h3>Lua &amp; <code>mock</code> Console</h3>
+                    <p class="hint">Runs inside <code>wowlua</code>'s live world context (<code>mock</code> + addon globals). Press <code>Ctrl+Enter</code> to execute.</p>
+                    <textarea id="luaInput" rows="8" spellcheck="false" placeholder='-- Example:
+print("Time:", GetTime())
+mock.player:setMoney(50000)'></textarea>
+                    <div class="btn-row spaced">
+                        <button id="runLuaBtn" class="btn btn-primary btn-sm">Run Lua</button>
+                        <button id="clearLuaBtn" class="btn btn-sm">Clear</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Quick Snippets</h3>
+                    <div class="snippet-list">
+                        <button class="btn btn-sm" data-snippet="dumpAzerotchi">Inspect AzerotchiDB</button>
+                        <button class="btn btn-sm" data-snippet="listFrames">List Shown Global Frames</button>
+                        <button class="btn btn-sm" data-snippet="spawnHogger">Spawn &amp; Target Hogger</button>
+                        <button class="btn btn-sm" data-snippet="playerInfo">Print Player &amp; Zone Info</button>
+                        <button class="btn btn-sm" data-snippet="sentAddon">Dump Sent Addon Messages</button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+</body>
+</html>

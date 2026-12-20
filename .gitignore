@@ -15,6 +15,8 @@ dist/
 # Lua / local tooling
 .luarocks/
 tools/
+.worktrees/
+sandbox/node_modules/
 
 # OS & editor files
 .vscode/settings.json
