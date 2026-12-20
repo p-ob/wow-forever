@@ -305,10 +305,10 @@ function buildShell() {
     }
   }
 
-  // Subtle arcane rune dots on left & right shell flanks
+  // Subtle arcane rune dots near upper shoulders (above the side utility studs)
   const runeSpots = [
-    [46, 126], [44, 134], [46, 142],
-    [210, 126], [212, 134], [210, 142],
+    [54, 106], [50, 114],
+    [202, 106], [206, 114],
   ];
   for (const [rx, ry] of runeSpots) {
     c.rect(rx - 1, ry - 1, 3, 3, RUNE_GLOW);
@@ -330,6 +330,19 @@ function buildShell() {
   }
   // Clear inner screen window to translucent dark backing so backdrop renders cleanly
   c.rect(sx0 + 2, sy0 + 2, sw - 4, sh - 4, [18, 22, 30, 235]);
+
+  // 4 matching smaller round brass utility studs tucked cleanly inside the left & right shell flanks
+  // (Menagerie, Menu/Settings on left; Minimize, Let Out / Call Home on right)
+  const rimBtnCenters = [
+    [50, 142], [54, 178],
+    [206, 142], [202, 178],
+  ];
+  for (const [bx, by] of rimBtnCenters) {
+    c.ellipse(bx, by, 10, 10, OUTLINE);
+    c.ellipse(bx, by, 9, 9, GOLD_DARK);
+    c.ellipse(bx, by - 1, 7, 7, GOLD_MID);
+    c.ellipse(bx - 1, by - 2, 3, 2, GOLD_BRIGHT);
+  }
 
   // 3 recessed button wells along the lower arc (left, center, right)
   const btnCenters = [[88, 206], [128, 214], [168, 206]];
