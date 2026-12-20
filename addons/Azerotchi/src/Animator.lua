@@ -117,6 +117,10 @@ function Animator.Create(opts)
         self.reactionRemaining = durationOverride or (def.duration > 0 and def.duration or 3.0)
         self.elapsed = 0
         self.frameIndex = 1
+        self.offsetX = 0
+        self.offsetY = 0
+        self.overlayOffsetY = 0
+        self.danceFlip = false
         return true
     end
 
@@ -126,6 +130,10 @@ function Animator.Create(opts)
         self.reactionPriority = -1
         self.elapsed = 0
         self.frameIndex = 1
+        self.offsetX = 0
+        self.offsetY = 0
+        self.overlayOffsetY = 0
+        self.danceFlip = false
     end
 
     ---@return AzerotchiReactionId
@@ -140,25 +148,19 @@ function Animator.Create(opts)
     ---@return AzerotchiRenderSnapshot
     function inst:Step(dt)
         if dt and dt > 0 then
-            self.elapsed = self.elapsed + dt
             if self.activeReaction then
                 self.reactionRemaining = self.reactionRemaining - dt
                 if self.reactionRemaining <= 0 then
+                    local excess = -self.reactionRemaining
                     self:ClearReaction()
+                    self.elapsed = excess
+                else
+                    self.elapsed = self.elapsed + dt
                 end
+            else
+                self.elapsed = self.elapsed + dt
             end
         end
-
-        local reactionId = self:GetCurrentReactionId()
-        local def = ns.Assets.REACTIONS[reactionId] or ns.Assets.REACTIONS.idle
-        local fps = def.fps > 0 and def.fps or 3
-        self.frameIndex = (math.floor(self.elapsed * fps) % 4) + 1
-
-        local ox, oy, dFlip, ovY = computeMotion(def.motion, self.elapsed, self.frameIndex)
-        self.offsetX = ox
-        self.offsetY = oy
-        self.danceFlip = dFlip
-        self.overlayOffsetY = ovY
 
         return self:GetRenderSnapshot()
     end
@@ -167,19 +169,29 @@ function Animator.Create(opts)
     function inst:GetRenderSnapshot()
         local reactionId = self:GetCurrentReactionId()
         local def = ns.Assets.REACTIONS[reactionId] or ns.Assets.REACTIONS.idle
+        local fps = def.fps > 0 and def.fps or 3
+        local frameIndex = (math.floor(self.elapsed * fps) % 4) + 1
+        local ox, oy, dFlip, ovY = computeMotion(def.motion, self.elapsed, frameIndex)
+
+        self.frameIndex = frameIndex
+        self.offsetX = ox
+        self.offsetY = oy
+        self.danceFlip = dFlip
+        self.overlayOffsetY = ovY
+
         local flipX = (self.facing == -1)
-        if self.danceFlip then
+        if dFlip then
             flipX = not flipX
         end
 
         local tex, u1, u2, v1, v2
         if self.stage == "egg" then
-            tex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(self.species, self.frameIndex)
+            tex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(self.species, frameIndex)
         else
             local sp = (self.species == "mystery") and "gryphon" or self.species
             ---@cast sp AzerotchiSpeciesId
             local st = (self.stage == "adult") and "adult" or "baby"
-            tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, def.anim, self.frameIndex, flipX)
+            tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, def.anim, frameIndex, flipX)
         end
 
         local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
@@ -195,21 +207,21 @@ function Animator.Create(opts)
         ---@type AzerotchiRenderSnapshot
         return {
             reactionId = reactionId,
-            frameIndex = self.frameIndex,
+            frameIndex = frameIndex,
             texture = tex,
             u1 = u1,
             u2 = u2,
             v1 = v1,
             v2 = v2,
-            offsetX = self.offsetX,
-            offsetY = self.offsetY,
+            offsetX = ox,
+            offsetY = oy,
             overlayId = def.overlay,
             overlayTexture = ovTex,
             ou1 = ou1,
             ou2 = ou2,
             ov1 = ov1,
             ov2 = ov2,
-            overlayOffsetY = self.overlayOffsetY,
+            overlayOffsetY = ovY,
             overlayAlpha = ovAlpha,
         }
     end

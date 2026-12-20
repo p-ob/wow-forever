@@ -489,5 +489,37 @@ return function(T)
                 T.assertTrue(ovCalls.alpha > 0, "overlay visible alpha")
             end,
         },
+        {
+            name = "preserves excess dt across reaction expiry and immediately clears stale motion on state change",
+            fn = function()
+                local ns = loadAzerotchi()
+
+                -- Excess dt preservation: 1s reaction + Step(2) matches Step(1) twice
+                local a1 = ns.Animator.Create({ species = "moonkin", stage = "adult", baseState = "idle" })
+                a1:TriggerReaction("eat", 1.0)
+                local snapBig = a1:Step(2.0)
+
+                local a2 = ns.Animator.Create({ species = "moonkin", stage = "adult", baseState = "idle" })
+                a2:TriggerReaction("eat", 1.0)
+                a2:Step(1.0)
+                local snapSplit = a2:Step(1.0)
+
+                T.assertEqual(snapBig.reactionId, "idle", "big step returned to idle")
+                T.assertEqual(snapBig.frameIndex, snapSplit.frameIndex, "big step and split steps land on same idle frame")
+
+                -- Immediate snapshot refresh after ClearReaction without another Step
+                local a3 = ns.Animator.Create({ species = "gryphon", stage = "baby", baseState = "idle" })
+                a3:TriggerReaction("dance", 5.0)
+                local dancing = a3:Step(0.6)
+                T.assertTrue(dancing.offsetX ~= 0 or dancing.offsetY ~= 0 or dancing.u1 > dancing.u2, "dance has motion/flip")
+
+                a3:ClearReaction()
+                local cleared = a3:GetRenderSnapshot()
+                T.assertEqual(cleared.reactionId, "idle", "immediately reports idle")
+                T.assertEqual(cleared.offsetX, 0, "no stale dance offsetX")
+                T.assertEqual(cleared.offsetY, 0, "no stale dance offsetY")
+                T.assertTrue(cleared.u1 < cleared.u2, "no stale dance flipX")
+            end,
+        },
     })
 end

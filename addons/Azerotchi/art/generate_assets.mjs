@@ -802,13 +802,13 @@ function drawPetFrame(pal, isAdult, row, frame) {
   if (row === 0) { // idle
     bobY = (frame === 1 || frame === 2) ? -1 : 0;
     wingLift = frame === 2 ? -1 : 0;
-  } else if (row === 1) { // happy / celebrate
-    bobY = (frame === 1 || frame === 3) ? -3 : (frame === 2 ? -4 : 0);
-    wingLift = -3;
+  } else if (row === 1) { // happy / celebrate (leave headroom for adult horns/antlers + outline)
+    bobY = (frame === 1 || frame === 3) ? -2 : (frame === 2 ? -3 : 0);
+    wingLift = -2;
   } else if (row === 2) { // eat / drink
     bobY = (frame % 2 === 1) ? 1 : 0;
   } else if (row === 3) { // sleep
-    bobY = 4 + (frame >= 2 ? 1 : 0);
+    bobY = 3 + (frame >= 2 ? 1 : 0);
   } else if (row === 4) { // scared
     shiftX = (frame % 2 === 0) ? -1 : 1;
     bobY = 1;
@@ -820,14 +820,14 @@ function drawPetFrame(pal, isAdult, row, frame) {
   } else if (row === 7) { // emote / dance / wave
     bobY = (frame === 1 || frame === 3) ? -2 : 0;
     shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
-    wingLift = (frame % 2 === 1) ? -3 : -1;
+    wingLift = (frame % 2 === 1) ? -2 : -1;
   }
 
   const cx = 16 + shiftX;
-  const baseY = (isAdult ? 17 : 19) + bobY;
+  const baseY = (isAdult ? 19 : 20) + bobY;
 
   // Ground shadow
-  t.ellipse(16, 28, isAdult ? 9 : 7, 2, [20, 16, 30, 85]);
+  t.ellipse(16, 29, isAdult ? 9 : 7, 2, [20, 16, 30, 85]);
 
   // Tail (species-specific)
   if (pal.style === "whelpling" || pal.style === "wyvern") {
