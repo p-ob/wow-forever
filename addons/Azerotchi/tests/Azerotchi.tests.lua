@@ -1323,6 +1323,16 @@ return function(T)
                 T.assertEqual(swimSnap.backdrop, "underwater", "swimming switches to underwater kelp backdrop")
                 T.assertEqual(swimSnap.overlayMode, "worn", "swimming wears snorkel mask")
 
+                -- 6. Contained ShellUI restores persistent world reaction after a higher-priority timed reaction expires
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+                buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                ns.Hooks.CheckPlayerAuras(950100)
+                ns.ShellUI.TriggerReaction("quest_complete", 1.0)
+                local shellFrame = _G.AzerotchiShellFrame
+                shellFrame.scripts.OnUpdate(shellFrame, 1.5)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "campfire", "ShellUI restores persistent campfire after timed reaction expires")
+
                 _G.C_UnitAuras = nil
             end,
         },

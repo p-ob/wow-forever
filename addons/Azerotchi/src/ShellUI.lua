@@ -657,6 +657,12 @@ local function buildShellFrame()
             return
         end
         animator:Step(dt)
+        if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
+            local persistent = ns.Hooks.GetPersistentReaction()
+            if persistent then
+                animator:TriggerReaction(persistent, 0)
+            end
+        end
         if not roamHidden then
             local snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26)
             local wantBg = (snap and snap.backdrop) or currentBackdrop
