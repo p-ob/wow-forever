@@ -478,6 +478,9 @@ local function loadHarvester(overrides)
             if unit == "softinteract" then
                 return state.softInteractPlate
             end
+            if state.nameplates and state.nameplates[unit] then
+                return state.nameplates[unit]
+            end
             return nil
         end,
     }
@@ -1519,28 +1522,52 @@ return function(T)
                 plate.IsForbidden = function(self)
                     return self.forbidden
                 end
+                local otherPlate = makeMockFrame("Frame", "OtherPlate", _G.UIParent)
+                state.nameplates = { nameplate2 = otherPlate }
 
-                -- Late nameplate arrival: soft-interact fires first, nameplate spawns afterwards
+                -- While Gather Vision is disabled, independent callout/highlight still works without modifying CVars
+                state.softInteractName = "Copper Vein"
+                state.softInteractPlate = plate
+                state.nameplates.nameplate7 = plate
+                local disabledHit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-299")
+                T.assertTrue(disabledHit ~= nil, "independent callout still fires while Vision is disabled")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "does not boost SoftTargetNameplateInteract while Vision is disabled")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "does not boost SoftTargetNameplateSize while Vision is disabled")
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-299", nil)
+
+                -- Enable Gather Vision for dynamic node-scoped CVar boosts
+                ns.Commands.Handle("vision on")
+
+                -- Late nameplate arrival using realistic nameplateN token: soft-interact fires first, plate spawns afterwards
                 state.softInteractName = "Copper Vein"
                 state.softInteractPlate = nil
+                state.nameplates.nameplate7 = nil
                 local hit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-300")
                 T.assertTrue(hit ~= nil, "node resolved before nameplate arrives")
-                T.assertEqual(ns.Vision.GetNodeHighlightFrame(), nil, "no highlight frame shown until plate exists")
+                T.assertEqual(ns.Vision.GetNodeHighlightFrame():IsShown(), false, "highlight hidden until plate exists")
                 T.assertEqual(state.cvars.SoftTargetNameplateInteract, "1", "enables SoftTargetNameplateInteract while on a harvestable node")
                 T.assertEqual(state.cvars.SoftTargetNameplateSize, "56", "boosts SoftTargetNameplateSize while on a harvestable node")
 
                 state.softInteractPlate = plate
-                ns.Vision.OnNamePlateAdded("softinteract")
+                state.nameplates.nameplate7 = plate
+                ns.Vision.OnNamePlateAdded("nameplate7")
                 local hl = ns.Vision.GetNodeHighlightFrame()
-                T.assertTrue(hl ~= nil and hl:IsShown(), "highlight attaches when softinteract nameplate spawns")
+                T.assertTrue(hl ~= nil and hl:IsShown(), "highlight attaches when nameplateN spawns for softinteract")
                 T.assertEqual(hl._anchorPlate, plate, "highlight anchored to softinteract plate")
+                T.assertEqual(hl._anchorUnit, "nameplate7", "tracks attached nameplateN unit token")
 
-                -- Nameplate removal detaches and hides highlight
-                ns.Vision.OnNamePlateRemoved("softinteract")
-                T.assertEqual(hl:IsShown(), false, "highlight hides when softinteract plate is removed")
+                -- Removing an unrelated nameplate does not disturb the highlight
+                ns.Vision.OnNamePlateRemoved("nameplate2")
+                T.assertEqual(hl:IsShown(), true, "unrelated nameplate removal leaves highlight attached")
+
+                -- Removing the tracked nameplateN detaches and hides highlight
+                state.nameplates.nameplate7 = nil
+                ns.Vision.OnNamePlateRemoved("nameplate7")
+                T.assertEqual(hl:IsShown(), false, "highlight hides when matching nameplateN is removed")
 
                 -- Re-adding the plate while soft-interact is still active re-attaches it
-                ns.Vision.OnNamePlateAdded("softinteract")
+                state.nameplates.nameplate7 = plate
+                ns.Vision.OnNamePlateAdded("nameplate7")
                 T.assertEqual(hl:IsShown(), true, "highlight re-attaches when plate reappears")
 
                 -- Starting a gather cast dismisses the highlight and restores node-only CVars
@@ -1555,15 +1582,40 @@ return function(T)
                 T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "NPC soft-interact does not enable SoftTargetNameplateInteract")
                 T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "NPC soft-interact does not scale SoftTargetNameplateSize")
 
+                -- Pending highlight (no plate yet) restores boosted CVars immediately when profession filter excludes it
+                state.softInteractName = "Copper Vein"
+                state.softInteractPlate = nil
+                state.nameplates.nameplate7 = nil
+                state.now = state.now + 5
+                ns.Vision.OnSoftInteractChanged("Creature-0-1-400", "GameObject-0-1-300b")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "1", "pending highlight boosts SoftTargetNameplateInteract")
+                ns.Vision.GetCalloutFrame():Hide() -- simulate 2s banner already expired
+                ns.Commands.Handle("filter herbalism")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "filter change restores SoftTargetNameplateInteract for pending highlight")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "filter change restores SoftTargetNameplateSize for pending highlight")
+                state.softInteractPlate = plate
+                state.nameplates.nameplate7 = plate
+                ns.Vision.OnNamePlateAdded("nameplate7")
+                T.assertEqual(hl:IsShown(), false, "late plate does not attach after filter cleared pending highlight")
+                ns.Commands.Handle("filter all")
+
                 -- Forbidden nameplate is gracefully ignored without errors
                 plate.forbidden = true
                 state.softInteractName = "Copper Vein"
                 state.now = state.now + 5
-                ns.Vision.OnSoftInteractChanged("Creature-0-1-400", "GameObject-0-1-301")
+                ns.Vision.OnSoftInteractChanged("GameObject-0-1-300b", "GameObject-0-1-301")
                 T.assertEqual(hl:IsShown(), false, "forbidden softinteract plate is skipped safely")
                 ns.Vision.OnSoftInteractChanged("GameObject-0-1-301", nil)
                 T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "restores SoftTargetNameplateInteract when target clears")
                 T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "restores SoftTargetNameplateSize when target clears")
+
+                -- After /hv vision off, targeting a node does not touch CVars
+                ns.Commands.Handle("vision off")
+                plate.forbidden = false
+                state.now = state.now + 5
+                ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-302")
+                T.assertEqual(state.cvars.SoftTargetNameplateInteract, "0", "no SoftTargetNameplateInteract boost after /hv vision off")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "no SoftTargetNameplateSize boost after /hv vision off")
             end,
         },
         {

@@ -157,7 +157,7 @@ local function restoreCVarSpec(spec)
 end
 
 local function applyNodeBoostCVars()
-    if isPlayerInCombat() then
+    if not enabled or isPlayerInCombat() then
         return
     end
     for i = 1, #NODE_BOOST_CVARS do
@@ -391,11 +391,11 @@ local function dismissBanner()
     end
 end
 
-local function getSafeSoftInteractPlate()
+local function getSafeNamePlateForUnit(unit)
     if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then
         return nil
     end
-    local ok, plate = Safe.TryCall(C_NamePlate.GetNamePlateForUnit, "softinteract")
+    local ok, plate = Safe.TryCall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or type(plate) ~= "table" then
         return nil
     end
@@ -408,6 +408,10 @@ local function getSafeSoftInteractPlate()
     return plate
 end
 
+local function getSafeSoftInteractPlate()
+    return getSafeNamePlateForUnit("softinteract")
+end
+
 local function dismissNodeHighlight(keepPending)
     if not keepPending then
         activeHighlight = nil
@@ -416,6 +420,7 @@ local function dismissNodeHighlight(keepPending)
     highlightPulse = 0
     if nodeHighlightFrame then
         nodeHighlightFrame._anchorPlate = nil
+        nodeHighlightFrame._anchorUnit = nil
         nodeHighlightFrame:ClearAllPoints()
         nodeHighlightFrame:Hide()
     end
@@ -479,14 +484,16 @@ end
 
 ---@param category HarvesterCategory
 ---@param icon integer
+---@param unitHint? string
 ---@return boolean
-local function attachNodeHighlight(category, icon)
+local function attachNodeHighlight(category, icon, unitHint)
     activeHighlight = { category = category, icon = icon }
     applyNodeBoostCVars()
     local plate = getSafeSoftInteractPlate()
     if not plate then
         if nodeHighlightFrame then
             nodeHighlightFrame._anchorPlate = nil
+            nodeHighlightFrame._anchorUnit = nil
             nodeHighlightFrame:ClearAllPoints()
             nodeHighlightFrame:Hide()
         end
@@ -496,6 +503,13 @@ local function attachNodeHighlight(category, icon)
     local f = ensureNodeHighlightFrame()
     local c = ns.Catalog.CATEGORY_COLORS[category] or { r = 1, g = 0.85, b = 0.3 }
     f._anchorPlate = plate
+    local token = nil
+    if type(unitHint) == "string" and unitHint ~= "" and getSafeNamePlateForUnit(unitHint) == plate then
+        token = unitHint
+    elseif type(plate.namePlateUnitToken) == "string" and plate.namePlateUnitToken ~= "" then
+        token = plate.namePlateUnitToken
+    end
+    f._anchorUnit = token
     f:ClearAllPoints()
     f:SetPoint("CENTER", plate, "CENTER", 0, 16)
     f._glow:SetVertexColor(c.r, c.g, c.b, 0.85)
@@ -664,7 +678,7 @@ end
 
 ---@param unit any
 function Vision.OnNamePlateAdded(unit)
-    if ns.Util.IsSecret(unit) or unit ~= "softinteract" then
+    if ns.Util.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
         return
     end
     if not activeHighlight then
@@ -675,15 +689,35 @@ function Vision.OnNamePlateAdded(unit)
         dismissNodeHighlight()
         return
     end
-    attachNodeHighlight(activeHighlight.category, activeHighlight.icon)
+    local plate = getSafeSoftInteractPlate()
+    if not plate then
+        return
+    end
+    if nodeHighlightFrame and nodeHighlightFrame:IsShown() and nodeHighlightFrame._anchorPlate == plate then
+        if not nodeHighlightFrame._anchorUnit and getSafeNamePlateForUnit(unit) == plate then
+            nodeHighlightFrame._anchorUnit = unit
+        end
+        return
+    end
+    attachNodeHighlight(activeHighlight.category, activeHighlight.icon, unit)
 end
 
 ---@param unit any
 function Vision.OnNamePlateRemoved(unit)
-    if ns.Util.IsSecret(unit) or unit ~= "softinteract" then
+    if ns.Util.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
         return
     end
-    dismissNodeHighlight(true)
+    if not nodeHighlightFrame or not nodeHighlightFrame:IsShown() then
+        return
+    end
+    local anchor = nodeHighlightFrame._anchorPlate
+    local matchesUnit = (unit == "softinteract")
+        or (nodeHighlightFrame._anchorUnit ~= nil and nodeHighlightFrame._anchorUnit == unit)
+        or (anchor ~= nil and getSafeNamePlateForUnit(unit) == anchor)
+        or (anchor ~= nil and getSafeSoftInteractPlate() ~= anchor)
+    if matchesUnit then
+        dismissNodeHighlight(true)
+    end
 end
 
 function Vision.Refresh()
@@ -695,7 +729,7 @@ function Vision.Refresh()
             Vision.HideCallout()
         end
     end
-    if nodeHighlightFrame and nodeHighlightFrame:IsShown() then
+    if activeHighlight or (nodeHighlightFrame and nodeHighlightFrame:IsShown()) then
         if db.visionCallout == false or (activeHighlight and not ns.Professions.ShouldShowCategory(activeHighlight.category, db)) then
             dismissNodeHighlight()
         end
