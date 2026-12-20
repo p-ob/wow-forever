@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- Set `SoftTargetIconInteract = 0` while Gather Vision is enabled (restoring the player's previous value on disable/logout) so distant NPCs do not show extra chat-bubble/hearthstone soft-interact icons while `SoftTargetIconGameObject = 1` keeps gathering nodes highlighted.
 - Disabled Harvester proximity alerts and proximity visit tracking while the player is a ghost (corpse-running after death), dismissing any active proximity ring and resuming automatically upon resurrecting.
 - Tightened the default node deduplication radius from 15 yd to 6 yd (with SavedVariables migration for existing profiles) and matched against the nearest node within range so closely-spaced spawns are recorded as separate nodes (#168).
 - Stopped failed harvest attempts (`Requires Mining/Herbalism/Fishing`) from incrementing gather counts or re-broadcasting on repeated clicks; ungathered nodes now display `Gathered: 0` until actually gathered (#169).
