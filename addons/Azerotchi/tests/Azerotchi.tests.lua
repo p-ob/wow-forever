@@ -508,8 +508,8 @@ return function(T)
 
                 local bgTex, bgu1, bgu2, bgv1, bgv2 = ns.Assets.GetBackdropTexCoords("dungeon")
                 T.assertEqual(bgTex, ns.Assets.TEXTURES.backdrops, "uses backdrops texture")
-                T.assertEqual(bgu1, 0.5, "dungeon col 1")
-                T.assertEqual(bgu2, 1.0, "dungeon col 1 end")
+                T.assertEqual(bgu1, 1 / 4, "dungeon col 1")
+                T.assertEqual(bgu2, 2 / 4, "dungeon col 1 end")
                 T.assertEqual(bgv1, 0.5, "dungeon row 1")
                 T.assertEqual(bgv2, 1.0, "dungeon row 1 end")
             end,
@@ -1277,10 +1277,10 @@ return function(T)
                 _G.IsSubmerged = function() return submerge end
                 _G.IsStealthed = function() return stealth end
                 ns.Hooks.PollMovement(950070)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "swimming sets persistent swimming (life preserver)")
-                submerge = true
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "swimming sets unified underwater snorkel reaction")
+                swim, submerge = false, true
                 ns.Hooks.PollMovement(950075)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "diving", "submerged upgrades to diving (bubbles)")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "submerged also triggers unified underwater snorkel reaction")
                 swim, submerge, stealth = false, false, true
                 ns.Hooks.PollMovement(950080)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "stealth", "IsStealthed sets persistent stealth tiptoe")
@@ -1302,14 +1302,26 @@ return function(T)
                 ns.Hooks.HandleEvent("MERCHANT_SHOW")
                 T.assertEqual(#triggered, countAfterMail, "town errand cooldown prevents rapid spam")
 
-                -- 5. Verify new overlay UV coords (4x8 sheet) and animator motions
-                local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("lifering")
+                -- 5. Verify diorama scene layouts, backdrop overrides, and worn props
+                local oTex, _, _, ov1, ov2 = ns.Assets.GetOverlayTexCoords("lifering")
                 T.assertNotNil(oTex, "lifering overlay texture exists")
                 T.assertTrue(ov1 >= 0.5 and ov2 <= 0.75, "lifering maps into row 4 of 4x8 overlay sheet")
                 local anim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
+                anim:TriggerReaction("campfire", 0)
+                local campSnap = anim:Step(0.15)
+                T.assertEqual(campSnap.backdrop, "camp", "campfire switches to twilight camp backdrop")
+                T.assertEqual(campSnap.overlayMode, "scene", "campfire prop is centered in scene")
+                T.assertTrue(campSnap.offsetX < -15, "pet rests to the side of the centered campfire")
+                anim:ClearReaction()
                 anim:TriggerReaction("flight", 0)
-                local snap = anim:Step(0.15)
-                T.assertEqual(snap.overlayId, "wind", "flight reaction renders wind overlay")
+                local flightSnap = anim:Step(0.25)
+                T.assertEqual(flightSnap.backdrop, "sky", "flight switches to sky/clouds backdrop")
+                T.assertEqual(flightSnap.overlayMode, "worn", "flight wears aviator goggles")
+                anim:ClearReaction()
+                anim:TriggerReaction("swimming", 0)
+                local swimSnap = anim:Step(0.25)
+                T.assertEqual(swimSnap.backdrop, "underwater", "swimming switches to underwater kelp backdrop")
+                T.assertEqual(swimSnap.overlayMode, "worn", "swimming wears snorkel mask")
 
                 _G.C_UnitAuras = nil
             end,

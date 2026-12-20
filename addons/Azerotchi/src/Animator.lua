@@ -52,10 +52,14 @@ local function computeMotion(motion, elapsed, frameIndex)
         offsetX = math.sin(elapsed * PI * 2.0) * 4
         offsetY = math.abs(math.sin(elapsed * PI * 4.0)) * 5
         danceFlip = (math.floor(elapsed * 2) % 2) == 1
-    elseif motion == "windswept" then
-        offsetX = math.sin(elapsed * PI * 7.0) * 3.0 - 1.5
-        offsetY = math.sin(elapsed * PI * 3.5) * 2.0 + 2.0
-        overlayOffsetY = math.sin(elapsed * 9.0) * 3.0
+    elseif motion == "soar" then
+        offsetX = math.sin(elapsed * 2.2) * 14.0
+        offsetY = math.sin(elapsed * 4.4) * 5.0 + 6.0
+        overlayOffsetY = math.sin(elapsed * 4.4) * 1.5
+    elseif motion == "swim_float" then
+        offsetX = math.sin(elapsed * 1.5) * 9.0
+        offsetY = math.sin(elapsed * 2.4) * 5.0
+        overlayOffsetY = math.sin(elapsed * 3.0) * 1.5
     elseif motion == "tiptoe" then
         offsetX = math.sin(elapsed * PI * 1.2) * 2.0
         offsetY = -2.0 + math.abs(math.sin(elapsed * PI * 1.2)) * 1.5
@@ -229,15 +233,20 @@ function Animator.Create(opts)
             u2 = u2,
             v1 = v1,
             v2 = v2,
-            offsetX = ox,
-            offsetY = oy,
+            offsetX = ox + (def.petOffsetX or 0),
+            offsetY = oy + (def.petOffsetY or 0),
             tint = def.tint,
+            backdrop = def.backdrop,
             overlayId = def.overlay,
             overlayTexture = ovTex,
             ou1 = ou1,
             ou2 = ou2,
             ov1 = ov1,
             ov2 = ov2,
+            overlayMode = def.overlayMode or "corner",
+            overlayX = def.overlayX or 0,
+            overlayY = def.overlayY or 0,
+            overlaySize = def.overlaySize,
             overlayOffsetY = ovY,
             overlayAlpha = ovAlpha,
             overlayTint = def.overlayTint,
@@ -252,8 +261,12 @@ function Animator.Create(opts)
     ---@param baseY? number
     ---@param overlayBaseX? number
     ---@param overlayBaseY? number
-    function inst:ApplyToTextures(petTex, overlayTex, anchorFrame, baseX, baseY, overlayBaseX, overlayBaseY)
+    ---@param defaultOverlaySize? number
+    ---@return AzerotchiRenderSnapshot
+    function inst:ApplyToTextures(petTex, overlayTex, anchorFrame, baseX, baseY, overlayBaseX, overlayBaseY, defaultOverlaySize)
         local snap = self:GetRenderSnapshot()
+        local bx = baseX or 0
+        local by = baseY or 0
         if petTex then
             petTex:SetTexture(snap.texture)
             petTex:SetTexCoord(snap.u1, snap.u2, snap.v1, snap.v2)
@@ -266,13 +279,17 @@ function Animator.Create(opts)
             end
             if anchorFrame then
                 petTex:ClearAllPoints()
-                petTex:SetPoint("CENTER", anchorFrame, "CENTER", (baseX or 0) + snap.offsetX, (baseY or 0) + snap.offsetY)
+                petTex:SetPoint("CENTER", anchorFrame, "CENTER", bx + snap.offsetX, by + snap.offsetY)
             end
         end
         if overlayTex then
             if snap.overlayTexture then
                 overlayTex:SetTexture(snap.overlayTexture)
                 overlayTex:SetTexCoord(snap.ou1, snap.ou2, snap.ov1, snap.ov2)
+                if overlayTex.SetSize then
+                    local sz = snap.overlaySize or defaultOverlaySize or 26
+                    overlayTex:SetSize(sz, sz)
+                end
                 if overlayTex.SetVertexColor then
                     if snap.overlayTint then
                         overlayTex:SetVertexColor(snap.overlayTint[1], snap.overlayTint[2], snap.overlayTint[3], 1)
@@ -285,19 +302,25 @@ function Animator.Create(opts)
                 end
                 if anchorFrame then
                     overlayTex:ClearAllPoints()
-                    overlayTex:SetPoint(
-                        "CENTER",
-                        anchorFrame,
-                        "CENTER",
-                        (overlayBaseX or 20) + snap.offsetX,
-                        (overlayBaseY or 20) + snap.offsetY + snap.overlayOffsetY
-                    )
+                    local ox, oy
+                    if snap.overlayMode == "worn" then
+                        ox = bx + snap.offsetX + snap.overlayX
+                        oy = by + snap.offsetY + snap.overlayY
+                    elseif snap.overlayMode == "scene" then
+                        ox = snap.overlayX
+                        oy = snap.overlayY + (snap.overlayOffsetY * 0.25)
+                    else
+                        ox = (overlayBaseX or 20) + snap.offsetX
+                        oy = (overlayBaseY or 20) + snap.offsetY + snap.overlayOffsetY
+                    end
+                    overlayTex:SetPoint("CENTER", anchorFrame, "CENTER", ox, oy)
                 end
                 overlayTex:Show()
             else
                 overlayTex:Hide()
             end
         end
+        return snap
     end
 
     return inst

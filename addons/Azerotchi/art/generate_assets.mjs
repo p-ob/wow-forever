@@ -344,11 +344,13 @@ function buildShell() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Zone-Aware Pixel Backdrops (256x256 -> 2x2 grid of 128x128)
+// 2. Zone-Aware & Travel Pixel Backdrops (512x256 -> 4x2 grid of 128x128)
+//    Row 0: forest (0,0), inn (1,0), sky (2,0), ocean (3,0)
+//    Row 1: snow (0,1), dungeon (1,1), underwater (2,1), camp (3,1)
 // ---------------------------------------------------------------------------
 
 function buildBackdrops() {
-  const c = new Canvas(256, 256);
+  const c = new Canvas(512, 256);
 
   // --- (0,0) Forest (Elwynn / Teldrassil) ---
   {
@@ -483,6 +485,172 @@ function buildBackdrops() {
     c.rect(ox, oy + 90, 128, 3, hex("#4c556b"));
     c.rect(ox + 16, oy + 98, 14, 4, hex("#3c6e47"));
     c.rect(ox + 92, oy + 106, 18, 4, hex("#3c6e47"));
+  }
+
+  // --- (2,0) Sky / Flight Path (High above Azeroth clouds & rushing wind) ---
+  {
+    const ox = 256, oy = 0;
+    for (let y = 0; y < 128; y++) {
+      const t = y / 128;
+      c.rect(ox, oy + y, 128, 1, [
+        Math.round(52 + t * 92),
+        Math.round(138 + t * 82),
+        Math.round(235 + t * 18),
+        255,
+      ]);
+    }
+    // Distant tiny mountaintops far below
+    for (let r = 0; r < 26; r++) {
+      c.rect(ox + 26 - r, oy + 102 + r, r * 2 + 1, 1, r < 8 ? hex("#d9f0ff") : hex("#6c9bc7"));
+      c.rect(ox + 98 - r, oy + 106 + r, r * 2 + 1, 1, r < 7 ? hex("#d9f0ff") : hex("#5c8bb8"));
+    }
+    // Fluffy layered clouds
+    const cloud = (cx, cy, rx, ry) => {
+      c.ellipse(ox + cx, oy + cy, rx, ry, hex("#f2faff"));
+      c.ellipse(ox + cx - Math.round(rx * 0.55), oy + cy + 2, Math.round(rx * 0.65), Math.round(ry * 0.75), hex("#d6eeff"));
+      c.ellipse(ox + cx + Math.round(rx * 0.55), oy + cy + 2, Math.round(rx * 0.6), Math.round(ry * 0.75), hex("#ffffff"));
+    };
+    cloud(28, 28, 18, 7);
+    cloud(98, 42, 20, 8);
+    cloud(56, 98, 28, 9);
+    cloud(112, 108, 22, 8);
+    // Crisp horizontal wind-speed streaks
+    c.rect(ox + 8, oy + 52, 34, 2, [255, 255, 255, 190]);
+    c.rect(ox + 72, oy + 66, 44, 2, [255, 255, 255, 200]);
+    c.rect(ox + 16, oy + 78, 26, 2, [215, 244, 255, 180]);
+    c.rect(ox + 54, oy + 20, 28, 1, [255, 255, 255, 170]);
+  }
+
+  // --- (3,0) Ocean / Boat Deck (Sparkling sea waves & wooden ship rail) ---
+  {
+    const ox = 384, oy = 0;
+    // Bright sea sky
+    for (let y = 0; y < 62; y++) {
+      const t = y / 62;
+      c.rect(ox, oy + y, 128, 1, [
+        Math.round(88 + t * 80),
+        Math.round(176 + t * 50),
+        Math.round(240 + t * 10),
+        255,
+      ]);
+    }
+    // Warm sun & clouds
+    c.ellipse(ox + 102, oy + 24, 10, 10, hex("#fff2a6"));
+    c.ellipse(ox + 102, oy + 24, 16, 16, [255, 238, 140, 55]);
+    c.ellipse(ox + 34, oy + 26, 16, 6, hex("#ffffff"));
+    // Deep sparkling sea
+    for (let y = 62; y < 104; y++) {
+      const t = (y - 62) / 42;
+      c.rect(ox, oy + y, 128, 1, [
+        Math.round(28 + t * 14),
+        Math.round(108 + t * 38),
+        Math.round(178 + t * 24),
+        255,
+      ]);
+    }
+    // Whitecap wave crests
+    for (let wx = 6; wx < 120; wx += 26) {
+      c.rect(ox + wx, oy + 72, 12, 2, hex("#b8e8ff"));
+      c.rect(ox + wx + 10, oy + 86, 14, 2, hex("#d6f4ff"));
+    }
+    // Wooden ship deck & railing at bottom
+    c.rect(ox, oy + 96, 128, 4, hex("#8a582e"));
+    c.rect(ox, oy + 95, 128, 1, hex("#b37844"));
+    for (let px = 12; px < 128; px += 24) {
+      c.rect(ox + px, oy + 100, 4, 10, hex("#6b4220"));
+    }
+    c.rect(ox, oy + 108, 128, 20, hex("#7d4f28"));
+    c.rect(ox, oy + 108, 128, 2, hex("#9e6839"));
+  }
+
+  // --- (2,1) Underwater (Sunbeams, swaying kelp & sandy seafloor) ---
+  {
+    const ox = 256, oy = 128;
+    // Deep ocean gradient
+    for (let y = 0; y < 104; y++) {
+      const t = y / 104;
+      c.rect(ox, oy + y, 128, 1, [
+        Math.round(32 - t * 18),
+        Math.round(156 - t * 68),
+        Math.round(196 - t * 56),
+        255,
+      ]);
+    }
+    // Shimmering wavy water surface at top
+    c.rect(ox, oy, 128, 8, hex("#7be6ff"));
+    for (let wx = 0; wx < 128; wx += 16) {
+      c.ellipse(ox + wx + 8, oy + 8, 9, 3, hex("#59d4f5"));
+    }
+    // Diagonal sunbeams streaming down
+    for (let y = 8; y < 100; y++) {
+      const shift = Math.round((y - 8) * 0.25);
+      c.rect(ox + 22 + shift, oy + y, 10, 1, [160, 245, 255, 36]);
+      c.rect(ox + 66 + shift, oy + y, 14, 1, [160, 245, 255, 32]);
+    }
+    // Sandy seafloor
+    c.rect(ox, oy + 100, 128, 28, hex("#c9b079"));
+    c.rect(ox, oy + 100, 128, 3, hex("#e3cc96"));
+    c.ellipse(ox + 30, oy + 114, 8, 3, hex("#a88e59"));
+    c.ellipse(ox + 92, oy + 112, 10, 3, hex("#b39962"));
+    // Swaying green kelp fronds on left and right edges
+    const drawKelp = (kx, h) => {
+      for (let i = 0; i < h; i++) {
+        const sway = Math.round(Math.sin(i * 0.28) * 3);
+        c.rect(ox + kx + sway, oy + 104 - i, 4, 2, i % 6 < 3 ? hex("#288a5c") : hex("#3cb371"));
+      }
+    };
+    drawKelp(12, 56);
+    drawKelp(22, 38);
+    drawKelp(106, 52);
+    drawKelp(116, 36);
+    // Tiny ambient background bubbles
+    c.rect(ox + 18, oy + 32, 3, 3, [200, 250, 255, 160]);
+    c.rect(ox + 104, oy + 26, 2, 2, [200, 250, 255, 160]);
+    c.rect(ox + 88, oy + 52, 3, 3, [200, 250, 255, 140]);
+  }
+
+  // --- (3,1) Campfire Night (Starry twilight meadow + warm centered firelight pool) ---
+  {
+    const ox = 384, oy = 128;
+    // Starry twilight indigo sky
+    for (let y = 0; y < 84; y++) {
+      const t = y / 84;
+      c.rect(ox, oy + y, 128, 1, [
+        Math.round(18 + t * 24),
+        Math.round(22 + t * 26),
+        Math.round(52 + t * 34),
+        255,
+      ]);
+    }
+    // Twinkling pixel stars & crescent moon
+    const stars = [[14, 14], [38, 22], [62, 12], [88, 26], [112, 16], [24, 38], [76, 34]];
+    for (const [sx, sy] of stars) {
+      c.rect(ox + sx, oy + sy, 2, 2, hex("#fff5cc"));
+    }
+    c.ellipse(ox + 104, oy + 22, 7, 7, hex("#ffe999"));
+    c.ellipse(ox + 107, oy + 20, 6, 6, hex("#1c2244"));
+    // Silhouetted night pine trees
+    const nightPine = (tx, ty, h) => {
+      c.rect(ox + tx - 2, oy + ty, 4, 10, hex("#1c1a24"));
+      for (let i = 0; i < 3; i++) {
+        const w = Math.round(h * 0.42 - i * 3);
+        const top = ty - h + i * Math.round(h * 0.28);
+        for (let r = 0; r < 14; r++) {
+          const span = Math.max(1, Math.round((r / 14) * w));
+          c.rect(ox + tx - span, oy + top + r, span * 2 + 1, 1, hex("#162926"));
+        }
+      }
+    };
+    nightPine(16, 82, 36);
+    nightPine(110, 84, 38);
+    nightPine(94, 80, 26);
+    // Night meadow ground
+    c.rect(ox, oy + 84, 128, 44, hex("#213829"));
+    c.rect(ox, oy + 84, 128, 3, hex("#2e4f38"));
+    // Warm amber firelight glow centered on ground (where the animated campfire sits!)
+    c.ellipse(ox + 68, oy + 96, 44, 24, [255, 130, 35, 55]);
+    c.ellipse(ox + 68, oy + 98, 28, 14, [255, 175, 65, 85]);
+    c.ellipse(ox + 68, oy + 100, 14, 7, [255, 220, 120, 110]);
   }
 
   return c;
@@ -694,19 +862,24 @@ function buildOverlays() {
     t.rect(22, 6, 2, 2, hex("#ffae2b"));
   });
 
-  // 17: wind (Flight path windswept streaks)
+  // 17: wind (Aviator goggles + streaming scarf/wind for flight paths!)
   cell(17, (t) => {
-    // Fast horizontal wind streaks + curl
-    t.rect(5, 9, 17, 2, hex("#d6f4ff"));
-    t.rect(20, 7, 4, 2, hex("#9be2ff"));
-    t.rect(22, 9, 2, 3, hex("#9be2ff"));
-    t.rect(4, 15, 22, 3, hex("#ffffff"));
-    t.rect(7, 21, 15, 2, hex("#8cd3ff"));
-    t.rect(20, 22, 4, 2, hex("#66bfff"));
-    t.rect(18, 24, 3, 2, hex("#66bfff"));
+    // Leather strap
+    t.rect(4, 13, 24, 4, hex("#6e4423"));
+    // Brass aviator goggles lenses
+    t.ellipse(11, 15, 5, 5, hex("#d9a236"));
+    t.ellipse(21, 15, 5, 5, hex("#d9a236"));
+    t.ellipse(11, 15, 3, 3, hex("#7be3ff"));
+    t.ellipse(21, 15, 3, 3, hex("#7be3ff"));
+    t.rect(9, 13, 2, 2, hex("#ffffff"));
+    t.rect(19, 13, 2, 2, hex("#ffffff"));
+    // Wind-blown red scarf tail + speed streak
+    t.rect(2, 22, 12, 3, hex("#e64545"));
+    t.rect(4, 25, 10, 2, hex("#ff7373"));
+    t.rect(16, 24, 12, 2, hex("#d6f6ff"));
   });
 
-  // 18: lifering (Boat / swimming orange life preserver)
+  // 18: lifering (Boat orange & white life preserver worn around pet)
   cell(18, (t) => {
     for (let y = 5; y <= 27; y++) {
       for (let x = 5; x <= 27; x++) {
@@ -722,16 +895,21 @@ function buildOverlays() {
     t.rect(10, 8, 3, 2, hex("#ff9966"));
   });
 
-  // 19: bubbles (Underwater diving air bubbles)
+  // 19: bubbles (Underwater snorkel mask + yellow snorkel tube + rising bubbles!)
   cell(19, (t) => {
-    const bubble = (cx, cy, r) => {
-      t.ellipse(cx, cy, r, r, hex("#59c8ff"));
-      t.ellipse(cx, cy, Math.max(1, r - 1), Math.max(1, r - 1), hex("#9be6ff"));
-      t.rect(cx - Math.max(1, r - 2), cy - Math.max(1, r - 2), 2, 2, hex("#ffffff"));
-    };
-    bubble(12, 21, 5);
-    bubble(21, 14, 4);
-    bubble(14, 9, 3);
+    // Diving mask frame & aqua glass
+    t.rect(6, 14, 16, 9, hex("#2b6cb0"));
+    t.rect(8, 16, 12, 5, hex("#8ce8ff"));
+    t.rect(9, 17, 4, 2, hex("#ffffff"));
+    // Yellow snorkel tube curving up the right side
+    t.rect(21, 8, 3, 14, hex("#ffd233"));
+    t.rect(21, 6, 5, 3, hex("#ff6e26"));
+    t.rect(18, 20, 5, 3, hex("#ffd233"));
+    // Rising air bubbles above snorkel
+    t.ellipse(25, 4, 2, 2, hex("#b8f2ff"));
+    t.rect(24, 3, 1, 1, hex("#ffffff"));
+    t.ellipse(15, 7, 2, 2, hex("#9be6ff"));
+    t.rect(10, 10, 2, 2, hex("#d6f8ff"));
   });
 
   // 20: stealth (Shadow puff + sneaky eyes)

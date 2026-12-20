@@ -323,9 +323,6 @@ function Hooks.GetPersistentReaction()
     if state.isSick then
         return "sick"
     end
-    if state.isSubmerged then
-        return "diving"
-    end
     if state.onBoat then
         return "boat"
     end
@@ -655,17 +652,15 @@ function Hooks.PollMovement(now)
     local onTaxi = (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
     local landedFromTaxi = state.onTaxi and not onTaxi
     local isSwimming = (type(IsSwimming) == "function" and IsSwimming() == true)
-    local isSubmerged = (type(IsSubmerged) == "function" and IsSubmerged() == true)
+        or (type(IsSubmerged) == "function" and IsSubmerged() == true)
     local isStealthed = (not state.inCombat) and (type(IsStealthed) == "function" and IsStealthed() == true)
 
     local persistentChanged = (onTaxi ~= state.onTaxi)
         or (isSwimming ~= state.isSwimming)
-        or (isSubmerged ~= state.isSubmerged)
         or (isStealthed ~= state.isStealthed)
 
     state.onTaxi = onTaxi
     state.isSwimming = isSwimming
-    state.isSubmerged = isSubmerged
     state.isStealthed = isStealthed
 
     if persistentChanged then
