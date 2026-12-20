@@ -666,5 +666,38 @@ return function(T)
                 _G.Settings = nil
             end,
         },
+        {
+            name = "paginates Menagerie beyond 5 pets and clears transient reactions when switching or emptying",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 60000 })
+                for i = 1, 7 do
+                    ns.Store.AdoptEgg("gryphon", "Pet" .. tostring(i), 60000)
+                end
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Pagination reaches page 2 and clamps out-of-range pages
+                ns.MenagerieUI.Show()
+                T.assertEqual(ns.MenagerieUI.GetPage(), 1, "starts on page 1")
+                ns.MenagerieUI.SetPage(2)
+                T.assertEqual(ns.MenagerieUI.GetPage(), 2, "navigates to page 2 for pets 6-7")
+                ns.MenagerieUI.SetPage(99)
+                T.assertEqual(ns.MenagerieUI.GetPage(), 2, "clamps to max page")
+
+                -- Active reaction clears when switching to a different companion
+                ns.ShellUI.TriggerReaction("evolve", 5.0)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "evolve", "playing evolve")
+                local pets = ns.Store.ListPets()
+                ns.Store.SetActivePet(pets[1].id, 60010)
+                ns.ShellUI.Refresh()
+                T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "evolve", "cleared outgoing reaction on switch")
+
+                -- Disabling shared mode on an alt with no pet resets empty shell cleanly
+                ns.Store.SetSharedMode(false, 60020, "NewAlt-Forever")
+                _G.UnitName = function() return "NewAlt" end
+                ns.Store.Init(60020)
+                ns.ShellUI.Refresh()
+                T.assertEqual(ns.ShellUI.GetAnimator().species, "mystery", "empty state resets to generic mystery egg")
+            end,
+        },
     })
 end

@@ -15,6 +15,7 @@ local shellFrame = nil
 local badgeFrame = nil
 local animator = nil
 local currentBackdrop = "forest"
+local renderedPetId = nil
 
 local screenBgTex = nil
 local petTex = nil
@@ -305,7 +306,11 @@ local function buildShellFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         ns.Sim.Feed(pet, nil, now)
         ShellUI.TriggerReaction("eat")
-        ShellUI.Refresh()
+        if ns.OnPetUpdated then
+            ns.OnPetUpdated(pet, nil)
+        else
+            ShellUI.Refresh()
+        end
     end)
 
     createShellButton(f, 0, -86, 28, "Pet / Boop", "Give your companion a gentle boop (+Mood).", function()
@@ -319,7 +324,11 @@ local function buildShellFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         ns.Sim.Pet(pet, now)
         ShellUI.TriggerReaction("pet_boop")
-        ShellUI.Refresh()
+        if ns.OnPetUpdated then
+            ns.OnPetUpdated(pet, nil)
+        else
+            ShellUI.Refresh()
+        end
     end)
 
     createShellButton(f, 40, -78, 28, "Nap / Menagerie", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Menagerie & Settings.", function(_, button)
@@ -337,7 +346,11 @@ local function buildShellFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         ns.Sim.Nap(pet, nil, now)
         ShellUI.TriggerReaction("sleep", 3.5)
-        ShellUI.Refresh()
+        if ns.OnPetUpdated then
+            ns.OnPetUpdated(pet, nil)
+        else
+            ShellUI.Refresh()
+        end
     end)
 
     -- Rim utility buttons (Menagerie left, Minimize right)
@@ -473,11 +486,32 @@ function ShellUI.Refresh()
     end
     local pet = ns.Store.GetActivePet()
     if not pet then
+        renderedPetId = nil
         if nameText then nameText:SetText("Adopt an Egg!") end
         if stageText then stageText:SetText("") end
         if badgeLabel then badgeLabel:SetText("Adopt an Egg") end
+        if badgeIconTex then
+            local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("badge_egg")
+            if oTex then
+                badgeIconTex:SetTexture(oTex)
+                badgeIconTex:SetTexCoord(ou1, ou2, ov1, ov2)
+            end
+        end
         if growthBarFill then growthBarFill:SetWidth(1) end
+        if pipFullness then
+            pipFullness:SetColorTexture(0.25, 0.28, 0.36, 0.6)
+            pipFullness:SetWidth(1)
+        end
+        if pipEnergy then
+            pipEnergy:SetColorTexture(0.25, 0.28, 0.36, 0.6)
+            pipEnergy:SetWidth(1)
+        end
+        if pipMood then
+            pipMood:SetColorTexture(0.25, 0.28, 0.36, 0.6)
+            pipMood:SetWidth(1)
+        end
         if animator then
+            animator:ClearReaction()
             animator.species = "mystery"
             animator.stage = "egg"
             animator:SetBaseState("idle")
@@ -487,8 +521,14 @@ function ShellUI.Refresh()
     end
 
     if animator then
+        if renderedPetId ~= pet.id then
+            animator:ClearReaction()
+            renderedPetId = pet.id
+        end
         animator:SyncFromPet(pet)
         animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26)
+    else
+        renderedPetId = pet.id
     end
 
     if nameText then

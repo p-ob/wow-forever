@@ -6,10 +6,15 @@ local _, ns = ...
 local MenagerieUI = {}
 ns.MenagerieUI = MenagerieUI
 
-local MAX_VISIBLE_ROWS = 5
+local PAGE_SIZE = 5
 local frame = nil
 local petRows = {}
 local emptyLabel = nil
+local pageBar = nil
+local prevBtn = nil
+local nextBtn = nil
+local pageLabel = nil
+local currentPage = 1
 
 ---@param parent any
 ---@param y number
@@ -75,7 +80,7 @@ function MenagerieUI.Init()
         return
     end
     frame = CreateFrame("Frame", "AzerotchiMenagerieFrame", UIParent)
-    frame:SetSize(376, 304)
+    frame:SetSize(376, 330)
     frame:SetPoint("CENTER", UIParent, "CENTER", -220, 20)
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -122,9 +127,45 @@ function MenagerieUI.Init()
     emptyLabel:SetText("Your Menagerie is empty. Adopt an egg below!")
 
     petRows = {}
-    for i = 1, MAX_VISIBLE_ROWS do
+    for i = 1, PAGE_SIZE do
         petRows[i] = createPetRow(frame, -40 - ((i - 1) * 44))
     end
+
+    -- Pagination controls (shown automatically when more than PAGE_SIZE pets exist)
+    pageBar = CreateFrame("Frame", nil, frame)
+    pageBar:SetSize(348, 22)
+    pageBar:SetPoint("BOTTOM", frame, "BOTTOM", 0, 48)
+
+    prevBtn = CreateFrame("Button", nil, pageBar)
+    prevBtn:SetSize(64, 20)
+    prevBtn:SetPoint("LEFT", pageBar, "LEFT", 0, 0)
+    local prevBg = prevBtn:CreateTexture(nil, "BACKGROUND")
+    prevBg:SetAllPoints(prevBtn)
+    prevBg:SetColorTexture(0.16, 0.24, 0.39, 0.95)
+    local prevTxt = prevBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    prevTxt:SetPoint("CENTER", prevBtn, "CENTER", 0, 0)
+    prevTxt:SetText("< Prev")
+    prevBtn:SetScript("OnClick", function()
+        MenagerieUI.SetPage(currentPage - 1)
+    end)
+
+    nextBtn = CreateFrame("Button", nil, pageBar)
+    nextBtn:SetSize(64, 20)
+    nextBtn:SetPoint("RIGHT", pageBar, "RIGHT", 0, 0)
+    local nextBg = nextBtn:CreateTexture(nil, "BACKGROUND")
+    nextBg:SetAllPoints(nextBtn)
+    nextBg:SetColorTexture(0.16, 0.24, 0.39, 0.95)
+    local nextTxt = nextBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nextTxt:SetPoint("CENTER", nextBtn, "CENTER", 0, 0)
+    nextTxt:SetText("Next >")
+    nextBtn:SetScript("OnClick", function()
+        MenagerieUI.SetPage(currentPage + 1)
+    end)
+
+    pageLabel = pageBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    pageLabel:SetPoint("CENTER", pageBar, "CENTER", 0, 0)
+    pageLabel:SetText("Page 1 / 1")
+    pageBar:Hide()
 
     -- Bottom action bar: Adopt New Egg + Native Settings
     local adoptBtn = CreateFrame("Button", nil, frame)
@@ -160,12 +201,36 @@ function MenagerieUI.Init()
     frame:Hide()
 end
 
+---@param page integer
+function MenagerieUI.SetPage(page)
+    local pets = ns.Store.ListPets()
+    local totalPages = math.max(1, math.ceil(#pets / PAGE_SIZE))
+    if page < 1 then
+        page = 1
+    elseif page > totalPages then
+        page = totalPages
+    end
+    currentPage = page
+    MenagerieUI.Refresh()
+end
+
+---@return integer
+function MenagerieUI.GetPage()
+    return currentPage
+end
+
 function MenagerieUI.Refresh()
     if not frame then
         return
     end
     local pets = ns.Store.ListPets()
     local activeId = ns.Store.GetActivePetId()
+    local totalPages = math.max(1, math.ceil(#pets / PAGE_SIZE))
+    if currentPage > totalPages then
+        currentPage = totalPages
+    elseif currentPage < 1 then
+        currentPage = 1
+    end
 
     if emptyLabel then
         if #pets == 0 then
@@ -175,9 +240,10 @@ function MenagerieUI.Refresh()
         end
     end
 
-    for i = 1, MAX_VISIBLE_ROWS do
+    local startIdx = (currentPage - 1) * PAGE_SIZE
+    for i = 1, PAGE_SIZE do
         local row = petRows[i]
-        local pet = pets[i]
+        local pet = pets[startIdx + i]
         if pet then
             row.petId = pet.id
             local info = ns.Species.Get(pet.species)
@@ -208,6 +274,17 @@ function MenagerieUI.Refresh()
         else
             row.petId = nil
             row.frame:Hide()
+        end
+    end
+
+    if pageBar then
+        if totalPages > 1 then
+            if pageLabel then
+                pageLabel:SetText("Page " .. tostring(currentPage) .. " / " .. tostring(totalPages))
+            end
+            pageBar:Show()
+        else
+            pageBar:Hide()
         end
     end
 end

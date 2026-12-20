@@ -217,6 +217,8 @@ AzerotchiDB = nil
 
 ---@class AzerotchiMenagerieUIModule
 ---@field Init fun()
+---@field SetPage fun(page: integer)
+---@field GetPage fun(): integer
 ---@field Refresh fun()
 ---@field Show fun()
 ---@field Hide fun()
