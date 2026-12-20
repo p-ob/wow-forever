@@ -18,6 +18,13 @@ local state = {
     chkMinimized = nil,
     scaleButtons = {},
     calmButtons = {},
+    perchButtons = {},
+}
+
+local PERCH_OPTIONS = {
+    { value = "multi", label = "Explore UI" },
+    { value = "actionbar", label = "Action Bar" },
+    { value = "bottom", label = "Screen Bottom" },
 }
 
 local SCALE_OPTIONS = {
@@ -176,11 +183,29 @@ local function buildCanvasPanel()
     end
 
     -- Section 3: Display & Quick Actions
+    local perchLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    perchLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -252)
+    perchLbl:SetText("Roaming Perch (where companion walks when uncontained):")
+
+    state.perchButtons = {}
+    for i = 1, #PERCH_OPTIONS do
+        local opt = PERCH_OPTIONS[i]
+        local ctl = createPillButton(p, PAD + (i - 1) * 102, -270, 96, opt.label, function()
+            ns.Store.GetSettings().roamPerch = opt.value
+            if ns.RoamUI and ns.RoamUI.IsUncontained() then
+                ns.RoamUI.HopToPerch()
+            end
+            SettingsUI.Refresh()
+        end)
+        ctl.value = opt.value
+        state.perchButtons[i] = ctl
+    end
+
     local secDisp = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secDisp:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -262)
+    secDisp:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -308)
     secDisp:SetText("Display")
 
-    state.chkMinimized = createCheckbox(p, PAD, -284, "Minimize Shell to Compact Badge", function(checked)
+    state.chkMinimized = createCheckbox(p, PAD, -330, "Minimize Shell to Compact Badge", function(checked)
         if ns.ShellUI then
             ns.ShellUI.SetMinimized(checked)
         else
@@ -189,13 +214,13 @@ local function buildCanvasPanel()
     end)
 
     local scaleLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -316)
+    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -362)
     scaleLbl:SetText("Shell Scale:")
 
     state.scaleButtons = {}
     for i = 1, #SCALE_OPTIONS do
         local opt = SCALE_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 78 + (i - 1) * 58, -312, 52, opt.label, function()
+        local ctl = createPillButton(p, PAD + 78 + (i - 1) * 58, -358, 52, opt.label, function()
             ns.Store.GetSettings().shellScale = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyScale() end
             SettingsUI.Refresh()
@@ -205,11 +230,11 @@ local function buildCanvasPanel()
     end
 
     -- Quick Action Buttons
-    createPillButton(p, PAD, -356, 130, "Open Menagerie", function()
+    createPillButton(p, PAD, -400, 130, "Open Menagerie", function()
         if ns.MenagerieUI then ns.MenagerieUI.Show() end
     end)
 
-    createPillButton(p, PAD + 140, -356, 130, "Reset Shell Position", function()
+    createPillButton(p, PAD + 140, -400, 130, "Reset Shell Position", function()
         local s = ns.Store.GetSettings()
         s.point = nil
         s.relPoint = nil
@@ -276,6 +301,10 @@ function SettingsUI.Refresh()
     for i = 1, #state.calmButtons do
         local ctl = state.calmButtons[i]
         ctl.SetActive((s.calmCooldownSec or 180) == ctl.value)
+    end
+    for i = 1, #state.perchButtons do
+        local ctl = state.perchButtons[i]
+        ctl.SetActive((s.roamPerch or "multi") == ctl.value)
     end
 end
 

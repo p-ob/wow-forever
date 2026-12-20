@@ -6,10 +6,20 @@ local _, ns = ...
 local RoamUI = {}
 ns.RoamUI = RoamUI
 
-local ROAM_MIN_X = -260
-local ROAM_MAX_X = 260
-local ROAM_Y = 34
 local WALK_SPEED = 36
+local HOP_DURATION = 0.65
+local HOP_ARC_HEIGHT = 48
+local PERCH_STAY_SECONDS = 22.0
+local PERCH_PAD_X = 24
+local MIN_PERCH_WIDTH = 72
+local FALLBACK_Y = 34
+
+local PERCH_SOURCES = {
+    { id = "actionbar", label = "Action Bar", frames = { "MainActionBar", "MainMenuBar", "ElvUI_Bar1", "BT4Bar1", "DominosFrame1" } },
+    { id = "chat", label = "Chat Frame", frames = { "SquawkerMainFrame", "ChatFrame1" } },
+    { id = "player", label = "Player Frame", frames = { "PlayerFrame" } },
+    { id = "minimap", label = "Minimap", frames = { "MinimapCluster", "Minimap" } },
+}
 
 local REACTION_BUBBLES = {
     eat = "*munch*",
@@ -44,12 +54,214 @@ local state = {
     initialized = false,
     uncontained = false,
     calmSince = nil,
-    posX = 0,
+    posX = 480,
+    posY = FALLBACK_Y,
     facing = 1,
     walking = true,
     phaseRemaining = 4.0,
+    perchRemaining = PERCH_STAY_SECONDS,
     bubbleRemaining = 0,
+    currentPerch = nil,
+    hop = nil,
 }
+
+---@return number uiW, number uiH, number uiScale
+local function getUIBounds()
+    local uiScale = 1.0
+    local uiW = 1280
+    local uiH = 720
+    if UIParent then
+        if type(UIParent.GetEffectiveScale) == "function" then
+            local s = UIParent:GetEffectiveScale()
+            if type(s) == "number" and s > 0 then uiScale = s end
+        end
+        if type(UIParent.GetWidth) == "function" then
+            local w = UIParent:GetWidth()
+            if type(w) == "number" and w > 0 then uiW = w end
+        end
+        if type(UIParent.GetHeight) == "function" then
+            local h = UIParent:GetHeight()
+            if type(h) == "number" and h > 0 then uiH = h end
+        end
+    end
+    return uiW, uiH, uiScale
+end
+
+---@param frameName string
+---@param uiW number
+---@param uiH number
+---@param uiScale number
+---@return number? minX, number? maxX, number? topY
+local function measureFrameTopPerch(frameName, uiW, uiH, uiScale)
+    local f = _G[frameName]
+    if type(f) ~= "table" then
+        return nil, nil, nil
+    end
+    if type(f.IsShown) == "function" and f:IsShown() ~= true then
+        return nil, nil, nil
+    end
+    if type(f.GetLeft) ~= "function" or type(f.GetRight) ~= "function" or type(f.GetTop) ~= "function" then
+        return nil, nil, nil
+    end
+
+    local okL, left = pcall(f.GetLeft, f)
+    local okR, right = pcall(f.GetRight, f)
+    local okT, top = pcall(f.GetTop, f)
+    if not (okL and okR and okT) or type(left) ~= "number" or type(right) ~= "number" or type(top) ~= "number" then
+        return nil, nil, nil
+    end
+
+    local fScale = uiScale
+    if type(f.GetEffectiveScale) == "function" then
+        local okS, s = pcall(f.GetEffectiveScale, f)
+        if okS and type(s) == "number" and s > 0 then
+            fScale = s
+        end
+    end
+    local ratio = fScale / uiScale
+    local x1 = left * ratio
+    local x2 = right * ratio
+    local yTop = top * ratio
+
+    if (x2 - x1) < MIN_PERCH_WIDTH then
+        return nil, nil, nil
+    end
+    if yTop < 16 or yTop > (uiH - 72) then
+        return nil, nil, nil
+    end
+
+    local minX = ns.Sim.Clamp(x1 + PERCH_PAD_X, 36, uiW - 36)
+    local maxX = ns.Sim.Clamp(x2 - PERCH_PAD_X, minX, uiW - 36)
+    return minX, maxX, yTop
+end
+
+---Discovers all currently visible UI surfaces (Action Bar, Chat Frame, Player Frame, Minimap, Screen Bottom).
+---@return AzerotchiPerch[]
+function RoamUI.DiscoverPerches()
+    local uiW, uiH, uiScale = getUIBounds()
+    ---@type AzerotchiPerch[]
+    local found = {}
+
+    for i = 1, #PERCH_SOURCES do
+        local src = PERCH_SOURCES[i]
+        for j = 1, #src.frames do
+            local minX, maxX, yTop = measureFrameTopPerch(src.frames[j], uiW, uiH, uiScale)
+            if minX and maxX and yTop then
+                found[#found + 1] = {
+                    id = src.id,
+                    label = src.label,
+                    minX = minX,
+                    maxX = maxX,
+                    y = yTop,
+                }
+                break
+            end
+        end
+    end
+
+    -- Always include Screen Bottom as a safe fallback perch.
+    found[#found + 1] = {
+        id = "bottom",
+        label = "Screen Bottom",
+        minX = math.max(36, (uiW * 0.5) - 260),
+        maxX = math.min(uiW - 36, (uiW * 0.5) + 260),
+        y = FALLBACK_Y,
+    }
+    return found
+end
+
+---@param perches AzerotchiPerch[]
+---@param desiredId? string
+---@return AzerotchiPerch
+local function selectTargetPerch(perches, desiredId)
+    if desiredId then
+        for i = 1, #perches do
+            if perches[i].id == desiredId then
+                return perches[i]
+            end
+        end
+    end
+
+    local mode = ns.Store.GetSettings().roamPerch or "multi"
+    if mode == "bottom" then
+        return perches[#perches]
+    end
+    if mode == "actionbar" then
+        for i = 1, #perches do
+            if perches[i].id == "actionbar" then
+                return perches[i]
+            end
+        end
+        return perches[#perches]
+    end
+
+    -- "multi" (Explore UI): prefer cycling to a different visible perch when possible.
+    local curId = state.currentPerch and state.currentPerch.id or nil
+    if #perches > 1 and curId then
+        local candidates = {}
+        for i = 1, #perches do
+            if perches[i].id ~= curId then
+                candidates[#candidates + 1] = perches[i]
+            end
+        end
+        if #candidates > 0 then
+            local pick = candidates[math.random(1, #candidates)]
+            return pick
+        end
+    end
+    return perches[1]
+end
+
+local function applyRoamPosition()
+    if not roamFrame then
+        return
+    end
+    roamFrame:ClearAllPoints()
+    roamFrame:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", state.posX, state.posY)
+end
+
+---@return string
+function RoamUI.GetCurrentPerchId()
+    return (state.currentPerch and state.currentPerch.id) or "bottom"
+end
+
+---Starts a smooth parabolic hop to another discovered UI perch (or a specific perchId).
+---@param perchId? string
+---@return boolean
+function RoamUI.HopToPerch(perchId)
+    local perches = RoamUI.DiscoverPerches()
+    local target = selectTargetPerch(perches, perchId)
+    if not target then
+        return false
+    end
+
+    local targetX = (target.minX + target.maxX) * 0.5
+    if not state.uncontained or not state.currentPerch then
+        state.currentPerch = target
+        state.posX = targetX
+        state.posY = target.y
+        state.perchRemaining = PERCH_STAY_SECONDS
+        applyRoamPosition()
+        return true
+    end
+
+    state.hop = {
+        fromX = state.posX,
+        fromY = state.posY,
+        toX = targetX,
+        toY = target.y,
+        targetPerch = target,
+        elapsed = 0,
+        duration = HOP_DURATION,
+    }
+    state.facing = (targetX >= state.posX) and 1 or -1
+    if animator then
+        animator:SetFacing(state.facing)
+        animator:SetBaseState("happy")
+    end
+    RoamUI.ShowBubble("*hop!*", 1.2)
+    return true
+end
 
 ---@return boolean allowed
 ---@return string? reason
@@ -128,7 +340,7 @@ end
 local function buildRoamFrame()
     local f = CreateFrame("Button", "AzerotchiRoamFrame", UIParent)
     f:SetSize(64, 64)
-    f:SetPoint("BOTTOM", UIParent, "BOTTOM", state.posX, ROAM_Y)
+    f:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", state.posX, state.posY)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     if f.RegisterForClicks then
@@ -184,6 +396,9 @@ local function buildRoamFrame()
         local pet = ns.Store.GetActivePet()
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(pet and pet.name or "Azerotchi", 1, 0.88, 0.45)
+        if state.currentPerch then
+            GameTooltip:AddLine("Perching on: " .. state.currentPerch.label, 0.72, 0.88, 1.0)
+        end
         GameTooltip:AddLine("Left-click: Pet / Boop", 0.9, 0.93, 0.98)
         GameTooltip:AddLine("Right-click: Return to shell", 0.9, 0.93, 0.98)
         GameTooltip:Show()
@@ -227,12 +442,19 @@ function RoamUI.LetOut(manual)
         return true, nil
     end
 
+    local perches = RoamUI.DiscoverPerches()
+    local initialPerch = selectTargetPerch(perches, nil)
+    state.currentPerch = initialPerch
+    state.posX = (initialPerch.minX + initialPerch.maxX) * 0.5
+    state.posY = initialPerch.y
+    state.hop = nil
+
     state.uncontained = true
     state.walking = true
     state.phaseRemaining = 4.0
+    state.perchRemaining = PERCH_STAY_SECONDS
     if roamFrame then
-        roamFrame:ClearAllPoints()
-        roamFrame:SetPoint("BOTTOM", UIParent, "BOTTOM", state.posX, ROAM_Y)
+        applyRoamPosition()
         roamFrame:Show()
     end
     RoamUI.Refresh()
@@ -249,6 +471,7 @@ end
 function RoamUI.Contain(reason, now)
     local wasOut = state.uncontained
     state.uncontained = false
+    state.hop = nil
     state.bubbleRemaining = 0
     if animator then
         animator:ClearReaction()
@@ -280,7 +503,6 @@ end
 
 ---@param now? number
 function RoamUI.OnCombatEnd(now)
-    -- Start the anti-yo-yo calm timer from the moment combat ends.
     state.calmSince = now or ns.Store.Now()
 end
 
@@ -298,7 +520,6 @@ end
 
 ---@param now? number
 function RoamUI.OnInstanceClear(now)
-    -- Dungeon fully cleared! Pop out to celebrate unless Contained Mode Only is enabled.
     state.calmSince = now or ns.Store.Now()
     local ok = RoamUI.LetOut(false)
     if ok then
@@ -306,7 +527,6 @@ function RoamUI.OnInstanceClear(now)
     end
 end
 
----Checks the anti-yo-yo calm cooldown and releases the pet automatically once calm enough.
 ---@param now? number
 ---@return boolean released
 function RoamUI.CheckCalmTimer(now)
@@ -373,8 +593,50 @@ function RoamUI.Step(dt)
         end
     end
 
+    -- Handle active parabolic jump between UI perches!
+    if state.hop then
+        state.hop.elapsed = state.hop.elapsed + dt
+        local t = ns.Sim.Clamp(state.hop.elapsed / state.hop.duration, 0, 1)
+        local arc = math.sin(t * math.pi) * HOP_ARC_HEIGHT
+        state.posX = state.hop.fromX + (state.hop.toX - state.hop.fromX) * t
+        state.posY = state.hop.fromY + (state.hop.toY - state.hop.fromY) * t + arc
+        applyRoamPosition()
+
+        if t >= 1 then
+            state.currentPerch = state.hop.targetPerch
+            state.posX = state.hop.toX
+            state.posY = state.hop.toY
+            state.hop = nil
+            state.walking = true
+            state.phaseRemaining = 4.0
+            state.perchRemaining = PERCH_STAY_SECONDS
+            animator:SetBaseState("walk")
+            applyRoamPosition()
+        end
+
+        animator:Step(dt)
+        animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+        return
+    end
+
     local hasReaction = animator.activeReaction ~= nil
     if not hasReaction then
+        -- In Explore UI ("multi") mode, periodically hop to another visible UI component!
+        local mode = ns.Store.GetSettings().roamPerch or "multi"
+        if mode == "multi" then
+            state.perchRemaining = state.perchRemaining - dt
+            if state.perchRemaining <= 0 then
+                state.perchRemaining = PERCH_STAY_SECONDS
+                local perches = RoamUI.DiscoverPerches()
+                if #perches > 1 then
+                    RoamUI.HopToPerch()
+                    animator:Step(dt)
+                    animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+                    return
+                end
+            end
+        end
+
         state.phaseRemaining = state.phaseRemaining - dt
         if state.phaseRemaining <= 0 then
             state.walking = not state.walking
@@ -388,18 +650,20 @@ function RoamUI.Step(dt)
         end
 
         if state.walking then
+            local perch = state.currentPerch
+            local minX = perch and perch.minX or 380
+            local maxX = perch and perch.maxX or 900
             state.posX = state.posX + (state.facing * WALK_SPEED * dt)
-            if state.posX >= ROAM_MAX_X then
-                state.posX = ROAM_MAX_X
+            if state.posX >= maxX then
+                state.posX = maxX
                 state.facing = -1
-            elseif state.posX <= ROAM_MIN_X then
-                state.posX = ROAM_MIN_X
+            elseif state.posX <= minX then
+                state.posX = minX
                 state.facing = 1
             end
             animator:SetFacing(state.facing)
             animator:SetBaseState("walk")
-            roamFrame:ClearAllPoints()
-            roamFrame:SetPoint("BOTTOM", UIParent, "BOTTOM", state.posX, ROAM_Y)
+            applyRoamPosition()
         end
     end
 

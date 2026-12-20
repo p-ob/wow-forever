@@ -9,6 +9,7 @@
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"
+---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"
 ---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"hatch"|"evolve"
 
@@ -61,6 +62,7 @@
 ---@field containedOnly boolean
 ---@field autoContainInCombat boolean
 ---@field calmCooldownSec number
+---@field roamPerch AzerotchiRoamPerchMode
 ---@field minimized boolean
 ---@field shellScale number
 ---@field point? string
@@ -213,8 +215,18 @@ AzerotchiDB = nil
 ---@field SetRoamHidden fun(hidden: boolean)
 ---@field Refresh fun()
 
+---@class AzerotchiPerch
+---@field id string
+---@field label string
+---@field minX number
+---@field maxX number
+---@field y number
+
 ---@class AzerotchiRoamUIModule
 ---@field Init fun()
+---@field DiscoverPerches fun(): AzerotchiPerch[]
+---@field GetCurrentPerchId fun(): string
+---@field HopToPerch fun(perchId?: string): boolean
 ---@field CanLeaveShell fun(): boolean, string?
 ---@field IsUncontained fun(): boolean
 ---@field GetCalmSince fun(): number?

@@ -978,5 +978,54 @@ return function(T)
                 _G.GetInstanceInfo = nil
             end,
         },
+        {
+            name = "discovers multiple visible UI perches (Action Bar, Chat Frame) and hops cleanly between them",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 600000 })
+                local pet = ns.Store.AdoptEgg("murloc", "Bloop", 600000)
+                pet.stage = "baby"
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Mock visible MainActionBar and SquawkerMainFrame (isolate from other suites' globals)
+                local prevPlayer, prevCluster, prevMinimap = _G.PlayerFrame, _G.MinimapCluster, _G.Minimap
+                _G.PlayerFrame = nil
+                _G.MinimapCluster = nil
+                _G.Minimap = nil
+                _G.MainActionBar = {
+                    IsShown = function() return true end,
+                    GetLeft = function() return 400 end,
+                    GetRight = function() return 880 end,
+                    GetTop = function() return 90 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                }
+                _G.SquawkerMainFrame = {
+                    IsShown = function() return true end,
+                    GetLeft = function() return 20 end,
+                    GetRight = function() return 360 end,
+                    GetTop = function() return 260 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                }
+
+                local perches = ns.RoamUI.DiscoverPerches()
+                T.assertEqual(#perches, 3, "discovered actionbar + chat + bottom fallback")
+                T.assertEqual(perches[1].id, "actionbar", "actionbar perch discovered")
+                T.assertEqual(perches[2].id, "chat", "chat perch discovered")
+
+                T.assertTrue(ns.RoamUI.LetOut(false), "released onto first perch")
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "actionbar", "starts perched on action bar")
+
+                -- Parabolic hop over to Chat Frame
+                T.assertTrue(ns.RoamUI.HopToPerch("chat"), "initiated hop to chat frame")
+                ns.RoamUI.Step(0.35)
+                ns.RoamUI.Step(0.40)
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "chat", "landed cleanly on top of chat frame")
+
+                _G.MainActionBar = nil
+                _G.SquawkerMainFrame = nil
+                _G.PlayerFrame = prevPlayer
+                _G.MinimapCluster = prevCluster
+                _G.Minimap = prevMinimap
+            end,
+        },
     })
 end
