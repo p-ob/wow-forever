@@ -58,7 +58,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         ns.Store.Init()
         ns.Commands.Register()
     elseif event == "PLAYER_LOGIN" then
-        local pet = ns.Store.GetActivePet()
+        local pet = ns.Store.ActivateSessionPet()
         if pet then
             local result = ns.Store.TickActivePet()
             ns.OnPetUpdated(pet, result)

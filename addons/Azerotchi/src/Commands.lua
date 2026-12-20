@@ -112,7 +112,10 @@ function Commands.Handle(msg)
             return
         end
         local now = ns.Store.Now()
-        ns.Store.TickActivePet(now)
+        local tickResult = ns.Store.TickActivePet(now)
+        if ns.OnPetUpdated then
+            ns.OnPetUpdated(pet, tickResult)
+        end
         if cmd == "feed" then
             ns.Sim.Feed(pet, nil, now)
             ns.Print("You tossed " .. pet.name .. " a tasty snack! (Fullness: " .. math.floor(pet.fullness + 0.5) .. "%)")

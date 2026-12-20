@@ -261,9 +261,98 @@ return function(T)
                 T.assertEqual(ns.Store.GetActivePet("Jaina-Forever").id, p1.id, "Jaina still has Ember")
             end,
         },
+        {
+            name = "handles secret UnitName safely without branching before issecretvalue",
+            fn = function()
+                local ns = loadAzerotchi({ playerName = "Aeloria", realmName = "Forever" })
+                -- Prime cached char key out of combat.
+                T.assertEqual(ns.Store.GetCharKey(), "Aeloria-Forever", "caches normal char key")
+
+                local secretToken = {}
+                _G.issecretvalue = function(v)
+                    return v == secretToken
+                end
+                _G.UnitName = function()
+                    return secretToken
+                end
+                T.assertEqual(ns.Store.GetCharKey(), "Aeloria-Forever", "falls back to cached char key when secret")
+            end,
+        },
+        {
+            name = "resumes paused pets on login with zero decay while preserving offline decay for last active pet",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 10000 })
+                local pA = ns.Store.AdoptEgg("gryphon", "Sky", 10000, "CharA-Forever")
+                local pB = ns.Store.AdoptEgg("wyvern", "Fang", 10000, "CharB-Forever")
+                pA.stage = "baby"
+                pB.stage = "baby"
+
+                -- CharB enables shared mode (uses Fang), parking Sky.
+                ns.Store.SetSharedMode(true, 10000, "CharB-Forever")
+                -- 3 hours later, CharB disables shared mode.
+                env.setNow(10000 + 3 * 3600)
+                ns.Store.SetSharedMode(false, env.getNow(), "CharB-Forever")
+
+                -- CharA logs in after another 2 hours: Sky was paused, so zero decay on resume!
+                env.setNow(10000 + 5 * 3600)
+                local resumed = ns.Store.ActivateSessionPet(env.getNow(), "CharA-Forever")
+                T.assertEqual(resumed.id, pA.id, "resumed Sky for CharA")
+                ns.Store.TickActivePet(env.getNow(), { charKey = "CharA-Forever" })
+                T.assertEqual(pA.fullness, 100, "paused pet incurs zero decay on login resume")
+
+                -- Now CharA logs out and logs back in 2 hours later: Sky WAS the last active pet, so offline decay applies.
+                env.setNow(env.getNow() + 2 * 3600)
+                ns.Store.ActivateSessionPet(env.getNow(), "CharA-Forever")
+                ns.Store.TickActivePet(env.getNow(), { charKey = "CharA-Forever" })
+                T.assertTrue(pA.fullness < 100, "last active pet accrues legitimate offline decay on relog")
+            end,
+        },
+        {
+            name = "ticks outgoing pet on switch/adopt and does not reset lastTickAt when re-selecting active pet",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 10000 })
+                local p1 = ns.Store.AdoptEgg("gryphon", "Sky", 10000, "CharA-Forever")
+                local p2 = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "CharA-Forever")
+                p1.stage = "baby"
+                p2.stage = "baby"
+                p2.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+
+                -- Re-selecting the already-active pet after 1 hour must NOT wipe lastTickAt.
+                env.setNow(10000 + 3600)
+                ns.Store.SetActivePet(p2.id, env.getNow(), "CharA-Forever")
+                T.assertEqual(p2.lastTickAt, 10000, "re-selecting active pet preserves lastTickAt")
+
+                -- Switching to p1 ticks outgoing p2 first (which evolves p2 to adult!) and pauses p2.
+                ns.Store.SetActivePet(p1.id, env.getNow(), "CharA-Forever")
+                T.assertEqual(p2.stage, "adult", "outgoing pet ticked and evolved before switch")
+                T.assertTrue(p2.paused, "outgoing pet marked paused")
+                T.assertFalse(p1.paused, "newly active pet unpaused")
+            end,
+        },
     })
 
     T.suite("Azerotchi Slash Commands", {
+        {
+            name = "forwards pre-care tick hatch announcement during /tchi feed",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 20000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 20000)
+                pet.growthXP = ns.Sim.STAGE_BABY_XP - 5
+
+                -- 1 hour later, passive growth crosses STAGE_BABY_XP during pre-care tick.
+                env.setNow(20000 + 3600)
+                ns.Commands.Handle("feed")
+
+                T.assertEqual(pet.stage, "baby", "pet hatched during pre-care tick")
+                local sawHatchMsg = false
+                for i = 1, #env.printed do
+                    if string.find(env.printed[i], "hatched into a baby", 1, true) then
+                        sawHatchMsg = true
+                    end
+                end
+                T.assertTrue(sawHatchMsg, "announced hatch from pre-care tick")
+            end,
+        },
         {
             name = "adopts, feeds, pets, naps, lists, and switches companions via /tchi",
             fn = function()

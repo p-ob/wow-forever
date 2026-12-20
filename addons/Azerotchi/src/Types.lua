@@ -32,6 +32,7 @@
 ---@field energy number
 ---@field mood number
 ---@field isGrumpy boolean
+---@field paused boolean
 ---@field createdAt number
 ---@field lastTickAt number
 ---@field lastPetAt number
@@ -69,6 +70,7 @@
 ---@field pets table<string, AzerotchiPet>
 ---@field petOrder string[]
 ---@field sharedPetId? string
+---@field lastActivePetId? string
 ---@field activeByChar table<string, string>
 
 ---@type AzerotchiDB?
@@ -114,6 +116,7 @@ AzerotchiDB = nil
 ---@field AdoptEgg fun(speciesChoice: AzerotchiEggChoice, name?: string, now?: number, charKey?: string): AzerotchiPet
 ---@field SetActivePet fun(petId: string, now?: number, charKey?: string): boolean
 ---@field SetSharedMode fun(enabled: boolean, now?: number, charKey?: string): boolean
+---@field ActivateSessionPet fun(now?: number, charKey?: string): AzerotchiPet?
 ---@field TickActivePet fun(now?: number, opts?: { faction?: string, resting?: boolean, charKey?: string }): AzerotchiTickResult?
 ---@field Reset fun(now?: number): AzerotchiDB
 

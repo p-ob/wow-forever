@@ -19,21 +19,43 @@ function Store.Now()
     return 0
 end
 
+local cachedCharKey = nil
+
+---@param v any
+---@return boolean
+local function isSecret(v)
+    return type(issecretvalue) == "function" and issecretvalue(v) == true
+end
+
 ---@return string
 function Store.GetCharKey()
-    local name = type(UnitName) == "function" and UnitName("player") or nil
-    local realm = type(GetRealmName) == "function" and GetRealmName() or nil
-    if type(issecretvalue) == "function" then
-        if issecretvalue(name) then
-            name = nil
-        end
-        if issecretvalue(realm) then
-            realm = nil
-        end
+    local name = nil
+    if type(UnitName) == "function" then
+        name = UnitName("player")
     end
-    name = (type(name) == "string" and name ~= "") and name or "Unknown"
-    realm = (type(realm) == "string" and realm ~= "") and realm or "Realm"
-    return name .. "-" .. realm
+    local realm = nil
+    if type(GetRealmName) == "function" then
+        realm = GetRealmName()
+    end
+
+    if isSecret(name) then
+        name = nil
+    end
+    if isSecret(realm) then
+        realm = nil
+    end
+
+    if type(name) == "string" and name ~= "" and type(realm) == "string" and realm ~= "" then
+        cachedCharKey = name .. "-" .. realm
+        return cachedCharKey
+    end
+    if cachedCharKey then
+        return cachedCharKey
+    end
+
+    local safeName = (type(name) == "string" and name ~= "") and name or "Unknown"
+    local safeRealm = (type(realm) == "string" and realm ~= "") and realm or "Realm"
+    return safeName .. "-" .. safeRealm
 end
 
 ---@return AzerotchiSettings
@@ -61,6 +83,7 @@ local function defaultDB()
         pets = {},
         petOrder = {},
         sharedPetId = nil,
+        lastActivePetId = nil,
         activeByChar = {},
     }
 end
@@ -85,6 +108,12 @@ local function normalizeDB(db)
     end
     if type(db.pets) ~= "table" then
         db.pets = {}
+    else
+        for _, pet in pairs(db.pets) do
+            if type(pet) == "table" and pet.paused == nil then
+                pet.paused = false
+            end
+        end
     end
     if type(db.petOrder) ~= "table" then
         db.petOrder = {}
@@ -94,19 +123,92 @@ local function normalizeDB(db)
     end
 end
 
+---@return string?
+local function getPlayerFaction()
+    if type(UnitFactionGroup) == "function" then
+        local f = UnitFactionGroup("player")
+        if not isSecret(f) and type(f) == "string" then
+            return f
+        end
+    end
+    return nil
+end
+
+---@return boolean
+local function isPlayerResting()
+    if type(IsResting) == "function" then
+        return IsResting() == true
+    end
+    return false
+end
+
+---Ticks a pet at `now` and notifies `ns.OnPetUpdated` if a transition occurred.
+---@param pet AzerotchiPet
+---@param now number
+---@param opts? { faction?: string, resting?: boolean }
+---@return AzerotchiTickResult
+local function tickPetAndNotify(pet, now, opts)
+    local faction = (opts and opts.faction) or getPlayerFaction()
+    local resting = opts and opts.resting
+    if resting == nil then
+        resting = isPlayerResting()
+    end
+    local result = ns.Sim.TickPet(pet, now, {
+        faction = faction,
+        resting = resting,
+    })
+    if ns.OnPetUpdated then
+        ns.OnPetUpdated(pet, result)
+    end
+    return result
+end
+
+---Resumes a pet if it was paused (or was not the last active session pet) without
+---charging paused elapsed time, while preserving legitimate offline decay for the
+---pet that remained active across sessions.
+---@param now? number
+---@param charKey? string
+---@return AzerotchiPet?
+function Store.ActivateSessionPet(now, charKey)
+    local db = Store.GetDB()
+    local ts = now or Store.Now()
+    local active = Store.GetActivePet(charKey)
+
+    if db.lastActivePetId and (not active or db.lastActivePetId ~= active.id) then
+        local prevSessionPet = db.pets[db.lastActivePetId]
+        if prevSessionPet then
+            prevSessionPet.paused = true
+        end
+    end
+
+    if not active then
+        db.lastActivePetId = nil
+        return nil
+    end
+
+    local wasSameActiveSession = (db.lastActivePetId == active.id) and (active.paused ~= true)
+    if not wasSameActiveSession then
+        -- Pet was paused in the Menagerie or belongs to a different character than the last session.
+        active.lastTickAt = ts
+        active.paused = false
+    elseif not active.lastTickAt or active.lastTickAt == 0 then
+        active.lastTickAt = ts
+    end
+
+    db.lastActivePetId = active.id
+    return active
+end
+
 ---@param now? number
 ---@return AzerotchiDB
 function Store.Init(now)
+    cachedCharKey = nil
     if type(AzerotchiDB) ~= "table" then
         AzerotchiDB = defaultDB()
     else
         normalizeDB(AzerotchiDB)
     end
-    -- Ensure active pet timestamp is initialized if needed.
-    local active = Store.GetActivePet()
-    if active and (not active.lastTickAt or active.lastTickAt == 0) then
-        active.lastTickAt = now or Store.Now()
-    end
+    Store.ActivateSessionPet(now)
     return AzerotchiDB
 end
 
@@ -182,6 +284,15 @@ end
 function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local db = Store.GetDB()
     local ts = now or Store.Now()
+
+    local outgoing = Store.GetActivePet(charKey)
+    if outgoing then
+        if outgoing.paused ~= true then
+            tickPetAndNotify(outgoing, ts)
+        end
+        outgoing.paused = true
+    end
+
     local id = "pet-" .. tostring(db.nextPetNum)
     db.nextPetNum = db.nextPetNum + 1
 
@@ -191,6 +302,7 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
         species = speciesChoice,
         now = ts,
     })
+    pet.paused = false
 
     db.pets[id] = pet
     db.petOrder[#db.petOrder + 1] = id
@@ -204,11 +316,13 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     if not db.sharedPetId then
         db.sharedPetId = id
     end
+    db.lastActivePetId = id
 
     return pet
 end
 
----Switches the active pet. The newly activated pet's lastTickAt is stamped to `now`
+---Switches the active pet. Ticks any outgoing active pet first so elapsed active time
+---is never discarded, marks it paused, and resumes the newly activated pet at `now`
 ---so inactive pets sitting in the Menagerie pause cleanly with zero decay.
 ---@param petId string
 ---@param now? number
@@ -223,10 +337,25 @@ function Store.SetActivePet(petId, now, charKey)
 
     local ts = now or Store.Now()
     local prev = Store.GetActivePet(charKey)
-    if prev and prev.id ~= target.id then
-        prev.lastTickAt = ts
+
+    if prev and prev.id == target.id then
+        -- Already active: never reset lastTickAt (which would suppress decay/growth).
+        if target.paused then
+            target.paused = false
+            target.lastTickAt = ts
+        end
+        db.lastActivePetId = target.id
+        return true
     end
 
+    if prev then
+        if prev.paused ~= true then
+            tickPetAndNotify(prev, ts)
+        end
+        prev.paused = true
+    end
+
+    target.paused = false
     target.lastTickAt = ts
 
     if db.settings.sharedPet then
@@ -235,6 +364,7 @@ function Store.SetActivePet(petId, now, charKey)
         local key = charKey or Store.GetCharKey()
         db.activeByChar[key] = petId
     end
+    db.lastActivePetId = target.id
     return true
 end
 
@@ -245,9 +375,14 @@ end
 function Store.SetSharedMode(enabled, now, charKey)
     local db = Store.GetDB()
     local ts = now or Store.Now()
+    local wantShared = enabled == true
     local current = Store.GetActivePet(charKey)
 
-    db.settings.sharedPet = enabled == true
+    if db.settings.sharedPet == wantShared then
+        return db.settings.sharedPet
+    end
+
+    db.settings.sharedPet = wantShared
     if db.settings.sharedPet then
         if current then
             db.sharedPetId = current.id
@@ -257,9 +392,24 @@ function Store.SetSharedMode(enabled, now, charKey)
     end
 
     local nextActive = Store.GetActivePet(charKey)
-    if nextActive then
-        nextActive.lastTickAt = ts
+    if current and (not nextActive or nextActive.id ~= current.id) then
+        if current.paused ~= true then
+            tickPetAndNotify(current, ts)
+        end
+        current.paused = true
     end
+
+    if nextActive then
+        local changedPet = (not current) or (nextActive.id ~= current.id)
+        if changedPet or nextActive.paused then
+            nextActive.paused = false
+            nextActive.lastTickAt = ts
+        end
+        db.lastActivePetId = nextActive.id
+    else
+        db.lastActivePetId = nil
+    end
+
     return db.settings.sharedPet
 end
 
@@ -275,16 +425,18 @@ function Store.TickActivePet(now, opts)
     end
 
     local ts = now or Store.Now()
-    local faction = opts and opts.faction or nil
-    if not faction and type(UnitFactionGroup) == "function" then
-        local f = UnitFactionGroup("player")
-        if type(f) == "string" then
-            faction = f
-        end
+    if pet.paused then
+        pet.paused = false
+        pet.lastTickAt = ts
     end
+
+    local db = Store.GetDB()
+    db.lastActivePetId = pet.id
+
+    local faction = (opts and opts.faction) or getPlayerFaction()
     local resting = opts and opts.resting
-    if resting == nil and type(IsResting) == "function" then
-        resting = IsResting() == true
+    if resting == nil then
+        resting = isPlayerResting()
     end
 
     return ns.Sim.TickPet(pet, ts, {

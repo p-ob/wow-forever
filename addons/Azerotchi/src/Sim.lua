@@ -120,6 +120,7 @@ function Sim.CreatePet(opts)
         energy = 100,
         mood = 100,
         isGrumpy = false,
+        paused = false,
         createdAt = now,
         lastTickAt = now,
         lastPetAt = 0,
