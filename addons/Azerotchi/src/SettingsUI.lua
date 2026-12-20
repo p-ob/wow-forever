@@ -165,6 +165,9 @@ local function buildCanvasPanel()
 
     state.chkAutoContain = createCheckbox(p, PAD, -172, "Auto-Contain in Combat (zip back into shell on combat pull)", function(checked)
         ns.Store.GetSettings().autoContainInCombat = checked
+        if checked and ns.RoamUI and ns.Hooks and ns.Hooks.IsInCombat() then
+            ns.RoamUI.Contain("combat")
+        end
     end)
 
     local calmLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

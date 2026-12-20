@@ -1027,5 +1027,62 @@ return function(T)
                 _G.Minimap = prevMinimap
             end,
         },
+        {
+            name = "handles combat reload, queued dungeon clear, persistent sick sync, and roaming evolution",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 700000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 700000)
+                pet.stage = "baby"
+                pet.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- /reload mid-combat: InCombatLockdown() blocks LetOut even without PLAYER_REGEN_DISABLED
+                _G.InCombatLockdown = function() return true end
+                local okReload, reasonReload = ns.RoamUI.LetOut(true)
+                T.assertFalse(okReload, "blocks roam when InCombatLockdown is true")
+                T.assertEqual(reasonReload, "combat", "reason is combat")
+
+                -- Dungeon clear while still in combat queues celebration until combat ends
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetInstanceInfo = function() return "The Deadmines", "party", 1, "Normal", 5, 0, false, 36 end
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                ns.Hooks.HandleEvent("LFG_COMPLETION_REWARD")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "waits for combat to drop before popping out")
+
+                _G.InCombatLockdown = function() return false end
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "immediately pops out once combat drops")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "dungeon_clear", "plays queued dungeon_clear")
+
+                -- Evolving while roaming triggers evolve on RoamUI animator
+                ns.RoamUI.GetAnimator():ClearReaction()
+                pet.stage = "baby"
+                pet.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+                local res = ns.Sim.AddGrowthXP(pet, 20, "questing", 700010, "Alliance")
+                ns.OnPetUpdated(pet, res)
+                T.assertEqual(pet.stage, "adult", "evolved to adult")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "evolve", "roaming animator plays evolve")
+
+                -- Persistent sick state acquired inside shell syncs when letting pet out
+                ns.RoamUI.Contain("manual")
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return false end }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function() return nil end,
+                    GetDebuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = "Poison", dispelName = "Poison" } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertTrue(ns.RoamUI.LetOut(true), "let out while sick")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "sick", "synced persistent sick reaction onto RoamUI")
+
+                _G.InCombatLockdown = nil
+                _G.IsInInstance = nil
+                _G.GetInstanceInfo = nil
+                _G.C_Secrets = nil
+                _G.C_UnitAuras = nil
+            end,
+        },
     })
 end

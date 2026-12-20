@@ -53,6 +53,7 @@ local renderedPetId = nil
 local state = {
     initialized = false,
     uncontained = false,
+    pendingDungeonClear = false,
     calmSince = nil,
     posX = 480,
     posY = FALLBACK_Y,
@@ -443,7 +444,10 @@ function RoamUI.LetOut(manual)
     end
     RoamUI.Refresh()
     syncShellVisibility()
-    if manual then
+    local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+    if persistent then
+        RoamUI.TriggerReaction(persistent, 0)
+    elseif manual then
         RoamUI.TriggerReaction("wave", 2.5)
     end
     return true, nil
@@ -457,6 +461,9 @@ function RoamUI.Contain(reason, now)
     state.uncontained = false
     state.hop = nil
     state.bubbleRemaining = 0
+    if reason == "setting" then
+        state.pendingDungeonClear = false
+    end
     if animator then
         animator:ClearReaction()
     end
@@ -473,6 +480,10 @@ function RoamUI.Contain(reason, now)
     end
     if wasOut then
         syncShellVisibility()
+        local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+        if persistent and ns.ShellUI then
+            ns.ShellUI.TriggerReaction(persistent, 0)
+        end
     end
 end
 
@@ -487,12 +498,21 @@ end
 
 ---@param now? number
 function RoamUI.OnCombatEnd(now)
-    state.calmSince = now or ns.Store.Now()
+    local ts = now or ns.Store.Now()
+    state.calmSince = ts
+    if state.pendingDungeonClear then
+        state.pendingDungeonClear = false
+        local ok = RoamUI.LetOut(false)
+        if ok then
+            RoamUI.TriggerReaction("dungeon_clear", 6.0)
+        end
+    end
 end
 
 ---@param now? number
 function RoamUI.OnInstanceStateChanged(now)
     if ns.Hooks and ns.Hooks.IsInstanceContainmentActive() then
+        state.pendingDungeonClear = false
         if state.uncontained then
             RoamUI.Contain("instance", now)
         end
@@ -505,9 +525,13 @@ end
 ---@param now? number
 function RoamUI.OnInstanceClear(now)
     state.calmSince = now or ns.Store.Now()
-    local ok = RoamUI.LetOut(false)
+    local ok, reason = RoamUI.LetOut(false)
     if ok then
+        state.pendingDungeonClear = false
         RoamUI.TriggerReaction("dungeon_clear", 6.0)
+    elseif reason == "combat" then
+        -- Queue finale until combat drops so it plays immediately without waiting the full calm cooldown.
+        state.pendingDungeonClear = true
     end
 end
 
@@ -563,10 +587,18 @@ function RoamUI.Step(dt)
     if not state.uncontained or not animator or not roamFrame then
         return
     end
-    local pet = ns.Store.GetActivePet()
-    if not pet or pet.stage == "egg" then
-        RoamUI.Contain("egg")
+    local allowed, reason = RoamUI.CanLeaveShell()
+    if not allowed then
+        RoamUI.Contain(reason)
         return
+    end
+    local pet = ns.Store.GetActivePet()
+    if not pet then
+        RoamUI.Contain("no_pet")
+        return
+    end
+    if renderedPetId ~= pet.id then
+        RoamUI.Refresh()
     end
 
     if state.bubbleRemaining > 0 then

@@ -14,17 +14,19 @@ end
 ---@param pet? AzerotchiPet
 ---@param result? AzerotchiTickResult
 function ns.OnPetUpdated(pet, result)
+    local didHatch = false
+    local didEvolve = false
     if pet and result then
         if result.hatched then
+            didHatch = true
             local info = ns.Species.Get(pet.species)
             local label = (info and info.name) or tostring(pet.species)
             ns.Print(pet.name .. " hatched into a baby " .. label .. "!")
-            if ns.ShellUI then ns.ShellUI.TriggerReaction("hatch") end
         elseif result.evolved then
+            didEvolve = true
             local info = ns.Species.Get(pet.species)
             local label = (info and info.name) or tostring(pet.species)
             ns.Print(pet.name .. " grew into an adult " .. label .. "!")
-            if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
         end
         if result.becameGrumpy then
             ns.Print(pet.name .. " is feeling grumpy. Toss them a snack or a quick pet!")
@@ -35,6 +37,13 @@ function ns.OnPetUpdated(pet, result)
     end
     if ns.RoamUI then
         ns.RoamUI.Refresh()
+    end
+    if didHatch then
+        if ns.ShellUI then ns.ShellUI.TriggerReaction("hatch") end
+        if ns.RoamUI then ns.RoamUI.TriggerReaction("hatch") end
+    elseif didEvolve then
+        if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
+        if ns.RoamUI then ns.RoamUI.TriggerReaction("evolve") end
     end
     if ns.MenagerieUI and ns.MenagerieUI.IsShown() then
         ns.MenagerieUI.Refresh()

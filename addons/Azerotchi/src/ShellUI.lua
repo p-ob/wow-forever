@@ -386,13 +386,15 @@ local function buildShellFrame()
         end
     end)
 
-    -- Live animation stepper (only runs while shell is visible and pet is inside)
+    -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
     f:SetScript("OnUpdate", function(_, dt)
-        if not animator or roamHidden then
+        if not animator then
             return
         end
         animator:Step(dt)
-        animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26)
+        if not roamHidden then
+            animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26)
+        end
     end)
 
     f:Hide()
@@ -442,7 +444,7 @@ function ShellUI.TriggerReaction(reactionId, durationOverride)
         return
     end
     animator:TriggerReaction(reactionId, durationOverride)
-    if shellFrame and petTex then
+    if shellFrame and petTex and not roamHidden then
         animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26)
     end
 end

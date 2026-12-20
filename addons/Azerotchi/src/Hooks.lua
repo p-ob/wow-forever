@@ -292,7 +292,25 @@ end
 
 ---@return boolean
 function Hooks.IsInCombat()
-    return state.inCombat == true
+    if state.inCombat == true then
+        return true
+    end
+    if type(InCombatLockdown) == "function" and InCombatLockdown() == true then
+        return true
+    end
+    return false
+end
+
+---Returns any active persistent reaction ("death" or "sick") so ShellUI/RoamUI can sync across transitions.
+---@return AzerotchiReactionId?
+function Hooks.GetPersistentReaction()
+    if state.isDead then
+        return "death"
+    end
+    if state.isSick then
+        return "sick"
+    end
+    return nil
 end
 
 ---Scans player buffs & debuffs out of combat (secret-safe) to mirror eating, drinking, and sickness.
@@ -646,6 +664,7 @@ function Hooks.Init()
         return
     end
     state.registered = true
+    state.inCombat = (type(InCombatLockdown) == "function" and InCombatLockdown() == true)
 
     local f = CreateFrame("Frame")
     for i = 1, #HOOK_EVENTS do
