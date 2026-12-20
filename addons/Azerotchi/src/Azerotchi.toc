@@ -17,5 +17,6 @@ ShellUI.lua
 AdoptionUI.lua
 MenagerieUI.lua
 SettingsUI.lua
+Hooks.lua
 Commands.lua
 Init.lua

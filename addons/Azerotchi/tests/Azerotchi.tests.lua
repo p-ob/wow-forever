@@ -133,6 +133,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/SettingsUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/Hooks.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Init.lua", "Azerotchi", ns)
 
@@ -697,6 +698,151 @@ return function(T)
                 ns.Store.Init(60020)
                 ns.ShellUI.Refresh()
                 T.assertEqual(ns.ShellUI.GetAnimator().species, "mystery", "empty state resets to generic mystery egg")
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Gameplay Mirroring & Dungeon Hooks", {
+        {
+            name = "mirrors eating and drinking buffs out of combat and respects secret-value guards",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 100000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 100000)
+                pet.stage = "baby"
+                pet.fullness = 40
+                pet.energy = 50
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                local secretToken = {}
+                _G.issecretvalue = function(v) return v == secretToken end
+                _G.InCombatLockdown = function() return false end
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return false end }
+
+                -- Secret aura name must not throw or trigger eat
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = secretToken } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertEqual(pet.fullness, 40, "secret aura ignored safely")
+
+                -- Food buff triggers eat reaction & restores fullness
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = "Food" } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertTrue(pet.fullness > 40, "food buff fed companion")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "eat", "triggered eat animation")
+
+                -- Drink buff triggers drink reaction & restores energy (after clearing eat)
+                ns.ShellUI.GetAnimator():ClearReaction()
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = "Drink" } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertTrue(pet.energy > 50, "drink buff restored energy")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "drink", "triggered drink animation")
+
+                -- When C_Secrets marks auras secret, CheckPlayerAuras skips cleanly
+                local beforeFull = pet.fullness
+                env.setNow(100050)
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return true end }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertEqual(pet.fullness, beforeFull, "skips aura scan when C_Secrets marks auras secret")
+
+                _G.issecretvalue = nil
+                _G.C_Secrets = nil
+                _G.C_UnitAuras = nil
+                _G.InCombatLockdown = nil
+            end,
+        },
+        {
+            name = "reacts to death/resurrect, quests, level-ups, emotes, fishing loot, and movement",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 200000 })
+                local pet = ns.Store.AdoptEgg("mystery", "Spark", 200000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Death -> scared, Resurrect -> clears death and waves
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "death", "frightened on death")
+                ns.Hooks.HandleEvent("PLAYER_ALIVE")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "wave", "relieved wave on rez")
+
+                -- Emotes (/thanks and /dance) only mirror player's own emotes
+                ns.ShellUI.GetAnimator():ClearReaction()
+                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "Thrall thanks you.")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "ignores other players' emotes")
+                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "You thank Thrall.")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "thanks", "mirrors /thanks")
+
+                env.setNow(200010)
+                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "You burst into dance.")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dance", "mirrors /dance")
+
+                -- Fishing loot awards fishing weight for Mystery Egg
+                ns.ShellUI.GetAnimator():ClearReaction()
+                ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "You receive loot: [Raw Brilliant Smallfish].")
+                T.assertTrue(pet.weights.fishing > 0, "fishing loot adds fishing Mystery Egg weight")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "fishing", "triggers fishing reaction")
+
+                -- Quest turn-in awards questing XP and quest_complete celebration
+                ns.Hooks.HandleEvent("QUEST_TURNED_IN", 101, 500, 100)
+                T.assertTrue(pet.weights.questing >= 22, "quest turn-in adds questing weight")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "quest_complete", "triggers quest_complete")
+
+                -- Falling movement check
+                ns.ShellUI.GetAnimator():ClearReaction()
+                _G.IsFalling = function() return true end
+                ns.Hooks.PollMovement(200020)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "triggers falling reaction")
+                _G.IsFalling = nil
+            end,
+        },
+        {
+            name = "enforces instance containment until dungeon clear and updates zone backdrops",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 300000 })
+                ns.Store.AdoptEgg("whelpling", "Ember", 300000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Snow zone backdrop
+                _G.IsInInstance = function() return false, "none" end
+                _G.IsResting = function() return false end
+                _G.GetRealZoneText = function() return "Dun Morogh" end
+                ns.Hooks.HandleEvent("ZONE_CHANGED_NEW_AREA")
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "snow", "Dun Morogh -> snow backdrop")
+                T.assertFalse(ns.Hooks.IsInstanceContainmentActive(), "not contained outside instance")
+
+                -- Enter dungeon -> dungeon backdrop + strict instance containment
+                _G.IsInInstance = function() return true, "party" end
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "dungeon", "instance -> dungeon backdrop")
+                T.assertTrue(ns.Hooks.IsInstanceContainmentActive(), "strictly contained inside dungeon")
+
+                -- Mid-dungeon boss kill cheers inside shell without lifting containment
+                ns.Hooks.HandleEvent("ENCOUNTER_END", 9999, "Mid Boss", 1, 5, 1)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "boss_kill", "mid-boss triggers boss_kill")
+                T.assertTrue(ns.Hooks.IsInstanceContainmentActive(), "still contained after mid-boss")
+
+                -- Final boss (VanCleef 1081) or LFG_COMPLETION_REWARD triggers dungeon_clear & lifts containment
+                local clearedCallbackFired = false
+                ns.Hooks.OnInstanceClear = function() clearedCallbackFired = true end
+                ns.Hooks.HandleEvent("ENCOUNTER_END", 1081, "Edwin VanCleef", 1, 5, 1)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dungeon_clear", "final boss triggers dungeon_clear")
+                T.assertFalse(ns.Hooks.IsInstanceContainmentActive(), "containment lifted once dungeon cleared")
+                T.assertTrue(clearedCallbackFired, "notified OnInstanceClear hook")
+
+                _G.IsInInstance = nil
+                _G.GetRealZoneText = nil
             end,
         },
     })

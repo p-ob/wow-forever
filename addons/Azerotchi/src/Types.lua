@@ -232,6 +232,23 @@ AzerotchiDB = nil
 ---@field GetPanel fun(): any
 ---@field GetCategoryID fun(): any
 
+---@class AzerotchiHooksModule
+---@field FINAL_BOSS_ENCOUNTERS table<integer, boolean>
+---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
+---@field OnInstanceClear? fun()
+---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean): AzerotchiBackdropId
+---@field UpdateInstanceAndZone fun()
+---@field IsInstanceContainmentActive fun(): boolean
+---@field IsInCombat fun(): boolean
+---@field CheckPlayerAuras fun(now?: number)
+---@field TriggerDungeonClear fun(now?: number)
+---@field HandleTextEmote fun(text: any, now?: number)
+---@field HandleLootMessage fun(text: any, now?: number)
+---@field PollMovement fun(now?: number)
+---@field HandleEvent fun(event: string, arg1?: any, arg2?: any, arg3?: any, arg4?: any, arg5?: any)
+---@field Init fun()
+---@field ResetStateForTest fun()
+
 ---@class AzerotchiNS
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
@@ -242,6 +259,7 @@ AzerotchiDB = nil
 ---@field AdoptionUI AzerotchiAdoptionUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule
 ---@field SettingsUI AzerotchiSettingsUIModule
+---@field Hooks AzerotchiHooksModule
 ---@field Commands AzerotchiCommandsModule
 ---@field Print fun(msg: string)
 ---@field OnPetUpdated fun(pet?: AzerotchiPet, result?: AzerotchiTickResult)
