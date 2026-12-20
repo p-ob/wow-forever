@@ -140,6 +140,7 @@ local state = {
     isSubmerged = false,
     isStealthed = false,
     isHearthing = false,
+    combatLoadout = "combat_twohand",
     activePersistent = nil,
     lastEatAt = 0,
     lastDrinkAt = 0,
@@ -311,6 +312,128 @@ function Hooks.ResolveTransport(subZone, zone)
     return nil
 end
 
+local RANGED_WEAPON_SUBCLASSES = {
+    [2] = true,  -- Bows
+    [3] = true,  -- Guns
+    [18] = true, -- Crossbows
+}
+
+---Determines the companion's role- and gear-correlated combat outfit from player role, class, and equipped weapons.
+---@param info? table
+---@return AzerotchiReactionId
+function Hooks.ResolveCombatLoadout(info)
+    info = info or {}
+    local role = info.role
+    local cls = info.classFile
+
+    -- 1. Shield equipped or explicit Tank role -> Tank helm + buckler
+    if info.offEquipLoc == "INVTYPE_SHIELD" or (info.offClassID == 4 and info.offSubClassID == 6) or role == "TANK" then
+        return "combat_tank"
+    end
+
+    -- 2. Explicit Healer role -> Golden healer halo
+    if role == "HEALER" then
+        return "combat_healer"
+    end
+
+    -- 3. Hunter or ranged Bow/Gun/Crossbow equipped -> Feathered ranger cap
+    if cls == "HUNTER" or (info.rangedClassID == 2 and RANGED_WEAPON_SUBCLASSES[info.rangedSubClassID]) then
+        return "combat_hunter"
+    end
+
+    -- 4. Dual-wielding weapons in both Main Hand & Off Hand -> Rogue bandana + twin daggers
+    if info.mainClassID == 2 and info.offClassID == 2 then
+        return "combat_dualwield"
+    end
+
+    -- 5. Staff or Caster classes / Caster offhand frill -> Wizard hat (or Healer halo for Priests)
+    if info.mainSubClassID == 10 or info.offEquipLoc == "INVTYPE_HOLDABLE" then
+        if cls == "PRIEST" then
+            return "combat_healer"
+        end
+        return "combat_caster"
+    end
+
+    -- 6. Two-handed melee weapon -> Horned berserker helm
+    if info.mainEquipLoc == "INVTYPE_2HWEAPON" then
+        return "combat_twohand"
+    end
+
+    -- 7. Class fallback when naked or using starter 1H gear
+    if cls == "MAGE" or cls == "WARLOCK" then
+        return "combat_caster"
+    elseif cls == "PRIEST" then
+        return "combat_healer"
+    elseif cls == "ROGUE" then
+        return "combat_dualwield"
+    elseif cls == "DRUID" or cls == "SHAMAN" then
+        return "combat_caster"
+    end
+    return "combat_twohand"
+end
+
+---@param slotId integer
+---@return number? classID, number? subClassID, string? equipLoc
+local function inspectEquippedSlot(slotId)
+    if type(GetInventoryItemID) ~= "function" then
+        return nil, nil, nil
+    end
+    local okId, itemID = pcall(GetInventoryItemID, "player", slotId)
+    if not okId or isSecret(itemID) or type(itemID) ~= "number" then
+        return nil, nil, nil
+    end
+    if type(C_Item) == "table" and type(C_Item.GetItemInfoInstant) == "function" then
+        local okInfo, _, _, _, equipLoc, _, classID, subClassID = pcall(C_Item.GetItemInfoInstant, itemID)
+        if okInfo and not isSecret(classID) and not isSecret(subClassID) and not isSecret(equipLoc) then
+            return classID, subClassID, equipLoc
+        end
+    end
+    return nil, nil, nil
+end
+
+---Inspects the player's current role, class, and equipped weapons (secret-safe) and caches the combat outfit.
+---@return AzerotchiReactionId
+function Hooks.RefreshCombatLoadout()
+    local role = nil
+    if type(UnitGroupRolesAssigned) == "function" then
+        local okR, r = pcall(UnitGroupRolesAssigned, "player")
+        if okR and not isSecret(r) and type(r) == "string" and r ~= "NONE" then
+            role = r
+        end
+    end
+
+    local classFile = nil
+    if type(UnitClass) == "function" then
+        local okC, _, cf = pcall(UnitClass, "player")
+        if okC and not isSecret(cf) and type(cf) == "string" then
+            classFile = cf
+        end
+    end
+
+    local mainClassID, mainSubClassID, mainEquipLoc = inspectEquippedSlot(16)
+    local offClassID, offSubClassID, offEquipLoc = inspectEquippedSlot(17)
+    local rangedClassID, rangedSubClassID = inspectEquippedSlot(18)
+
+    state.combatLoadout = Hooks.ResolveCombatLoadout({
+        role = role,
+        classFile = classFile,
+        mainClassID = mainClassID,
+        mainSubClassID = mainSubClassID,
+        mainEquipLoc = mainEquipLoc,
+        offClassID = offClassID,
+        offSubClassID = offSubClassID,
+        offEquipLoc = offEquipLoc,
+        rangedClassID = rangedClassID,
+        rangedSubClassID = rangedSubClassID,
+    })
+    return state.combatLoadout
+end
+
+---@return AzerotchiReactionId
+function Hooks.GetCombatLoadout()
+    return state.combatLoadout or "combat_twohand"
+end
+
 ---Returns the highest-priority active persistent world reaction so ShellUI/RoamUI stay in sync.
 ---@return AzerotchiReactionId?
 function Hooks.GetPersistentReaction()
@@ -322,6 +445,12 @@ function Hooks.GetPersistentReaction()
     end
     if state.isSick then
         return "sick"
+    end
+    if state.inCombat then
+        local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
+        if not settings or settings.combatGearEnabled ~= false then
+            return state.combatLoadout or "combat_twohand"
+        end
     end
     if state.onBoat then
         return "boat"
@@ -725,7 +854,8 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             triggerVisual("wave", 3.0)
         end
     elseif event == "PLAYER_UPDATE_RESTING" then
-        Hooks.UpdateInstanceAndZone()
+        Hooks.RefreshCombatLoadout()
+    Hooks.UpdateInstanceAndZone()
         if type(IsResting) == "function" and IsResting() == true then
             triggerVisual("sleep", 4.0)
         end
@@ -734,7 +864,8 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         or event == "ZONE_CHANGED_NEW_AREA"
         or event == "PLAYER_ENTERING_WORLD"
     then
-        Hooks.UpdateInstanceAndZone()
+        Hooks.RefreshCombatLoadout()
+    Hooks.UpdateInstanceAndZone()
     elseif event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" then
         Hooks.PollMovement(now)
     elseif event == "UNIT_SPELLCAST_START" then
@@ -776,15 +907,13 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_REGEN_DISABLED" then
         state.inCombat = true
-        if state.atCampfire or state.isStealthed or state.isHearthing then
-            state.atCampfire = false
-            state.isStealthed = false
-            if state.isHearthing then
-                state.isHearthing = false
-                clearVisualIf("hearthstone")
-            end
-            syncPersistentVisual()
+        state.atCampfire = false
+        state.isStealthed = false
+        if state.isHearthing then
+            state.isHearthing = false
+            clearVisualIf("hearthstone")
         end
+        syncPersistentVisual()
         if ns.RoamUI then
             ns.RoamUI.OnCombatStart(now)
         end
@@ -793,11 +922,17 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         state.inCombat = false
+        syncPersistentVisual()
         if ns.RoamUI then
             ns.RoamUI.OnCombatEnd(now)
         end
         if ns.ShellUI and ns.ShellUI.OnCombatEnd then
             ns.ShellUI.OnCombatEnd()
+        end
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_ROLES_ASSIGNED" then
+        Hooks.RefreshCombatLoadout()
+        if state.inCombat then
+            syncPersistentVisual()
         end
     elseif event == "ENCOUNTER_START" then
         triggerVisual("boss_pull")
@@ -852,6 +987,8 @@ local HOOK_EVENTS = {
     "PLAYER_XP_UPDATE",
     "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED",
+    "PLAYER_EQUIPMENT_CHANGED",
+    "PLAYER_ROLES_ASSIGNED",
     "ENCOUNTER_START",
     "ENCOUNTER_END",
     "LFG_COMPLETION_REWARD",
@@ -875,6 +1012,7 @@ function Hooks.Init()
         Hooks.HandleEvent(event, a1, a2, a3, a4, a5)
     end)
 
+    Hooks.RefreshCombatLoadout()
     Hooks.UpdateInstanceAndZone()
 
     if not state.moveTicker and C_Timer and C_Timer.NewTicker then
@@ -899,6 +1037,7 @@ function Hooks.ResetStateForTest()
     state.isSubmerged = false
     state.isStealthed = false
     state.isHearthing = false
+    state.combatLoadout = "combat_twohand"
     state.activePersistent = nil
     state.lastEatAt = 0
     state.lastDrinkAt = 0

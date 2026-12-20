@@ -6,7 +6,7 @@ A cozy, 2D pocket companion for **World of Warcraft: Forever** that grows from a
 
 - **Adopt an Egg:** Choose a classic Azerothian species egg (**Gryphon**, **Wyvern**, **Moonkin Hatchling**, **Whelpling**, or **Murloc**) or pick a **Mystery Egg** that hatches based on how you play.
 - **Light, Stress-Free Care:** Keep your companion happy with quick snacks, pets, and naps. Pets never die—if neglected for a while they just get grumpy until you spend a little time with them.
-- **Reacts to Your Adventures:** Your companion eats and drinks when you do, settles down by a flickering campfire when you rest at a Basic Campfire, hangs on in the wind during flight paths, pops on a life preserver when swimming or riding boats, tiptoes when you stealth, celebrates quest turn-ins and dungeon clears, and reacts to emotes, Hearthstones, and town errands.
+- **Reacts to Your Adventures:** Your companion eats and drinks when you do, equips a role- and gear-matched combat outfit when you pull (battle helm, healer halo, wizard hat, ranger cap, rogue bandana, or horned helm), settles down by a flickering campfire when you rest at a Basic Campfire, soars through clouds during flight paths, rides a little wooden boat on the sea, puts on a snorkel underwater, tiptoes when you stealth, celebrates quest turn-ins and dungeon clears, and reacts to emotes, Hearthstones, and town errands.
 - **Account-Wide Menagerie:** Raise a tailored companion for each character or toggle shared mode to bring one buddy across all your alts. Companions resting in your Menagerie pause safely without losing mood or fullness.
 
 ## How to Use It

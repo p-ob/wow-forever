@@ -72,6 +72,7 @@ local function defaultSettings()
         minimized = false,
         lockPosition = false,
         combatShellMode = "stay",
+        combatGearEnabled = true,
         showMinimapButton = true,
         minimapAngle = 195,
         shellScale = 1.0,

@@ -46,6 +46,12 @@ local REACTION_BUBBLES = {
     hearthstone = "Homeward!",
     mail = "You've got mail!",
     shopping = "Ooh, shiny!",
+    combat_tank = "Hold the line!",
+    combat_healer = "Stay healthy!",
+    combat_caster = "Pew pew!",
+    combat_hunter = "Target locked!",
+    combat_dualwield = "Slice & dice!",
+    combat_twohand = "For Azeroth!",
     hatch = "Hello!",
     evolve = "All grown!",
 }

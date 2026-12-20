@@ -7,7 +7,7 @@
 ---@alias AzerotchiWeightCategory "combat"|"fishing"|"questing"|"travel"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
@@ -16,7 +16,7 @@
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -74,6 +74,7 @@
 ---@field minimized boolean
 ---@field lockPosition boolean
 ---@field combatShellMode AzerotchiCombatShellMode
+---@field combatGearEnabled boolean
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
 ---@field shellScale number
@@ -317,6 +318,9 @@ AzerotchiDB = nil
 ---@field OnInstanceClear? fun()
 ---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean): AzerotchiBackdropId
 ---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
+---@field ResolveCombatLoadout fun(info?: table): AzerotchiReactionId
+---@field RefreshCombatLoadout fun(): AzerotchiReactionId
+---@field GetCombatLoadout fun(): AzerotchiReactionId
 ---@field UpdateInstanceAndZone fun()
 ---@field IsInstanceContainmentActive fun(): boolean
 ---@field IsInCombat fun(): boolean
