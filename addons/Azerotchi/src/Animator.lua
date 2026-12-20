@@ -114,7 +114,11 @@ function Animator.Create(opts)
         end
         self.activeReaction = reactionId
         self.reactionPriority = def.priority
-        self.reactionRemaining = durationOverride or (def.duration > 0 and def.duration or 3.0)
+        if durationOverride ~= nil then
+            self.reactionRemaining = durationOverride
+        else
+            self.reactionRemaining = def.duration or 0
+        end
         self.elapsed = 0
         self.frameIndex = 1
         self.offsetX = 0
@@ -148,7 +152,7 @@ function Animator.Create(opts)
     ---@return AzerotchiRenderSnapshot
     function inst:Step(dt)
         if dt and dt > 0 then
-            if self.activeReaction then
+            if self.activeReaction and self.reactionRemaining > 0 then
                 self.reactionRemaining = self.reactionRemaining - dt
                 if self.reactionRemaining <= 0 then
                     local excess = -self.reactionRemaining
@@ -200,7 +204,7 @@ function Animator.Create(opts)
         end
 
         local ovAlpha = 1.0
-        if self.activeReaction and self.reactionRemaining < 0.4 then
+        if self.activeReaction and self.reactionRemaining > 0 and self.reactionRemaining < 0.4 then
             ovAlpha = ns.Sim.Clamp(self.reactionRemaining / 0.4, 0, 1)
         end
 
@@ -215,6 +219,7 @@ function Animator.Create(opts)
             v2 = v2,
             offsetX = ox,
             offsetY = oy,
+            tint = def.tint,
             overlayId = def.overlay,
             overlayTexture = ovTex,
             ou1 = ou1,
@@ -223,6 +228,7 @@ function Animator.Create(opts)
             ov2 = ov2,
             overlayOffsetY = ovY,
             overlayAlpha = ovAlpha,
+            overlayTint = def.overlayTint,
         }
     end
 
@@ -239,6 +245,13 @@ function Animator.Create(opts)
         if petTex then
             petTex:SetTexture(snap.texture)
             petTex:SetTexCoord(snap.u1, snap.u2, snap.v1, snap.v2)
+            if petTex.SetVertexColor then
+                if snap.tint then
+                    petTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], 1)
+                else
+                    petTex:SetVertexColor(1, 1, 1, 1)
+                end
+            end
             if anchorFrame then
                 petTex:ClearAllPoints()
                 petTex:SetPoint("CENTER", anchorFrame, "CENTER", (baseX or 0) + snap.offsetX, (baseY or 0) + snap.offsetY)
@@ -248,6 +261,13 @@ function Animator.Create(opts)
             if snap.overlayTexture then
                 overlayTex:SetTexture(snap.overlayTexture)
                 overlayTex:SetTexCoord(snap.ou1, snap.ou2, snap.ov1, snap.ov2)
+                if overlayTex.SetVertexColor then
+                    if snap.overlayTint then
+                        overlayTex:SetVertexColor(snap.overlayTint[1], snap.overlayTint[2], snap.overlayTint[3], 1)
+                    else
+                        overlayTex:SetVertexColor(1, 1, 1, 1)
+                    end
+                end
                 if overlayTex.SetAlpha then
                     overlayTex:SetAlpha(snap.overlayAlpha)
                 end

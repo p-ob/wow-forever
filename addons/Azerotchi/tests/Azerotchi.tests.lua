@@ -133,6 +133,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/SettingsUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/Hooks.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Init.lua", "Azerotchi", ns)
 
@@ -697,6 +698,196 @@ return function(T)
                 ns.Store.Init(60020)
                 ns.ShellUI.Refresh()
                 T.assertEqual(ns.ShellUI.GetAnimator().species, "mystery", "empty state resets to generic mystery egg")
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Gameplay Mirroring & Dungeon Hooks", {
+        {
+            name = "mirrors eating and drinking buffs out of combat and respects secret-value guards",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 100000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 100000)
+                pet.stage = "baby"
+                pet.fullness = 40
+                pet.energy = 50
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                local secretToken = {}
+                _G.issecretvalue = function(v) return v == secretToken end
+                _G.InCombatLockdown = function() return false end
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return false end }
+
+                -- Secret aura name must not throw or trigger eat
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = secretToken } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertEqual(pet.fullness, 40, "secret aura ignored safely")
+
+                -- Food + Drink buffs together process independently and tick active pet first
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = "Food" } end
+                        if i == 2 then return { name = "Drink" } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertTrue(pet.fullness > 40, "food buff fed companion")
+                T.assertTrue(pet.energy > 50, "drink buff restored energy even when Food also present")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "eat", "triggered eat animation")
+
+                -- Poison debuff triggers persistent sick state with green tint, clears when cured
+                ns.ShellUI.GetAnimator():ClearReaction()
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function() return nil end,
+                    GetDebuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = "Deadly Poison", dispelName = "Poison" } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                local anim = ns.ShellUI.GetAnimator()
+                T.assertEqual(anim:GetCurrentReactionId(), "sick", "poison debuff triggers sick reaction")
+                T.assertTrue(anim:GetRenderSnapshot().tint ~= nil, "sick reaction applies green tint")
+                anim:Step(30.0)
+                T.assertEqual(anim:GetCurrentReactionId(), "sick", "sick persists until debuff cured")
+
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function() return nil end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertTrue(anim:GetCurrentReactionId() ~= "sick", "clears sick once debuff expires")
+
+                -- When C_Secrets marks auras secret, CheckPlayerAuras skips cleanly
+                local beforeFull = pet.fullness
+                env.setNow(100050)
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return true end }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertEqual(pet.fullness, beforeFull, "skips aura scan when C_Secrets marks auras secret")
+
+                _G.issecretvalue = nil
+                _G.C_Secrets = nil
+                _G.C_UnitAuras = nil
+                _G.InCombatLockdown = nil
+            end,
+        },
+        {
+            name = "reacts to persistent death/resurrect, quests, emotes, self-only fish loot, and movement",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 200000 })
+                local pet = ns.Store.AdoptEgg("mystery", "Spark", 200000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+                -- Make probabilistic triggers deterministic for this test
+                ns.Hooks.RollChance = function() return true end
+
+                -- Death persists across time AND through corpse release (still a ghost)
+                local deadOrGhost = true
+                _G.UnitIsDeadOrGhost = function() return deadOrGhost end
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                ns.ShellUI.GetAnimator():Step(20.0)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "death", "stays frightened while dead")
+
+                -- Releasing spirit fires PLAYER_ALIVE while still a ghost -> must stay frightened!
+                ns.Hooks.HandleEvent("PLAYER_ALIVE")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "death", "remains frightened as ghost")
+
+                -- Actual resurrection clears death and waves
+                deadOrGhost = false
+                ns.Hooks.HandleEvent("PLAYER_UNGHOST")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "wave", "relieved wave on true rez")
+                _G.UnitIsDeadOrGhost = nil
+
+                -- Emotes (/thanks and /dance) only mirror player's own emotes
+                ns.ShellUI.GetAnimator():ClearReaction()
+                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "Thrall thanks you.")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "ignores other players' emotes")
+                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "You thank Thrall.")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "thanks", "mirrors /thanks")
+
+                env.setNow(200010)
+                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "You burst into dance.")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dance", "mirrors /dance")
+
+                -- Loot: ignores other players' fish AND ignores substring false positives like Steel Lockbox
+                ns.ShellUI.GetAnimator():ClearReaction()
+                ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "Thrall receives loot: [Raw Brilliant Smallfish].")
+                ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "You receive loot: [Steel Lockbox].")
+                T.assertEqual(pet.weights.fishing, 0, "ignores other players' loot and Steel Lockbox")
+
+                -- Self fish loot awards fishing weight and triggers fishing reaction
+                ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "You receive loot: [Raw Brilliant Smallfish].")
+                T.assertTrue(pet.weights.fishing > 0, "self fish loot adds fishing Mystery Egg weight")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "fishing", "triggers fishing reaction")
+
+                -- Quest turn-in awards questing XP and quest_complete celebration
+                ns.Hooks.HandleEvent("QUEST_TURNED_IN", 101, 500, 100)
+                T.assertTrue(pet.weights.questing >= 22, "quest turn-in adds questing weight")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "quest_complete", "triggers quest_complete")
+
+                -- Falling movement check
+                ns.ShellUI.GetAnimator():ClearReaction()
+                _G.IsFalling = function() return true end
+                ns.Hooks.PollMovement(200020)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "triggers falling reaction")
+                _G.IsFalling = nil
+            end,
+        },
+        {
+            name = "enforces instance containment idempotently and resets when entering a new dungeon",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 300000 })
+                ns.Store.AdoptEgg("whelpling", "Ember", 300000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Snow zone backdrop
+                local instId = 0
+                local instName = ""
+                _G.IsInInstance = function() return false, "none" end
+                _G.GetInstanceInfo = function() return instName, "none", 0, "", 0, 0, false, instId end
+                _G.IsResting = function() return false end
+                _G.GetRealZoneText = function() return "Dun Morogh" end
+                ns.Hooks.HandleEvent("ZONE_CHANGED_NEW_AREA")
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "snow", "Dun Morogh -> snow backdrop")
+                T.assertFalse(ns.Hooks.IsInstanceContainmentActive(), "not contained outside instance")
+
+                -- Enter Deadmines -> dungeon backdrop + strict instance containment
+                instId = 36
+                instName = "The Deadmines"
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetInstanceInfo = function() return instName, "party", 1, "Normal", 5, 0, false, instId end
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "dungeon", "instance -> dungeon backdrop")
+                T.assertTrue(ns.Hooks.IsInstanceContainmentActive(), "strictly contained inside dungeon")
+
+                -- Mid-dungeon boss kill cheers inside shell without lifting containment
+                ns.Hooks.HandleEvent("ENCOUNTER_END", 9999, "Mid Boss", 1, 5, 1)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "boss_kill", "mid-boss triggers boss_kill")
+                T.assertTrue(ns.Hooks.IsInstanceContainmentActive(), "still contained after mid-boss")
+
+                -- Final boss + LFG_COMPLETION_REWARD fires dungeon_clear idempotently (only once!)
+                local clearCount = 0
+                ns.Hooks.OnInstanceClear = function() clearCount = clearCount + 1 end
+                ns.Hooks.HandleEvent("ENCOUNTER_END", 1081, "Edwin VanCleef", 1, 5, 1)
+                ns.Hooks.HandleEvent("LFG_COMPLETION_REWARD")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dungeon_clear", "final boss triggers dungeon_clear")
+                T.assertFalse(ns.Hooks.IsInstanceContainmentActive(), "containment lifted once dungeon cleared")
+                T.assertEqual(clearCount, 1, "OnInstanceClear fired only once (idempotent)")
+
+                -- Teleporting directly into a NEW dungeon resets containment even though IsInInstance stays true!
+                instId = 33
+                instName = "Shadowfang Keep"
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertTrue(ns.Hooks.IsInstanceContainmentActive(), "new dungeon instance re-enables strict containment")
+
+                _G.IsInInstance = nil
+                _G.GetInstanceInfo = nil
+                _G.GetRealZoneText = nil
             end,
         },
     })
