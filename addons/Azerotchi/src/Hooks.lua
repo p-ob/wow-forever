@@ -97,6 +97,34 @@ local SICKNESS_DISPEL_TYPES = {
     Curse = true,
 }
 
+local COZY_FIRE_SPELL_ID = 7353
+
+local HEARTHSTONE_SPELLS = {
+    [8690] = true,  -- Hearthstone
+    [556] = true,   -- Astral Recall
+    [39937] = true, -- There's No Place Like Home
+}
+
+local BOAT_SUBZONE_PATTERNS = {
+    "maiden's virtue",
+    "the bravery",
+    "lady mehley",
+    "great sea",
+    "veiled sea",
+    "forbidding sea",
+    "northsea",
+}
+
+local ZEPPELIN_SUBZONE_PATTERNS = {
+    "thundercaller",
+    "iron eagle",
+    "purple princess",
+    "mighty wind",
+    "cloudkisser",
+    "zeppelin",
+    "deeprun tram",
+}
+
 local state = {
     inInstance = false,
     instanceKey = nil,
@@ -104,8 +132,19 @@ local state = {
     inCombat = false,
     isDead = false,
     isSick = false,
+    atCampfire = false,
+    onTaxi = false,
+    onBoat = false,
+    onZeppelin = false,
+    isSwimming = false,
+    isSubmerged = false,
+    isStealthed = false,
+    isHearthing = false,
+    activePersistent = nil,
     lastEatAt = 0,
     lastDrinkAt = 0,
+    lastCampfireAt = 0,
+    lastTownAt = 0,
     lastXpAt = 0,
     lastMoveAt = 0,
     lastFallAt = 0,
@@ -253,6 +292,72 @@ function Hooks.ResolveBackdrop(zoneText, resting, inInstance)
     return "forest"
 end
 
+---Matches Classic/Forever ship, sea, zeppelin, and tram subzones for travel reactions.
+---@param subZone? string
+---@param zone? string
+---@return "boat"|"zeppelin"|nil
+function Hooks.ResolveTransport(subZone, zone)
+    local combined = string.lower((type(subZone) == "string" and subZone or "") .. " " .. (type(zone) == "string" and zone or ""))
+    for i = 1, #ZEPPELIN_SUBZONE_PATTERNS do
+        if string.find(combined, ZEPPELIN_SUBZONE_PATTERNS[i], 1, true) then
+            return "zeppelin"
+        end
+    end
+    for i = 1, #BOAT_SUBZONE_PATTERNS do
+        if string.find(combined, BOAT_SUBZONE_PATTERNS[i], 1, true) then
+            return "boat"
+        end
+    end
+    return nil
+end
+
+---Returns the highest-priority active persistent world reaction so ShellUI/RoamUI stay in sync.
+---@return AzerotchiReactionId?
+function Hooks.GetPersistentReaction()
+    if state.isDead then
+        return "death"
+    end
+    if state.onTaxi or state.onZeppelin then
+        return "flight"
+    end
+    if state.isSick then
+        return "sick"
+    end
+    if state.onBoat then
+        return "boat"
+    end
+    if state.isSwimming then
+        return "swimming"
+    end
+    if state.atCampfire then
+        return "campfire"
+    end
+    if state.isStealthed then
+        return "stealth"
+    end
+    return nil
+end
+
+---@return boolean
+function Hooks.IsAtCampfire()
+    return state.atCampfire == true
+end
+
+local function syncPersistentVisual()
+    local nextReaction = Hooks.GetPersistentReaction()
+    if nextReaction == state.activePersistent then
+        return
+    end
+    local prev = state.activePersistent
+    state.activePersistent = nextReaction
+    if prev then
+        clearVisualIf(prev)
+    end
+    if nextReaction then
+        triggerVisual(nextReaction, 0)
+    end
+end
+
 function Hooks.UpdateInstanceAndZone()
     local inInst = false
     if type(IsInInstance) == "function" then
@@ -277,6 +382,18 @@ function Hooks.UpdateInstanceAndZone()
             zoneText = z
         end
     end
+    local subZoneText = nil
+    if type(GetSubZoneText) == "function" then
+        local sz = GetSubZoneText()
+        if not isSecret(sz) and type(sz) == "string" then
+            subZoneText = sz
+        end
+    end
+
+    local transport = Hooks.ResolveTransport(subZoneText, zoneText)
+    state.onBoat = (transport == "boat")
+    state.onZeppelin = (transport == "zeppelin")
+    syncPersistentVisual()
 
     local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance)
     if ns.ShellUI then
@@ -304,18 +421,6 @@ function Hooks.IsInCombat()
     return false
 end
 
----Returns any active persistent reaction ("death" or "sick") so ShellUI/RoamUI can sync across transitions.
----@return AzerotchiReactionId?
-function Hooks.GetPersistentReaction()
-    if state.isDead then
-        return "death"
-    end
-    if state.isSick then
-        return "sick"
-    end
-    return nil
-end
-
 ---Scans player buffs & debuffs out of combat (secret-safe) to mirror eating, drinking, and sickness.
 ---@param now? number
 function Hooks.CheckPlayerAuras(now)
@@ -333,6 +438,7 @@ function Hooks.CheckPlayerAuras(now)
     local ts = now or ns.Store.Now()
     local sawFood = false
     local sawDrink = false
+    local sawCampfire = false
     local sawSick = false
 
     if type(C_UnitAuras.GetBuffDataByIndex) == "function" then
@@ -342,10 +448,16 @@ function Hooks.CheckPlayerAuras(now)
                 break
             end
             if not isSecret(aura) and type(aura) == "table" then
+                local spellId = aura.spellId
+                if not isSecret(spellId) and spellId == COZY_FIRE_SPELL_ID then
+                    sawCampfire = true
+                end
                 local name = aura.name
                 if not isSecret(name) and type(name) == "string" then
                     local lower = string.lower(name)
-                    if string.find(lower, "food", 1, true)
+                    if string.find(lower, "cozy fire", 1, true) then
+                        sawCampfire = true
+                    elseif string.find(lower, "food", 1, true)
                         or string.find(lower, "eating", 1, true)
                         or string.find(lower, "refreshment", 1, true)
                     then
@@ -406,13 +518,25 @@ function Hooks.CheckPlayerAuras(now)
         end
     end
 
-    -- Mirror Poison / Disease / Curse debuffs with a persistent sickly state until cured.
-    if sawSick and not state.isSick then
-        state.isSick = true
-        triggerVisual("sick", 0)
-    elseif (not sawSick) and state.isSick then
-        state.isSick = false
-        clearVisualIf("sick")
+    -- Mirror Poison / Disease / Curse debuffs and Cozy Fire campfire rest persistently.
+    local persistentChanged = false
+    if sawSick ~= state.isSick then
+        state.isSick = sawSick
+        persistentChanged = true
+    end
+    if sawCampfire ~= state.atCampfire then
+        state.atCampfire = sawCampfire
+        persistentChanged = true
+        if sawCampfire and (ts - state.lastCampfireAt) >= 30 then
+            state.lastCampfireAt = ts
+            pet.energy = ns.Sim.Clamp(pet.energy + 6, 0, 100)
+            if ns.OnPetUpdated then
+                ns.OnPetUpdated(pet, nil)
+            end
+        end
+    end
+    if persistentChanged then
+        syncPersistentVisual()
     end
 end
 
@@ -516,7 +640,7 @@ function Hooks.HandleLootMessage(text, now)
     end
 end
 
----Polls lightweight movement flags (falling, swimming, mounting) out of combat.
+---Polls lightweight movement & travel flags (flight paths, swimming/diving, stealth, falling, mounting).
 ---@param now? number
 function Hooks.PollMovement(now)
     local pet = ns.Store.GetActivePet()
@@ -525,7 +649,29 @@ function Hooks.PollMovement(now)
     end
     local ts = now or ns.Store.Now()
 
-    if type(IsFalling) == "function" and IsFalling() == true then
+    local onTaxi = (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
+    local landedFromTaxi = state.onTaxi and not onTaxi
+    local isSwimming = (type(IsSwimming) == "function" and IsSwimming() == true)
+        or (type(IsSubmerged) == "function" and IsSubmerged() == true)
+    local isStealthed = (not state.inCombat) and (type(IsStealthed) == "function" and IsStealthed() == true)
+
+    local persistentChanged = (onTaxi ~= state.onTaxi)
+        or (isSwimming ~= state.isSwimming)
+        or (isStealthed ~= state.isStealthed)
+
+    state.onTaxi = onTaxi
+    state.isSwimming = isSwimming
+    state.isStealthed = isStealthed
+
+    if persistentChanged then
+        syncPersistentVisual()
+        if landedFromTaxi and not state.isDead and not state.inCombat then
+            awardGrowth(6, "travel", ts)
+            triggerVisual("landing", 3.0)
+        end
+    end
+
+    if type(IsFalling) == "function" and IsFalling() == true and not onTaxi then
         if (ts - state.lastFallAt) >= 4 then
             state.lastFallAt = ts
             if Hooks.RollChance(Hooks.TRIGGER_CHANCE.falling) then
@@ -543,13 +689,10 @@ function Hooks.PollMovement(now)
         return
     end
 
-    if type(IsSwimming) == "function" and IsSwimming() == true then
+    if isSwimming then
         state.lastMoveAt = ts
         awardGrowth(3, "fishing", ts)
-        if Hooks.RollChance(Hooks.TRIGGER_CHANCE.swimming) then
-            triggerVisual("swimming", 3.0)
-        end
-    elseif type(IsMounted) == "function" and IsMounted() == true then
+    elseif onTaxi or (type(IsMounted) == "function" and IsMounted() == true) then
         state.lastMoveAt = ts
         awardGrowth(3, "travel", ts)
     end
@@ -570,14 +713,14 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_DEAD" then
         state.isDead = true
+        state.isHearthing = false
         adjustMood(-8)
-        -- Persistent frightened state (duration = 0) until actual resurrection.
-        triggerVisual("death", 0)
+        syncPersistentVisual()
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
         -- PLAYER_ALIVE also fires when releasing corpse as a ghost; verify player is truly alive.
         if state.isDead and not isPlayerDeadOrGhost() then
             state.isDead = false
-            clearVisualIf("death")
+            syncPersistentVisual()
             adjustMood(6)
             triggerVisual("wave", 3.0)
         end
@@ -586,8 +729,38 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         if type(IsResting) == "function" and IsResting() == true then
             triggerVisual("sleep", 4.0)
         end
-    elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
+    elseif event == "ZONE_CHANGED"
+        or event == "ZONE_CHANGED_INDOORS"
+        or event == "ZONE_CHANGED_NEW_AREA"
+        or event == "PLAYER_ENTERING_WORLD"
+    then
         Hooks.UpdateInstanceAndZone()
+    elseif event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" then
+        Hooks.PollMovement(now)
+    elseif event == "UNIT_SPELLCAST_START" then
+        if not isSecret(arg1) and arg1 == "player" and not isSecret(_arg3) and type(_arg3) == "number" and HEARTHSTONE_SPELLS[_arg3] then
+            state.isHearthing = true
+            triggerVisual("hearthstone", 10.0)
+        end
+    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        if state.isHearthing and not isSecret(arg1) and arg1 == "player" then
+            state.isHearthing = false
+            clearVisualIf("hearthstone")
+            local p = Hooks.GetPersistentReaction()
+            if p then
+                triggerVisual(p, 0)
+            end
+        end
+    elseif event == "MAIL_SHOW" then
+        if not state.inCombat and (now - state.lastTownAt) >= 30 then
+            state.lastTownAt = now
+            triggerVisual("mail")
+        end
+    elseif event == "AUCTION_HOUSE_SHOW" or event == "MERCHANT_SHOW" then
+        if not state.inCombat and (now - state.lastTownAt) >= 30 then
+            state.lastTownAt = now
+            triggerVisual("shopping")
+        end
     elseif event == "QUEST_TURNED_IN" then
         adjustMood(10)
         awardGrowth(22, "questing", now)
@@ -603,6 +776,15 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_REGEN_DISABLED" then
         state.inCombat = true
+        if state.atCampfire or state.isStealthed or state.isHearthing then
+            state.atCampfire = false
+            state.isStealthed = false
+            if state.isHearthing then
+                state.isHearthing = false
+                clearVisualIf("hearthstone")
+            end
+            syncPersistentVisual()
+        end
         if ns.RoamUI then
             ns.RoamUI.OnCombatStart(now)
         end
@@ -647,8 +829,18 @@ local HOOK_EVENTS = {
     "PLAYER_ALIVE",
     "PLAYER_UNGHOST",
     "PLAYER_UPDATE_RESTING",
+    "ZONE_CHANGED",
+    "ZONE_CHANGED_INDOORS",
     "ZONE_CHANGED_NEW_AREA",
     "PLAYER_ENTERING_WORLD",
+    "PLAYER_CONTROL_LOST",
+    "PLAYER_CONTROL_GAINED",
+    "UNIT_SPELLCAST_START",
+    "UNIT_SPELLCAST_STOP",
+    "UNIT_SPELLCAST_INTERRUPTED",
+    "MAIL_SHOW",
+    "AUCTION_HOUSE_SHOW",
+    "MERCHANT_SHOW",
     "QUEST_TURNED_IN",
     "PLAYER_LEVEL_UP",
     "PLAYER_XP_UPDATE",
@@ -693,8 +885,19 @@ function Hooks.ResetStateForTest()
     state.inCombat = false
     state.isDead = false
     state.isSick = false
+    state.atCampfire = false
+    state.onTaxi = false
+    state.onBoat = false
+    state.onZeppelin = false
+    state.isSwimming = false
+    state.isSubmerged = false
+    state.isStealthed = false
+    state.isHearthing = false
+    state.activePersistent = nil
     state.lastEatAt = 0
     state.lastDrinkAt = 0
+    state.lastCampfireAt = 0
+    state.lastTownAt = 0
     state.lastXpAt = 0
     state.lastMoveAt = 0
     state.lastFallAt = 0

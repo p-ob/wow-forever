@@ -7,14 +7,15 @@
 ---@alias AzerotchiWeightCategory "combat"|"fishing"|"questing"|"travel"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"
----@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"
+---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
----@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"
+---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"|"campfire"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
----@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"hatch"|"evolve"
+---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"
+---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -146,6 +147,13 @@ AzerotchiDB = nil
 ---@field fps number
 ---@field duration number
 ---@field priority integer
+---@field backdrop? AzerotchiBackdropId
+---@field petOffsetX? number
+---@field petOffsetY? number
+---@field overlayMode? AzerotchiOverlayMode
+---@field overlayX? number
+---@field overlayY? number
+---@field overlaySize? number
 ---@field tint? number[]
 ---@field overlayTint? number[]
 
@@ -160,12 +168,17 @@ AzerotchiDB = nil
 ---@field offsetX number
 ---@field offsetY number
 ---@field tint? number[]
+---@field backdrop? AzerotchiBackdropId
 ---@field overlayId? AzerotchiOverlayId
 ---@field overlayTexture? string
 ---@field ou1 number
 ---@field ou2 number
 ---@field ov1 number
 ---@field ov2 number
+---@field overlayMode AzerotchiOverlayMode
+---@field overlayX number
+---@field overlayY number
+---@field overlaySize? number
 ---@field overlayOffsetY number
 ---@field overlayAlpha number
 ---@field overlayTint? number[]
@@ -204,7 +217,7 @@ AzerotchiDB = nil
 ---@field GetCurrentReactionId fun(self: AzerotchiAnimatorInstance): AzerotchiReactionId
 ---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
 ---@field GetRenderSnapshot fun(self: AzerotchiAnimatorInstance): AzerotchiRenderSnapshot
----@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number)
+---@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number, defaultOverlaySize?: number): AzerotchiRenderSnapshot
 
 ---@class AzerotchiAnimatorModule
 ---@field Create fun(opts?: { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }): AzerotchiAnimatorInstance
@@ -295,9 +308,11 @@ AzerotchiDB = nil
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
 ---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean): AzerotchiBackdropId
+---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
 ---@field UpdateInstanceAndZone fun()
 ---@field IsInstanceContainmentActive fun(): boolean
 ---@field IsInCombat fun(): boolean
+---@field IsAtCampfire fun(): boolean
 ---@field GetPersistentReaction fun(): AzerotchiReactionId?
 ---@field CheckPlayerAuras fun(now?: number)
 ---@field TriggerDungeonClear fun(now?: number)

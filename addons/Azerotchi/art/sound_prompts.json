@@ -32,6 +32,12 @@
       "prompt": "World of Warcraft magical companion egg wiggling, soft shell tap with delicate shimmering arcane chime, clean RPG sound effect"
     },
     {
+      "id": "campfire",
+      "duration": 2.0,
+      "influence": 0.65,
+      "prompt": "Cozy warm wood campfire crackling softly with gentle popping embers, World of Warcraft cooking campfire ambience, brief comforting foley"
+    },
+    {
       "id": "voice_gryphon_happy",
       "duration": 0.9,
       "influence": 0.6,

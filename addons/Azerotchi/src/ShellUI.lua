@@ -18,6 +18,7 @@ local contextMenuBackdrop = nil
 local contextMenuRows = {}
 local animator = nil
 local currentBackdrop = "forest"
+local displayedBackdrop = nil
 local renderedPetId = nil
 local roamHidden = false
 
@@ -656,8 +657,21 @@ local function buildShellFrame()
             return
         end
         animator:Step(dt)
+        if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
+            local persistent = ns.Hooks.GetPersistentReaction()
+            if persistent then
+                animator:TriggerReaction(persistent, 0)
+            end
+        end
         if not roamHidden then
-            animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26)
+            local snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26)
+            local wantBg = (snap and snap.backdrop) or currentBackdrop
+            if screenBgTex and wantBg ~= displayedBackdrop then
+                displayedBackdrop = wantBg
+                local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
+                screenBgTex:SetTexture(tex)
+                screenBgTex:SetTexCoord(u1, u2, v1, v2)
+            end
         end
     end)
 
@@ -683,7 +697,10 @@ function ShellUI.SetBackdrop(backdropId)
     if not screenBgTex then
         return
     end
-    local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(currentBackdrop)
+    local snap = animator and animator:GetRenderSnapshot() or nil
+    local wantBg = (snap and snap.backdrop) or currentBackdrop
+    displayedBackdrop = wantBg
+    local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
     screenBgTex:SetTexture(tex)
     screenBgTex:SetTexCoord(u1, u2, v1, v2)
 end
@@ -709,7 +726,14 @@ function ShellUI.TriggerReaction(reactionId, durationOverride)
     end
     animator:TriggerReaction(reactionId, durationOverride)
     if shellFrame and petTex and not roamHidden then
-        animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26)
+        local snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, 26)
+        local wantBg = (snap and snap.backdrop) or currentBackdrop
+        if screenBgTex and wantBg ~= displayedBackdrop then
+            displayedBackdrop = wantBg
+            local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
+            screenBgTex:SetTexture(tex)
+            screenBgTex:SetTexCoord(u1, u2, v1, v2)
+        end
     end
 end
 

@@ -503,13 +503,13 @@ return function(T)
                 T.assertEqual(oTex, ns.Assets.TEXTURES.overlays, "uses overlays texture")
                 T.assertEqual(ou1, 0.25, "confetti col 1 u1")
                 T.assertEqual(ou2, 0.50, "confetti col 1 u2")
-                T.assertEqual(ov1, 0.50, "confetti row 2 v1")
-                T.assertEqual(ov2, 0.75, "confetti row 2 v2")
+                T.assertEqual(ov1, 2 / 8, "confetti row 2 v1")
+                T.assertEqual(ov2, 3 / 8, "confetti row 2 v2")
 
                 local bgTex, bgu1, bgu2, bgv1, bgv2 = ns.Assets.GetBackdropTexCoords("dungeon")
                 T.assertEqual(bgTex, ns.Assets.TEXTURES.backdrops, "uses backdrops texture")
-                T.assertEqual(bgu1, 0.5, "dungeon col 1")
-                T.assertEqual(bgu2, 1.0, "dungeon col 1 end")
+                T.assertEqual(bgu1, 1 / 4, "dungeon col 1")
+                T.assertEqual(bgu2, 2 / 4, "dungeon col 1 end")
                 T.assertEqual(bgv1, 0.5, "dungeon row 1")
                 T.assertEqual(bgv2, 1.0, "dungeon row 1 end")
             end,
@@ -1220,6 +1220,120 @@ return function(T)
                 T.assertFalse(ns.Store.GetSettings().showMinimapButton, "persists showMinimapButton=false")
 
                 _G.Minimap = prevMinimap
+            end,
+        },
+        {
+            name = "Travel and cozy world reactions handle campfire, flight paths, boats/diving, stealth, hearthstone, and town errands",
+            fn = function()
+                local ns = loadAzerotchi({ now = 950000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 950000)
+                pet.stage = "baby"
+                pet.energy = 60
+
+                local triggered = {}
+                ns.Hooks.OnReaction = function(id)
+                    triggered[#triggered + 1] = id
+                end
+
+                -- 1. Cozy Fire buff (spellId 7353) triggers persistent campfire rest + energy nudge
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(950010)
+                T.assertTrue(ns.Hooks.IsAtCampfire(), "Cozy Fire sets campfire state")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "persistent reaction is campfire")
+                T.assertEqual(triggered[#triggered], "campfire", "triggers campfire visual")
+                T.assertEqual(pet.energy, 66, "settling by campfire gently boosts energy")
+
+                -- Leaving campfire clears persistent state
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(950020)
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "clearing Cozy Fire ends campfire state")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "persistent reaction cleared")
+
+                -- 2. Flight path (UnitOnTaxi) triggers windswept flight, landing triggers happy landing hop
+                local taxiActive = true
+                _G.UnitOnTaxi = function() return taxiActive end
+                ns.Hooks.PollMovement(950030)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "flight", "UnitOnTaxi sets persistent flight")
+                T.assertEqual(triggered[#triggered], "flight", "triggers flight visual")
+                taxiActive = false
+                ns.Hooks.PollMovement(950060)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "landing clears flight")
+                T.assertEqual(triggered[#triggered], "landing", "landing triggers happy landing hop")
+                _G.UnitOnTaxi = nil
+
+                -- 3. Boats, zeppelins, swimming, and diving priority
+                T.assertEqual(ns.Hooks.ResolveTransport("The Maiden's Virtue", "Wetlands"), "boat", "matches Alliance ship")
+                T.assertEqual(ns.Hooks.ResolveTransport("The Great Sea", "The Great Sea"), "boat", "matches Great Sea")
+                T.assertEqual(ns.Hooks.ResolveTransport("The Thundercaller", "Durotar"), "zeppelin", "matches Horde zeppelin")
+                T.assertEqual(ns.Hooks.ResolveTransport("Deeprun Tram", "Stormwind City"), "zeppelin", "matches Deeprun Tram")
+
+                local swim, submerge, stealth = true, false, false
+                _G.IsSwimming = function() return swim end
+                _G.IsSubmerged = function() return submerge end
+                _G.IsStealthed = function() return stealth end
+                ns.Hooks.PollMovement(950070)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "swimming sets unified underwater snorkel reaction")
+                swim, submerge = false, true
+                ns.Hooks.PollMovement(950075)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "submerged also triggers unified underwater snorkel reaction")
+                swim, submerge, stealth = false, false, true
+                ns.Hooks.PollMovement(950080)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "stealth", "IsStealthed sets persistent stealth tiptoe")
+                stealth = false
+                ns.Hooks.PollMovement(950085)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unstealth clears stealth")
+                _G.IsSwimming = nil
+                _G.IsSubmerged = nil
+                _G.IsStealthed = nil
+
+                -- 4. Hearthstone channeling & town errands (with cooldown)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-1", 8690)
+                T.assertEqual(triggered[#triggered], "hearthstone", "Hearthstone spell 8690 triggers hearthstone")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_INTERRUPTED", "player", "cast-1", 8690)
+
+                ns.Hooks.HandleEvent("MAIL_SHOW")
+                T.assertEqual(triggered[#triggered], "mail", "MAIL_SHOW triggers mail reaction")
+                local countAfterMail = #triggered
+                ns.Hooks.HandleEvent("MERCHANT_SHOW")
+                T.assertEqual(#triggered, countAfterMail, "town errand cooldown prevents rapid spam")
+
+                -- 5. Verify diorama scene layouts, backdrop overrides, and worn props
+                local oTex, _, _, ov1, ov2 = ns.Assets.GetOverlayTexCoords("lifering")
+                T.assertNotNil(oTex, "lifering overlay texture exists")
+                T.assertTrue(ov1 >= 0.5 and ov2 <= 0.75, "lifering maps into row 4 of 4x8 overlay sheet")
+                local anim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
+                anim:TriggerReaction("campfire", 0)
+                local campSnap = anim:Step(0.15)
+                T.assertEqual(campSnap.backdrop, "camp", "campfire switches to twilight camp backdrop")
+                T.assertEqual(campSnap.overlayMode, "scene", "campfire prop is centered in scene")
+                T.assertTrue(campSnap.offsetX < -15, "pet rests to the side of the centered campfire")
+                anim:ClearReaction()
+                anim:TriggerReaction("flight", 0)
+                local flightSnap = anim:Step(0.25)
+                T.assertEqual(flightSnap.backdrop, "sky", "flight switches to sky/clouds backdrop")
+                T.assertEqual(flightSnap.overlayMode, "worn", "flight wears aviator goggles")
+                anim:ClearReaction()
+                anim:TriggerReaction("swimming", 0)
+                local swimSnap = anim:Step(0.25)
+                T.assertEqual(swimSnap.backdrop, "underwater", "swimming switches to underwater kelp backdrop")
+                T.assertEqual(swimSnap.overlayMode, "worn", "swimming wears snorkel mask")
+
+                -- 6. Contained ShellUI restores persistent world reaction after a higher-priority timed reaction expires
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+                buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                ns.Hooks.CheckPlayerAuras(950100)
+                ns.ShellUI.TriggerReaction("quest_complete", 1.0)
+                local shellFrame = _G.AzerotchiShellFrame
+                shellFrame.scripts.OnUpdate(shellFrame, 1.5)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "campfire", "ShellUI restores persistent campfire after timed reaction expires")
+
+                _G.C_UnitAuras = nil
             end,
         },
     })

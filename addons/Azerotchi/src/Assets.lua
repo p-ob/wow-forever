@@ -47,7 +47,7 @@ Assets.ANIM_ROWS = {
     emote = 7,
 }
 
--- Cell index (0..15) in overlays.tga (4x4 grid of 32x32).
+-- Cell index (0..23) in overlays.tga (4x8 grid of 32x32).
 ---@type table<AzerotchiOverlayId, integer>
 Assets.OVERLAY_CELLS = {
     heart = 0,
@@ -66,15 +66,27 @@ Assets.OVERLAY_CELLS = {
     sparkle = 13,
     badge_egg = 14,
     lock_open = 15,
+    campfire = 16,
+    wind = 17,
+    lifering = 18,
+    bubbles = 19,
+    stealth = 20,
+    hearth = 21,
+    mail = 22,
+    coin = 23,
 }
 
--- Cell (col, row) in backdrops.tga (2x2 grid of 128x128).
+-- Cell (col, row) in backdrops.tga (4x2 grid of 128x128).
 ---@type table<AzerotchiBackdropId, { col: integer, row: integer }>
 Assets.BACKDROP_CELLS = {
     forest = { col = 0, row = 0 },
     inn = { col = 1, row = 0 },
+    sky = { col = 2, row = 0 },
+    ocean = { col = 3, row = 0 },
     snow = { col = 0, row = 1 },
     dungeon = { col = 1, row = 1 },
+    underwater = { col = 2, row = 1 },
+    camp = { col = 3, row = 1 },
 }
 
 -- Rich catalog of expressive reactions & base states so every WoW event feels distinct.
@@ -112,7 +124,83 @@ Assets.REACTIONS = {
     dance = { anim = "emote", overlay = "music", motion = "dance", fps = 7, duration = 5.0, priority = 30 },
     pet_boop = { anim = "happy", overlay = "heart", motion = "hop", fps = 7, duration = 3.0, priority = 30 },
     fishing = { anim = "idle", overlay = "fish", motion = "bob", fps = 4, duration = 3.5, priority = 15 },
-    swimming = { anim = "walk", overlay = "fish", motion = "bob", fps = 5, duration = 3.0, priority = 15 },
+    swimming = {
+        anim = "idle",
+        overlay = "bubbles",
+        motion = "swim_float",
+        fps = 4,
+        duration = 0,
+        priority = 26,
+        backdrop = "underwater",
+        overlayMode = "worn",
+        overlayX = 4,
+        overlayY = 6,
+        overlaySize = 30,
+        tint = { 0.82, 0.96, 1.0 },
+    },
+    boat = {
+        anim = "idle",
+        overlay = "lifering",
+        motion = "bob",
+        fps = 3,
+        duration = 0,
+        priority = 28,
+        backdrop = "ocean",
+        petOffsetY = 0,
+        overlayMode = "worn",
+        overlayX = 0,
+        overlayY = -18,
+        overlaySize = 52,
+    },
+    flight = {
+        anim = "idle",
+        overlay = "wind",
+        motion = "soar",
+        fps = 4,
+        duration = 0,
+        priority = 38,
+        backdrop = "sky",
+        overlayMode = "worn",
+        overlayX = 0,
+        overlayY = 5,
+        overlaySize = 30,
+    },
+    landing = { anim = "happy", overlay = "sparkle", motion = "hop", fps = 7, duration = 3.0, priority = 34 },
+    campfire = {
+        anim = "sleep",
+        overlay = "campfire",
+        motion = "breathe",
+        fps = 2,
+        duration = 0,
+        priority = 22,
+        backdrop = "camp",
+        petOffsetX = -26,
+        petOffsetY = -8,
+        overlayMode = "scene",
+        overlayX = 8,
+        overlayY = -8,
+        overlaySize = 36,
+        tint = { 1.0, 0.88, 0.70 },
+    },
+    stealth = {
+        anim = "walk",
+        overlay = "stealth",
+        motion = "tiptoe",
+        fps = 3,
+        duration = 0,
+        priority = 18,
+        tint = { 0.65, 0.72, 0.88 },
+    },
+    hearthstone = {
+        anim = "happy",
+        overlay = "hearth",
+        motion = "swirl",
+        fps = 6,
+        duration = 10.0,
+        priority = 36,
+    },
+    mail = { anim = "emote", overlay = "mail", motion = "hop", fps = 6, duration = 3.5, priority = 22 },
+    shopping = { anim = "happy", overlay = "coin", motion = "hop", fps = 6, duration = 3.5, priority = 22 },
     hatch = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
     evolve = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
 }
@@ -175,7 +263,7 @@ function Assets.GetOverlayTexCoords(overlayId)
     end
     local col = idx % 4
     local row = math.floor(idx / 4)
-    return Assets.TEXTURES.overlays, col / 4, (col + 1) / 4, row / 4, (row + 1) / 4
+    return Assets.TEXTURES.overlays, col / 4, (col + 1) / 4, row / 8, (row + 1) / 8
 end
 
 ---Returns texture path and UV texcoords for a 128x128 zone backdrop.
@@ -187,5 +275,5 @@ end
 ---@return number v2
 function Assets.GetBackdropTexCoords(backdropId)
     local cell = Assets.BACKDROP_CELLS[backdropId] or Assets.BACKDROP_CELLS.forest
-    return Assets.TEXTURES.backdrops, cell.col / 2, (cell.col + 1) / 2, cell.row / 2, (cell.row + 1) / 2
+    return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 2, (cell.row + 1) / 2
 end

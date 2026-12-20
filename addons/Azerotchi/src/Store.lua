@@ -142,8 +142,11 @@ end
 
 ---@return boolean
 local function isPlayerResting()
-    if type(IsResting) == "function" then
-        return IsResting() == true
+    if type(IsResting) == "function" and IsResting() == true then
+        return true
+    end
+    if ns.Hooks and ns.Hooks.IsAtCampfire and ns.Hooks.IsAtCampfire() then
+        return true
     end
     return false
 end
