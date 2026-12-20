@@ -25,7 +25,7 @@ local GLOW_TEXTURE = "Interface\\Cooldown\\star4"
 local CORE_CVARS = {
     { name = "SoftTargetInteract", value = "3" },
     { name = "SoftTargetIconGameObject", value = "1" },
-    { name = "SoftTargetIconInteract", value = "1" },
+    { name = "SoftTargetIconInteract", value = "0" },
     { name = "SoftTargetLowPriorityIcons", value = "1" },
     { name = "SoftTargetInteractArc", value = "2" },
     { name = "SoftTargetInteractRange", value = "45" },
