@@ -229,6 +229,9 @@ local function ensureContextMenu()
     backdrop:SetAllPoints(UIParent)
     backdrop:SetFrameStrata("DIALOG")
     backdrop:SetFrameLevel(90)
+    if backdrop.RegisterForClicks then
+        backdrop:RegisterForClicks("AnyUp")
+    end
     backdrop:SetScript("OnClick", function()
         ShellUI.HideContextMenu()
     end)

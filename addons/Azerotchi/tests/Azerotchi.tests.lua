@@ -110,7 +110,7 @@ local function loadAzerotchi(opts)
             EnableMouse = function() end,
             SetClampedToScreen = function() end,
             RegisterForDrag = function() end,
-            RegisterForClicks = function() end,
+            RegisterForClicks = function(self, ...) self.clickButtons = { ... } end,
             SetAutoFocus = function() end,
             SetMaxLetters = function() end,
             SetFontObject = function() end,
@@ -1204,13 +1204,15 @@ return function(T)
                 mmBtn.scripts.OnClick(mmBtn, "LeftButton")
                 T.assertTrue(ns.ShellUI.IsShown(), "second left-click restores shell")
 
-                -- Right-click opens and closes context menu
+                -- Right-click opens and backdrop (registered for AnyUp) closes context menu
                 mmBtn.scripts.OnClick(mmBtn, "RightButton")
                 local menu = env.frames["AzerotchiContextMenu"]
+                local backdrop = env.frames["AzerotchiContextMenuBackdrop"]
                 T.assertNotNil(menu, "context menu created")
                 T.assertTrue(menu:IsShown(), "right-click opens quick menu")
-                ns.ShellUI.HideContextMenu()
-                T.assertFalse(menu:IsShown(), "HideContextMenu closes quick menu")
+                T.assertEqual(backdrop and backdrop.clickButtons and backdrop.clickButtons[1], "AnyUp", "backdrop registers AnyUp so outside right-clicks dismiss menu")
+                backdrop.scripts.OnClick(backdrop, "RightButton")
+                T.assertFalse(menu:IsShown(), "outside click on backdrop closes quick menu")
 
                 -- Setting hides minimap button
                 ns.MinimapButton.SetShown(false)
