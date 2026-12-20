@@ -1,0 +1,304 @@
+---@type string, AzerotchiNS
+local _, ns = ...
+
+---@type AzerotchiSimModule
+---@diagnostic disable-next-line: missing-fields
+local Sim = {}
+ns.Sim = Sim
+
+-- Growth thresholds (Egg -> Baby -> Adult)
+Sim.STAGE_BABY_XP = 100
+Sim.STAGE_ADULT_XP = 350
+
+-- Gentle offline cap: 6 hours max simulated decay so breaks never punish the player.
+Sim.MAX_OFFLINE_SECONDS = 6 * 3600
+
+-- Cozy grumpy thresholds (pets never die; hysteresis avoids flapping).
+Sim.GRUMPY_ENTER_THRESHOLD = 25
+Sim.GRUMPY_EXIT_THRESHOLD = 40
+
+-- Gentle decay rates per hour (at 6h cap: fullness -24, energy -18, mood -21).
+local FULLNESS_DECAY_PER_HOUR = 4.0
+local ENERGY_DECAY_PER_HOUR = 3.0
+local MOOD_DECAY_PER_HOUR = 3.5
+local RESTING_ENERGY_REGEN_PER_HOUR = 24.0
+local PASSIVE_GROWTH_XP_PER_HOUR = 15.0
+
+-- Light care interaction cooldown for petting (seconds).
+Sim.PET_COOLDOWN_SECONDS = 30
+
+---@param value number
+---@param minVal number
+---@param maxVal number
+---@return number
+function Sim.Clamp(value, minVal, maxVal)
+    if value < minVal then
+        return minVal
+    end
+    if value > maxVal then
+        return maxVal
+    end
+    return value
+end
+
+---@param pet AzerotchiPet
+---@return boolean becameGrumpy
+---@return boolean recoveredGrumpy
+local function updateGrumpyState(pet)
+    local wasGrumpy = pet.isGrumpy == true
+    if wasGrumpy then
+        if pet.fullness >= Sim.GRUMPY_EXIT_THRESHOLD and pet.mood >= Sim.GRUMPY_EXIT_THRESHOLD then
+            pet.isGrumpy = false
+        end
+    else
+        if pet.fullness <= Sim.GRUMPY_ENTER_THRESHOLD or pet.mood <= Sim.GRUMPY_ENTER_THRESHOLD then
+            pet.isGrumpy = true
+        end
+    end
+    local becameGrumpy = (not wasGrumpy) and pet.isGrumpy
+    local recoveredGrumpy = wasGrumpy and (not pet.isGrumpy)
+    return becameGrumpy, recoveredGrumpy
+end
+
+---@param pet AzerotchiPet
+---@param now number
+---@param faction? string
+---@return boolean hatched
+---@return boolean evolved
+local function evaluateStage(pet, now, faction)
+    local hatched = false
+    local evolved = false
+
+    if pet.stage == "egg" and pet.growthXP >= Sim.STAGE_BABY_XP then
+        if pet.species == "mystery" then
+            pet.species = ns.Species.ResolveMystery(pet.weights, faction)
+        end
+        pet.stage = "baby"
+        pet.hatchedAt = now
+        hatched = true
+    end
+
+    if pet.stage == "baby" and pet.growthXP >= Sim.STAGE_ADULT_XP then
+        pet.stage = "adult"
+        pet.adultAt = now
+        evolved = true
+    end
+
+    return hatched, evolved
+end
+
+---@param opts { id: string, name?: string, species?: AzerotchiEggChoice, now?: number }
+---@return AzerotchiPet
+function Sim.CreatePet(opts)
+    local now = opts.now or 0
+    ---@type AzerotchiEggChoice
+    local species = opts.species or "mystery"
+    if species ~= "mystery" and not ns.Species.IsValid(species) then
+        species = "mystery"
+    end
+
+    local defaultName = "Mystery Egg"
+    if species ~= "mystery" then
+        local info = ns.Species.Get(species)
+        defaultName = (info and info.name) or "Pip"
+    end
+
+    local cleanName = opts.name
+    if type(cleanName) ~= "string" or cleanName == "" then
+        cleanName = defaultName
+    end
+
+    ---@type AzerotchiPet
+    return {
+        id = opts.id,
+        name = cleanName,
+        species = species,
+        hatchedFromMystery = (species == "mystery"),
+        stage = "egg",
+        growthXP = 0,
+        fullness = 100,
+        energy = 100,
+        mood = 100,
+        isGrumpy = false,
+        paused = false,
+        createdAt = now,
+        lastTickAt = now,
+        lastPetAt = 0,
+        hatchedAt = nil,
+        adultAt = nil,
+        weights = {
+            combat = 0,
+            fishing = 0,
+            questing = 0,
+            travel = 0,
+        },
+    }
+end
+
+---@param pet AzerotchiPet
+---@param now number
+---@param opts? { faction?: string, resting?: boolean }
+---@return AzerotchiTickResult
+function Sim.TickPet(pet, now, opts)
+    local fromStage = pet.stage
+    local lastTick = pet.lastTickAt or now
+    local elapsed = now - lastTick
+    if elapsed < 0 then
+        elapsed = 0
+    end
+
+    local cappedElapsed = elapsed
+    if cappedElapsed > Sim.MAX_OFFLINE_SECONDS then
+        cappedElapsed = Sim.MAX_OFFLINE_SECONDS
+    end
+
+    local hours = cappedElapsed / 3600
+    local resting = opts and opts.resting == true
+    local faction = opts and opts.faction or nil
+
+    if hours > 0 then
+        -- Eggs decay very slowly so hatching feels cozy; babies/adults use normal gentle rates.
+        local decayScale = (pet.stage == "egg") and 0.35 or 1.0
+        pet.fullness = Sim.Clamp(pet.fullness - (FULLNESS_DECAY_PER_HOUR * decayScale * hours), 0, 100)
+        pet.mood = Sim.Clamp(pet.mood - (MOOD_DECAY_PER_HOUR * decayScale * hours), 0, 100)
+
+        if resting then
+            pet.energy = Sim.Clamp(pet.energy + (RESTING_ENERGY_REGEN_PER_HOUR * hours), 0, 100)
+        else
+            pet.energy = Sim.Clamp(pet.energy - (ENERGY_DECAY_PER_HOUR * decayScale * hours), 0, 100)
+        end
+
+        -- Gentle passive growth while actively adventuring (scaled down if grumpy).
+        local growthScale = pet.isGrumpy and 0.5 or 1.0
+        pet.growthXP = pet.growthXP + (PASSIVE_GROWTH_XP_PER_HOUR * growthScale * hours)
+    end
+
+    pet.lastTickAt = now
+    local becameGrumpy, recoveredGrumpy = updateGrumpyState(pet)
+    local hatched, evolved = evaluateStage(pet, now, faction)
+
+    ---@type AzerotchiTickResult
+    return {
+        elapsed = elapsed,
+        cappedElapsed = cappedElapsed,
+        hatched = hatched,
+        evolved = evolved,
+        fromStage = fromStage,
+        toStage = pet.stage,
+        species = pet.species,
+        becameGrumpy = becameGrumpy,
+        recoveredGrumpy = recoveredGrumpy,
+    }
+end
+
+---@param pet AzerotchiPet
+---@param amount? number
+---@param now? number
+---@return boolean
+function Sim.Feed(pet, amount, now)
+    local delta = amount or 25
+    pet.fullness = Sim.Clamp(pet.fullness + delta, 0, 100)
+    pet.mood = Sim.Clamp(pet.mood + 6, 0, 100)
+    pet.growthXP = pet.growthXP + 5
+    if now then
+        pet.lastTickAt = now
+    end
+    updateGrumpyState(pet)
+    return true
+end
+
+---@param pet AzerotchiPet
+---@param now? number
+---@return boolean
+function Sim.Pet(pet, now)
+    local ts = now or pet.lastTickAt or 0
+    local onCooldown = pet.lastPetAt > 0 and (ts - pet.lastPetAt) < Sim.PET_COOLDOWN_SECONDS
+    local moodGain = onCooldown and 4 or 15
+    local xpGain = onCooldown and 0 or 5
+
+    pet.mood = Sim.Clamp(pet.mood + moodGain, 0, 100)
+    pet.growthXP = pet.growthXP + xpGain
+    pet.lastPetAt = ts
+    updateGrumpyState(pet)
+    return true
+end
+
+---@param pet AzerotchiPet
+---@param amount? number
+---@param now? number
+---@return boolean
+function Sim.Nap(pet, amount, now)
+    local delta = amount or 30
+    pet.energy = Sim.Clamp(pet.energy + delta, 0, 100)
+    pet.mood = Sim.Clamp(pet.mood + 5, 0, 100)
+    if now then
+        pet.lastTickAt = now
+    end
+    updateGrumpyState(pet)
+    return true
+end
+
+---@param pet AzerotchiPet
+---@param amount number
+---@param category? AzerotchiWeightCategory
+---@param now? number
+---@param faction? string
+---@return AzerotchiTickResult
+function Sim.AddGrowthXP(pet, amount, category, now, faction)
+    local fromStage = pet.stage
+    local ts = now or pet.lastTickAt or 0
+    if amount > 0 then
+        pet.growthXP = pet.growthXP + amount
+        if pet.stage == "egg" and category and pet.weights and pet.weights[category] ~= nil then
+            pet.weights[category] = pet.weights[category] + amount
+        end
+    end
+
+    local hatched, evolved = evaluateStage(pet, ts, faction)
+    local becameGrumpy, recoveredGrumpy = updateGrumpyState(pet)
+
+    ---@type AzerotchiTickResult
+    return {
+        elapsed = 0,
+        cappedElapsed = 0,
+        hatched = hatched,
+        evolved = evolved,
+        fromStage = fromStage,
+        toStage = pet.stage,
+        species = pet.species,
+        becameGrumpy = becameGrumpy,
+        recoveredGrumpy = recoveredGrumpy,
+    }
+end
+
+---@param pet AzerotchiPet
+---@return AzerotchiMoodState
+function Sim.GetMoodState(pet)
+    if pet.isGrumpy then
+        return "grumpy"
+    end
+    if pet.energy <= 25 then
+        return "sleepy"
+    end
+    if pet.fullness <= 35 then
+        return "hungry"
+    end
+    if pet.mood >= 80 and pet.fullness >= 60 and pet.energy >= 50 then
+        return "happy"
+    end
+    return "content"
+end
+
+---Returns current progress and target XP for the pet's current growth stage.
+---@param pet AzerotchiPet
+---@return number current
+---@return number target
+function Sim.GetStageProgress(pet)
+    if pet.stage == "egg" then
+        return Sim.Clamp(pet.growthXP, 0, Sim.STAGE_BABY_XP), Sim.STAGE_BABY_XP
+    elseif pet.stage == "baby" then
+        local span = Sim.STAGE_ADULT_XP - Sim.STAGE_BABY_XP
+        return Sim.Clamp(pet.growthXP - Sim.STAGE_BABY_XP, 0, span), span
+    end
+    return Sim.STAGE_ADULT_XP, Sim.STAGE_ADULT_XP
+end
