@@ -1546,7 +1546,7 @@ return function(T)
                 T.assertTrue(hit ~= nil, "node resolved before nameplate arrives")
                 T.assertEqual(ns.Vision.GetNodeHighlightFrame():IsShown(), false, "highlight hidden until plate exists")
                 T.assertEqual(state.cvars.SoftTargetNameplateInteract, "1", "enables SoftTargetNameplateInteract while on a harvestable node")
-                T.assertEqual(state.cvars.SoftTargetNameplateSize, "56", "boosts SoftTargetNameplateSize while on a harvestable node")
+                T.assertEqual(state.cvars.SoftTargetNameplateSize, "19", "leaves SoftTargetNameplateSize untouched so native icon stays behind badge")
 
                 state.softInteractPlate = plate
                 state.nameplates.nameplate7 = plate

@@ -36,11 +36,10 @@ local CORE_CVARS = {
     { name = "graphicsOutlineMode", value = "2", minValue = 2 },
 }
 
--- Temporary CVars applied ONLY while soft-targeting a matching harvestable node,
+-- Temporary CVar applied ONLY while soft-targeting a matching harvestable node,
 -- and restored immediately when soft-interact leaves the node (so NPCs/quest givers stay untouched).
 local NODE_BOOST_CVARS = {
     { name = "SoftTargetNameplateInteract", value = "1" },
-    { name = "SoftTargetNameplateSize", value = "56", minValue = 56 },
 }
 
 -- Optional ground-clutter CVars to clear decorative grass/flowers while farming.
@@ -451,12 +450,12 @@ local function ensureNodeHighlightFrame()
     f._icon = iconHolder._tex
 
     local arrow = f:CreateTexture(nil, "OVERLAY")
-    arrow:SetSize(36, 36)
+    arrow:SetSize(48, 48)
     arrow:SetTexture(ARROW_TEXTURE)
     if type(arrow.SetRotation) == "function" then
         arrow:SetRotation(math.pi)
     end
-    arrow:SetPoint("BOTTOM", iconHolder, "TOP", 0, 8)
+    arrow:SetPoint("BOTTOM", iconHolder, "TOP", 0, 2)
     f._arrow = arrow
 
     f:SetScript("OnUpdate", function(self, elapsed)
@@ -472,7 +471,7 @@ local function ensureNodeHighlightFrame()
         if type(self._glow.SetAlpha) == "function" then
             self._glow:SetAlpha(0.45 + wave * 0.50)
         end
-        local bob = 8 + math.sin(highlightPulse * 6.0) * 5
+        local bob = 2 + math.sin(highlightPulse * 6.0) * 4
         self._arrow:ClearAllPoints()
         self._arrow:SetPoint("BOTTOM", self._iconHolder, "TOP", 0, bob)
     end)
