@@ -163,6 +163,9 @@ local state = {
     hearthCastGUID = nil,
     hearthSpellID = nil,
     atCampfire = false,
+    hadTimedCampfire = false,
+    timedCampfireExp = nil,
+    timedCampfireInstanceId = nil,
     onTaxi = false,
     onBoat = false,
     onZeppelin = false,
@@ -633,7 +636,12 @@ function Hooks.CheckPlayerAuras(now, monoNow)
     local monoTs = getFallClock(monoNow)
     local sawFood = false
     local sawDrink = false
-    local sawCampfire = false
+    local sawProximityCampfire = false
+    local sawTimedCampfire = false
+    ---@type number?
+    local timedCampfireExp = nil
+    ---@type number?
+    local timedCampfireInstanceId = nil
     local sawSlowFall = false
     local sawFallSafe = false
     local sawSick = false
@@ -647,15 +655,17 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 break
             end
             if not isSecret(aura) and type(aura) == "table" then
-                local spellId = aura.spellId
-                if not isSecret(spellId) and type(spellId) == "number" then
-                    if spellId == COZY_FIRE_SPELL_ID then
-                        sawCampfire = true
+                local rawSpellId = aura.spellId
+                local safeSpellId = (not isSecret(rawSpellId) and type(rawSpellId) == "number") and rawSpellId or nil
+                local isCampfireAura = false
+                if safeSpellId then
+                    if safeSpellId == COZY_FIRE_SPELL_ID then
+                        isCampfireAura = true
                     end
-                    if SLOW_FALL_SPELLS[spellId] then
+                    if SLOW_FALL_SPELLS[safeSpellId] then
                         sawSlowFall = true
                     end
-                    if FALL_SAFE_SPELLS[spellId] then
+                    if FALL_SAFE_SPELLS[safeSpellId] then
                         sawFallSafe = true
                     end
                 end
@@ -666,7 +676,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                         or string.find(lower, "campfire", 1, true)
                         or string.find(lower, "bonfire", 1, true)
                     then
-                        sawCampfire = true
+                        isCampfireAura = true
                     elseif isSlowFallBuffName(lower) then
                         sawSlowFall = true
                     elseif isFallSafeBuffName(lower) then
@@ -678,6 +688,21 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                         sawFood = true
                     elseif string.find(lower, "drink", 1, true) then
                         sawDrink = true
+                    end
+                end
+                if isCampfireAura then
+                    local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
+                    local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
+                    local instId = (not isSecret(aura.auraInstanceID) and type(aura.auraInstanceID) == "number") and aura.auraInstanceID or nil
+                    local isTimed = (safeSpellId ~= COZY_FIRE_SPELL_ID) and (dur > 0 or exp > 0)
+                    if isTimed then
+                        sawTimedCampfire = true
+                        if timedCampfireExp == nil or exp > timedCampfireExp then
+                            timedCampfireExp = exp
+                            timedCampfireInstanceId = instId
+                        end
+                    else
+                        sawProximityCampfire = true
                     end
                 end
             end
@@ -801,13 +826,33 @@ function Hooks.CheckPlayerAuras(now, monoNow)
             ns.Events.Emit("OnSickChanged", pet, false, nil, ts)
         end
     end
-    if sawCampfire then
-        if pet.stage == "egg" then
-            -- Settle passive growth before applying/refreshing warmth so pre-campfire time isn't doubled.
-            local tickRes = ns.Store.TickActivePet(ts)
-            if ns.OnPetUpdated and tickRes then
-                ns.OnPetUpdated(pet, tickRes)
-            end
+    local wasAtCampfire = state.atCampfire
+    local timedCampfireTriggered = false
+    if sawTimedCampfire then
+        local expIncreased = (timedCampfireExp ~= nil and state.timedCampfireExp ~= nil and timedCampfireExp > (state.timedCampfireExp + 2))
+        local instChanged = (timedCampfireInstanceId ~= nil and state.timedCampfireInstanceId ~= nil and timedCampfireInstanceId ~= state.timedCampfireInstanceId)
+        if (not state.hadTimedCampfire) or expIncreased or instChanged then
+            timedCampfireTriggered = true
+        end
+        state.hadTimedCampfire = true
+        state.timedCampfireExp = timedCampfireExp
+        state.timedCampfireInstanceId = timedCampfireInstanceId
+    else
+        state.hadTimedCampfire = false
+        state.timedCampfireExp = nil
+        state.timedCampfireInstanceId = nil
+    end
+
+    local proximityEntered = sawProximityCampfire and (not wasAtCampfire)
+    local shouldWarmEgg = timedCampfireTriggered
+        or proximityEntered
+        or (sawProximityCampfire and pet.stage == "egg" and not ns.Sim.IsIncubating(pet, ts))
+
+    if shouldWarmEgg and pet.stage == "egg" then
+        -- Settle passive growth before applying/refreshing warmth so pre-campfire time isn't doubled.
+        local tickRes = ns.Store.TickActivePet(ts)
+        if ns.OnPetUpdated and tickRes then
+            ns.OnPetUpdated(pet, tickRes)
         end
         if pet.stage == "egg" then
             local alreadyWarmed = ns.Sim.WarmEgg(pet, ts)
@@ -820,18 +865,25 @@ function Hooks.CheckPlayerAuras(now, monoNow)
             end
         end
     end
-    if sawCampfire ~= state.atCampfire then
-        state.atCampfire = sawCampfire
+
+    if sawProximityCampfire ~= state.atCampfire then
+        state.atCampfire = sawProximityCampfire
         persistentChanged = true
-        if sawCampfire and pet.stage ~= "egg" and ns.Events then
+    end
+
+    if proximityEntered or timedCampfireTriggered then
+        if pet.stage ~= "egg" and ns.Events then
             ns.Events.Emit("OnCampfire", pet, ts)
         end
-        if sawCampfire and (ts - state.lastCampfireAt) >= 30 then
+        if (ts - state.lastCampfireAt) >= 30 then
             state.lastCampfireAt = ts
             pet.energy = ns.Sim.Clamp(pet.energy + 6, 0, 100)
             if ns.OnPetUpdated then
                 ns.OnPetUpdated(pet, nil)
             end
+        end
+        if timedCampfireTriggered and (not sawProximityCampfire) and (not state.inCombat) then
+            triggerVisual("campfire", 8.0)
         end
     end
     if sawFallSafe ~= state.hasFallSafeBuff then
@@ -1586,6 +1638,9 @@ function Hooks.ResetStateForTest()
     state.hearthCastGUID = nil
     state.hearthSpellID = nil
     state.atCampfire = false
+    state.hadTimedCampfire = false
+    state.timedCampfireExp = nil
+    state.timedCampfireInstanceId = nil
     state.onTaxi = false
     state.onBoat = false
     state.onZeppelin = false
