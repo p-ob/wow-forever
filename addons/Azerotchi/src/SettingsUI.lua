@@ -257,7 +257,7 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkDayNight = createCheckbox(p, PAD, -390, "Day / Night Sky Lighting (match server time on outdoor backdrops)", function(checked)
+    state.chkDayNight = createCheckbox(p, PAD, -390, "Day / Night Sky Lighting (match in-world day/night cycle on outdoor backdrops)", function(checked)
         ns.Store.GetSettings().dayNightEnabled = checked
         if ns.ShellUI then ns.ShellUI.Refresh() end
         if ns.WardrobeUI and ns.WardrobeUI.IsShown() then ns.WardrobeUI.Refresh() end

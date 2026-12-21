@@ -757,10 +757,71 @@ Assets.FIREFLY_BACKDROPS = {
     coastal = true,
 }
 
+Assets.DIEL_TRANSITION_SECONDS = 60
+
+---@type boolean?
+local dielIsDay = nil
+---@type { toDay: boolean, startedAt: number, duration: number }?
+local dielTransition = nil
+
+local function getMonoClock(nowOverride)
+    if type(nowOverride) == "number" then
+        return nowOverride
+    end
+    if type(GetTime) == "function" then
+        local ok, t = pcall(GetTime)
+        if ok and type(t) == "number" then
+            return t
+        end
+    end
+    return 0
+end
+
 ---@param backdropId? AzerotchiBackdropId
 ---@return boolean
 function Assets.IsOutdoorBackdrop(backdropId)
     return backdropId ~= nil and Assets.OUTDOOR_BACKDROPS[backdropId] == true
+end
+
+---Reads WoW: Forever's live in-world diel cycle (`C_DateAndTime.IsDayTime()`) safely.
+---Returns `true` (day), `false` (night), or `nil` when the API is unavailable/secret.
+---@return boolean?
+function Assets.GetDielIsDayTime()
+    if C_DateAndTime and type(C_DateAndTime.IsDayTime) == "function" then
+        local ok, isDay = pcall(C_DateAndTime.IsDayTime)
+        if ok and type(isDay) == "boolean" then
+            local sec = (type(issecretvalue) == "function") and issecretvalue(isDay)
+            if not sec then
+                return isDay
+            end
+        end
+    end
+    return nil
+end
+
+---Records an in-world `DIEL_CYCLE_CHANGED` flip and starts a smooth Dawn/Sunset transition.
+---@param isDayTime any
+---@param nowOverride? number
+function Assets.OnDielCycleChanged(isDayTime, nowOverride)
+    if type(issecretvalue) == "function" and issecretvalue(isDayTime) then
+        return
+    end
+    if type(isDayTime) ~= "boolean" then
+        return
+    end
+    if dielIsDay ~= nil and dielIsDay ~= isDayTime then
+        dielTransition = {
+            toDay = isDayTime,
+            startedAt = getMonoClock(nowOverride),
+            duration = Assets.DIEL_TRANSITION_SECONDS,
+        }
+    end
+    dielIsDay = isDayTime
+end
+
+function Assets.ResetDielStateForTest()
+    dielIsDay = nil
+    dielTransition = nil
 end
 
 ---Reads the server game clock safely (GetGameTime with date fallback).
@@ -789,11 +850,101 @@ local function lerp(a, b, t)
     return a + (b - a) * t
 end
 
----Computes smooth outdoor sky tinting and night star/firefly opacity for the given time of day (#322).
+---@param u number 0..1 progress through dawn (Night -> Dawn -> Day)
+---@return AzerotchiDayNightState
+local function evalDawnTransition(u)
+    if u < 0.5 then
+        local k = u / 0.5
+        return {
+            phase = "dawn",
+            r = lerp(0.46, 1.0, k),
+            g = lerp(0.54, 0.86, k),
+            b = lerp(0.78, 0.78, k),
+            starAlpha = lerp(1.0, 0.2, k),
+            fireflyAlpha = lerp(0.8, 0.0, k),
+        }
+    else
+        local k = (u - 0.5) / 0.5
+        return {
+            phase = "dawn",
+            r = 1.0,
+            g = lerp(0.86, 1.0, k),
+            b = lerp(0.78, 1.0, k),
+            starAlpha = lerp(0.2, 0.0, k),
+            fireflyAlpha = 0,
+        }
+    end
+end
+
+---@param u number 0..1 progress through sunset (Day -> Sunset -> Night)
+---@return AzerotchiDayNightState
+local function evalSunsetTransition(u)
+    if u < 0.5 then
+        local k = u / 0.5
+        return {
+            phase = "sunset",
+            r = 1.0,
+            g = lerp(1.0, 0.76, k),
+            b = lerp(1.0, 0.58, k),
+            starAlpha = lerp(0.0, 0.25, k),
+            fireflyAlpha = lerp(0.0, 0.45, k),
+        }
+    else
+        local k = (u - 0.5) / 0.5
+        return {
+            phase = "sunset",
+            r = lerp(1.0, 0.46, k),
+            g = lerp(0.76, 0.54, k),
+            b = lerp(0.58, 0.78, k),
+            starAlpha = lerp(0.25, 1.0, k),
+            fireflyAlpha = lerp(0.45, 1.0, k),
+        }
+    end
+end
+
+---Computes smooth outdoor sky tinting and night star/firefly opacity (#322).
+---Prefers WoW: Forever's in-world diel cycle (`C_DateAndTime.IsDayTime()` + `DIEL_CYCLE_CHANGED`
+---with smooth Dawn/Sunset transitions), falling back to `GetGameTime()` when unavailable.
 ---@param hourOverride? number
 ---@param minuteOverride? number
+---@param nowOverride? number
 ---@return AzerotchiDayNightState
-function Assets.GetDayNightState(hourOverride, minuteOverride)
+function Assets.GetDayNightState(hourOverride, minuteOverride, nowOverride)
+    -- 1) Live in-world diel cycle (unless caller explicitly requests a clock override)
+    if type(hourOverride) ~= "number" then
+        local liveIsDay = Assets.GetDielIsDayTime()
+        if liveIsDay ~= nil then
+            if dielIsDay == nil then
+                dielIsDay = liveIsDay
+            elseif liveIsDay ~= dielIsDay then
+                Assets.OnDielCycleChanged(liveIsDay, nowOverride)
+            end
+        end
+        if dielIsDay ~= nil then
+            if dielTransition then
+                local now = getMonoClock(nowOverride)
+                local elapsed = math.max(0, now - dielTransition.startedAt)
+                local dur = dielTransition.duration > 0 and dielTransition.duration or Assets.DIEL_TRANSITION_SECONDS
+                if elapsed < dur then
+                    local u = elapsed / dur
+                    if dielTransition.toDay then
+                        return evalDawnTransition(u)
+                    else
+                        return evalSunsetTransition(u)
+                    end
+                else
+                    dielTransition = nil
+                end
+            end
+            if dielIsDay then
+                return { phase = "day", r = 1.0, g = 1.0, b = 1.0, starAlpha = 0, fireflyAlpha = 0 }
+            else
+                return { phase = "night", r = 0.46, g = 0.54, b = 0.78, starAlpha = 1.0, fireflyAlpha = 1.0 }
+            end
+        end
+    end
+
+    -- 2) Fallback: 24-hour clock curve (GetGameTime / date / explicit hourOverride)
     local h, m
     if type(hourOverride) == "number" then
         h = hourOverride
@@ -803,59 +954,12 @@ function Assets.GetDayNightState(hourOverride, minuteOverride)
     end
     local tHours = (h + (m / 60)) % 24
 
-    -- Keyframes:
-    -- Night  : 20:00 .. 05:00  -> deep moonlit indigo { 0.46, 0.54, 0.78 }, stars = 1.0, fireflies = 1.0
-    -- Dawn   : 05:00 .. 07:30  -> warm rose-amber     { 1.00, 0.86, 0.78 } -> Day
-    -- Day    : 07:30 .. 17:30  -> crisp daylight      { 1.00, 1.00, 1.00 }, stars = 0.0
-    -- Sunset : 17:30 .. 20:00  -> golden-orange dusk  { 1.00, 0.76, 0.58 } -> Night
     if tHours >= 7.5 and tHours < 17.5 then
         return { phase = "day", r = 1.0, g = 1.0, b = 1.0, starAlpha = 0, fireflyAlpha = 0 }
     elseif tHours >= 5.0 and tHours < 7.5 then
-        local u = (tHours - 5.0) / 2.5
-        if u < 0.5 then
-            local k = u / 0.5
-            return {
-                phase = "dawn",
-                r = lerp(0.46, 1.0, k),
-                g = lerp(0.54, 0.86, k),
-                b = lerp(0.78, 0.78, k),
-                starAlpha = lerp(1.0, 0.2, k),
-                fireflyAlpha = lerp(0.8, 0.0, k),
-            }
-        else
-            local k = (u - 0.5) / 0.5
-            return {
-                phase = "dawn",
-                r = 1.0,
-                g = lerp(0.86, 1.0, k),
-                b = lerp(0.78, 1.0, k),
-                starAlpha = lerp(0.2, 0.0, k),
-                fireflyAlpha = 0,
-            }
-        end
+        return evalDawnTransition((tHours - 5.0) / 2.5)
     elseif tHours >= 17.5 and tHours < 20.0 then
-        local u = (tHours - 17.5) / 2.5
-        if u < 0.5 then
-            local k = u / 0.5
-            return {
-                phase = "sunset",
-                r = 1.0,
-                g = lerp(1.0, 0.76, k),
-                b = lerp(1.0, 0.58, k),
-                starAlpha = lerp(0.0, 0.25, k),
-                fireflyAlpha = lerp(0.0, 0.45, k),
-            }
-        else
-            local k = (u - 0.5) / 0.5
-            return {
-                phase = "sunset",
-                r = lerp(1.0, 0.46, k),
-                g = lerp(0.76, 0.54, k),
-                b = lerp(0.58, 0.78, k),
-                starAlpha = lerp(0.25, 1.0, k),
-                fireflyAlpha = lerp(0.45, 1.0, k),
-            }
-        end
+        return evalSunsetTransition((tHours - 17.5) / 2.5)
     else
         return { phase = "night", r = 0.46, g = 0.54, b = 0.78, starAlpha = 1.0, fireflyAlpha = 1.0 }
     end

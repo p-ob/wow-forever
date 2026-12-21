@@ -3547,6 +3547,7 @@ return function(T)
 
                 -- Secret-value guard on GetGameTime falls back cleanly without error
                 local prevGetGameTime = _G.GetGameTime
+                local prevDateAndTime = _G.C_DateAndTime
                 local prevIsSecret = _G.issecretvalue
                 _G.GetGameTime = function() return "SECRET_HOUR", "SECRET_MIN" end
                 _G.issecretvalue = function(v) return v == "SECRET_HOUR" end
@@ -3554,23 +3555,50 @@ return function(T)
                 T.assertTrue(type(h) == "number" and h >= 0 and h <= 23, "secret GetGameTime falls back to valid hour")
                 T.assertTrue(type(m) == "number" and m >= 0 and m <= 59, "secret GetGameTime falls back to valid minute")
 
-                -- Mock night server time (23:00) and verify ShellUI outdoor vs indoor lighting & particles
+                -- Live WoW: Forever in-world diel cycle (C_DateAndTime.IsDayTime + DIEL_CYCLE_CHANGED)
                 _G.issecretvalue = nil
-                _G.GetGameTime = function() return 23, 0 end
+                local liveDay = false
+                _G.C_DateAndTime = { IsDayTime = function() return liveDay end }
+                ns.Assets.ResetDielStateForTest()
+                local dielNight = ns.Assets.GetDayNightState(nil, nil, 100)
+                T.assertEqual(dielNight.phase, "night", "C_DateAndTime.IsDayTime() == false -> night")
+                T.assertTrue(dielNight.b > dielNight.r, "diel night has moonlit blue tint")
+
+                -- Flipping night -> day triggers a smooth 60s Dawn transition before settling into Day
+                liveDay = true
+                ns.Assets.OnDielCycleChanged(true, 100)
+                local midDawn = ns.Assets.GetDayNightState(nil, nil, 130)
+                T.assertEqual(midDawn.phase, "dawn", "midpoint of night->day flip is dawn")
+                T.assertTrue(midDawn.r > midDawn.b, "dawn transition has warm rose-amber glow")
+                local settledDay = ns.Assets.GetDayNightState(nil, nil, 170)
+                T.assertEqual(settledDay.phase, "day", "after 60s dawn settles into day")
+                T.assertEqual(settledDay.r, 1, "settled day is neutral 1.0")
+
+                -- Flipping day -> night via Hooks.HandleEvent("DIEL_CYCLE_CHANGED", false) starts Sunset -> Night
+                liveDay = false
+                ns.Hooks.HandleEvent("DIEL_CYCLE_CHANGED", false)
+                local midSunset = ns.Assets.GetDayNightState(nil, nil, 1700000030)
+                T.assertEqual(midSunset.phase, "sunset", "midpoint of day->night flip is sunset")
+                local settledNight = ns.Assets.GetDayNightState(nil, nil, 1700000070)
+                T.assertEqual(settledNight.phase, "night", "after 60s sunset settles into night")
+
+                -- Verify ShellUI outdoor vs indoor lighting & particles during in-world night
+                ns.Assets.ResetDielStateForTest()
+                liveDay = false
                 ns.Store.AdoptEgg("gryphon", "Luna", 1000)
                 ns.ShellUI.Init()
                 ns.ShellUI.SetBackdrop("forest")
                 local sf = _G.AzerotchiShellFrame
                 T.assertTrue(sf._screenBgTex.vertexColor ~= nil, "ShellUI sets vertex color on outdoor backdrop")
-                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "forest at 23:00 gets moonlit blue tint")
-                T.assertTrue(sf._skyStars[1].tex:IsShown(), "forest at 23:00 shows twinkling stars")
-                T.assertTrue(sf._skyFireflies[1].tex:IsShown(), "forest at 23:00 shows drifting fireflies")
+                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "forest at night gets moonlit blue tint")
+                T.assertTrue(sf._skyStars[1].tex:IsShown(), "forest at night shows twinkling stars")
+                T.assertTrue(sf._skyFireflies[1].tex:IsShown(), "forest at night shows drifting fireflies")
 
                 -- Snow at night: tinted + stars, but no fireflies
                 ns.ShellUI.SetBackdrop("snow")
-                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "snow at 23:00 gets moonlit tint")
-                T.assertTrue(sf._skyStars[1].tex:IsShown(), "snow at 23:00 shows stars")
-                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "snow at 23:00 hides fireflies")
+                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "snow at night gets moonlit tint")
+                T.assertTrue(sf._skyStars[1].tex:IsShown(), "snow at night shows stars")
+                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "snow at night hides fireflies")
 
                 -- Inn at night: neutral 1,1,1 and no stars/fireflies
                 ns.ShellUI.SetBackdrop("inn")
@@ -3588,6 +3616,7 @@ return function(T)
                 T.assertFalse(sf._skyStars[1].tex:IsShown(), "disabled setting hides stars")
                 T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "disabled setting hides fireflies")
 
+                _G.C_DateAndTime = prevDateAndTime
                 _G.GetGameTime = prevGetGameTime
                 _G.issecretvalue = prevIsSecret
             end,
