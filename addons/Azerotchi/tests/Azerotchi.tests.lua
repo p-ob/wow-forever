@@ -149,6 +149,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/Animator.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Sound.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Store.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/Milestones.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/ThemeUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/ShellUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MinimapButton.lua", "Azerotchi", ns)
@@ -158,6 +159,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/JournalUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/BackdropUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/WardrobeUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/SettingsUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Hooks.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
@@ -3049,6 +3051,206 @@ return function(T)
                 T.assertEqual(adopted.name, "Murky", "adopted pet stores sanitized name")
 
                 _G.C_Club = nil
+            end,
+        },
+        {
+            name = "milestone catalog, cosmetics atlas & event-driven unlocks (#310)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Milestones.RegisterSubscribers()
+
+                -- Catalog & UV coordinates
+                T.assertEqual(#ns.Milestones.CATALOG, 10, "10 starter milestones registered")
+                local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
+                T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
+                T.assertEqual(tCount, 10, "total milestone count is 10")
+
+                for i = 1, #ns.Milestones.CATALOG do
+                    local def = ns.Milestones.CATALOG[i]
+                    local tex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(def.cosmetic.id)
+                    T.assertEqual(tex, ns.Assets.TEXTURES.cosmetics, "cosmetic texture points to cosmetics.tga for " .. def.id)
+                    T.assertTrue(u2 > u1 and v2 > v1, "valid UV bounds for " .. def.cosmetic.id)
+                end
+
+                -- Adopt a hatched baby companion on Char 1
+                local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 1000, "Arthas-Forever")
+                pet.stage = "baby"
+                pet.species = "gryphon"
+
+                -- Cannot equip a locked cosmetic
+                T.assertFalse(ns.Store.SetEquippedCosmetic("dungeon_crown", pet), "cannot equip locked cosmetic")
+                T.assertEqual(ns.Store.GetEquippedCosmetic(pet), nil, "equipped cosmetic stays nil")
+
+                -- Seasonal holiday milestone (Merrymaker) uses calendar auto mode (not visual override)
+                local origGetCurrentDate = ns.Assets.GetCurrentDate
+                ns.Assets.GetCurrentDate = function() return 7, 15 end -- July 15 (off-season)
+                ns.Store.GetSettings().holidayMode = "winter_veil" -- visual override should NOT unlock Merrymaker
+                ns.Milestones.EvaluateAll(pet, 1080)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("merrymaker"), "visual holidayMode override in July does not unlock Merrymaker")
+
+                ns.Assets.GetCurrentDate = function() return 12, 25 end -- Dec 25 (actual Winter Veil)
+                ns.Store.GetSettings().holidayMode = "off" -- turning off visual theme should NOT block earning during holiday
+                ns.Events.Emit("OnHolidayActive", pet, "winter_veil", 1100)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("merrymaker"), "Merrymaker unlocked during actual Winter Veil even when holidayMode is off")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("winter_hat"), "Winter Veil Santa Hat unlocked")
+
+                -- Off-season alt should NOT earn Merrymaker just because account already unlocked it
+                ns.Assets.GetCurrentDate = function() return 7, 15 end
+                local offSeasonAlt = ns.Store.AdoptEgg("wyvern", "Breeze", 1150, "Thrall-Forever")
+                offSeasonAlt.stage = "baby"
+                ns.Milestones.EvaluateAll(offSeasonAlt, 1160)
+                local merryRec = ns.Store.GetMilestoneRecord("merrymaker")
+                T.assertEqual(merryRec and merryRec.earnedBy[offSeasonAlt.id], nil, "off-season alt does not earn Merrymaker")
+                ns.Assets.GetCurrentDate = origGetCurrentDate
+
+                -- Growth milestone (All Grown Up)
+                pet.stage = "adult"
+                ns.Events.Emit("OnPetEvolved", pet, 1200)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("all_grown_up"), "All Grown Up unlocked on adult evolution")
+
+                -- Level 60 milestone (Ding! 60)
+                ns.Events.Emit("OnLevelUp", pet, 59, 1300)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("ding_60"), "Ding! 60 stays locked at 59")
+                ns.Events.Emit("OnLevelUp", pet, 60, 1310)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("ding_60"), "Ding! 60 unlocked at 60")
+
+                -- Stat-based milestones: Dungeons (25) & Cozy Campfires (50 campfires -> 150 equiv)
+                for i = 1, 24 do
+                    ns.Events.Emit("OnDungeonClear", pet, "Test Dungeon", 1400 + i)
+                end
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("dungeon_delver"), "Dungeon Delver locked at 24")
+                ns.Events.Emit("OnDungeonClear", pet, "Test Dungeon", 1500)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("dungeon_delver"), "Dungeon Delver unlocked at 25")
+
+                for i = 1, 50 do
+                    ns.Events.Emit("OnCampfire", pet, 1600 + i)
+                end
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("hearth_and_home"), "Hearth & Home unlocked at 50 campfires")
+
+                -- Fish, Quests, and confirmed Craft/Gather completions increment stats (start events alone do not)
+                for i = 1, 5 do
+                    ns.Events.Emit("OnFishCaught", pet, 1700 + i)
+                end
+                for i = 1, 3 do
+                    ns.Events.Emit("OnQuestComplete", pet, 1710 + i)
+                end
+                ns.Events.Emit("OnCrafting", pet, "Blacksmithing", "Started", 1720)
+                ns.Events.Emit("OnGathering", pet, "Mining", "Started", 1721)
+                T.assertEqual(pet.stats.crafts, 0, "OnCrafting start event does not increment crafts")
+                T.assertEqual(pet.stats.gathers, 0, "OnGathering start event does not increment gathers")
+
+                ns.Events.Emit("OnCraftComplete", pet, 1725)
+                ns.Events.Emit("OnGatherComplete", pet, 1730)
+                T.assertEqual(pet.stats.fish, 5, "fish stat incremented")
+                T.assertEqual(pet.stats.quests, 3, "quests stat incremented")
+                T.assertEqual(pet.stats.crafts, 1, "crafts stat incremented on completion")
+                T.assertEqual(pet.stats.gathers, 1, "gathers stat incremented on completion")
+
+                -- Multi-character & replacement-pet independent earnedBy tracking
+                local altPet = ns.Store.AdoptEgg("murloc", "Puddles", 2000, "Jaina-Forever")
+                altPet.stage = "adult"
+                local earnedByAlt, newlyAccount = ns.Store.UnlockMilestone("all_grown_up", altPet, 2100, "Jaina-Forever")
+                T.assertTrue(earnedByAlt, "second character independently records earnedBy")
+                T.assertFalse(newlyAccount, "already unlocked account-wide")
+
+                -- Releasing pet on Arthas-Forever and adopting a replacement pet allows the new pet to earn too
+                ns.Store.ReleasePet(pet.id, 2200, "Arthas-Forever")
+                local replPet = ns.Store.AdoptEgg("wolf", "Frosty", 2300, "Arthas-Forever")
+                replPet.stage = "adult"
+                local earnedByRepl, replNewlyAcc = ns.Store.UnlockMilestone("all_grown_up", replPet, 2400, "Arthas-Forever")
+                T.assertTrue(earnedByRepl, "replacement pet on same character independently earns milestone")
+                T.assertFalse(replNewlyAcc, "account already unlocked")
+
+                local rec = ns.Store.GetMilestoneRecord("all_grown_up")
+                T.assertNotNil(rec and rec.earnedBy[pet.id], "original pet earner retained")
+                T.assertNotNil(rec and rec.earnedBy[altPet.id], "second character earner recorded")
+                T.assertNotNil(rec and rec.earnedBy[replPet.id], "replacement pet earner recorded")
+                T.assertEqual(rec.earnedBy[altPet.id].petName, "Puddles", "alt companion name stored on earner")
+                T.assertEqual(rec.earnedBy[replPet.id].charKey, "Arthas-Forever", "replacement earner stores charKey")
+            end,
+        },
+        {
+            name = "equipped cosmetic rendering, precedence & WardrobeUI (#310)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Milestones.RegisterSubscribers()
+                ns.WardrobeUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 1000)
+                pet.stage = "adult"
+                pet.species = "gryphon"
+
+                -- Unlock dungeon_delver & equip dungeon_crown
+                ns.Store.UnlockMilestone("dungeon_delver", pet, 1100)
+                T.assertTrue(ns.Store.SetEquippedCosmetic("dungeon_crown", pet), "can equip unlocked dungeon_crown")
+                T.assertEqual(ns.Store.GetEquippedCosmetic(pet), "dungeon_crown", "equipped cosmetic persisted on pet")
+
+                -- Animator renders cosmetic from cosmetics.tga on idle
+                local anim = ns.Animator.Create()
+                anim:SyncFromPet(pet)
+                anim:SetBaseState("idle")
+                local snap = anim:GetRenderSnapshot()
+                T.assertEqual(snap.overlayTexture, ns.Assets.TEXTURES.cosmetics, "idle renders equipped cosmetic from cosmetics.tga")
+                T.assertEqual(snap.overlayId, "dungeon_crown", "snapshot overlayId reports equipped cosmetic")
+                T.assertEqual(snap.overlayMode, "worn", "equipped cosmetic uses worn overlayMode")
+
+                -- Equipped cosmetic takes precedence over live Winter Veil holiday hat
+                ns.Store.GetSettings().holidayMode = "winter_veil"
+                local holidaySnap = anim:GetRenderSnapshot()
+                T.assertEqual(holidaySnap.overlayTexture, ns.Assets.TEXTURES.cosmetics, "equipped cosmetic overrides live holiday hat")
+
+                -- Combat reaction overrides equipped cosmetic
+                anim:TriggerReaction("combat_tank", 5, 10)
+                local combatSnap = anim:GetRenderSnapshot()
+                T.assertEqual(combatSnap.overlayId, "gear_tank", "combat outfit overrides cosmetic during combat")
+                anim:ClearReaction()
+
+                -- Unhatched eggs do not wear cosmetics
+                pet.stage = "egg"
+                anim:SyncFromPet(pet)
+                anim:SetBaseState("idle")
+                local eggSnap = anim:GetRenderSnapshot()
+                T.assertEqual(eggSnap.overlayTexture, nil, "eggs do not render equipped cosmetics")
+                pet.stage = "adult"
+                anim:SyncFromPet(pet)
+
+                -- WardrobeUI toggle via slash command, live progress refresh & pagination
+                ns.Milestones.EvaluateAll(pet, 1150) -- settle adult milestone before spying on non-unlock refresh
+                T.assertFalse(ns.WardrobeUI.IsShown(), "WardrobeUI hidden initially")
+                ns.Commands.Handle("wardrobe")
+                T.assertTrue(ns.WardrobeUI.IsShown(), "/tchi wardrobe opens WardrobeUI")
+                local refreshCount = 0
+                local origRefresh = ns.WardrobeUI.Refresh
+                ns.WardrobeUI.Refresh = function()
+                    refreshCount = refreshCount + 1
+                    origRefresh()
+                end
+                ns.Events.Emit("OnQuestComplete", pet, 1200)
+                T.assertEqual(refreshCount, 1, "WardrobeUI refreshes progress after evaluation even without unlock")
+                ns.WardrobeUI.Refresh = origRefresh
+
+                -- Cancelled gather does not increment stats; succeeded gather does
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-gather-1", 2575) -- Mining
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_INTERRUPTED", "player", "cast-gather-1", 2575)
+                T.assertEqual(pet.stats and pet.stats.gathers or 0, 0, "interrupted gather does not count")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-gather-2", 2575)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-gather-2", 2575)
+                T.assertEqual(pet.stats and pet.stats.gathers or 0, 1, "succeeded gather increments gathers stat")
+
+                T.assertEqual(ns.WardrobeUI.GetPage(), 1, "starts on page 1")
+                ns.WardrobeUI.SetPage(2)
+                T.assertEqual(ns.WardrobeUI.GetPage(), 2, "navigates to page 2 for 10 milestones (8/page)")
+                ns.WardrobeUI.SetPage(99)
+                T.assertEqual(ns.WardrobeUI.GetPage(), 2, "clamps page to max page")
+
+                -- Unequip clears cosmetic cleanly
+                T.assertTrue(ns.Store.SetEquippedCosmetic(nil, pet), "can unequip cosmetic")
+                T.assertEqual(ns.Store.GetEquippedCosmetic(pet), nil, "equipped cosmetic cleared")
+                ns.Commands.Handle("wardrobe")
+                T.assertFalse(ns.WardrobeUI.IsShown(), "/tchi wardrobe toggles WardrobeUI closed")
             end,
         },
     })

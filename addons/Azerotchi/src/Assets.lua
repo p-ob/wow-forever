@@ -13,6 +13,7 @@ Assets.TEXTURES = {
     shell = TEX_ROOT .. "shell.tga",
     backdrops = TEX_ROOT .. "backdrops.tga",
     overlays = TEX_ROOT .. "overlays.tga",
+    cosmetics = TEX_ROOT .. "cosmetics.tga",
     eggs = TEX_ROOT .. "eggs.tga",
     pets = {
         gryphon = SPECIES_ROOT .. "gryphon\\sprite.tga",
@@ -599,6 +600,24 @@ end
 function Assets.GetBackdropTexCoords(backdropId)
     local cell = Assets.BACKDROP_CELLS[backdropId] or Assets.BACKDROP_CELLS.forest
     return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 4, (cell.row + 1) / 4
+end
+
+---Returns texture path and UV texcoords for a 32x32 wearable cosmetic in cosmetics.tga (4x16 = 64 slots).
+---@param cosmeticId? AzerotchiCosmeticId
+---@return string? texture
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+function Assets.GetCosmeticTexCoords(cosmeticId)
+    local def = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(cosmeticId) or nil
+    if not def or type(def.cell) ~= "number" then
+        return nil, 0, 1, 0, 1
+    end
+    local idx = def.cell
+    local col = idx % 4
+    local row = math.floor(idx / 4)
+    return Assets.TEXTURES.cosmetics, col / 4, (col + 1) / 4, row / 16, (row + 1) / 16
 end
 
 -- Extensible WoW holiday calendar (supports year-wrap ranges like Dec 15 - Jan 2).

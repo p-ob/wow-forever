@@ -119,11 +119,17 @@ function MenagerieUI.Init()
         MenagerieUI.Hide()
     end)
 
-    local sceneryBtn = ns.ThemeUI.CreateButton(frame, 68, 20, "Scenery", "default", function()
+    local sceneryBtn = ns.ThemeUI.CreateButton(frame, 64, 20, "Scenery", "default", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if ns.BackdropUI then ns.BackdropUI.Toggle() end
     end)
     sceneryBtn:SetPoint("RIGHT", headerBg, "RIGHT", -32, 0)
+
+    local wardrobeBtn = ns.ThemeUI.CreateButton(frame, 70, 20, "Wardrobe", "default", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.WardrobeUI then ns.WardrobeUI.Toggle() end
+    end)
+    wardrobeBtn:SetPoint("RIGHT", sceneryBtn, "LEFT", -6, 0)
 
     emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyLabel:SetPoint("TOP", frame, "TOP", 0, -60)
