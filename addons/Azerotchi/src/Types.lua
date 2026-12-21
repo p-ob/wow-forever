@@ -7,7 +7,7 @@
 ---@alias AzerotchiWeightCategory "combat"|"fishing"|"questing"|"travel"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"

@@ -47,7 +47,7 @@ Assets.ANIM_ROWS = {
     emote = 7,
 }
 
--- Cell index (0..23) in overlays.tga (4x8 grid of 32x32).
+-- Cell index (0..31) in overlays.tga (4x8 grid of 32x32).
 ---@type table<AzerotchiOverlayId, integer>
 Assets.OVERLAY_CELLS = {
     heart = 0,
@@ -80,6 +80,8 @@ Assets.OVERLAY_CELLS = {
     gear_hunter = 27,
     gear_dualwield = 28,
     gear_twohand = 29,
+    food_bowl = 30,
+    water_bowl = 31,
 }
 
 -- Cell (col, row) in backdrops.tga (4x2 grid of 128x128).
@@ -107,8 +109,34 @@ Assets.REACTIONS = {
 
     -- Gameplay & emote reactions (duration = 0 means persistent until explicitly cleared)
     annoyed = { anim = "grumpy", overlay = "grumpy", motion = "shiver", fps = 6, duration = 4.0, priority = 38 },
-    eat = { anim = "eat", overlay = "snack", motion = "chomp", fps = 6, duration = 3.5, priority = 20 },
-    drink = { anim = "eat", overlay = "drink", motion = "chomp", fps = 5, duration = 3.5, priority = 20 },
+    eat = {
+        anim = "eat",
+        overlay = "food_bowl",
+        motion = "chomp",
+        fps = 6,
+        duration = 3.5,
+        priority = 20,
+        petOffsetX = -18,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 20,
+        overlayY = -12,
+        overlaySize = 34,
+    },
+    drink = {
+        anim = "eat",
+        overlay = "water_bowl",
+        motion = "chomp",
+        fps = 5,
+        duration = 3.5,
+        priority = 20,
+        petOffsetX = -18,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 20,
+        overlayY = -12,
+        overlaySize = 34,
+    },
     death = { anim = "scared", overlay = "scared", motion = "shiver", fps = 8, duration = 0, priority = 50 },
     sick = {
         anim = "scared",

@@ -1109,6 +1109,61 @@ function buildOverlays() {
     t.rect(26, 10, 2, 2, hex("#e3d4b8"));
   });
 
+  // 30: food_bowl (Carved oak & brass WoW pet food bowl heaped with savory treats + warm steam)
+  cell(30, (t) => {
+    // Ground shadow
+    t.ellipse(16, 28, 12, 2, hex("#1a1410", 140));
+    // Savory mound of roasted meat chunks & golden kibble peeking above the rim
+    t.ellipse(16, 17, 9, 5, hex("#8f4620"));
+    t.ellipse(13, 16, 4, 3, hex("#b85d28"));
+    t.ellipse(19, 16, 4, 3, hex("#c96b2e"));
+    t.ellipse(16, 14, 4, 3, hex("#d9843b"));
+    // Tiny sticking-out roasted drumstick bone tip on right
+    t.line(20, 14, 24, 10, hex("#f5ebd6"));
+    t.rect(23, 9, 2, 2, hex("#ffffff"));
+    t.rect(24, 10, 2, 2, hex("#e3d4b8"));
+    // Carved oak & antique brass bowl body
+    t.ellipse(16, 25, 11, 3, hex("#3b2412"));
+    t.rect(5, 19, 22, 6, hex("#6b3f1d"));
+    t.rect(6, 20, 20, 5, hex("#854f25"));
+    t.rect(7, 21, 18, 2, hex("#a36331"));
+    // Brass rim band & tiny paw/shield emblem on front
+    t.rect(4, 18, 24, 2, hex("#d49e39"));
+    t.rect(5, 18, 22, 1, hex("#f2cf7b"));
+    t.rect(14, 22, 4, 3, hex("#d49e39"));
+    t.rect(15, 23, 2, 1, hex("#fae08c"));
+    // Soft warm steam wisps rising above
+    t.rect(11, 9, 1, 3, hex("#fff5d6", 170));
+    t.rect(12, 7, 1, 2, hex("#fff5d6", 130));
+    t.rect(17, 8, 1, 3, hex("#fff5d6", 170));
+    t.rect(16, 6, 1, 2, hex("#fff5d6", 130));
+  });
+
+  // 31: water_bowl (Matching carved oak & brass pet water bowl brimming with sparkling blue water)
+  cell(31, (t) => {
+    // Ground shadow
+    t.ellipse(16, 28, 12, 2, hex("#1a1410", 140));
+    // Shimmering crystal-blue water surface inside the bowl
+    t.ellipse(16, 18, 10, 3, hex("#2b8be0"));
+    t.ellipse(16, 17, 9, 2, hex("#59b8ff"));
+    t.rect(10, 17, 5, 1, hex("#c2ebff"));
+    t.rect(18, 18, 4, 1, hex("#ffffff"));
+    // Carved oak & antique brass bowl body
+    t.ellipse(16, 25, 11, 3, hex("#3b2412"));
+    t.rect(5, 19, 22, 6, hex("#6b3f1d"));
+    t.rect(6, 20, 20, 5, hex("#854f25"));
+    t.rect(7, 21, 18, 2, hex("#a36331"));
+    // Brass rim band & water-drop crest
+    t.rect(4, 18, 24, 2, hex("#d49e39"));
+    t.rect(5, 18, 22, 1, hex("#f2cf7b"));
+    t.rect(15, 22, 2, 3, hex("#7be3ff"));
+    // Tiny sparkling water droplets splashing above
+    t.rect(12, 11, 2, 2, hex("#9be2ff"));
+    t.rect(12, 11, 1, 1, hex("#ffffff"));
+    t.rect(20, 12, 2, 2, hex("#7be3ff"));
+    t.rect(16, 9, 1, 2, hex("#d6f5ff"));
+  });
+
   return sheet;
 }
 
