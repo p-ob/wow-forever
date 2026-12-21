@@ -13,6 +13,7 @@ Events.lua
 Species.lua
 Sim.lua
 Assets.lua
+Environment.lua
 Animator.lua
 Sound.lua
 Store.lua

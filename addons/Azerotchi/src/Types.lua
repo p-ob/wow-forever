@@ -643,11 +643,31 @@ AzerotchiDB = nil
 ---@field Refresh fun()
 ---@field IsShown fun(): boolean
 
+---@class AzerotchiEnvironmentModule
+---@field HOLIDAYS AzerotchiHolidayDef[]
+---@field OUTDOOR_BACKDROPS table<AzerotchiBackdropId, boolean>
+---@field FIREFLY_BACKDROPS table<AzerotchiBackdropId, boolean>
+---@field DIEL_TRANSITION_SECONDS number
+---@field WEATHER_BUBBLES table<AzerotchiWeatherKind, string[]>
+---@field GetHolidayDef fun(holidayId?: AzerotchiHolidayId): AzerotchiHolidayDef?
+---@field GetCurrentDate fun(): integer?, integer?
+---@field GetActiveHoliday fun(dateOverride?: { month: integer, monthDay: integer }, modeOverride?: AzerotchiHolidayMode): AzerotchiHolidayId?
+---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean
+---@field GetDielIsDayTime fun(): boolean?
+---@field OnDielCycleChanged fun(isDayTime: any, nowOverride?: number)
+---@field ResetDielStateForTest fun()
+---@field GetGameClock fun(): integer, integer
+---@field GetDayNightState fun(hourOverride?: number, minuteOverride?: number, nowOverride?: number): AzerotchiDayNightState
+---@field NormalizeWeatherType fun(rawType: any): AzerotchiWeatherKind
+---@field GetWeatherState fun(overrideState?: { type?: any, kind?: AzerotchiWeatherKind, intensity?: number }): AzerotchiWeatherState
+---@field GetBackdropAtmosphere fun(backdropId?: AzerotchiBackdropId): number, number, number, AzerotchiDayNightState, AzerotchiWeatherState, boolean
+
 ---@class AzerotchiNS
 ---@field Events AzerotchiEventsModule
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
 ---@field Assets AzerotchiAssetsModule
+---@field Environment AzerotchiEnvironmentModule
 ---@field Animator AzerotchiAnimatorModule
 ---@field Sound AzerotchiSoundModule
 ---@field Store AzerotchiStoreModule
