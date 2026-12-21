@@ -480,6 +480,328 @@ Milestones.CATALOG = {
             shellFinishId = "emerald",
         },
     },
+    -- ===== ACHIEVEMENT-ONLY MILESTONES (POOR TO LEGENDARY, #337) =====
+    -- Poor (Playful / "Oops" Moments)
+    {
+        id = "personal_space",
+        name = "I'm Always Angry",
+        category = "Mischief",
+        rarity = "poor",
+        desc = "Trigger the Annoyed state by poking or booping your companion too many times.",
+        target = 1,
+        statKey = "annoyed",
+        iconOverlay = "grumpy",
+    },
+    {
+        id = "gravity_check",
+        name = "Fly, You Fools!",
+        category = "Mischief",
+        rarity = "poor",
+        desc = "Experience a sustained unprotected fall with your companion watching in horror.",
+        target = 1,
+        statKey = "falls",
+        iconOverlay = "scared",
+    },
+    {
+        id = "spirit_healer",
+        name = "I Don't Feel So Good...",
+        category = "Mischief",
+        rarity = "poor",
+        desc = "Fall in battle 10 times with your companion by your side.",
+        target = 10,
+        statKey = "deaths",
+        iconOverlay = "scared",
+    },
+    {
+        id = "are_we_there_yet",
+        name = "One Does Not Simply Walk",
+        category = "Travel",
+        rarity = "poor",
+        desc = "Take 10 flight paths, boats, or zeppelin rides together.",
+        target = 10,
+        statKey = "transports",
+        iconOverlay = "wind",
+    },
+    {
+        id = "second_breakfast",
+        name = "What About Second Breakfast?",
+        category = "Mischief",
+        rarity = "poor",
+        desc = "Try to feed your companion 10 times when they're already stuffed.",
+        target = 10,
+        statKey = "stuffed",
+        iconOverlay = "snack",
+    },
+    -- Common (First-Time Onboarding Milestones)
+    {
+        id = "first_bite",
+        name = "Aye, Sir!",
+        category = "Care",
+        rarity = "common",
+        desc = "Feed your companion their very first Snack.",
+        target = 1,
+        statKey = "snacks",
+        iconOverlay = "snack",
+    },
+    {
+        id = "first_boop",
+        name = "Boop the Snoot",
+        category = "Care",
+        rarity = "common",
+        desc = "Give your companion their very first Pet or Boop.",
+        target = 1,
+        statKey = "boops",
+        iconOverlay = "heart",
+    },
+    {
+        id = "first_hatch",
+        name = "Hello There!",
+        category = "Growth",
+        rarity = "common",
+        desc = "Hatch your first companion egg into a Baby.",
+        target = 1,
+        iconOverlay = "badge_egg",
+        evaluator = function(pet)
+            return (pet and pet.stage ~= "egg") and 1 or 0
+        end,
+    },
+    {
+        id = "free_range",
+        name = "Outside the Walls",
+        category = "Roaming",
+        rarity = "common",
+        desc = "Let your companion out of their shell to roam freely for the first time.",
+        target = 1,
+        statKey = "roams",
+        iconOverlay = "lock_open",
+    },
+    {
+        id = "hearthbound",
+        name = "There's No Place Like Home",
+        category = "Travel",
+        rarity = "common",
+        desc = "Cast Hearthstone home alongside your companion.",
+        target = 1,
+        statKey = "hearths",
+        iconOverlay = "hearth",
+    },
+    {
+        id = "dance_partner",
+        name = "Dance-Off, Bro!",
+        category = "Social",
+        rarity = "common",
+        desc = "/dance with your companion 5 times.",
+        target = 5,
+        statKey = "dances",
+        iconOverlay = "music",
+    },
+    -- Uncommon (Cozy & World-Immersion Habits)
+    {
+        id = "weather_watcher",
+        name = "I Don't Like Sand...",
+        category = "Exploration",
+        rarity = "uncommon",
+        desc = "Brave Rain, Snow, and Sandstorm weather outdoors with your companion.",
+        target = 3,
+        iconOverlay = "bubbles",
+        evaluator = function(pet)
+            local stats = pet and pet.stats or nil
+            if not stats then return 0 end
+            local c = 0
+            if (stats.weather_rain or 0) > 0 then c = c + 1 end
+            if (stats.weather_snow or 0) > 0 then c = c + 1 end
+            if (stats.weather_sandstorm or 0) > 0 then c = c + 1 end
+            return c
+        end,
+    },
+    {
+        id = "night_owl",
+        name = "I Am the Night",
+        category = "Questing",
+        rarity = "uncommon",
+        desc = "Complete 10 quests alongside your companion under the night sky.",
+        target = 10,
+        statKey = "nightQuests",
+        iconOverlay = "star",
+    },
+    {
+        id = "toasty_hatch",
+        name = "Fired Up!",
+        category = "Cozy",
+        rarity = "uncommon",
+        desc = "Hatch a companion egg while Toasty Egg campfire incubation is active.",
+        target = 1,
+        statKey = "toastyHatch",
+        iconOverlay = "campfire",
+    },
+    {
+        id = "tavern_regular",
+        name = "The Prancing Pony Regular",
+        category = "Cozy",
+        rarity = "uncommon",
+        desc = "Share 25 meals or drinks together at camp or in town.",
+        target = 25,
+        statKey = "meals",
+        iconOverlay = "drink",
+    },
+    {
+        id = "jack_of_all_trades",
+        name = "Master of the Mystic Arts",
+        category = "Combat",
+        rarity = "uncommon",
+        desc = "Finish combat in at least 3 different combat roles or loadouts.",
+        target = 3,
+        iconOverlay = "helm",
+        evaluator = function(pet)
+            local stats = pet and pet.stats or nil
+            if not stats then return 0 end
+            local keys = { "combat_tank", "combat_healer", "combat_caster", "combat_hunter", "combat_dualwield", "combat_twohand" }
+            local c = 0
+            for i = 1, #keys do
+                if (stats[keys[i]] or 0) > 0 then
+                    c = c + 1
+                end
+            end
+            return c
+        end,
+    },
+    -- Rare (1-60 & Account Milestones)
+    {
+        id = "boss_slayer",
+        name = "Shinzo wo Sasageyo!",
+        category = "Dungeons",
+        rarity = "rare",
+        desc = "Defeat 50 dungeon or raid bosses alongside your companion.",
+        target = 50,
+        statKey = "bosses",
+        iconOverlay = "helm",
+    },
+    {
+        id = "menagerie_keeper",
+        name = "A Fine Addition to My Collection",
+        category = "Menagerie",
+        rarity = "rare",
+        desc = "Raise 3 different companion species to Adult across your account.",
+        target = 3,
+        iconOverlay = "star",
+        evaluator = function()
+            if not (ns.Store and ns.Store.ListAccountPets) then return 0 end
+            local pets = ns.Store.ListAccountPets()
+            local seen = {}
+            local count = 0
+            for i = 1, #pets do
+                local p = pets[i]
+                if p and p.stage == "adult" and type(p.species) == "string" and p.species ~= "mystery" and not seen[p.species] then
+                    seen[p.species] = true
+                    count = count + 1
+                end
+            end
+            return count
+        end,
+    },
+    {
+        id = "master_of_arms",
+        name = "Avengers, Assemble!",
+        category = "Combat",
+        rarity = "rare",
+        desc = "Unlock all 6 In-Combat gear milestones.",
+        target = 6,
+        iconOverlay = "gear_tank",
+        evaluator = function()
+            if not (ns.Store and ns.Store.IsMilestoneUnlocked) then return 0 end
+            local ids = { "combat_vanguard", "combat_mender", "combat_scholar", "combat_sharpshooter", "combat_twin_blades", "combat_heavy_hitter" }
+            local count = 0
+            for i = 1, #ids do
+                if ns.Store.IsMilestoneUnlocked(ids[i]) then
+                    count = count + 1
+                end
+            end
+            return count
+        end,
+    },
+    -- Epic (Classic WoW Grinds)
+    {
+        id = "dungeon_master",
+        name = "You Shall Not Pass!",
+        category = "Dungeons",
+        rarity = "epic",
+        desc = "Clear 100 dungeons alongside your companion.",
+        target = 100,
+        statKey = "dungeons",
+        iconOverlay = "confetti",
+    },
+    {
+        id = "grand_angler",
+        name = "There's Always a Bigger Fish",
+        category = "Fishing",
+        rarity = "epic",
+        desc = "Catch 1,000 fish together on your travels.",
+        target = 1000,
+        statKey = "fish",
+        iconOverlay = "fish",
+    },
+    {
+        id = "azeroths_finest",
+        name = "World's Finest",
+        category = "Leveling",
+        rarity = "epic",
+        desc = "Reach Level 60 on 2 different characters with companions.",
+        target = 2,
+        iconOverlay = "star",
+        evaluator = function()
+            if not (ns.Store and ns.Store.GetMilestoneRecord) then return 0 end
+            local rec = ns.Store.GetMilestoneRecord("ding_60")
+            if not rec or type(rec.earnedBy) ~= "table" then return 0 end
+            local chars = {}
+            local count = 0
+            for _, info in pairs(rec.earnedBy) do
+                local ck = type(info) == "table" and info.charKey or nil
+                if type(ck) == "string" and ck ~= "" and not chars[ck] then
+                    chars[ck] = true
+                    count = count + 1
+                end
+            end
+            return count
+        end,
+    },
+    -- Legendary (Aspirational Account Prestige)
+    {
+        id = "the_insane",
+        name = "Inevitable",
+        category = "Prestige",
+        rarity = "legendary",
+        desc = "Earn 30 milestones across your account.",
+        target = 30,
+        iconOverlay = "confetti",
+        evaluator = function()
+            if not (ns.Store and ns.Store.GetUnlockedMilestoneCount) then return 0 end
+            local unlocked = ns.Store.GetUnlockedMilestoneCount()
+            return unlocked or 0
+        end,
+    },
+    {
+        id = "full_menagerie",
+        name = "Gotta Hatch 'Em All",
+        category = "Menagerie",
+        rarity = "legendary",
+        desc = "Raise all 11 Azerotchi species to Adult across your account.",
+        target = 11,
+        iconOverlay = "badge_egg",
+        evaluator = function()
+            if not (ns.Store and ns.Store.ListAccountPets) then return 0 end
+            local pets = ns.Store.ListAccountPets()
+            local seen = {}
+            local count = 0
+            for i = 1, #pets do
+                local p = pets[i]
+                if p and p.stage == "adult" and type(p.species) == "string" and p.species ~= "mystery" and not seen[p.species] then
+                    seen[p.species] = true
+                    count = count + 1
+                end
+            end
+            return count
+        end,
+    },
 }
 
 ---@type AzerotchiMilestoneDef[]
@@ -543,6 +865,26 @@ function Milestones.ListForSlot(slot)
         end
     end
     return out
+end
+
+---Resolves the display icon texture and UVs for any milestone (cosmetic, shell finish, or overlay icon).
+---@param milestoneDef AzerotchiMilestoneDef
+---@return string? texture
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+function Milestones.GetIconTexCoords(milestoneDef)
+    if type(milestoneDef) ~= "table" or not ns.Assets then
+        return nil, 0, 1, 0, 1
+    end
+    if milestoneDef.cosmetic and ns.Assets.GetCosmeticTexCoords then
+        return ns.Assets.GetCosmeticTexCoords(milestoneDef.cosmetic.id)
+    end
+    if ns.Assets.GetOverlayTexCoords then
+        return ns.Assets.GetOverlayTexCoords(milestoneDef.iconOverlay or "star")
+    end
+    return nil, 0, 1, 0, 1
 end
 
 ---@param milestoneId string
@@ -611,21 +953,26 @@ local function tryAward(milestoneDef, pet, now)
     local newlyForChar, newlyForAccount = ns.Store.UnlockMilestone(milestoneDef.id, pet, ts)
     if newlyForChar then
         local rar = Milestones.GetRarityDef(milestoneDef)
-        local rewardName = milestoneDef.cosmetic and milestoneDef.cosmetic.name or milestoneDef.name
+        local hasReward = milestoneDef.cosmetic ~= nil
+        local rewardName = hasReward and milestoneDef.cosmetic.name or nil
         local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
-        local coloredReward = "|c" .. rar.hex .. rewardName .. "|r"
+        local coloredReward = rewardName and ("|c" .. rar.hex .. rewardName .. "|r") or nil
         ns.Store.AddLog(
             pet,
             "milestone",
             "Earned " .. rar.name .. " Milestone: " .. coloredName .. "!",
-            "Unlocked " .. coloredReward .. " in Wardrobe",
+            coloredReward and ("Unlocked " .. coloredReward .. " in Wardrobe") or milestoneDef.desc,
             ts
         )
         if newlyForAccount then
-            ns.Print(
-                rar.name .. " milestone unlocked: " .. coloredName .. "! "
-                    .. coloredReward .. " is now available in your Wardrobe."
-            )
+            if coloredReward then
+                ns.Print(
+                    rar.name .. " milestone unlocked: " .. coloredName .. "! "
+                        .. coloredReward .. " is now available in your Wardrobe."
+                )
+            else
+                ns.Print(rar.name .. " milestone unlocked: " .. coloredName .. "!")
+            end
             if ns.Sound then
                 ns.Sound.Play("fanfare", { milestone = true, now = ts })
             end
@@ -657,6 +1004,9 @@ function Milestones.EvaluateAll(pet, now)
     if ns.WardrobeUI and ns.WardrobeUI.IsShown and ns.WardrobeUI.IsShown() then
         ns.WardrobeUI.Refresh()
     end
+    if ns.MilestonesUI and ns.MilestonesUI.IsShown and ns.MilestonesUI.IsShown() then
+        ns.MilestonesUI.Refresh()
+    end
     return earned
 end
 
@@ -683,6 +1033,12 @@ function Milestones.RegisterSubscribers()
     end
 
     E.On("OnQuestComplete", function(pet, ts)
+        if pet and ns.Environment and ns.Environment.GetDayNightState then
+            local dn = ns.Environment.GetDayNightState()
+            if dn and dn.phase == "night" and ns.Store and ns.Store.IncrementPetStat then
+                ns.Store.IncrementPetStat(pet, "nightQuests", 1)
+            end
+        end
         bumpAndCheck(pet, "quests", 1, ts)
     end)
 
@@ -736,12 +1092,73 @@ function Milestones.RegisterSubscribers()
         Milestones.EvaluateAll(pet, ts)
     end)
 
-    E.On("OnCare", function(pet, _, ts)
-        Milestones.EvaluateAll(pet, ts)
+    E.On("OnCare", function(pet, action, ts)
+        if action == "feed" then
+            bumpAndCheck(pet, "snacks", 1, ts)
+        elseif action == "pet" then
+            bumpAndCheck(pet, "boops", 1, ts)
+        else
+            Milestones.EvaluateAll(pet, ts)
+        end
+    end)
+
+    E.On("OnCareBlocked", function(pet, _, reason, ts)
+        if reason == "stuffed" then
+            bumpAndCheck(pet, "stuffed", 1, ts)
+        end
+    end)
+
+    E.On("OnAnnoyed", function(pet, _, ts)
+        bumpAndCheck(pet, "annoyed", 1, ts)
+    end)
+
+    E.On("OnFalling", function(pet, ts)
+        bumpAndCheck(pet, "falls", 1, ts)
+    end)
+
+    E.On("OnDeath", function(pet, ts)
+        bumpAndCheck(pet, "deaths", 1, ts)
+    end)
+
+    E.On("OnFlightStart", function(pet, ts)
+        bumpAndCheck(pet, "transports", 1, ts)
+    end)
+
+    E.On("OnTransportZone", function(pet, _, ts)
+        bumpAndCheck(pet, "transports", 1, ts)
+    end)
+
+    E.On("OnRoamStart", function(pet, ts)
+        bumpAndCheck(pet, "roams", 1, ts)
+    end)
+
+    E.On("OnPetHatched", function(pet, wasToasty, ts)
+        if wasToasty then
+            bumpAndCheck(pet, "toastyHatch", 1, ts)
+        else
+            Milestones.EvaluateAll(pet, ts)
+        end
+    end)
+
+    E.On("OnWeatherObserved", function(pet, weatherKind, ts)
+        if weatherKind == "rain" or weatherKind == "snow" or weatherKind == "sandstorm" then
+            bumpAndCheck(pet, "weather_" .. weatherKind, 1, ts)
+        end
+    end)
+
+    E.On("OnReaction", function(reactionId, _, opts)
+        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if not pet then return end
+        local ts = type(opts) == "table" and opts.now or nil
+        if reactionId == "hearthstone" then
+            bumpAndCheck(pet, "hearths", 1, ts)
+        elseif reactionId == "dance" then
+            bumpAndCheck(pet, "dances", 1, ts)
+        end
     end)
 
     E.On("OnBossKill", function(pet, _, ts)
-        Milestones.EvaluateAll(pet, ts)
+        bumpAndCheck(pet, "bosses", 1, ts)
     end)
 
     E.On("OnCombatEnd", function(ts)

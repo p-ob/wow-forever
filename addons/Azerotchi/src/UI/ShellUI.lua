@@ -375,15 +375,21 @@ function ShellUI.ToggleContextMenu(anchorFrame)
             end,
         },
         {
+            label = "Wardrobe",
+            action = function()
+                if ns.WardrobeUI then ns.WardrobeUI.Show() end
+            end,
+        },
+        {
             label = (function()
                 if ns.Store and ns.Store.GetUnlockedMilestoneCount then
                     local u, t = ns.Store.GetUnlockedMilestoneCount()
-                    return "Wardrobe (" .. tostring(u) .. "/" .. tostring(t) .. ")"
+                    return "Milestones (" .. tostring(u) .. "/" .. tostring(t) .. ")"
                 end
-                return "Wardrobe & Milestones"
+                return "Milestones"
             end)(),
             action = function()
-                if ns.WardrobeUI then ns.WardrobeUI.Show() end
+                if ns.MilestonesUI then ns.MilestonesUI.Show() end
             end,
         },
         {

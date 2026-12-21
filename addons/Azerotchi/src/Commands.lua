@@ -32,7 +32,8 @@ local function printHelp()
     ns.Print("  /tchi show | hide | mini - Show, hide, or minimize the shell")
     ns.Print("  /tchi roam | contain - Let your companion out to roam or call them back into the shell")
     ns.Print("  /tchi menagerie - Open the companion Menagerie")
-    ns.Print("  /tchi wardrobe - Open Milestone Cosmetics & Wardrobe")
+    ns.Print("  /tchi wardrobe - Open Companion Wardrobe (cosmetics & shell finishes)")
+    ns.Print("  /tchi milestones - Open Companion Milestones & Achievements")
     ns.Print("  /tchi journal - Open your companion's Pet Journal")
     ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
     ns.Print("  /tchi adopt [<species>|mystery] <name> - Open Egg Picker or adopt directly")
@@ -141,8 +142,13 @@ function Commands.Handle(msg)
         return
     end
 
-    if cmd == "wardrobe" or cmd == "milestones" or cmd == "cosmetics" then
+    if cmd == "wardrobe" or cmd == "cosmetics" then
         if ns.WardrobeUI then ns.WardrobeUI.Toggle() end
+        return
+    end
+
+    if cmd == "milestones" or cmd == "achievements" or cmd == "feats" then
+        if ns.MilestonesUI then ns.MilestonesUI.Toggle() end
         return
     end
 

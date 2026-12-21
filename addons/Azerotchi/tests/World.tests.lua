@@ -702,8 +702,15 @@ return function(T)
                 local hatchRes = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_BABY_XP, 1001000)
                 ns.OnPetUpdated(pet, hatchRes)
                 local logAfterHatch = ns.Store.GetLog(pet, "milestone")
-                T.assertEqual(#logAfterHatch, 1, "hatch logged as milestone")
-                T.assertEqual(logAfterHatch[1].reason, "Hatched from a Mystery Egg", "Mystery hatch logs Mystery Egg origin")
+                T.assertTrue(#logAfterHatch >= 1, "hatch logged as milestone")
+                local foundMysteryOrigin = false
+                for i = 1, #logAfterHatch do
+                    if logAfterHatch[i].reason == "Hatched from a Mystery Egg" then
+                        foundMysteryOrigin = true
+                        break
+                    end
+                end
+                T.assertTrue(foundMysteryOrigin, "Mystery hatch logs Mystery Egg origin")
 
                 -- Grumpy transition records exact low-fullness reason
                 pet.fullness = 20
@@ -746,9 +753,15 @@ return function(T)
                 _G.UnitIsDeadOrGhost = nil
 
                 local milestones = ns.Store.GetLog(pet, "milestone")
-                T.assertEqual(milestones[1].reason, "Cleared The Deadmines", "dungeon clear records instance name")
-                T.assertEqual(milestones[2].reason, "Defeated Hogger", "boss kill records encounter name")
-                T.assertEqual(milestones[3].reason, "Reached Level 12", "level up records player level")
+                local hasReason = function(target)
+                    for i = 1, #milestones do
+                        if milestones[i].reason == target then return true end
+                    end
+                    return false
+                end
+                T.assertTrue(hasReason("Cleared The Deadmines"), "dungeon clear records instance name")
+                T.assertTrue(hasReason("Defeated Hogger"), "boss kill records encounter name")
+                T.assertTrue(hasReason("Reached Level 12"), "level up records player level")
 
                 -- JournalUI formatting, filtering, scrolling, and paused-pet viewing
                 T.assertEqual(ns.JournalUI.FormatRelativeTime(1001400, 1001420), "Just now", "<60s formats as Just now")
@@ -974,10 +987,11 @@ return function(T)
                 local function handlerB(v)
                     log[#log + 1] = "B:" .. tostring(v)
                 end
+                local baseFallingCount = ns.Events.Count("OnFalling")
                 unsubA = ns.Events.On("OnFalling", handlerA)
                 ns.Events.On("OnFalling", handlerA) -- idempotent duplicate
                 local unsubB = ns.Events.On("OnFalling", handlerB)
-                T.assertEqual(ns.Events.Count("OnFalling"), 2, "idempotent On registers each handler once")
+                T.assertEqual(ns.Events.Count("OnFalling"), baseFallingCount + 2, "idempotent On registers each handler once")
 
                 ns.Events.Emit("OnFalling", "first")
                 T.assertEqual(#log, 2, "re-entrant Off during Emit does not skip handlerB")
@@ -988,7 +1002,7 @@ return function(T)
                 T.assertEqual(#log, 3, "handlerA stayed unsubscribed on next emit")
                 T.assertEqual(log[3], "B:second", "only handlerB received second emit")
                 unsubB()
-                T.assertEqual(ns.Events.Count("OnFalling"), 0, "unsubB removes final listener")
+                T.assertEqual(ns.Events.Count("OnFalling"), baseFallingCount, "unsubB removes final listener")
 
                 -- Error isolation: a throwing subscriber is reported and does not block later subscribers
                 local reportedErr = nil
@@ -1932,18 +1946,23 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 22, "22 total milestones registered (12 casual/any + 6 combat + 4 shell finishes)")
+                T.assertEqual(#ns.Milestones.CATALOG, 46, "46 total milestones registered (22 reward-bearing + 24 achievement-only)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 22, "total milestone count is 22")
+                T.assertEqual(tCount, 46, "total milestone count is 46")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
-                    local tex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(def.cosmetic.id)
-                    local expectedTex = def.cosmetic.shellFinishId and ns.Assets.GetShellFinishDef(def.cosmetic.shellFinishId).texture
-                        or (def.cosmetic.overlayId and ns.Assets.TEXTURES.overlays or ns.Assets.TEXTURES.cosmetics)
-                    T.assertEqual(tex, expectedTex, "cosmetic texture points to expected atlas for " .. def.id)
-                    T.assertTrue(u2 > u1 and v2 > v1, "valid UV bounds for " .. def.cosmetic.id)
+                    local tex, u1, u2, v1, v2 = ns.Milestones.GetIconTexCoords(def)
+                    local expectedTex
+                    if def.cosmetic then
+                        expectedTex = def.cosmetic.shellFinishId and ns.Assets.GetShellFinishDef(def.cosmetic.shellFinishId).texture
+                            or (def.cosmetic.overlayId and ns.Assets.TEXTURES.overlays or ns.Assets.TEXTURES.cosmetics)
+                    else
+                        expectedTex = ns.Assets.TEXTURES.overlays
+                    end
+                    T.assertEqual(tex, expectedTex, "milestone icon points to expected atlas for " .. def.id)
+                    T.assertTrue(u2 > u1 and v2 > v1, "valid UV bounds for " .. def.id)
                 end
 
                 -- Adopt a hatched baby companion on Char 1
@@ -2278,7 +2297,14 @@ return function(T)
                 T.assertTrue(ok, "LetOut succeeds for hatched pet")
                 T.assertTrue(ns.RoamUI.IsPortalActive(), "RoamUI portal active on LetOut")
                 T.assertTrue(ns.ShellUI.IsPortalActive(), "ShellUI portal active on LetOut")
-                T.assertEqual(played[#played], ns.Sound.FILES.portal_out, "LetOut plays portal_out.mp3")
+                local playedPortalOut = false
+                for i = 1, #played do
+                    if played[i] == ns.Sound.FILES.portal_out then
+                        playedPortalOut = true
+                        break
+                    end
+                end
+                T.assertTrue(playedPortalOut, "LetOut plays portal_out.mp3")
 
                 -- Stepping RoamUI finishes the 'out' portal cleanly
                 ns.RoamUI.Step(0.6)
@@ -2862,6 +2888,78 @@ return function(T)
                 ns2.OnPetUpdated(bossPet, tickRes)
                 T.assertTrue(bossPet.growthXP >= 150000, "passive TickActivePet advances growthXP past 150,000")
                 T.assertTrue(ns2.Store.IsMilestoneUnlocked("living_legend"), "Living Legend unlocks immediately on passive growth tick")
+            end,
+        },
+        {
+            name = "dedicated MilestonesUI browser & achievement-only milestone pack (#337)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Milestones.RegisterSubscribers()
+                ns.WardrobeUI.Init()
+                ns.MilestonesUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Happy", 1000, "Natsu-Forever")
+                pet.stage = "baby"
+
+                -- Achievement-only milestones unlock cleanly via gameplay events without requiring a cosmetic
+                ns.Events.Emit("OnAnnoyed", pet, "Too many pokes", 1010)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("personal_space"), "Poor milestone I'm Always Angry unlocks on OnAnnoyed")
+
+                ns.Events.Emit("OnFalling", pet, 1020)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("gravity_check"), "Poor milestone Fly, You Fools! unlocks on OnFalling")
+
+                ns.Events.Emit("OnCare", pet, "feed", 1030)
+                ns.Events.Emit("OnCare", pet, "pet", 1035)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("first_bite"), "Common milestone Aye, Sir! unlocks on first feed")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("first_boop"), "Common milestone Boop the Snoot unlocks on first pet")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("first_hatch"), "Common milestone Hello There! unlocks for hatched pet")
+
+                ns.Events.Emit("OnRoamStart", pet, 1040)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("free_range"), "Common milestone Outside the Walls unlocks on OnRoamStart")
+
+                ns.Events.Emit("OnPetHatched", pet, true, 1045)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("toasty_hatch"), "Uncommon milestone Fired Up! unlocks on Toasty Egg hatch")
+
+                ns.Events.Emit("OnWeatherObserved", pet, "rain", 1050)
+                ns.Events.Emit("OnWeatherObserved", pet, "snow", 1055)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("weather_watcher"), "I Don't Like Sand... stays locked after 2 of 3 weathers")
+                ns.Events.Emit("OnWeatherObserved", pet, "sandstorm", 1060)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("weather_watcher"), "I Don't Like Sand... unlocks after seeing rain, snow & sandstorm")
+
+                -- WardrobeUI strictly excludes achievement-only milestones
+                local casualList = ns.Milestones.ListForSlot("casual")
+                local combatList = ns.Milestones.ListForSlot("combat")
+                local shellList = ns.Milestones.ListForSlot("shell")
+                for _, list in ipairs({ casualList, combatList, shellList }) do
+                    for i = 1, #list do
+                        T.assertNotNil(list[i].cosmetic, "WardrobeUI list only contains reward-bearing milestones: " .. list[i].id)
+                    end
+                end
+
+                -- MilestonesUI opens, filters by status & rarity, and slash commands route cleanly
+                ns.Commands.Handle("milestones")
+                T.assertTrue(ns.MilestonesUI.IsShown(), "/tchi milestones opens MilestonesUI")
+                T.assertFalse(ns.WardrobeUI.IsShown(), "/tchi milestones does not open WardrobeUI")
+
+                ns.MilestonesUI.SetRarityFilter("poor")
+                T.assertEqual(ns.MilestonesUI.GetRarityFilter(), "poor", "rarity filter sets to poor")
+                local mf = _G.AzerotchiMilestonesFrame
+                T.assertEqual(mf._rows[1].def.rarity, "poor", "poor filter displays Poor milestones")
+
+                ns.MilestonesUI.SetStatusFilter("unlocked")
+                T.assertEqual(ns.MilestonesUI.GetStatusFilter(), "unlocked", "status filter sets to unlocked")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked(mf._rows[1].def.id), "unlocked filter shows only earned milestones")
+
+                ns.MilestonesUI.SetRarityFilter("all")
+                ns.MilestonesUI.SetStatusFilter("all")
+                ns.MilestonesUI.SetScrollOffset(99)
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 40, "MilestonesUI scrolls cleanly through all 46 milestones (46 - 6 = 40)")
+
+                ns.Commands.Handle("milestones")
+                T.assertFalse(ns.MilestonesUI.IsShown(), "/tchi milestones toggles MilestonesUI closed")
+                ns.Commands.Handle("wardrobe")
+                T.assertTrue(ns.WardrobeUI.IsShown(), "/tchi wardrobe opens WardrobeUI")
             end,
         },
     })

@@ -48,7 +48,7 @@
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
 ---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetEvolved"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -81,6 +81,22 @@
 ---@field meals integer
 ---@field campfires integer
 ---@field maxLevel integer
+---@field annoyed? integer
+---@field falls? integer
+---@field deaths? integer
+---@field transports? integer
+---@field stuffed? integer
+---@field snacks? integer
+---@field boops? integer
+---@field roams? integer
+---@field hearths? integer
+---@field dances? integer
+---@field nightQuests? integer
+---@field toastyHatch? integer
+---@field bosses? integer
+---@field weather_rain? integer
+---@field weather_snow? integer
+---@field weather_sandstorm? integer
 
 ---@class AzerotchiPet
 ---@field id string
@@ -630,7 +646,8 @@ AzerotchiDB = nil
 ---@field statKey? string
 ---@field holidayId? AzerotchiHolidayId
 ---@field starter? boolean
----@field cosmetic AzerotchiCosmeticDef
+---@field iconOverlay? AzerotchiOverlayId
+---@field cosmetic? AzerotchiCosmeticDef
 ---@field evaluator? fun(pet?: AzerotchiPet): integer
 
 ---@class AzerotchiMilestonesModule
@@ -638,6 +655,7 @@ AzerotchiDB = nil
 ---@field CATALOG AzerotchiMilestoneDef[]
 ---@field COMBAT_OUTFITS AzerotchiMilestoneDef[]
 ---@field GetRarityDef fun(rarityOrDef?: AzerotchiMilestoneRarity|AzerotchiMilestoneDef): AzerotchiRarityDef
+---@field GetIconTexCoords fun(milestoneDef: AzerotchiMilestoneDef): string?, number, number, number, number
 ---@field FormatNumber fun(n?: number): string
 ---@field Get fun(milestoneId: string): AzerotchiMilestoneDef?
 ---@field GetCosmeticDef fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiCosmeticDef?
@@ -647,6 +665,20 @@ AzerotchiDB = nil
 ---@field GetProgress fun(milestoneDef: AzerotchiMilestoneDef, pet?: AzerotchiPet): integer, integer
 ---@field EvaluateAll fun(pet?: AzerotchiPet, now?: number, charKey?: string): integer
 ---@field RegisterSubscribers fun()
+
+---@class AzerotchiMilestonesUIModule
+---@field Init fun()
+---@field SetStatusFilter fun(filter: "all"|"unlocked"|"in_progress")
+---@field GetStatusFilter fun(): "all"|"unlocked"|"in_progress"
+---@field SetRarityFilter fun(rarity: "all"|AzerotchiMilestoneRarity)
+---@field GetRarityFilter fun(): "all"|AzerotchiMilestoneRarity
+---@field SetScrollOffset fun(offset: integer)
+---@field GetScrollOffset fun(): integer
+---@field Refresh fun()
+---@field Show fun()
+---@field Hide fun()
+---@field Toggle fun()
+---@field IsShown fun(): boolean
 
 ---@class AzerotchiWardrobeUIModule
 ---@field Init fun()
@@ -737,6 +769,7 @@ AzerotchiDB = nil
 ---@field JournalUI AzerotchiJournalUIModule
 ---@field BackdropUI AzerotchiBackdropUIModule
 ---@field WardrobeUI AzerotchiWardrobeUIModule
+---@field MilestonesUI AzerotchiMilestonesUIModule
 ---@field SettingsUI AzerotchiSettingsUIModule
 ---@field Hooks AzerotchiHooksModule
 ---@field Commands AzerotchiCommandsModule

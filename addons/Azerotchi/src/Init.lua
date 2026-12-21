@@ -133,6 +133,10 @@ function ns.PerformCareAction(pet, action, now, monoNow)
         if ns.Events then
             ns.Events.Emit("OnReaction", "annoyed", 3.0, { manual = true, now = ts })
         end
+    elseif res.reason == "stuffed" then
+        if ns.Events then
+            ns.Events.Emit("OnCareBlocked", pet, action, "stuffed", ts)
+        end
     end
 
     return res
@@ -173,6 +177,11 @@ function ns.OnPetUpdated(pet, result)
         if ns.ShellUI then ns.ShellUI.TriggerReaction("hatch") end
         if ns.RoamUI then ns.RoamUI.TriggerReaction("hatch") end
         if ns.Sound then ns.Sound.PlayReaction("hatch", { milestone = true }) end
+        if pet and ns.Events then
+            local ts = ns.Store.Now()
+            local wasToasty = (type(pet.warmedUntil) == "number" and pet.warmedUntil > ts)
+            ns.Events.Emit("OnPetHatched", pet, wasToasty, ts)
+        end
     elseif didEvolve then
         if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
         if ns.RoamUI then ns.RoamUI.TriggerReaction("evolve") end

@@ -1415,6 +1415,13 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             ns.WardrobeUI.Refresh()
         end
     elseif event == "WEATHER_CHANGED" then
+        if ns.Environment and ns.Environment.GetWeatherState and ns.Events then
+            local ws = ns.Environment.GetWeatherState()
+            local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+            if pet and ws and (ws.kind == "rain" or ws.kind == "snow" or ws.kind == "sandstorm") then
+                ns.Events.Emit("OnWeatherObserved", pet, ws.kind, ns.Store.Now())
+            end
+        end
         if ns.ShellUI then
             ns.ShellUI.Refresh()
         end
