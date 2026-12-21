@@ -7,6 +7,7 @@ local Assets = {}
 ns.Assets = Assets
 
 local TEX_ROOT = "Interface\\AddOns\\Azerotchi\\Textures\\"
+local SPECIES_ROOT = "Interface\\AddOns\\Azerotchi\\Species\\"
 
 Assets.TEXTURES = {
     shell = TEX_ROOT .. "shell.tga",
@@ -14,17 +15,17 @@ Assets.TEXTURES = {
     overlays = TEX_ROOT .. "overlays.tga",
     eggs = TEX_ROOT .. "eggs.tga",
     pets = {
-        gryphon = TEX_ROOT .. "pet_gryphon.tga",
-        wyvern = TEX_ROOT .. "pet_wyvern.tga",
-        moonkin = TEX_ROOT .. "pet_moonkin.tga",
-        whelpling = TEX_ROOT .. "pet_whelpling.tga",
-        murloc = TEX_ROOT .. "pet_murloc.tga",
-        ram = TEX_ROOT .. "pet_ram.tga",
-        clockwork = TEX_ROOT .. "pet_clockwork.tga",
-        wolf = TEX_ROOT .. "pet_wolf.tga",
-        raptor = TEX_ROOT .. "pet_raptor.tga",
-        duskbat = TEX_ROOT .. "pet_duskbat.tga",
-        galestrider = TEX_ROOT .. "pet_galestrider.tga",
+        gryphon = SPECIES_ROOT .. "gryphon\\sprite.tga",
+        wyvern = SPECIES_ROOT .. "wyvern\\sprite.tga",
+        moonkin = SPECIES_ROOT .. "moonkin\\sprite.tga",
+        whelpling = SPECIES_ROOT .. "whelpling\\sprite.tga",
+        murloc = SPECIES_ROOT .. "murloc\\sprite.tga",
+        ram = SPECIES_ROOT .. "ram\\sprite.tga",
+        clockwork = SPECIES_ROOT .. "clockwork\\sprite.tga",
+        wolf = SPECIES_ROOT .. "wolf\\sprite.tga",
+        raptor = SPECIES_ROOT .. "raptor\\sprite.tga",
+        duskbat = SPECIES_ROOT .. "duskbat\\sprite.tga",
+        galestrider = SPECIES_ROOT .. "galestrider\\sprite.tga",
     },
 }
 
@@ -45,7 +46,7 @@ Assets.EGG_ROWS = {
     galestrider = 11,
 }
 
--- Row index (0-based) in pet_<species>.tga (8 cols x 16 rows of 32x32).
+-- Row index (0-based) in Species/<species>/sprite.tga (8 cols x 16 rows of 32x32).
 -- Cols 0..3 = baby, Cols 4..7 = adult.
 ---@type table<AzerotchiAnimRow, integer>
 Assets.ANIM_ROWS = {
@@ -519,8 +520,8 @@ Assets.REACTIONS = {
         priority = 5,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 17,
-        overlaySize = 34,
+        overlayY = 24,
+        overlaySize = 32,
     },
     hatch = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
     evolve = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },

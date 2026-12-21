@@ -7,6 +7,7 @@ local Sound = {}
 ns.Sound = Sound
 
 local SOUND_ROOT = "Interface\\AddOns\\Azerotchi\\Sounds\\"
+local SPECIES_ROOT = "Interface\\AddOns\\Azerotchi\\Species\\"
 Sound.THROTTLE_SECONDS = 1.5
 Sound.MILESTONE_THROTTLE_SECONDS = 1.5
 
@@ -114,7 +115,7 @@ function Sound.GetVoicePath(pet, mood)
     end
     local cleanMood = (mood and VALID_MOODS[mood]) and mood or "happy"
     local sp = ns.Species.IsValid(pet.species) and pet.species or "gryphon"
-    return SOUND_ROOT .. "voice_" .. sp .. "_" .. cleanMood .. ".mp3"
+    return SPECIES_ROOT .. sp .. "\\voice_" .. cleanMood .. ".mp3"
 end
 
 ---Plays the active companion's species-specific voice chirp for the given mood.

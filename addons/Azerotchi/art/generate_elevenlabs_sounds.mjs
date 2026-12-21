@@ -25,8 +25,19 @@ import { adjustMp3GainDb } from "./mp3_gain.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 const SOUND_DIR = path.resolve(__dirname, "..", "src", "Sounds");
+const SPECIES_DIR = path.resolve(__dirname, "..", "src", "Species");
 const PROMPTS_PATH = path.join(__dirname, "sound_prompts.json");
 fs.mkdirSync(SOUND_DIR, { recursive: true });
+
+function resolveClipPath(clipId) {
+  const m = /^voice_([a-z0-9]+)_([a-z0-9]+)$/.exec(clipId);
+  if (m) {
+    const dir = path.join(SPECIES_DIR, m[1]);
+    fs.mkdirSync(dir, { recursive: true });
+    return path.join(dir, `voice_${m[2]}.mp3`);
+  }
+  return path.join(SOUND_DIR, `${clipId}.mp3`);
+}
 
 const manifest = JSON.parse(fs.readFileSync(PROMPTS_PATH, "utf8"));
 const OUTPUT_FORMAT = manifest.outputFormat || "mp3_44100_128";
@@ -84,7 +95,7 @@ async function generateClip(apiKey, clip) {
   if (gainDb !== 0) {
     adjustMp3GainDb(buf, gainDb);
   }
-  const outPath = path.join(SOUND_DIR, `${clip.id}.mp3`);
+  const outPath = resolveClipPath(clip.id);
   fs.writeFileSync(outPath, buf);
   console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${(buf.length / 1024).toFixed(1)} KB, gain ${gainDb} dB)`);
 }
@@ -120,9 +131,9 @@ async function main() {
 
   console.log(`Generating ${targets.length} Azerotchi sound clip(s) via ElevenLabs (${OUTPUT_FORMAT})...`);
   for (const clip of targets) {
-    const outPath = path.join(SOUND_DIR, `${clip.id}.mp3`);
+    const outPath = resolveClipPath(clip.id);
     if (skipExisting && fs.existsSync(outPath)) {
-      console.log(`  Skipped ${clip.id}.mp3 (already exists)`);
+      console.log(`  Skipped ${path.relative(process.cwd(), outPath)} (already exists)`);
       continue;
     }
     await generateClip(apiKey, clip);

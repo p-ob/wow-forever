@@ -201,7 +201,7 @@ return function(T)
                     T.assertNotNil(ns.Assets.TEXTURES.pets[sp.id], sp.id .. " has pet texture")
                     T.assertNotNil(ns.Assets.EGG_ROWS[sp.id], sp.id .. " has egg row")
                     local vPath = ns.Sound.GetVoicePath({ species = sp.id, stage = "baby" }, "happy")
-                    T.assertTrue(string.find(vPath, "voice_" .. sp.id .. "_happy.mp3", 1, true) ~= nil, sp.id .. " voice path resolves")
+                    T.assertTrue(string.find(vPath, "Species\\" .. sp.id .. "\\voice_happy.mp3", 1, true) ~= nil, sp.id .. " voice path resolves")
                 end
                 T.assertFalse(ns.Species.IsValid("unknown"), "unknown invalid")
             end,
@@ -1269,13 +1269,13 @@ return function(T)
 
                 -- Hatched Murloc resolves all 7 per-species voice & foley variations
                 pet.stage = "baby"
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "happy"), "voice_murloc_happy.mp3", 1, true) ~= nil, "murloc happy voice")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sad"), "voice_murloc_sad.mp3", 1, true) ~= nil, "murloc sad voice")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "grumpy"), "voice_murloc_grumpy.mp3", 1, true) ~= nil, "murloc grumpy voice")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sick"), "voice_murloc_sick.mp3", 1, true) ~= nil, "murloc sick voice")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "eat"), "voice_murloc_eat.mp3", 1, true) ~= nil, "murloc eat foley")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "drink"), "voice_murloc_drink.mp3", 1, true) ~= nil, "murloc drink foley")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "hop"), "voice_murloc_hop.mp3", 1, true) ~= nil, "murloc hop foley")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "happy"), "Species\\murloc\\voice_happy.mp3", 1, true) ~= nil, "murloc happy voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sad"), "Species\\murloc\\voice_sad.mp3", 1, true) ~= nil, "murloc sad voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "grumpy"), "Species\\murloc\\voice_grumpy.mp3", 1, true) ~= nil, "murloc grumpy voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "sick"), "Species\\murloc\\voice_sick.mp3", 1, true) ~= nil, "murloc sick voice")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "eat"), "Species\\murloc\\voice_eat.mp3", 1, true) ~= nil, "murloc eat foley")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "drink"), "Species\\murloc\\voice_drink.mp3", 1, true) ~= nil, "murloc drink foley")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "hop"), "Species\\murloc\\voice_hop.mp3", 1, true) ~= nil, "murloc hop foley")
 
                 -- Channel routing & anti-spam throttle for automatic cues
                 ns.Store.GetSettings().soundChannel = "Dialog"
@@ -2175,7 +2175,7 @@ return function(T)
                 T.assertTrue(ns.Sim.IsAnnoyed(pet, 1040108), "pet is in Annoyed state")
                 T.assertTrue(annoyedEventSeen, "OnAnnoyed emitted on event bus")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "annoyed", "annoyed visual triggered")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "annoyed"), "voice_murloc_annoyed.mp3", 1, true) ~= nil, "annoyed voice resolves to species-specific clip")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "annoyed"), "Species\\murloc\\voice_annoyed.mp3", 1, true) ~= nil, "annoyed voice resolves to species-specific clip")
                 T.assertTrue(pet.mood < moodBeforeAnnoyed, "tiny playful mood dip applied on annoyance")
 
                 local moodLog = ns.Store.GetLog(pet, "mood_care")

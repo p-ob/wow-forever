@@ -1888,6 +1888,39 @@ const SPECIES_PALETTES = {
   },
 };
 
+// Helper: pointed scalloped bat/dragon/wyvern wing (dir = -1 left, +1 right)
+function drawBatWing(t, x, y, dir, isAdult, col, ribCol) {
+  const span = isAdult ? 8 : 6;
+  const peakY = y - (isAdult ? 5 : 4);
+  const tipX = x + dir * span;
+  // Upper leading wing-bone rising to sharp claw tip
+  t.line(x, y, tipX, peakY, ribCol);
+  t.line(x, y + 1, tipX, peakY + 1, col);
+  // Membrane triangle + scalloped trailing fingers
+  for (let s = 1; s <= span; s++) {
+    const px = x + dir * s;
+    const topY = Math.round(y + ((peakY - y) * s) / span);
+    const botY = y + (isAdult ? 4 : 3) - Math.floor((s % 3) === 0 ? 2 : 0) - Math.floor((s * 2) / span);
+    for (let py = topY; py <= botY; py++) {
+      t.set(px, py, ...col);
+    }
+  }
+  // Sharp wing-thumb claw spur at peak
+  t.set(tipX, peakY - 1, ...ribCol);
+}
+
+// Helper: layered feathered avian wing (Gryphon, Moonkin, Galestrider)
+function drawFeatherWing(t, x, y, dir, isAdult, col, hiCol) {
+  const w = isAdult ? 7 : 5;
+  t.ellipse(x + dir * Math.floor(w * 0.5), y, Math.ceil(w * 0.6), isAdult ? 4 : 3, col);
+  // Tiered primary feather tips fanning outward
+  for (let f = 0; f < 3; f++) {
+    const fx = x + dir * (w - f);
+    const fy = y - 1 + f * 2;
+    t.rect(dir > 0 ? fx - 1 : fx - 1, fy, 3, 2, f === 0 ? hiCol : col);
+  }
+}
+
 function drawPetFrame(pal, isAdult, row, frame) {
   const t = new Canvas(32, 32);
   const OUTLINE = hex("#1b1626");
@@ -1900,6 +1933,7 @@ function drawPetFrame(pal, isAdult, row, frame) {
   const EYE = hex(pal.eye);
   const WHITE = hex("#ffffff");
   const BLUSH = hex("#ff8ca6", 180);
+  const style = pal.style;
 
   // Per-row animation dynamics
   let bobY = 0;
@@ -1910,7 +1944,7 @@ function drawPetFrame(pal, isAdult, row, frame) {
   if (row === 0) { // idle
     bobY = (frame === 1 || frame === 2) ? -1 : 0;
     wingLift = frame === 2 ? -1 : 0;
-  } else if (row === 1) { // happy / celebrate (leave headroom for adult horns/antlers + outline)
+  } else if (row === 1) { // happy / celebrate
     bobY = (frame === 1 || frame === 3) ? -2 : (frame === 2 ? -3 : 0);
     wingLift = -2;
   } else if (row === 2) { // eat / drink
@@ -1933,149 +1967,355 @@ function drawPetFrame(pal, isAdult, row, frame) {
 
   const cx = 16 + shiftX;
   const baseY = (isAdult ? 19 : 20) + bobY;
+  const wag = frame % 2;
 
   // Ground shadow
   t.ellipse(16, 29, isAdult ? 9 : 7, 2, [20, 16, 30, 85]);
 
-  // Tail (species-specific)
-  if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor") {
-    t.line(cx + 5, baseY + 4, cx + 11, baseY + 2 + (frame % 2), SHADE);
-    t.line(cx + 5, baseY + 5, cx + 11, baseY + 3 + (frame % 2), BODY);
-    t.rect(cx + 10, baseY + 1 + (frame % 2), 3, 3, CREST);
-  } else if (pal.style === "gryphon" || pal.style === "galestrider") {
-    t.line(cx + 5, baseY + 4, cx + 10, baseY + 1, SHADE);
-    t.ellipse(cx + 11, baseY + 1, 2, 2, CREST);
-  } else if (pal.style === "wolf") {
-    t.ellipse(cx + 9, baseY + 2 + (frame % 2), 3, 4, SHADE);
-    t.ellipse(cx + 10, baseY + 1 + (frame % 2), 2, 2, CREST);
-  } else if (pal.style === "clockwork") {
-    // Coiled brass squirrel tail + tiny wind-up key
-    t.ellipse(cx + 9, baseY + 1 + (frame % 2), 3, 5, BODY);
-    t.ellipse(cx + 9, baseY + (frame % 2), 2, 3, BELLY);
-    t.rect(cx - 10, baseY - 1, 3, 2, CREST);
-    t.rect(cx - 11, baseY - 2, 2, 4, CREST);
-  } else if (pal.style === "ram") {
+  // 1. Species-specific Tail (back layer)
+  if (style === "wyvern") {
+    // Curled scorpion stinger tail arching UP behind right shoulder!
+    t.line(cx + 5, baseY + 4, cx + 11, baseY + 1 + wag, SHADE);
+    t.line(cx + 11, baseY + 1 + wag, cx + 12, baseY - 5 + wag, BODY);
+    t.line(cx + 12, baseY - 5 + wag, cx + 9, baseY - 8 + wag, CREST);
+    t.rect(cx + 8, baseY - 9 + wag, 2, 2, hex("#2b141a")); // sharp stinger barb!
+  } else if (style === "whelpling") {
+    // Sweeping dragon tail with golden spade tip
+    t.line(cx + 5, baseY + 4, cx + 12, baseY + 2 + wag, SHADE);
+    t.line(cx + 5, baseY + 5, cx + 11, baseY + 3 + wag, BODY);
+    t.rect(cx + 11, baseY + wag, 3, 3, CREST);
+    t.set(cx + 13, baseY + 1 + wag, ...BEAK);
+  } else if (style === "raptor") {
+    // Long striped counterbalancing raptor tail
+    t.line(cx + 4, baseY + 4, cx + 12, baseY + 1 + wag, SHADE);
+    t.line(cx + 4, baseY + 5, cx + 12, baseY + 2 + wag, BODY);
+    t.set(cx + 8, baseY + 2 + wag, ...CREST);
+    t.set(cx + 11, baseY + 1 + wag, ...CREST);
+  } else if (style === "gryphon") {
+    // Tawny lion tail with dark tufted tip
+    t.line(cx + 5, baseY + 4, cx + 11, baseY + 1 + wag, SHADE);
+    t.ellipse(cx + 11, baseY + wag, 2, 2, WING);
+  } else if (style === "galestrider") {
+    // Two flowing golden-tipped sky-ribbon tail feathers
+    t.line(cx + 4, baseY + 4, cx + 12, baseY + 2 + wag, WING);
+    t.line(cx + 4, baseY + 5, cx + 11, baseY + 5 - wag, BODY);
+    t.rect(cx + 11, baseY + 1 + wag, 2, 2, CREST);
+    t.rect(cx + 10, baseY + 4 - wag, 2, 2, CREST);
+  } else if (style === "wolf") {
+    // Big bushy plumed Frostwolf tail curling up behind!
+    t.ellipse(cx + 9, baseY + 1 + wag, 3.5, 5, SHADE);
+    t.ellipse(cx + 9, baseY + wag, 2.5, 3.5, BODY);
+    t.ellipse(cx + 10, baseY - 2 + wag, 2, 2.5, CREST);
+  } else if (style === "clockwork") {
+    // Graceful curled S-curve mechanical squirrel tail arching up & over behind right side!
+    t.ellipse(cx + 7, baseY + 2 + wag, 3, 3.5, SHADE);
+    t.ellipse(cx + 9, baseY - 2 + wag, 3.2, 4, BODY);
+    t.ellipse(cx + 8, baseY - 6 + wag, 3.2, 3, BODY);
+    t.ellipse(cx + 7, baseY - 6 + wag, 1.8, 1.8, BELLY); // curled brass spiral tip
+    t.set(cx + 9, baseY - 2 + wag, ...SHADE); // tiny gear axle rivet on tail
+    // Compact curved brass wind-up key loop tucked at left hip (not a T-hammer!)
+    t.rect(cx - 8, baseY + 1, 3, 2, SHADE);
+    t.ellipse(cx - 10, baseY + 2, 2.2, 2.8, CREST);
+    t.set(cx - 10, baseY + 2, ...SHADE); // key bow cutout
+  } else if (style === "ram") {
     t.ellipse(cx + 8, baseY + 3, 2, 2, BELLY);
   }
 
-  // Wings / fins (back layer)
-  if (pal.winged) {
-    const wy = baseY + wingLift;
-    const ww = isAdult ? 6 : 4;
-    const wh = isAdult ? 5 : 3;
-    t.ellipse(cx - 8, wy, ww, wh, WING);
-    t.ellipse(cx + 8, wy, ww, wh, WING);
-  } else if (pal.style === "murloc") {
-    // Murloc dorsal spines
-    const spineCount = isAdult ? 4 : 3;
-    for (let s = 0; s < spineCount; s++) {
-      t.rect(cx - 4 + s * 3, baseY - (isAdult ? 10 : 8) + (s % 2), 2, 4, WING);
-    }
+  // 2. Species-specific Wings / Dorsal Fins (back layer)
+  const wy = baseY + wingLift;
+  if (style === "wyvern" || style === "whelpling" || style === "duskbat") {
+    // Pointed leathery scalloped bat/dragon wings!
+    const wSpan = style === "duskbat" ? true : isAdult;
+    drawBatWing(t, cx - 5, wy, -1, wSpan, WING, style === "wyvern" ? CREST : SHADE);
+    drawBatWing(t, cx + 5, wy, 1, wSpan, WING, style === "wyvern" ? CREST : SHADE);
+  } else if (style === "gryphon" || style === "galestrider") {
+    // Layered feathered raptor/wind-bird wings!
+    drawFeatherWing(t, cx - 5, wy, -1, isAdult, WING, style === "galestrider" ? BELLY : CREST);
+    drawFeatherWing(t, cx + 5, wy, 1, isAdult, WING, style === "galestrider" ? BELLY : CREST);
+  } else if (style === "moonkin") {
+    // Stubby owlbear feathered arms/wings
+    t.ellipse(cx - 8, wy + 1, isAdult ? 4.5 : 3.5, isAdult ? 4 : 3, WING);
+    t.ellipse(cx + 8, wy + 1, isAdult ? 4.5 : 3.5, isAdult ? 4 : 3, WING);
   }
 
-  // Body (plump & cute; larger/taller for Adult)
-  const bodyRx = isAdult ? 8 : 6.5;
-  const bodyRy = row === 3 ? (isAdult ? 6 : 5) : (isAdult ? 7.5 : 6);
-  t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
-  t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
-  t.ellipse(cx, baseY + 3, bodyRx * 0.62, bodyRy * 0.58, BELLY);
+  // 3. Species-specific Body Silhouette!
+  let bodyRx = isAdult ? 7.5 : 6;
+  let bodyRy = row === 3 ? (isAdult ? 5.5 : 4.5) : (isAdult ? 7 : 5.5);
 
-  // Head
+  if (style === "murloc") {
+    // Slim amphibious torso with little webbed side-arms
+    bodyRx = isAdult ? 6 : 5;
+    bodyRy = row === 3 ? 4.5 : (isAdult ? 6 : 5);
+    t.ellipse(cx, baseY + 3, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 2, bodyRx - 0.6, bodyRy - 0.6, BODY);
+    t.ellipse(cx, baseY + 3, bodyRx * 0.65, bodyRy * 0.62, BELLY);
+    if (row !== 3) {
+      // Little webbed frog arms out to sides
+      t.rect(cx - bodyRx - 2, baseY + 1 + wag, 3, 2, BODY);
+      t.rect(cx + bodyRx, baseY + 1 - wag, 3, 2, BODY);
+      t.set(cx - bodyRx - 2, baseY + 3 + wag, ...WING);
+      t.set(cx + bodyRx + 2, baseY + 3 - wag, ...WING);
+    }
+  } else if (style === "ram") {
+    // Cloud-like scalloped fluffy wool fleece body!
+    t.ellipse(cx, baseY + 2, isAdult ? 8 : 6.5, row === 3 ? 5 : (isAdult ? 6.5 : 5.5), SHADE);
+    t.ellipse(cx - 3, baseY + 1, 4.5, 4, BODY);
+    t.ellipse(cx + 3, baseY + 1, 4.5, 4, BODY);
+    t.ellipse(cx, baseY + 3, 5.5, 4.5, BELLY);
+    t.ellipse(cx, baseY - 1, 5, 3.5, BELLY);
+  } else if (style === "clockwork") {
+    // Rounded brass squirrel body with riveted chest plate, glowing cyan core & tucked front paws!
+    bodyRx = isAdult ? 6.8 : 5.6;
+    bodyRy = row === 3 ? 5 : (isAdult ? 6.5 : 5.5);
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+    t.ellipse(cx, baseY + 2, bodyRx * 0.62, bodyRy * 0.62, BELLY);
+    // Tiny glowing cyan power core + tucked squirrel paws
+    t.rect(cx - 1, baseY + 1, 2, 2, EYE);
+    if (row !== 3) {
+      t.rect(cx - 4, baseY + 1, 2, 2, SHADE);
+      t.rect(cx + 2, baseY + 1, 2, 2, SHADE);
+    }
+  } else if (style === "moonkin") {
+    // Plump pear-shaped owlbear body with feathery belly chevron tufts!
+    bodyRx = isAdult ? 8.5 : 7;
+    bodyRy = row === 3 ? 5.5 : (isAdult ? 7.5 : 6);
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+    t.ellipse(cx, baseY + 3, bodyRx * 0.68, bodyRy * 0.62, BELLY);
+    // Owl feather chevrons on belly
+    t.rect(cx - 3, baseY + 2, 2, 1, SHADE);
+    t.rect(cx + 1, baseY + 2, 2, 1, SHADE);
+    t.rect(cx - 1, baseY + 4, 2, 1, SHADE);
+  } else if (style === "whelpling") {
+    // Scaled crimson dragon body with horizontal golden belly plates!
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+    t.ellipse(cx, baseY + 3, bodyRx * 0.58, bodyRy * 0.62, BELLY);
+    // Horizontal dragon belly plate ribs
+    t.rect(cx - 3, baseY + 1, 6, 1, SHADE);
+    t.rect(cx - 3, baseY + 3, 6, 1, SHADE);
+    t.rect(cx - 2, baseY + 5, 4, 1, SHADE);
+  } else if (style === "raptor") {
+    // Slim athletic emerald theropod body with dark jungle stripes & tiny claws
+    bodyRx = isAdult ? 6 : 5;
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.5, bodyRy - 0.5, BODY);
+    t.ellipse(cx, baseY + 3, bodyRx * 0.55, bodyRy * 0.6, BELLY);
+    // Jungle stripes on flanks
+    t.rect(cx - bodyRx + 1, baseY, 2, 1, SHADE);
+    t.rect(cx + bodyRx - 3, baseY, 2, 1, SHADE);
+    if (row !== 3) {
+      t.rect(cx - bodyRx - 1, baseY + 1, 2, 2, BODY);
+      t.rect(cx + bodyRx - 1, baseY + 1, 2, 2, BODY);
+    }
+  } else if (style === "wolf") {
+    // Sleek grey wolf body with jagged fluffy snow-white chest ruff!
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+    // Jagged fluffy chest mane/ruff
+    t.ellipse(cx, baseY, bodyRx * 0.78, 3.5, BELLY);
+    t.rect(cx - 3, baseY + 2, 2, 2, BELLY);
+    t.rect(cx + 1, baseY + 2, 2, 2, BELLY);
+    t.rect(cx - 1, baseY + 3, 2, 2, BELLY);
+  } else if (style === "galestrider") {
+    // Graceful slender sky-blue wind-bird torso with radiant white chest
+    bodyRx = isAdult ? 6.5 : 5.5;
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.5, bodyRy - 0.5, BODY);
+    t.ellipse(cx, baseY + 2, bodyRx * 0.62, bodyRy * 0.68, BELLY);
+  } else {
+    // Gryphon, Wyvern, Duskbat standard plump torso
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+    t.ellipse(cx, baseY + 3, bodyRx * 0.62, bodyRy * 0.58, BELLY);
+  }
+
+  // 4. Species-specific Head & Iconic Silhouettes!
   const headY = row === 3 ? baseY : baseY - (isAdult ? 6 : 5);
-  const headRx = isAdult ? 7.5 : 6.5;
-  const headRy = isAdult ? 6.5 : 5.5;
-  t.ellipse(cx, headY, headRx, headRy, BODY);
-  t.ellipse(cx - 1, headY - 2, headRx * 0.5, headRy * 0.35, BELLY);
+  let headRx = isAdult ? 7 : 6;
+  let headRy = isAdult ? 6 : 5;
 
-  // Species headwear / ears / horns / antlers
-  if (pal.style === "gryphon") {
-    // Tufted ears + crest
-    t.rect(cx - 6, headY - 7, 3, 4, CREST);
-    t.rect(cx + 3, headY - 7, 3, 4, CREST);
-    if (isAdult) t.rect(cx - 2, headY - 8, 4, 3, CREST);
-  } else if (pal.style === "wyvern") {
-    // Swept horns + mane
-    t.line(cx - 5, headY - 5, cx - 8, headY - 8, BEAK);
-    t.line(cx + 5, headY - 5, cx + 8, headY - 8, BEAK);
-    if (isAdult) t.ellipse(cx, headY - 5, 5, 2, CREST);
-  } else if (pal.style === "moonkin") {
-    // Cute Moonkin antlers!
-    t.line(cx - 4, headY - 5, cx - 7, headY - 9, CREST);
-    t.line(cx + 4, headY - 5, cx + 7, headY - 9, CREST);
+  if (style === "wyvern") {
+    // Fluffy crimson-brown LION MANE framing a feline cub face + rounded cat ears (no moth antennae!)
+    const maneRx = isAdult ? 8.8 : 7.2;
+    const maneRy = isAdult ? 7.2 : 5.8;
+    t.ellipse(cx, headY, maneRx, maneRy, CREST);
+    t.ellipse(cx - 5, headY - 3, 2.5, 2.5, CREST);
+    t.ellipse(cx + 5, headY - 3, 2.5, 2.5, CREST);
+    t.ellipse(cx, headY + 4, 5, 2.5, CREST);
+    // Rounded feline ears poking through mane
+    t.ellipse(cx - 5, headY - 6, 2.2, 2.2, BODY);
+    t.ellipse(cx + 5, headY - 6, 2.2, 2.2, BODY);
+    t.set(cx - 5, headY - 6, ...BELLY);
+    t.set(cx + 5, headY - 6, ...BELLY);
+    // Inner tawny lion face
+    t.ellipse(cx, headY, isAdult ? 6 : 5, isAdult ? 5 : 4.5, BODY);
+    t.ellipse(cx, headY + 2, 3.5, 2.2, BELLY);
+  } else if (style === "murloc") {
+    // Wide bulbous frog-fish head + flared coral cheek/gill frills + spiky dorsal mohawk!
+    headRx = isAdult ? 8.5 : 7.5;
+    headRy = isAdult ? 5.5 : 4.8;
+    // Flared coral gill/cheek fins jutting left & right!
+    t.rect(cx - headRx - 2, headY - 1, 3, 2, WING);
+    t.rect(cx - headRx - 1, headY + 1, 2, 2, CREST);
+    t.rect(cx + headRx - 1, headY - 1, 3, 2, WING);
+    t.rect(cx + headRx - 1, headY + 1, 2, 2, CREST);
+    // Spiky coral dorsal mohawk fin on top
+    t.rect(cx - 1, headY - headRy - 4, 3, 5, CREST);
+    t.rect(cx - 4, headY - headRy - 2, 2, 3, WING);
+    t.rect(cx + 3, headY - headRy - 2, 2, 3, WING);
+    // Wide frog head
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx, headY + 2, headRx * 0.72, headRy * 0.45, BELLY);
+    // Protruding eye sockets on upper-left & upper-right brow!
+    t.ellipse(cx - 5, headY - 3, 2.8, 2.8, BODY);
+    t.ellipse(cx + 5, headY - 3, 2.8, 2.8, BODY);
+  } else if (style === "gryphon") {
+    // Classic Stormwind snowy-WHITE eagle head & feathered ruff on golden lion body!
+    t.ellipse(cx, headY + 3, headRx + 1, 3, BELLY); // white eagle neck ruff
+    t.ellipse(cx, headY, headRx, headRy, WHITE);
+    t.ellipse(cx, headY + 1, headRx - 1, headRy - 1, BELLY);
+    // Swept eagle ear-tufts & golden crown crest
+    t.rect(cx - 7, headY - 6, 3, 3, WHITE);
+    t.rect(cx + 4, headY - 6, 3, 3, WHITE);
+    t.rect(cx - 2, headY - 7, 4, 2, CREST);
+  } else if (style === "moonkin") {
+    // Horned-owl head with dramatic V-brow + branching wooden druid antlers!
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx, headY - 1, headRx * 0.75, headRy * 0.55, BELLY);
+    // Dramatic V-shaped horned-owl feathery brow
+    t.line(cx - 6, headY - 4, cx - 1, headY - 2, SHADE);
+    t.line(cx + 6, headY - 4, cx + 1, headY - 2, SHADE);
+    // Branching druid antlers (3-point on adult!)
+    t.line(cx - 4, headY - 5, cx - 8, headY - 9, CREST);
+    t.line(cx + 4, headY - 5, cx + 8, headY - 9, CREST);
     if (isAdult) {
-      t.rect(cx - 9, headY - 9, 2, 2, CREST);
-      t.rect(cx + 7, headY - 9, 2, 2, CREST);
+      t.rect(cx - 10, headY - 9, 2, 2, CREST);
+      t.rect(cx - 7, headY - 11, 2, 2, CREST);
+      t.rect(cx + 8, headY - 9, 2, 2, CREST);
+      t.rect(cx + 5, headY - 11, 2, 2, CREST);
     }
-  } else if (pal.style === "whelpling") {
-    // Dragon horns
-    t.rect(cx - 5, headY - 7, 2, 4, CREST);
-    t.rect(cx + 3, headY - 7, 2, 4, CREST);
+  } else if (style === "whelpling") {
+    // Dragon head with cheek spikes & thick tapered curved dragon horns (not thin antennae!)
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx, headY - 2, headRx * 0.5, headRy * 0.3, hex("#f05a4d"));
+    t.rect(cx - headRx - 1, headY + 1, 2, 2, CREST); // cheek spikes
+    t.rect(cx + headRx - 1, headY + 1, 2, 2, CREST);
+    // Thick tapered dragon horns (2px base -> 1px swept tip)
+    t.rect(cx - 5, headY - 7, 3, 3, CREST);
+    t.rect(cx - 7, headY - 9, 2, 2, CREST);
+    t.rect(cx + 2, headY - 7, 3, 3, CREST);
+    t.rect(cx + 5, headY - 9, 2, 2, CREST);
     if (isAdult) {
-      t.rect(cx - 6, headY - 9, 2, 3, BEAK);
-      t.rect(cx + 4, headY - 9, 2, 3, BEAK);
+      t.set(cx - 8, headY - 10, ...BEAK);
+      t.set(cx + 7, headY - 10, ...BEAK);
     }
-  } else if (pal.style === "murloc") {
-    // Big cheeky Murloc head crest fin
-    t.rect(cx - 1, headY - 8, 3, 4, CREST);
+  } else if (style === "ram") {
+    // Fluffy sheep head + thick C-curved Dun Morogh spiral ram horns!
+    t.ellipse(cx, headY, headRx - 0.5, headRy - 0.5, BODY);
+    t.ellipse(cx, headY - 4, 5, 2.5, BELLY); // wool head tuft
+    // Droopy little sheep ears
+    t.rect(cx - 7, headY + 1, 2, 2, SHADE);
+    t.rect(cx + 5, headY + 1, 2, 2, SHADE);
+    // Thick C-curved golden spiral horns wrapping the sides of the head!
+    t.rect(cx - 8, headY - 5, 4, 2, CREST);
+    t.rect(cx - 10, headY - 3, 3, 4, CREST);
+    t.rect(cx + 4, headY - 5, 4, 2, CREST);
+    t.rect(cx + 7, headY - 3, 3, 4, CREST);
     if (isAdult) {
-      t.rect(cx - 4, headY - 7, 2, 3, WING);
-      t.rect(cx + 3, headY - 7, 2, 3, WING);
+      t.rect(cx - 9, headY + 1, 3, 2, CREST);
+      t.rect(cx + 6, headY + 1, 3, 2, CREST);
     }
-  } else if (pal.style === "ram") {
-    // Curled Dun Morogh ram horns + fluffy wool tuft
-    t.rect(cx - 8, headY - 6, 3, 3, CREST);
-    t.rect(cx + 5, headY - 6, 3, 3, CREST);
-    if (isAdult) {
-      t.rect(cx - 9, headY - 4, 2, 4, CREST);
-      t.rect(cx + 7, headY - 4, 2, 4, CREST);
-      t.ellipse(cx, headY - 6, 4, 2, BELLY);
-    }
-  } else if (pal.style === "clockwork") {
-    // Riveted brass squirrel ears + antenna bolt on adult
-    t.rect(cx - 6, headY - 7, 3, 4, SHADE);
-    t.rect(cx + 3, headY - 7, 3, 4, SHADE);
-    t.set(cx - 5, headY - 6, ...CREST);
-    t.set(cx + 4, headY - 6, ...CREST);
-    if (isAdult) {
-      t.rect(cx - 1, headY - 9, 2, 3, CREST);
-    }
-  } else if (pal.style === "wolf") {
-    // Pointed Frostwolf ears + snowy tuft
-    t.rect(cx - 6, headY - 8, 3, 5, SHADE);
-    t.rect(cx + 3, headY - 8, 3, 5, SHADE);
+  } else if (style === "clockwork") {
+    // Cute rounded brass squirrel head with chubby cheeks & rounded brass ears!
+    t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
+    t.ellipse(cx, headY + 2, headRx * 0.72, 2.2, BELLY); // chubby squirrel cheeks
+    // Rounded brass squirrel ears (not tall rectangles!)
+    t.ellipse(cx - 5, headY - 5, 2.3, 2.5, SHADE);
+    t.ellipse(cx + 5, headY - 5, 2.3, 2.5, SHADE);
+    t.set(cx - 5, headY - 5, ...CREST);
+    t.set(cx + 5, headY - 5, ...CREST);
+    // Cute tiny bucktooth / squirrel nose accent
+    t.set(cx, headY + 1, ...SHADE);
+  } else if (style === "wolf") {
+    // Pointed Frostwolf head with crisp triangular wolf ears & fluffy cheek tufts!
+    t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
+    t.ellipse(cx, headY + 2, headRx * 0.72, 2.5, BELLY); // snowy wolf cheeks/muzzle
+    // Tapered triangular wolf ears (4px base -> 1px point, not flat rectangles!)
+    t.rect(cx - 7, headY - 6, 4, 3, SHADE);
+    t.rect(cx - 6, headY - 8, 2, 2, SHADE);
+    t.set(cx - 6, headY - 9, ...SHADE);
     t.rect(cx - 5, headY - 7, 1, 3, CREST);
+    t.rect(cx + 3, headY - 6, 4, 3, SHADE);
+    t.rect(cx + 4, headY - 8, 2, 2, SHADE);
+    t.set(cx + 5, headY - 9, ...SHADE);
     t.rect(cx + 4, headY - 7, 1, 3, CREST);
-    if (isAdult) t.ellipse(cx, headY - 6, 4, 2, CREST);
-  } else if (pal.style === "raptor") {
-    // Bright Darkspear feathered head crest plumes!
-    t.rect(cx - 1, headY - 9, 3, 5, CREST);
-    t.rect(cx - 4, headY - 7, 2, 3, BEAK);
-    t.rect(cx + 2, headY - 7, 2, 3, BEAK);
-    if (isAdult) t.rect(cx - 2, headY - 10, 4, 2, CREST);
-  } else if (pal.style === "duskbat") {
-    // Large pointed Tirisfal bat ears with lavender inner ear
-    t.rect(cx - 7, headY - 9, 4, 6, SHADE);
-    t.rect(cx + 3, headY - 9, 4, 6, SHADE);
-    t.rect(cx - 6, headY - 8, 2, 4, CREST);
-    t.rect(cx + 4, headY - 8, 2, 4, CREST);
-  } else if (pal.style === "galestrider") {
-    // Radiant wind-swept golden Skyborne crest plumes
-    t.rect(cx - 2, headY - 9, 4, 4, CREST);
+    if (isAdult) t.ellipse(cx, headY - 5, 4, 2, CREST);
+  } else if (style === "raptor") {
+    // Sleek narrower reptilian head + vibrant sweeping crimson/gold Darkspear feather plumes!
+    headRx = isAdult ? 6 : 5.2;
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx, headY + 2, headRx * 0.6, 2.2, BELLY);
+    // Bold feathered head mohawk plumes
+    t.rect(cx - 1, headY - 10, 3, 6, CREST);
+    t.rect(cx - 4, headY - 8, 2, 4, BEAK);
+    t.rect(cx + 2, headY - 8, 2, 4, BEAK);
+    if (isAdult) {
+      t.rect(cx - 2, headY - 11, 4, 2, CREST);
+    }
+  } else if (style === "duskbat") {
+    // Huge pointed TRIANGULAR Tirisfal bat ears with lavender inner ear (not flat rectangles!)
+    t.rect(cx - 8, headY - 6, 5, 3, SHADE);
+    t.rect(cx - 8, headY - 8, 4, 2, SHADE);
+    t.rect(cx - 8, headY - 10, 2, 2, SHADE);
+    t.set(cx - 8, headY - 11, ...SHADE);
+    t.rect(cx - 7, headY - 8, 2, 4, CREST);
+    t.rect(cx + 3, headY - 6, 5, 3, SHADE);
+    t.rect(cx + 4, headY - 8, 4, 2, SHADE);
+    t.rect(cx + 6, headY - 10, 2, 2, SHADE);
+    t.set(cx + 7, headY - 11, ...SHADE);
+    t.rect(cx + 5, headY - 8, 2, 4, CREST);
+    t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
+    t.ellipse(cx, headY + 1, headRx * 0.6, 2.5, BELLY);
+  } else if (style === "galestrider") {
+    // Graceful sky-blue wind-bird head with golden-rimmed flowing crest plumes!
+    t.ellipse(cx, headY, headRx - 0.5, headRy - 0.5, BODY);
+    t.ellipse(cx, headY + 1, headRx * 0.65, headRy * 0.55, BELLY);
+    t.rect(cx - 2, headY - 10, 4, 5, CREST);
     t.rect(cx - 6, headY - 7, 3, 3, WING);
     t.rect(cx + 3, headY - 7, 3, 3, WING);
-    if (isAdult) t.rect(cx - 1, headY - 10, 2, 2, WHITE);
+    t.rect(cx - 1, headY - 11, 2, 2, WHITE);
   }
 
-  // Legs / feet (hidden when sleeping)
+  // 5. Legs / Feet (hidden when sleeping)
   if (row !== 3) {
-    t.rect(cx - 4 + legPhase, baseY + (isAdult ? 8 : 6), 3, 3, SHADE);
-    t.rect(cx + 1 - legPhase, baseY + (isAdult ? 8 : 6), 3, 3, SHADE);
+    const footY = baseY + (isAdult ? 8 : 6);
+    if (style === "murloc") {
+      // Wide splayed webbed frog feet!
+      t.rect(cx - 6 + legPhase, footY, 5, 3, SHADE);
+      t.rect(cx + 1 - legPhase, footY, 5, 3, SHADE);
+      t.set(cx - 6 + legPhase, footY + 2, ...WING);
+      t.set(cx + 5 - legPhase, footY + 2, ...WING);
+    } else if (style === "ram") {
+      // Dark charcoal mountain hooves
+      t.rect(cx - 4 + legPhase, footY, 3, 3, BEAK);
+      t.rect(cx + 1 - legPhase, footY, 3, 3, BEAK);
+    } else if (style === "gryphon" || style === "galestrider" || style === "raptor") {
+      // Golden/clawed bird & raptor talons
+      t.rect(cx - 4 + legPhase, footY, 3, 3, BEAK);
+      t.rect(cx + 1 - legPhase, footY, 3, 3, BEAK);
+    } else {
+      t.rect(cx - 4 + legPhase, footY, 3, 3, SHADE);
+      t.rect(cx + 1 - legPhase, footY, 3, 3, SHADE);
+    }
   }
 
-  // Expressive Eyes & Mouth per Row!
-  const exL = cx - 3;
-  const exR = cx + 2;
-  const ey = headY;
+  // 6. Expressive Eyes & Mouth per Row!
+  const isMurloc = style === "murloc";
+  const exL = isMurloc ? (cx - 5) : (cx - 3);
+  const exR = isMurloc ? (cx + 4) : (cx + 2);
+  const ey = isMurloc ? (headY - 3) : headY;
 
   if (row === 3) {
     // Sleeping: closed cozy eyes (- -)
@@ -2089,8 +2329,8 @@ function drawPetFrame(pal, isAdult, row, frame) {
     t.rect(exR, ey, 1, 1, OUTLINE);
     t.rect(exR + 1, ey - 1, 1, 1, OUTLINE);
     t.rect(exR + 2, ey, 1, 1, OUTLINE);
-    t.rect(exL - 2, ey + 2, 2, 1, BLUSH);
-    t.rect(exR + 2, ey + 2, 2, 1, BLUSH);
+    t.rect(exL - 1, ey + 2, 2, 1, BLUSH);
+    t.rect(exR + 1, ey + 2, 2, 1, BLUSH);
   } else if (row === 4) {
     // Scared: wide O O eyes
     t.rect(exL - 1, ey - 1, 3, 3, WHITE);
@@ -2104,11 +2344,27 @@ function drawPetFrame(pal, isAdult, row, frame) {
     t.line(exL - 1, ey - 2, exL + 1, ey - 1, OUTLINE);
     t.line(exR + 2, ey - 2, exR, ey - 1, OUTLINE);
   } else {
-    // Idle / Eat / Walk: cute blinking eyes
+    // Idle / Eat / Walk: species-styled blinking eyes
     const blink = (row === 0 && frame === 3);
     if (blink) {
       t.rect(exL - 1, ey, 3, 1, OUTLINE);
       t.rect(exR, ey, 3, 1, OUTLINE);
+    } else if (isMurloc) {
+      // Big bulbous yellow-white Murloc eyes with dark pupils!
+      t.rect(exL - 1, ey - 1, 3, 3, EYE);
+      t.rect(exR - 1, ey - 1, 3, 3, EYE);
+      t.set(exL, ey, ...OUTLINE);
+      t.set(exR, ey, ...OUTLINE);
+      t.set(exL - 1, ey - 1, ...WHITE);
+      t.set(exR - 1, ey - 1, ...WHITE);
+    } else if (style === "clockwork") {
+      // Glowing cyan optic lenses inside dark brass rings!
+      t.rect(exL - 1, ey - 1, 3, 3, OUTLINE);
+      t.rect(exR, ey - 1, 3, 3, OUTLINE);
+      t.rect(exL, ey, 1, 1, EYE);
+      t.rect(exR + 1, ey, 1, 1, EYE);
+      t.set(exL, ey - 1, ...WHITE);
+      t.set(exR + 1, ey - 1, ...WHITE);
     } else {
       t.rect(exL - 1, ey - 1, 2, 2, EYE);
       t.rect(exR + 1, ey - 1, 2, 2, EYE);
@@ -2117,21 +2373,35 @@ function drawPetFrame(pal, isAdult, row, frame) {
     }
   }
 
-  // Beak / Snout / Eating mouth
+  // 7. Species-specific Beak / Snout / Grin / Fangs!
+  const mouthY = isMurloc ? (headY + 1) : ey;
   if (row === 2 && frame % 2 === 1) {
-    // Open chomping mouth!
-    t.rect(cx - 2, ey + 2, 4, 3, hex("#ff667d"));
-    t.rect(cx - 1, ey + 2, 2, 1, BEAK);
-  } else if (pal.style === "gryphon" || pal.style === "moonkin" || pal.style === "galestrider") {
-    t.rect(cx - 1, ey + 1, 3, 2, BEAK);
-  } else if (pal.style === "murloc" || pal.style === "duskbat") {
-    t.rect(cx - 2, ey + 2, 5, 1, OUTLINE);
-    t.set(cx - 1, ey + 3, ...WHITE);
-    t.set(cx + 1, ey + 3, ...WHITE);
-  } else if (pal.style === "wolf" || pal.style === "ram") {
-    t.rect(cx - 1, ey + 1, 3, 2, BEAK);
+    t.rect(cx - 2, mouthY + 2, 4, 3, hex("#ff667d"));
+    t.rect(cx - 1, mouthY + 2, 2, 1, BEAK);
+  } else if (isMurloc) {
+    // Huge wide Murloc toothy grin with 3 fangs!
+    t.rect(cx - 4, mouthY + 1, 9, 1, OUTLINE);
+    t.set(cx - 3, mouthY + 2, ...WHITE);
+    t.set(cx, mouthY + 2, ...WHITE);
+    t.set(cx + 3, mouthY + 2, ...WHITE);
+  } else if (style === "gryphon" || style === "moonkin" || style === "galestrider") {
+    // Hooked golden beak
+    t.rect(cx - 1, mouthY + 1, 3, 2, BEAK);
+    t.set(cx, mouthY + 3, ...BEAK);
+  } else if (style === "duskbat") {
+    // Cute upturned bat nose + crisp twin vampire fangs!
+    t.set(cx, mouthY + 1, ...CREST);
+    t.rect(cx - 2, mouthY + 2, 5, 1, OUTLINE);
+    t.set(cx - 2, mouthY + 3, ...WHITE);
+    t.set(cx + 2, mouthY + 3, ...WHITE);
+  } else if (style === "wyvern") {
+    // Feline cub nose & cute cat mouth
+    t.rect(cx - 1, mouthY + 1, 3, 1, hex("#ff99aa"));
+    t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
+  } else if (style === "wolf" || style === "ram") {
+    t.rect(cx - 1, mouthY + 1, 3, 2, BEAK);
   } else {
-    t.rect(cx - 1, ey + 2, 3, 1, OUTLINE);
+    t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
   }
 
   t.outline(OUTLINE);
@@ -2165,7 +2435,13 @@ function drawPetSideWorkFrame(pal, isAdult, frame) {
 
   // Tail trailing left (balancing the swing)
   const tailWag = frame <= 1 ? 1 : -1;
-  if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor") {
+  if (pal.style === "wyvern") {
+    // Curled scorpion stinger tail arching up behind!
+    t.line(cx - 5, baseY + 4, cx - 10, baseY + 1 + tailWag, SHADE);
+    t.line(cx - 10, baseY + 1 + tailWag, cx - 11, baseY - 5 + tailWag, BODY);
+    t.line(cx - 11, baseY - 5 + tailWag, cx - 8, baseY - 7 + tailWag, CREST);
+    t.rect(cx - 8, baseY - 8 + tailWag, 2, 2, hex("#2b141a"));
+  } else if (pal.style === "whelpling" || pal.style === "raptor") {
     t.line(cx - 5, baseY + 4, cx - 11, baseY + 1 + tailWag, SHADE);
     t.line(cx - 5, baseY + 5, cx - 11, baseY + 2 + tailWag, BODY);
     t.rect(cx - 12, baseY + tailWag, 3, 3, CREST);
@@ -2207,64 +2483,7 @@ function drawPetSideWorkFrame(pal, isAdult, frame) {
   // Side-profile head shifted right & leaning into the work
   const hx = cx + 2 + (frame === 2 ? 1 : 0);
   const hy = baseY - (isAdult ? 6 : 5) + (frame === 2 ? 1 : 0);
-  const headRx = isAdult ? 6.5 : 5.5;
-  const headRy = isAdult ? 5.5 : 5;
-  t.ellipse(hx, hy, headRx, headRy, BODY);
-  t.ellipse(hx + 1, hy - 2, headRx * 0.45, headRy * 0.35, BELLY);
-
-  // Species side-profile ears / horns / antlers / crest (sweeping up-left)
-  if (pal.style === "gryphon" || pal.style === "galestrider") {
-    t.rect(hx - 5, hy - 6, 3, 4, CREST);
-    if (isAdult) t.rect(hx - 2, hy - 7, 4, 3, CREST);
-  } else if (pal.style === "wyvern") {
-    t.line(hx - 3, hy - 4, hx - 7, hy - 8, BEAK);
-    if (isAdult) t.ellipse(hx - 2, hy - 4, 4, 2, CREST);
-  } else if (pal.style === "moonkin") {
-    t.line(hx - 2, hy - 5, hx - 6, hy - 9, CREST);
-    t.line(hx + 1, hy - 5, hx - 1, hy - 9, CREST);
-    if (isAdult) t.rect(hx - 7, hy - 9, 2, 2, CREST);
-  } else if (pal.style === "whelpling") {
-    t.line(hx - 3, hy - 4, hx - 6, hy - 8, CREST);
-    if (isAdult) t.line(hx - 4, hy - 6, hx - 7, hy - 9, BEAK);
-  } else if (pal.style === "murloc" || pal.style === "raptor") {
-    t.rect(hx - 2, hy - 7, 3, 4, CREST);
-    if (isAdult) t.rect(hx - 5, hy - 6, 3, 3, pal.style === "raptor" ? BEAK : WING);
-  } else if (pal.style === "ram") {
-    t.rect(hx - 5, hy - 6, 4, 3, CREST);
-    if (isAdult) t.rect(hx - 6, hy - 4, 3, 4, CREST);
-  } else if (pal.style === "clockwork" || pal.style === "wolf" || pal.style === "duskbat") {
-    t.rect(hx - 5, hy - 8, 3, 5, SHADE);
-    t.rect(hx - 4, hy - 7, 1, 3, CREST);
-  }
-
-  // Species side-profile beak / snout jutting RIGHT
-  if (pal.style === "gryphon" || pal.style === "moonkin" || pal.style === "galestrider") {
-    t.rect(hx + 4, hy, 4, 2, BEAK);
-    t.rect(hx + 6, hy + 1, 2, 2, BEAK);
-  } else if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor" || pal.style === "wolf" || pal.style === "ram" || pal.style === "clockwork") {
-    t.rect(hx + 4, hy, 4, 3, BODY);
-    t.rect(hx + 5, hy + 2, 3, 1, SHADE);
-    t.set(hx + 6, hy, ...OUTLINE); // tiny nostril
-  } else if (pal.style === "murloc" || pal.style === "duskbat") {
-    t.rect(hx + 4, hy, 4, 3, BODY);
-    t.rect(hx + 4, hy + 2, 4, 1, OUTLINE);
-    t.set(hx + 6, hy + 3, ...WHITE); // cheeky fang
-  }
-
-  // Single side-profile eye (determined on wind-up, happy squint on strike!)
-  const ex = hx + 2;
-  const ey = hy - 1;
-  if (frame === 2) {
-    // Happy/focused squint arc (>) on impact!
-    t.set(ex - 1, ey - 1, ...OUTLINE);
-    t.set(ex, ey, ...OUTLINE);
-    t.set(ex - 1, ey + 1, ...OUTLINE);
-    t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
-  } else {
-    t.rect(ex - 1, ey - 1, 2, 2, EYE);
-    t.set(ex, ey - 1, ...WHITE);
-    t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
-  }
+  drawSideHead(t, pal, isAdult, hx, hy, frame === 2 ? "squint" : "normal");
 
   // Active front paw / wing swinging from raised wind-up to forward strike!
   if (frame === 0) {
@@ -2301,50 +2520,90 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
 
   const headRx = isAdult ? 6.5 : 5.5;
   const headRy = isAdult ? 5.5 : 5;
-  t.ellipse(hx, hy, headRx, headRy, BODY);
-  t.ellipse(hx + 1, hy - 2, headRx * 0.45, headRy * 0.35, BELLY);
+  if (pal.style === "wyvern") {
+    // Lion mane collar + rounded feline ear (no antennae!)
+    t.ellipse(hx - 1, hy, headRx + 1.5, headRy + 1.2, CREST);
+    t.ellipse(hx - 3, hy - 5, 2, 2, BODY);
+    t.ellipse(hx + 1, hy, headRx - 0.5, headRy - 0.5, BODY);
+  } else if (pal.style === "gryphon") {
+    // Snowy-white Stormwind eagle head
+    t.ellipse(hx, hy, headRx, headRy, WHITE);
+    t.ellipse(hx, hy + 1, headRx - 1, headRy - 1, BELLY);
+    t.rect(hx - 5, hy - 6, 3, 3, WHITE);
+    if (isAdult) t.rect(hx - 2, hy - 7, 4, 2, CREST);
+  } else if (pal.style === "murloc") {
+    // Bulbous Murloc head + cheek gill frill + dorsal mohawk
+    t.rect(hx - 4, hy - 7, 3, 4, WING);
+    t.rect(hx - 1, hy - 8, 3, 5, CREST);
+    t.ellipse(hx, hy, headRx + 1, headRy, BODY);
+    t.rect(hx - 3, hy + 1, 3, 2, WING); // cheek gill fin
+    t.ellipse(hx + 2, hy - 3, 2.5, 2.5, BODY); // protruding eye socket
+  } else {
+    t.ellipse(hx, hy, headRx, headRy, BODY);
+    t.ellipse(hx + 1, hy - 2, headRx * 0.45, headRy * 0.35, BELLY);
+  }
 
-  if (pal.style === "gryphon" || pal.style === "galestrider") {
-    t.rect(hx - 5, hy - 6, 3, 4, CREST);
-    if (isAdult) t.rect(hx - 2, hy - 7, 4, 3, CREST);
-  } else if (pal.style === "wyvern") {
-    t.line(hx - 3, hy - 4, hx - 7, hy - 8, BEAK);
-    if (isAdult) t.ellipse(hx - 2, hy - 4, 4, 2, CREST);
+  if (pal.style === "galestrider") {
+    t.rect(hx - 5, hy - 7, 4, 4, CREST);
+    if (isAdult) t.rect(hx - 2, hy - 8, 4, 3, CREST);
   } else if (pal.style === "moonkin") {
     t.line(hx - 2, hy - 5, hx - 6, hy - 9, CREST);
     t.line(hx + 1, hy - 5, hx - 1, hy - 9, CREST);
     if (isAdult) t.rect(hx - 7, hy - 9, 2, 2, CREST);
   } else if (pal.style === "whelpling") {
-    t.line(hx - 3, hy - 4, hx - 6, hy - 8, CREST);
-    if (isAdult) t.line(hx - 4, hy - 6, hx - 7, hy - 9, BEAK);
-  } else if (pal.style === "murloc" || pal.style === "raptor") {
-    t.rect(hx - 2, hy - 7, 3, 4, CREST);
-    if (isAdult) t.rect(hx - 5, hy - 6, 3, 3, pal.style === "raptor" ? BEAK : WING);
+    // Thick tapered swept dragon horn in side profile
+    t.rect(hx - 5, hy - 6, 3, 3, CREST);
+    t.rect(hx - 7, hy - 8, 2, 2, CREST);
+    if (isAdult) t.set(hx - 8, hy - 9, ...BEAK);
+  } else if (pal.style === "raptor") {
+    t.rect(hx - 2, hy - 8, 3, 5, CREST);
+    t.rect(hx - 5, hy - 7, 3, 3, BEAK);
   } else if (pal.style === "ram") {
-    t.rect(hx - 5, hy - 6, 4, 3, CREST);
-    if (isAdult) t.rect(hx - 6, hy - 4, 3, 4, CREST);
-  } else if (pal.style === "clockwork" || pal.style === "wolf" || pal.style === "duskbat") {
-    t.rect(hx - 5, hy - 8, 3, 5, SHADE);
+    // Curled golden spiral horn on side of head
+    t.rect(hx - 5, hy - 6, 5, 2, CREST);
+    t.rect(hx - 6, hy - 4, 3, 4, CREST);
+    if (isAdult) t.rect(hx - 4, hy - 1, 3, 2, CREST);
+  } else if (pal.style === "duskbat") {
+    // Pointed triangular Tirisfal bat ear in side profile
+    t.rect(hx - 6, hy - 6, 4, 3, SHADE);
+    t.rect(hx - 6, hy - 8, 3, 2, SHADE);
+    t.rect(hx - 6, hy - 10, 2, 2, SHADE);
+    t.set(hx - 6, hy - 11, ...SHADE);
+    t.rect(hx - 5, hy - 8, 1, 4, CREST);
+  } else if (pal.style === "wolf") {
+    // Pointed triangular Frostwolf ear in side profile
+    t.rect(hx - 6, hy - 6, 4, 3, SHADE);
+    t.rect(hx - 5, hy - 8, 2, 2, SHADE);
+    t.set(hx - 5, hy - 9, ...SHADE);
     t.rect(hx - 4, hy - 7, 1, 3, CREST);
+  } else if (pal.style === "clockwork") {
+    // Cute rounded brass squirrel ear in side profile
+    t.ellipse(hx - 4, hy - 5, 2.2, 2.5, SHADE);
+    t.set(hx - 4, hy - 5, ...CREST);
   }
 
   // Species side-profile beak / snout jutting RIGHT
   if (pal.style === "gryphon" || pal.style === "moonkin" || pal.style === "galestrider") {
     t.rect(hx + 4, hy, 4, 2, BEAK);
     t.rect(hx + 6, hy + 1, 2, 2, BEAK);
-  } else if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor" || pal.style === "wolf" || pal.style === "ram" || pal.style === "clockwork") {
-    t.rect(hx + 4, hy, 4, 3, BODY);
-    t.rect(hx + 5, hy + 2, 3, 1, SHADE);
-    t.set(hx + 6, hy, ...OUTLINE);
-  } else if (pal.style === "murloc" || pal.style === "duskbat") {
+  } else if (pal.style === "murloc") {
+    t.rect(hx + 4, hy, 5, 3, BODY);
+    t.rect(hx + 3, hy + 2, 6, 1, OUTLINE);
+    t.set(hx + 5, hy + 3, ...WHITE);
+    t.set(hx + 7, hy + 3, ...WHITE);
+  } else if (pal.style === "duskbat") {
     t.rect(hx + 4, hy, 4, 3, BODY);
     t.rect(hx + 4, hy + 2, 4, 1, OUTLINE);
     t.set(hx + 6, hy + 3, ...WHITE);
+  } else {
+    t.rect(hx + 4, hy, 4, 3, BODY);
+    t.rect(hx + 5, hy + 2, 3, 1, SHADE);
+    t.set(hx + 6, hy, ...OUTLINE);
   }
 
   // Single side-profile eye
   const ex = hx + 2;
-  const ey = hy - 1;
+  const ey = pal.style === "murloc" ? (hy - 3) : (hy - 1);
   if (eyeMode === "squint") {
     t.set(ex - 1, ey - 1, ...OUTLINE);
     t.set(ex, ey, ...OUTLINE);
@@ -2358,6 +2617,10 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.set(ex, ey - 1, ...OUTLINE);
     t.set(ex + 1, ey, ...OUTLINE);
     t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
+  } else if (pal.style === "murloc") {
+    t.rect(ex - 1, ey - 1, 3, 3, EYE);
+    t.set(ex, ey, ...OUTLINE);
+    t.set(ex - 1, ey - 1, ...WHITE);
   } else {
     t.rect(ex - 1, ey - 1, 2, 2, EYE);
     t.set(ex, ey - 1, ...WHITE);
@@ -2384,7 +2647,12 @@ function drawPetSideWalkFrame(pal, isAdult, frame) {
   t.ellipse(15, 29, isAdult ? 8 : 6.5, 2, [20, 16, 30, 85]);
 
   // Trailing tail left
-  if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor") {
+  if (pal.style === "wyvern") {
+    t.line(cx - 5, baseY + 3, cx - 10, baseY + 1 + tailWag, SHADE);
+    t.line(cx - 10, baseY + 1 + tailWag, cx - 11, baseY - 5 + tailWag, BODY);
+    t.line(cx - 11, baseY - 5 + tailWag, cx - 8, baseY - 7 + tailWag, CREST);
+    t.rect(cx - 8, baseY - 8 + tailWag, 2, 2, hex("#2b141a"));
+  } else if (pal.style === "whelpling" || pal.style === "raptor") {
     t.line(cx - 5, baseY + 3, cx - 11, baseY + 1 + tailWag, SHADE);
     t.line(cx - 5, baseY + 4, cx - 11, baseY + 2 + tailWag, BODY);
     t.rect(cx - 12, baseY + tailWag, 3, 3, CREST);
@@ -2586,10 +2854,19 @@ function buildSpeciesSheet(speciesId) {
 // ---------------------------------------------------------------------------
 
 const outputs = [];
+const SPECIES_DIR = path.resolve(TEX_DIR, "..", "Species");
 function save(name, canvas) {
   const outPath = path.join(TEX_DIR, name);
   canvas.writeTGA(outPath);
   outputs.push({ name, canvas });
+  console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${canvas.width}x${canvas.height})`);
+}
+function saveSpecies(id, canvas) {
+  const spDir = path.join(SPECIES_DIR, id);
+  fs.mkdirSync(spDir, { recursive: true });
+  const outPath = path.join(spDir, "sprite.tga");
+  canvas.writeTGA(outPath);
+  outputs.push({ name: `pet_${id}.tga`, canvas });
   console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${canvas.width}x${canvas.height})`);
 }
 
@@ -2607,7 +2884,7 @@ const eggs = buildEggs();
 save("eggs.tga", eggs);
 
 for (const id of Object.keys(SPECIES_PALETTES)) {
-  save(`pet_${id}.tga`, buildSpeciesSheet(id));
+  saveSpecies(id, buildSpeciesSheet(id));
 }
 
 // Optional PNG contact sheet preview (for visual inspection / PR screenshots)
