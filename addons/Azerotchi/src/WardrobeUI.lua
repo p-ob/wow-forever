@@ -551,9 +551,17 @@ local function buildFrame()
         local isCombat = (currentMode == "combat")
         local bgId = isCombat and "dungeon" or ((ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest")
         local settings = ns.Store.GetSettings()
-        if (not isCombat) and settings.dayNightEnabled ~= false and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(bgId) then
-            local dn = ns.Assets.GetDayNightState()
-            previewBgTex:SetVertexColor(dn.r, dn.g, dn.b, 1)
+        if (not isCombat) and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(bgId) then
+            local r, g, b = 1.0, 1.0, 1.0
+            if settings.dayNightEnabled ~= false then
+                local dn = ns.Assets.GetDayNightState()
+                r, g, b = dn.r, dn.g, dn.b
+            end
+            if settings.weatherEnabled ~= false and ns.Assets.GetWeatherState then
+                local wx = ns.Assets.GetWeatherState()
+                r, g, b = r * wx.tintR, g * wx.tintG, b * wx.tintB
+            end
+            previewBgTex:SetVertexColor(r, g, b, 1)
         else
             previewBgTex:SetVertexColor(1, 1, 1, 1)
         end
@@ -691,9 +699,17 @@ function WardrobeUI.Refresh()
         previewBgTex:SetTexCoord(u1, u2, v1, v2)
         if previewBgTex.SetVertexColor then
             local settings = ns.Store.GetSettings()
-            if (not isCombat) and settings.dayNightEnabled ~= false and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(bgId) then
-                local dn = ns.Assets.GetDayNightState()
-                previewBgTex:SetVertexColor(dn.r, dn.g, dn.b, 1)
+            if (not isCombat) and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(bgId) then
+                local r, g, b = 1.0, 1.0, 1.0
+                if settings.dayNightEnabled ~= false then
+                    local dn = ns.Assets.GetDayNightState()
+                    r, g, b = dn.r, dn.g, dn.b
+                end
+                if settings.weatherEnabled ~= false and ns.Assets.GetWeatherState then
+                    local wx = ns.Assets.GetWeatherState()
+                    r, g, b = r * wx.tintR, g * wx.tintG, b * wx.tintB
+                end
+                previewBgTex:SetVertexColor(r, g, b, 1)
             else
                 previewBgTex:SetVertexColor(1, 1, 1, 1)
             end

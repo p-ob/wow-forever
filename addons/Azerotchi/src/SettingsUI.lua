@@ -17,6 +17,8 @@ local state = {
     chkMinimized = nil,
     chkLockPosition = nil,
     chkCombatGear = nil,
+    chkDayNight = nil,
+    chkWeather = nil,
     chkMinimap = nil,
     chkSound = nil,
     chkQuietCombat = nil,
@@ -263,7 +265,13 @@ local function buildCanvasPanel()
         if ns.WardrobeUI and ns.WardrobeUI.IsShown() then ns.WardrobeUI.Refresh() end
     end)
 
-    state.chkMinimap = createCheckbox(p, PAD, -412, "Show Minimap Button (Left-click toggle, Right-click quick menu)", function(checked)
+    state.chkWeather = createCheckbox(p, PAD, -412, "Live Weather Effects (rain, snow & sandstorms on outdoor backdrops)", function(checked)
+        ns.Store.GetSettings().weatherEnabled = checked
+        if ns.ShellUI then ns.ShellUI.Refresh() end
+        if ns.WardrobeUI and ns.WardrobeUI.IsShown() then ns.WardrobeUI.Refresh() end
+    end)
+
+    state.chkMinimap = createCheckbox(p, PAD, -434, "Show Minimap Button (Left-click toggle, Right-click quick menu)", function(checked)
         if ns.MinimapButton then
             ns.MinimapButton.SetShown(checked)
         else
@@ -272,13 +280,13 @@ local function buildCanvasPanel()
     end)
 
     local combatLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    combatLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -440)
+    combatLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -462)
     combatLbl:SetText("Shell in Combat:")
 
     state.combatShellButtons = {}
     for i = 1, #COMBAT_SHELL_OPTIONS do
         local opt = COMBAT_SHELL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 70, -436, 64, opt.label, function()
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 70, -458, 64, opt.label, function()
             ns.Store.GetSettings().combatShellMode = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyCombatState() end
             SettingsUI.Refresh()
@@ -288,13 +296,13 @@ local function buildCanvasPanel()
     end
 
     local scaleLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -468)
+    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -490)
     scaleLbl:SetText("Shell Scale:")
 
     state.scaleButtons = {}
     for i = 1, #SCALE_OPTIONS do
         local opt = SCALE_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 58, -464, 52, opt.label, function()
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 58, -486, 52, opt.label, function()
             ns.Store.GetSettings().shellScale = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyScale() end
             SettingsUI.Refresh()
@@ -305,28 +313,28 @@ local function buildCanvasPanel()
 
     -- Section 4: Sound Effects
     local secAudio = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -496)
+    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -518)
     secAudio:SetText("Sound Effects")
 
-    state.chkSound = createCheckbox(p, PAD, -516, "Enable Companion Sound Effects & Voices", function(checked)
+    state.chkSound = createCheckbox(p, PAD, -538, "Enable Companion Sound Effects & Voices", function(checked)
         ns.Store.GetSettings().soundEnabled = checked
         if checked and ns.Sound then
             ns.Sound.PlayVoice("happy", { manual = true })
         end
     end)
 
-    state.chkQuietCombat = createCheckbox(p, PAD, -538, "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
+    state.chkQuietCombat = createCheckbox(p, PAD, -560, "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
         ns.Store.GetSettings().quietInCombat = checked
     end)
 
     local chLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -564)
+    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -586)
     chLbl:SetText("Audio Channel:")
 
     state.channelButtons = {}
     for i = 1, #CHANNEL_OPTIONS do
         local opt = CHANNEL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, -560, 58, opt.label, function()
+        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, -582, 58, opt.label, function()
             ns.Store.GetSettings().soundChannel = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             SettingsUI.Refresh()
@@ -335,19 +343,19 @@ local function buildCanvasPanel()
         state.channelButtons[i] = ctl
     end
 
-    createPillButton(p, PAD + 292, -560, 86, "Test Voice", function()
+    createPillButton(p, PAD + 292, -582, 86, "Test Voice", function()
         if ns.Sound then ns.Sound.PlayVoice("happy", { manual = true }) end
     end)
 
     -- Seasonal & Holiday Themes
     local holLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    holLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -592)
+    holLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -614)
     holLbl:SetText("Holiday Themes:")
 
     state.holidayButtons = {}
     for i = 1, #HOLIDAY_OPTIONS do
         local opt = HOLIDAY_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 86, -588, 80, opt.label, function()
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 86, -610, 80, opt.label, function()
             ns.Store.GetSettings().holidayMode = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             if ns.Hooks and ns.Hooks.SyncPersistentReaction then
@@ -362,11 +370,11 @@ local function buildCanvasPanel()
     end
 
     -- Quick Action Buttons
-    createPillButton(p, PAD, -620, 130, "Open Menagerie", function()
+    createPillButton(p, PAD, -642, 130, "Open Menagerie", function()
         if ns.MenagerieUI then ns.MenagerieUI.Show() end
     end)
 
-    createPillButton(p, PAD + 140, -620, 130, "Reset Shell Position", function()
+    createPillButton(p, PAD + 140, -642, 130, "Reset Shell Position", function()
         local s = ns.Store.GetSettings()
         s.point = nil
         s.relPoint = nil
@@ -436,6 +444,7 @@ function SettingsUI.Refresh()
         state.chkCombatGear.SetChecked(combatEnabled)
     end
     if state.chkDayNight then state.chkDayNight.SetChecked(s.dayNightEnabled ~= false) end
+    if state.chkWeather then state.chkWeather.SetChecked(s.weatherEnabled ~= false) end
     if state.chkMinimap then state.chkMinimap.SetChecked(s.showMinimapButton ~= false) end
     if state.chkSound then state.chkSound.SetChecked(s.soundEnabled ~= false) end
     if state.chkQuietCombat then state.chkQuietCombat.SetChecked(s.quietInCombat ~= false) end

@@ -1918,6 +1918,13 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         if ns.WardrobeUI and ns.WardrobeUI.IsShown() then
             ns.WardrobeUI.Refresh()
         end
+    elseif event == "WEATHER_CHANGED" then
+        if ns.ShellUI then
+            ns.ShellUI.Refresh()
+        end
+        if ns.WardrobeUI and ns.WardrobeUI.IsShown() then
+            ns.WardrobeUI.Refresh()
+        end
     end
 end
 
@@ -1928,6 +1935,7 @@ local HOOK_EVENTS = {
     "PLAYER_UNGHOST",
     "PLAYER_UPDATE_RESTING",
     "DIEL_CYCLE_CHANGED",
+    "WEATHER_CHANGED",
     "ZONE_CHANGED",
     "ZONE_CHANGED_INDOORS",
     "ZONE_CHANGED_NEW_AREA",

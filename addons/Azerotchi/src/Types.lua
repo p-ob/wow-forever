@@ -122,6 +122,7 @@
 ---@field combatGearEnabled boolean
 ---@field backdropMode "auto"|AzerotchiBackdropId
 ---@field dayNightEnabled boolean
+---@field weatherEnabled boolean
 ---@field holidayMode AzerotchiHolidayMode
 ---@field welcomeSeen boolean
 ---@field showMinimapButton boolean
@@ -328,6 +329,15 @@ AzerotchiDB = nil
 ---@field starAlpha number
 ---@field fireflyAlpha number
 
+---@alias AzerotchiWeatherKind "clear"|"rain"|"snow"|"sandstorm"
+
+---@class AzerotchiWeatherState
+---@field kind AzerotchiWeatherKind
+---@field intensity number
+---@field tintR number
+---@field tintG number
+---@field tintB number
+
 ---@class AzerotchiHolidayDef
 ---@field id AzerotchiHolidayId
 ---@field name string
@@ -365,6 +375,9 @@ AzerotchiDB = nil
 ---@field OnDielCycleChanged fun(isDayTime: any, nowOverride?: number)
 ---@field ResetDielStateForTest fun()
 ---@field GetDayNightState fun(hourOverride?: number, minuteOverride?: number, nowOverride?: number): AzerotchiDayNightState
+---@field WEATHER_BUBBLES table<AzerotchiWeatherKind, string[]>
+---@field NormalizeWeatherType fun(rawType: any): AzerotchiWeatherKind
+---@field GetWeatherState fun(overrideState?: { type?: any, kind?: AzerotchiWeatherKind, intensity?: number }): AzerotchiWeatherState
 ---@field GetCurrentDate fun(): integer?, integer?
 ---@field GetHolidayDef fun(holidayId?: AzerotchiHolidayId): AzerotchiHolidayDef?
 ---@field GetActiveHoliday fun(dateOverride?: { month: integer, monthDay: integer }, modeOverride?: AzerotchiHolidayMode): AzerotchiHolidayId?
