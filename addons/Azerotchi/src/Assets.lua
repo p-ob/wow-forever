@@ -976,10 +976,10 @@ Assets.WEATHER_BUBBLES = {
 ---@param rawType any
 ---@return AzerotchiWeatherKind
 function Assets.NormalizeWeatherType(rawType)
-    if rawType == nil then
+    if type(issecretvalue) == "function" and issecretvalue(rawType) then
         return "clear"
     end
-    if type(issecretvalue) == "function" and issecretvalue(rawType) then
+    if rawType == nil then
         return "clear"
     end
     -- Resolve Enum.WeatherType reverse lookup if present on the client
@@ -1055,11 +1055,9 @@ function Assets.GetWeatherState(overrideState)
     end
 
     local intensity = 0.6
-    if type(rawIntensity) == "number" then
-        local secInt = (type(issecretvalue) == "function") and issecretvalue(rawIntensity)
-        if not secInt then
-            intensity = math.max(0, math.min(1, rawIntensity))
-        end
+    local secInt = (type(issecretvalue) == "function") and issecretvalue(rawIntensity)
+    if (not secInt) and type(rawIntensity) == "number" then
+        intensity = math.max(0, math.min(1, rawIntensity))
     end
     if intensity <= 0.01 then
         return { kind = "clear", intensity = 0, tintR = 1.0, tintG = 1.0, tintB = 1.0 }
