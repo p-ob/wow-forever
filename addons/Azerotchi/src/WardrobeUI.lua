@@ -31,8 +31,9 @@ local function formatEarners(record)
     if type(record) ~= "table" or type(record.earnedBy) ~= "table" then
         return list
     end
-    for charKey, info in pairs(record.earnedBy) do
-        local shortChar = (type(charKey) == "string" and charKey:match("^([^%-]+)")) or tostring(charKey)
+    for k, info in pairs(record.earnedBy) do
+        local rawChar = (type(info) == "table" and type(info.charKey) == "string" and info.charKey) or tostring(k)
+        local shortChar = rawChar:match("^([^%-]+)") or rawChar
         local petName = (type(info) == "table" and info.petName) or "Companion"
         local earnedAt = (type(info) == "table" and tonumber(info.earnedAt)) or 0
         list[#list + 1] = {

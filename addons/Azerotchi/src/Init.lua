@@ -396,13 +396,14 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
                 ns.Hooks.SyncPersistentReaction()
             end
             if ns.Assets and ns.Assets.GetActiveHoliday then
-                local hId = ns.Assets.GetActiveHoliday()
-                local hDef = hId and ns.Assets.GetHolidayDef(hId) or nil
+                local visualHolidayId = ns.Assets.GetActiveHoliday()
+                local hDef = visualHolidayId and ns.Assets.GetHolidayDef(visualHolidayId) or nil
                 if hDef and hDef.soundCue and ns.Sound then
                     ns.Sound.Play(hDef.soundCue)
                 end
-                if hId and ns.Events then
-                    ns.Events.Emit("OnHolidayActive", pet, hId, ns.Store.Now())
+                local calendarHolidayId = ns.Assets.GetActiveHoliday(nil, "auto")
+                if calendarHolidayId and ns.Events then
+                    ns.Events.Emit("OnHolidayActive", pet, calendarHolidayId, ns.Store.Now())
                 end
             end
             if ns.Milestones and ns.Milestones.EvaluateAll then

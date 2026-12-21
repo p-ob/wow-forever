@@ -902,10 +902,12 @@ function Store.UnlockMilestone(milestoneId, pet, now, charKey)
     if type(rec.earnedBy) ~= "table" then
         rec.earnedBy = {}
     end
-    if rec.earnedBy[key] ~= nil then
+    local earnerKey = (type(pet.id) == "string" and pet.id ~= "") and pet.id or key
+    if rec.earnedBy[earnerKey] ~= nil then
         return false, false
     end
-    rec.earnedBy[key] = {
+    rec.earnedBy[earnerKey] = {
+        charKey = key,
         petId = pet.id,
         petName = pet.name,
         species = pet.species,

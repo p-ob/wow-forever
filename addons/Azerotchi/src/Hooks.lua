@@ -1731,6 +1731,30 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                     end
                 end
             end
+            if event == "UNIT_SPELLCAST_SUCCEEDED" and state.craftReaction then
+                local pet = ns.Store.GetActivePet()
+                if pet and ns.Events then
+                    if state.craftSource == "tradeskill" then
+                        local matchesTs = (state.craftSpellID == nil) or (safeSpellID == state.craftSpellID)
+                        if matchesTs and (safeCastGUID == nil or safeCastGUID ~= state.lastCompletedCraftGUID) then
+                            state.lastCompletedCraftGUID = safeCastGUID
+                            ns.Events.Emit("OnCraftComplete", pet, now)
+                        end
+                    elseif state.craftSource == "spellcast" then
+                        local matchesSc = (state.craftCastGUID == nil and state.craftSpellID == nil)
+                            or (state.craftCastGUID ~= nil and safeCastGUID == state.craftCastGUID)
+                            or (state.craftCastGUID == nil and state.craftSpellID ~= nil and safeSpellID == state.craftSpellID)
+                        if matchesSc and (safeCastGUID == nil or safeCastGUID ~= state.lastCompletedCraftGUID) then
+                            state.lastCompletedCraftGUID = safeCastGUID
+                            if state.craftReaction == "craft_enchant" then
+                                ns.Events.Emit("OnCraftComplete", pet, now)
+                            elseif string.sub(state.craftReaction, 1, 7) == "gather_" then
+                                ns.Events.Emit("OnGatherComplete", pet, now)
+                            end
+                        end
+                    end
+                end
+            end
             if state.craftReaction and state.craftSource == "spellcast" then
                 local matchesCraft = (state.craftCastGUID == nil and state.craftSpellID == nil)
                     or (state.craftCastGUID ~= nil and safeCastGUID == state.craftCastGUID)
@@ -1998,6 +2022,7 @@ function Hooks.ResetStateForTest()
     state.craftSource = nil
     state.craftCastGUID = nil
     state.craftSpellID = nil
+    state.lastCompletedCraftGUID = nil
     state.hearthCastGUID = nil
     state.hearthSpellID = nil
     state.atCampfire = false

@@ -3082,11 +3082,27 @@ return function(T)
                 T.assertFalse(ns.Store.SetEquippedCosmetic("dungeon_crown", pet), "cannot equip locked cosmetic")
                 T.assertEqual(ns.Store.GetEquippedCosmetic(pet), nil, "equipped cosmetic stays nil")
 
-                -- Seasonal holiday milestone (Merrymaker)
-                ns.Store.GetSettings().holidayMode = "winter_veil"
+                -- Seasonal holiday milestone (Merrymaker) uses calendar auto mode (not visual override)
+                local origGetCurrentDate = ns.Assets.GetCurrentDate
+                ns.Assets.GetCurrentDate = function() return 7, 15 end -- July 15 (off-season)
+                ns.Store.GetSettings().holidayMode = "winter_veil" -- visual override should NOT unlock Merrymaker
+                ns.Milestones.EvaluateAll(pet, 1080)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("merrymaker"), "visual holidayMode override in July does not unlock Merrymaker")
+
+                ns.Assets.GetCurrentDate = function() return 12, 25 end -- Dec 25 (actual Winter Veil)
+                ns.Store.GetSettings().holidayMode = "off" -- turning off visual theme should NOT block earning during holiday
                 ns.Events.Emit("OnHolidayActive", pet, "winter_veil", 1100)
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("merrymaker"), "Merrymaker unlocked on Winter Veil login")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("merrymaker"), "Merrymaker unlocked during actual Winter Veil even when holidayMode is off")
                 T.assertTrue(ns.Store.IsCosmeticUnlocked("winter_hat"), "Winter Veil Santa Hat unlocked")
+
+                -- Off-season alt should NOT earn Merrymaker just because account already unlocked it
+                ns.Assets.GetCurrentDate = function() return 7, 15 end
+                local offSeasonAlt = ns.Store.AdoptEgg("wyvern", "Breeze", 1150, "Thrall-Forever")
+                offSeasonAlt.stage = "baby"
+                ns.Milestones.EvaluateAll(offSeasonAlt, 1160)
+                local merryRec = ns.Store.GetMilestoneRecord("merrymaker")
+                T.assertEqual(merryRec and merryRec.earnedBy[offSeasonAlt.id], nil, "off-season alt does not earn Merrymaker")
+                ns.Assets.GetCurrentDate = origGetCurrentDate
 
                 -- Growth milestone (All Grown Up)
                 pet.stage = "adult"
@@ -3112,30 +3128,46 @@ return function(T)
                 end
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("hearth_and_home"), "Hearth & Home unlocked at 50 campfires")
 
-                -- Fish, Quests, Crafts, Gathers increment stats cleanly
+                -- Fish, Quests, and confirmed Craft/Gather completions increment stats (start events alone do not)
                 for i = 1, 5 do
                     ns.Events.Emit("OnFishCaught", pet, 1700 + i)
                 end
                 for i = 1, 3 do
                     ns.Events.Emit("OnQuestComplete", pet, 1710 + i)
                 end
-                ns.Events.Emit("OnCrafting", pet, "craft_smith", "Blacksmithing", 1720)
-                ns.Events.Emit("OnGathering", pet, "gather_mining", "Mining", 1730)
+                ns.Events.Emit("OnCrafting", pet, "Blacksmithing", "Started", 1720)
+                ns.Events.Emit("OnGathering", pet, "Mining", "Started", 1721)
+                T.assertEqual(pet.stats.crafts, 0, "OnCrafting start event does not increment crafts")
+                T.assertEqual(pet.stats.gathers, 0, "OnGathering start event does not increment gathers")
+
+                ns.Events.Emit("OnCraftComplete", pet, 1725)
+                ns.Events.Emit("OnGatherComplete", pet, 1730)
                 T.assertEqual(pet.stats.fish, 5, "fish stat incremented")
                 T.assertEqual(pet.stats.quests, 3, "quests stat incremented")
-                T.assertEqual(pet.stats.crafts, 1, "crafts stat incremented")
-                T.assertEqual(pet.stats.gathers, 1, "gathers stat incremented")
+                T.assertEqual(pet.stats.crafts, 1, "crafts stat incremented on completion")
+                T.assertEqual(pet.stats.gathers, 1, "gathers stat incremented on completion")
 
-                -- Multi-character independent earnedBy tracking
+                -- Multi-character & replacement-pet independent earnedBy tracking
                 local altPet = ns.Store.AdoptEgg("murloc", "Puddles", 2000, "Jaina-Forever")
                 altPet.stage = "adult"
-                local earnedByChar, newlyAccount = ns.Store.UnlockMilestone("all_grown_up", altPet, 2100, "Jaina-Forever")
-                T.assertTrue(earnedByChar, "second character independently records earnedBy")
+                local earnedByAlt, newlyAccount = ns.Store.UnlockMilestone("all_grown_up", altPet, 2100, "Jaina-Forever")
+                T.assertTrue(earnedByAlt, "second character independently records earnedBy")
                 T.assertFalse(newlyAccount, "already unlocked account-wide")
+
+                -- Releasing pet on Arthas-Forever and adopting a replacement pet allows the new pet to earn too
+                ns.Store.ReleasePet(pet.id, 2200, "Arthas-Forever")
+                local replPet = ns.Store.AdoptEgg("wolf", "Frosty", 2300, "Arthas-Forever")
+                replPet.stage = "adult"
+                local earnedByRepl, replNewlyAcc = ns.Store.UnlockMilestone("all_grown_up", replPet, 2400, "Arthas-Forever")
+                T.assertTrue(earnedByRepl, "replacement pet on same character independently earns milestone")
+                T.assertFalse(replNewlyAcc, "account already unlocked")
+
                 local rec = ns.Store.GetMilestoneRecord("all_grown_up")
-                T.assertNotNil(rec and rec.earnedBy["Arthas-Forever"], "first character earner recorded")
-                T.assertNotNil(rec and rec.earnedBy["Jaina-Forever"], "second character earner recorded")
-                T.assertEqual(rec.earnedBy["Jaina-Forever"].petName, "Puddles", "alt companion name stored on earner")
+                T.assertNotNil(rec and rec.earnedBy[pet.id], "original pet earner retained")
+                T.assertNotNil(rec and rec.earnedBy[altPet.id], "second character earner recorded")
+                T.assertNotNil(rec and rec.earnedBy[replPet.id], "replacement pet earner recorded")
+                T.assertEqual(rec.earnedBy[altPet.id].petName, "Puddles", "alt companion name stored on earner")
+                T.assertEqual(rec.earnedBy[replPet.id].charKey, "Arthas-Forever", "replacement earner stores charKey")
             end,
         },
         {
@@ -3184,10 +3216,30 @@ return function(T)
                 pet.stage = "adult"
                 anim:SyncFromPet(pet)
 
-                -- WardrobeUI toggle via slash command & pagination
+                -- WardrobeUI toggle via slash command, live progress refresh & pagination
+                ns.Milestones.EvaluateAll(pet, 1150) -- settle adult milestone before spying on non-unlock refresh
                 T.assertFalse(ns.WardrobeUI.IsShown(), "WardrobeUI hidden initially")
                 ns.Commands.Handle("wardrobe")
                 T.assertTrue(ns.WardrobeUI.IsShown(), "/tchi wardrobe opens WardrobeUI")
+                local refreshCount = 0
+                local origRefresh = ns.WardrobeUI.Refresh
+                ns.WardrobeUI.Refresh = function()
+                    refreshCount = refreshCount + 1
+                    origRefresh()
+                end
+                ns.Events.Emit("OnQuestComplete", pet, 1200)
+                T.assertEqual(refreshCount, 1, "WardrobeUI refreshes progress after evaluation even without unlock")
+                ns.WardrobeUI.Refresh = origRefresh
+
+                -- Cancelled gather does not increment stats; succeeded gather does
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-gather-1", 2575) -- Mining
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_INTERRUPTED", "player", "cast-gather-1", 2575)
+                T.assertEqual(pet.stats and pet.stats.gathers or 0, 0, "interrupted gather does not count")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-gather-2", 2575)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-gather-2", 2575)
+                T.assertEqual(pet.stats and pet.stats.gathers or 0, 1, "succeeded gather increments gathers stat")
+
                 T.assertEqual(ns.WardrobeUI.GetPage(), 1, "starts on page 1")
                 ns.WardrobeUI.SetPage(2)
                 T.assertEqual(ns.WardrobeUI.GetPage(), 2, "navigates to page 2 for 10 milestones (8/page)")

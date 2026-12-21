@@ -245,11 +245,8 @@ end
 function Milestones.GetProgress(milestoneDef, pet)
     local target = milestoneDef.target or 1
     if milestoneDef.holidayId then
-        local active = ns.Assets and ns.Assets.GetActiveHoliday and ns.Assets.GetActiveHoliday() or nil
+        local active = ns.Assets and ns.Assets.GetActiveHoliday and ns.Assets.GetActiveHoliday(nil, "auto") or nil
         if active == milestoneDef.holidayId then
-            return 1, 1
-        end
-        if ns.Store and ns.Store.IsMilestoneUnlocked and ns.Store.IsMilestoneUnlocked(milestoneDef.id) then
             return 1, 1
         end
         return 0, 1
@@ -303,9 +300,6 @@ local function tryAward(milestoneDef, pet, now)
         if ns.Events then
             ns.Events.Emit("OnMilestoneUnlocked", pet, milestoneDef, newlyForAccount, ts)
         end
-        if ns.WardrobeUI and ns.WardrobeUI.IsShown and ns.WardrobeUI.IsShown() then
-            ns.WardrobeUI.Refresh()
-        end
     end
     return newlyForChar
 end
@@ -324,6 +318,9 @@ function Milestones.EvaluateAll(pet, now)
         if tryAward(Milestones.CATALOG[i], active, now) then
             earned = earned + 1
         end
+    end
+    if ns.WardrobeUI and ns.WardrobeUI.IsShown and ns.WardrobeUI.IsShown() then
+        ns.WardrobeUI.Refresh()
     end
     return earned
 end
@@ -362,11 +359,11 @@ function Milestones.RegisterSubscribers()
         bumpAndCheck(pet, "fish", 1, ts)
     end)
 
-    E.On("OnCrafting", function(pet, _, _, ts)
+    E.On("OnCraftComplete", function(pet, ts)
         bumpAndCheck(pet, "crafts", 1, ts)
     end)
 
-    E.On("OnGathering", function(pet, _, _, ts)
+    E.On("OnGatherComplete", function(pet, ts)
         bumpAndCheck(pet, "gathers", 1, ts)
     end)
 
