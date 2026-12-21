@@ -57,6 +57,7 @@ local function loadAzerotchi(opts)
             SetTexture = function(self, t) self.texture = t end,
             SetTexCoord = function(self, u1, u2, v1, v2) self.uv = { u1, u2, v1, v2 } end,
             SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+            SetVertexColor = function(self, r, g, b, a) self.vertexColor = { r, g, b, a or 1 } end,
             SetBlendMode = function() end,
             SetAlpha = function(self, a) self.alpha = a end,
             Show = function(self) self.shown = true end,
@@ -3505,6 +3506,90 @@ return function(T)
                 wf._casualIconBtn.scripts.OnClick(wf._casualIconBtn)
                 T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "casual icon button switches back to casual mode")
                 T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 0, "mode switch resets scroll offset to 0")
+            end,
+        },
+        {
+            name = "day/night outdoor backdrop lighting, twinkling stars, fireflies & settings toggle (#322)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+
+                -- Outdoor vs indoor/fixed-mood backdrop classification
+                for _, id in ipairs({ "forest", "snow", "desert", "jungle", "coastal", "sky", "ocean" }) do
+                    T.assertTrue(ns.Assets.IsOutdoorBackdrop(id), id .. " is an outdoor backdrop")
+                end
+                for _, id in ipairs({ "inn", "dungeon", "underwater", "camp", "spooky", "volcanic" }) do
+                    T.assertFalse(ns.Assets.IsOutdoorBackdrop(id), id .. " is indoor/fixed-mood")
+                end
+
+                -- Phase & color transitions across Dawn, Day, Sunset, Night
+                local dawn = ns.Assets.GetDayNightState(6, 0)
+                T.assertEqual(dawn.phase, "dawn", "06:00 is dawn")
+                T.assertTrue(dawn.r > dawn.b, "dawn has warm rose-amber tint")
+
+                local day = ns.Assets.GetDayNightState(12, 0)
+                T.assertEqual(day.phase, "day", "12:00 is day")
+                T.assertEqual(day.r, 1, "day red is neutral 1.0")
+                T.assertEqual(day.g, 1, "day green is neutral 1.0")
+                T.assertEqual(day.b, 1, "day blue is neutral 1.0")
+                T.assertEqual(day.starAlpha, 0, "no stars at midday")
+                T.assertEqual(day.fireflyAlpha, 0, "no fireflies at midday")
+
+                local sunset = ns.Assets.GetDayNightState(18, 45)
+                T.assertEqual(sunset.phase, "sunset", "18:45 is sunset")
+                T.assertTrue(sunset.r > sunset.g and sunset.g > sunset.b, "sunset has warm golden-orange tint")
+
+                local night = ns.Assets.GetDayNightState(23, 0)
+                T.assertEqual(night.phase, "night", "23:00 is night")
+                T.assertTrue(night.b > night.r, "night has moonlit indigo-blue tint")
+                T.assertTrue(night.starAlpha > 0.8, "stars shine brightly at night")
+                T.assertTrue(night.fireflyAlpha > 0.7, "fireflies glow at night")
+
+                -- Secret-value guard on GetGameTime falls back cleanly without error
+                local prevGetGameTime = _G.GetGameTime
+                local prevIsSecret = _G.issecretvalue
+                _G.GetGameTime = function() return "SECRET_HOUR", "SECRET_MIN" end
+                _G.issecretvalue = function(v) return v == "SECRET_HOUR" end
+                local h, m = ns.Assets.GetGameClock()
+                T.assertTrue(type(h) == "number" and h >= 0 and h <= 23, "secret GetGameTime falls back to valid hour")
+                T.assertTrue(type(m) == "number" and m >= 0 and m <= 59, "secret GetGameTime falls back to valid minute")
+
+                -- Mock night server time (23:00) and verify ShellUI outdoor vs indoor lighting & particles
+                _G.issecretvalue = nil
+                _G.GetGameTime = function() return 23, 0 end
+                ns.Store.AdoptEgg("gryphon", "Luna", 1000)
+                ns.ShellUI.Init()
+                ns.ShellUI.SetBackdrop("forest")
+                local sf = _G.AzerotchiShellFrame
+                T.assertTrue(sf._screenBgTex.vertexColor ~= nil, "ShellUI sets vertex color on outdoor backdrop")
+                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "forest at 23:00 gets moonlit blue tint")
+                T.assertTrue(sf._skyStars[1].tex:IsShown(), "forest at 23:00 shows twinkling stars")
+                T.assertTrue(sf._skyFireflies[1].tex:IsShown(), "forest at 23:00 shows drifting fireflies")
+
+                -- Snow at night: tinted + stars, but no fireflies
+                ns.ShellUI.SetBackdrop("snow")
+                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "snow at 23:00 gets moonlit tint")
+                T.assertTrue(sf._skyStars[1].tex:IsShown(), "snow at 23:00 shows stars")
+                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "snow at 23:00 hides fireflies")
+
+                -- Inn at night: neutral 1,1,1 and no stars/fireflies
+                ns.ShellUI.SetBackdrop("inn")
+                T.assertEqual(sf._screenBgTex.vertexColor[1], 1, "inn stays neutral red")
+                T.assertEqual(sf._screenBgTex.vertexColor[3], 1, "inn stays neutral blue")
+                T.assertFalse(sf._skyStars[1].tex:IsShown(), "inn hides stars")
+                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "inn hides fireflies")
+
+                -- Disabling dayNightEnabled resets outdoor forest to neutral and hides particles
+                ns.ShellUI.SetBackdrop("forest")
+                ns.Store.GetSettings().dayNightEnabled = false
+                ns.ShellUI.Refresh()
+                T.assertEqual(sf._screenBgTex.vertexColor[1], 1, "disabled setting restores neutral red")
+                T.assertEqual(sf._screenBgTex.vertexColor[3], 1, "disabled setting restores neutral blue")
+                T.assertFalse(sf._skyStars[1].tex:IsShown(), "disabled setting hides stars")
+                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "disabled setting hides fireflies")
+
+                _G.GetGameTime = prevGetGameTime
+                _G.issecretvalue = prevIsSecret
             end,
         },
     })

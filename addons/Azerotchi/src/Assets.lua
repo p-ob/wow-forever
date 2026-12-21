@@ -735,3 +735,128 @@ function Assets.GetActiveHoliday(dateOverride, modeOverride)
     end
     return nil
 end
+
+-- Outdoor backdrops that receive server-time Day/Night sky lighting (#322).
+-- Indoor/fixed-mood scenes (inn, dungeon, underwater, camp, spooky, volcanic) stay neutral.
+---@type table<AzerotchiBackdropId, boolean>
+Assets.OUTDOOR_BACKDROPS = {
+    forest = true,
+    snow = true,
+    desert = true,
+    jungle = true,
+    coastal = true,
+    sky = true,
+    ocean = true,
+}
+
+-- Outdoor biomes that display soft drifting fireflies at night (#322).
+---@type table<AzerotchiBackdropId, boolean>
+Assets.FIREFLY_BACKDROPS = {
+    forest = true,
+    jungle = true,
+    coastal = true,
+}
+
+---@param backdropId? AzerotchiBackdropId
+---@return boolean
+function Assets.IsOutdoorBackdrop(backdropId)
+    return backdropId ~= nil and Assets.OUTDOOR_BACKDROPS[backdropId] == true
+end
+
+---Reads the server game clock safely (GetGameTime with date fallback).
+---@return integer hour
+---@return integer minute
+function Assets.GetGameClock()
+    if type(GetGameTime) == "function" then
+        local ok, h, m = pcall(GetGameTime)
+        if ok and type(h) == "number" and type(m) == "number" then
+            local sec = (type(issecretvalue) == "function") and (issecretvalue(h) or issecretvalue(m))
+            if not sec then
+                return math.floor(h) % 24, math.floor(m) % 60
+            end
+        end
+    end
+    if type(date) == "function" then
+        local ok, t = pcall(date, "*t")
+        if ok and type(t) == "table" and type(t.hour) == "number" and type(t.min) == "number" then
+            return math.floor(t.hour) % 24, math.floor(t.min) % 60
+        end
+    end
+    return 12, 0
+end
+
+local function lerp(a, b, t)
+    return a + (b - a) * t
+end
+
+---Computes smooth outdoor sky tinting and night star/firefly opacity for the given time of day (#322).
+---@param hourOverride? number
+---@param minuteOverride? number
+---@return AzerotchiDayNightState
+function Assets.GetDayNightState(hourOverride, minuteOverride)
+    local h, m
+    if type(hourOverride) == "number" then
+        h = hourOverride
+        m = type(minuteOverride) == "number" and minuteOverride or 0
+    else
+        h, m = Assets.GetGameClock()
+    end
+    local tHours = (h + (m / 60)) % 24
+
+    -- Keyframes:
+    -- Night  : 20:00 .. 05:00  -> deep moonlit indigo { 0.46, 0.54, 0.78 }, stars = 1.0, fireflies = 1.0
+    -- Dawn   : 05:00 .. 07:30  -> warm rose-amber     { 1.00, 0.86, 0.78 } -> Day
+    -- Day    : 07:30 .. 17:30  -> crisp daylight      { 1.00, 1.00, 1.00 }, stars = 0.0
+    -- Sunset : 17:30 .. 20:00  -> golden-orange dusk  { 1.00, 0.76, 0.58 } -> Night
+    if tHours >= 7.5 and tHours < 17.5 then
+        return { phase = "day", r = 1.0, g = 1.0, b = 1.0, starAlpha = 0, fireflyAlpha = 0 }
+    elseif tHours >= 5.0 and tHours < 7.5 then
+        local u = (tHours - 5.0) / 2.5
+        if u < 0.5 then
+            local k = u / 0.5
+            return {
+                phase = "dawn",
+                r = lerp(0.46, 1.0, k),
+                g = lerp(0.54, 0.86, k),
+                b = lerp(0.78, 0.78, k),
+                starAlpha = lerp(1.0, 0.2, k),
+                fireflyAlpha = lerp(0.8, 0.0, k),
+            }
+        else
+            local k = (u - 0.5) / 0.5
+            return {
+                phase = "dawn",
+                r = 1.0,
+                g = lerp(0.86, 1.0, k),
+                b = lerp(0.78, 1.0, k),
+                starAlpha = lerp(0.2, 0.0, k),
+                fireflyAlpha = 0,
+            }
+        end
+    elseif tHours >= 17.5 and tHours < 20.0 then
+        local u = (tHours - 17.5) / 2.5
+        if u < 0.5 then
+            local k = u / 0.5
+            return {
+                phase = "sunset",
+                r = 1.0,
+                g = lerp(1.0, 0.76, k),
+                b = lerp(1.0, 0.58, k),
+                starAlpha = lerp(0.0, 0.25, k),
+                fireflyAlpha = lerp(0.0, 0.45, k),
+            }
+        else
+            local k = (u - 0.5) / 0.5
+            return {
+                phase = "sunset",
+                r = lerp(1.0, 0.46, k),
+                g = lerp(0.76, 0.54, k),
+                b = lerp(0.58, 0.78, k),
+                starAlpha = lerp(0.25, 1.0, k),
+                fireflyAlpha = lerp(0.45, 1.0, k),
+            }
+        end
+    else
+        return { phase = "night", r = 0.46, g = 0.54, b = 0.78, starAlpha = 1.0, fireflyAlpha = 1.0 }
+    end
+end

@@ -107,6 +107,7 @@ local function defaultSettings()
         combatShellMode = "stay",
         combatGearEnabled = true,
         backdropMode = "auto",
+        dayNightEnabled = true,
         holidayMode = "auto",
         welcomeSeen = false,
         showMinimapButton = true,
