@@ -391,6 +391,9 @@ function JournalUI.Refresh()
         if newerBtn then newerBtn:Hide() end
         if olderBtn then olderBtn:Hide() end
     end
+    if ns.HubUI and ns.HubUI.RefreshHeader then
+        ns.HubUI.RefreshHeader()
+    end
 end
 
 ---@param petId? string

@@ -3315,6 +3315,20 @@ return function(T)
                 end
                 T.assertNotNil(snowCard, "snow scenery card exists")
                 T.assertTrue(snowCard.label.text ~= "|cff888888???|r", "open Shell & Scenery tab live-refreshes newly discovered backdrop")
+
+                -- Shell & Scenery live-refreshes finish progress on quest/craft/dungeon events
+                ns.Milestones.RegisterSubscribers()
+                ns.Events.Emit("OnDungeonClear", pet, "The Deadmines", 50020)
+                local orgRow = bf._shellRows[3]
+                T.assertTrue(string.find(orgRow.statusFS.text or "", "1 / 25", 1, true) ~= nil, "Shell & Scenery live-refreshes finish progress on OnDungeonClear")
+
+                -- Journal subtitle tracks displayed pet & refreshes on ClearLog / AddLog
+                local hf = _G.AzerotchiHubFrame
+                ns.JournalUI.Show(pet.id)
+                ns.Store.ClearLog(pet)
+                T.assertTrue(string.find(hf._countFS.text or "", "0 entries", 1, true) ~= nil, "Hub header count updates on ClearLog")
+                ns.Store.AddLog(pet, "world", "Test log entry", "Testing", 50030)
+                T.assertTrue(string.find(hf._countFS.text or "", "1 entry", 1, true) ~= nil, "Hub header count updates on AddLog")
             end,
         },
     })

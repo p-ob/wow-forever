@@ -730,6 +730,7 @@ AzerotchiDB = nil
 ---@field GetActiveTab fun(): AzerotchiHubTabId
 ---@field SetActiveTab fun(tabId: AzerotchiHubTabId)
 ---@field Refresh fun()
+---@field RefreshHeader fun()
 ---@field Show fun(tabId?: AzerotchiHubTabId)
 ---@field Hide fun()
 ---@field Toggle fun(tabId?: AzerotchiHubTabId)

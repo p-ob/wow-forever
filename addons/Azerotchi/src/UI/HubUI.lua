@@ -113,7 +113,10 @@ local function syncHeaderSubtitle()
             return
         end
     elseif activeTab == "journal" then
-        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        local petId = ns.JournalUI and ns.JournalUI.GetPetId and ns.JournalUI.GetPetId() or nil
+        local pet = (petId and ns.Store and ns.Store.GetPet and ns.Store.GetPet(petId))
+            or (ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet())
+            or nil
         if pet then
             local n = (type(pet.log) == "table") and #pet.log or 0
             countFS:SetText("|cffd2bfa0" .. tostring(n) .. (n == 1 and " entry" or " entries") .. "|r")
@@ -121,6 +124,13 @@ local function syncHeaderSubtitle()
         end
     end
     countFS:SetText("")
+end
+
+function HubUI.RefreshHeader()
+    if not frame then
+        return
+    end
+    syncHeaderSubtitle()
 end
 
 ---@param parent any
@@ -229,6 +239,7 @@ local function buildFrame()
     countFS:SetPoint("RIGHT", headerBg, "RIGHT", -34, 0)
     countFS:SetJustifyH("RIGHT")
     countFS:SetText("")
+    f._countFS = countFS
 
     -- WoW-style vertical icon tabs docked along the right edge
     tabButtons = {}
