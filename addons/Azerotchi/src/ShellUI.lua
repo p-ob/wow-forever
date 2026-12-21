@@ -30,6 +30,8 @@ local combatFadeAlpha = 0.35
 local screenBgTex = nil
 local petTex = nil
 local overlayTex = nil
+local tumbleweedTex = nil
+local tumbleClock = 0
 local emptyAdoptBtn = nil
 local nameText = nil
 local stageText = nil
@@ -603,9 +605,21 @@ local function buildShellFrame()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if ns.AdoptionUI then ns.AdoptionUI.Show() end
     end)
-    emptyAdoptBtn:SetPoint("CENTER", screen, "CENTER", 0, 8)
+    emptyAdoptBtn:SetPoint("CENTER", screen, "CENTER", 0, 14)
     emptyAdoptBtn:Hide()
+
+    tumbleweedTex = screen:CreateTexture(nil, "ARTWORK")
+    tumbleweedTex:SetSize(22, 22)
+    local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords("tumbleweed")
+    if twTex then
+        tumbleweedTex:SetTexture(twTex, "CLAMP", "CLAMP", "NEAREST")
+        tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)
+    end
+    tumbleweedTex:SetPoint("CENTER", screen, "CENTER", -46, -16)
+    tumbleweedTex:Hide()
+
     f._emptyAdoptBtn = emptyAdoptBtn
+    f._tumbleweedTex = tumbleweedTex
     f._petTex = petTex
     f._overlayTex = overlayTex
 
@@ -728,6 +742,32 @@ local function buildShellFrame()
         if not activePet then
             if petTex then petTex:Hide() end
             if overlayTex then overlayTex:Hide() end
+            if tumbleweedTex then
+                tumbleClock = (tumbleClock + (dt or 0)) % 6.0
+                if tumbleClock <= 4.2 then
+                    local frac = tumbleClock / 4.2
+                    local tx = -54 + (frac * 108)
+                    local bounce = math.abs(math.sin(tumbleClock * 5.2)) * 6
+                    local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords("tumbleweed")
+                    if twTex then
+                        local rotStep = math.floor(tumbleClock * 6) % 4
+                        if rotStep == 0 then
+                            tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)
+                        elseif rotStep == 1 then
+                            tumbleweedTex:SetTexCoord(twu2, twu1, twv1, twv2)
+                        elseif rotStep == 2 then
+                            tumbleweedTex:SetTexCoord(twu2, twu1, twv2, twv1)
+                        else
+                            tumbleweedTex:SetTexCoord(twu1, twu2, twv2, twv1)
+                        end
+                    end
+                    tumbleweedTex:ClearAllPoints()
+                    tumbleweedTex:SetPoint("CENTER", screen, "CENTER", tx, -16 + bounce)
+                    tumbleweedTex:Show()
+                else
+                    tumbleweedTex:Hide()
+                end
+            end
             return
         end
         if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
@@ -994,6 +1034,7 @@ function ShellUI.Refresh()
         if petTex then petTex:Hide() end
         if overlayTex then overlayTex:Hide() end
         if emptyAdoptBtn then emptyAdoptBtn:Show() end
+        if tumbleweedTex then tumbleweedTex:Show() end
         if nameText then nameText:SetText("Empty Shell") end
         if stageText then stageText:SetText("") end
         if badgeLabel then badgeLabel:SetText("Adopt an Egg") end
@@ -1027,6 +1068,7 @@ function ShellUI.Refresh()
     end
 
     if emptyAdoptBtn then emptyAdoptBtn:Hide() end
+    if tumbleweedTex then tumbleweedTex:Hide() end
     if petTex and not roamHidden then petTex:Show() end
 
     if animator then

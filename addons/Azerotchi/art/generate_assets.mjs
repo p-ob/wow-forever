@@ -1745,6 +1745,32 @@ function buildOverlays() {
     t.rect(20, 9, 2, 3, hex("#ffffff"));
   });
 
+  // 52: tumbleweed (Cozy tangled dry-brush tumbleweed rolling across an empty shell!)
+  cell(52, (t) => {
+    const TWIG_DARK = hex("#7a5429");
+    const TWIG_MID = hex("#a67638");
+    const TWIG_LIGHT = hex("#cfa055");
+    const LEAF = hex("#8a9c46");
+    // Tangled circular twig bramble
+    t.ellipse(16, 16, 9, 9, TWIG_DARK);
+    t.ellipse(16, 16, 7, 7, TWIG_MID);
+    // Airy inner gaps + crisscross dry twigs
+    t.ellipse(15, 15, 4, 4, hex("#5c3d1c"));
+    t.line(8, 12, 24, 20, TWIG_LIGHT);
+    t.line(10, 22, 22, 10, TWIG_LIGHT);
+    t.line(12, 8, 20, 24, TWIG_MID);
+    t.line(8, 18, 24, 14, TWIG_DARK);
+    // Little stray twigs sticking out around the circumference
+    t.line(6, 14, 9, 13, TWIG_MID);
+    t.line(23, 11, 26, 9, TWIG_LIGHT);
+    t.line(18, 6, 19, 9, TWIG_LIGHT);
+    t.line(12, 23, 10, 26, TWIG_DARK);
+    t.line(23, 21, 26, 23, TWIG_DARK);
+    // Two tiny dry desert leaves
+    t.rect(11, 11, 2, 2, LEAF);
+    t.rect(20, 18, 2, 2, LEAF);
+  });
+
   return sheet;
 }
 
@@ -2932,25 +2958,25 @@ function buildAddonIcon() {
   c.rect(30, 11, 4, 3, GEM_MID);
   c.rect(31, 11, 2, 1, GEM_BRIGHT);
 
-  // Scrying viewport frame (x: 18..46, y: 20..42)
-  c.rect(17, 19, 30, 24, OUTLINE);
-  c.rect(18, 20, 28, 22, BRONZE_DARK);
-  c.rect(19, 21, 26, 20, OUTLINE);
+  // Scrying viewport frame cleanly inset inside the curved bronze shell rim (x: 20..44, y: 21..41)
+  c.rect(19, 20, 26, 22, OUTLINE);
+  c.rect(20, 21, 24, 20, BRONZE_DARK);
+  c.rect(21, 22, 22, 18, OUTLINE);
   // Mini scenic sky + Elwynn meadow inside viewport
-  for (let y = 22; y <= 35; y++) {
-    c.rect(20, y, 24, 1, y < 29 ? SKY_TOP : SKY_BOT);
+  for (let y = 23; y <= 34; y++) {
+    c.rect(22, y, 20, 1, y < 29 ? SKY_TOP : SKY_BOT);
   }
-  c.rect(20, 36, 24, 4, GRASS);
+  c.rect(22, 35, 20, 4, GRASS);
 
-  // Glowing companion egg centered in the viewport!
-  for (let y = 24; y <= 38; y++) {
-    const ny = (y - 31.5) / 7;
-    const rx = 5.5 * (1 + ny * 0.22);
-    for (let x = 25; x <= 39; x++) {
+  // Glowing companion egg centered cleanly inside the inset viewport!
+  for (let y = 25; y <= 37; y++) {
+    const ny = (y - 31.5) / 6;
+    const rx = 4.6 * (1 + ny * 0.22);
+    for (let x = 26; x <= 38; x++) {
       const nx = (x - 32) / rx;
       const d = nx * nx + ny * ny;
       if (d <= 1.0) {
-        if (d > 0.78) {
+        if (d > 0.74) {
           c.set(x, y, ...OUTLINE);
         } else {
           const col = (nx > 0.35 || ny > 0.42) ? EGG_SHADE : (nx < -0.28 && ny < -0.15 ? EGG_HI : EGG_BASE);
@@ -2960,11 +2986,11 @@ function buildAddonIcon() {
     }
   }
   // Egg speckles + golden sparkles
-  c.rect(29, 29, 2, 2, EGG_SPOT);
+  c.rect(30, 29, 2, 2, EGG_SPOT);
   c.rect(33, 33, 2, 2, EGG_SPOT);
-  c.rect(23, 24, 2, 2, SPARK);
-  c.rect(40, 26, 2, 2, SPARK);
-  c.set(39, 24, ...EGG_HI);
+  c.rect(24, 25, 2, 2, SPARK);
+  c.rect(38, 26, 2, 2, SPARK);
+  c.set(37, 24, ...EGG_HI);
 
   // Three iconic crimson care buttons along the bottom curve
   const btns = [[23, 49], [32, 51], [41, 49]];

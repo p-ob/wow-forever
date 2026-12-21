@@ -786,10 +786,12 @@ return function(T)
                 T.assertFalse(shell._petTex.shown, "empty shell hides petTex (no fake Mystery Egg)")
                 T.assertFalse(shell._overlayTex.shown, "empty shell hides overlayTex")
                 T.assertTrue(shell._emptyAdoptBtn:IsShown(), "empty shell displays clickable Adopt an Egg button")
+                T.assertTrue(shell._tumbleweedTex.shown, "empty shell rolls a tumbleweed across the viewport")
 
-                -- Stepping OnUpdate while empty keeps petTex & overlayTex hidden
+                -- Stepping OnUpdate while empty keeps petTex & overlayTex hidden and animates tumbleweed
                 shell.scripts.OnUpdate(shell, 0.2)
                 T.assertFalse(shell._petTex.shown, "OnUpdate keeps petTex hidden when no pet exists")
+                T.assertTrue(shell._tumbleweedTex.shown, "OnUpdate animates tumbleweed while empty")
 
                 -- Clicking empty shell's Adopt button opens AdoptionUI
                 shell._emptyAdoptBtn.scripts.OnClick(shell._emptyAdoptBtn)
@@ -803,10 +805,11 @@ return function(T)
                 T.assertTrue(ns.AdoptionUI.IsShown(), "Adopt Your First Egg opens AdoptionUI")
                 ns.AdoptionUI.Hide()
 
-                -- Adopting a pet hides the empty prompt and shows the pet sprite
+                -- Adopting a pet hides the empty prompt & tumbleweed and shows the pet sprite
                 ns.Store.AdoptEgg("gryphon", "Pip", 30010)
                 ns.ShellUI.Refresh()
                 T.assertFalse(shell._emptyAdoptBtn:IsShown(), "empty prompt hides once companion is adopted")
+                T.assertFalse(shell._tumbleweedTex.shown, "tumbleweed hides once companion is adopted")
                 T.assertTrue(shell._petTex.shown, "petTex shows once companion is adopted")
 
                 -- Minimize swaps shell -> badge and persists setting
