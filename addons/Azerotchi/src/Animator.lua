@@ -215,9 +215,14 @@ function Animator.Create(opts)
             tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, def.anim, frameIndex, flipX)
         end
 
+        local activeOverlayId = def.overlay
+        if def.overlayAlt and frameIndex >= 3 then
+            activeOverlayId = def.overlayAlt
+        end
+
         local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
-        if def.overlay then
-            ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(def.overlay)
+        if activeOverlayId then
+            ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(activeOverlayId)
         end
 
         local ovAlpha = 1.0
@@ -238,7 +243,7 @@ function Animator.Create(opts)
             offsetY = oy + (def.petOffsetY or 0),
             tint = def.tint,
             backdrop = def.backdrop,
-            overlayId = def.overlay,
+            overlayId = activeOverlayId,
             overlayTexture = ovTex,
             ou1 = ou1,
             ou2 = ou2,

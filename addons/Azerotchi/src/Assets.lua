@@ -33,7 +33,7 @@ Assets.EGG_ROWS = {
     mystery = 5,
 }
 
--- Row index (0-based) in pet_<species>.tga (8 cols x 8 rows of 32x32).
+-- Row index (0-based) in pet_<species>.tga (8 cols x 16 rows of 32x32).
 -- Cols 0..3 = baby, Cols 4..7 = adult.
 ---@type table<AzerotchiAnimRow, integer>
 Assets.ANIM_ROWS = {
@@ -45,9 +45,10 @@ Assets.ANIM_ROWS = {
     grumpy = 5,
     walk = 6,
     emote = 7,
+    work_side = 8,
 }
 
--- Cell index (0..37) in overlays.tga (4x16 grid of 32x32).
+-- Cell index (0..43) in overlays.tga (4x16 grid of 32x32).
 ---@type table<AzerotchiOverlayId, integer>
 Assets.OVERLAY_CELLS = {
     heart = 0,
@@ -88,6 +89,12 @@ Assets.OVERLAY_CELLS = {
     craft_cooking = 35,
     craft_engineer = 36,
     craft_enchant = 37,
+    craft_smith_2 = 38,
+    craft_tailor_2 = 39,
+    craft_alchemy_2 = 40,
+    craft_cooking_2 = 41,
+    craft_engineer_2 = 42,
+    craft_enchant_2 = 43,
 }
 
 -- Cell (col, row) in backdrops.tga (4x2 grid of 128x128).
@@ -315,86 +322,92 @@ Assets.REACTIONS = {
         overlaySize = 36,
     },
     craft_smith = {
-        anim = "emote",
+        anim = "work_side",
         overlay = "craft_smith",
+        overlayAlt = "craft_smith_2",
         motion = "chomp",
-        fps = 6,
+        fps = 5,
         duration = 0,
         priority = 21,
-        petOffsetX = -18,
+        petOffsetX = -15,
         petOffsetY = -4,
         overlayMode = "scene",
-        overlayX = 20,
+        overlayX = 17,
         overlayY = -10,
         overlaySize = 36,
     },
     craft_tailor = {
-        anim = "emote",
+        anim = "work_side",
         overlay = "craft_tailor",
+        overlayAlt = "craft_tailor_2",
         motion = "chomp",
         fps = 5,
         duration = 0,
         priority = 21,
-        petOffsetX = -18,
+        petOffsetX = -15,
         petOffsetY = -4,
         overlayMode = "scene",
-        overlayX = 20,
+        overlayX = 17,
         overlayY = -10,
         overlaySize = 36,
     },
     craft_alchemy = {
-        anim = "emote",
+        anim = "work_side",
         overlay = "craft_alchemy",
+        overlayAlt = "craft_alchemy_2",
         motion = "chomp",
         fps = 5,
         duration = 0,
         priority = 21,
-        petOffsetX = -18,
+        petOffsetX = -15,
         petOffsetY = -4,
         overlayMode = "scene",
-        overlayX = 20,
+        overlayX = 17,
         overlayY = -10,
         overlaySize = 36,
     },
     craft_cooking = {
-        anim = "emote",
+        anim = "work_side",
         overlay = "craft_cooking",
+        overlayAlt = "craft_cooking_2",
         motion = "chomp",
         fps = 5,
         duration = 0,
         priority = 21,
-        petOffsetX = -18,
+        petOffsetX = -15,
         petOffsetY = -4,
         overlayMode = "scene",
-        overlayX = 20,
+        overlayX = 17,
         overlayY = -10,
         overlaySize = 36,
     },
     craft_engineer = {
-        anim = "emote",
+        anim = "work_side",
         overlay = "craft_engineer",
-        motion = "chomp",
-        fps = 6,
-        duration = 0,
-        priority = 21,
-        petOffsetX = -18,
-        petOffsetY = -4,
-        overlayMode = "scene",
-        overlayX = 20,
-        overlayY = -10,
-        overlaySize = 36,
-    },
-    craft_enchant = {
-        anim = "emote",
-        overlay = "craft_enchant",
+        overlayAlt = "craft_engineer_2",
         motion = "chomp",
         fps = 5,
         duration = 0,
         priority = 21,
-        petOffsetX = -18,
+        petOffsetX = -15,
         petOffsetY = -4,
         overlayMode = "scene",
-        overlayX = 20,
+        overlayX = 17,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_enchant = {
+        anim = "work_side",
+        overlay = "craft_enchant",
+        overlayAlt = "craft_enchant_2",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 21,
+        petOffsetX = -15,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 17,
         overlayY = -10,
         overlaySize = 36,
     },
@@ -438,8 +451,8 @@ function Assets.GetPetTexCoords(species, stage, animRow, frameIndex, flipX)
     local col = colBase + ((frameIndex - 1) % 4)
     local u1 = col / 8
     local u2 = (col + 1) / 8
-    local v1 = row / 8
-    local v2 = (row + 1) / 8
+    local v1 = row / 16
+    local v2 = (row + 1) / 16
     if flipX then
         return tex, u2, u1, v1, v2
     end
