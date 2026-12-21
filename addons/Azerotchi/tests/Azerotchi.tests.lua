@@ -2066,6 +2066,7 @@ return function(T)
                 T.assertTrue(ns.Sim.IsAnnoyed(pet, 1040105), "pet is in Annoyed state")
                 T.assertTrue(annoyedEventSeen, "OnAnnoyed emitted on event bus")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "annoyed", "annoyed visual triggered")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "annoyed"), "voice_murloc_annoyed.mp3", 1, true) ~= nil, "annoyed voice resolves to species-specific clip")
                 T.assertTrue(pet.mood < moodBeforeAnnoyed, "tiny playful mood dip applied on annoyance")
 
                 local moodLog = ns.Store.GetLog(pet, "mood_care")

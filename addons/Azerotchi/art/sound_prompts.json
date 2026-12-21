@@ -247,6 +247,36 @@
       "duration": 0.7,
       "influence": 0.65,
       "prompt": "Playful wet webbed-foot frog hop and tiny water puddle splash landing, World of Warcraft baby Murloc hopping, clean foley"
+    },
+    {
+      "id": "voice_gryphon_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp impatient beak snap followed by a testy irritated hawk screech chirp, World of Warcraft baby Gryphon annoyed from being poked, isolated creature vocalization"
+    },
+    {
+      "id": "voice_wyvern_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sudden irritated feline hiss and snappy annoyed cub yowl, World of Warcraft baby Wyvern pestered from too many pokes, isolated creature vocalization"
+    },
+    {
+      "id": "voice_moonkin_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Testy rapid irritated owl beak clacking and flustered squawk-hoot, World of Warcraft Moonkin Hatchling annoyed from being poked, isolated creature vocalization"
+    },
+    {
+      "id": "voice_whelpling_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Impatient fiery hiss and sharp testy dragon squeak-snarl with a tiny spark pop, World of Warcraft Dragon Whelpling annoyed from being poked, isolated creature vocalization"
+    },
+    {
+      "id": "voice_murloc_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Frantic irritated sharp wet gurgling squawk bark mgrl-ack, World of Warcraft baby Murloc annoyed from being poked, isolated creature vocalization"
     }
   ]
 }
