@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Losslessly attenuated all 41 Azerotchi `.mp3` sound effects and species voices by `-12 dB` (via MPEG-1 Layer III `global_gain` scaling in `art/mp3_gain.mjs`, with automatic `-12 dB` leveling wired into `art/generate_elevenlabs_sounds.mjs`) so companion audio blends comfortably with native WoW SFX levels (#269).
+
 ### Added
 - **Role- & Gear-Correlated Combat Outfits** (`Hooks.lua`, `Assets.lua`, `SettingsUI.lua`, `overlays.tga`): on combat pull, your companion equips a pixel-art combat outfit matching your actual role, class, and equipped weapons—**Tank** (winged steel helm + mini buckler), **Healer** (golden halo & sparkles), **Spellcaster** (pointy arcane wizard hat), **Hunter / Ranged** (feathered ranger cap), **Dual-Wield** (crimson rogue bandana + crossed daggers), or **2H Melee** (horned iron berserker helm)—updating live on `PLAYER_EQUIPMENT_CHANGED` and stowing when combat ends, with an *Equip Role / Gear Outfit in Combat* toggle in Settings (#264).
 - **Lock Shell Position & Combat Shell Behavior** (`ShellUI.lua`, `SettingsUI.lua`, `Hooks.lua`): lock/unlock shell & badge dragging from the Right-click Quick Menu or AddOn Settings, plus a configurable **Shell in Combat** mode (**Stay**, **Fade** to 35% click-through, **Minimize** to badge, or **Hide** during pulls, automatically restoring after combat while respecting manual hide).

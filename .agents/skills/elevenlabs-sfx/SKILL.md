@@ -40,7 +40,8 @@ Use Node's built-in `fetch` (Node 18+) targeting `mp3_44100_128`, which is avail
   - `prompt_influence` around `0.60–0.65` keeps closely related clips (e.g., `sick` vs `drink` for the same species) clearly distinct.
   - **Lead with the concrete physical sound action**, name the actual **World of Warcraft** species/context directly (e.g., `"Rapid rhythmic tongue lapping water from a bowl..., World of Warcraft baby Wyvern drinking water, close-mic foley"`), and avoid repeating the same prefix across every clip of a species (prefix bias causes clips to converge).
   - Always include `"isolated"` or `"close-mic foley"` / `"clean RPG sound effect"` so clips stay dry without background music or room beds.
-- **Reference implementation:** See `addons/Azerotchi/art/generate_elevenlabs_sounds.mjs` for a complete CLI script with `--list`, `--only <id1,id2>`, and `--skip-existing`.
+  - **Loudness leveling for WoW (`-12 dB`):** ElevenLabs outputs clips normalized right at `0 dBFS` (`global_gain = 210`), which plays noticeably louder than native WoW UI/pet audio (and `PlaySoundFile` has no per-call volume argument). Losslessly attenuate every generated `.mp3` by `-12 dB` (`-8` steps via `addons/Azerotchi/art/mp3_gain.mjs` / `gainDb: -12` in `sound_prompts.json`) with zero re-encoding.
+- **Reference implementation:** See `addons/Azerotchi/art/generate_elevenlabs_sounds.mjs` and `addons/Azerotchi/art/mp3_gain.mjs` for a complete CLI script with `--list`, `--only <id1,id2>`, `--skip-existing`, and automatic `-12 dB` lossless leveling.
 
 ## Iterative Auditioning Workflow (Save Credits!)
 
