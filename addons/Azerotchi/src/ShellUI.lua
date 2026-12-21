@@ -14,6 +14,7 @@ local SCREEN_OFFSET_Y = 1 -- aligns cleanly with shell.tga cavity (y: 80..174 of
 local shellFrame = nil
 local badgeFrame = nil
 local shellInteractives = {}
+local careButtons = {}
 local contextMenuFrame = nil
 local contextMenuBackdrop = nil
 local contextMenuRows = {}
@@ -129,10 +130,11 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
+    local icon = nil
     if overlayId then
         local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(overlayId)
         if oTex then
-            local icon = btn:CreateTexture(nil, "ARTWORK")
+            icon = btn:CreateTexture(nil, "ARTWORK")
             icon:SetSize(20, 20)
             icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
             icon:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
@@ -144,16 +146,43 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
     hl:SetAllPoints(btn)
     hl:SetColorTexture(1, 0.95, 0.65, 0.28)
 
+    btn._icon = icon
+    btn._hl = hl
+    btn._disabled = false
+
     btn:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             ShellUI.ToggleContextMenu(shellFrame or self)
             return
         end
+        if self._disabled then
+            return
+        end
         onClick(self, button)
     end)
-    bindTooltip(btn, tooltipTitle, { tooltipBody })
+    btn:SetScript("OnEnter", function(self)
+        if not GameTooltip then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if self._disabled then
+            GameTooltip:SetText("Egg Stage", 1, 0.88, 0.45)
+            GameTooltip:AddLine("Eggs hatch as you adventure! Rest by a Basic Campfire for 2x speed.", 0.9, 0.93, 0.98, true)
+            GameTooltip:AddLine("Right-click: Open Quick Menu.", 0.65, 0.72, 0.80, true)
+        else
+            GameTooltip:SetText(tooltipTitle, 1, 0.88, 0.45)
+            GameTooltip:AddLine(tooltipBody, 0.9, 0.93, 0.98, true)
+        end
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
     shellInteractives[#shellInteractives + 1] = btn
+    careButtons[#careButtons + 1] = btn
     return btn
 end
 
@@ -460,6 +489,46 @@ local function buildShellFrame()
             ShellUI.ToggleContextMenu(self)
         end
     end)
+    f:SetScript("OnEnter", function(self)
+        if not GameTooltip then
+            return
+        end
+        local pet = ns.Store.GetActivePet()
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if not pet then
+            GameTooltip:SetText("Azerotchi", 1, 0.88, 0.45)
+            GameTooltip:AddLine("No companion adopted yet. Right-click to adopt an Egg!", 0.9, 0.93, 0.98, true)
+            GameTooltip:Show()
+            return
+        end
+        local now = ns.Store.Now()
+        local spInfo = ns.Species.Get(pet.species)
+        local spName = (spInfo and spInfo.name) or (pet.species == "mystery" and "Mystery" or tostring(pet.species))
+        GameTooltip:SetText(pet.name .. " (" .. stageLabel(pet) .. " " .. spName .. ")", 1, 0.88, 0.45)
+        local prog, target = ns.Sim.GetStageProgress(pet)
+        local pct = (target > 0) and math.floor(ns.Sim.Clamp(prog / target, 0, 1) * 100 + 0.5) or 100
+        if pet.stage == "egg" then
+            local moodFlavor = pct >= 75 and "Wiggling eagerly!" or (pct >= 40 and "Warm and cozy." or "Resting quietly.")
+            GameTooltip:AddLine(string.format("Incubating: %d%% (%d / %d XP) — %s", pct, math.floor(prog), target, moodFlavor), 0.72, 0.90, 1.0, true)
+            if ns.Sim.IsIncubating(pet, now) then
+                local remMin = math.max(1, math.ceil(ns.Sim.GetIncubationRemaining(pet, now) / 60))
+                GameTooltip:AddLine(string.format("Toasty Egg: 2x hatch speed (%dm remaining)", remMin), 1.0, 0.72, 0.30, true)
+            else
+                GameTooltip:AddLine("Tip: Rest by a Basic Campfire for 2x hatch speed!", 0.70, 0.76, 0.84, true)
+            end
+        elseif pet.stage == "baby" then
+            GameTooltip:AddLine(string.format("Growth to Adult: %d%% (%d / %d XP)", pct, math.floor(prog), target), 0.72, 0.90, 1.0, true)
+        else
+            GameTooltip:AddLine("Fully Grown Companion", 0.55, 0.92, 0.65, true)
+        end
+        GameTooltip:AddLine(ShellUI.IsLocked() and "Right-click: Quick Menu (Position locked)" or "Right-click: Quick Menu • Drag to move", 0.62, 0.68, 0.76, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
 
     local shellTex = f:CreateTexture(nil, "BACKGROUND")
     shellTex:SetAllPoints(f)
@@ -510,7 +579,7 @@ local function buildShellFrame()
     pipEnergy = createNeedPip(f, 0, 66, "Energy", 0.36, 0.82, 0.98)
     pipMood = createNeedPip(f, 34, 62, "Mood", 0.95, 0.42, 0.58)
 
-    -- 3 curved Tamagotchi buttons aligned over shell.tga golden buttons
+    -- 3 curved Tamagotchi buttons aligned over shell.tga golden buttons (disabled while Egg)
     createShellButton(f, -40, -78, 28, "Snack", "Toss your companion a tasty treat (+Fullness).", function()
         local pet = ns.Store.GetActivePet()
         if not pet then
@@ -828,6 +897,15 @@ function ShellUI.Refresh()
     local pet = ns.Store.GetActivePet()
     if not pet then
         renderedPetId = nil
+        for i = 1, #careButtons do
+            local btn = careButtons[i]
+            btn._disabled = false
+            if btn._icon then
+                if btn._icon.SetAlpha then btn._icon:SetAlpha(1.0) end
+                if btn._icon.SetDesaturated then btn._icon:SetDesaturated(false) end
+            end
+            if btn._hl and btn._hl.SetAlpha then btn._hl:SetAlpha(1) end
+        end
         if nameText then nameText:SetText("Adopt an Egg!") end
         if stageText then stageText:SetText("") end
         if badgeLabel then badgeLabel:SetText("Adopt an Egg") end
@@ -874,17 +952,44 @@ function ShellUI.Refresh()
         renderedPetId = pet.id
     end
 
+    local now = ns.Store.Now()
+    local isEgg = (pet.stage == "egg")
+    local isIncubating = ns.Sim.IsIncubating(pet, now)
+
+    for i = 1, #careButtons do
+        local btn = careButtons[i]
+        btn._disabled = isEgg
+        if btn._icon then
+            if btn._icon.SetAlpha then btn._icon:SetAlpha(isEgg and 0.25 or 1.0) end
+            if btn._icon.SetDesaturated then btn._icon:SetDesaturated(isEgg) end
+        end
+        if btn._hl and btn._hl.SetAlpha then
+            btn._hl:SetAlpha(isEgg and 0 or 1)
+        end
+    end
+
     if nameText then
         nameText:SetText(pet.name)
     end
     if stageText then
-        stageText:SetText(roamHidden and "Roaming" or stageLabel(pet))
+        if roamHidden then
+            stageText:SetText("Roaming")
+        elseif isIncubating then
+            stageText:SetText("Toasty Egg")
+        else
+            stageText:SetText(stageLabel(pet))
+        end
     end
 
     local prog, target = ns.Sim.GetStageProgress(pet)
     local ratio = (target > 0) and ns.Sim.Clamp(prog / target, 0, 1) or 1
     if growthBarFill then
         growthBarFill:SetWidth(math.max(2, math.floor(SCREEN_W * ratio)))
+        if isIncubating then
+            growthBarFill:SetColorTexture(1.0, 0.72, 0.25, 0.98)
+        else
+            growthBarFill:SetColorTexture(0.45, 0.85, 0.98, 0.95)
+        end
     end
 
     if pipFullness then
