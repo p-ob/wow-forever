@@ -127,7 +127,7 @@ end
 ---@param onClick fun(self: any, button?: string)
 ---@param overlayId? AzerotchiOverlayId
 ---@return any
-local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, onClick, overlayId)
+local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, onClick, overlayId, actionKey)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(size, size)
     btn:SetPoint("CENTER", parent, "CENTER", x, y)
@@ -154,6 +154,7 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
     btn._icon = icon
     btn._hl = hl
     btn._disabled = false
+    btn._action = actionKey
 
     btn:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
@@ -178,6 +179,21 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
         else
             GameTooltip:SetText(tooltipTitle, 1, 0.88, 0.45)
             GameTooltip:AddLine(tooltipBody, 0.9, 0.93, 0.98, true)
+            local pet = ns.Store.GetActivePet()
+            if pet then
+                local now = ns.Store.Now()
+                if ns.Sim.IsAnnoyed(pet, now) then
+                    local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
+                    GameTooltip:AddLine(string.format("Feeling pestered — give them a moment! (%ds)", rem), 1.0, 0.55, 0.52, true)
+                elseif self._action == "feed" then
+                    local cd = ns.Sim.GetFeedActionCooldown(pet, now)
+                    if cd > 0 then
+                        GameTooltip:AddLine(string.format("Snack cooldown: %ds remaining.", math.max(1, math.ceil(cd))), 0.95, 0.78, 0.40, true)
+                    elseif ns.Sim.IsStuffed(pet) then
+                        GameTooltip:AddLine("Already stuffed! Wait until they work up an appetite.", 0.95, 0.78, 0.40, true)
+                    end
+                end
+            end
         end
         GameTooltip:Show()
     end)
@@ -513,6 +529,10 @@ local function buildShellFrame()
         else
             GameTooltip:AddLine("Fully Grown Companion", 0.55, 0.92, 0.65, true)
         end
+        if ns.Sim.IsAnnoyed(pet, now) then
+            local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
+            GameTooltip:AddLine(string.format("Feeling pestered — give them a moment! (%ds)", rem), 1.0, 0.55, 0.52, true)
+        end
         GameTooltip:AddLine(ShellUI.IsLocked() and "Right-click: Quick Menu (Position locked)" or "Right-click: Quick Menu • Drag to move", 0.62, 0.68, 0.76, true)
         GameTooltip:Show()
     end)
@@ -571,7 +591,7 @@ local function buildShellFrame()
     pipEnergy = createNeedPip(f, 0, 66, "Energy", 0.36, 0.82, 0.98)
     pipMood = createNeedPip(f, 34, 62, "Mood", 0.95, 0.42, 0.58)
 
-    -- 3 curved Tamagotchi buttons aligned over shell.tga golden buttons (disabled while Egg)
+    -- 3 curved Tamagotchi buttons aligned over shell.tga crimson buttons (disabled while Egg)
     createShellButton(f, -40, -78, 28, "Snack", "Toss your companion a tasty treat (+Fullness).", function()
         local pet = ns.Store.GetActivePet()
         if not pet then
@@ -581,16 +601,18 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.PerformCareAction(pet, "feed", now)
-        ShellUI.TriggerReaction("eat")
-        if ns.RoamUI then ns.RoamUI.TriggerReaction("eat") end
-        if ns.Sound then ns.Sound.PlayReaction("eat", { manual = true }) end
+        local res = ns.PerformCareAction(pet, "feed", now)
+        if res and res.ok then
+            ShellUI.TriggerReaction("eat")
+            if ns.RoamUI then ns.RoamUI.TriggerReaction("eat") end
+            if ns.Sound then ns.Sound.PlayReaction("eat", { manual = true }) end
+        end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else
             ShellUI.Refresh()
         end
-    end, "snack")
+    end, "snack", "feed")
 
     createShellButton(f, 0, -86, 28, "Pet / Boop", "Give your companion a gentle boop (+Mood).", function()
         local pet = ns.Store.GetActivePet()
@@ -601,16 +623,18 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.PerformCareAction(pet, "pet", now)
-        ShellUI.TriggerReaction("pet_boop")
-        if ns.RoamUI then ns.RoamUI.TriggerReaction("pet_boop") end
-        if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
+        local res = ns.PerformCareAction(pet, "pet", now)
+        if res and res.ok then
+            ShellUI.TriggerReaction("pet_boop")
+            if ns.RoamUI then ns.RoamUI.TriggerReaction("pet_boop") end
+            if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
+        end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else
             ShellUI.Refresh()
         end
-    end, "heart")
+    end, "heart", "pet")
 
     createShellButton(f, 40, -78, 28, "Nap", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Quick Menu.", function()
         local pet = ns.Store.GetActivePet()
@@ -621,23 +645,39 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.PerformCareAction(pet, "nap", now)
-        ShellUI.TriggerReaction("sleep", 3.5)
-        if ns.RoamUI then ns.RoamUI.TriggerReaction("sleep", 3.5) end
-        if ns.Sound then ns.Sound.PlayReaction("sleep", { manual = true }) end
+        local res = ns.PerformCareAction(pet, "nap", now)
+        if res and res.ok then
+            ShellUI.TriggerReaction("sleep", 3.5)
+            if ns.RoamUI then ns.RoamUI.TriggerReaction("sleep", 3.5) end
+            if ns.Sound then ns.Sound.PlayReaction("sleep", { manual = true }) end
+        end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else
             ShellUI.Refresh()
         end
-    end, "zzz")
+    end, "zzz", "nap")
 
+    local statusRefreshAccum = 0
+    local hadCareThrottle = false
     -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
     f:SetScript("OnUpdate", function(_, dt)
         if not animator then
             return
         end
         animator:Step(dt)
+        statusRefreshAccum = statusRefreshAccum + (dt or 0)
+        if statusRefreshAccum >= 1.0 then
+            statusRefreshAccum = 0
+            local active = ns.Store.GetActivePet()
+            local now = ns.Store.Now()
+            local hasThrottle = active ~= nil
+                and (ns.Sim.IsAnnoyed(active, now) or ns.Sim.GetFeedActionCooldown(active, now) > 0)
+            if hasThrottle or hadCareThrottle then
+                hadCareThrottle = hasThrottle
+                ShellUI.Refresh()
+            end
+        end
         if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
             local persistent = ns.Hooks.GetPersistentReaction()
             if persistent then
@@ -947,13 +987,20 @@ function ShellUI.Refresh()
     local now = ns.Store.Now()
     local isEgg = (pet.stage == "egg")
     local isIncubating = ns.Sim.IsIncubating(pet, now)
+    local isAnnoyed = ns.Sim.IsAnnoyed(pet, now)
+    local feedBlocked = (not isEgg) and (isAnnoyed or ns.Sim.GetFeedActionCooldown(pet, now) > 0 or ns.Sim.IsStuffed(pet))
 
     for i = 1, #careButtons do
         local btn = careButtons[i]
         btn._disabled = isEgg
+        local dimmed = isEgg or isAnnoyed or (btn._action == "feed" and feedBlocked)
         if btn._icon then
-            if btn._icon.SetAlpha then btn._icon:SetAlpha(isEgg and 0.25 or 1.0) end
-            if btn._icon.SetDesaturated then btn._icon:SetDesaturated(isEgg) end
+            if btn._icon.SetAlpha then
+                btn._icon:SetAlpha(isEgg and 0.25 or (dimmed and 0.45 or 1.0))
+            end
+            if btn._icon.SetDesaturated then
+                btn._icon:SetDesaturated(dimmed)
+            end
         end
         if btn._hl and btn._hl.SetAlpha then
             btn._hl:SetAlpha(isEgg and 0 or 1)
@@ -968,6 +1015,8 @@ function ShellUI.Refresh()
             stageText:SetText("Roaming")
         elseif isIncubating then
             stageText:SetText("Toasty Egg")
+        elseif isAnnoyed then
+            stageText:SetText("Annoyed")
         else
             stageText:SetText(stageLabel(pet))
         end

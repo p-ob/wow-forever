@@ -185,15 +185,23 @@ function Commands.Handle(msg)
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, tickResult)
         end
-        if cmd == "feed" then
-            ns.PerformCareAction(pet, "feed", now)
-            ns.Print("You tossed " .. pet.name .. " a tasty snack! (Fullness: " .. math.floor(pet.fullness + 0.5) .. "%)")
-        elseif cmd == "pet" then
-            ns.PerformCareAction(pet, "pet", now)
-            ns.Print("You gave " .. pet.name .. " a gentle boop! (Mood: " .. math.floor(pet.mood + 0.5) .. "%)")
-        else
-            ns.PerformCareAction(pet, "nap", now)
-            ns.Print("You tucked " .. pet.name .. " in for a quick nap. (Energy: " .. math.floor(pet.energy + 0.5) .. "%)")
+        local res = ns.PerformCareAction(pet, cmd, now)
+        if res and res.ok then
+            if cmd == "feed" then
+                ns.Print("You tossed " .. pet.name .. " a tasty snack! (Fullness: " .. math.floor(pet.fullness + 0.5) .. "%)")
+            elseif cmd == "pet" then
+                ns.Print("You gave " .. pet.name .. " a gentle boop! (Mood: " .. math.floor(pet.mood + 0.5) .. "%)")
+            else
+                ns.Print("You tucked " .. pet.name .. " in for a quick nap. (Energy: " .. math.floor(pet.energy + 0.5) .. "%)")
+            end
+        elseif res and res.reason == "egg" then
+            ns.Print(pet.name .. " is still an egg — keep adventuring or rest by a Basic Campfire to hatch!")
+        elseif res and res.reason == "annoyed" then
+            ns.Print(pet.name .. " is feeling pestered — give them a moment! (" .. tostring(math.max(1, math.ceil(res.remaining or 1))) .. "s)")
+        elseif res and res.reason == "cooldown" then
+            ns.Print(pet.name .. " just had a snack! (" .. tostring(math.max(1, math.ceil(res.remaining or 1))) .. "s cooldown)")
+        elseif res and res.reason == "stuffed" then
+            ns.Print(pet.name .. " is already stuffed!")
         end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)

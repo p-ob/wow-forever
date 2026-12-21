@@ -158,7 +158,7 @@ function Sound.PlayReaction(reactionId, opts)
         return Sound.PlayVoice("sick", opts)
     elseif reactionId == "death" or reactionId == "falling" then
         return Sound.PlayVoice("sad", opts)
-    elseif reactionId == "grumpy" then
+    elseif reactionId == "grumpy" or reactionId == "annoyed" then
         return Sound.PlayVoice("grumpy", opts)
     elseif reactionId == "pet_boop"
         or reactionId == "thanks"

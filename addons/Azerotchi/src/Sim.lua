@@ -33,6 +33,25 @@ local PASSIVE_GROWTH_XP_PER_HOUR = 15.0
 Sim.PET_COOLDOWN_SECONDS = 30
 Sim.FEED_COOLDOWN_SECONDS = 60
 
+-- Spam protection, care debouncing, and temporary Annoyed state (#275).
+Sim.CARE_DEBOUNCE_SECONDS = 1.5
+Sim.FEED_ACTION_COOLDOWN_SECONDS = 15
+Sim.FULL_STUFFED_THRESHOLD = 95
+Sim.ANNOYED_WINDOW_SECONDS = 12
+Sim.ANNOYED_POKE_THRESHOLD = 4
+Sim.ANNOYED_DURATION_SECONDS = 20
+
+-- Ephemeral in-memory spam trackers per pet ID (not persisted in SavedVariables).
+---@type table<string, number[]>
+local pokeTimestampsByPet = {}
+---@type table<string, number>
+local lastCareVisualByPet = {}
+
+function Sim.ResetSpamStateForTest()
+    pokeTimestampsByPet = {}
+    lastCareVisualByPet = {}
+end
+
 ---@param value number
 ---@param minVal number
 ---@param maxVal number
@@ -256,6 +275,9 @@ function Sim.TickPet(pet, now, opts)
     if type(pet.warmedUntil) == "number" and now >= pet.warmedUntil then
         pet.warmedUntil = nil
     end
+    if type(pet.annoyedUntil) == "number" and now >= pet.annoyedUntil then
+        pet.annoyedUntil = nil
+    end
 
     pet.lastTickAt = now
     local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
@@ -279,6 +301,195 @@ function Sim.TickPet(pet, now, opts)
         moodChanged = (fromMood ~= toMood),
         hatchPlaystyle = hatchPlaystyle,
     }
+end
+
+---@param pet? AzerotchiPet
+---@param now? number
+---@return boolean
+function Sim.IsAnnoyed(pet, now)
+    if not pet or pet.stage == "egg" or type(pet.annoyedUntil) ~= "number" then
+        return false
+    end
+    local ts = now or pet.lastTickAt or 0
+    return ts < pet.annoyedUntil
+end
+
+---@param pet? AzerotchiPet
+---@param now? number
+---@return number
+function Sim.GetAnnoyedRemaining(pet, now)
+    if not Sim.IsAnnoyed(pet, now) then
+        return 0
+    end
+    local ts = now or (pet and pet.lastTickAt) or 0
+    return math.max(0, (pet and pet.annoyedUntil or 0) - ts)
+end
+
+---@param pet? AzerotchiPet
+---@return boolean
+function Sim.IsStuffed(pet)
+    if not pet or pet.stage == "egg" then
+        return false
+    end
+    return (pet.fullness or 0) >= Sim.FULL_STUFFED_THRESHOLD
+end
+
+---@param pet? AzerotchiPet
+---@param now? number
+---@return number
+function Sim.GetFeedActionCooldown(pet, now)
+    if not pet or pet.stage == "egg" or type(pet.lastManualFeedAt) ~= "number" then
+        return 0
+    end
+    local ts = now or pet.lastTickAt or 0
+    local elapsed = ts - pet.lastManualFeedAt
+    if elapsed < 0 then
+        return 0
+    end
+    return math.max(0, Sim.FEED_ACTION_COOLDOWN_SECONDS - elapsed)
+end
+
+---@param pet AzerotchiPet
+---@param ts number
+---@param annoyedReason string
+---@return boolean justAnnoyed
+local function recordSpamPoke(pet, ts, annoyedReason)
+    local id = pet.id or "default"
+    local list = pokeTimestampsByPet[id]
+    if not list then
+        list = {}
+        pokeTimestampsByPet[id] = list
+    end
+    local cutoff = ts - Sim.ANNOYED_WINDOW_SECONDS
+    local kept = {}
+    for i = 1, #list do
+        if list[i] >= cutoff and list[i] <= ts then
+            kept[#kept + 1] = list[i]
+        end
+    end
+    kept[#kept + 1] = ts
+    pokeTimestampsByPet[id] = kept
+
+    if #kept >= Sim.ANNOYED_POKE_THRESHOLD then
+        local wasAnnoyed = Sim.IsAnnoyed(pet, ts)
+        pet.annoyedUntil = ts + Sim.ANNOYED_DURATION_SECONDS
+        if not wasAnnoyed then
+            -- Tiny playful mood dip (never harsh; grumpy hysteresis stays cozy).
+            pet.mood = Sim.Clamp(pet.mood - 3, 0, 100)
+            return true
+        end
+    end
+    return false
+end
+
+---Executes a manual care action with spam protection, debouncing, feeding cooldown/fullness guard,
+---and the temporary Annoyed state (#275).
+---@param pet AzerotchiPet
+---@param action "feed"|"pet"|"nap"
+---@param now? number
+---@return AzerotchiCareResult
+function Sim.TryCare(pet, action, now)
+    local ts = now or pet.lastTickAt or 0
+    if pet.stage == "egg" then
+        return { ok = false, reason = "egg", playVisual = false }
+    end
+
+    if type(pet.annoyedUntil) == "number" and ts >= pet.annoyedUntil then
+        pet.annoyedUntil = nil
+    end
+
+    local id = pet.id or "default"
+    local lastVis = lastCareVisualByPet[id]
+    local isDebounced = (lastVis ~= nil) and (ts - lastVis) >= 0 and (ts - lastVis) < Sim.CARE_DEBOUNCE_SECONDS
+
+    -- Already annoyed: politely ignore extra care until calm; poking again refreshes annoyance gently.
+    if Sim.IsAnnoyed(pet, ts) then
+        if action == "pet" or action == "feed" then
+            recordSpamPoke(pet, ts, "Pestered while annoyed")
+        end
+        if not isDebounced then
+            lastCareVisualByPet[id] = ts
+        end
+        return {
+            ok = false,
+            reason = "annoyed",
+            remaining = Sim.GetAnnoyedRemaining(pet, ts),
+            justAnnoyed = false,
+            playVisual = not isDebounced,
+        }
+    end
+
+    if action == "feed" then
+        local cd = Sim.GetFeedActionCooldown(pet, ts)
+        if cd > 0 then
+            local justAnnoyed = recordSpamPoke(pet, ts, "Spammed snacks on cooldown")
+            if justAnnoyed then
+                lastCareVisualByPet[id] = ts
+                return {
+                    ok = false,
+                    reason = "annoyed",
+                    remaining = Sim.GetAnnoyedRemaining(pet, ts),
+                    justAnnoyed = true,
+                    annoyedReason = "Spammed snacks too quickly",
+                    playVisual = true,
+                }
+            end
+            return { ok = false, reason = "cooldown", remaining = cd, playVisual = false }
+        end
+
+        if Sim.IsStuffed(pet) then
+            local justAnnoyed = recordSpamPoke(pet, ts, "Kept offering snacks while stuffed")
+            if justAnnoyed then
+                lastCareVisualByPet[id] = ts
+                return {
+                    ok = false,
+                    reason = "annoyed",
+                    remaining = Sim.GetAnnoyedRemaining(pet, ts),
+                    justAnnoyed = true,
+                    annoyedReason = "Kept offering snacks while stuffed",
+                    playVisual = true,
+                }
+            end
+            return { ok = false, reason = "stuffed", playVisual = false }
+        end
+
+        if isDebounced then
+            return { ok = false, reason = "debounced", playVisual = false }
+        end
+
+        Sim.Feed(pet, nil, ts)
+        pet.lastManualFeedAt = ts
+        lastCareVisualByPet[id] = ts
+        return { ok = true, playVisual = true }
+    elseif action == "pet" then
+        local justAnnoyed = recordSpamPoke(pet, ts, "Too many pokes — needed a breather")
+        if justAnnoyed then
+            lastCareVisualByPet[id] = ts
+            return {
+                ok = false,
+                reason = "annoyed",
+                remaining = Sim.GetAnnoyedRemaining(pet, ts),
+                justAnnoyed = true,
+                annoyedReason = "Too many pokes — needed a breather",
+                playVisual = true,
+            }
+        end
+        if isDebounced then
+            return { ok = false, reason = "debounced", playVisual = false }
+        end
+        Sim.Pet(pet, ts)
+        lastCareVisualByPet[id] = ts
+        return { ok = true, playVisual = true }
+    elseif action == "nap" then
+        if isDebounced then
+            return { ok = false, reason = "debounced", playVisual = false }
+        end
+        Sim.Nap(pet, nil, ts)
+        lastCareVisualByPet[id] = ts
+        return { ok = true, playVisual = true }
+    end
+
+    return { ok = false, reason = "debounced", playVisual = false }
 end
 
 ---@param pet AzerotchiPet

@@ -27,6 +27,7 @@ local PERCH_SOURCES = {
 }
 
 local REACTION_BUBBLES = {
+    annoyed = "Hey! Too much!",
     eat = "*munch*",
     drink = "*sip*",
     death = "Eek!!",
@@ -426,9 +427,11 @@ local function buildRoamFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.PerformCareAction(pet, "pet", now)
-        RoamUI.TriggerReaction("pet_boop")
-        if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
+        local res = ns.PerformCareAction(pet, "pet", now)
+        if res and res.ok then
+            RoamUI.TriggerReaction("pet_boop")
+            if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
+        end
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, nil) end
     end)
 
