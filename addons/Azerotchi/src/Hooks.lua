@@ -539,21 +539,16 @@ end
 local function matchProfessionText(name)
     local lower = string.lower(name)
     if string.find(lower, "blacksmith", 1, true)
-        or string.find(lower, "mining", 1, true)
         or string.find(lower, "smelt", 1, true)
     then
         return "craft_smith", "Blacksmithing", "Hammered away at the anvil"
     elseif string.find(lower, "tailor", 1, true)
         or string.find(lower, "leatherwork", 1, true)
         or string.find(lower, "first aid", 1, true)
-        or string.find(lower, "skinning", 1, true)
         or string.find(lower, "bandage", 1, true)
     then
         return "craft_tailor", "Tailoring", "Stitched up something cozy"
-    elseif string.find(lower, "alchem", 1, true)
-        or string.find(lower, "herbal", 1, true)
-        or string.find(lower, "herb gathering", 1, true)
-    then
+    elseif string.find(lower, "alchem", 1, true) then
         return "craft_alchemy", "Alchemy", "Brewed a bubbling concoction"
     elseif string.find(lower, "cook", 1, true) then
         return "craft_cooking", "Cooking", "Simmered a hearty dish"
@@ -572,7 +567,7 @@ local function matchProfessionText(name)
     return nil, nil, nil
 end
 
----Resolves a profession crafting/gathering reaction from recipe spellID, open profession name, or spell name (secret-safe).
+---Resolves a crafting profession reaction from recipe spellID, open profession name, or spell name (secret-safe).
 ---@param spellID? any
 ---@param profNameOverride? any
 ---@param spellNameOverride? any
@@ -1331,18 +1326,20 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             if HEARTHSTONE_SPELLS[_arg3] then
                 state.isHearthing = true
                 triggerVisual("hearthstone", 10.0)
-            else
-                local pet = ns.Store.GetActivePet()
-                if not pet or pet.stage ~= "egg" then
-                    local r, label, reason = Hooks.ResolveProfessionCategory(_arg3)
-                    if r then
-                        local monoTs = getFallClock()
-                        state.craftReaction = r
-                        state.craftStartedAt = monoTs
-                        state.craftHoldUntil = nil
-                        syncPersistentVisual()
-                        if pet and ns.Events then
-                            ns.Events.Emit("OnCrafting", pet, label or "Crafting", reason or "Helped at the workshop", now)
+            elseif type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
+                local ok, info = pcall(C_Spell.GetSpellInfo, _arg3)
+                if ok and not isSecret(info) and type(info) == "table" and not isSecret(info.name) and type(info.name) == "string" then
+                    if string.find(string.lower(info.name), "disenchant", 1, true) then
+                        local pet = ns.Store.GetActivePet()
+                        if not pet or pet.stage ~= "egg" then
+                            local monoTs = getFallClock()
+                            state.craftReaction = "craft_enchant"
+                            state.craftStartedAt = monoTs
+                            state.craftHoldUntil = nil
+                            syncPersistentVisual()
+                            if pet and ns.Events then
+                                ns.Events.Emit("OnCrafting", pet, "Enchanting", "Wove arcane runes", now)
+                            end
                         end
                     end
                 end

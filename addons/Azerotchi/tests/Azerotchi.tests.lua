@@ -2264,9 +2264,9 @@ return function(T)
                 T.assertEqual((ns.Hooks.ResolveProfessionCategory(2540)), "craft_cooking", "Cooking -> craft_cooking")
                 T.assertEqual((ns.Hooks.ResolveProfessionCategory(3918)), "craft_engineer", "Engineering -> craft_engineer")
                 T.assertEqual((ns.Hooks.ResolveProfessionCategory(7418)), "craft_enchant", "Enchanting -> craft_enchant")
-                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2575)), "craft_smith", "Mining -> craft_smith")
-                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2366)), "craft_alchemy", "Herb Gathering -> craft_alchemy")
-                T.assertEqual((ns.Hooks.ResolveProfessionCategory(8613)), "craft_tailor", "Skinning -> craft_tailor")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2575)), nil, "gathering Mining ignored (crafting only)")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2366)), nil, "gathering Herb Gathering ignored (crafting only)")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(8613)), nil, "gathering Skinning ignored (crafting only)")
                 T.assertEqual((ns.Hooks.ResolveProfessionCategory(13262)), "craft_enchant", "Disenchant -> craft_enchant")
                 T.assertEqual((ns.Hooks.ResolveProfessionCategory(116)), nil, "non-profession combat spell ignored")
 
@@ -2321,11 +2321,15 @@ return function(T)
                 ns.Hooks.StepMovementFrame(0.1, 1060003, simMono)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "restores campfire smoothly once 3.0s craft hold expires")
 
-                -- 5. Gathering spell via UNIT_SPELLCAST_START (Herb Gathering -> craft_alchemy) and combat clears craft immediately
+                -- 5. Gathering casts (Herb Gathering via UNIT_SPELLCAST_START) are ignored; Disenchant triggers craft_enchant; combat clears crafts
                 simMono = 210.0
                 env.setNow(1060010)
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-1", 2366)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_alchemy", "Herb Gathering triggers craft_alchemy via UNIT_SPELLCAST_START")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "Herb Gathering does not trigger crafting scene")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-2", 13262)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_enchant", "Disenchant triggers craft_enchant via UNIT_SPELLCAST_START")
+                ns.Hooks.HandleEvent("TRADE_SKILL_CRAFT_BEGIN", 2330)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_alchemy", "Alchemy recipe triggers craft_alchemy")
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
                 T.assertTrue(ns.Hooks.GetPersistentReaction() ~= "craft_alchemy", "entering combat immediately clears crafting scene")
 
