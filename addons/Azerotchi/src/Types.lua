@@ -8,7 +8,7 @@
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"
----@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"
+---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"|"desert"|"jungle"|"spooky"|"volcanic"|"coastal"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
 ---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"|"campfire"
@@ -18,7 +18,7 @@
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
 ---@alias AzerotchiLogKind "milestone"|"mood"|"care"|"world"
 ---@alias AzerotchiLogFilter "all"|"milestone"|"mood_care"|"world"
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnGathering"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnGathering"|"OnBackdropDiscovered"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -101,6 +101,7 @@
 ---@field lockPosition boolean
 ---@field combatShellMode AzerotchiCombatShellMode
 ---@field combatGearEnabled boolean
+---@field backdropMode "auto"|AzerotchiBackdropId
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
 ---@field shellScale number
@@ -118,6 +119,7 @@
 ---@field sharedPetId? string
 ---@field lastActivePetId? string
 ---@field activeByChar table<string, string>
+---@field discoveredBackdrops table<AzerotchiBackdropId, number>
 
 ---@type AzerotchiDB?
 AzerotchiDB = nil
@@ -195,6 +197,11 @@ AzerotchiDB = nil
 ---@field AddLog fun(pet?: AzerotchiPet, kind?: AzerotchiLogKind, text?: any, reason?: any, now?: number, dedupeSec?: number): boolean
 ---@field GetLog fun(pet?: AzerotchiPet, filter?: AzerotchiLogFilter): AzerotchiLogEntry[]
 ---@field ClearLog fun(pet?: AzerotchiPet): boolean
+---@field DiscoverBackdrop fun(backdropId: AzerotchiBackdropId, now?: number): boolean
+---@field IsBackdropDiscovered fun(backdropId: AzerotchiBackdropId): boolean
+---@field GetDiscoveredBackdropCount fun(): integer, integer
+---@field GetBackdropMode fun(): "auto"|AzerotchiBackdropId
+---@field SetBackdropMode fun(mode: "auto"|AzerotchiBackdropId): boolean
 ---@field Reset fun(now?: number): AzerotchiDB
 
 ---@class AzerotchiCommandsModule
@@ -245,17 +252,25 @@ AzerotchiDB = nil
 ---@field overlayAlpha number
 ---@field overlayTint? number[]
 
+---@class AzerotchiBackdropInfo
+---@field id AzerotchiBackdropId
+---@field name string
+---@field hint string
+---@field starter? boolean
+
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, backdrops: string, overlays: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>
 ---@field ANIM_ROWS table<AzerotchiAnimRow, integer>
 ---@field OVERLAY_CELLS table<AzerotchiOverlayId, integer>
 ---@field BACKDROP_CELLS table<AzerotchiBackdropId, { col: integer, row: integer }>
+---@field BACKDROP_CATALOG AzerotchiBackdropInfo[]
 ---@field REACTIONS table<AzerotchiReactionId, AzerotchiReactionDef>
 ---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
 ---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId): string?, number, number, number, number
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
+---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
 
 ---@class AzerotchiAnimatorInstance
 ---@field species AzerotchiEggChoice
@@ -398,7 +413,8 @@ AzerotchiDB = nil
 ---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
----@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean): AzerotchiBackdropId
+---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number): AzerotchiBackdropId
+---@field ApplyEffectiveBackdrop fun(): AzerotchiBackdropId
 ---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
 ---@field ResolveCombatLoadout fun(info?: table): AzerotchiReactionId
 ---@field ResolveProfessionCategory fun(spellID?: any, profOverride?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
@@ -431,6 +447,14 @@ AzerotchiDB = nil
 ---@field PlayReaction fun(reactionId: AzerotchiReactionId, opts?: { manual?: boolean, milestone?: boolean, now?: number }): boolean
 ---@field ResetThrottleForTest fun()
 
+---@class AzerotchiBackdropUIModule
+---@field Init fun()
+---@field Show fun()
+---@field Hide fun()
+---@field Toggle fun()
+---@field Refresh fun()
+---@field IsShown fun(): boolean
+
 ---@class AzerotchiNS
 ---@field Events AzerotchiEventsModule
 ---@field Species AzerotchiSpeciesModule
@@ -446,6 +470,7 @@ AzerotchiDB = nil
 ---@field AdoptionUI AzerotchiAdoptionUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule
 ---@field JournalUI AzerotchiJournalUIModule
+---@field BackdropUI AzerotchiBackdropUIModule
 ---@field SettingsUI AzerotchiSettingsUIModule
 ---@field Hooks AzerotchiHooksModule
 ---@field Commands AzerotchiCommandsModule

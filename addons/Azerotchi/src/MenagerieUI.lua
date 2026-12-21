@@ -119,6 +119,12 @@ function MenagerieUI.Init()
         MenagerieUI.Hide()
     end)
 
+    local sceneryBtn = ns.ThemeUI.CreateButton(frame, 68, 20, "Scenery", "default", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.BackdropUI then ns.BackdropUI.Toggle() end
+    end)
+    sceneryBtn:SetPoint("RIGHT", headerBg, "RIGHT", -32, 0)
+
     emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyLabel:SetPoint("TOP", frame, "TOP", 0, -60)
     emptyLabel:SetText("Your Menagerie is empty. Adopt an egg below!")

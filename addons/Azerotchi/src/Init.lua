@@ -313,6 +313,17 @@ local function registerEventSubscribers()
         ns.Store.AddLog(pet, "world", "Helped gather (" .. (gatherLabel or "Gathering") .. ")", reason or "Gathered resources", ts, 600)
     end)
 
+    E.On("OnBackdropDiscovered", function(pet, backdropId, info, ts)
+        local label = (info and info.name) or tostring(backdropId)
+        if pet then
+            ns.Print(pet.name .. " discovered the " .. label .. " backdrop!")
+            ns.Store.AddLog(pet, "milestone", "Discovered " .. label .. " scenery", "New travel backdrop unlocked", ts)
+        end
+        if ns.BackdropUI and ns.BackdropUI.IsShown() then
+            ns.BackdropUI.Refresh()
+        end
+    end)
+
     E.On("OnLevelUp", function(pet, level, ts)
         local reason = level and ("Reached Level " .. tostring(level)) or "Ding!"
         ns.Store.AddLog(pet, "milestone", "Celebrated your level up!", reason, ts)

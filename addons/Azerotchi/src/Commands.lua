@@ -209,6 +209,13 @@ function Commands.Handle(msg)
         return
     end
 
+    if cmd == "scenery" or cmd == "backdrops" or cmd == "backdrop" then
+        if ns.BackdropUI then
+            ns.BackdropUI.Toggle()
+        end
+        return
+    end
+
     if cmd == "list" then
         local pets = ns.Store.ListPets()
         if #pets == 0 then
