@@ -167,10 +167,13 @@ function BackdropUI.Refresh()
         titleFS:SetText("Travel Scenery (" .. tostring(discovered) .. " / " .. tostring(total) .. ")")
     end
     if autoBtn then
-        if mode == "auto" then
-            autoBtn:SetText("|cffffe270Auto (Follow Current Map) — Active|r")
-        else
-            autoBtn:SetText("Auto (Follow Current Map)")
+        local autoText = (mode == "auto")
+            and "|cffffe270Auto (Follow Current Map) — Active|r"
+            or "Auto (Follow Current Map)"
+        if autoBtn._txt then
+            autoBtn._txt:SetText(autoText)
+        elseif autoBtn.SetText then
+            autoBtn:SetText(autoText)
         end
     end
 

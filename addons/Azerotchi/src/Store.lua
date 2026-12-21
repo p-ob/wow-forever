@@ -381,6 +381,9 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local spInfo = (speciesChoice ~= "mystery") and ns.Species.Get(speciesChoice) or nil
     local eggReason = (speciesChoice == "mystery") and "Mystery Egg" or ((spInfo and spInfo.eggName) or "Companion Egg")
     Store.AddLog(pet, "milestone", "Adopted as an egg", eggReason, ts)
+    if ns.Hooks and ns.Hooks.CheckCurrentBiomeDiscovery then
+        ns.Hooks.CheckCurrentBiomeDiscovery(ts)
+    end
 
     return pet
 end
@@ -429,6 +432,9 @@ function Store.SetActivePet(petId, now, charKey)
         db.activeByChar[key] = petId
     end
     db.lastActivePetId = target.id
+    if ns.Hooks and ns.Hooks.CheckCurrentBiomeDiscovery then
+        ns.Hooks.CheckCurrentBiomeDiscovery(ts)
+    end
     return true
 end
 

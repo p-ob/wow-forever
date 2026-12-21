@@ -413,7 +413,8 @@ AzerotchiDB = nil
 ---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
----@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number): AzerotchiBackdropId
+---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number, subZoneText?: string): AzerotchiBackdropId
+---@field CheckCurrentBiomeDiscovery fun(now?: number): boolean
 ---@field ApplyEffectiveBackdrop fun(): AzerotchiBackdropId
 ---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
 ---@field ResolveCombatLoadout fun(info?: table): AzerotchiReactionId

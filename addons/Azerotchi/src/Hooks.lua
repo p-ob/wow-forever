@@ -81,7 +81,6 @@ local DESERT_ZONE_PATTERNS = {
     "orgrimmar",
     "desolace",
     "uldum",
-    "blasted lands",
 }
 
 local JUNGLE_ZONE_PATTERNS = {
@@ -113,6 +112,15 @@ local VOLCANIC_ZONE_PATTERNS = {
     "blackrock",
     "molten",
     "mount hyjal",
+    "blasted lands",
+}
+
+local COASTAL_SUBZONE_PATTERNS = {
+    "booty bay",
+    "theramore",
+    "ratchet",
+    "menethil",
+    "auberdine",
 }
 
 local COASTAL_ZONE_PATTERNS = {
@@ -502,13 +510,19 @@ end
 ---@param resting? boolean
 ---@param inInstance? boolean
 ---@param uiMapID? number
+---@param subZoneText? string
 ---@return AzerotchiBackdropId
-function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID)
+function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
     if inInstance then
         return "dungeon"
     end
     if resting then
         return "inn"
+    end
+    if not isSecret(subZoneText) and type(subZoneText) == "string" and subZoneText ~= "" then
+        if matchesAnyPattern(string.lower(subZoneText), COASTAL_SUBZONE_PATTERNS) then
+            return "coastal"
+        end
     end
     if not isSecret(uiMapID) and type(uiMapID) == "number" then
         local byMap = UI_MAP_BIOMES[uiMapID]
@@ -526,6 +540,31 @@ function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID)
         if matchesAnyPattern(lower, COASTAL_ZONE_PATTERNS) then return "coastal" end
     end
     return "forest"
+end
+
+---Retries first-time backdrop discovery for the cached current biome when an active companion is present.
+---@param now? number
+---@return boolean
+function Hooks.CheckCurrentBiomeDiscovery(now)
+    local biome = state.currentMapBiome
+    if not biome then
+        return false
+    end
+    local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    if not pet or not ns.Store.DiscoverBackdrop then
+        return false
+    end
+    local ts = now or ns.Store.Now()
+    if ns.Store.DiscoverBackdrop(biome, ts) then
+        local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(biome)
+        awardGrowth(15, "travel", ts)
+        triggerVisual("happy", 3.5)
+        if ns.Events then
+            ns.Events.Emit("OnBackdropDiscovered", pet, biome, info, ts)
+        end
+        return true
+    end
+    return false
 end
 
 ---Applies either the player's pinned backdrop or the live current-map biome to ShellUI.
@@ -1021,21 +1060,9 @@ function Hooks.UpdateInstanceAndZone()
         end
     end
 
-    local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance, uiMapID)
+    local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance, uiMapID, subZoneText)
     state.currentMapBiome = biome
-
-    local pet = ns.Store.GetActivePet()
-    if pet and ns.Store.DiscoverBackdrop then
-        local now = ns.Store.Now()
-        if ns.Store.DiscoverBackdrop(biome, now) then
-            local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(biome)
-            awardGrowth(15, "travel", now)
-            triggerVisual("happy", 3.5)
-            if ns.Events then
-                ns.Events.Emit("OnBackdropDiscovered", pet, biome, info, now)
-            end
-        end
-    end
+    Hooks.CheckCurrentBiomeDiscovery()
 
     Hooks.ApplyEffectiveBackdrop()
     if ns.RoamUI then

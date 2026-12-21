@@ -2605,6 +2605,26 @@ return function(T)
                 ns.BackdropUI.Hide()
                 T.assertFalse(ns.BackdropUI.IsShown(), "BackdropUI hides cleanly")
 
+                -- 6. Copilot review regressions:
+                -- (a) Blasted Lands resolves consistently to volcanic via both uiMapID 1419 and zone-name fallback
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Blasted Lands", false, false, 1419), "volcanic", "Blasted Lands uiMapID -> volcanic")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Blasted Lands", false, false, nil), "volcanic", "Blasted Lands name fallback -> volcanic")
+
+                -- (b) Coastal subzone override (Booty Bay inside STV 1434) resolves to coastal outside resting
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Stranglethorn Vale", false, false, 1434, "Booty Bay"), "coastal", "Booty Bay subzone overrides STV map to coastal")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Stranglethorn Vale", true, false, 1434, "Booty Bay"), "inn", "resting still takes priority over coastal subzone")
+
+                -- (c) Entering a biome with no active pet then adopting retries discovery immediately
+                local ns2 = loadAzerotchi({ now = 1081000 })
+                ns2.Hooks.ResetStateForTest()
+                _G.C_Map = { GetBestMapForUnit = function() return 1427 end } -- Searing Gorge -> volcanic
+                _G.GetRealZoneText = function() return "Searing Gorge" end
+                _G.GetSubZoneText = function() return "Thorium Point" end
+                ns2.Hooks.UpdateInstanceAndZone()
+                T.assertFalse(ns2.Store.IsBackdropDiscovered("volcanic"), "no discovery while no active pet")
+                ns2.Store.AdoptEgg("whelpling", "Cinder", 1081005)
+                T.assertTrue(ns2.Store.IsBackdropDiscovered("volcanic"), "adopting a companion in Searing Gorge immediately unlocks volcanic")
+
                 _G.C_Map = nil
                 _G.GetRealZoneText = nil
                 _G.GetSubZoneText = nil
