@@ -215,6 +215,31 @@ local function adoptChoice(choice)
     ns.Print("Adopted " .. pet.name .. "! Keep adventuring to help your egg hatch.")
 end
 
+local function showRowTooltip(row)
+    ---@type table?
+    local it = row and row.item or nil
+    if not GameTooltip or not it or not row.button then
+        return
+    end
+    GameTooltip:SetOwner(row.button, "ANCHOR_RIGHT")
+    GameTooltip:SetText(it.title, 1, 0.88, 0.45)
+    if it.isMystery then
+        GameTooltip:AddLine("Affinity: Dynamic (based on combat, questing, fishing & travel)", 0.78, 0.68, 0.96, true)
+    elseif it.isAffinity then
+        GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. " (Your Racial Affinity!)", 1, 0.84, 0.35, true)
+    else
+        local fText = it.faction and (" — " .. it.faction) or ""
+        GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. fText, 0.80, 0.84, 0.90, true)
+    end
+    GameTooltip:AddLine(it.subtitle, 0.92, 0.90, 0.86, true)
+    if row.choice == selectedChoice then
+        GameTooltip:AddLine("|cff6ee87aSelected — click Adopt below to claim this egg.|r", 1, 1, 1, true)
+    else
+        GameTooltip:AddLine("|cff6ee87aClick to select this egg.|r", 1, 1, 1, true)
+    end
+    GameTooltip:Show()
+end
+
 ---@param parent any
 ---@param slotIndex integer
 ---@return table row
@@ -272,29 +297,8 @@ local function createListRow(parent, slotIndex)
         end
     end)
 
-    btn:SetScript("OnEnter", function(self)
-        ---@type table?
-        local it = row.item
-        if not GameTooltip or not it then
-            return
-        end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(it.title, 1, 0.88, 0.45)
-        if it.isMystery then
-            GameTooltip:AddLine("Affinity: Dynamic (based on combat, questing, fishing & travel)", 0.78, 0.68, 0.96, true)
-        elseif it.isAffinity then
-            GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. " (Your Racial Affinity!)", 1, 0.84, 0.35, true)
-        else
-            local fText = it.faction and (" — " .. it.faction) or ""
-            GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. fText, 0.80, 0.84, 0.90, true)
-        end
-        GameTooltip:AddLine(it.subtitle, 0.92, 0.90, 0.86, true)
-        if row.choice == selectedChoice then
-            GameTooltip:AddLine("|cff6ee87aSelected — click Adopt below to claim this egg.|r", 1, 1, 1, true)
-        else
-            GameTooltip:AddLine("|cff6ee87aClick to select this egg.|r", 1, 1, 1, true)
-        end
-        GameTooltip:Show()
+    btn:SetScript("OnEnter", function()
+        showRowTooltip(row)
     end)
 
     btn:SetScript("OnLeave", function()
@@ -388,32 +392,42 @@ function AdoptionUI.Init()
     frame._scrollTrack = scrollBar
 
     local isDraggingScroll = false
-    local function updateScrollFromCursor()
-        local maxOffset = math.max(0, #orderedChoices - VISIBLE_ROWS)
-        if maxOffset == 0 then
-            return
-        end
-        if type(GetCursorPosition) ~= "function" or not scrollBar.GetTop or not scrollBar.GetBottom then
-            return
+    local dragGrabOffset = nil
+    local function getCursorY()
+        if type(GetCursorPosition) ~= "function" then
+            return nil
         end
         local scale = (scrollBar.GetEffectiveScale and scrollBar:GetEffectiveScale()) or 1
         if scale <= 0 then
             scale = 1
         end
         local _, cy = GetCursorPosition()
-        cy = cy / scale
+        return cy / scale
+    end
+    local function updateScrollFromCursor()
+        local maxOffset = math.max(0, #orderedChoices - VISIBLE_ROWS)
+        if maxOffset == 0 then
+            return
+        end
+        if not scrollBar.GetTop or not scrollBar.GetBottom then
+            return
+        end
+        local cy = getCursorY()
+        if not cy then
+            return
+        end
         local top = scrollBar:GetTop()
         local bottom = scrollBar:GetBottom()
         if not top or not bottom or top <= bottom then
             return
         end
         local thumbH = (scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
-        local halfThumb = thumbH * 0.5
-        local usableTop = top - halfThumb
-        local usableBottom = bottom + halfThumb
+        local grab = dragGrabOffset or (thumbH * 0.5)
+        local travel = (top - bottom) - thumbH
         local frac = 0
-        if usableTop > usableBottom then
-            frac = (usableTop - cy) / (usableTop - usableBottom)
+        if travel > 0 then
+            local targetThumbTop = cy + grab
+            frac = (top - targetThumbTop) / travel
         else
             frac = (top - cy) / (top - bottom)
         end
@@ -446,7 +460,18 @@ function AdoptionUI.Init()
         if scrollThumb then
             scrollThumb:SetColorTexture(0.86, 0.68, 0.34, 1.0)
         end
-        updateScrollFromCursor()
+        local cy = getCursorY()
+        local tTop = scrollThumb and scrollThumb.GetTop and scrollThumb:GetTop() or nil
+        local tBot = scrollThumb and scrollThumb.GetBottom and scrollThumb:GetBottom() or nil
+        if cy and tTop and tBot and cy <= tTop and cy >= tBot then
+            -- Grabbed inside the thumb: preserve exact cursor offset so the thumb never jumps
+            dragGrabOffset = tTop - cy
+        else
+            -- Clicked on the empty track: center the thumb on the clicked point
+            local thumbH = (scrollThumb and scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
+            dragGrabOffset = thumbH * 0.5
+            updateScrollFromCursor()
+        end
         scrollBar:SetScript("OnUpdate", function()
             if isDraggingScroll then
                 updateScrollFromCursor()
@@ -458,6 +483,7 @@ function AdoptionUI.Init()
             return
         end
         isDraggingScroll = false
+        dragGrabOffset = nil
         scrollBar:SetScript("OnUpdate", nil)
         if scrollThumb then
             scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
@@ -614,6 +640,21 @@ function AdoptionUI.Refresh()
         scrollThumb:SetPoint("TOP", frame._scrollTrack, "TOP", 0, topY)
     end
 
+    -- Refresh tooltip if a list row currently owns it (e.g. after mouse-wheel scroll or selection change)
+    if GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown() and GameTooltip.IsOwned then
+        for i = 1, VISIBLE_ROWS do
+            local row = speciesRows[i]
+            if row and row.button and GameTooltip:IsOwned(row.button) then
+                if row.item then
+                    showRowTooltip(row)
+                else
+                    GameTooltip:Hide()
+                end
+                break
+            end
+        end
+    end
+
     syncPlaceholder()
 end
 
@@ -682,7 +723,8 @@ end
 ---@param opts? { adoptAfter?: boolean, pet?: AzerotchiPet }
 function AdoptionUI.PromptRelease(opts)
     opts = opts or {}
-    local pet = opts.pet or ns.Store.GetActivePet()
+    local owned = ns.Store.ListPets()
+    local pet = opts.pet or ns.Store.GetActivePet() or owned[1]
     if not pet then
         if opts.adoptAfter then
             AdoptionUI.Show()
@@ -727,7 +769,8 @@ function AdoptionUI.IsReleasePromptShown()
 end
 
 function AdoptionUI.Show()
-    local existing = ns.Store.GetActivePet()
+    local owned = ns.Store.ListPets()
+    local existing = ns.Store.GetActivePet() or owned[1]
     if existing then
         AdoptionUI.PromptRelease({ adoptAfter = true, pet = existing })
         return
