@@ -260,6 +260,13 @@ AzerotchiDB = nil
 ---@class AzerotchiAnimatorModule
 ---@field Create fun(opts?: { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }): AzerotchiAnimatorInstance
 
+---@class AzerotchiThemeUIModule
+---@field PALETTE table<string, number[]>
+---@field ApplyPanelChrome fun(frame: any, opts?: { headerHeight?: number, rivets?: boolean }): any?
+---@field ApplyCardChrome fun(card: any, isMystery?: boolean): any, any
+---@field CreateCloseButton fun(parent: any, headerAnchor: any, onClose: fun()): any
+---@field CreateButton fun(parent: any, w: number, h: number, label: string, variant?: "default"|"primary"|"danger"|"tab", onClick?: fun()): any
+
 ---@class AzerotchiShellUIModule
 ---@field Init fun()
 ---@field SetBackdrop fun(backdropId: AzerotchiBackdropId)
@@ -405,6 +412,7 @@ AzerotchiDB = nil
 ---@field Animator AzerotchiAnimatorModule
 ---@field Sound AzerotchiSoundModule
 ---@field Store AzerotchiStoreModule
+---@field ThemeUI AzerotchiThemeUIModule
 ---@field ShellUI AzerotchiShellUIModule
 ---@field MinimapButton AzerotchiMinimapButtonModule
 ---@field RoamUI AzerotchiRoamUIModule

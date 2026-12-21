@@ -402,12 +402,12 @@ local function buildRoamFrame()
 
     local bBorder = bubbleFrame:CreateTexture(nil, "BACKGROUND")
     bBorder:SetAllPoints(bubbleFrame)
-    bBorder:SetColorTexture(0.85, 0.64, 0.23, 0.95)
+    bBorder:SetColorTexture(0.72, 0.54, 0.22, 0.96)
 
     local bInner = bubbleFrame:CreateTexture(nil, "BORDER")
     bInner:SetPoint("TOPLEFT", bubbleFrame, "TOPLEFT", 1, -1)
     bInner:SetPoint("BOTTOMRIGHT", bubbleFrame, "BOTTOMRIGHT", -1, 1)
-    bInner:SetColorTexture(0.10, 0.14, 0.23, 0.96)
+    bInner:SetColorTexture(0.10, 0.08, 0.065, 0.96)
 
     bubbleText = bubbleFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     bubbleText:SetPoint("CENTER", bubbleFrame, "CENTER", 0, 0)

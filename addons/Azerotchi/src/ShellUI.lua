@@ -99,9 +99,14 @@ local function createNeedPip(parent, x, y, label, r, g, b)
     holder:SetSize(28, 10)
     holder:SetPoint("CENTER", parent, "CENTER", x, y)
 
+    local border = holder:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints(holder)
+    border:SetColorTexture(0.56, 0.41, 0.18, 0.92)
+
     local bg = holder:CreateTexture(nil, "ARTWORK")
-    bg:SetAllPoints(holder)
-    bg:SetColorTexture(0.08, 0.10, 0.16, 0.85)
+    bg:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
+    bg:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
+    bg:SetColorTexture(0.09, 0.07, 0.055, 0.92)
 
     local fill = holder:CreateTexture(nil, "OVERLAY")
     fill:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
@@ -233,17 +238,10 @@ local function ensureContextMenu()
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
 
-    local border = menu:CreateTexture(nil, "BACKGROUND")
-    border:SetAllPoints(menu)
-    border:SetColorTexture(0.85, 0.64, 0.23, 0.96)
-
-    local bg = menu:CreateTexture(nil, "BORDER")
-    bg:SetPoint("TOPLEFT", menu, "TOPLEFT", 2, -2)
-    bg:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -2, 2)
-    bg:SetColorTexture(0.09, 0.13, 0.22, 0.97)
+    local headerBg = ns.ThemeUI.ApplyPanelChrome(menu, { headerHeight = 22, rivets = false })
 
     local header = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    header:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, -8)
+    header:SetPoint("LEFT", headerBg, "LEFT", 8, 0)
     header:SetText("Azerotchi")
 
     menu:SetScript("OnHide", function()
@@ -334,8 +332,8 @@ function ShellUI.ToggleContextMenu(anchorFrame)
     }
 
     local rowH = 22
-    local menuW = 166
-    local topOffset = 24
+    local menuW = 172
+    local topOffset = 29
     for i = 1, #items do
         local row = contextMenuRows[i]
         if not row then
@@ -439,21 +437,14 @@ local function buildBadgeFrame()
     applySavedPosition(f)
     makeDraggable(f)
 
-    local border = f:CreateTexture(nil, "BACKGROUND")
-    border:SetAllPoints(f)
-    border:SetColorTexture(0.85, 0.64, 0.23, 0.95)
-
-    local inner = f:CreateTexture(nil, "BORDER")
-    inner:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -2)
-    inner:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
-    inner:SetColorTexture(0.11, 0.16, 0.26, 0.95)
+    ns.ThemeUI.ApplyPanelChrome(f, { rivets = false })
 
     badgeIconTex = f:CreateTexture(nil, "ARTWORK")
     badgeIconTex:SetSize(24, 24)
-    badgeIconTex:SetPoint("LEFT", f, "LEFT", 6, 0)
+    badgeIconTex:SetPoint("LEFT", f, "LEFT", 7, 0)
     local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("badge_egg")
     if oTex then
-        badgeIconTex:SetTexture(oTex)
+        badgeIconTex:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
         badgeIconTex:SetTexCoord(ou1, ou2, ov1, ov2)
     end
 

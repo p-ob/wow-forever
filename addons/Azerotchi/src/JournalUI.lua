@@ -11,10 +11,10 @@ local ROW_HEIGHT = 36
 local ROW_GAP = 4
 
 local KIND_COLORS = {
-    milestone = { 0.95, 0.78, 0.28 },
-    mood = { 0.94, 0.45, 0.56 },
-    care = { 0.38, 0.84, 0.52 },
-    world = { 0.42, 0.76, 0.96 },
+    milestone = { 0.96, 0.78, 0.28 },
+    mood = { 0.90, 0.42, 0.48 },
+    care = { 0.36, 0.80, 0.46 },
+    world = { 0.48, 0.76, 0.92 },
 }
 
 local FILTER_DEFS = {
@@ -84,19 +84,17 @@ end
 ---@param index integer
 ---@return table
 local function createEntryRow(parent, index)
-    local y = -76 - ((index - 1) * (ROW_HEIGHT + ROW_GAP))
+    local y = -82 - ((index - 1) * (ROW_HEIGHT + ROW_GAP))
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(392, ROW_HEIGHT)
     row:SetPoint("TOP", parent, "TOP", 0, y)
 
-    local bg = row:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(row)
-    bg:SetColorTexture(0.13, 0.19, 0.31, 0.90)
+    local bg = ns.ThemeUI.ApplyCardChrome(row, false)
 
     local accent = row:CreateTexture(nil, "ARTWORK")
-    accent:SetSize(4, ROW_HEIGHT - 4)
-    accent:SetPoint("LEFT", row, "LEFT", 2, 0)
-    accent:SetColorTexture(0.95, 0.78, 0.28, 1)
+    accent:SetSize(3, ROW_HEIGHT - 6)
+    accent:SetPoint("LEFT", row, "LEFT", 3, 0)
+    accent:SetColorTexture(0.96, 0.78, 0.28, 1)
 
     local timeFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     timeFS:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -5)
@@ -128,7 +126,7 @@ function JournalUI.Init()
         return
     end
     frame = CreateFrame("Frame", "AzerotchiJournalFrame", UIParent)
-    frame:SetSize(420, 396)
+    frame:SetSize(420, 404)
     frame:SetPoint("CENTER", UIParent, "CENTER", 20, 20)
     if frame.SetFrameStrata then
         frame:SetFrameStrata("DIALOG")
@@ -158,20 +156,7 @@ function JournalUI.Init()
         table.insert(UISpecialFrames, "AzerotchiJournalFrame")
     end
 
-    local outer = frame:CreateTexture(nil, "BACKGROUND")
-    outer:SetAllPoints(frame)
-    outer:SetColorTexture(0.85, 0.64, 0.23, 0.96)
-
-    local inner = frame:CreateTexture(nil, "BORDER")
-    inner:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
-    inner:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
-    inner:SetColorTexture(0.10, 0.14, 0.23, 0.97)
-
-    local headerBg = frame:CreateTexture(nil, "ARTWORK")
-    headerBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
-    headerBg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
-    headerBg:SetHeight(40)
-    headerBg:SetColorTexture(0.16, 0.24, 0.39, 0.96)
+    local headerBg = ns.ThemeUI.ApplyPanelChrome(frame, { headerHeight = 42, rivets = true })
 
     petIcon = frame:CreateTexture(nil, "OVERLAY")
     petIcon:SetSize(28, 28)
@@ -186,48 +171,26 @@ function JournalUI.Init()
     subFS:SetPoint("BOTTOMLEFT", petIcon, "BOTTOMRIGHT", 8, 0)
     subFS:SetJustifyH("LEFT")
 
-    local closeBtn = CreateFrame("Button", nil, frame)
-    closeBtn:SetSize(22, 22)
-    closeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -8, 0)
-    local closeTxt = closeBtn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    closeTxt:SetPoint("CENTER", closeBtn, "CENTER", 0, 0)
-    closeTxt:SetText("X")
-    closeBtn:SetScript("OnClick", function()
+    ns.ThemeUI.CreateCloseButton(frame, headerBg, function()
         JournalUI.Hide()
     end)
 
-    -- Filter pills row
+    -- Filter tabs row
     filterButtons = {}
     local curX = 14
     for i = 1, #FILTER_DEFS do
         local def = FILTER_DEFS[i]
-        local btn = CreateFrame("Button", nil, frame)
-        btn:SetSize(def.width, 22)
-        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", curX, -48)
-        curX = curX + def.width + 6
-
-        local bg = btn:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints(btn)
-        bg:SetColorTexture(0.14, 0.21, 0.34, 0.92)
-
-        local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints(btn)
-        hl:SetColorTexture(0.95, 0.82, 0.42, 0.18)
-
-        local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        txt:SetText(def.label)
-
-        btn:SetScript("OnClick", function()
+        local btn = ns.ThemeUI.CreateButton(frame, def.width, 22, def.label, "tab", function()
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             JournalUI.SetFilter(def.id)
         end)
-
-        filterButtons[def.id] = { btn = btn, bg = bg, txt = txt }
+        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", curX, -53)
+        curX = curX + def.width + 6
+        filterButtons[def.id] = { btn = btn }
     end
 
     emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    emptyLabel:SetPoint("TOP", frame, "TOP", 0, -140)
+    emptyLabel:SetPoint("TOP", frame, "TOP", 0, -148)
     emptyLabel:SetText("No journal entries yet. Go adventure with your companion!")
 
     entryRows = {}
@@ -236,19 +199,7 @@ function JournalUI.Init()
     end
 
     -- Footer controls: Clear Log + scroll indicator + Newer/Older buttons
-    clearBtn = CreateFrame("Button", nil, frame)
-    clearBtn:SetSize(78, 22)
-    clearBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 12)
-    local clearBg = clearBtn:CreateTexture(nil, "BACKGROUND")
-    clearBg:SetAllPoints(clearBtn)
-    clearBg:SetColorTexture(0.36, 0.17, 0.22, 0.95)
-    local clearHl = clearBtn:CreateTexture(nil, "HIGHLIGHT")
-    clearHl:SetAllPoints(clearBtn)
-    clearHl:SetColorTexture(1, 0.55, 0.55, 0.18)
-    local clearTxt = clearBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    clearTxt:SetPoint("CENTER", clearBtn, "CENTER", 0, 0)
-    clearTxt:SetText("Clear Log")
-    clearBtn:SetScript("OnClick", function()
+    clearBtn = ns.ThemeUI.CreateButton(frame, 80, 22, "Clear Log", "danger", function()
         local pet = resolvePet()
         if pet then
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
@@ -257,35 +208,20 @@ function JournalUI.Init()
             JournalUI.Refresh()
         end
     end)
+    clearBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 14)
 
     scrollLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scrollLabel:SetPoint("BOTTOM", frame, "BOTTOM", -10, 17)
+    scrollLabel:SetPoint("BOTTOM", frame, "BOTTOM", -10, 19)
 
-    olderBtn = CreateFrame("Button", nil, frame)
-    olderBtn:SetSize(64, 22)
-    olderBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 12)
-    local olderBg = olderBtn:CreateTexture(nil, "BACKGROUND")
-    olderBg:SetAllPoints(olderBtn)
-    olderBg:SetColorTexture(0.16, 0.24, 0.39, 0.95)
-    local olderTxt = olderBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    olderTxt:SetPoint("CENTER", olderBtn, "CENTER", 0, 0)
-    olderTxt:SetText("Older >")
-    olderBtn:SetScript("OnClick", function()
+    olderBtn = ns.ThemeUI.CreateButton(frame, 66, 22, "Older >", "default", function()
         JournalUI.SetScrollOffset(scrollOffset + VISIBLE_ROWS)
     end)
+    olderBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 14)
 
-    newerBtn = CreateFrame("Button", nil, frame)
-    newerBtn:SetSize(68, 22)
-    newerBtn:SetPoint("RIGHT", olderBtn, "LEFT", -6, 0)
-    local newerBg = newerBtn:CreateTexture(nil, "BACKGROUND")
-    newerBg:SetAllPoints(newerBtn)
-    newerBg:SetColorTexture(0.16, 0.24, 0.39, 0.95)
-    local newerTxt = newerBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    newerTxt:SetPoint("CENTER", newerBtn, "CENTER", 0, 0)
-    newerTxt:SetText("< Newer")
-    newerBtn:SetScript("OnClick", function()
+    newerBtn = ns.ThemeUI.CreateButton(frame, 70, 22, "< Newer", "default", function()
         JournalUI.SetScrollOffset(scrollOffset - VISIBLE_ROWS)
     end)
+    newerBtn:SetPoint("RIGHT", olderBtn, "LEFT", -6, 0)
 
     frame:Hide()
 end
@@ -333,11 +269,7 @@ function JournalUI.Refresh()
     local pet = resolvePet()
 
     for id, fb in pairs(filterButtons) do
-        if id == activeFilter then
-            fb.bg:SetColorTexture(0.28, 0.42, 0.64, 0.98)
-        else
-            fb.bg:SetColorTexture(0.14, 0.21, 0.34, 0.90)
-        end
+        fb.btn:SetTabActive(id == activeFilter)
     end
 
     if not pet then
@@ -375,7 +307,7 @@ function JournalUI.Refresh()
     if subFS then
         local countLabel = (totalAll == 1) and "1 entry" or (tostring(totalAll) .. " entries")
         local stageLabel = (pet.stage == "egg") and "Egg" or ((pet.stage == "adult") and "Adult" or "Baby")
-        subFS:SetText("|cff9bb4d4" .. spName .. " • " .. stageLabel .. " • " .. countLabel .. "|r")
+        subFS:SetText("|cffd2bfa0" .. spName .. " • " .. stageLabel .. " • " .. countLabel .. "|r")
     end
 
     if petIcon then
@@ -416,13 +348,13 @@ function JournalUI.Refresh()
             row.accent:SetColorTexture(col[1], col[2], col[3], 1)
             row.textFS:SetText(entry.text)
             if entry.reason and entry.reason ~= "" then
-                row.reasonFS:SetText("|cff9bb4d4" .. entry.reason .. "|r")
+                row.reasonFS:SetText("|cffcbb89d" .. entry.reason .. "|r")
                 row.reasonFS:Show()
             else
                 row.reasonFS:SetText("")
                 row.reasonFS:Hide()
             end
-            row.timeFS:SetText("|cffb9a87a" .. JournalUI.FormatRelativeTime(entry.at, now) .. "|r")
+            row.timeFS:SetText("|cffd9b56c" .. JournalUI.FormatRelativeTime(entry.at, now) .. "|r")
             row.frame:Show()
         else
             row.frame:Hide()
@@ -441,7 +373,7 @@ function JournalUI.Refresh()
         local firstIdx = scrollOffset + 1
         local lastIdx = math.min(#entries, scrollOffset + VISIBLE_ROWS)
         if scrollLabel then
-            scrollLabel:SetText("|cff9bb4d4" .. tostring(firstIdx) .. "-" .. tostring(lastIdx) .. " of " .. tostring(#entries) .. "|r")
+            scrollLabel:SetText("|cffcbb89d" .. tostring(firstIdx) .. "-" .. tostring(lastIdx) .. " of " .. tostring(#entries) .. "|r")
         end
         if newerBtn then
             if scrollOffset > 0 then newerBtn:Show() else newerBtn:Hide() end

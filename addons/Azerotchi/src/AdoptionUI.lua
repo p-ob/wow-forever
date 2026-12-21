@@ -30,32 +30,17 @@ local function createDialogChrome(parent, w, h, titleText, onClose)
         if self.StopMovingOrSizing then self:StopMovingOrSizing() end
     end)
 
-    local outer = parent:CreateTexture(nil, "BACKGROUND")
-    outer:SetAllPoints(parent)
-    outer:SetColorTexture(0.85, 0.64, 0.23, 0.96)
+    if type(UISpecialFrames) == "table" then
+        table.insert(UISpecialFrames, "AzerotchiAdoptionFrame")
+    end
 
-    local inner = parent:CreateTexture(nil, "BORDER")
-    inner:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2)
-    inner:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 2)
-    inner:SetColorTexture(0.10, 0.14, 0.23, 0.97)
-
-    local headerBg = parent:CreateTexture(nil, "ARTWORK")
-    headerBg:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2)
-    headerBg:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -2)
-    headerBg:SetHeight(30)
-    headerBg:SetColorTexture(0.16, 0.24, 0.39, 0.96)
+    local headerBg = ns.ThemeUI.ApplyPanelChrome(parent, { headerHeight = 32, rivets = true })
 
     local title = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("LEFT", headerBg, "LEFT", 12, 0)
     title:SetText(titleText)
 
-    local closeBtn = CreateFrame("Button", nil, parent)
-    closeBtn:SetSize(22, 22)
-    closeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -6, 0)
-    local closeTxt = closeBtn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    closeTxt:SetPoint("CENTER", closeBtn, "CENTER", 0, 0)
-    closeTxt:SetText("X")
-    closeBtn:SetScript("OnClick", onClose)
+    ns.ThemeUI.CreateCloseButton(parent, headerBg, onClose)
 
     return headerBg
 end
@@ -114,23 +99,17 @@ local function createEggCard(parent, y, choice, title, subtitle, isMystery)
     btn:SetSize(336, 52)
     btn:SetPoint("TOP", parent, "TOP", 0, y)
 
-    local bg = btn:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(btn)
-    if isMystery then
-        bg:SetColorTexture(0.22, 0.14, 0.36, 0.92)
-    else
-        bg:SetColorTexture(0.14, 0.21, 0.34, 0.90)
-    end
+    local bg = ns.ThemeUI.ApplyCardChrome(btn, isMystery)
 
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints(btn)
-    hl:SetColorTexture(0.95, 0.82, 0.42, 0.22)
+    hl:SetAllPoints(bg)
+    hl:SetColorTexture(0.96, 0.80, 0.38, 0.18)
 
     local icon = btn:CreateTexture(nil, "ARTWORK")
     icon:SetSize(34, 34)
     icon:SetPoint("LEFT", btn, "LEFT", 8, 0)
     local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(choice, 4)
-    icon:SetTexture(eTex)
+    icon:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
     icon:SetTexCoord(u1, u2, v1, v2)
 
     local titleFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -179,9 +158,13 @@ function AdoptionUI.Init()
     if nameInput.SetAutoFocus then nameInput:SetAutoFocus(false) end
     if nameInput.SetMaxLetters then nameInput:SetMaxLetters(20) end
     if nameInput.SetFontObject then nameInput:SetFontObject("GameFontHighlightSmall") end
-    local inputBg = nameInput:CreateTexture(nil, "BACKGROUND")
-    inputBg:SetAllPoints(nameInput)
-    inputBg:SetColorTexture(0.06, 0.08, 0.13, 0.95)
+    local inputBorder = nameInput:CreateTexture(nil, "BACKGROUND")
+    inputBorder:SetAllPoints(nameInput)
+    inputBorder:SetColorTexture(0.42, 0.31, 0.15, 0.92)
+    local inputBg = nameInput:CreateTexture(nil, "BORDER")
+    inputBg:SetPoint("TOPLEFT", nameInput, "TOPLEFT", 1, -1)
+    inputBg:SetPoint("BOTTOMRIGHT", nameInput, "BOTTOMRIGHT", -1, 1)
+    inputBg:SetColorTexture(0.055, 0.045, 0.038, 0.97)
     nameInput:SetScript("OnEscapePressed", function(self)
         if self.ClearFocus then self:ClearFocus() end
     end)
