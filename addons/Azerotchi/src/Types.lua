@@ -105,6 +105,7 @@
 ---@field combatGearEnabled boolean
 ---@field backdropMode "auto"|AzerotchiBackdropId
 ---@field holidayMode AzerotchiHolidayMode
+---@field welcomeSeen boolean
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
 ---@field shellScale number
@@ -409,6 +410,12 @@ AzerotchiDB = nil
 ---@field HideReleasePrompt fun()
 ---@field IsReleasePromptShown fun(): boolean
 
+---@class AzerotchiWelcomeUIModule
+---@field Init fun()
+---@field Show fun()
+---@field Hide fun()
+---@field IsShown fun(): boolean
+
 ---@class AzerotchiMenagerieUIModule
 ---@field Init fun()
 ---@field SetPage fun(page: integer)
@@ -505,6 +512,7 @@ AzerotchiDB = nil
 ---@field MinimapButton AzerotchiMinimapButtonModule
 ---@field RoamUI AzerotchiRoamUIModule
 ---@field AdoptionUI AzerotchiAdoptionUIModule
+---@field WelcomeUI AzerotchiWelcomeUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule
 ---@field JournalUI AzerotchiJournalUIModule
 ---@field BackdropUI AzerotchiBackdropUIModule

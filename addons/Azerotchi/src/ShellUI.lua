@@ -30,6 +30,7 @@ local combatFadeAlpha = 0.35
 local screenBgTex = nil
 local petTex = nil
 local overlayTex = nil
+local emptyAdoptBtn = nil
 local nameText = nil
 local stageText = nil
 local growthBarFill = nil
@@ -563,6 +564,9 @@ local function buildShellFrame()
         if button == "RightButton" then
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             ShellUI.ToggleContextMenu(self)
+        elseif button == "LeftButton" and not ns.Store.GetActivePet() then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            if ns.AdoptionUI then ns.AdoptionUI.Show() end
         end
     end)
     f:SetScript("OnEnter", function(self)
@@ -594,6 +598,16 @@ local function buildShellFrame()
     overlayTex:SetSize(26, 26)
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
+
+    emptyAdoptBtn = ns.ThemeUI.CreateButton(screen, 102, 22, "Adopt an Egg", "primary", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.AdoptionUI then ns.AdoptionUI.Show() end
+    end)
+    emptyAdoptBtn:SetPoint("CENTER", screen, "CENTER", 0, 8)
+    emptyAdoptBtn:Hide()
+    f._emptyAdoptBtn = emptyAdoptBtn
+    f._petTex = petTex
+    f._overlayTex = overlayTex
 
     -- Bottom screen nameplate & growth bar
     local plateBg = screen:CreateTexture(nil, "ARTWORK")
@@ -709,6 +723,12 @@ local function buildShellFrame()
                 hadCareThrottle = hasThrottle
                 ShellUI.Refresh()
             end
+        end
+        local activePet = ns.Store.GetActivePet()
+        if not activePet then
+            if petTex then petTex:Hide() end
+            if overlayTex then overlayTex:Hide() end
+            return
         end
         if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
             local persistent = ns.Hooks.GetPersistentReaction()
@@ -964,14 +984,17 @@ function ShellUI.Refresh()
         renderedPetId = nil
         for i = 1, #careButtons do
             local btn = careButtons[i]
-            btn._disabled = false
+            btn._disabled = true
             if btn._icon then
-                if btn._icon.SetAlpha then btn._icon:SetAlpha(1.0) end
-                if btn._icon.SetDesaturated then btn._icon:SetDesaturated(false) end
+                if btn._icon.SetAlpha then btn._icon:SetAlpha(0.25) end
+                if btn._icon.SetDesaturated then btn._icon:SetDesaturated(true) end
             end
-            if btn._hl and btn._hl.SetAlpha then btn._hl:SetAlpha(1) end
+            if btn._hl and btn._hl.SetAlpha then btn._hl:SetAlpha(0) end
         end
-        if nameText then nameText:SetText("Adopt an Egg!") end
+        if petTex then petTex:Hide() end
+        if overlayTex then overlayTex:Hide() end
+        if emptyAdoptBtn then emptyAdoptBtn:Show() end
+        if nameText then nameText:SetText("Empty Shell") end
         if stageText then stageText:SetText("") end
         if badgeLabel then badgeLabel:SetText("Adopt an Egg") end
         if badgeIconTex then
@@ -999,10 +1022,12 @@ function ShellUI.Refresh()
             animator.species = "mystery"
             animator.stage = "egg"
             animator:SetBaseState("idle")
-            animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26)
         end
         return
     end
+
+    if emptyAdoptBtn then emptyAdoptBtn:Hide() end
+    if petTex and not roamHidden then petTex:Show() end
 
     if animator then
         if renderedPetId ~= pet.id then

@@ -20,6 +20,7 @@ ShellUI.lua
 MinimapButton.lua
 RoamUI.lua
 AdoptionUI.lua
+WelcomeUI.lua
 MenagerieUI.lua
 JournalUI.lua
 BackdropUI.lua

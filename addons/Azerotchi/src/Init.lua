@@ -376,6 +376,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.MinimapButton then ns.MinimapButton.Init() end
         if ns.RoamUI then ns.RoamUI.Init() end
         if ns.AdoptionUI then ns.AdoptionUI.Init() end
+        if ns.WelcomeUI then ns.WelcomeUI.Init() end
         if ns.MenagerieUI then ns.MenagerieUI.Init() end
         if ns.JournalUI then ns.JournalUI.Init() end
         if ns.SettingsUI then ns.SettingsUI.Init() end
@@ -397,8 +398,11 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             end
             if ns.ShellUI then ns.ShellUI.Show() end
         else
-            if ns.ShellUI then ns.ShellUI.Show() end
-            if ns.AdoptionUI then ns.AdoptionUI.Show() end
+            if not ns.Store.GetSettings().welcomeSeen and ns.WelcomeUI then
+                ns.WelcomeUI.Show()
+            else
+                if ns.ShellUI then ns.ShellUI.Show() end
+            end
         end
         startTicker()
     elseif event == "PLAYER_LOGOUT" then
