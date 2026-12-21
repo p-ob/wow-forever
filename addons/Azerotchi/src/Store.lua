@@ -81,6 +81,7 @@ local function defaultSettings()
         lockPosition = false,
         combatShellMode = "stay",
         combatGearEnabled = true,
+        backdropMode = "auto",
         showMinimapButton = true,
         minimapAngle = 195,
         shellScale = 1.0,
@@ -102,6 +103,7 @@ local function defaultDB()
         sharedPetId = nil,
         lastActivePetId = nil,
         activeByChar = {},
+        discoveredBackdrops = { forest = 1 },
     }
 end
 
@@ -164,6 +166,17 @@ local function normalizeDB(db)
     end
     if type(db.activeByChar) ~= "table" then
         db.activeByChar = {}
+    end
+    if type(db.discoveredBackdrops) ~= "table" then
+        db.discoveredBackdrops = { forest = 1 }
+    elseif not db.discoveredBackdrops.forest then
+        db.discoveredBackdrops.forest = 1
+    end
+    if db.settings.backdropMode ~= "auto" then
+        local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(db.settings.backdropMode)
+        if not info or not db.discoveredBackdrops[db.settings.backdropMode] then
+            db.settings.backdropMode = "auto"
+        end
     end
 end
 
@@ -368,6 +381,9 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local spInfo = (speciesChoice ~= "mystery") and ns.Species.Get(speciesChoice) or nil
     local eggReason = (speciesChoice == "mystery") and "Mystery Egg" or ((spInfo and spInfo.eggName) or "Companion Egg")
     Store.AddLog(pet, "milestone", "Adopted as an egg", eggReason, ts)
+    if ns.Hooks and ns.Hooks.CheckCurrentBiomeDiscovery then
+        ns.Hooks.CheckCurrentBiomeDiscovery(ts)
+    end
 
     return pet
 end
@@ -416,6 +432,9 @@ function Store.SetActivePet(petId, now, charKey)
         db.activeByChar[key] = petId
     end
     db.lastActivePetId = target.id
+    if ns.Hooks and ns.Hooks.CheckCurrentBiomeDiscovery then
+        ns.Hooks.CheckCurrentBiomeDiscovery(ts)
+    end
     return true
 end
 
@@ -591,6 +610,86 @@ function Store.ClearLog(pet)
     pet.log = {}
     if ns.JournalUI and ns.JournalUI.IsShown() and ns.JournalUI.GetPetId() == pet.id then
         ns.JournalUI.Refresh()
+    end
+    return true
+end
+
+---Marks a collectible travel backdrop as discovered account-wide. Returns true only on first-time discovery.
+---@param backdropId AzerotchiBackdropId
+---@param now? number
+---@return boolean newlyDiscovered
+function Store.DiscoverBackdrop(backdropId, now)
+    if type(backdropId) ~= "string" then
+        return false
+    end
+    local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(backdropId)
+    if not info then
+        return false
+    end
+    local db = Store.GetDB()
+    if type(db.discoveredBackdrops) ~= "table" then
+        db.discoveredBackdrops = { forest = 1 }
+    end
+    if db.discoveredBackdrops[backdropId] then
+        return false
+    end
+    db.discoveredBackdrops[backdropId] = math.floor(now or Store.Now())
+    if ns.BackdropUI and ns.BackdropUI.IsShown and ns.BackdropUI.IsShown() then
+        ns.BackdropUI.Refresh()
+    end
+    return true
+end
+
+---@param backdropId AzerotchiBackdropId
+---@return boolean
+function Store.IsBackdropDiscovered(backdropId)
+    local db = Store.GetDB()
+    if type(db.discoveredBackdrops) ~= "table" then
+        return backdropId == "forest"
+    end
+    return db.discoveredBackdrops[backdropId] ~= nil
+end
+
+---@return integer discovered
+---@return integer total
+function Store.GetDiscoveredBackdropCount()
+    local catalog = (ns.Assets and ns.Assets.BACKDROP_CATALOG) or {}
+    local count = 0
+    for i = 1, #catalog do
+        if Store.IsBackdropDiscovered(catalog[i].id) then
+            count = count + 1
+        end
+    end
+    return count, #catalog
+end
+
+---@return "auto"|AzerotchiBackdropId
+function Store.GetBackdropMode()
+    local mode = Store.GetSettings().backdropMode
+    if mode == "auto" then
+        return "auto"
+    end
+    if type(mode) == "string" and Store.IsBackdropDiscovered(mode) then
+        return mode
+    end
+    return "auto"
+end
+
+---@param mode "auto"|AzerotchiBackdropId
+---@return boolean
+function Store.SetBackdropMode(mode)
+    if mode ~= "auto" then
+        local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(mode)
+        if not info or not Store.IsBackdropDiscovered(mode) then
+            return false
+        end
+    end
+    Store.GetSettings().backdropMode = mode
+    if ns.Hooks and ns.Hooks.ApplyEffectiveBackdrop then
+        ns.Hooks.ApplyEffectiveBackdrop()
+    end
+    if ns.BackdropUI and ns.BackdropUI.IsShown and ns.BackdropUI.IsShown() then
+        ns.BackdropUI.Refresh()
     end
     return true
 end

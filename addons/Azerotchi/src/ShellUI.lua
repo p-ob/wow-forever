@@ -336,6 +336,18 @@ function ShellUI.ToggleContextMenu(anchorFrame)
             end,
         },
         {
+            label = (function()
+                if ns.Store and ns.Store.GetDiscoveredBackdropCount then
+                    local d, t = ns.Store.GetDiscoveredBackdropCount()
+                    return "Travel Scenery (" .. tostring(d) .. "/" .. tostring(t) .. ")"
+                end
+                return "Travel Scenery"
+            end)(),
+            action = function()
+                if ns.BackdropUI then ns.BackdropUI.Show() end
+            end,
+        },
+        {
             label = settings.lockPosition and "Unlock Shell Position" or "Lock Shell Position",
             action = function()
                 ShellUI.SetLocked(not settings.lockPosition)

@@ -401,13 +401,15 @@ function buildShell() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Zone-Aware & Travel Pixel Backdrops (512x256 -> 4x2 grid of 128x128)
+// 2. Zone-Aware & Travel Pixel Backdrops (512x512 -> 4x4 grid of 128x128)
 //    Row 0: forest (0,0), inn (1,0), sky (2,0), ocean (3,0)
 //    Row 1: snow (0,1), dungeon (1,1), underwater (2,1), camp (3,1)
+//    Row 2: desert (0,2), jungle (1,2), spooky (2,2), volcanic (3,2)
+//    Row 3: coastal (0,3)  [cols 1..3 reserved for seasonal/holiday backdrops]
 // ---------------------------------------------------------------------------
 
 function buildBackdrops() {
-  const c = new Canvas(512, 256);
+  const c = new Canvas(512, 512);
 
   // --- (0,0) Forest (Elwynn / Teldrassil) ---
   {
@@ -703,6 +705,168 @@ function buildBackdrops() {
     c.ellipse(ox + 68, oy + 98, 28, 14, [255, 175, 65, 85]);
     c.ellipse(ox + 68, oy + 100, 14, 7, [255, 220, 120, 110]);
   }
+
+  const drawTile = (col, row, fn) => {
+    const t = new Canvas(128, 128);
+    fn(t);
+    c.blit(t, col * 128, row * 128);
+  };
+
+  // --- (0,2) Savanna / Desert (The Barrens / Tanaris / Durotar) ---
+  drawTile(0, 2, (t) => {
+    for (let y = 0; y < 86; y++) {
+      const k = y / 86;
+      t.rect(0, y, 128, 1, [
+        Math.round(238 + k * 14),
+        Math.round(166 + k * 48),
+        Math.round(88 + k * 44),
+        255,
+      ]);
+    }
+    t.ellipse(98, 24, 12, 12, hex("#fff4b8"));
+    t.ellipse(98, 24, 18, 18, [255, 232, 130, 55]);
+    t.rect(10, 58, 42, 28, hex("#b85d34"));
+    t.rect(16, 52, 30, 8, hex("#cc6d3d"));
+    t.rect(16, 52, 30, 2, hex("#e38b54"));
+    t.rect(78, 66, 36, 20, hex("#a8522d"));
+    t.rect(0, 84, 128, 44, hex("#d99e4c"));
+    t.ellipse(34, 90, 54, 14, hex("#e8b460"));
+    t.ellipse(98, 96, 56, 15, hex("#cf9240"));
+    t.rect(0, 112, 128, 16, hex("#ba7d32"));
+    t.rect(102, 68, 4, 22, hex("#6b4222"));
+    t.ellipse(104, 64, 16, 5, hex("#598236"));
+    t.ellipse(102, 62, 12, 3, hex("#75a346"));
+    t.rect(22, 76, 4, 16, hex("#3d7d3a"));
+    t.rect(18, 80, 4, 3, hex("#3d7d3a"));
+    t.rect(18, 77, 2, 4, hex("#3d7d3a"));
+    t.rect(26, 82, 4, 3, hex("#3d7d3a"));
+    t.rect(28, 79, 2, 4, hex("#3d7d3a"));
+  });
+
+  // --- (1,2) Jungle / Tropics (Stranglethorn Vale / Un'Goro / Feralas) ---
+  drawTile(1, 2, (t) => {
+    for (let y = 0; y < 84; y++) {
+      const k = y / 84;
+      t.rect(0, y, 128, 1, [
+        Math.round(54 + k * 44),
+        Math.round(142 + k * 42),
+        Math.round(124 + k * 28),
+        255,
+      ]);
+    }
+    t.ellipse(28, 68, 38, 22, hex("#1d5c34"));
+    t.ellipse(92, 66, 44, 24, hex("#184f2c"));
+    t.rect(16, 34, 20, 56, hex("#69736b"));
+    t.rect(13, 30, 26, 6, hex("#7d877f"));
+    t.rect(18, 44, 16, 3, hex("#4b544d"));
+    t.rect(18, 58, 16, 3, hex("#4b544d"));
+    t.rect(14, 32, 10, 6, hex("#3a8f46"));
+    t.rect(24, 50, 12, 8, hex("#2d783a"));
+    t.rect(0, 0, 128, 14, hex("#164726"));
+    t.ellipse(26, 14, 26, 8, hex("#1f6134"));
+    t.ellipse(94, 14, 32, 9, hex("#1f6134"));
+    t.rect(52, 12, 2, 34, hex("#2d8040"));
+    t.rect(84, 14, 2, 26, hex("#3ca152"));
+    t.rect(112, 14, 2, 40, hex("#2d8040"));
+    t.rect(0, 86, 128, 42, hex("#276e36"));
+    t.rect(0, 86, 128, 4, hex("#46a352"));
+    t.rect(0, 112, 128, 16, hex("#1b5227"));
+    t.ellipse(106, 88, 16, 7, hex("#3ca152"));
+    t.rect(98, 96, 4, 4, hex("#ff6b8b"));
+    t.rect(38, 102, 4, 4, hex("#ffe45c"));
+  });
+
+  // --- (2,2) Spooky / Dusk & Swamp (Duskwood / Tirisfal / Plaguelands) ---
+  drawTile(2, 2, (t) => {
+    for (let y = 0; y < 86; y++) {
+      const k = y / 86;
+      t.rect(0, y, 128, 1, [
+        Math.round(34 + k * 24),
+        Math.round(28 + k * 26),
+        Math.round(62 + k * 32),
+        255,
+      ]);
+    }
+    t.ellipse(94, 26, 14, 14, [190, 220, 210, 45]);
+    t.ellipse(94, 26, 9, 9, hex("#d6ebd9"));
+    t.ellipse(92, 24, 3, 3, hex("#b3ccb8"));
+    const deadTree = (tx, ty) => {
+      t.rect(tx, ty, 6, 36, hex("#1c1724"));
+      t.line(tx + 2, ty + 10, tx - 10, ty - 4, hex("#1c1724"));
+      t.line(tx + 4, ty + 8, tx + 14, ty - 6, hex("#1c1724"));
+      t.line(tx + 3, ty + 18, tx - 8, ty + 10, hex("#1c1724"));
+    };
+    deadTree(18, 52);
+    deadTree(104, 56);
+    t.rect(0, 84, 128, 44, hex("#212b29"));
+    t.ellipse(34, 88, 46, 10, hex("#2b3b36"));
+    t.ellipse(96, 92, 48, 11, hex("#1b2422"));
+    t.ellipse(36, 98, 34, 6, [120, 225, 165, 55]);
+    t.ellipse(88, 104, 38, 7, [145, 130, 230, 50]);
+    t.rect(42, 62, 2, 2, hex("#8cffaa"));
+    t.rect(74, 54, 2, 2, hex("#b89eff"));
+    t.rect(28, 74, 2, 2, hex("#8cffaa"));
+  });
+
+  // --- (3,2) Volcanic / Ash (Searing Gorge / Burning Steppes / Blackrock) ---
+  drawTile(3, 2, (t) => {
+    for (let y = 0; y < 86; y++) {
+      const k = y / 86;
+      t.rect(0, y, 128, 1, [
+        Math.round(52 + k * 76),
+        Math.round(22 + k * 32),
+        Math.round(26 + k * 14),
+        255,
+      ]);
+    }
+    for (let r = 0; r < 48; r++) {
+      t.rect(28 - Math.round(r * 0.7), 38 + r, Math.round(r * 1.4) + 1, 1, hex("#241c21"));
+      t.rect(96 - Math.round(r * 0.8), 34 + r, Math.round(r * 1.6) + 1, 1, hex("#1c1519"));
+    }
+    t.ellipse(96, 36, 16, 6, [255, 105, 30, 75]);
+    t.rect(0, 84, 128, 44, hex("#2b2326"));
+    t.rect(0, 84, 128, 3, hex("#423538"));
+    t.ellipse(64, 102, 42, 6, hex("#ff4d1a"));
+    t.ellipse(64, 102, 32, 4, hex("#ff9e2b"));
+    t.ellipse(64, 102, 18, 2, hex("#fff099"));
+    const embers = [[20, 44], [48, 32], [72, 48], [108, 28], [60, 66], [88, 62]];
+    for (const [ex, ey] of embers) {
+      t.rect(ex, ey, 2, 2, hex("#ffae2b"));
+    }
+  });
+
+  // --- (0,3) Coastal / Harbor (Westfall / Booty Bay / Darkshore) ---
+  drawTile(0, 3, (t) => {
+    for (let y = 0; y < 64; y++) {
+      const k = y / 64;
+      t.rect(0, y, 128, 1, [
+        Math.round(82 + k * 88),
+        Math.round(174 + k * 52),
+        Math.round(238 + k * 14),
+        255,
+      ]);
+    }
+    t.ellipse(34, 20, 16, 6, hex("#ffffff"));
+    t.rect(72, 24, 3, 1, hex("#ffffff"));
+    t.rect(75, 25, 2, 1, hex("#ffffff"));
+    t.rect(77, 24, 3, 1, hex("#ffffff"));
+    t.rect(94, 46, 34, 32, hex("#b88e5a"));
+    t.rect(98, 24, 10, 24, hex("#f5f5f5"));
+    t.rect(98, 28, 10, 4, hex("#d93232"));
+    t.rect(98, 38, 10, 4, hex("#d93232"));
+    t.rect(97, 20, 12, 4, hex("#3c404a"));
+    t.rect(100, 21, 6, 3, hex("#ffe45c"));
+    t.rect(0, 64, 128, 28, hex("#2698c9"));
+    t.rect(12, 70, 16, 2, hex("#9be8ff"));
+    t.rect(54, 76, 20, 2, hex("#c2f2ff"));
+    t.rect(26, 84, 14, 2, hex("#d6f8ff"));
+    t.rect(0, 90, 128, 38, hex("#e8ca82"));
+    t.rect(0, 90, 128, 3, hex("#fff2c2"));
+    t.rect(0, 114, 128, 14, hex("#cfa863"));
+    t.rect(6, 80, 4, 20, hex("#6b4423"));
+    t.rect(24, 82, 4, 18, hex("#6b4423"));
+    t.rect(4, 84, 26, 4, hex("#8f5d32"));
+  });
 
   return c;
 }

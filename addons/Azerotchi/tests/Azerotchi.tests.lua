@@ -156,6 +156,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/JournalUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/BackdropUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/SettingsUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Hooks.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
@@ -525,8 +526,8 @@ return function(T)
                 T.assertEqual(bgTex, ns.Assets.TEXTURES.backdrops, "uses backdrops texture")
                 T.assertEqual(bgu1, 1 / 4, "dungeon col 1")
                 T.assertEqual(bgu2, 2 / 4, "dungeon col 1 end")
-                T.assertEqual(bgv1, 0.5, "dungeon row 1")
-                T.assertEqual(bgv2, 1.0, "dungeon row 1 end")
+                T.assertEqual(bgv1, 1 / 4, "dungeon row 1")
+                T.assertEqual(bgv2, 2 / 4, "dungeon row 1 end")
             end,
         },
         {
@@ -2527,6 +2528,106 @@ return function(T)
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
 
                 _G.C_UnitAuras = nil
+            end,
+        },
+        {
+            name = "Map-aware backdrops (#272) resolve uiMapID/zones, unlock persistently on travel, and support Auto vs pinned picker",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1080000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("gryphon", "Scout", 1080000)
+                pet.stage = "baby"
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- 1. All 9 collectible backdrops exist in 4x4 backdrops.tga; starter forest is pre-unlocked
+                T.assertEqual(#ns.Assets.BACKDROP_CATALOG, 9, "9 collectible travel backdrops")
+                local d0, total = ns.Store.GetDiscoveredBackdropCount()
+                T.assertEqual(d0, 1, "starts with 1 unlocked backdrop (forest)")
+                T.assertEqual(total, 9, "9 total collectible backdrops")
+                T.assertTrue(ns.Store.IsBackdropDiscovered("forest"), "forest unlocked by default")
+                T.assertFalse(ns.Store.IsBackdropDiscovered("desert"), "desert starts locked")
+                T.assertFalse(ns.Store.SetBackdropMode("desert"), "cannot pin locked backdrop")
+
+                -- 2. Map-aware resolution via uiMapID (locale-independent) and zone text fallback
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Ignored", false, false, 1446), "desert", "uiMapID 1446 (Tanaris) -> desert")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Ignored", false, false, 1434), "jungle", "uiMapID 1434 (STV) -> jungle")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Ignored", false, false, 1431), "spooky", "uiMapID 1431 (Duskwood) -> spooky")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Ignored", false, false, 1427), "volcanic", "uiMapID 1427 (Searing Gorge) -> volcanic")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Ignored", false, false, 1436), "coastal", "uiMapID 1436 (Westfall) -> coastal")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Ignored", true, false, 1446), "inn", "resting overrides map biome with inn")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Ignored", false, true, 1446), "dungeon", "instance overrides map biome with dungeon")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Tanaris", false, false, nil), "desert", "zone text fallback resolves Tanaris -> desert")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Burning Steppes", false, false, nil), "volcanic", "zone text fallback resolves volcanic")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Booty Bay", false, false, nil), "coastal", "zone text fallback resolves coastal")
+
+                -- Secret uiMapID safely falls back to zone text
+                local origSecret = _G.issecretvalue
+                _G.issecretvalue = function(v) return v == 1446 end
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Duskwood", false, false, 1446), "spooky", "secret uiMapID falls back cleanly to zone text")
+                _G.issecretvalue = origSecret
+
+                -- 3. Exploring a new zone discovers the backdrop, awards travel XP, emits OnBackdropDiscovered, and logs milestone
+                local discoveredEvents = {}
+                ns.Events.On("OnBackdropDiscovered", function(p, bid, info)
+                    discoveredEvents[#discoveredEvents + 1] = p.id .. ":" .. tostring(bid) .. ":" .. tostring(info and info.name)
+                end)
+                local xpBefore = pet.growthXP
+                _G.C_Map = { GetBestMapForUnit = function() return 1446 end } -- Tanaris -> desert
+                _G.GetRealZoneText = function() return "Tanaris" end
+                _G.GetSubZoneText = function() return "Gadgetzan" end
+                ns.Hooks.UpdateInstanceAndZone()
+                T.assertTrue(ns.Store.IsBackdropDiscovered("desert"), "desert unlocked upon visiting Tanaris")
+                T.assertEqual(#discoveredEvents, 1, "OnBackdropDiscovered fired once")
+                T.assertEqual(discoveredEvents[1], pet.id .. ":desert:The Barrens", "event payload includes biome and iconic location name")
+                T.assertTrue(pet.growthXP > xpBefore, "first-time discovery awards travel XP")
+                local msLog = ns.Store.GetLog(pet, "milestone")
+                T.assertEqual(msLog[1].text, "Discovered The Barrens scenery", "milestone recorded in Pet Journal")
+
+                -- Re-entering same zone does not double-discover
+                ns.Hooks.UpdateInstanceAndZone()
+                T.assertEqual(#discoveredEvents, 1, "already-discovered biome does not re-trigger discovery")
+
+                -- 4. Pinning unlocked backdrop overrides Auto map-follow, and switching back to Auto restores current map
+                T.assertTrue(ns.Store.SetBackdropMode("desert"), "can pin discovered desert backdrop")
+                T.assertEqual(ns.Store.GetBackdropMode(), "desert", "backdropMode persisted as desert")
+                _G.C_Map = { GetBestMapForUnit = function() return 1434 end } -- Stranglethorn -> jungle
+                _G.GetRealZoneText = function() return "Stranglethorn Vale" end
+                ns.Hooks.UpdateInstanceAndZone()
+                T.assertTrue(ns.Store.IsBackdropDiscovered("jungle"), "visiting STV still unlocks jungle while desert is pinned")
+                T.assertEqual(ns.Hooks.ApplyEffectiveBackdrop(), "desert", "pinned desert stays active when moving to jungle")
+                T.assertTrue(ns.Store.SetBackdropMode("auto"), "switching back to Auto succeeds")
+                T.assertEqual(ns.Hooks.ApplyEffectiveBackdrop(), "jungle", "Auto immediately displays live jungle biome")
+
+                -- 5. BackdropUI opens, refreshes, and toggles cleanly without error
+                ns.BackdropUI.Show()
+                T.assertTrue(ns.BackdropUI.IsShown(), "BackdropUI opens cleanly")
+                ns.BackdropUI.Hide()
+                T.assertFalse(ns.BackdropUI.IsShown(), "BackdropUI hides cleanly")
+
+                -- 6. Copilot review regressions:
+                -- (a) Blasted Lands resolves consistently to volcanic via both uiMapID 1419 and zone-name fallback
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Blasted Lands", false, false, 1419), "volcanic", "Blasted Lands uiMapID -> volcanic")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Blasted Lands", false, false, nil), "volcanic", "Blasted Lands name fallback -> volcanic")
+
+                -- (b) Coastal subzone override (Booty Bay inside STV 1434) resolves to coastal outside resting
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Stranglethorn Vale", false, false, 1434, "Booty Bay"), "coastal", "Booty Bay subzone overrides STV map to coastal")
+                T.assertEqual(ns.Hooks.ResolveBackdrop("Stranglethorn Vale", true, false, 1434, "Booty Bay"), "inn", "resting still takes priority over coastal subzone")
+
+                -- (c) Entering a biome with no active pet then adopting retries discovery immediately
+                local ns2 = loadAzerotchi({ now = 1081000 })
+                ns2.Hooks.ResetStateForTest()
+                _G.C_Map = { GetBestMapForUnit = function() return 1427 end } -- Searing Gorge -> volcanic
+                _G.GetRealZoneText = function() return "Searing Gorge" end
+                _G.GetSubZoneText = function() return "Thorium Point" end
+                ns2.Hooks.UpdateInstanceAndZone()
+                T.assertFalse(ns2.Store.IsBackdropDiscovered("volcanic"), "no discovery while no active pet")
+                ns2.Store.AdoptEgg("whelpling", "Cinder", 1081005)
+                T.assertTrue(ns2.Store.IsBackdropDiscovered("volcanic"), "adopting a companion in Searing Gorge immediately unlocks volcanic")
+
+                _G.C_Map = nil
+                _G.GetRealZoneText = nil
+                _G.GetSubZoneText = nil
             end,
         },
     })

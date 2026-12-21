@@ -106,7 +106,7 @@ Assets.OVERLAY_CELLS = {
     gather_skinning_2 = 49,
 }
 
--- Cell (col, row) in backdrops.tga (4x2 grid of 128x128).
+-- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
 ---@type table<AzerotchiBackdropId, { col: integer, row: integer }>
 Assets.BACKDROP_CELLS = {
     forest = { col = 0, row = 0 },
@@ -117,7 +117,38 @@ Assets.BACKDROP_CELLS = {
     dungeon = { col = 1, row = 1 },
     underwater = { col = 2, row = 1 },
     camp = { col = 3, row = 1 },
+    desert = { col = 0, row = 2 },
+    jungle = { col = 1, row = 2 },
+    spooky = { col = 2, row = 2 },
+    volcanic = { col = 3, row = 2 },
+    coastal = { col = 0, row = 3 },
 }
+
+-- Discoverable travel scenery collection (excludes temporary activity dioramas sky/ocean/underwater/camp).
+---@type AzerotchiBackdropInfo[]
+Assets.BACKDROP_CATALOG = {
+    { id = "forest", name = "Elwynn Forest", hint = "Starter scenery from Azeroth's lush forests.", starter = true },
+    { id = "inn", name = "Tavern Hearth", hint = "Rest inside an inn or capital city with your companion." },
+    { id = "snow", name = "Dun Morogh", hint = "Visit a snowy region like Dun Morogh or Winterspring." },
+    { id = "desert", name = "The Barrens", hint = "Explore a desert or savanna like The Barrens or Tanaris." },
+    { id = "jungle", name = "Stranglethorn Vale", hint = "Venture into a jungle like Stranglethorn Vale or Un'Goro Crater." },
+    { id = "spooky", name = "Duskwood", hint = "Brave a shadowy zone like Duskwood, Tirisfal, or Plaguelands." },
+    { id = "volcanic", name = "Blackrock Mountain", hint = "Travel to volcanic lands like Searing Gorge or Burning Steppes." },
+    { id = "coastal", name = "Westfall Coast", hint = "Stroll along the coast in Westfall, Darkshore, or Azshara." },
+    { id = "dungeon", name = "The Deadmines", hint = "Step inside a dungeon or raid instance with your companion." },
+}
+
+local BACKDROP_INFO_BY_ID = {}
+for i = 1, #Assets.BACKDROP_CATALOG do
+    local entry = Assets.BACKDROP_CATALOG[i]
+    BACKDROP_INFO_BY_ID[entry.id] = entry
+end
+
+---@param backdropId AzerotchiBackdropId
+---@return AzerotchiBackdropInfo?
+function Assets.GetBackdropInfo(backdropId)
+    return BACKDROP_INFO_BY_ID[backdropId]
+end
 
 -- Rich catalog of expressive reactions & base states so every WoW event feels distinct.
 ---@type table<AzerotchiReactionId, AzerotchiReactionDef>
@@ -539,5 +570,5 @@ end
 ---@return number v2
 function Assets.GetBackdropTexCoords(backdropId)
     local cell = Assets.BACKDROP_CELLS[backdropId] or Assets.BACKDROP_CELLS.forest
-    return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 2, (cell.row + 1) / 2
+    return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 4, (cell.row + 1) / 4
 end

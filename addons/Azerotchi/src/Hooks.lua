@@ -71,6 +71,120 @@ local SNOW_ZONE_PATTERNS = {
     "coldridge",
 }
 
+local DESERT_ZONE_PATTERNS = {
+    "barrens",
+    "durotar",
+    "tanaris",
+    "thousand needles",
+    "badlands",
+    "silithus",
+    "orgrimmar",
+    "desolace",
+    "uldum",
+}
+
+local JUNGLE_ZONE_PATTERNS = {
+    "stranglethorn",
+    "un'goro",
+    "ungoro",
+    "feralas",
+    "sholazar",
+    "zangarmarsh",
+    "zuldazar",
+}
+
+local SPOOKY_ZONE_PATTERNS = {
+    "duskwood",
+    "tirisfal",
+    "undercity",
+    "swamp of sorrows",
+    "plaguelands",
+    "deadwind",
+    "felwood",
+    "dustwallow",
+    "silverpine",
+    "shadowmoon",
+}
+
+local VOLCANIC_ZONE_PATTERNS = {
+    "searing gorge",
+    "burning steppes",
+    "blackrock",
+    "molten",
+    "mount hyjal",
+    "blasted lands",
+}
+
+local COASTAL_SUBZONE_PATTERNS = {
+    "booty bay",
+    "theramore",
+    "ratchet",
+    "menethil",
+    "auberdine",
+}
+
+local COASTAL_ZONE_PATTERNS = {
+    "westfall",
+    "booty bay",
+    "darkshore",
+    "azshara",
+    "wetlands",
+    "theramore",
+    "ratchet",
+    "menethil",
+    "auberdine",
+}
+
+-- Classic / Forever uiMapID -> biome backdrop lookup (locale-independent).
+local UI_MAP_BIOMES = {
+    [1426] = "snow",     -- Dun Morogh
+    [1452] = "snow",     -- Winterspring
+    [1416] = "snow",     -- Alterac Mountains
+    [1455] = "snow",     -- Ironforge
+    [1411] = "desert",   -- Durotar
+    [1413] = "desert",   -- The Barrens
+    [1441] = "desert",   -- Thousand Needles
+    [1446] = "desert",   -- Tanaris
+    [1418] = "desert",   -- Badlands
+    [1451] = "desert",   -- Silithus
+    [1443] = "desert",   -- Desolace
+    [1454] = "desert",   -- Orgrimmar
+    [1434] = "jungle",   -- Stranglethorn Vale
+    [1449] = "jungle",   -- Un'Goro Crater
+    [1444] = "jungle",   -- Feralas
+    [1431] = "spooky",   -- Duskwood
+    [1420] = "spooky",   -- Tirisfal Glades
+    [1458] = "spooky",   -- Undercity
+    [1435] = "spooky",   -- Swamp of Sorrows
+    [1422] = "spooky",   -- Western Plaguelands
+    [1423] = "spooky",   -- Eastern Plaguelands
+    [1430] = "spooky",   -- Deadwind Pass
+    [1448] = "spooky",   -- Felwood
+    [1445] = "spooky",   -- Dustwallow Marsh
+    [1421] = "spooky",   -- Silverpine Forest
+    [1427] = "volcanic", -- Searing Gorge
+    [1428] = "volcanic", -- Burning Steppes
+    [1419] = "volcanic", -- Blasted Lands
+    [1436] = "coastal",  -- Westfall
+    [1439] = "coastal",  -- Darkshore
+    [1447] = "coastal",  -- Azshara
+    [1437] = "coastal",  -- Wetlands
+    [1429] = "forest",   -- Elwynn Forest
+    [1438] = "forest",   -- Teldrassil
+    [1440] = "forest",   -- Ashenvale
+    [1412] = "forest",   -- Mulgore
+    [1432] = "forest",   -- Loch Modan
+    [1424] = "forest",   -- Hillsbrad Foothills
+    [1425] = "forest",   -- The Hinterlands
+    [1450] = "forest",   -- Moonglade
+    [1417] = "forest",   -- Arathi Highlands
+    [1433] = "forest",   -- Redridge Mountains
+    [1442] = "forest",   -- Stonetalon Mountains
+    [1453] = "forest",   -- Stormwind City
+    [1456] = "forest",   -- Thunder Bluff
+    [1457] = "forest",   -- Darnassus
+}
+
 -- Whole-word fish item keywords (checked only on bracketed item names from self loot lines).
 local FISH_ITEM_WORDS = {
     "fish",
@@ -207,6 +321,7 @@ local state = {
     isStealthed = false,
     isHearthing = false,
     combatLoadout = "combat_twohand",
+    currentMapBiome = "forest",
     activePersistent = nil,
     lastEatAt = 0,
     lastDrinkAt = 0,
@@ -378,27 +493,89 @@ local function adjustMood(delta)
     end
 end
 
----Determines the appropriate contained screen backdrop for the player's current location.
+---@param lower string
+---@param patterns string[]
+---@return boolean
+local function matchesAnyPattern(lower, patterns)
+    for i = 1, #patterns do
+        if string.find(lower, patterns[i], 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+---Determines the appropriate contained screen backdrop for the player's current location (secret-safe, map-aware).
 ---@param zoneText? string
 ---@param resting? boolean
 ---@param inInstance? boolean
+---@param uiMapID? number
+---@param subZoneText? string
 ---@return AzerotchiBackdropId
-function Hooks.ResolveBackdrop(zoneText, resting, inInstance)
+function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
     if inInstance then
         return "dungeon"
     end
     if resting then
         return "inn"
     end
-    if type(zoneText) == "string" and zoneText ~= "" then
-        local lower = string.lower(zoneText)
-        for i = 1, #SNOW_ZONE_PATTERNS do
-            if string.find(lower, SNOW_ZONE_PATTERNS[i], 1, true) then
-                return "snow"
-            end
+    if not isSecret(subZoneText) and type(subZoneText) == "string" and subZoneText ~= "" then
+        if matchesAnyPattern(string.lower(subZoneText), COASTAL_SUBZONE_PATTERNS) then
+            return "coastal"
         end
     end
+    if not isSecret(uiMapID) and type(uiMapID) == "number" then
+        local byMap = UI_MAP_BIOMES[uiMapID]
+        if byMap then
+            return byMap
+        end
+    end
+    if not isSecret(zoneText) and type(zoneText) == "string" and zoneText ~= "" then
+        local lower = string.lower(zoneText)
+        if matchesAnyPattern(lower, VOLCANIC_ZONE_PATTERNS) then return "volcanic" end
+        if matchesAnyPattern(lower, SNOW_ZONE_PATTERNS) then return "snow" end
+        if matchesAnyPattern(lower, JUNGLE_ZONE_PATTERNS) then return "jungle" end
+        if matchesAnyPattern(lower, DESERT_ZONE_PATTERNS) then return "desert" end
+        if matchesAnyPattern(lower, SPOOKY_ZONE_PATTERNS) then return "spooky" end
+        if matchesAnyPattern(lower, COASTAL_ZONE_PATTERNS) then return "coastal" end
+    end
     return "forest"
+end
+
+---Retries first-time backdrop discovery for the cached current biome when an active companion is present.
+---@param now? number
+---@return boolean
+function Hooks.CheckCurrentBiomeDiscovery(now)
+    local biome = state.currentMapBiome
+    if not biome then
+        return false
+    end
+    local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    if not pet or not ns.Store.DiscoverBackdrop then
+        return false
+    end
+    local ts = now or ns.Store.Now()
+    if ns.Store.DiscoverBackdrop(biome, ts) then
+        local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(biome)
+        awardGrowth(15, "travel", ts)
+        triggerVisual("happy", 3.5)
+        if ns.Events then
+            ns.Events.Emit("OnBackdropDiscovered", pet, biome, info, ts)
+        end
+        return true
+    end
+    return false
+end
+
+---Applies either the player's pinned backdrop or the live current-map biome to ShellUI.
+---@return AzerotchiBackdropId
+function Hooks.ApplyEffectiveBackdrop()
+    local mode = (ns.Store and ns.Store.GetBackdropMode) and ns.Store.GetBackdropMode() or "auto"
+    local effective = (mode ~= "auto") and mode or (state.currentMapBiome or "forest")
+    if ns.ShellUI then
+        ns.ShellUI.SetBackdrop(effective)
+    end
+    return effective
 end
 
 ---Matches Classic/Forever ship, sea, zeppelin, and tram subzones for travel reactions.
@@ -875,10 +1052,19 @@ function Hooks.UpdateInstanceAndZone()
     end
     syncPersistentVisual()
 
-    local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance)
-    if ns.ShellUI then
-        ns.ShellUI.SetBackdrop(biome)
+    local uiMapID = nil
+    if type(C_Map) == "table" and type(C_Map.GetBestMapForUnit) == "function" then
+        local okMap, mId = pcall(C_Map.GetBestMapForUnit, "player")
+        if okMap and not isSecret(mId) and type(mId) == "number" then
+            uiMapID = mId
+        end
     end
+
+    local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance, uiMapID, subZoneText)
+    state.currentMapBiome = biome
+    Hooks.CheckCurrentBiomeDiscovery()
+
+    Hooks.ApplyEffectiveBackdrop()
     if ns.RoamUI then
         ns.RoamUI.OnInstanceStateChanged()
     end
@@ -1816,6 +2002,7 @@ function Hooks.ResetStateForTest()
     state.isStealthed = false
     state.isHearthing = false
     state.combatLoadout = "combat_twohand"
+    state.currentMapBiome = "forest"
     state.activePersistent = nil
     state.lastEatAt = 0
     state.lastDrinkAt = 0

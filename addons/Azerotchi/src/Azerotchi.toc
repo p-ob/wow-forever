@@ -22,6 +22,7 @@ RoamUI.lua
 AdoptionUI.lua
 MenagerieUI.lua
 JournalUI.lua
+BackdropUI.lua
 SettingsUI.lua
 Hooks.lua
 Commands.lua
