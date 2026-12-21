@@ -166,11 +166,27 @@ if (isMain) {
     : null;
 
   const soundsDir = path.resolve("addons/Azerotchi/src/Sounds");
-  const files = fs.readdirSync(soundsDir).filter((f) => f.endsWith(".mp3")).sort();
+  const speciesDir = path.resolve("addons/Azerotchi/src/Species");
+  const entries = [];
+  if (fs.existsSync(soundsDir)) {
+    for (const f of fs.readdirSync(soundsDir).filter((x) => x.endsWith(".mp3")).sort()) {
+      entries.push({ id: f.replace(/\.mp3$/i, ""), label: f, full: path.join(soundsDir, f) });
+    }
+  }
+  if (fs.existsSync(speciesDir)) {
+    for (const sp of fs.readdirSync(speciesDir).sort()) {
+      const spPath = path.join(speciesDir, sp);
+      if (!fs.statSync(spPath).isDirectory()) continue;
+      for (const f of fs.readdirSync(spPath).filter((x) => x.endsWith(".mp3")).sort()) {
+        const mood = f.replace(/^voice_|\.mp3$/gi, "");
+        entries.push({ id: `voice_${sp}_${mood}`, label: `Species/${sp}/${f}`, full: path.join(spPath, f) });
+      }
+    }
+  }
 
   const targets = onlySet
-    ? files.filter((f) => onlySet.has(f.replace(/\.mp3$/i, "")))
-    : files;
+    ? entries.filter((e) => onlySet.has(e.id))
+    : entries;
 
   if (!inspectOnly && (!Number.isFinite(deltaDb) || deltaDb === 0)) {
     console.error("Usage: node mp3_gain.mjs --inspect | --db <dB> [--only id1,id2]");
@@ -182,15 +198,14 @@ if (isMain) {
     console.log(`Adjusting ${targets.length} MP3 file(s) by ${steps} steps (${(steps * DB_PER_STEP).toFixed(2)} dB)...`);
   }
 
-  for (const file of targets) {
-    const full = path.join(soundsDir, file);
-    const buf = fs.readFileSync(full);
+  for (const entry of targets) {
+    const buf = fs.readFileSync(entry.full);
     const stats = processMp3Buffer(buf, steps);
     if (!inspectOnly) {
-      fs.writeFileSync(full, buf);
+      fs.writeFileSync(entry.full, buf);
     }
     console.log(
-      `  ${file.padEnd(28)} frames=${String(stats.frames).padStart(3)}  avg=${stats.avgGain.toFixed(1).padStart(5)}  max=${String(stats.maxGain).padStart(3)}`
+      `  ${entry.label.padEnd(36)} frames=${String(stats.frames).padStart(3)}  avg=${stats.avgGain.toFixed(1).padStart(5)}  max=${String(stats.maxGain).padStart(3)}`
     );
   }
 }

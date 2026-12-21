@@ -2826,10 +2826,19 @@ function buildSpeciesSheet(speciesId) {
 // ---------------------------------------------------------------------------
 
 const outputs = [];
+const SPECIES_DIR = path.resolve(TEX_DIR, "..", "Species");
 function save(name, canvas) {
   const outPath = path.join(TEX_DIR, name);
   canvas.writeTGA(outPath);
   outputs.push({ name, canvas });
+  console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${canvas.width}x${canvas.height})`);
+}
+function saveSpecies(id, canvas) {
+  const spDir = path.join(SPECIES_DIR, id);
+  fs.mkdirSync(spDir, { recursive: true });
+  const outPath = path.join(spDir, "sprite.tga");
+  canvas.writeTGA(outPath);
+  outputs.push({ name: `pet_${id}.tga`, canvas });
   console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${canvas.width}x${canvas.height})`);
 }
 
@@ -2847,7 +2856,7 @@ const eggs = buildEggs();
 save("eggs.tga", eggs);
 
 for (const id of Object.keys(SPECIES_PALETTES)) {
-  save(`pet_${id}.tga`, buildSpeciesSheet(id));
+  saveSpecies(id, buildSpeciesSheet(id));
 }
 
 // Optional PNG contact sheet preview (for visual inspection / PR screenshots)
