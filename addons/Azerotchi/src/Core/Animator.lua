@@ -254,9 +254,9 @@ function Animator.Create(opts)
             end
         end
 
-        -- Non-blocking worn cosmetic slot (Wardrobe milestone cosmetic takes precedence over live holiday hat):
+        -- Non-blocking worn cosmetic slot (Wardrobe-only; holiday cosmetics are never auto-equipped, #351):
         -- Decorates idle/happy/walk base states without overriding grumpy/sleep mood animations,
-        -- blocking RoamUI walking/perching/bubbles, or appearing on eggs/placeholders/combat.
+        -- blocking RoamUI walking/perching, or appearing on eggs/placeholders/combat.
         if not appliedCosmetic and self.stage ~= "egg" and self.activeReaction == nil
             and (reactionId == "idle" or reactionId == "happy" or reactionId == "walk")
             and not (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat())
@@ -273,19 +273,6 @@ function Animator.Create(opts)
                     overlayY = cosDef.overlayY or 0
                     overlaySize = cosDef.overlaySize
                     appliedCosmetic = true
-                end
-            end
-
-            if not appliedCosmetic and ns.Assets and ns.Assets.GetActiveHoliday then
-                local holidayId = ns.Assets.GetActiveHoliday()
-                local holidayDef = holidayId and ns.Assets.GetHolidayDef(holidayId) or nil
-                local hReaction = holidayDef and holidayDef.reactionId and ns.Assets.REACTIONS[holidayDef.reactionId] or nil
-                if hReaction and hReaction.overlay then
-                    activeOverlayId = hReaction.overlay
-                    overlayMode = hReaction.overlayMode or "worn"
-                    overlayX = hReaction.overlayX or 0
-                    overlayY = hReaction.overlayY or 0
-                    overlaySize = hReaction.overlaySize
                 end
             end
         end
