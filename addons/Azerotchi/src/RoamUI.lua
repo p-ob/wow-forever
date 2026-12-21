@@ -44,6 +44,12 @@ local REACTION_BUBBLES = {
     pet_boop = "*happy*",
     fishing = "Ooh, fish!",
     swimming = "*blub blub*",
+    craft_smith = "*clang!*",
+    craft_tailor = "*stitch!*",
+    craft_alchemy = "*bubble!*",
+    craft_cooking = "*simmer!*",
+    craft_engineer = "*whirr!*",
+    craft_enchant = "*sparkle!*",
     boat = "Ahoy!",
     flight = "Wheee!!",
     landing = "Safe landing!",
@@ -604,11 +610,12 @@ end
 
 ---@param reactionId AzerotchiReactionId
 ---@param durationOverride? number
-function RoamUI.TriggerReaction(reactionId, durationOverride)
+---@param priorityOverride? integer
+function RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
     if not state.uncontained or not animator then
         return
     end
-    local accepted = animator:TriggerReaction(reactionId, durationOverride)
+    local accepted = animator:TriggerReaction(reactionId, durationOverride, priorityOverride)
     if accepted then
         local text = REACTION_BUBBLES[reactionId]
         if text then

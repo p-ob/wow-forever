@@ -506,8 +506,8 @@ return function(T)
                 T.assertEqual(bTex, ns.Assets.TEXTURES.pets.murloc, "uses murloc texture")
                 T.assertEqual(bu1, 0, "baby col 0 u1")
                 T.assertEqual(bu2, 1 / 8, "baby col 0 u2")
-                T.assertEqual(bv1, 1 / 8, "happy row 1 v1")
-                T.assertEqual(bv2, 2 / 8, "happy row 1 v2")
+                T.assertEqual(bv1, 1 / 16, "happy row 1 v1")
+                T.assertEqual(bv2, 2 / 16, "happy row 1 v2")
 
                 local _, au1, au2 = ns.Assets.GetPetTexCoords("murloc", "adult", "happy", 1, true)
                 T.assertEqual(au1, 5 / 8, "adult flipped u1 swapped")
@@ -518,8 +518,8 @@ return function(T)
                 T.assertEqual(oTex, ns.Assets.TEXTURES.overlays, "uses overlays texture")
                 T.assertEqual(ou1, 0.25, "confetti col 1 u1")
                 T.assertEqual(ou2, 0.50, "confetti col 1 u2")
-                T.assertEqual(ov1, 2 / 8, "confetti row 2 v1")
-                T.assertEqual(ov2, 3 / 8, "confetti row 2 v2")
+                T.assertEqual(ov1, 2 / 16, "confetti row 2 v1")
+                T.assertEqual(ov2, 3 / 16, "confetti row 2 v2")
 
                 local bgTex, bgu1, bgu2, bgv1, bgv2 = ns.Assets.GetBackdropTexCoords("dungeon")
                 T.assertEqual(bgTex, ns.Assets.TEXTURES.backdrops, "uses backdrops texture")
@@ -1322,7 +1322,7 @@ return function(T)
                 -- 5. Verify diorama scene layouts, backdrop overrides, and worn props
                 local oTex, _, _, ov1, ov2 = ns.Assets.GetOverlayTexCoords("lifering")
                 T.assertNotNil(oTex, "lifering overlay texture exists")
-                T.assertTrue(ov1 >= 0.5 and ov2 <= 0.75, "lifering maps into row 4 of 4x8 overlay sheet")
+                T.assertTrue(ov1 >= 4 / 16 and ov2 <= 5 / 16, "lifering maps into row 4 of 4x16 overlay sheet")
                 local anim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
                 anim:TriggerReaction("campfire", 0)
                 local campSnap = anim:Step(0.15)
@@ -2194,6 +2194,217 @@ return function(T)
                 ns.Hooks.StepMovementFrame(0.1, 1050063, 163.1)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "drink", "switches cleanly to pending drink once 3s hold completes")
 
+                _G.C_UnitAuras = nil
+            end,
+        },
+        {
+            name = "Profession crafting scenes resolve categories safely, hold for 3s minimum, log to Pet Journal, and respect Eggs & combat",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 1060000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("gryphon", "Anvil", 1060000)
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- 1. All 6 crafting props exist in overlays.tga (4x16) and render as grounded scene dioramas
+                local craftIds = {
+                    "craft_smith",
+                    "craft_tailor",
+                    "craft_alchemy",
+                    "craft_cooking",
+                    "craft_engineer",
+                    "craft_enchant",
+                }
+                local anim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
+                for _, cid in ipairs(craftIds) do
+                    local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(cid)
+                    T.assertNotNil(tex, cid .. " overlay texture resolves")
+                    T.assertTrue(u2 > u1 and v2 > v1 and v1 >= 8 / 16 and v2 <= 10 / 16, cid .. " maps into rows 8-9 of 4x16 sheet")
+                    anim:TriggerReaction(cid, 0)
+                    local snap1 = anim:Step(0.05) -- frame 1 (wind-up)
+                    T.assertEqual(snap1.overlayId, cid, cid .. " wind-up uses base workshop prop")
+                    T.assertEqual(snap1.overlayMode, "scene", cid .. " uses scene overlay mode")
+                    T.assertEqual(snap1.overlayOffsetY, 0, cid .. " workshop prop stays grounded")
+                    T.assertEqual(snap1.v1, 8 / 16, cid .. " pet renders side-profile work_side row 8")
+                    local snapStrike = anim:Step(0.40) -- frame 3 (strike at 5 fps -> elapsed 0.45)
+                    T.assertEqual(snapStrike.overlayId, cid .. "_2", cid .. " strike frame switches to impact prop " .. cid .. "_2")
+                end
+
+                -- 2. ResolveProfessionCategory covers TradeSkill recipe lookup, open-profession fallback, gathering spells, and secret values
+                _G.C_TradeSkillUI = {
+                    GetProfessionInfoByRecipeID = function(id)
+                        if id == 2660 then return { professionName = "Blacksmithing" } end
+                        if id == 2382 then return { professionName = "Tailoring" } end
+                        if id == 2330 then return { professionName = "Alchemy" } end
+                        if id == 2540 then return { professionName = "Cooking" } end
+                        if id == 3918 then return { professionName = "Engineering" } end
+                        if id == 7418 then return { professionName = "Enchanting" } end
+                        return nil
+                    end,
+                    GetBaseProfessionInfo = function()
+                        return { professionName = "Leatherworking" }
+                    end,
+                }
+                _G.C_Spell = {
+                    GetSpellInfo = function(id)
+                        if id == 2575 then return { name = "Mining" } end
+                        if id == 2366 then return { name = "Herb Gathering" } end
+                        if id == 8613 then return { name = "Skinning" } end
+                        if id == 13262 then return { name = "Disenchant" } end
+                        if id == 116 then return { name = "Frostbolt" } end
+                        return nil
+                    end,
+                }
+
+                local rx1, prof1 = ns.Hooks.ResolveProfessionCategory(2660)
+                T.assertEqual(rx1, "craft_smith", "Blacksmithing -> craft_smith")
+                T.assertEqual(prof1, "Blacksmithing", "returns profession label")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2382)), "craft_tailor", "Tailoring -> craft_tailor")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2330)), "craft_alchemy", "Alchemy -> craft_alchemy")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2540)), "craft_cooking", "Cooking -> craft_cooking")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(3918)), "craft_engineer", "Engineering -> craft_engineer")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(7418)), "craft_enchant", "Enchanting -> craft_enchant")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2575)), nil, "gathering Mining ignored (crafting only)")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(2366)), nil, "gathering Herb Gathering ignored (crafting only)")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(8613)), nil, "gathering Skinning ignored (crafting only)")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(13262)), "craft_enchant", "Disenchant -> craft_enchant")
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(116)), nil, "non-profession combat spell ignored")
+
+                -- Secret value safety
+                local origSecret = _G.issecretvalue
+                _G.issecretvalue = function(v) return v == 9999 end
+                T.assertEqual((ns.Hooks.ResolveProfessionCategory(9999)), nil, "secret spellID safely ignored")
+                _G.issecretvalue = origSecret
+
+                -- 3. Unhatched Eggs do not show worn/scene crafting props
+                local simMono = 200.0
+                _G.GetTime = function() return simMono end
+                ns.Hooks.HandleEvent("TRADE_SKILL_CRAFT_BEGIN", 2660)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unhatched egg skips crafting scene")
+
+                -- 4. Hatched pet: TRADE_SKILL_CRAFT_BEGIN triggers craft_smith, emits OnCrafting, logs to Pet Journal, and holds 3.0s on quick craft
+                pet.stage = "baby"
+                local craftEvents = {}
+                ns.Events.On("OnCrafting", function(p, prof, reason)
+                    craftEvents[#craftEvents + 1] = p.id .. ":" .. tostring(prof) .. ":" .. tostring(reason)
+                end)
+
+                -- Start sitting at a campfire so we verify restoration after crafting finishes
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(1060000, simMono)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire active before crafting")
+
+                ns.Hooks.HandleEvent("TRADE_SKILL_CRAFT_BEGIN", 2660)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_smith", "Blacksmithing craft overrides campfire")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "craft_smith", "shell renders Blacksmithing anvil scene")
+                T.assertEqual(#craftEvents, 1, "OnCrafting emitted once")
+                T.assertTrue(string.find(craftEvents[1], pet.id .. ":Blacksmithing:", 1, true) == 1, "OnCrafting payload includes pet and profession")
+
+                local worldLog = ns.Store.GetLog(pet, "world")
+                T.assertEqual(worldLog[1].text, "Helped with Blacksmithing", "Pet Journal records crafting highlight")
+
+                -- Craft finishes quickly after 1.0s -> holds for 3.0s minimum, then restores campfire
+                simMono = 201.0
+                env.setNow(1060001)
+                ns.Hooks.HandleEvent("UPDATE_TRADESKILL_CAST_STOPPED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_smith", "quick 1.0s craft holds during 3.0s minimum")
+
+                simMono = 202.5
+                ns.Hooks.StepMovementFrame(0.1, 1060002, simMono)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_smith", "still holding craft_smith at 2.5s")
+
+                simMono = 203.1
+                ns.Hooks.StepMovementFrame(0.1, 1060003, simMono)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "restores campfire smoothly once 3.0s craft hold expires")
+
+                -- 5. Gathering casts (Herb Gathering via UNIT_SPELLCAST_START) are ignored; Disenchant triggers craft_enchant; combat clears crafts
+                simMono = 210.0
+                env.setNow(1060010)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-1", 2366)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "Herb Gathering does not trigger crafting scene")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-2", 13262)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_enchant", "Disenchant triggers craft_enchant via UNIT_SPELLCAST_START")
+                ns.Hooks.HandleEvent("TRADE_SKILL_CRAFT_BEGIN", 2330)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_alchemy", "Alchemy recipe triggers craft_alchemy")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertTrue(ns.Hooks.GetPersistentReaction() ~= "craft_alchemy", "entering combat immediately clears crafting scene")
+
+                -- 6. Open profession window fallback when recipe ID isn't recognized (and preserves exact Leatherworking label)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                simMono = 220.0
+                env.setNow(1060020)
+                ns.Hooks.HandleEvent("TRADE_SKILL_SHOW")
+                ns.Hooks.HandleEvent("TRADE_SKILL_CRAFT_BEGIN", 77777)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_tailor", "unknown recipe falls back to open Leatherworking -> craft_tailor")
+                local lwLog = ns.Store.GetLog(pet, "world")
+                T.assertEqual(lwLog[1].text, "Helped with Leatherworking", "Pet Journal records exact profession label (Leatherworking, not Tailoring)")
+                ns.Hooks.HandleEvent("TRADE_SKILL_CLOSE")
+                simMono = 225.0
+                ns.Hooks.HandleEvent("UPDATE_TRADESKILL_CAST_STOPPED")
+
+                -- 7. Copilot review regressions:
+                -- (a) Left-facing animator (-1) still renders right-facing UVs for work_side without changing saved facing
+                local roamAnim = ns.Animator.Create({ species = "gryphon", stage = "baby", facing = -1 })
+                roamAnim:TriggerReaction("craft_smith", 0)
+                local roamSnap = roamAnim:Step(0.05)
+                T.assertTrue(roamSnap.u2 > roamSnap.u1, "work_side forces right-facing UVs even when facing == -1")
+                T.assertEqual(roamAnim.facing, -1, "saved roaming facing is preserved")
+
+                -- (b) Locale-independent SkillLine ID (e.g. German Schmiedekunst, parentProfessionID = 164)
+                _G.C_TradeSkillUI.GetProfessionInfoByRecipeID = function(id)
+                    if id == 88888 then
+                        return { parentProfessionID = 164, parentProfessionName = "Schmiedekunst" }
+                    end
+                    return nil
+                end
+                local deRx, deLabel = ns.Hooks.ResolveProfessionCategory(88888)
+                T.assertEqual(deRx, "craft_smith", "German Blacksmithing resolves via numeric SkillLine ID 164")
+                T.assertEqual(deLabel, "Schmiedekunst", "preserves localized profession label")
+
+                -- (c) Manual Snack & Nap temporarily override active craft and restore craft once done
+                ns.Sim.ResetSpamStateForTest()
+                simMono = 240.0
+                env.setNow(1060040)
+                pet.fullness = 50
+                pet.energy = 50
+                ns.Hooks.HandleEvent("TRADE_SKILL_CRAFT_BEGIN", 88888)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "craft_smith", "craft active before manual care")
+                local snackRes = ns.PerformCareAction(pet, "feed", 1060041, 241.0)
+                T.assertTrue(snackRes.ok and snackRes.playVisual, "manual Snack succeeds while crafting")
+                ns.ShellUI.TriggerReaction("eat")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "eat", "manual Snack overrides workshop temporarily")
+                ns.ShellUI.GetAnimator():Step(4.0) -- Snack finishes
+                ns.Hooks.StepMovementFrame(0.1, 1060045, 245.0)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "craft_smith", "workshop restores after Snack finishes")
+                local napRes = ns.PerformCareAction(pet, "nap", 1060046, 246.0)
+                T.assertTrue(napRes.ok and napRes.playVisual, "manual Nap succeeds while crafting")
+                ns.ShellUI.TriggerReaction("sleep", 3.5, 20)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "sleep", "manual Nap overrides workshop temporarily")
+                ns.ShellUI.GetAnimator():Step(4.0) -- Nap finishes
+                ns.Hooks.StepMovementFrame(0.1, 1060050, 250.0)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "craft_smith", "workshop restores after Nap finishes")
+
+                -- (d) Unrelated instant UNIT_SPELLCAST_SUCCEEDED does NOT cancel active craft
+                simMono = 255.0
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-unrelated", 116)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_smith", "unrelated instant spell does not cancel active craft")
+                ns.Hooks.HandleEvent("UPDATE_TRADESKILL_CAST_STOPPED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "UPDATE_TRADESKILL_CAST_STOPPED ends craft cleanly")
+
+                -- (e) Crafting started during combat with combatGearEnabled = false is suppressed
+                ns.Store.GetSettings().combatGearEnabled = false
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                simMono = 260.0
+                ns.Hooks.HandleEvent("TRADE_SKILL_CRAFT_BEGIN", 88888)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "workshop suppressed during combat even when combat gear is disabled")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+
+                _G.C_TradeSkillUI = nil
+                _G.C_Spell = nil
                 _G.C_UnitAuras = nil
             end,
         },

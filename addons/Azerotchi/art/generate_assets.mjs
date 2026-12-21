@@ -708,11 +708,11 @@ function buildBackdrops() {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Expressive Pixel Overlay Icons (128x256 -> 4x8 grid of 32x32)
+// 3. Expressive Pixel Overlay Icons (128x512 -> 4x16 grid of 32x32)
 // ---------------------------------------------------------------------------
 
 function buildOverlays() {
-  const sheet = new Canvas(128, 256);
+  const sheet = new Canvas(128, 512);
   const OUTLINE = hex("#1b1626");
 
   const cell = (idx, drawFn) => {
@@ -1164,6 +1164,251 @@ function buildOverlays() {
     t.rect(16, 9, 1, 2, hex("#d6f5ff"));
   });
 
+  // 32: craft_smith (Wind-up: wrought-iron anvil + smithing hammer raised ready to strike)
+  cell(32, (t) => {
+    t.ellipse(16, 28, 12, 2, hex("#1a1410", 140));
+    t.rect(7, 24, 18, 3, hex("#3c404a"));
+    t.rect(11, 20, 10, 4, hex("#4e5461"));
+    t.rect(5, 16, 21, 4, hex("#5e6575"));
+    t.rect(3, 16, 4, 2, hex("#7d8596"));
+    t.rect(6, 15, 19, 2, hex("#9aa3b5"));
+    // Raised hammer poised high above anvil
+    t.line(8, 10, 19, 4, hex("#8a572f"));
+    t.line(8, 11, 19, 5, hex("#6b3f1d"));
+    t.rect(16, 2, 7, 5, hex("#5e6575"));
+    t.rect(17, 3, 5, 2, hex("#b8c2d6"));
+  });
+
+  // 33: craft_tailor (Poise: folded cloth + crimson spool + silver needle lifted high)
+  cell(33, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 140));
+    t.rect(4, 19, 14, 8, hex("#d8e3f2"));
+    t.rect(5, 20, 12, 6, hex("#eef4fc"));
+    t.rect(5, 23, 12, 1, hex("#b4c5de"));
+    t.rect(16, 13, 10, 2, hex("#8a572f"));
+    t.rect(16, 25, 10, 2, hex("#8a572f"));
+    t.rect(17, 15, 8, 10, hex("#b8252f"));
+    t.rect(18, 16, 6, 8, hex("#e63946"));
+    t.rect(18, 18, 6, 1, hex("#ff7582"));
+    t.rect(18, 21, 6, 1, hex("#ff7582"));
+    t.line(7, 14, 19, 4, hex("#d9e4f5"));
+    t.rect(18, 4, 2, 2, hex("#ffffff"));
+    t.line(19, 6, 25, 10, hex("#e63946"));
+    t.line(25, 10, 24, 15, hex("#e63946"));
+  });
+
+  // 34: craft_alchemy (Poise: bubbling cauldron + wooden spoon right + rising emerald bubbles)
+  cell(34, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 140));
+    t.rect(8, 25, 3, 3, hex("#2b2e36"));
+    t.rect(21, 25, 3, 3, hex("#2b2e36"));
+    t.ellipse(16, 21, 10, 6, hex("#2b2e36"));
+    t.ellipse(15, 20, 8, 5, hex("#3f4452"));
+    t.rect(11, 19, 3, 3, hex("#60677a"));
+    t.rect(6, 14, 20, 3, hex("#2b2e36"));
+    t.rect(7, 14, 18, 1, hex("#596073"));
+    t.ellipse(16, 14, 8, 2, hex("#2ec45c"));
+    t.ellipse(16, 13, 6, 2, hex("#69f08a"));
+    // Wooden stirring spoon poised right
+    t.line(18, 13, 24, 6, hex("#8a572f"));
+    t.line(19, 13, 25, 7, hex("#a36b3b"));
+    t.ellipse(12, 9, 2, 2, hex("#52e078"));
+    t.rect(11, 8, 1, 1, hex("#e6ffed"));
+    t.rect(15, 10, 2, 2, hex("#8cffaa"));
+  });
+
+  // 35: craft_cooking (Simmer: cast-iron stew pot over embers + ladle right + light steam)
+  cell(35, (t) => {
+    t.ellipse(16, 27, 11, 2, hex("#5c2610"));
+    t.rect(9, 25, 4, 2, hex("#ff6e1f"));
+    t.rect(15, 26, 5, 2, hex("#ffae2b"));
+    t.rect(20, 25, 3, 2, hex("#ff5e1a"));
+    t.rect(4, 17, 3, 3, hex("#3c404a"));
+    t.rect(25, 17, 3, 3, hex("#3c404a"));
+    t.rect(6, 16, 20, 9, hex("#343842"));
+    t.rect(7, 17, 18, 7, hex("#4a4f5e"));
+    t.rect(5, 15, 22, 2, hex("#62697a"));
+    t.ellipse(16, 15, 9, 2, hex("#d97828"));
+    t.ellipse(15, 14, 6, 1, hex("#f5b041"));
+    t.line(19, 14, 25, 7, hex("#a36331"));
+    t.line(20, 14, 26, 8, hex("#7d4a22"));
+    t.rect(10, 9, 1, 4, hex("#fff5d6", 180));
+    t.rect(11, 7, 1, 2, hex("#fff5d6", 140));
+  });
+
+  // 36: craft_engineer (Poise: interlocking brass & steel cogs at angle 0 + tiny glint)
+  cell(36, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 130));
+    t.ellipse(13, 19, 8, 8, hex("#8f6524"));
+    t.ellipse(13, 19, 6, 6, hex("#d49e39"));
+    t.ellipse(13, 19, 3, 3, hex("#2b241d"));
+    t.rect(12, 9, 3, 3, hex("#d49e39"));
+    t.rect(12, 26, 3, 3, hex("#8f6524"));
+    t.rect(3, 18, 3, 3, hex("#d49e39"));
+    t.rect(20, 18, 3, 3, hex("#d49e39"));
+    t.ellipse(22, 12, 5, 5, hex("#7d8596"));
+    t.ellipse(22, 12, 3, 3, hex("#b8c2d6"));
+    t.rect(21, 11, 2, 2, hex("#2b241d"));
+    t.rect(21, 5, 2, 2, hex("#b8c2d6"));
+    t.rect(27, 11, 2, 2, hex("#b8c2d6"));
+    t.rect(18, 14, 2, 2, hex("#7be8ff"));
+  });
+
+  // 37: craft_enchant (Poise: floating violet enchanting crystal low + gentle motes)
+  cell(37, (t) => {
+    t.ellipse(16, 28, 9, 2, hex("#2c164a", 140));
+    for (let dy = -8; dy <= 8; dy++) {
+      const halfW = Math.max(1, Math.round(6.5 - Math.abs(dy) * 0.72));
+      t.rect(16 - halfW, 17 + dy, halfW * 2, 1, dy < 0 ? hex("#9b4dff") : hex("#6d28c9"));
+    }
+    for (let dy = -5; dy <= 5; dy++) {
+      const halfW = Math.max(1, Math.round(3.2 - Math.abs(dy) * 0.55));
+      t.rect(15 - halfW, 16 + dy, halfW * 2, 1, dy < 0 ? hex("#d5a6ff") : hex("#b575ff"));
+    }
+    t.rect(14, 12, 2, 3, hex("#ffffff"));
+    t.rect(7, 13, 2, 2, hex("#ffe45c"));
+    t.rect(23, 19, 2, 2, hex("#7be8ff"));
+  });
+
+  // 38: craft_smith_2 (STRIKE: hammer slamming flat onto anvil + bright orange/gold forge sparks!)
+  cell(38, (t) => {
+    t.ellipse(16, 28, 12, 2, hex("#1a1410", 140));
+    t.rect(7, 24, 18, 3, hex("#3c404a"));
+    t.rect(11, 20, 10, 4, hex("#4e5461"));
+    t.rect(5, 16, 21, 4, hex("#5e6575"));
+    t.rect(3, 16, 4, 2, hex("#7d8596"));
+    t.rect(6, 15, 19, 2, hex("#b8c2d6"));
+    // Hammer head striking down directly on the anvil face!
+    t.line(4, 12, 13, 13, hex("#8a572f"));
+    t.line(4, 13, 13, 14, hex("#6b3f1d"));
+    t.rect(12, 10, 7, 5, hex("#5e6575"));
+    t.rect(13, 11, 5, 2, hex("#d4deed"));
+    // Bright impact flash & flying forge sparks!
+    t.rect(14, 14, 4, 2, hex("#ffffff"));
+    t.rect(10, 8, 2, 2, hex("#ffe45c"));
+    t.rect(20, 9, 2, 2, hex("#ffe45c"));
+    t.rect(7, 5, 2, 2, hex("#ff8826"));
+    t.rect(23, 6, 2, 2, hex("#ff8826"));
+    t.rect(16, 4, 2, 2, hex("#fff5b8"));
+    t.rect(25, 11, 2, 2, hex("#ffae2b"));
+  });
+
+  // 39: craft_tailor_2 (STITCH: silver needle dipped into cloth + bright crimson stitch & sparkle)
+  cell(39, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 140));
+    t.rect(4, 19, 14, 8, hex("#d8e3f2"));
+    t.rect(5, 20, 12, 6, hex("#eef4fc"));
+    t.rect(5, 23, 12, 1, hex("#b4c5de"));
+    // Fresh crimson stitches along cloth
+    t.rect(7, 21, 2, 1, hex("#e63946"));
+    t.rect(11, 21, 2, 1, hex("#e63946"));
+    t.rect(16, 13, 10, 2, hex("#8a572f"));
+    t.rect(16, 25, 10, 2, hex("#8a572f"));
+    t.rect(17, 15, 8, 10, hex("#b8252f"));
+    t.rect(18, 16, 6, 8, hex("#e63946"));
+    t.rect(18, 18, 6, 1, hex("#ff7582"));
+    t.rect(18, 21, 6, 1, hex("#ff7582"));
+    // Needle plunged down into cloth
+    t.line(10, 20, 15, 9, hex("#d9e4f5"));
+    t.rect(14, 9, 2, 2, hex("#ffffff"));
+    t.line(15, 10, 23, 13, hex("#ff4d5a"));
+    // Crisp stitch sparkle
+    t.rect(8, 15, 3, 1, hex("#ffffff"));
+    t.rect(9, 14, 1, 3, hex("#ffe45c"));
+  });
+
+  // 40: craft_alchemy_2 (STIR + POP: spoon swept left + glowing emerald bubble pop!)
+  cell(40, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 140));
+    t.rect(8, 25, 3, 3, hex("#2b2e36"));
+    t.rect(21, 25, 3, 3, hex("#2b2e36"));
+    t.ellipse(16, 21, 10, 6, hex("#2b2e36"));
+    t.ellipse(15, 20, 8, 5, hex("#3f4452"));
+    t.rect(11, 19, 3, 3, hex("#60677a"));
+    t.rect(6, 14, 20, 3, hex("#2b2e36"));
+    t.rect(7, 14, 18, 1, hex("#596073"));
+    t.ellipse(16, 14, 8, 2, hex("#3dd167"));
+    t.ellipse(16, 13, 6, 2, hex("#8cffaa"));
+    // Spoon swept left stirring the brew
+    t.line(14, 13, 8, 6, hex("#8a572f"));
+    t.line(13, 13, 7, 7, hex("#a36b3b"));
+    // Big bursting emerald bubble + glowing mist droplets
+    t.ellipse(19, 7, 3, 3, hex("#52e078"));
+    t.rect(18, 6, 2, 1, hex("#ffffff"));
+    t.rect(13, 5, 2, 2, hex("#8cffaa"));
+    t.rect(24, 9, 2, 2, hex("#69f08a"));
+    t.rect(16, 9, 3, 1, hex("#ffffff"));
+  });
+
+  // 41: craft_cooking_2 (STIR + SIZZLE: ladle swept left + bright embers + rich steam puffs)
+  cell(41, (t) => {
+    t.ellipse(16, 27, 11, 2, hex("#6e2c10"));
+    t.rect(8, 25, 5, 2, hex("#ff8826"));
+    t.rect(14, 26, 6, 2, hex("#ffe45c"));
+    t.rect(20, 25, 4, 2, hex("#ff6e1f"));
+    t.rect(4, 17, 3, 3, hex("#3c404a"));
+    t.rect(25, 17, 3, 3, hex("#3c404a"));
+    t.rect(6, 16, 20, 9, hex("#343842"));
+    t.rect(7, 17, 18, 7, hex("#4a4f5e"));
+    t.rect(5, 15, 22, 2, hex("#62697a"));
+    t.ellipse(16, 15, 9, 2, hex("#e88a2e"));
+    t.ellipse(16, 14, 6, 1, hex("#ffd266"));
+    // Ladle swept left
+    t.line(13, 14, 7, 7, hex("#a36331"));
+    t.line(12, 14, 6, 8, hex("#7d4a22"));
+    // Billowing savory steam puffs
+    t.rect(14, 8, 2, 4, hex("#fff5d6", 200));
+    t.rect(15, 5, 2, 3, hex("#ffffff", 160));
+    t.rect(20, 7, 2, 4, hex("#fff5d6", 200));
+    t.rect(19, 4, 2, 2, hex("#ffffff", 150));
+  });
+
+  // 42: craft_engineer_2 (TURN + SPARK: cogs rotated 45° + bright electric blue spark flare!)
+  cell(42, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 130));
+    t.ellipse(13, 19, 8, 8, hex("#8f6524"));
+    t.ellipse(13, 19, 6, 6, hex("#d49e39"));
+    t.ellipse(13, 19, 3, 3, hex("#2b241d"));
+    // Diagonal gear teeth (rotated 45 deg)
+    t.rect(6, 12, 3, 3, hex("#f0cf7b"));
+    t.rect(18, 12, 3, 3, hex("#d49e39"));
+    t.rect(6, 24, 3, 3, hex("#8f6524"));
+    t.rect(18, 24, 3, 3, hex("#8f6524"));
+    t.ellipse(22, 12, 5, 5, hex("#7d8596"));
+    t.ellipse(22, 12, 3, 3, hex("#b8c2d6"));
+    t.rect(21, 11, 2, 2, hex("#2b241d"));
+    t.rect(17, 7, 2, 2, hex("#d9e4f5"));
+    t.rect(26, 7, 2, 2, hex("#b8c2d6"));
+    t.rect(26, 16, 2, 2, hex("#b8c2d6"));
+    // Electric blue/white tinker spark flare
+    t.rect(15, 13, 7, 1, hex("#7be8ff"));
+    t.rect(18, 10, 1, 7, hex("#7be8ff"));
+    t.rect(17, 12, 3, 3, hex("#ffffff"));
+    t.rect(14, 9, 2, 2, hex("#ffe45c"));
+  });
+
+  // 43: craft_enchant_2 (CHANNEL: crystal levitating higher + radiant arcane burst!)
+  cell(43, (t) => {
+    t.ellipse(16, 28, 7, 2, hex("#4b2380", 160));
+    for (let dy = -9; dy <= 9; dy++) {
+      const halfW = Math.max(1, Math.round(7 - Math.abs(dy) * 0.72));
+      t.rect(16 - halfW, 14 + dy, halfW * 2, 1, dy < 0 ? hex("#b875ff") : hex("#8538eb"));
+    }
+    for (let dy = -6; dy <= 5; dy++) {
+      const halfW = Math.max(1, Math.round(3.8 - Math.abs(dy) * 0.55));
+      t.rect(15 - halfW, 13 + dy, halfW * 2, 1, dy < 0 ? hex("#f0dcff") : hex("#d5a6ff"));
+    }
+    t.rect(14, 9, 3, 4, hex("#ffffff"));
+    // Radiant golden & cyan arcane star bursts
+    t.rect(5, 9, 5, 1, hex("#ffe45c"));
+    t.rect(7, 7, 1, 5, hex("#ffffff"));
+    t.rect(22, 15, 5, 1, hex("#7be8ff"));
+    t.rect(24, 13, 1, 5, hex("#ffffff"));
+    t.rect(7, 21, 3, 1, hex("#e3a6ff"));
+    t.rect(8, 20, 1, 3, hex("#ffffff"));
+    t.rect(22, 6, 2, 2, hex("#ffe45c"));
+  });
+
   return sheet;
 }
 
@@ -1465,9 +1710,148 @@ function drawPetFrame(pal, isAdult, row, frame) {
   return t;
 }
 
+// Row 8: right-facing side-profile workshop/crafting swing cycle (wind-up -> strike -> recoil)
+function drawPetSideWorkFrame(pal, isAdult, frame) {
+  const t = new Canvas(32, 32);
+  const OUTLINE = hex("#1b1626");
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
+  const EYE = hex(pal.eye);
+  const WHITE = hex("#ffffff");
+  const BLUSH = hex("#ff8ca6", 180);
+
+  // Frame dynamics: 0=wind-up, 1=peak wind-up, 2=STRIKE forward, 3=impact bounce/recover
+  const leanX = frame === 0 ? -1 : (frame === 1 ? -2 : (frame === 2 ? 2 : 1));
+  const bobY = frame === 1 ? -1 : (frame === 2 ? 1 : 0);
+  const wingLift = frame <= 1 ? -2 : (frame === 2 ? 1 : 0);
+
+  const cx = 14 + leanX;
+  const baseY = (isAdult ? 19 : 20) + bobY;
+
+  // Ground shadow
+  t.ellipse(15, 29, isAdult ? 9 : 7, 2, [20, 16, 30, 85]);
+
+  // Tail trailing left (balancing the swing)
+  const tailWag = frame <= 1 ? 1 : -1;
+  if (pal.style === "whelpling" || pal.style === "wyvern") {
+    t.line(cx - 5, baseY + 4, cx - 11, baseY + 1 + tailWag, SHADE);
+    t.line(cx - 5, baseY + 5, cx - 11, baseY + 2 + tailWag, BODY);
+    t.rect(cx - 12, baseY + tailWag, 3, 3, CREST);
+  } else if (pal.style === "gryphon") {
+    t.line(cx - 5, baseY + 4, cx - 10, baseY + 1 + tailWag, SHADE);
+    t.ellipse(cx - 11, baseY + 1 + tailWag, 2, 2, CREST);
+  } else if (pal.style === "moonkin") {
+    t.ellipse(cx - 7, baseY + 4, 3, 2, WING);
+  } else if (pal.style === "murloc") {
+    // Murloc dorsal fin ridge along the back-left
+    const spineCount = isAdult ? 4 : 3;
+    for (let s = 0; s < spineCount; s++) {
+      t.rect(cx - 7 + s, baseY - 4 + s * 2, 3, 2, WING);
+    }
+  }
+
+  // Far-side wing tucked behind back (lifts on wind-up)
+  if (pal.style !== "murloc") {
+    const ww = isAdult ? 6 : 4;
+    const wh = isAdult ? 4 : 3;
+    t.ellipse(cx - 4, baseY - 2 + wingLift, ww, wh, WING);
+  }
+
+  // Plump side-profile body facing right
+  const bodyRx = isAdult ? 7.5 : 6;
+  const bodyRy = isAdult ? 6.5 : 5.5;
+  t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+  t.ellipse(cx + 0.5, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+  // Front-facing belly patch on right chest
+  t.ellipse(cx + 3, baseY + 2, bodyRx * 0.45, bodyRy * 0.58, BELLY);
+
+  // Legs planted in stance (left back foot, right front foot)
+  t.rect(cx - 4, baseY + (isAdult ? 7 : 6), 3, 3, SHADE);
+  t.rect(cx + 2, baseY + (isAdult ? 7 : 6), 3, 3, SHADE);
+
+  // Side-profile head shifted right & leaning into the work
+  const hx = cx + 2 + (frame === 2 ? 1 : 0);
+  const hy = baseY - (isAdult ? 6 : 5) + (frame === 2 ? 1 : 0);
+  const headRx = isAdult ? 6.5 : 5.5;
+  const headRy = isAdult ? 5.5 : 5;
+  t.ellipse(hx, hy, headRx, headRy, BODY);
+  t.ellipse(hx + 1, hy - 2, headRx * 0.45, headRy * 0.35, BELLY);
+
+  // Species side-profile ears / horns / antlers / crest (sweeping up-left)
+  if (pal.style === "gryphon") {
+    t.rect(hx - 5, hy - 6, 3, 4, CREST);
+    if (isAdult) t.rect(hx - 2, hy - 7, 4, 3, CREST);
+  } else if (pal.style === "wyvern") {
+    t.line(hx - 3, hy - 4, hx - 7, hy - 8, BEAK);
+    if (isAdult) t.ellipse(hx - 2, hy - 4, 4, 2, CREST);
+  } else if (pal.style === "moonkin") {
+    t.line(hx - 2, hy - 5, hx - 6, hy - 9, CREST);
+    t.line(hx + 1, hy - 5, hx - 1, hy - 9, CREST);
+    if (isAdult) t.rect(hx - 7, hy - 9, 2, 2, CREST);
+  } else if (pal.style === "whelpling") {
+    t.line(hx - 3, hy - 4, hx - 6, hy - 8, CREST);
+    if (isAdult) t.line(hx - 4, hy - 6, hx - 7, hy - 9, BEAK);
+  } else if (pal.style === "murloc") {
+    t.rect(hx - 2, hy - 7, 3, 4, CREST);
+    if (isAdult) t.rect(hx - 5, hy - 6, 3, 3, WING);
+  }
+
+  // Species side-profile beak / snout jutting RIGHT
+  if (pal.style === "gryphon" || pal.style === "moonkin") {
+    t.rect(hx + 4, hy, 4, 2, BEAK);
+    t.rect(hx + 6, hy + 1, 2, 2, BEAK);
+  } else if (pal.style === "whelpling" || pal.style === "wyvern") {
+    t.rect(hx + 4, hy, 4, 3, BODY);
+    t.rect(hx + 5, hy + 2, 3, 1, SHADE);
+    t.set(hx + 6, hy, ...OUTLINE); // tiny nostril
+  } else if (pal.style === "murloc") {
+    t.rect(hx + 4, hy, 4, 3, BODY);
+    t.rect(hx + 4, hy + 2, 4, 1, OUTLINE);
+    t.set(hx + 6, hy + 3, ...WHITE); // cheeky fang
+  }
+
+  // Single side-profile eye (determined on wind-up, happy squint on strike!)
+  const ex = hx + 2;
+  const ey = hy - 1;
+  if (frame === 2) {
+    // Happy/focused squint arc (>) on impact!
+    t.set(ex - 1, ey - 1, ...OUTLINE);
+    t.set(ex, ey, ...OUTLINE);
+    t.set(ex - 1, ey + 1, ...OUTLINE);
+    t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
+  } else {
+    t.rect(ex - 1, ey - 1, 2, 2, EYE);
+    t.set(ex, ey - 1, ...WHITE);
+    t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
+  }
+
+  // Active front paw / wing swinging from raised wind-up to forward strike!
+  if (frame === 0) {
+    t.ellipse(cx + 3, baseY - 4, 3, 2, BODY);
+    t.rect(cx + 2, baseY - 6, 3, 2, CREST);
+  } else if (frame === 1) {
+    t.ellipse(cx + 3, baseY - 5, 3, 2, BODY);
+    t.rect(cx + 3, baseY - 7, 3, 2, CREST);
+  } else if (frame === 2) {
+    // Swung down & forward right into the workshop prop!
+    t.ellipse(cx + 7, baseY + 1, 3, 2, BODY);
+    t.rect(cx + 8, baseY + 1, 3, 2, CREST);
+  } else {
+    t.ellipse(cx + 6, baseY - 1, 3, 2, BODY);
+    t.rect(cx + 7, baseY - 1, 2, 2, CREST);
+  }
+
+  t.outline(OUTLINE);
+  return t;
+}
+
 function buildSpeciesSheet(speciesId) {
   const pal = SPECIES_PALETTES[speciesId];
-  const sheet = new Canvas(256, 256);
+  const sheet = new Canvas(256, 512);
   for (let row = 0; row < 8; row++) {
     for (let frame = 0; frame < 4; frame++) {
       // Baby in cols 0..3
@@ -1477,6 +1861,11 @@ function buildSpeciesSheet(speciesId) {
       const adult = drawPetFrame(pal, true, row, frame);
       sheet.blit(adult, (frame + 4) * 32, row * 32);
     }
+  }
+  // Row 8: work_side (right-facing side-profile crafting/working cycle)
+  for (let frame = 0; frame < 4; frame++) {
+    sheet.blit(drawPetSideWorkFrame(pal, false, frame), frame * 32, 8 * 32);
+    sheet.blit(drawPetSideWorkFrame(pal, true, frame), (frame + 4) * 32, 8 * 32);
   }
   return sheet;
 }

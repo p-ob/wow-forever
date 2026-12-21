@@ -660,8 +660,8 @@ local function buildShellFrame()
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         local res = ns.PerformCareAction(pet, "nap", now)
         if res and res.ok and res.playVisual then
-            ShellUI.TriggerReaction("sleep", 3.5)
-            if ns.RoamUI then ns.RoamUI.TriggerReaction("sleep", 3.5) end
+            ShellUI.TriggerReaction("sleep", 3.5, 20)
+            if ns.RoamUI then ns.RoamUI.TriggerReaction("sleep", 3.5, 20) end
             if ns.Sound then ns.Sound.PlayReaction("sleep", { manual = true }) end
         end
         if ns.OnPetUpdated then
@@ -754,11 +754,12 @@ end
 
 ---@param reactionId AzerotchiReactionId
 ---@param durationOverride? number
-function ShellUI.TriggerReaction(reactionId, durationOverride)
+---@param priorityOverride? integer
+function ShellUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
     if not animator then
         return
     end
-    animator:TriggerReaction(reactionId, durationOverride)
+    animator:TriggerReaction(reactionId, durationOverride, priorityOverride)
     if shellFrame and petTex and not roamHidden then
         local snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, 26)
         local wantBg = (snap and snap.backdrop) or currentBackdrop

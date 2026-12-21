@@ -185,6 +185,15 @@ local state = {
     mirrorStartedAt = nil,
     mirrorHoldUntil = nil,
     pendingMirrorReaction = nil,
+    openProfessionInfo = nil,
+    craftReaction = nil,
+    craftStartedAt = nil,
+    craftHoldUntil = nil,
+    craftSource = nil,
+    craftCastGUID = nil,
+    craftSpellID = nil,
+    hearthCastGUID = nil,
+    hearthSpellID = nil,
     atCampfire = false,
     onTaxi = false,
     onBoat = false,
@@ -528,6 +537,162 @@ function Hooks.RefreshCombatLoadout()
     return state.combatLoadout
 end
 
+local DISENCHANT_SPELL_ID = 13262
+
+-- Locale-independent WoW SkillLine IDs for crafting professions (excludes field gathering).
+local CRAFT_SKILLLINE_MAP = {
+    [164] = { reaction = "craft_smith", label = "Blacksmithing", reason = "Hammered away at the anvil" },
+    [186] = { reaction = "craft_smith", label = "Smelting", reason = "Smelted ingots at the forge" },
+    [197] = { reaction = "craft_tailor", label = "Tailoring", reason = "Stitched up something cozy" },
+    [165] = { reaction = "craft_tailor", label = "Leatherworking", reason = "Worked leather at the bench" },
+    [129] = { reaction = "craft_tailor", label = "First Aid", reason = "Rolled crisp bandages" },
+    [171] = { reaction = "craft_alchemy", label = "Alchemy", reason = "Brewed a bubbling concoction" },
+    [185] = { reaction = "craft_cooking", label = "Cooking", reason = "Simmered a hearty dish" },
+    [202] = { reaction = "craft_engineer", label = "Engineering", reason = "Tinkered with brass gears" },
+    [755] = { reaction = "craft_engineer", label = "Jewelcrafting", reason = "Cut sparkling gems" },
+    [333] = { reaction = "craft_enchant", label = "Enchanting", reason = "Wove arcane runes" },
+    [773] = { reaction = "craft_enchant", label = "Inscription", reason = "Inscribed glowing glyphs" },
+}
+
+---@param profEnum any
+---@return { reaction: AzerotchiReactionId, label: string, reason: string }?
+local function matchProfessionEnum(profEnum)
+    if isSecret(profEnum) or type(profEnum) ~= "number" or type(Enum) ~= "table" or type(Enum.Profession) ~= "table" then
+        return nil
+    end
+    local P = Enum.Profession
+    if profEnum == P.Blacksmithing then return CRAFT_SKILLLINE_MAP[164] end
+    if profEnum == P.Mining then return CRAFT_SKILLLINE_MAP[186] end
+    if profEnum == P.Tailoring then return CRAFT_SKILLLINE_MAP[197] end
+    if profEnum == P.Leatherworking then return CRAFT_SKILLLINE_MAP[165] end
+    if profEnum == P.FirstAid then return CRAFT_SKILLLINE_MAP[129] end
+    if profEnum == P.Alchemy then return CRAFT_SKILLLINE_MAP[171] end
+    if profEnum == P.Cooking then return CRAFT_SKILLLINE_MAP[185] end
+    if profEnum == P.Engineering then return CRAFT_SKILLLINE_MAP[202] end
+    if profEnum == P.Jewelcrafting then return CRAFT_SKILLLINE_MAP[755] end
+    if profEnum == P.Enchanting then return CRAFT_SKILLLINE_MAP[333] end
+    if profEnum == P.Inscription then return CRAFT_SKILLLINE_MAP[773] end
+    return nil
+end
+
+---@param name string
+---@return AzerotchiReactionId? reactionId
+---@return string? label
+---@return string? reason
+local function matchProfessionText(name)
+    local lower = string.lower(name)
+    if string.find(lower, "blacksmith", 1, true) then
+        return "craft_smith", "Blacksmithing", "Hammered away at the anvil"
+    elseif string.find(lower, "smelt", 1, true) then
+        return "craft_smith", "Smelting", "Smelted ingots at the forge"
+    elseif string.find(lower, "tailor", 1, true) then
+        return "craft_tailor", "Tailoring", "Stitched up something cozy"
+    elseif string.find(lower, "leatherwork", 1, true) then
+        return "craft_tailor", "Leatherworking", "Worked leather at the bench"
+    elseif string.find(lower, "first aid", 1, true) or string.find(lower, "bandage", 1, true) then
+        return "craft_tailor", "First Aid", "Rolled crisp bandages"
+    elseif string.find(lower, "alchem", 1, true) then
+        return "craft_alchemy", "Alchemy", "Brewed a bubbling concoction"
+    elseif string.find(lower, "cook", 1, true) then
+        return "craft_cooking", "Cooking", "Simmered a hearty dish"
+    elseif string.find(lower, "engineer", 1, true) then
+        return "craft_engineer", "Engineering", "Tinkered with brass gears"
+    elseif string.find(lower, "jewelcraft", 1, true) or string.find(lower, "prospecting", 1, true) then
+        return "craft_engineer", "Jewelcrafting", "Cut sparkling gems"
+    elseif string.find(lower, "disenchant", 1, true) then
+        return "craft_enchant", "Disenchanting", "Unraveled arcane dust"
+    elseif string.find(lower, "enchant", 1, true) or string.find(lower, "runeforg", 1, true) then
+        return "craft_enchant", "Enchanting", "Wove arcane runes"
+    elseif string.find(lower, "inscript", 1, true) or string.find(lower, "milling", 1, true) then
+        return "craft_enchant", "Inscription", "Inscribed glowing glyphs"
+    end
+    return nil, nil, nil
+end
+
+---@param info any
+---@return AzerotchiReactionId? reactionId
+---@return string? label
+---@return string? reason
+local function matchProfessionInfoTable(info)
+    if isSecret(info) or type(info) ~= "table" then
+        return nil, nil, nil
+    end
+    local pName = info.parentProfessionName or info.professionName
+    local safeName = (not isSecret(pName) and type(pName) == "string" and pName ~= "") and pName or nil
+    local entry = matchProfessionEnum(info.profession)
+    if not entry then
+        local parentId = info.parentProfessionID
+        local profId = info.professionID
+        if not isSecret(parentId) and type(parentId) == "number" then
+            entry = CRAFT_SKILLLINE_MAP[parentId]
+        end
+        if not entry and not isSecret(profId) and type(profId) == "number" then
+            entry = CRAFT_SKILLLINE_MAP[profId]
+        end
+    end
+    if entry then
+        return entry.reaction, safeName or entry.label, entry.reason
+    end
+    if safeName then
+        return matchProfessionText(safeName)
+    end
+    return nil, nil, nil
+end
+
+---Resolves a crafting profession reaction from recipe spellID, open profession info/name, or spell name (secret-safe, locale-independent).
+---@param spellID? any
+---@param profOverride? any
+---@param spellNameOverride? any
+---@return AzerotchiReactionId? reactionId
+---@return string? label
+---@return string? reason
+function Hooks.ResolveProfessionCategory(spellID, profOverride, spellNameOverride)
+    if not isSecret(spellID) and type(spellID) == "number" then
+        if spellID == DISENCHANT_SPELL_ID then
+            return "craft_enchant", "Disenchanting", "Unraveled arcane dust"
+        end
+        if type(C_TradeSkillUI) == "table" and type(C_TradeSkillUI.GetProfessionInfoByRecipeID) == "function" then
+            local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoByRecipeID, spellID)
+            if ok then
+                local r, l, reason = matchProfessionInfoTable(info)
+                if r then return r, l, reason end
+            end
+        end
+    end
+    if type(profOverride) == "table" then
+        local r, l, reason = matchProfessionInfoTable(profOverride)
+        if r then return r, l, reason end
+    elseif not isSecret(profOverride) and type(profOverride) == "string" and profOverride ~= "" then
+        local r, l, reason = matchProfessionText(profOverride)
+        if r then return r, l, reason end
+    end
+    local sName = nil
+    if not isSecret(spellNameOverride) and type(spellNameOverride) == "string" and spellNameOverride ~= "" then
+        sName = spellNameOverride
+    elseif not isSecret(spellID) and type(spellID) == "number" and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
+        local ok, info = pcall(C_Spell.GetSpellInfo, spellID)
+        if ok and not isSecret(info) and type(info) == "table" and not isSecret(info.name) and type(info.name) == "string" then
+            sName = info.name
+        end
+    end
+    if sName then
+        local r, l, reason = matchProfessionText(sName)
+        if r then return r, l, reason end
+    end
+    return nil, nil, nil
+end
+
+---@return table?
+local function readOpenProfessionInfo()
+    if type(C_TradeSkillUI) == "table" and type(C_TradeSkillUI.GetBaseProfessionInfo) == "function" then
+        local ok, info = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
+        if ok and not isSecret(info) and type(info) == "table" then
+            return info
+        end
+    end
+    return nil
+end
+
 ---@return AzerotchiReactionId
 function Hooks.GetCombatLoadout()
     return state.combatLoadout or "combat_twohand"
@@ -559,6 +724,9 @@ function Hooks.GetPersistentReaction()
     end
     if state.isSwimming and not isEgg then
         return "swimming"
+    end
+    if state.craftReaction and not isEgg and not state.inCombat then
+        return state.craftReaction
     end
     if state.mirrorReaction and not isEgg then
         return state.mirrorReaction
@@ -1034,6 +1202,12 @@ function Hooks.PollMovement(now, fallNow)
     local ts = now or ns.Store.Now()
     local fallTs = getFallClock(fallNow or now)
 
+    if state.craftHoldUntil and fallTs >= state.craftHoldUntil then
+        state.craftReaction = nil
+        state.craftStartedAt = nil
+        state.craftHoldUntil = nil
+        syncPersistentVisual()
+    end
     if state.mirrorHoldUntil and fallTs >= state.mirrorHoldUntil then
         if state.pendingMirrorReaction then
             state.mirrorReaction = state.pendingMirrorReaction
@@ -1144,12 +1318,20 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     elseif event == "PLAYER_DEAD" then
         state.isDead = true
         state.isHearthing = false
+        state.hearthCastGUID = nil
+        state.hearthSpellID = nil
         state.isEating = false
         state.isDrinking = false
         state.mirrorReaction = nil
         state.mirrorStartedAt = nil
         state.mirrorHoldUntil = nil
         state.pendingMirrorReaction = nil
+        state.craftReaction = nil
+        state.craftStartedAt = nil
+        state.craftHoldUntil = nil
+        state.craftSource = nil
+        state.craftCastGUID = nil
+        state.craftSpellID = nil
         local pet = ns.Store.GetActivePet()
         if pet and ns.Events then
             ns.Events.Emit("OnDeath", pet, now)
@@ -1186,18 +1368,116 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         or event == "PLAYER_IS_GLIDING_CHANGED"
     then
         Hooks.PollMovement()
-    elseif event == "UNIT_SPELLCAST_START" then
-        if not isSecret(arg1) and arg1 == "player" and not isSecret(_arg3) and type(_arg3) == "number" and HEARTHSTONE_SPELLS[_arg3] then
-            state.isHearthing = true
-            triggerVisual("hearthstone", 10.0)
+    elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+        state.openProfessionInfo = readOpenProfessionInfo()
+    elseif event == "TRADE_SKILL_CLOSE" then
+        state.openProfessionInfo = nil
+    elseif event == "TRADE_SKILL_CRAFT_BEGIN" then
+        local pet = ns.Store.GetActivePet()
+        if not state.inCombat and (not pet or pet.stage ~= "egg") then
+            local monoTs = getFallClock()
+            local r, label, reason = Hooks.ResolveProfessionCategory(arg1, state.openProfessionInfo)
+            if r then
+                state.craftReaction = r
+                state.craftStartedAt = monoTs
+                state.craftHoldUntil = nil
+                state.craftSource = "tradeskill"
+                state.craftCastGUID = nil
+                state.craftSpellID = (not isSecret(arg1) and type(arg1) == "number") and arg1 or nil
+                syncPersistentVisual()
+                if pet and ns.Events then
+                    ns.Events.Emit("OnCrafting", pet, label or "Crafting", reason or "Helped at the workshop", now)
+                end
+            end
         end
-    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" then
-        if state.isHearthing and not isSecret(arg1) and arg1 == "player" then
-            state.isHearthing = false
-            clearVisualIf("hearthstone")
-            local p = Hooks.GetPersistentReaction()
-            if p then
-                triggerVisual(p, 0)
+    elseif event == "UPDATE_TRADESKILL_CAST_STOPPED" then
+        if state.craftReaction then
+            local monoTs = getFallClock()
+            local elapsedCraft = monoTs - (state.craftStartedAt or monoTs)
+            if elapsedCraft >= Hooks.MIRROR_MIN_DURATION_SECONDS then
+                state.craftReaction = nil
+                state.craftStartedAt = nil
+                state.craftHoldUntil = nil
+                state.craftSource = nil
+                state.craftCastGUID = nil
+                state.craftSpellID = nil
+                syncPersistentVisual()
+            else
+                state.craftHoldUntil = (state.craftStartedAt or monoTs) + Hooks.MIRROR_MIN_DURATION_SECONDS
+            end
+        end
+    elseif event == "UNIT_SPELLCAST_START" then
+        if not isSecret(arg1) and arg1 == "player" and not isSecret(_arg3) and type(_arg3) == "number" then
+            local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
+            if HEARTHSTONE_SPELLS[_arg3] then
+                state.isHearthing = true
+                state.hearthCastGUID = safeCastGUID
+                state.hearthSpellID = _arg3
+                triggerVisual("hearthstone", 10.0)
+            elseif not state.inCombat then
+                local isDisenchant = (_arg3 == DISENCHANT_SPELL_ID)
+                if not isDisenchant and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
+                    local ok, info = pcall(C_Spell.GetSpellInfo, _arg3)
+                    if ok and not isSecret(info) and type(info) == "table" and not isSecret(info.name) and type(info.name) == "string" then
+                        isDisenchant = (string.find(string.lower(info.name), "disenchant", 1, true) ~= nil)
+                    end
+                end
+                if isDisenchant then
+                    local pet = ns.Store.GetActivePet()
+                    if not pet or pet.stage ~= "egg" then
+                        local monoTs = getFallClock()
+                        state.craftReaction = "craft_enchant"
+                        state.craftStartedAt = monoTs
+                        state.craftHoldUntil = nil
+                        state.craftSource = "spellcast"
+                        state.craftCastGUID = safeCastGUID
+                        state.craftSpellID = _arg3
+                        syncPersistentVisual()
+                        if pet and ns.Events then
+                            ns.Events.Emit("OnCrafting", pet, "Disenchanting", "Unraveled arcane dust", now)
+                        end
+                    end
+                end
+            end
+        end
+    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if not isSecret(arg1) and arg1 == "player" then
+            local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
+            local safeSpellID = (not isSecret(_arg3) and type(_arg3) == "number") and _arg3 or nil
+            if state.isHearthing then
+                local matchesHearth = (state.hearthCastGUID == nil and state.hearthSpellID == nil)
+                    or (state.hearthCastGUID ~= nil and safeCastGUID == state.hearthCastGUID)
+                    or (state.hearthCastGUID == nil and state.hearthSpellID ~= nil and safeSpellID == state.hearthSpellID)
+                if matchesHearth then
+                    state.isHearthing = false
+                    state.hearthCastGUID = nil
+                    state.hearthSpellID = nil
+                    clearVisualIf("hearthstone")
+                    local p = Hooks.GetPersistentReaction()
+                    if p then
+                        triggerVisual(p, 0)
+                    end
+                end
+            end
+            if state.craftReaction and state.craftSource == "spellcast" then
+                local matchesCraft = (state.craftCastGUID == nil and state.craftSpellID == nil)
+                    or (state.craftCastGUID ~= nil and safeCastGUID == state.craftCastGUID)
+                    or (state.craftCastGUID == nil and state.craftSpellID ~= nil and safeSpellID == state.craftSpellID)
+                if matchesCraft then
+                    local monoTs = getFallClock()
+                    local elapsedCraft = monoTs - (state.craftStartedAt or monoTs)
+                    if elapsedCraft >= Hooks.MIRROR_MIN_DURATION_SECONDS then
+                        state.craftReaction = nil
+                        state.craftStartedAt = nil
+                        state.craftHoldUntil = nil
+                        state.craftSource = nil
+                        state.craftCastGUID = nil
+                        state.craftSpellID = nil
+                        syncPersistentVisual()
+                    else
+                        state.craftHoldUntil = (state.craftStartedAt or monoTs) + Hooks.MIRROR_MIN_DURATION_SECONDS
+                    end
+                end
             end
         end
     elseif event == "MAIL_SHOW" then
@@ -1238,8 +1518,16 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.mirrorStartedAt = nil
         state.mirrorHoldUntil = nil
         state.pendingMirrorReaction = nil
+        state.craftReaction = nil
+        state.craftStartedAt = nil
+        state.craftHoldUntil = nil
+        state.craftSource = nil
+        state.craftCastGUID = nil
+        state.craftSpellID = nil
         if state.isHearthing then
             state.isHearthing = false
+            state.hearthCastGUID = nil
+            state.hearthSpellID = nil
             clearVisualIf("hearthstone")
         end
         syncPersistentVisual()
@@ -1313,6 +1601,12 @@ local HOOK_EVENTS = {
     "UNIT_SPELLCAST_START",
     "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_INTERRUPTED",
+    "UNIT_SPELLCAST_SUCCEEDED",
+    "TRADE_SKILL_SHOW",
+    "TRADE_SKILL_CLOSE",
+    "TRADE_SKILL_DATA_SOURCE_CHANGED",
+    "TRADE_SKILL_CRAFT_BEGIN",
+    "UPDATE_TRADESKILL_CAST_STOPPED",
     "MAIL_SHOW",
     "AUCTION_HOUSE_SHOW",
     "MERCHANT_SHOW",
@@ -1340,6 +1634,24 @@ local HOOK_EVENTS = {
 function Hooks.StepMovementFrame(dt, now, fallNow)
     if state.fallingSince and (type(IsFalling) ~= "function" or IsFalling() ~= true) then
         state.fallingSince = nil
+    end
+    if state.craftHoldUntil then
+        local monoTs = getFallClock(fallNow or now)
+        if monoTs >= state.craftHoldUntil then
+            state.craftReaction = nil
+            state.craftStartedAt = nil
+            state.craftHoldUntil = nil
+            state.craftSource = nil
+            state.craftCastGUID = nil
+            state.craftSpellID = nil
+            syncPersistentVisual()
+        end
+    end
+    if state.activePersistent then
+        local anim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
+        if anim and anim.activeReaction == nil then
+            triggerVisual(state.activePersistent, 0)
+        end
     end
     if state.mirrorHoldUntil then
         local monoTs = getFallClock(fallNow or now)
@@ -1400,6 +1712,15 @@ function Hooks.ResetStateForTest()
     state.mirrorStartedAt = nil
     state.mirrorHoldUntil = nil
     state.pendingMirrorReaction = nil
+    state.openProfessionInfo = nil
+    state.craftReaction = nil
+    state.craftStartedAt = nil
+    state.craftHoldUntil = nil
+    state.craftSource = nil
+    state.craftCastGUID = nil
+    state.craftSpellID = nil
+    state.hearthCastGUID = nil
+    state.hearthSpellID = nil
     state.atCampfire = false
     state.onTaxi = false
     state.onBoat = false

@@ -6,8 +6,8 @@
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiWeightCategory "combat"|"fishing"|"questing"|"travel"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
----@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"
+---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
@@ -18,7 +18,7 @@
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
 ---@alias AzerotchiLogKind "milestone"|"mood"|"care"|"world"
 ---@alias AzerotchiLogFilter "all"|"milestone"|"mood_care"|"world"
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -32,7 +32,7 @@
 ---@field kind AzerotchiLogKind
 ---@field text string
 ---@field reason? string
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -204,6 +204,7 @@ AzerotchiDB = nil
 ---@class AzerotchiReactionDef
 ---@field anim AzerotchiAnimRow
 ---@field overlay? AzerotchiOverlayId
+---@field overlayAlt? AzerotchiOverlayId
 ---@field motion AzerotchiMotionType
 ---@field fps number
 ---@field duration number
@@ -273,7 +274,7 @@ AzerotchiDB = nil
 ---@field SyncFromPet fun(self: AzerotchiAnimatorInstance, pet: AzerotchiPet)
 ---@field SetBaseState fun(self: AzerotchiAnimatorInstance, state: AzerotchiReactionId)
 ---@field SetFacing fun(self: AzerotchiAnimatorInstance, dir: integer)
----@field TriggerReaction fun(self: AzerotchiAnimatorInstance, reactionId: AzerotchiReactionId, durationOverride?: number): boolean
+---@field TriggerReaction fun(self: AzerotchiAnimatorInstance, reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer): boolean
 ---@field ClearReaction fun(self: AzerotchiAnimatorInstance)
 ---@field GetCurrentReactionId fun(self: AzerotchiAnimatorInstance): AzerotchiReactionId
 ---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
@@ -295,7 +296,7 @@ AzerotchiDB = nil
 ---@field SetBackdrop fun(backdropId: AzerotchiBackdropId)
 ---@field GetBackdrop fun(): AzerotchiBackdropId
 ---@field ApplyScale fun()
----@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
+---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer)
 ---@field GetAnimator fun(): AzerotchiAnimatorInstance?
 ---@field SetMinimized fun(minimized: boolean)
 ---@field SetLocked fun(locked: boolean)
@@ -343,7 +344,7 @@ AzerotchiDB = nil
 ---@field OnInstanceStateChanged fun(now?: number)
 ---@field OnInstanceClear fun(now?: number)
 ---@field CheckCalmTimer fun(now?: number): boolean
----@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
+---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer)
 ---@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId, persistentOnly?: boolean)
 ---@field Step fun(dt: number)
 ---@field Refresh fun()
@@ -400,6 +401,7 @@ AzerotchiDB = nil
 ---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean): AzerotchiBackdropId
 ---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
 ---@field ResolveCombatLoadout fun(info?: table): AzerotchiReactionId
+---@field ResolveProfessionCategory fun(spellID?: any, profNameOverride?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
 ---@field RefreshCombatLoadout fun(): AzerotchiReactionId
 ---@field GetCombatLoadout fun(): AzerotchiReactionId
 ---@field UpdateInstanceAndZone fun()

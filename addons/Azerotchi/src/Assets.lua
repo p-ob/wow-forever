@@ -33,7 +33,7 @@ Assets.EGG_ROWS = {
     mystery = 5,
 }
 
--- Row index (0-based) in pet_<species>.tga (8 cols x 8 rows of 32x32).
+-- Row index (0-based) in pet_<species>.tga (8 cols x 16 rows of 32x32).
 -- Cols 0..3 = baby, Cols 4..7 = adult.
 ---@type table<AzerotchiAnimRow, integer>
 Assets.ANIM_ROWS = {
@@ -45,9 +45,10 @@ Assets.ANIM_ROWS = {
     grumpy = 5,
     walk = 6,
     emote = 7,
+    work_side = 8,
 }
 
--- Cell index (0..31) in overlays.tga (4x8 grid of 32x32).
+-- Cell index (0..43) in overlays.tga (4x16 grid of 32x32).
 ---@type table<AzerotchiOverlayId, integer>
 Assets.OVERLAY_CELLS = {
     heart = 0,
@@ -82,6 +83,18 @@ Assets.OVERLAY_CELLS = {
     gear_twohand = 29,
     food_bowl = 30,
     water_bowl = 31,
+    craft_smith = 32,
+    craft_tailor = 33,
+    craft_alchemy = 34,
+    craft_cooking = 35,
+    craft_engineer = 36,
+    craft_enchant = 37,
+    craft_smith_2 = 38,
+    craft_tailor_2 = 39,
+    craft_alchemy_2 = 40,
+    craft_cooking_2 = 41,
+    craft_engineer_2 = 42,
+    craft_enchant_2 = 43,
 }
 
 -- Cell (col, row) in backdrops.tga (4x2 grid of 128x128).
@@ -308,6 +321,96 @@ Assets.REACTIONS = {
         overlayY = 16,
         overlaySize = 36,
     },
+    craft_smith = {
+        anim = "work_side",
+        overlay = "craft_smith",
+        overlayAlt = "craft_smith_2",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 15,
+        petOffsetX = -15,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 17,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_tailor = {
+        anim = "work_side",
+        overlay = "craft_tailor",
+        overlayAlt = "craft_tailor_2",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 15,
+        petOffsetX = -15,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 17,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_alchemy = {
+        anim = "work_side",
+        overlay = "craft_alchemy",
+        overlayAlt = "craft_alchemy_2",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 15,
+        petOffsetX = -15,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 17,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_cooking = {
+        anim = "work_side",
+        overlay = "craft_cooking",
+        overlayAlt = "craft_cooking_2",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 15,
+        petOffsetX = -15,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 17,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_engineer = {
+        anim = "work_side",
+        overlay = "craft_engineer",
+        overlayAlt = "craft_engineer_2",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 15,
+        petOffsetX = -15,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 17,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_enchant = {
+        anim = "work_side",
+        overlay = "craft_enchant",
+        overlayAlt = "craft_enchant_2",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 15,
+        petOffsetX = -15,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 17,
+        overlayY = -10,
+        overlaySize = 36,
+    },
     hatch = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
     evolve = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
 }
@@ -348,8 +451,8 @@ function Assets.GetPetTexCoords(species, stage, animRow, frameIndex, flipX)
     local col = colBase + ((frameIndex - 1) % 4)
     local u1 = col / 8
     local u2 = (col + 1) / 8
-    local v1 = row / 8
-    local v2 = (row + 1) / 8
+    local v1 = row / 16
+    local v2 = (row + 1) / 16
     if flipX then
         return tex, u2, u1, v1, v2
     end
@@ -370,7 +473,7 @@ function Assets.GetOverlayTexCoords(overlayId)
     end
     local col = idx % 4
     local row = math.floor(idx / 4)
-    return Assets.TEXTURES.overlays, col / 4, (col + 1) / 4, row / 8, (row + 1) / 8
+    return Assets.TEXTURES.overlays, col / 4, (col + 1) / 4, row / 16, (row + 1) / 16
 end
 
 ---Returns texture path and UV texcoords for a 128x128 zone backdrop.
