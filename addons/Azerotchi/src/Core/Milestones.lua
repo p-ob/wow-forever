@@ -356,16 +356,18 @@ Milestones.CATALOG = {
         id = "finish_emerald",
         name = "Emerald Grove",
         category = "Shell",
-        desc = "Discover all 8 Azerothian travel biomes to weave the Emerald Grove locket.",
-        target = 8,
+        desc = "Discover all 7 outdoor Azerothian biomes to weave the Emerald Grove locket.",
+        target = 7,
         evaluator = function()
-            local db = ns.Store and ns.Store.GetDB and ns.Store.GetDB() or nil
-            if not db or type(db.discoveredBackdrops) ~= "table" then
+            if not (ns.Store and ns.Store.IsBackdropDiscovered) then
                 return 0
             end
+            local required = { "forest", "snow", "desert", "jungle", "spooky", "volcanic", "coastal" }
             local count = 0
-            for _ in pairs(db.discoveredBackdrops) do
-                count = count + 1
+            for i = 1, #required do
+                if ns.Store.IsBackdropDiscovered(required[i]) then
+                    count = count + 1
+                end
             end
             return count
         end,

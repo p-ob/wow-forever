@@ -2739,6 +2739,22 @@ return function(T)
                 wf._resetShellBtn.scripts.OnClick(wf._resetShellBtn)
                 T.assertEqual(ns.Store.GetEquippedShellFinish(pet), "bronze", "Reset button restores Heirloom Bronze")
                 T.assertEqual(sf._shellTex.texture, ns.Assets.GetShellFinishDef("bronze").texture, "ShellUI restores default bronze texture")
+
+                -- finish_emerald counts only the 7 explicit outdoor biomes (inn & dungeon do not substitute)
+                local db = ns.Store.GetDB()
+                db.discoveredBackdrops = {
+                    forest = 1, snow = 1, desert = 1, jungle = 1, spooky = 1, volcanic = 1,
+                    inn = 1, dungeon = 1,
+                }
+                ns.Milestones.EvaluateAll(pet, 2100)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("finish_emerald"), "inn + dungeon do not substitute for missing coastal biome")
+                local emeraldDef = ns.Milestones.Get("finish_emerald")
+                T.assertEqual(ns.Milestones.GetProgress(emeraldDef, pet), 6, "finish_emerald progress counts 6 of 7 outdoor biomes")
+
+                db.discoveredBackdrops.coastal = 1
+                ns.Milestones.EvaluateAll(pet, 2200)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("finish_emerald"), "finish_emerald unlocks once all 7 outdoor biomes are discovered")
+                T.assertTrue(ns.Store.IsShellFinishUnlocked("emerald"), "Emerald Grove finish unlocks with milestone")
             end,
         },
     })
