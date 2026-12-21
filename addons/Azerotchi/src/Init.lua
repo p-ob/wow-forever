@@ -24,16 +24,9 @@ function ns.RecordTickJournal(pet, result, now)
     if result.hatched then
         local info = ns.Species.Get(pet.species)
         local label = (info and info.name) or tostring(pet.species)
-        local hatchReason
-        if pet.hatchedFromMystery then
-            if result.hatchPlaystyle then
-                hatchReason = "Mystery Egg (shaped by " .. result.hatchPlaystyle .. ")"
-            else
-                hatchReason = "Mystery Egg (faction affinity)"
-            end
-        else
-            hatchReason = "Reached 1,500 growth XP"
-        end
+        local hatchReason = pet.hatchedFromMystery
+            and "Hatched from a Mystery Egg"
+            or "Reached 1,500 growth XP"
         ns.Store.AddLog(pet, "milestone", "Hatched into a baby " .. label .. "!", hatchReason, ts)
     elseif result.evolved then
         local info = ns.Species.Get(pet.species)

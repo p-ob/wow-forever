@@ -48,12 +48,6 @@
 ---@field races string[]
 ---@field flavor string
 
----@class AzerotchiMysteryWeights
----@field combat number
----@field fishing number
----@field questing number
----@field travel number
-
 ---@class AzerotchiPetStats
 ---@field quests integer
 ---@field dungeons integer
@@ -86,7 +80,6 @@
 ---@field warmedUntil? number
 ---@field hatchedAt? number
 ---@field adultAt? number
----@field weights AzerotchiMysteryWeights
 ---@field log? AzerotchiLogEntry[]
 ---@field stats? AzerotchiPetStats
 ---@field equippedCosmetic? AzerotchiCosmeticId
@@ -106,7 +99,6 @@
 ---@field fromMood? AzerotchiMoodState
 ---@field toMood? AzerotchiMoodState
 ---@field moodChanged? boolean
----@field hatchPlaystyle? AzerotchiWeightCategory
 
 ---@class AzerotchiSettings
 ---@field containedOnly boolean
@@ -176,7 +168,7 @@ AzerotchiDB = nil
 ---@field IsValid fun(id: string): boolean
 ---@field GetAll fun(): AzerotchiSpecies[]
 ---@field GetAffinity fun(raceFile?: string, faction?: string): AzerotchiSpeciesId
----@field ResolveMystery fun(weights?: AzerotchiMysteryWeights, faction?: string): AzerotchiSpeciesId, AzerotchiWeightCategory?
+---@field ResolveMystery fun(): AzerotchiSpeciesId
 
 ---@class AzerotchiCareResult
 ---@field ok boolean
@@ -218,7 +210,7 @@ AzerotchiDB = nil
 ---@field Feed fun(pet: AzerotchiPet, amount?: number, now?: number): boolean
 ---@field Pet fun(pet: AzerotchiPet, now?: number): boolean
 ---@field Nap fun(pet: AzerotchiPet, amount?: number, now?: number): boolean
----@field AddGrowthXP fun(pet: AzerotchiPet, amount: number, category?: AzerotchiWeightCategory, now?: number, faction?: string): AzerotchiTickResult
+---@field AddGrowthXP fun(pet: AzerotchiPet, amount: number, now?: number): AzerotchiTickResult
 ---@field GetMoodState fun(pet: AzerotchiPet): AzerotchiMoodState
 ---@field GetStageProgress fun(pet: AzerotchiPet): number, number
 

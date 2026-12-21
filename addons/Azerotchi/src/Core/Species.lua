@@ -166,71 +166,10 @@ function Species.GetAffinity(raceFile, faction)
     return "whelpling"
 end
 
--- Hybrid playstyle pairs (secondary >= 50% of primary) unlock all 6 expanded species via Mystery Egg.
----@type table<string, AzerotchiSpeciesId>
-local MYSTERY_HYBRID_SPECIES = {
-    ["combat+travel"] = "wolf",
-    ["combat+questing"] = "raptor",
-    ["combat+fishing"] = "duskbat",
-    ["questing+travel"] = "galestrider",
-    ["fishing+questing"] = "clockwork",
-    ["fishing+travel"] = "ram",
-}
-
----Resolves a Mystery Egg's hatched species from accumulated playstyle weights.
----@param weights? AzerotchiMysteryWeights
----@param faction? string
+---Resolves a Mystery Egg's hatched species uniformly at random from the full 11-species roster (#331).
 ---@return AzerotchiSpeciesId speciesId
----@return AzerotchiWeightCategory? winningCategory
-function Species.ResolveMystery(weights, faction)
-    local entries = {
-        { cat = "travel", score = (weights and weights.travel) or 0, tie = 4 },
-        { cat = "questing", score = (weights and weights.questing) or 0, tie = 3 },
-        { cat = "fishing", score = (weights and weights.fishing) or 0, tie = 2 },
-        { cat = "combat", score = (weights and weights.combat) or 0, tie = 1 },
-    }
-    table.sort(entries, function(a, b)
-        if a.score ~= b.score then
-            return a.score > b.score
-        end
-        return a.tie > b.tie
-    end)
-
-    local best = entries[1]
-    local second = entries[2]
-    local bestCategory = best.cat --[[@as AzerotchiWeightCategory]]
-    local bestScore = best.score
-
-    if bestScore <= 0 then
-        if faction == "Horde" then
-            return "wyvern", nil
-        elseif faction == "Alliance" then
-            return "gryphon", nil
-        end
-        return "whelpling", nil
-    end
-
-    if second.score > 0 and (second.score * 2) >= bestScore then
-        local a, b = best.cat, second.cat
-        if a > b then
-            a, b = b, a
-        end
-        local hybrid = MYSTERY_HYBRID_SPECIES[a .. "+" .. b]
-        if hybrid then
-            return hybrid, bestCategory
-        end
-    end
-
-    if bestCategory == "combat" then
-        return "whelpling", "combat"
-    elseif bestCategory == "fishing" then
-        return "murloc", "fishing"
-    elseif bestCategory == "questing" then
-        return "moonkin", "questing"
-    end
-
-    if faction == "Horde" then
-        return "wyvern", "travel"
-    end
-    return "gryphon", "travel"
+function Species.ResolveMystery()
+    local count = #Species.ORDER
+    local idx = math.random(1, count)
+    return Species.ORDER[idx] or "gryphon"
 end

@@ -321,15 +321,14 @@ local function clearVisualIf(expectedReaction, persistentOnly)
 end
 
 ---@param amount number
----@param category? AzerotchiWeightCategory
 ---@param now? number
-local function awardGrowth(amount, category, now)
+local function awardGrowth(amount, now)
     local pet = ns.Store.GetActivePet()
     if not pet then
         return
     end
     local ts = now or ns.Store.Now()
-    local res = ns.Sim.AddGrowthXP(pet, amount, category, ts, getPlayerFaction())
+    local res = ns.Sim.AddGrowthXP(pet, amount, ts)
     if ns.OnPetUpdated then
         ns.OnPetUpdated(pet, res)
     end
@@ -378,7 +377,7 @@ function Hooks.CheckCurrentBiomeDiscovery(now)
     local ts = now or ns.Store.Now()
     if ns.Store.DiscoverBackdrop(biome, ts) then
         local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(biome)
-        awardGrowth(15, "travel", ts)
+        awardGrowth(15, ts)
         triggerVisual("happy", 3.5)
         if ns.Events then
             ns.Events.Emit("OnBackdropDiscovered", pet, biome, info, ts)
@@ -663,7 +662,10 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 local name = aura.name
                 if not isSecret(name) and type(name) == "string" then
                     local lower = string.lower(name)
-                    if string.find(lower, "cozy fire", 1, true) then
+                    if string.find(lower, "cozy fire", 1, true)
+                        or string.find(lower, "campfire", 1, true)
+                        or string.find(lower, "bonfire", 1, true)
+                    then
                         sawCampfire = true
                     elseif isSlowFallBuffName(lower) then
                         sawSlowFall = true
@@ -814,7 +816,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 if ns.Events then
                     ns.Events.Emit("OnCampfireWarmEgg", pet, ts)
                 end
-                awardGrowth(10, "questing", ts)
+                awardGrowth(10, ts)
             end
         end
     end
@@ -876,7 +878,7 @@ function Hooks.TriggerDungeonClear(now)
     end
     local pet = ns.Store.GetActivePet()
     adjustMood(20)
-    awardGrowth(40, "combat", ts)
+    awardGrowth(40, ts)
     triggerVisual("dungeon_clear", 6.0)
     if ns.Events then
         ns.Events.Emit("OnDungeonClear", pet, instReason, ts)
@@ -962,7 +964,7 @@ function Hooks.HandleLootMessage(text, now)
         return
     end
     state.lastLootAt = ts
-    awardGrowth(8, "fishing", ts)
+    awardGrowth(8, ts)
     local pet = ns.Store.GetActivePet()
     if pet and ns.Events then
         ns.Events.Emit("OnFishCaught", pet, ts)
@@ -1039,9 +1041,6 @@ function Hooks.PollMovement(now, fallNow)
         end
         syncPersistentVisual()
         if (landedFromTaxi or landedFromGlide) and not state.isDead and not state.inCombat then
-            if landedFromTaxi then
-                awardGrowth(6, "travel", ts)
-            end
             triggerVisual("landing", 3.0)
             if ns.Events then
                 ns.Events.Emit("OnLanding", pet, landedFromTaxi, ts)
@@ -1069,18 +1068,6 @@ function Hooks.PollMovement(now, fallNow)
 
     if ns.RoamUI then
         ns.RoamUI.CheckCalmTimer(ts)
-    end
-
-    if (ts - state.lastMoveAt) < 20 then
-        return
-    end
-
-    if isSwimming then
-        state.lastMoveAt = ts
-        awardGrowth(3, "fishing", ts)
-    elseif onTaxi or (type(IsMounted) == "function" and IsMounted() == true) then
-        state.lastMoveAt = ts
-        awardGrowth(3, "travel", ts)
     end
 end
 
@@ -1327,7 +1314,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             ns.Events.Emit("OnQuestComplete", pet, now)
         end
         adjustMood(10)
-        awardGrowth(22, "questing", now)
+        awardGrowth(22, now)
         triggerVisual("quest_complete")
     elseif event == "PLAYER_LEVEL_UP" then
         local safeLevel = (not isSecret(arg1) and type(arg1) == "number") and arg1 or nil
@@ -1336,12 +1323,12 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             ns.Events.Emit("OnLevelUp", pet, safeLevel, now)
         end
         adjustMood(20)
-        awardGrowth(45, "questing", now)
+        awardGrowth(45, now)
         triggerVisual("level_up")
     elseif event == "PLAYER_XP_UPDATE" then
         if arg1 == "player" and (now - state.lastXpAt) >= 15 then
             state.lastXpAt = now
-            awardGrowth(4, state.inCombat and "combat" or "questing", now)
+            awardGrowth(4, now)
         end
     elseif event == "PLAYER_REGEN_DISABLED" then
         state.inCombat = true
@@ -1400,7 +1387,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                     ns.Events.Emit("OnBossKill", pet, safeBossName, now)
                 end
                 adjustMood(12)
-                awardGrowth(25, "combat", now)
+                awardGrowth(25, now)
                 triggerVisual("boss_kill")
             end
         end
@@ -1410,7 +1397,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         Hooks.HandleTextEmote(arg1, now)
     elseif event == "CHAT_MSG_TRADESKILLS" then
         if not isSecret(arg1) then
-            awardGrowth(6, "questing", now)
+            awardGrowth(6, now)
             if Hooks.RollChance(Hooks.TRIGGER_CHANCE.tradeskill) then
                 triggerVisual("happy", 2.5)
             end

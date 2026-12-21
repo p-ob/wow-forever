@@ -145,8 +145,8 @@ local function buildOrderedChoices(affinity)
         choice = "mystery",
         title = "Mystery Egg",
         speciesName = "Mystery Companion",
-        subtitle = "Hatches into a surprise companion based on how you play.",
-        raceLabel = "Playstyle",
+        subtitle = "Hatches into a surprise random companion.",
+        raceLabel = "Random",
         faction = nil,
         isMystery = true,
         isAffinity = false,
@@ -485,7 +485,7 @@ function AdoptionUI.Refresh()
             row.subFS:SetText("|cffd6c8b0" .. item.subtitle .. "|r")
 
             if item.isMystery then
-                row.badge:SetText("|cffc2a6ffPlaystyle|r")
+                row.badge:SetText("|cffc2a6ffRandom|r")
                 row.bg:SetColorTexture(P.cardMysteryBg[1], P.cardMysteryBg[2], P.cardMysteryBg[3], P.cardMysteryBg[4])
                 if isSelected then
                     row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)

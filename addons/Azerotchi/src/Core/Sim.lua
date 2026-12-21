@@ -121,21 +121,15 @@ end
 
 ---@param pet AzerotchiPet
 ---@param now number
----@param faction? string
 ---@return boolean hatched
 ---@return boolean evolved
----@return AzerotchiWeightCategory? hatchPlaystyle
-local function evaluateStage(pet, now, faction)
+local function evaluateStage(pet, now)
     local hatched = false
     local evolved = false
-    ---@type AzerotchiWeightCategory?
-    local hatchPlaystyle = nil
 
     if pet.stage == "egg" and pet.growthXP >= Sim.STAGE_BABY_XP then
         if pet.species == "mystery" then
-            local resolvedSpecies, resolvedCategory = ns.Species.ResolveMystery(pet.weights, faction)
-            pet.species = resolvedSpecies
-            hatchPlaystyle = resolvedCategory
+            pet.species = ns.Species.ResolveMystery()
         end
         pet.stage = "baby"
         pet.hatchedAt = now
@@ -149,7 +143,7 @@ local function evaluateStage(pet, now, faction)
         evolved = true
     end
 
-    return hatched, evolved, hatchPlaystyle
+    return hatched, evolved
 end
 
 ---@param opts { id: string, name?: string, species?: AzerotchiEggChoice, now?: number }
@@ -193,12 +187,6 @@ function Sim.CreatePet(opts)
         warmedUntil = nil,
         hatchedAt = nil,
         adultAt = nil,
-        weights = {
-            combat = 0,
-            fishing = 0,
-            questing = 0,
-            travel = 0,
-        },
         log = {},
     }
 end
@@ -304,7 +292,7 @@ function Sim.TickPet(pet, now, opts)
 
     pet.lastTickAt = now
     local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
-    local hatched, evolved, hatchPlaystyle = evaluateStage(pet, now, faction)
+    local hatched, evolved = evaluateStage(pet, now)
     local toMood = Sim.GetMoodState(pet)
 
     ---@type AzerotchiTickResult
@@ -322,7 +310,6 @@ function Sim.TickPet(pet, now, opts)
         fromMood = fromMood,
         toMood = toMood,
         moodChanged = (fromMood ~= toMood),
-        hatchPlaystyle = hatchPlaystyle,
     }
 end
 
@@ -611,11 +598,9 @@ end
 
 ---@param pet AzerotchiPet
 ---@param amount number
----@param category? AzerotchiWeightCategory
 ---@param now? number
----@param faction? string
 ---@return AzerotchiTickResult
-function Sim.AddGrowthXP(pet, amount, category, now, faction)
+function Sim.AddGrowthXP(pet, amount, now)
     local fromStage = pet.stage
     local fromMood = Sim.GetMoodState(pet)
     local ts = now or pet.lastTickAt or 0
@@ -623,12 +608,9 @@ function Sim.AddGrowthXP(pet, amount, category, now, faction)
         local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER or 1.0
         local gained = amount * mult
         pet.growthXP = pet.growthXP + gained
-        if pet.stage == "egg" and category and pet.weights and pet.weights[category] ~= nil then
-            pet.weights[category] = pet.weights[category] + gained
-        end
     end
 
-    local hatched, evolved, hatchPlaystyle = evaluateStage(pet, ts, faction)
+    local hatched, evolved = evaluateStage(pet, ts)
     local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
     local toMood = Sim.GetMoodState(pet)
 
@@ -647,7 +629,6 @@ function Sim.AddGrowthXP(pet, amount, category, now, faction)
         fromMood = fromMood,
         toMood = toMood,
         moodChanged = (fromMood ~= toMood),
-        hatchPlaystyle = hatchPlaystyle,
     }
 end
 

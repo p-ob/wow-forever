@@ -87,7 +87,7 @@ local function buildWelcomeFrame()
     local bullets = {
         {
             head = "1. Adopt & Name an Egg",
-            desc = "Pick from 11 iconic species (one for every WoW: Forever race plus Whelpling & Murloc) or a playstyle-driven Mystery Egg.",
+            desc = "Pick from 11 iconic species (one for every WoW: Forever race plus Whelpling & Murloc) or a surprise random Mystery Egg.",
         },
         {
             head = "2. Adventure to Hatch & Evolve",
