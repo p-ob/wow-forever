@@ -15,6 +15,7 @@ Assets.lua
 Animator.lua
 Sound.lua
 Store.lua
+ThemeUI.lua
 ShellUI.lua
 MinimapButton.lua
 RoamUI.lua

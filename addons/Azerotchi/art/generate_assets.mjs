@@ -230,19 +230,33 @@ function buildShell() {
   const cx = 128;
   const cy = 138;
 
-  const OUTLINE = hex("#1b1626");
-  const GOLD_DARK = hex("#8a5d1c");
-  const GOLD_MID = hex("#d8a33a");
-  const GOLD_BRIGHT = hex("#fae08c");
-  const SHELL_DEEP = hex("#223859");
-  const SHELL_MID = hex("#30517d");
-  const SHELL_LIGHT = hex("#4571a8");
-  const SHELL_SHINE = hex("#6fa2d8");
-  const RUNE_GLOW = hex("#7be3f6", 190);
-  const SCREEN_BORDER = hex("#1d1610");
-  const SCREEN_BEVEL = hex("#59432a");
+  // Crafted Azerothian heirloom palette: wrought iron, hammered antique bronze, dark oiled leather & hearth gem
+  const OUTLINE = hex("#140f0c");
+  const IRON_DARK = hex("#261f1b");
+  const IRON_MID = hex("#3d332c");
+  const BRONZE_DEEP = hex("#6b4919");
+  const BRONZE_DARK = hex("#8f6524");
+  const BRONZE_MID = hex("#c7963b");
+  const BRONZE_BRIGHT = hex("#f0cf7b");
+  const LEATHER_DEEP = hex("#221a15");
+  const LEATHER_MID = hex("#30251e");
+  const LEATHER_LIGHT = hex("#3f3127");
+  const LEATHER_WARM = hex("#4d3c2f");
+  const GEM_DARK = hex("#7a1c22");
+  const GEM_MID = hex("#c93038");
+  const GEM_BRIGHT = hex("#ff8878");
+  const RUNE_AMBER = hex("#f5c45e", 215);
+  const RUNE_GLOW = hex("#d98b2b", 130);
+  const SCREEN_BORDER = hex("#18120e");
+  const SCREEN_BEVEL = hex("#5c4427");
 
-  // Top brass keyring charm loop
+  // Deterministic organic hammered/leather grain helper (no grid artifacts)
+  const grain = (x, y) => {
+    const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    return Math.floor((s - Math.floor(s)) * 16);
+  };
+
+  // Forged antique bronze lantern ring at top
   for (let y = 6; y <= 34; y++) {
     for (let x = 110; x <= 146; x++) {
       const dx = (x - cx) / 16;
@@ -250,20 +264,16 @@ function buildShell() {
       const d = dx * dx + dy * dy;
       if (d <= 1.0 && d >= 0.38) {
         const isOuter = d >= 0.82 || d <= 0.48;
-        c.set(x, y, ...(isOuter ? OUTLINE : (y < 18 ? GOLD_BRIGHT : GOLD_MID)));
+        c.set(x, y, ...(isOuter ? OUTLINE : (y < 17 ? BRONZE_BRIGHT : (y < 24 ? BRONZE_MID : BRONZE_DARK))));
       }
     }
   }
-  // Keyring collar mount
-  c.rect(116, 28, 24, 10, GOLD_DARK);
-  c.rect(118, 29, 20, 7, GOLD_MID);
-  c.rect(120, 30, 16, 3, GOLD_BRIGHT);
 
-  // Egg-shaped oval body (slightly narrower near top, rounder at bottom)
+  // Egg-shaped heirloom casing (wider below center, riveted antique bronze rim & dark oiled leather body)
   for (let y = 32; y <= 248; y++) {
     const ny = (y - cy) / 106;
     if (Math.abs(ny) > 1.0) continue;
-    const taper = 1.0 + ny * 0.14; // egg silhouette: wider below center
+    const taper = 1.0 + ny * 0.14;
     const rx = 96 * taper;
     for (let x = 20; x <= 236; x++) {
       const nx = (x - cx) / rx;
@@ -272,72 +282,119 @@ function buildShell() {
 
       if (d > 0.945) {
         c.set(x, y, ...OUTLINE);
-      } else if (d > 0.855) {
-        // Beveled antique gold trim
-        const light = -nx * 0.6 - ny * 0.6;
-        c.set(x, y, ...(light > 0.25 ? GOLD_BRIGHT : (light > -0.25 ? GOLD_MID : GOLD_DARK)));
-      } else if (d > 0.82) {
-        c.set(x, y, ...OUTLINE);
-      } else {
-        // Enameled twilight-blue Azerothian shell with subtle radial shading
-        const shade = -nx * 0.45 - ny * 0.55;
-        if (shade > 0.42) {
-          c.set(x, y, ...SHELL_SHINE);
-        } else if (shade > 0.08) {
-          c.set(x, y, ...SHELL_LIGHT);
-        } else if (shade > -0.35) {
-          c.set(x, y, ...SHELL_MID);
+      } else if (d > 0.845) {
+        // Hammered antique bronze outer bevel
+        const light = -nx * 0.55 - ny * 0.65;
+        const g = grain(x >> 1, y >> 1);
+        if (light > 0.28) {
+          c.set(x, y, ...(g > 12 ? BRONZE_MID : BRONZE_BRIGHT));
+        } else if (light > -0.18) {
+          c.set(x, y, ...(g > 13 ? BRONZE_DARK : BRONZE_MID));
+        } else if (light > -0.55) {
+          c.set(x, y, ...BRONZE_DARK);
         } else {
-          c.set(x, y, ...SHELL_DEEP);
+          c.set(x, y, ...BRONZE_DEEP);
+        }
+      } else if (d > 0.812) {
+        // Recessed wrought-iron groove separating bronze rim from leather face
+        c.set(x, y, ...OUTLINE);
+      } else if (d > 0.785) {
+        // Inner etched gold filigree accent ring
+        const light = -nx * 0.5 - ny * 0.5;
+        c.set(x, y, ...(light > 0 ? BRONZE_DARK : IRON_MID));
+      } else {
+        // Warm oiled dark-leather / tavern wood-slate face with subtle grain
+        const shade = -nx * 0.4 - ny * 0.55;
+        const g = grain(x >> 1, y >> 1);
+        if (shade > 0.36) {
+          c.set(x, y, ...(g > 11 ? LEATHER_LIGHT : LEATHER_WARM));
+        } else if (shade > 0.04) {
+          c.set(x, y, ...(g > 12 ? LEATHER_MID : LEATHER_LIGHT));
+        } else if (shade > -0.34) {
+          c.set(x, y, ...(g > 12 ? LEATHER_DEEP : LEATHER_MID));
+        } else {
+          c.set(x, y, ...LEATHER_DEEP);
         }
       }
     }
   }
 
-  // Glossy crescent highlight on upper-left shoulder (clamped inside shell)
-  for (let y = 58; y <= 84; y++) {
-    for (let x = 66; x <= 94; x++) {
-      const dx = (x - 80) / 11;
-      const dy = (y - 70) / 12;
-      if (dx * dx + dy * dy <= 0.6 && (x - 84) * (x - 84) + (y - 75) * (y - 75) > 95) {
-        c.set(x, y, 210, 236, 255, 95);
-      }
-    }
+  // Forged collar mount with inset crimson hearth gem (drawn after casing so top rim never overwrites the gem)
+  c.rect(114, 27, 28, 12, OUTLINE);
+  c.rect(116, 28, 24, 10, BRONZE_DARK);
+  c.rect(118, 29, 20, 7, BRONZE_MID);
+  c.rect(120, 30, 16, 2, BRONZE_BRIGHT);
+  c.rect(124, 30, 8, 6, OUTLINE);
+  c.rect(125, 31, 6, 4, GEM_DARK);
+  c.rect(126, 31, 4, 3, GEM_MID);
+  c.rect(126, 31, 2, 1, GEM_BRIGHT);
+
+  // 4 forged brass rivets set into the diagonal bronze rim quadrants
+  const rivets = [
+    [66, 72], [190, 72],
+    [47, 186], [209, 186],
+  ];
+  for (const [rx, ry] of rivets) {
+    c.ellipse(rx, ry, 4, 4, OUTLINE);
+    c.ellipse(rx, ry, 3, 3, BRONZE_DARK);
+    c.ellipse(rx - 1, ry - 1, 1, 1, BRONZE_BRIGHT);
   }
 
-  // Subtle arcane rune dots on left & right shell flanks
+  // Subtle carved dwarven/hearth amber rune pips on left & right flanks
   const runeSpots = [
-    [46, 126], [44, 134], [46, 142],
-    [210, 126], [212, 134], [210, 142],
+    [46, 124], [43, 134], [46, 144],
+    [210, 124], [213, 134], [210, 144],
   ];
   for (const [rx, ry] of runeSpots) {
-    c.rect(rx - 1, ry - 1, 3, 3, RUNE_GLOW);
+    c.rect(rx - 2, ry - 2, 5, 5, RUNE_GLOW);
+    c.rect(rx - 1, ry - 1, 3, 3, RUNE_AMBER);
   }
 
-  // Recessed rounded screen frame seated cleanly inside the egg curve (x: 66..190, y: 78..176)
+  // Carved dark-iron & riveted brass viewport frame (x: 66..190, y: 78..176)
   const sx0 = 66, sy0 = 78, sw = 124, sh = 98;
-  for (let y = sy0 - 5; y < sy0 + sh + 5; y++) {
-    for (let x = sx0 - 5; x < sx0 + sw + 5; x++) {
+  for (let y = sy0 - 6; y < sy0 + sh + 6; y++) {
+    for (let x = sx0 - 6; x < sx0 + sw + 6; x++) {
       const dx = Math.max(0, sx0 - x, x - (sx0 + sw - 1));
       const dy = Math.max(0, sy0 - y, y - (sy0 + sh - 1));
       const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist <= 5) {
-        if (dist >= 3.5) c.set(x, y, ...SCREEN_BORDER);
-        else if (dist >= 1.5) c.set(x, y, ...(y < sy0 + 2 ? GOLD_DARK : SCREEN_BEVEL));
-        else c.set(x, y, ...OUTLINE);
+      if (dist <= 6) {
+        if (dist >= 4.5) c.set(x, y, ...OUTLINE);
+        else if (dist >= 2.6) c.set(x, y, ...(y < sy0 + 2 ? BRONZE_MID : (y > sy0 + sh - 2 ? BRONZE_DEEP : BRONZE_DARK)));
+        else if (dist >= 1.2) c.set(x, y, ...SCREEN_BEVEL);
+        else c.set(x, y, ...SCREEN_BORDER);
       }
     }
   }
+  // Brass corner clasps on the scrying viewport
+  const clasps = [
+    [sx0 - 4, sy0 - 4],
+    [sx0 + sw - 2, sy0 - 4],
+    [sx0 - 4, sy0 + sh - 2],
+    [sx0 + sw - 2, sy0 + sh - 2],
+  ];
+  for (const [kx, ky] of clasps) {
+    c.rect(kx, ky, 6, 6, OUTLINE);
+    c.rect(kx + 1, ky + 1, 4, 4, BRONZE_MID);
+    c.rect(kx + 1, ky + 1, 2, 2, BRONZE_BRIGHT);
+  }
   // Clear inner screen window to translucent dark backing so backdrop renders cleanly
-  c.rect(sx0 + 2, sy0 + 2, sw - 4, sh - 4, [18, 22, 30, 235]);
+  c.rect(sx0 + 2, sy0 + 2, sw - 4, sh - 4, [16, 14, 14, 238]);
 
-  // 3 recessed button wells along the lower arc (left, center, right)
+  // 3 sunken wrought-iron & bronze sockets with classic WoW crimson-red beveled buttons
+  const WOW_RED_DEEP = hex("#520e12");
+  const WOW_RED_DARK = hex("#7a171c");
+  const WOW_RED_MID = hex("#a32227");
+  const WOW_RED_BRIGHT = hex("#cc4347");
   const btnCenters = [[88, 206], [128, 214], [168, 206]];
   for (const [bx, by] of btnCenters) {
-    c.ellipse(bx, by, 14, 14, OUTLINE);
-    c.ellipse(bx, by, 12, 12, GOLD_DARK);
-    c.ellipse(bx, by - 1, 10, 10, GOLD_MID);
-    c.ellipse(bx - 2, by - 3, 5, 4, GOLD_BRIGHT);
+    c.ellipse(bx, by, 15, 15, OUTLINE);
+    c.ellipse(bx, by, 14, 14, BRONZE_DARK);
+    c.ellipse(bx, by - 1, 13, 13, BRONZE_MID);
+    c.ellipse(bx, by, 11, 11, OUTLINE);
+    c.ellipse(bx, by, 10, 10, WOW_RED_DEEP);
+    c.ellipse(bx, by - 1, 9, 9, WOW_RED_DARK);
+    c.ellipse(bx, by - 1, 8, 7, WOW_RED_MID);
+    c.ellipse(bx - 2, by - 4, 4, 2, WOW_RED_BRIGHT);
   }
 
   return c;
