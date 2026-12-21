@@ -2592,10 +2592,59 @@ return function(T)
                 T.assertEqual(sf._screenBgTex.vertexColor[3], 1, "disabled weatherEnabled restores neutral blue")
                 T.assertFalse(sf._weatherParticles[1].tex:IsShown(), "disabled weatherEnabled hides weather particles")
 
+                -- Deterministic RoamUI.Step weather speech-bubble coverage:
+                -- 1) active rain triggers a weather bubble, 2) weatherEnabled=false suppresses it, 3) active holiday bubble wins
+                local pet = ns.Store.GetActivePet()
+                pet.stage = "adult"
+                ns.Store.GetSettings().weatherEnabled = true
+                ns.Store.GetSettings().holidayMode = "off"
+                ns.Store.GetSettings().roamPerch = "bottom"
+                mockWx = { type = "Rain", intensity = 0.8 }
+                local prevRandom = math.random
+                math.random = function(a, b)
+                    if a == nil then return 0.1 end
+                    return a
+                end
+                local shownBubbles = {}
+                local origShowBubble = ns.RoamUI.ShowBubble
+                ns.RoamUI.ShowBubble = function(text, dur)
+                    shownBubbles[#shownBubbles + 1] = text
+                    origShowBubble(text, dur)
+                end
+
+                local okRoam, roamErr = pcall(function()
+                    ns.RoamUI.Init()
+                    ns.RoamUI.LetOut(true)
+                    ns.RoamUI.Step(3.0) -- finish initial "Hiya!" greeting reaction
+                    ns.RoamUI.Step(5.0) -- transition walk -> idle pause triggers bubble roll
+                    T.assertEqual(shownBubbles[#shownBubbles], ns.Environment.WEATHER_BUBBLES.rain[1], "roaming in rain shows weather speech bubble")
+
+                    -- Suppresses weather bubble when weatherEnabled = false
+                    ns.Store.GetSettings().weatherEnabled = false
+                    local countBeforeDisabled = #shownBubbles
+                    ns.RoamUI.Step(3.5) -- idle -> walk
+                    ns.RoamUI.Step(5.0) -- walk -> idle
+                    T.assertEqual(#shownBubbles, countBeforeDisabled, "weatherEnabled=false suppresses roaming weather bubbles")
+
+                    -- Active holiday bubble takes precedence and is not overwritten by weather bubble
+                    ns.Store.GetSettings().weatherEnabled = true
+                    ns.Store.GetSettings().holidayMode = "winter_veil"
+                    local countBeforeHoliday = #shownBubbles
+                    ns.RoamUI.Step(3.5) -- idle -> walk
+                    ns.RoamUI.Step(5.0) -- walk -> idle
+                    T.assertEqual(#shownBubbles, countBeforeHoliday + 1, "only one bubble shown when holiday & weather are both active")
+                    T.assertEqual(shownBubbles[#shownBubbles], ns.Environment.GetHolidayDef("winter_veil").bubbles[1], "holiday bubble is not overwritten by weather bubble")
+                end)
+
+                ns.RoamUI.ShowBubble = origShowBubble
+                math.random = prevRandom
                 _G.Enum = prevEnum
                 _G.C_Weather = prevWeather
                 _G.C_DateAndTime = prevDateAndTime
                 _G.issecretvalue = prevIsSecret
+                if not okRoam then
+                    error(roamErr)
+                end
             end,
         },
     })
