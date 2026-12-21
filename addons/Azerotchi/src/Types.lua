@@ -34,8 +34,19 @@
 ---@field pipBg number[]
 ---@field growthBar number[]
 ---@field buttonHighlight number[]
+---@alias AzerotchiMilestoneRarity "poor"|"common"|"uncommon"|"rare"|"epic"|"legendary"
+
+---@class AzerotchiRarityDef
+---@field id AzerotchiMilestoneRarity
+---@field name string
+---@field rank integer
+---@field hex string
+---@field r number
+---@field g number
+---@field b number
+
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
----@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
+---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
 ---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetEvolved"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
@@ -613,6 +624,7 @@ AzerotchiDB = nil
 ---@field id string
 ---@field name string
 ---@field category string
+---@field rarity? AzerotchiMilestoneRarity
 ---@field desc string
 ---@field target integer
 ---@field statKey? string
@@ -622,8 +634,11 @@ AzerotchiDB = nil
 ---@field evaluator? fun(pet?: AzerotchiPet): integer
 
 ---@class AzerotchiMilestonesModule
+---@field RARITIES table<AzerotchiMilestoneRarity, AzerotchiRarityDef>
 ---@field CATALOG AzerotchiMilestoneDef[]
 ---@field COMBAT_OUTFITS AzerotchiMilestoneDef[]
+---@field GetRarityDef fun(rarityOrDef?: AzerotchiMilestoneRarity|AzerotchiMilestoneDef): AzerotchiRarityDef
+---@field FormatNumber fun(n?: number): string
 ---@field Get fun(milestoneId: string): AzerotchiMilestoneDef?
 ---@field GetCosmeticDef fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiCosmeticDef?
 ---@field GetByCosmetic fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiMilestoneDef?

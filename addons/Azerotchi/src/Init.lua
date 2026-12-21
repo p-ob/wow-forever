@@ -181,6 +181,9 @@ function ns.OnPetUpdated(pet, result)
     elseif pet and result and result.becameGrumpy then
         if ns.Sound then ns.Sound.PlayReaction("grumpy") end
     end
+    if pet and ns.Milestones and ns.Milestones.EvaluateAll then
+        ns.Milestones.EvaluateAll(pet)
+    end
     if ns.MenagerieUI and ns.MenagerieUI.IsShown() then
         ns.MenagerieUI.Refresh()
     end

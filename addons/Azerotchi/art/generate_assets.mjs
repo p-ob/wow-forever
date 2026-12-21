@@ -3285,6 +3285,90 @@ function buildCosmetics() {
     t.set(22, 26, ...GOLD);
   });
 
+  // 10: elder_starlight (Seasoned Companion 50k XP — Epic Silver & Violet Starlight Crown)
+  cell(10, (t) => {
+    const OUT = hex("#1b1033");
+    const SILV_DARK = hex("#7c72a6");
+    const SILV = hex("#c8c2e8");
+    const SILV_HI = hex("#f2f0ff");
+    const VIO_DARK = hex("#6b21a8");
+    const VIO = hex("#a855f7");
+    const VIO_HI = hex("#e9d5ff");
+    const STAR = hex("#fff59d");
+
+    // Delicate silver circlet arc
+    t.rect(8, 20, 16, 3, OUT);
+    t.rect(9, 21, 14, 2, SILV_DARK);
+    t.rect(10, 20, 12, 2, SILV);
+    t.rect(12, 20, 8, 1, SILV_HI);
+
+    // Sweeping crescent horns / starlight spires
+    t.rect(7, 15, 3, 6, SILV_DARK);
+    t.rect(8, 14, 2, 6, SILV);
+    t.rect(22, 15, 3, 6, SILV_DARK);
+    t.rect(22, 14, 2, 6, SILV);
+
+    // Central radiant arcane amethyst gem
+    t.rect(13, 13, 6, 7, OUT);
+    t.rect(14, 14, 4, 5, VIO_DARK);
+    t.rect(15, 14, 2, 4, VIO);
+    t.set(15, 15, ...VIO_HI);
+
+    // Floating twinkling starlight motes around the crown
+    const stars = [[6, 10], [16, 8], [25, 10], [11, 12], [20, 12]];
+    for (const [sx, sy] of stars) {
+      t.set(sx, sy, ...STAR);
+      t.set(sx - 1, sy, ...VIO_HI);
+      t.set(sx + 1, sy, ...VIO_HI);
+      t.set(sx, sy - 1, ...VIO_HI);
+      t.set(sx, sy + 1, ...VIO_HI);
+    }
+  });
+
+  // 11: legend_solar_crown (Living Legend 150k XP — Legendary Radiant Solar Diadem)
+  cell(11, (t) => {
+    const OUT = hex("#2e1204");
+    const GOLD_DARK = hex("#b45309");
+    const GOLD = hex("#f59e0b");
+    const GOLD_HI = hex("#fde68a");
+    const FLAME = hex("#ff6b00");
+    const FLAME_HI = hex("#fff3b0");
+    const RUBY = hex("#ff2a2a");
+
+    // Ornate forged legendary base band
+    t.rect(6, 20, 20, 4, OUT);
+    t.rect(7, 21, 18, 2, GOLD_DARK);
+    t.rect(8, 20, 16, 2, GOLD);
+    t.rect(10, 20, 12, 1, GOLD_HI);
+
+    // 5 flared solar crown spikes
+    t.rect(7, 15, 3, 5, GOLD_DARK);
+    t.rect(8, 14, 2, 6, GOLD);
+    t.rect(11, 13, 3, 7, GOLD);
+    t.rect(12, 12, 1, 7, GOLD_HI);
+    t.rect(14, 10, 4, 10, GOLD);
+    t.rect(15, 9, 2, 10, GOLD_HI);
+    t.rect(18, 13, 3, 7, GOLD);
+    t.rect(19, 12, 1, 7, GOLD_HI);
+    t.rect(22, 15, 3, 5, GOLD_DARK);
+    t.rect(22, 14, 2, 6, GOLD);
+
+    // Glowing solar core gem
+    t.rect(14, 16, 4, 4, OUT);
+    t.rect(15, 17, 2, 2, RUBY);
+    t.set(15, 17, ...FLAME_HI);
+
+    // Floating legendary ember/sunburst halo sparks
+    const embers = [[5, 11], [10, 8], [16, 5], [22, 8], [26, 11]];
+    for (const [ex, ey] of embers) {
+      t.set(ex, ey, ...FLAME_HI);
+      t.set(ex - 1, ey, ...FLAME);
+      t.set(ex + 1, ey, ...FLAME);
+      t.set(ex, ey - 1, ...FLAME);
+      t.set(ex, ey + 1, ...FLAME);
+    }
+  });
+
   return sheet;
 }
 

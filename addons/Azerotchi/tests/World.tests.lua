@@ -1932,10 +1932,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 20, "20 total milestones registered (10 casual/any + 6 combat + 4 shell finishes)")
+                T.assertEqual(#ns.Milestones.CATALOG, 22, "22 total milestones registered (12 casual/any + 6 combat + 4 shell finishes)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 20, "total milestone count is 20")
+                T.assertEqual(tCount, 22, "total milestone count is 22")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -2371,7 +2371,7 @@ return function(T)
                 wf._combatIconBtn.scripts.OnClick(wf._combatIconBtn)
                 T.assertEqual(ns.WardrobeUI.GetMode(), "combat", "combat icon button switches to combat mode")
                 ns.WardrobeUI.SetScrollOffset(99)
-                T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 5, "combat list (10 items - 5 visible) clamps scroll offset to 5")
+                T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 7, "combat list (12 items - 5 visible) clamps scroll offset to 7")
                 wf._casualIconBtn.scripts.OnClick(wf._casualIconBtn)
                 T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "casual icon button switches back to casual mode")
                 T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 0, "mode switch resets scroll offset to 0")
@@ -2758,6 +2758,110 @@ return function(T)
                 ns.Milestones.EvaluateAll(pet, 2200)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("finish_emerald"), "finish_emerald unlocks once all 7 outdoor biomes are discovered")
                 T.assertTrue(ns.Store.IsShellFinishUnlocked("emerald"), "Emerald Grove finish unlocks with milestone")
+            end,
+        },
+        {
+            name = "milestone rarity tiers (#335) & post-Adult prestige XP milestones (#326)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Milestones.RegisterSubscribers()
+                ns.WardrobeUI.Init()
+                ns.JournalUI.Init()
+                ns.ShellUI.Init()
+
+                -- All 6 WoW quality tiers exist with ascending rank and valid colors
+                local order = { "poor", "common", "uncommon", "rare", "epic", "legendary" }
+                for i = 1, #order do
+                    local rar = ns.Milestones.GetRarityDef(order[i])
+                    T.assertEqual(rar.id, order[i], "rarity id matches " .. order[i])
+                    T.assertEqual(rar.rank, i, "rarity rank matches " .. order[i])
+                    T.assertTrue(type(rar.hex) == "string" and #rar.hex == 8, "8-char ARGB hex for " .. order[i])
+                end
+                T.assertEqual(ns.Milestones.GetRarityDef(nil).id, "common", "nil rarity defaults safely to common")
+                T.assertEqual(ns.Milestones.GetRarityDef("nonexistent").id, "common", "unknown rarity defaults safely to common")
+                T.assertEqual(ns.Milestones.FormatNumber(150000), "150,000", "FormatNumber adds thousands commas")
+
+                -- Every catalog entry has an explicit valid rarity
+                for i = 1, #ns.Milestones.CATALOG do
+                    local def = ns.Milestones.CATALOG[i]
+                    T.assertNotNil(def.rarity, "milestone has explicit rarity: " .. def.id)
+                    local rar = ns.Milestones.GetRarityDef(def)
+                    T.assertEqual(rar.id, def.rarity, "GetRarityDef resolves table entry rarity for " .. def.id)
+                end
+
+                -- Post-Adult Prestige XP milestones (#326): Seasoned Companion (50k Epic) & Living Legend (150k Legendary)
+                local pet = ns.Store.AdoptEgg("gryphon", "Aurelia", 1000)
+                pet.stage = "adult"
+                pet.growthXP = 49999
+                ns.Milestones.EvaluateAll(pet, 2000)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("seasoned_companion"), "Seasoned Companion stays locked at 49,999 XP")
+
+                pet.growthXP = 50000
+                ns.Events.Emit("OnCare", pet, "pet", 2010)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("seasoned_companion"), "Seasoned Companion unlocks at 50,000 XP via OnCare")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("elder_starlight"), "Elder Starlight Halo unlocked")
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("living_legend"), "Living Legend stays locked at 50,000 XP")
+
+                pet.growthXP = 150000
+                ns.Events.Emit("OnBossKill", pet, "Ragnaros", 2020)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("living_legend"), "Living Legend unlocks at 150,000 XP via OnBossKill")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("legend_solar_crown"), "Living Legend's Solar Diadem unlocked")
+
+                -- Prestige cosmetics have slot = "any" and can be equipped in both Casual and Combat
+                T.assertTrue(ns.Store.SetEquippedCosmetic("elder_starlight", pet), "Elder Starlight Halo equips in Casual")
+                T.assertTrue(ns.Store.SetEquippedCombatCosmetic("legend_solar_crown", pet), "Solar Diadem equips in Combat")
+
+                -- Pet Journal milestone entry includes rarity color & name, and header shows Adult Lifetime XP
+                local log = ns.Store.GetLog(pet, "milestone")
+                T.assertTrue(#log >= 2, "prestige milestones logged to Pet Journal")
+                T.assertTrue(string.find(log[1].text, "ffff8000", 1, true) ~= nil, "Legendary milestone journal entry uses orange hex")
+                T.assertTrue(string.find(log[1].text, "Legendary", 1, true) ~= nil, "Legendary milestone journal entry mentions rarity")
+
+                ns.JournalUI.Show(pet.id)
+                local jf = _G.AzerotchiJournalFrame
+                T.assertTrue(string.find(jf._subFS.text or "", "150,000 XP", 1, true) ~= nil, "JournalUI header displays Adult lifetime XP")
+
+                -- WardrobeUI tints unlocked Legendary row title & icon socket border with Legendary orange
+                ns.WardrobeUI.Show()
+                local wf = _G.AzerotchiWardrobeFrame
+                local foundLegendRow = false
+                for offset = 0, 12 do
+                    ns.WardrobeUI.SetScrollOffset(offset)
+                    for r = 1, #wf._rows do
+                        local row = wf._rows[r]
+                        if row.def and row.def.id == "living_legend" then
+                            foundLegendRow = true
+                            T.assertTrue(string.find(row.nameFS.text or "", "ffff8000", 1, true) ~= nil, "WardrobeUI tints Legendary cosmetic title orange")
+                            T.assertEqual(row.iconSocketBorder.color[1], 1.0, "WardrobeUI tints Legendary icon socket border R=1.0")
+                            T.assertEqual(row.iconSocketBorder.color[2], 0.5, "WardrobeUI tints Legendary icon socket border G=0.5")
+                            break
+                        end
+                    end
+                    if foundLegendRow then break end
+                end
+                T.assertTrue(foundLegendRow, "Living Legend row visible in WardrobeUI")
+
+                -- Regression (#336 review): crossing prestige XP thresholds via gameplay handlers
+                -- (boss kill awardGrowth & passive Store.TickActivePet) unlocks milestones immediately
+                local ns2 = loadAzerotchi({ now = 10000 })
+                ns2.Store.Init(10000)
+                ns2.Milestones.RegisterSubscribers()
+                ns2.Hooks.ResetStateForTest()
+                local bossPet = ns2.Store.AdoptEgg("wyvern", "Zephyr", 10000)
+                bossPet.stage = "adult"
+                bossPet.growthXP = 49980
+                bossPet.lastTickAt = 10000
+                ns2.Hooks.HandleEvent("ENCOUNTER_END", 666, "Onyxia", 1, 40, 1)
+                T.assertTrue(bossPet.growthXP >= 50000, "ENCOUNTER_END boss kill awards +25 growth XP")
+                T.assertTrue(ns2.Store.IsMilestoneUnlocked("seasoned_companion"), "Seasoned Companion unlocks immediately after boss kill XP reward")
+
+                bossPet.growthXP = 149995
+                bossPet.lastTickAt = 10000
+                local tickRes = ns2.Store.TickActivePet(13600) -- 1 hour passive growth tick
+                ns2.OnPetUpdated(bossPet, tickRes)
+                T.assertTrue(bossPet.growthXP >= 150000, "passive TickActivePet advances growthXP past 150,000")
+                T.assertTrue(ns2.Store.IsMilestoneUnlocked("living_legend"), "Living Legend unlocks immediately on passive growth tick")
             end,
         },
     })
