@@ -959,9 +959,24 @@ function Hooks.GetPersistentReaction()
         return "sick"
     end
     if state.inCombat and not isEgg then
-        local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
-        if not settings or settings.combatGearEnabled ~= false then
-            return state.combatLoadout or "combat_twohand"
+        local combatChoice = (ns.Store and ns.Store.GetEquippedCombatCosmetic)
+            and ns.Store.GetEquippedCombatCosmetic(pet)
+            or "auto"
+        if combatChoice == "none" then
+            -- No battle gear configured for this companion
+        elseif combatChoice == "auto" then
+            local loadout = state.combatLoadout or "combat_twohand"
+            local cDef = ns.Milestones and ns.Milestones.GetCombatByReaction and ns.Milestones.GetCombatByReaction(loadout) or nil
+            if (not cDef) or (ns.Store and ns.Store.IsCosmeticUnlocked and ns.Store.IsCosmeticUnlocked(cDef.id)) then
+                return loadout
+            end
+        else
+            local cDef = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(combatChoice) or nil
+            if cDef and cDef.combatReaction then
+                return cDef.combatReaction
+            elseif cDef then
+                return state.combatLoadout or "combat_twohand"
+            end
         end
     end
     if state.onBoat and not isEgg then

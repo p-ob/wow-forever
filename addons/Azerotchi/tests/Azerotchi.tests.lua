@@ -1676,6 +1676,8 @@ return function(T)
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
 
                 pet.stage = "baby"
+                ns.Store.UnlockMilestone("combat_vanguard", pet, 1000)
+                ns.Store.UnlockMilestone("combat_scholar", pet, 1000)
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "combat_tank", "equips combat_tank on pull")
                 T.assertEqual(triggered[#triggered], "combat_tank", "triggers combat_tank visual")
@@ -3061,15 +3063,16 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 10, "10 starter milestones registered")
+                T.assertEqual(#ns.Milestones.CATALOG, 16, "16 total milestones registered (10 casual/any + 6 combat)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 10, "total milestone count is 10")
+                T.assertEqual(tCount, 16, "total milestone count is 16")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
                     local tex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(def.cosmetic.id)
-                    T.assertEqual(tex, ns.Assets.TEXTURES.cosmetics, "cosmetic texture points to cosmetics.tga for " .. def.id)
+                    local expectedTex = def.cosmetic.overlayId and ns.Assets.TEXTURES.overlays or ns.Assets.TEXTURES.cosmetics
+                    T.assertEqual(tex, expectedTex, "cosmetic texture points to expected atlas for " .. def.id)
                     T.assertTrue(u2 > u1 and v2 > v1, "valid UV bounds for " .. def.cosmetic.id)
                 end
 
@@ -3242,7 +3245,7 @@ return function(T)
 
                 T.assertEqual(ns.WardrobeUI.GetPage(), 1, "starts on page 1")
                 ns.WardrobeUI.SetPage(2)
-                T.assertEqual(ns.WardrobeUI.GetPage(), 2, "navigates to page 2 for 10 milestones (8/page)")
+                T.assertEqual(ns.WardrobeUI.GetPage(), 2, "navigates to page 2 for 10 casual cosmetics (5/view)")
                 ns.WardrobeUI.SetPage(99)
                 T.assertEqual(ns.WardrobeUI.GetPage(), 2, "clamps page to max page")
 
@@ -3435,6 +3438,73 @@ return function(T)
                 T.assertFalse(ns.RoamUI.IsUncontained(), "combat auto-contains companion")
                 T.assertTrue(ns.RoamUI.IsPortalActive(), "combat return still plays visual portal")
                 T.assertEqual(#played, countBeforeCombat, "combat return suppresses portal_in.mp3 under quietInCombat")
+            end,
+        },
+        {
+            name = "unified Companion Wardrobe, unlockable combat gear & cross-slot combat cosmetics (#319)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Milestones.RegisterSubscribers()
+                ns.Hooks.ResetStateForTest()
+                ns.WardrobeUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 1000)
+                pet.stage = "adult"
+                pet.species = "gryphon"
+
+                -- Combat gear starts locked (not free)
+                T.assertFalse(ns.Store.IsCosmeticUnlocked("gear_twohand"), "Berserker Horned Helm starts locked")
+                T.assertEqual(ns.Store.GetEquippedCombatCosmetic(pet), "auto", "default combat slot is auto")
+
+                -- Fighting in combat while locked does not equip locked gear_twohand yet
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "locked combat outfit does not auto-equip in combat")
+
+                -- Finishing 25 combats in combat_twohand unlocks Berserker Horned Helm!
+                for i = 1, 24 do
+                    ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                    ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                end
+                T.assertFalse(ns.Store.IsCosmeticUnlocked("gear_twohand"), "still locked at 24 combats")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("gear_twohand"), "unlocked after 25 combats")
+
+                -- Now combat pull auto-equips combat_twohand
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "combat_twohand", "unlocked combat outfit auto-equips in combat")
+
+                -- Setting Combat slot to 'none' suppresses battle gear
+                T.assertTrue(ns.Store.SetEquippedCombatCosmetic("none", pet), "can set combat slot to none")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "combat slot 'none' suppresses battle gear")
+
+                -- Unlocking cross-slot milestone (dungeon_crown) lets it be pinned for In-Combat!
+                ns.Store.UnlockMilestone("dungeon_delver", pet, 2000)
+                T.assertTrue(ns.Store.SetEquippedCombatCosmetic("dungeon_crown", pet), "can pin cross-slot dungeon_crown for combat")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "combat_twohand", "pinned cross-slot cosmetic activates combat pose")
+                local anim = ns.Animator.Create()
+                anim:SyncFromPet(pet)
+                anim:TriggerReaction("combat_twohand", 0)
+                local snap = anim:GetRenderSnapshot()
+                T.assertEqual(snap.overlayTexture, ns.Assets.TEXTURES.cosmetics, "pinned cross-slot combat cosmetic renders from cosmetics.tga")
+                T.assertEqual(snap.overlayId, "dungeon_crown", "combat snapshot renders pinned dungeon_crown")
+
+                -- Casual-only cosmetic cannot be pinned in Combat slot
+                ns.Store.UnlockMilestone("salty_sidekick", pet, 2100)
+                T.assertFalse(ns.Store.SetEquippedCombatCosmetic("angler_hat", pet), "casual-only cosmetic rejected for combat slot")
+
+                -- WardrobeUI mode switching via icon toggle buttons & scrolling
+                ns.WardrobeUI.Show()
+                local wf = _G.AzerotchiWardrobeFrame
+                T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "WardrobeUI defaults to casual mode")
+                wf._combatIconBtn.scripts.OnClick(wf._combatIconBtn)
+                T.assertEqual(ns.WardrobeUI.GetMode(), "combat", "combat icon button switches to combat mode")
+                ns.WardrobeUI.SetScrollOffset(99)
+                T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 5, "combat list (10 items - 5 visible) clamps scroll offset to 5")
+                wf._casualIconBtn.scripts.OnClick(wf._casualIconBtn)
+                T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "casual icon button switches back to casual mode")
+                T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 0, "mode switch resets scroll offset to 0")
             end,
         },
     })

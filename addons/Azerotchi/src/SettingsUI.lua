@@ -248,9 +248,11 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkCombatGear = createCheckbox(p, PAD, -368, "Equip Role / Gear Outfit in Combat (helm, halo, wizard hat, etc.)", function(checked)
+    state.chkCombatGear = createCheckbox(p, PAD, -368, "Equip Role / Gear Outfit in Combat (configure looks in Companion Wardrobe)", function(checked)
         ns.Store.GetSettings().combatGearEnabled = checked
-        if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+        if ns.Store.GetActivePet() and ns.Store.SetEquippedCombatCosmetic then
+            ns.Store.SetEquippedCombatCosmetic(checked and "auto" or "none")
+        elseif ns.Hooks and ns.Hooks.SyncPersistentReaction then
             ns.Hooks.SyncPersistentReaction()
         end
     end)
@@ -420,7 +422,13 @@ function SettingsUI.Refresh()
     if state.chkAutoContain then state.chkAutoContain.SetChecked(s.autoContainInCombat) end
     if state.chkMinimized then state.chkMinimized.SetChecked(s.minimized) end
     if state.chkLockPosition then state.chkLockPosition.SetChecked(s.lockPosition) end
-    if state.chkCombatGear then state.chkCombatGear.SetChecked(s.combatGearEnabled ~= false) end
+    if state.chkCombatGear then
+        local combatEnabled = s.combatGearEnabled ~= false
+        if ns.Store.GetActivePet() and ns.Store.GetEquippedCombatCosmetic then
+            combatEnabled = (ns.Store.GetEquippedCombatCosmetic() ~= "none")
+        end
+        state.chkCombatGear.SetChecked(combatEnabled)
+    end
     if state.chkMinimap then state.chkMinimap.SetChecked(s.showMinimapButton ~= false) end
     if state.chkSound then state.chkSound.SetChecked(s.soundEnabled ~= false) end
     if state.chkQuietCombat then state.chkQuietCombat.SetChecked(s.quietInCombat ~= false) end

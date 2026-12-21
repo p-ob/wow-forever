@@ -233,11 +233,31 @@ function Animator.Create(opts)
         local overlaySize = def.overlaySize
         local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
 
+        -- Pinned cross-slot combat cosmetic override (e.g. wearing Conqueror's Crown or Champion's Halo in combat, #319)
+        local appliedCosmetic = false
+        if self.stage ~= "egg" and type(reactionId) == "string" and string.sub(reactionId, 1, 7) == "combat_" then
+            local combatChoice = ns.Store and ns.Store.GetEquippedCombatCosmetic and ns.Store.GetEquippedCombatCosmetic() or "auto"
+            if combatChoice ~= "auto" and combatChoice ~= "none" then
+                local cosDef = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(combatChoice) or nil
+                if cosDef and not cosDef.combatReaction and ns.Assets and ns.Assets.GetCosmeticTexCoords then
+                    local cTex, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords(cosDef.id)
+                    if cTex then
+                        activeOverlayId = cosDef.id
+                        ovTex, ou1, ou2, ov1, ov2 = cTex, cu1, cu2, cv1, cv2
+                        overlayMode = "worn"
+                        overlayX = cosDef.overlayX or 0
+                        overlayY = cosDef.overlayY or 0
+                        overlaySize = cosDef.overlaySize
+                        appliedCosmetic = true
+                    end
+                end
+            end
+        end
+
         -- Non-blocking worn cosmetic slot (Wardrobe milestone cosmetic takes precedence over live holiday hat):
         -- Decorates idle/happy/walk base states without overriding grumpy/sleep mood animations,
         -- blocking RoamUI walking/perching/bubbles, or appearing on eggs/placeholders/combat.
-        local appliedCosmetic = false
-        if self.stage ~= "egg" and self.activeReaction == nil
+        if not appliedCosmetic and self.stage ~= "egg" and self.activeReaction == nil
             and (reactionId == "idle" or reactionId == "happy" or reactionId == "walk")
             and not (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat())
         then

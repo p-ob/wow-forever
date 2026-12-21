@@ -20,6 +20,7 @@ Milestones.CATALOG = {
         cosmetic = {
             id = "winter_hat",
             name = "Winter Veil Santa Hat",
+            slot = "casual",
             cell = 0,
             overlayX = 0,
             overlayY = 24,
@@ -35,6 +36,7 @@ Milestones.CATALOG = {
         cosmetic = {
             id = "laurel_wreath",
             name = "Golden Laurel Wreath",
+            slot = "any",
             cell = 1,
             overlayX = 0,
             overlayY = 22,
@@ -53,6 +55,7 @@ Milestones.CATALOG = {
         cosmetic = {
             id = "champion_halo",
             name = "Champion's Halo",
+            slot = "any",
             cell = 2,
             overlayX = 0,
             overlayY = 26,
@@ -120,6 +123,7 @@ Milestones.CATALOG = {
         cosmetic = {
             id = "dungeon_crown",
             name = "Mini Conqueror's Crown",
+            slot = "any",
             cell = 5,
             overlayX = 0,
             overlayY = 24,
@@ -168,6 +172,7 @@ Milestones.CATALOG = {
         cosmetic = {
             id = "kobold_candle",
             name = "Kobold Candle Helm",
+            slot = "any",
             cell = 8,
             overlayX = 0,
             overlayY = 25,
@@ -183,6 +188,7 @@ Milestones.CATALOG = {
         cosmetic = {
             id = "tavern_scarf",
             name = "Cozy Tavern Scarf",
+            slot = "casual",
             cell = 9,
             overlayX = 0,
             overlayY = -4,
@@ -195,22 +201,170 @@ Milestones.CATALOG = {
             return math.max(meals, campfires * 3)
         end,
     },
+    {
+        id = "combat_vanguard",
+        name = "Vanguard's Mettle",
+        category = "Combat",
+        desc = "Finish 25 combats as a Tank or with a shield equipped.",
+        target = 25,
+        statKey = "combat_tank",
+        cosmetic = {
+            id = "gear_tank",
+            name = "Tank Winged Helm",
+            slot = "combat",
+            overlayId = "gear_tank",
+            combatReaction = "combat_tank",
+            overlayX = 0,
+            overlayY = 20,
+            overlaySize = 36,
+        },
+    },
+    {
+        id = "combat_mender",
+        name = "Mender's Grace",
+        category = "Combat",
+        desc = "Finish 25 combats in a Healer role.",
+        target = 25,
+        statKey = "combat_healer",
+        cosmetic = {
+            id = "gear_healer",
+            name = "Healer Radiant Halo",
+            slot = "combat",
+            overlayId = "gear_healer",
+            combatReaction = "combat_healer",
+            overlayX = 0,
+            overlayY = 24,
+            overlaySize = 34,
+        },
+    },
+    {
+        id = "combat_scholar",
+        name = "Arcane Scholar",
+        category = "Combat",
+        desc = "Finish 25 combats as a Spellcaster.",
+        target = 25,
+        statKey = "combat_caster",
+        cosmetic = {
+            id = "gear_caster",
+            name = "Arcane Wizard Hat",
+            slot = "combat",
+            overlayId = "gear_caster",
+            combatReaction = "combat_caster",
+            overlayX = 0,
+            overlayY = 22,
+            overlaySize = 36,
+        },
+    },
+    {
+        id = "combat_sharpshooter",
+        name = "Sharpshooter's Mark",
+        category = "Combat",
+        desc = "Finish 25 combats as a Hunter or ranged fighter.",
+        target = 25,
+        statKey = "combat_hunter",
+        cosmetic = {
+            id = "gear_hunter",
+            name = "Feathered Ranger Cap",
+            slot = "combat",
+            overlayId = "gear_hunter",
+            combatReaction = "combat_hunter",
+            overlayX = 0,
+            overlayY = 21,
+            overlaySize = 34,
+        },
+    },
+    {
+        id = "combat_twin_blades",
+        name = "Twin Blades",
+        category = "Combat",
+        desc = "Finish 25 combats while dual-wielding.",
+        target = 25,
+        statKey = "combat_dualwield",
+        cosmetic = {
+            id = "gear_dualwield",
+            name = "Crimson Rogue Bandana",
+            slot = "combat",
+            overlayId = "gear_dualwield",
+            combatReaction = "combat_dualwield",
+            overlayX = 0,
+            overlayY = 18,
+            overlaySize = 36,
+        },
+    },
+    {
+        id = "combat_heavy_hitter",
+        name = "Heavy Hitter",
+        category = "Combat",
+        desc = "Finish 25 combats wielding a two-handed weapon.",
+        target = 25,
+        statKey = "combat_twohand",
+        cosmetic = {
+            id = "gear_twohand",
+            name = "Berserker Horned Helm",
+            slot = "combat",
+            overlayId = "gear_twohand",
+            combatReaction = "combat_twohand",
+            overlayX = 0,
+            overlayY = 20,
+            overlaySize = 36,
+        },
+    },
 }
 
+---@type AzerotchiMilestoneDef[]
+Milestones.COMBAT_OUTFITS = {}
 ---@type table<string, AzerotchiMilestoneDef>
 local BY_ID = {}
 ---@type table<AzerotchiCosmeticId, AzerotchiMilestoneDef>
 local BY_COSMETIC_ID = {}
 ---@type table<AzerotchiCosmeticId, AzerotchiCosmeticDef>
 local COSMETIC_BY_ID = {}
+---@type table<AzerotchiReactionId, AzerotchiCosmeticDef>
+local COMBAT_BY_REACTION = {}
 
 for i = 1, #Milestones.CATALOG do
     local entry = Milestones.CATALOG[i]
     BY_ID[entry.id] = entry
     if entry.cosmetic then
+        entry.cosmetic.slot = entry.cosmetic.slot or "casual"
         BY_COSMETIC_ID[entry.cosmetic.id] = entry
         COSMETIC_BY_ID[entry.cosmetic.id] = entry.cosmetic
+        if entry.cosmetic.combatReaction then
+            COMBAT_BY_REACTION[entry.cosmetic.combatReaction] = entry.cosmetic
+            Milestones.COMBAT_OUTFITS[#Milestones.COMBAT_OUTFITS + 1] = entry
+        end
     end
+end
+
+---@param reactionId? AzerotchiReactionId
+---@return AzerotchiCosmeticDef?
+function Milestones.GetCombatByReaction(reactionId)
+    if type(reactionId) ~= "string" then
+        return nil
+    end
+    return COMBAT_BY_REACTION[reactionId]
+end
+
+---@param slot "casual"|"combat"
+---@return AzerotchiMilestoneDef[]
+function Milestones.ListForSlot(slot)
+    local out = {}
+    if slot == "combat" then
+        for i = 1, #Milestones.CATALOG do
+            local c = Milestones.CATALOG[i].cosmetic
+            if c and (c.slot == "combat" or c.slot == "any") then
+                out[#out + 1] = Milestones.CATALOG[i]
+            end
+        end
+    else
+        for i = 1, #Milestones.CATALOG do
+            local c = Milestones.CATALOG[i].cosmetic
+            if c and (c.slot == "casual" or c.slot == "any" or c.slot == nil) then
+                out[#out + 1] = Milestones.CATALOG[i]
+            end
+        end
+    end
+    return out
 end
 
 ---@param milestoneId string
@@ -399,5 +553,14 @@ function Milestones.RegisterSubscribers()
 
     E.On("OnHolidayActive", function(pet, _, ts)
         Milestones.EvaluateAll(pet, ts)
+    end)
+
+    E.On("OnCombatEnd", function(ts)
+        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if not pet or pet.stage == "egg" then
+            return
+        end
+        local loadout = ns.Hooks and ns.Hooks.GetCombatLoadout and ns.Hooks.GetCombatLoadout() or "combat_twohand"
+        bumpAndCheck(pet, loadout, 1, ts)
     end)
 end
