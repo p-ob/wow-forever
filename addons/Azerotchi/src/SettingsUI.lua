@@ -168,28 +168,36 @@ local function buildCanvasPanel()
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     subtitle:SetText("Cozy WoW-native pocket companion settings. Manage your companions in the Menagerie.")
 
+    -- Vertical layout cursor so adding controls never requires shifting downstream offsets
+    local y = -64
+    local function nextY(step)
+        local cur = y
+        y = y - step
+        return cur
+    end
+
     -- Section 1: Companion Ownership
     local secMode = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secMode:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -64)
+    secMode:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(22))
     secMode:SetText("Companion Ownership")
 
     local ownerNote = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    ownerNote:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -86)
+    ownerNote:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(38))
     ownerNote:SetText("Companions are character-bound so each character raises their own buddy.")
 
     -- Section 2: Containment & Roaming
     local secContain = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secContain:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -124)
+    secContain:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(22))
     secContain:SetText("Containment & Roaming")
 
-    state.chkContainedOnly = createCheckbox(p, PAD, -146, "Contained Mode Only (always keep companion inside its shell)", function(checked)
+    state.chkContainedOnly = createCheckbox(p, PAD, nextY(26), "Contained Mode Only (always keep companion inside its shell)", function(checked)
         ns.Store.GetSettings().containedOnly = checked
         if checked and ns.RoamUI then
             ns.RoamUI.Contain("setting")
         end
     end)
 
-    state.chkAutoContain = createCheckbox(p, PAD, -172, "Auto-Contain in Combat (zip back into shell on combat pull)", function(checked)
+    state.chkAutoContain = createCheckbox(p, PAD, nextY(32), "Auto-Contain in Combat (zip back into shell on combat pull)", function(checked)
         ns.Store.GetSettings().autoContainInCombat = checked
         if checked and ns.RoamUI and ns.Hooks and ns.Hooks.IsInCombat() then
             ns.RoamUI.Contain("combat")
@@ -197,13 +205,14 @@ local function buildCanvasPanel()
     end)
 
     local calmLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    calmLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -204)
+    calmLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(18))
     calmLbl:SetText("Calm Cooldown (out of combat before roaming):")
 
+    local calmRowY = nextY(30)
     state.calmButtons = {}
     for i = 1, #CALM_OPTIONS do
         local opt = CALM_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + (i - 1) * 66, -222, 60, opt.label, function()
+        local ctl = createPillButton(p, PAD + (i - 1) * 66, calmRowY, 60, opt.label, function()
             ns.Store.GetSettings().calmCooldownSec = opt.value
             SettingsUI.Refresh()
         end)
@@ -213,13 +222,14 @@ local function buildCanvasPanel()
 
     -- Section 3: Display & Quick Actions
     local perchLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    perchLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -252)
+    perchLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(18))
     perchLbl:SetText("Roaming Perch (where companion walks when uncontained):")
 
+    local perchRowY = nextY(34)
     state.perchButtons = {}
     for i = 1, #PERCH_OPTIONS do
         local opt = PERCH_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + (i - 1) * 102, -270, 96, opt.label, function()
+        local ctl = createPillButton(p, PAD + (i - 1) * 102, perchRowY, 96, opt.label, function()
             ns.Store.GetSettings().roamPerch = opt.value
             if ns.RoamUI and ns.RoamUI.IsUncontained() then
                 ns.RoamUI.HopToPerch()
@@ -231,10 +241,10 @@ local function buildCanvasPanel()
     end
 
     local secDisp = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secDisp:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -304)
+    secDisp:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(20))
     secDisp:SetText("Display & Combat")
 
-    state.chkMinimized = createCheckbox(p, PAD, -324, "Minimize Shell to Compact Badge", function(checked)
+    state.chkMinimized = createCheckbox(p, PAD, nextY(22), "Minimize Shell to Compact Badge", function(checked)
         if ns.ShellUI then
             ns.ShellUI.SetMinimized(checked)
         else
@@ -242,7 +252,7 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkLockPosition = createCheckbox(p, PAD, -346, "Lock Shell & Badge Position (disable dragging)", function(checked)
+    state.chkLockPosition = createCheckbox(p, PAD, nextY(22), "Lock Shell & Badge Position (disable dragging)", function(checked)
         if ns.ShellUI then
             ns.ShellUI.SetLocked(checked)
         else
@@ -250,7 +260,7 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkCombatGear = createCheckbox(p, PAD, -368, "Equip Role / Gear Outfit in Combat (configure looks in Companion Wardrobe)", function(checked)
+    state.chkCombatGear = createCheckbox(p, PAD, nextY(22), "Equip Role / Gear Outfit in Combat (configure looks in Companion Wardrobe)", function(checked)
         ns.Store.GetSettings().combatGearEnabled = checked
         if ns.Store.GetActivePet() and ns.Store.SetEquippedCombatCosmetic then
             ns.Store.SetEquippedCombatCosmetic(checked and "auto" or "none")
@@ -259,19 +269,19 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkDayNight = createCheckbox(p, PAD, -390, "Day / Night Sky Lighting (match in-world day/night cycle on outdoor backdrops)", function(checked)
+    state.chkDayNight = createCheckbox(p, PAD, nextY(22), "Day / Night Sky Lighting (match in-world day/night cycle on outdoor backdrops)", function(checked)
         ns.Store.GetSettings().dayNightEnabled = checked
         if ns.ShellUI then ns.ShellUI.Refresh() end
         if ns.WardrobeUI and ns.WardrobeUI.IsShown() then ns.WardrobeUI.Refresh() end
     end)
 
-    state.chkWeather = createCheckbox(p, PAD, -412, "Live Weather Effects (rain, snow & sandstorms on outdoor backdrops)", function(checked)
+    state.chkWeather = createCheckbox(p, PAD, nextY(22), "Live Weather Effects (rain, snow & sandstorms on outdoor backdrops)", function(checked)
         ns.Store.GetSettings().weatherEnabled = checked
         if ns.ShellUI then ns.ShellUI.Refresh() end
         if ns.WardrobeUI and ns.WardrobeUI.IsShown() then ns.WardrobeUI.Refresh() end
     end)
 
-    state.chkMinimap = createCheckbox(p, PAD, -434, "Show Minimap Button (Left-click toggle, Right-click quick menu)", function(checked)
+    state.chkMinimap = createCheckbox(p, PAD, nextY(28), "Show Minimap Button (Left-click toggle, Right-click quick menu)", function(checked)
         if ns.MinimapButton then
             ns.MinimapButton.SetShown(checked)
         else
@@ -279,14 +289,15 @@ local function buildCanvasPanel()
         end
     end)
 
+    local combatRowY = nextY(28)
     local combatLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    combatLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -462)
+    combatLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, combatRowY)
     combatLbl:SetText("Shell in Combat:")
 
     state.combatShellButtons = {}
     for i = 1, #COMBAT_SHELL_OPTIONS do
         local opt = COMBAT_SHELL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 70, -458, 64, opt.label, function()
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 70, combatRowY + 4, 64, opt.label, function()
             ns.Store.GetSettings().combatShellMode = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyCombatState() end
             SettingsUI.Refresh()
@@ -295,14 +306,15 @@ local function buildCanvasPanel()
         state.combatShellButtons[i] = ctl
     end
 
+    local scaleRowY = nextY(28)
     local scaleLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -490)
+    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, scaleRowY)
     scaleLbl:SetText("Shell Scale:")
 
     state.scaleButtons = {}
     for i = 1, #SCALE_OPTIONS do
         local opt = SCALE_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 58, -486, 52, opt.label, function()
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 58, scaleRowY + 4, 52, opt.label, function()
             ns.Store.GetSettings().shellScale = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyScale() end
             SettingsUI.Refresh()
@@ -313,28 +325,29 @@ local function buildCanvasPanel()
 
     -- Section 4: Sound Effects
     local secAudio = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -518)
+    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(20))
     secAudio:SetText("Sound Effects")
 
-    state.chkSound = createCheckbox(p, PAD, -538, "Enable Companion Sound Effects & Voices", function(checked)
+    state.chkSound = createCheckbox(p, PAD, nextY(22), "Enable Companion Sound Effects & Voices", function(checked)
         ns.Store.GetSettings().soundEnabled = checked
         if checked and ns.Sound then
             ns.Sound.PlayVoice("happy", { manual = true })
         end
     end)
 
-    state.chkQuietCombat = createCheckbox(p, PAD, -560, "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
+    state.chkQuietCombat = createCheckbox(p, PAD, nextY(26), "Quiet in Combat (suppress minor SFX during pulls)", function(checked)
         ns.Store.GetSettings().quietInCombat = checked
     end)
 
+    local chRowY = nextY(28)
     local chLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -586)
+    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, chRowY)
     chLbl:SetText("Audio Channel:")
 
     state.channelButtons = {}
     for i = 1, #CHANNEL_OPTIONS do
         local opt = CHANNEL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, -582, 58, opt.label, function()
+        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, chRowY + 4, 58, opt.label, function()
             ns.Store.GetSettings().soundChannel = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             SettingsUI.Refresh()
@@ -343,19 +356,20 @@ local function buildCanvasPanel()
         state.channelButtons[i] = ctl
     end
 
-    createPillButton(p, PAD + 292, -582, 86, "Test Voice", function()
+    createPillButton(p, PAD + 292, chRowY + 4, 86, "Test Voice", function()
         if ns.Sound then ns.Sound.PlayVoice("happy", { manual = true }) end
     end)
 
     -- Seasonal & Holiday Themes
+    local holRowY = nextY(28)
     local holLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    holLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -614)
+    holLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, holRowY)
     holLbl:SetText("Holiday Themes:")
 
     state.holidayButtons = {}
     for i = 1, #HOLIDAY_OPTIONS do
         local opt = HOLIDAY_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 86, -610, 80, opt.label, function()
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 86, holRowY + 4, 80, opt.label, function()
             ns.Store.GetSettings().holidayMode = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             if ns.Hooks and ns.Hooks.SyncPersistentReaction then
@@ -370,11 +384,12 @@ local function buildCanvasPanel()
     end
 
     -- Quick Action Buttons
-    createPillButton(p, PAD, -642, 130, "Open Menagerie", function()
+    local actionRowY = nextY(28)
+    createPillButton(p, PAD, actionRowY, 130, "Open Menagerie", function()
         if ns.MenagerieUI then ns.MenagerieUI.Show() end
     end)
 
-    createPillButton(p, PAD + 140, -642, 130, "Reset Shell Position", function()
+    createPillButton(p, PAD + 140, actionRowY, 130, "Reset Shell Position", function()
         local s = ns.Store.GetSettings()
         s.point = nil
         s.relPoint = nil

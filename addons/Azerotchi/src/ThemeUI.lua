@@ -252,3 +252,138 @@ function ThemeUI.CreateButton(parent, w, h, label, variant, onClick)
     end
     return btn
 end
+
+---Creates a reusable clickable + draggable heirloom vertical scrollbar.
+---Returns `scrollBar, scrollThumb, updateThumb(total, visibleRows, offset)`.
+---@param parent any
+---@param opts AzerotchiScrollbarOpts
+---@return any scrollBar
+---@return any scrollThumb
+---@return fun(total: integer, visibleRows: integer, offset: integer) updateThumb
+function ThemeUI.CreateScrollbar(parent, opts)
+    local trackW = opts.width or 12
+    local trackH = opts.height
+    local thumbW = math.max(6, trackW - 4)
+
+    local scrollBar = CreateFrame("Button", nil, parent)
+    scrollBar:SetSize(trackW, trackH)
+    scrollBar:EnableMouse(true)
+
+    local track = scrollBar:CreateTexture(nil, "BORDER")
+    track:SetAllPoints(scrollBar)
+    track:SetColorTexture(0.08, 0.07, 0.06, 0.94)
+
+    local scrollThumb = scrollBar:CreateTexture(nil, "ARTWORK")
+    scrollThumb:SetSize(thumbW, 80)
+    scrollThumb:SetPoint("TOP", scrollBar, "TOP", 0, 0)
+    scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
+
+    local isDragging = false
+    local dragGrabOffset = nil
+
+    local function getCursorY()
+        if type(GetCursorPosition) ~= "function" then
+            return nil
+        end
+        local scale = (scrollBar.GetEffectiveScale and scrollBar:GetEffectiveScale()) or 1
+        if scale <= 0 then
+            scale = 1
+        end
+        local _, cy = GetCursorPosition()
+        return cy / scale
+    end
+
+    local function updateFromCursor()
+        local maxOffset = opts.getMaxOffset()
+        if maxOffset <= 0 then
+            return
+        end
+        if not scrollBar.GetTop or not scrollBar.GetBottom then
+            return
+        end
+        local cy = getCursorY()
+        if not cy then
+            return
+        end
+        local top = scrollBar:GetTop()
+        local bottom = scrollBar:GetBottom()
+        if not top or not bottom or top <= bottom then
+            return
+        end
+        local thumbH = (scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
+        local grab = dragGrabOffset or (thumbH * 0.5)
+        local travel = (top - bottom) - thumbH
+        local frac
+        if travel > 0 then
+            frac = (top - (cy + grab)) / travel
+        else
+            frac = (top - cy) / (top - bottom)
+        end
+        if frac < 0 then
+            frac = 0
+        elseif frac > 1 then
+            frac = 1
+        end
+        local targetOffset = math.floor(frac * maxOffset + 0.5)
+        if targetOffset ~= opts.getOffset() then
+            opts.setOffset(targetOffset)
+        end
+    end
+
+    scrollBar:SetScript("OnEnter", function()
+        scrollThumb:SetColorTexture(0.78, 0.60, 0.30, 1.0)
+    end)
+    scrollBar:SetScript("OnLeave", function()
+        if not isDragging then
+            scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
+        end
+    end)
+    scrollBar:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        isDragging = true
+        scrollThumb:SetColorTexture(0.86, 0.68, 0.34, 1.0)
+        local cy = getCursorY()
+        local tTop = scrollThumb.GetTop and scrollThumb:GetTop() or nil
+        local tBot = scrollThumb.GetBottom and scrollThumb:GetBottom() or nil
+        if cy and tTop and tBot and cy <= tTop and cy >= tBot then
+            dragGrabOffset = tTop - cy
+        else
+            local thumbH = (scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
+            dragGrabOffset = thumbH * 0.5
+            updateFromCursor()
+        end
+        scrollBar:SetScript("OnUpdate", function()
+            if isDragging then
+                updateFromCursor()
+            end
+        end)
+    end)
+
+    local function stopDrag()
+        if not isDragging then
+            return
+        end
+        isDragging = false
+        dragGrabOffset = nil
+        scrollBar:SetScript("OnUpdate", nil)
+        scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
+    end
+    scrollBar:SetScript("OnMouseUp", stopDrag)
+    scrollBar:SetScript("OnHide", stopDrag)
+
+    local function updateThumb(total, visibleRows, offset)
+        local maxOffset = math.max(0, total - visibleRows)
+        local ratio = (total > 0) and math.min(1, visibleRows / total) or 1
+        local thumbH = math.max(24, math.floor(trackH * ratio + 0.5))
+        local travel = math.max(0, trackH - thumbH)
+        local frac = (maxOffset > 0) and (offset / maxOffset) or 0
+        local topY = -math.floor(travel * frac + 0.5)
+        scrollThumb:SetSize(thumbW, thumbH)
+        scrollThumb:ClearAllPoints()
+        scrollThumb:SetPoint("TOP", scrollBar, "TOP", 0, topY)
+    end
+
+    return scrollBar, scrollThumb, updateThumb
+end

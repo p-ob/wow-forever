@@ -867,10 +867,19 @@ function RoamUI.Step(dt)
                 state.phaseRemaining = 3.0
                 animator:SyncFromPet(pet)
                 if ns.Assets and ns.Assets.GetActiveHoliday then
+                    local showedSpecial = false
                     local hId = ns.Assets.GetActiveHoliday()
                     local hDef = hId and ns.Assets.GetHolidayDef(hId) or nil
                     if hDef and hDef.bubbles and #hDef.bubbles > 0 and math.random() < 0.35 then
                         RoamUI.ShowBubble(hDef.bubbles[math.random(1, #hDef.bubbles)], 2.8)
+                        showedSpecial = true
+                    end
+                    if (not showedSpecial) and ns.Store.GetSettings().weatherEnabled ~= false and ns.Assets.GetWeatherState then
+                        local wx = ns.Assets.GetWeatherState()
+                        local wBubbles = wx and ns.Assets.WEATHER_BUBBLES and ns.Assets.WEATHER_BUBBLES[wx.kind] or nil
+                        if wBubbles and #wBubbles > 0 and math.random() < 0.35 then
+                            RoamUI.ShowBubble(wBubbles[math.random(1, #wBubbles)], 2.8)
+                        end
                     end
                 end
             end

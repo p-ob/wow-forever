@@ -8,6 +8,7 @@
 ## IconTexture: Interface\AddOns\Azerotchi\icon.tga
 ## SavedVariables: AzerotchiDB
 
+Libs\POBCore\Safe.lua
 Events.lua
 Species.lua
 Sim.lua

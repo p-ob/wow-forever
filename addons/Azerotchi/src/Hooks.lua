@@ -340,10 +340,12 @@ local state = {
     moveTicker = nil,
 }
 
+local Safe = POBCore.Safe
+
 ---@param v any
 ---@return boolean
 local function isSecret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v) == true
+    return Safe.IsSecret(v)
 end
 
 ---@return boolean

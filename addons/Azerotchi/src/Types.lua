@@ -410,12 +410,20 @@ AzerotchiDB = nil
 ---@class AzerotchiAnimatorModule
 ---@field Create fun(opts?: { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }): AzerotchiAnimatorInstance
 
+---@class AzerotchiScrollbarOpts
+---@field width? number
+---@field height number
+---@field getMaxOffset fun(): integer
+---@field getOffset fun(): integer
+---@field setOffset fun(offset: integer)
+
 ---@class AzerotchiThemeUIModule
 ---@field PALETTE table<string, number[]>
 ---@field ApplyPanelChrome fun(frame: any, opts?: { headerHeight?: number, rivets?: boolean }): any?
 ---@field ApplyCardChrome fun(card: any, isMystery?: boolean): any, any
 ---@field CreateCloseButton fun(parent: any, headerAnchor: any, onClose: fun()): any
 ---@field CreateButton fun(parent: any, w: number, h: number, label: string, variant?: "default"|"primary"|"danger"|"tab", onClick?: fun()): any
+---@field CreateScrollbar fun(parent: any, opts: AzerotchiScrollbarOpts): any, any, fun(total: integer, visibleRows: integer, offset: integer)
 
 ---@class AzerotchiShellUIModule
 ---@field Init fun()
