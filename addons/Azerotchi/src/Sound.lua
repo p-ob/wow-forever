@@ -11,6 +11,24 @@ local SPECIES_ROOT = "Interface\\AddOns\\Azerotchi\\Species\\"
 Sound.THROTTLE_SECONDS = 1.5
 Sound.MILESTONE_THROTTLE_SECONDS = 1.5
 
+-- Per-cue cooldowns (seconds) for automatic ambient reactions beyond the global throttle (#313).
+---@type table<string, number>
+Sound.CUE_COOLDOWNS = {
+    quest_complete = 15,
+    dance = 10,
+    eat = 20,
+    drink = 20,
+    campfire = 60,
+    sick = 30,
+    death = 15,
+    falling = 15,
+    grumpy = 20,
+    annoyed = 20,
+    pet_boop = 10,
+    thanks = 10,
+    wave = 10,
+}
+
 Sound.FILES = {
     button = SOUND_ROOT .. "button.mp3",
     nap = SOUND_ROOT .. "nap.mp3",
@@ -35,6 +53,8 @@ local VALID_MOODS = {
 local lastAutoPlayAt = -999
 local lastMilestonePath = nil
 local lastMilestonePlayAt = -999
+---@type table<string, number>
+local lastCuePlayAt = {}
 
 ---@return number
 local function getClockNow()
@@ -45,9 +65,12 @@ local function getClockNow()
 end
 
 ---@param path string
----@param opts? { manual?: boolean, milestone?: boolean, now?: number }
+---@param opts? { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }
 ---@return boolean played
 local function playPath(path, opts)
+    if opts and opts.silent == true then
+        return false
+    end
     local settings = ns.Store.GetSettings()
     if settings.soundEnabled == false then
         return false
@@ -63,13 +86,22 @@ local function playPath(path, opts)
     end
 
     local now = (opts and opts.now) or getClockNow()
+    local cooldownKey = opts and opts.cooldownKey or nil
     if not isManual then
         if isMilestone then
             if path == lastMilestonePath and (now - lastMilestonePlayAt) < Sound.MILESTONE_THROTTLE_SECONDS then
                 return false
             end
-        elseif (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS then
-            return false
+        else
+            if (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS then
+                return false
+            end
+            if cooldownKey then
+                local cd = (opts and opts.cooldownSec) or Sound.CUE_COOLDOWNS[cooldownKey]
+                if cd and cd > 0 and (now - (lastCuePlayAt[cooldownKey] or -999)) < cd then
+                    return false
+                end
+            end
         end
     end
 
@@ -87,6 +119,8 @@ local function playPath(path, opts)
         if isMilestone then
             lastMilestonePath = path
             lastMilestonePlayAt = now
+        elseif cooldownKey then
+            lastCuePlayAt[cooldownKey] = now
         end
         lastAutoPlayAt = now
     end
@@ -120,62 +154,81 @@ end
 
 ---Plays the active companion's species-specific voice chirp for the given mood.
 ---@param mood? AzerotchiVoiceMood
----@param opts? { manual?: boolean, milestone?: boolean, now?: number, pet?: AzerotchiPet }
+---@param opts? { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number, pet?: AzerotchiPet }
 ---@return boolean played
 function Sound.PlayVoice(mood, opts)
     local pet = (opts and opts.pet) or ns.Store.GetActivePet()
     local path = Sound.GetVoicePath(pet, mood)
-    return playPath(path, opts)
+    local effectiveOpts = opts
+    if mood and Sound.CUE_COOLDOWNS[mood] and not (opts and opts.cooldownKey) then
+        effectiveOpts = {
+            manual = opts and opts.manual,
+            milestone = opts and opts.milestone,
+            silent = opts and opts.silent,
+            cooldownKey = mood,
+            cooldownSec = opts and opts.cooldownSec,
+            now = opts and opts.now,
+            pet = opts and opts.pet,
+        }
+    end
+    return playPath(path, effectiveOpts)
 end
 
 ---Maps a reaction ID to the appropriate cozy SFX or species voice.
 ---@param reactionId AzerotchiReactionId
----@param opts? { manual?: boolean, milestone?: boolean, now?: number }
+---@param opts? { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }
 ---@return boolean played
 function Sound.PlayReaction(reactionId, opts)
+    if opts and opts.silent == true then
+        return false
+    end
+
+    local function withCooldown(extra)
+        local merged = {
+            manual = opts and opts.manual,
+            milestone = (extra and extra.milestone) or (opts and opts.milestone),
+            now = opts and opts.now,
+            cooldownKey = (extra and extra.cooldownKey) or (opts and opts.cooldownKey) or reactionId,
+            cooldownSec = (extra and extra.cooldownSec) or (opts and opts.cooldownSec),
+        }
+        return merged
+    end
+
     if reactionId == "dungeon_clear" or reactionId == "level_up" or reactionId == "hatch" or reactionId == "evolve" then
-        local mOpts = {
-            manual = opts and opts.manual,
-            milestone = true,
-            now = opts and opts.now,
-        }
-        return Sound.Play("fanfare", mOpts)
+        return Sound.Play("fanfare", withCooldown({ milestone = true }))
     elseif reactionId == "boss_kill" then
-        local mOpts = {
-            manual = opts and opts.manual,
-            milestone = true,
-            now = opts and opts.now,
-        }
-        return Sound.Play("celebrate", mOpts)
+        return Sound.Play("celebrate", withCooldown({ milestone = true }))
     elseif reactionId == "quest_complete" or reactionId == "dance" then
-        return Sound.Play("celebrate", opts)
+        return Sound.Play("celebrate", withCooldown())
     elseif reactionId == "eat" then
-        return Sound.PlayVoice("eat", opts)
+        return Sound.PlayVoice("eat", withCooldown())
     elseif reactionId == "drink" then
-        return Sound.PlayVoice("drink", opts)
+        return Sound.PlayVoice("drink", withCooldown())
     elseif reactionId == "sleep" then
-        return Sound.Play("nap", opts)
+        -- Automatic inn/rested transitions stay silent; only manual Nap care plays nap.mp3 (#313).
+        if opts and opts.manual == true then
+            return Sound.Play("nap", opts)
+        end
+        return false
     elseif reactionId == "campfire" then
-        return Sound.Play("campfire", opts)
+        return Sound.Play("campfire", withCooldown())
     elseif reactionId == "sick" then
-        return Sound.PlayVoice("sick", opts)
+        return Sound.PlayVoice("sick", withCooldown())
     elseif reactionId == "death" or reactionId == "falling" then
-        return Sound.PlayVoice("sad", opts)
+        return Sound.PlayVoice("sad", withCooldown())
     elseif reactionId == "grumpy" then
-        return Sound.PlayVoice("grumpy", opts)
+        return Sound.PlayVoice("grumpy", withCooldown())
     elseif reactionId == "annoyed" then
-        return Sound.PlayVoice("annoyed", opts)
+        return Sound.PlayVoice("annoyed", withCooldown())
     elseif reactionId == "pet_boop"
         or reactionId == "thanks"
         or reactionId == "wave"
-        or reactionId == "landing"
-        or reactionId == "mail"
-        or reactionId == "shopping"
     then
         local pet = ns.Store.GetActivePet()
         local mood = (pet and pet.isGrumpy) and "grumpy" or "happy"
-        return Sound.PlayVoice(mood, opts)
+        return Sound.PlayVoice(mood, withCooldown())
     end
+    -- Visual-only ambient reactions (mail, shopping, landing, stealth, etc.) stay silent (#313).
     return false
 end
 
@@ -183,4 +236,5 @@ function Sound.ResetThrottleForTest()
     lastAutoPlayAt = -999
     lastMilestonePath = nil
     lastMilestonePlayAt = -999
+    lastCuePlayAt = {}
 end

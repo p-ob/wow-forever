@@ -186,7 +186,7 @@ function ns.OnPetUpdated(pet, result)
         if ns.Sound then ns.Sound.PlayReaction("evolve", { milestone = true }) end
         if pet and ns.Events then ns.Events.Emit("OnPetEvolved", pet, ns.Store.Now()) end
     elseif pet and result and result.becameGrumpy then
-        if ns.Sound then ns.Sound.PlayVoice("grumpy") end
+        if ns.Sound then ns.Sound.PlayReaction("grumpy") end
     end
     if ns.MenagerieUI and ns.MenagerieUI.IsShown() then
         ns.MenagerieUI.Refresh()
@@ -230,7 +230,7 @@ local function registerEventSubscribers()
         if ns.RoamUI then
             ns.RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
         end
-        if ns.Sound then
+        if ns.Sound and not (soundOpts and soundOpts.silent) then
             ns.Sound.PlayReaction(reactionId, soundOpts)
         end
     end)

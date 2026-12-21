@@ -45,6 +45,7 @@ Hooks.FALL_PANIC_MIN_SECONDS = 1.2
 Hooks.MOVEMENT_POLL_INTERVAL = 0.25
 -- Minimum display duration (seconds) for buff-backed mirrored reactions (eat/drink) so early cancels never flicker (#285).
 Hooks.MIRROR_MIN_DURATION_SECONDS = 3.0
+Hooks.REST_ANIM_COOLDOWN_SECONDS = 60
 
 ---@param chance number
 ---@return boolean
@@ -320,6 +321,8 @@ local state = {
     isSubmerged = false,
     isStealthed = false,
     isHearthing = false,
+    wasResting = false,
+    lastRestAnimAt = -999,
     combatLoadout = "combat_twohand",
     currentMapBiome = "forest",
     activePersistent = nil,
@@ -444,9 +447,10 @@ end
 
 ---@param reactionId AzerotchiReactionId
 ---@param durationOverride? number
-local function triggerVisual(reactionId, durationOverride)
+---@param soundOpts? table
+local function triggerVisual(reactionId, durationOverride, soundOpts)
     if ns.Events then
-        ns.Events.Emit("OnReaction", reactionId, durationOverride)
+        ns.Events.Emit("OnReaction", reactionId, durationOverride, soundOpts)
     end
     if Hooks.OnReaction then
         Hooks.OnReaction(reactionId, durationOverride)
@@ -1606,9 +1610,16 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_UPDATE_RESTING" then
         Hooks.RefreshCombatLoadout()
-    Hooks.UpdateInstanceAndZone()
-        if type(IsResting) == "function" and IsResting() == true then
-            triggerVisual("sleep", 4.0)
+        Hooks.UpdateInstanceAndZone()
+        local isRestingNow = (type(IsResting) == "function" and IsResting() == true)
+        local enteredRested = isRestingNow and not state.wasResting
+        state.wasResting = isRestingNow
+        if enteredRested and not state.inCombat then
+            local pet = ns.Store.GetActivePet()
+            if pet and pet.stage ~= "egg" and (now - state.lastRestAnimAt) >= Hooks.REST_ANIM_COOLDOWN_SECONDS then
+                state.lastRestAnimAt = now
+                triggerVisual("sleep", 4.0, { silent = true })
+            end
         end
     elseif event == "ZONE_CHANGED"
         or event == "ZONE_CHANGED_INDOORS"
@@ -1985,6 +1996,7 @@ function Hooks.Init()
     end
     state.registered = true
     state.inCombat = (type(InCombatLockdown) == "function" and InCombatLockdown() == true)
+    state.wasResting = (type(IsResting) == "function" and IsResting() == true)
 
     local f = CreateFrame("Frame")
     for i = 1, #HOOK_EVENTS do
@@ -2037,6 +2049,8 @@ function Hooks.ResetStateForTest()
     state.isSubmerged = false
     state.isStealthed = false
     state.isHearthing = false
+    state.wasResting = false
+    state.lastRestAnimAt = -999
     state.combatLoadout = "combat_twohand"
     state.currentMapBiome = "forest"
     state.activePersistent = nil

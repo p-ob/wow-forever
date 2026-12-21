@@ -495,6 +495,7 @@ AzerotchiDB = nil
 ---@field FALL_PANIC_MIN_SECONDS number
 ---@field MOVEMENT_POLL_INTERVAL number
 ---@field MIRROR_MIN_DURATION_SECONDS number
+---@field REST_ANIM_COOLDOWN_SECONDS number
 ---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
@@ -526,11 +527,12 @@ AzerotchiDB = nil
 ---@class AzerotchiSoundModule
 ---@field THROTTLE_SECONDS number
 ---@field MILESTONE_THROTTLE_SECONDS number
+---@field CUE_COOLDOWNS table<string, number>
 ---@field FILES table<AzerotchiSoundCue, string>
----@field Play fun(cueId: AzerotchiSoundCue, opts?: { manual?: boolean, milestone?: boolean, now?: number }): boolean
+---@field Play fun(cueId: AzerotchiSoundCue, opts?: { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }): boolean
 ---@field GetVoicePath fun(pet?: AzerotchiPet, mood?: AzerotchiVoiceMood): string
----@field PlayVoice fun(mood?: AzerotchiVoiceMood, opts?: { manual?: boolean, milestone?: boolean, now?: number, pet?: AzerotchiPet }): boolean
----@field PlayReaction fun(reactionId: AzerotchiReactionId, opts?: { manual?: boolean, milestone?: boolean, now?: number }): boolean
+---@field PlayVoice fun(mood?: AzerotchiVoiceMood, opts?: { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number, pet?: AzerotchiPet }): boolean
+---@field PlayReaction fun(reactionId: AzerotchiReactionId, opts?: { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }): boolean
 ---@field ResetThrottleForTest fun()
 
 ---@class AzerotchiCosmeticDef
