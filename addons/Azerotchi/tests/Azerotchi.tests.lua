@@ -2677,5 +2677,64 @@ return function(T)
                 _G.GetSubZoneText = nil
             end,
         },
+        {
+            name = "Seasonal & WoW holiday themes (#266) resolve Feast of Winter Veil dates, wear Santa hat at lowest priority, swap Snack icon, and respect settings & eggs",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1090000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("gryphon", "Snowball", 1090000)
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- 1. Date calendar resolver (supports year-wrap Dec 15 .. Jan 2) & holidayMode overrides
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 12, monthDay = 20 }, "auto"), "winter_veil", "Dec 20 -> winter_veil")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 1, monthDay = 1 }, "auto"), "winter_veil", "Jan 1 -> winter_veil (year wrap)")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 12, monthDay = 14 }, "auto"), nil, "Dec 14 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 1, monthDay = 3 }, "auto"), nil, "Jan 3 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 7, monthDay = 4 }, "auto"), nil, "July 4 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 7, monthDay = 4 }, "winter_veil"), "winter_veil", "forced winter_veil mode works year-round")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 12, monthDay = 25 }, "off"), nil, "off mode disables holiday on Dec 25")
+
+                -- 2. Holiday textures & sleigh-bell sound cue exist
+                local hTex = ns.Assets.GetOverlayTexCoords("holiday_winter_hat")
+                local gTex = ns.Assets.GetOverlayTexCoords("holiday_gingerbread")
+                T.assertNotNil(hTex, "holiday_winter_hat resolves")
+                T.assertNotNil(gTex, "holiday_gingerbread resolves")
+                T.assertNotNil(ns.Sound.FILES.winter_veil, "winter_veil sleigh-bell SFX registered")
+
+                -- 3. Unhatched egg NEVER wears the Santa hat
+                ns.Store.GetSettings().holidayMode = "winter_veil"
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unhatched egg does not wear Winter Veil hat")
+
+                -- 4. Hatched pet wears Winter Veil hat while idling, and higher-priority scenes (campfire, combat) override it
+                pet.stage = "baby"
+                ns.Hooks.SyncPersistentReaction()
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "holiday_winter_veil", "hatched pet wears Santa hat while peacefully idling")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "holiday_winter_veil", "shell renders Winter Veil hat")
+
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(1090005, 500.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire overrides Winter Veil hat")
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1090010, 505.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "holiday_winter_veil", "Winter Veil hat restores after campfire ends")
+
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertTrue(ns.Hooks.GetPersistentReaction() ~= "holiday_winter_veil", "combat overrides Winter Veil hat")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "holiday_winter_veil", "Winter Veil hat restores after combat")
+
+                -- Turning holidayMode off clears the hat cleanly
+                ns.Store.GetSettings().holidayMode = "off"
+                ns.Hooks.SyncPersistentReaction()
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "off mode clears Winter Veil hat immediately")
+
+                _G.C_UnitAuras = nil
+            end,
+        },
     })
 end

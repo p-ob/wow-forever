@@ -1023,11 +1023,22 @@ function ShellUI.Refresh()
     local isAnnoyed = ns.Sim.IsAnnoyed(pet, now)
     local feedBlocked = (not isEgg) and (isAnnoyed or ns.Sim.GetFeedActionCooldown(pet, now) > 0 or ns.Sim.IsStuffed(pet))
 
+    local holidayId = (ns.Assets and ns.Assets.GetActiveHoliday) and ns.Assets.GetActiveHoliday() or nil
+    local holidayDef = holidayId and ns.Assets.GetHolidayDef(holidayId) or nil
+    local feedIconId = (holidayDef and holidayDef.snackOverlay) or "snack"
+
     for i = 1, #careButtons do
         local btn = careButtons[i]
         btn._disabled = isEgg
         local dimmed = isEgg or isAnnoyed or (btn._action == "feed" and feedBlocked)
         if btn._icon then
+            if btn._action == "feed" then
+                local fTex, fu1, fu2, fv1, fv2 = ns.Assets.GetOverlayTexCoords(feedIconId)
+                if fTex then
+                    btn._icon:SetTexture(fTex, "CLAMP", "CLAMP", "NEAREST")
+                    btn._icon:SetTexCoord(fu1, fu2, fv1, fv2)
+                end
+            end
             if btn._icon.SetAlpha then
                 btn._icon:SetAlpha(isEgg and 0.25 or (dimmed and 0.45 or 1.0))
             end

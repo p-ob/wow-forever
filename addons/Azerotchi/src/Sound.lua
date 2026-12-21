@@ -17,6 +17,7 @@ Sound.FILES = {
     fanfare = SOUND_ROOT .. "fanfare.mp3",
     voice_egg = SOUND_ROOT .. "voice_egg.mp3",
     campfire = SOUND_ROOT .. "campfire.mp3",
+    winter_veil = SOUND_ROOT .. "winter_veil.mp3",
 }
 
 local VALID_MOODS = {

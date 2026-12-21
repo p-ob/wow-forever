@@ -978,6 +978,13 @@ function Hooks.GetPersistentReaction()
     if state.isStealthed and not isEgg then
         return "stealth"
     end
+    if not isEgg and not state.inCombat and ns.Assets and ns.Assets.GetActiveHoliday then
+        local holidayId = ns.Assets.GetActiveHoliday()
+        local holidayDef = holidayId and ns.Assets.GetHolidayDef(holidayId) or nil
+        if holidayDef and holidayDef.reactionId then
+            return holidayDef.reactionId
+        end
+    end
     return nil
 end
 
