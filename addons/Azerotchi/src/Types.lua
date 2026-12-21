@@ -353,6 +353,8 @@ AzerotchiDB = nil
 ---@class AzerotchiHooksModule
 ---@field FINAL_BOSS_ENCOUNTERS table<integer, boolean>
 ---@field TRIGGER_CHANCE table<string, number>
+---@field FALL_PANIC_MIN_SECONDS number
+---@field MOVEMENT_POLL_INTERVAL number
 ---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
@@ -371,7 +373,8 @@ AzerotchiDB = nil
 ---@field TriggerDungeonClear fun(now?: number)
 ---@field HandleTextEmote fun(text: any, now?: number)
 ---@field HandleLootMessage fun(text: any, now?: number)
----@field PollMovement fun(now?: number)
+---@field PollMovement fun(now?: number, fallNow?: number)
+---@field StepMovementFrame fun(dt: number, now?: number, fallNow?: number)
 ---@field HandleEvent fun(event: string, arg1?: any, arg2?: any, arg3?: any, arg4?: any, arg5?: any)
 ---@field Init fun()
 ---@field ResetStateForTest fun()
