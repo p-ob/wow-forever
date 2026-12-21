@@ -101,7 +101,8 @@ local function showRowTooltip(entry)
 
     GameTooltip:SetOwner(entry.btn, "ANCHOR_RIGHT")
     GameTooltip:SetText(def.name, rar.r, rar.g, rar.b)
-    GameTooltip:AddLine(rar.name .. " • " .. def.category, 0.96, 0.84, 0.52, true)
+    local secretTag = def.hidden and "Secret • " or ""
+    GameTooltip:AddLine(secretTag .. rar.name .. " • " .. def.category, 0.96, 0.84, 0.52, true)
     GameTooltip:AddLine(def.desc, 0.9, 0.9, 0.9, true)
     if def.cosmetic then
         local rewardKind = (def.cosmetic.slot == "shell") and "Shell Finish" or "Wardrobe Cosmetic"
@@ -400,13 +401,15 @@ function MilestonesUI.Refresh()
     for i = 1, #catalog do
         local def = catalog[i]
         local unlocked = ns.Store.IsMilestoneUnlocked(def.id)
-        local passStatus = (statusFilter == "all")
-            or (statusFilter == "unlocked" and unlocked)
-            or (statusFilter == "in_progress" and not unlocked)
-        local rar = getDefRarity(def)
-        local passRarity = (rarityFilter == "all") or (rar.id == rarityFilter)
-        if passStatus and passRarity then
-            filteredList[#filteredList + 1] = def
+        if unlocked or not def.hidden then
+            local passStatus = (statusFilter == "all")
+                or (statusFilter == "unlocked" and unlocked)
+                or (statusFilter == "in_progress" and not unlocked)
+            local rar = getDefRarity(def)
+            local passRarity = (rarityFilter == "all") or (rar.id == rarityFilter)
+            if passStatus and passRarity then
+                filteredList[#filteredList + 1] = def
+            end
         end
     end
 
@@ -449,7 +452,8 @@ function MilestonesUI.Refresh()
                 entry.icon:SetAlpha(1.0)
                 entry.iconSocketBorder:SetColorTexture(rar.r, rar.g, rar.b, 0.95)
                 entry.nameFS:SetText("|c" .. rar.hex .. def.name .. "|r")
-                entry.subFS:SetText("|cffb8a484" .. rar.name .. " • " .. def.category .. "|r" .. rewardTag)
+                local secretBit = def.hidden and " • |cffc8a6ffSecret|r" or ""
+                entry.subFS:SetText("|cffb8a484" .. rar.name .. " • " .. def.category .. "|r" .. secretBit .. rewardTag)
                 entry.statusFS:SetText("|cff6ee87aEarned|r")
                 entry.barFill:SetSize(math.max(2, math.floor(entry.barMaxW * ratio + 0.5)), 7)
                 entry.barFill:SetColorTexture(rar.r, rar.g, rar.b, 0.95)

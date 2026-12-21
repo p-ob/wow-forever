@@ -514,12 +514,13 @@ Milestones.CATALOG = {
         },
     },
     -- ===== ACHIEVEMENT-ONLY MILESTONES (POOR TO LEGENDARY, #337) =====
-    -- Poor (Playful / "Oops" Moments)
+    -- Poor (Playful / "Oops" Moments — hidden until discovered!)
     {
         id = "personal_space",
         name = "Personal Space!",
         category = "Mischief",
         rarity = "poor",
+        hidden = true,
         desc = "Trigger the Annoyed state by poking or booping your companion too many times.",
         target = 1,
         statKey = "annoyed",
@@ -530,6 +531,7 @@ Milestones.CATALOG = {
         name = "Going Down?",
         category = "Mischief",
         rarity = "poor",
+        hidden = true,
         desc = "Experience a sustained unprotected fall with your companion watching.",
         target = 1,
         statKey = "falls",
@@ -540,6 +542,7 @@ Milestones.CATALOG = {
         name = "Spirit Healer Regular",
         category = "Mischief",
         rarity = "poor",
+        hidden = true,
         desc = "Fall in battle 10 times with your companion by your side.",
         target = 10,
         statKey = "deaths",
@@ -560,6 +563,7 @@ Milestones.CATALOG = {
         name = "Second Breakfast",
         category = "Mischief",
         rarity = "poor",
+        hidden = true,
         desc = "Try to feed your companion 10 times when they're already stuffed.",
         target = 10,
         statKey = "stuffed",
@@ -809,6 +813,40 @@ Milestones.CATALOG = {
         iconOverlay = "badge_egg",
         evaluator = countAccountAdultSpecies,
     },
+    -- Additional Secret / Hidden Milestones (#340)
+    {
+        id = "serial_booper",
+        name = "Serial Booper",
+        category = "Care",
+        rarity = "common",
+        hidden = true,
+        desc = "Pet or boop your companion 50 times.",
+        target = 50,
+        statKey = "boops",
+        iconOverlay = "heart",
+    },
+    {
+        id = "midnight_snack",
+        name = "Midnight Snack",
+        category = "Cozy",
+        rarity = "uncommon",
+        hidden = true,
+        desc = "Share a meal or drink with your companion under the night sky.",
+        target = 1,
+        statKey = "nightMeals",
+        iconOverlay = "food_bowl",
+    },
+    {
+        id = "frequent_flyer",
+        name = "Frequent Flyer",
+        category = "Travel",
+        rarity = "uncommon",
+        hidden = true,
+        desc = "Glide or Slow Fall safely through the skies 5 times with your companion.",
+        target = 5,
+        statKey = "glides",
+        iconOverlay = "wind",
+    },
 }
 
 ---@type AzerotchiMilestoneDef[]
@@ -964,21 +1002,24 @@ local function tryAward(milestoneDef, pet, now)
         local rewardName = hasReward and milestoneDef.cosmetic.name or nil
         local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
         local coloredReward = rewardName and ("|c" .. rar.hex .. rewardName .. "|r") or nil
+        local secretPrefix = milestoneDef.hidden and "Secret " or ""
+        local logVerb = milestoneDef.hidden and "Discovered " or "Earned "
         ns.Store.AddLog(
             pet,
             "milestone",
-            "Earned " .. rar.name .. " Milestone: " .. coloredName .. "!",
+            logVerb .. secretPrefix .. rar.name .. " Milestone: " .. coloredName .. "!",
             coloredReward and ("Unlocked " .. coloredReward .. " in Wardrobe") or milestoneDef.desc,
             ts
         )
         if newlyForAccount then
+            local verb = milestoneDef.hidden and "discovered" or "unlocked"
             if coloredReward then
                 ns.Print(
-                    rar.name .. " milestone unlocked: " .. coloredName .. "! "
+                    secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. "! "
                         .. coloredReward .. " is now available in your Wardrobe."
                 )
             else
-                ns.Print(rar.name .. " milestone unlocked: " .. coloredName .. "!")
+                ns.Print(secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. "!")
             end
             if ns.Sound then
                 ns.Sound.Play("fanfare", { milestone = true, now = ts })
@@ -1066,10 +1107,22 @@ function Milestones.RegisterSubscribers()
     end)
 
     E.On("OnEating", function(pet, ts)
+        if pet and ns.Environment and ns.Environment.GetDayNightState then
+            local dn = ns.Environment.GetDayNightState()
+            if dn and dn.phase == "night" and ns.Store and ns.Store.IncrementPetStat then
+                ns.Store.IncrementPetStat(pet, "nightMeals", 1)
+            end
+        end
         bumpAndCheck(pet, "meals", 1, ts)
     end)
 
     E.On("OnDrinking", function(pet, ts)
+        if pet and ns.Environment and ns.Environment.GetDayNightState then
+            local dn = ns.Environment.GetDayNightState()
+            if dn and dn.phase == "night" and ns.Store and ns.Store.IncrementPetStat then
+                ns.Store.IncrementPetStat(pet, "nightMeals", 1)
+            end
+        end
         bumpAndCheck(pet, "meals", 1, ts)
     end)
 
@@ -1121,6 +1174,10 @@ function Milestones.RegisterSubscribers()
 
     E.On("OnFalling", function(pet, ts)
         bumpAndCheck(pet, "falls", 1, ts)
+    end)
+
+    E.On("OnGliding", function(pet, ts)
+        bumpAndCheck(pet, "glides", 1, ts)
     end)
 
     E.On("OnDeath", function(pet, ts)
