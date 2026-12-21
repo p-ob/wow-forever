@@ -3239,8 +3239,9 @@ return function(T)
                 T.assertTrue(ns.RoamUI.GetAnimator():GetCurrentReactionId() ~= "campfire", "LetOut does not apply campfire scene to RoamUI")
                 T.assertTrue(ns.RoamUI.GetAnimator():GetRenderSnapshot().overlayId ~= "campfire", "no floating campfire overlay on RoamUI")
 
-                -- Stepping past the LetOut wave does not re-sync campfire onto RoamUI
+                -- Stepping past the LetOut wave and ticking again exercises persistent re-sync without applying campfire
                 ns.RoamUI.Step(3.5)
+                ns.RoamUI.Step(0.5)
                 T.assertEqual(ns.RoamUI.GetAnimator().activeReaction, nil, "RoamUI.Step does not re-sync shell-only campfire reaction")
 
                 -- Direct TriggerReaction for campfire or other shell-only scene props (eat bowl, craft forge) is ignored on RoamUI
