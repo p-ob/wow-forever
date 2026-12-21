@@ -440,6 +440,8 @@ AzerotchiDB = nil
 
 ---@class AzerotchiAdoptionUIModule
 ---@field Init fun()
+---@field SelectChoice fun(choice: AzerotchiEggChoice)
+---@field GetSelectedChoice fun(): AzerotchiEggChoice?
 ---@field SetScrollOffset fun(offset: integer)
 ---@field GetScrollOffset fun(): integer
 ---@field Refresh fun()

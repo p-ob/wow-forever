@@ -28,8 +28,10 @@ local frame = nil
 local nameInput = nil
 local namePlaceholderFS = nil
 local nameErrorFS = nil
+local adoptBtn = nil
 local speciesRows = {}
 local orderedChoices = {}
+local selectedChoice = nil
 local scrollOffset = 0
 local scrollThumb = nil
 local scrollTrackH = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
@@ -266,7 +268,7 @@ local function createListRow(parent, slotIndex)
     btn:SetScript("OnClick", function()
         if row.choice then
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-            adoptChoice(row.choice)
+            AdoptionUI.SelectChoice(row.choice)
         end
     end)
 
@@ -287,7 +289,11 @@ local function createListRow(parent, slotIndex)
             GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. fText, 0.80, 0.84, 0.90, true)
         end
         GameTooltip:AddLine(it.subtitle, 0.92, 0.90, 0.86, true)
-        GameTooltip:AddLine("|cff6ee87aClick to adopt this egg.|r", 1, 1, 1, true)
+        if row.choice == selectedChoice then
+            GameTooltip:AddLine("|cff6ee87aSelected — click Adopt below to claim this egg.|r", 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("|cff6ee87aClick to select this egg.|r", 1, 1, 1, true)
+        end
         GameTooltip:Show()
     end)
 
@@ -305,7 +311,7 @@ function AdoptionUI.Init()
         return
     end
     frame = CreateFrame("Frame", "AzerotchiAdoptionFrame", UIParent)
-    createDialogChrome(frame, 428, 458, "Adopt a Companion Egg", function()
+    createDialogChrome(frame, 428, 494, "Adopt a Companion Egg", function()
         AdoptionUI.Hide()
     end)
 
@@ -330,10 +336,15 @@ function AdoptionUI.Init()
 
     namePlaceholderFS = nameInput:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     namePlaceholderFS:SetPoint("LEFT", nameInput, "LEFT", 8, 0)
-    namePlaceholderFS:SetText("|cff7f7260Enter a name, then click an egg...|r")
+    namePlaceholderFS:SetText("|cff7f7260Enter a name for your companion...|r")
 
     nameInput:SetScript("OnEscapePressed", function(self)
         if self.ClearFocus then self:ClearFocus() end
+    end)
+    nameInput:SetScript("OnEnterPressed", function()
+        if selectedChoice then
+            adoptChoice(selectedChoice)
+        end
     end)
     nameInput:SetScript("OnTextChanged", function()
         setNameError(nil)
@@ -466,7 +477,28 @@ function AdoptionUI.Init()
         end
     end)
 
+    adoptBtn = ns.ThemeUI.CreateButton(frame, 396, 28, "Adopt Companion Egg", "primary", function()
+        if not selectedChoice then
+            return
+        end
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        adoptChoice(selectedChoice)
+    end)
+    adoptBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 14)
+    frame._adoptBtn = adoptBtn
+
     frame:Hide()
+end
+
+---@param choice AzerotchiEggChoice
+function AdoptionUI.SelectChoice(choice)
+    selectedChoice = choice
+    AdoptionUI.Refresh()
+end
+
+---@return AzerotchiEggChoice?
+function AdoptionUI.GetSelectedChoice()
+    return selectedChoice
 end
 
 ---@param offset integer
@@ -492,6 +524,9 @@ function AdoptionUI.Refresh()
     end
     local affinity = getPlayerAffinity()
     orderedChoices = buildOrderedChoices(affinity)
+    if not selectedChoice then
+        selectedChoice = affinity
+    end
     local total = #orderedChoices
     local maxOffset = math.max(0, total - VISIBLE_ROWS)
     if scrollOffset > maxOffset then
@@ -500,11 +535,24 @@ function AdoptionUI.Refresh()
         scrollOffset = 0
     end
 
+    local selectedItem = nil
+    for i = 1, total do
+        if orderedChoices[i].choice == selectedChoice then
+            selectedItem = orderedChoices[i]
+            break
+        end
+    end
+    if not selectedItem and total > 0 then
+        selectedItem = orderedChoices[1]
+        selectedChoice = selectedItem.choice
+    end
+
     local P = ns.ThemeUI.PALETTE
     for i = 1, VISIBLE_ROWS do
         local row = speciesRows[i]
         local item = orderedChoices[scrollOffset + i]
         if item then
+            local isSelected = (item.choice == selectedChoice)
             row.choice = item.choice
             row.item = item
 
@@ -512,28 +560,46 @@ function AdoptionUI.Refresh()
             row.icon:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
             row.icon:SetTexCoord(u1, u2, v1, v2)
 
-            row.titleFS:SetText(item.isAffinity and ("|cffffe270" .. item.title .. "|r") or item.title)
+            row.titleFS:SetText(isSelected and ("|cffffe270" .. item.title .. "|r") or item.title)
             row.subFS:SetText("|cffd6c8b0" .. item.subtitle .. "|r")
 
             if item.isMystery then
                 row.badge:SetText("|cffc2a6ffPlaystyle|r")
                 row.bg:SetColorTexture(P.cardMysteryBg[1], P.cardMysteryBg[2], P.cardMysteryBg[3], P.cardMysteryBg[4])
-                row.border:SetColorTexture(0.56, 0.36, 0.72, 0.95)
-            elseif item.isAffinity then
-                row.badge:SetText("|cffffd166* " .. item.raceLabel .. " (Affinity)|r")
-                row.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
-                row.border:SetColorTexture(0.92, 0.74, 0.28, 0.95)
+                if isSelected then
+                    row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
+                else
+                    row.border:SetColorTexture(0.56, 0.36, 0.72, 0.95)
+                end
             else
-                local raceColor = (item.raceLabel == "Any Race") and "|cff8ea8b8" or "|cffb8a484"
-                row.badge:SetText(raceColor .. item.raceLabel .. "|r")
-                row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
-                row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], P.bronzeSubtle[4])
+                if item.isAffinity then
+                    row.badge:SetText("|cffffd166* " .. item.raceLabel .. " (Affinity)|r")
+                else
+                    local raceColor = (item.raceLabel == "Any Race") and "|cff8ea8b8" or "|cffb8a484"
+                    row.badge:SetText(raceColor .. item.raceLabel .. "|r")
+                end
+                if isSelected then
+                    row.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                    row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
+                else
+                    row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+                    row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], P.bronzeSubtle[4])
+                end
             end
             row.button:Show()
         else
             row.choice = nil
             row.item = nil
             row.button:Hide()
+        end
+    end
+
+    if adoptBtn and selectedItem then
+        local btnLabel = "Adopt " .. selectedItem.title
+        if adoptBtn._txt then
+            adoptBtn._txt:SetText(btnLabel)
+        elseif adoptBtn.SetText then
+            adoptBtn:SetText(btnLabel)
         end
     end
 
@@ -668,6 +734,7 @@ function AdoptionUI.Show()
     end
     AdoptionUI.Init()
     scrollOffset = 0
+    selectedChoice = getPlayerAffinity()
     setNameError(nil)
     AdoptionUI.Refresh()
     if frame then
