@@ -410,12 +410,20 @@ AzerotchiDB = nil
 ---@class AzerotchiAnimatorModule
 ---@field Create fun(opts?: { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }): AzerotchiAnimatorInstance
 
+---@class AzerotchiScrollbarOpts
+---@field width? number
+---@field height number
+---@field getMaxOffset fun(): integer
+---@field getOffset fun(): integer
+---@field setOffset fun(offset: integer)
+
 ---@class AzerotchiThemeUIModule
 ---@field PALETTE table<string, number[]>
 ---@field ApplyPanelChrome fun(frame: any, opts?: { headerHeight?: number, rivets?: boolean }): any?
 ---@field ApplyCardChrome fun(card: any, isMystery?: boolean): any, any
 ---@field CreateCloseButton fun(parent: any, headerAnchor: any, onClose: fun()): any
 ---@field CreateButton fun(parent: any, w: number, h: number, label: string, variant?: "default"|"primary"|"danger"|"tab", onClick?: fun()): any
+---@field CreateScrollbar fun(parent: any, opts: AzerotchiScrollbarOpts): any, any, fun(total: integer, visibleRows: integer, offset: integer)
 
 ---@class AzerotchiShellUIModule
 ---@field Init fun()
@@ -635,11 +643,59 @@ AzerotchiDB = nil
 ---@field Refresh fun()
 ---@field IsShown fun(): boolean
 
+---@class AzerotchiEnvironmentModule
+---@field HOLIDAYS AzerotchiHolidayDef[]
+---@field OUTDOOR_BACKDROPS table<AzerotchiBackdropId, boolean>
+---@field FIREFLY_BACKDROPS table<AzerotchiBackdropId, boolean>
+---@field DIEL_TRANSITION_SECONDS number
+---@field WEATHER_BUBBLES table<AzerotchiWeatherKind, string[]>
+---@field GetHolidayDef fun(holidayId?: AzerotchiHolidayId): AzerotchiHolidayDef?
+---@field GetCurrentDate fun(): integer?, integer?
+---@field GetActiveHoliday fun(dateOverride?: { month: integer, monthDay: integer }, modeOverride?: AzerotchiHolidayMode): AzerotchiHolidayId?
+---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean
+---@field GetDielIsDayTime fun(): boolean?
+---@field OnDielCycleChanged fun(isDayTime: any, nowOverride?: number)
+---@field ResetDielStateForTest fun()
+---@field GetGameClock fun(): integer, integer
+---@field GetDayNightState fun(hourOverride?: number, minuteOverride?: number, nowOverride?: number): AzerotchiDayNightState
+---@field NormalizeWeatherType fun(rawType: any): AzerotchiWeatherKind
+---@field GetWeatherState fun(overrideState?: { type?: any, kind?: AzerotchiWeatherKind, intensity?: number }): AzerotchiWeatherState
+---@field GetBackdropAtmosphere fun(backdropId?: AzerotchiBackdropId): number, number, number, AzerotchiDayNightState, AzerotchiWeatherState, boolean
+
+---@class AzerotchiBiomesModule
+---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number, subZoneText?: string): AzerotchiBackdropId
+---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
+
+---@class AzerotchiLoadoutModule
+---@field Resolve fun(info?: table): AzerotchiReactionId
+---@field InspectPlayer fun(): AzerotchiReactionId
+
+---@class AzerotchiProfessionsModule
+---@field DISENCHANT_SPELL_ID integer
+---@field ResolveCrafting fun(spellID?: any, profOverride?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
+---@field ResolveGathering fun(spellID?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
+---@field ReadOpenProfessionInfo fun(): table?
+
+---@class AzerotchiSkyRendererInstance
+---@field stars table[]
+---@field fireflies table[]
+---@field weatherParticles table[]
+---@field Apply fun(self: AzerotchiSkyRendererInstance, backdropId?: AzerotchiBackdropId)
+---@field Step fun(self: AzerotchiSkyRendererInstance, dt: number, backdropId?: AzerotchiBackdropId)
+
+---@class AzerotchiSkyRendererModule
+---@field Create fun(screen: any, screenBgTex: any, screenW: number, screenH: number): AzerotchiSkyRendererInstance
+
 ---@class AzerotchiNS
 ---@field Events AzerotchiEventsModule
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
 ---@field Assets AzerotchiAssetsModule
+---@field Environment AzerotchiEnvironmentModule
+---@field Biomes AzerotchiBiomesModule
+---@field Loadout AzerotchiLoadoutModule
+---@field Professions AzerotchiProfessionsModule
+---@field SkyRenderer AzerotchiSkyRendererModule
 ---@field Animator AzerotchiAnimatorModule
 ---@field Sound AzerotchiSoundModule
 ---@field Store AzerotchiStoreModule

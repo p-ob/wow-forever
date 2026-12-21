@@ -36,8 +36,7 @@ local noneCombatBtn = nil
 
 -- Right-pane scrollable list elements
 local rows = {}
-local scrollBar = nil
-local scrollThumb = nil
+local updateScrollThumb = nil
 local currentMode = "casual" ---@type "casual"|"combat"
 local scrollOffset = 0
 local activeList = {} ---@type AzerotchiMilestoneDef[]
@@ -455,82 +454,16 @@ local function buildFrame()
     f._rows = rows
 
     -- Interactive clickable + draggable vertical scrollbar
-    scrollBar = CreateFrame("Button", nil, f)
-    scrollBar:SetSize(12, SCROLL_TRACK_H)
+    local scrollBar
+    scrollBar, _, updateScrollThumb = ns.ThemeUI.CreateScrollbar(f, {
+        width = 12,
+        height = SCROLL_TRACK_H,
+        getMaxOffset = function() return math.max(0, #activeList - VISIBLE_ROWS) end,
+        getOffset = function() return scrollOffset end,
+        setOffset = function(v) WardrobeUI.SetScrollOffset(v) end,
+    })
     scrollBar:SetPoint("TOPLEFT", f, "TOPLEFT", 224 + ROW_W + 6, LIST_TOP_Y)
-    scrollBar:EnableMouse(true)
-
-    local track = scrollBar:CreateTexture(nil, "BORDER")
-    track:SetAllPoints(scrollBar)
-    track:SetColorTexture(0.08, 0.07, 0.06, 0.94)
-
-    scrollThumb = scrollBar:CreateTexture(nil, "ARTWORK")
-    scrollThumb:SetSize(8, 80)
-    scrollThumb:SetPoint("TOP", scrollBar, "TOP", 0, 0)
-    scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
     f._scrollTrack = scrollBar
-
-    local isDraggingScroll = false
-    local dragGrabOffset = nil
-    local function getCursorY()
-        if type(GetCursorPosition) ~= "function" then return nil end
-        local scale = (scrollBar.GetEffectiveScale and scrollBar:GetEffectiveScale()) or 1
-        if scale <= 0 then scale = 1 end
-        local _, cy = GetCursorPosition()
-        return cy / scale
-    end
-    local function updateScrollFromCursor()
-        local maxOffset = math.max(0, #activeList - VISIBLE_ROWS)
-        if maxOffset == 0 then return end
-        if not scrollBar.GetTop or not scrollBar.GetBottom then return end
-        local cy = getCursorY()
-        if not cy then return end
-        local top = scrollBar:GetTop()
-        local bottom = scrollBar:GetBottom()
-        if not top or not bottom or top <= bottom then return end
-        local thumbH = (scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
-        local grab = dragGrabOffset or (thumbH * 0.5)
-        local travel = (top - bottom) - thumbH
-        local frac = (travel > 0) and ((top - (cy + grab)) / travel) or ((top - cy) / (top - bottom))
-        if frac < 0 then frac = 0 elseif frac > 1 then frac = 1 end
-        local targetOffset = math.floor(frac * maxOffset + 0.5)
-        if targetOffset ~= scrollOffset then
-            WardrobeUI.SetScrollOffset(targetOffset)
-        end
-    end
-    scrollBar:SetScript("OnEnter", function()
-        if scrollThumb then scrollThumb:SetColorTexture(0.78, 0.60, 0.30, 1.0) end
-    end)
-    scrollBar:SetScript("OnLeave", function()
-        if not isDraggingScroll and scrollThumb then scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95) end
-    end)
-    scrollBar:SetScript("OnMouseDown", function(_, button)
-        if button ~= "LeftButton" then return end
-        isDraggingScroll = true
-        if scrollThumb then scrollThumb:SetColorTexture(0.86, 0.68, 0.34, 1.0) end
-        local cy = getCursorY()
-        local tTop = scrollThumb and scrollThumb.GetTop and scrollThumb:GetTop() or nil
-        local tBot = scrollThumb and scrollThumb.GetBottom and scrollThumb:GetBottom() or nil
-        if cy and tTop and tBot and cy <= tTop and cy >= tBot then
-            dragGrabOffset = tTop - cy
-        else
-            local thumbH = (scrollThumb and scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
-            dragGrabOffset = thumbH * 0.5
-            updateScrollFromCursor()
-        end
-        scrollBar:SetScript("OnUpdate", function()
-            if isDraggingScroll then updateScrollFromCursor() end
-        end)
-    end)
-    local function stopScrollDrag()
-        if not isDraggingScroll then return end
-        isDraggingScroll = false
-        dragGrabOffset = nil
-        scrollBar:SetScript("OnUpdate", nil)
-        if scrollThumb then scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95) end
-    end
-    scrollBar:SetScript("OnMouseUp", stopScrollDrag)
-    scrollBar:SetScript("OnHide", stopScrollDrag)
 
     if f.EnableMouseWheel then
         f:EnableMouseWheel(true)
@@ -550,17 +483,8 @@ local function buildFrame()
         end
         local isCombat = (currentMode == "combat")
         local bgId = isCombat and "dungeon" or ((ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest")
-        local settings = ns.Store.GetSettings()
-        if (not isCombat) and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(bgId) then
-            local r, g, b = 1.0, 1.0, 1.0
-            if settings.dayNightEnabled ~= false then
-                local dn = ns.Assets.GetDayNightState()
-                r, g, b = dn.r, dn.g, dn.b
-            end
-            if settings.weatherEnabled ~= false and ns.Assets.GetWeatherState then
-                local wx = ns.Assets.GetWeatherState()
-                r, g, b = r * wx.tintR, g * wx.tintG, b * wx.tintB
-            end
+        if (not isCombat) and ns.Environment then
+            local r, g, b = ns.Environment.GetBackdropAtmosphere(bgId)
             previewBgTex:SetVertexColor(r, g, b, 1)
         else
             previewBgTex:SetVertexColor(1, 1, 1, 1)
@@ -698,17 +622,8 @@ function WardrobeUI.Refresh()
         previewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
         previewBgTex:SetTexCoord(u1, u2, v1, v2)
         if previewBgTex.SetVertexColor then
-            local settings = ns.Store.GetSettings()
-            if (not isCombat) and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(bgId) then
-                local r, g, b = 1.0, 1.0, 1.0
-                if settings.dayNightEnabled ~= false then
-                    local dn = ns.Assets.GetDayNightState()
-                    r, g, b = dn.r, dn.g, dn.b
-                end
-                if settings.weatherEnabled ~= false and ns.Assets.GetWeatherState then
-                    local wx = ns.Assets.GetWeatherState()
-                    r, g, b = r * wx.tintR, g * wx.tintG, b * wx.tintB
-                end
+            if (not isCombat) and ns.Environment then
+                local r, g, b = ns.Environment.GetBackdropAtmosphere(bgId)
                 previewBgTex:SetVertexColor(r, g, b, 1)
             else
                 previewBgTex:SetVertexColor(1, 1, 1, 1)
@@ -889,15 +804,8 @@ function WardrobeUI.Refresh()
         end
     end
 
-    if scrollThumb and scrollBar then
-        local ratio = (total > 0) and math.min(1, VISIBLE_ROWS / total) or 1
-        local thumbH = math.max(24, math.floor(SCROLL_TRACK_H * ratio + 0.5))
-        local travel = math.max(0, SCROLL_TRACK_H - thumbH)
-        local frac = (maxOffset > 0) and (scrollOffset / maxOffset) or 0
-        local topY = -math.floor(travel * frac + 0.5)
-        scrollThumb:SetSize(8, thumbH)
-        scrollThumb:ClearAllPoints()
-        scrollThumb:SetPoint("TOP", scrollBar, "TOP", 0, topY)
+    if updateScrollThumb then
+        updateScrollThumb(total, VISIBLE_ROWS, scrollOffset)
     end
 
     -- Refresh owned row tooltip after scrolling or clicking

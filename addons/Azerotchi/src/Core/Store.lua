@@ -28,12 +28,13 @@ function Store.Now()
     return 0
 end
 
+local Safe = POBCore.Safe
 local cachedCharKey = nil
 
 ---@param v any
 ---@return boolean
 local function isSecret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v) == true
+    return Safe.IsSecret(v)
 end
 
 ---@return string?

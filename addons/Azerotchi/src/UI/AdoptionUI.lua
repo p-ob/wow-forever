@@ -33,7 +33,7 @@ local speciesRows = {}
 local orderedChoices = {}
 local selectedChoice = nil
 local scrollOffset = 0
-local scrollThumb = nil
+local updateScrollThumb = nil
 local scrollTrackH = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
 
 local releaseFrame = nil
@@ -376,121 +376,16 @@ function AdoptionUI.Init()
     frame._speciesRows = speciesRows
 
     -- Interactive vertical scrollbar track + draggable thumb
-    local scrollBar = CreateFrame("Button", nil, frame)
-    scrollBar:SetSize(12, scrollTrackH)
+    local scrollBar
+    scrollBar, _, updateScrollThumb = ns.ThemeUI.CreateScrollbar(frame, {
+        width = 12,
+        height = scrollTrackH,
+        getMaxOffset = function() return math.max(0, #orderedChoices - VISIBLE_ROWS) end,
+        getOffset = function() return scrollOffset end,
+        setOffset = function(v) AdoptionUI.SetScrollOffset(v) end,
+    })
     scrollBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 16 + ROW_W + 6, LIST_TOP_Y)
-    scrollBar:EnableMouse(true)
-
-    local track = scrollBar:CreateTexture(nil, "BORDER")
-    track:SetAllPoints(scrollBar)
-    track:SetColorTexture(0.08, 0.07, 0.06, 0.94)
-
-    scrollThumb = scrollBar:CreateTexture(nil, "ARTWORK")
-    scrollThumb:SetSize(8, 80)
-    scrollThumb:SetPoint("TOP", scrollBar, "TOP", 0, 0)
-    scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
     frame._scrollTrack = scrollBar
-
-    local isDraggingScroll = false
-    local dragGrabOffset = nil
-    local function getCursorY()
-        if type(GetCursorPosition) ~= "function" then
-            return nil
-        end
-        local scale = (scrollBar.GetEffectiveScale and scrollBar:GetEffectiveScale()) or 1
-        if scale <= 0 then
-            scale = 1
-        end
-        local _, cy = GetCursorPosition()
-        return cy / scale
-    end
-    local function updateScrollFromCursor()
-        local maxOffset = math.max(0, #orderedChoices - VISIBLE_ROWS)
-        if maxOffset == 0 then
-            return
-        end
-        if not scrollBar.GetTop or not scrollBar.GetBottom then
-            return
-        end
-        local cy = getCursorY()
-        if not cy then
-            return
-        end
-        local top = scrollBar:GetTop()
-        local bottom = scrollBar:GetBottom()
-        if not top or not bottom or top <= bottom then
-            return
-        end
-        local thumbH = (scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
-        local grab = dragGrabOffset or (thumbH * 0.5)
-        local travel = (top - bottom) - thumbH
-        local frac = 0
-        if travel > 0 then
-            local targetThumbTop = cy + grab
-            frac = (top - targetThumbTop) / travel
-        else
-            frac = (top - cy) / (top - bottom)
-        end
-        if frac < 0 then
-            frac = 0
-        elseif frac > 1 then
-            frac = 1
-        end
-        local targetOffset = math.floor(frac * maxOffset + 0.5)
-        if targetOffset ~= scrollOffset then
-            AdoptionUI.SetScrollOffset(targetOffset)
-        end
-    end
-
-    scrollBar:SetScript("OnEnter", function()
-        if scrollThumb then
-            scrollThumb:SetColorTexture(0.78, 0.60, 0.30, 1.0)
-        end
-    end)
-    scrollBar:SetScript("OnLeave", function()
-        if not isDraggingScroll and scrollThumb then
-            scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
-        end
-    end)
-    scrollBar:SetScript("OnMouseDown", function(_, button)
-        if button ~= "LeftButton" then
-            return
-        end
-        isDraggingScroll = true
-        if scrollThumb then
-            scrollThumb:SetColorTexture(0.86, 0.68, 0.34, 1.0)
-        end
-        local cy = getCursorY()
-        local tTop = scrollThumb and scrollThumb.GetTop and scrollThumb:GetTop() or nil
-        local tBot = scrollThumb and scrollThumb.GetBottom and scrollThumb:GetBottom() or nil
-        if cy and tTop and tBot and cy <= tTop and cy >= tBot then
-            -- Grabbed inside the thumb: preserve exact cursor offset so the thumb never jumps
-            dragGrabOffset = tTop - cy
-        else
-            -- Clicked on the empty track: center the thumb on the clicked point
-            local thumbH = (scrollThumb and scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
-            dragGrabOffset = thumbH * 0.5
-            updateScrollFromCursor()
-        end
-        scrollBar:SetScript("OnUpdate", function()
-            if isDraggingScroll then
-                updateScrollFromCursor()
-            end
-        end)
-    end)
-    local function stopScrollDrag()
-        if not isDraggingScroll then
-            return
-        end
-        isDraggingScroll = false
-        dragGrabOffset = nil
-        scrollBar:SetScript("OnUpdate", nil)
-        if scrollThumb then
-            scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
-        end
-    end
-    scrollBar:SetScript("OnMouseUp", stopScrollDrag)
-    scrollBar:SetScript("OnHide", stopScrollDrag)
 
     if frame.EnableMouseWheel then
         frame:EnableMouseWheel(true)
@@ -629,15 +524,8 @@ function AdoptionUI.Refresh()
         end
     end
 
-    if scrollThumb and frame._scrollTrack then
-        local ratio = (total > 0) and math.min(1, VISIBLE_ROWS / total) or 1
-        local thumbH = math.max(24, math.floor(scrollTrackH * ratio + 0.5))
-        local travel = math.max(0, scrollTrackH - thumbH)
-        local frac = (maxOffset > 0) and (scrollOffset / maxOffset) or 0
-        local topY = -math.floor(travel * frac + 0.5)
-        scrollThumb:SetSize(8, thumbH)
-        scrollThumb:ClearAllPoints()
-        scrollThumb:SetPoint("TOP", frame._scrollTrack, "TOP", 0, topY)
+    if updateScrollThumb then
+        updateScrollThumb(total, VISIBLE_ROWS, scrollOffset)
     end
 
     -- Refresh tooltip if a list row currently owns it (e.g. after mouse-wheel scroll or selection change)

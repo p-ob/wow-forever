@@ -1,0 +1,589 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field, undefined-field
+local Helper = dofile("addons/Azerotchi/tests/TestHelper.lua")
+local loadAzerotchi = Helper.loadAzerotchi
+
+return function(T)
+    T.suite("Azerotchi Species & Mystery Resolution", {
+        {
+            name = "registers all 11 WoW: Forever species in deterministic order",
+            fn = function()
+                local ns = loadAzerotchi()
+                local all = ns.Species.GetAll()
+                T.assertEqual(#all, 11, "11 companion species (9 race-matched + 2 neutral)")
+                T.assertEqual(all[1].id, "gryphon", "gryphon first")
+                T.assertEqual(all[2].id, "ram", "ram second")
+                T.assertEqual(all[3].id, "moonkin", "moonkin third")
+                T.assertEqual(all[4].id, "clockwork", "clockwork fourth")
+                T.assertEqual(all[5].id, "wolf", "wolf fifth")
+                T.assertEqual(all[6].id, "wyvern", "wyvern sixth")
+                T.assertEqual(all[7].id, "raptor", "raptor seventh")
+                T.assertEqual(all[8].id, "duskbat", "duskbat eighth")
+                T.assertEqual(all[9].id, "galestrider", "galestrider ninth")
+                T.assertEqual(all[10].id, "whelpling", "whelpling tenth")
+                T.assertEqual(all[11].id, "murloc", "murloc eleventh")
+                for i = 1, #all do
+                    local sp = all[i]
+                    T.assertTrue(ns.Species.IsValid(sp.id), sp.id .. " valid")
+                    T.assertNotNil(ns.Assets.TEXTURES.pets[sp.id], sp.id .. " has pet texture")
+                    T.assertNotNil(ns.Assets.EGG_ROWS[sp.id], sp.id .. " has egg row")
+                    local vPath = ns.Sound.GetVoicePath({ species = sp.id, stage = "baby" }, "happy")
+                    T.assertTrue(string.find(vPath, "Species\\" .. sp.id .. "\\voice_happy.mp3", 1, true) ~= nil, sp.id .. " voice path resolves")
+                end
+                T.assertFalse(ns.Species.IsValid("unknown"), "unknown invalid")
+            end,
+        },
+        {
+            name = "recommends 1:1 species affinity for all 9 WoW: Forever playable races and faction fallbacks",
+            fn = function()
+                local ns = loadAzerotchi()
+                T.assertEqual(ns.Species.GetAffinity("Human", "Alliance"), "gryphon", "Human -> gryphon")
+                T.assertEqual(ns.Species.GetAffinity("Dwarf", "Alliance"), "ram", "Dwarf -> ram")
+                T.assertEqual(ns.Species.GetAffinity("NightElf", "Alliance"), "moonkin", "NightElf -> moonkin")
+                T.assertEqual(ns.Species.GetAffinity("Gnome", "Alliance"), "clockwork", "Gnome -> clockwork")
+                T.assertEqual(ns.Species.GetAffinity("Orc", "Horde"), "wolf", "Orc -> wolf")
+                T.assertEqual(ns.Species.GetAffinity("Tauren", "Horde"), "wyvern", "Tauren -> wyvern")
+                T.assertEqual(ns.Species.GetAffinity("Troll", "Horde"), "raptor", "Troll -> raptor")
+                T.assertEqual(ns.Species.GetAffinity("Scourge", "Horde"), "duskbat", "Scourge -> duskbat")
+                T.assertEqual(ns.Species.GetAffinity("Skyborne", "Alliance"), "galestrider", "Skyborne (Alliance) -> galestrider")
+                T.assertEqual(ns.Species.GetAffinity("Skyborne", "Horde"), "galestrider", "Skyborne (Horde) -> galestrider")
+                T.assertEqual(ns.Species.GetAffinity("UnknownRace", "Horde"), "wyvern", "Horde fallback -> wyvern")
+                T.assertEqual(ns.Species.GetAffinity("UnknownRace", "Alliance"), "gryphon", "Alliance fallback -> gryphon")
+                T.assertEqual(ns.Species.GetAffinity(nil, nil), "whelpling", "neutral fallback -> whelpling")
+            end,
+        },
+        {
+            name = "resolves Mystery Egg species from playstyle weights",
+            fn = function()
+                local ns = loadAzerotchi()
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 80, fishing = 10, questing = 20, travel = 5 }, "Alliance"),
+                    "whelpling",
+                    "combat -> whelpling"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 5, fishing = 60, questing = 10, travel = 0 }, "Horde"),
+                    "murloc",
+                    "fishing -> murloc"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 50, travel = 10 }, "Alliance"),
+                    "moonkin",
+                    "questing -> moonkin"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 0, travel = 40 }, "Horde"),
+                    "wyvern",
+                    "travel + Horde -> wyvern"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 0, travel = 40 }, "Alliance"),
+                    "gryphon",
+                    "travel + Alliance -> gryphon"
+                )
+                -- All 6 expanded species are reachable via balanced hybrid playstyles (secondary >= 50% of primary)
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 60, fishing = 0, questing = 0, travel = 40 }, "Horde"),
+                    "wolf",
+                    "combat+travel hybrid -> wolf"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 60, fishing = 0, questing = 45, travel = 0 }, "Horde"),
+                    "raptor",
+                    "combat+questing hybrid -> raptor"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 50, fishing = 40, questing = 0, travel = 0 }, "Horde"),
+                    "duskbat",
+                    "combat+fishing hybrid -> duskbat"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 50, travel = 40 }, "Alliance"),
+                    "galestrider",
+                    "questing+travel hybrid -> galestrider"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 40, questing = 60, travel = 0 }, "Alliance"),
+                    "clockwork",
+                    "questing+fishing hybrid -> clockwork"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 35, questing = 0, travel = 50 }, "Alliance"),
+                    "ram",
+                    "travel+fishing hybrid -> ram"
+                )
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Core Simulation", {
+        {
+            name = "caps offline decay gently and never kills a pet even after 30 days",
+            fn = function()
+                local ns = loadAzerotchi()
+                local start = 1000000
+                local pet = ns.Sim.CreatePet({ id = "pet-1", name = "Pip", species = "gryphon", now = start })
+                pet.stage = "baby"
+
+                local thirtyDaysLater = start + (30 * 24 * 3600)
+                local res = ns.Sim.TickPet(pet, thirtyDaysLater)
+
+                T.assertEqual(res.cappedElapsed, ns.Sim.MAX_OFFLINE_SECONDS, "caps elapsed at MAX_OFFLINE_SECONDS")
+                T.assertTrue(pet.fullness > 50, "fullness gently decayed, not zeroed")
+                T.assertTrue(pet.energy > 50, "energy gently decayed, not zeroed")
+                T.assertTrue(pet.mood > 50, "mood gently decayed, not zeroed")
+                T.assertFalse(pet.isGrumpy, "single capped break does not force grumpy from 100%")
+            end,
+        },
+        {
+            name = "enters grumpy state when neglected and recovers once cared for (no death)",
+            fn = function()
+                local ns = loadAzerotchi()
+                local pet = ns.Sim.CreatePet({ id = "pet-1", name = "Bloop", species = "murloc", now = 1000 })
+                pet.stage = "baby"
+                pet.fullness = 20
+                pet.mood = 30
+
+                local res = ns.Sim.TickPet(pet, 1060)
+                T.assertTrue(pet.isGrumpy, "becomes grumpy when fullness <= 25")
+                T.assertTrue(res.becameGrumpy, "reports becameGrumpy transition")
+                T.assertEqual(ns.Sim.GetMoodState(pet), "grumpy", "mood state reports grumpy")
+
+                -- Feeding & petting restores above exit threshold (40).
+                ns.Sim.Feed(pet, 30, 1100)
+                ns.Sim.Pet(pet, 1100)
+                T.assertFalse(pet.isGrumpy, "recovers from grumpy after care")
+                T.assertTrue(ns.Sim.GetMoodState(pet) ~= "grumpy", "no longer grumpy")
+            end,
+        },
+        {
+            name = "grows from Egg -> Baby -> Adult and hatches Mystery Egg by playstyle",
+            fn = function()
+                local ns = loadAzerotchi()
+                local pet = ns.Sim.CreatePet({ id = "pet-1", name = "Spark", species = "mystery", now = 1000 })
+                T.assertEqual(pet.stage, "egg", "starts as egg")
+                T.assertTrue(pet.hatchedFromMystery, "tracks mystery origin")
+
+                local r1 = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_BABY_XP - 100, "fishing", 1100, "Alliance")
+                T.assertFalse(r1.hatched, "not hatched yet below STAGE_BABY_XP")
+                T.assertEqual(pet.stage, "egg", "still egg")
+
+                local r2 = ns.Sim.AddGrowthXP(pet, 120, "fishing", 1200, "Alliance")
+                T.assertTrue(r2.hatched, "hatches at >= STAGE_BABY_XP")
+                T.assertEqual(pet.stage, "baby", "now baby")
+                T.assertEqual(pet.species, "murloc", "mystery egg hatched into murloc from fishing weight")
+                T.assertEqual(pet.hatchedAt, 1200, "records hatchedAt timestamp")
+
+                local r3 = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_ADULT_XP - ns.Sim.STAGE_BABY_XP, "combat", 1500, "Alliance")
+                T.assertTrue(r3.evolved, "evolves to adult at >= STAGE_ADULT_XP")
+                T.assertEqual(pet.stage, "adult", "now adult")
+                T.assertEqual(pet.species, "murloc", "keeps hatched species")
+                T.assertEqual(pet.adultAt, 1500, "records adultAt timestamp")
+            end,
+        },
+        {
+            name = "recharges energy when resting in an inn or city",
+            fn = function()
+                local ns = loadAzerotchi()
+                local pet = ns.Sim.CreatePet({ id = "pet-1", name = "Hoot", species = "moonkin", now = 1000 })
+                pet.stage = "baby"
+                pet.energy = 40
+
+                ns.Sim.TickPet(pet, 1000 + 3600, { resting = true })
+                T.assertTrue(pet.energy > 60, "resting regenerates energy")
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Character-Bound Menagerie & Account Metadata Store", {
+        {
+            name = "binds companions to ownerChar, rejects cross-character activation, and pauses inactive pets with zero decay",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 10000 })
+                local p1 = ns.Store.AdoptEgg("gryphon", "Sky", 10000, "Arthas-Forever")
+                local p2 = ns.Store.AdoptEgg("wyvern", "Fang", 10000, "Thrall-Forever")
+                p1.stage = "baby"
+                p2.stage = "baby"
+
+                -- Single companion per character: adopting a second pet without releasing is rejected
+                local blocked, err = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "Arthas-Forever")
+                T.assertEqual(blocked, nil, "cannot adopt second pet on same character without releasing")
+                T.assertEqual(err, "already_has_pet", "rejection reason is already_has_pet")
+
+                T.assertEqual(p1.ownerChar, "Arthas-Forever", "Sky bound to Arthas")
+                T.assertEqual(p2.ownerChar, "Thrall-Forever", "Fang bound to Thrall")
+                T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, p1.id, "Arthas active pet is Sky")
+                T.assertEqual(ns.Store.GetActivePet("Thrall-Forever").id, p2.id, "Thrall active pet is Fang")
+                T.assertEqual(#ns.Store.ListPets("Arthas-Forever"), 1, "Arthas sees only his 1 companion")
+                T.assertEqual(#ns.Store.ListPets("Thrall-Forever"), 1, "Thrall sees only his 1 companion")
+                T.assertEqual(#ns.Store.ListAccountPets(), 2, "account-wide read-only roster holds both pets with ownerChar metadata")
+
+                -- Cross-character activation is rejected
+                T.assertFalse(ns.Store.SetActivePet(p2.id, env.getNow(), "Arthas-Forever"), "Arthas cannot activate Thrall's companion")
+
+                -- Advance 4 hours and tick ONLY Arthas's active pet (Sky).
+                env.setNow(10000 + 4 * 3600)
+                ns.Store.TickActivePet(env.getNow(), { charKey = "Arthas-Forever", resting = false })
+
+                T.assertTrue(p1.fullness < 100, "active pet decayed over 4 hours")
+                T.assertEqual(p2.fullness, 100, "Thrall's pet has zero fullness decay")
+                T.assertEqual(p2.mood, 100, "Thrall's pet has zero mood decay")
+            end,
+        },
+        {
+            name = "returns detached read-only deep copies from ListAccountPets and clears dangling activeByChar pointers",
+            fn = function()
+                local ns = loadAzerotchi({ now = 5000, playerName = "Jaina", realmName = "Forever" })
+                local p1 = ns.Store.AdoptEgg("whelpling", "Ember", 5000, "Arthas-Forever")
+                local db = ns.Store.GetDB()
+                db.activeByChar["Uther-Forever"] = p1.id -- invalid cross-character pointer
+
+                ns.Store.Init(5000)
+
+                T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, p1.id, "Arthas retains Ember")
+                T.assertEqual(ns.Store.GetActivePet("Uther-Forever"), nil, "invalid cross-character pointer cleared cleanly")
+
+                -- Detached deep copies in ListAccountPets cannot mutate stored records
+                local snap = ns.Store.ListAccountPets()
+                snap[1].ownerChar = "Hacker-Forever"
+                snap[1].weights.combat = 9999
+                T.assertEqual(db.pets[p1.id].ownerChar, "Arthas-Forever", "mutating ListAccountPets snapshot does not alter persisted ownerChar")
+                T.assertTrue(db.pets[p1.id].weights.combat ~= 9999, "mutating nested weights in snapshot does not alter persisted pet")
+            end,
+        },
+        {
+            name = "handles secret UnitName safely without branching before issecretvalue",
+            fn = function()
+                local ns = loadAzerotchi({ playerName = "Aeloria", realmName = "Forever" })
+                -- Prime cached char key out of combat.
+                T.assertEqual(ns.Store.GetCharKey(), "Aeloria-Forever", "caches normal char key")
+
+                local secretToken = {}
+                _G.issecretvalue = function(v)
+                    return v == secretToken
+                end
+                _G.UnitName = function()
+                    return secretToken
+                end
+                T.assertEqual(ns.Store.GetCharKey(), "Aeloria-Forever", "falls back to cached char key when secret")
+            end,
+        },
+        {
+            name = "resumes paused pets on login with zero decay while preserving offline decay for last active pet",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 10000 })
+                local pA = ns.Store.AdoptEgg("gryphon", "Sky", 10000, "CharA-Forever")
+                local pB = ns.Store.AdoptEgg("wyvern", "Fang", 10000, "CharB-Forever")
+                pA.stage = "baby"
+                pB.stage = "baby"
+
+                -- CharB plays for 3 hours (parking Sky on CharA).
+                ns.Store.ActivateSessionPet(10000, "CharB-Forever")
+                env.setNow(10000 + 3 * 3600)
+                ns.Store.TickActivePet(env.getNow(), { charKey = "CharB-Forever" })
+                pA.paused = true
+
+                -- CharA logs in after another 2 hours: Sky was paused, so zero decay on resume!
+                env.setNow(10000 + 5 * 3600)
+                local resumed = ns.Store.ActivateSessionPet(env.getNow(), "CharA-Forever")
+                T.assertEqual(resumed.id, pA.id, "resumed Sky for CharA")
+                ns.Store.TickActivePet(env.getNow(), { charKey = "CharA-Forever" })
+                T.assertEqual(pA.fullness, 100, "paused pet incurs zero decay on login resume")
+
+                -- Now CharA logs out and logs back in 2 hours later: Sky WAS the last active pet, so offline decay applies.
+                env.setNow(env.getNow() + 2 * 3600)
+                ns.Store.ActivateSessionPet(env.getNow(), "CharA-Forever")
+                ns.Store.TickActivePet(env.getNow(), { charKey = "CharA-Forever" })
+                T.assertTrue(pA.fullness < 100, "last active pet accrues legitimate offline decay on relog")
+            end,
+        },
+        {
+            name = "ticks outgoing legacy pet on switch and does not reset lastTickAt when re-selecting active pet",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 10000 })
+                local p1 = ns.Store.AdoptEgg("gryphon", "Sky", 10000, "CharA-Forever")
+                -- Simulate a legacy character with a second pet already in SavedVariables
+                local db = ns.Store.GetDB()
+                local p2 = ns.Sim.CreatePet({ id = "pet-2", name = "Bloop", species = "murloc", now = 10000 })
+                p2.ownerChar = "CharA-Forever"
+                p2.paused = false
+                db.pets["pet-2"] = p2
+                db.petOrder[#db.petOrder + 1] = "pet-2"
+                db.activeByChar["CharA-Forever"] = "pet-2"
+                p1.paused = true
+                p1.stage = "baby"
+                p2.stage = "baby"
+                p2.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+
+                -- Re-selecting the already-active pet after 1 hour must NOT wipe lastTickAt.
+                env.setNow(10000 + 3600)
+                ns.Store.SetActivePet(p2.id, env.getNow(), "CharA-Forever")
+                T.assertEqual(p2.lastTickAt, 10000, "re-selecting active pet preserves lastTickAt")
+
+                -- Switching to p1 ticks outgoing p2 first (which evolves p2 to adult!) and pauses p2.
+                ns.Store.SetActivePet(p1.id, env.getNow(), "CharA-Forever")
+                T.assertEqual(p2.stage, "adult", "outgoing pet ticked and evolved before switch")
+                T.assertTrue(p2.paused, "outgoing pet marked paused")
+                T.assertFalse(p1.paused, "newly active pet unpaused")
+            end,
+        },
+        {
+            name = "enforces single companion per character with cozy release confirmation, memorial record, and /tchi release (#295)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 15000 })
+                local p1 = ns.Store.AdoptEgg("gryphon", "Pip", 15000, "Aeloria-Forever")
+                local altPet = ns.Store.AdoptEgg("wyvern", "Cinder", 15000, "Thrall-Forever")
+                p1.stage = "adult"
+
+                -- Opening AdoptionUI while a companion exists prompts release confirmation instead of opening egg picker
+                ns.AdoptionUI.Show()
+                T.assertTrue(ns.AdoptionUI.IsReleasePromptShown(), "AdoptionUI prompts release confirmation when pet exists")
+                T.assertFalse(ns.AdoptionUI.IsShown(), "Egg picker stays hidden until release is confirmed")
+
+                -- Clicking Keep preserves the companion and closes the prompt without opening egg picker
+                local confirmFrame = env.frames["AzerotchiReleaseConfirmFrame"]
+                T.assertNotNil(confirmFrame and confirmFrame._keepBtn and confirmFrame._confirmBtn, "release confirmation buttons wired")
+                confirmFrame._keepBtn.scripts.OnClick(confirmFrame._keepBtn)
+                T.assertFalse(ns.AdoptionUI.IsReleasePromptShown(), "Keep closes release prompt")
+                T.assertFalse(ns.AdoptionUI.IsShown(), "Keep does not open egg picker")
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever").id, p1.id, "Keep preserves existing companion")
+
+                -- Cannot release or clear journal log of another character's companion
+                T.assertFalse((ns.Store.ReleasePet(altPet.id, 15010, "Aeloria-Forever")), "cannot release another character's pet")
+                T.assertFalse(ns.Store.ClearLog(altPet, "Aeloria-Forever"), "cannot clear journal log of another character's pet")
+                T.assertTrue(#ns.Store.GetLog(altPet) > 0, "alt companion's journal log remains intact")
+
+                -- Clicking Let Go on adoptAfter prompt releases companion, emits OnPetReleased, records memorial, and opens egg picker
+                local releasedSeen = nil
+                ns.Events.On("OnPetReleased", function(p) releasedSeen = p.id end)
+                ns.AdoptionUI.Show()
+                confirmFrame._confirmBtn.scripts.OnClick(confirmFrame._confirmBtn)
+                T.assertFalse(ns.AdoptionUI.IsReleasePromptShown(), "Let Go closes release prompt")
+                T.assertEqual(releasedSeen, p1.id, "OnPetReleased emitted on confirm click")
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever"), nil, "character now has no active companion")
+                T.assertEqual(#ns.Store.ListReleasedPets(), 1, "memorial entry recorded in releasedPets")
+                T.assertEqual(ns.Store.ListReleasedPets()[1].name, "Pip", "memorial remembers Pip")
+                T.assertTrue(ns.AdoptionUI.IsShown(), "adoptAfter opens egg picker right after release confirmation")
+                ns.AdoptionUI.Hide()
+
+                -- Legacy multi-pet character: releasing active pet while another owned pet remains still blocks adoption until all are released
+                local p2 = ns.Store.AdoptEgg("murloc", "Murky", 15030, "Aeloria-Forever")
+                T.assertNotNil(p2, "can adopt new egg after releasing previous companion")
+                local db = ns.Store.GetDB()
+                local legacyExtra = ns.Sim.CreatePet({ id = "pet-legacy", name = "Oldie", species = "moonkin", now = 14000 })
+                legacyExtra.ownerChar = "Aeloria-Forever"
+                legacyExtra.paused = true
+                db.pets["pet-legacy"] = legacyExtra
+                db.petOrder[#db.petOrder + 1] = "pet-legacy"
+                ns.Store.ReleasePet(p2.id, 15040, "Aeloria-Forever")
+                local blockedLegacy, legacyErr = ns.Store.AdoptEgg("whelpling", "Ember", 15045, "Aeloria-Forever")
+                T.assertEqual(blockedLegacy, nil, "cannot adopt while another legacy owned companion remains")
+                T.assertEqual(legacyErr, "already_has_pet", "legacy extra companion triggers already_has_pet")
+                ns.Store.ReleasePet("pet-legacy", 15050, "Aeloria-Forever")
+                T.assertNotNil(ns.Store.AdoptEgg("whelpling", "Ember", 15055, "Aeloria-Forever"), "adopting succeeds once all owned pets are released")
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Slash Commands", {
+        {
+            name = "forwards pre-care tick hatch announcement during /tchi feed",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 20000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 20000)
+                pet.growthXP = ns.Sim.STAGE_BABY_XP - 5
+
+                -- 1 hour later, passive growth crosses STAGE_BABY_XP during pre-care tick.
+                env.setNow(20000 + 3600)
+                ns.Commands.Handle("feed")
+
+                T.assertEqual(pet.stage, "baby", "pet hatched during pre-care tick")
+                local sawHatchMsg = false
+                for i = 1, #env.printed do
+                    if string.find(env.printed[i], "hatched into a baby", 1, true) then
+                        sawHatchMsg = true
+                    end
+                end
+                T.assertTrue(sawHatchMsg, "announced hatch from pre-care tick")
+            end,
+        },
+        {
+            name = "adopts, feeds, pets, naps, lists, and switches companions via /tchi",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 20000 })
+                ns.Commands.Handle("adopt gryphon Pip")
+                local active = ns.Store.GetActivePet()
+                T.assertTrue(active ~= nil, "pet adopted")
+                T.assertEqual(active.name, "Pip", "uses custom name")
+                T.assertEqual(active.species, "gryphon", "uses chosen species")
+
+                active.stage = "baby"
+                active.fullness = 50
+                active.mood = 50
+                active.energy = 50
+                ns.Commands.Handle("feed")
+                T.assertTrue(active.fullness > 50, "feed increased fullness")
+                env.setNow(20005)
+                ns.Commands.Handle("pet")
+                T.assertTrue(active.mood > 50, "pet increased mood")
+                env.setNow(20010)
+                ns.Commands.Handle("nap")
+                T.assertTrue(active.energy > 50, "nap increased energy")
+
+                -- Second adopt while pet exists is blocked until released
+                ns.Commands.Handle("adopt mystery Spark")
+                T.assertEqual(#ns.Store.ListPets(), 1, "second adopt blocked while companion exists")
+                ns.Commands.Handle("release confirm")
+                T.assertEqual(ns.Store.GetActivePet(), nil, "/tchi release confirm releases companion")
+                ns.Commands.Handle("adopt mystery")
+                T.assertEqual(#ns.Store.ListPets(), 0, "/tchi adopt without a name is rejected")
+                ns.Commands.Handle("adopt mystery Spark")
+                T.assertEqual(#ns.Store.ListPets(), 1, "can adopt mystery egg with a name after release")
+
+                ns.Commands.Handle("status")
+                T.assertTrue(#env.printed > 0, "printed status output")
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Assets & Sprite Animator", {
+        {
+            name = "computes exact UV texcoords for eggs, baby/adult pets, flipX, overlays, and backdrops",
+            fn = function()
+                local ns = loadAzerotchi()
+
+                -- Egg coords: mystery is row 5 (of 16), frame 2 is col 1 (of 4)
+                local eTex, eu1, eu2, ev1, ev2 = ns.Assets.GetEggTexCoords("mystery", 2)
+                T.assertEqual(eTex, ns.Assets.TEXTURES.eggs, "uses eggs texture")
+                T.assertEqual(eu1, 0.25, "egg u1")
+                T.assertEqual(eu2, 0.50, "egg u2")
+                T.assertEqual(ev1, 5 / 16, "egg v1")
+                T.assertEqual(ev2, 6 / 16, "egg v2")
+
+                local _, _, _, gv1, gv2 = ns.Assets.GetEggTexCoords("galestrider", 4)
+                T.assertEqual(gv1, 11 / 16, "galestrider egg v1")
+                T.assertEqual(gv2, 12 / 16, "galestrider egg v2")
+
+                -- Baby vs Adult pet coords + flipX mirroring
+                local bTex, bu1, bu2, bv1, bv2 = ns.Assets.GetPetTexCoords("murloc", "baby", "happy", 1, false)
+                T.assertEqual(bTex, ns.Assets.TEXTURES.pets.murloc, "uses murloc texture")
+                T.assertEqual(bu1, 0, "baby col 0 u1")
+                T.assertEqual(bu2, 1 / 8, "baby col 0 u2")
+                T.assertEqual(bv1, 1 / 16, "happy row 1 v1")
+                T.assertEqual(bv2, 2 / 16, "happy row 1 v2")
+
+                local _, au1, au2 = ns.Assets.GetPetTexCoords("murloc", "adult", "happy", 1, true)
+                T.assertEqual(au1, 5 / 8, "adult flipped u1 swapped")
+                T.assertEqual(au2, 4 / 8, "adult flipped u2 swapped")
+
+                -- Overlays & backdrops
+                local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("confetti")
+                T.assertEqual(oTex, ns.Assets.TEXTURES.overlays, "uses overlays texture")
+                T.assertEqual(ou1, 0.25, "confetti col 1 u1")
+                T.assertEqual(ou2, 0.50, "confetti col 1 u2")
+                T.assertEqual(ov1, 2 / 16, "confetti row 2 v1")
+                T.assertEqual(ov2, 3 / 16, "confetti row 2 v2")
+
+                local bgTex, bgu1, bgu2, bgv1, bgv2 = ns.Assets.GetBackdropTexCoords("dungeon")
+                T.assertEqual(bgTex, ns.Assets.TEXTURES.backdrops, "uses backdrops texture")
+                T.assertEqual(bgu1, 1 / 4, "dungeon col 1")
+                T.assertEqual(bgu2, 2 / 4, "dungeon col 1 end")
+                T.assertEqual(bgv1, 1 / 4, "dungeon row 1")
+                T.assertEqual(bgv2, 2 / 4, "dungeon row 1 end")
+            end,
+        },
+        {
+            name = "plays expressive one-shot reactions with priority and returns to base mood state",
+            fn = function()
+                local ns = loadAzerotchi()
+                local anim = ns.Animator.Create({ species = "whelpling", stage = "adult", baseState = "idle" })
+
+                -- Trigger death reaction (priority 50, shiver motion, scared overlay)
+                T.assertTrue(anim:TriggerReaction("death", 2.0), "triggered death reaction")
+                local s1 = anim:Step(0.25)
+                T.assertEqual(s1.reactionId, "death", "active reaction is death")
+                T.assertEqual(s1.overlayId, "scared", "uses scared overlay")
+                T.assertTrue(s1.offsetX ~= 0, "shiver produces horizontal shake offset")
+
+                -- Lower-priority fishing reaction cannot interrupt death
+                T.assertFalse(anim:TriggerReaction("fishing"), "lower-priority reaction blocked")
+                -- Higher-priority dungeon_clear CAN override
+                T.assertTrue(anim:TriggerReaction("dungeon_clear", 1.0), "higher-priority dungeon_clear overrides")
+                local s2 = anim:Step(0.2)
+                T.assertEqual(s2.reactionId, "dungeon_clear", "active reaction is dungeon_clear")
+                T.assertEqual(s2.overlayId, "confetti", "uses confetti overlay")
+                T.assertTrue(s2.offsetY > 0, "victory_jump produces vertical hop")
+
+                -- After remaining duration expires, automatically returns to baseState
+                local s3 = anim:Step(1.0)
+                T.assertEqual(s3.reactionId, "idle", "returned to base idle state after expiry")
+            end,
+        },
+        {
+            name = "applies texcoords and motion offsets cleanly to WoW Texture regions",
+            fn = function()
+                local ns = loadAzerotchi()
+                local anim = ns.Animator.Create({ species = "gryphon", stage = "baby", baseState = "idle" })
+                anim:TriggerReaction("eat", 2.0)
+                anim:Step(0.2)
+
+                local petCalls = { tex = nil, uv = nil, pt = nil }
+                local ovCalls = { tex = nil, shown = false, alpha = 0 }
+                local petTex = {
+                    SetTexture = function(_, t) petCalls.tex = t end,
+                    SetTexCoord = function(_, u1, u2, v1, v2) petCalls.uv = { u1, u2, v1, v2 } end,
+                    ClearAllPoints = function() end,
+                    SetPoint = function(_, p, _, _, x, y) petCalls.pt = { p, x, y } end,
+                }
+                local ovTex = {
+                    SetTexture = function(_, t) ovCalls.tex = t end,
+                    SetTexCoord = function() end,
+                    SetAlpha = function(_, a) ovCalls.alpha = a end,
+                    ClearAllPoints = function() end,
+                    SetPoint = function() end,
+                    Show = function() ovCalls.shown = true end,
+                    Hide = function() ovCalls.shown = false end,
+                }
+
+                anim:ApplyToTextures(petTex, ovTex, {}, 0, 0, 18, 18)
+                T.assertEqual(petCalls.tex, ns.Assets.TEXTURES.pets.gryphon, "applied gryphon texture")
+                T.assertTrue(petCalls.uv ~= nil, "applied pet texcoords")
+                T.assertEqual(ovCalls.tex, ns.Assets.TEXTURES.overlays, "applied overlay texture")
+                T.assertTrue(ovCalls.shown, "showed snack overlay during eat reaction")
+                T.assertTrue(ovCalls.alpha > 0, "overlay visible alpha")
+            end,
+        },
+        {
+            name = "preserves excess dt across reaction expiry and immediately clears stale motion on state change",
+            fn = function()
+                local ns = loadAzerotchi()
+
+                -- Excess dt preservation: 1s reaction + Step(2) matches Step(1) twice
+                local a1 = ns.Animator.Create({ species = "moonkin", stage = "adult", baseState = "idle" })
+                a1:TriggerReaction("eat", 1.0)
+                local snapBig = a1:Step(2.0)
+
+                local a2 = ns.Animator.Create({ species = "moonkin", stage = "adult", baseState = "idle" })
+                a2:TriggerReaction("eat", 1.0)
+                a2:Step(1.0)
+                local snapSplit = a2:Step(1.0)
+
+                T.assertEqual(snapBig.reactionId, "idle", "big step returned to idle")
+                T.assertEqual(snapBig.frameIndex, snapSplit.frameIndex, "big step and split steps land on same idle frame")
+
+                -- Immediate snapshot refresh after ClearReaction without another Step
+                local a3 = ns.Animator.Create({ species = "gryphon", stage = "baby", baseState = "idle" })
+                a3:TriggerReaction("dance", 5.0)
+                local dancing = a3:Step(0.6)
+                T.assertTrue(dancing.offsetX ~= 0 or dancing.offsetY ~= 0 or dancing.u1 > dancing.u2, "dance has motion/flip")
+
+                a3:ClearReaction()
+                local cleared = a3:GetRenderSnapshot()
+                T.assertEqual(cleared.reactionId, "idle", "immediately reports idle")
+                T.assertEqual(cleared.offsetX, 0, "no stale dance offsetX")
+                T.assertEqual(cleared.offsetY, 0, "no stale dance offsetY")
+                T.assertTrue(cleared.u1 < cleared.u2, "no stale dance flipX")
+            end,
+        },
+    })
+
+end

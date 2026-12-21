@@ -59,133 +59,6 @@ function Hooks.RollChance(chance)
     return math.random() <= chance
 end
 
-local SNOW_ZONE_PATTERNS = {
-    "dun morogh",
-    "ironforge",
-    "winterspring",
-    "alterac",
-    "frostfire",
-    "icecrown",
-    "storm peaks",
-    "dragonblight",
-    "borean",
-    "coldridge",
-}
-
-local DESERT_ZONE_PATTERNS = {
-    "barrens",
-    "durotar",
-    "tanaris",
-    "thousand needles",
-    "badlands",
-    "silithus",
-    "orgrimmar",
-    "desolace",
-    "uldum",
-}
-
-local JUNGLE_ZONE_PATTERNS = {
-    "stranglethorn",
-    "un'goro",
-    "ungoro",
-    "feralas",
-    "sholazar",
-    "zangarmarsh",
-    "zuldazar",
-}
-
-local SPOOKY_ZONE_PATTERNS = {
-    "duskwood",
-    "tirisfal",
-    "undercity",
-    "swamp of sorrows",
-    "plaguelands",
-    "deadwind",
-    "felwood",
-    "dustwallow",
-    "silverpine",
-    "shadowmoon",
-}
-
-local VOLCANIC_ZONE_PATTERNS = {
-    "searing gorge",
-    "burning steppes",
-    "blackrock",
-    "molten",
-    "mount hyjal",
-    "blasted lands",
-}
-
-local COASTAL_SUBZONE_PATTERNS = {
-    "booty bay",
-    "theramore",
-    "ratchet",
-    "menethil",
-    "auberdine",
-}
-
-local COASTAL_ZONE_PATTERNS = {
-    "westfall",
-    "booty bay",
-    "darkshore",
-    "azshara",
-    "wetlands",
-    "theramore",
-    "ratchet",
-    "menethil",
-    "auberdine",
-}
-
--- Classic / Forever uiMapID -> biome backdrop lookup (locale-independent).
-local UI_MAP_BIOMES = {
-    [1426] = "snow",     -- Dun Morogh
-    [1452] = "snow",     -- Winterspring
-    [1416] = "snow",     -- Alterac Mountains
-    [1455] = "snow",     -- Ironforge
-    [1411] = "desert",   -- Durotar
-    [1413] = "desert",   -- The Barrens
-    [1441] = "desert",   -- Thousand Needles
-    [1446] = "desert",   -- Tanaris
-    [1418] = "desert",   -- Badlands
-    [1451] = "desert",   -- Silithus
-    [1443] = "desert",   -- Desolace
-    [1454] = "desert",   -- Orgrimmar
-    [1434] = "jungle",   -- Stranglethorn Vale
-    [1449] = "jungle",   -- Un'Goro Crater
-    [1444] = "jungle",   -- Feralas
-    [1431] = "spooky",   -- Duskwood
-    [1420] = "spooky",   -- Tirisfal Glades
-    [1458] = "spooky",   -- Undercity
-    [1435] = "spooky",   -- Swamp of Sorrows
-    [1422] = "spooky",   -- Western Plaguelands
-    [1423] = "spooky",   -- Eastern Plaguelands
-    [1430] = "spooky",   -- Deadwind Pass
-    [1448] = "spooky",   -- Felwood
-    [1445] = "spooky",   -- Dustwallow Marsh
-    [1421] = "spooky",   -- Silverpine Forest
-    [1427] = "volcanic", -- Searing Gorge
-    [1428] = "volcanic", -- Burning Steppes
-    [1419] = "volcanic", -- Blasted Lands
-    [1436] = "coastal",  -- Westfall
-    [1439] = "coastal",  -- Darkshore
-    [1447] = "coastal",  -- Azshara
-    [1437] = "coastal",  -- Wetlands
-    [1429] = "forest",   -- Elwynn Forest
-    [1438] = "forest",   -- Teldrassil
-    [1440] = "forest",   -- Ashenvale
-    [1412] = "forest",   -- Mulgore
-    [1432] = "forest",   -- Loch Modan
-    [1424] = "forest",   -- Hillsbrad Foothills
-    [1425] = "forest",   -- The Hinterlands
-    [1450] = "forest",   -- Moonglade
-    [1417] = "forest",   -- Arathi Highlands
-    [1433] = "forest",   -- Redridge Mountains
-    [1442] = "forest",   -- Stonetalon Mountains
-    [1453] = "forest",   -- Stormwind City
-    [1456] = "forest",   -- Thunder Bluff
-    [1457] = "forest",   -- Darnassus
-}
-
 -- Whole-word fish item keywords (checked only on bracketed item names from self loot lines).
 local FISH_ITEM_WORDS = {
     "fish",
@@ -266,26 +139,6 @@ local FALL_SAFE_PATTERNS = {
     "ice block",
 }
 
-local BOAT_SUBZONE_PATTERNS = {
-    "maiden's virtue",
-    "the bravery",
-    "lady mehley",
-    "great sea",
-    "veiled sea",
-    "forbidding sea",
-    "northsea",
-}
-
-local ZEPPELIN_SUBZONE_PATTERNS = {
-    "thundercaller",
-    "iron eagle",
-    "purple princess",
-    "mighty wind",
-    "cloudkisser",
-    "zeppelin",
-    "deeprun tram",
-}
-
 local state = {
     inInstance = false,
     instanceKey = nil,
@@ -340,10 +193,12 @@ local state = {
     moveTicker = nil,
 }
 
+local Safe = POBCore.Safe
+
 ---@param v any
 ---@return boolean
 local function isSecret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v) == true
+    return Safe.IsSecret(v)
 end
 
 ---@return boolean
@@ -497,18 +352,6 @@ local function adjustMood(delta)
     end
 end
 
----@param lower string
----@param patterns string[]
----@return boolean
-local function matchesAnyPattern(lower, patterns)
-    for i = 1, #patterns do
-        if string.find(lower, patterns[i], 1, true) then
-            return true
-        end
-    end
-    return false
-end
-
 ---Determines the appropriate contained screen backdrop for the player's current location (secret-safe, map-aware).
 ---@param zoneText? string
 ---@param resting? boolean
@@ -517,33 +360,7 @@ end
 ---@param subZoneText? string
 ---@return AzerotchiBackdropId
 function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
-    if inInstance then
-        return "dungeon"
-    end
-    if resting then
-        return "inn"
-    end
-    if not isSecret(subZoneText) and type(subZoneText) == "string" and subZoneText ~= "" then
-        if matchesAnyPattern(string.lower(subZoneText), COASTAL_SUBZONE_PATTERNS) then
-            return "coastal"
-        end
-    end
-    if not isSecret(uiMapID) and type(uiMapID) == "number" then
-        local byMap = UI_MAP_BIOMES[uiMapID]
-        if byMap then
-            return byMap
-        end
-    end
-    if not isSecret(zoneText) and type(zoneText) == "string" and zoneText ~= "" then
-        local lower = string.lower(zoneText)
-        if matchesAnyPattern(lower, VOLCANIC_ZONE_PATTERNS) then return "volcanic" end
-        if matchesAnyPattern(lower, SNOW_ZONE_PATTERNS) then return "snow" end
-        if matchesAnyPattern(lower, JUNGLE_ZONE_PATTERNS) then return "jungle" end
-        if matchesAnyPattern(lower, DESERT_ZONE_PATTERNS) then return "desert" end
-        if matchesAnyPattern(lower, SPOOKY_ZONE_PATTERNS) then return "spooky" end
-        if matchesAnyPattern(lower, COASTAL_ZONE_PATTERNS) then return "coastal" end
-    end
-    return "forest"
+    return ns.Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
 end
 
 ---Retries first-time backdrop discovery for the cached current biome when an active companion is present.
@@ -587,266 +404,21 @@ end
 ---@param zone? string
 ---@return "boat"|"zeppelin"|nil
 function Hooks.ResolveTransport(subZone, zone)
-    local combined = string.lower((type(subZone) == "string" and subZone or "") .. " " .. (type(zone) == "string" and zone or ""))
-    for i = 1, #ZEPPELIN_SUBZONE_PATTERNS do
-        if string.find(combined, ZEPPELIN_SUBZONE_PATTERNS[i], 1, true) then
-            return "zeppelin"
-        end
-    end
-    for i = 1, #BOAT_SUBZONE_PATTERNS do
-        if string.find(combined, BOAT_SUBZONE_PATTERNS[i], 1, true) then
-            return "boat"
-        end
-    end
-    return nil
+    return ns.Biomes.ResolveTransport(subZone, zone)
 end
-
-local RANGED_WEAPON_SUBCLASSES = {
-    [2] = true,  -- Bows
-    [3] = true,  -- Guns
-    [18] = true, -- Crossbows
-}
 
 ---Determines the companion's role- and gear-correlated combat outfit from player role, class, and equipped weapons.
 ---@param info? table
 ---@return AzerotchiReactionId
 function Hooks.ResolveCombatLoadout(info)
-    info = info or {}
-    local role = info.role
-    local cls = info.classFile
-
-    -- 1. Shield equipped or explicit Tank role -> Tank helm + buckler
-    if info.offEquipLoc == "INVTYPE_SHIELD" or (info.offClassID == 4 and info.offSubClassID == 6) or role == "TANK" then
-        return "combat_tank"
-    end
-
-    -- 2. Explicit Healer role -> Golden healer halo
-    if role == "HEALER" then
-        return "combat_healer"
-    end
-
-    -- 3. Hunter or ranged Bow/Gun/Crossbow equipped -> Feathered ranger cap
-    if cls == "HUNTER" or (info.rangedClassID == 2 and RANGED_WEAPON_SUBCLASSES[info.rangedSubClassID]) then
-        return "combat_hunter"
-    end
-
-    -- 4. Dual-wielding weapons in both Main Hand & Off Hand -> Rogue bandana + twin daggers
-    if info.mainClassID == 2 and info.offClassID == 2 then
-        return "combat_dualwield"
-    end
-
-    -- 5. Staff or Caster classes / Caster offhand frill -> Wizard hat (or Healer halo for Priests)
-    if info.mainSubClassID == 10 or info.offEquipLoc == "INVTYPE_HOLDABLE" then
-        if cls == "PRIEST" then
-            return "combat_healer"
-        end
-        return "combat_caster"
-    end
-
-    -- 6. Two-handed melee weapon -> Horned berserker helm
-    if info.mainEquipLoc == "INVTYPE_2HWEAPON" then
-        return "combat_twohand"
-    end
-
-    -- 7. Class fallback when naked or using starter 1H gear
-    if cls == "MAGE" or cls == "WARLOCK" then
-        return "combat_caster"
-    elseif cls == "PRIEST" then
-        return "combat_healer"
-    elseif cls == "ROGUE" then
-        return "combat_dualwield"
-    elseif cls == "DRUID" or cls == "SHAMAN" then
-        return "combat_caster"
-    end
-    return "combat_twohand"
-end
-
----@param slotId integer
----@return number? classID, number? subClassID, string? equipLoc
-local function inspectEquippedSlot(slotId)
-    if type(GetInventoryItemID) ~= "function" then
-        return nil, nil, nil
-    end
-    local okId, itemID = pcall(GetInventoryItemID, "player", slotId)
-    if not okId or isSecret(itemID) or type(itemID) ~= "number" then
-        return nil, nil, nil
-    end
-    if type(C_Item) == "table" and type(C_Item.GetItemInfoInstant) == "function" then
-        local okInfo, _, _, _, equipLoc, _, classID, subClassID = pcall(C_Item.GetItemInfoInstant, itemID)
-        if okInfo and not isSecret(classID) and not isSecret(subClassID) and not isSecret(equipLoc) then
-            return classID, subClassID, equipLoc
-        end
-    end
-    return nil, nil, nil
+    return ns.Loadout.Resolve(info)
 end
 
 ---Inspects the player's current role, class, and equipped weapons (secret-safe) and caches the combat outfit.
 ---@return AzerotchiReactionId
 function Hooks.RefreshCombatLoadout()
-    local role = nil
-    if type(UnitGroupRolesAssigned) == "function" then
-        local okR, r = pcall(UnitGroupRolesAssigned, "player")
-        if okR and not isSecret(r) and type(r) == "string" and r ~= "NONE" then
-            role = r
-        end
-    end
-
-    local classFile = nil
-    if type(UnitClass) == "function" then
-        local okC, _, cf = pcall(UnitClass, "player")
-        if okC and not isSecret(cf) and type(cf) == "string" then
-            classFile = cf
-        end
-    end
-
-    local mainClassID, mainSubClassID, mainEquipLoc = inspectEquippedSlot(16)
-    local offClassID, offSubClassID, offEquipLoc = inspectEquippedSlot(17)
-    local rangedClassID, rangedSubClassID = inspectEquippedSlot(18)
-
-    state.combatLoadout = Hooks.ResolveCombatLoadout({
-        role = role,
-        classFile = classFile,
-        mainClassID = mainClassID,
-        mainSubClassID = mainSubClassID,
-        mainEquipLoc = mainEquipLoc,
-        offClassID = offClassID,
-        offSubClassID = offSubClassID,
-        offEquipLoc = offEquipLoc,
-        rangedClassID = rangedClassID,
-        rangedSubClassID = rangedSubClassID,
-    })
+    state.combatLoadout = ns.Loadout.InspectPlayer()
     return state.combatLoadout
-end
-
-local DISENCHANT_SPELL_ID = 13262
-
--- Locale-independent gathering spell IDs (Mining, Herb Gathering, Skinning across Classic/Forever ranks).
-local GATHER_SPELL_MAP = {
-    -- Mining
-    [2575] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
-    [2576] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
-    [3564] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
-    [10248] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
-    [29354] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
-    [32606] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
-    [50310] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
-    [74517] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
-    -- Herb Gathering
-    [2366] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
-    [2368] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
-    [3570] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
-    [11993] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
-    [28695] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
-    [50300] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
-    [74519] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
-    -- Skinning
-    [8613] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
-    [8617] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
-    [8618] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
-    [10768] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
-    [32678] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
-    [50305] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
-    [74522] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
-}
-
--- Locale-independent WoW SkillLine IDs for crafting professions (excludes field gathering).
-local CRAFT_SKILLLINE_MAP = {
-    [164] = { reaction = "craft_smith", label = "Blacksmithing", reason = "Hammered away at the anvil" },
-    [186] = { reaction = "craft_smith", label = "Smelting", reason = "Smelted ingots at the forge" },
-    [197] = { reaction = "craft_tailor", label = "Tailoring", reason = "Stitched up something cozy" },
-    [165] = { reaction = "craft_tailor", label = "Leatherworking", reason = "Worked leather at the bench" },
-    [129] = { reaction = "craft_tailor", label = "First Aid", reason = "Rolled crisp bandages" },
-    [171] = { reaction = "craft_alchemy", label = "Alchemy", reason = "Brewed a bubbling concoction" },
-    [185] = { reaction = "craft_cooking", label = "Cooking", reason = "Simmered a hearty dish" },
-    [202] = { reaction = "craft_engineer", label = "Engineering", reason = "Tinkered with brass gears" },
-    [755] = { reaction = "craft_engineer", label = "Jewelcrafting", reason = "Cut sparkling gems" },
-    [333] = { reaction = "craft_enchant", label = "Enchanting", reason = "Wove arcane runes" },
-    [773] = { reaction = "craft_enchant", label = "Inscription", reason = "Inscribed glowing glyphs" },
-}
-
----@param profEnum any
----@return { reaction: AzerotchiReactionId, label: string, reason: string }?
-local function matchProfessionEnum(profEnum)
-    if isSecret(profEnum) or type(profEnum) ~= "number" or type(Enum) ~= "table" or type(Enum.Profession) ~= "table" then
-        return nil
-    end
-    local P = Enum.Profession
-    if profEnum == P.Blacksmithing then return CRAFT_SKILLLINE_MAP[164] end
-    if profEnum == P.Mining then return CRAFT_SKILLLINE_MAP[186] end
-    if profEnum == P.Tailoring then return CRAFT_SKILLLINE_MAP[197] end
-    if profEnum == P.Leatherworking then return CRAFT_SKILLLINE_MAP[165] end
-    if profEnum == P.FirstAid then return CRAFT_SKILLLINE_MAP[129] end
-    if profEnum == P.Alchemy then return CRAFT_SKILLLINE_MAP[171] end
-    if profEnum == P.Cooking then return CRAFT_SKILLLINE_MAP[185] end
-    if profEnum == P.Engineering then return CRAFT_SKILLLINE_MAP[202] end
-    if profEnum == P.Jewelcrafting then return CRAFT_SKILLLINE_MAP[755] end
-    if profEnum == P.Enchanting then return CRAFT_SKILLLINE_MAP[333] end
-    if profEnum == P.Inscription then return CRAFT_SKILLLINE_MAP[773] end
-    return nil
-end
-
----@param name string
----@return AzerotchiReactionId? reactionId
----@return string? label
----@return string? reason
-local function matchProfessionText(name)
-    local lower = string.lower(name)
-    if string.find(lower, "blacksmith", 1, true) then
-        return "craft_smith", "Blacksmithing", "Hammered away at the anvil"
-    elseif string.find(lower, "smelt", 1, true) then
-        return "craft_smith", "Smelting", "Smelted ingots at the forge"
-    elseif string.find(lower, "tailor", 1, true) then
-        return "craft_tailor", "Tailoring", "Stitched up something cozy"
-    elseif string.find(lower, "leatherwork", 1, true) then
-        return "craft_tailor", "Leatherworking", "Worked leather at the bench"
-    elseif string.find(lower, "first aid", 1, true) or string.find(lower, "bandage", 1, true) then
-        return "craft_tailor", "First Aid", "Rolled crisp bandages"
-    elseif string.find(lower, "alchem", 1, true) then
-        return "craft_alchemy", "Alchemy", "Brewed a bubbling concoction"
-    elseif string.find(lower, "cook", 1, true) then
-        return "craft_cooking", "Cooking", "Simmered a hearty dish"
-    elseif string.find(lower, "engineer", 1, true) then
-        return "craft_engineer", "Engineering", "Tinkered with brass gears"
-    elseif string.find(lower, "jewelcraft", 1, true) or string.find(lower, "prospecting", 1, true) then
-        return "craft_engineer", "Jewelcrafting", "Cut sparkling gems"
-    elseif string.find(lower, "disenchant", 1, true) then
-        return "craft_enchant", "Disenchanting", "Unraveled arcane dust"
-    elseif string.find(lower, "enchant", 1, true) or string.find(lower, "runeforg", 1, true) then
-        return "craft_enchant", "Enchanting", "Wove arcane runes"
-    elseif string.find(lower, "inscript", 1, true) or string.find(lower, "milling", 1, true) then
-        return "craft_enchant", "Inscription", "Inscribed glowing glyphs"
-    end
-    return nil, nil, nil
-end
-
----@param info any
----@return AzerotchiReactionId? reactionId
----@return string? label
----@return string? reason
-local function matchProfessionInfoTable(info)
-    if isSecret(info) or type(info) ~= "table" then
-        return nil, nil, nil
-    end
-    local pName = info.parentProfessionName or info.professionName
-    local safeName = (not isSecret(pName) and type(pName) == "string" and pName ~= "") and pName or nil
-    local entry = matchProfessionEnum(info.profession)
-    if not entry then
-        local parentId = info.parentProfessionID
-        local profId = info.professionID
-        if not isSecret(parentId) and type(parentId) == "number" then
-            entry = CRAFT_SKILLLINE_MAP[parentId]
-        end
-        if not entry and not isSecret(profId) and type(profId) == "number" then
-            entry = CRAFT_SKILLLINE_MAP[profId]
-        end
-    end
-    if entry then
-        return entry.reaction, safeName or entry.label, entry.reason
-    end
-    if safeName then
-        return matchProfessionText(safeName)
-    end
-    return nil, nil, nil
 end
 
 ---Resolves a crafting profession reaction from recipe spellID, open profession info/name, or spell name (secret-safe, locale-independent).
@@ -857,39 +429,7 @@ end
 ---@return string? label
 ---@return string? reason
 function Hooks.ResolveProfessionCategory(spellID, profOverride, spellNameOverride)
-    if not isSecret(spellID) and type(spellID) == "number" then
-        if spellID == DISENCHANT_SPELL_ID then
-            return "craft_enchant", "Disenchanting", "Unraveled arcane dust"
-        end
-        if type(C_TradeSkillUI) == "table" and type(C_TradeSkillUI.GetProfessionInfoByRecipeID) == "function" then
-            local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoByRecipeID, spellID)
-            if ok then
-                local r, l, reason = matchProfessionInfoTable(info)
-                if r then return r, l, reason end
-            end
-        end
-    end
-    if type(profOverride) == "table" then
-        local r, l, reason = matchProfessionInfoTable(profOverride)
-        if r then return r, l, reason end
-    elseif not isSecret(profOverride) and type(profOverride) == "string" and profOverride ~= "" then
-        local r, l, reason = matchProfessionText(profOverride)
-        if r then return r, l, reason end
-    end
-    local sName = nil
-    if not isSecret(spellNameOverride) and type(spellNameOverride) == "string" and spellNameOverride ~= "" then
-        sName = spellNameOverride
-    elseif not isSecret(spellID) and type(spellID) == "number" and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
-        local ok, info = pcall(C_Spell.GetSpellInfo, spellID)
-        if ok and not isSecret(info) and type(info) == "table" and not isSecret(info.name) and type(info.name) == "string" then
-            sName = info.name
-        end
-    end
-    if sName then
-        local r, l, reason = matchProfessionText(sName)
-        if r then return r, l, reason end
-    end
-    return nil, nil, nil
+    return ns.Professions.ResolveCrafting(spellID, profOverride, spellNameOverride)
 end
 
 ---Resolves a gathering/harvesting reaction (Mining, Herbalism, Skinning) from spellID or spell name (secret-safe, locale-independent).
@@ -899,43 +439,12 @@ end
 ---@return string? label
 ---@return string? reason
 function Hooks.ResolveGatheringCategory(spellID, spellNameOverride)
-    if not isSecret(spellID) and type(spellID) == "number" then
-        local entry = GATHER_SPELL_MAP[spellID]
-        if entry then
-            return entry.reaction, entry.label, entry.reason
-        end
-    end
-    local sName = nil
-    if not isSecret(spellNameOverride) and type(spellNameOverride) == "string" and spellNameOverride ~= "" then
-        sName = spellNameOverride
-    elseif not isSecret(spellID) and type(spellID) == "number" and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
-        local ok, info = pcall(C_Spell.GetSpellInfo, spellID)
-        if ok and not isSecret(info) and type(info) == "table" and not isSecret(info.name) and type(info.name) == "string" then
-            sName = info.name
-        end
-    end
-    if sName then
-        local lower = string.lower(sName)
-        if string.find(lower, "mining", 1, true) then
-            return "gather_mining", "Mining", "Mined a gleaming ore vein"
-        elseif string.find(lower, "herb gathering", 1, true) or string.find(lower, "herbalism", 1, true) then
-            return "gather_herb", "Herbalism", "Picked fresh Azerothian herbs"
-        elseif string.find(lower, "skinning", 1, true) then
-            return "gather_skinning", "Skinning", "Prepared a fresh leather hide"
-        end
-    end
-    return nil, nil, nil
+    return ns.Professions.ResolveGathering(spellID, spellNameOverride)
 end
 
 ---@return table?
 local function readOpenProfessionInfo()
-    if type(C_TradeSkillUI) == "table" and type(C_TradeSkillUI.GetBaseProfessionInfo) == "function" then
-        local ok, info = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
-        if ok and not isSecret(info) and type(info) == "table" then
-            return info
-        end
-    end
-    return nil
+    return ns.Professions.ReadOpenProfessionInfo()
 end
 
 ---@return AzerotchiReactionId
@@ -1695,7 +1204,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 state.hearthSpellID = _arg3
                 triggerVisual("hearthstone", 10.0)
             elseif not state.inCombat then
-                local isDisenchant = (_arg3 == DISENCHANT_SPELL_ID)
+                local isDisenchant = (_arg3 == ns.Professions.DISENCHANT_SPELL_ID)
                 if not isDisenchant and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
                     local ok, info = pcall(C_Spell.GetSpellInfo, _arg3)
                     if ok and not isSecret(info) and type(info) == "table" and not isSecret(info.name) and type(info.name) == "string" then
