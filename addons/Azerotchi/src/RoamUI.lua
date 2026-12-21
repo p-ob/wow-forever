@@ -15,7 +15,12 @@ local MIN_PERCH_WIDTH = 72
 local FALLBACK_Y = 34
 
 local PERCH_SOURCES = {
-    { id = "actionbar", label = "Action Bar", frames = { "MainActionBar", "MainMenuBar", "ElvUI_Bar1", "BT4Bar1", "DominosFrame1" } },
+    {
+        id = "actionbar",
+        label = "Action Bar",
+        frames = { "MainActionBar", "MainMenuBar", "ElvUI_Bar1", "BT4Bar1", "DominosFrame1" },
+        topOverlays = { "MainStatusTrackingBarContainer", "StatusTrackingBarManager", "MainMenuExpBar", "ReputationWatchBar" },
+    },
     { id = "chat", label = "Chat Frame", frames = { "SquawkerMainFrame", "ChatFrame1" } },
     { id = "player", label = "Player Frame", frames = { "PlayerFrame" } },
     { id = "minimap", label = "Minimap", frames = { "MinimapCluster", "Minimap" } },
@@ -167,6 +172,15 @@ function RoamUI.DiscoverPerches()
         for j = 1, #src.frames do
             local minX, maxX, yTop = measureFrameTopPerch(src.frames[j], uiW, uiH, uiScale)
             if minX and maxX and yTop then
+                -- If status/XP bars sit directly above the action bar, perch on top of them so feet aren't sunk inside.
+                if src.topOverlays then
+                    for k = 1, #src.topOverlays do
+                        local _, _, overlayTop = measureFrameTopPerch(src.topOverlays[k], uiW, uiH, uiScale)
+                        if overlayTop and overlayTop > yTop and (overlayTop - yTop) <= 48 then
+                            yTop = overlayTop
+                        end
+                    end
+                end
                 found[#found + 1] = {
                     id = src.id,
                     label = src.label,
@@ -360,6 +374,12 @@ end
 local function buildRoamFrame()
     local f = CreateFrame("Button", "AzerotchiRoamFrame", UIParent)
     f:SetSize(64, 64)
+    if f.SetFrameStrata then
+        f:SetFrameStrata("HIGH")
+    end
+    if f.SetFrameLevel then
+        f:SetFrameLevel(20)
+    end
     f:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", state.posX, state.posY)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)

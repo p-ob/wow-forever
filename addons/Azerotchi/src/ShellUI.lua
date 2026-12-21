@@ -133,9 +133,9 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
         local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(overlayId)
         if oTex then
             local icon = btn:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(16, 16)
+            icon:SetSize(20, 20)
             icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-            icon:SetTexture(oTex)
+            icon:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
             icon:SetTexCoord(ou1, ou2, ov1, ov2)
         end
     end
@@ -144,62 +144,15 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
     hl:SetAllPoints(btn)
     hl:SetColorTexture(1, 0.95, 0.65, 0.28)
 
-    btn:SetScript("OnClick", onClick)
-    bindTooltip(btn, tooltipTitle, { tooltipBody })
-    shellInteractives[#shellInteractives + 1] = btn
-    return btn
-end
-
----@param parent any
----@param x number
----@param y number
----@param opts { glyph?: string, overlayId?: AzerotchiOverlayId, texture?: string, title: string, lines: string[] }
----@param onClick fun(self: any, button?: string)
----@return any
-local function createRimButton(parent, x, y, opts, onClick)
-    local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(24, 24)
-    btn:SetPoint("CENTER", parent, "CENTER", x, y)
-    if btn.RegisterForClicks then
-        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    end
-
-    local border = btn:CreateTexture(nil, "BACKGROUND")
-    border:SetAllPoints(btn)
-    border:SetColorTexture(0.85, 0.64, 0.23, 0.95)
-
-    local bg = btn:CreateTexture(nil, "BORDER")
-    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
-    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
-    bg:SetColorTexture(0.11, 0.16, 0.28, 0.96)
-
-    if opts.overlayId then
-        local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(opts.overlayId)
-        if oTex then
-            local icon = btn:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(16, 16)
-            icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-            icon:SetTexture(oTex)
-            icon:SetTexCoord(ou1, ou2, ov1, ov2)
+    btn:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            ShellUI.ToggleContextMenu(shellFrame or self)
+            return
         end
-    elseif opts.texture then
-        local icon = btn:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(16, 16)
-        icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        icon:SetTexture(opts.texture)
-    elseif opts.glyph then
-        local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        txt:SetText(opts.glyph)
-    end
-
-    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
-    hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
-    hl:SetColorTexture(1, 0.95, 0.65, 0.24)
-
-    btn:SetScript("OnClick", onClick)
-    bindTooltip(btn, opts.title, opts.lines)
+        onClick(self, button)
+    end)
+    bindTooltip(btn, tooltipTitle, { tooltipBody })
     shellInteractives[#shellInteractives + 1] = btn
     return btn
 end
@@ -598,12 +551,7 @@ local function buildShellFrame()
         end
     end, "heart")
 
-    createShellButton(f, 40, -78, 28, "Nap / Quick Menu", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Quick Menu.", function(self, button)
-        if button == "RightButton" then
-            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-            ShellUI.ToggleContextMenu(self)
-            return
-        end
+    createShellButton(f, 40, -78, 28, "Nap", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Quick Menu.", function()
         local pet = ns.Store.GetActivePet()
         if not pet then
             if ns.AdoptionUI then ns.AdoptionUI.Show() end
@@ -622,52 +570,6 @@ local function buildShellFrame()
             ShellUI.Refresh()
         end
     end, "zzz")
-
-    -- Rim utility buttons with clear icons (Menagerie, Menu/Settings, Minimize, Let Out / Call Home)
-    createRimButton(f, -68, 60, {
-        overlayId = "badge_egg",
-        title = "Menagerie",
-        lines = { "Swap companions, rename, or adopt new eggs." },
-    }, function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if ns.MenagerieUI then
-            ns.MenagerieUI.Toggle()
-        end
-    end)
-
-    createRimButton(f, -78, 30, {
-        texture = "Interface\\Buttons\\UI-OptionsButton",
-        title = "Menu & Settings",
-        lines = {
-            "Left-click: Open Quick Menu.",
-            "Right-click: Open AddOn Settings.",
-        },
-    }, function(self, button)
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if button == "RightButton" then
-            if ns.SettingsUI then ns.SettingsUI.Open() end
-        else
-            ShellUI.ToggleContextMenu(self)
-        end
-    end)
-
-    createRimButton(f, 68, 60, {
-        glyph = "-",
-        title = "Minimize to Badge",
-        lines = { "Shrink the shell into a compact draggable pill." },
-    }, function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        ShellUI.SetMinimized(true)
-    end)
-
-    createRimButton(f, 78, 30, {
-        overlayId = "lock_open",
-        title = "Let Out / Call Home",
-        lines = { "Toggle free-range roaming along your UI." },
-    }, function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        toggleRoamAction()
-    end)
 
     -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
     f:SetScript("OnUpdate", function(_, dt)

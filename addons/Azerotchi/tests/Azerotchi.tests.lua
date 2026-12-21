@@ -1451,9 +1451,15 @@ return function(T)
 
                 T.assertEqual(ns.Hooks.RefreshCombatLoadout(), "combat_tank", "inspects live shield into combat_tank")
 
-                -- Entering combat equips outfit; leaving combat stows it
+                -- Entering combat equips outfit for hatched pets, but skips unhatched eggs
                 local triggered = {}
                 ns.Hooks.OnReaction = function(id) triggered[#triggered + 1] = id end
+                pet.stage = "egg"
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unhatched egg does not equip combat outfit")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+
+                pet.stage = "baby"
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "combat_tank", "equips combat_tank on pull")
                 T.assertEqual(triggered[#triggered], "combat_tank", "triggers combat_tank visual")
