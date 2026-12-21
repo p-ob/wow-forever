@@ -302,6 +302,12 @@ function ShellUI.ToggleContextMenu(anchorFrame)
             end,
         },
         {
+            label = "Pet Journal",
+            action = function()
+                if ns.JournalUI then ns.JournalUI.Show() end
+            end,
+        },
+        {
             label = "Adopt New Egg",
             action = function()
                 if ns.AdoptionUI then ns.AdoptionUI.Show() end
@@ -589,7 +595,7 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.Sim.Feed(pet, nil, now)
+        ns.PerformCareAction(pet, "feed", now)
         ShellUI.TriggerReaction("eat")
         if ns.RoamUI then ns.RoamUI.TriggerReaction("eat") end
         if ns.Sound then ns.Sound.PlayReaction("eat", { manual = true }) end
@@ -609,7 +615,7 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.Sim.Pet(pet, now)
+        ns.PerformCareAction(pet, "pet", now)
         ShellUI.TriggerReaction("pet_boop")
         if ns.RoamUI then ns.RoamUI.TriggerReaction("pet_boop") end
         if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
@@ -629,7 +635,7 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.Sim.Nap(pet, nil, now)
+        ns.PerformCareAction(pet, "nap", now)
         ShellUI.TriggerReaction("sleep", 3.5)
         if ns.RoamUI then ns.RoamUI.TriggerReaction("sleep", 3.5) end
         if ns.Sound then ns.Sound.PlayReaction("sleep", { manual = true }) end

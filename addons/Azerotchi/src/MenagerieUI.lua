@@ -45,8 +45,21 @@ local function createPetRow(parent, y)
     subFS:SetJustifyH("LEFT")
 
     local statusFS = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    statusFS:SetPoint("RIGHT", row, "RIGHT", -10, 0)
+    statusFS:SetPoint("RIGHT", row, "RIGHT", -58, 0)
     statusFS:SetJustifyH("RIGHT")
+
+    local logBtn = CreateFrame("Button", nil, row)
+    logBtn:SetSize(44, 22)
+    logBtn:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    local logBg = logBtn:CreateTexture(nil, "BACKGROUND")
+    logBg:SetAllPoints(logBtn)
+    logBg:SetColorTexture(0.20, 0.30, 0.48, 0.96)
+    local logHl = logBtn:CreateTexture(nil, "HIGHLIGHT")
+    logHl:SetAllPoints(logBtn)
+    logHl:SetColorTexture(0.95, 0.82, 0.42, 0.22)
+    local logTxt = logBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    logTxt:SetPoint("CENTER", logBtn, "CENTER", 0, 0)
+    logTxt:SetText("Log")
 
     local entry = {
         frame = row,
@@ -55,8 +68,16 @@ local function createPetRow(parent, y)
         nameFS = nameFS,
         subFS = subFS,
         statusFS = statusFS,
+        logBtn = logBtn,
         petId = nil,
     }
+
+    logBtn:SetScript("OnClick", function()
+        if entry.petId and ns.JournalUI then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            ns.JournalUI.Show(entry.petId)
+        end
+    end)
 
     row:SetScript("OnClick", function()
         if not entry.petId then

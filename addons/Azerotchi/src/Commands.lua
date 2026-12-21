@@ -32,6 +32,7 @@ local function printHelp()
     ns.Print("  /tchi show | hide | mini - Show, hide, or minimize the shell")
     ns.Print("  /tchi roam | contain - Let your companion out to roam or call them back into the shell")
     ns.Print("  /tchi menagerie - Open the companion Menagerie")
+    ns.Print("  /tchi journal - Open your companion's Pet Journal")
     ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
     ns.Print("  /tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] [name] - Open Egg Picker or adopt directly")
     ns.Print("  /tchi feed | pet | nap - Care for your companion")
@@ -139,6 +140,11 @@ function Commands.Handle(msg)
         return
     end
 
+    if cmd == "journal" or cmd == "log" then
+        if ns.JournalUI then ns.JournalUI.Toggle() end
+        return
+    end
+
     if cmd == "settings" then
         if ns.SettingsUI then ns.SettingsUI.Open() end
         return
@@ -180,13 +186,13 @@ function Commands.Handle(msg)
             ns.OnPetUpdated(pet, tickResult)
         end
         if cmd == "feed" then
-            ns.Sim.Feed(pet, nil, now)
+            ns.PerformCareAction(pet, "feed", now)
             ns.Print("You tossed " .. pet.name .. " a tasty snack! (Fullness: " .. math.floor(pet.fullness + 0.5) .. "%)")
         elseif cmd == "pet" then
-            ns.Sim.Pet(pet, now)
+            ns.PerformCareAction(pet, "pet", now)
             ns.Print("You gave " .. pet.name .. " a gentle boop! (Mood: " .. math.floor(pet.mood + 0.5) .. "%)")
         else
-            ns.Sim.Nap(pet, nil, now)
+            ns.PerformCareAction(pet, "nap", now)
             ns.Print("You tucked " .. pet.name .. " in for a quick nap. (Energy: " .. math.floor(pet.energy + 0.5) .. "%)")
         end
         if ns.OnPetUpdated then

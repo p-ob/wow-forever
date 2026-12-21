@@ -11,12 +11,133 @@ function ns.Print(msg)
     end
 end
 
+---Writes milestone, grumpy, and mood transition entries from a tick result to the pet journal
+---without triggering chat prints, animations, or sounds (safe to call on logout too).
+---@param pet? AzerotchiPet
+---@param result? AzerotchiTickResult
+---@param now? number
+function ns.RecordTickJournal(pet, result, now)
+    if not pet or not result or not ns.Store or not ns.Store.AddLog then
+        return
+    end
+    local ts = now or ns.Store.Now()
+    if result.hatched then
+        local info = ns.Species.Get(pet.species)
+        local label = (info and info.name) or tostring(pet.species)
+        local hatchReason
+        if pet.hatchedFromMystery then
+            if result.hatchPlaystyle then
+                hatchReason = "Mystery Egg (shaped by " .. result.hatchPlaystyle .. ")"
+            else
+                hatchReason = "Mystery Egg (faction affinity)"
+            end
+        else
+            hatchReason = "Reached 1,500 growth XP"
+        end
+        ns.Store.AddLog(pet, "milestone", "Hatched into a baby " .. label .. "!", hatchReason, ts)
+    elseif result.evolved then
+        local info = ns.Species.Get(pet.species)
+        local label = (info and info.name) or tostring(pet.species)
+        ns.Store.AddLog(pet, "milestone", "Evolved into an adult " .. label .. "!", "Reached 15,000 growth XP", ts)
+    end
+
+    if result.becameGrumpy then
+        ns.Store.AddLog(pet, "mood", "Became grumpy", result.grumpyReason or "Needs attention", ts)
+    elseif result.recoveredGrumpy then
+        ns.Store.AddLog(pet, "mood", "Cheered up!", "Recovered from being grumpy", ts)
+    elseif result.moodChanged and pet.stage ~= "egg" then
+        if result.toMood == "happy" then
+            ns.Store.AddLog(pet, "mood", "Feeling happy", "Well-fed, rested, and cheerful", ts, 300)
+        elseif result.toMood == "hungry" then
+            ns.Store.AddLog(pet, "mood", "Getting hungry", "Fullness dropped below 35%", ts, 300)
+        elseif result.toMood == "sleepy" then
+            ns.Store.AddLog(pet, "mood", "Getting sleepy", "Energy dropped below 25%", ts, 300)
+        end
+    end
+end
+
+---Records a mood or grumpy transition produced outside of Sim.TickPet (e.g. care or direct mood rewards).
+---@param pet? AzerotchiPet
+---@param fromMood? AzerotchiMoodState
+---@param wasGrumpy? boolean
+---@param now? number
+function ns.RecordMoodTransition(pet, fromMood, wasGrumpy, now)
+    if not pet or not ns.Sim then
+        return
+    end
+    local toMood = ns.Sim.GetMoodState(pet)
+    local isGrumpy = pet.isGrumpy == true
+    local becameGrumpy = (not wasGrumpy) and isGrumpy
+    local recoveredGrumpy = (wasGrumpy == true) and (not isGrumpy)
+    local grumpyReason = nil
+    if becameGrumpy then
+        local lowFullness = pet.fullness <= ns.Sim.GRUMPY_ENTER_THRESHOLD
+        local lowMood = pet.mood <= ns.Sim.GRUMPY_ENTER_THRESHOLD
+        if lowFullness and lowMood then
+            grumpyReason = "Fullness and Mood dropped low"
+        elseif lowFullness then
+            grumpyReason = "Fullness dropped low"
+        else
+            grumpyReason = "Mood dropped low"
+        end
+    end
+    if becameGrumpy or recoveredGrumpy or (fromMood ~= nil and fromMood ~= toMood) then
+        ns.RecordTickJournal(pet, {
+            elapsed = 0,
+            cappedElapsed = 0,
+            hatched = false,
+            evolved = false,
+            fromStage = pet.stage,
+            toStage = pet.stage,
+            species = pet.species,
+            becameGrumpy = becameGrumpy,
+            recoveredGrumpy = recoveredGrumpy,
+            grumpyReason = grumpyReason,
+            fromMood = fromMood,
+            toMood = toMood,
+            moodChanged = (fromMood ~= nil and fromMood ~= toMood),
+        }, now)
+    end
+end
+
+---Shared manual care handler used by Shell buttons, /tchi care commands, and RoamUI boops
+---so every entry point logs the same care highlight and mood/grumpy transition.
+---@param pet? AzerotchiPet
+---@param action "feed"|"pet"|"nap"
+---@param now? number
+---@return boolean
+function ns.PerformCareAction(pet, action, now)
+    if not pet or not ns.Sim then
+        return false
+    end
+    local ts = now or ns.Store.Now()
+    local fromMood = ns.Sim.GetMoodState(pet)
+    local wasGrumpy = pet.isGrumpy == true
+
+    if action == "feed" then
+        ns.Sim.Feed(pet, nil, ts)
+        ns.Store.AddLog(pet, "care", "Enjoyed a snack", "Manual care", ts, 600)
+    elseif action == "pet" then
+        ns.Sim.Pet(pet, ts)
+        ns.Store.AddLog(pet, "care", "Loved a quick boop", "Manual care", ts, 600)
+    elseif action == "nap" then
+        ns.Sim.Nap(pet, nil, ts)
+        ns.Store.AddLog(pet, "care", "Took a cozy nap", "Manual care", ts, 600)
+    else
+        return false
+    end
+
+    ns.RecordMoodTransition(pet, fromMood, wasGrumpy, ts)
+    return true
+end
+
 ---@param pet? AzerotchiPet
 ---@param result? AzerotchiTickResult
 function ns.OnPetUpdated(pet, result)
     local didHatch = false
     local didEvolve = false
     if pet and result then
+        ns.RecordTickJournal(pet, result)
         if result.hatched then
             didHatch = true
             local info = ns.Species.Get(pet.species)
@@ -89,6 +210,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.RoamUI then ns.RoamUI.Init() end
         if ns.AdoptionUI then ns.AdoptionUI.Init() end
         if ns.MenagerieUI then ns.MenagerieUI.Init() end
+        if ns.JournalUI then ns.JournalUI.Init() end
         if ns.SettingsUI then ns.SettingsUI.Init() end
         if ns.Hooks then ns.Hooks.Init() end
 
@@ -103,6 +225,10 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         end
         startTicker()
     elseif event == "PLAYER_LOGOUT" then
-        ns.Store.TickActivePet()
+        local pet = ns.Store.GetActivePet()
+        local result = ns.Store.TickActivePet()
+        if pet and result then
+            ns.RecordTickJournal(pet, result)
+        end
     end
 end)

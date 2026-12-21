@@ -115,13 +115,15 @@ end
 ---Resolves a Mystery Egg's hatched species from accumulated playstyle weights.
 ---@param weights? AzerotchiMysteryWeights
 ---@param faction? string
----@return AzerotchiSpeciesId
+---@return AzerotchiSpeciesId speciesId
+---@return AzerotchiWeightCategory? winningCategory
 function Species.ResolveMystery(weights, faction)
     local combat = (weights and weights.combat) or 0
     local fishing = (weights and weights.fishing) or 0
     local questing = (weights and weights.questing) or 0
     local travel = (weights and weights.travel) or 0
 
+    ---@type AzerotchiWeightCategory
     local bestCategory = "travel"
     local bestScore = travel
 
@@ -140,23 +142,23 @@ function Species.ResolveMystery(weights, faction)
 
     if bestScore <= 0 then
         if faction == "Horde" then
-            return "wyvern"
+            return "wyvern", nil
         elseif faction == "Alliance" then
-            return "gryphon"
+            return "gryphon", nil
         end
-        return "whelpling"
+        return "whelpling", nil
     end
 
     if bestCategory == "combat" then
-        return "whelpling"
+        return "whelpling", "combat"
     elseif bestCategory == "fishing" then
-        return "murloc"
+        return "murloc", "fishing"
     elseif bestCategory == "questing" then
-        return "moonkin"
+        return "moonkin", "questing"
     end
 
     if faction == "Horde" then
-        return "wyvern"
+        return "wyvern", "travel"
     end
-    return "gryphon"
+    return "gryphon", "travel"
 end
