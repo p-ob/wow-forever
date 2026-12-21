@@ -52,65 +52,23 @@ return function(T)
             end,
         },
         {
-            name = "resolves Mystery Egg species from playstyle weights",
+            name = "resolves Mystery Egg uniformly at random across all 11 species (#331)",
             fn = function()
                 local ns = loadAzerotchi()
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 80, fishing = 10, questing = 20, travel = 5 }, "Alliance"),
-                    "whelpling",
-                    "combat -> whelpling"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 5, fishing = 60, questing = 10, travel = 0 }, "Horde"),
-                    "murloc",
-                    "fishing -> murloc"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 50, travel = 10 }, "Alliance"),
-                    "moonkin",
-                    "questing -> moonkin"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 0, travel = 40 }, "Horde"),
-                    "wyvern",
-                    "travel + Horde -> wyvern"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 0, travel = 40 }, "Alliance"),
-                    "gryphon",
-                    "travel + Alliance -> gryphon"
-                )
-                -- All 6 expanded species are reachable via balanced hybrid playstyles (secondary >= 50% of primary)
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 60, fishing = 0, questing = 0, travel = 40 }, "Horde"),
-                    "wolf",
-                    "combat+travel hybrid -> wolf"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 60, fishing = 0, questing = 45, travel = 0 }, "Horde"),
-                    "raptor",
-                    "combat+questing hybrid -> raptor"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 50, fishing = 40, questing = 0, travel = 0 }, "Horde"),
-                    "duskbat",
-                    "combat+fishing hybrid -> duskbat"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 50, travel = 40 }, "Alliance"),
-                    "galestrider",
-                    "questing+travel hybrid -> galestrider"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 0, fishing = 40, questing = 60, travel = 0 }, "Alliance"),
-                    "clockwork",
-                    "questing+fishing hybrid -> clockwork"
-                )
-                T.assertEqual(
-                    ns.Species.ResolveMystery({ combat = 0, fishing = 35, questing = 0, travel = 50 }, "Alliance"),
-                    "ram",
-                    "travel+fishing hybrid -> ram"
-                )
+                local prevRandom = math.random
+                local ok, err = pcall(function()
+                    local expectedCount = #ns.Species.ORDER
+                    for i = 1, expectedCount do
+                        math.random = function(low, high)
+                            T.assertEqual(low, 1, "random lower bound is 1")
+                            T.assertEqual(high, expectedCount, "random upper bound covers full species roster")
+                            return i
+                        end
+                        T.assertEqual(ns.Species.ResolveMystery(), ns.Species.ORDER[i], "index " .. i .. " resolves to " .. ns.Species.ORDER[i])
+                    end
+                end)
+                math.random = prevRandom
+                if not ok then error(err) end
             end,
         },
     })
@@ -156,27 +114,28 @@ return function(T)
             end,
         },
         {
-            name = "grows from Egg -> Baby -> Adult and hatches Mystery Egg by playstyle",
+            name = "grows from Egg -> Baby -> Adult and hatches Mystery Egg randomly (#331)",
             fn = function()
                 local ns = loadAzerotchi()
                 local pet = ns.Sim.CreatePet({ id = "pet-1", name = "Spark", species = "mystery", now = 1000 })
                 T.assertEqual(pet.stage, "egg", "starts as egg")
                 T.assertTrue(pet.hatchedFromMystery, "tracks mystery origin")
 
-                local r1 = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_BABY_XP - 100, "fishing", 1100, "Alliance")
+                local r1 = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_BABY_XP - 100, 1100)
                 T.assertFalse(r1.hatched, "not hatched yet below STAGE_BABY_XP")
                 T.assertEqual(pet.stage, "egg", "still egg")
 
-                local r2 = ns.Sim.AddGrowthXP(pet, 120, "fishing", 1200, "Alliance")
+                local r2 = ns.Sim.AddGrowthXP(pet, 120, 1200)
                 T.assertTrue(r2.hatched, "hatches at >= STAGE_BABY_XP")
                 T.assertEqual(pet.stage, "baby", "now baby")
-                T.assertEqual(pet.species, "murloc", "mystery egg hatched into murloc from fishing weight")
+                T.assertTrue(ns.Species.IsValid(pet.species), "mystery egg hatched into a valid random species")
                 T.assertEqual(pet.hatchedAt, 1200, "records hatchedAt timestamp")
 
-                local r3 = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_ADULT_XP - ns.Sim.STAGE_BABY_XP, "combat", 1500, "Alliance")
+                local hatchedSpecies = pet.species
+                local r3 = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_ADULT_XP - ns.Sim.STAGE_BABY_XP, 1500)
                 T.assertTrue(r3.evolved, "evolves to adult at >= STAGE_ADULT_XP")
                 T.assertEqual(pet.stage, "adult", "now adult")
-                T.assertEqual(pet.species, "murloc", "keeps hatched species")
+                T.assertEqual(pet.species, hatchedSpecies, "keeps hatched species")
                 T.assertEqual(pet.adultAt, 1500, "records adultAt timestamp")
             end,
         },
@@ -245,9 +204,9 @@ return function(T)
                 -- Detached deep copies in ListAccountPets cannot mutate stored records
                 local snap = ns.Store.ListAccountPets()
                 snap[1].ownerChar = "Hacker-Forever"
-                snap[1].weights.combat = 9999
+                snap[1].log[#snap[1].log + 1] = { ts = 9999, kind = "world", text = "Mutated" }
                 T.assertEqual(db.pets[p1.id].ownerChar, "Arthas-Forever", "mutating ListAccountPets snapshot does not alter persisted ownerChar")
-                T.assertTrue(db.pets[p1.id].weights.combat ~= 9999, "mutating nested weights in snapshot does not alter persisted pet")
+                T.assertTrue(#db.pets[p1.id].log ~= #snap[1].log, "mutating nested log in snapshot does not alter persisted pet")
             end,
         },
         {

@@ -117,18 +117,20 @@ return function(T)
 
                 -- Loot: ignores other players' fish AND ignores substring false positives like Steel Lockbox
                 ns.ShellUI.GetAnimator():ClearReaction()
+                local xpBeforeLoot = pet.growthXP
                 ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "Thrall receives loot: [Raw Brilliant Smallfish].")
                 ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "You receive loot: [Steel Lockbox].")
-                T.assertEqual(pet.weights.fishing, 0, "ignores other players' loot and Steel Lockbox")
+                T.assertEqual(pet.growthXP, xpBeforeLoot, "ignores other players' loot and Steel Lockbox")
 
-                -- Self fish loot awards fishing weight and triggers fishing reaction
+                -- Self fish loot awards growth XP and triggers fishing reaction
                 ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "You receive loot: [Raw Brilliant Smallfish].")
-                T.assertTrue(pet.weights.fishing > 0, "self fish loot adds fishing Mystery Egg weight")
+                T.assertTrue(pet.growthXP > xpBeforeLoot, "self fish loot adds growth XP")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "fishing", "triggers fishing reaction")
 
                 -- Quest turn-in awards questing XP and quest_complete celebration
+                local xpBeforeQuest = pet.growthXP
                 ns.Hooks.HandleEvent("QUEST_TURNED_IN", 101, 500, 100)
-                T.assertTrue(pet.weights.questing >= 22, "quest turn-in adds questing weight")
+                T.assertTrue((pet.growthXP - xpBeforeQuest) >= 22, "quest turn-in adds growth XP")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "quest_complete", "triggers quest_complete")
 
                 -- Falling movement check: short jump ignored, sustained unprotected fall triggers falling
@@ -616,7 +618,7 @@ return function(T)
 
                 -- Activity XP is doubled while incubating
                 local beforeQuest = pet.growthXP
-                ns.Sim.AddGrowthXP(pet, 22, "questing", 980200, "Horde")
+                ns.Sim.AddGrowthXP(pet, 22, 980200)
                 T.assertEqual(pet.growthXP - beforeQuest, 44, "quest XP doubled while egg is incubating")
 
                 -- Passive tick only doubles the exact seconds before warmedUntil expires (no offline extension)
@@ -697,12 +699,11 @@ return function(T)
 
                 -- Hatching, grumpy reason, sickness/recovery, death/resurrect, level up, boss kill, dungeon clear
                 ns.Store.ClearLog(pet)
-                pet.weights.fishing = 50
-                local hatchRes = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_BABY_XP, "fishing", 1001000, "Alliance")
+                local hatchRes = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_BABY_XP, 1001000)
                 ns.OnPetUpdated(pet, hatchRes)
                 local logAfterHatch = ns.Store.GetLog(pet, "milestone")
                 T.assertEqual(#logAfterHatch, 1, "hatch logged as milestone")
-                T.assertTrue(string.find(logAfterHatch[1].reason or "", "fishing", 1, true) ~= nil, "Mystery hatch logs dominant playstyle")
+                T.assertEqual(logAfterHatch[1].reason, "Hatched from a Mystery Egg", "Mystery hatch logs Mystery Egg origin")
 
                 -- Grumpy transition records exact low-fullness reason
                 pet.fullness = 20
@@ -795,15 +796,7 @@ return function(T)
                 T.assertTrue(ns.Store.AddLog(petA, "care", "Loved a quick boop", "Manual care", 1010020, 600), "boop logged")
                 T.assertFalse(ns.Store.AddLog(petA, "care", "Enjoyed a snack", "Manual care", 1010030, 600), "interleaved snack within 600s deduplicated")
 
-                -- Mystery Egg tie-break & zero-weight fallback match ResolveMystery exactly
-                local spZero, catZero = ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 0, travel = 0 }, "Alliance")
-                T.assertEqual(spZero, "gryphon", "zero weights fall back to Alliance gryphon")
-                T.assertEqual(catZero, nil, "zero weights return nil playstyle")
-                local spTie, catTie = ns.Species.ResolveMystery({ combat = 0, fishing = 10, questing = 0, travel = 10 }, "Alliance")
-                T.assertEqual(spTie, "ram", "tied travel & fishing resolve to travel+fishing hybrid ram")
-                T.assertEqual(catTie, "travel", "tied travel & fishing report travel")
-
-                -- Zero-weight hatch logs faction affinity reason via PLAYER_LOGOUT tick
+                -- Mystery Egg hatch logs Mystery Egg origin via PLAYER_LOGOUT tick
                 ns.Store.ClearLog(petA)
                 petA.growthXP = ns.Sim.STAGE_BABY_XP - 1
                 petA.lastTickAt = 1010000
@@ -811,7 +804,7 @@ return function(T)
                 env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGOUT")
                 local logoutMilestones = ns.Store.GetLog(petA, "milestone")
                 T.assertEqual(#logoutMilestones, 1, "logout tick records hatch milestone")
-                T.assertEqual(logoutMilestones[1].reason, "Mystery Egg (faction affinity)", "zero-weight Mystery hatch logs faction affinity")
+                T.assertEqual(logoutMilestones[1].reason, "Hatched from a Mystery Egg", "Mystery hatch logs Mystery Egg origin")
 
                 -- Simultaneous food + drink log independently
                 local buffs = { { name = "Food" }, { name = "Drink" } }
@@ -2159,7 +2152,7 @@ return function(T)
                 ns.AdoptionUI.SetScrollOffset(99)
                 T.assertEqual(ns.AdoptionUI.GetScrollOffset(), 6, "scroll offset clamps to total - visible (12 - 6)")
                 T.assertEqual(adoptFrame._speciesRows[6].choice, "mystery", "last scrolled row is Mystery Egg")
-                T.assertTrue(string.find(adoptFrame._speciesRows[6].badge.text or "", "Playstyle", 1, true) ~= nil, "Mystery Egg shows Playstyle badge")
+                T.assertTrue(string.find(adoptFrame._speciesRows[6].badge.text or "", "Random", 1, true) ~= nil, "Mystery Egg shows Random badge")
 
                 _G.UnitRace = origUnitRace
             end,
@@ -2645,6 +2638,65 @@ return function(T)
                 if not okRoam then
                     error(roamErr)
                 end
+            end,
+        },
+        {
+            name = "Welcoming Campfire & Bonfire buffs trigger campfire rest/incubation (#332) and movement/flight polls grant 0 XP (#331)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1100000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("gryphon", "Ember", 1100000)
+
+                -- #332: WoW: Forever "Welcoming Campfire" buff activates campfire scene and Egg incubation
+                local buffs = { { name = "Welcoming Campfire", spellId = 99999 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(1100010)
+                T.assertTrue(ns.Hooks.IsAtCampfire(), "Welcoming Campfire sets campfire state")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "Welcoming Campfire sets persistent campfire reaction")
+                T.assertTrue(ns.Sim.IsIncubating(pet, 1100010), "Welcoming Campfire activates Toasty Egg incubation")
+
+                -- Leaving campfire clears state, then "Bonfire" also triggers campfire & incubation
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1100020)
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "clearing Welcoming Campfire ends campfire state")
+                pet.warmedUntil = nil
+                buffs = { { name = "Bonfire's Blessing", spellId = 99998 } }
+                ns.Hooks.CheckPlayerAuras(1100030)
+                T.assertTrue(ns.Hooks.IsAtCampfire(), "Bonfire buff sets campfire state")
+                T.assertTrue(ns.Sim.IsIncubating(pet, 1100030), "Bonfire buff activates Toasty Egg incubation")
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1100040)
+                _G.C_UnitAuras = nil
+
+                -- #331: Mounted, flight path (including landing), and swimming polls award 0 XP
+                pet.stage = "baby"
+                pet.warmedUntil = nil
+                local xpBefore = pet.growthXP
+                local onTaxi, isMounted, isSwimming = true, true, false
+                _G.UnitOnTaxi = function() return onTaxi end
+                _G.IsMounted = function() return isMounted end
+                _G.IsSwimming = function() return isSwimming end
+
+                ns.Hooks.PollMovement(1100100)
+                ns.Hooks.PollMovement(1100130) -- >20s mounted/taxi
+                onTaxi = false
+                ns.Hooks.PollMovement(1100160) -- taxi landing
+                isMounted, isSwimming = false, true
+                ns.Hooks.PollMovement(1100190) -- >20s swimming
+                T.assertEqual(pet.growthXP, xpBefore, "mounted, flight path, landing, and swimming grant 0 growth XP")
+
+                _G.UnitOnTaxi = nil
+                _G.IsMounted = nil
+                _G.IsSwimming = nil
+
+                -- First-time biome scenery discovery still awards +15 XP
+                _G.C_Map = { GetBestMapForUnit = function() return 1426 end } -- Dun Morogh (snow)
+                ns.Hooks.UpdateInstanceAndZone(1100200)
+                T.assertEqual(pet.growthXP, xpBefore + 15, "first-time biome scenery discovery still grants +15 XP")
+                _G.C_Map = nil
             end,
         },
     })

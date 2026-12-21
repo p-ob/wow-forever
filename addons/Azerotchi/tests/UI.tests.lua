@@ -339,7 +339,7 @@ return function(T)
                 ns.RoamUI.GetAnimator():ClearReaction()
                 pet.stage = "baby"
                 pet.growthXP = ns.Sim.STAGE_ADULT_XP - 10
-                local res = ns.Sim.AddGrowthXP(pet, 20, "questing", 700010, "Alliance")
+                local res = ns.Sim.AddGrowthXP(pet, 20, 700010)
                 ns.OnPetUpdated(pet, res)
                 T.assertEqual(pet.stage, "adult", "evolved to adult")
                 T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "evolve", "roaming animator plays evolve")
