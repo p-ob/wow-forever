@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+- Pre-release SavedVariables migration scaffolding in `Store.lua` (legacy Baby XP rescaling and deprecated `sharedPet` / `sharedPetId` ownership backfill) ahead of first public release.
+
 ### Changed
 - **Single Companion per Character & Cozy Release Flow** (`Store.lua`, `AdoptionUI.lua`, `MenagerieUI.lua`, `ShellUI.lua`, `Commands.lua`, `Types.lua`): each character now raises **one companion at a time**; adopting a new egg while you already have a companion opens a safe confirmation dialog (*"Let \<Name\> Go?"*) backed by `Store.ReleasePet` (which records a lightweight memorial entry in `AzerotchiDB.releasedPets` and emits `OnPetReleased`), Quick Menu & `/tchi release` expose letting go directly, and the Menagerie displays your companion alongside read-only cards for your other characters' companions (#295).
 - **Character-Bound Companions** (`Store.lua`, `SettingsUI.lua`, `Commands.lua`, `Types.lua`, `README.md`): companions are now bound to the character that adopted them (`ownerChar`) so each character raises their own pet(s) through the 1–60 journey; removed `sharedPet` mode (`/tchi shared` and the Settings checkbox), scoped `Store.ListPets` and `Store.SetActivePet` to the current character's pets, safely migrated existing saved pets from `activeByChar`, and preserved account-wide `AzerotchiDB.pets` metadata (`Store.ListAccountPets()`) for future cross-character companion interactions (#294).
