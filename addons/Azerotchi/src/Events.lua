@@ -55,6 +55,8 @@ function Events.Off(eventName, handler)
 end
 
 ---Emits an event to all current subscribers using a re-entrancy-safe snapshot.
+---Each handler is isolated via pcall so a failing subscriber never blocks later
+---subscribers or aborts the producer.
 ---@param eventName AzerotchiEventName
 ---@param ... any
 function Events.Emit(eventName, ...)
@@ -68,7 +70,15 @@ function Events.Emit(eventName, ...)
         snapshot[i] = list[i]
     end
     for i = 1, #snapshot do
-        snapshot[i](...)
+        local ok, err = pcall(snapshot[i], ...)
+        if not ok then
+            if type(geterrorhandler) == "function" then
+                local eh = geterrorhandler()
+                if type(eh) == "function" then
+                    pcall(eh, err)
+                end
+            end
+        end
     end
 end
 

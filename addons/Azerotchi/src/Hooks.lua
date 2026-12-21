@@ -853,6 +853,9 @@ function Hooks.CheckPlayerAuras(now)
                 state.fallingSince = nil
                 clearVisualIf("falling")
             end
+            if ns.Events then
+                ns.Events.Emit("OnGliding", pet, nextGliding, ts)
+            end
             persistentChanged = true
         end
     end

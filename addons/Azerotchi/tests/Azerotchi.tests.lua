@@ -1938,11 +1938,29 @@ return function(T)
                 unsubB()
                 T.assertEqual(ns.Events.Count("OnFalling"), 0, "unsubB removes final listener")
 
+                -- Error isolation: a throwing subscriber is reported and does not block later subscribers
+                local reportedErr = nil
+                local afterBoom = false
+                local origErrHandler = _G.geterrorhandler
+                _G.geterrorhandler = function()
+                    return function(err) reportedErr = tostring(err) end
+                end
+                local unsubBoom = ns.Events.On("OnFalling", function() error("boom-subscriber") end)
+                local unsubAfter = ns.Events.On("OnFalling", function() afterBoom = true end)
+                ns.Events.Emit("OnFalling", "safe")
+                T.assertTrue(afterBoom, "later subscriber still runs after earlier handler throws")
+                T.assertTrue(reportedErr ~= nil and string.find(reportedErr, "boom-subscriber", 1, true) ~= nil, "throwing handler error is reported")
+                unsubBoom()
+                unsubAfter()
+                _G.geterrorhandler = origErrHandler
+
                 -- Semantic domain events emitted by Hooks & PerformCareAction reach external subscribers
                 local seen = {}
+                local glideEvents = {}
                 ns.Events.On("OnEating", function(p) seen.eating = p.id end)
                 ns.Events.On("OnDrinking", function(p) seen.drinking = p.id end)
                 ns.Events.On("OnFalling", function(p) seen.falling = p.id end)
+                ns.Events.On("OnGliding", function(p, active) glideEvents[#glideEvents + 1] = p.id .. ":" .. tostring(active) end)
                 ns.Events.On("OnCare", function(p, action) seen.care = p.id .. ":" .. tostring(action) end)
                 ns.Events.On("OnCombatStart", function() seen.combatStart = true end)
                 ns.Events.On("OnCombatEnd", function() seen.combatEnd = true end)
@@ -1960,6 +1978,15 @@ return function(T)
                 ns.Hooks.PollMovement(1030020, 100.0)
                 ns.Hooks.PollMovement(1030022, 101.5)
                 T.assertEqual(seen.falling, pet.id, "OnFalling emitted on sustained fall")
+
+                -- Aura-driven Slow Fall toggle while airborne emits OnGliding true then false
+                buffs = { { name = "Slow Fall", spellId = 130 } }
+                ns.Hooks.CheckPlayerAuras(1030023)
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1030024)
+                T.assertEqual(#glideEvents, 2, "aura-driven Slow Fall emits both OnGliding transitions")
+                T.assertEqual(glideEvents[1], pet.id .. ":true", "Slow Fall gained emits OnGliding true")
+                T.assertEqual(glideEvents[2], pet.id .. ":false", "Slow Fall removed emits OnGliding false")
 
                 ns.PerformCareAction(pet, "pet", 1030030)
                 T.assertEqual(seen.care, pet.id .. ":pet", "OnCare emitted with pet and action")
