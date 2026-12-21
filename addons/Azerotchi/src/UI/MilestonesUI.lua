@@ -7,10 +7,10 @@ local MilestonesUI = {}
 ns.MilestonesUI = MilestonesUI
 
 local VISIBLE_ROWS = 6
-local ROW_W = 472
+local ROW_W = 552
 local ROW_H = 54
 local ROW_GAP = 6
-local LIST_TOP_Y = -80
+local LIST_TOP_Y = -42
 local SCROLL_TRACK_H = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
 
 local RARITY_CYCLE = { "all", "poor", "common", "uncommon", "rare", "epic", "legendary" }
@@ -202,41 +202,18 @@ local function createRow(parent, slotIndex)
     return entry
 end
 
-local function buildFrame()
-    local f = CreateFrame("Frame", "AzerotchiMilestonesFrame", UIParent)
-    f:SetSize(518, 456)
-    f:SetPoint("CENTER", UIParent, "CENTER", 20, 10)
-    f:SetFrameStrata("DIALOG")
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:SetClampedToScreen(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self)
-        if self.StartMoving then self:StartMoving() end
-    end)
-    f:SetScript("OnDragStop", function(self)
-        if self.StopMovingOrSizing then self:StopMovingOrSizing() end
-    end)
-
-    if type(UISpecialFrames) == "table" then
-        table.insert(UISpecialFrames, "AzerotchiMilestonesFrame")
+local function buildFrame(parent)
+    local host = parent or (ns.HubUI and ns.HubUI.GetContentHost and ns.HubUI.GetContentHost()) or UIParent
+    local f = CreateFrame("Frame", "AzerotchiMilestonesFrame", host)
+    if host ~= UIParent then
+        f:SetAllPoints(host)
+    else
+        f:SetSize(594, 410)
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     end
+    f:EnableMouse(true)
 
-    local headerBg = ns.ThemeUI.ApplyPanelChrome(f, { headerHeight = 34, rivets = true })
-    ns.ThemeUI.CreateCloseButton(f, headerBg, function()
-        MilestonesUI.Hide()
-    end)
-
-    local titleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    titleFS:SetPoint("LEFT", headerBg, "LEFT", 12, 0)
-    titleFS:SetText("Companion Milestones")
-
-    countFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    countFS:SetPoint("RIGHT", headerBg, "RIGHT", -34, 0)
-    countFS:SetJustifyH("RIGHT")
-    countFS:SetText("0 / 46 Earned")
-
-    -- Filter bar: Status tabs + Rarity cycle button + Wardrobe shortcut
+    -- Filter bar: Status tabs + Rarity cycle button + earned count
     local statusDefs = {
         { id = "all", label = "All", w = 52 },
         { id = "unlocked", label = "Earned", w = 68 },
@@ -250,7 +227,7 @@ local function buildFrame()
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             MilestonesUI.SetStatusFilter(sd.id)
         end)
-        b:SetPoint("TOPLEFT", f, "TOPLEFT", curX, -46)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", curX, -10)
         curX = curX + sd.w + 6
         statusBtns[sd.id] = b
     end
@@ -266,13 +243,12 @@ local function buildFrame()
         end
         MilestonesUI.SetRarityFilter(RARITY_CYCLE[nextIdx])
     end)
-    rarityBtn:SetPoint("TOPLEFT", f, "TOPLEFT", curX + 4, -46)
+    rarityBtn:SetPoint("TOPLEFT", f, "TOPLEFT", curX + 4, -10)
 
-    local wardrobeBtn = ns.ThemeUI.CreateButton(f, 92, 24, "Wardrobe", "primary", function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if ns.WardrobeUI then ns.WardrobeUI.Show() end
-    end)
-    wardrobeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -46)
+    countFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    countFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -15)
+    countFS:SetJustifyH("RIGHT")
+    countFS:SetText("0 / 46 Earned")
 
     emptyFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyFS:SetPoint("CENTER", f, "CENTER", 0, -20)
@@ -314,17 +290,23 @@ local function buildFrame()
     return f
 end
 
-function MilestonesUI.Init()
+---@param parent? any
+function MilestonesUI.Init(parent)
     if frame then
         return
     end
-    frame = buildFrame()
-    if ns.Events and ns.Events.On then
-        ns.Events.On("OnMilestoneUnlocked", function()
-            if MilestonesUI.IsShown() then
-                MilestonesUI.Refresh()
-            end
-        end)
+    frame = buildFrame(parent)
+end
+
+---@param shown boolean
+function MilestonesUI.SetPanelVisible(shown)
+    if not frame then
+        return
+    end
+    if shown then
+        frame:Show()
+    else
+        frame:Hide()
     end
 end
 
@@ -494,6 +476,10 @@ function MilestonesUI.Refresh()
 end
 
 function MilestonesUI.Show()
+    if ns.HubUI then
+        ns.HubUI.Show("milestones")
+        return
+    end
     MilestonesUI.Init()
     MilestonesUI.Refresh()
     if frame then
@@ -503,12 +489,20 @@ function MilestonesUI.Show()
 end
 
 function MilestonesUI.Hide()
+    if ns.HubUI then
+        ns.HubUI.Hide()
+        return
+    end
     if frame then
         frame:Hide()
     end
 end
 
 function MilestonesUI.Toggle()
+    if ns.HubUI then
+        ns.HubUI.Toggle("milestones")
+        return
+    end
     if MilestonesUI.IsShown() then
         MilestonesUI.Hide()
     else
@@ -518,5 +512,8 @@ end
 
 ---@return boolean
 function MilestonesUI.IsShown()
+    if ns.HubUI then
+        return ns.HubUI.IsShown() and ns.HubUI.GetActiveTab() == "milestones"
+    end
     return (frame and frame.IsShown and frame:IsShown()) and true or false
 end

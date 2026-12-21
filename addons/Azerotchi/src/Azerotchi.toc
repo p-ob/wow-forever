@@ -28,6 +28,7 @@ UI\RoamUI.lua
 UI\AdoptionUI.lua
 UI\WelcomeUI.lua
 UI\MenagerieUI.lua
+UI\HubUI.lua
 UI\JournalUI.lua
 UI\BackdropUI.lua
 UI\WardrobeUI.lua

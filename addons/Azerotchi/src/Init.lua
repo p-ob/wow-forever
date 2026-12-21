@@ -387,9 +387,11 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.AdoptionUI then ns.AdoptionUI.Init() end
         if ns.WelcomeUI then ns.WelcomeUI.Init() end
         if ns.MenagerieUI then ns.MenagerieUI.Init() end
+        if ns.HubUI then ns.HubUI.Init() end
         if ns.JournalUI then ns.JournalUI.Init() end
         if ns.BackdropUI then ns.BackdropUI.Init() end
         if ns.WardrobeUI then ns.WardrobeUI.Init() end
+        if ns.MilestonesUI then ns.MilestonesUI.Init() end
         if ns.SettingsUI then ns.SettingsUI.Init() end
         if ns.Hooks then ns.Hooks.Init() end
 

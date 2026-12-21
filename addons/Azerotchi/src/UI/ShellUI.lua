@@ -339,6 +339,18 @@ function ShellUI.ToggleContextMenu(anchorFrame)
 
     local items = {
         {
+            label = "Companion Hub",
+            action = function()
+                if ns.HubUI then ns.HubUI.Show() end
+            end,
+        },
+        {
+            label = "Menagerie",
+            action = function()
+                if ns.MenagerieUI then ns.MenagerieUI.Show() end
+            end,
+        },
+        {
             label = isRoaming and "Call Companion Home" or "Let Out to Roam",
             action = function()
                 toggleRoamAction()
@@ -351,18 +363,6 @@ function ShellUI.ToggleContextMenu(anchorFrame)
             end,
         },
         {
-            label = "Menagerie",
-            action = function()
-                if ns.MenagerieUI then ns.MenagerieUI.Show() end
-            end,
-        },
-        {
-            label = "Pet Journal",
-            action = function()
-                if ns.JournalUI then ns.JournalUI.Show() end
-            end,
-        },
-        {
             label = pet and ("Let Go of " .. pet.name .. "...") or "Adopt New Egg",
             action = function()
                 if ns.AdoptionUI then
@@ -372,36 +372,6 @@ function ShellUI.ToggleContextMenu(anchorFrame)
                         ns.AdoptionUI.Show()
                     end
                 end
-            end,
-        },
-        {
-            label = "Wardrobe",
-            action = function()
-                if ns.WardrobeUI then ns.WardrobeUI.Show() end
-            end,
-        },
-        {
-            label = (function()
-                if ns.Store and ns.Store.GetUnlockedMilestoneCount then
-                    local u, t = ns.Store.GetUnlockedMilestoneCount()
-                    return "Milestones (" .. tostring(u) .. "/" .. tostring(t) .. ")"
-                end
-                return "Milestones"
-            end)(),
-            action = function()
-                if ns.MilestonesUI then ns.MilestonesUI.Show() end
-            end,
-        },
-        {
-            label = (function()
-                if ns.Store and ns.Store.GetDiscoveredBackdropCount then
-                    local d, t = ns.Store.GetDiscoveredBackdropCount()
-                    return "Travel Scenery (" .. tostring(d) .. "/" .. tostring(t) .. ")"
-                end
-                return "Travel Scenery"
-            end)(),
-            action = function()
-                if ns.BackdropUI then ns.BackdropUI.Show() end
             end,
         },
         {
