@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { adjustMp3GainDb } from "./mp3_gain.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -29,6 +30,7 @@ fs.mkdirSync(SOUND_DIR, { recursive: true });
 
 const manifest = JSON.parse(fs.readFileSync(PROMPTS_PATH, "utf8"));
 const OUTPUT_FORMAT = manifest.outputFormat || "mp3_44100_128";
+const DEFAULT_GAIN_DB = typeof manifest.gainDb === "number" ? manifest.gainDb : -12;
 const CLIPS = manifest.clips || [];
 const API_URL = `https://api.elevenlabs.io/v1/sound-generation?output_format=${OUTPUT_FORMAT}`;
 
@@ -78,9 +80,13 @@ async function generateClip(apiKey, clip) {
   }
 
   const buf = Buffer.from(await res.arrayBuffer());
+  const gainDb = typeof clip.gainDb === "number" ? clip.gainDb : DEFAULT_GAIN_DB;
+  if (gainDb !== 0) {
+    adjustMp3GainDb(buf, gainDb);
+  }
   const outPath = path.join(SOUND_DIR, `${clip.id}.mp3`);
   fs.writeFileSync(outPath, buf);
-  console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${(buf.length / 1024).toFixed(1)} KB)`);
+  console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${(buf.length / 1024).toFixed(1)} KB, gain ${gainDb} dB)`);
 }
 
 async function main() {

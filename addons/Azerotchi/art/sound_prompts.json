@@ -1,5 +1,6 @@
 {
   "outputFormat": "mp3_44100_128",
+  "gainDb": -12,
   "clips": [
     {
       "id": "button",
