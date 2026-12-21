@@ -40,8 +40,8 @@ Hooks.TRIGGER_CHANCE = {
 }
 
 -- Minimum continuous airborne duration (seconds) before an unprotected fall scares the pet.
--- Standard jumps last ~0.8s and downhill/mounted hops can reach ~1.4s, so >= 1.8s targets genuine high drops (#345).
-Hooks.FALL_PANIC_MIN_SECONDS = 1.8
+-- Standard jumps last ~0.8s and steep downhill/mounted hops can reach ~1.8s, so >= 2.2s targets genuine fall-damage drops (#345).
+Hooks.FALL_PANIC_MIN_SECONDS = 2.2
 Hooks.MOVEMENT_POLL_INTERVAL = 0.25
 -- Minimum display duration (seconds) for buff-backed mirrored reactions (eat/drink) so early cancels never flicker (#285).
 Hooks.MIRROR_MIN_DURATION_SECONDS = 3.0

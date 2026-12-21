@@ -138,7 +138,7 @@ return function(T)
                 _G.IsFalling = function() return true end
                 ns.Hooks.PollMovement(200020)
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "initial jump poll does not trigger falling")
-                ns.Hooks.PollMovement(200022)
+                ns.Hooks.PollMovement(200023)
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained fall triggers falling reaction")
                 _G.IsFalling = nil
             end,
@@ -888,9 +888,9 @@ return function(T)
                 ns.Hooks.PollMovement(1020002.2)
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "second jump resets timer and does not accumulate")
 
-                -- Sustained unprotected fall (>= 1.8s) DOES trigger falling panic
-                ns.Hooks.PollMovement(1020003.5)
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained 2.0s unprotected fall triggers falling")
+                -- Sustained unprotected fall (>= 2.2s) DOES trigger falling panic
+                ns.Hooks.PollMovement(1020003.8)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained 2.3s unprotected fall triggers falling")
 
                 -- Popping Slow Fall / Skyborne graceful fall mid-fall clears panic and switches to happy flight goggles
                 local buffs = { { name = "Graceful Fall", spellId = 99999 } }
@@ -953,17 +953,17 @@ return function(T)
                 end
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "repeated 0.8s jumps with 0.2s landings never accumulate into falling panic")
 
-                -- Regression (#345): ~1.4s downhill jump does not trigger panic, while a 1.85s real drop does via GetTime()
+                -- Regression (#345): ~1.8s downhill jump does not trigger panic, while a 2.30s real drop does via GetTime()
                 falling = true
                 simTime = 110.05
                 ns.Hooks.PollMovement()
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "initial fall poll starts GetTime clock")
-                simTime = 111.45 -- 1.40s downhill hop
+                simTime = 111.85 -- 1.80s downhill hop
                 ns.Hooks.PollMovement()
-                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "1.40s downhill hop does not trigger falling panic")
-                simTime = 111.95 -- 1.90s continuous drop, integer server time only moved 110 -> 111
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "1.80s downhill hop does not trigger falling panic")
+                simTime = 112.35 -- 2.30s continuous drop
                 ns.Hooks.PollMovement()
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "1.90s fall triggers panic via GetTime() even when integer server time delta is 1")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "2.30s fall triggers panic via GetTime()")
 
                 -- Regression (#345): frame-perfect bunny-hops where IsFalling() stays true across jumps reset via OnJumpInput
                 ns.Hooks.ResetStateForTest()
@@ -1068,7 +1068,7 @@ return function(T)
 
                 _G.IsFalling = function() return true end
                 ns.Hooks.PollMovement(1030020, 100.0)
-                ns.Hooks.PollMovement(1030022, 102.0)
+                ns.Hooks.PollMovement(1030023, 102.5)
                 T.assertEqual(seen.falling, pet.id, "OnFalling emitted on sustained fall")
 
                 -- Aura-driven Slow Fall toggle while airborne emits OnGliding true then false
