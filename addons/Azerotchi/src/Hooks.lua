@@ -448,7 +448,8 @@ function Hooks.GetPersistentReaction()
     end
     if state.inCombat then
         local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
-        if not settings or settings.combatGearEnabled ~= false then
+        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if (not settings or settings.combatGearEnabled ~= false) and pet and pet.stage ~= "egg" then
             return state.combatLoadout or "combat_twohand"
         end
     end
