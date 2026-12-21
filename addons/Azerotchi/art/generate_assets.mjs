@@ -2958,19 +2958,19 @@ function buildAddonIcon() {
   c.rect(30, 11, 4, 3, GEM_MID);
   c.rect(31, 11, 2, 1, GEM_BRIGHT);
 
-  // Scrying viewport frame cleanly inset inside the curved bronze shell rim (x: 20..44, y: 21..41)
-  c.rect(19, 20, 26, 22, OUTLINE);
-  c.rect(20, 21, 24, 20, BRONZE_DARK);
-  c.rect(21, 22, 22, 18, OUTLINE);
+  // Scrying viewport frame cleanly inset inside the leather face (x: 20..44, y: 23..43)
+  c.rect(19, 23, 26, 21, OUTLINE);
+  c.rect(20, 24, 24, 19, BRONZE_DARK);
+  c.rect(21, 25, 22, 17, OUTLINE);
   // Mini scenic sky + Elwynn meadow inside viewport
-  for (let y = 23; y <= 34; y++) {
-    c.rect(22, y, 20, 1, y < 29 ? SKY_TOP : SKY_BOT);
+  for (let y = 26; y <= 36; y++) {
+    c.rect(22, y, 20, 1, y < 31 ? SKY_TOP : SKY_BOT);
   }
-  c.rect(22, 35, 20, 4, GRASS);
+  c.rect(22, 37, 20, 4, GRASS);
 
   // Glowing companion egg centered cleanly inside the inset viewport!
-  for (let y = 25; y <= 37; y++) {
-    const ny = (y - 31.5) / 6;
+  for (let y = 27; y <= 39; y++) {
+    const ny = (y - 33.5) / 6;
     const rx = 4.6 * (1 + ny * 0.22);
     for (let x = 26; x <= 38; x++) {
       const nx = (x - 32) / rx;
@@ -2986,14 +2986,14 @@ function buildAddonIcon() {
     }
   }
   // Egg speckles + golden sparkles
-  c.rect(30, 29, 2, 2, EGG_SPOT);
-  c.rect(33, 33, 2, 2, EGG_SPOT);
-  c.rect(24, 25, 2, 2, SPARK);
-  c.rect(38, 26, 2, 2, SPARK);
-  c.set(37, 24, ...EGG_HI);
+  c.rect(30, 31, 2, 2, EGG_SPOT);
+  c.rect(33, 35, 2, 2, EGG_SPOT);
+  c.rect(24, 28, 2, 2, SPARK);
+  c.rect(38, 29, 2, 2, SPARK);
+  c.set(37, 27, ...EGG_HI);
 
   // Three iconic crimson care buttons along the bottom curve
-  const btns = [[23, 49], [32, 51], [41, 49]];
+  const btns = [[23, 50], [32, 52], [41, 50]];
   for (const [bx, by] of btns) {
     c.ellipse(bx, by, 3.6, 3.6, OUTLINE);
     c.ellipse(bx, by, 2.5, 2.5, GEM_MID);
