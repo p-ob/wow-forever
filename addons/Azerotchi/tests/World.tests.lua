@@ -2675,27 +2675,41 @@ return function(T)
                 local pet = ns.Store.AdoptEgg("gryphon", "Ember", 1100000)
 
                 -- #332: WoW: Forever "Welcoming Campfire" buff activates campfire scene and Egg incubation
-                local buffs = { { name = "Welcoming Campfire", spellId = 99999 } }
+                -- Proximity campfire aura (duration = 0) keeps persistent campfire scene active while standing by the fire
+                local buffs = { { name = "Welcoming Campfire", spellId = 99999, duration = 0, expirationTime = 0 } }
                 _G.C_UnitAuras = {
                     GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
                     GetDebuffDataByIndex = function() return nil end,
                 }
                 ns.Hooks.CheckPlayerAuras(1100010)
-                T.assertTrue(ns.Hooks.IsAtCampfire(), "Welcoming Campfire sets campfire state")
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "Welcoming Campfire sets persistent campfire reaction")
-                T.assertTrue(ns.Sim.IsIncubating(pet, 1100010), "Welcoming Campfire activates Toasty Egg incubation")
+                T.assertTrue(ns.Hooks.IsAtCampfire(), "proximity Welcoming Campfire sets campfire state")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "proximity Welcoming Campfire sets persistent campfire reaction")
+                T.assertTrue(ns.Sim.IsIncubating(pet, 1100010), "proximity Welcoming Campfire activates Toasty Egg incubation")
 
-                -- Leaving campfire clears state, then "Bonfire" also triggers campfire & incubation
+                -- Leaving campfire clears state, then a timed "Bonfire" buff (duration = 3600) warms the egg once without
+                -- locking the persistent campfire scene or resetting warmedUntil on subsequent unrelated UNIT_AURA events (#342)
                 buffs = {}
                 ns.Hooks.CheckPlayerAuras(1100020)
-                T.assertFalse(ns.Hooks.IsAtCampfire(), "clearing Welcoming Campfire ends campfire state")
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "clearing proximity Welcoming Campfire ends campfire state")
                 pet.warmedUntil = nil
-                buffs = { { name = "Bonfire's Blessing", spellId = 99998 } }
+                buffs = { { name = "Bonfire's Blessing", spellId = 99998, duration = 3600, expirationTime = 1103630, auraInstanceID = 42 } }
                 ns.Hooks.CheckPlayerAuras(1100030)
-                T.assertTrue(ns.Hooks.IsAtCampfire(), "Bonfire buff sets campfire state")
-                T.assertTrue(ns.Sim.IsIncubating(pet, 1100030), "Bonfire buff activates Toasty Egg incubation")
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "timed Bonfire buff does not lock persistent campfire state after leaving fire")
+                T.assertTrue(ns.Sim.IsIncubating(pet, 1100030), "timed Bonfire buff activates Toasty Egg incubation on gain")
+                local initialWarmedUntil = pet.warmedUntil
+
+                -- 5 minutes later, an unrelated aura change fires CheckPlayerAuras while the same timed buff is still on player
+                ns.Hooks.CheckPlayerAuras(1100330)
+                T.assertEqual(pet.warmedUntil, initialWarmedUntil, "unrelated UNIT_AURA does not reset Toasty Egg timer back to 20m (#342)")
+                T.assertEqual(ns.Sim.GetIncubationRemaining(pet, 1100330), 900, "Toasty Egg countdown ticks down cleanly to 15m remaining")
+
+                -- Revisiting a campfire refreshes the timed buff (expirationTime increases), which refreshes Toasty Egg cleanly
+                buffs = { { name = "Bonfire's Blessing", spellId = 99998, duration = 3600, expirationTime = 1104200, auraInstanceID = 42 } }
+                ns.Hooks.CheckPlayerAuras(1100600)
+                T.assertEqual(pet.warmedUntil, 1100600 + ns.Sim.INCUBATION_DURATION_SECONDS, "revisiting campfire with refreshed expirationTime refreshes Toasty Egg")
+
                 buffs = {}
-                ns.Hooks.CheckPlayerAuras(1100040)
+                ns.Hooks.CheckPlayerAuras(1100640)
                 _G.C_UnitAuras = nil
 
                 -- #331: Mounted, flight path (including landing), and swimming polls award 0 XP

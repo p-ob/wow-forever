@@ -803,7 +803,7 @@ local function buildShellFrame()
             local active = ns.Store.GetActivePet()
             local now = ns.Store.Now()
             local hasThrottle = active ~= nil
-                and (ns.Sim.IsAnnoyed(active, now) or ns.Sim.GetFeedActionCooldown(active, now) > 0)
+                and (ns.Sim.IsAnnoyed(active, now) or ns.Sim.GetFeedActionCooldown(active, now) > 0 or ns.Sim.IsIncubating(active, now))
             if hasThrottle or hadCareThrottle then
                 hadCareThrottle = hasThrottle
                 ShellUI.Refresh()
