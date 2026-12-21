@@ -230,7 +230,7 @@ local function registerEventSubscribers()
         if ns.RoamUI then
             ns.RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
         end
-        if ns.Sound then
+        if ns.Sound and not (soundOpts and soundOpts.silent) then
             ns.Sound.PlayReaction(reactionId, soundOpts)
         end
     end)

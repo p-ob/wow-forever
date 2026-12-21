@@ -3285,5 +3285,87 @@ return function(T)
                 _G.UnitRace = origUnitRace
             end,
         },
+        {
+            name = "silent inn transitions, ambient SFX audit & per-cue cooldowns (#313)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Sound.ResetThrottleForTest()
+                ns.Hooks.ResetStateForTest()
+
+                local played = {}
+                _G.PlaySoundFile = function(path)
+                    played[#played + 1] = path
+                    return true
+                end
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 1000)
+                ns.Store.DiscoverBackdrop("inn", 1000)
+                -- 1. Unhatched egg skips automatic resting sleep visual & audio
+                local visualCalls = {}
+                ns.Hooks.OnReaction = function(r)
+                    if r == "sleep" then
+                        visualCalls[#visualCalls + 1] = r
+                    end
+                end
+                _G.IsResting = function() return true end
+                ns.Hooks.HandleEvent("PLAYER_UPDATE_RESTING")
+                T.assertEqual(#visualCalls, 0, "egg skips resting sleep animation")
+                T.assertEqual(#played, 0, "egg plays no resting sound")
+
+                -- Reset resting state to outside, hatch pet, then enter inn
+                _G.IsResting = function() return false end
+                ns.Hooks.HandleEvent("PLAYER_UPDATE_RESTING")
+                pet.stage = "baby"
+                pet.species = "gryphon"
+
+                local origNow = ns.Store.Now
+                local fakeNow = 2000
+                ns.Store.Now = function() return fakeNow end
+
+                _G.IsResting = function() return true end
+                ns.Hooks.HandleEvent("PLAYER_UPDATE_RESTING")
+                T.assertEqual(#visualCalls, 1, "hatched pet triggers resting sleep visual once")
+                T.assertEqual(visualCalls[1], "sleep", "visual reaction is sleep")
+                T.assertEqual(#played, 0, "automatic inn entry is completely silent")
+
+                -- Pacing out and back in within 60s does not retrigger visual
+                _G.IsResting = function() return false end
+                ns.Hooks.HandleEvent("PLAYER_UPDATE_RESTING")
+                fakeNow = 2015
+                _G.IsResting = function() return true end
+                ns.Hooks.HandleEvent("PLAYER_UPDATE_RESTING")
+                T.assertEqual(#visualCalls, 1, "resting sleep visual respects 60s cooldown")
+
+                -- After 60s cooldown, visual triggers again (still silent)
+                _G.IsResting = function() return false end
+                ns.Hooks.HandleEvent("PLAYER_UPDATE_RESTING")
+                fakeNow = 2070
+                _G.IsResting = function() return true end
+                ns.Hooks.HandleEvent("PLAYER_UPDATE_RESTING")
+                T.assertEqual(#visualCalls, 2, "resting sleep visual retriggers after 60s cooldown")
+                T.assertEqual(#played, 0, "still silent after cooldown")
+
+                -- 2. Manual Nap plays nap.mp3; automatic sleep/mail/shopping/landing stay silent
+                T.assertFalse(ns.Sound.PlayReaction("sleep", { now = 3000 }), "auto sleep is silent")
+                T.assertFalse(ns.Sound.PlayReaction("mail", { now = 3005 }), "mail is silent")
+                T.assertFalse(ns.Sound.PlayReaction("shopping", { now = 3010 }), "shopping is silent")
+                T.assertFalse(ns.Sound.PlayReaction("landing", { now = 3015 }), "landing is silent")
+                T.assertTrue(ns.Sound.PlayReaction("sleep", { manual = true, now = 3020 }), "manual Nap plays nap.mp3")
+                T.assertEqual(played[#played], ns.Sound.FILES.nap, "manual Nap uses nap.mp3")
+
+                -- 3. Per-cue cooldowns prevent repeated ambient SFX beyond 1.5s global throttle
+                T.assertTrue(ns.Sound.PlayReaction("quest_complete", { now = 3100 }), "first quest_complete plays")
+                T.assertFalse(ns.Sound.PlayReaction("quest_complete", { now = 3105 }), "second quest_complete within 15s is suppressed")
+                T.assertTrue(ns.Sound.PlayReaction("quest_complete", { now = 3116 }), "quest_complete plays again after 15s cooldown")
+
+                T.assertTrue(ns.Sound.PlayReaction("campfire", { now = 3200 }), "first campfire plays")
+                T.assertFalse(ns.Sound.PlayReaction("campfire", { now = 3230 }), "campfire within 60s is suppressed")
+                T.assertTrue(ns.Sound.PlayReaction("campfire", { now = 3265 }), "campfire plays again after 60s")
+
+                ns.Store.Now = origNow
+                _G.IsResting = nil
+            end,
+        },
     })
 end
