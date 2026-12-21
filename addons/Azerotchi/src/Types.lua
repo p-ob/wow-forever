@@ -121,6 +121,7 @@
 ---@field combatShellMode AzerotchiCombatShellMode
 ---@field combatGearEnabled boolean
 ---@field backdropMode "auto"|AzerotchiBackdropId
+---@field dayNightEnabled boolean
 ---@field holidayMode AzerotchiHolidayMode
 ---@field welcomeSeen boolean
 ---@field showMinimapButton boolean
@@ -317,6 +318,16 @@ AzerotchiDB = nil
 ---@field hint string
 ---@field starter? boolean
 
+---@alias AzerotchiDayNightPhase "dawn"|"day"|"sunset"|"night"
+
+---@class AzerotchiDayNightState
+---@field phase AzerotchiDayNightPhase
+---@field r number
+---@field g number
+---@field b number
+---@field starAlpha number
+---@field fireflyAlpha number
+
 ---@class AzerotchiHolidayDef
 ---@field id AzerotchiHolidayId
 ---@field name string
@@ -337,6 +348,9 @@ AzerotchiDB = nil
 ---@field OVERLAY_CELLS table<AzerotchiOverlayId, integer>
 ---@field BACKDROP_CELLS table<AzerotchiBackdropId, { col: integer, row: integer }>
 ---@field BACKDROP_CATALOG AzerotchiBackdropInfo[]
+---@field OUTDOOR_BACKDROPS table<AzerotchiBackdropId, boolean>
+---@field FIREFLY_BACKDROPS table<AzerotchiBackdropId, boolean>
+---@field DIEL_TRANSITION_SECONDS number
 ---@field HOLIDAYS AzerotchiHolidayDef[]
 ---@field REACTIONS table<AzerotchiReactionId, AzerotchiReactionDef>
 ---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number
@@ -345,6 +359,12 @@ AzerotchiDB = nil
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
 ---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId): string?, number, number, number, number
 ---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
+---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean
+---@field GetGameClock fun(): integer, integer
+---@field GetDielIsDayTime fun(): boolean?
+---@field OnDielCycleChanged fun(isDayTime: any, nowOverride?: number)
+---@field ResetDielStateForTest fun()
+---@field GetDayNightState fun(hourOverride?: number, minuteOverride?: number, nowOverride?: number): AzerotchiDayNightState
 ---@field GetCurrentDate fun(): integer?, integer?
 ---@field GetHolidayDef fun(holidayId?: AzerotchiHolidayId): AzerotchiHolidayDef?
 ---@field GetActiveHoliday fun(dateOverride?: { month: integer, monthDay: integer }, modeOverride?: AzerotchiHolidayMode): AzerotchiHolidayId?

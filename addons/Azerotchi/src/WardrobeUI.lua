@@ -543,6 +543,31 @@ local function buildFrame()
         end
     end)
 
+    local skyTintAccum = 0
+    local function applyPreviewBackdropTint()
+        if not previewBgTex or not previewBgTex.SetVertexColor then
+            return
+        end
+        local isCombat = (currentMode == "combat")
+        local bgId = isCombat and "dungeon" or ((ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest")
+        local settings = ns.Store.GetSettings()
+        if (not isCombat) and settings.dayNightEnabled ~= false and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(bgId) then
+            local dn = ns.Assets.GetDayNightState()
+            previewBgTex:SetVertexColor(dn.r, dn.g, dn.b, 1)
+        else
+            previewBgTex:SetVertexColor(1, 1, 1, 1)
+        end
+    end
+
+    f:SetScript("OnUpdate", function(_, dt)
+        skyTintAccum = skyTintAccum + (dt or 0)
+        if skyTintAccum >= 0.25 then
+            skyTintAccum = 0
+            applyPreviewBackdropTint()
+        end
+    end)
+
+    f._previewBgTex = previewBgTex
     f:Hide()
     return f
 end
@@ -664,6 +689,15 @@ function WardrobeUI.Refresh()
         local bTex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(bgId)
         previewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
         previewBgTex:SetTexCoord(u1, u2, v1, v2)
+        if previewBgTex.SetVertexColor then
+            local settings = ns.Store.GetSettings()
+            if (not isCombat) and settings.dayNightEnabled ~= false and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(bgId) then
+                local dn = ns.Assets.GetDayNightState()
+                previewBgTex:SetVertexColor(dn.r, dn.g, dn.b, 1)
+            else
+                previewBgTex:SetVertexColor(1, 1, 1, 1)
+            end
+        end
     end
     if previewPetTex then
         if pet then

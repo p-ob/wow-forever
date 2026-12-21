@@ -28,6 +28,10 @@ local inCombatState = false
 local combatFadeAlpha = 0.35
 
 local screenBgTex = nil
+local skyStars = {}
+local skyFireflies = {}
+local skyAnimClock = 0
+local skyRefreshAccum = 0
 local petTex = nil
 local overlayTex = nil
 local tumbleweedTex = nil
@@ -44,6 +48,64 @@ local pipEnergy = nil
 local pipMood = nil
 local badgeIconTex = nil
 local badgeLabel = nil
+
+local function applyDayNightLighting(backdropId)
+    if not screenBgTex then
+        return
+    end
+    local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
+    local enabled = (not settings) or (settings.dayNightEnabled ~= false)
+    local isOutdoor = enabled and ns.Assets and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(backdropId)
+    if not isOutdoor then
+        if screenBgTex.SetVertexColor then
+            screenBgTex:SetVertexColor(1, 1, 1, 1)
+        end
+        for i = 1, #skyStars do
+            skyStars[i].tex:Hide()
+        end
+        for i = 1, #skyFireflies do
+            skyFireflies[i].tex:Hide()
+        end
+        return
+    end
+
+    local dn = ns.Assets.GetDayNightState()
+    if screenBgTex.SetVertexColor then
+        screenBgTex:SetVertexColor(dn.r, dn.g, dn.b, 1)
+    end
+    local showStars = dn.starAlpha > 0.05
+    for i = 1, #skyStars do
+        local st = skyStars[i]
+        if showStars then
+            local twinkle = 0.45 + 0.55 * math.sin(skyAnimClock * st.speed + st.phase)
+            if st.tex.SetAlpha then
+                st.tex:SetAlpha(dn.starAlpha * twinkle)
+            end
+            st.tex:Show()
+        else
+            st.tex:Hide()
+        end
+    end
+    local allowFireflies = dn.fireflyAlpha > 0.05
+        and ns.Assets.FIREFLY_BACKDROPS
+        and ns.Assets.FIREFLY_BACKDROPS[backdropId] == true
+    for i = 1, #skyFireflies do
+        local ff = skyFireflies[i]
+        if allowFireflies then
+            local glow = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(skyAnimClock * ff.speed + ff.phase))
+            local dx = math.sin(skyAnimClock * 0.9 + ff.phase) * 5
+            local dy = math.cos(skyAnimClock * 1.2 + ff.phase) * 3
+            ff.tex:ClearAllPoints()
+            ff.tex:SetPoint("CENTER", screenBgTex, "CENTER", ff.x + dx, ff.y + dy)
+            if ff.tex.SetAlpha then
+                ff.tex:SetAlpha(dn.fireflyAlpha * glow)
+            end
+            ff.tex:Show()
+        else
+            ff.tex:Hide()
+        end
+    end
+end
 
 local function clearShellPortal()
     shellPortal = nil
@@ -620,6 +682,42 @@ local function buildShellFrame()
     screenBgTex = screen:CreateTexture(nil, "BACKGROUND")
     screenBgTex:SetAllPoints(screen)
 
+    -- Subtle night sky stars & warm drifting fireflies for outdoor backdrops (#322)
+    skyStars = {}
+    local starSpecs = {
+        { x = -44, y = 32, speed = 2.1, phase = 0.2, c = { 0.95, 0.97, 1.0 } },
+        { x = -22, y = 38, speed = 1.6, phase = 1.4, c = { 1.0, 0.96, 0.82 } },
+        { x = 8,   y = 35, speed = 2.5, phase = 2.6, c = { 0.85, 0.94, 1.0 } },
+        { x = 32,  y = 39, speed = 1.9, phase = 3.8, c = { 1.0, 0.98, 0.90 } },
+        { x = 48,  y = 28, speed = 2.3, phase = 5.0, c = { 0.90, 0.95, 1.0 } },
+        { x = -8,  y = 26, speed = 1.7, phase = 0.9, c = { 1.0, 0.94, 0.80 } },
+    }
+    for i = 1, #starSpecs do
+        local sp = starSpecs[i]
+        local st = screen:CreateTexture(nil, "BORDER")
+        st:SetSize(2, 2)
+        st:SetPoint("CENTER", screen, "CENTER", sp.x, sp.y)
+        st:SetColorTexture(sp.c[1], sp.c[2], sp.c[3], 1)
+        st:Hide()
+        skyStars[i] = { tex = st, speed = sp.speed, phase = sp.phase }
+    end
+
+    skyFireflies = {}
+    local ffSpecs = {
+        { x = -34, y = -8, speed = 2.4, phase = 0.5 },
+        { x = 28,  y = -4, speed = 1.9, phase = 2.1 },
+        { x = 6,   y = -14, speed = 2.7, phase = 4.2 },
+    }
+    for i = 1, #ffSpecs do
+        local fp = ffSpecs[i]
+        local ft = screen:CreateTexture(nil, "BORDER")
+        ft:SetSize(2, 2)
+        ft:SetPoint("CENTER", screen, "CENTER", fp.x, fp.y)
+        ft:SetColorTexture(1.0, 0.88, 0.36, 1)
+        ft:Hide()
+        skyFireflies[i] = { tex = ft, x = fp.x, y = fp.y, speed = fp.speed, phase = fp.phase }
+    end
+
     petTex = screen:CreateTexture(nil, "ARTWORK")
     petTex:SetSize(56, 56)
     petTex:SetPoint("CENTER", screen, "CENTER", 0, 2)
@@ -656,6 +754,9 @@ local function buildShellFrame()
     f._tumbleweedTex = tumbleweedTex
     f._petTex = petTex
     f._overlayTex = overlayTex
+    f._screenBgTex = screenBgTex
+    f._skyStars = skyStars
+    f._skyFireflies = skyFireflies
 
     -- Bottom screen nameplate & growth bar
     local plateBg = screen:CreateTexture(nil, "ARTWORK")
@@ -772,6 +873,12 @@ local function buildShellFrame()
                 ShellUI.Refresh()
             end
         end
+        skyAnimClock = skyAnimClock + (dt or 0)
+        skyRefreshAccum = skyRefreshAccum + (dt or 0)
+        if skyRefreshAccum >= 0.12 then
+            skyRefreshAccum = 0
+            applyDayNightLighting(displayedBackdrop or currentBackdrop)
+        end
         local activePet = ns.Store.GetActivePet()
         if not activePet then
             if petTex then petTex:Hide() end
@@ -847,6 +954,7 @@ local function buildShellFrame()
                 local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
                 screenBgTex:SetTexture(tex)
                 screenBgTex:SetTexCoord(u1, u2, v1, v2)
+                applyDayNightLighting(wantBg)
             end
         end
     end)
@@ -883,6 +991,7 @@ function ShellUI.SetBackdrop(backdropId)
     local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
     screenBgTex:SetTexture(tex)
     screenBgTex:SetTexCoord(u1, u2, v1, v2)
+    applyDayNightLighting(wantBg)
 end
 
 ---@return AzerotchiBackdropId
@@ -914,6 +1023,7 @@ function ShellUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
             local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
             screenBgTex:SetTexture(tex)
             screenBgTex:SetTexCoord(u1, u2, v1, v2)
+            applyDayNightLighting(wantBg)
         end
     end
 end
@@ -1114,6 +1224,7 @@ function ShellUI.Refresh()
     if not shellFrame then
         return
     end
+    applyDayNightLighting(displayedBackdrop or currentBackdrop)
     local pet = ns.Store.GetActivePet()
     if not pet then
         renderedPetId = nil

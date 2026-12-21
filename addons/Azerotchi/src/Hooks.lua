@@ -1908,6 +1908,16 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "CHAT_MSG_LOOT" then
         Hooks.HandleLootMessage(arg1, now)
+    elseif event == "DIEL_CYCLE_CHANGED" then
+        if ns.Assets and ns.Assets.OnDielCycleChanged then
+            ns.Assets.OnDielCycleChanged(arg1)
+        end
+        if ns.ShellUI then
+            ns.ShellUI.Refresh()
+        end
+        if ns.WardrobeUI and ns.WardrobeUI.IsShown() then
+            ns.WardrobeUI.Refresh()
+        end
     end
 end
 
@@ -1917,6 +1927,7 @@ local HOOK_EVENTS = {
     "PLAYER_ALIVE",
     "PLAYER_UNGHOST",
     "PLAYER_UPDATE_RESTING",
+    "DIEL_CYCLE_CHANGED",
     "ZONE_CHANGED",
     "ZONE_CHANGED_INDOORS",
     "ZONE_CHANGED_NEW_AREA",

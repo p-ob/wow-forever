@@ -57,6 +57,7 @@ local function loadAzerotchi(opts)
             SetTexture = function(self, t) self.texture = t end,
             SetTexCoord = function(self, u1, u2, v1, v2) self.uv = { u1, u2, v1, v2 } end,
             SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+            SetVertexColor = function(self, r, g, b, a) self.vertexColor = { r, g, b, a or 1 } end,
             SetBlendMode = function() end,
             SetAlpha = function(self, a) self.alpha = a end,
             Show = function(self) self.shown = true end,
@@ -3505,6 +3506,138 @@ return function(T)
                 wf._casualIconBtn.scripts.OnClick(wf._casualIconBtn)
                 T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "casual icon button switches back to casual mode")
                 T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 0, "mode switch resets scroll offset to 0")
+            end,
+        },
+        {
+            name = "day/night outdoor backdrop lighting, twinkling stars, fireflies & settings toggle (#322)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+
+                -- Outdoor vs indoor/fixed-mood backdrop classification
+                for _, id in ipairs({ "forest", "snow", "desert", "jungle", "coastal", "sky", "ocean" }) do
+                    T.assertTrue(ns.Assets.IsOutdoorBackdrop(id), id .. " is an outdoor backdrop")
+                end
+                for _, id in ipairs({ "inn", "dungeon", "underwater", "camp", "spooky", "volcanic" }) do
+                    T.assertFalse(ns.Assets.IsOutdoorBackdrop(id), id .. " is indoor/fixed-mood")
+                end
+
+                -- Phase & color transitions across Dawn, Day, Sunset, Night
+                local dawn = ns.Assets.GetDayNightState(6, 0)
+                T.assertEqual(dawn.phase, "dawn", "06:00 is dawn")
+                T.assertTrue(dawn.r > dawn.b, "dawn has warm rose-amber tint")
+
+                local day = ns.Assets.GetDayNightState(12, 0)
+                T.assertEqual(day.phase, "day", "12:00 is day")
+                T.assertEqual(day.r, 1, "day red is neutral 1.0")
+                T.assertEqual(day.g, 1, "day green is neutral 1.0")
+                T.assertEqual(day.b, 1, "day blue is neutral 1.0")
+                T.assertEqual(day.starAlpha, 0, "no stars at midday")
+                T.assertEqual(day.fireflyAlpha, 0, "no fireflies at midday")
+
+                local sunset = ns.Assets.GetDayNightState(18, 45)
+                T.assertEqual(sunset.phase, "sunset", "18:45 is sunset")
+                T.assertTrue(sunset.r > sunset.g and sunset.g > sunset.b, "sunset has warm golden-orange tint")
+
+                local night = ns.Assets.GetDayNightState(23, 0)
+                T.assertEqual(night.phase, "night", "23:00 is night")
+                T.assertTrue(night.b > night.r, "night has moonlit indigo-blue tint")
+                T.assertTrue(night.starAlpha > 0.8, "stars shine brightly at night")
+                T.assertTrue(night.fireflyAlpha > 0.7, "fireflies glow at night")
+
+                -- Secret-value guard on GetGameTime falls back cleanly without error
+                local prevGetGameTime = _G.GetGameTime
+                local prevDateAndTime = _G.C_DateAndTime
+                local prevIsSecret = _G.issecretvalue
+                _G.GetGameTime = function() return "SECRET_HOUR", "SECRET_MIN" end
+                _G.issecretvalue = function(v) return v == "SECRET_HOUR" end
+                local h, m = ns.Assets.GetGameClock()
+                T.assertTrue(type(h) == "number" and h >= 0 and h <= 23, "secret GetGameTime falls back to valid hour")
+                T.assertTrue(type(m) == "number" and m >= 0 and m <= 59, "secret GetGameTime falls back to valid minute")
+
+                -- Live WoW: Forever in-world diel cycle (C_DateAndTime.IsDayTime + DIEL_CYCLE_CHANGED)
+                _G.issecretvalue = nil
+                local liveDay = false
+                _G.C_DateAndTime = { IsDayTime = function() return liveDay end }
+                ns.Assets.ResetDielStateForTest()
+                local dielNight = ns.Assets.GetDayNightState(nil, nil, 100)
+                T.assertEqual(dielNight.phase, "night", "C_DateAndTime.IsDayTime() == false -> night")
+                T.assertTrue(dielNight.b > dielNight.r, "diel night has moonlit blue tint")
+
+                -- Flipping night -> day triggers a smooth 60s Dawn transition before settling into Day
+                liveDay = true
+                ns.Assets.OnDielCycleChanged(true, 100)
+                local midDawn = ns.Assets.GetDayNightState(nil, nil, 130)
+                T.assertEqual(midDawn.phase, "dawn", "midpoint of night->day flip is dawn")
+                T.assertTrue(midDawn.r > midDawn.b, "dawn transition has warm rose-amber glow")
+                local settledDay = ns.Assets.GetDayNightState(nil, nil, 170)
+                T.assertEqual(settledDay.phase, "day", "after 60s dawn settles into day")
+                T.assertEqual(settledDay.r, 1, "settled day is neutral 1.0")
+
+                -- Flipping day -> night via Hooks.HandleEvent("DIEL_CYCLE_CHANGED", false) starts Sunset -> Night
+                liveDay = false
+                ns.Hooks.HandleEvent("DIEL_CYCLE_CHANGED", false)
+                local midSunset = ns.Assets.GetDayNightState(nil, nil, 1700000030)
+                T.assertEqual(midSunset.phase, "sunset", "midpoint of day->night flip is sunset")
+                local settledNight = ns.Assets.GetDayNightState(nil, nil, 1700000070)
+                T.assertEqual(settledNight.phase, "night", "after 60s sunset settles into night")
+
+                -- Verify ShellUI outdoor vs indoor lighting & particles during in-world night
+                ns.Assets.ResetDielStateForTest()
+                liveDay = false
+                ns.Store.AdoptEgg("gryphon", "Luna", 1000)
+                ns.ShellUI.Init()
+                ns.ShellUI.SetBackdrop("forest")
+                local sf = _G.AzerotchiShellFrame
+                T.assertTrue(sf._screenBgTex.vertexColor ~= nil, "ShellUI sets vertex color on outdoor backdrop")
+                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "forest at night gets moonlit blue tint")
+                T.assertTrue(sf._skyStars[1].tex:IsShown(), "forest at night shows twinkling stars")
+                T.assertTrue(sf._skyFireflies[1].tex:IsShown(), "forest at night shows drifting fireflies")
+
+                -- Snow at night: tinted + stars, but no fireflies
+                ns.ShellUI.SetBackdrop("snow")
+                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "snow at night gets moonlit tint")
+                T.assertTrue(sf._skyStars[1].tex:IsShown(), "snow at night shows stars")
+                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "snow at night hides fireflies")
+
+                -- Inn at night: neutral 1,1,1 and no stars/fireflies
+                ns.ShellUI.SetBackdrop("inn")
+                T.assertEqual(sf._screenBgTex.vertexColor[1], 1, "inn stays neutral red")
+                T.assertEqual(sf._screenBgTex.vertexColor[3], 1, "inn stays neutral blue")
+                T.assertFalse(sf._skyStars[1].tex:IsShown(), "inn hides stars")
+                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "inn hides fireflies")
+
+                -- Disabling dayNightEnabled resets outdoor forest to neutral and hides particles
+                ns.ShellUI.SetBackdrop("forest")
+                ns.Store.GetSettings().dayNightEnabled = false
+                ns.ShellUI.Refresh()
+                T.assertEqual(sf._screenBgTex.vertexColor[1], 1, "disabled setting restores neutral red")
+                T.assertEqual(sf._screenBgTex.vertexColor[3], 1, "disabled setting restores neutral blue")
+                T.assertFalse(sf._skyStars[1].tex:IsShown(), "disabled setting hides stars")
+                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "disabled setting hides fireflies")
+
+                -- Empty shell OnUpdate still advances day/night lighting & open Wardrobe Casual preview updates via OnUpdate
+                ns.Store.GetSettings().dayNightEnabled = true
+                local activePet = ns.Store.GetActivePet()
+                if activePet then ns.Store.ReleasePet(activePet.id, 1100) end
+                ns.Assets.ResetDielStateForTest()
+                liveDay = true
+                ns.ShellUI.SetBackdrop("forest")
+                ns.WardrobeUI.Init()
+                ns.WardrobeUI.Show()
+                local wf = _G.AzerotchiWardrobeFrame
+                T.assertEqual(sf._screenBgTex.vertexColor[1], 1, "empty shell starts neutral in daytime")
+                T.assertEqual(wf._previewBgTex.vertexColor[1], 1, "open Casual Wardrobe preview starts neutral in daytime")
+                liveDay = false
+                ns.Assets.ResetDielStateForTest()
+                sf.scripts.OnUpdate(sf, 0.2)
+                wf.scripts.OnUpdate(wf, 0.3)
+                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "empty shell OnUpdate advances to night tint")
+                T.assertTrue(wf._previewBgTex.vertexColor[3] > wf._previewBgTex.vertexColor[1], "open Wardrobe OnUpdate advances Casual preview to night tint")
+
+                _G.C_DateAndTime = prevDateAndTime
+                _G.GetGameTime = prevGetGameTime
+                _G.issecretvalue = prevIsSecret
             end,
         },
     })
