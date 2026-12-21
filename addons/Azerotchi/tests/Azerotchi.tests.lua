@@ -2824,6 +2824,28 @@ return function(T)
                 T.assertEqual(n3, nil, "over-length name rejected")
                 T.assertEqual(e3, "too_long", "too_long error code")
 
+                -- UTF-8 character counting (12 Cyrillic chars = 24 bytes, still <= 20 chars)
+                local utf8Ok, utf8Err = ns.Store.ValidatePetName("Александрина")
+                T.assertEqual(utf8Err, nil, "12-char UTF-8 name passes 20-char limit")
+                T.assertEqual(utf8Ok, "Александрина", "UTF-8 name preserved intact")
+                local utf8Long, utf8LongErr = ns.Store.ValidatePetName("АлександринаАлександрина")
+                T.assertEqual(utf8Long, nil, "24-char UTF-8 name rejected as too_long")
+                T.assertEqual(utf8LongErr, "too_long", "over-length UTF-8 returns too_long")
+
+                -- C_StringUtil.StripHyperlinks receives stripNewlines=false so |n normalizes to a space consistently
+                local seenStripNewlines = nil
+                _G.C_StringUtil = {
+                    StripHyperlinks = function(text, _, _, stripNewlines)
+                        seenStripNewlines = stripNewlines
+                        return stripNewlines and text:gsub("|n", "") or text
+                    end,
+                }
+                local nlClean, nlErr = ns.Store.ValidatePetName("Pip|nBold")
+                T.assertEqual(seenStripNewlines, false, "StripHyperlinks called with stripNewlines=false")
+                T.assertEqual(nlErr, nil, "encoded newline name succeeds")
+                T.assertEqual(nlClean, "Pip Bold", "encoded newline normalized to space consistently")
+                _G.C_StringUtil = nil
+
                 local origSecret = _G.issecretvalue
                 _G.issecretvalue = function(v) return v == "secret-pet" end
                 local nSec, eSec = ns.Store.ValidatePetName("secret-pet")

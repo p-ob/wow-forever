@@ -377,6 +377,13 @@ function Store.GetActivePet(charKey)
     return Store.GetPet(petId)
 end
 
+---@param str string
+---@return integer
+local function utf8CharCount(str)
+    local _, count = str:gsub("[^\128-\191]", "")
+    return count
+end
+
 ---Sanitizes and validates a companion name using WoW's built-in hyperlink stripper and C_Club.ValidateText.
 ---@param rawName any
 ---@return string? cleanName
@@ -389,7 +396,8 @@ function Store.ValidatePetName(rawName)
 
     local cleaned = rawName
     if type(C_StringUtil) == "table" and type(C_StringUtil.StripHyperlinks) == "function" then
-        local ok, stripped = pcall(C_StringUtil.StripHyperlinks, cleaned, false, false, true, false, false)
+        -- Pass stripNewlines=false so |n is normalized to a space consistently with the fallback path below.
+        local ok, stripped = pcall(C_StringUtil.StripHyperlinks, cleaned, false, false, false, false, false)
         if ok and not isSecret(stripped) and type(stripped) == "string" then
             cleaned = stripped
         end
@@ -414,7 +422,7 @@ function Store.ValidatePetName(rawName)
         return nil, "empty", "Give your companion a name first!"
     end
 
-    if #cleaned > Store.MAX_NAME_LENGTH then
+    if utf8CharCount(cleaned) > Store.MAX_NAME_LENGTH then
         return nil, "too_long", "Companion name must be " .. tostring(Store.MAX_NAME_LENGTH) .. " characters or fewer."
     end
 
