@@ -7,6 +7,14 @@ local Store = {}
 ns.Store = Store
 
 Store.SCHEMA_VERSION = 1
+Store.MAX_LOG_ENTRIES = 80
+
+local VALID_LOG_KINDS = {
+    milestone = true,
+    mood = true,
+    care = true,
+    world = true,
+}
 
 ---@return number
 function Store.Now()
@@ -126,6 +134,13 @@ local function normalizeDB(db)
             if type(pet) == "table" then
                 if pet.paused == nil then
                     pet.paused = false
+                end
+                if type(pet.log) ~= "table" then
+                    pet.log = {}
+                else
+                    while #pet.log > Store.MAX_LOG_ENTRIES do
+                        table.remove(pet.log, 1)
+                    end
                 end
                 -- Migrate legacy Babies whose growthXP predates the 1-60 threshold tuning
                 -- so their displayed Baby progress bar is preserved instead of clamping to 0.
@@ -350,6 +365,10 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     end
     db.lastActivePetId = id
 
+    local spInfo = (speciesChoice ~= "mystery") and ns.Species.Get(speciesChoice) or nil
+    local eggReason = (speciesChoice == "mystery") and "Mystery Egg" or ((spInfo and spInfo.eggName) or "Companion Egg")
+    Store.AddLog(pet, "milestone", "Adopted as an egg", eggReason, ts)
+
     return pet
 end
 
@@ -475,6 +494,100 @@ function Store.TickActivePet(now, opts)
         faction = faction,
         resting = resting,
     })
+end
+
+---Appends a bounded, secret-safe journal entry to a pet's activity log.
+---@param pet? AzerotchiPet
+---@param kind? AzerotchiLogKind
+---@param text? any
+---@param reason? any
+---@param now? number
+---@param dedupeSec? number
+---@return boolean
+function Store.AddLog(pet, kind, text, reason, now, dedupeSec)
+    if type(pet) ~= "table" then
+        return false
+    end
+    if isSecret(text) or type(text) ~= "string" or text == "" then
+        return false
+    end
+
+    ---@type AzerotchiLogKind
+    local safeKind = (type(kind) == "string" and VALID_LOG_KINDS[kind]) and kind or "world"
+    ---@type string?
+    local safeReason = nil
+    if not isSecret(reason) and type(reason) == "string" and reason ~= "" then
+        safeReason = reason
+    end
+
+    local ts = math.floor(now or Store.Now())
+    if type(pet.log) ~= "table" then
+        pet.log = {}
+    end
+
+    if type(dedupeSec) == "number" and dedupeSec > 0 and #pet.log > 0 then
+        local last = pet.log[#pet.log]
+        if last and last.kind == safeKind and last.text == text and last.reason == safeReason then
+            if math.abs(ts - (last.at or 0)) < dedupeSec then
+                return false
+            end
+        end
+    end
+
+    pet.log[#pet.log + 1] = {
+        at = ts,
+        kind = safeKind,
+        text = text,
+        reason = safeReason,
+    }
+    while #pet.log > Store.MAX_LOG_ENTRIES do
+        table.remove(pet.log, 1)
+    end
+
+    if ns.JournalUI and ns.JournalUI.IsShown() and ns.JournalUI.GetPetId() == pet.id then
+        ns.JournalUI.Refresh()
+    end
+    return true
+end
+
+---Returns a pet's activity log entries ordered newest-first, optionally filtered.
+---@param pet? AzerotchiPet
+---@param filter? AzerotchiLogFilter
+---@return AzerotchiLogEntry[]
+function Store.GetLog(pet, filter)
+    ---@type AzerotchiLogEntry[]
+    local out = {}
+    if type(pet) ~= "table" or type(pet.log) ~= "table" then
+        return out
+    end
+    local f = filter or "all"
+    for i = #pet.log, 1, -1 do
+        local entry = pet.log[i]
+        if type(entry) == "table" then
+            local keep = (f == "all")
+                or (f == "milestone" and entry.kind == "milestone")
+                or (f == "mood_care" and (entry.kind == "mood" or entry.kind == "care"))
+                or (f == "world" and entry.kind == "world")
+            if keep then
+                out[#out + 1] = entry
+            end
+        end
+    end
+    return out
+end
+
+---Clears all activity log entries for a pet.
+---@param pet? AzerotchiPet
+---@return boolean
+function Store.ClearLog(pet)
+    if type(pet) ~= "table" then
+        return false
+    end
+    pet.log = {}
+    if ns.JournalUI and ns.JournalUI.IsShown() and ns.JournalUI.GetPetId() == pet.id then
+        ns.JournalUI.Refresh()
+    end
+    return true
 end
 
 ---@param now? number

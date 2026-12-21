@@ -50,20 +50,31 @@ end
 ---@param pet AzerotchiPet
 ---@return boolean becameGrumpy
 ---@return boolean recoveredGrumpy
+---@return string? grumpyReason
 local function updateGrumpyState(pet)
     local wasGrumpy = pet.isGrumpy == true
+    local grumpyReason = nil
     if wasGrumpy then
         if pet.fullness >= Sim.GRUMPY_EXIT_THRESHOLD and pet.mood >= Sim.GRUMPY_EXIT_THRESHOLD then
             pet.isGrumpy = false
         end
     else
-        if pet.fullness <= Sim.GRUMPY_ENTER_THRESHOLD or pet.mood <= Sim.GRUMPY_ENTER_THRESHOLD then
+        local lowFullness = pet.fullness <= Sim.GRUMPY_ENTER_THRESHOLD
+        local lowMood = pet.mood <= Sim.GRUMPY_ENTER_THRESHOLD
+        if lowFullness or lowMood then
             pet.isGrumpy = true
+            if lowFullness and lowMood then
+                grumpyReason = "Fullness and Mood dropped low"
+            elseif lowFullness then
+                grumpyReason = "Fullness dropped low"
+            else
+                grumpyReason = "Mood dropped low"
+            end
         end
     end
     local becameGrumpy = (not wasGrumpy) and pet.isGrumpy
     local recoveredGrumpy = wasGrumpy and (not pet.isGrumpy)
-    return becameGrumpy, recoveredGrumpy
+    return becameGrumpy, recoveredGrumpy, grumpyReason
 end
 
 ---@param pet AzerotchiPet
@@ -141,6 +152,7 @@ function Sim.CreatePet(opts)
             questing = 0,
             travel = 0,
         },
+        log = {},
     }
 end
 
@@ -188,6 +200,7 @@ end
 ---@return AzerotchiTickResult
 function Sim.TickPet(pet, now, opts)
     local fromStage = pet.stage
+    local fromMood = Sim.GetMoodState(pet)
     local lastTick = pet.lastTickAt or now
     local elapsed = now - lastTick
     if elapsed < 0 then
@@ -240,8 +253,9 @@ function Sim.TickPet(pet, now, opts)
     end
 
     pet.lastTickAt = now
-    local becameGrumpy, recoveredGrumpy = updateGrumpyState(pet)
+    local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
     local hatched, evolved = evaluateStage(pet, now, faction)
+    local toMood = Sim.GetMoodState(pet)
 
     ---@type AzerotchiTickResult
     return {
@@ -254,6 +268,10 @@ function Sim.TickPet(pet, now, opts)
         species = pet.species,
         becameGrumpy = becameGrumpy,
         recoveredGrumpy = recoveredGrumpy,
+        grumpyReason = grumpyReason,
+        fromMood = fromMood,
+        toMood = toMood,
+        moodChanged = (fromMood ~= toMood),
     }
 end
 
@@ -323,6 +341,7 @@ end
 ---@return AzerotchiTickResult
 function Sim.AddGrowthXP(pet, amount, category, now, faction)
     local fromStage = pet.stage
+    local fromMood = Sim.GetMoodState(pet)
     local ts = now or pet.lastTickAt or 0
     if amount > 0 then
         local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER or 1.0
@@ -334,7 +353,8 @@ function Sim.AddGrowthXP(pet, amount, category, now, faction)
     end
 
     local hatched, evolved = evaluateStage(pet, ts, faction)
-    local becameGrumpy, recoveredGrumpy = updateGrumpyState(pet)
+    local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
+    local toMood = Sim.GetMoodState(pet)
 
     ---@type AzerotchiTickResult
     return {
@@ -347,6 +367,10 @@ function Sim.AddGrowthXP(pet, amount, category, now, faction)
         species = pet.species,
         becameGrumpy = becameGrumpy,
         recoveredGrumpy = recoveredGrumpy,
+        grumpyReason = grumpyReason,
+        fromMood = fromMood,
+        toMood = toMood,
+        moodChanged = (fromMood ~= toMood),
     }
 end
 

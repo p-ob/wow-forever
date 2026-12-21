@@ -527,8 +527,25 @@ function Hooks.UpdateInstanceAndZone()
     end
 
     local transport = Hooks.ResolveTransport(subZoneText, zoneText)
-    state.onBoat = (transport == "boat")
-    state.onZeppelin = (transport == "zeppelin")
+    local nextBoat = (transport == "boat")
+    local nextZeppelin = (transport == "zeppelin")
+    local boardedBoat = nextBoat and not state.onBoat
+    local boardedZeppelin = nextZeppelin and not state.onZeppelin
+    state.onBoat = nextBoat
+    state.onZeppelin = nextZeppelin
+    if boardedBoat or boardedZeppelin then
+        local pet = ns.Store.GetActivePet()
+        if pet then
+            ns.Store.AddLog(
+                pet,
+                "world",
+                boardedBoat and "Set sail on a voyage" or "Boarded a zeppelin",
+                "Traveling across Azeroth",
+                ns.Store.Now(),
+                300
+            )
+        end
+    end
     syncPersistentVisual()
 
     local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance)
@@ -576,6 +593,8 @@ function Hooks.CheckPlayerAuras(now)
     local sawDrink = false
     local sawCampfire = false
     local sawSick = false
+    ---@type string?
+    local sickDispel = nil
 
     if type(C_UnitAuras.GetBuffDataByIndex) == "function" then
         for i = 1, 40 do
@@ -616,6 +635,7 @@ function Hooks.CheckPlayerAuras(now)
                 local dispel = debuff.dispelName
                 if not isSecret(dispel) and type(dispel) == "string" and SICKNESS_DISPEL_TYPES[dispel] then
                     sawSick = true
+                    sickDispel = dispel
                     break
                 end
             end
@@ -649,6 +669,14 @@ function Hooks.CheckPlayerAuras(now)
     end
 
     if canFeed or canDrink then
+        ns.Store.AddLog(
+            pet,
+            "world",
+            canFeed and "Shared a meal with you" or "Shared a drink with you",
+            "Eating & drinking together",
+            ts,
+            600
+        )
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         end
@@ -659,6 +687,11 @@ function Hooks.CheckPlayerAuras(now)
     if sawSick ~= state.isSick then
         state.isSick = sawSick
         persistentChanged = true
+        if sawSick then
+            ns.Store.AddLog(pet, "mood", "Feeling sick", "Caught a " .. (sickDispel or "harmful") .. " debuff", ts)
+        else
+            ns.Store.AddLog(pet, "mood", "Recovered from sickness", "Debuff cleared", ts)
+        end
     end
     if sawCampfire then
         if pet.stage == "egg" then
@@ -672,6 +705,7 @@ function Hooks.CheckPlayerAuras(now)
             local alreadyWarmed = ns.Sim.WarmEgg(pet, ts)
             if not alreadyWarmed then
                 ns.Print(pet.name .. " feels nice and toasty by the fire! Hatch speed doubled for 20 min.")
+                ns.Store.AddLog(pet, "world", "Warmed up by a campfire", "Toasty Egg: 2x hatch speed for 20 min", ts, 60)
                 awardGrowth(10, "questing", ts)
             end
         end
@@ -679,6 +713,9 @@ function Hooks.CheckPlayerAuras(now)
     if sawCampfire ~= state.atCampfire then
         state.atCampfire = sawCampfire
         persistentChanged = true
+        if sawCampfire and pet.stage ~= "egg" then
+            ns.Store.AddLog(pet, "world", "Rested by a campfire", "Cozy Fire warmth", ts, 600)
+        end
         if sawCampfire and (ts - state.lastCampfireAt) >= 30 then
             state.lastCampfireAt = ts
             pet.energy = ns.Sim.Clamp(pet.energy + 6, 0, 100)
@@ -699,6 +736,17 @@ function Hooks.TriggerDungeonClear(now)
     end
     local ts = now or ns.Store.Now()
     state.instanceCleared = true
+    local instReason = "Completed a dungeon"
+    if type(GetInstanceInfo) == "function" then
+        local ok, instName = pcall(GetInstanceInfo)
+        if ok and not isSecret(instName) and type(instName) == "string" and instName ~= "" then
+            instReason = "Cleared " .. instName
+        end
+    end
+    local pet = ns.Store.GetActivePet()
+    if pet then
+        ns.Store.AddLog(pet, "milestone", "Cheered a dungeon clear!", instReason, ts)
+    end
     adjustMood(20)
     awardGrowth(40, "combat", ts)
     triggerVisual("dungeon_clear", 6.0)
@@ -802,6 +850,7 @@ function Hooks.PollMovement(now)
     local ts = now or ns.Store.Now()
 
     local onTaxi = (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
+    local startedTaxi = onTaxi and not state.onTaxi
     local landedFromTaxi = state.onTaxi and not onTaxi
     local isSwimming = (type(IsSwimming) == "function" and IsSwimming() == true)
         or (type(IsSubmerged) == "function" and IsSubmerged() == true)
@@ -814,6 +863,10 @@ function Hooks.PollMovement(now)
     state.onTaxi = onTaxi
     state.isSwimming = isSwimming
     state.isStealthed = isStealthed
+
+    if startedTaxi then
+        ns.Store.AddLog(pet, "world", "Took a flight path", "Soaring through the skies", ts, 300)
+    end
 
     if persistentChanged then
         syncPersistentVisual()
@@ -866,6 +919,10 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     elseif event == "PLAYER_DEAD" then
         state.isDead = true
         state.isHearthing = false
+        local pet = ns.Store.GetActivePet()
+        if pet then
+            ns.Store.AddLog(pet, "mood", "Got frightened!", "You fell in battle", now, 30)
+        end
         adjustMood(-8)
         syncPersistentVisual()
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
@@ -873,6 +930,10 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         if state.isDead and not isPlayerDeadOrGhost() then
             state.isDead = false
             syncPersistentVisual()
+            local pet = ns.Store.GetActivePet()
+            if pet then
+                ns.Store.AddLog(pet, "mood", "Relieved!", "You resurrected", now, 30)
+            end
             adjustMood(6)
             triggerVisual("wave", 3.0)
         end
@@ -920,6 +981,13 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         awardGrowth(22, "questing", now)
         triggerVisual("quest_complete")
     elseif event == "PLAYER_LEVEL_UP" then
+        local lvlReason = (not isSecret(arg1) and type(arg1) == "number")
+            and ("Reached Level " .. tostring(arg1))
+            or "Ding!"
+        local pet = ns.Store.GetActivePet()
+        if pet then
+            ns.Store.AddLog(pet, "milestone", "Celebrated your level up!", lvlReason, now)
+        end
         adjustMood(20)
         awardGrowth(45, "questing", now)
         triggerVisual("level_up")
@@ -961,11 +1029,19 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         triggerVisual("boss_pull")
     elseif event == "ENCOUNTER_END" then
         local encounterID = arg1
+        local encounterName = _arg2
         local success = arg5
         if success == 1 then
             if type(encounterID) == "number" and Hooks.FINAL_BOSS_ENCOUNTERS[encounterID] then
                 Hooks.TriggerDungeonClear(now)
             else
+                local bossReason = (not isSecret(encounterName) and type(encounterName) == "string" and encounterName ~= "")
+                    and ("Defeated " .. encounterName)
+                    or "Defeated a boss"
+                local pet = ns.Store.GetActivePet()
+                if pet then
+                    ns.Store.AddLog(pet, "milestone", "Cheered a boss victory!", bossReason, now)
+                end
                 adjustMood(12)
                 awardGrowth(25, "combat", now)
                 triggerVisual("boss_kill")

@@ -16,6 +16,14 @@
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
+---@alias AzerotchiLogKind "milestone"|"mood"|"care"|"world"
+---@alias AzerotchiLogFilter "all"|"milestone"|"mood_care"|"world"
+
+---@class AzerotchiLogEntry
+---@field at integer
+---@field kind AzerotchiLogKind
+---@field text string
+---@field reason? string
 ---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
@@ -52,6 +60,7 @@
 ---@field hatchedAt? number
 ---@field adultAt? number
 ---@field weights AzerotchiMysteryWeights
+---@field log? AzerotchiLogEntry[]
 
 ---@class AzerotchiTickResult
 ---@field elapsed number
@@ -63,6 +72,10 @@
 ---@field species AzerotchiEggChoice
 ---@field becameGrumpy boolean
 ---@field recoveredGrumpy boolean
+---@field grumpyReason? string
+---@field fromMood? AzerotchiMoodState
+---@field toMood? AzerotchiMoodState
+---@field moodChanged? boolean
 
 ---@class AzerotchiSettings
 ---@field sharedPet boolean
@@ -132,6 +145,7 @@ AzerotchiDB = nil
 
 ---@class AzerotchiStoreModule
 ---@field SCHEMA_VERSION integer
+---@field MAX_LOG_ENTRIES integer
 ---@field Now fun(): number
 ---@field GetCharKey fun(): string
 ---@field Init fun(now?: number): AzerotchiDB
@@ -146,6 +160,9 @@ AzerotchiDB = nil
 ---@field SetSharedMode fun(enabled: boolean, now?: number, charKey?: string): boolean
 ---@field ActivateSessionPet fun(now?: number, charKey?: string): AzerotchiPet?
 ---@field TickActivePet fun(now?: number, opts?: { faction?: string, resting?: boolean, charKey?: string }): AzerotchiTickResult?
+---@field AddLog fun(pet?: AzerotchiPet, kind?: AzerotchiLogKind, text?: any, reason?: any, now?: number, dedupeSec?: number): boolean
+---@field GetLog fun(pet?: AzerotchiPet, filter?: AzerotchiLogFilter): AzerotchiLogEntry[]
+---@field ClearLog fun(pet?: AzerotchiPet): boolean
 ---@field Reset fun(now?: number): AzerotchiDB
 
 ---@class AzerotchiCommandsModule
@@ -311,6 +328,20 @@ AzerotchiDB = nil
 ---@field Toggle fun()
 ---@field IsShown fun(): boolean
 
+---@class AzerotchiJournalUIModule
+---@field Init fun()
+---@field FormatRelativeTime fun(entryAt: number, now?: number): string
+---@field SetFilter fun(filter: AzerotchiLogFilter)
+---@field GetFilter fun(): AzerotchiLogFilter
+---@field GetPetId fun(): string?
+---@field SetScrollOffset fun(offset: integer)
+---@field GetScrollOffset fun(): integer
+---@field Refresh fun()
+---@field Show fun(petId?: string)
+---@field Hide fun()
+---@field Toggle fun(petId?: string)
+---@field IsShown fun(): boolean
+
 ---@class AzerotchiSettingsUIModule
 ---@field Init fun()
 ---@field Refresh fun()
@@ -366,6 +397,7 @@ AzerotchiDB = nil
 ---@field RoamUI AzerotchiRoamUIModule
 ---@field AdoptionUI AzerotchiAdoptionUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule
+---@field JournalUI AzerotchiJournalUIModule
 ---@field SettingsUI AzerotchiSettingsUIModule
 ---@field Hooks AzerotchiHooksModule
 ---@field Commands AzerotchiCommandsModule

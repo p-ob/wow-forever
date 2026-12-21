@@ -11,25 +11,68 @@ function ns.Print(msg)
     end
 end
 
+---@param pet AzerotchiPet
+---@return string
+local function getDominantPlaystyle(pet)
+    local w = pet.weights or {}
+    local bestKey = "questing"
+    local bestVal = -1
+    local order = { "combat", "fishing", "questing", "travel" }
+    for i = 1, #order do
+        local k = order[i]
+        local v = w[k] or 0
+        if v > bestVal then
+            bestVal = v
+            bestKey = k
+        end
+    end
+    return bestKey
+end
+
 ---@param pet? AzerotchiPet
 ---@param result? AzerotchiTickResult
 function ns.OnPetUpdated(pet, result)
     local didHatch = false
     local didEvolve = false
     if pet and result then
+        local now = ns.Store and ns.Store.Now and ns.Store.Now() or nil
         if result.hatched then
             didHatch = true
             local info = ns.Species.Get(pet.species)
             local label = (info and info.name) or tostring(pet.species)
             ns.Print(pet.name .. " hatched into a baby " .. label .. "!")
+            if ns.Store and ns.Store.AddLog then
+                local hatchReason = pet.hatchedFromMystery
+                    and ("Mystery Egg (shaped by " .. getDominantPlaystyle(pet) .. ")")
+                    or "Reached 1,500 growth XP"
+                ns.Store.AddLog(pet, "milestone", "Hatched into a baby " .. label .. "!", hatchReason, now)
+            end
         elseif result.evolved then
             didEvolve = true
             local info = ns.Species.Get(pet.species)
             local label = (info and info.name) or tostring(pet.species)
             ns.Print(pet.name .. " grew into an adult " .. label .. "!")
+            if ns.Store and ns.Store.AddLog then
+                ns.Store.AddLog(pet, "milestone", "Evolved into an adult " .. label .. "!", "Reached 15,000 growth XP", now)
+            end
         end
         if result.becameGrumpy then
             ns.Print(pet.name .. " is feeling grumpy. Toss them a snack or a quick pet!")
+            if ns.Store and ns.Store.AddLog then
+                ns.Store.AddLog(pet, "mood", "Became grumpy", result.grumpyReason or "Needs attention", now)
+            end
+        elseif result.recoveredGrumpy then
+            if ns.Store and ns.Store.AddLog then
+                ns.Store.AddLog(pet, "mood", "Cheered up!", "Recovered from being grumpy", now)
+            end
+        elseif result.moodChanged and pet.stage ~= "egg" and ns.Store and ns.Store.AddLog then
+            if result.toMood == "happy" then
+                ns.Store.AddLog(pet, "mood", "Feeling happy", "Well-fed, rested, and cheerful", now, 300)
+            elseif result.toMood == "hungry" then
+                ns.Store.AddLog(pet, "mood", "Getting hungry", "Fullness dropped below 35%", now, 300)
+            elseif result.toMood == "sleepy" then
+                ns.Store.AddLog(pet, "mood", "Getting sleepy", "Energy dropped below 25%", now, 300)
+            end
         end
     end
     if ns.ShellUI then
@@ -89,6 +132,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.RoamUI then ns.RoamUI.Init() end
         if ns.AdoptionUI then ns.AdoptionUI.Init() end
         if ns.MenagerieUI then ns.MenagerieUI.Init() end
+        if ns.JournalUI then ns.JournalUI.Init() end
         if ns.SettingsUI then ns.SettingsUI.Init() end
         if ns.Hooks then ns.Hooks.Init() end
 

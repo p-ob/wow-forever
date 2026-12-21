@@ -150,6 +150,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/RoamUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/JournalUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/SettingsUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Hooks.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
@@ -1603,6 +1604,116 @@ return function(T)
                 T.assertEqual(migrated.growthXP, expectedXP, "legacy 50% Baby migrates to 50% of new Baby span")
                 local cur, target = ns2.Sim.GetStageProgress(migrated)
                 T.assertTrue(math.abs((cur / target) - 0.5) < 0.01, "migrated Baby displays 50% progress instead of clamping to 0")
+            end,
+        },
+        {
+            name = "Pet Journal ring buffer caps entries, deduplicates, guards secrets, and logs milestones/mood/sickness/world",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 1000000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("mystery", "Pip", 1000000)
+
+                -- Adoption milestone logged automatically
+                local initial = ns.Store.GetLog(pet)
+                T.assertEqual(#initial, 1, "adoption logs initial milestone")
+                T.assertEqual(initial[1].kind, "milestone", "adoption kind is milestone")
+                T.assertEqual(initial[1].reason, "Mystery Egg", "adoption records Mystery Egg reason")
+
+                -- Secret-value guard: secret text rejected; secret reason stripped safely
+                local secretMarker = {}
+                _G.issecretvalue = function(v) return v == secretMarker end
+                T.assertFalse(ns.Store.AddLog(pet, "world", secretMarker, "ok", 1000010), "rejects secret text")
+                T.assertTrue(ns.Store.AddLog(pet, "world", "Safe event", secretMarker, 1000010), "accepts safe text with secret reason stripped")
+                local afterSecret = ns.Store.GetLog(pet)
+                T.assertEqual(afterSecret[1].text, "Safe event", "safe text stored")
+                T.assertEqual(afterSecret[1].reason, nil, "secret reason stripped to nil")
+                _G.issecretvalue = nil
+
+                -- Dedupe suppresses identical rapid entries within window
+                T.assertTrue(ns.Store.AddLog(pet, "care", "Enjoyed a snack", "Manual care", 1000020, 600), "first snack logged")
+                T.assertFalse(ns.Store.AddLog(pet, "care", "Enjoyed a snack", "Manual care", 1000100, 600), "duplicate snack within 600s skipped")
+                T.assertTrue(ns.Store.AddLog(pet, "care", "Enjoyed a snack", "Manual care", 1000700, 600), "snack after 600s logged")
+
+                -- Hatching, grumpy reason, sickness/recovery, death/resurrect, level up, boss kill, dungeon clear
+                ns.Store.ClearLog(pet)
+                pet.weights.fishing = 50
+                local hatchRes = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_BABY_XP, "fishing", 1001000, "Alliance")
+                ns.OnPetUpdated(pet, hatchRes)
+                local logAfterHatch = ns.Store.GetLog(pet, "milestone")
+                T.assertEqual(#logAfterHatch, 1, "hatch logged as milestone")
+                T.assertTrue(string.find(logAfterHatch[1].reason or "", "fishing", 1, true) ~= nil, "Mystery hatch logs dominant playstyle")
+
+                -- Grumpy transition records exact low-fullness reason
+                pet.fullness = 20
+                pet.mood = 80
+                pet.lastTickAt = 1001000
+                local grumpyRes = ns.Sim.TickPet(pet, 1001060)
+                ns.OnPetUpdated(pet, grumpyRes)
+                T.assertTrue(grumpyRes.becameGrumpy, "pet became grumpy")
+                T.assertEqual(grumpyRes.grumpyReason, "Fullness dropped low", "grumpy reason identifies low fullness")
+                local moodLog = ns.Store.GetLog(pet, "mood_care")
+                T.assertEqual(moodLog[1].text, "Became grumpy", "grumpy logged")
+                T.assertEqual(moodLog[1].reason, "Fullness dropped low", "grumpy reason stored in log")
+
+                -- Sickness + recovery logs dispel type
+                local debuffs = { { dispelName = "Poison" } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function() return nil end,
+                    GetDebuffDataByIndex = function(_, idx) return debuffs[idx] end,
+                }
+                ns.Hooks.CheckPlayerAuras(1001100)
+                debuffs = {}
+                ns.Hooks.CheckPlayerAuras(1001200)
+                _G.C_UnitAuras = nil
+                local sickLog = ns.Store.GetLog(pet, "mood_care")
+                T.assertEqual(sickLog[1].text, "Recovered from sickness", "sickness recovery logged")
+                T.assertEqual(sickLog[2].text, "Feeling sick", "sickness logged")
+                T.assertEqual(sickLog[2].reason, "Caught a Poison debuff", "sickness logs Poison reason")
+
+                -- Death, Resurrect, Level Up, Boss Kill, Dungeon Clear
+                env.setNow(1001300)
+                _G.UnitIsDeadOrGhost = function() return true end
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                _G.UnitIsDeadOrGhost = function() return false end
+                ns.Hooks.HandleEvent("PLAYER_ALIVE")
+                ns.Hooks.HandleEvent("PLAYER_LEVEL_UP", 12)
+                ns.Hooks.HandleEvent("ENCOUNTER_END", 99999, "Hogger", 1, 5, 1)
+                _G.GetInstanceInfo = function() return "The Deadmines" end
+                ns.Hooks.TriggerDungeonClear(1001400)
+                _G.GetInstanceInfo = nil
+                _G.UnitIsDeadOrGhost = nil
+
+                local milestones = ns.Store.GetLog(pet, "milestone")
+                T.assertEqual(milestones[1].reason, "Cleared The Deadmines", "dungeon clear records instance name")
+                T.assertEqual(milestones[2].reason, "Defeated Hogger", "boss kill records encounter name")
+                T.assertEqual(milestones[3].reason, "Reached Level 12", "level up records player level")
+
+                -- JournalUI formatting, filtering, scrolling, and paused-pet viewing
+                T.assertEqual(ns.JournalUI.FormatRelativeTime(1001400, 1001420), "Just now", "<60s formats as Just now")
+                T.assertEqual(ns.JournalUI.FormatRelativeTime(1000000, 1000300), "5m ago", "5m ago format")
+                T.assertEqual(ns.JournalUI.FormatRelativeTime(1000000, 1007200), "2h ago", "2h ago format")
+                T.assertEqual(ns.JournalUI.FormatRelativeTime(1000000, 1100000), "Yesterday", "Yesterday format")
+                T.assertEqual(ns.JournalUI.FormatRelativeTime(1000000, 1300000), "3d ago", "3d ago format")
+
+                -- Ring buffer cap at MAX_LOG_ENTRIES (80)
+                for i = 1, 95 do
+                    ns.Store.AddLog(pet, "world", "Event #" .. tostring(i), "Loop", 1002000 + i)
+                end
+                local allAfterCap = ns.Store.GetLog(pet, "all")
+                T.assertEqual(#allAfterCap, ns.Store.MAX_LOG_ENTRIES, "log caps strictly at MAX_LOG_ENTRIES")
+                T.assertEqual(allAfterCap[1].text, "Event #95", "newest entry first")
+                T.assertEqual(allAfterCap[#allAfterCap].text, "Event #16", "oldest entries evicted cleanly")
+
+                ns.JournalUI.Show(pet.id)
+                T.assertTrue(ns.JournalUI.IsShown(), "JournalUI opens")
+                T.assertEqual(ns.JournalUI.GetPetId(), pet.id, "JournalUI tracks viewed petId")
+                ns.JournalUI.SetScrollOffset(10)
+                T.assertEqual(ns.JournalUI.GetScrollOffset(), 10, "JournalUI scrolls cleanly")
+                ns.JournalUI.SetFilter("world")
+                T.assertEqual(ns.JournalUI.GetFilter(), "world", "JournalUI filter switches")
+                T.assertEqual(ns.JournalUI.GetScrollOffset(), 0, "filter change resets scroll offset")
+                ns.JournalUI.Hide()
+                T.assertFalse(ns.JournalUI.IsShown(), "JournalUI hides")
             end,
         },
     })
