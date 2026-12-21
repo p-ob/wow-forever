@@ -29,6 +29,9 @@ JournalUI.lua
 BackdropUI.lua
 WardrobeUI.lua
 SettingsUI.lua
+Biomes.lua
+Loadout.lua
+Professions.lua
 Hooks.lua
 Commands.lua
 Init.lua

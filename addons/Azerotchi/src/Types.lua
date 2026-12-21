@@ -662,12 +662,29 @@ AzerotchiDB = nil
 ---@field GetWeatherState fun(overrideState?: { type?: any, kind?: AzerotchiWeatherKind, intensity?: number }): AzerotchiWeatherState
 ---@field GetBackdropAtmosphere fun(backdropId?: AzerotchiBackdropId): number, number, number, AzerotchiDayNightState, AzerotchiWeatherState, boolean
 
+---@class AzerotchiBiomesModule
+---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number, subZoneText?: string): AzerotchiBackdropId
+---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
+
+---@class AzerotchiLoadoutModule
+---@field Resolve fun(info?: table): AzerotchiReactionId
+---@field InspectPlayer fun(): AzerotchiReactionId
+
+---@class AzerotchiProfessionsModule
+---@field DISENCHANT_SPELL_ID integer
+---@field ResolveCrafting fun(spellID?: any, profOverride?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
+---@field ResolveGathering fun(spellID?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
+---@field ReadOpenProfessionInfo fun(): table?
+
 ---@class AzerotchiNS
 ---@field Events AzerotchiEventsModule
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
 ---@field Assets AzerotchiAssetsModule
 ---@field Environment AzerotchiEnvironmentModule
+---@field Biomes AzerotchiBiomesModule
+---@field Loadout AzerotchiLoadoutModule
+---@field Professions AzerotchiProfessionsModule
 ---@field Animator AzerotchiAnimatorModule
 ---@field Sound AzerotchiSoundModule
 ---@field Store AzerotchiStoreModule
