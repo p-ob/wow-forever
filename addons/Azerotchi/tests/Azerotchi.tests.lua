@@ -3391,6 +3391,7 @@ return function(T)
                 local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 1000)
                 pet.stage = "baby"
                 pet.species = "gryphon"
+                ns.ShellUI.Show()
 
                 -- Portal overlay UV coords exist
                 local pTex1, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("portal_1")

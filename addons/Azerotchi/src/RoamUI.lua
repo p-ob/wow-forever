@@ -556,6 +556,11 @@ function RoamUI.Contain(reason, now)
     end
     local playPortalReturn = wasOut and roamFrame ~= nil and reason ~= "no_pet" and reason ~= "egg"
     if playPortalReturn then
+        -- Redraw after ClearReaction so transient reaction overlays (e.g. wave) clear immediately
+        -- while any equipped cosmetic stays aligned and fades smoothly with the pet.
+        if animator and petTex then
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+        end
         state.portal = {
             dir = "in",
             elapsed = 0,
@@ -575,6 +580,7 @@ function RoamUI.Contain(reason, now)
         state.portal = nil
         if portalTex then portalTex:Hide() end
         if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+        if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
         if roamFrame then
             roamFrame:Hide()
         end

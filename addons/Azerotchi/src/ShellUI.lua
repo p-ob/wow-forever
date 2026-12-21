@@ -45,6 +45,19 @@ local pipMood = nil
 local badgeIconTex = nil
 local badgeLabel = nil
 
+local function clearShellPortal()
+    shellPortal = nil
+    if portalTex then
+        portalTex:Hide()
+    end
+    if petTex and petTex.SetAlpha then
+        petTex:SetAlpha(1)
+    end
+    if overlayTex and overlayTex.SetAlpha then
+        overlayTex:SetAlpha(1)
+    end
+end
+
 ---@param value number
 ---@return number r, number g, number b
 local function needColor(value)
@@ -838,6 +851,10 @@ local function buildShellFrame()
         end
     end)
 
+    f:SetScript("OnHide", function()
+        clearShellPortal()
+    end)
+
     f:Hide()
     return f
 end
@@ -1028,6 +1045,7 @@ end
 
 function ShellUI.Hide()
     userHidden = true
+    clearShellPortal()
     ShellUI.HideContextMenu()
     if shellFrame then shellFrame:Hide() end
     if badgeFrame then badgeFrame:Hide() end
@@ -1051,7 +1069,7 @@ end
 
 ---@param direction "out"|"in"
 function ShellUI.PlayPortalEffect(direction)
-    if not portalTex then
+    if not portalTex or not shellFrame or (shellFrame.IsShown and not shellFrame:IsShown()) then
         return
     end
     shellPortal = {
@@ -1110,8 +1128,7 @@ function ShellUI.Refresh()
         end
         if petTex then petTex:Hide() end
         if overlayTex then overlayTex:Hide() end
-        shellPortal = nil
-        if portalTex then portalTex:Hide() end
+        clearShellPortal()
         if emptyAdoptBtn then emptyAdoptBtn:Show() end
         if tumbleweedTex then tumbleweedTex:Show() end
         if nameText then nameText:SetText("") end
