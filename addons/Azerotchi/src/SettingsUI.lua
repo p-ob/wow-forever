@@ -12,7 +12,6 @@ local state = {
     panel = nil,
     categoryID = nil,
     registered = false,
-    chkShared = nil,
     chkContainedOnly = nil,
     chkAutoContain = nil,
     chkMinimized = nil,
@@ -160,16 +159,14 @@ local function buildCanvasPanel()
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     subtitle:SetText("Cozy WoW-native pocket companion settings. Manage your companions in the Menagerie.")
 
-    -- Section 1: Companion Mode
+    -- Section 1: Companion Ownership
     local secMode = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     secMode:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -64)
-    secMode:SetText("Companion Mode")
+    secMode:SetText("Companion Ownership")
 
-    state.chkShared = createCheckbox(p, PAD, -86, "Shared Account Pet (bring one companion across all characters)", function(checked)
-        ns.Store.SetSharedMode(checked)
-        if ns.ShellUI then ns.ShellUI.Refresh() end
-        if ns.MenagerieUI and ns.MenagerieUI.IsShown() then ns.MenagerieUI.Refresh() end
-    end)
+    local ownerNote = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ownerNote:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -86)
+    ownerNote:SetText("Companions are character-bound so each character raises their own buddy.")
 
     -- Section 2: Containment & Roaming
     local secContain = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -390,7 +387,6 @@ function SettingsUI.Refresh()
         return
     end
     local s = ns.Store.GetSettings()
-    if state.chkShared then state.chkShared.SetChecked(s.sharedPet) end
     if state.chkContainedOnly then state.chkContainedOnly.SetChecked(s.containedOnly) end
     if state.chkAutoContain then state.chkAutoContain.SetChecked(s.autoContainInCombat) end
     if state.chkMinimized then state.chkMinimized.SetChecked(s.minimized) end

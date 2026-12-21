@@ -317,49 +317,106 @@ return function(T)
         },
     })
 
-    T.suite("Azerotchi Account-Wide Menagerie & Per-Character Store", {
+    T.suite("Azerotchi Character-Bound Menagerie & Account Metadata Store", {
         {
-            name = "tracks separate active pets per character and pauses inactive pets with zero decay",
+            name = "binds companions to ownerChar, rejects cross-character activation, and pauses inactive pets with zero decay",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 10000 })
                 local p1 = ns.Store.AdoptEgg("gryphon", "Sky", 10000, "Arthas-Forever")
+                local p1b = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "Arthas-Forever")
                 local p2 = ns.Store.AdoptEgg("wyvern", "Fang", 10000, "Thrall-Forever")
                 p1.stage = "baby"
+                p1b.stage = "baby"
                 p2.stage = "baby"
 
-                T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, p1.id, "Arthas has Sky")
-                T.assertEqual(ns.Store.GetActivePet("Thrall-Forever").id, p2.id, "Thrall has Fang")
-                T.assertEqual(#ns.Store.ListPets(), 2, "account-wide Menagerie holds both pets")
+                T.assertEqual(p1.ownerChar, "Arthas-Forever", "Sky bound to Arthas")
+                T.assertEqual(p2.ownerChar, "Thrall-Forever", "Fang bound to Thrall")
+                T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, p1b.id, "Arthas active pet is Bloop")
+                T.assertEqual(ns.Store.GetActivePet("Thrall-Forever").id, p2.id, "Thrall active pet is Fang")
+                T.assertEqual(#ns.Store.ListPets("Arthas-Forever"), 2, "Arthas sees only his 2 companions")
+                T.assertEqual(#ns.Store.ListPets("Thrall-Forever"), 1, "Thrall sees only his 1 companion")
+                T.assertEqual(#ns.Store.ListAccountPets(), 3, "account-wide read-only roster holds all 3 pets with ownerChar metadata")
 
-                -- Advance 4 hours and tick ONLY Arthas's active pet.
+                -- Cross-character activation is rejected
+                T.assertFalse(ns.Store.SetActivePet(p2.id, env.getNow(), "Arthas-Forever"), "Arthas cannot activate Thrall's companion")
+
+                -- Advance 4 hours and tick ONLY Arthas's active pet (Bloop).
                 env.setNow(10000 + 4 * 3600)
                 ns.Store.TickActivePet(env.getNow(), { charKey = "Arthas-Forever", resting = false })
 
-                T.assertTrue(p1.fullness < 100, "active pet decayed over 4 hours")
-                T.assertEqual(p2.fullness, 100, "inactive pet paused with zero fullness decay")
-                T.assertEqual(p2.mood, 100, "inactive pet paused with zero mood decay")
+                T.assertTrue(p1b.fullness < 100, "active pet decayed over 4 hours")
+                T.assertEqual(p1.fullness, 100, "Arthas's paused pet has zero fullness decay")
+                T.assertEqual(p2.fullness, 100, "Thrall's pet has zero fullness decay")
 
-                -- Switching Arthas to Fang stamps Fang's lastTickAt so Fang experiences zero phantom decay.
-                local ok = ns.Store.SetActivePet(p2.id, env.getNow(), "Arthas-Forever")
-                T.assertTrue(ok, "switched active pet")
+                -- Switching Arthas back to Sky stamps Sky's lastTickAt so Sky experiences zero phantom decay.
+                local ok = ns.Store.SetActivePet(p1.id, env.getNow(), "Arthas-Forever")
+                T.assertTrue(ok, "Arthas switches to his own pet Sky")
                 ns.Store.TickActivePet(env.getNow(), { charKey = "Arthas-Forever" })
-                T.assertEqual(p2.fullness, 100, "newly switched pet has zero phantom decay")
+                T.assertEqual(p1.fullness, 100, "newly switched pet has zero phantom decay")
             end,
         },
         {
-            name = "supports toggling Shared Account Pet mode across characters",
+            name = "migrates legacy SavedVariables (sharedPet / missing ownerChar) cleanly without data loss",
             fn = function()
-                local ns = loadAzerotchi({ now = 5000 })
-                local p1 = ns.Store.AdoptEgg("whelpling", "Ember", 5000, "Jaina-Forever")
+                local ns = loadAzerotchi({ now = 5000, playerName = "Jaina", realmName = "Forever" })
+                local db = ns.Store.GetDB()
+                local legacyPetA = ns.Sim.CreatePet({ id = "pet-1", name = "Ember", species = "whelpling", now = 4000 })
+                local legacyPetB = ns.Sim.CreatePet({ id = "pet-2", name = "Frost", species = "gryphon", now = 4000 })
+                db.pets["pet-1"] = legacyPetA
+                db.pets["pet-2"] = legacyPetB
+                db.petOrder = { "pet-1", "pet-2" }
+                db.settings.sharedPet = true
+                db.sharedPetId = "pet-1"
+                db.activeByChar = {
+                    ["Arthas-Forever"] = "pet-1",
+                    ["Uther-Forever"] = "pet-1", -- duplicate pointer from shared era
+                }
 
-                ns.Store.SetSharedMode(true, 5000, "Jaina-Forever")
-                T.assertTrue(ns.Store.GetSettings().sharedPet, "shared mode enabled")
-                T.assertEqual(ns.Store.GetActivePet("Uther-Forever").id, p1.id, "other alt shares Ember")
+                ns.Store.Init(5000)
 
-                ns.Store.SetSharedMode(false, 5000, "Uther-Forever")
-                T.assertFalse(ns.Store.GetSettings().sharedPet, "shared mode disabled")
-                T.assertEqual(ns.Store.GetActivePet("Uther-Forever"), nil, "Uther has no per-char pet yet")
-                T.assertEqual(ns.Store.GetActivePet("Jaina-Forever").id, p1.id, "Jaina still has Ember")
+                T.assertEqual(db.settings.sharedPet, nil, "deprecated sharedPet setting cleared")
+                T.assertEqual(db.sharedPetId, nil, "deprecated sharedPetId cleared")
+                T.assertEqual(db.pets["pet-1"].ownerChar, "Arthas-Forever", "pet-1 migrated deterministically to Arthas-Forever")
+                T.assertEqual(db.pets["pet-2"].ownerChar, "Jaina-Forever", "unassigned pet-2 falls back to current character")
+                T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, "pet-1", "Arthas retains pet-1")
+                T.assertEqual(ns.Store.GetActivePet("Uther-Forever"), nil, "Uther's cross-character pointer cleared cleanly")
+
+                -- Copilot #296 regressions:
+                -- (a) Detached deep copies in ListAccountPets cannot mutate stored records
+                local snap = ns.Store.ListAccountPets()
+                snap[1].ownerChar = "Hacker-Forever"
+                snap[1].weights.combat = 9999
+                T.assertEqual(db.pets["pet-1"].ownerChar, "Arthas-Forever", "mutating ListAccountPets snapshot does not alter persisted ownerChar")
+                T.assertTrue(db.pets["pet-1"].weights.combat ~= 9999, "mutating nested weights in snapshot does not alter persisted pet")
+
+                -- (b) Empty activeByChar + legacy sharedPetId preserves active selection on resolved owner
+                local ns2 = loadAzerotchi({ now = 6000, playerName = "Thrall", realmName = "Forever" })
+                local db2 = ns2.Store.GetDB()
+                db2.pets["pet-9"] = ns2.Sim.CreatePet({ id = "pet-9", name = "Wolfie", species = "wyvern", now = 5000 })
+                db2.petOrder = { "pet-9" }
+                db2.settings.sharedPet = true
+                db2.sharedPetId = "pet-9"
+                db2.activeByChar = {}
+                ns2.Store.Init(6000)
+                T.assertEqual(db2.pets["pet-9"].ownerChar, "Thrall-Forever", "legacy shared pet claimed by current character")
+                T.assertEqual(ns2.Store.GetActivePet("Thrall-Forever").id, "pet-9", "empty activeByChar preserves legacy sharedPetId as active")
+
+                -- (c) Unavailable/secret UnitName at ADDON_LOADED defers fallback ownership until PLAYER_LOGIN
+                local ns3 = loadAzerotchi({ now = 7000, playerName = "", realmName = "" })
+                local db3 = ns3.Store.GetDB()
+                db3.pets["pet-10"] = ns3.Sim.CreatePet({ id = "pet-10", name = "Pip", species = "gryphon", now = 6500 })
+                db3.petOrder = { "pet-10" }
+                db3.sharedPetId = "pet-10"
+                db3.activeByChar = {}
+                _G.UnitName = function() return nil end
+                _G.GetRealmName = function() return nil end
+                ns3.Store.Init(7000)
+                T.assertEqual(db3.pets["pet-10"].ownerChar, nil, "defers fallback ownerChar when identity unavailable at ADDON_LOADED")
+                _G.UnitName = function() return "Sylvanas" end
+                _G.GetRealmName = function() return "Forever" end
+                local resumed = ns3.Store.ActivateSessionPet(7001)
+                T.assertEqual(db3.pets["pet-10"].ownerChar, "Sylvanas-Forever", "retries ownership migration on PLAYER_LOGIN once identity is ready")
+                T.assertEqual(resumed.id, "pet-10", "resumes migrated shared pet cleanly on login")
             end,
         },
         {
@@ -388,11 +445,11 @@ return function(T)
                 pA.stage = "baby"
                 pB.stage = "baby"
 
-                -- CharB enables shared mode (uses Fang), parking Sky.
-                ns.Store.SetSharedMode(true, 10000, "CharB-Forever")
-                -- 3 hours later, CharB disables shared mode.
+                -- CharB plays for 3 hours (parking Sky on CharA).
+                ns.Store.ActivateSessionPet(10000, "CharB-Forever")
                 env.setNow(10000 + 3 * 3600)
-                ns.Store.SetSharedMode(false, env.getNow(), "CharB-Forever")
+                ns.Store.TickActivePet(env.getNow(), { charKey = "CharB-Forever" })
+                pA.paused = true
 
                 -- CharA logs in after another 2 hours: Sky was paused, so zero decay on resume!
                 env.setNow(10000 + 5 * 3600)
@@ -720,8 +777,7 @@ return function(T)
                 ns.ShellUI.Refresh()
                 T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "evolve", "cleared outgoing reaction on switch")
 
-                -- Disabling shared mode on an alt with no pet resets empty shell cleanly
-                ns.Store.SetSharedMode(false, 60020, "NewAlt-Forever")
+                -- Switching to a brand-new alt with no pet resets empty shell cleanly
                 _G.UnitName = function() return "NewAlt" end
                 ns.Store.Init(60020)
                 ns.ShellUI.Refresh()
