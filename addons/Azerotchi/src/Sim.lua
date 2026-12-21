@@ -7,7 +7,8 @@ local Sim = {}
 ns.Sim = Sim
 
 -- Growth thresholds (Egg -> Baby -> Adult) — true Classic/Forever 1-60 journey pacing
-Sim.STAGE_BABY_XP = 2500
+-- (~1,500 XP ≈ Level 1 -> ~10 leaving starter zone; ~15,000 XP ≈ Level 50-60 Adult)
+Sim.STAGE_BABY_XP = 1500
 Sim.STAGE_ADULT_XP = 15000
 
 -- Campfire egg incubation buff (#268)
