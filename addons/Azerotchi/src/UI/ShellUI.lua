@@ -594,7 +594,10 @@ local function showShellTooltip(owner)
     elseif pet.stage == "baby" then
         GameTooltip:AddLine(string.format("Growth to Adult: %d%% (%d / %d XP)", pct, math.floor(prog), target), 0.72, 0.90, 1.0, true)
     else
-        GameTooltip:AddLine("Fully Grown Companion", 0.55, 0.92, 0.65, true)
+        local xpText = (ns.Milestones and ns.Milestones.FormatNumber)
+            and ns.Milestones.FormatNumber(pet.growthXP or 0)
+            or tostring(math.floor(pet.growthXP or 0))
+        GameTooltip:AddLine("Fully Grown Companion • " .. xpText .. " Lifetime XP", 0.55, 0.92, 0.65, true)
     end
     if ns.Sim.IsAnnoyed(pet, now) then
         local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))

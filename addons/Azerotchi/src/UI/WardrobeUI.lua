@@ -101,6 +101,33 @@ local function resolveActiveCombatPreview(pet)
     return cDef, (cDef and cDef.name) or tostring(choice)
 end
 
+---@param rar AzerotchiRarityDef
+---@return string
+local function mutedRarityHex(rar)
+    local r = math.floor(((rar.r * 0.55) + 0.24) * 255 + 0.5)
+    local g = math.floor(((rar.g * 0.55) + 0.24) * 255 + 0.5)
+    local b = math.floor(((rar.b * 0.55) + 0.24) * 255 + 0.5)
+    return string.format("ff%02x%02x%02x", math.min(255, r), math.min(255, g), math.min(255, b))
+end
+
+---@param def AzerotchiMilestoneDef
+---@return AzerotchiRarityDef
+local function getDefRarity(def)
+    if ns.Milestones and ns.Milestones.GetRarityDef then
+        return ns.Milestones.GetRarityDef(def)
+    end
+    return { id = "common", name = "Common", rank = 2, hex = "ffffffff", r = 1, g = 1, b = 1 }
+end
+
+---@param n integer
+---@return string
+local function formatNum(n)
+    if ns.Milestones and ns.Milestones.FormatNumber then
+        return ns.Milestones.FormatNumber(n)
+    end
+    return tostring(n)
+end
+
 local function showRowTooltip(entry)
     ---@type AzerotchiMilestoneDef?
     local def = entry and entry.def or nil
@@ -110,10 +137,11 @@ local function showRowTooltip(entry)
     local pet = ns.Store.GetActivePet()
     local unlocked = isDefUnlocked(def)
     local cur, target = ns.Milestones.GetProgress(def, pet)
+    local rar = getDefRarity(def)
 
     GameTooltip:SetOwner(entry.btn, "ANCHOR_RIGHT")
-    GameTooltip:SetText(def.cosmetic.name, 1, 0.88, 0.45)
-    GameTooltip:AddLine("Milestone: " .. def.name .. " (" .. def.category .. ")", 0.96, 0.84, 0.52, true)
+    GameTooltip:SetText(def.cosmetic.name, rar.r, rar.g, rar.b)
+    GameTooltip:AddLine("Milestone: " .. def.name .. " (" .. rar.name .. " • " .. def.category .. ")", 0.96, 0.84, 0.52, true)
     GameTooltip:AddLine(def.desc, 0.9, 0.9, 0.9, true)
     if unlocked then
         if currentMode == "casual" then
@@ -126,6 +154,16 @@ local function showRowTooltip(entry)
                 GameTooltip:AddLine("|cff6ee87aUnlocked! Click to wear out of combat.|r", 1, 1, 1, true)
             else
                 GameTooltip:AddLine("|cff6ee87aUnlocked account-wide! Adopt a companion to wear it.|r", 1, 1, 1, true)
+            end
+        elseif currentMode == "shell" then
+            local targetFinish = def.cosmetic.shellFinishId or "bronze"
+            local curFinish = ns.Store.GetEquippedShellFinish(pet)
+            if curFinish == targetFinish then
+                GameTooltip:AddLine("|cff6ee87aCurrently equipped shell finish. Click to reset to Heirloom Bronze.|r", 1, 1, 1, true)
+            elseif pet then
+                GameTooltip:AddLine("|cff6ee87aUnlocked! Click to apply this shell finish.|r", 1, 1, 1, true)
+            else
+                GameTooltip:AddLine("|cff6ee87aUnlocked account-wide! Adopt a companion to apply it.|r", 1, 1, 1, true)
             end
         else
             local cChoice = ns.Store.GetEquippedCombatCosmetic(pet)
@@ -143,7 +181,7 @@ local function showRowTooltip(entry)
             GameTooltip:AddLine("Earned by: " .. table.concat(earners, ", "), 0.72, 0.82, 0.96, true)
         end
     else
-        GameTooltip:AddLine("Progress: " .. tostring(cur) .. " / " .. tostring(target), 0.78, 0.78, 0.78, true)
+        GameTooltip:AddLine("Progress: " .. formatNum(cur) .. " / " .. formatNum(target), 0.78, 0.78, 0.78, true)
         GameTooltip:AddLine("|cffaaaaaaLocked — complete this milestone to unlock account-wide.|r", 1, 1, 1, true)
     end
     GameTooltip:Show()
@@ -208,12 +246,17 @@ local function createListRow(parent, slotIndex)
     hl:SetAllPoints(bg)
     hl:SetColorTexture(0.96, 0.80, 0.38, 0.14)
 
-    local iconSocket = btn:CreateTexture(nil, "BORDER")
-    iconSocket:SetSize(42, 42)
-    iconSocket:SetPoint("LEFT", btn, "LEFT", 8, 0)
+    local iconSocketBorder = btn:CreateTexture(nil, "BORDER")
+    iconSocketBorder:SetSize(44, 44)
+    iconSocketBorder:SetPoint("LEFT", btn, "LEFT", 7, 0)
+    iconSocketBorder:SetColorTexture(0.45, 0.36, 0.22, 0.85)
+
+    local iconSocket = btn:CreateTexture(nil, "ARTWORK")
+    iconSocket:SetSize(40, 40)
+    iconSocket:SetPoint("CENTER", iconSocketBorder, "CENTER", 0, 0)
     iconSocket:SetColorTexture(0.06, 0.05, 0.04, 0.96)
 
-    local icon = btn:CreateTexture(nil, "ARTWORK")
+    local icon = btn:CreateTexture(nil, "OVERLAY")
     icon:SetSize(36, 36)
     icon:SetPoint("CENTER", iconSocket, "CENTER", 0, 0)
 
@@ -245,6 +288,7 @@ local function createListRow(parent, slotIndex)
         btn = btn,
         bg = bg,
         border = border,
+        iconSocketBorder = iconSocketBorder,
         icon = icon,
         nameFS = nameFS,
         subFS = subFS,
@@ -334,7 +378,7 @@ local function buildFrame()
     countFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     countFS:SetPoint("RIGHT", headerBg, "RIGHT", -34, 0)
     countFS:SetJustifyH("RIGHT")
-    countFS:SetText("0 / 16 Unlocked")
+    countFS:SetText("0 / 22 Unlocked")
 
     -- ===== LEFT PANE: ICON TOGGLES, LIVE PREVIEW & SLOT CONTROLS =====
     casualIconBtn = createIconToggle(
@@ -761,7 +805,14 @@ function WardrobeUI.Refresh()
     end
 
     if summaryCasualValFS then
-        summaryCasualValFS:SetText(casualCosDef and ("|cffffe270" .. casualCosDef.name .. "|r") or "|cff888888None|r")
+        if casualCosDef then
+            local casMs = ns.Milestones.GetByCosmetic(casualCosDef.id)
+            local casRar = casMs and getDefRarity(casMs) or nil
+            local hex = (casRar and casRar.hex) or "ffffe270"
+            summaryCasualValFS:SetText("|c" .. hex .. casualCosDef.name .. "|r")
+        else
+            summaryCasualValFS:SetText("|cff888888None|r")
+        end
     end
     if summaryCombatValFS then
         if combatChoice == "none" then
@@ -769,11 +820,17 @@ function WardrobeUI.Refresh()
         elseif combatChoice == "auto" then
             summaryCombatValFS:SetText("|cff6ee87a" .. combatLabel .. "|r")
         else
-            summaryCombatValFS:SetText("|cffffe270" .. combatLabel .. "|r")
+            local comMs = combatCosDef and ns.Milestones.GetByCosmetic(combatCosDef.id) or nil
+            local comRar = comMs and getDefRarity(comMs) or nil
+            local hex = (comRar and comRar.hex) or "ffffe270"
+            summaryCombatValFS:SetText("|c" .. hex .. combatLabel .. "|r")
         end
     end
     if summaryShellValFS then
-        summaryShellValFS:SetText("|cffffe270" .. shellFinishDef.name .. "|r")
+        local shMs = shellFinishDef.cosmeticId and ns.Milestones.GetByCosmetic(shellFinishDef.cosmeticId) or nil
+        local shRar = shMs and getDefRarity(shMs) or nil
+        local hex = (shRar and shRar.hex) or "ffffe270"
+        summaryShellValFS:SetText("|c" .. hex .. shellFinishDef.name .. "|r")
     end
 
     -- Toggle left-pane action buttons
@@ -858,11 +915,15 @@ function WardrobeUI.Refresh()
                 entry.icon:SetTexCoord(u1, u2, v1, v2)
             end
 
+            local rar = getDefRarity(def)
             if unlocked then
                 if entry.icon.SetVertexColor then entry.icon:SetVertexColor(1, 1, 1, 1) end
                 entry.icon:SetAlpha(1.0)
+                if entry.iconSocketBorder then
+                    entry.iconSocketBorder:SetColorTexture(rar.r, rar.g, rar.b, 0.95)
+                end
                 local highlighted = isWearing or isAutoActive
-                entry.nameFS:SetText(highlighted and ("|cffffe270" .. def.cosmetic.name .. "|r") or def.cosmetic.name)
+                entry.nameFS:SetText("|c" .. rar.hex .. def.cosmetic.name .. "|r")
                 entry.subFS:SetText("|cffb8a484" .. def.name .. " • " .. def.category .. "|r")
                 if isWearing then
                     entry.statusFS:SetText("|cff6ee87a[Wearing]|r")
@@ -872,7 +933,7 @@ function WardrobeUI.Refresh()
                     entry.statusFS:SetText("|cffffd166Unlocked|r")
                 end
                 entry.barFill:SetSize(math.max(2, math.floor(entry.barMaxW * ratio + 0.5)), 8)
-                entry.barFill:SetColorTexture(highlighted and 0.36 or 0.84, highlighted and 0.82 or 0.66, highlighted and 0.42 or 0.24, 1)
+                entry.barFill:SetColorTexture(highlighted and 0.36 or rar.r, highlighted and 0.82 or rar.g, highlighted and 0.42 or rar.b, 0.95)
                 if highlighted then
                     entry.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
                     entry.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
@@ -883,11 +944,14 @@ function WardrobeUI.Refresh()
             else
                 if entry.icon.SetVertexColor then entry.icon:SetVertexColor(0.18, 0.18, 0.20, 1) end
                 entry.icon:SetAlpha(0.60)
-                entry.nameFS:SetText("|cff999999" .. def.cosmetic.name .. "|r")
-                entry.subFS:SetText("|cff777777" .. def.name .. " (" .. def.category .. ")|r")
-                entry.statusFS:SetText("|cffaaaaaa" .. tostring(cur) .. " / " .. tostring(target) .. "|r")
+                if entry.iconSocketBorder then
+                    entry.iconSocketBorder:SetColorTexture(rar.r * 0.55, rar.g * 0.55, rar.b * 0.55, 0.72)
+                end
+                entry.nameFS:SetText("|c" .. mutedRarityHex(rar) .. def.cosmetic.name .. "|r")
+                entry.subFS:SetText("|cff777777" .. def.name .. " • " .. rar.name .. "|r")
+                entry.statusFS:SetText("|cffaaaaaa" .. formatNum(cur) .. " / " .. formatNum(target) .. "|r")
                 entry.barFill:SetSize(math.max(2, math.floor(entry.barMaxW * ratio + 0.5)), 8)
-                entry.barFill:SetColorTexture(0.45, 0.58, 0.78, 0.9)
+                entry.barFill:SetColorTexture(rar.r * 0.75, rar.g * 0.75, rar.b * 0.75, 0.85)
                 entry.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.78)
                 entry.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.75)
             end

@@ -6,6 +6,47 @@ local _, ns = ...
 local Milestones = {}
 ns.Milestones = Milestones
 
+-- Classic WoW item-quality rarity tiers (#335).
+---@type table<AzerotchiMilestoneRarity, AzerotchiRarityDef>
+Milestones.RARITIES = {
+    poor = { id = "poor", name = "Poor", rank = 1, hex = "ff9d9d9d", r = 0.62, g = 0.62, b = 0.62 },
+    common = { id = "common", name = "Common", rank = 2, hex = "ffffffff", r = 1.00, g = 1.00, b = 1.00 },
+    uncommon = { id = "uncommon", name = "Uncommon", rank = 3, hex = "ff1eff00", r = 0.12, g = 1.00, b = 0.00 },
+    rare = { id = "rare", name = "Rare", rank = 4, hex = "ff0070dd", r = 0.00, g = 0.44, b = 0.87 },
+    epic = { id = "epic", name = "Epic", rank = 5, hex = "ffa335ee", r = 0.64, g = 0.21, b = 0.93 },
+    legendary = { id = "legendary", name = "Legendary", rank = 6, hex = "ffff8000", r = 1.00, g = 0.50, b = 0.00 },
+}
+
+---Resolves a rarity definition from either a rarity key or a milestone def table (defaults safely to `common`).
+---@param rarityOrDef? AzerotchiMilestoneRarity|AzerotchiMilestoneDef
+---@return AzerotchiRarityDef
+function Milestones.GetRarityDef(rarityOrDef)
+    local key = nil
+    if type(rarityOrDef) == "string" then
+        key = rarityOrDef
+    elseif type(rarityOrDef) == "table" and type(rarityOrDef.rarity) == "string" then
+        key = rarityOrDef.rarity
+    end
+    return (key and Milestones.RARITIES[key]) or Milestones.RARITIES.common
+end
+
+---Formats a non-negative integer with thousands separators (e.g. `50000` -> `"50,000"`).
+---@param n? number
+---@return string
+function Milestones.FormatNumber(n)
+    local num = math.floor(tonumber(n) or 0)
+    local s = tostring(num)
+    local out = s
+    while true do
+        local nextStr, count = string.gsub(out, "^(-?%d+)(%d%d%d)", "%1,%2")
+        out = nextStr
+        if count == 0 then
+            break
+        end
+    end
+    return out
+end
+
 -- Scalable, declarative Milestone & Wearable Cosmetic registry (#310).
 -- Adding a future milestone only requires appending an entry here and adding a 32x32 cell in Textures/cosmetics.tga.
 ---@type AzerotchiMilestoneDef[]
@@ -14,6 +55,7 @@ Milestones.CATALOG = {
         id = "merrymaker",
         name = "Merrymaker",
         category = "Seasonal",
+        rarity = "uncommon",
         desc = "Log in with a companion during Feast of Winter Veil (Dec 15 - Jan 2).",
         target = 1,
         holidayId = "winter_veil",
@@ -31,6 +73,7 @@ Milestones.CATALOG = {
         id = "all_grown_up",
         name = "All Grown Up",
         category = "Growth",
+        rarity = "rare",
         desc = "Raise a companion all the way to Adult (15,000 growth XP).",
         target = 1,
         cosmetic = {
@@ -50,6 +93,7 @@ Milestones.CATALOG = {
         id = "ding_60",
         name = "Ding! 60",
         category = "Leveling",
+        rarity = "epic",
         desc = "Reach Level 60 with your companion by your side.",
         target = 60,
         cosmetic = {
@@ -79,6 +123,7 @@ Milestones.CATALOG = {
         id = "world_explorer",
         name = "World Explorer",
         category = "Exploration",
+        rarity = "rare",
         desc = "Discover all 9 collectible Azeroth travel backdrops.",
         target = 9,
         cosmetic = {
@@ -101,6 +146,7 @@ Milestones.CATALOG = {
         id = "loremaster_helper",
         name = "Loremaster's Helper",
         category = "Questing",
+        rarity = "epic",
         desc = "Turn in 500 quests alongside your companion.",
         target = 500,
         statKey = "quests",
@@ -117,6 +163,7 @@ Milestones.CATALOG = {
         id = "dungeon_delver",
         name = "Dungeon Delver",
         category = "Dungeons",
+        rarity = "rare",
         desc = "Clear 25 dungeons with your companion.",
         target = 25,
         statKey = "dungeons",
@@ -134,6 +181,7 @@ Milestones.CATALOG = {
         id = "salty_sidekick",
         name = "Salty Sidekick",
         category = "Fishing",
+        rarity = "rare",
         desc = "Catch 300 fish together on your travels.",
         target = 300,
         statKey = "fish",
@@ -150,6 +198,7 @@ Milestones.CATALOG = {
         id = "master_artisan",
         name = "Master Artisan",
         category = "Professions",
+        rarity = "rare",
         desc = "Complete 250 crafting sessions together.",
         target = 250,
         statKey = "crafts",
@@ -166,6 +215,7 @@ Milestones.CATALOG = {
         id = "you_no_take_candle",
         name = "You No Take Candle!",
         category = "Gathering",
+        rarity = "epic",
         desc = "Gather 350 nodes (Mining, Herbalism, or Skinning).",
         target = 350,
         statKey = "gathers",
@@ -183,6 +233,7 @@ Milestones.CATALOG = {
         id = "hearth_and_home",
         name = "Hearth & Home",
         category = "Cozy",
+        rarity = "uncommon",
         desc = "Share 150 meals/drinks or 50 Basic Campfire rests together.",
         target = 150,
         cosmetic = {
@@ -205,6 +256,7 @@ Milestones.CATALOG = {
         id = "combat_vanguard",
         name = "Vanguard's Mettle",
         category = "Combat",
+        rarity = "uncommon",
         desc = "Finish 25 combats as a Tank or with a shield equipped.",
         target = 25,
         statKey = "combat_tank",
@@ -223,6 +275,7 @@ Milestones.CATALOG = {
         id = "combat_mender",
         name = "Mender's Grace",
         category = "Combat",
+        rarity = "uncommon",
         desc = "Finish 25 combats in a Healer role.",
         target = 25,
         statKey = "combat_healer",
@@ -241,6 +294,7 @@ Milestones.CATALOG = {
         id = "combat_scholar",
         name = "Arcane Scholar",
         category = "Combat",
+        rarity = "uncommon",
         desc = "Finish 25 combats as a Spellcaster.",
         target = 25,
         statKey = "combat_caster",
@@ -259,6 +313,7 @@ Milestones.CATALOG = {
         id = "combat_sharpshooter",
         name = "Sharpshooter's Mark",
         category = "Combat",
+        rarity = "uncommon",
         desc = "Finish 25 combats as a Hunter or ranged fighter.",
         target = 25,
         statKey = "combat_hunter",
@@ -277,6 +332,7 @@ Milestones.CATALOG = {
         id = "combat_twin_blades",
         name = "Twin Blades",
         category = "Combat",
+        rarity = "uncommon",
         desc = "Finish 25 combats while dual-wielding.",
         target = 25,
         statKey = "combat_dualwield",
@@ -295,6 +351,7 @@ Milestones.CATALOG = {
         id = "combat_heavy_hitter",
         name = "Heavy Hitter",
         category = "Combat",
+        rarity = "uncommon",
         desc = "Finish 25 combats wielding a two-handed weapon.",
         target = 25,
         statKey = "combat_twohand",
@@ -309,11 +366,53 @@ Milestones.CATALOG = {
             overlaySize = 36,
         },
     },
+    -- ===== POST-ADULT ELDER / PRESTIGE XP MILESTONES (#326) =====
+    {
+        id = "seasoned_companion",
+        name = "Seasoned Companion",
+        category = "Prestige",
+        rarity = "epic",
+        desc = "Accumulate 50,000 lifetime growth XP alongside your companion.",
+        target = 50000,
+        cosmetic = {
+            id = "elder_starlight",
+            name = "Elder Starlight Halo",
+            slot = "any",
+            cell = 10,
+            overlayX = 0,
+            overlayY = 25,
+            overlaySize = 36,
+        },
+        evaluator = function(pet)
+            return math.floor((pet and pet.growthXP) or 0)
+        end,
+    },
+    {
+        id = "living_legend",
+        name = "Living Legend",
+        category = "Prestige",
+        rarity = "legendary",
+        desc = "Accumulate 150,000 lifetime growth XP alongside your companion.",
+        target = 150000,
+        cosmetic = {
+            id = "legend_solar_crown",
+            name = "Living Legend's Solar Diadem",
+            slot = "any",
+            cell = 11,
+            overlayX = 0,
+            overlayY = 25,
+            overlaySize = 36,
+        },
+        evaluator = function(pet)
+            return math.floor((pet and pet.growthXP) or 0)
+        end,
+    },
     -- ===== UNLOCKABLE SHELL FINISHES (#321) =====
     {
         id = "finish_stormwind",
         name = "Stormwind Silver",
         category = "Shell",
+        rarity = "rare",
         desc = "Complete 100 quests with a companion to forge the Stormwind Silver & Sapphire locket.",
         target = 100,
         statKey = "quests",
@@ -328,6 +427,7 @@ Milestones.CATALOG = {
         id = "finish_orgrimmar",
         name = "Orgrimmar Iron",
         category = "Shell",
+        rarity = "rare",
         desc = "Clear 25 dungeons with a companion to forge the Orgrimmar Iron & Crimson locket.",
         target = 25,
         statKey = "dungeons",
@@ -342,6 +442,7 @@ Milestones.CATALOG = {
         id = "finish_dalaran",
         name = "Dalaran Arcane",
         category = "Shell",
+        rarity = "rare",
         desc = "Craft 100 profession items with a companion to enchant the Dalaran Arcane Violet locket.",
         target = 100,
         statKey = "crafts",
@@ -356,6 +457,7 @@ Milestones.CATALOG = {
         id = "finish_emerald",
         name = "Emerald Grove",
         category = "Shell",
+        rarity = "rare",
         desc = "Discover all 7 outdoor Azerothian biomes to weave the Emerald Grove locket.",
         target = 7,
         evaluator = function()
@@ -508,24 +610,27 @@ local function tryAward(milestoneDef, pet, now)
     local ts = now or ns.Store.Now()
     local newlyForChar, newlyForAccount = ns.Store.UnlockMilestone(milestoneDef.id, pet, ts)
     if newlyForChar then
+        local rar = Milestones.GetRarityDef(milestoneDef)
         local rewardName = milestoneDef.cosmetic and milestoneDef.cosmetic.name or milestoneDef.name
+        local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
+        local coloredReward = "|c" .. rar.hex .. rewardName .. "|r"
         ns.Store.AddLog(
             pet,
             "milestone",
-            "Earned Milestone: " .. milestoneDef.name .. "!",
-            "Unlocked " .. rewardName .. " in Wardrobe",
+            "Earned " .. rar.name .. " Milestone: " .. coloredName .. "!",
+            "Unlocked " .. coloredReward .. " in Wardrobe",
             ts
         )
         if newlyForAccount then
             ns.Print(
-                "Milestone unlocked: |cffffd233" .. milestoneDef.name .. "|r! "
-                    .. rewardName .. " is now available in your Wardrobe."
+                rar.name .. " milestone unlocked: " .. coloredName .. "! "
+                    .. coloredReward .. " is now available in your Wardrobe."
             )
             if ns.Sound then
                 ns.Sound.Play("fanfare", { milestone = true, now = ts })
             end
         else
-            ns.Print(pet.name .. " also earned the |cffffd233" .. milestoneDef.name .. "|r milestone!")
+            ns.Print(pet.name .. " also earned the " .. coloredName .. " milestone!")
         end
         if ns.Events then
             ns.Events.Emit("OnMilestoneUnlocked", pet, milestoneDef, newlyForAccount, ts)
@@ -628,6 +733,14 @@ function Milestones.RegisterSubscribers()
     end)
 
     E.On("OnHolidayActive", function(pet, _, ts)
+        Milestones.EvaluateAll(pet, ts)
+    end)
+
+    E.On("OnCare", function(pet, _, ts)
+        Milestones.EvaluateAll(pet, ts)
+    end)
+
+    E.On("OnBossKill", function(pet, _, ts)
         Milestones.EvaluateAll(pet, ts)
     end)
 

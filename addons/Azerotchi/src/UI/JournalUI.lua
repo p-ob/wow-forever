@@ -170,6 +170,7 @@ function JournalUI.Init()
     subFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subFS:SetPoint("BOTTOMLEFT", petIcon, "BOTTOMRIGHT", 8, 0)
     subFS:SetJustifyH("LEFT")
+    frame._subFS = subFS
 
     ns.ThemeUI.CreateCloseButton(frame, headerBg, function()
         JournalUI.Hide()
@@ -307,6 +308,12 @@ function JournalUI.Refresh()
     if subFS then
         local countLabel = (totalAll == 1) and "1 entry" or (tostring(totalAll) .. " entries")
         local stageLabel = (pet.stage == "egg") and "Egg" or ((pet.stage == "adult") and "Adult" or "Baby")
+        if pet.stage == "adult" and (pet.growthXP or 0) > ns.Sim.STAGE_ADULT_XP then
+            local xpStr = (ns.Milestones and ns.Milestones.FormatNumber)
+                and ns.Milestones.FormatNumber(pet.growthXP)
+                or tostring(math.floor(pet.growthXP or 0))
+            stageLabel = "Adult (" .. xpStr .. " XP)"
+        end
         subFS:SetText("|cffd2bfa0" .. spName .. " • " .. stageLabel .. " • " .. countLabel .. "|r")
     end
 
