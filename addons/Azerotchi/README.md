@@ -2,6 +2,24 @@
 
 A cozy, 2D pocket companion for **World of Warcraft: Forever** that grows from an Egg to a Baby to an Adult alongside your adventures.
 
+![Azerotchi 11-Species Roster & Heirloom Shell](art/gallery/01-species-roster.png)
+
+## Gallery
+
+| Living-World Adventures | Role-Matched Combat Outfits |
+| :---: | :---: |
+| ![Adventure Scenes](art/gallery/02-adventure-scenes.gif) | ![Combat Outfits](art/gallery/03-combat-outfits.gif) |
+| *Crafting, dining, campfires & soaring flight* | *Equips role & weapon-matched gear on pull* |
+
+| Professions & Gathering | Discoverable Azeroth Scenery |
+| :---: | :---: |
+| ![Professions & Gathering](art/gallery/04-professions-and-gathering.gif) | ![Travel Backdrops](art/gallery/05-travel-backdrops.png) |
+| *Side-profile workshops & gathering* | *9 iconic biomes unlocked as you explore* |
+
+**Seasonal Themes & Empty Shell**
+
+![Feast of Winter Veil & Empty Shell](art/gallery/06-seasonal-and-empty.gif)
+
 ## What You Can Do
 
 - **Adopt an Egg:** Choose from 11 Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**) plus **Whelpling** and **Murloc**—or pick a **Mystery Egg** that hatches based on how you play.
