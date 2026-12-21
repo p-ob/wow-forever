@@ -268,15 +268,6 @@ function buildShell() {
       }
     }
   }
-  // Forged collar mount with inset crimson hearth gem
-  c.rect(114, 27, 28, 12, OUTLINE);
-  c.rect(116, 28, 24, 10, BRONZE_DARK);
-  c.rect(118, 29, 20, 7, BRONZE_MID);
-  c.rect(120, 30, 16, 2, BRONZE_BRIGHT);
-  c.rect(124, 30, 8, 6, OUTLINE);
-  c.rect(125, 31, 6, 4, GEM_DARK);
-  c.rect(126, 31, 4, 3, GEM_MID);
-  c.rect(126, 31, 2, 1, GEM_BRIGHT);
 
   // Egg-shaped heirloom casing (wider below center, riveted antique bronze rim & dark oiled leather body)
   for (let y = 32; y <= 248; y++) {
@@ -327,6 +318,16 @@ function buildShell() {
       }
     }
   }
+
+  // Forged collar mount with inset crimson hearth gem (drawn after casing so top rim never overwrites the gem)
+  c.rect(114, 27, 28, 12, OUTLINE);
+  c.rect(116, 28, 24, 10, BRONZE_DARK);
+  c.rect(118, 29, 20, 7, BRONZE_MID);
+  c.rect(120, 30, 16, 2, BRONZE_BRIGHT);
+  c.rect(124, 30, 8, 6, OUTLINE);
+  c.rect(125, 31, 6, 4, GEM_DARK);
+  c.rect(126, 31, 4, 3, GEM_MID);
+  c.rect(126, 31, 2, 1, GEM_BRIGHT);
 
   // 4 forged brass rivets set into the diagonal bronze rim quadrants
   const rivets = [

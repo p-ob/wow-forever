@@ -30,6 +30,17 @@ ThemeUI.PALETTE = {
 
 local P = ThemeUI.PALETTE
 
+---@param btn any
+---@param bg any
+local function applyPushedFeedback(btn, bg)
+    if btn and btn.SetPushedTexture then
+        local pushed = btn:CreateTexture(nil, "OVERLAY")
+        pushed:SetAllPoints(bg)
+        pushed:SetColorTexture(0, 0, 0, 0.28)
+        btn:SetPushedTexture(pushed)
+    end
+end
+
 ---@param parent any
 ---@param point string
 ---@param x number
@@ -134,6 +145,8 @@ function ThemeUI.ApplyCardChrome(card, isMystery)
     sheen:SetHeight(1)
     sheen:SetColorTexture(1, 0.90, 0.65, 0.08)
 
+    applyPushedFeedback(card, bg)
+
     return bg, border
 end
 
@@ -159,6 +172,8 @@ function ThemeUI.CreateCloseButton(parent, headerAnchor, onClose)
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(bg)
     hl:SetColorTexture(1, 0.85, 0.45, 0.25)
+
+    applyPushedFeedback(btn, bg)
 
     local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
@@ -211,6 +226,8 @@ function ThemeUI.CreateButton(parent, w, h, label, variant, onClick)
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(bg)
     hl:SetColorTexture(P.hoverGold[1], P.hoverGold[2], P.hoverGold[3], P.hoverGold[4])
+
+    applyPushedFeedback(btn, bg)
 
     local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     txt:SetPoint("CENTER", btn, "CENTER", 0, 0)

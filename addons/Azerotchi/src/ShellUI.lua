@@ -332,23 +332,18 @@ function ShellUI.ToggleContextMenu(anchorFrame)
     }
 
     local rowH = 22
-    local menuW = 172
-    local topOffset = 29
+    local rowGap = 2
+    local menuW = 176
+    local topOffset = 31
     for i = 1, #items do
         local row = contextMenuRows[i]
         if not row then
-            row = CreateFrame("Button", nil, menu)
-            row:SetSize(menuW - 12, rowH)
-            row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, -(topOffset + (i - 1) * rowH))
-
-            local hl = row:CreateTexture(nil, "HIGHLIGHT")
-            hl:SetAllPoints(row)
-            hl:SetColorTexture(0.95, 0.80, 0.36, 0.22)
-
-            local txt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            txt:SetPoint("LEFT", row, "LEFT", 6, 0)
-            txt:SetJustifyH("LEFT")
-            row._label = txt
+            row = ns.ThemeUI.CreateButton(menu, menuW - 14, rowH, "", "default")
+            row:SetPoint("TOPLEFT", menu, "TOPLEFT", 7, -(topOffset + (i - 1) * (rowH + rowGap)))
+            row._txt:ClearAllPoints()
+            row._txt:SetPoint("LEFT", row, "LEFT", 8, 0)
+            row._txt:SetJustifyH("LEFT")
+            row._label = row._txt
             contextMenuRows[i] = row
         end
         local item = items[i]
@@ -364,7 +359,7 @@ function ShellUI.ToggleContextMenu(anchorFrame)
         contextMenuRows[i]:Hide()
     end
 
-    menu:SetSize(menuW, topOffset + (#items * rowH) + 8)
+    menu:SetSize(menuW, topOffset + (#items * (rowH + rowGap)) + 6)
     menu:ClearAllPoints()
     if anchorFrame and anchorFrame.GetPoint then
         local aw = (anchorFrame.GetWidth and anchorFrame:GetWidth()) or 0
@@ -909,7 +904,7 @@ function ShellUI.Refresh()
         if badgeIconTex then
             local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("badge_egg")
             if oTex then
-                badgeIconTex:SetTexture(oTex)
+                badgeIconTex:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
                 badgeIconTex:SetTexCoord(ou1, ou2, ov1, ov2)
             end
         end
@@ -1012,14 +1007,14 @@ function ShellUI.Refresh()
     if badgeIconTex then
         if pet.stage == "egg" then
             local eTex, eu1, eu2, ev1, ev2 = ns.Assets.GetEggTexCoords(pet.species, 1)
-            badgeIconTex:SetTexture(eTex)
+            badgeIconTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
             badgeIconTex:SetTexCoord(eu1, eu2, ev1, ev2)
         else
             local sp = (pet.species == "mystery") and "gryphon" or pet.species
             ---@cast sp AzerotchiSpeciesId
             local st = (pet.stage == "adult") and "adult" or "baby"
             local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
-            badgeIconTex:SetTexture(pTex)
+            badgeIconTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
             badgeIconTex:SetTexCoord(pu1, pu2, pv1, pv2)
         end
     end
