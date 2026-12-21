@@ -39,6 +39,10 @@ Hooks.TRIGGER_CHANCE = {
     falling = 0.65,
 }
 
+-- Minimum continuous airborne duration (seconds) before an unprotected fall scares the pet.
+-- A standard WoW spacebar jump lasts ~0.8s, so >= 1.2s ignores town hops & steps while catching real falls.
+Hooks.FALL_PANIC_MIN_SECONDS = 1.2
+
 ---@param chance number
 ---@return boolean
 function Hooks.RollChance(chance)
@@ -105,6 +109,28 @@ local HEARTHSTONE_SPELLS = {
     [39937] = true, -- There's No Place Like Home
 }
 
+-- Classic & WoW: Forever slow-fall / glide spells & buff name keywords (e.g., Skyborne graceful fall, Slow Fall, Levitate, Parachute).
+local SLOW_FALL_SPELLS = {
+    [130] = true,    -- Slow Fall (Mage)
+    [1706] = true,   -- Levitate (Priest)
+    [12438] = true,  -- Parachute
+    [126389] = true, -- Goblin Glider
+    [131347] = true, -- Glide
+}
+
+local SLOW_FALL_PATTERNS = {
+    "slow fall",
+    "levitate",
+    "parachute",
+    "glide",
+    "graceful",
+    "featherfall",
+    "feather fall",
+    "safe fall",
+    "updraft",
+    "windwalk",
+}
+
 local BOAT_SUBZONE_PATTERNS = {
     "maiden's virtue",
     "the bravery",
@@ -137,6 +163,9 @@ local state = {
     onTaxi = false,
     onBoat = false,
     onZeppelin = false,
+    isGliding = false,
+    hasSlowFallBuff = false,
+    fallingSince = nil,
     isSwimming = false,
     isSubmerged = false,
     isStealthed = false,
@@ -185,6 +214,28 @@ local function getPlayerFaction()
         end
     end
     return nil
+end
+
+---@param lowerName string
+---@return boolean
+local function isSlowFallBuffName(lowerName)
+    for i = 1, #SLOW_FALL_PATTERNS do
+        if string.find(lowerName, SLOW_FALL_PATTERNS[i], 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+---@return boolean
+local function isEngineGliding()
+    if type(C_PlayerInfo) == "table" and type(C_PlayerInfo.GetGlidingInfo) == "function" then
+        local ok, gliding = pcall(C_PlayerInfo.GetGlidingInfo)
+        if ok and not isSecret(gliding) and gliding == true then
+            return true
+        end
+    end
+    return false
 end
 
 ---@return boolean
@@ -449,7 +500,7 @@ function Hooks.GetPersistentReaction()
     if state.isDead then
         return "death"
     end
-    if (state.onTaxi or state.onZeppelin) and not isEgg then
+    if (state.onTaxi or state.onZeppelin or state.isGliding) and not isEgg then
         return "flight"
     end
     if state.isSick then
@@ -591,6 +642,7 @@ function Hooks.CheckPlayerAuras(now)
     local sawFood = false
     local sawDrink = false
     local sawCampfire = false
+    local sawSlowFall = false
     local sawSick = false
     ---@type string?
     local sickDispel = nil
@@ -603,14 +655,21 @@ function Hooks.CheckPlayerAuras(now)
             end
             if not isSecret(aura) and type(aura) == "table" then
                 local spellId = aura.spellId
-                if not isSecret(spellId) and spellId == COZY_FIRE_SPELL_ID then
-                    sawCampfire = true
+                if not isSecret(spellId) and type(spellId) == "number" then
+                    if spellId == COZY_FIRE_SPELL_ID then
+                        sawCampfire = true
+                    end
+                    if SLOW_FALL_SPELLS[spellId] then
+                        sawSlowFall = true
+                    end
                 end
                 local name = aura.name
                 if not isSecret(name) and type(name) == "string" then
                     local lower = string.lower(name)
                     if string.find(lower, "cozy fire", 1, true) then
                         sawCampfire = true
+                    elseif isSlowFallBuffName(lower) then
+                        sawSlowFall = true
                     elseif string.find(lower, "food", 1, true)
                         or string.find(lower, "eating", 1, true)
                         or string.find(lower, "refreshment", 1, true)
@@ -726,6 +785,19 @@ function Hooks.CheckPlayerAuras(now)
             if ns.OnPetUpdated then
                 ns.OnPetUpdated(pet, nil)
             end
+        end
+    end
+    if sawSlowFall ~= state.hasSlowFallBuff then
+        state.hasSlowFallBuff = sawSlowFall
+        local isFallingNow = (type(IsFalling) == "function" and IsFalling() == true)
+        local nextGliding = (not state.onTaxi) and (isEngineGliding() or (isFallingNow and sawSlowFall))
+        if nextGliding ~= state.isGliding then
+            state.isGliding = nextGliding
+            if nextGliding then
+                state.fallingSince = nil
+                clearVisualIf("falling")
+            end
+            persistentChanged = true
         end
     end
     if persistentChanged then
@@ -856,15 +928,20 @@ function Hooks.PollMovement(now)
     local onTaxi = (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
     local startedTaxi = onTaxi and not state.onTaxi
     local landedFromTaxi = state.onTaxi and not onTaxi
+    local isFalling = (type(IsFalling) == "function" and IsFalling() == true)
+    local isGliding = (not onTaxi) and (isEngineGliding() or (isFalling and state.hasSlowFallBuff))
+    local landedFromGlide = state.isGliding and (not isGliding) and (not isFalling) and (not onTaxi)
     local isSwimming = (type(IsSwimming) == "function" and IsSwimming() == true)
         or (type(IsSubmerged) == "function" and IsSubmerged() == true)
     local isStealthed = (not state.inCombat) and (type(IsStealthed) == "function" and IsStealthed() == true)
 
     local persistentChanged = (onTaxi ~= state.onTaxi)
+        or (isGliding ~= state.isGliding)
         or (isSwimming ~= state.isSwimming)
         or (isStealthed ~= state.isStealthed)
 
     state.onTaxi = onTaxi
+    state.isGliding = isGliding
     state.isSwimming = isSwimming
     state.isStealthed = isStealthed
 
@@ -873,21 +950,32 @@ function Hooks.PollMovement(now)
     end
 
     if persistentChanged then
+        if isGliding then
+            state.fallingSince = nil
+            clearVisualIf("falling")
+        end
         syncPersistentVisual()
-        if landedFromTaxi and not state.isDead and not state.inCombat then
-            awardGrowth(6, "travel", ts)
+        if (landedFromTaxi or landedFromGlide) and not state.isDead and not state.inCombat then
+            if landedFromTaxi then
+                awardGrowth(6, "travel", ts)
+            end
             triggerVisual("landing", 3.0)
         end
     end
 
-    if type(IsFalling) == "function" and IsFalling() == true and not onTaxi then
-        if (ts - state.lastFallAt) >= 4 then
+    if isFalling and not onTaxi and not isGliding then
+        if not state.fallingSince then
+            state.fallingSince = ts
+        end
+        if (ts - state.fallingSince) >= Hooks.FALL_PANIC_MIN_SECONDS and (ts - state.lastFallAt) >= 4 then
             state.lastFallAt = ts
             if Hooks.RollChance(Hooks.TRIGGER_CHANCE.falling) then
                 triggerVisual("falling", 2.0)
             end
         end
         return
+    else
+        state.fallingSince = nil
     end
 
     if ns.RoamUI then
@@ -954,7 +1042,10 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     then
         Hooks.RefreshCombatLoadout()
     Hooks.UpdateInstanceAndZone()
-    elseif event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" then
+    elseif event == "PLAYER_CONTROL_LOST"
+        or event == "PLAYER_CONTROL_GAINED"
+        or event == "PLAYER_IS_GLIDING_CHANGED"
+    then
         Hooks.PollMovement(now)
     elseif event == "UNIT_SPELLCAST_START" then
         if not isSecret(arg1) and arg1 == "player" and not isSecret(_arg3) and type(_arg3) == "number" and HEARTHSTONE_SPELLS[_arg3] then
@@ -1081,6 +1172,7 @@ local HOOK_EVENTS = {
     "PLAYER_ENTERING_WORLD",
     "PLAYER_CONTROL_LOST",
     "PLAYER_CONTROL_GAINED",
+    "PLAYER_IS_GLIDING_CHANGED",
     "UNIT_SPELLCAST_START",
     "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_INTERRUPTED",
@@ -1121,7 +1213,7 @@ function Hooks.Init()
     Hooks.UpdateInstanceAndZone()
 
     if not state.moveTicker and C_Timer and C_Timer.NewTicker then
-        state.moveTicker = C_Timer.NewTicker(1.5, function()
+        state.moveTicker = C_Timer.NewTicker(0.5, function()
             Hooks.PollMovement()
         end)
     end
@@ -1139,6 +1231,9 @@ function Hooks.ResetStateForTest()
     state.onTaxi = false
     state.onBoat = false
     state.onZeppelin = false
+    state.isGliding = false
+    state.hasSlowFallBuff = false
+    state.fallingSince = nil
     state.isSwimming = false
     state.isSubmerged = false
     state.isStealthed = false

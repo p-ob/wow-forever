@@ -353,6 +353,7 @@ AzerotchiDB = nil
 ---@class AzerotchiHooksModule
 ---@field FINAL_BOSS_ENCOUNTERS table<integer, boolean>
 ---@field TRIGGER_CHANCE table<string, number>
+---@field FALL_PANIC_MIN_SECONDS number
 ---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()

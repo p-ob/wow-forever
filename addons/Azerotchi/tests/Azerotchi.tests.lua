@@ -849,11 +849,13 @@ return function(T)
                 T.assertTrue(pet.weights.questing >= 22, "quest turn-in adds questing weight")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "quest_complete", "triggers quest_complete")
 
-                -- Falling movement check
+                -- Falling movement check: short jump ignored, sustained unprotected fall triggers falling
                 ns.ShellUI.GetAnimator():ClearReaction()
                 _G.IsFalling = function() return true end
                 ns.Hooks.PollMovement(200020)
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "triggers falling reaction")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "initial jump poll does not trigger falling")
+                ns.Hooks.PollMovement(200022)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained fall triggers falling reaction")
                 _G.IsFalling = nil
             end,
         },
@@ -1794,6 +1796,69 @@ return function(T)
                 local careAndMood = ns.Store.GetLog(petB, "mood_care")
                 T.assertEqual(careAndMood[1].text, "Cheered up!", "/tchi nap logs grumpy recovery")
                 T.assertEqual(careAndMood[2].text, "Took a cozy nap", "/tchi nap logs care highlight")
+            end,
+        },
+        {
+            name = "Smart falling detection ignores normal jumps and celebrates Skyborne glide / Slow Fall instead of panicking",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1020000 })
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                local pet = ns.Store.AdoptEgg("wyvern", "Zephyr", 1020000)
+                pet.stage = "baby"
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- Repeated short spacebar jumps (< 1.2s each) never trigger falling panic
+                local falling = true
+                _G.IsFalling = function() return falling end
+                ns.Hooks.PollMovement(1020000)
+                ns.Hooks.PollMovement(1020000.8)
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "0.8s jump does not trigger scared falling")
+                falling = false
+                ns.Hooks.PollMovement(1020001.0)
+                falling = true
+                ns.Hooks.PollMovement(1020001.5)
+                ns.Hooks.PollMovement(1020002.2)
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "second jump resets timer and does not accumulate")
+
+                -- Sustained unprotected fall (>= 1.2s) DOES trigger falling panic
+                ns.Hooks.PollMovement(1020003.0)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained 1.5s unprotected fall triggers falling")
+
+                -- Popping Slow Fall / Skyborne graceful fall mid-fall clears panic and switches to happy flight goggles
+                local buffs = { { name = "Graceful Fall", spellId = 99999 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(1020003.5)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "flight", "airborne graceful fall switches to flight goggles")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "flight", "clears falling panic and shows flight")
+
+                -- Landing from glide triggers happy landing hop and clears flight
+                falling = false
+                ns.Hooks.PollMovement(1020005.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "slow-fall buff on the ground does not force sky flight")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "landing", "landing from glide triggers happy landing hop")
+
+                -- Engine gliding (C_PlayerInfo.GetGlidingInfo) also activates flight goggles without falling panic
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1020006.0)
+                local engineGlide = true
+                _G.C_PlayerInfo = {
+                    GetGlidingInfo = function() return engineGlide, true, 30 end,
+                }
+                ns.Hooks.HandleEvent("PLAYER_IS_GLIDING_CHANGED", true)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "flight", "C_PlayerInfo.GetGlidingInfo gliding activates flight goggles")
+
+                -- Unhatched eggs remain egg-safe (no flight goggles while gliding)
+                pet.stage = "egg"
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unhatched egg skips flight goggles while gliding")
+
+                _G.IsFalling = nil
+                _G.C_UnitAuras = nil
+                _G.C_PlayerInfo = nil
             end,
         },
     })
