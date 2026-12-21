@@ -248,9 +248,11 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkCombatGear = createCheckbox(p, PAD, -368, "Equip Role / Gear Outfit in Combat (helm, halo, wizard hat, etc.)", function(checked)
+    state.chkCombatGear = createCheckbox(p, PAD, -368, "Equip Role / Gear Outfit in Combat (configure looks in Companion Wardrobe)", function(checked)
         ns.Store.GetSettings().combatGearEnabled = checked
-        if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+        if ns.Store.GetActivePet() and ns.Store.SetEquippedCombatCosmetic then
+            ns.Store.SetEquippedCombatCosmetic(checked and "auto" or "none")
+        elseif ns.Hooks and ns.Hooks.SyncPersistentReaction then
             ns.Hooks.SyncPersistentReaction()
         end
     end)

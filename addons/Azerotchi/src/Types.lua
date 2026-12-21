@@ -20,7 +20,10 @@
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
 ---@alias AzerotchiLogKind "milestone"|"mood"|"care"|"world"
 ---@alias AzerotchiLogFilter "all"|"milestone"|"mood_care"|"world"
----@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"
+---@alias AzerotchiCosmeticSlot "casual"|"combat"|"any"
+---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
+---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|AzerotchiStarterCombatId
+---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
 ---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetEvolved"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
@@ -87,6 +90,7 @@
 ---@field log? AzerotchiLogEntry[]
 ---@field stats? AzerotchiPetStats
 ---@field equippedCosmetic? AzerotchiCosmeticId
+---@field equippedCombatCosmetic? AzerotchiCombatCosmeticChoice
 
 ---@class AzerotchiTickResult
 ---@field elapsed number
@@ -255,6 +259,8 @@ AzerotchiDB = nil
 ---@field GetUnlockedMilestoneCount fun(): integer, integer
 ---@field GetEquippedCosmetic fun(pet?: AzerotchiPet): AzerotchiCosmeticId?
 ---@field SetEquippedCosmetic fun(cosmeticId?: AzerotchiCosmeticId, pet?: AzerotchiPet): boolean
+---@field GetEquippedCombatCosmetic fun(pet?: AzerotchiPet): AzerotchiCombatCosmeticChoice
+---@field SetEquippedCombatCosmetic fun(choice?: AzerotchiCombatCosmeticChoice, pet?: AzerotchiPet): boolean
 ---@field Reset fun(now?: number): AzerotchiDB
 
 ---@class AzerotchiCommandsModule
@@ -541,7 +547,11 @@ AzerotchiDB = nil
 ---@class AzerotchiCosmeticDef
 ---@field id AzerotchiCosmeticId
 ---@field name string
----@field cell integer
+---@field slot? AzerotchiCosmeticSlot
+---@field cell? integer
+---@field overlayId? AzerotchiOverlayId
+---@field combatReaction? AzerotchiReactionId
+---@field starter? boolean
 ---@field overlayX? number
 ---@field overlayY? number
 ---@field overlaySize? number
@@ -554,20 +564,28 @@ AzerotchiDB = nil
 ---@field target integer
 ---@field statKey? string
 ---@field holidayId? AzerotchiHolidayId
+---@field starter? boolean
 ---@field cosmetic AzerotchiCosmeticDef
 ---@field evaluator? fun(pet?: AzerotchiPet): integer
 
 ---@class AzerotchiMilestonesModule
 ---@field CATALOG AzerotchiMilestoneDef[]
+---@field COMBAT_OUTFITS AzerotchiMilestoneDef[]
 ---@field Get fun(milestoneId: string): AzerotchiMilestoneDef?
 ---@field GetCosmeticDef fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiCosmeticDef?
 ---@field GetByCosmetic fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiMilestoneDef?
+---@field GetCombatByReaction fun(reactionId?: AzerotchiReactionId): AzerotchiCosmeticDef?
+---@field ListForSlot fun(slot: "casual"|"combat"): AzerotchiMilestoneDef[]
 ---@field GetProgress fun(milestoneDef: AzerotchiMilestoneDef, pet?: AzerotchiPet): integer, integer
 ---@field EvaluateAll fun(pet?: AzerotchiPet, now?: number, charKey?: string): integer
 ---@field RegisterSubscribers fun()
 
 ---@class AzerotchiWardrobeUIModule
 ---@field Init fun()
+---@field SetMode fun(mode: "casual"|"combat")
+---@field GetMode fun(): "casual"|"combat"
+---@field SetScrollOffset fun(offset: integer)
+---@field GetScrollOffset fun(): integer
 ---@field SetPage fun(page: integer)
 ---@field GetPage fun(): integer
 ---@field Refresh fun()

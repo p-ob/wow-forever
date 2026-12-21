@@ -981,6 +981,7 @@ function Store.SetEquippedCosmetic(cosmeticId, pet)
     end
     if cosmeticId == nil or cosmeticId == "" then
         target.equippedCosmetic = nil
+        if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "casual", nil) end
         if ns.ShellUI then ns.ShellUI.Refresh() end
         if ns.RoamUI then ns.RoamUI.Refresh() end
         return true
@@ -988,7 +989,64 @@ function Store.SetEquippedCosmetic(cosmeticId, pet)
     if not Store.IsCosmeticUnlocked(cosmeticId) then
         return false
     end
+    local cDef = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(cosmeticId) or nil
+    if cDef and cDef.slot == "combat" then
+        return false
+    end
     target.equippedCosmetic = cosmeticId
+    if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "casual", cosmeticId) end
+    if ns.ShellUI then ns.ShellUI.Refresh() end
+    if ns.RoamUI then ns.RoamUI.Refresh() end
+    return true
+end
+
+---@param pet? AzerotchiPet
+---@return AzerotchiCombatCosmeticChoice
+function Store.GetEquippedCombatCosmetic(pet)
+    local settings = Store.GetSettings()
+    local target = pet or Store.GetActivePet()
+    if not target then
+        return (settings.combatGearEnabled == false) and "none" or "auto"
+    end
+    local choice = target.equippedCombatCosmetic
+    if choice == nil then
+        return (settings.combatGearEnabled == false) and "none" or "auto"
+    end
+    if choice == "auto" or choice == "none" then
+        return choice
+    end
+    if Store.IsCosmeticUnlocked(choice) then
+        return choice
+    end
+    return "auto"
+end
+
+---@param choice? AzerotchiCombatCosmeticChoice
+---@param pet? AzerotchiPet
+---@return boolean
+function Store.SetEquippedCombatCosmetic(choice, pet)
+    local target = pet or Store.GetActivePet()
+    if not target then
+        return false
+    end
+    if choice == nil or choice == "" or choice == "auto" then
+        target.equippedCombatCosmetic = "auto"
+    elseif choice == "none" then
+        target.equippedCombatCosmetic = "none"
+    else
+        if not Store.IsCosmeticUnlocked(choice) then
+            return false
+        end
+        local cDef = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(choice) or nil
+        if not cDef or (cDef.slot ~= "combat" and cDef.slot ~= "any") then
+            return false
+        end
+        target.equippedCombatCosmetic = choice
+    end
+    if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "combat", target.equippedCombatCosmetic) end
+    if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+        ns.Hooks.SyncPersistentReaction()
+    end
     if ns.ShellUI then ns.ShellUI.Refresh() end
     if ns.RoamUI then ns.RoamUI.Refresh() end
     return true

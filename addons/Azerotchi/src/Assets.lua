@@ -604,7 +604,7 @@ function Assets.GetBackdropTexCoords(backdropId)
     return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 4, (cell.row + 1) / 4
 end
 
----Returns texture path and UV texcoords for a 32x32 wearable cosmetic in cosmetics.tga (4x16 = 64 slots).
+---Returns texture path and UV texcoords for a 32x32 wearable cosmetic (cosmetics.tga or starter combat gear in overlays.tga).
 ---@param cosmeticId? AzerotchiCosmeticId
 ---@return string? texture
 ---@return number u1
@@ -613,7 +613,13 @@ end
 ---@return number v2
 function Assets.GetCosmeticTexCoords(cosmeticId)
     local def = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(cosmeticId) or nil
-    if not def or type(def.cell) ~= "number" then
+    if not def then
+        return nil, 0, 1, 0, 1
+    end
+    if def.overlayId then
+        return Assets.GetOverlayTexCoords(def.overlayId)
+    end
+    if type(def.cell) ~= "number" then
         return nil, 0, 1, 0, 1
     end
     local idx = def.cell
