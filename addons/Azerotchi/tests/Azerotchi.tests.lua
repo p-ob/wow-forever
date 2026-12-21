@@ -3028,23 +3028,23 @@ return function(T)
                 T.assertNotNil(adoptFrame, "AdoptionUI frame created")
                 T.assertTrue(adoptFrame:IsShown(), "AdoptionUI is shown")
 
-                -- Clicking first egg card with empty name keeps dialog open and displays inline error
+                -- Clicking Adopt with empty name keeps dialog open and displays inline error
                 adoptFrame._nameInput:SetText("")
-                adoptFrame._speciesRows[1].button.scripts.OnClick(adoptFrame._speciesRows[1].button)
+                adoptFrame._adoptBtn.scripts.OnClick(adoptFrame._adoptBtn)
                 T.assertTrue(adoptFrame:IsShown(), "AdoptionUI stays open when name is empty")
                 T.assertEqual(ns.Store.GetActivePet(), nil, "no pet adopted with empty name")
                 T.assertTrue((adoptFrame._nameErrorFS.text or "") ~= "", "inline error shown for empty name")
 
                 -- Profane name also keeps dialog open and shows inline error
                 adoptFrame._nameInput:SetText("BadWord")
-                adoptFrame._speciesRows[1].button.scripts.OnClick(adoptFrame._speciesRows[1].button)
+                adoptFrame._adoptBtn.scripts.OnClick(adoptFrame._adoptBtn)
                 T.assertTrue(adoptFrame:IsShown(), "AdoptionUI stays open when name is profane")
                 T.assertEqual(ns.Store.GetActivePet(), nil, "no pet adopted with profane name")
                 T.assertTrue(string.find(adoptFrame._nameErrorFS.text or "", "friendlier", 1, true) ~= nil, "inline profanity message shown")
 
                 -- Valid name adopts cleanly and hides dialog
                 adoptFrame._nameInput:SetText("  |cff00ff00Murky|r  ")
-                adoptFrame._speciesRows[1].button.scripts.OnClick(adoptFrame._speciesRows[1].button)
+                adoptFrame._adoptBtn.scripts.OnClick(adoptFrame._adoptBtn)
                 T.assertFalse(adoptFrame:IsShown(), "AdoptionUI hides after valid adoption")
                 local adopted = ns.Store.GetActivePet()
                 T.assertNotNil(adopted, "pet adopted with valid sanitized name")
@@ -3251,6 +3251,38 @@ return function(T)
                 T.assertEqual(ns.Store.GetEquippedCosmetic(pet), nil, "equipped cosmetic cleared")
                 ns.Commands.Handle("wardrobe")
                 T.assertFalse(ns.WardrobeUI.IsShown(), "/tchi wardrobe toggles WardrobeUI closed")
+            end,
+        },
+        {
+            name = "AdoptionUI list view orders affinity first, shows race labels & scrolls cleanly",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                local origUnitRace = _G.UnitRace
+                _G.UnitRace = function() return "Skyborne", "Skyborne" end
+
+                ns.AdoptionUI.Show()
+                local adoptFrame = _G.AzerotchiAdoptionFrame
+                T.assertNotNil(adoptFrame, "AdoptionUI frame created")
+                T.assertEqual(#adoptFrame._speciesRows, 6, "displays 6 visible list rows")
+                T.assertEqual(adoptFrame._speciesRows[1].choice, "galestrider", "player racial affinity pinned to row 1")
+                T.assertTrue(string.find(adoptFrame._speciesRows[1].badge.text or "", "Skyborne", 1, true) ~= nil, "row 1 badge displays Skyborne")
+                T.assertTrue(string.find(adoptFrame._speciesRows[1].badge.text or "", "Affinity", 1, true) ~= nil, "row 1 badge marks player affinity")
+                T.assertTrue(string.find(adoptFrame._speciesRows[2].badge.text or "", "Human", 1, true) ~= nil, "non-affinity row displays its affinity race")
+
+                -- Selecting a different row updates selection without adopting
+                adoptFrame._speciesRows[2].button.scripts.OnClick(adoptFrame._speciesRows[2].button)
+                T.assertEqual(ns.AdoptionUI.GetSelectedChoice(), "gryphon", "clicking row selects it without immediately adopting")
+                T.assertTrue(adoptFrame:IsShown(), "AdoptionUI stays open on row selection")
+                T.assertEqual(ns.Store.GetActivePet(), nil, "no pet adopted until primary Adopt button is clicked")
+
+                -- Scroll to bottom to verify Mystery Egg & clamping
+                ns.AdoptionUI.SetScrollOffset(99)
+                T.assertEqual(ns.AdoptionUI.GetScrollOffset(), 6, "scroll offset clamps to total - visible (12 - 6)")
+                T.assertEqual(adoptFrame._speciesRows[6].choice, "mystery", "last scrolled row is Mystery Egg")
+                T.assertTrue(string.find(adoptFrame._speciesRows[6].badge.text or "", "Playstyle", 1, true) ~= nil, "Mystery Egg shows Playstyle badge")
+
+                _G.UnitRace = origUnitRace
             end,
         },
     })

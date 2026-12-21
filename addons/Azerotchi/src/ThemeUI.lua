@@ -22,8 +22,8 @@ ThemeUI.PALETTE = {
     inputBg = { 0.055, 0.045, 0.038, 0.97 },
     hoverGold = { 0.96, 0.80, 0.38, 0.18 },
     btnDefaultBg = { 0.195, 0.152, 0.110, 0.97 },
-    btnPrimaryBg = { 0.145, 0.285, 0.175, 0.97 },
-    btnDangerBg = { 0.39, 0.135, 0.135, 0.97 },
+    btnPrimaryBg = { 0.45, 0.11, 0.10, 0.98 },
+    btnDangerBg = { 0.34, 0.09, 0.09, 0.98 },
     tabActiveBg = { 0.28, 0.205, 0.125, 0.98 },
     tabInactiveBg = { 0.13, 0.105, 0.086, 0.92 },
 }
@@ -229,7 +229,8 @@ function ThemeUI.CreateButton(parent, w, h, label, variant, onClick)
 
     applyPushedFeedback(btn, bg)
 
-    local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local fontObj = (v == "primary") and "GameFontNormalSmall" or "GameFontHighlightSmall"
+    local txt = btn:CreateFontString(nil, "OVERLAY", fontObj)
     txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
     txt:SetText(label)
 

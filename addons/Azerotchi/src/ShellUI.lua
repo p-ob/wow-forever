@@ -1048,7 +1048,7 @@ function ShellUI.Refresh()
         if overlayTex then overlayTex:Hide() end
         if emptyAdoptBtn then emptyAdoptBtn:Show() end
         if tumbleweedTex then tumbleweedTex:Show() end
-        if nameText then nameText:SetText("Empty Shell") end
+        if nameText then nameText:SetText("") end
         if stageText then stageText:SetText("") end
         if badgeLabel then badgeLabel:SetText("Adopt an Egg") end
         if badgeIconTex then
@@ -1058,7 +1058,10 @@ function ShellUI.Refresh()
                 badgeIconTex:SetTexCoord(ou1, ou2, ov1, ov2)
             end
         end
-        if growthBarFill then growthBarFill:SetWidth(1) end
+        if growthBarFill then
+            growthBarFill:SetWidth(1)
+            growthBarFill:Hide()
+        end
         if pipFullness then
             pipFullness:SetColorTexture(0.25, 0.28, 0.36, 0.6)
             pipFullness:SetWidth(1)
@@ -1149,6 +1152,7 @@ function ShellUI.Refresh()
     local prog, target = ns.Sim.GetStageProgress(pet)
     local ratio = (target > 0) and ns.Sim.Clamp(prog / target, 0, 1) or 1
     if growthBarFill then
+        growthBarFill:Show()
         growthBarFill:SetWidth(math.max(2, math.floor(SCREEN_W * ratio)))
         if isIncubating then
             growthBarFill:SetColorTexture(1.0, 0.72, 0.25, 0.98)
