@@ -399,6 +399,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             if ns.ShellUI then ns.ShellUI.Show() end
         else
             if not ns.Store.GetSettings().welcomeSeen and ns.WelcomeUI then
+                if ns.ShellUI then ns.ShellUI.Hide() end
                 ns.WelcomeUI.Show()
             else
                 if ns.ShellUI then ns.ShellUI.Show() end

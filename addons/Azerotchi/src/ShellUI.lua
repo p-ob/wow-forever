@@ -607,6 +607,7 @@ local function buildShellFrame()
     end)
     emptyAdoptBtn:SetPoint("CENTER", screen, "CENTER", 0, 14)
     emptyAdoptBtn:Hide()
+    shellInteractives[#shellInteractives + 1] = emptyAdoptBtn
 
     tumbleweedTex = screen:CreateTexture(nil, "ARTWORK")
     tumbleweedTex:SetSize(22, 22)

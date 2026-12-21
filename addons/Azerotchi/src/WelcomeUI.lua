@@ -9,6 +9,7 @@ ns.WelcomeUI = WelcomeUI
 local ICON_TEXTURE = "Interface\\AddOns\\Azerotchi\\icon.tga"
 
 local frame = nil
+local handledClose = true
 
 local function markWelcomeSeen()
     if ns.Store and ns.Store.GetSettings then
@@ -17,6 +18,7 @@ local function markWelcomeSeen()
 end
 
 local function handleDismiss()
+    handledClose = true
     markWelcomeSeen()
     WelcomeUI.Hide()
     if ns.ShellUI then
@@ -25,12 +27,14 @@ local function handleDismiss()
 end
 
 local function handleAdoptFirst()
+    handledClose = true
     markWelcomeSeen()
     WelcomeUI.Hide()
+    if ns.ShellUI then
+        ns.ShellUI.Show()
+    end
     if ns.AdoptionUI then
         ns.AdoptionUI.Show()
-    elseif ns.ShellUI then
-        ns.ShellUI.Show()
     end
 end
 
@@ -128,6 +132,11 @@ local function buildWelcomeFrame()
     f._adoptBtn = adoptBtn
 
     f:Hide()
+    f:SetScript("OnHide", function()
+        if not handledClose then
+            handleDismiss()
+        end
+    end)
     return f
 end
 
@@ -143,6 +152,7 @@ function WelcomeUI.Show()
         WelcomeUI.Init()
     end
     if frame then
+        handledClose = false
         frame:Show()
     end
 end
