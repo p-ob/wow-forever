@@ -619,10 +619,13 @@ function RoamUI.TriggerReaction(reactionId, durationOverride)
 end
 
 ---@param expectedReaction AzerotchiReactionId
-function RoamUI.ClearReactionIf(expectedReaction)
+---@param persistentOnly? boolean
+function RoamUI.ClearReactionIf(expectedReaction, persistentOnly)
     if animator and animator:GetCurrentReactionId() == expectedReaction then
-        animator:ClearReaction()
-        RoamUI.ShowBubble(nil)
+        if (not persistentOnly) or (animator.reactionRemaining == 0) then
+            animator:ClearReaction()
+            RoamUI.ShowBubble(nil)
+        end
     end
 end
 

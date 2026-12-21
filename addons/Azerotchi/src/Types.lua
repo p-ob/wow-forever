@@ -344,7 +344,7 @@ AzerotchiDB = nil
 ---@field OnInstanceClear fun(now?: number)
 ---@field CheckCalmTimer fun(now?: number): boolean
 ---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
----@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId)
+---@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId, persistentOnly?: boolean)
 ---@field Step fun(dt: number)
 ---@field Refresh fun()
 ---@field GetAnimator fun(): AzerotchiAnimatorInstance?

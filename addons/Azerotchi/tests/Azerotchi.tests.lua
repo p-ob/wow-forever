@@ -2169,13 +2169,30 @@ return function(T)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "restores campfire smoothly once 3s minimum hold finishes")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "campfire", "shell displays campfire again")
 
-                -- Manual Snack remains a fixed 3.5s one-shot (does not stick persistently)
-                buffs = {}
+                -- Manual Snack remains a fixed 3.5s one-shot and is NOT canceled when a mirrored Food aura ends
+                buffs = { { name = "Food" } }
                 ns.Hooks.CheckPlayerAuras(1050040, 140.0)
-                ns.ShellUI.TriggerReaction("eat")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "eat", "manual Snack triggers eat")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "eat", "mirrored eat active")
+                ns.ShellUI.TriggerReaction("eat") -- manual 3.5s Snack click during mirrored eat
+                T.assertTrue(ns.ShellUI.GetAnimator().reactionRemaining > 0, "manual Snack has timed remaining duration")
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1050045, 145.0) -- mirrored Food aura ends after 5s
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "mirrored eat cleared in Hooks")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "eat", "ending Food aura does not cancel timed manual Snack early")
                 ns.ShellUI.GetAnimator():Step(4.0)
-                T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "eat", "manual Snack finishes after 3.5s one-shot")
+                T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "eat", "manual Snack finishes after its 3.5s one-shot")
+
+                -- Switching from Food to Drink before 3s hold preserves eat until hold expires, then switches to drink
+                buffs = { { name = "Food" } }
+                ns.Hooks.CheckPlayerAuras(1050060, 160.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "eat", "food starts eat")
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1050060, 160.5)
+                buffs = { { name = "Drink" } }
+                ns.Hooks.CheckPlayerAuras(1050060, 160.6)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "eat", "eat holds during 3s minimum even when Drink begins at 0.6s")
+                ns.Hooks.StepMovementFrame(0.1, 1050063, 163.1)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "drink", "switches cleanly to pending drink once 3s hold completes")
 
                 _G.C_UnitAuras = nil
             end,

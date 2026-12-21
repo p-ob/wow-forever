@@ -184,6 +184,7 @@ local state = {
     mirrorReaction = nil,
     mirrorStartedAt = nil,
     mirrorHoldUntil = nil,
+    pendingMirrorReaction = nil,
     atCampfire = false,
     onTaxi = false,
     onBoat = false,
@@ -329,9 +330,10 @@ local function triggerVisual(reactionId, durationOverride)
 end
 
 ---@param expectedReaction AzerotchiReactionId
-local function clearVisualIf(expectedReaction)
+---@param persistentOnly? boolean
+local function clearVisualIf(expectedReaction, persistentOnly)
     if ns.Events then
-        ns.Events.Emit("OnClearReaction", expectedReaction)
+        ns.Events.Emit("OnClearReaction", expectedReaction, persistentOnly)
     end
 end
 
@@ -583,7 +585,7 @@ local function syncPersistentVisual()
     local prev = state.activePersistent
     state.activePersistent = nextReaction
     if prev then
-        clearVisualIf(prev)
+        clearVisualIf(prev, true)
     end
     if nextReaction then
         triggerVisual(nextReaction, 0)
@@ -797,16 +799,32 @@ function Hooks.CheckPlayerAuras(now, monoNow)
     state.isDrinking = sawDrink
     local desiredMirror = sawFood and "eat" or (sawDrink and "drink" or nil)
     if desiredMirror then
-        if state.mirrorReaction ~= desiredMirror then
+        if not state.mirrorReaction then
             state.mirrorReaction = desiredMirror
             state.mirrorStartedAt = monoTs
             state.mirrorHoldUntil = nil
+            state.pendingMirrorReaction = nil
             persistentChanged = true
-        else
+        elseif state.mirrorReaction == desiredMirror then
             -- Player resumed or continued the same mirrored action: cancel any pending early-exit hold.
             state.mirrorHoldUntil = nil
+            state.pendingMirrorReaction = nil
+        else
+            -- Switching between eat and drink: honor any remaining minimum hold before swapping scenes.
+            local elapsedMirror = monoTs - (state.mirrorStartedAt or monoTs)
+            if elapsedMirror >= Hooks.MIRROR_MIN_DURATION_SECONDS then
+                state.mirrorReaction = desiredMirror
+                state.mirrorStartedAt = monoTs
+                state.mirrorHoldUntil = nil
+                state.pendingMirrorReaction = nil
+                persistentChanged = true
+            else
+                state.pendingMirrorReaction = desiredMirror
+                state.mirrorHoldUntil = (state.mirrorStartedAt or monoTs) + Hooks.MIRROR_MIN_DURATION_SECONDS
+            end
         end
     elseif state.mirrorReaction then
+        state.pendingMirrorReaction = nil
         local elapsedMirror = monoTs - (state.mirrorStartedAt or monoTs)
         if elapsedMirror >= Hooks.MIRROR_MIN_DURATION_SECONDS then
             state.mirrorReaction = nil
@@ -1017,9 +1035,16 @@ function Hooks.PollMovement(now, fallNow)
     local fallTs = getFallClock(fallNow or now)
 
     if state.mirrorHoldUntil and fallTs >= state.mirrorHoldUntil then
-        state.mirrorReaction = nil
-        state.mirrorStartedAt = nil
-        state.mirrorHoldUntil = nil
+        if state.pendingMirrorReaction then
+            state.mirrorReaction = state.pendingMirrorReaction
+            state.mirrorStartedAt = fallTs
+            state.mirrorHoldUntil = nil
+            state.pendingMirrorReaction = nil
+        else
+            state.mirrorReaction = nil
+            state.mirrorStartedAt = nil
+            state.mirrorHoldUntil = nil
+        end
         syncPersistentVisual()
     end
 
@@ -1124,6 +1149,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.mirrorReaction = nil
         state.mirrorStartedAt = nil
         state.mirrorHoldUntil = nil
+        state.pendingMirrorReaction = nil
         local pet = ns.Store.GetActivePet()
         if pet and ns.Events then
             ns.Events.Emit("OnDeath", pet, now)
@@ -1211,6 +1237,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.mirrorReaction = nil
         state.mirrorStartedAt = nil
         state.mirrorHoldUntil = nil
+        state.pendingMirrorReaction = nil
         if state.isHearthing then
             state.isHearthing = false
             clearVisualIf("hearthstone")
@@ -1317,9 +1344,16 @@ function Hooks.StepMovementFrame(dt, now, fallNow)
     if state.mirrorHoldUntil then
         local monoTs = getFallClock(fallNow or now)
         if monoTs >= state.mirrorHoldUntil then
-            state.mirrorReaction = nil
-            state.mirrorStartedAt = nil
-            state.mirrorHoldUntil = nil
+            if state.pendingMirrorReaction then
+                state.mirrorReaction = state.pendingMirrorReaction
+                state.mirrorStartedAt = monoTs
+                state.mirrorHoldUntil = nil
+                state.pendingMirrorReaction = nil
+            else
+                state.mirrorReaction = nil
+                state.mirrorStartedAt = nil
+                state.mirrorHoldUntil = nil
+            end
             syncPersistentVisual()
         end
     end
@@ -1365,6 +1399,7 @@ function Hooks.ResetStateForTest()
     state.mirrorReaction = nil
     state.mirrorStartedAt = nil
     state.mirrorHoldUntil = nil
+    state.pendingMirrorReaction = nil
     state.atCampfire = false
     state.onTaxi = false
     state.onBoat = false
