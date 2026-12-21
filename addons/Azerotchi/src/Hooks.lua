@@ -662,6 +662,13 @@ function Hooks.CheckPlayerAuras(now)
     end
     if sawCampfire then
         if pet.stage == "egg" then
+            -- Settle passive growth before applying/refreshing warmth so pre-campfire time isn't doubled.
+            local tickRes = ns.Store.TickActivePet(ts)
+            if ns.OnPetUpdated and tickRes then
+                ns.OnPetUpdated(pet, tickRes)
+            end
+        end
+        if pet.stage == "egg" then
             local alreadyWarmed = ns.Sim.WarmEgg(pet, ts)
             if not alreadyWarmed then
                 ns.Print(pet.name .. " feels nice and toasty by the fire! Hatch speed doubled for 20 min.")

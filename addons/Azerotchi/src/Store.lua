@@ -118,9 +118,29 @@ local function normalizeDB(db)
     if type(db.pets) ~= "table" then
         db.pets = {}
     else
+        local babyBase = (ns.Sim and ns.Sim.STAGE_BABY_XP) or 1500
+        local adultBase = (ns.Sim and ns.Sim.STAGE_ADULT_XP) or 15000
+        local legacyBabyBase = 100
+        local legacyAdultBase = 350
         for _, pet in pairs(db.pets) do
-            if type(pet) == "table" and pet.paused == nil then
-                pet.paused = false
+            if type(pet) == "table" then
+                if pet.paused == nil then
+                    pet.paused = false
+                end
+                -- Migrate legacy Babies whose growthXP predates the 1-60 threshold tuning
+                -- so their displayed Baby progress bar is preserved instead of clamping to 0.
+                if pet.stage == "baby" and type(pet.growthXP) == "number" and pet.growthXP < babyBase then
+                    if pet.growthXP < legacyAdultBase then
+                        local legacyPct = ns.Sim.Clamp(
+                            (pet.growthXP - legacyBabyBase) / (legacyAdultBase - legacyBabyBase),
+                            0,
+                            1
+                        )
+                        pet.growthXP = math.floor(babyBase + legacyPct * (adultBase - babyBase) + 0.5)
+                    else
+                        pet.growthXP = babyBase
+                    end
+                end
             end
         end
     end

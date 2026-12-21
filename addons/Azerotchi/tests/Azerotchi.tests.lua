@@ -1544,5 +1544,66 @@ return function(T)
                 _G.C_UnitAuras = nil
             end,
         },
+        {
+            name = "Incubation caps bonus at hatch, settles pre-campfire time before warming, and migrates legacy Baby XP",
+            fn = function()
+                -- 1) Passive incubation bonus stops at the exact hatch threshold (does not double Baby growth)
+                local ns = loadAzerotchi({ now = 990000 })
+                ns.Hooks.ResetStateForTest()
+                local egg = ns.Store.AdoptEgg("wyvern", "Cinder", 990000)
+                egg.growthXP = ns.Sim.STAGE_BABY_XP - 5 -- 1,495 XP (5 XP to hatch)
+                ns.Sim.WarmEgg(egg, 990000) -- 20 min warmth
+                local tickRes = ns.Sim.TickPet(egg, 990000 + 3600, { faction = "Horde" }) -- 1h tick: 10m at 2x (5 XP) + 50m at 1x (12.5 XP) = 17.5 XP
+                T.assertTrue(tickRes.hatched, "egg hatches during the tick")
+                T.assertTrue(math.abs(egg.growthXP - (ns.Sim.STAGE_BABY_XP + 12.5)) < 0.01, "incubation bonus stops at hatch (17.5 XP total, not 20 XP)")
+
+                -- 2) Reaching a campfire settles pre-campfire passive growth first so earlier time is not doubled
+                local egg2 = ns.Store.AdoptEgg("gryphon", "Breeze", 995000)
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                -- 1 hour passes away from campfire, then player sits by campfire
+                ns.Hooks.CheckPlayerAuras(995000 + 3600)
+                -- Expect 15 XP (1h unboosted passive) + 20 XP (10 * 2x campfire warm bonus) = 35 XP, not 50 XP
+                T.assertTrue(math.abs(egg2.growthXP - 35) < 0.01, "pre-campfire passive time is settled at 1x before WarmEgg")
+                T.assertEqual(egg2.lastTickAt, 995000 + 3600, "lastTickAt updated before warming")
+                _G.C_UnitAuras = nil
+
+                -- 3) Legacy SavedVariables Babies (100..349 XP) migrate to the new Baby baseline preserving progress %
+                local legacyDB = {
+                    version = 1,
+                    nextPetNum = 2,
+                    pets = {
+                        pet_1 = {
+                            id = "pet_1",
+                            name = "Pip",
+                            species = "murloc",
+                            stage = "baby",
+                            growthXP = 225, -- 50% of legacy 100..350 Baby span
+                            fullness = 90,
+                            energy = 90,
+                            mood = 90,
+                            isGrumpy = false,
+                            createdAt = 1000,
+                            lastTickAt = 2000,
+                            lastPetAt = 0,
+                            weights = { combat = 0, fishing = 0, questing = 0, travel = 0 },
+                        },
+                    },
+                    petOrder = { "pet_1" },
+                    activeByChar = {},
+                }
+                local ns2 = loadAzerotchi({ now = 2000 })
+                _G.AzerotchiDB = legacyDB
+                ns2.Store.Init()
+                local migrated = ns2.Store.GetPet("pet_1")
+                local expectedXP = ns2.Sim.STAGE_BABY_XP + math.floor(0.5 * (ns2.Sim.STAGE_ADULT_XP - ns2.Sim.STAGE_BABY_XP) + 0.5)
+                T.assertEqual(migrated.growthXP, expectedXP, "legacy 50% Baby migrates to 50% of new Baby span")
+                local cur, target = ns2.Sim.GetStageProgress(migrated)
+                T.assertTrue(math.abs((cur / target) - 0.5) < 0.01, "migrated Baby displays 50% progress instead of clamping to 0")
+            end,
+        },
     })
 end

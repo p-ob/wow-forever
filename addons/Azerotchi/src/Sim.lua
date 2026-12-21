@@ -217,9 +217,18 @@ function Sim.TickPet(pet, now, opts)
 
         -- Gentle passive growth while actively adventuring (scaled down if grumpy, boosted while egg is incubating).
         local growthScale = pet.isGrumpy and 0.5 or 1.0
+        local baseRatePerSec = (PASSIVE_GROWTH_XP_PER_HOUR * growthScale) / 3600
         local effectiveHours = hours
         if pet.stage == "egg" and type(pet.warmedUntil) == "number" and pet.warmedUntil > lastTick then
             local incubatedSec = math.max(0, math.min(lastTick + cappedElapsed, pet.warmedUntil) - lastTick)
+            local boostedRatePerSec = baseRatePerSec * Sim.INCUBATION_XP_MULTIPLIER
+            if boostedRatePerSec > 0 then
+                local xpToHatch = math.max(0, Sim.STAGE_BABY_XP - pet.growthXP)
+                local secToHatch = xpToHatch / boostedRatePerSec
+                if incubatedSec > secToHatch then
+                    incubatedSec = secToHatch
+                end
+            end
             local bonusHours = (incubatedSec / 3600) * (Sim.INCUBATION_XP_MULTIPLIER - 1.0)
             effectiveHours = hours + bonusHours
         end
