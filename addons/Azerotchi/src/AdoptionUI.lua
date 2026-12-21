@@ -10,6 +10,13 @@ local frame = nil
 local nameInput = nil
 local speciesRows = {}
 
+local releaseFrame = nil
+local releaseTitleFS = nil
+local releaseBodyFS = nil
+local releaseKeepBtn = nil
+local releaseConfirmBtn = nil
+local releaseState = { petId = nil, adoptAfter = false }
+
 ---@param parent any
 ---@param w number
 ---@param h number
@@ -71,7 +78,14 @@ local function adoptChoice(choice)
         end
     end
 
-    local pet = ns.Store.AdoptEgg(choice, customName)
+    local pet, err = ns.Store.AdoptEgg(choice, customName)
+    if not pet then
+        if err == "already_has_pet" then
+            AdoptionUI.Hide()
+            AdoptionUI.PromptRelease({ adoptAfter = true })
+        end
+        return
+    end
     if nameInput and nameInput.SetText then
         nameInput:SetText("")
     end
@@ -209,7 +223,125 @@ function AdoptionUI.Refresh()
     end
 end
 
+local function buildReleaseConfirmFrame()
+    local f = CreateFrame("Frame", "AzerotchiReleaseConfirmFrame", UIParent)
+    f:SetSize(336, 178)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+    f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self)
+        if self.StartMoving then self:StartMoving() end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        if self.StopMovingOrSizing then self:StopMovingOrSizing() end
+    end)
+
+    if type(UISpecialFrames) == "table" then
+        table.insert(UISpecialFrames, "AzerotchiReleaseConfirmFrame")
+    end
+
+    local headerBg = ns.ThemeUI.ApplyPanelChrome(f, { headerHeight = 32, rivets = true })
+    ns.ThemeUI.CreateCloseButton(f, headerBg, function()
+        AdoptionUI.HideReleasePrompt()
+    end)
+
+    releaseTitleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    releaseTitleFS:SetPoint("LEFT", headerBg, "LEFT", 12, 0)
+    releaseTitleFS:SetText("Let Companion Go?")
+
+    releaseBodyFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    releaseBodyFS:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -46)
+    releaseBodyFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -46)
+    releaseBodyFS:SetJustifyH("LEFT")
+    releaseBodyFS:SetText("")
+
+    releaseKeepBtn = ns.ThemeUI.CreateButton(f, 146, 26, "Keep Companion", "default", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        AdoptionUI.HideReleasePrompt()
+    end)
+    releaseKeepBtn:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 14)
+    f._keepBtn = releaseKeepBtn
+
+    releaseConfirmBtn = ns.ThemeUI.CreateButton(f, 146, 26, "Let Go", "danger", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        local targetId = releaseState.petId
+        local shouldAdopt = releaseState.adoptAfter == true
+        AdoptionUI.HideReleasePrompt()
+        local ok, released = ns.Store.ReleasePet(targetId)
+        if ok and released then
+            ns.Print(released.name .. " bounded off into the wilds of Azeroth. Safe travels, little friend!")
+            if shouldAdopt and #ns.Store.ListPets() == 0 then
+                AdoptionUI.Show()
+            end
+        end
+    end)
+    releaseConfirmBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 14)
+    f._confirmBtn = releaseConfirmBtn
+
+    f:Hide()
+    return f
+end
+
+---@param opts? { adoptAfter?: boolean, pet?: AzerotchiPet }
+function AdoptionUI.PromptRelease(opts)
+    opts = opts or {}
+    local pet = opts.pet or ns.Store.GetActivePet()
+    if not pet then
+        if opts.adoptAfter then
+            AdoptionUI.Show()
+        end
+        return
+    end
+    if not releaseFrame then
+        releaseFrame = buildReleaseConfirmFrame()
+    end
+    releaseState.petId = pet.id
+    releaseState.adoptAfter = opts.adoptAfter == true
+
+    local spInfo = ns.Species.Get(pet.species)
+    local spName = (pet.species == "mystery") and "Mystery Egg" or ((spInfo and spInfo.name) or tostring(pet.species))
+    if releaseTitleFS then
+        releaseTitleFS:SetText("Let " .. pet.name .. " Go?")
+    end
+    if releaseBodyFS then
+        local body = pet.name .. " (" .. tostring(pet.stage) .. " " .. spName .. ") will wander free into the wilds of Azeroth."
+        if releaseState.adoptAfter then
+            body = body .. "\n\nEach character raises one companion at a time. Letting " .. pet.name .. " go lets you adopt a brand-new egg right away."
+        else
+            body = body .. "\n\nAre you sure you want to let " .. pet.name .. " go? This cannot be undone."
+        end
+        releaseBodyFS:SetText(body)
+    end
+    if releaseKeepBtn and releaseKeepBtn._txt then
+        releaseKeepBtn._txt:SetText("Keep " .. pet.name)
+    end
+    if releaseConfirmBtn and releaseConfirmBtn._txt then
+        releaseConfirmBtn._txt:SetText("Let " .. pet.name .. " Go")
+    end
+    releaseFrame:Show()
+end
+
+function AdoptionUI.HideReleasePrompt()
+    if releaseFrame then
+        releaseFrame:Hide()
+    end
+end
+
+---@return boolean
+function AdoptionUI.IsReleasePromptShown()
+    return releaseFrame ~= nil and releaseFrame:IsShown() == true
+end
+
 function AdoptionUI.Show()
+    local owned = ns.Store.ListPets()
+    local existing = ns.Store.GetActivePet() or owned[1]
+    if existing then
+        AdoptionUI.PromptRelease({ adoptAfter = true, pet = existing })
+        return
+    end
     if not frame then
         AdoptionUI.Init()
     end

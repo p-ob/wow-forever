@@ -362,7 +362,7 @@ function JournalUI.Refresh()
     end
 
     if clearBtn then
-        if totalAll > 0 then
+        if totalAll > 0 and ns.Store.IsOwnedBy(pet) then
             clearBtn:Show()
         else
             clearBtn:Hide()

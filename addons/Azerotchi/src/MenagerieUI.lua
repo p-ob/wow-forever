@@ -172,9 +172,26 @@ function MenagerieUI.Init()
     frame:Hide()
 end
 
+local function getMenagerieDisplayList()
+    local own = ns.Store.ListPets()
+    local all = ns.Store.ListAccountPets()
+    local charKey = ns.Store.GetCharKey()
+    ---@type AzerotchiPet[]
+    local out = {}
+    for i = 1, #own do
+        out[#out + 1] = own[i]
+    end
+    for i = 1, #all do
+        if all[i].ownerChar ~= charKey then
+            out[#out + 1] = all[i]
+        end
+    end
+    return out
+end
+
 ---@param page integer
 function MenagerieUI.SetPage(page)
-    local pets = ns.Store.ListPets()
+    local pets = getMenagerieDisplayList()
     local totalPages = math.max(1, math.ceil(#pets / PAGE_SIZE))
     if page < 1 then
         page = 1
@@ -194,8 +211,9 @@ function MenagerieUI.Refresh()
     if not frame then
         return
     end
-    local pets = ns.Store.ListPets()
+    local pets = getMenagerieDisplayList()
     local activeId = ns.Store.GetActivePetId()
+    local charKey = ns.Store.GetCharKey()
     local totalPages = math.max(1, math.ceil(#pets / PAGE_SIZE))
     if currentPage > totalPages then
         currentPage = totalPages
@@ -219,17 +237,23 @@ function MenagerieUI.Refresh()
             row.petId = pet.id
             local info = ns.Species.Get(pet.species)
             local spName = (pet.species == "mystery") and "Mystery Egg" or ((info and info.name) or tostring(pet.species))
+            local isMine = (pet.ownerChar == charKey)
             row.nameFS:SetText(pet.name)
             row.subFS:SetText(spName .. " • " .. pet.stage .. " • " .. ns.Sim.GetMoodState(pet))
             local P = ns.ThemeUI.PALETTE
-            if pet.id == activeId then
+            if isMine and pet.id == activeId then
                 row.statusFS:SetText("|cffffd166[Active]|r")
                 row.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
                 row.border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.95)
-            else
+            elseif isMine then
                 row.statusFS:SetText("|cff9d8c78(Paused)|r")
                 row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
                 row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], P.bronzeSubtle[4])
+            else
+                local ownerShort = (type(pet.ownerChar) == "string" and pet.ownerChar:match("^([^%-]+)")) or "Alt"
+                row.statusFS:SetText("|cff8899aa(" .. ownerShort .. ")|r")
+                row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.72)
+                row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.65)
             end
 
             if pet.stage == "egg" then
