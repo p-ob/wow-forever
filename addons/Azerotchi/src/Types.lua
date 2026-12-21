@@ -398,7 +398,6 @@ AzerotchiDB = nil
 ---@field hatOverlay AzerotchiOverlayId
 ---@field snackOverlay? AzerotchiOverlayId
 ---@field soundCue? AzerotchiSoundCue
----@field bubbles? string[]
 
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, backdrops: string, overlays: string, cosmetics: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
@@ -426,7 +425,6 @@ AzerotchiDB = nil
 ---@field OnDielCycleChanged fun(isDayTime: any, nowOverride?: number)
 ---@field ResetDielStateForTest fun()
 ---@field GetDayNightState fun(hourOverride?: number, minuteOverride?: number, nowOverride?: number): AzerotchiDayNightState
----@field WEATHER_BUBBLES table<AzerotchiWeatherKind, string[]>
 ---@field NormalizeWeatherType fun(rawType: any): AzerotchiWeatherKind
 ---@field GetWeatherState fun(overrideState?: { type?: any, kind?: AzerotchiWeatherKind, intensity?: number }): AzerotchiWeatherState
 ---@field GetCurrentDate fun(): integer?, integer?
@@ -523,7 +521,6 @@ AzerotchiDB = nil
 ---@field IsUncontained fun(): boolean
 ---@field GetCalmSince fun(): number?
 ---@field GetCalmRemaining fun(now?: number): number
----@field ShowBubble fun(text?: string, duration?: number)
 ---@field LetOut fun(manual?: boolean): boolean, string?
 ---@field Contain fun(reason?: string, now?: number)
 ---@field OnCombatStart fun(now?: number)
@@ -723,7 +720,6 @@ AzerotchiDB = nil
 ---@field OUTDOOR_BACKDROPS table<AzerotchiBackdropId, boolean>
 ---@field FIREFLY_BACKDROPS table<AzerotchiBackdropId, boolean>
 ---@field DIEL_TRANSITION_SECONDS number
----@field WEATHER_BUBBLES table<AzerotchiWeatherKind, string[]>
 ---@field GetHolidayDef fun(holidayId?: AzerotchiHolidayId): AzerotchiHolidayDef?
 ---@field GetCurrentDate fun(): integer?, integer?
 ---@field GetActiveHoliday fun(dateOverride?: { month: integer, monthDay: integer }, modeOverride?: AzerotchiHolidayMode): AzerotchiHolidayId?

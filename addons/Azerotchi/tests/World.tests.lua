@@ -1767,7 +1767,7 @@ return function(T)
                 local eggSnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
                 T.assertTrue(eggSnap.overlayId ~= "holiday_winter_hat", "unhatched egg does not wear Winter Veil hat")
 
-                -- 5. Hatched pet wears non-blocking Santa hat while idle/happy/walking, and preserves grumpy/sleepy moods
+                -- 5. Hatched pet does NOT auto-equip the Winter Veil Santa hat (#351); holiday cosmetics are Wardrobe-only
                 pet.stage = "baby"
                 pet.fullness = 60
                 pet.energy = 60
@@ -1775,8 +1775,15 @@ return function(T)
                 ns.ShellUI.Refresh()
                 local idleSnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
                 T.assertEqual(idleSnap.reactionId, "idle", "baseState remains idle (non-blocking)")
-                T.assertEqual(idleSnap.overlayId, "holiday_winter_hat", "idle hatched pet wears Santa hat")
-                T.assertEqual(idleSnap.overlayMode, "worn", "Santa hat renders in worn mode")
+                T.assertEqual(idleSnap.overlayId, nil, "bareheaded pet stays bareheaded during Winter Veil (#351)")
+
+                -- Equipping winter_hat in Wardrobe shows it while idle/happy/walking, and preserves grumpy/sleepy moods
+                ns.Store.UnlockMilestone("merrymaker", pet, 1090001)
+                ns.Store.SetEquippedCosmetic("winter_hat")
+                ns.ShellUI.Refresh()
+                local equippedIdleSnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
+                T.assertEqual(equippedIdleSnap.overlayId, "winter_hat", "Wardrobe-equipped winter_hat renders on idle pet")
+                T.assertEqual(equippedIdleSnap.overlayMode, "worn", "Santa hat renders in worn mode")
 
                 pet.fullness = 90
                 pet.energy = 90
@@ -1784,7 +1791,7 @@ return function(T)
                 ns.ShellUI.Refresh()
                 local happySnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
                 T.assertEqual(happySnap.reactionId, "happy", "happy mood animation is preserved")
-                T.assertEqual(happySnap.overlayId, "holiday_winter_hat", "happy pet still wears Santa hat")
+                T.assertEqual(happySnap.overlayId, "winter_hat", "happy pet keeps Wardrobe-equipped Santa hat")
 
                 pet.isGrumpy = true
                 ns.ShellUI.Refresh()
@@ -1805,27 +1812,28 @@ return function(T)
                 pet.mood = 60
                 ns.ShellUI.Refresh()
 
-                -- 6. Higher-priority scenes (campfire, combat with or without combat gear) override/suppress the hat
+                -- 6. Higher-priority scenes (campfire, combat) override/suppress Wardrobe hat and restore cleanly
                 local buffs = { { name = "Cozy Fire", spellId = 7353 } }
                 _G.C_UnitAuras = {
                     GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
                     GetDebuffDataByIndex = function() return nil end,
                 }
                 ns.Hooks.CheckPlayerAuras(1090005, 500.0)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire overrides Winter Veil hat")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire overrides equipped hat")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "campfire", "campfire overlay replaces Santa hat")
                 buffs = {}
                 ns.Hooks.CheckPlayerAuras(1090010, 505.0)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "campfire clears cleanly")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "holiday_winter_hat", "Winter Veil hat restores after campfire ends")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "winter_hat", "Wardrobe Santa hat restores after campfire ends")
 
                 ns.Store.GetSettings().combatGearEnabled = false
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, nil, "combat suppresses Santa hat even when combat gear is off")
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "holiday_winter_hat", "Winter Veil hat restores after combat")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "winter_hat", "Wardrobe Santa hat restores after combat")
 
-                -- 7. Roaming is NOT blocked during Winter Veil (pet walks and wears hat while walking)
+                -- 7. Roaming is NOT blocked during Winter Veil; unequipped pet stays bareheaded across roam portals (#351)
+                ns.Store.SetEquippedCosmetic(nil)
                 ns.RoamUI.Init()
                 local letOutOk = ns.RoamUI.LetOut(true)
                 T.assertTrue(letOutOk, "pet can roam during Winter Veil")
@@ -1833,23 +1841,23 @@ return function(T)
                 ns.RoamUI.Step(3.5)
                 ns.RoamUI.Step(0.5)
                 local roamSnap = ns.RoamUI.GetAnimator():GetRenderSnapshot()
-                T.assertEqual(ns.RoamUI.GetAnimator().activeReaction, nil, "holiday hat does not block RoamUI with an activeReaction")
+                T.assertEqual(ns.RoamUI.GetAnimator().activeReaction, nil, "holiday does not block RoamUI with an activeReaction")
                 T.assertEqual(roamSnap.reactionId, "walk", "roaming pet walks freely during Winter Veil")
-                T.assertEqual(roamSnap.overlayId, "holiday_winter_hat", "roaming pet wears Santa hat while walking")
+                T.assertEqual(roamSnap.overlayId, nil, "unequipped roaming pet stays bareheaded during Winter Veil (#351)")
                 ns.RoamUI.Contain("manual")
 
-                -- 8. Calendar rollover past Jan 2 immediately removes the hat without stale caching
+                -- 8. Calendar rollover past Jan 2 clears active holiday without stale caching
                 ns.Store.GetSettings().holidayMode = "auto"
                 local simCal = { month = 12, monthDay = 25 }
                 _G.C_DateAndTime = { GetCurrentCalendarTime = function() return simCal end }
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "holiday_winter_hat", "Dec 25 in Auto mode shows Santa hat")
+                T.assertEqual(ns.Assets.GetActiveHoliday(), "winter_veil", "Dec 25 in Auto mode activates winter_veil")
                 simCal = { month = 1, monthDay = 3 }
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, nil, "Jan 3 calendar rollover removes Santa hat immediately")
+                T.assertEqual(ns.Assets.GetActiveHoliday(), nil, "Jan 3 calendar rollover clears winter_veil immediately")
 
-                -- Turning holidayMode off clears the hat cleanly
+                -- Turning holidayMode off clears active holiday cleanly
                 simCal = { month = 12, monthDay = 25 }
                 ns.Store.GetSettings().holidayMode = "off"
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, nil, "off mode clears Winter Veil hat immediately")
+                T.assertEqual(ns.Assets.GetActiveHoliday(), nil, "off mode clears winter_veil immediately")
 
                 _G.C_DateAndTime = nil
                 _G.C_UnitAuras = nil
@@ -2656,59 +2664,25 @@ return function(T)
                 T.assertEqual(sf._screenBgTex.vertexColor[3], 1, "disabled weatherEnabled restores neutral blue")
                 T.assertFalse(sf._weatherParticles[1].tex:IsShown(), "disabled weatherEnabled hides weather particles")
 
-                -- Deterministic RoamUI.Step weather speech-bubble coverage:
-                -- 1) active rain triggers a weather bubble, 2) weatherEnabled=false suppresses it, 3) active holiday bubble wins
+                -- Roaming in rain/holidays stays cleanly non-verbal without speech bubbles (#353)
                 local pet = ns.Store.GetActivePet()
                 pet.stage = "adult"
                 ns.Store.GetSettings().weatherEnabled = true
-                ns.Store.GetSettings().holidayMode = "off"
+                ns.Store.GetSettings().holidayMode = "winter_veil"
                 ns.Store.GetSettings().roamPerch = "bottom"
                 mockWx = { type = "Rain", intensity = 0.8 }
-                local prevRandom = math.random
-                math.random = function(a, b)
-                    if a == nil then return 0.1 end
-                    return a
-                end
-                local shownBubbles = {}
-                local origShowBubble = ns.RoamUI.ShowBubble
-                ns.RoamUI.ShowBubble = function(text, dur)
-                    shownBubbles[#shownBubbles + 1] = text
-                    origShowBubble(text, dur)
-                end
+                ns.RoamUI.Init()
+                ns.RoamUI.LetOut(true)
+                ns.RoamUI.Step(3.0)
+                ns.RoamUI.Step(5.0)
+                T.assertEqual(_G.AzerotchiRoamBubble, nil, "no speech bubble frame created while roaming (#353)")
+                T.assertEqual(ns.RoamUI.ShowBubble, nil, "RoamUI.ShowBubble removed (#353)")
+                T.assertEqual(ns.Environment.WEATHER_BUBBLES, nil, "WEATHER_BUBBLES table removed (#353)")
 
-                local okRoam, roamErr = pcall(function()
-                    ns.RoamUI.Init()
-                    ns.RoamUI.LetOut(true)
-                    ns.RoamUI.Step(3.0) -- finish initial "Hiya!" greeting reaction
-                    ns.RoamUI.Step(5.0) -- transition walk -> idle pause triggers bubble roll
-                    T.assertEqual(shownBubbles[#shownBubbles], ns.Environment.WEATHER_BUBBLES.rain[1], "roaming in rain shows weather speech bubble")
-
-                    -- Suppresses weather bubble when weatherEnabled = false
-                    ns.Store.GetSettings().weatherEnabled = false
-                    local countBeforeDisabled = #shownBubbles
-                    ns.RoamUI.Step(3.5) -- idle -> walk
-                    ns.RoamUI.Step(5.0) -- walk -> idle
-                    T.assertEqual(#shownBubbles, countBeforeDisabled, "weatherEnabled=false suppresses roaming weather bubbles")
-
-                    -- Active holiday bubble takes precedence and is not overwritten by weather bubble
-                    ns.Store.GetSettings().weatherEnabled = true
-                    ns.Store.GetSettings().holidayMode = "winter_veil"
-                    local countBeforeHoliday = #shownBubbles
-                    ns.RoamUI.Step(3.5) -- idle -> walk
-                    ns.RoamUI.Step(5.0) -- walk -> idle
-                    T.assertEqual(#shownBubbles, countBeforeHoliday + 1, "only one bubble shown when holiday & weather are both active")
-                    T.assertEqual(shownBubbles[#shownBubbles], ns.Environment.GetHolidayDef("winter_veil").bubbles[1], "holiday bubble is not overwritten by weather bubble")
-                end)
-
-                ns.RoamUI.ShowBubble = origShowBubble
-                math.random = prevRandom
                 _G.Enum = prevEnum
                 _G.C_Weather = prevWeather
                 _G.C_DateAndTime = prevDateAndTime
                 _G.issecretvalue = prevIsSecret
-                if not okRoam then
-                    error(roamErr)
-                end
             end,
         },
         {
@@ -3234,6 +3208,59 @@ return function(T)
                 ns.Store.UnlockMilestone("boss_hogger", ragPet, 30130)
                 ns.Events.Emit("OnMilestoneUnlocked", ns.Milestones.Get("boss_hogger"), ragPet, 30130)
                 T.assertTrue(string.find(liveAdoptFrame._adoptBtn._txt.text or "", "Adopt ", 1, true) ~= nil, "open AdoptionUI live-refreshes and enables Adopt button on milestone unlock")
+            end,
+        },
+        {
+            name = "roaming companions ignore shell-only campfire/scene props (#350) and stay free of speech bubbles (#353)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 40000 })
+                ns.Store.Init(40000)
+                ns.Hooks.ResetStateForTest()
+                ns.ShellUI.Init()
+                ns.RoamUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Campfree", 40000)
+                pet.stage = "adult"
+                ns.ShellUI.Refresh()
+
+                -- Active Cozy Fire campfire scene in shell
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(40005, 600.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "shell tracks active campfire persistent reaction")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "campfire", "shell displays campfire scene")
+
+                -- Letting companion out to roam does NOT carry campfire onto the roaming UI
+                local ok = ns.RoamUI.LetOut(true)
+                T.assertTrue(ok, "pet can roam while Cozy Fire is active")
+                T.assertTrue(ns.RoamUI.GetAnimator():GetCurrentReactionId() ~= "campfire", "LetOut does not apply campfire scene to RoamUI")
+                T.assertTrue(ns.RoamUI.GetAnimator():GetRenderSnapshot().overlayId ~= "campfire", "no floating campfire overlay on RoamUI")
+
+                -- Stepping past the LetOut wave and ticking again exercises persistent re-sync without applying campfire
+                ns.RoamUI.Step(3.5)
+                ns.RoamUI.Step(0.5)
+                T.assertEqual(ns.RoamUI.GetAnimator().activeReaction, nil, "RoamUI.Step does not re-sync shell-only campfire reaction")
+
+                -- Direct TriggerReaction for campfire or other shell-only scene props (eat bowl, craft forge) is ignored on RoamUI
+                ns.RoamUI.TriggerReaction("campfire", 0)
+                T.assertEqual(ns.RoamUI.GetAnimator().activeReaction, nil, "TriggerReaction('campfire') ignored on RoamUI")
+                ns.RoamUI.TriggerReaction("eat", 3.5)
+                T.assertEqual(ns.RoamUI.GetAnimator().activeReaction, nil, "TriggerReaction('eat') scene bowl ignored on RoamUI")
+                ns.RoamUI.TriggerReaction("craft_smith", 3.5)
+                T.assertEqual(ns.RoamUI.GetAnimator().activeReaction, nil, "TriggerReaction('craft_smith') scene forge ignored on RoamUI")
+
+                -- Non-scene reactions (e.g. wave, pet_boop) still play cleanly on RoamUI
+                ns.RoamUI.TriggerReaction("pet_boop", 2.0)
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "pet_boop", "non-scene reactions still play on RoamUI")
+
+                -- Returning to shell restores campfire scene cleanly inside the shell
+                ns.RoamUI.Contain("manual", 40010)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "campfire", "campfire scene restores inside shell on return")
+
+                _G.C_UnitAuras = nil
             end,
         },
     })

@@ -26,58 +26,10 @@ local PERCH_SOURCES = {
     { id = "minimap", label = "Minimap", frames = { "MinimapCluster", "Minimap" } },
 }
 
-local REACTION_BUBBLES = {
-    annoyed = "Hey! Too much!",
-    eat = "*munch*",
-    drink = "*sip*",
-    death = "Eek!!",
-    sick = "*cough*",
-    falling = "Waaah!",
-    dungeon_clear = "Victory!!",
-    boss_kill = "We did it!",
-    boss_pull = "Go get 'em!",
-    quest_complete = "Quest done!",
-    level_up = "Ding!!",
-    thanks = "Thanks!",
-    wave = "Hiya!",
-    dance = "*boogie*",
-    pet_boop = "*happy*",
-    fishing = "Ooh, fish!",
-    swimming = "*blub blub*",
-    craft_smith = "*clang!*",
-    craft_tailor = "*stitch!*",
-    craft_alchemy = "*bubble!*",
-    craft_cooking = "*simmer!*",
-    craft_engineer = "*whirr!*",
-    craft_enchant = "*sparkle!*",
-    gather_mining = "*clink!*",
-    gather_herb = "*sniff sniff*",
-    gather_skinning = "*snip!*",
-    holiday_winter_veil = "Happy Winter Veil!",
-    boat = "Ahoy!",
-    flight = "Wheee!!",
-    landing = "Safe landing!",
-    campfire = "*warms up*",
-    stealth = "*shhh...*",
-    hearthstone = "Homeward!",
-    mail = "You've got mail!",
-    shopping = "Ooh, shiny!",
-    combat_tank = "Hold the line!",
-    combat_healer = "Stay healthy!",
-    combat_caster = "Pew pew!",
-    combat_hunter = "Target locked!",
-    combat_dualwield = "Slice & dice!",
-    combat_twohand = "For Azeroth!",
-    hatch = "Hello!",
-    evolve = "All grown!",
-}
-
 local roamFrame = nil
 local petTex = nil
 local overlayTex = nil
 local portalTex = nil
-local bubbleFrame = nil
-local bubbleText = nil
 local animator = nil
 local renderedPetId = nil
 
@@ -94,10 +46,21 @@ local state = {
     phaseRemaining = 4.0,
     perchRemaining = PERCH_STAY_SECONDS,
     perchSyncAccum = 0,
-    bubbleRemaining = 0,
     currentPerch = nil,
     hop = nil,
 }
+
+---Returns true for shell-viewport diorama scenes (campfire, dining bowls, crafting/gathering props)
+---that should never float onto free-roaming UI perches (#350).
+---@param reactionId? AzerotchiReactionId
+---@return boolean
+local function isShellOnlyReaction(reactionId)
+    if type(reactionId) ~= "string" then
+        return false
+    end
+    local def = ns.Assets and ns.Assets.REACTIONS and ns.Assets.REACTIONS[reactionId] or nil
+    return def ~= nil and def.overlayMode == "scene"
+end
 
 ---@return number uiW, number uiH, number uiScale
 local function getUIBounds()
@@ -306,7 +269,6 @@ function RoamUI.HopToPerch(perchId)
         animator:SetFacing(state.facing)
         animator:SetBaseState("happy")
     end
-    RoamUI.ShowBubble("*hop!*", 1.2)
     return true
 end
 
@@ -362,22 +324,6 @@ function RoamUI.GetCalmRemaining(now)
     return cooldown - elapsed
 end
 
----@param text? string
----@param duration? number
-function RoamUI.ShowBubble(text, duration)
-    if not bubbleFrame or not bubbleText then
-        return
-    end
-    if type(text) ~= "string" or text == "" then
-        state.bubbleRemaining = 0
-        bubbleFrame:Hide()
-        return
-    end
-    bubbleText:SetText(text)
-    state.bubbleRemaining = duration or 3.0
-    bubbleFrame:Show()
-end
-
 local function syncShellVisibility()
     if ns.ShellUI and ns.ShellUI.SetRoamHidden then
         ns.ShellUI.SetRoamHidden(state.uncontained)
@@ -413,24 +359,6 @@ local function buildRoamFrame()
     overlayTex:SetSize(28, 28)
     overlayTex:SetPoint("TOPRIGHT", f, "TOPRIGHT", 6, 10)
     overlayTex:Hide()
-
-    bubbleFrame = CreateFrame("Frame", "AzerotchiRoamBubble", f)
-    bubbleFrame:SetSize(96, 22)
-    bubbleFrame:SetPoint("BOTTOM", f, "TOP", 0, 4)
-
-    local bBorder = bubbleFrame:CreateTexture(nil, "BACKGROUND")
-    bBorder:SetAllPoints(bubbleFrame)
-    bBorder:SetColorTexture(0.72, 0.54, 0.22, 0.96)
-
-    local bInner = bubbleFrame:CreateTexture(nil, "BORDER")
-    bInner:SetPoint("TOPLEFT", bubbleFrame, "TOPLEFT", 1, -1)
-    bInner:SetPoint("BOTTOMRIGHT", bubbleFrame, "BOTTOMRIGHT", -1, 1)
-    bInner:SetColorTexture(0.10, 0.08, 0.065, 0.96)
-
-    bubbleText = bubbleFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    bubbleText:SetPoint("CENTER", bubbleFrame, "CENTER", 0, 0)
-    bubbleText:SetText("")
-    bubbleFrame:Hide()
 
     f:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
@@ -535,7 +463,7 @@ function RoamUI.LetOut(manual)
         end
     end
     local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
-    if persistent then
+    if persistent and not isShellOnlyReaction(persistent) then
         RoamUI.TriggerReaction(persistent, 0)
     elseif manual then
         RoamUI.TriggerReaction("wave", 2.5)
@@ -550,15 +478,11 @@ function RoamUI.Contain(reason, now)
     local wasOut = state.uncontained
     state.uncontained = false
     state.hop = nil
-    state.bubbleRemaining = 0
     if reason == "setting" then
         state.pendingDungeonClear = false
     end
     if animator then
         animator:ClearReaction()
-    end
-    if bubbleFrame then
-        bubbleFrame:Hide()
     end
     local playPortalReturn = wasOut and roamFrame ~= nil and reason ~= "no_pet" and reason ~= "egg"
     if playPortalReturn then
@@ -673,11 +597,7 @@ function RoamUI.CheckCalmTimer(now)
         return false
     end
     if RoamUI.GetCalmRemaining(now) <= 0 then
-        local ok = RoamUI.LetOut(false)
-        if ok then
-            RoamUI.ShowBubble("Stretch time!", 2.5)
-        end
-        return ok
+        return RoamUI.LetOut(false)
     end
     return false
 end
@@ -686,15 +606,11 @@ end
 ---@param durationOverride? number
 ---@param priorityOverride? integer
 function RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
-    if not state.uncontained or not animator then
+    if not state.uncontained or not animator or isShellOnlyReaction(reactionId) then
         return
     end
     local accepted = animator:TriggerReaction(reactionId, durationOverride, priorityOverride)
     if accepted then
-        local text = REACTION_BUBBLES[reactionId]
-        if text then
-            RoamUI.ShowBubble(text, (durationOverride and durationOverride > 0) and durationOverride or 3.0)
-        end
         animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
     end
 end
@@ -705,7 +621,6 @@ function RoamUI.ClearReactionIf(expectedReaction, persistentOnly)
     if animator and animator:GetCurrentReactionId() == expectedReaction then
         if (not persistentOnly) or (animator.reactionRemaining == 0) then
             animator:ClearReaction()
-            RoamUI.ShowBubble(nil)
         end
     end
 end
@@ -778,14 +693,6 @@ function RoamUI.Step(dt)
         RoamUI.Refresh()
     end
 
-    if state.bubbleRemaining > 0 then
-        state.bubbleRemaining = state.bubbleRemaining - dt
-        if state.bubbleRemaining <= 0 then
-            state.bubbleRemaining = 0
-            if bubbleFrame then bubbleFrame:Hide() end
-        end
-    end
-
     -- Handle active parabolic jump between UI perches!
     if state.hop then
         state.hop.elapsed = state.hop.elapsed + dt
@@ -815,7 +722,7 @@ function RoamUI.Step(dt)
     -- Re-sync persistent conditions (death/sick) if a timed celebration expired or companion switched.
     if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
         local persistent = ns.Hooks.GetPersistentReaction()
-        if persistent then
+        if persistent and not isShellOnlyReaction(persistent) then
             animator:TriggerReaction(persistent, 0)
         end
     end
@@ -872,22 +779,6 @@ function RoamUI.Step(dt)
             else
                 state.phaseRemaining = 3.0
                 animator:SyncFromPet(pet)
-                if ns.Assets and ns.Assets.GetActiveHoliday then
-                    local showedSpecial = false
-                    local hId = ns.Assets.GetActiveHoliday()
-                    local hDef = hId and ns.Assets.GetHolidayDef(hId) or nil
-                    if hDef and hDef.bubbles and #hDef.bubbles > 0 and math.random() < 0.35 then
-                        RoamUI.ShowBubble(hDef.bubbles[math.random(1, #hDef.bubbles)], 2.8)
-                        showedSpecial = true
-                    end
-                    if (not showedSpecial) and ns.Store.GetSettings().weatherEnabled ~= false and ns.Assets.GetWeatherState then
-                        local wx = ns.Assets.GetWeatherState()
-                        local wBubbles = wx and ns.Assets.WEATHER_BUBBLES and ns.Assets.WEATHER_BUBBLES[wx.kind] or nil
-                        if wBubbles and #wBubbles > 0 and math.random() < 0.35 then
-                            RoamUI.ShowBubble(wBubbles[math.random(1, #wBubbles)], 2.8)
-                        end
-                    end
-                end
             end
         end
 

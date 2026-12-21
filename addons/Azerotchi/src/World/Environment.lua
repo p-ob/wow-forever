@@ -22,7 +22,6 @@ Environment.HOLIDAYS = {
         hatOverlay = "holiday_winter_hat",
         snackOverlay = "holiday_gingerbread",
         soundCue = "winter_veil",
-        bubbles = { "Happy Winter Veil!", "Ho ho!", "*jingle jingle*" },
     },
 }
 
@@ -326,12 +325,6 @@ function Environment.GetDayNightState(hourOverride, minuteOverride, nowOverride)
 end
 
 -- Live in-world weather support (C_Weather.GetCurrentWeather + WEATHER_CHANGED) (#328)
-Environment.WEATHER_BUBBLES = {
-    clear = {},
-    rain = { "*splish splash*", "Raindrops!", "Cozy rain!" },
-    snow = { "*brrr!*", "Snowflakes!", "So snowy!" },
-    sandstorm = { "*cough* Dusty!", "Hold onto your hat!", "So windy!" },
-}
 
 ---@param rawType any
 ---@return AzerotchiWeatherKind
@@ -463,7 +456,6 @@ if ns.Assets then
     ns.Assets.ResetDielStateForTest = Environment.ResetDielStateForTest
     ns.Assets.GetGameClock = Environment.GetGameClock
     ns.Assets.GetDayNightState = Environment.GetDayNightState
-    ns.Assets.WEATHER_BUBBLES = Environment.WEATHER_BUBBLES
     ns.Assets.NormalizeWeatherType = Environment.NormalizeWeatherType
     ns.Assets.GetWeatherState = Environment.GetWeatherState
 end
