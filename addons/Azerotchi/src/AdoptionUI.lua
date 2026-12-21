@@ -115,16 +115,17 @@ local function adoptChoice(choice)
 end
 
 ---@param parent any
+---@param x number
 ---@param y number
 ---@param choice AzerotchiEggChoice
 ---@param title string
 ---@param subtitle string
 ---@param isMystery boolean
 ---@return table row
-local function createEggCard(parent, y, choice, title, subtitle, isMystery)
+local function createEggCard(parent, x, y, choice, title, subtitle, isMystery)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(336, 52)
-    btn:SetPoint("TOP", parent, "TOP", 0, y)
+    btn:SetSize(258, 52)
+    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
 
     local bg = ns.ThemeUI.ApplyCardChrome(btn, isMystery)
 
@@ -139,19 +140,20 @@ local function createEggCard(parent, y, choice, title, subtitle, isMystery)
     icon:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
     icon:SetTexCoord(u1, u2, v1, v2)
 
-    local titleFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    titleFS:SetPoint("TOPLEFT", btn, "TOPLEFT", 50, -6)
+    local titleFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    titleFS:SetPoint("TOPLEFT", btn, "TOPLEFT", 48, -7)
+    titleFS:SetPoint("RIGHT", btn, "RIGHT", -56, 0)
     titleFS:SetJustifyH("LEFT")
     titleFS:SetText(title)
 
     local subFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subFS:SetPoint("TOPLEFT", titleFS, "BOTTOMLEFT", 0, -3)
-    subFS:SetPoint("RIGHT", btn, "RIGHT", -10, 0)
+    subFS:SetPoint("RIGHT", btn, "RIGHT", -8, 0)
     subFS:SetJustifyH("LEFT")
     subFS:SetText(subtitle)
 
     local badgeFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    badgeFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -10, -7)
+    badgeFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -8, -7)
     badgeFS:SetJustifyH("RIGHT")
     badgeFS:SetText("")
 
@@ -171,16 +173,16 @@ function AdoptionUI.Init()
         return
     end
     frame = CreateFrame("Frame", "AzerotchiAdoptionFrame", UIParent)
-    createDialogChrome(frame, 364, 484, "Adopt a Companion Egg", function()
+    createDialogChrome(frame, 560, 452, "Adopt a Companion Egg", function()
         AdoptionUI.Hide()
     end)
 
     local nameLbl = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    nameLbl:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -44)
+    nameLbl:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -44)
     nameLbl:SetText("Companion Name:")
 
     nameInput = CreateFrame("EditBox", nil, frame)
-    nameInput:SetSize(212, 22)
+    nameInput:SetSize(240, 22)
     nameInput:SetPoint("LEFT", nameLbl, "RIGHT", 8, 0)
     if nameInput.SetAutoFocus then nameInput:SetAutoFocus(false) end
     if nameInput.SetMaxLetters then nameInput:SetMaxLetters(ns.Store.MAX_NAME_LENGTH or 20) end
@@ -201,32 +203,36 @@ function AdoptionUI.Init()
     frame._nameInput = nameInput
 
     nameErrorFS = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    nameErrorFS:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -69)
-    nameErrorFS:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -69)
+    nameErrorFS:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -69)
+    nameErrorFS:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -16, -69)
     nameErrorFS:SetJustifyH("LEFT")
     nameErrorFS:SetText("")
     frame._nameErrorFS = nameErrorFS
 
+    -- 2-column x 6-row grid: 11 species + Mystery Egg (12 cards total)
     local allSpecies = ns.Species.GetAll()
-    local y = -90
     speciesRows = {}
+    local colX = { 16, 286 }
+    local startY = -90
+    local rowStep = 58
     for i = 1, #allSpecies do
         local sp = allSpecies[i]
-        speciesRows[#speciesRows + 1] = createEggCard(frame, y, sp.id, sp.eggName, sp.flavor, false)
-        y = y - 56
+        local col = ((i - 1) % 2) + 1
+        local row = math.floor((i - 1) / 2)
+        speciesRows[#speciesRows + 1] = createEggCard(frame, colX[col], startY - (row * rowStep), sp.id, sp.eggName, sp.flavor, false)
     end
     frame._speciesRows = speciesRows
 
-    local divider = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    divider:SetPoint("TOP", frame, "TOP", 0, y - 4)
-    divider:SetText("--- or let Azeroth decide ---")
-
+    local mIdx = #allSpecies + 1
+    local mCol = ((mIdx - 1) % 2) + 1
+    local mRow = math.floor((mIdx - 1) / 2)
     createEggCard(
         frame,
-        y - 24,
+        colX[mCol],
+        startY - (mRow * rowStep),
         "mystery",
         "Mystery Egg",
-        "Hatches based on how you play (combat, fishing, questing, travel).",
+        "Hatches based on how you play.",
         true
     )
 

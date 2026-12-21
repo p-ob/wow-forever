@@ -34,7 +34,7 @@ local function printHelp()
     ns.Print("  /tchi menagerie - Open the companion Menagerie")
     ns.Print("  /tchi journal - Open your companion's Pet Journal")
     ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
-    ns.Print("  /tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] <name> - Open Egg Picker or adopt directly")
+    ns.Print("  /tchi adopt [<species>|mystery] <name> - Open Egg Picker or adopt directly")
     ns.Print("  /tchi release - Let go of your current companion (with confirmation)")
     ns.Print("  /tchi feed | pet | nap - Care for your companion")
     ns.Print("  /tchi list - List this character's companions in the Menagerie")
@@ -173,13 +173,13 @@ function Commands.Handle(msg)
             if ns.AdoptionUI then
                 ns.AdoptionUI.Show()
             else
-                ns.Print("Usage: /tchi adopt <gryphon|wyvern|moonkin|whelpling|murloc|mystery> <name>")
+                ns.Print("Usage: /tchi adopt <" .. table.concat(ns.Species.ORDER, "|") .. "|mystery> <name>")
             end
             return
         end
         local choice = string.lower(speciesArg)
         if choice ~= "mystery" and not ns.Species.IsValid(choice) then
-            ns.Print("Unknown species '" .. speciesArg .. "'. Valid: gryphon, wyvern, moonkin, whelpling, murloc, mystery")
+            ns.Print("Unknown species '" .. speciesArg .. "'. Valid: " .. table.concat(ns.Species.ORDER, ", ") .. ", mystery")
             return
         end
         ---@cast choice AzerotchiEggChoice

@@ -277,6 +277,294 @@
       "duration": 0.8,
       "influence": 0.65,
       "prompt": "Frantic irritated sharp wet gurgling squawk bark mgrl-ack, World of Warcraft baby Murloc annoyed from being poked, isolated creature vocalization"
+    },
+    {
+      "id": "voice_ram_happy",
+      "duration": 0.9,
+      "influence": 0.6,
+      "prompt": "Cheerful warm playful baby mountain lamb bleat baa with tiny happy hoof tap, World of Warcraft Dun Morogh Snow Ram companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_ram_sad",
+      "duration": 1.0,
+      "influence": 0.6,
+      "prompt": "Soft wistful descending baby lamb bleat whimper, World of Warcraft Dun Morogh Snow Ram companion feeling lonely, isolated creature vocalization"
+    },
+    {
+      "id": "voice_ram_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Stubborn low huffy ram snort and grumpy short bleat, World of Warcraft Dun Morogh Snow Ram companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_ram_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Impatient sharp ram snort stomp and testy short bleat, World of Warcraft Snow Ram annoyed from being poked, isolated creature vocalization"
+    },
+    {
+      "id": "voice_ram_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Weak muffled lamb sneeze and pathetic raspy sniffle, World of Warcraft Snow Ram companion feeling sick, isolated creature sound"
+    },
+    {
+      "id": "voice_ram_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Cozy rhythmic crunchy herb and grain munching with a tiny pleased bleat, World of Warcraft Snow Ram eating, close-mic foley"
+    },
+    {
+      "id": "voice_ram_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Gentle rhythmic water lapping and soft gulp, World of Warcraft Snow Ram drinking water, close-mic foley"
+    },
+    {
+      "id": "voice_ram_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Bouncy little goat hoof spring and crisp double clack landing, World of Warcraft Snow Ram hopping, clean foley"
+    },
+    {
+      "id": "voice_clockwork_happy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Delightful cheerful tiny brass music-box chime chirp with soft winding clockwork gears, World of Warcraft Gnome Clockwork Squirrel companion, isolated sound"
+    },
+    {
+      "id": "voice_clockwork_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Slow winding-down brass spring whirr and two melancholic descending music-box notes, World of Warcraft Gnome Clockwork Squirrel sad, isolated sound"
+    },
+    {
+      "id": "voice_clockwork_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Grumpy rattling clockwork gear ratchet and tiny irritable steam puff, World of Warcraft Gnome Clockwork Squirrel grumpy, isolated sound"
+    },
+    {
+      "id": "voice_clockwork_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Rapid impatient spring boing and sharp buzzing brass gear rattle, World of Warcraft Clockwork Squirrel annoyed from being poked, isolated sound"
+    },
+    {
+      "id": "voice_clockwork_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Sputtering misfiring clockwork gears with a weak wheezing steam hiss and loose screw clink, World of Warcraft Clockwork Squirrel sick, isolated sound"
+    },
+    {
+      "id": "voice_clockwork_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Cute rapid mechanical nut crunching with tiny brass gear clicks and pleased bell ding, World of Warcraft Clockwork Squirrel eating, close-mic foley"
+    },
+    {
+      "id": "voice_clockwork_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Crisp oil-can glug and soft bubbling steam sip with tiny happy clockwork tick, World of Warcraft Clockwork Squirrel drinking, close-mic foley"
+    },
+    {
+      "id": "voice_clockwork_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Bouncy coiled brass spring hop and light metallic paw tap landing, World of Warcraft Clockwork Squirrel hopping, clean foley"
+    },
+    {
+      "id": "voice_wolf_happy",
+      "duration": 0.9,
+      "influence": 0.6,
+      "prompt": "Joyful playful baby wolf pup yip bark and tiny happy mini-howl, World of Warcraft Frostwolf Pup companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_wolf_sad",
+      "duration": 1.0,
+      "influence": 0.6,
+      "prompt": "Soft plaintive puppy whine whimper trailing off, World of Warcraft Frostwolf Pup companion feeling lonely, isolated creature vocalization"
+    },
+    {
+      "id": "voice_wolf_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Low cute grumpy puppy growl huff and short ruff, World of Warcraft Frostwolf Pup companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_wolf_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp impatient puppy yap-snarl and testy huff, World of Warcraft Frostwolf Pup annoyed from being poked, isolated creature vocalization"
+    },
+    {
+      "id": "voice_wolf_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Weak little puppy sneeze followed by a pathetic sniffle whimper, World of Warcraft Frostwolf Pup feeling sick, isolated creature sound"
+    },
+    {
+      "id": "voice_wolf_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Enthusiastic crisp meaty crunching and chewing with a happy little puppy sniff, World of Warcraft Frostwolf Pup eating, close-mic foley"
+    },
+    {
+      "id": "voice_wolf_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Quick happy puppy tongue lapping water from a bowl with a small gulp, World of Warcraft Frostwolf Pup drinking, close-mic foley"
+    },
+    {
+      "id": "voice_wolf_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Nimble playful puppy pounce leap and soft padded paw landing, World of Warcraft Frostwolf Pup hopping, clean foley"
+    },
+    {
+      "id": "voice_raptor_happy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Bright excited chirping trill and playful bird-lizard warble from a tiny dinosaur, World of Warcraft Darkspear Raptor Hatchling companion, isolated vocalization"
+    },
+    {
+      "id": "voice_raptor_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Soft mournful descending baby raptor chirp coo, World of Warcraft Raptor Hatchling feeling lonely, isolated creature vocalization"
+    },
+    {
+      "id": "voice_raptor_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Grumpy sharp reptilian bark hiss and short clicking trill, World of Warcraft Raptor Hatchling companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_raptor_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp testy rapid raptor shriek-click and impatient snap, World of Warcraft Raptor Hatchling annoyed from being poked, isolated creature vocalization"
+    },
+    {
+      "id": "voice_raptor_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Weak raspy reptile sneeze and pathetic dry cough chirp, World of Warcraft Raptor Hatchling feeling sick, isolated creature sound"
+    },
+    {
+      "id": "voice_raptor_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Snappy brisk crunchy chomping and happy tiny clicking chirp, World of Warcraft Raptor Hatchling eating, close-mic foley"
+    },
+    {
+      "id": "voice_raptor_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Quick sharp water sipping gulps and tiny throat click, World of Warcraft Raptor Hatchling drinking water, close-mic foley"
+    },
+    {
+      "id": "voice_raptor_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Springy agile velociraptor hop and crisp clawed toe tap landing, World of Warcraft Raptor Hatchling hopping, clean foley"
+    },
+    {
+      "id": "voice_duskbat_happy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Cute high-pitched affectionate baby bat squeak trill and gentle leathery wing flutter, World of Warcraft Tirisfal Duskbat companion, isolated creature vocalization"
+    },
+    {
+      "id": "voice_duskbat_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Soft tiny downward mournful bat squeak whimper, World of Warcraft Tirisfal Duskbat feeling lonely, isolated creature vocalization"
+    },
+    {
+      "id": "voice_duskbat_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Irritated sharp chittering bat squeak hiss, World of Warcraft Tirisfal Duskbat grumpy, isolated creature vocalization"
+    },
+    {
+      "id": "voice_duskbat_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Testy rapid high-pitched bat screech-chitter and impatient wing snap, World of Warcraft Duskbat annoyed from being poked, isolated creature vocalization"
+    },
+    {
+      "id": "voice_duskbat_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Tiny squeaky bat sneeze and weak wheezy flutter, World of Warcraft Duskbat feeling sick, isolated creature sound"
+    },
+    {
+      "id": "voice_duskbat_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Cute rapid nibbling and crunchy berry munching with a tiny pleased bat squeak, World of Warcraft Duskbat eating, close-mic foley"
+    },
+    {
+      "id": "voice_duskbat_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Delicate tiny rapid water lapping sips and soft squeak, World of Warcraft Duskbat drinking water, close-mic foley"
+    },
+    {
+      "id": "voice_duskbat_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Quick soft leathery bat wing flap lift and light tiny claw landing, World of Warcraft Duskbat hopping, clean foley"
+    },
+    {
+      "id": "voice_galestrider_happy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Airy musical crystalline wind-bird trill chirp with soft shimmering breeze chime, World of Warcraft Skyborne Galestrider Chick companion, isolated vocalization"
+    },
+    {
+      "id": "voice_galestrider_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Gentle wistful descending airy bird whistle coo with soft fading wind sigh, World of Warcraft Skyborne Galestrider Chick sad, isolated vocalization"
+    },
+    {
+      "id": "voice_galestrider_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Crisp huffy wind-gust squawk and grumpy double bird chirp, World of Warcraft Skyborne Galestrider Chick grumpy, isolated vocalization"
+    },
+    {
+      "id": "voice_galestrider_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp impatient wind-whoosh chirp and testy rapid beak snap, World of Warcraft Galestrider Chick annoyed from being poked, isolated vocalization"
+    },
+    {
+      "id": "voice_galestrider_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Weak airy bird sneeze and soft shivering wind whistle, World of Warcraft Galestrider Chick feeling sick, isolated creature sound"
+    },
+    {
+      "id": "voice_galestrider_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Delicate crisp beak pecking and light crunchy nibbling with a pleased airy trill, World of Warcraft Galestrider Chick eating, close-mic foley"
+    },
+    {
+      "id": "voice_galestrider_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Light crystalline water droplet sipping with a bird beak and airy swallow, World of Warcraft Galestrider Chick drinking, close-mic foley"
+    },
+    {
+      "id": "voice_galestrider_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Breezy feathery wing-whoosh lift with a gentle airy landing tap, World of Warcraft Galestrider Chick hopping, clean foley"
     }
   ]
 }

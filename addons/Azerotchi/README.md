@@ -4,7 +4,7 @@ A cozy, 2D pocket companion for **World of Warcraft: Forever** that grows from a
 
 ## What You Can Do
 
-- **Adopt an Egg:** Choose a classic Azerothian species egg (**Gryphon**, **Wyvern**, **Moonkin Hatchling**, **Whelpling**, or **Murloc**) or pick a **Mystery Egg** that hatches based on how you play.
+- **Adopt an Egg:** Choose from 11 Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**) plus **Whelpling** and **Murloc**—or pick a **Mystery Egg** that hatches based on how you play.
 - **Light, Stress-Free Care:** Keep your companion happy with quick snacks, pets, and naps. Pets never die—if neglected for a while they just get grumpy until you spend a little time with them.
 - **Reacts to Your Adventures:** Your companion eats and drinks when you do, equips a role- and gear-matched combat outfit when you pull (battle helm, healer halo, wizard hat, ranger cap, rogue bandana, or horned helm), settles down by a flickering campfire when you rest at a Basic Campfire, soars through clouds during flight paths, rides a little wooden boat on the sea, puts on a snorkel underwater, tiptoes when you stealth, celebrates quest turn-ins and dungeon clears, and reacts to emotes, Hearthstones, and town errands.
 - **Character-Bound Menagerie & Pet Journal:** Each character raises their own companion(s) through the 1–60 journey while resting pets in your Menagerie pause safely without losing mood or fullness. Every companion keeps a timestamped **Pet Journal** showing when they became happy, grumpy, sick, or hit milestones—and why.
