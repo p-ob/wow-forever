@@ -30,6 +30,10 @@
 ---@field cosmeticId? AzerotchiCosmeticId
 ---@field badgeBorder number[]
 ---@field badgeBg number[]
+---@field pipBorder number[]
+---@field pipBg number[]
+---@field growthBar number[]
+---@field buttonHighlight number[]
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
 ---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId

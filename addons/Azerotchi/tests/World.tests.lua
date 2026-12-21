@@ -2725,7 +2725,10 @@ return function(T)
                 T.assertEqual(ns.Store.GetEquippedShellFinish(pet), "stormwind", "persists equipped shell finish")
 
                 local sf = _G.AzerotchiShellFrame
-                T.assertEqual(sf._shellTex.texture, ns.Assets.GetShellFinishDef("stormwind").texture, "ShellUI swaps shellTex to Stormwind Silver TGA")
+                local swDef = ns.Assets.GetShellFinishDef("stormwind")
+                T.assertEqual(sf._shellTex.texture, swDef.texture, "ShellUI swaps shellTex to Stormwind Silver TGA")
+                T.assertEqual(sf._needPips[1]._border.color[1], swDef.pipBorder[1], "ShellUI themes need-pip border to Stormwind Silver")
+                T.assertEqual(sf._growthBarFill.color[1], swDef.growthBar[1], "ShellUI themes growth bar fill to Stormwind Silver")
 
                 -- WardrobeUI 3rd icon toggle switches to shell mode and shows live shell finish preview
                 ns.WardrobeUI.Show()

@@ -137,11 +137,14 @@ local function createNeedPip(parent, x, y, label, r, g, b)
     bg:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
     bg:SetColorTexture(0.09, 0.07, 0.055, 0.92)
 
+    ---@type any
     local fill = holder:CreateTexture(nil, "OVERLAY")
     fill:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", 1, 1)
     fill:SetWidth(26)
     fill:SetColorTexture(r, g, b, 0.95)
+    fill._border = border
+    fill._bg = bg
 
     bindTooltip(holder, label, { "Gently reflects your companion's care and adventures." })
     return fill
@@ -707,6 +710,8 @@ local function buildShellFrame()
     pipFullness = createNeedPip(f, -34, 62, "Fullness", 0.96, 0.68, 0.28)
     pipEnergy = createNeedPip(f, 0, 66, "Energy", 0.36, 0.82, 0.98)
     pipMood = createNeedPip(f, 34, 62, "Mood", 0.95, 0.42, 0.58)
+    f._needPips = { pipFullness, pipEnergy, pipMood }
+    f._growthBarFill = growthBarFill
 
     -- 3 curved Tamagotchi buttons aligned over shell.tga crimson buttons (disabled while Egg)
     createShellButton(f, -40, -78, 28, "Snack", "Toss your companion a tasty treat (+Fullness).", function()
@@ -1145,14 +1150,35 @@ function ShellUI.Refresh()
     end
     applyDayNightLighting(displayedBackdrop or currentBackdrop)
     local pet = ns.Store.GetActivePet()
+    local activeShellDef = nil
     if ns.Assets and ns.Assets.GetShellFinishDef then
         local finishId = (pet and ns.Store.GetEquippedShellFinish) and ns.Store.GetEquippedShellFinish(pet) or "bronze"
-        local sfDef = ns.Assets.GetShellFinishDef(finishId)
+        activeShellDef = ns.Assets.GetShellFinishDef(finishId)
         if shellTex then
-            shellTex:SetTexture(sfDef.texture)
+            shellTex:SetTexture(activeShellDef.texture)
         end
-        if badgeAccentTex and sfDef.badgeBorder then
-            badgeAccentTex:SetColorTexture(sfDef.badgeBorder[1], sfDef.badgeBorder[2], sfDef.badgeBorder[3], 0.95)
+        if badgeAccentTex and activeShellDef.badgeBorder then
+            badgeAccentTex:SetColorTexture(activeShellDef.badgeBorder[1], activeShellDef.badgeBorder[2], activeShellDef.badgeBorder[3], 0.95)
+        end
+        local pips = { pipFullness, pipEnergy, pipMood }
+        for i = 1, #pips do
+            local pip = pips[i]
+            if pip then
+                if pip._border and activeShellDef.pipBorder then
+                    pip._border:SetColorTexture(activeShellDef.pipBorder[1], activeShellDef.pipBorder[2], activeShellDef.pipBorder[3], 0.92)
+                end
+                if pip._bg and activeShellDef.pipBg then
+                    pip._bg:SetColorTexture(activeShellDef.pipBg[1], activeShellDef.pipBg[2], activeShellDef.pipBg[3], 0.92)
+                end
+            end
+        end
+        if activeShellDef.buttonHighlight then
+            for i = 1, #careButtons do
+                local hl = careButtons[i] and careButtons[i]._hl
+                if hl then
+                    hl:SetColorTexture(activeShellDef.buttonHighlight[1], activeShellDef.buttonHighlight[2], activeShellDef.buttonHighlight[3], 0.28)
+                end
+            end
         end
     end
     if not pet then
@@ -1279,6 +1305,8 @@ function ShellUI.Refresh()
         growthBarFill:SetWidth(math.max(2, math.floor(SCREEN_W * ratio)))
         if isIncubating then
             growthBarFill:SetColorTexture(1.0, 0.72, 0.25, 0.98)
+        elseif activeShellDef and activeShellDef.growthBar then
+            growthBarFill:SetColorTexture(activeShellDef.growthBar[1], activeShellDef.growthBar[2], activeShellDef.growthBar[3], 0.95)
         else
             growthBarFill:SetColorTexture(0.45, 0.85, 0.98, 0.95)
         end

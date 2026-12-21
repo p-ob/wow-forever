@@ -381,21 +381,21 @@ function buildShell(pal) {
   // Clear inner screen window to translucent dark backing so backdrop renders cleanly
   c.rect(sx0 + 2, sy0 + 2, sw - 4, sh - 4, [16, 14, 14, 238]);
 
-  // 3 sunken wrought-iron & bronze sockets with classic WoW crimson-red beveled buttons
-  const WOW_RED_DEEP = hex("#520e12");
-  const WOW_RED_DARK = hex("#7a171c");
-  const WOW_RED_MID = hex("#a32227");
-  const WOW_RED_BRIGHT = hex("#cc4347");
+  // 3 sunken wrought-iron & bronze sockets with finish-matched beveled enamel buttons
+  const BTN_DEEP = hex(p.BTN_DEEP || "#520e12");
+  const BTN_DARK = hex(p.BTN_DARK || "#7a171c");
+  const BTN_MID = hex(p.BTN_MID || "#a32227");
+  const BTN_BRIGHT = hex(p.BTN_BRIGHT || "#cc4347");
   const btnCenters = [[88, 206], [128, 214], [168, 206]];
   for (const [bx, by] of btnCenters) {
     c.ellipse(bx, by, 15, 15, OUTLINE);
     c.ellipse(bx, by, 14, 14, BRONZE_DARK);
     c.ellipse(bx, by - 1, 13, 13, BRONZE_MID);
     c.ellipse(bx, by, 11, 11, OUTLINE);
-    c.ellipse(bx, by, 10, 10, WOW_RED_DEEP);
-    c.ellipse(bx, by - 1, 9, 9, WOW_RED_DARK);
-    c.ellipse(bx, by - 1, 8, 7, WOW_RED_MID);
-    c.ellipse(bx - 2, by - 4, 4, 2, WOW_RED_BRIGHT);
+    c.ellipse(bx, by, 10, 10, BTN_DEEP);
+    c.ellipse(bx, by - 1, 9, 9, BTN_DARK);
+    c.ellipse(bx, by - 1, 8, 7, BTN_MID);
+    c.ellipse(bx - 2, by - 4, 4, 2, BTN_BRIGHT);
   }
 
   return c;
@@ -3321,6 +3321,7 @@ const SHELL_FINISH_PALETTES = {
     IRON_DARK: "#192233", IRON_MID: "#2e3d57",
     GEM_DARK: "#15408a", GEM_MID: "#2b78e4", GEM_BRIGHT: "#90d0ff",
     RUNE_AMBER: "#a8dcff", RUNE_GLOW: "#4c94e0", SCREEN_BEVEL: "#3f5370",
+    BTN_DEEP: "#0d2659", BTN_DARK: "#18428f", BTN_MID: "#2460c4", BTN_BRIGHT: "#4c90f0",
   },
   orgrimmar: {
     BRONZE_DEEP: "#262426", BRONZE_DARK: "#3d3a3d", BRONZE_MID: "#625e63", BRONZE_BRIGHT: "#918c94",
@@ -3328,6 +3329,7 @@ const SHELL_FINISH_PALETTES = {
     IRON_DARK: "#1c1818", IRON_MID: "#362c2c",
     GEM_DARK: "#7d1016", GEM_MID: "#d6242c", GEM_BRIGHT: "#ff8070",
     RUNE_AMBER: "#ff7654", RUNE_GLOW: "#c93a24", SCREEN_BEVEL: "#4a3434",
+    BTN_DEEP: "#5c0d10", BTN_DARK: "#8c161b", BTN_MID: "#bf2329", BTN_BRIGHT: "#e8484c",
   },
   dalaran: {
     BRONZE_DEEP: "#6b5228", BRONZE_DARK: "#96743a", BRONZE_MID: "#cfb06b", BRONZE_BRIGHT: "#f7e6b2",
@@ -3335,6 +3337,7 @@ const SHELL_FINISH_PALETTES = {
     IRON_DARK: "#231836", IRON_MID: "#3c2a59",
     GEM_DARK: "#68249c", GEM_MID: "#b24cf0", GEM_BRIGHT: "#eba8ff",
     RUNE_AMBER: "#d896ff", RUNE_GLOW: "#9844d9", SCREEN_BEVEL: "#594078",
+    BTN_DEEP: "#361459", BTN_DARK: "#54218a", BTN_MID: "#7732bf", BTN_BRIGHT: "#a65ceb",
   },
   emerald: {
     BRONZE_DEEP: "#4c5420", BRONZE_DARK: "#707a32", BRONZE_MID: "#a6ad50", BRONZE_BRIGHT: "#dce089",
@@ -3342,6 +3345,7 @@ const SHELL_FINISH_PALETTES = {
     IRON_DARK: "#16261d", IRON_MID: "#274233",
     GEM_DARK: "#146e38", GEM_MID: "#24b85e", GEM_BRIGHT: "#92ffb8",
     RUNE_AMBER: "#8effa8", RUNE_GLOW: "#34b862", SCREEN_BEVEL: "#345c42",
+    BTN_DEEP: "#0c3d20", BTN_DARK: "#156335", BTN_MID: "#208f4c", BTN_BRIGHT: "#42bd70",
   },
 };
 for (const [id, pal] of Object.entries(SHELL_FINISH_PALETTES)) {
