@@ -179,27 +179,47 @@ end
 return function(T)
     T.suite("Azerotchi Species & Mystery Resolution", {
         {
-            name = "registers all 5 starter WoW species in deterministic order",
+            name = "registers all 11 WoW: Forever species in deterministic order",
             fn = function()
                 local ns = loadAzerotchi()
                 local all = ns.Species.GetAll()
-                T.assertEqual(#all, 5, "5 starter species")
+                T.assertEqual(#all, 11, "11 companion species (9 race-matched + 2 neutral)")
                 T.assertEqual(all[1].id, "gryphon", "gryphon first")
-                T.assertEqual(all[2].id, "wyvern", "wyvern second")
+                T.assertEqual(all[2].id, "ram", "ram second")
                 T.assertEqual(all[3].id, "moonkin", "moonkin third")
-                T.assertEqual(all[4].id, "whelpling", "whelpling fourth")
-                T.assertEqual(all[5].id, "murloc", "murloc fifth")
-                T.assertTrue(ns.Species.IsValid("murloc"), "murloc valid")
+                T.assertEqual(all[4].id, "clockwork", "clockwork fourth")
+                T.assertEqual(all[5].id, "wolf", "wolf fifth")
+                T.assertEqual(all[6].id, "wyvern", "wyvern sixth")
+                T.assertEqual(all[7].id, "raptor", "raptor seventh")
+                T.assertEqual(all[8].id, "duskbat", "duskbat eighth")
+                T.assertEqual(all[9].id, "galestrider", "galestrider ninth")
+                T.assertEqual(all[10].id, "whelpling", "whelpling tenth")
+                T.assertEqual(all[11].id, "murloc", "murloc eleventh")
+                for i = 1, #all do
+                    local sp = all[i]
+                    T.assertTrue(ns.Species.IsValid(sp.id), sp.id .. " valid")
+                    T.assertNotNil(ns.Assets.TEXTURES.pets[sp.id], sp.id .. " has pet texture")
+                    T.assertNotNil(ns.Assets.EGG_ROWS[sp.id], sp.id .. " has egg row")
+                    local vPath = ns.Sound.GetVoicePath({ species = sp.id, stage = "baby" }, "happy")
+                    T.assertTrue(string.find(vPath, "voice_" .. sp.id .. "_happy.mp3", 1, true) ~= nil, sp.id .. " voice path resolves")
+                end
                 T.assertFalse(ns.Species.IsValid("unknown"), "unknown invalid")
             end,
         },
         {
-            name = "recommends species affinity by race and faction",
+            name = "recommends 1:1 species affinity for all 9 WoW: Forever playable races and faction fallbacks",
             fn = function()
                 local ns = loadAzerotchi()
-                T.assertEqual(ns.Species.GetAffinity("Dwarf", "Alliance"), "gryphon", "Dwarf -> gryphon")
-                T.assertEqual(ns.Species.GetAffinity("Orc", "Horde"), "wyvern", "Orc -> wyvern")
+                T.assertEqual(ns.Species.GetAffinity("Human", "Alliance"), "gryphon", "Human -> gryphon")
+                T.assertEqual(ns.Species.GetAffinity("Dwarf", "Alliance"), "ram", "Dwarf -> ram")
                 T.assertEqual(ns.Species.GetAffinity("NightElf", "Alliance"), "moonkin", "NightElf -> moonkin")
+                T.assertEqual(ns.Species.GetAffinity("Gnome", "Alliance"), "clockwork", "Gnome -> clockwork")
+                T.assertEqual(ns.Species.GetAffinity("Orc", "Horde"), "wolf", "Orc -> wolf")
+                T.assertEqual(ns.Species.GetAffinity("Tauren", "Horde"), "wyvern", "Tauren -> wyvern")
+                T.assertEqual(ns.Species.GetAffinity("Troll", "Horde"), "raptor", "Troll -> raptor")
+                T.assertEqual(ns.Species.GetAffinity("Scourge", "Horde"), "duskbat", "Scourge -> duskbat")
+                T.assertEqual(ns.Species.GetAffinity("Skyborne", "Alliance"), "galestrider", "Skyborne (Alliance) -> galestrider")
+                T.assertEqual(ns.Species.GetAffinity("Skyborne", "Horde"), "galestrider", "Skyborne (Horde) -> galestrider")
                 T.assertEqual(ns.Species.GetAffinity("UnknownRace", "Horde"), "wyvern", "Horde fallback -> wyvern")
                 T.assertEqual(ns.Species.GetAffinity("UnknownRace", "Alliance"), "gryphon", "Alliance fallback -> gryphon")
                 T.assertEqual(ns.Species.GetAffinity(nil, nil), "whelpling", "neutral fallback -> whelpling")
@@ -233,6 +253,37 @@ return function(T)
                     ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 0, travel = 40 }, "Alliance"),
                     "gryphon",
                     "travel + Alliance -> gryphon"
+                )
+                -- All 6 expanded species are reachable via balanced hybrid playstyles (secondary >= 50% of primary)
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 60, fishing = 0, questing = 0, travel = 40 }, "Horde"),
+                    "wolf",
+                    "combat+travel hybrid -> wolf"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 60, fishing = 0, questing = 45, travel = 0 }, "Horde"),
+                    "raptor",
+                    "combat+questing hybrid -> raptor"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 50, fishing = 40, questing = 0, travel = 0 }, "Horde"),
+                    "duskbat",
+                    "combat+fishing hybrid -> duskbat"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 50, travel = 40 }, "Alliance"),
+                    "galestrider",
+                    "questing+travel hybrid -> galestrider"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 40, questing = 60, travel = 0 }, "Alliance"),
+                    "clockwork",
+                    "questing+fishing hybrid -> clockwork"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 35, questing = 0, travel = 50 }, "Alliance"),
+                    "ram",
+                    "travel+fishing hybrid -> ram"
                 )
             end,
         },
@@ -574,13 +625,17 @@ return function(T)
             fn = function()
                 local ns = loadAzerotchi()
 
-                -- Egg coords: mystery is row 5 (of 8), frame 2 is col 1 (of 4)
+                -- Egg coords: mystery is row 5 (of 16), frame 2 is col 1 (of 4)
                 local eTex, eu1, eu2, ev1, ev2 = ns.Assets.GetEggTexCoords("mystery", 2)
                 T.assertEqual(eTex, ns.Assets.TEXTURES.eggs, "uses eggs texture")
                 T.assertEqual(eu1, 0.25, "egg u1")
                 T.assertEqual(eu2, 0.50, "egg u2")
-                T.assertEqual(ev1, 5 / 8, "egg v1")
-                T.assertEqual(ev2, 6 / 8, "egg v2")
+                T.assertEqual(ev1, 5 / 16, "egg v1")
+                T.assertEqual(ev2, 6 / 16, "egg v2")
+
+                local _, _, _, gv1, gv2 = ns.Assets.GetEggTexCoords("galestrider", 4)
+                T.assertEqual(gv1, 11 / 16, "galestrider egg v1")
+                T.assertEqual(gv2, 12 / 16, "galestrider egg v2")
 
                 -- Baby vs Adult pet coords + flipX mirroring
                 local bTex, bu1, bu2, bv1, bv2 = ns.Assets.GetPetTexCoords("murloc", "baby", "happy", 1, false)
@@ -1798,7 +1853,7 @@ return function(T)
                 T.assertEqual(spZero, "gryphon", "zero weights fall back to Alliance gryphon")
                 T.assertEqual(catZero, nil, "zero weights return nil playstyle")
                 local spTie, catTie = ns.Species.ResolveMystery({ combat = 0, fishing = 10, questing = 0, travel = 10 }, "Alliance")
-                T.assertEqual(spTie, "gryphon", "tied travel & fishing resolve to travel")
+                T.assertEqual(spTie, "ram", "tied travel & fishing resolve to travel+fishing hybrid ram")
                 T.assertEqual(catTie, "travel", "tied travel & fishing report travel")
 
                 -- Zero-weight hatch logs faction affinity reason via PLAYER_LOGOUT tick

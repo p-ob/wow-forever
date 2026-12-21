@@ -19,10 +19,16 @@ Assets.TEXTURES = {
         moonkin = TEX_ROOT .. "pet_moonkin.tga",
         whelpling = TEX_ROOT .. "pet_whelpling.tga",
         murloc = TEX_ROOT .. "pet_murloc.tga",
+        ram = TEX_ROOT .. "pet_ram.tga",
+        clockwork = TEX_ROOT .. "pet_clockwork.tga",
+        wolf = TEX_ROOT .. "pet_wolf.tga",
+        raptor = TEX_ROOT .. "pet_raptor.tga",
+        duskbat = TEX_ROOT .. "pet_duskbat.tga",
+        galestrider = TEX_ROOT .. "pet_galestrider.tga",
     },
 }
 
--- Row index (0-based) in eggs.tga (4 cols x 8 rows of 32x32).
+-- Row index (0-based) in eggs.tga (4 cols x 16 rows of 32x32).
 ---@type table<AzerotchiEggChoice, integer>
 Assets.EGG_ROWS = {
     gryphon = 0,
@@ -31,6 +37,12 @@ Assets.EGG_ROWS = {
     whelpling = 3,
     murloc = 4,
     mystery = 5,
+    ram = 6,
+    clockwork = 7,
+    wolf = 8,
+    raptor = 9,
+    duskbat = 10,
+    galestrider = 11,
 }
 
 -- Row index (0-based) in pet_<species>.tga (8 cols x 16 rows of 32x32).
@@ -527,8 +539,8 @@ function Assets.GetEggTexCoords(species, frameIndex)
     local col = ((frameIndex - 1) % 4)
     local u1 = col / 4
     local u2 = (col + 1) / 4
-    local v1 = row / 8
-    local v2 = (row + 1) / 8
+    local v1 = row / 16
+    local v2 = (row + 1) / 16
     return Assets.TEXTURES.eggs, u1, u2, v1, v2
 end
 
