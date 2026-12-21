@@ -1547,9 +1547,12 @@ local HOOK_EVENTS = {
     "CHAT_MSG_LOOT",
 }
 
----Resets the airborne fall timer when the player initiates a fresh jump (prevents frame-perfect bunny-hops from accumulating, #345).
+---Resets the airborne fall timer when a jump input fires from a non-falling state (grounded/swimming/flying).
+---Repeated Spacebar presses while already mid-fall (`IsFalling() == true`) are ignored so genuine cliff falls still trigger panic (#345).
 function Hooks.OnJumpInput()
-    state.fallingSince = nil
+    if type(IsFalling) ~= "function" or IsFalling() ~= true then
+        state.fallingSince = nil
+    end
 end
 
 ---Frame-level movement stepper called from OnUpdate: resets `fallingSince` on the very

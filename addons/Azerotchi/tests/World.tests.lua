@@ -965,25 +965,41 @@ return function(T)
                 ns.Hooks.PollMovement()
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "2.30s fall triggers panic via GetTime()")
 
-                -- Regression (#345): frame-perfect bunny-hops where IsFalling() stays true across jumps reset via OnJumpInput
+                -- Regression (#345): mashing Spacebar (OnJumpInput) while already mid-fall must NOT suppress a real cliff fall
                 ns.Hooks.ResetStateForTest()
                 ns.Hooks.RollChance = function() return true end
                 ns.ShellUI.GetAnimator():ClearReaction()
                 falling = true
-                for hop = 0, 3 do
-                    simTime = 120.0 + (hop * 0.8)
+                simTime = 120.0
+                ns.Hooks.PollMovement()
+                for mash = 1, 4 do
+                    simTime = 120.0 + (mash * 0.6)
                     ns.Hooks.OnJumpInput()
                     ns.Hooks.PollMovement()
-                    simTime = 120.0 + (hop * 0.8) + 0.75
+                end
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "mashing jump input mid-fall does not suppress genuine cliff fall panic")
+
+                -- Regression (#345): grounded OnJumpInput resets fall timer cleanly
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                ns.ShellUI.GetAnimator():ClearReaction()
+                for hop = 0, 3 do
+                    falling = false
+                    simTime = 130.0 + (hop * 1.0)
+                    ns.Hooks.OnJumpInput()
+                    falling = true
+                    ns.Hooks.PollMovement()
+                    simTime = 130.0 + (hop * 1.0) + 0.85
                     ns.Hooks.PollMovement()
                 end
-                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "frame-perfect bunny-hops reset via OnJumpInput never trigger falling panic")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "repeated grounded jumps never accumulate into falling panic")
 
                 -- Regression (#345): IsFlying() suppresses falling panic
                 _G.IsFlying = function() return true end
-                simTime = 130.0
+                falling = true
+                simTime = 140.0
                 ns.Hooks.PollMovement()
-                simTime = 133.0
+                simTime = 143.0
                 ns.Hooks.PollMovement()
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "IsFlying() suppresses falling panic")
                 _G.IsFlying = nil
@@ -3129,23 +3145,26 @@ return function(T)
         {
             name = "PLAYER_DEAD clears temporary companion buffs like Toasty Egg while preserving cooldowns (#344)",
             fn = function()
-                local ns = loadAzerotchi({ now = 20000 })
+                local ns, env = loadAzerotchi({ now = 20000 })
                 ns.Store.Init(20000)
                 ns.ShellUI.Init()
                 ns.Hooks.ResetStateForTest()
 
                 local pet = ns.Store.AdoptEgg("gryphon", "Buckbeak", 20000)
                 ns.Sim.WarmEgg(pet, 20000)
-                pet.annoyedUntil = 20045
-                pet.lastManualFeedAt = 19990
+                pet.annoyedUntil = 20645
+                pet.lastManualFeedAt = 20590
                 ns.ShellUI.Refresh()
                 T.assertTrue(ns.Sim.IsIncubating(pet, 20010), "Toasty Egg active before death")
 
+                -- Advance clock 10 minutes before death so pre-death tick settles 2x incubated passive growth (+5 XP vs +2.5 XP unboosted)
+                env.setNow(20600)
                 ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertTrue(pet.growthXP >= 4.99, "PLAYER_DEAD settles elapsed incubation growth at 2x rate before clearing warmth")
                 T.assertEqual(pet.warmedUntil, nil, "PLAYER_DEAD clears pet.warmedUntil (Toasty Egg)")
-                T.assertFalse(ns.Sim.IsIncubating(pet, 20010), "Toasty Egg no longer active after death")
-                T.assertEqual(pet.annoyedUntil, 20045, "PLAYER_DEAD preserves annoyedUntil cooldown")
-                T.assertEqual(pet.lastManualFeedAt, 19990, "PLAYER_DEAD preserves feed cooldown")
+                T.assertFalse(ns.Sim.IsIncubating(pet, 20610), "Toasty Egg no longer active after death")
+                T.assertEqual(pet.annoyedUntil, 20645, "PLAYER_DEAD preserves annoyedUntil cooldown")
+                T.assertEqual(pet.lastManualFeedAt, 20590, "PLAYER_DEAD preserves feed cooldown")
             end,
         },
     })
