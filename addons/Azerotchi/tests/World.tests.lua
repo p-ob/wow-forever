@@ -3217,7 +3217,7 @@ return function(T)
                 local ragPet = ns.Store.AdoptEgg("firelord", "Sulfuras", 30110)
                 T.assertNotNil(ragPet, "unlocked Lil' Firelord can be adopted")
                 T.assertEqual(ragPet.species, "firelord", "adopted pet has firelord species")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath({ species = "firelord", stage = "baby" }, "happy"), "whelpling\\voice_happy.mp3", 1, true) ~= nil, "boss companion resolves fallback voice pack cleanly")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath({ species = "firelord", stage = "baby" }, "happy"), "firelord\\voice_happy.mp3", 1, true) ~= nil, "boss companion resolves its own dedicated voice pack")
             end,
         },
     })

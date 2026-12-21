@@ -126,7 +126,6 @@ Species.LIST = {
         rarity = "rare",
         unlockMilestoneId = "boss_hogger",
         unlockHint = "Defeat Hogger (Wanted: Hogger)",
-        voiceSpecies = "wolf",
     },
     corehound = {
         id = "corehound",
@@ -138,7 +137,6 @@ Species.LIST = {
         rarity = "epic",
         unlockMilestoneId = "boss_corehound",
         unlockHint = "Defeat Magmadar or The Beast",
-        voiceSpecies = "wolf",
     },
     onyxian = {
         id = "onyxian",
@@ -150,7 +148,6 @@ Species.LIST = {
         rarity = "epic",
         unlockMilestoneId = "boss_onyxia",
         unlockHint = "Defeat Onyxia in Onyxia's Lair",
-        voiceSpecies = "whelpling",
     },
     firelord = {
         id = "firelord",
@@ -162,7 +159,6 @@ Species.LIST = {
         rarity = "legendary",
         unlockMilestoneId = "boss_ragnaros",
         unlockHint = "Defeat Ragnaros in Molten Core",
-        voiceSpecies = "whelpling",
     },
 }
 
