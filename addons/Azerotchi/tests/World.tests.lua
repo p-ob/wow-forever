@@ -2841,6 +2841,27 @@ return function(T)
                     if foundLegendRow then break end
                 end
                 T.assertTrue(foundLegendRow, "Living Legend row visible in WardrobeUI")
+
+                -- Regression (#336 review): crossing prestige XP thresholds via gameplay handlers
+                -- (boss kill awardGrowth & passive Store.TickActivePet) unlocks milestones immediately
+                local ns2 = loadAzerotchi({ now = 10000 })
+                ns2.Store.Init(10000)
+                ns2.Milestones.RegisterSubscribers()
+                ns2.Hooks.ResetStateForTest()
+                local bossPet = ns2.Store.AdoptEgg("wyvern", "Zephyr", 10000)
+                bossPet.stage = "adult"
+                bossPet.growthXP = 49980
+                bossPet.lastTickAt = 10000
+                ns2.Hooks.HandleEvent("ENCOUNTER_END", 666, "Onyxia", 1, 40, 1)
+                T.assertTrue(bossPet.growthXP >= 50000, "ENCOUNTER_END boss kill awards +25 growth XP")
+                T.assertTrue(ns2.Store.IsMilestoneUnlocked("seasoned_companion"), "Seasoned Companion unlocks immediately after boss kill XP reward")
+
+                bossPet.growthXP = 149995
+                bossPet.lastTickAt = 10000
+                local tickRes = ns2.Store.TickActivePet(13600) -- 1 hour passive growth tick
+                ns2.OnPetUpdated(bossPet, tickRes)
+                T.assertTrue(bossPet.growthXP >= 150000, "passive TickActivePet advances growthXP past 150,000")
+                T.assertTrue(ns2.Store.IsMilestoneUnlocked("living_legend"), "Living Legend unlocks immediately on passive growth tick")
             end,
         },
     })
