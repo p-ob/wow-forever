@@ -144,7 +144,14 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
     hl:SetAllPoints(btn)
     hl:SetColorTexture(1, 0.95, 0.65, 0.28)
 
-    btn:SetScript("OnClick", onClick)
+    btn:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            ShellUI.ToggleContextMenu(shellFrame or self)
+            return
+        end
+        onClick(self, button)
+    end)
     bindTooltip(btn, tooltipTitle, { tooltipBody })
     shellInteractives[#shellInteractives + 1] = btn
     return btn
@@ -544,12 +551,7 @@ local function buildShellFrame()
         end
     end, "heart")
 
-    createShellButton(f, 40, -78, 28, "Nap / Quick Menu", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Quick Menu.", function(self, button)
-        if button == "RightButton" then
-            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-            ShellUI.ToggleContextMenu(self)
-            return
-        end
+    createShellButton(f, 40, -78, 28, "Nap", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Quick Menu.", function()
         local pet = ns.Store.GetActivePet()
         if not pet then
             if ns.AdoptionUI then ns.AdoptionUI.Show() end
