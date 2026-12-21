@@ -40,8 +40,8 @@ Hooks.TRIGGER_CHANCE = {
 }
 
 -- Minimum continuous airborne duration (seconds) before an unprotected fall scares the pet.
--- A standard WoW spacebar jump lasts ~0.8s, so >= 1.2s ignores town hops & steps while catching real falls.
-Hooks.FALL_PANIC_MIN_SECONDS = 1.2
+-- Standard jumps last ~0.8s and downhill/mounted hops can reach ~1.4s, so >= 1.8s targets genuine high drops (#345).
+Hooks.FALL_PANIC_MIN_SECONDS = 1.8
 Hooks.MOVEMENT_POLL_INTERVAL = 0.25
 -- Minimum display duration (seconds) for buff-backed mirrored reactions (eat/drink) so early cancels never flicker (#285).
 Hooks.MIRROR_MIN_DURATION_SECONDS = 3.0
@@ -1100,7 +1100,8 @@ function Hooks.PollMovement(now, fallNow)
         end
     end
 
-    if isFalling and not onTaxi and not isGliding and not state.hasFallSafeBuff then
+    local isFlying = (type(IsFlying) == "function" and IsFlying() == true)
+    if isFalling and not onTaxi and not isGliding and not isFlying and not isSwimming and not state.hasFallSafeBuff then
         if not state.fallingSince then
             state.fallingSince = fallTs
         end
@@ -1138,6 +1139,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_DEAD" then
         state.isDead = true
+        state.atCampfire = false
         state.isHearthing = false
         state.hearthCastGUID = nil
         state.hearthSpellID = nil
@@ -1154,8 +1156,17 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.craftCastGUID = nil
         state.craftSpellID = nil
         local pet = ns.Store.GetActivePet()
-        if pet and ns.Events then
-            ns.Events.Emit("OnDeath", pet, now)
+        if pet then
+            local tickRes = ns.Store.TickActivePet(now)
+            if ns.Sim and ns.Sim.ClearTemporaryBuffs then
+                ns.Sim.ClearTemporaryBuffs(pet, now)
+            end
+            if ns.OnPetUpdated then
+                ns.OnPetUpdated(pet, tickRes)
+            end
+            if ns.Events then
+                ns.Events.Emit("OnDeath", pet, now)
+            end
         end
         adjustMood(-8)
         syncPersistentVisual()
@@ -1536,15 +1547,26 @@ local HOOK_EVENTS = {
     "CHAT_MSG_LOOT",
 }
 
+---Resets the airborne fall timer when the player initiates a fresh jump (prevents frame-perfect bunny-hops from accumulating, #345).
+function Hooks.OnJumpInput()
+    state.fallingSince = nil
+end
+
 ---Frame-level movement stepper called from OnUpdate: resets `fallingSince` on the very
----first grounded frame so rapid back-to-back spacebar jumps never miss a short landing window,
+---first grounded, flying, or swimming frame so rapid back-to-back spacebar jumps never miss a short landing window,
 ---and drives periodic `Hooks.PollMovement` checks.
 ---@param dt number
 ---@param now? number
 ---@param fallNow? number
 function Hooks.StepMovementFrame(dt, now, fallNow)
-    if state.fallingSince and (type(IsFalling) ~= "function" or IsFalling() ~= true) then
-        state.fallingSince = nil
+    if state.fallingSince then
+        local notFalling = (type(IsFalling) ~= "function" or IsFalling() ~= true)
+        local flying = (type(IsFlying) == "function" and IsFlying() == true)
+        local swimming = (type(IsSwimming) == "function" and IsSwimming() == true)
+            or (type(IsSubmerged) == "function" and IsSubmerged() == true)
+        if notFalling or flying or swimming then
+            state.fallingSince = nil
+        end
     end
     if state.craftHoldUntil then
         local monoTs = getFallClock(fallNow or now)
@@ -1590,6 +1612,8 @@ function Hooks.StepMovementFrame(dt, now, fallNow)
     end
 end
 
+local jumpHooked = false
+
 function Hooks.Init()
     if state.registered then
         return
@@ -1597,6 +1621,11 @@ function Hooks.Init()
     state.registered = true
     state.inCombat = (type(InCombatLockdown) == "function" and InCombatLockdown() == true)
     state.wasResting = (type(IsResting) == "function" and IsResting() == true)
+
+    if (not jumpHooked) and type(hooksecurefunc) == "function" and type(JumpOrAscendStart) == "function" then
+        jumpHooked = true
+        hooksecurefunc("JumpOrAscendStart", Hooks.OnJumpInput)
+    end
 
     local f = CreateFrame("Frame")
     for i = 1, #HOOK_EVENTS do

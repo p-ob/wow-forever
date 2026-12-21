@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- **Bunny-Hopping Falling Panic & Temporary Buffs on Death** (`World/Hooks.lua`, `Core/Sim.lua`, `Types.lua`): raised `Hooks.FALL_PANIC_MIN_SECONDS` from `1.2s` to `1.8s`, hooked `JumpOrAscendStart` (`Hooks.OnJumpInput`) so frame-perfect back-to-back bunny-hops reset the airborne timer instead of accumulating into a false panic, and guarded `IsFlying()` / `IsSwimming()` (#345). Added `Sim.ClearTemporaryBuffs(pet, now)` called on `PLAYER_DEAD` so temporary companion buffs like *Toasty Egg* clear immediately on player death (while keeping care cooldowns and *Annoyed* state intact) (#344).
 - **Stuck Campfire Scene & Toasty Egg 20m Timer** (`World/Hooks.lua`, `UI/ShellUI.lua`): distinguished proximity campfire auras (*Cozy Fire* `7353`, `duration == 0`) from timed campfire buffs (*Welcoming Campfire*, *Bonfire*, `duration > 0`) so timed buffs warm your egg once on gain/refresh and play a brief cozy campfire reaction instead of locking the shell backdrop in the campfire scene or resetting the 20-minute *Toasty Egg* timer on every unrelated `UNIT_AURA` event; also wired `ShellUI`'s 1-second refresh check to clear *Toasty Egg* as soon as the timer expires (#342).
 
 ### Removed

@@ -888,9 +888,9 @@ return function(T)
                 ns.Hooks.PollMovement(1020002.2)
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "second jump resets timer and does not accumulate")
 
-                -- Sustained unprotected fall (>= 1.2s) DOES trigger falling panic
-                ns.Hooks.PollMovement(1020003.0)
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained 1.5s unprotected fall triggers falling")
+                -- Sustained unprotected fall (>= 1.8s) DOES trigger falling panic
+                ns.Hooks.PollMovement(1020003.5)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained 2.0s unprotected fall triggers falling")
 
                 -- Popping Slow Fall / Skyborne graceful fall mid-fall clears panic and switches to happy flight goggles
                 local buffs = { { name = "Graceful Fall", spellId = 99999 } }
@@ -953,14 +953,40 @@ return function(T)
                 end
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "repeated 0.8s jumps with 0.2s landings never accumulate into falling panic")
 
-                -- Regression: sub-second GetTime() detects a 1.3s continuous fall even when integer GetServerTime() only advances by 1s
+                -- Regression (#345): ~1.4s downhill jump does not trigger panic, while a 1.85s real drop does via GetTime()
                 falling = true
                 simTime = 110.05
                 ns.Hooks.PollMovement()
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "initial fall poll starts GetTime clock")
-                simTime = 111.40 -- 1.35s later, integer server time only moved 110 -> 111 (delta 1)
+                simTime = 111.45 -- 1.40s downhill hop
                 ns.Hooks.PollMovement()
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "1.35s fall triggers panic via GetTime() even when integer server time delta is 1")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "1.40s downhill hop does not trigger falling panic")
+                simTime = 111.95 -- 1.90s continuous drop, integer server time only moved 110 -> 111
+                ns.Hooks.PollMovement()
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "1.90s fall triggers panic via GetTime() even when integer server time delta is 1")
+
+                -- Regression (#345): frame-perfect bunny-hops where IsFalling() stays true across jumps reset via OnJumpInput
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                ns.ShellUI.GetAnimator():ClearReaction()
+                falling = true
+                for hop = 0, 3 do
+                    simTime = 120.0 + (hop * 0.8)
+                    ns.Hooks.OnJumpInput()
+                    ns.Hooks.PollMovement()
+                    simTime = 120.0 + (hop * 0.8) + 0.75
+                    ns.Hooks.PollMovement()
+                end
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "frame-perfect bunny-hops reset via OnJumpInput never trigger falling panic")
+
+                -- Regression (#345): IsFlying() suppresses falling panic
+                _G.IsFlying = function() return true end
+                simTime = 130.0
+                ns.Hooks.PollMovement()
+                simTime = 133.0
+                ns.Hooks.PollMovement()
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "IsFlying() suppresses falling panic")
+                _G.IsFlying = nil
 
                 _G.GetTime = nil
                 _G.IsFalling = nil
@@ -1042,7 +1068,7 @@ return function(T)
 
                 _G.IsFalling = function() return true end
                 ns.Hooks.PollMovement(1030020, 100.0)
-                ns.Hooks.PollMovement(1030022, 101.5)
+                ns.Hooks.PollMovement(1030022, 102.0)
                 T.assertEqual(seen.falling, pet.id, "OnFalling emitted on sustained fall")
 
                 -- Aura-driven Slow Fall toggle while airborne emits OnGliding true then false
@@ -3098,6 +3124,28 @@ return function(T)
                 ns.Events.Emit("OnEating", pet, 1300)
                 ns.Environment.GetDayNightState = origDayNight
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("midnight_snack"), "Midnight Snack unlocks on night-time meal")
+            end,
+        },
+        {
+            name = "PLAYER_DEAD clears temporary companion buffs like Toasty Egg while preserving cooldowns (#344)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 20000 })
+                ns.Store.Init(20000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Buckbeak", 20000)
+                ns.Sim.WarmEgg(pet, 20000)
+                pet.annoyedUntil = 20045
+                pet.lastManualFeedAt = 19990
+                ns.ShellUI.Refresh()
+                T.assertTrue(ns.Sim.IsIncubating(pet, 20010), "Toasty Egg active before death")
+
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertEqual(pet.warmedUntil, nil, "PLAYER_DEAD clears pet.warmedUntil (Toasty Egg)")
+                T.assertFalse(ns.Sim.IsIncubating(pet, 20010), "Toasty Egg no longer active after death")
+                T.assertEqual(pet.annoyedUntil, 20045, "PLAYER_DEAD preserves annoyedUntil cooldown")
+                T.assertEqual(pet.lastManualFeedAt, 19990, "PLAYER_DEAD preserves feed cooldown")
             end,
         },
     })
