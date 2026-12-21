@@ -108,6 +108,7 @@ local function defaultSettings()
         combatGearEnabled = true,
         backdropMode = "auto",
         dayNightEnabled = true,
+        weatherEnabled = true,
         holidayMode = "auto",
         welcomeSeen = false,
         showMinimapButton = true,

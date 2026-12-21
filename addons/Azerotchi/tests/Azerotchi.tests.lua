@@ -3640,5 +3640,88 @@ return function(T)
                 _G.issecretvalue = prevIsSecret
             end,
         },
+        {
+            name = "live in-world weather effects (rain, snow, sandstorm), intensity scaling & settings toggle (#328)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+
+                -- WeatherType normalization: strings, numeric codes, Enum.WeatherType, secret values
+                T.assertEqual(ns.Assets.NormalizeWeatherType("Clear"), "clear", "Clear -> clear")
+                T.assertEqual(ns.Assets.NormalizeWeatherType("Rain"), "rain", "Rain -> rain")
+                T.assertEqual(ns.Assets.NormalizeWeatherType("Snow"), "snow", "Snow -> snow")
+                T.assertEqual(ns.Assets.NormalizeWeatherType("Sandstorm"), "sandstorm", "Sandstorm -> sandstorm")
+                T.assertEqual(ns.Assets.NormalizeWeatherType("Blizzard"), "snow", "Blizzard -> snow")
+                T.assertEqual(ns.Assets.NormalizeWeatherType(0), "clear", "0 -> clear")
+                T.assertEqual(ns.Assets.NormalizeWeatherType(1), "rain", "1 -> rain")
+                T.assertEqual(ns.Assets.NormalizeWeatherType(2), "snow", "2 -> snow")
+                T.assertEqual(ns.Assets.NormalizeWeatherType(3), "sandstorm", "3 -> sandstorm")
+
+                local prevEnum = _G.Enum
+                local prevWeather = _G.C_Weather
+                local prevDateAndTime = _G.C_DateAndTime
+                local prevIsSecret = _G.issecretvalue
+
+                _G.Enum = { WeatherType = { Clear = 0, Rain = 10, Snow = 20, Sandstorm = 30 } }
+                T.assertEqual(ns.Assets.NormalizeWeatherType(20), "snow", "Enum.WeatherType reverse lookup resolves Snow")
+
+                -- Secret-value safety on C_Weather.GetCurrentWeather()
+                _G.C_Weather = { GetCurrentWeather = function() return { type = "SECRET", intensity = 0.8 } end }
+                _G.issecretvalue = function(v) return v == "SECRET" end
+                local secWx = ns.Assets.GetWeatherState()
+                T.assertEqual(secWx.kind, "clear", "secret weather type falls back cleanly to clear")
+
+                -- Live rain on outdoor night forest: shows rain particles, applies cool tint, and hides fireflies
+                _G.issecretvalue = nil
+                local mockWx = { type = "Rain", intensity = 0.8 }
+                _G.C_Weather = { GetCurrentWeather = function() return mockWx end }
+                _G.C_DateAndTime = { IsDayTime = function() return false end }
+                ns.Assets.ResetDielStateForTest()
+                ns.Store.AdoptEgg("gryphon", "Stormy", 1000)
+                ns.ShellUI.Init()
+                ns.ShellUI.SetBackdrop("forest")
+                local sf = _G.AzerotchiShellFrame
+                local shownRain = 0
+                for i = 1, #sf._weatherParticles do
+                    if sf._weatherParticles[i].tex:IsShown() then shownRain = shownRain + 1 end
+                end
+                T.assertTrue(shownRain >= 10, "heavy rain shows intensity-scaled raindrops")
+                T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "active rain hides night fireflies")
+
+                -- Lower intensity shows fewer particles
+                mockWx = { type = "Snow", intensity = 0.1 }
+                ns.Hooks.HandleEvent("WEATHER_CHANGED")
+                local shownLightSnow = 0
+                for i = 1, #sf._weatherParticles do
+                    if sf._weatherParticles[i].tex:IsShown() then shownLightSnow = shownLightSnow + 1 end
+                end
+                T.assertTrue(shownLightSnow >= 4 and shownLightSnow < shownRain, "light snow shows fewer particles than heavy rain")
+
+                -- Sandstorm on outdoor desert applies warm dusty tint & particles
+                _G.C_DateAndTime = { IsDayTime = function() return true end }
+                ns.Assets.ResetDielStateForTest()
+                mockWx = { type = "Sandstorm", intensity = 1.0 }
+                ns.ShellUI.SetBackdrop("desert")
+                T.assertTrue(sf._screenBgTex.vertexColor[1] > sf._screenBgTex.vertexColor[3], "sandstorm applies warm dusty amber tint")
+                T.assertTrue(sf._weatherParticles[1].tex:IsShown(), "sandstorm shows dust streaks on desert")
+
+                -- Indoor inn stays dry & neutral even during sandstorm
+                ns.ShellUI.SetBackdrop("inn")
+                T.assertEqual(sf._screenBgTex.vertexColor[3], 1, "inn stays neutral during sandstorm")
+                T.assertFalse(sf._weatherParticles[1].tex:IsShown(), "inn hides weather particles")
+
+                -- Disabling weatherEnabled hides weather particles & restores neutral tint on outdoor daytime desert
+                ns.ShellUI.SetBackdrop("desert")
+                ns.Store.GetSettings().weatherEnabled = false
+                ns.ShellUI.Refresh()
+                T.assertEqual(sf._screenBgTex.vertexColor[3], 1, "disabled weatherEnabled restores neutral blue")
+                T.assertFalse(sf._weatherParticles[1].tex:IsShown(), "disabled weatherEnabled hides weather particles")
+
+                _G.Enum = prevEnum
+                _G.C_Weather = prevWeather
+                _G.C_DateAndTime = prevDateAndTime
+                _G.issecretvalue = prevIsSecret
+            end,
+        },
     })
 end

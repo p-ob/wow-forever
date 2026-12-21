@@ -964,3 +964,113 @@ function Assets.GetDayNightState(hourOverride, minuteOverride, nowOverride)
         return { phase = "night", r = 0.46, g = 0.54, b = 0.78, starAlpha = 1.0, fireflyAlpha = 1.0 }
     end
 end
+
+-- Live in-world weather support (C_Weather.GetCurrentWeather + WEATHER_CHANGED) (#328)
+Assets.WEATHER_BUBBLES = {
+    clear = {},
+    rain = { "*splish splash*", "Raindrops!", "Cozy rain!" },
+    snow = { "*brrr!*", "Snowflakes!", "So snowy!" },
+    sandstorm = { "*cough* Dusty!", "Hold onto your hat!", "So windy!" },
+}
+
+---@param rawType any
+---@return AzerotchiWeatherKind
+function Assets.NormalizeWeatherType(rawType)
+    if rawType == nil then
+        return "clear"
+    end
+    if type(issecretvalue) == "function" and issecretvalue(rawType) then
+        return "clear"
+    end
+    -- Resolve Enum.WeatherType reverse lookup if present on the client
+    if type(rawType) == "number" and type(Enum) == "table" and type(Enum.WeatherType) == "table" then
+        for name, val in pairs(Enum.WeatherType) do
+            if val == rawType and type(name) == "string" then
+                rawType = name
+                break
+            end
+        end
+    end
+    if type(rawType) == "number" then
+        if rawType == 1 then
+            return "rain"
+        elseif rawType == 2 then
+            return "snow"
+        elseif rawType == 3 then
+            return "sandstorm"
+        end
+        return "clear"
+    end
+    if type(rawType) == "string" then
+        local lower = string.lower(rawType)
+        if string.find(lower, "sand", 1, true) or string.find(lower, "dust", 1, true) or string.find(lower, "ash", 1, true) then
+            return "sandstorm"
+        elseif string.find(lower, "snow", 1, true) or string.find(lower, "blizzard", 1, true) or string.find(lower, "frost", 1, true) or string.find(lower, "flurr", 1, true) then
+            return "snow"
+        elseif string.find(lower, "rain", 1, true) or string.find(lower, "drizzle", 1, true) or string.find(lower, "storm", 1, true) or string.find(lower, "thunder", 1, true) then
+            return "rain"
+        end
+    end
+    return "clear"
+end
+
+---@param kind AzerotchiWeatherKind
+---@param intensity number
+---@return number r, number g, number b
+local function weatherSkyTint(kind, intensity)
+    local k = math.max(0, math.min(1, intensity))
+    if kind == "rain" then
+        return lerp(1.0, 0.84, k), lerp(1.0, 0.88, k), lerp(1.0, 0.96, k)
+    elseif kind == "snow" then
+        return lerp(1.0, 0.92, k), lerp(1.0, 0.95, k), 1.0
+    elseif kind == "sandstorm" then
+        return 1.0, lerp(1.0, 0.86, k), lerp(1.0, 0.68, k)
+    end
+    return 1.0, 1.0, 1.0
+end
+
+---Reads live in-world weather safely via `C_Weather.GetCurrentWeather()` (#328).
+---@param overrideState? { type?: any, kind?: AzerotchiWeatherKind, intensity?: number }
+---@return AzerotchiWeatherState
+function Assets.GetWeatherState(overrideState)
+    local rawType = nil
+    local rawIntensity = nil
+    if type(overrideState) == "table" then
+        rawType = overrideState.kind or overrideState.type
+        rawIntensity = overrideState.intensity
+    elseif C_Weather and type(C_Weather.GetCurrentWeather) == "function" then
+        local ok, info = pcall(C_Weather.GetCurrentWeather)
+        if ok and type(info) == "table" then
+            local secInfo = (type(issecretvalue) == "function") and issecretvalue(info)
+            if not secInfo then
+                rawType = info.type
+                rawIntensity = info.intensity
+            end
+        end
+    end
+
+    local kind = Assets.NormalizeWeatherType(rawType)
+    if kind == "clear" then
+        return { kind = "clear", intensity = 0, tintR = 1.0, tintG = 1.0, tintB = 1.0 }
+    end
+
+    local intensity = 0.6
+    if type(rawIntensity) == "number" then
+        local secInt = (type(issecretvalue) == "function") and issecretvalue(rawIntensity)
+        if not secInt then
+            intensity = math.max(0, math.min(1, rawIntensity))
+        end
+    end
+    if intensity <= 0.01 then
+        return { kind = "clear", intensity = 0, tintR = 1.0, tintG = 1.0, tintB = 1.0 }
+    end
+
+    local tr, tg, tb = weatherSkyTint(kind, intensity)
+    return {
+        kind = kind,
+        intensity = intensity,
+        tintR = tr,
+        tintG = tg,
+        tintB = tb,
+    }
+end
