@@ -458,9 +458,8 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local ts = now or Store.Now()
     local key = charKey or Store.GetCharKey()
 
-    -- Single companion per character (#295): must explicitly release current companion first.
-    local existing = Store.GetActivePet(key)
-    if existing then
+    -- Single companion per character (#295): must explicitly release any owned companion first.
+    if #Store.ListPets(key) > 0 then
         return nil, "already_has_pet"
     end
 
@@ -731,11 +730,12 @@ function Store.GetLog(pet, filter)
     return out
 end
 
----Clears all activity log entries for a pet.
+---Clears all activity log entries for an owned pet.
 ---@param pet? AzerotchiPet
+---@param charKey? string
 ---@return boolean
-function Store.ClearLog(pet)
-    if type(pet) ~= "table" then
+function Store.ClearLog(pet, charKey)
+    if type(pet) ~= "table" or not Store.IsOwnedBy(pet, charKey) then
         return false
     end
     pet.log = {}

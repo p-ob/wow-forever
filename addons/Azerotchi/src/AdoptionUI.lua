@@ -263,6 +263,7 @@ local function buildReleaseConfirmFrame()
         AdoptionUI.HideReleasePrompt()
     end)
     releaseKeepBtn:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 14)
+    f._keepBtn = releaseKeepBtn
 
     releaseConfirmBtn = ns.ThemeUI.CreateButton(f, 146, 26, "Let Go", "danger", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
@@ -272,12 +273,13 @@ local function buildReleaseConfirmFrame()
         local ok, released = ns.Store.ReleasePet(targetId)
         if ok and released then
             ns.Print(released.name .. " bounded off into the wilds of Azeroth. Safe travels, little friend!")
-            if shouldAdopt then
+            if shouldAdopt and #ns.Store.ListPets() == 0 then
                 AdoptionUI.Show()
             end
         end
     end)
     releaseConfirmBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 14)
+    f._confirmBtn = releaseConfirmBtn
 
     f:Hide()
     return f
@@ -334,7 +336,8 @@ function AdoptionUI.IsReleasePromptShown()
 end
 
 function AdoptionUI.Show()
-    local existing = ns.Store.GetActivePet()
+    local owned = ns.Store.ListPets()
+    local existing = ns.Store.GetActivePet() or owned[1]
     if existing then
         AdoptionUI.PromptRelease({ adoptAfter = true, pet = existing })
         return

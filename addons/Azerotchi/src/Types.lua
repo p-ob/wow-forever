@@ -207,7 +207,7 @@ AzerotchiDB = nil
 ---@field TickActivePet fun(now?: number, opts?: { faction?: string, resting?: boolean, charKey?: string }): AzerotchiTickResult?
 ---@field AddLog fun(pet?: AzerotchiPet, kind?: AzerotchiLogKind, text?: any, reason?: any, now?: number, dedupeSec?: number): boolean
 ---@field GetLog fun(pet?: AzerotchiPet, filter?: AzerotchiLogFilter): AzerotchiLogEntry[]
----@field ClearLog fun(pet?: AzerotchiPet): boolean
+---@field ClearLog fun(pet?: AzerotchiPet, charKey?: string): boolean
 ---@field DiscoverBackdrop fun(backdropId: AzerotchiBackdropId, now?: number): boolean
 ---@field IsBackdropDiscovered fun(backdropId: AzerotchiBackdropId): boolean
 ---@field GetDiscoveredBackdropCount fun(): integer, integer
