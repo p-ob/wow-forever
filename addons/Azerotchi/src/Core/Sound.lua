@@ -152,8 +152,9 @@ function Sound.GetVoicePath(pet, mood)
         return Sound.FILES.voice_egg
     end
     local cleanMood = (mood and VALID_MOODS[mood]) and mood or "happy"
-    local sp = ns.Species.IsValid(pet.species) and pet.species or "gryphon"
-    return SPECIES_ROOT .. sp .. "\\voice_" .. cleanMood .. ".mp3"
+    local spInfo = ns.Species.Get(pet.species)
+    local voiceSp = (spInfo and (spInfo.voiceSpecies or spInfo.id)) or "gryphon"
+    return SPECIES_ROOT .. voiceSp .. "\\voice_" .. cleanMood .. ".mp3"
 end
 
 ---Plays the active companion's species-specific voice chirp for the given mood.

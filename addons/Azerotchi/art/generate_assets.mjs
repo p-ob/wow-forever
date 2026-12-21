@@ -1851,6 +1851,10 @@ function buildEggs() {
     { base: "#33a87b", shade: "#1c6b54", spot: "#e64833", hi: "#78deb2" }, // 9: raptor (Raptor Hatchling)
     { base: "#5e4b7a", shade: "#38294d", spot: "#f5b842", hi: "#947db5" }, // 10: duskbat (Duskbat)
     { base: "#4da6e8", shade: "#2568a8", spot: "#ffd859", hi: "#a8e0ff" }, // 11: galestrider (Galestrider Chick)
+    { base: "#c98c3e", shade: "#7d4f1d", spot: "#4a2c16", hi: "#f0c878" }, // 12: gnoll (Mini Gnoll Pup — Hogger)
+    { base: "#36252a", shade: "#1f1418", spot: "#ff6a1a", hi: "#6e464d" }, // 13: corehound (Core Hound Pup — Magmadar/Beast)
+    { base: "#282236", shade: "#161221", spot: "#a654ff", hi: "#554773" }, // 14: onyxian (Onyxian Whelpling — Onyxia)
+    { base: "#ff6b1a", shade: "#a8240a", spot: "#fff275", hi: "#ffb84d" }, // 15: firelord (Lil' Firelord — Ragnaros)
   ];
 
   for (let row = 0; row < eggSpecs.length; row++) {
@@ -1965,6 +1969,27 @@ const SPECIES_PALETTES = {
     body: "#4da6e8", shade: "#2568a8", belly: "#e8f7ff",
     wing: "#7ad4ff", crest: "#ffd859", beak: "#f5b833", eye: "#1b1626",
     style: "galestrider", winged: true,
+  },
+  // Unlockable Boss-Defeat Prestige Species (#339)
+  gnoll: {
+    body: "#c98c3e", shade: "#7d4f1d", belly: "#f2dcb3",
+    wing: "#9e6628", crest: "#4a2c16", beak: "#362216", eye: "#ffd15c",
+    style: "wolf", winged: false,
+  },
+  corehound: {
+    body: "#36252a", shade: "#1f1418", belly: "#ff9e33",
+    wing: "#542a22", crest: "#ff6a1a", beak: "#24161a", eye: "#fff275",
+    style: "wolf", winged: false,
+  },
+  onyxian: {
+    body: "#282236", shade: "#161221", belly: "#6e4d94",
+    wing: "#6e32a8", crest: "#b870ff", beak: "#ffd84d", eye: "#ffe866",
+    style: "whelpling", winged: true,
+  },
+  firelord: {
+    body: "#ff6b1a", shade: "#b8280b", belly: "#fff275",
+    wing: "#3a353d", crest: "#ffd233", beak: "#ff3b14", eye: "#ffffff",
+    style: "firelord", winged: false,
   },
 };
 
@@ -2480,6 +2505,22 @@ function drawPetFrame(pal, isAdult, row, frame) {
     t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
   } else if (style === "wolf" || style === "ram") {
     t.rect(cx - 1, mouthY + 1, 3, 2, BEAK);
+  } else if (style === "firelord") {
+    // Forged dark-iron Firelord shoulder pauldrons, horned molten crown & swirling flame vortex sparks
+    const iron = hex("#3a353d");
+    const ironHi = hex("#6b6370");
+    t.rect(cx - (isAdult ? 10 : 8), headY + 4, 4, 4, iron);
+    t.rect(cx - (isAdult ? 10 : 8), headY + 4, 2, 1, ironHi);
+    t.rect(cx + (isAdult ? 7 : 5), headY + 4, 4, 4, iron);
+    t.rect(cx + (isAdult ? 9 : 7), headY + 4, 2, 1, ironHi);
+    // Twin curved golden Firelord crown horns atop head
+    t.rect(cx - 5, headY - (isAdult ? 8 : 7), 2, 4, CREST);
+    t.rect(cx + 4, headY - (isAdult ? 8 : 7), 2, 4, CREST);
+    t.rect(cx - 1, headY - (isAdult ? 9 : 8), 3, 3, BELLY);
+    // Fiery ember wisps at base
+    const sparkShift = (frame % 2 === 0) ? 0 : 1;
+    t.set(cx - 6 + sparkShift, 25, ...BELLY);
+    t.set(cx + 6 - sparkShift, 25, ...CREST);
   } else {
     t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
   }

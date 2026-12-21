@@ -19,6 +19,11 @@ Species.ORDER = {
     "galestrider",
     "whelpling",
     "murloc",
+    -- Unlockable Boss-Defeat Prestige Species (#339)
+    "gnoll",
+    "corehound",
+    "onyxian",
+    "firelord",
 }
 
 ---@type table<AzerotchiSpeciesId, AzerotchiSpecies>
@@ -111,6 +116,54 @@ Species.LIST = {
         races = {},
         flavor = "Excitable coastal tadpole & fisher.",
     },
+    gnoll = {
+        id = "gnoll",
+        name = "Mini Gnoll Pup",
+        eggName = "Spotted Gnoll Bundle",
+        faction = nil,
+        races = {},
+        flavor = "Scrappy Riverpaw pup of Elwynn Forest.",
+        rarity = "rare",
+        unlockMilestoneId = "boss_hogger",
+        unlockHint = "Defeat Hogger (Wanted: Hogger)",
+        voiceSpecies = "wolf",
+    },
+    corehound = {
+        id = "corehound",
+        name = "Core Hound Pup",
+        eggName = "Molten Core Hound Egg",
+        faction = nil,
+        races = {},
+        flavor = "Fiery volcanic pup with a blazing ember mane.",
+        rarity = "epic",
+        unlockMilestoneId = "boss_corehound",
+        unlockHint = "Defeat Magmadar or The Beast",
+        voiceSpecies = "wolf",
+    },
+    onyxian = {
+        id = "onyxian",
+        name = "Onyxian Whelpling",
+        eggName = "Onyxian Clutch Egg",
+        faction = nil,
+        races = {},
+        flavor = "Obsidian broodling of Onyxia's Lair.",
+        rarity = "epic",
+        unlockMilestoneId = "boss_onyxia",
+        unlockHint = "Defeat Onyxia in Onyxia's Lair",
+        voiceSpecies = "whelpling",
+    },
+    firelord = {
+        id = "firelord",
+        name = "Lil' Firelord",
+        eggName = "Smoldering Elemental Core",
+        faction = nil,
+        races = {},
+        flavor = "Tiny molten lord forged in the Firelands.",
+        rarity = "legendary",
+        unlockMilestoneId = "boss_ragnaros",
+        unlockHint = "Defeat Ragnaros in Molten Core",
+        voiceSpecies = "whelpling",
+    },
 }
 
 ---@param id string
@@ -166,10 +219,20 @@ function Species.GetAffinity(raceFile, faction)
     return "whelpling"
 end
 
----Resolves a Mystery Egg's hatched species uniformly at random from the full 11-species roster (#331).
+---Resolves a Mystery Egg's hatched species uniformly at random from the starter roster (never bypassing locked boss species, #331, #339).
 ---@return AzerotchiSpeciesId speciesId
 function Species.ResolveMystery()
-    local count = #Species.ORDER
+    local pool = {}
+    for i = 1, #Species.ORDER do
+        local sp = Species.LIST[Species.ORDER[i]]
+        if sp and not sp.unlockMilestoneId then
+            pool[#pool + 1] = sp.id
+        end
+    end
+    local count = #pool
+    if count == 0 then
+        return "gryphon"
+    end
     local idx = math.random(1, count)
-    return Species.ORDER[idx] or "gryphon"
+    return pool[idx] or "gryphon"
 end

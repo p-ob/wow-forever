@@ -788,6 +788,47 @@ Milestones.CATALOG = {
             return count
         end,
     },
+    -- ===== BOSS-DEFEAT COMPANION SPECIES MILESTONES (#339) =====
+    {
+        id = "boss_hogger",
+        name = "Scourge of Elwynn",
+        category = "Bosses",
+        rarity = "rare",
+        desc = "Defeat Hogger in Elwynn Forest (Wanted: Hogger) to unlock the Mini Gnoll Pup.",
+        target = 1,
+        statKey = "boss_hogger",
+        rewardSpeciesId = "gnoll",
+    },
+    {
+        id = "boss_corehound",
+        name = "Tamer of the Core",
+        category = "Bosses",
+        rarity = "epic",
+        desc = "Defeat Magmadar in Molten Core or The Beast in UBRS to unlock the Core Hound Pup.",
+        target = 1,
+        statKey = "boss_corehound",
+        rewardSpeciesId = "corehound",
+    },
+    {
+        id = "boss_onyxia",
+        name = "More Dots!",
+        category = "Bosses",
+        rarity = "epic",
+        desc = "Defeat Onyxia in Onyxia's Lair to unlock the Onyxian Whelpling.",
+        target = 1,
+        statKey = "boss_onyxia",
+        rewardSpeciesId = "onyxian",
+    },
+    {
+        id = "boss_ragnaros",
+        name = "By Fire Be Purged!",
+        category = "Bosses",
+        rarity = "legendary",
+        desc = "Defeat Ragnaros in Molten Core to unlock Lil' Firelord.",
+        target = 1,
+        statKey = "boss_ragnaros",
+        rewardSpeciesId = "firelord",
+    },
     -- Additional Secret / Hidden Milestones (#340) — placed before meta-count milestones like The Insane
     {
         id = "serial_booper",
@@ -926,6 +967,9 @@ function Milestones.GetIconTexCoords(milestoneDef)
     if milestoneDef.cosmetic and ns.Assets.GetCosmeticTexCoords then
         return ns.Assets.GetCosmeticTexCoords(milestoneDef.cosmetic.id)
     end
+    if milestoneDef.rewardSpeciesId and ns.Assets.GetEggTexCoords then
+        return ns.Assets.GetEggTexCoords(milestoneDef.rewardSpeciesId, 4)
+    end
     if ns.Assets.GetOverlayTexCoords then
         return ns.Assets.GetOverlayTexCoords(milestoneDef.iconOverlay or "star")
     end
@@ -999,16 +1043,18 @@ local function tryAward(milestoneDef, pet, now)
     if newlyForChar then
         local rar = Milestones.GetRarityDef(milestoneDef)
         local hasReward = milestoneDef.cosmetic ~= nil
-        local rewardName = hasReward and milestoneDef.cosmetic.name or nil
+        local rewardSpecies = milestoneDef.rewardSpeciesId and ns.Species and ns.Species.Get and ns.Species.Get(milestoneDef.rewardSpeciesId) or nil
+        local rewardName = hasReward and milestoneDef.cosmetic.name or (rewardSpecies and rewardSpecies.name or nil)
         local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
         local coloredReward = rewardName and ("|c" .. rar.hex .. rewardName .. "|r") or nil
+        local rewardWhere = rewardSpecies and " in the Adoption Picker" or " in Wardrobe"
         local secretPrefix = milestoneDef.hidden and "Secret " or ""
         local logVerb = milestoneDef.hidden and "Discovered " or "Earned "
         ns.Store.AddLog(
             pet,
             "milestone",
             logVerb .. secretPrefix .. rar.name .. " Milestone: " .. coloredName .. "!",
-            coloredReward and ("Unlocked " .. coloredReward .. " in Wardrobe") or milestoneDef.desc,
+            coloredReward and ("Unlocked " .. coloredReward .. rewardWhere) or milestoneDef.desc,
             ts
         )
         if newlyForAccount then
@@ -1016,7 +1062,7 @@ local function tryAward(milestoneDef, pet, now)
             if coloredReward then
                 ns.Print(
                     secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. "! "
-                        .. coloredReward .. " is now available in your Wardrobe."
+                        .. coloredReward .. " is now available" .. rewardWhere .. "."
                 )
             else
                 ns.Print(secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. "!")
@@ -1080,12 +1126,16 @@ function Milestones.RegisterSubscribers()
         Milestones.EvaluateAll(pet, ts)
     end
 
-    E.On("OnQuestComplete", function(pet, ts)
+    E.On("OnQuestComplete", function(pet, ts, questId)
         if pet and ns.Environment and ns.Environment.GetDayNightState then
             local dn = ns.Environment.GetDayNightState()
             if dn and dn.phase == "night" and ns.Store and ns.Store.IncrementPetStat then
                 ns.Store.IncrementPetStat(pet, "nightQuests", 1)
             end
+        end
+        if pet and questId == 176 and ns.Store and ns.Store.IncrementPetStat then
+            -- Classic quest 176: "Wanted: 'Hogger'"
+            ns.Store.IncrementPetStat(pet, "boss_hogger", 1)
         end
         bumpAndCheck(pet, "quests", 1, ts)
     end)
@@ -1225,7 +1275,19 @@ function Milestones.RegisterSubscribers()
         end
     end)
 
-    E.On("OnBossKill", function(pet, _, ts)
+    E.On("OnBossKill", function(pet, bossName, ts, encounterId)
+        if pet and ns.Store and ns.Store.IncrementPetStat then
+            local lower = (type(bossName) == "string") and string.lower(bossName) or ""
+            if string.find(lower, "hogger", 1, true) then
+                ns.Store.IncrementPetStat(pet, "boss_hogger", 1)
+            elseif encounterId == 664 or encounterId == 274 or string.find(lower, "magmadar", 1, true) or string.find(lower, "the beast", 1, true) then
+                ns.Store.IncrementPetStat(pet, "boss_corehound", 1)
+            elseif encounterId == 1084 or string.find(lower, "onyxia", 1, true) then
+                ns.Store.IncrementPetStat(pet, "boss_onyxia", 1)
+            elseif encounterId == 672 or string.find(lower, "ragnaros", 1, true) then
+                ns.Store.IncrementPetStat(pet, "boss_ragnaros", 1)
+            end
+        end
         bumpAndCheck(pet, "bosses", 1, ts)
     end)
 

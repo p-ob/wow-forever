@@ -475,6 +475,12 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
         return nil, nameErr, nameMsg
     end
 
+    if speciesChoice ~= "mystery" and not Store.IsSpeciesUnlocked(speciesChoice) then
+        local sp = ns.Species.Get(speciesChoice)
+        local hint = (sp and sp.unlockHint) or "Earn its milestone"
+        return nil, "species_locked", "Locked companion — " .. hint .. " to unlock!"
+    end
+
     local id = "pet-" .. tostring(db.nextPetNum)
     db.nextPetNum = db.nextPetNum + 1
 
@@ -949,6 +955,25 @@ function Store.IsCosmeticUnlocked(cosmeticId)
         return false
     end
     return Store.IsMilestoneUnlocked(def.id)
+end
+
+---@param speciesId? AzerotchiEggChoice
+---@return boolean
+function Store.IsSpeciesUnlocked(speciesId)
+    if speciesId == "mystery" then
+        return true
+    end
+    if type(speciesId) ~= "string" or not ns.Species or not ns.Species.Get then
+        return false
+    end
+    local sp = ns.Species.Get(speciesId)
+    if not sp then
+        return false
+    end
+    if type(sp.unlockMilestoneId) == "string" and sp.unlockMilestoneId ~= "" then
+        return Store.IsMilestoneUnlocked(sp.unlockMilestoneId)
+    end
+    return true
 end
 
 ---@return integer unlocked

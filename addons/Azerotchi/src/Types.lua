@@ -2,7 +2,7 @@
 -- LuaLS type definitions for Azerotchi (not loaded by WoW at runtime).
 
 ---@alias AzerotchiStage "egg"|"baby"|"adult"
----@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"
+---@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"|"gnoll"|"corehound"|"onyxian"|"firelord"
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"
@@ -71,6 +71,10 @@
 ---@field faction? "Alliance"|"Horde"
 ---@field races string[]
 ---@field flavor string
+---@field rarity? AzerotchiMilestoneRarity
+---@field unlockMilestoneId? string
+---@field unlockHint? string
+---@field voiceSpecies? AzerotchiSpeciesId
 
 ---@class AzerotchiPetStats
 ---@field quests integer
@@ -99,6 +103,10 @@
 ---@field weather_rain? integer
 ---@field weather_snow? integer
 ---@field weather_sandstorm? integer
+---@field boss_hogger? integer
+---@field boss_corehound? integer
+---@field boss_onyxia? integer
+---@field boss_ragnaros? integer
 
 ---@class AzerotchiPet
 ---@field id string
@@ -295,6 +303,7 @@ AzerotchiDB = nil
 ---@field GetMilestoneRecord fun(milestoneId: string): AzerotchiMilestoneRecord?
 ---@field IsMilestoneUnlocked fun(milestoneId: string): boolean
 ---@field IsCosmeticUnlocked fun(cosmeticId?: AzerotchiCosmeticId): boolean
+---@field IsSpeciesUnlocked fun(speciesId?: AzerotchiEggChoice): boolean
 ---@field GetUnlockedMilestoneCount fun(): integer, integer
 ---@field GetEquippedCosmetic fun(pet?: AzerotchiPet): AzerotchiCosmeticId?
 ---@field SetEquippedCosmetic fun(cosmeticId?: AzerotchiCosmeticId, pet?: AzerotchiPet): boolean
@@ -653,6 +662,7 @@ AzerotchiDB = nil
 ---@field starter? boolean
 ---@field hidden? boolean
 ---@field iconOverlay? AzerotchiOverlayId
+---@field rewardSpeciesId? AzerotchiSpeciesId
 ---@field cosmetic? AzerotchiCosmeticDef
 ---@field evaluator? fun(pet?: AzerotchiPet): integer
 

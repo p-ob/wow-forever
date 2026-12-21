@@ -107,6 +107,11 @@ local function showRowTooltip(entry)
     if def.cosmetic then
         local rewardKind = (def.cosmetic.slot == "shell") and "Shell Finish" or "Wardrobe Cosmetic"
         GameTooltip:AddLine(rewardKind .. " Reward: |c" .. rar.hex .. def.cosmetic.name .. "|r", 0.96, 0.86, 0.58, true)
+    elseif def.rewardSpeciesId and ns.Species and ns.Species.Get then
+        local sp = ns.Species.Get(def.rewardSpeciesId)
+        if sp then
+            GameTooltip:AddLine("Companion Reward: |c" .. rar.hex .. sp.name .. "|r", 0.96, 0.86, 0.58, true)
+        end
     end
     if unlocked then
         GameTooltip:AddLine("|cff6ee87aEarned account-wide!|r", 1, 1, 1, true)
@@ -445,6 +450,11 @@ function MilestonesUI.Refresh()
             local rewardTag = ""
             if def.cosmetic then
                 rewardTag = " • |cffffd166Reward: " .. def.cosmetic.name .. "|r"
+            elseif def.rewardSpeciesId and ns.Species and ns.Species.Get then
+                local sp = ns.Species.Get(def.rewardSpeciesId)
+                if sp then
+                    rewardTag = " • |cffffd166Companion: " .. sp.name .. "|r"
+                end
             end
 
             if unlocked then
