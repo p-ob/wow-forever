@@ -1868,6 +1868,35 @@ return function(T)
                 ns.Hooks.PollMovement(1020010.0)
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "Divine Protection suppresses falling panic without forcing flight goggles")
 
+                -- Regression: rapid 0.8s jumps with 0.2s landings (1.0s cycle) via actual frame-level stepping never trigger panic
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1020011)
+                falling = false
+                local simTime = 100.0
+                _G.GetTime = function() return simTime end
+                _G.GetServerTime = function() return math.floor(1020000 + simTime) end
+                ns.Hooks.PollMovement()
+                ns.ShellUI.GetAnimator():ClearReaction()
+                for step = 0, 59 do -- 6.0 seconds at 0.1s frame steps (6 full 0.8s-air + 0.2s-ground jump cycles)
+                    local phase = (step % 10) * 0.1
+                    falling = (phase < 0.8)
+                    simTime = 100.0 + (step * 0.1)
+                    ns.Hooks.StepMovementFrame(0.1)
+                end
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "repeated 0.8s jumps with 0.2s landings never accumulate into falling panic")
+
+                -- Regression: sub-second GetTime() detects a 1.3s continuous fall even when integer GetServerTime() only advances by 1s
+                falling = true
+                simTime = 110.05
+                ns.Hooks.PollMovement()
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "initial fall poll starts GetTime clock")
+                simTime = 111.40 -- 1.35s later, integer server time only moved 110 -> 111 (delta 1)
+                ns.Hooks.PollMovement()
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "1.35s fall triggers panic via GetTime() even when integer server time delta is 1")
+
+                _G.GetTime = nil
                 _G.IsFalling = nil
                 _G.C_UnitAuras = nil
                 _G.C_PlayerInfo = nil

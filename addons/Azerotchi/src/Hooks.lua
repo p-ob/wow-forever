@@ -42,6 +42,7 @@ Hooks.TRIGGER_CHANCE = {
 -- Minimum continuous airborne duration (seconds) before an unprotected fall scares the pet.
 -- A standard WoW spacebar jump lasts ~0.8s, so >= 1.2s ignores town hops & steps while catching real falls.
 Hooks.FALL_PANIC_MIN_SECONDS = 1.2
+Hooks.MOVEMENT_POLL_INTERVAL = 0.25
 
 ---@param chance number
 ---@return boolean
@@ -197,6 +198,7 @@ local state = {
     lastXpAt = 0,
     lastMoveAt = 0,
     lastFallAt = 0,
+    pollAccum = 0,
     lastEmoteAt = 0,
     lastLootAt = 0,
     registered = false,
@@ -254,6 +256,18 @@ local function isFallSafeBuffName(lowerName)
         end
     end
     return false
+end
+
+---@param fallNowOverride? number
+---@return number
+local function getFallClock(fallNowOverride)
+    if type(fallNowOverride) == "number" then
+        return fallNowOverride
+    end
+    if type(GetTime) == "function" then
+        return GetTime()
+    end
+    return ns.Store.Now()
 end
 
 ---@return boolean
@@ -959,13 +973,16 @@ function Hooks.HandleLootMessage(text, now)
 end
 
 ---Polls lightweight movement & travel flags (flight paths, swimming/diving, stealth, falling, mounting).
+---Uses sub-second `GetTime()` for falling duration while retaining server time (`Store.Now()`) for growth & logging.
 ---@param now? number
-function Hooks.PollMovement(now)
+---@param fallNow? number
+function Hooks.PollMovement(now, fallNow)
     local pet = ns.Store.GetActivePet()
     if not pet then
         return
     end
     local ts = now or ns.Store.Now()
+    local fallTs = getFallClock(fallNow or now)
 
     local onTaxi = (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
     local startedTaxi = onTaxi and not state.onTaxi
@@ -1007,10 +1024,10 @@ function Hooks.PollMovement(now)
 
     if isFalling and not onTaxi and not isGliding and not state.hasFallSafeBuff then
         if not state.fallingSince then
-            state.fallingSince = ts
+            state.fallingSince = fallTs
         end
-        if (ts - state.fallingSince) >= Hooks.FALL_PANIC_MIN_SECONDS and (ts - state.lastFallAt) >= 4 then
-            state.lastFallAt = ts
+        if (fallTs - state.fallingSince) >= Hooks.FALL_PANIC_MIN_SECONDS and (fallTs - state.lastFallAt) >= 4 then
+            state.lastFallAt = fallTs
             if Hooks.RollChance(Hooks.TRIGGER_CHANCE.falling) then
                 triggerVisual("falling", 2.0)
             end
@@ -1088,7 +1105,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         or event == "PLAYER_CONTROL_GAINED"
         or event == "PLAYER_IS_GLIDING_CHANGED"
     then
-        Hooks.PollMovement(now)
+        Hooks.PollMovement()
     elseif event == "UNIT_SPELLCAST_START" then
         if not isSecret(arg1) and arg1 == "player" and not isSecret(_arg3) and type(_arg3) == "number" and HEARTHSTONE_SPELLS[_arg3] then
             state.isHearthing = true
@@ -1236,6 +1253,23 @@ local HOOK_EVENTS = {
     "CHAT_MSG_LOOT",
 }
 
+---Frame-level movement stepper called from OnUpdate: resets `fallingSince` on the very
+---first grounded frame so rapid back-to-back spacebar jumps never miss a short landing window,
+---and drives periodic `Hooks.PollMovement` checks.
+---@param dt number
+---@param now? number
+---@param fallNow? number
+function Hooks.StepMovementFrame(dt, now, fallNow)
+    if state.fallingSince and (type(IsFalling) ~= "function" or IsFalling() ~= true) then
+        state.fallingSince = nil
+    end
+    state.pollAccum = state.pollAccum + (dt or 0)
+    if state.pollAccum >= Hooks.MOVEMENT_POLL_INTERVAL then
+        state.pollAccum = 0
+        Hooks.PollMovement(now, fallNow)
+    end
+end
+
 function Hooks.Init()
     if state.registered then
         return
@@ -1250,15 +1284,12 @@ function Hooks.Init()
     f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5)
         Hooks.HandleEvent(event, a1, a2, a3, a4, a5)
     end)
+    f:SetScript("OnUpdate", function(_, dt)
+        Hooks.StepMovementFrame(dt)
+    end)
 
     Hooks.RefreshCombatLoadout()
     Hooks.UpdateInstanceAndZone()
-
-    if not state.moveTicker and C_Timer and C_Timer.NewTicker then
-        state.moveTicker = C_Timer.NewTicker(0.5, function()
-            Hooks.PollMovement()
-        end)
-    end
 end
 
 function Hooks.ResetStateForTest()
@@ -1290,6 +1321,7 @@ function Hooks.ResetStateForTest()
     state.lastXpAt = 0
     state.lastMoveAt = 0
     state.lastFallAt = 0
+    state.pollAccum = 0
     state.lastEmoteAt = 0
     state.lastLootAt = 0
     state.registered = false
