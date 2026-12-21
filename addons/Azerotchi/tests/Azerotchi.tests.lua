@@ -380,6 +380,43 @@ return function(T)
                 T.assertEqual(db.pets["pet-2"].ownerChar, "Jaina-Forever", "unassigned pet-2 falls back to current character")
                 T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, "pet-1", "Arthas retains pet-1")
                 T.assertEqual(ns.Store.GetActivePet("Uther-Forever"), nil, "Uther's cross-character pointer cleared cleanly")
+
+                -- Copilot #296 regressions:
+                -- (a) Detached deep copies in ListAccountPets cannot mutate stored records
+                local snap = ns.Store.ListAccountPets()
+                snap[1].ownerChar = "Hacker-Forever"
+                snap[1].weights.combat = 9999
+                T.assertEqual(db.pets["pet-1"].ownerChar, "Arthas-Forever", "mutating ListAccountPets snapshot does not alter persisted ownerChar")
+                T.assertTrue(db.pets["pet-1"].weights.combat ~= 9999, "mutating nested weights in snapshot does not alter persisted pet")
+
+                -- (b) Empty activeByChar + legacy sharedPetId preserves active selection on resolved owner
+                local ns2 = loadAzerotchi({ now = 6000, playerName = "Thrall", realmName = "Forever" })
+                local db2 = ns2.Store.GetDB()
+                db2.pets["pet-9"] = ns2.Sim.CreatePet({ id = "pet-9", name = "Wolfie", species = "wyvern", now = 5000 })
+                db2.petOrder = { "pet-9" }
+                db2.settings.sharedPet = true
+                db2.sharedPetId = "pet-9"
+                db2.activeByChar = {}
+                ns2.Store.Init(6000)
+                T.assertEqual(db2.pets["pet-9"].ownerChar, "Thrall-Forever", "legacy shared pet claimed by current character")
+                T.assertEqual(ns2.Store.GetActivePet("Thrall-Forever").id, "pet-9", "empty activeByChar preserves legacy sharedPetId as active")
+
+                -- (c) Unavailable/secret UnitName at ADDON_LOADED defers fallback ownership until PLAYER_LOGIN
+                local ns3 = loadAzerotchi({ now = 7000, playerName = "", realmName = "" })
+                local db3 = ns3.Store.GetDB()
+                db3.pets["pet-10"] = ns3.Sim.CreatePet({ id = "pet-10", name = "Pip", species = "gryphon", now = 6500 })
+                db3.petOrder = { "pet-10" }
+                db3.sharedPetId = "pet-10"
+                db3.activeByChar = {}
+                _G.UnitName = function() return nil end
+                _G.GetRealmName = function() return nil end
+                ns3.Store.Init(7000)
+                T.assertEqual(db3.pets["pet-10"].ownerChar, nil, "defers fallback ownerChar when identity unavailable at ADDON_LOADED")
+                _G.UnitName = function() return "Sylvanas" end
+                _G.GetRealmName = function() return "Forever" end
+                local resumed = ns3.Store.ActivateSessionPet(7001)
+                T.assertEqual(db3.pets["pet-10"].ownerChar, "Sylvanas-Forever", "retries ownership migration on PLAYER_LOGIN once identity is ready")
+                T.assertEqual(resumed.id, "pet-10", "resumes migrated shared pet cleanly on login")
             end,
         },
         {

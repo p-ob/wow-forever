@@ -35,8 +35,8 @@ local function isSecret(v)
     return type(issecretvalue) == "function" and issecretvalue(v) == true
 end
 
----@return string
-function Store.GetCharKey()
+---@return string?
+local function getResolvedCharKey()
     local name = nil
     if type(UnitName) == "function" then
         name = UnitName("player")
@@ -60,10 +60,35 @@ function Store.GetCharKey()
     if cachedCharKey then
         return cachedCharKey
     end
+    return nil
+end
 
+---@return string
+function Store.GetCharKey()
+    local resolved = getResolvedCharKey()
+    if resolved then
+        return resolved
+    end
+    local name = (type(UnitName) == "function") and UnitName("player") or nil
+    local realm = (type(GetRealmName) == "function") and GetRealmName() or nil
+    if isSecret(name) then name = nil end
+    if isSecret(realm) then realm = nil end
     local safeName = (type(name) == "string" and name ~= "") and name or "Unknown"
     local safeRealm = (type(realm) == "string" and realm ~= "") and realm or "Realm"
     return safeName .. "-" .. safeRealm
+end
+
+---@param val any
+---@return any
+local function deepCopy(val)
+    if type(val) ~= "table" then
+        return val
+    end
+    local out = {}
+    for k, v in pairs(val) do
+        out[k] = deepCopy(v)
+    end
+    return out
 end
 
 ---@return AzerotchiSettings
@@ -103,6 +128,64 @@ local function defaultDB()
         activeByChar = {},
         discoveredBackdrops = { forest = 1 },
     }
+end
+
+---@param db AzerotchiDB
+---@param charKeyOverride? string
+local function migrateOwnership(db, charKeyOverride)
+    rawset(db.settings, "sharedPet", nil)
+    local legacySharedId = rawget(db, "sharedPetId")
+
+    local ownerByPetId = {}
+    local charKeys = {}
+    for k in pairs(db.activeByChar) do
+        if type(k) == "string" and k ~= "" then
+            charKeys[#charKeys + 1] = k
+        end
+    end
+    table.sort(charKeys)
+    for i = 1, #charKeys do
+        local ck = charKeys[i]
+        local pid = db.activeByChar[ck]
+        if type(pid) == "string" and db.pets[pid] and not ownerByPetId[pid] then
+            ownerByPetId[pid] = ck
+        end
+    end
+
+    local fallbackChar = (type(charKeyOverride) == "string" and charKeyOverride ~= "") and charKeyOverride or getResolvedCharKey()
+    local hasUnclaimed = false
+    for id, pet in pairs(db.pets) do
+        if type(pet) == "table" and (type(pet.ownerChar) ~= "string" or pet.ownerChar == "") then
+            local resolvedOwner = ownerByPetId[id] or fallbackChar
+            if resolvedOwner then
+                pet.ownerChar = resolvedOwner
+            else
+                hasUnclaimed = true
+            end
+        end
+    end
+
+    -- Preserve legacy sharedPetId as active for its resolved owner if they have no active selection yet.
+    if type(legacySharedId) == "string" then
+        local sharedPet = db.pets[legacySharedId]
+        if sharedPet and type(sharedPet.ownerChar) == "string" and sharedPet.ownerChar ~= "" then
+            if not db.activeByChar[sharedPet.ownerChar] then
+                db.activeByChar[sharedPet.ownerChar] = legacySharedId
+            end
+            rawset(db, "sharedPetId", nil)
+        elseif not sharedPet or not hasUnclaimed then
+            rawset(db, "sharedPetId", nil)
+        end
+    end
+
+    for i = 1, #charKeys do
+        local ck = charKeys[i]
+        local pid = db.activeByChar[ck]
+        local p = type(pid) == "string" and db.pets[pid] or nil
+        if not p or p.ownerChar ~= ck then
+            db.activeByChar[ck] = nil
+        end
+    end
 end
 
 ---@param db AzerotchiDB
@@ -166,40 +249,7 @@ local function normalizeDB(db)
         db.activeByChar = {}
     end
     -- Migrate away from deprecated sharedPet mode and backfill character-bound ownerChar metadata.
-    rawset(db.settings, "sharedPet", nil)
-    rawset(db, "sharedPetId", nil)
-
-    local ownerByPetId = {}
-    local charKeys = {}
-    for k in pairs(db.activeByChar) do
-        if type(k) == "string" and k ~= "" then
-            charKeys[#charKeys + 1] = k
-        end
-    end
-    table.sort(charKeys)
-    for i = 1, #charKeys do
-        local ck = charKeys[i]
-        local pid = db.activeByChar[ck]
-        if type(pid) == "string" and db.pets[pid] and not ownerByPetId[pid] then
-            ownerByPetId[pid] = ck
-        end
-    end
-
-    local fallbackChar = Store.GetCharKey()
-    for id, pet in pairs(db.pets) do
-        if type(pet) == "table" and (type(pet.ownerChar) ~= "string" or pet.ownerChar == "") then
-            pet.ownerChar = ownerByPetId[id] or fallbackChar
-        end
-    end
-
-    for i = 1, #charKeys do
-        local ck = charKeys[i]
-        local pid = db.activeByChar[ck]
-        local p = type(pid) == "string" and db.pets[pid] or nil
-        if not p or p.ownerChar ~= ck then
-            db.activeByChar[ck] = nil
-        end
-    end
+    migrateOwnership(db)
     if type(db.discoveredBackdrops) ~= "table" then
         db.discoveredBackdrops = { forest = 1 }
     elseif not db.discoveredBackdrops.forest then
@@ -264,6 +314,7 @@ end
 ---@return AzerotchiPet?
 function Store.ActivateSessionPet(now, charKey)
     local db = Store.GetDB()
+    migrateOwnership(db, charKey)
     local ts = now or Store.Now()
     local active = Store.GetActivePet(charKey)
 
@@ -355,7 +406,7 @@ function Store.ListPets(charKey)
     return out
 end
 
----Returns read-only account-wide companion records (preserving ownerChar metadata for future cross-character interactions).
+---Returns detached read-only deep copies of account-wide companion records (preserving ownerChar metadata for future cross-character interactions).
 ---@return AzerotchiPet[]
 function Store.ListAccountPets()
     local db = Store.GetDB()
@@ -364,7 +415,7 @@ function Store.ListAccountPets()
     for i = 1, #db.petOrder do
         local pet = db.pets[db.petOrder[i]]
         if pet then
-            out[#out + 1] = pet
+            out[#out + 1] = deepCopy(pet)
         end
     end
     return out
