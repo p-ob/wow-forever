@@ -179,7 +179,7 @@ function ns.OnPetUpdated(pet, result)
         if ns.Sound then ns.Sound.PlayReaction("hatch", { milestone = true }) end
         if pet and ns.Events then
             local ts = ns.Store.Now()
-            local wasToasty = (type(pet.warmedUntil) == "number" and pet.warmedUntil > ts)
+            local wasToasty = (result and result.hatchedWhileToasty == true)
             ns.Events.Emit("OnPetHatched", pet, wasToasty, ts)
         end
     elseif didEvolve then

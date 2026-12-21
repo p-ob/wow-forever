@@ -2960,6 +2960,47 @@ return function(T)
                 T.assertFalse(ns.MilestonesUI.IsShown(), "/tchi milestones toggles MilestonesUI closed")
                 ns.Commands.Handle("wardrobe")
                 T.assertTrue(ns.WardrobeUI.IsShown(), "/tchi wardrobe opens WardrobeUI")
+
+                -- Regression (#338 review): real Toasty Egg hatch, completed Hearthstone, final boss kill, and released Adult species
+                local nsR = loadAzerotchi({ now = 5000 })
+                nsR.Store.Init(5000)
+                nsR.Milestones.RegisterSubscribers()
+                nsR.Hooks.ResetStateForTest()
+
+                -- 1) Real Sim.AddGrowthXP hatch while Sim.WarmEgg is active unlocks Fired Up!
+                local eggPet = nsR.Store.AdoptEgg("ram", "Ember", 5000)
+                nsR.Sim.WarmEgg(eggPet, 5000)
+                local realHatchRes = nsR.Sim.AddGrowthXP(eggPet, nsR.Sim.STAGE_BABY_XP, 5010)
+                nsR.OnPetUpdated(eggPet, realHatchRes)
+                T.assertTrue(realHatchRes.hatchedWhileToasty, "AddGrowthXP captures hatchedWhileToasty before clearing warmedUntil")
+                T.assertTrue(nsR.Store.IsMilestoneUnlocked("toasty_hatch"), "Fired Up! unlocks on real Toasty Egg hatch")
+
+                -- 2) Cancelling Hearthstone does not unlock Hearthbound; UNIT_SPELLCAST_SUCCEEDED does
+                nsR.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-hs-1", 8690)
+                nsR.Hooks.HandleEvent("UNIT_SPELLCAST_INTERRUPTED", "player", "cast-hs-1", 8690)
+                T.assertFalse(nsR.Store.IsMilestoneUnlocked("hearthbound"), "cancelled Hearthstone does not unlock Hearthbound")
+                nsR.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-hs-2", 8690)
+                nsR.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-hs-2", 8690)
+                T.assertTrue(nsR.Store.IsMilestoneUnlocked("hearthbound"), "completed Hearthstone unlocks Hearthbound")
+
+                -- 3) Final dungeon boss encounter emits OnBossKill (counts toward Boss Slayer)
+                local bossesBefore = (eggPet.stats and eggPet.stats.bosses) or 0
+                local finalBossId = next(nsR.Hooks.FINAL_BOSS_ENCOUNTERS)
+                nsR.Hooks.HandleEvent("ENCOUNTER_END", finalBossId, "Final Boss", 1, 5, 1)
+                T.assertEqual(eggPet.stats.bosses, bossesBefore + 1, "final dungeon boss increments bosses stat")
+
+                -- 4) Released Adult companions still count toward Menagerie Keeper via all_grown_up history
+                eggPet.stage = "adult"
+                nsR.Milestones.EvaluateAll(eggPet, 5100)
+                nsR.Store.ReleasePet(eggPet.id, 5110)
+                local p2 = nsR.Store.AdoptEgg("wolf", "Fang", 5120)
+                p2.stage = "adult"
+                nsR.Milestones.EvaluateAll(p2, 5130)
+                nsR.Store.ReleasePet(p2.id, 5140)
+                local p3 = nsR.Store.AdoptEgg("murloc", "Bubbles", 5150)
+                p3.stage = "adult"
+                nsR.Milestones.EvaluateAll(p3, 5160)
+                T.assertTrue(nsR.Store.IsMilestoneUnlocked("menagerie_keeper"), "Menagerie Keeper preserves released Adult species via all_grown_up history")
             end,
         },
     })

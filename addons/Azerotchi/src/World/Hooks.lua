@@ -1251,6 +1251,17 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                     if p then
                         triggerVisual(p, 0)
                     end
+                    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+                        local pet = ns.Store.GetActivePet()
+                        if pet and ns.Events then
+                            ns.Events.Emit("OnHearthstone", pet, now)
+                        end
+                    end
+                end
+            elseif event == "UNIT_SPELLCAST_SUCCEEDED" and safeSpellID and HEARTHSTONE_SPELLS[safeSpellID] then
+                local pet = ns.Store.GetActivePet()
+                if pet and ns.Events then
+                    ns.Events.Emit("OnHearthstone", pet, now)
                 end
             end
             if event == "UNIT_SPELLCAST_SUCCEEDED" and state.craftReaction then
@@ -1376,16 +1387,16 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         local encounterName = _arg2
         local success = arg5
         if success == 1 then
+            local safeBossName = (not isSecret(encounterName) and type(encounterName) == "string" and encounterName ~= "")
+                and encounterName
+                or nil
+            local pet = ns.Store.GetActivePet()
+            if pet and ns.Events then
+                ns.Events.Emit("OnBossKill", pet, safeBossName, now)
+            end
             if type(encounterID) == "number" and Hooks.FINAL_BOSS_ENCOUNTERS[encounterID] then
                 Hooks.TriggerDungeonClear(now)
             else
-                local safeBossName = (not isSecret(encounterName) and type(encounterName) == "string" and encounterName ~= "")
-                    and encounterName
-                    or nil
-                local pet = ns.Store.GetActivePet()
-                if pet and ns.Events then
-                    ns.Events.Emit("OnBossKill", pet, safeBossName, now)
-                end
                 adjustMood(12)
                 awardGrowth(25, now)
                 triggerVisual("boss_kill")

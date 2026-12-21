@@ -47,6 +47,39 @@ function Milestones.FormatNumber(n)
     return out
 end
 
+---Counts distinct species raised to Adult across both retained companions and persistent `all_grown_up` history.
+---@return integer
+local function countAccountAdultSpecies()
+    local seen = {}
+    local count = 0
+    local function mark(sp)
+        if type(sp) == "string" and sp ~= "" and sp ~= "mystery" and not seen[sp] then
+            seen[sp] = true
+            count = count + 1
+        end
+    end
+    if ns.Store and ns.Store.ListAccountPets then
+        local pets = ns.Store.ListAccountPets()
+        for i = 1, #pets do
+            local p = pets[i]
+            if p and p.stage == "adult" then
+                mark(p.species)
+            end
+        end
+    end
+    if ns.Store and ns.Store.GetMilestoneRecord then
+        local rec = ns.Store.GetMilestoneRecord("all_grown_up")
+        if rec and type(rec.earnedBy) == "table" then
+            for _, info in pairs(rec.earnedBy) do
+                if type(info) == "table" then
+                    mark(info.species)
+                end
+            end
+        end
+    end
+    return count
+end
+
 -- Scalable, declarative Milestone & Wearable Cosmetic registry (#310).
 -- Adding a future milestone only requires appending an entry here and adding a 32x32 cell in Textures/cosmetics.tga.
 ---@type AzerotchiMilestoneDef[]
@@ -484,7 +517,7 @@ Milestones.CATALOG = {
     -- Poor (Playful / "Oops" Moments)
     {
         id = "personal_space",
-        name = "I'm Always Angry",
+        name = "Personal Space!",
         category = "Mischief",
         rarity = "poor",
         desc = "Trigger the Annoyed state by poking or booping your companion too many times.",
@@ -494,17 +527,17 @@ Milestones.CATALOG = {
     },
     {
         id = "gravity_check",
-        name = "Fly, You Fools!",
+        name = "Going Down?",
         category = "Mischief",
         rarity = "poor",
-        desc = "Experience a sustained unprotected fall with your companion watching in horror.",
+        desc = "Experience a sustained unprotected fall with your companion watching.",
         target = 1,
         statKey = "falls",
         iconOverlay = "scared",
     },
     {
         id = "spirit_healer",
-        name = "I Don't Feel So Good...",
+        name = "Spirit Healer Regular",
         category = "Mischief",
         rarity = "poor",
         desc = "Fall in battle 10 times with your companion by your side.",
@@ -514,7 +547,7 @@ Milestones.CATALOG = {
     },
     {
         id = "are_we_there_yet",
-        name = "One Does Not Simply Walk",
+        name = "Are We There Yet?",
         category = "Travel",
         rarity = "poor",
         desc = "Take 10 flight paths, boats, or zeppelin rides together.",
@@ -524,7 +557,7 @@ Milestones.CATALOG = {
     },
     {
         id = "second_breakfast",
-        name = "What About Second Breakfast?",
+        name = "Second Breakfast",
         category = "Mischief",
         rarity = "poor",
         desc = "Try to feed your companion 10 times when they're already stuffed.",
@@ -535,7 +568,7 @@ Milestones.CATALOG = {
     -- Common (First-Time Onboarding Milestones)
     {
         id = "first_bite",
-        name = "Aye, Sir!",
+        name = "First Bite",
         category = "Care",
         rarity = "common",
         desc = "Feed your companion their very first Snack.",
@@ -545,7 +578,7 @@ Milestones.CATALOG = {
     },
     {
         id = "first_boop",
-        name = "Boop the Snoot",
+        name = "Boop!",
         category = "Care",
         rarity = "common",
         desc = "Give your companion their very first Pet or Boop.",
@@ -555,7 +588,7 @@ Milestones.CATALOG = {
     },
     {
         id = "first_hatch",
-        name = "Hello There!",
+        name = "Crack Goes the Shell",
         category = "Growth",
         rarity = "common",
         desc = "Hatch your first companion egg into a Baby.",
@@ -567,7 +600,7 @@ Milestones.CATALOG = {
     },
     {
         id = "free_range",
-        name = "Outside the Walls",
+        name = "Free-Range Friend",
         category = "Roaming",
         rarity = "common",
         desc = "Let your companion out of their shell to roam freely for the first time.",
@@ -577,17 +610,17 @@ Milestones.CATALOG = {
     },
     {
         id = "hearthbound",
-        name = "There's No Place Like Home",
+        name = "Hearthbound",
         category = "Travel",
         rarity = "common",
-        desc = "Cast Hearthstone home alongside your companion.",
+        desc = "Successfully cast Hearthstone home alongside your companion.",
         target = 1,
         statKey = "hearths",
         iconOverlay = "hearth",
     },
     {
         id = "dance_partner",
-        name = "Dance-Off, Bro!",
+        name = "Dance Partner",
         category = "Social",
         rarity = "common",
         desc = "/dance with your companion 5 times.",
@@ -598,7 +631,7 @@ Milestones.CATALOG = {
     -- Uncommon (Cozy & World-Immersion Habits)
     {
         id = "weather_watcher",
-        name = "I Don't Like Sand...",
+        name = "Rain or Shine",
         category = "Exploration",
         rarity = "uncommon",
         desc = "Brave Rain, Snow, and Sandstorm weather outdoors with your companion.",
@@ -616,7 +649,7 @@ Milestones.CATALOG = {
     },
     {
         id = "night_owl",
-        name = "I Am the Night",
+        name = "Night Owl",
         category = "Questing",
         rarity = "uncommon",
         desc = "Complete 10 quests alongside your companion under the night sky.",
@@ -636,7 +669,7 @@ Milestones.CATALOG = {
     },
     {
         id = "tavern_regular",
-        name = "The Prancing Pony Regular",
+        name = "Tavern Regular",
         category = "Cozy",
         rarity = "uncommon",
         desc = "Share 25 meals or drinks together at camp or in town.",
@@ -646,7 +679,7 @@ Milestones.CATALOG = {
     },
     {
         id = "jack_of_all_trades",
-        name = "Master of the Mystic Arts",
+        name = "Jack of All Trades",
         category = "Combat",
         rarity = "uncommon",
         desc = "Finish combat in at least 3 different combat roles or loadouts.",
@@ -668,7 +701,7 @@ Milestones.CATALOG = {
     -- Rare (1-60 & Account Milestones)
     {
         id = "boss_slayer",
-        name = "Shinzo wo Sasageyo!",
+        name = "Boss Slayer",
         category = "Dungeons",
         rarity = "rare",
         desc = "Defeat 50 dungeon or raid bosses alongside your companion.",
@@ -678,30 +711,17 @@ Milestones.CATALOG = {
     },
     {
         id = "menagerie_keeper",
-        name = "A Fine Addition to My Collection",
+        name = "Menagerie Keeper",
         category = "Menagerie",
         rarity = "rare",
         desc = "Raise 3 different companion species to Adult across your account.",
         target = 3,
         iconOverlay = "star",
-        evaluator = function()
-            if not (ns.Store and ns.Store.ListAccountPets) then return 0 end
-            local pets = ns.Store.ListAccountPets()
-            local seen = {}
-            local count = 0
-            for i = 1, #pets do
-                local p = pets[i]
-                if p and p.stage == "adult" and type(p.species) == "string" and p.species ~= "mystery" and not seen[p.species] then
-                    seen[p.species] = true
-                    count = count + 1
-                end
-            end
-            return count
-        end,
+        evaluator = countAccountAdultSpecies,
     },
     {
         id = "master_of_arms",
-        name = "Avengers, Assemble!",
+        name = "Master of Arms",
         category = "Combat",
         rarity = "rare",
         desc = "Unlock all 6 In-Combat gear milestones.",
@@ -742,7 +762,7 @@ Milestones.CATALOG = {
     },
     {
         id = "azeroths_finest",
-        name = "World's Finest",
+        name = "Azeroth's Finest",
         category = "Leveling",
         rarity = "epic",
         desc = "Reach Level 60 on 2 different characters with companions.",
@@ -767,7 +787,7 @@ Milestones.CATALOG = {
     -- Legendary (Aspirational Account Prestige)
     {
         id = "the_insane",
-        name = "Inevitable",
+        name = "The Insane (Companion Edition)",
         category = "Prestige",
         rarity = "legendary",
         desc = "Earn 30 milestones across your account.",
@@ -787,20 +807,7 @@ Milestones.CATALOG = {
         desc = "Raise all 11 Azerotchi species to Adult across your account.",
         target = 11,
         iconOverlay = "badge_egg",
-        evaluator = function()
-            if not (ns.Store and ns.Store.ListAccountPets) then return 0 end
-            local pets = ns.Store.ListAccountPets()
-            local seen = {}
-            local count = 0
-            for i = 1, #pets do
-                local p = pets[i]
-                if p and p.stage == "adult" and type(p.species) == "string" and p.species ~= "mystery" and not seen[p.species] then
-                    seen[p.species] = true
-                    count = count + 1
-                end
-            end
-            return count
-        end,
+        evaluator = countAccountAdultSpecies,
     },
 }
 
@@ -1146,13 +1153,15 @@ function Milestones.RegisterSubscribers()
         end
     end)
 
+    E.On("OnHearthstone", function(pet, ts)
+        bumpAndCheck(pet, "hearths", 1, ts)
+    end)
+
     E.On("OnReaction", function(reactionId, _, opts)
         local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
         if not pet then return end
         local ts = type(opts) == "table" and opts.now or nil
-        if reactionId == "hearthstone" then
-            bumpAndCheck(pet, "hearths", 1, ts)
-        elseif reactionId == "dance" then
+        if reactionId == "dance" then
             bumpAndCheck(pet, "dances", 1, ts)
         end
     end)
