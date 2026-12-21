@@ -31,8 +31,10 @@ local function printHelp()
     ns.Print("  /tchi status - Show your active companion")
     ns.Print("  /tchi show | hide | mini - Show, hide, or minimize the shell")
     ns.Print("  /tchi roam | contain - Let your companion out to roam or call them back into the shell")
+    ns.Print("  /tchi hub | open - Open the unified Companion Hub")
     ns.Print("  /tchi menagerie - Open the companion Menagerie")
-    ns.Print("  /tchi wardrobe - Open Companion Wardrobe (cosmetics & shell finishes)")
+    ns.Print("  /tchi wardrobe - Open Companion Wardrobe (pet gear)")
+    ns.Print("  /tchi shell | scenery - Open Shell Finishes & Travel Scenery")
     ns.Print("  /tchi milestones - Open Companion Milestones & Achievements")
     ns.Print("  /tchi journal - Open your companion's Pet Journal")
     ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
@@ -137,6 +139,11 @@ function Commands.Handle(msg)
         return
     end
 
+    if cmd == "hub" or cmd == "open" then
+        if ns.HubUI then ns.HubUI.Toggle() end
+        return
+    end
+
     if cmd == "menagerie" then
         if ns.MenagerieUI then ns.MenagerieUI.Toggle() end
         return
@@ -144,6 +151,11 @@ function Commands.Handle(msg)
 
     if cmd == "wardrobe" or cmd == "cosmetics" then
         if ns.WardrobeUI then ns.WardrobeUI.Toggle() end
+        return
+    end
+
+    if cmd == "shell" or cmd == "scenery" or cmd == "backdrops" then
+        if ns.BackdropUI then ns.BackdropUI.Toggle() end
         return
     end
 

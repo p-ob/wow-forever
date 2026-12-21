@@ -84,9 +84,9 @@ end
 ---@param index integer
 ---@return table
 local function createEntryRow(parent, index)
-    local y = -82 - ((index - 1) * (ROW_HEIGHT + ROW_GAP))
+    local y = -74 - ((index - 1) * (ROW_HEIGHT + ROW_GAP))
     local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(392, ROW_HEIGHT)
+    row:SetSize(566, ROW_HEIGHT)
     row:SetPoint("TOP", parent, "TOP", 0, y)
 
     local bg = ns.ThemeUI.ApplyCardChrome(row, false)
@@ -121,19 +121,20 @@ local function createEntryRow(parent, index)
     }
 end
 
-function JournalUI.Init()
+---@param parent? any
+function JournalUI.Init(parent)
     if frame then
         return
     end
-    frame = CreateFrame("Frame", "AzerotchiJournalFrame", UIParent)
-    frame:SetSize(420, 404)
-    frame:SetPoint("CENTER", UIParent, "CENTER", 20, 20)
-    if frame.SetFrameStrata then
-        frame:SetFrameStrata("DIALOG")
+    local host = parent or (ns.HubUI and ns.HubUI.GetContentHost and ns.HubUI.GetContentHost()) or UIParent
+    frame = CreateFrame("Frame", "AzerotchiJournalFrame", host)
+    if host ~= UIParent then
+        frame:SetAllPoints(host)
+    else
+        frame:SetSize(594, 410)
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     end
-    frame:SetMovable(true)
     frame:EnableMouse(true)
-    frame:SetClampedToScreen(true)
     if frame.EnableMouseWheel then
         frame:EnableMouseWheel(true)
         frame:SetScript("OnMouseWheel", function(_, delta)
@@ -144,23 +145,10 @@ function JournalUI.Init()
             end
         end)
     end
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self)
-        if self.StartMoving then self:StartMoving() end
-    end)
-    frame:SetScript("OnDragStop", function(self)
-        if self.StopMovingOrSizing then self:StopMovingOrSizing() end
-    end)
-
-    if type(UISpecialFrames) == "table" then
-        table.insert(UISpecialFrames, "AzerotchiJournalFrame")
-    end
-
-    local headerBg = ns.ThemeUI.ApplyPanelChrome(frame, { headerHeight = 42, rivets = true })
 
     petIcon = frame:CreateTexture(nil, "OVERLAY")
     petIcon:SetSize(28, 28)
-    petIcon:SetPoint("LEFT", headerBg, "LEFT", 10, 0)
+    petIcon:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -6)
 
     titleFS = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     titleFS:SetPoint("TOPLEFT", petIcon, "TOPRIGHT", 8, -1)
@@ -172,10 +160,6 @@ function JournalUI.Init()
     subFS:SetJustifyH("LEFT")
     frame._subFS = subFS
 
-    ns.ThemeUI.CreateCloseButton(frame, headerBg, function()
-        JournalUI.Hide()
-    end)
-
     -- Filter tabs row
     filterButtons = {}
     local curX = 14
@@ -185,7 +169,7 @@ function JournalUI.Init()
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             JournalUI.SetFilter(def.id)
         end)
-        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", curX, -53)
+        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", curX, -42)
         curX = curX + def.width + 6
         filterButtons[def.id] = { btn = btn }
     end
@@ -209,15 +193,15 @@ function JournalUI.Init()
             JournalUI.Refresh()
         end
     end)
-    clearBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 14)
+    clearBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 10)
 
     scrollLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scrollLabel:SetPoint("BOTTOM", frame, "BOTTOM", -10, 19)
+    scrollLabel:SetPoint("BOTTOM", frame, "BOTTOM", -10, 15)
 
     olderBtn = ns.ThemeUI.CreateButton(frame, 66, 22, "Older >", "default", function()
         JournalUI.SetScrollOffset(scrollOffset + VISIBLE_ROWS)
     end)
-    olderBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 14)
+    olderBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 10)
 
     newerBtn = ns.ThemeUI.CreateButton(frame, 70, 22, "< Newer", "default", function()
         JournalUI.SetScrollOffset(scrollOffset - VISIBLE_ROWS)
@@ -225,6 +209,18 @@ function JournalUI.Init()
     newerBtn:SetPoint("RIGHT", olderBtn, "LEFT", -6, 0)
 
     frame:Hide()
+end
+
+---@param shown boolean
+function JournalUI.SetPanelVisible(shown)
+    if not frame then
+        return
+    end
+    if shown then
+        frame:Show()
+    else
+        frame:Hide()
+    end
 end
 
 ---@param filter AzerotchiLogFilter
@@ -395,13 +391,13 @@ function JournalUI.Refresh()
         if newerBtn then newerBtn:Hide() end
         if olderBtn then olderBtn:Hide() end
     end
+    if ns.HubUI and ns.HubUI.RefreshHeader then
+        ns.HubUI.RefreshHeader()
+    end
 end
 
 ---@param petId? string
 function JournalUI.Show(petId)
-    if not frame then
-        JournalUI.Init()
-    end
     if petId then
         viewingPetId = petId
     else
@@ -409,6 +405,13 @@ function JournalUI.Show(petId)
         viewingPetId = active and active.id or nil
     end
     scrollOffset = 0
+    if ns.HubUI then
+        ns.HubUI.Show("journal")
+        return
+    end
+    if not frame then
+        JournalUI.Init()
+    end
     JournalUI.Refresh()
     if frame then
         frame:Show()
@@ -419,6 +422,10 @@ function JournalUI.Show(petId)
 end
 
 function JournalUI.Hide()
+    if ns.HubUI then
+        ns.HubUI.Hide()
+        return
+    end
     if frame then
         frame:Hide()
     end
@@ -426,6 +433,14 @@ end
 
 ---@param petId? string
 function JournalUI.Toggle(petId)
+    if ns.HubUI then
+        if JournalUI.IsShown() and (not petId or petId == viewingPetId) then
+            ns.HubUI.Hide()
+        else
+            JournalUI.Show(petId)
+        end
+        return
+    end
     if not frame then
         JournalUI.Init()
     end
@@ -438,5 +453,8 @@ end
 
 ---@return boolean
 function JournalUI.IsShown()
+    if ns.HubUI then
+        return ns.HubUI.IsShown() and ns.HubUI.GetActiveTab() == "journal"
+    end
     return frame ~= nil and frame:IsShown() == true
 end

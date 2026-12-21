@@ -1104,6 +1104,9 @@ function Milestones.EvaluateAll(pet, now)
     if ns.MilestonesUI and ns.MilestonesUI.IsShown and ns.MilestonesUI.IsShown() then
         ns.MilestonesUI.Refresh()
     end
+    if ns.BackdropUI and ns.BackdropUI.IsShown and ns.BackdropUI.IsShown() then
+        ns.BackdropUI.Refresh()
+    end
     return earned
 end
 

@@ -567,7 +567,8 @@ AzerotchiDB = nil
 ---@field IsShown fun(): boolean
 
 ---@class AzerotchiJournalUIModule
----@field Init fun()
+---@field Init fun(parent?: any)
+---@field SetPanelVisible fun(shown: boolean)
 ---@field FormatRelativeTime fun(entryAt: number, now?: number): string
 ---@field SetFilter fun(filter: AzerotchiLogFilter)
 ---@field GetFilter fun(): AzerotchiLogFilter
@@ -683,7 +684,8 @@ AzerotchiDB = nil
 ---@field RegisterSubscribers fun()
 
 ---@class AzerotchiMilestonesUIModule
----@field Init fun()
+---@field Init fun(parent?: any)
+---@field SetPanelVisible fun(shown: boolean)
 ---@field SetStatusFilter fun(filter: "all"|"unlocked"|"in_progress")
 ---@field GetStatusFilter fun(): "all"|"unlocked"|"in_progress"
 ---@field SetRarityFilter fun(rarity: "all"|AzerotchiMilestoneRarity)
@@ -697,9 +699,10 @@ AzerotchiDB = nil
 ---@field IsShown fun(): boolean
 
 ---@class AzerotchiWardrobeUIModule
----@field Init fun()
----@field SetMode fun(mode: "casual"|"combat"|"shell")
----@field GetMode fun(): "casual"|"combat"|"shell"
+---@field Init fun(parent?: any)
+---@field SetPanelVisible fun(shown: boolean)
+---@field SetMode fun(mode: "casual"|"combat")
+---@field GetMode fun(): "casual"|"combat"
 ---@field SetScrollOffset fun(offset: integer)
 ---@field GetScrollOffset fun(): integer
 ---@field SetPage fun(page: integer)
@@ -711,11 +714,26 @@ AzerotchiDB = nil
 ---@field IsShown fun(): boolean
 
 ---@class AzerotchiBackdropUIModule
----@field Init fun()
+---@field Init fun(parent?: any)
+---@field SetPanelVisible fun(shown: boolean)
 ---@field Show fun()
 ---@field Hide fun()
 ---@field Toggle fun()
 ---@field Refresh fun()
+---@field IsShown fun(): boolean
+
+---@alias AzerotchiHubTabId "wardrobe"|"shell"|"milestones"|"journal"
+
+---@class AzerotchiHubUIModule
+---@field Init fun()
+---@field GetContentHost fun(): any
+---@field GetActiveTab fun(): AzerotchiHubTabId
+---@field SetActiveTab fun(tabId: AzerotchiHubTabId)
+---@field Refresh fun()
+---@field RefreshHeader fun()
+---@field Show fun(tabId?: AzerotchiHubTabId)
+---@field Hide fun()
+---@field Toggle fun(tabId?: AzerotchiHubTabId)
 ---@field IsShown fun(): boolean
 
 ---@class AzerotchiEnvironmentModule
@@ -781,6 +799,7 @@ AzerotchiDB = nil
 ---@field AdoptionUI AzerotchiAdoptionUIModule
 ---@field WelcomeUI AzerotchiWelcomeUIModule
 ---@field MenagerieUI AzerotchiMenagerieUIModule
+---@field HubUI AzerotchiHubUIModule
 ---@field JournalUI AzerotchiJournalUIModule
 ---@field BackdropUI AzerotchiBackdropUIModule
 ---@field WardrobeUI AzerotchiWardrobeUIModule

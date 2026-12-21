@@ -2762,13 +2762,15 @@ return function(T)
             end,
         },
         {
-            name = "unlockable Shell Finishes catalog, milestones, ShellUI texture swap & WardrobeUI shell mode (#321)",
+            name = "unlockable Shell Finishes catalog, milestones, ShellUI texture swap & Shell & Scenery tab (#321, #347)",
             fn = function()
                 local ns = loadAzerotchi()
                 ns.Store.Init(1000)
                 ns.Milestones.RegisterSubscribers()
                 ns.ShellUI.Init()
+                ns.HubUI.Init()
                 ns.WardrobeUI.Init()
+                ns.BackdropUI.Init()
 
                 local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 1000)
 
@@ -2791,17 +2793,15 @@ return function(T)
                 T.assertEqual(sf._needPips[1]._border.color[1], swDef.pipBorder[1], "ShellUI themes need-pip border to Stormwind Silver")
                 T.assertEqual(sf._growthBarFill.color[1], swDef.growthBar[1], "ShellUI themes growth bar fill to Stormwind Silver")
 
-                -- WardrobeUI 3rd icon toggle switches to shell mode and shows live shell finish preview
-                ns.WardrobeUI.Show()
-                local wf = _G.AzerotchiWardrobeFrame
-                wf._shellIconBtn.scripts.OnClick(wf._shellIconBtn)
-                T.assertEqual(ns.WardrobeUI.GetMode(), "shell", "shell icon button switches WardrobeUI to shell mode")
-                T.assertTrue(wf._previewShellTex:IsShown(), "shell mode shows live shell finish preview texture")
-                T.assertEqual(wf._previewShellTex.texture, ns.Assets.GetShellFinishDef("stormwind").texture, "preview shows equipped Stormwind Silver texture")
+                -- Shell Finishes now live in the Hub's Shell & Scenery tab (not WardrobeUI, #347)
+                ns.HubUI.Show("shell")
+                local bf = _G.AzerotchiBackdropFrame
+                T.assertEqual(bf._shellPreviewTex.texture, swDef.texture, "Shell & Scenery preview shows equipped Stormwind Silver texture")
+                T.assertEqual(_G.AzerotchiWardrobeFrame and _G.AzerotchiWardrobeFrame._shellIconBtn, nil, "WardrobeUI no longer owns Shell Finishes")
 
-                -- Reset to Heirloom Bronze button restores default finish
-                wf._resetShellBtn.scripts.OnClick(wf._resetShellBtn)
-                T.assertEqual(ns.Store.GetEquippedShellFinish(pet), "bronze", "Reset button restores Heirloom Bronze")
+                -- Clicking Heirloom Bronze row in Shell & Scenery restores default finish
+                bf._shellRows[1].btn.scripts.OnClick(bf._shellRows[1].btn)
+                T.assertEqual(ns.Store.GetEquippedShellFinish(pet), "bronze", "Heirloom Bronze row restores default finish")
                 T.assertEqual(sf._shellTex.texture, ns.Assets.GetShellFinishDef("bronze").texture, "ShellUI restores default bronze texture")
 
                 -- finish_emerald counts only the 7 explicit outdoor biomes (inn & dungeon do not substitute)
@@ -3261,6 +3261,74 @@ return function(T)
                 T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "campfire", "campfire scene restores inside shell on return")
 
                 _G.C_UnitAuras = nil
+            end,
+        },
+        {
+            name = "unified tabbed Companion Hub consolidates Wardrobe, Shell & Scenery, Milestones & Journal (#347)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 50000 })
+                ns.Store.Init(50000)
+                ns.HubUI.Init()
+                ns.ShellUI.Init()
+                local pet = ns.Store.AdoptEgg("gryphon", "Aurelia", 50000)
+                pet.stage = "adult"
+
+                -- Opening Hub defaults to Wardrobe; switching tabs shows only the active panel
+                ns.HubUI.Show()
+                T.assertTrue(ns.HubUI.IsShown(), "HubUI shown")
+                T.assertEqual(ns.HubUI.GetActiveTab(), "wardrobe", "default active tab is wardrobe")
+                T.assertTrue(ns.WardrobeUI.IsShown(), "WardrobeUI reports shown when active")
+                T.assertFalse(ns.BackdropUI.IsShown(), "BackdropUI hidden while Wardrobe active")
+                T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI hidden while Wardrobe active")
+                T.assertFalse(ns.JournalUI.IsShown(), "JournalUI hidden while Wardrobe active")
+
+                -- Slash commands route directly to their corresponding Hub tabs
+                ns.Commands.Handle("shell")
+                T.assertEqual(ns.HubUI.GetActiveTab(), "shell", "/tchi shell opens Shell & Scenery tab")
+                T.assertTrue(ns.BackdropUI.IsShown(), "BackdropUI active")
+                T.assertFalse(ns.WardrobeUI.IsShown(), "WardrobeUI hidden after switching to shell")
+
+                ns.Commands.Handle("milestones")
+                T.assertEqual(ns.HubUI.GetActiveTab(), "milestones", "/tchi milestones opens Milestones tab")
+                T.assertTrue(ns.MilestonesUI.IsShown(), "MilestonesUI active")
+
+                ns.Commands.Handle("journal")
+                T.assertEqual(ns.HubUI.GetActiveTab(), "journal", "/tchi journal opens Journal tab")
+                T.assertTrue(ns.JournalUI.IsShown(), "JournalUI active")
+
+                -- Remembers last active tab across hide/reopen
+                ns.HubUI.Hide()
+                T.assertFalse(ns.HubUI.IsShown(), "HubUI hidden")
+                ns.HubUI.Show()
+                T.assertEqual(ns.HubUI.GetActiveTab(), "journal", "HubUI remembers last active tab")
+
+                -- Live refresh on backdrop discovery while Shell & Scenery tab is open
+                ns.HubUI.Show("shell")
+                ns.Store.DiscoverBackdrop("snow", 50010)
+                local bf = _G.AzerotchiBackdropFrame
+                local snowCard = nil
+                for i = 1, #bf._cards do
+                    if bf._cards[i].info.id == "snow" then
+                        snowCard = bf._cards[i]
+                        break
+                    end
+                end
+                T.assertNotNil(snowCard, "snow scenery card exists")
+                T.assertTrue(snowCard.label.text ~= "|cff888888???|r", "open Shell & Scenery tab live-refreshes newly discovered backdrop")
+
+                -- Shell & Scenery live-refreshes finish progress on quest/craft/dungeon events
+                ns.Milestones.RegisterSubscribers()
+                ns.Events.Emit("OnDungeonClear", pet, "The Deadmines", 50020)
+                local orgRow = bf._shellRows[3]
+                T.assertTrue(string.find(orgRow.statusFS.text or "", "1 / 25", 1, true) ~= nil, "Shell & Scenery live-refreshes finish progress on OnDungeonClear")
+
+                -- Journal subtitle tracks displayed pet & refreshes on ClearLog / AddLog
+                local hf = _G.AzerotchiHubFrame
+                ns.JournalUI.Show(pet.id)
+                ns.Store.ClearLog(pet)
+                T.assertTrue(string.find(hf._countFS.text or "", "0 entries", 1, true) ~= nil, "Hub header count updates on ClearLog")
+                ns.Store.AddLog(pet, "world", "Test log entry", "Testing", 50030)
+                T.assertTrue(string.find(hf._countFS.text or "", "1 entry", 1, true) ~= nil, "Hub header count updates on AddLog")
             end,
         },
     })
