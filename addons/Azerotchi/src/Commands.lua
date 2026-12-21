@@ -186,13 +186,13 @@ function Commands.Handle(msg)
             ns.OnPetUpdated(pet, tickResult)
         end
         if cmd == "feed" then
-            ns.Sim.Feed(pet, nil, now)
+            ns.PerformCareAction(pet, "feed", now)
             ns.Print("You tossed " .. pet.name .. " a tasty snack! (Fullness: " .. math.floor(pet.fullness + 0.5) .. "%)")
         elseif cmd == "pet" then
-            ns.Sim.Pet(pet, now)
+            ns.PerformCareAction(pet, "pet", now)
             ns.Print("You gave " .. pet.name .. " a gentle boop! (Mood: " .. math.floor(pet.mood + 0.5) .. "%)")
         else
-            ns.Sim.Nap(pet, nil, now)
+            ns.PerformCareAction(pet, "nap", now)
             ns.Print("You tucked " .. pet.name .. " in for a quick nap. (Energy: " .. math.floor(pet.energy + 0.5) .. "%)")
         end
         if ns.OnPetUpdated then

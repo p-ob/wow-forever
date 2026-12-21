@@ -76,6 +76,7 @@
 ---@field fromMood? AzerotchiMoodState
 ---@field toMood? AzerotchiMoodState
 ---@field moodChanged? boolean
+---@field hatchPlaystyle? AzerotchiWeightCategory
 
 ---@class AzerotchiSettings
 ---@field sharedPet boolean
@@ -118,7 +119,7 @@ AzerotchiDB = nil
 ---@field IsValid fun(id: string): boolean
 ---@field GetAll fun(): AzerotchiSpecies[]
 ---@field GetAffinity fun(raceFile?: string, faction?: string): AzerotchiSpeciesId
----@field ResolveMystery fun(weights?: AzerotchiMysteryWeights, faction?: string): AzerotchiSpeciesId
+---@field ResolveMystery fun(weights?: AzerotchiMysteryWeights, faction?: string): AzerotchiSpeciesId, AzerotchiWeightCategory?
 
 ---@class AzerotchiSimModule
 ---@field STAGE_BABY_XP number
@@ -402,4 +403,7 @@ AzerotchiDB = nil
 ---@field Hooks AzerotchiHooksModule
 ---@field Commands AzerotchiCommandsModule
 ---@field Print fun(msg: string)
+---@field RecordTickJournal fun(pet?: AzerotchiPet, result?: AzerotchiTickResult, now?: number)
+---@field RecordMoodTransition fun(pet?: AzerotchiPet, fromMood?: AzerotchiMoodState, wasGrumpy?: boolean, now?: number)
+---@field PerformCareAction fun(pet?: AzerotchiPet, action: "feed"|"pet"|"nap", now?: number): boolean
 ---@field OnPetUpdated fun(pet?: AzerotchiPet, result?: AzerotchiTickResult)

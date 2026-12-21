@@ -426,7 +426,7 @@ local function buildRoamFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.Sim.Pet(pet, now)
+        ns.PerformCareAction(pet, "pet", now)
         RoamUI.TriggerReaction("pet_boop")
         if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, nil) end

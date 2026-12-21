@@ -595,12 +595,7 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        local wasGrumpy = pet.isGrumpy == true
-        ns.Sim.Feed(pet, nil, now)
-        ns.Store.AddLog(pet, "care", "Enjoyed a snack", "Manual care", now, 600)
-        if wasGrumpy and not pet.isGrumpy then
-            ns.Store.AddLog(pet, "mood", "Cheered up!", "Recovered from being grumpy", now)
-        end
+        ns.PerformCareAction(pet, "feed", now)
         ShellUI.TriggerReaction("eat")
         if ns.RoamUI then ns.RoamUI.TriggerReaction("eat") end
         if ns.Sound then ns.Sound.PlayReaction("eat", { manual = true }) end
@@ -620,12 +615,7 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        local wasGrumpy = pet.isGrumpy == true
-        ns.Sim.Pet(pet, now)
-        ns.Store.AddLog(pet, "care", "Loved a quick boop", "Manual care", now, 600)
-        if wasGrumpy and not pet.isGrumpy then
-            ns.Store.AddLog(pet, "mood", "Cheered up!", "Recovered from being grumpy", now)
-        end
+        ns.PerformCareAction(pet, "pet", now)
         ShellUI.TriggerReaction("pet_boop")
         if ns.RoamUI then ns.RoamUI.TriggerReaction("pet_boop") end
         if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
@@ -645,8 +635,7 @@ local function buildShellFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        ns.Sim.Nap(pet, nil, now)
-        ns.Store.AddLog(pet, "care", "Took a cozy nap", "Manual care", now, 600)
+        ns.PerformCareAction(pet, "nap", now)
         ShellUI.TriggerReaction("sleep", 3.5)
         if ns.RoamUI then ns.RoamUI.TriggerReaction("sleep", 3.5) end
         if ns.Sound then ns.Sound.PlayReaction("sleep", { manual = true }) end

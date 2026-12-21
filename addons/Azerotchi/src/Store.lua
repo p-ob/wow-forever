@@ -525,11 +525,13 @@ function Store.AddLog(pet, kind, text, reason, now, dedupeSec)
         pet.log = {}
     end
 
-    if type(dedupeSec) == "number" and dedupeSec > 0 and #pet.log > 0 then
-        local last = pet.log[#pet.log]
-        if last and last.kind == safeKind and last.text == text and last.reason == safeReason then
-            if math.abs(ts - (last.at or 0)) < dedupeSec then
-                return false
+    if type(dedupeSec) == "number" and dedupeSec > 0 then
+        for i = #pet.log, 1, -1 do
+            local existing = pet.log[i]
+            if existing and existing.kind == safeKind and existing.text == text and existing.reason == safeReason then
+                if math.abs(ts - (existing.at or 0)) < dedupeSec then
+                    return false
+                end
             end
         end
     end
@@ -544,8 +546,11 @@ function Store.AddLog(pet, kind, text, reason, now, dedupeSec)
         table.remove(pet.log, 1)
     end
 
-    if ns.JournalUI and ns.JournalUI.IsShown() and ns.JournalUI.GetPetId() == pet.id then
-        ns.JournalUI.Refresh()
+    if ns.JournalUI and ns.JournalUI.IsShown() then
+        local viewingId = ns.JournalUI.GetPetId()
+        if viewingId == pet.id or (viewingId == nil and Store.GetActivePetId() == pet.id) then
+            ns.JournalUI.Refresh()
+        end
     end
     return true
 end

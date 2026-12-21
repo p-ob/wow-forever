@@ -82,13 +82,18 @@ end
 ---@param faction? string
 ---@return boolean hatched
 ---@return boolean evolved
+---@return AzerotchiWeightCategory? hatchPlaystyle
 local function evaluateStage(pet, now, faction)
     local hatched = false
     local evolved = false
+    ---@type AzerotchiWeightCategory?
+    local hatchPlaystyle = nil
 
     if pet.stage == "egg" and pet.growthXP >= Sim.STAGE_BABY_XP then
         if pet.species == "mystery" then
-            pet.species = ns.Species.ResolveMystery(pet.weights, faction)
+            local resolvedSpecies, resolvedCategory = ns.Species.ResolveMystery(pet.weights, faction)
+            pet.species = resolvedSpecies
+            hatchPlaystyle = resolvedCategory
         end
         pet.stage = "baby"
         pet.hatchedAt = now
@@ -102,7 +107,7 @@ local function evaluateStage(pet, now, faction)
         evolved = true
     end
 
-    return hatched, evolved
+    return hatched, evolved, hatchPlaystyle
 end
 
 ---@param opts { id: string, name?: string, species?: AzerotchiEggChoice, now?: number }
@@ -254,7 +259,7 @@ function Sim.TickPet(pet, now, opts)
 
     pet.lastTickAt = now
     local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
-    local hatched, evolved = evaluateStage(pet, now, faction)
+    local hatched, evolved, hatchPlaystyle = evaluateStage(pet, now, faction)
     local toMood = Sim.GetMoodState(pet)
 
     ---@type AzerotchiTickResult
@@ -272,6 +277,7 @@ function Sim.TickPet(pet, now, opts)
         fromMood = fromMood,
         toMood = toMood,
         moodChanged = (fromMood ~= toMood),
+        hatchPlaystyle = hatchPlaystyle,
     }
 end
 
@@ -352,7 +358,7 @@ function Sim.AddGrowthXP(pet, amount, category, now, faction)
         end
     end
 
-    local hatched, evolved = evaluateStage(pet, ts, faction)
+    local hatched, evolved, hatchPlaystyle = evaluateStage(pet, ts, faction)
     local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
     local toMood = Sim.GetMoodState(pet)
 
@@ -371,6 +377,7 @@ function Sim.AddGrowthXP(pet, amount, category, now, faction)
         fromMood = fromMood,
         toMood = toMood,
         moodChanged = (fromMood ~= toMood),
+        hatchPlaystyle = hatchPlaystyle,
     }
 end
 

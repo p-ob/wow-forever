@@ -132,6 +132,7 @@ local state = {
     inCombat = false,
     isDead = false,
     isSick = false,
+    sickLoggedByPet = {},
     atCampfire = false,
     onTaxi = false,
     onBoat = false,
@@ -264,7 +265,12 @@ local function adjustMood(delta)
     if not pet then
         return
     end
+    local fromMood = ns.Sim.GetMoodState(pet)
+    local wasGrumpy = pet.isGrumpy == true
     pet.mood = ns.Sim.Clamp(pet.mood + delta, 0, 100)
+    if ns.RecordMoodTransition then
+        ns.RecordMoodTransition(pet, fromMood, wasGrumpy)
+    end
     if ns.OnPetUpdated then
         ns.OnPetUpdated(pet, nil)
     end
@@ -529,21 +535,14 @@ function Hooks.UpdateInstanceAndZone()
     local transport = Hooks.ResolveTransport(subZoneText, zoneText)
     local nextBoat = (transport == "boat")
     local nextZeppelin = (transport == "zeppelin")
-    local boardedBoat = nextBoat and not state.onBoat
-    local boardedZeppelin = nextZeppelin and not state.onZeppelin
+    local enteredTransportZone = (nextBoat and not state.onBoat) or (nextZeppelin and not state.onZeppelin)
     state.onBoat = nextBoat
     state.onZeppelin = nextZeppelin
-    if boardedBoat or boardedZeppelin then
+    if enteredTransportZone then
         local pet = ns.Store.GetActivePet()
-        if pet then
-            ns.Store.AddLog(
-                pet,
-                "world",
-                boardedBoat and "Set sail on a voyage" or "Boarded a zeppelin",
-                "Traveling across Azeroth",
-                ns.Store.Now(),
-                300
-            )
+        local loc = (subZoneText and subZoneText ~= "") and subZoneText or zoneText
+        if pet and loc and loc ~= "" then
+            ns.Store.AddLog(pet, "world", "Explored " .. loc, "Scenic detour", ns.Store.Now(), 300)
         end
     end
     syncPersistentVisual()
@@ -653,10 +652,14 @@ function Hooks.CheckPlayerAuras(now)
         end
     end
 
+    local beforeEatMood = (canFeed or canDrink) and ns.Sim.GetMoodState(pet) or nil
+    local beforeEatGrumpy = (canFeed or canDrink) and (pet.isGrumpy == true) or false
+
     if canFeed then
         state.lastEatAt = ts
         ns.Sim.Feed(pet, 18, ts)
         triggerVisual("eat")
+        ns.Store.AddLog(pet, "world", "Shared a meal with you", "Eating together", ts, 600)
     end
 
     if canDrink then
@@ -666,17 +669,13 @@ function Hooks.CheckPlayerAuras(now)
         if not canFeed then
             triggerVisual("drink")
         end
+        ns.Store.AddLog(pet, "world", "Shared a drink with you", "Drinking together", ts, 600)
     end
 
     if canFeed or canDrink then
-        ns.Store.AddLog(
-            pet,
-            "world",
-            canFeed and "Shared a meal with you" or "Shared a drink with you",
-            "Eating & drinking together",
-            ts,
-            600
-        )
+        if ns.RecordMoodTransition then
+            ns.RecordMoodTransition(pet, beforeEatMood, beforeEatGrumpy, ts)
+        end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         end
@@ -687,11 +686,16 @@ function Hooks.CheckPlayerAuras(now)
     if sawSick ~= state.isSick then
         state.isSick = sawSick
         persistentChanged = true
-        if sawSick then
-            ns.Store.AddLog(pet, "mood", "Feeling sick", "Caught a " .. (sickDispel or "harmful") .. " debuff", ts)
-        else
-            ns.Store.AddLog(pet, "mood", "Recovered from sickness", "Debuff cleared", ts)
-        end
+    end
+    -- Track observed sickness per pet for journal entries so switching pets mid-debuff
+    -- never logs an orphaned recovery on a different pet.
+    local petWasSick = state.sickLoggedByPet[pet.id] == true
+    if sawSick and not petWasSick then
+        state.sickLoggedByPet[pet.id] = true
+        ns.Store.AddLog(pet, "mood", "Feeling sick", "Caught a " .. (sickDispel or "harmful") .. " debuff", ts)
+    elseif (not sawSick) and petWasSick then
+        state.sickLoggedByPet[pet.id] = false
+        ns.Store.AddLog(pet, "mood", "Recovered from sickness", "Debuff cleared", ts)
     end
     if sawCampfire then
         if pet.stage == "egg" then
@@ -1014,6 +1018,8 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     elseif event == "PLAYER_REGEN_ENABLED" then
         state.inCombat = false
         syncPersistentVisual()
+        -- Rescan auras on combat exit so debuffs cleared during combat record sickness recovery.
+        Hooks.CheckPlayerAuras(now)
         if ns.RoamUI then
             ns.RoamUI.OnCombatEnd(now)
         end
@@ -1128,6 +1134,7 @@ function Hooks.ResetStateForTest()
     state.inCombat = false
     state.isDead = false
     state.isSick = false
+    state.sickLoggedByPet = {}
     state.atCampfire = false
     state.onTaxi = false
     state.onBoat = false

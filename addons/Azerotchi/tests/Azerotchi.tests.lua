@@ -1716,5 +1716,85 @@ return function(T)
                 T.assertFalse(ns.JournalUI.IsShown(), "JournalUI hides")
             end,
         },
+        {
+            name = "Pet Journal handles interleaved dedupe, empty-open adoption, per-pet sickness, combat-exit rescan, logout tick, and shared care",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 1010000 })
+                ns.Hooks.ResetStateForTest()
+
+                -- Opening Journal before any pet exists refreshes automatically on first adoption
+                ns.JournalUI.Show()
+                T.assertEqual(ns.JournalUI.GetPetId(), nil, "no pet selected before first adoption")
+                local petA = ns.Store.AdoptEgg("mystery", "Pip", 1010000)
+                T.assertEqual(ns.JournalUI.GetPetId(), petA.id, "open empty journal attaches to newly adopted pet")
+                ns.JournalUI.Hide()
+
+                -- Interleaved dedupe: Snack -> Boop -> Snack within 600s suppresses the second snack
+                T.assertTrue(ns.Store.AddLog(petA, "care", "Enjoyed a snack", "Manual care", 1010010, 600), "first snack logged")
+                T.assertTrue(ns.Store.AddLog(petA, "care", "Loved a quick boop", "Manual care", 1010020, 600), "boop logged")
+                T.assertFalse(ns.Store.AddLog(petA, "care", "Enjoyed a snack", "Manual care", 1010030, 600), "interleaved snack within 600s deduplicated")
+
+                -- Mystery Egg tie-break & zero-weight fallback match ResolveMystery exactly
+                local spZero, catZero = ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 0, travel = 0 }, "Alliance")
+                T.assertEqual(spZero, "gryphon", "zero weights fall back to Alliance gryphon")
+                T.assertEqual(catZero, nil, "zero weights return nil playstyle")
+                local spTie, catTie = ns.Species.ResolveMystery({ combat = 0, fishing = 10, questing = 0, travel = 10 }, "Alliance")
+                T.assertEqual(spTie, "gryphon", "tied travel & fishing resolve to travel")
+                T.assertEqual(catTie, "travel", "tied travel & fishing report travel")
+
+                -- Zero-weight hatch logs faction affinity reason via PLAYER_LOGOUT tick
+                ns.Store.ClearLog(petA)
+                petA.growthXP = ns.Sim.STAGE_BABY_XP - 1
+                petA.lastTickAt = 1010000
+                env.setNow(1013600)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGOUT")
+                local logoutMilestones = ns.Store.GetLog(petA, "milestone")
+                T.assertEqual(#logoutMilestones, 1, "logout tick records hatch milestone")
+                T.assertEqual(logoutMilestones[1].reason, "Mystery Egg (faction affinity)", "zero-weight Mystery hatch logs faction affinity")
+
+                -- Simultaneous food + drink log independently
+                local buffs = { { name = "Food" }, { name = "Drink" } }
+                local debuffs = { { dispelName = "Poison" } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function(_, idx) return debuffs[idx] end,
+                }
+                ns.Hooks.CheckPlayerAuras(1014000)
+                local worldEntries = ns.Store.GetLog(petA, "world")
+                T.assertEqual(worldEntries[1].text, "Shared a drink with you", "drink logged independently")
+                T.assertEqual(worldEntries[2].text, "Shared a meal with you", "meal logged independently")
+
+                -- Combat exit rescans auras and records sickness recovery when debuff cleared mid-combat
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                buffs = {}
+                debuffs = {}
+                env.setNow(1014100)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                local moodAfterCombat = ns.Store.GetLog(petA, "mood_care")
+                T.assertEqual(moodAfterCombat[1].text, "Recovered from sickness", "combat-exit rescan logs sickness recovery")
+
+                -- Per-pet sickness tracking: switching from poisoned petA to petB does not log orphaned recovery on petB
+                debuffs = { { dispelName = "Curse" } }
+                ns.Hooks.CheckPlayerAuras(1014200)
+                local petB = ns.Store.AdoptEgg("wyvern", "Ember", 1014250)
+                debuffs = {}
+                ns.Hooks.CheckPlayerAuras(1014300)
+                local petBMood = ns.Store.GetLog(petB, "mood_care")
+                T.assertEqual(#petBMood, 0, "petB never logs an orphaned recovery for petA's debuff")
+                _G.C_UnitAuras = nil
+
+                -- /tchi nap recovers grumpiness and logs both care highlight and recovery transition via shared PerformCareAction
+                petB.stage = "baby"
+                petB.fullness = 80
+                petB.mood = 38
+                petB.energy = 50
+                petB.isGrumpy = true
+                env.setNow(1015000)
+                ns.Commands.Handle("nap")
+                local careAndMood = ns.Store.GetLog(petB, "mood_care")
+                T.assertEqual(careAndMood[1].text, "Cheered up!", "/tchi nap logs grumpy recovery")
+                T.assertEqual(careAndMood[2].text, "Took a cozy nap", "/tchi nap logs care highlight")
+            end,
+        },
     })
 end
