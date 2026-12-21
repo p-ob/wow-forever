@@ -127,6 +127,7 @@ local function defaultDB()
         lastActivePetId = nil,
         activeByChar = {},
         discoveredBackdrops = { forest = 1 },
+        releasedPets = {},
     }
 end
 
@@ -254,6 +255,9 @@ local function normalizeDB(db)
         db.discoveredBackdrops = { forest = 1 }
     elseif not db.discoveredBackdrops.forest then
         db.discoveredBackdrops.forest = 1
+    end
+    if type(db.releasedPets) ~= "table" then
+        db.releasedPets = {}
     end
     if db.settings.backdropMode ~= "auto" then
         local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(db.settings.backdropMode)
@@ -447,23 +451,22 @@ end
 ---@param name? string
 ---@param now? number
 ---@param charKey? string
----@return AzerotchiPet
+---@return AzerotchiPet?
+---@return string? errReason
 function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local db = Store.GetDB()
     local ts = now or Store.Now()
+    local key = charKey or Store.GetCharKey()
 
-    local outgoing = Store.GetActivePet(charKey)
-    if outgoing then
-        if outgoing.paused ~= true then
-            tickPetAndNotify(outgoing, ts)
-        end
-        outgoing.paused = true
+    -- Single companion per character (#295): must explicitly release current companion first.
+    local existing = Store.GetActivePet(key)
+    if existing then
+        return nil, "already_has_pet"
     end
 
     local id = "pet-" .. tostring(db.nextPetNum)
     db.nextPetNum = db.nextPetNum + 1
 
-    local key = charKey or Store.GetCharKey()
     local pet = ns.Sim.CreatePet({
         id = id,
         name = name,
@@ -486,7 +489,83 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
         ns.Hooks.CheckCurrentBiomeDiscovery(ts)
     end
 
-    return pet
+    return pet, nil
+end
+
+---Releases a character's companion back into the wilds of Azeroth, recording a lightweight memorial entry.
+---@param petId? string
+---@param now? number
+---@param charKey? string
+---@return boolean released
+---@return AzerotchiPet? releasedPet
+function Store.ReleasePet(petId, now, charKey)
+    local db = Store.GetDB()
+    local key = charKey or Store.GetCharKey()
+    local targetId = petId or db.activeByChar[key]
+    if type(targetId) ~= "string" then
+        return false, nil
+    end
+    local pet = db.pets[targetId]
+    if not pet or not Store.IsOwnedBy(pet, key) then
+        return false, nil
+    end
+
+    local ts = now or Store.Now()
+    db.pets[targetId] = nil
+    for i = #db.petOrder, 1, -1 do
+        if db.petOrder[i] == targetId then
+            table.remove(db.petOrder, i)
+            break
+        end
+    end
+    if db.activeByChar[key] == targetId then
+        db.activeByChar[key] = nil
+    end
+    if db.lastActivePetId == targetId then
+        db.lastActivePetId = nil
+    end
+
+    -- Preserve lightweight memorial metadata (bounded to 25 entries)
+    if type(db.releasedPets) ~= "table" then
+        db.releasedPets = {}
+    end
+    db.releasedPets[#db.releasedPets + 1] = {
+        id = pet.id,
+        name = pet.name,
+        species = pet.species,
+        stage = pet.stage,
+        ownerChar = pet.ownerChar or key,
+        releasedAt = math.floor(ts),
+    }
+    while #db.releasedPets > 25 do
+        table.remove(db.releasedPets, 1)
+    end
+
+    if ns.Events then
+        ns.Events.Emit("OnPetReleased", pet, ts)
+    end
+    if ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
+        ns.RoamUI.Contain("release")
+    end
+    if ns.ShellUI then
+        ns.ShellUI.Refresh()
+    end
+    if ns.MenagerieUI and ns.MenagerieUI.IsShown and ns.MenagerieUI.IsShown() then
+        ns.MenagerieUI.Refresh()
+    end
+    if ns.JournalUI and ns.JournalUI.IsShown and ns.JournalUI.IsShown() then
+        ns.JournalUI.Refresh()
+    end
+    if ns.MinimapButton and ns.MinimapButton.Refresh then
+        ns.MinimapButton.Refresh()
+    end
+    return true, pet
+end
+
+---@return AzerotchiReleasedPet[]
+function Store.ListReleasedPets()
+    local db = Store.GetDB()
+    return (type(db.releasedPets) == "table") and db.releasedPets or {}
 end
 
 ---Switches the active pet. Ticks any outgoing active pet first so elapsed active time

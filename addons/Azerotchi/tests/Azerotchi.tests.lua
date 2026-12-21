@@ -323,36 +323,33 @@ return function(T)
             fn = function()
                 local ns, env = loadAzerotchi({ now = 10000 })
                 local p1 = ns.Store.AdoptEgg("gryphon", "Sky", 10000, "Arthas-Forever")
-                local p1b = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "Arthas-Forever")
                 local p2 = ns.Store.AdoptEgg("wyvern", "Fang", 10000, "Thrall-Forever")
                 p1.stage = "baby"
-                p1b.stage = "baby"
                 p2.stage = "baby"
+
+                -- Single companion per character: adopting a second pet without releasing is rejected
+                local blocked, err = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "Arthas-Forever")
+                T.assertEqual(blocked, nil, "cannot adopt second pet on same character without releasing")
+                T.assertEqual(err, "already_has_pet", "rejection reason is already_has_pet")
 
                 T.assertEqual(p1.ownerChar, "Arthas-Forever", "Sky bound to Arthas")
                 T.assertEqual(p2.ownerChar, "Thrall-Forever", "Fang bound to Thrall")
-                T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, p1b.id, "Arthas active pet is Bloop")
+                T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, p1.id, "Arthas active pet is Sky")
                 T.assertEqual(ns.Store.GetActivePet("Thrall-Forever").id, p2.id, "Thrall active pet is Fang")
-                T.assertEqual(#ns.Store.ListPets("Arthas-Forever"), 2, "Arthas sees only his 2 companions")
+                T.assertEqual(#ns.Store.ListPets("Arthas-Forever"), 1, "Arthas sees only his 1 companion")
                 T.assertEqual(#ns.Store.ListPets("Thrall-Forever"), 1, "Thrall sees only his 1 companion")
-                T.assertEqual(#ns.Store.ListAccountPets(), 3, "account-wide read-only roster holds all 3 pets with ownerChar metadata")
+                T.assertEqual(#ns.Store.ListAccountPets(), 2, "account-wide read-only roster holds both pets with ownerChar metadata")
 
                 -- Cross-character activation is rejected
                 T.assertFalse(ns.Store.SetActivePet(p2.id, env.getNow(), "Arthas-Forever"), "Arthas cannot activate Thrall's companion")
 
-                -- Advance 4 hours and tick ONLY Arthas's active pet (Bloop).
+                -- Advance 4 hours and tick ONLY Arthas's active pet (Sky).
                 env.setNow(10000 + 4 * 3600)
                 ns.Store.TickActivePet(env.getNow(), { charKey = "Arthas-Forever", resting = false })
 
-                T.assertTrue(p1b.fullness < 100, "active pet decayed over 4 hours")
-                T.assertEqual(p1.fullness, 100, "Arthas's paused pet has zero fullness decay")
+                T.assertTrue(p1.fullness < 100, "active pet decayed over 4 hours")
                 T.assertEqual(p2.fullness, 100, "Thrall's pet has zero fullness decay")
-
-                -- Switching Arthas back to Sky stamps Sky's lastTickAt so Sky experiences zero phantom decay.
-                local ok = ns.Store.SetActivePet(p1.id, env.getNow(), "Arthas-Forever")
-                T.assertTrue(ok, "Arthas switches to his own pet Sky")
-                ns.Store.TickActivePet(env.getNow(), { charKey = "Arthas-Forever" })
-                T.assertEqual(p1.fullness, 100, "newly switched pet has zero phantom decay")
+                T.assertEqual(p2.mood, 100, "Thrall's pet has zero mood decay")
             end,
         },
         {
@@ -466,11 +463,19 @@ return function(T)
             end,
         },
         {
-            name = "ticks outgoing pet on switch/adopt and does not reset lastTickAt when re-selecting active pet",
+            name = "ticks outgoing legacy pet on switch and does not reset lastTickAt when re-selecting active pet",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 10000 })
                 local p1 = ns.Store.AdoptEgg("gryphon", "Sky", 10000, "CharA-Forever")
-                local p2 = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "CharA-Forever")
+                -- Simulate a legacy character with a second pet already in SavedVariables
+                local db = ns.Store.GetDB()
+                local p2 = ns.Sim.CreatePet({ id = "pet-2", name = "Bloop", species = "murloc", now = 10000 })
+                p2.ownerChar = "CharA-Forever"
+                p2.paused = false
+                db.pets["pet-2"] = p2
+                db.petOrder[#db.petOrder + 1] = "pet-2"
+                db.activeByChar["CharA-Forever"] = "pet-2"
+                p1.paused = true
                 p1.stage = "baby"
                 p2.stage = "baby"
                 p2.growthXP = ns.Sim.STAGE_ADULT_XP - 10
@@ -485,6 +490,43 @@ return function(T)
                 T.assertEqual(p2.stage, "adult", "outgoing pet ticked and evolved before switch")
                 T.assertTrue(p2.paused, "outgoing pet marked paused")
                 T.assertFalse(p1.paused, "newly active pet unpaused")
+            end,
+        },
+        {
+            name = "enforces single companion per character with cozy release confirmation, memorial record, and /tchi release (#295)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 15000 })
+                local p1 = ns.Store.AdoptEgg("gryphon", "Pip", 15000, "Aeloria-Forever")
+                local altPet = ns.Store.AdoptEgg("wyvern", "Cinder", 15000, "Thrall-Forever")
+                p1.stage = "adult"
+
+                -- Opening AdoptionUI while a companion exists prompts release confirmation instead of opening egg picker
+                ns.AdoptionUI.Show()
+                T.assertTrue(ns.AdoptionUI.IsReleasePromptShown(), "AdoptionUI prompts release confirmation when pet exists")
+                T.assertFalse(ns.AdoptionUI.IsShown(), "Egg picker stays hidden until release is confirmed")
+                ns.AdoptionUI.HideReleasePrompt()
+
+                -- Cannot release another character's pet
+                T.assertFalse((ns.Store.ReleasePet(altPet.id, 15010, "Aeloria-Forever")), "cannot release another character's pet")
+
+                -- Releasing own companion emits OnPetReleased, records memorial, and allows adopting a new egg
+                local releasedSeen = nil
+                ns.Events.On("OnPetReleased", function(p) releasedSeen = p.id end)
+                local ok, released = ns.Store.ReleasePet(p1.id, 15020, "Aeloria-Forever")
+                T.assertTrue(ok, "ReleasePet succeeds for owned companion")
+                T.assertEqual(released.id, p1.id, "returns released pet")
+                T.assertEqual(releasedSeen, p1.id, "OnPetReleased emitted")
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever"), nil, "character now has no active companion")
+                T.assertEqual(#ns.Store.ListReleasedPets(), 1, "memorial entry recorded in releasedPets")
+                T.assertEqual(ns.Store.ListReleasedPets()[1].name, "Pip", "memorial remembers Pip")
+
+                -- Now AdoptionUI opens directly and adopting a new egg succeeds
+                ns.AdoptionUI.Show()
+                T.assertTrue(ns.AdoptionUI.IsShown(), "Egg picker opens directly once empty")
+                ns.AdoptionUI.Hide()
+                local p2 = ns.Store.AdoptEgg("murloc", "Murky", 15030, "Aeloria-Forever")
+                T.assertNotNil(p2, "can adopt new egg after releasing previous companion")
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever").id, p2.id, "Murky is now active")
             end,
         },
     })
@@ -534,10 +576,13 @@ return function(T)
                 ns.Commands.Handle("nap")
                 T.assertTrue(active.energy > 50, "nap increased energy")
 
+                -- Second adopt while pet exists is blocked until released
                 ns.Commands.Handle("adopt mystery")
-                T.assertEqual(#ns.Store.ListPets(), 2, "second pet adopted")
-                ns.Commands.Handle("switch " .. active.id)
-                T.assertEqual(ns.Store.GetActivePet().id, active.id, "switched back to Pip")
+                T.assertEqual(#ns.Store.ListPets(), 1, "second adopt blocked while companion exists")
+                ns.Commands.Handle("release confirm")
+                T.assertEqual(ns.Store.GetActivePet(), nil, "/tchi release confirm releases companion")
+                ns.Commands.Handle("adopt mystery")
+                T.assertEqual(#ns.Store.ListPets(), 1, "can adopt mystery egg after release")
 
                 ns.Commands.Handle("status")
                 T.assertTrue(#env.printed > 0, "printed status output")
@@ -756,8 +801,10 @@ return function(T)
             name = "paginates Menagerie beyond 5 pets and clears transient reactions when switching or emptying",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 60000 })
-                for i = 1, 7 do
-                    ns.Store.AdoptEgg("gryphon", "Pet" .. tostring(i), 60000)
+                -- Adopt 1 pet on the current character + 6 companions on alts to exercise Account Family pagination
+                ns.Store.AdoptEgg("gryphon", "Pet1", 60000)
+                for i = 2, 7 do
+                    ns.Store.AdoptEgg("gryphon", "Pet" .. tostring(i), 60000, "Alt" .. tostring(i) .. "-Forever")
                 end
                 env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
 
@@ -769,13 +816,12 @@ return function(T)
                 ns.MenagerieUI.SetPage(99)
                 T.assertEqual(ns.MenagerieUI.GetPage(), 2, "clamps to max page")
 
-                -- Active reaction clears when switching to a different companion
+                -- Active reaction clears when releasing/replacing companion
                 ns.ShellUI.TriggerReaction("evolve", 5.0)
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "evolve", "playing evolve")
-                local pets = ns.Store.ListPets()
-                ns.Store.SetActivePet(pets[1].id, 60010)
+                ns.Store.ReleasePet(nil, 60010)
                 ns.ShellUI.Refresh()
-                T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "evolve", "cleared outgoing reaction on switch")
+                T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "evolve", "cleared outgoing reaction on release")
 
                 -- Switching to a brand-new alt with no pet resets empty shell cleanly
                 _G.UnitName = function() return "NewAlt" end
@@ -1626,6 +1672,7 @@ return function(T)
                 T.assertTrue(math.abs(egg.growthXP - (ns.Sim.STAGE_BABY_XP + 12.5)) < 0.01, "incubation bonus stops at hatch (17.5 XP total, not 20 XP)")
 
                 -- 2) Reaching a campfire settles pre-campfire passive growth first so earlier time is not doubled
+                ns.Store.ReleasePet(egg.id, 994999)
                 local egg2 = ns.Store.AdoptEgg("gryphon", "Breeze", 995000)
                 local buffs = { { name = "Cozy Fire", spellId = 7353 } }
                 _G.C_UnitAuras = {
@@ -1843,6 +1890,7 @@ return function(T)
                 -- Per-pet sickness tracking: switching from poisoned petA to petB does not log orphaned recovery on petB
                 debuffs = { { dispelName = "Curse" } }
                 ns.Hooks.CheckPlayerAuras(1014200)
+                ns.Store.ReleasePet(petA.id, 1014240)
                 local petB = ns.Store.AdoptEgg("wyvern", "Ember", 1014250)
                 debuffs = {}
                 ns.Hooks.CheckPlayerAuras(1014300)

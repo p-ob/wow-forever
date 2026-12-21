@@ -18,7 +18,7 @@
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
 ---@alias AzerotchiLogKind "milestone"|"mood"|"care"|"world"
 ---@alias AzerotchiLogFilter "all"|"milestone"|"mood_care"|"world"
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnGathering"|"OnBackdropDiscovered"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnGathering"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -110,6 +110,14 @@
 ---@field x? number
 ---@field y? number
 
+---@class AzerotchiReleasedPet
+---@field id string
+---@field name string
+---@field species AzerotchiEggChoice
+---@field stage AzerotchiStage
+---@field ownerChar string
+---@field releasedAt number
+
 ---@class AzerotchiDB
 ---@field version integer
 ---@field nextPetNum integer
@@ -119,6 +127,7 @@
 ---@field lastActivePetId? string
 ---@field activeByChar table<string, string>
 ---@field discoveredBackdrops table<AzerotchiBackdropId, number>
+---@field releasedPets? AzerotchiReleasedPet[]
 
 ---@type AzerotchiDB?
 AzerotchiDB = nil
@@ -190,7 +199,9 @@ AzerotchiDB = nil
 ---@field ListAccountPets fun(): AzerotchiPet[]
 ---@field GetActivePetId fun(charKey?: string): string?
 ---@field GetActivePet fun(charKey?: string): AzerotchiPet?
----@field AdoptEgg fun(speciesChoice: AzerotchiEggChoice, name?: string, now?: number, charKey?: string): AzerotchiPet
+---@field AdoptEgg fun(speciesChoice: AzerotchiEggChoice, name?: string, now?: number, charKey?: string): AzerotchiPet?, string?
+---@field ReleasePet fun(petId?: string, now?: number, charKey?: string): boolean, AzerotchiPet?
+---@field ListReleasedPets fun(): AzerotchiReleasedPet[]
 ---@field SetActivePet fun(petId: string, now?: number, charKey?: string): boolean
 ---@field ActivateSessionPet fun(now?: number, charKey?: string): AzerotchiPet?
 ---@field TickActivePet fun(now?: number, opts?: { faction?: string, resting?: boolean, charKey?: string }): AzerotchiTickResult?
@@ -372,6 +383,9 @@ AzerotchiDB = nil
 ---@field Show fun()
 ---@field Hide fun()
 ---@field IsShown fun(): boolean
+---@field PromptRelease fun(opts?: { adoptAfter?: boolean, pet?: AzerotchiPet })
+---@field HideReleasePrompt fun()
+---@field IsReleasePromptShown fun(): boolean
 
 ---@class AzerotchiMenagerieUIModule
 ---@field Init fun()

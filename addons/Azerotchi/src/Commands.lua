@@ -35,6 +35,7 @@ local function printHelp()
     ns.Print("  /tchi journal - Open your companion's Pet Journal")
     ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
     ns.Print("  /tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] [name] - Open Egg Picker or adopt directly")
+    ns.Print("  /tchi release - Let go of your current companion (with confirmation)")
     ns.Print("  /tchi feed | pet | nap - Care for your companion")
     ns.Print("  /tchi list - List this character's companions in the Menagerie")
     ns.Print("  /tchi switch <id> - Switch active companion")
@@ -149,6 +150,23 @@ function Commands.Handle(msg)
         return
     end
 
+    if cmd == "release" then
+        local pet = ns.Store.GetActivePet()
+        if not pet then
+            ns.Print("You don't have an active companion to release.")
+            return
+        end
+        if string.lower(rest) == "confirm" then
+            local ok, released = ns.Store.ReleasePet(pet.id)
+            if ok and released then
+                ns.Print(released.name .. " bounded off into the wilds of Azeroth. Safe travels, little friend!")
+            end
+        elseif ns.AdoptionUI and ns.AdoptionUI.PromptRelease then
+            ns.AdoptionUI.PromptRelease({ adoptAfter = false, pet = pet })
+        end
+        return
+    end
+
     if cmd == "adopt" then
         local speciesArg, petName = rest:match("^(%S+)%s*(.*)$")
         if not speciesArg or speciesArg == "" then
@@ -165,7 +183,15 @@ function Commands.Handle(msg)
             return
         end
         ---@cast choice AzerotchiEggChoice
-        local pet = ns.Store.AdoptEgg(choice, trim(petName))
+        local pet, err = ns.Store.AdoptEgg(choice, trim(petName))
+        if not pet then
+            if err == "already_has_pet" then
+                local existing = ns.Store.GetActivePet()
+                local existingName = existing and existing.name or "your companion"
+                ns.Print("You already have " .. existingName .. " by your side! Use /tchi release first if you'd like to let them go and adopt a new egg.")
+            end
+            return
+        end
         ns.Print("Adopted " .. pet.name .. " (" .. formatSpeciesLabel(pet) .. ", id: " .. pet.id .. ")!")
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
