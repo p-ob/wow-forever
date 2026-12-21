@@ -132,64 +132,6 @@ local function defaultDB()
 end
 
 ---@param db AzerotchiDB
----@param charKeyOverride? string
-local function migrateOwnership(db, charKeyOverride)
-    rawset(db.settings, "sharedPet", nil)
-    local legacySharedId = rawget(db, "sharedPetId")
-
-    local ownerByPetId = {}
-    local charKeys = {}
-    for k in pairs(db.activeByChar) do
-        if type(k) == "string" and k ~= "" then
-            charKeys[#charKeys + 1] = k
-        end
-    end
-    table.sort(charKeys)
-    for i = 1, #charKeys do
-        local ck = charKeys[i]
-        local pid = db.activeByChar[ck]
-        if type(pid) == "string" and db.pets[pid] and not ownerByPetId[pid] then
-            ownerByPetId[pid] = ck
-        end
-    end
-
-    local fallbackChar = (type(charKeyOverride) == "string" and charKeyOverride ~= "") and charKeyOverride or getResolvedCharKey()
-    local hasUnclaimed = false
-    for id, pet in pairs(db.pets) do
-        if type(pet) == "table" and (type(pet.ownerChar) ~= "string" or pet.ownerChar == "") then
-            local resolvedOwner = ownerByPetId[id] or fallbackChar
-            if resolvedOwner then
-                pet.ownerChar = resolvedOwner
-            else
-                hasUnclaimed = true
-            end
-        end
-    end
-
-    -- Preserve legacy sharedPetId as active for its resolved owner if they have no active selection yet.
-    if type(legacySharedId) == "string" then
-        local sharedPet = db.pets[legacySharedId]
-        if sharedPet and type(sharedPet.ownerChar) == "string" and sharedPet.ownerChar ~= "" then
-            if not db.activeByChar[sharedPet.ownerChar] then
-                db.activeByChar[sharedPet.ownerChar] = legacySharedId
-            end
-            rawset(db, "sharedPetId", nil)
-        elseif not sharedPet or not hasUnclaimed then
-            rawset(db, "sharedPetId", nil)
-        end
-    end
-
-    for i = 1, #charKeys do
-        local ck = charKeys[i]
-        local pid = db.activeByChar[ck]
-        local p = type(pid) == "string" and db.pets[pid] or nil
-        if not p or p.ownerChar ~= ck then
-            db.activeByChar[ck] = nil
-        end
-    end
-end
-
----@param db AzerotchiDB
 local function normalizeDB(db)
     if type(db.version) ~= "number" then
         db.version = Store.SCHEMA_VERSION
@@ -210,10 +152,6 @@ local function normalizeDB(db)
     if type(db.pets) ~= "table" then
         db.pets = {}
     else
-        local babyBase = (ns.Sim and ns.Sim.STAGE_BABY_XP) or 1500
-        local adultBase = (ns.Sim and ns.Sim.STAGE_ADULT_XP) or 15000
-        local legacyBabyBase = 100
-        local legacyAdultBase = 350
         for _, pet in pairs(db.pets) do
             if type(pet) == "table" then
                 if pet.paused == nil then
@@ -226,20 +164,6 @@ local function normalizeDB(db)
                         table.remove(pet.log, 1)
                     end
                 end
-                -- Migrate legacy Babies whose growthXP predates the 1-60 threshold tuning
-                -- so their displayed Baby progress bar is preserved instead of clamping to 0.
-                if pet.stage == "baby" and type(pet.growthXP) == "number" and pet.growthXP < babyBase then
-                    if pet.growthXP < legacyAdultBase then
-                        local legacyPct = ns.Sim.Clamp(
-                            (pet.growthXP - legacyBabyBase) / (legacyAdultBase - legacyBabyBase),
-                            0,
-                            1
-                        )
-                        pet.growthXP = math.floor(babyBase + legacyPct * (adultBase - babyBase) + 0.5)
-                    else
-                        pet.growthXP = babyBase
-                    end
-                end
             end
         end
     end
@@ -248,9 +172,14 @@ local function normalizeDB(db)
     end
     if type(db.activeByChar) ~= "table" then
         db.activeByChar = {}
+    else
+        for ck, pid in pairs(db.activeByChar) do
+            local p = type(pid) == "string" and db.pets[pid] or nil
+            if not p or p.ownerChar ~= ck then
+                db.activeByChar[ck] = nil
+            end
+        end
     end
-    -- Migrate away from deprecated sharedPet mode and backfill character-bound ownerChar metadata.
-    migrateOwnership(db)
     if type(db.discoveredBackdrops) ~= "table" then
         db.discoveredBackdrops = { forest = 1 }
     elseif not db.discoveredBackdrops.forest then
@@ -318,7 +247,6 @@ end
 ---@return AzerotchiPet?
 function Store.ActivateSessionPet(now, charKey)
     local db = Store.GetDB()
-    migrateOwnership(db, charKey)
     local ts = now or Store.Now()
     local active = Store.GetActivePet(charKey)
 
