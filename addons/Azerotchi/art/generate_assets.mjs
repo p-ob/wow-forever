@@ -1771,6 +1771,59 @@ function buildOverlays() {
     t.rect(20, 18, 2, 2, LEAF);
   });
 
+  // 53 & 54: portal_1 / portal_2 (2-frame swirling Warcraft arcane mini-portal for Shell <-> Roam transitions)
+  for (let frame = 0; frame < 2; frame++) {
+    cell(53 + frame, (t) => {
+      const OUTER_GLOW = hex("#3a59c4", 150);
+      const RIM_DARK = hex("#242a78");
+      const RIM_MID = hex("#4c7ef0");
+      const SWIRL_BRIGHT = hex("#7de2ff");
+      const CORE_WHITE = hex("#e8fbff");
+      const RUNE_GOLD = hex("#ffd966");
+      const cx = 16, cy = 16;
+
+      // Soft outer arcane aura oval
+      t.ellipse(cx, cy, 11, 14, OUTER_GLOW);
+      // Dark arcane portal rim
+      t.ellipse(cx, cy, 9, 12, RIM_DARK);
+      // Bright azure inner ring
+      t.ellipse(cx, cy, 8, 11, RIM_MID);
+      // Swirling cyan vortex bands (rotated by frame)
+      for (let y = 5; y <= 27; y++) {
+        for (let x = 8; x <= 24; x++) {
+          const dx = (x - cx) / 7.2;
+          const dy = (y - cy) / 10.2;
+          const r = Math.sqrt(dx * dx + dy * dy);
+          if (r <= 1.0 && r >= 0.22) {
+            const ang = Math.atan2(dy, dx) + r * 3.4 + (frame === 1 ? Math.PI * 0.5 : 0);
+            const band = Math.sin(ang * 2.0);
+            if (band > 0.28) {
+              t.set(x, y, ...SWIRL_BRIGHT);
+            } else if (band < -0.55) {
+              t.set(x, y, ...RIM_DARK);
+            }
+          }
+        }
+      }
+      // Bright shimmering core
+      t.ellipse(cx, cy, 3, 4, SWIRL_BRIGHT);
+      t.ellipse(cx, cy, 2, 2, CORE_WHITE);
+
+      // Orbiting golden arcane sparks (alternating positions between frame 0 & 1)
+      if (frame === 0) {
+        t.rect(6, 8, 2, 2, RUNE_GOLD);
+        t.rect(24, 21, 2, 2, RUNE_GOLD);
+        t.rect(23, 6, 1, 2, SWIRL_BRIGHT);
+        t.rect(7, 23, 1, 2, SWIRL_BRIGHT);
+      } else {
+        t.rect(24, 9, 2, 2, RUNE_GOLD);
+        t.rect(6, 21, 2, 2, RUNE_GOLD);
+        t.rect(8, 5, 2, 1, SWIRL_BRIGHT);
+        t.rect(22, 25, 2, 1, SWIRL_BRIGHT);
+      }
+    });
+  }
+
   return sheet;
 }
 

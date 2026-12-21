@@ -27,6 +27,8 @@ Sound.CUE_COOLDOWNS = {
     pet_boop = 10,
     thanks = 10,
     wave = 10,
+    portal_out = 5,
+    portal_in = 5,
 }
 
 Sound.FILES = {
@@ -37,6 +39,8 @@ Sound.FILES = {
     voice_egg = SOUND_ROOT .. "voice_egg.mp3",
     campfire = SOUND_ROOT .. "campfire.mp3",
     winter_veil = SOUND_ROOT .. "winter_veil.mp3",
+    portal_out = SOUND_ROOT .. "portal_out.mp3",
+    portal_in = SOUND_ROOT .. "portal_in.mp3",
 }
 
 local VALID_MOODS = {
