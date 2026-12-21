@@ -619,6 +619,9 @@ function Store.SetActivePet(petId, now, charKey)
     if ns.Hooks and ns.Hooks.CheckCurrentBiomeDiscovery then
         ns.Hooks.CheckCurrentBiomeDiscovery(ts)
     end
+    if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+        ns.Hooks.SyncPersistentReaction()
+    end
     return true
 end
 
@@ -1046,6 +1049,9 @@ function Store.SetEquippedCombatCosmetic(choice, pet)
     if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "combat", target.equippedCombatCosmetic) end
     if ns.Hooks and ns.Hooks.SyncPersistentReaction then
         ns.Hooks.SyncPersistentReaction()
+    end
+    if ns.SettingsUI and ns.SettingsUI.Refresh then
+        ns.SettingsUI.Refresh()
     end
     if ns.ShellUI then ns.ShellUI.Refresh() end
     if ns.RoamUI then ns.RoamUI.Refresh() end

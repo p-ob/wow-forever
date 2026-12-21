@@ -685,7 +685,12 @@ function WardrobeUI.Refresh()
         end
     end
     if previewCosTex then
-        local activeCos = isCombat and combatCosDef or casualCosDef
+        local activeCos = nil
+        if isCombat then
+            activeCos = combatCosDef
+        else
+            activeCos = casualCosDef
+        end
         if pet and pet.stage ~= "egg" and activeCos then
             local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(activeCos.id)
             if cTex then
