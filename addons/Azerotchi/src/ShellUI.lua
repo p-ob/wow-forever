@@ -28,11 +28,8 @@ local inCombatState = false
 local combatFadeAlpha = 0.35
 
 local screenBgTex = nil
-local skyStars = {}
-local skyFireflies = {}
-local weatherParticles = {}
-local skyAnimClock = 0
-local skyRefreshAccum = 0
+---@type AzerotchiSkyRendererInstance?
+local skyRenderer = nil
 local petTex = nil
 local overlayTex = nil
 local tumbleweedTex = nil
@@ -51,118 +48,8 @@ local badgeIconTex = nil
 local badgeLabel = nil
 
 local function applyDayNightLighting(backdropId)
-    if not screenBgTex then
-        return
-    end
-    local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
-    local dayNightOn = (not settings) or (settings.dayNightEnabled ~= false)
-    local weatherOn = (not settings) or (settings.weatherEnabled ~= false)
-    local outdoorBackdrop = ns.Assets and ns.Assets.IsOutdoorBackdrop and ns.Assets.IsOutdoorBackdrop(backdropId)
-
-    if not outdoorBackdrop then
-        if screenBgTex.SetVertexColor then
-            screenBgTex:SetVertexColor(1, 1, 1, 1)
-        end
-        for i = 1, #skyStars do
-            skyStars[i].tex:Hide()
-        end
-        for i = 1, #skyFireflies do
-            skyFireflies[i].tex:Hide()
-        end
-        for i = 1, #weatherParticles do
-            weatherParticles[i].tex:Hide()
-        end
-        return
-    end
-
-    local dn = dayNightOn and ns.Assets.GetDayNightState()
-        or { phase = "day", r = 1.0, g = 1.0, b = 1.0, starAlpha = 0, fireflyAlpha = 0 }
-    local wx = (weatherOn and ns.Assets.GetWeatherState) and ns.Assets.GetWeatherState()
-        or { kind = "clear", intensity = 0, tintR = 1.0, tintG = 1.0, tintB = 1.0 }
-
-    if screenBgTex.SetVertexColor then
-        screenBgTex:SetVertexColor(dn.r * wx.tintR, dn.g * wx.tintG, dn.b * wx.tintB, 1)
-    end
-    local showStars = dn.starAlpha > 0.05
-    for i = 1, #skyStars do
-        local st = skyStars[i]
-        if showStars then
-            local twinkle = 0.45 + 0.55 * math.sin(skyAnimClock * st.speed + st.phase)
-            if st.tex.SetAlpha then
-                st.tex:SetAlpha(dn.starAlpha * twinkle)
-            end
-            st.tex:Show()
-        else
-            st.tex:Hide()
-        end
-    end
-    -- Fireflies hide during active rain or sandstorms
-    local allowFireflies = dn.fireflyAlpha > 0.05
-        and wx.kind ~= "rain"
-        and wx.kind ~= "sandstorm"
-        and ns.Assets.FIREFLY_BACKDROPS
-        and ns.Assets.FIREFLY_BACKDROPS[backdropId] == true
-    for i = 1, #skyFireflies do
-        local ff = skyFireflies[i]
-        if allowFireflies then
-            local glow = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(skyAnimClock * ff.speed + ff.phase))
-            local dx = math.sin(skyAnimClock * 0.9 + ff.phase) * 5
-            local dy = math.cos(skyAnimClock * 1.2 + ff.phase) * 3
-            ff.tex:ClearAllPoints()
-            ff.tex:SetPoint("CENTER", screenBgTex, "CENTER", ff.x + dx, ff.y + dy)
-            if ff.tex.SetAlpha then
-                ff.tex:SetAlpha(dn.fireflyAlpha * glow)
-            end
-            ff.tex:Show()
-        else
-            ff.tex:Hide()
-        end
-    end
-
-    -- Outdoor weather particles (rain / snow / sandstorm) scaled by intensity (#328)
-    local activeCount = 0
-    if wx.kind ~= "clear" and #weatherParticles > 0 then
-        activeCount = math.min(#weatherParticles, math.max(4, math.floor(4 + wx.intensity * (#weatherParticles - 4) + 0.5)))
-    end
-    local halfW = (SCREEN_W * 0.5) - 4
-    local halfH = (SCREEN_H * 0.5) - 4
-    local spanW = halfW * 2
-    local spanH = halfH * 2
-    for i = 1, #weatherParticles do
-        local wp = weatherParticles[i]
-        if i <= activeCount then
-            if wx.kind == "rain" then
-                local fallSpeed = (72 + wp.speed * 28) * (0.7 + 0.5 * wx.intensity)
-                local py = halfH - ((wp.seedY * spanH + skyAnimClock * fallSpeed) % spanH)
-                local px = -halfW + ((wp.seedX * spanW - skyAnimClock * 18) % spanW)
-                wp.tex:SetSize(2, 7)
-                wp.tex:SetColorTexture(0.68, 0.84, 0.98, 0.55 + 0.30 * wx.intensity)
-                wp.tex:ClearAllPoints()
-                wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py)
-            elseif wx.kind == "snow" then
-                local fallSpeed = (16 + wp.speed * 10) * (0.7 + 0.4 * wx.intensity)
-                local py = halfH - ((wp.seedY * spanH + skyAnimClock * fallSpeed) % spanH)
-                local sway = math.sin(skyAnimClock * (1.8 + wp.speed) + wp.phase) * 7
-                local px = -halfW + ((wp.seedX * spanW + sway) % spanW)
-                local sz = (i % 3 == 0) and 3 or 2
-                wp.tex:SetSize(sz, sz)
-                wp.tex:SetColorTexture(0.94, 0.97, 1.0, 0.65 + 0.30 * wx.intensity)
-                wp.tex:ClearAllPoints()
-                wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py)
-            else -- sandstorm
-                local windSpeed = (82 + wp.speed * 32) * (0.75 + 0.5 * wx.intensity)
-                local px = -halfW + ((wp.seedX * spanW + skyAnimClock * windSpeed) % spanW)
-                local py = halfH - ((wp.seedY * spanH + skyAnimClock * 12) % spanH)
-                local len = (i % 2 == 0) and 7 or 5
-                wp.tex:SetSize(len, 2)
-                wp.tex:SetColorTexture(0.90, 0.74, 0.44, 0.45 + 0.35 * wx.intensity)
-                wp.tex:ClearAllPoints()
-                wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py)
-            end
-            wp.tex:Show()
-        else
-            wp.tex:Hide()
-        end
+    if skyRenderer then
+        skyRenderer:Apply(backdropId)
     end
 end
 
@@ -741,41 +628,7 @@ local function buildShellFrame()
     screenBgTex = screen:CreateTexture(nil, "BACKGROUND")
     screenBgTex:SetAllPoints(screen)
 
-    -- Subtle night sky stars & warm drifting fireflies for outdoor backdrops (#322)
-    skyStars = {}
-    local starSpecs = {
-        { x = -44, y = 32, speed = 2.1, phase = 0.2, c = { 0.95, 0.97, 1.0 } },
-        { x = -22, y = 38, speed = 1.6, phase = 1.4, c = { 1.0, 0.96, 0.82 } },
-        { x = 8,   y = 35, speed = 2.5, phase = 2.6, c = { 0.85, 0.94, 1.0 } },
-        { x = 32,  y = 39, speed = 1.9, phase = 3.8, c = { 1.0, 0.98, 0.90 } },
-        { x = 48,  y = 28, speed = 2.3, phase = 5.0, c = { 0.90, 0.95, 1.0 } },
-        { x = -8,  y = 26, speed = 1.7, phase = 0.9, c = { 1.0, 0.94, 0.80 } },
-    }
-    for i = 1, #starSpecs do
-        local sp = starSpecs[i]
-        local st = screen:CreateTexture(nil, "BORDER")
-        st:SetSize(2, 2)
-        st:SetPoint("CENTER", screen, "CENTER", sp.x, sp.y)
-        st:SetColorTexture(sp.c[1], sp.c[2], sp.c[3], 1)
-        st:Hide()
-        skyStars[i] = { tex = st, speed = sp.speed, phase = sp.phase }
-    end
-
-    skyFireflies = {}
-    local ffSpecs = {
-        { x = -34, y = -8, speed = 2.4, phase = 0.5 },
-        { x = 28,  y = -4, speed = 1.9, phase = 2.1 },
-        { x = 6,   y = -14, speed = 2.7, phase = 4.2 },
-    }
-    for i = 1, #ffSpecs do
-        local fp = ffSpecs[i]
-        local ft = screen:CreateTexture(nil, "BORDER")
-        ft:SetSize(2, 2)
-        ft:SetPoint("CENTER", screen, "CENTER", fp.x, fp.y)
-        ft:SetColorTexture(1.0, 0.88, 0.36, 1)
-        ft:Hide()
-        skyFireflies[i] = { tex = ft, x = fp.x, y = fp.y, speed = fp.speed, phase = fp.phase }
-    end
+    skyRenderer = ns.SkyRenderer.Create(screen, screenBgTex, SCREEN_W, SCREEN_H)
 
     petTex = screen:CreateTexture(nil, "ARTWORK")
     petTex:SetSize(56, 56)
@@ -809,29 +662,14 @@ local function buildShellFrame()
     tumbleweedTex:SetPoint("CENTER", screen, "CENTER", -46, -16)
     tumbleweedTex:Hide()
 
-    weatherParticles = {}
-    for i = 1, 14 do
-        local wt = screen:CreateTexture(nil, "ARTWORK")
-        wt:SetSize(2, 6)
-        wt:SetColorTexture(0.7, 0.85, 1.0, 0.7)
-        wt:Hide()
-        weatherParticles[i] = {
-            tex = wt,
-            seedX = ((i * 37) % 100) / 100,
-            seedY = ((i * 53 + 17) % 100) / 100,
-            speed = 0.4 + ((i * 29) % 10) * 0.1,
-            phase = i * 1.3,
-        }
-    end
-
     f._emptyAdoptBtn = emptyAdoptBtn
     f._tumbleweedTex = tumbleweedTex
     f._petTex = petTex
     f._overlayTex = overlayTex
     f._screenBgTex = screenBgTex
-    f._skyStars = skyStars
-    f._skyFireflies = skyFireflies
-    f._weatherParticles = weatherParticles
+    f._skyStars = skyRenderer.stars
+    f._skyFireflies = skyRenderer.fireflies
+    f._weatherParticles = skyRenderer.weatherParticles
 
     -- Bottom screen nameplate & growth bar
     local plateBg = screen:CreateTexture(nil, "ARTWORK")
@@ -948,11 +786,8 @@ local function buildShellFrame()
                 ShellUI.Refresh()
             end
         end
-        skyAnimClock = skyAnimClock + (dt or 0)
-        skyRefreshAccum = skyRefreshAccum + (dt or 0)
-        if skyRefreshAccum >= 0.05 then
-            skyRefreshAccum = 0
-            applyDayNightLighting(displayedBackdrop or currentBackdrop)
+        if skyRenderer then
+            skyRenderer:Step(dt or 0, displayedBackdrop or currentBackdrop)
         end
         local activePet = ns.Store.GetActivePet()
         if not activePet then

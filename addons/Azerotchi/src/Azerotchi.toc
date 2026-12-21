@@ -19,6 +19,7 @@ Sound.lua
 Store.lua
 Milestones.lua
 ThemeUI.lua
+SkyRenderer.lua
 ShellUI.lua
 MinimapButton.lua
 RoamUI.lua

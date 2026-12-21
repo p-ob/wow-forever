@@ -676,6 +676,16 @@ AzerotchiDB = nil
 ---@field ResolveGathering fun(spellID?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
 ---@field ReadOpenProfessionInfo fun(): table?
 
+---@class AzerotchiSkyRendererInstance
+---@field stars table[]
+---@field fireflies table[]
+---@field weatherParticles table[]
+---@field Apply fun(self: AzerotchiSkyRendererInstance, backdropId?: AzerotchiBackdropId)
+---@field Step fun(self: AzerotchiSkyRendererInstance, dt: number, backdropId?: AzerotchiBackdropId)
+
+---@class AzerotchiSkyRendererModule
+---@field Create fun(screen: any, screenBgTex: any, screenW: number, screenH: number): AzerotchiSkyRendererInstance
+
 ---@class AzerotchiNS
 ---@field Events AzerotchiEventsModule
 ---@field Species AzerotchiSpeciesModule
@@ -685,6 +695,7 @@ AzerotchiDB = nil
 ---@field Biomes AzerotchiBiomesModule
 ---@field Loadout AzerotchiLoadoutModule
 ---@field Professions AzerotchiProfessionsModule
+---@field SkyRenderer AzerotchiSkyRendererModule
 ---@field Animator AzerotchiAnimatorModule
 ---@field Sound AzerotchiSoundModule
 ---@field Store AzerotchiStoreModule
