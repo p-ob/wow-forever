@@ -18,6 +18,14 @@
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
 ---@alias AzerotchiLogKind "milestone"|"mood"|"care"|"world"
 ---@alias AzerotchiLogFilter "all"|"milestone"|"mood_care"|"world"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+
+---@class AzerotchiEventsModule
+---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
+---@field Off fun(eventName: AzerotchiEventName, handler: fun(...: any))
+---@field Emit fun(eventName: AzerotchiEventName, ...: any)
+---@field Clear fun(eventName?: AzerotchiEventName)
+---@field Count fun(eventName: AzerotchiEventName): integer
 
 ---@class AzerotchiLogEntry
 ---@field at integer
@@ -390,6 +398,7 @@ AzerotchiDB = nil
 ---@field ResetThrottleForTest fun()
 
 ---@class AzerotchiNS
+---@field Events AzerotchiEventsModule
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
 ---@field Assets AzerotchiAssetsModule
