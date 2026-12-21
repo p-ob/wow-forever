@@ -7,14 +7,39 @@ local HubUI = {}
 ns.HubUI = HubUI
 
 local HUB_W = 610
-local HUB_H = 492
+local HUB_H = 458
+local TAB_SIZE = 38
+local TAB_GAP = 8
 
----@type { id: AzerotchiHubTabId, label: string, width: integer }[]
+---@type { id: AzerotchiHubTabId, label: string, tip: string, iconKind: "overlay"|"cosmetic"|"shell", iconId?: string }[]
 local TABS = {
-    { id = "wardrobe", label = "Wardrobe", width = 104 },
-    { id = "shell", label = "Shell & Scenery", width = 128 },
-    { id = "milestones", label = "Milestones", width = 108 },
-    { id = "journal", label = "Journal", width = 94 },
+    {
+        id = "wardrobe",
+        label = "Wardrobe",
+        tip = "Dress up your companion with unlocked casual and combat gear.",
+        iconKind = "overlay",
+        iconId = "gear_tank",
+    },
+    {
+        id = "shell",
+        label = "Shell & Scenery",
+        tip = "Customize your heirloom shell finish and travel backdrops.",
+        iconKind = "shell",
+    },
+    {
+        id = "milestones",
+        label = "Milestones",
+        tip = "Browse earned, in-progress, and secret companion milestones.",
+        iconKind = "overlay",
+        iconId = "star",
+    },
+    {
+        id = "journal",
+        label = "Journal",
+        tip = "Read your companion's timestamped adventure and care log.",
+        iconKind = "overlay",
+        iconId = "quest",
+    },
 }
 
 local frame = nil
@@ -36,6 +61,16 @@ local function normalizeTab(tabId)
 end
 
 ---@param tabId AzerotchiHubTabId
+local function getTabDef(tabId)
+    for i = 1, #TABS do
+        if TABS[i].id == tabId then
+            return TABS[i]
+        end
+    end
+    return TABS[1]
+end
+
+---@param tabId AzerotchiHubTabId
 local function getTabModule(tabId)
     if tabId == "wardrobe" then
         return ns.WardrobeUI
@@ -50,6 +85,10 @@ local function getTabModule(tabId)
 end
 
 local function syncHeaderSubtitle()
+    if titleFS then
+        local td = getTabDef(activeTab)
+        titleFS:SetText("Companion Hub  |cff9d8c78—|r  |cffffe270" .. td.label .. "|r")
+    end
     if not countFS then
         return
     end
@@ -84,10 +123,83 @@ local function syncHeaderSubtitle()
     countFS:SetText("")
 end
 
+---@param parent any
+---@param td { id: AzerotchiHubTabId, label: string, tip: string, iconKind: "overlay"|"cosmetic"|"shell", iconId?: string }
+---@param index integer
+local function createVerticalIconTab(parent, td, index)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(TAB_SIZE, TAB_SIZE)
+    btn:SetPoint("TOPLEFT", parent, "TOPRIGHT", -2, -(44 + (index - 1) * (TAB_SIZE + TAB_GAP)))
+
+    local P = ns.ThemeUI.PALETTE
+    local border = btn:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints(btn)
+    border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.95)
+
+    local bg = btn:CreateTexture(nil, "BORDER")
+    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -2)
+    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+    bg:SetColorTexture(P.tabInactiveBg[1], P.tabInactiveBg[2], P.tabInactiveBg[3], P.tabInactiveBg[4])
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(bg)
+    hl:SetColorTexture(0.96, 0.80, 0.38, 0.22)
+
+    local icon = btn:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(26, 26)
+    icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    if td.iconKind == "shell" then
+        local sf = ns.Assets and ns.Assets.GetShellFinishDef and ns.Assets.GetShellFinishDef("bronze") or nil
+        if sf and sf.texture then
+            icon:SetTexture(sf.texture, "CLAMP", "CLAMP", "NEAREST")
+        end
+    elseif td.iconKind == "overlay" and td.iconId and ns.Assets and ns.Assets.GetOverlayTexCoords then
+        local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(td.iconId)
+        if tex then
+            icon:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+            icon:SetTexCoord(u1, u2, v1, v2)
+        end
+    end
+
+    btn._border = border
+    btn._bg = bg
+    btn._icon = icon
+    btn._tabId = td.id
+
+    btn.SetTabActive = function(self, active)
+        if active then
+            self._border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
+            self._bg:SetColorTexture(P.tabActiveBg[1], P.tabActiveBg[2], P.tabActiveBg[3], P.tabActiveBg[4])
+            if self._icon and self._icon.SetAlpha then self._icon:SetAlpha(1.0) end
+        else
+            self._border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.90)
+            self._bg:SetColorTexture(P.tabInactiveBg[1], P.tabInactiveBg[2], P.tabInactiveBg[3], P.tabInactiveBg[4])
+            if self._icon and self._icon.SetAlpha then self._icon:SetAlpha(0.62) end
+        end
+    end
+
+    btn:SetScript("OnClick", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        HubUI.SetActiveTab(td.id)
+    end)
+    btn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(td.label, 1, 0.88, 0.45)
+        GameTooltip:AddLine(td.tip, 0.9, 0.9, 0.9, true)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+
+    return btn
+end
+
 local function buildFrame()
     local f = CreateFrame("Frame", "AzerotchiHubFrame", UIParent)
     f:SetSize(HUB_W, HUB_H)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 12)
+    f:SetPoint("CENTER", UIParent, "CENTER", -16, 12)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -118,31 +230,17 @@ local function buildFrame()
     countFS:SetJustifyH("RIGHT")
     countFS:SetText("")
 
-    -- Top-level tab strip
+    -- WoW-style vertical icon tabs docked along the right edge
     tabButtons = {}
-    local curX = 12
     for i = 1, #TABS do
         local td = TABS[i]
-        local btn = ns.ThemeUI.CreateButton(f, td.width, 26, td.label, "tab", function()
-            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-            HubUI.SetActiveTab(td.id)
-        end)
-        btn:SetPoint("TOPLEFT", f, "TOPLEFT", curX, -42)
-        curX = curX + td.width + 6
-        tabButtons[td.id] = btn
+        tabButtons[td.id] = createVerticalIconTab(f, td, i)
     end
     f._tabButtons = tabButtons
 
-    -- Subtle divider under tab strip
-    local div = f:CreateTexture(nil, "ARTWORK")
-    div:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -70)
-    div:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -70)
-    div:SetHeight(1)
-    div:SetColorTexture(0.56, 0.43, 0.18, 0.65)
-
     -- Shared inner content host where each tab mounts its panel
     contentHost = CreateFrame("Frame", "AzerotchiHubContent", f)
-    contentHost:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -74)
+    contentHost:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -40)
     contentHost:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)
     f._contentHost = contentHost
 
