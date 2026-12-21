@@ -206,8 +206,8 @@ function Animator.Create(opts)
         if dFlip then
             flipX = not flipX
         end
-        -- Right-facing side-profile work scenes always face their right-hand workshop prop without mutating saved facing.
-        if def.anim == "work_side" then
+        -- Right-facing side-profile scenes & worn travel profiles always face right so props/goggles/bowls stay aligned without mutating saved roaming facing.
+        if def.anim == "work_side" or def.anim == "sit_side" or def.anim == "fly_side" then
             flipX = false
         end
 

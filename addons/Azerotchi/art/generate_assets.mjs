@@ -1409,6 +1409,129 @@ function buildOverlays() {
     t.rect(22, 6, 2, 2, hex("#ffe45c"));
   });
 
+  // 44: gather_mining (Poise: rocky copper/gold ore vein + mini pickaxe raised high)
+  cell(44, (t) => {
+    t.ellipse(16, 28, 12, 2, hex("#1a1410", 140));
+    // Rocky ore boulder
+    t.ellipse(16, 22, 11, 6, hex("#4a4e57"));
+    t.ellipse(15, 20, 9, 5, hex("#686e7a"));
+    t.ellipse(13, 18, 5, 3, hex("#868e9e"));
+    // Embedded copper & gold ore veins
+    t.rect(10, 20, 4, 3, hex("#d97b36"));
+    t.rect(11, 20, 2, 1, hex("#ffd266"));
+    t.rect(18, 19, 4, 3, hex("#e8b83a"));
+    t.rect(19, 19, 2, 1, hex("#fff2a6"));
+    t.rect(15, 23, 3, 2, hex("#c96b2e"));
+    // Mini pickaxe raised high above boulder
+    t.line(8, 12, 18, 4, hex("#8a572f"));
+    t.line(8, 13, 18, 5, hex("#6b3f1d"));
+    t.line(14, 3, 22, 7, hex("#9aa3b5"));
+    t.line(15, 2, 23, 6, hex("#d4deed"));
+  });
+
+  // 45: gather_herb (Poise: blooming Azerothian Peacebloom/Silverleaf herb bush)
+  cell(45, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 130));
+    // Lush layered foliage leaves
+    t.ellipse(16, 23, 10, 5, hex("#236e38"));
+    t.ellipse(11, 20, 5, 4, hex("#328f48"));
+    t.ellipse(21, 20, 5, 4, hex("#2b7d3f"));
+    t.ellipse(16, 19, 6, 4, hex("#46b058"));
+    // Tall stems & Peacebloom blossoms
+    t.rect(11, 12, 2, 7, hex("#328f48"));
+    t.rect(16, 9, 2, 10, hex("#46b058"));
+    t.rect(21, 13, 2, 6, hex("#328f48"));
+    t.ellipse(11, 11, 3, 3, hex("#eef7ff"));
+    t.rect(11, 11, 2, 2, hex("#ffd84d"));
+    t.ellipse(17, 8, 3, 3, hex("#ffffff"));
+    t.rect(16, 8, 2, 2, hex("#ffe45c"));
+    t.ellipse(22, 12, 3, 2, hex("#9be8ff"));
+    t.rect(21, 12, 2, 1, hex("#ffffff"));
+  });
+
+  // 46: gather_skinning (Poise: rough tan leather pelt + glinting steel skinning knife)
+  cell(46, (t) => {
+    t.ellipse(16, 28, 12, 2, hex("#1a1410", 130));
+    // Spread leather hide pelt
+    t.ellipse(16, 22, 11, 5, hex("#7d4d27"));
+    t.ellipse(16, 21, 9, 4, hex("#a86a38"));
+    t.ellipse(15, 20, 6, 2, hex("#c9884f"));
+    t.rect(6, 24, 3, 2, hex("#7d4d27"));
+    t.rect(23, 24, 3, 2, hex("#7d4d27"));
+    // Skinning knife poised above
+    t.line(8, 12, 14, 15, hex("#5c361a"));
+    t.line(14, 15, 23, 8, hex("#b8c2d6"));
+    t.line(15, 14, 24, 7, hex("#eef5ff"));
+    t.rect(23, 6, 2, 2, hex("#ffffff"));
+  });
+
+  // 47: gather_mining_2 (STRIKE: pickaxe hitting ore vein + flying rock chips & metallic sparks!)
+  cell(47, (t) => {
+    t.ellipse(16, 28, 12, 2, hex("#1a1410", 140));
+    t.ellipse(16, 22, 11, 6, hex("#4a4e57"));
+    t.ellipse(15, 20, 9, 5, hex("#686e7a"));
+    t.ellipse(13, 18, 5, 3, hex("#868e9e"));
+    t.rect(10, 20, 4, 3, hex("#e88a36"));
+    t.rect(11, 20, 2, 1, hex("#fff2a6"));
+    t.rect(18, 19, 4, 3, hex("#ffd233"));
+    t.rect(19, 19, 2, 1, hex("#ffffff"));
+    // Pickaxe swung down into boulder!
+    t.line(4, 13, 14, 16, hex("#8a572f"));
+    t.line(4, 14, 14, 17, hex("#6b3f1d"));
+    t.line(13, 12, 17, 19, hex("#d4deed"));
+    // Impact flash, sparks & flying ore chips
+    t.rect(15, 15, 3, 3, hex("#ffffff"));
+    t.rect(11, 9, 2, 2, hex("#ffe45c"));
+    t.rect(21, 9, 2, 2, hex("#ffe45c"));
+    t.rect(16, 5, 2, 2, hex("#ff9e2b"));
+    t.rect(8, 6, 2, 2, hex("#868e9e"));
+    t.rect(24, 12, 2, 2, hex("#e8b83a"));
+  });
+
+  // 48: gather_herb_2 (PLUCK: herb sprig lifted with fluttering petals & emerald sparkles!)
+  cell(48, (t) => {
+    t.ellipse(16, 28, 10, 2, hex("#1a1410", 120));
+    // Lower leaves rustling
+    t.ellipse(16, 24, 9, 4, hex("#236e38"));
+    t.ellipse(12, 22, 4, 3, hex("#328f48"));
+    t.ellipse(20, 22, 4, 3, hex("#328f48"));
+    // Plucked glowing herb rising up!
+    t.line(16, 20, 15, 8, hex("#52e078"));
+    t.line(17, 20, 16, 8, hex("#328f48"));
+    t.ellipse(12, 14, 3, 2, hex("#69f08a"));
+    t.ellipse(20, 13, 3, 2, hex("#69f08a"));
+    t.ellipse(15, 7, 4, 3, hex("#ffffff"));
+    t.rect(14, 7, 2, 2, hex("#ffe45c"));
+    // Fluttering petals & emerald sparkles
+    t.rect(6, 10, 3, 1, hex("#8cffaa"));
+    t.rect(7, 9, 1, 3, hex("#ffffff"));
+    t.rect(23, 8, 3, 1, hex("#ffe45c"));
+    t.rect(24, 7, 1, 3, hex("#ffffff"));
+    t.rect(8, 18, 2, 2, hex("#eef7ff"));
+    t.rect(23, 17, 2, 2, hex("#9be8ff"));
+  });
+
+  // 49: gather_skinning_2 (FINISH: neatly rolled leather hide tied with twine + golden sparkle!)
+  cell(49, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 130));
+    // Rolled tan leather cylinder
+    t.rect(7, 17, 18, 9, hex("#7d4d27"));
+    t.rect(8, 18, 16, 7, hex("#b87a40"));
+    t.rect(8, 18, 16, 3, hex("#d99c5b"));
+    // Spiral rolled end on left
+    t.ellipse(7, 21, 3, 4, hex("#5c361a"));
+    t.ellipse(7, 21, 2, 3, hex("#c9884f"));
+    t.rect(6, 21, 2, 1, hex("#5c361a"));
+    // Twine tie band around middle
+    t.rect(15, 16, 3, 11, hex("#f5e3ba"));
+    t.rect(16, 16, 1, 11, hex("#cfa86b"));
+    // Crisp golden completion sparkles
+    t.rect(10, 9, 5, 1, hex("#ffe45c"));
+    t.rect(12, 7, 1, 5, hex("#ffffff"));
+    t.rect(22, 11, 3, 1, hex("#fff5b8"));
+    t.rect(23, 10, 1, 3, hex("#ffffff"));
+  });
+
   return sheet;
 }
 
@@ -1849,6 +1972,258 @@ function drawPetSideWorkFrame(pal, isAdult, frame) {
   return t;
 }
 
+// Helper: shared right-facing side-profile head, ears/horns/crest, snout/beak, and single eye
+function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
+  const OUTLINE = hex("#1b1626");
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
+  const EYE = hex(pal.eye);
+  const WHITE = hex("#ffffff");
+  const BLUSH = hex("#ff8ca6", 180);
+
+  const headRx = isAdult ? 6.5 : 5.5;
+  const headRy = isAdult ? 5.5 : 5;
+  t.ellipse(hx, hy, headRx, headRy, BODY);
+  t.ellipse(hx + 1, hy - 2, headRx * 0.45, headRy * 0.35, BELLY);
+
+  if (pal.style === "gryphon") {
+    t.rect(hx - 5, hy - 6, 3, 4, CREST);
+    if (isAdult) t.rect(hx - 2, hy - 7, 4, 3, CREST);
+  } else if (pal.style === "wyvern") {
+    t.line(hx - 3, hy - 4, hx - 7, hy - 8, BEAK);
+    if (isAdult) t.ellipse(hx - 2, hy - 4, 4, 2, CREST);
+  } else if (pal.style === "moonkin") {
+    t.line(hx - 2, hy - 5, hx - 6, hy - 9, CREST);
+    t.line(hx + 1, hy - 5, hx - 1, hy - 9, CREST);
+    if (isAdult) t.rect(hx - 7, hy - 9, 2, 2, CREST);
+  } else if (pal.style === "whelpling") {
+    t.line(hx - 3, hy - 4, hx - 6, hy - 8, CREST);
+    if (isAdult) t.line(hx - 4, hy - 6, hx - 7, hy - 9, BEAK);
+  } else if (pal.style === "murloc") {
+    t.rect(hx - 2, hy - 7, 3, 4, CREST);
+    if (isAdult) t.rect(hx - 5, hy - 6, 3, 3, WING);
+  }
+
+  // Species side-profile beak / snout jutting RIGHT
+  if (pal.style === "gryphon" || pal.style === "moonkin") {
+    t.rect(hx + 4, hy, 4, 2, BEAK);
+    t.rect(hx + 6, hy + 1, 2, 2, BEAK);
+  } else if (pal.style === "whelpling" || pal.style === "wyvern") {
+    t.rect(hx + 4, hy, 4, 3, BODY);
+    t.rect(hx + 5, hy + 2, 3, 1, SHADE);
+    t.set(hx + 6, hy, ...OUTLINE);
+  } else if (pal.style === "murloc") {
+    t.rect(hx + 4, hy, 4, 3, BODY);
+    t.rect(hx + 4, hy + 2, 4, 1, OUTLINE);
+    t.set(hx + 6, hy + 3, ...WHITE);
+  }
+
+  // Single side-profile eye
+  const ex = hx + 2;
+  const ey = hy - 1;
+  if (eyeMode === "squint") {
+    t.set(ex - 1, ey - 1, ...OUTLINE);
+    t.set(ex, ey, ...OUTLINE);
+    t.set(ex - 1, ey + 1, ...OUTLINE);
+    t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
+  } else if (eyeMode === "cozy") {
+    t.rect(ex - 1, ey, 3, 1, OUTLINE);
+    t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
+  } else if (eyeMode === "happy") {
+    t.set(ex - 1, ey, ...OUTLINE);
+    t.set(ex, ey - 1, ...OUTLINE);
+    t.set(ex + 1, ey, ...OUTLINE);
+    t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
+  } else {
+    t.rect(ex - 1, ey - 1, 2, 2, EYE);
+    t.set(ex, ey - 1, ...WHITE);
+    t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
+  }
+}
+
+// Row 9: walk_side (right-facing side-profile 4-frame stride cycle for RoamUI & stealth)
+function drawPetSideWalkFrame(pal, isAdult, frame) {
+  const t = new Canvas(32, 32);
+  const OUTLINE = hex("#1b1626");
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+
+  const bobY = (frame % 2 === 1) ? -2 : 0;
+  const stride = frame === 0 ? -2 : (frame === 2 ? 2 : 0);
+  const tailWag = (frame % 2 === 0) ? 1 : -1;
+  const cx = 15;
+  const baseY = (isAdult ? 19 : 20) + bobY;
+
+  t.ellipse(15, 29, isAdult ? 8 : 6.5, 2, [20, 16, 30, 85]);
+
+  // Trailing tail left
+  if (pal.style === "whelpling" || pal.style === "wyvern") {
+    t.line(cx - 5, baseY + 3, cx - 11, baseY + 1 + tailWag, SHADE);
+    t.line(cx - 5, baseY + 4, cx - 11, baseY + 2 + tailWag, BODY);
+    t.rect(cx - 12, baseY + tailWag, 3, 3, CREST);
+  } else if (pal.style === "gryphon") {
+    t.line(cx - 5, baseY + 3, cx - 10, baseY + 1 + tailWag, SHADE);
+    t.ellipse(cx - 11, baseY + 1 + tailWag, 2, 2, CREST);
+  } else if (pal.style === "moonkin") {
+    t.ellipse(cx - 7, baseY + 3, 3, 2, WING);
+  } else if (pal.style === "murloc") {
+    const spineCount = isAdult ? 4 : 3;
+    for (let s = 0; s < spineCount; s++) {
+      t.rect(cx - 7 + s, baseY - 4 + s * 2, 3, 2, WING);
+    }
+  }
+
+  // Tucked wing bobbing with stride
+  if (pal.style !== "murloc") {
+    t.ellipse(cx - 3, baseY + (frame % 2 === 1 ? -1 : 0), isAdult ? 5.5 : 4, isAdult ? 4 : 3, WING);
+  }
+
+  // Alternating stride legs
+  const legY = baseY + (isAdult ? 7 : 6);
+  t.rect(cx - 3 - stride, legY, 3, 3, SHADE);
+  t.rect(cx + 2 + stride, legY, 3, 3, SHADE);
+
+  // Body & belly facing right
+  const bodyRx = isAdult ? 7.5 : 6;
+  const bodyRy = isAdult ? 6 : 5;
+  t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+  t.ellipse(cx + 0.5, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+  t.ellipse(cx + 3, baseY + 2, bodyRx * 0.44, bodyRy * 0.56, BELLY);
+
+  // Head facing right
+  drawSideHead(t, pal, isAdult, cx + 3, baseY - (isAdult ? 6 : 5), "normal");
+
+  t.outline(OUTLINE);
+  return t;
+}
+
+// Row 10: sit_side (cozy right-facing seated side-profile for Campfire rest)
+function drawPetSideSitFrame(pal, isAdult, frame) {
+  const t = new Canvas(32, 32);
+  const OUTLINE = hex("#1b1626");
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+
+  const breatheY = (frame >= 2) ? 1 : 0;
+  const cx = 14;
+  const baseY = (isAdult ? 21 : 22) + breatheY;
+
+  t.ellipse(15, 29, isAdult ? 9.5 : 7.5, 2, [20, 16, 30, 85]);
+
+  // Relaxed tail curled along the ground left
+  if (pal.style === "whelpling" || pal.style === "wyvern") {
+    t.line(cx - 5, baseY + 4, cx - 11, baseY + 5, SHADE);
+    t.line(cx - 5, baseY + 5, cx - 10, baseY + 6, BODY);
+    t.rect(cx - 12, baseY + 4, 3, 2, CREST);
+  } else if (pal.style === "gryphon") {
+    t.line(cx - 5, baseY + 4, cx - 10, baseY + 5, SHADE);
+    t.ellipse(cx - 11, baseY + 5, 2, 2, CREST);
+  } else if (pal.style === "moonkin") {
+    t.ellipse(cx - 7, baseY + 4, 3, 2, WING);
+  } else if (pal.style === "murloc") {
+    for (let s = 0; s < (isAdult ? 4 : 3); s++) {
+      t.rect(cx - 7 + s, baseY - 2 + s * 2, 3, 2, WING);
+    }
+  }
+
+  // Folded cozy wing
+  if (pal.style !== "murloc") {
+    t.ellipse(cx - 3, baseY + 1, isAdult ? 5.5 : 4, isAdult ? 3.5 : 2.8, WING);
+  }
+
+  // Plump seated haunches facing right
+  const bodyRx = isAdult ? 8 : 6.5;
+  const bodyRy = isAdult ? 5.5 : 4.8;
+  t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+  t.ellipse(cx + 0.5, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+  t.ellipse(cx + 3, baseY + 2, bodyRx * 0.45, bodyRy * 0.55, BELLY);
+  // Tucked little front paws resting forward
+  t.rect(cx + 4, baseY + 5, 4, 2, SHADE);
+
+  // Cozy head facing right toward campfire (blinks/closes eyes on frames 2-3)
+  drawSideHead(t, pal, isAdult, cx + 2, baseY - (isAdult ? 5 : 4), frame >= 2 ? "cozy" : "happy");
+
+  t.outline(OUTLINE);
+  return t;
+}
+
+// Row 11: fly_side (horizontal right-facing soaring/swimming profile for Flight & Underwater)
+function drawPetSideFlyFrame(pal, isAdult, frame) {
+  const t = new Canvas(32, 32);
+  const OUTLINE = hex("#1b1626");
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+
+  const bobY = (frame === 1) ? -2 : (frame === 3 ? 1 : 0);
+  const flapY = frame === 0 ? -5 : (frame === 1 ? -7 : (frame === 2 ? 2 : -1));
+  const tailWave = (frame % 2 === 0) ? -1 : 1;
+  const cx = 14;
+  const baseY = 17 + bobY;
+
+  // Streaming horizontal tail left
+  if (pal.style === "whelpling" || pal.style === "wyvern") {
+    t.line(cx - 6, baseY + 1, cx - 12, baseY + tailWave, SHADE);
+    t.line(cx - 6, baseY + 2, cx - 12, baseY + 1 + tailWave, BODY);
+    t.rect(cx - 13, baseY + tailWave, 3, 3, CREST);
+  } else if (pal.style === "gryphon") {
+    t.line(cx - 6, baseY + 1, cx - 11, baseY + tailWave, SHADE);
+    t.ellipse(cx - 12, baseY + tailWave, 2, 2, CREST);
+  } else if (pal.style === "moonkin") {
+    t.ellipse(cx - 8, baseY + 1 + tailWave, 3, 2, WING);
+  } else if (pal.style === "murloc") {
+    // Murloc kicking webbed feet & dorsal fin streaming horizontally!
+    t.rect(cx - 11, baseY + 1 + tailWave, 4, 2, SHADE);
+    t.rect(cx - 10, baseY + 3 - tailWave, 4, 2, SHADE);
+    for (let s = 0; s < (isAdult ? 4 : 3); s++) {
+      t.rect(cx - 6 + s * 3, baseY - 5, 2, 3, WING);
+    }
+  }
+
+  // Far-side wing behind body
+  if (pal.style !== "murloc") {
+    t.ellipse(cx - 1, baseY + flapY - 1, isAdult ? 6 : 4.5, isAdult ? 3.5 : 2.8, SHADE);
+  }
+
+  // Streamlined horizontal body facing right
+  const bodyRx = isAdult ? 8 : 6.5;
+  const bodyRy = isAdult ? 5 : 4.2;
+  t.ellipse(cx, baseY + 1, bodyRx, bodyRy, SHADE);
+  t.ellipse(cx, baseY, bodyRx - 0.6, bodyRy - 0.6, BODY);
+  t.ellipse(cx + 1, baseY + 2, bodyRx * 0.55, bodyRy * 0.45, BELLY);
+
+  // Tucked legs streaming back-down (winged species)
+  if (pal.style !== "murloc") {
+    t.rect(cx - 6, baseY + 4, 4, 2, SHADE);
+  }
+
+  // Head reaching forward-right
+  drawSideHead(t, pal, isAdult, cx + 5, baseY - 3, frame === 1 ? "happy" : "normal");
+
+  // Near-side wing sweeping up/down dynamically!
+  if (pal.style !== "murloc") {
+    t.ellipse(cx - 2, baseY + flapY + 1, isAdult ? 6.5 : 5, isAdult ? 3.8 : 3, WING);
+  } else {
+    // Murloc little front arm paddling forward
+    t.ellipse(cx + 2, baseY + 3 + (frame % 2 === 0 ? -1 : 1), 3, 2, BODY);
+  }
+
+  t.outline(OUTLINE);
+  return t;
+}
+
 function buildSpeciesSheet(speciesId) {
   const pal = SPECIES_PALETTES[speciesId];
   const sheet = new Canvas(256, 512);
@@ -1862,10 +2237,16 @@ function buildSpeciesSheet(speciesId) {
       sheet.blit(adult, (frame + 4) * 32, row * 32);
     }
   }
-  // Row 8: work_side (right-facing side-profile crafting/working cycle)
+  // Row 8: work_side, Row 9: walk_side, Row 10: sit_side, Row 11: fly_side
   for (let frame = 0; frame < 4; frame++) {
     sheet.blit(drawPetSideWorkFrame(pal, false, frame), frame * 32, 8 * 32);
     sheet.blit(drawPetSideWorkFrame(pal, true, frame), (frame + 4) * 32, 8 * 32);
+    sheet.blit(drawPetSideWalkFrame(pal, false, frame), frame * 32, 9 * 32);
+    sheet.blit(drawPetSideWalkFrame(pal, true, frame), (frame + 4) * 32, 9 * 32);
+    sheet.blit(drawPetSideSitFrame(pal, false, frame), frame * 32, 10 * 32);
+    sheet.blit(drawPetSideSitFrame(pal, true, frame), (frame + 4) * 32, 10 * 32);
+    sheet.blit(drawPetSideFlyFrame(pal, false, frame), frame * 32, 11 * 32);
+    sheet.blit(drawPetSideFlyFrame(pal, true, frame), (frame + 4) * 32, 11 * 32);
   }
   return sheet;
 }

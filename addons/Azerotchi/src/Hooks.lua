@@ -539,6 +539,35 @@ end
 
 local DISENCHANT_SPELL_ID = 13262
 
+-- Locale-independent gathering spell IDs (Mining, Herb Gathering, Skinning across Classic/Forever ranks).
+local GATHER_SPELL_MAP = {
+    -- Mining
+    [2575] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [2576] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [3564] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [10248] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [29354] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [32606] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [50310] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [74517] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    -- Herb Gathering
+    [2366] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [2368] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [3570] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [11993] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [28695] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [50300] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [74519] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    -- Skinning
+    [8613] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [8617] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [8618] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [10768] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [32678] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [50305] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [74522] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+}
+
 -- Locale-independent WoW SkillLine IDs for crafting professions (excludes field gathering).
 local CRAFT_SKILLLINE_MAP = {
     [164] = { reaction = "craft_smith", label = "Blacksmithing", reason = "Hammered away at the anvil" },
@@ -678,6 +707,41 @@ function Hooks.ResolveProfessionCategory(spellID, profOverride, spellNameOverrid
     if sName then
         local r, l, reason = matchProfessionText(sName)
         if r then return r, l, reason end
+    end
+    return nil, nil, nil
+end
+
+---Resolves a gathering/harvesting reaction (Mining, Herbalism, Skinning) from spellID or spell name (secret-safe, locale-independent).
+---@param spellID? any
+---@param spellNameOverride? any
+---@return AzerotchiReactionId? reactionId
+---@return string? label
+---@return string? reason
+function Hooks.ResolveGatheringCategory(spellID, spellNameOverride)
+    if not isSecret(spellID) and type(spellID) == "number" then
+        local entry = GATHER_SPELL_MAP[spellID]
+        if entry then
+            return entry.reaction, entry.label, entry.reason
+        end
+    end
+    local sName = nil
+    if not isSecret(spellNameOverride) and type(spellNameOverride) == "string" and spellNameOverride ~= "" then
+        sName = spellNameOverride
+    elseif not isSecret(spellID) and type(spellID) == "number" and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
+        local ok, info = pcall(C_Spell.GetSpellInfo, spellID)
+        if ok and not isSecret(info) and type(info) == "table" and not isSecret(info.name) and type(info.name) == "string" then
+            sName = info.name
+        end
+    end
+    if sName then
+        local lower = string.lower(sName)
+        if string.find(lower, "mining", 1, true) then
+            return "gather_mining", "Mining", "Mined a gleaming ore vein"
+        elseif string.find(lower, "herb gathering", 1, true) or string.find(lower, "herbalism", 1, true) then
+            return "gather_herb", "Herbalism", "Picked fresh Azerothian herbs"
+        elseif string.find(lower, "skinning", 1, true) then
+            return "gather_skinning", "Skinning", "Prepared a fresh leather hide"
+        end
     end
     return nil, nil, nil
 end
@@ -1435,6 +1499,24 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                         syncPersistentVisual()
                         if pet and ns.Events then
                             ns.Events.Emit("OnCrafting", pet, "Disenchanting", "Unraveled arcane dust", now)
+                        end
+                    end
+                else
+                    local gr, glabel, greason = Hooks.ResolveGatheringCategory(_arg3)
+                    if gr then
+                        local pet = ns.Store.GetActivePet()
+                        if not pet or pet.stage ~= "egg" then
+                            local monoTs = getFallClock()
+                            state.craftReaction = gr
+                            state.craftStartedAt = monoTs
+                            state.craftHoldUntil = nil
+                            state.craftSource = "spellcast"
+                            state.craftCastGUID = safeCastGUID
+                            state.craftSpellID = _arg3
+                            syncPersistentVisual()
+                            if pet and ns.Events then
+                                ns.Events.Emit("OnGathering", pet, glabel or "Gathering", greason or "Gathered resources", now)
+                            end
                         end
                     end
                 end
