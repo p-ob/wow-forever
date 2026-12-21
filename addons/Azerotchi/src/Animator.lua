@@ -221,7 +221,8 @@ function Animator.Create(opts)
             tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, def.anim, frameIndex, flipX)
         end
 
-        local activeOverlayId = def.overlay
+        ---@type AzerotchiOverlayId|AzerotchiCosmeticId|nil
+    local activeOverlayId = def.overlay
         if def.overlayAlt and frameIndex >= 3 then
             activeOverlayId = def.overlayAlt
         end
@@ -230,29 +231,46 @@ function Animator.Create(opts)
         local overlayX = def.overlayX or 0
         local overlayY = def.overlayY or 0
         local overlaySize = def.overlaySize
+        local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
 
-        -- Non-blocking seasonal cosmetic overlay (e.g. Winter Veil Santa hat):
+        -- Non-blocking worn cosmetic slot (Wardrobe milestone cosmetic takes precedence over live holiday hat):
         -- Decorates idle/happy/walk base states without overriding grumpy/sleep mood animations,
         -- blocking RoamUI walking/perching/bubbles, or appearing on eggs/placeholders/combat.
+        local appliedCosmetic = false
         if self.stage ~= "egg" and self.activeReaction == nil
             and (reactionId == "idle" or reactionId == "happy" or reactionId == "walk")
             and not (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat())
-            and ns.Assets and ns.Assets.GetActiveHoliday
         then
-            local holidayId = ns.Assets.GetActiveHoliday()
-            local holidayDef = holidayId and ns.Assets.GetHolidayDef(holidayId) or nil
-            local hReaction = holidayDef and holidayDef.reactionId and ns.Assets.REACTIONS[holidayDef.reactionId] or nil
-            if hReaction and hReaction.overlay then
-                activeOverlayId = hReaction.overlay
-                overlayMode = hReaction.overlayMode or "worn"
-                overlayX = hReaction.overlayX or 0
-                overlayY = hReaction.overlayY or 0
-                overlaySize = hReaction.overlaySize
+            local equippedId = ns.Store and ns.Store.GetEquippedCosmetic and ns.Store.GetEquippedCosmetic() or nil
+            local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
+            if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
+                local cTex, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords(cosDef.id)
+                if cTex then
+                    activeOverlayId = cosDef.id
+                    ovTex, ou1, ou2, ov1, ov2 = cTex, cu1, cu2, cv1, cv2
+                    overlayMode = "worn"
+                    overlayX = cosDef.overlayX or 0
+                    overlayY = cosDef.overlayY or 0
+                    overlaySize = cosDef.overlaySize
+                    appliedCosmetic = true
+                end
+            end
+
+            if not appliedCosmetic and ns.Assets and ns.Assets.GetActiveHoliday then
+                local holidayId = ns.Assets.GetActiveHoliday()
+                local holidayDef = holidayId and ns.Assets.GetHolidayDef(holidayId) or nil
+                local hReaction = holidayDef and holidayDef.reactionId and ns.Assets.REACTIONS[holidayDef.reactionId] or nil
+                if hReaction and hReaction.overlay then
+                    activeOverlayId = hReaction.overlay
+                    overlayMode = hReaction.overlayMode or "worn"
+                    overlayX = hReaction.overlayX or 0
+                    overlayY = hReaction.overlayY or 0
+                    overlaySize = hReaction.overlaySize
+                end
             end
         end
 
-        local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
-        if activeOverlayId then
+        if not appliedCosmetic and activeOverlayId then
             ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(activeOverlayId)
         end
 

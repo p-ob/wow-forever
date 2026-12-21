@@ -347,6 +347,18 @@ function ShellUI.ToggleContextMenu(anchorFrame)
         },
         {
             label = (function()
+                if ns.Store and ns.Store.GetUnlockedMilestoneCount then
+                    local u, t = ns.Store.GetUnlockedMilestoneCount()
+                    return "Wardrobe (" .. tostring(u) .. "/" .. tostring(t) .. ")"
+                end
+                return "Wardrobe & Milestones"
+            end)(),
+            action = function()
+                if ns.WardrobeUI then ns.WardrobeUI.Show() end
+            end,
+        },
+        {
+            label = (function()
                 if ns.Store and ns.Store.GetDiscoveredBackdropCount then
                     local d, t = ns.Store.GetDiscoveredBackdropCount()
                     return "Travel Scenery (" .. tostring(d) .. "/" .. tostring(t) .. ")"

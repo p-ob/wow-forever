@@ -15,6 +15,7 @@ Assets.lua
 Animator.lua
 Sound.lua
 Store.lua
+Milestones.lua
 ThemeUI.lua
 ShellUI.lua
 MinimapButton.lua
@@ -24,6 +25,7 @@ WelcomeUI.lua
 MenagerieUI.lua
 JournalUI.lua
 BackdropUI.lua
+WardrobeUI.lua
 SettingsUI.lua
 Hooks.lua
 Commands.lua

@@ -1435,6 +1435,10 @@ function Hooks.HandleLootMessage(text, now)
     end
     state.lastLootAt = ts
     awardGrowth(8, "fishing", ts)
+    local pet = ns.Store.GetActivePet()
+    if pet and ns.Events then
+        ns.Events.Emit("OnFishCaught", pet, ts)
+    end
     if Hooks.RollChance(Hooks.TRIGGER_CHANCE.fishing) then
         triggerVisual("fishing")
     end
@@ -1759,6 +1763,10 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             triggerVisual("shopping")
         end
     elseif event == "QUEST_TURNED_IN" then
+        local pet = ns.Store.GetActivePet()
+        if pet and ns.Events then
+            ns.Events.Emit("OnQuestComplete", pet, now)
+        end
         adjustMood(10)
         awardGrowth(22, "questing", now)
         triggerVisual("quest_complete")

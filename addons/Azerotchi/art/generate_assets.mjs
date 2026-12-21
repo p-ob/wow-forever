@@ -3004,6 +3004,237 @@ function buildAddonIcon() {
 }
 
 // ---------------------------------------------------------------------------
+// 7. Dedicated Wearable Milestone Cosmetics Atlas (128x512 -> 4x16 = 64 slots)
+//    Cells 0..9 = 10 starter milestone & seasonal cosmetics (54 free slots!)
+// ---------------------------------------------------------------------------
+
+function buildCosmetics() {
+  const sheet = new Canvas(128, 512);
+  const OUTLINE = hex("#1b1626");
+
+  const cell = (idx, drawFn) => {
+    const col = idx % 4;
+    const row = Math.floor(idx / 4);
+    const tile = new Canvas(32, 32);
+    drawFn(tile);
+    tile.outline(OUTLINE);
+    sheet.blit(tile, col * 32, row * 32);
+  };
+
+  // 0: winter_hat (Merrymaker — Feast of Winter Veil Santa hat)
+  cell(0, (t) => {
+    for (let i = 0; i < 12; i++) {
+      const w = Math.max(2, Math.round(9 - i * 0.6));
+      const shift = Math.round(i * 0.45);
+      t.rect(15 - w + shift, 20 - i, w * 2, 1, i % 3 === 0 ? hex("#b82028") : hex("#d92b34"));
+    }
+    t.rect(11, 14, 3, 5, hex("#f0464e"));
+    t.rect(13, 11, 3, 4, hex("#f0464e"));
+    t.rect(22, 11, 4, 4, hex("#d92b34"));
+    t.rect(24, 14, 3, 3, hex("#b82028"));
+    t.ellipse(15, 22, 11, 3, hex("#e3ecf5"));
+    t.rect(5, 20, 20, 3, hex("#ffffff"));
+    t.rect(7, 23, 16, 1, hex("#c9d8e8"));
+    t.ellipse(26, 17, 3, 3, hex("#ffffff"));
+    t.rect(25, 16, 2, 2, hex("#eef5ff"));
+  });
+
+  // 1: laurel_wreath (All Grown Up — Golden Laurel Wreath)
+  cell(1, (t) => {
+    const GOLD = hex("#f0c243");
+    const GOLD_HI = hex("#fff099");
+    const LEAF = hex("#4db85c");
+    const LEAF_HI = hex("#84e08a");
+    // Open horseshoe wreath arc (hollow center!)
+    for (let y = 11; y <= 23; y++) {
+      for (let x = 5; x <= 27; x++) {
+        const dx = (x - 16) / 10;
+        const dy = (y - 18) / 6;
+        const d = dx * dx + dy * dy;
+        if (d <= 1.0 && d >= 0.48 && y <= 21) {
+          t.set(x, y, ...(y < 16 ? GOLD_HI : GOLD));
+        }
+      }
+    }
+    // Laurel leaves alternating around the open wreath
+    const spots = [[6, 17], [8, 13], [12, 11], [19, 11], [22, 13], [24, 17]];
+    for (const [lx, ly] of spots) {
+      t.rect(lx, ly, 3, 3, LEAF);
+      t.set(lx, ly, ...LEAF_HI);
+    }
+    // Center golden crest gem
+    t.rect(14, 10, 4, 3, GOLD);
+    t.rect(15, 10, 2, 2, GOLD_HI);
+  });
+
+  // 2: champion_halo (Ding! 60 — Luminous Golden Champion's Halo)
+  cell(2, (t) => {
+    const HALO = hex("#ffd84d");
+    const HALO_HI = hex("#fff9cc");
+    const GLOW = hex("#f5a623");
+    // Hollow golden halo ring!
+    for (let y = 12; y <= 22; y++) {
+      for (let x = 4; x <= 28; x++) {
+        const dx = (x - 16) / 11;
+        const dy = (y - 17) / 4.2;
+        const d = dx * dx + dy * dy;
+        if (d <= 1.0 && d >= 0.36) {
+          t.set(x, y, ...(y < 16 ? HALO_HI : (d > 0.78 ? GLOW : HALO)));
+        }
+      }
+    }
+    // Tiny starlight sparkles
+    t.rect(5, 10, 2, 2, HALO_HI);
+    t.rect(25, 10, 2, 2, HALO_HI);
+    t.rect(15, 8, 2, 2, hex("#ffffff"));
+  });
+
+  // 3: explorer_goggles (World Explorer — Brass Aviator Goggles)
+  cell(3, (t) => {
+    const STRAP = hex("#6e4422");
+    const BRASS = hex("#d9a23b");
+    const BRASS_HI = hex("#ffe082");
+    const LENS = hex("#59c9ff");
+    const LENS_HI = hex("#d6f6ff");
+    t.rect(4, 16, 24, 4, STRAP);
+    t.ellipse(11, 18, 5, 5, BRASS);
+    t.ellipse(21, 18, 5, 5, BRASS);
+    t.ellipse(11, 18, 3, 3, LENS);
+    t.ellipse(21, 18, 3, 3, LENS);
+    t.rect(9, 16, 2, 2, LENS_HI);
+    t.rect(19, 16, 2, 2, LENS_HI);
+    t.rect(14, 17, 4, 2, BRASS_HI);
+  });
+
+  // 4: adventurer_cap (Loremaster's Helper — Plumed Adventurer's Cap)
+  cell(4, (t) => {
+    const CAP_DARK = hex("#265937");
+    const CAP_MID = hex("#38804e");
+    const CAP_HI = hex("#59ad6e");
+    const BAND = hex("#cfa03c");
+    const PLUME = hex("#e63946");
+    const PLUME_HI = hex("#ff8892");
+    // Sweeping feathered red plume on right
+    t.line(21, 16, 27, 8, PLUME);
+    t.line(22, 16, 28, 9, PLUME);
+    t.rect(25, 8, 3, 3, PLUME_HI);
+    // Pointed ranger/adventurer cap
+    for (let i = 0; i < 9; i++) {
+      const w = Math.max(3, 10 - i);
+      t.rect(15 - w, 20 - i, w * 2, 1, i % 3 === 0 ? CAP_DARK : CAP_MID);
+    }
+    t.rect(9, 15, 5, 3, CAP_HI);
+    // Upturned brim & gold band
+    t.rect(5, 20, 22, 3, CAP_DARK);
+    t.rect(7, 19, 18, 2, BAND);
+  });
+
+  // 5: dungeon_crown (Dungeon Delver — Mini Conqueror's Crown)
+  cell(5, (t) => {
+    const GOLD_DARK = hex("#b8821d");
+    const GOLD = hex("#f5c238");
+    const GOLD_HI = hex("#fff2a6");
+    const RUBY = hex("#e63244");
+    const SAPPHIRE = hex("#3da5ff");
+    t.rect(6, 17, 20, 7, GOLD_DARK);
+    t.rect(7, 17, 18, 6, GOLD);
+    // 3 royal crown peaks
+    t.rect(6, 11, 4, 6, GOLD);
+    t.rect(14, 8, 4, 9, GOLD);
+    t.rect(22, 11, 4, 6, GOLD);
+    t.rect(7, 11, 2, 4, GOLD_HI);
+    t.rect(15, 9, 2, 6, GOLD_HI);
+    t.rect(23, 11, 2, 4, GOLD_HI);
+    // Gems along the band
+    t.rect(15, 19, 2, 2, RUBY);
+    t.rect(9, 19, 2, 2, SAPPHIRE);
+    t.rect(21, 19, 2, 2, SAPPHIRE);
+  });
+
+  // 6: angler_hat (Salty Sidekick — Nat Pagle Angler Hat with Bobber)
+  cell(6, (t) => {
+    const HAT_DARK = hex("#9e7844");
+    const HAT_MID = hex("#cca262");
+    const HAT_HI = hex("#f0cf92");
+    const BAND = hex("#326699");
+    // Wide floppy sun brim
+    t.ellipse(16, 21, 13, 3.5, HAT_DARK);
+    t.ellipse(16, 20, 12, 2.5, HAT_MID);
+    // Crown of hat
+    t.rect(9, 12, 14, 8, HAT_MID);
+    t.ellipse(16, 12, 7, 2, HAT_HI);
+    t.rect(9, 17, 14, 2, BAND);
+    // Tiny red-and-white fishing bobber tucked into the band!
+    t.rect(20, 14, 3, 2, hex("#e63946"));
+    t.rect(20, 16, 3, 2, hex("#ffffff"));
+  });
+
+  // 7: artisan_loupe (Master Artisan — Copper Headband & Jeweler's Loupe)
+  cell(7, (t) => {
+    const BAND = hex("#8c4e27");
+    const COPPER = hex("#d97e3b");
+    const BRASS = hex("#f0c451");
+    const LENS = hex("#7ae6ff");
+    const HI = hex("#ffffff");
+    // Copper headband
+    t.rect(5, 16, 22, 4, BAND);
+    t.rect(6, 17, 20, 2, COPPER);
+    // Swinging jeweler's magnifying lens perched on right side
+    t.ellipse(20, 19, 5, 5, BRASS);
+    t.ellipse(20, 19, 3, 3, LENS);
+    t.rect(18, 17, 2, 2, HI);
+    // Secondary tiny caliper lens on left
+    t.ellipse(11, 18, 3, 3, COPPER);
+    t.rect(10, 17, 2, 2, LENS);
+  });
+
+  // 8: kobold_candle (You No Take Candle! — Miner's Helm with Lit Candle)
+  cell(8, (t) => {
+    const IRON_DARK = hex("#454d5e");
+    const IRON = hex("#6c788f");
+    const IRON_HI = hex("#a3b1cc");
+    const WAX = hex("#f7ebd2");
+    const WAX_SH = hex("#d9c298");
+    const FLAME = hex("#ff9626");
+    const FLAME_HI = hex("#fff275");
+    // Iron miner helmet dome
+    t.ellipse(16, 21, 10, 5, IRON_DARK);
+    t.ellipse(16, 20, 9, 4, IRON);
+    t.rect(10, 18, 5, 2, IRON_HI);
+    t.rect(5, 22, 22, 2, IRON_DARK);
+    // Beeswax candle mounted on top + warm flickering flame!
+    t.rect(14, 11, 4, 7, WAX);
+    t.rect(17, 12, 1, 6, WAX_SH);
+    t.ellipse(16, 8, 2.5, 3.2, FLAME);
+    t.rect(15, 7, 2, 3, FLAME_HI);
+    t.set(16, 8, ...hex("#ffffff"));
+  });
+
+  // 9: tavern_scarf (Hearth & Home — Cozy Crimson-and-Gold Knit Scarf)
+  cell(9, (t) => {
+    const RED_DARK = hex("#8f1d28");
+    const RED = hex("#cc2b38");
+    const GOLD = hex("#f5c242");
+    // Warm knit collar wrapping around the neck
+    t.ellipse(16, 15, 10, 3.5, RED_DARK);
+    t.rect(7, 13, 18, 4, RED);
+    t.rect(10, 13, 2, 4, GOLD);
+    t.rect(16, 13, 2, 4, GOLD);
+    t.rect(22, 13, 2, 4, GOLD);
+    // Trailing scarf tail hanging down on right
+    t.rect(18, 17, 5, 8, RED);
+    t.rect(18, 20, 5, 2, GOLD);
+    t.rect(18, 24, 5, 2, RED_DARK);
+    // Little gold fringe tassels
+    t.set(18, 26, ...GOLD);
+    t.set(20, 26, ...GOLD);
+    t.set(22, 26, ...GOLD);
+  });
+
+  return sheet;
+}
+
+// ---------------------------------------------------------------------------
 // Main Execution
 // ---------------------------------------------------------------------------
 
@@ -3035,6 +3266,9 @@ save("backdrops.tga", backdrops);
 const overlays = buildOverlays();
 save("overlays.tga", overlays);
 
+const cosmetics = buildCosmetics();
+save("cosmetics.tga", cosmetics);
+
 const eggs = buildEggs();
 save("eggs.tga", eggs);
 
@@ -3056,6 +3290,7 @@ if (previewIdx !== -1 && process.argv[previewIdx + 1]) {
   addonIcon.scaleNearest(4).writePNG(path.join(previewDir, "preview-icon.png"));
   backdrops.scaleNearest(2).writePNG(path.join(previewDir, "preview-backdrops.png"));
   overlays.scaleNearest(3).writePNG(path.join(previewDir, "preview-overlays.png"));
+  cosmetics.scaleNearest(3).writePNG(path.join(previewDir, "preview-cosmetics.png"));
   eggs.scaleNearest(2).writePNG(path.join(previewDir, "preview-eggs.png"));
   const petSheets = {};
   for (const { name, canvas } of outputs) {

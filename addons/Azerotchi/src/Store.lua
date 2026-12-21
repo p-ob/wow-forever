@@ -130,6 +130,7 @@ local function defaultDB()
         lastActivePetId = nil,
         activeByChar = {},
         discoveredBackdrops = { forest = 1 },
+        milestones = {},
         releasedPets = {},
     }
 end
@@ -187,6 +188,9 @@ local function normalizeDB(db)
         db.discoveredBackdrops = { forest = 1 }
     elseif not db.discoveredBackdrops.forest then
         db.discoveredBackdrops.forest = 1
+    end
+    if type(db.milestones) ~= "table" then
+        db.milestones = {}
     end
     if type(db.releasedPets) ~= "table" then
         db.releasedPets = {}
@@ -827,6 +831,164 @@ function Store.SetBackdropMode(mode)
     if ns.BackdropUI and ns.BackdropUI.IsShown and ns.BackdropUI.IsShown() then
         ns.BackdropUI.Refresh()
     end
+    return true
+end
+
+---Ensures a pet's per-companion milestone stats table exists.
+---@param pet AzerotchiPet
+---@return AzerotchiPetStats
+function Store.EnsurePetStats(pet)
+    if type(pet.stats) ~= "table" then
+        pet.stats = {
+            quests = 0,
+            dungeons = 0,
+            fish = 0,
+            crafts = 0,
+            gathers = 0,
+            meals = 0,
+            campfires = 0,
+            maxLevel = 0,
+        }
+    end
+    return pet.stats
+end
+
+---@param pet? AzerotchiPet
+---@param statKey string
+---@param amount? number
+---@return integer
+function Store.IncrementPetStat(pet, statKey, amount)
+    if type(pet) ~= "table" or type(statKey) ~= "string" then
+        return 0
+    end
+    local stats = Store.EnsurePetStats(pet)
+    if not stats then
+        return 0
+    end
+    local nextVal = (stats[statKey] or 0) + (amount or 1)
+    stats[statKey] = nextVal
+    return nextVal
+end
+
+---Records a milestone completion account-wide and for the specific character/companion.
+---@param milestoneId string
+---@param pet AzerotchiPet
+---@param now? number
+---@param charKey? string
+---@return boolean newlyEarnedForChar
+---@return boolean newlyUnlockedForAccount
+function Store.UnlockMilestone(milestoneId, pet, now, charKey)
+    if type(milestoneId) ~= "string" or type(pet) ~= "table" then
+        return false, false
+    end
+    local db = Store.GetDB()
+    if type(db.milestones) ~= "table" then
+        db.milestones = {}
+    end
+    local ts = math.floor(now or Store.Now())
+    local key = charKey or pet.ownerChar or Store.GetCharKey()
+    local rec = db.milestones[milestoneId]
+    local newlyForAccount = false
+    if type(rec) ~= "table" then
+        rec = {
+            unlockedAt = ts,
+            firstCharKey = key,
+            firstPetName = pet.name,
+            earnedBy = {},
+        }
+        db.milestones[milestoneId] = rec
+        newlyForAccount = true
+    end
+    if type(rec.earnedBy) ~= "table" then
+        rec.earnedBy = {}
+    end
+    if rec.earnedBy[key] ~= nil then
+        return false, false
+    end
+    rec.earnedBy[key] = {
+        petId = pet.id,
+        petName = pet.name,
+        species = pet.species,
+        earnedAt = ts,
+    }
+    return true, newlyForAccount
+end
+
+---@param milestoneId string
+---@return AzerotchiMilestoneRecord?
+function Store.GetMilestoneRecord(milestoneId)
+    local db = Store.GetDB()
+    if type(db.milestones) ~= "table" then
+        return nil
+    end
+    return db.milestones[milestoneId]
+end
+
+---@param milestoneId string
+---@return boolean
+function Store.IsMilestoneUnlocked(milestoneId)
+    return Store.GetMilestoneRecord(milestoneId) ~= nil
+end
+
+---@param cosmeticId? AzerotchiCosmeticId
+---@return boolean
+function Store.IsCosmeticUnlocked(cosmeticId)
+    if type(cosmeticId) ~= "string" or not ns.Milestones or not ns.Milestones.GetByCosmetic then
+        return false
+    end
+    local def = ns.Milestones.GetByCosmetic(cosmeticId)
+    if not def then
+        return false
+    end
+    return Store.IsMilestoneUnlocked(def.id)
+end
+
+---@return integer unlocked
+---@return integer total
+function Store.GetUnlockedMilestoneCount()
+    local catalog = (ns.Milestones and ns.Milestones.CATALOG) or {}
+    local unlocked = 0
+    for i = 1, #catalog do
+        if Store.IsMilestoneUnlocked(catalog[i].id) then
+            unlocked = unlocked + 1
+        end
+    end
+    return unlocked, #catalog
+end
+
+---@param pet? AzerotchiPet
+---@return AzerotchiCosmeticId?
+function Store.GetEquippedCosmetic(pet)
+    local target = pet or Store.GetActivePet()
+    if not target or type(target.equippedCosmetic) ~= "string" then
+        return nil
+    end
+    if not Store.IsCosmeticUnlocked(target.equippedCosmetic) then
+        return nil
+    end
+    return target.equippedCosmetic
+end
+
+---@param cosmeticId? AzerotchiCosmeticId
+---@param pet? AzerotchiPet
+---@return boolean
+function Store.SetEquippedCosmetic(cosmeticId, pet)
+    local target = pet or Store.GetActivePet()
+    if not target then
+        return false
+    end
+    if cosmeticId == nil or cosmeticId == "" then
+        target.equippedCosmetic = nil
+        if ns.ShellUI then ns.ShellUI.Refresh() end
+        if ns.RoamUI then ns.RoamUI.Refresh() end
+        return true
+    end
+    if not Store.IsCosmeticUnlocked(cosmeticId) then
+        return false
+    end
+    target.equippedCosmetic = cosmeticId
+    if ns.ShellUI then ns.ShellUI.Refresh() end
+    if ns.RoamUI then ns.RoamUI.Refresh() end
     return true
 end
 

@@ -184,6 +184,7 @@ function ns.OnPetUpdated(pet, result)
         if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
         if ns.RoamUI then ns.RoamUI.TriggerReaction("evolve") end
         if ns.Sound then ns.Sound.PlayReaction("evolve", { milestone = true }) end
+        if pet and ns.Events then ns.Events.Emit("OnPetEvolved", pet, ns.Store.Now()) end
     elseif pet and result and result.becameGrumpy then
         if ns.Sound then ns.Sound.PlayVoice("grumpy") end
     end
@@ -369,6 +370,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             return
         end
         registerEventSubscribers()
+        if ns.Milestones and ns.Milestones.RegisterSubscribers then
+            ns.Milestones.RegisterSubscribers()
+        end
         ns.Store.Init()
         ns.Commands.Register()
     elseif event == "PLAYER_LOGIN" then
@@ -379,6 +383,8 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.WelcomeUI then ns.WelcomeUI.Init() end
         if ns.MenagerieUI then ns.MenagerieUI.Init() end
         if ns.JournalUI then ns.JournalUI.Init() end
+        if ns.BackdropUI then ns.BackdropUI.Init() end
+        if ns.WardrobeUI then ns.WardrobeUI.Init() end
         if ns.SettingsUI then ns.SettingsUI.Init() end
         if ns.Hooks then ns.Hooks.Init() end
 
@@ -389,12 +395,18 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             if ns.Hooks and ns.Hooks.SyncPersistentReaction then
                 ns.Hooks.SyncPersistentReaction()
             end
-            if ns.Assets and ns.Assets.GetActiveHoliday and ns.Sound then
+            if ns.Assets and ns.Assets.GetActiveHoliday then
                 local hId = ns.Assets.GetActiveHoliday()
                 local hDef = hId and ns.Assets.GetHolidayDef(hId) or nil
-                if hDef and hDef.soundCue then
+                if hDef and hDef.soundCue and ns.Sound then
                     ns.Sound.Play(hDef.soundCue)
                 end
+                if hId and ns.Events then
+                    ns.Events.Emit("OnHolidayActive", pet, hId, ns.Store.Now())
+                end
+            end
+            if ns.Milestones and ns.Milestones.EvaluateAll then
+                ns.Milestones.EvaluateAll(pet)
             end
             if ns.ShellUI then ns.ShellUI.Show() end
         else
