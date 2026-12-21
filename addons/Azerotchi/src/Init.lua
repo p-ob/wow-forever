@@ -116,17 +116,17 @@ function ns.PerformCareAction(pet, action, now)
 
     if action == "feed" then
         ns.Sim.Feed(pet, nil, ts)
-        ns.Store.AddLog(pet, "care", "Enjoyed a snack", "Manual care", ts, 600)
     elseif action == "pet" then
         ns.Sim.Pet(pet, ts)
-        ns.Store.AddLog(pet, "care", "Loved a quick boop", "Manual care", ts, 600)
     elseif action == "nap" then
         ns.Sim.Nap(pet, nil, ts)
-        ns.Store.AddLog(pet, "care", "Took a cozy nap", "Manual care", ts, 600)
     else
         return false
     end
 
+    if ns.Events then
+        ns.Events.Emit("OnCare", pet, action, ts)
+    end
     ns.RecordMoodTransition(pet, fromMood, wasGrumpy, ts)
     return true
 end
@@ -192,6 +192,128 @@ local function startTicker()
     end)
 end
 
+local subscribersRegistered = false
+
+---Wires cohesive UI, Audio, and Pet Journal subscribers to the internal Pub/Sub event bus.
+local function registerEventSubscribers()
+    if subscribersRegistered or not ns.Events then
+        return
+    end
+    subscribersRegistered = true
+    local E = ns.Events
+
+    -- 1. Visual & Audio subscribers (ShellUI, RoamUI, Sound)
+    E.On("OnReaction", function(reactionId, durationOverride, soundOpts)
+        if ns.ShellUI then
+            ns.ShellUI.TriggerReaction(reactionId, durationOverride)
+        end
+        if ns.RoamUI then
+            ns.RoamUI.TriggerReaction(reactionId, durationOverride)
+        end
+        if ns.Sound then
+            ns.Sound.PlayReaction(reactionId, soundOpts)
+        end
+    end)
+
+    E.On("OnClearReaction", function(expectedReaction)
+        local anim = ns.ShellUI and ns.ShellUI.GetAnimator() or nil
+        if anim and anim:GetCurrentReactionId() == expectedReaction then
+            anim:ClearReaction()
+        end
+        if ns.RoamUI then
+            ns.RoamUI.ClearReactionIf(expectedReaction)
+        end
+    end)
+
+    E.On("OnCombatStart", function(ts)
+        if ns.RoamUI then
+            ns.RoamUI.OnCombatStart(ts)
+        end
+        if ns.ShellUI and ns.ShellUI.OnCombatStart then
+            ns.ShellUI.OnCombatStart()
+        end
+    end)
+
+    E.On("OnCombatEnd", function(ts)
+        if ns.RoamUI then
+            ns.RoamUI.OnCombatEnd(ts)
+        end
+        if ns.ShellUI and ns.ShellUI.OnCombatEnd then
+            ns.ShellUI.OnCombatEnd()
+        end
+    end)
+
+    -- 2. Pet Journal subscribers (all world, health, care, and milestone entries in one place)
+    E.On("OnEating", function(pet, ts)
+        ns.Store.AddLog(pet, "world", "Shared a meal with you", "Eating together", ts, 600)
+    end)
+
+    E.On("OnDrinking", function(pet, ts)
+        ns.Store.AddLog(pet, "world", "Shared a drink with you", "Drinking together", ts, 600)
+    end)
+
+    E.On("OnCampfireWarmEgg", function(pet, ts)
+        ns.Store.AddLog(pet, "world", "Warmed up by a campfire", "Toasty Egg: 2x hatch speed for 20 min", ts, 60)
+    end)
+
+    E.On("OnCampfire", function(pet, ts)
+        ns.Store.AddLog(pet, "world", "Rested by a campfire", "Cozy Fire warmth", ts, 600)
+    end)
+
+    E.On("OnSickChanged", function(pet, isSick, dispelType, ts)
+        if isSick then
+            ns.Store.AddLog(pet, "mood", "Feeling sick", "Caught a " .. (dispelType or "harmful") .. " debuff", ts)
+        else
+            ns.Store.AddLog(pet, "mood", "Recovered from sickness", "Debuff cleared", ts)
+        end
+    end)
+
+    E.On("OnDeath", function(pet, ts)
+        ns.Store.AddLog(pet, "mood", "Got frightened!", "You fell in battle", ts, 30)
+    end)
+
+    E.On("OnResurrect", function(pet, ts)
+        ns.Store.AddLog(pet, "mood", "Relieved!", "You resurrected", ts, 30)
+    end)
+
+    E.On("OnFlightStart", function(pet, ts)
+        ns.Store.AddLog(pet, "world", "Took a flight path", "Soaring through the skies", ts, 300)
+    end)
+
+    E.On("OnTransportZone", function(pet, loc, ts)
+        ns.Store.AddLog(pet, "world", "Explored " .. loc, "Scenic detour", ts, 300)
+    end)
+
+    E.On("OnLevelUp", function(pet, level, ts)
+        local reason = level and ("Reached Level " .. tostring(level)) or "Ding!"
+        ns.Store.AddLog(pet, "milestone", "Celebrated your level up!", reason, ts)
+    end)
+
+    E.On("OnBossKill", function(pet, bossName, ts)
+        local reason = bossName and ("Defeated " .. bossName) or "Defeated a boss"
+        ns.Store.AddLog(pet, "milestone", "Cheered a boss victory!", reason, ts)
+    end)
+
+    E.On("OnDungeonClear", function(pet, instReason, ts)
+        if pet then
+            ns.Store.AddLog(pet, "milestone", "Cheered a dungeon clear!", instReason or "Completed a dungeon", ts)
+        end
+        if ns.RoamUI then
+            ns.RoamUI.OnInstanceClear(ts)
+        end
+    end)
+
+    E.On("OnCare", function(pet, action, ts)
+        if action == "feed" then
+            ns.Store.AddLog(pet, "care", "Enjoyed a snack", "Manual care", ts, 600)
+        elseif action == "pet" then
+            ns.Store.AddLog(pet, "care", "Loved a quick boop", "Manual care", ts, 600)
+        elseif action == "nap" then
+            ns.Store.AddLog(pet, "care", "Took a cozy nap", "Manual care", ts, 600)
+        end
+    end)
+end
+
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
@@ -202,6 +324,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if arg1 ~= addonName then
             return
         end
+        registerEventSubscribers()
         ns.Store.Init()
         ns.Commands.Register()
     elseif event == "PLAYER_LOGIN" then

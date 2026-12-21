@@ -139,6 +139,7 @@ local function loadAzerotchi(opts)
     end
 
     local ns = {}
+    Mock.LoadModule("addons/Azerotchi/src/Events.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Species.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Sim.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Assets.lua", "Azerotchi", ns)
@@ -1900,6 +1901,76 @@ return function(T)
                 _G.IsFalling = nil
                 _G.C_UnitAuras = nil
                 _G.C_PlayerInfo = nil
+            end,
+        },
+        {
+            name = "Internal Pub/Sub Event Bus handles On/Off/Emit, re-entrancy safety, and emits semantic WoW & care events",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1030000 })
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                local pet = ns.Store.AdoptEgg("gryphon", "Sky", 1030000)
+                pet.stage = "baby"
+
+                -- Core bus: idempotent On, re-entrant Off during Emit, and unsubscribe closure
+                local log = {}
+                local unsubA
+                local function handlerA(v)
+                    log[#log + 1] = "A:" .. tostring(v)
+                    unsubA() -- unsubscribe self mid-emit
+                end
+                local function handlerB(v)
+                    log[#log + 1] = "B:" .. tostring(v)
+                end
+                unsubA = ns.Events.On("OnFalling", handlerA)
+                ns.Events.On("OnFalling", handlerA) -- idempotent duplicate
+                local unsubB = ns.Events.On("OnFalling", handlerB)
+                T.assertEqual(ns.Events.Count("OnFalling"), 2, "idempotent On registers each handler once")
+
+                ns.Events.Emit("OnFalling", "first")
+                T.assertEqual(#log, 2, "re-entrant Off during Emit does not skip handlerB")
+                T.assertEqual(log[1], "A:first", "handlerA ran first")
+                T.assertEqual(log[2], "B:first", "handlerB ran second")
+
+                ns.Events.Emit("OnFalling", "second")
+                T.assertEqual(#log, 3, "handlerA stayed unsubscribed on next emit")
+                T.assertEqual(log[3], "B:second", "only handlerB received second emit")
+                unsubB()
+                T.assertEqual(ns.Events.Count("OnFalling"), 0, "unsubB removes final listener")
+
+                -- Semantic domain events emitted by Hooks & PerformCareAction reach external subscribers
+                local seen = {}
+                ns.Events.On("OnEating", function(p) seen.eating = p.id end)
+                ns.Events.On("OnDrinking", function(p) seen.drinking = p.id end)
+                ns.Events.On("OnFalling", function(p) seen.falling = p.id end)
+                ns.Events.On("OnCare", function(p, action) seen.care = p.id .. ":" .. tostring(action) end)
+                ns.Events.On("OnCombatStart", function() seen.combatStart = true end)
+                ns.Events.On("OnCombatEnd", function() seen.combatEnd = true end)
+
+                local buffs = { { name = "Food" }, { name = "Drink" } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(1030010)
+                T.assertEqual(seen.eating, pet.id, "OnEating emitted with active pet")
+                T.assertEqual(seen.drinking, pet.id, "OnDrinking emitted with active pet")
+
+                _G.IsFalling = function() return true end
+                ns.Hooks.PollMovement(1030020, 100.0)
+                ns.Hooks.PollMovement(1030022, 101.5)
+                T.assertEqual(seen.falling, pet.id, "OnFalling emitted on sustained fall")
+
+                ns.PerformCareAction(pet, "pet", 1030030)
+                T.assertEqual(seen.care, pet.id .. ":pet", "OnCare emitted with pet and action")
+
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(seen.combatStart, "OnCombatStart emitted")
+                T.assertTrue(seen.combatEnd, "OnCombatEnd emitted")
+
+                _G.IsFalling = nil
+                _G.C_UnitAuras = nil
             end,
         },
     })
