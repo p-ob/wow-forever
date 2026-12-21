@@ -1,0 +1,118 @@
+# Azerotchi Development Checklists (AI Agent & Contributor Guide)
+
+Use these checklists whenever adding new content or features to **Azerotchi** (in addition to the root [`AGENTS.md`](../../AGENTS.md) rules for Lua 5.1, 12.0 secret-value safety, and 0 LuaLS warnings).
+
+---
+
+## Core Design Rules
+
+- **Non-verbal companions:** Never add speech bubbles or "talking pet" text. Companions communicate strictly through expressive pixel animations, reaction icons, and species voice clips (#353).
+- **No auto-equipped holiday/cosmetic gear:** Companions only wear hats/cosmetics the player explicitly equips in the Wardrobe (out-of-combat or in-combat). Holiday hats unlock via seasonal milestones and are equipped optionally in Wardrobe (#351).
+- **Shell-only diorama scenes:** Reactions with `overlayMode = "scene"` (campfire, dining bowls, crafting/gathering props) belong strictly inside the shell viewport and must never float onto `RoamUI` perches (#350).
+- **Tasteful WoW tone:** Keep milestone titles and flavor grounded in Azeroth; pop-culture nods should be rare and subtle.
+- **Visual & audio previews in PRs:** Every art or UI change should include a rendered preview PNG/GIF in `art/gallery/` embedded in the PR description. Every new SFX clip should be auditioned via a local HTML soundboard before committing.
+
+---
+
+## 1. Adding a New Companion Species
+
+- **Art (`art/generate_assets.mjs`):**
+  - [ ] Add an egg row in `buildEggs()` (`Textures/eggs.tga`, `128×512` = 16 rows max; expand sheet height + update `Assets.GetEggTexCoords` if exceeding 16).
+  - [ ] Add palette entry to `SPECIES_PALETTES`.
+  - [ ] Add **front-facing** head, body, legs/base, and unique details in `drawPetFrame` (do not skip the head branch!).
+  - [ ] Add **side-profile** head/tail handling in `drawSideHead` and `drawPetSideWalkFrame` / `drawPetSideWorkFrame` / `drawPetSideSitFrame` / `drawPetSideFlyFrame`.
+  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect both Baby and Adult frames (front + side) on a dark backdrop.
+- **Bespoke Voice SFX (`.agents/skills/elevenlabs-sfx/SKILL.md`):**
+  - [ ] Add all **8 mood prompts** (`happy`, `sad`, `grumpy`, `annoyed`, `sick`, `eat`, `drink`, `hop`) to `art/sound_prompts.json` — do **not** fall back to another species' voice.
+  - [ ] Keep beast/elemental prompts strictly non-human: avoid `sneeze`, `cough`, `giggle`, `chuckle`, `sigh`, `slurp`, `groan`, `wheezy`, `pathetic`; append `"pure animal vocalization, no human voice"` (beasts) or `"pure elemental sound effect, no voice, no speech, no music"` (elementals).
+  - [ ] Generate `-12 dB` leveled `.mp3` clips under `src/Species/<id>/voice_*.mp3` via `generate_elevenlabs_sounds.mjs` and audition them in a local HTML soundboard.
+- **Code & Data:**
+  - [ ] Add species ID to `AzerotchiSpeciesId` in `src/Types.lua`.
+  - [ ] Register in `Species.ORDER` and `Species.LIST` in `src/Core/Species.lua` (with `rarity`, `unlockMilestoneId`, `unlockHint` if unlockable).
+  - [ ] Register `TEXTURES.pets.<id>` and `EGG_ROWS.<id>` in `src/Core/Assets.lua`.
+  - [ ] If unlockable: add milestone with `rewardSpeciesId` in `src/Core/Milestones.lua`, verify `Species.ResolveMystery()` excludes it, verify `full_menagerie` (*Gotta Hatch 'Em All*) remains scoped to starter species, and verify `AdoptionUI` shows locked state + live-refreshes on `OnMilestoneUnlocked`.
+- **Tests & Docs:**
+  - [ ] Update species count/order and voice path checks in `tests/Core.tests.lua`.
+  - [ ] Update `AdoptionUI` scroll clamp offset and add unlock/lock tests in `tests/World.tests.lua`.
+  - [ ] Update `CHANGELOG.md`, `README.md`, and render a gallery preview PNG in `art/gallery/`.
+
+---
+
+## 2. Adding a New Wearable Cosmetic (Casual or Combat)
+
+- **Art (`art/generate_assets.mjs`):**
+  - [ ] Draw the **front-facing** 32×32 sprite in `buildCosmetics()` (`Textures/cosmetics.tga`, cells `0..31`).
+  - [ ] Draw the matching **right-facing side-profile** 32×32 sprite (`sideCell`, default `cell + 32` in cells `32..63`) so roaming companions walking left/right (`walk_side`) display the proper profile and mirror cleanly on `facing == -1` (#356).
+  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect front (`idle`) + side (`walk_side` facing right & left) placement.
+- **Code & Data:**
+  - [ ] Add cosmetic ID to `AzerotchiCosmeticId` in `src/Types.lua`.
+  - [ ] Register the milestone + `cosmetic = { id, name, slot, cell, sideCell?, overlayX, overlayY, sideOverlayX?, sideOverlayY?, overlaySize }` in `src/Core/Milestones.lua`.
+  - [ ] Confirm `Core/Animator.lua` never auto-equips it without player selection in Wardrobe.
+- **Tests & Docs:**
+  - [ ] Update milestone/cosmetic counts and icon atlas checks in `tests/World.tests.lua`.
+  - [ ] Verify side-profile cell resolution and facing flip in `tests/Core.tests.lua` if using custom `sideCell` / `sideOverlayX`.
+  - [ ] Update `CHANGELOG.md` and embed a gallery preview PNG in the PR.
+
+---
+
+## 3. Adding a New Shell Finish
+
+- **Art (`art/generate_assets.mjs`):**
+  - [ ] Generate `src/Textures/shell_<id>.tga` (`256×256`) matching the heirloom silhouette and button sockets.
+- **Code & Data:**
+  - [ ] Add finish ID to `AzerotchiShellFinishId` and `AzerotchiCosmeticId` in `src/Types.lua`.
+  - [ ] Register in `Assets.SHELL_FINISHES` (`src/Core/Assets.lua`) with cohesive palette colors (`badgeBorder`, `badgeBg`, `pipBorder`, `pipBg`, `growthBar`, `buttonHighlight`).
+  - [ ] Register its unlock milestone (`slot = "shell"`, `shellFinishId = "<id>"`) in `src/Core/Milestones.lua`.
+- **Tests & Docs:**
+  - [ ] Add unlock + shell texture/palette swap assertions in `tests/World.tests.lua`.
+  - [ ] Update `CHANGELOG.md` and embed a gallery preview PNG in the PR.
+
+---
+
+## 4. Adding a New Zone Backdrop / Biome
+
+- **Art (`art/generate_assets.mjs`):**
+  - [ ] Add a `128×128` tile in `buildBackdrops()` (`Textures/backdrops.tga`).
+- **Code & Data:**
+  - [ ] Add backdrop ID to `AzerotchiBackdropId` in `src/Types.lua`.
+  - [ ] Register in `Assets.BACKDROP_CELLS` and `Assets.BACKDROP_CATALOG` (`src/Core/Assets.lua`).
+  - [ ] If outdoor: add to `Environment.OUTDOOR_BACKDROPS` (and `FIREFLY_BACKDROPS` if appropriate) in `src/World/Environment.lua` so day/night lighting & weather apply automatically.
+  - [ ] Map `uiMapID`s and zone names in `src/World/Biomes.lua`.
+- **Tests & Docs:**
+  - [ ] Add zone/map resolution and backdrop discovery tests in `tests/World.tests.lua`.
+  - [ ] Update `CHANGELOG.md` and embed a gallery preview PNG in the PR.
+
+---
+
+## 5. Adding a New Milestone (Visible or Hidden)
+
+- **Code & Data:**
+  - [ ] Add any new stat counter key to `AzerotchiPetStats` in `src/Types.lua`.
+  - [ ] Register in `Milestones.CATALOG` (`src/Core/Milestones.lua`) with a Classic WoW `rarity` (`poor`..`legendary`), optional `hidden = true`, `iconOverlay` / `cosmetic` / `rewardSpeciesId`, and `statKey` or `evaluator`.
+  - [ ] Wire event subscription in `Milestones.RegisterSubscribers()` (guarding all WoW payloads with `POBCore.Safe`).
+- **Tests & Docs:**
+  - [ ] Update total / visible / hidden milestone counts and `MilestonesUI` scroll bounds in `tests/World.tests.lua`.
+  - [ ] Add unlock & progress assertions (and concealed-until-discovered assertions if `hidden = true`).
+  - [ ] Update `CHANGELOG.md`.
+
+---
+
+## 6. Adding a New World Reaction / Scene
+
+- **Code & Data:**
+  - [ ] Register in `Assets.REACTIONS` (`src/Core/Assets.lua`) with explicit `priority`, `duration` (`0` = persistent), and `overlayMode` (`"corner"`, `"worn"`, or `"scene"`).
+  - [ ] Remember: `overlayMode = "scene"` reactions are automatically skipped on `RoamUI` (`isShellOnlyReaction`) so roaming pets never drag stationary props across UI perches.
+  - [ ] Guard all WoW API / event values with `POBCore.Safe` (`IsSecret`, `TryString`, `TryNumber`, `TryBool`) before branching or indexing.
+  - [ ] For automatic ambient SFX, add a per-cue cooldown in `Sound.CUE_COOLDOWNS` (`src/Core/Sound.lua`) and respect `quietInCombat`.
+- **Tests & Docs:**
+  - [ ] Add unit tests covering trigger, duration/expiry, secret-value safety, and `RoamUI` behavior in `tests/World.tests.lua`.
+  - [ ] Update `CHANGELOG.md`.
+
+---
+
+## 7. Pre-PR Verification (Every Change)
+
+- [ ] `.\scripts\test.ps1` exits 0 (TOC checks, Lua 5.1 compile checks, all unit tests pass).
+- [ ] `.\scripts\lint.ps1` exits 0 (0 LuaLS warnings/errors).
+- [ ] `## Version:` in `src/Azerotchi.toc` is untouched unless explicitly approved by the human developer.
+- [ ] Gallery preview PNG/GIF attached for art/UI changes; HTML soundboard auditioned for new SFX.
