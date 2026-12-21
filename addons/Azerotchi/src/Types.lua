@@ -92,6 +92,8 @@
 ---@field hearths? integer
 ---@field dances? integer
 ---@field nightQuests? integer
+---@field nightMeals? integer
+---@field glides? integer
 ---@field toastyHatch? integer
 ---@field bosses? integer
 ---@field weather_rain? integer
@@ -647,6 +649,7 @@ AzerotchiDB = nil
 ---@field statKey? string
 ---@field holidayId? AzerotchiHolidayId
 ---@field starter? boolean
+---@field hidden? boolean
 ---@field iconOverlay? AzerotchiOverlayId
 ---@field cosmetic? AzerotchiCosmeticDef
 ---@field evaluator? fun(pet?: AzerotchiPet): integer

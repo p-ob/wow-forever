@@ -684,9 +684,12 @@ function WardrobeUI.Refresh()
     for i = 1, #catalog do
         local def = catalog[i]
         if def and def.cosmetic then
-            totalCount = totalCount + 1
-            if ns.Store.IsMilestoneUnlocked(def.id) then
+            local isUnlocked = ns.Store.IsMilestoneUnlocked(def.id)
+            if isUnlocked then
+                totalCount = totalCount + 1
                 unlockedCount = unlockedCount + 1
+            elseif not def.hidden then
+                totalCount = totalCount + 1
             end
         end
     end
@@ -893,8 +896,15 @@ function WardrobeUI.Refresh()
         end
     end
 
-    -- Populate right-pane list for active slot
-    activeList = ns.Milestones and ns.Milestones.ListForSlot and ns.Milestones.ListForSlot(currentMode) or {}
+    -- Populate right-pane list for active slot (hide locked hidden/secret milestones)
+    local rawList = ns.Milestones and ns.Milestones.ListForSlot and ns.Milestones.ListForSlot(currentMode) or {}
+    activeList = {}
+    for i = 1, #rawList do
+        local def = rawList[i]
+        if (not def.hidden) or isDefUnlocked(def) then
+            activeList[#activeList + 1] = def
+        end
+    end
     local total = #activeList
     local maxOffset = math.max(0, total - VISIBLE_ROWS)
     if scrollOffset > maxOffset then

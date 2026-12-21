@@ -1946,10 +1946,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 46, "46 total milestones registered (22 reward-bearing + 24 achievement-only)")
+                T.assertEqual(#ns.Milestones.CATALOG, 49, "49 total milestones registered (42 visible + 7 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 46, "total milestone count is 46")
+                T.assertEqual(tCount, 42, "initial visible milestone total excludes 7 locked hidden secrets")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -2954,7 +2954,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(99)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 40, "MilestonesUI scrolls cleanly through all 46 milestones (46 - 6 = 40)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 38, "MilestonesUI scrolls cleanly through 44 visible milestones (42 + 2 discovered secrets - 6 = 38)")
 
                 ns.Commands.Handle("milestones")
                 T.assertFalse(ns.MilestonesUI.IsShown(), "/tchi milestones toggles MilestonesUI closed")
@@ -3001,6 +3001,86 @@ return function(T)
                 p3.stage = "adult"
                 nsR.Milestones.EvaluateAll(p3, 5160)
                 T.assertTrue(nsR.Store.IsMilestoneUnlocked("menagerie_keeper"), "Menagerie Keeper preserves released Adult species via all_grown_up history")
+            end,
+        },
+        {
+            name = "hidden / secret milestones stay concealed until discovered (#340)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Milestones.RegisterSubscribers()
+                ns.MilestonesUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 1000)
+                pet.stage = "baby"
+
+                -- Locked hidden milestones are excluded from total count and concealed in MilestonesUI
+                local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
+                T.assertEqual(u0, 0, "starts with 0 unlocked")
+                T.assertEqual(t0, 42, "locked hidden milestones do not inflate total count")
+
+                ns.MilestonesUI.Show()
+                ns.MilestonesUI.SetRarityFilter("poor")
+                local mf = _G.AzerotchiMilestonesFrame
+                -- Only 1 non-hidden Poor milestone (are_we_there_yet) should be visible while the 4 hidden Poor ones are locked
+                T.assertEqual(mf._rows[1].def.id, "are_we_there_yet", "only visible Poor milestone shown before secrets are discovered")
+                T.assertEqual(mf._rows[2].def, nil, "locked hidden Poor milestones are concealed in MilestonesUI")
+
+                -- Discovering Frequent Flyer via real PollMovement glide landings (5th landing unlocks with numeric timestamp)
+                ns.Hooks.ResetStateForTest()
+                local glidingNow = false
+                local fallingNow = false
+                _G.C_PlayerInfo = { GetGlidingInfo = function() return glidingNow end }
+                _G.IsFalling = function() return fallingNow end
+                for i = 1, 5 do
+                    glidingNow = true
+                    fallingNow = true
+                    ns.Hooks.PollMovement(1100 + (i * 10))
+                    if i < 5 then
+                        T.assertFalse(ns.Store.IsMilestoneUnlocked("frequent_flyer"), "takeoff #" .. i .. " does not unlock Frequent Flyer")
+                    end
+                    glidingNow = false
+                    fallingNow = false
+                    ns.Hooks.PollMovement(1105 + (i * 10))
+                end
+                _G.C_PlayerInfo = nil
+                _G.IsFalling = nil
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("frequent_flyer"), "Frequent Flyer unlocks on 5th confirmed glide landing")
+                local ffRec = ns.Store.GetMilestoneRecord("frequent_flyer")
+                T.assertEqual(ffRec and ffRec.unlockedAt, 1155, "Frequent Flyer records exact numeric landing timestamp")
+                local u1, t1 = ns.Store.GetUnlockedMilestoneCount()
+                T.assertEqual(t1, t0 + 1, "discovering a hidden milestone increments visible total by 1")
+                T.assertTrue(u1 >= 1, "unlocked count increments")
+
+                local mLog = ns.Store.GetLog(pet, "milestone")
+                local sawSecretLog = false
+                for i = 1, #mLog do
+                    if string.find(mLog[i].text or "", "Discovered Secret", 1, true) then
+                        sawSecretLog = true
+                        break
+                    end
+                end
+                T.assertTrue(sawSecretLog, "Pet Journal logs Secret milestone discovery")
+
+                -- Discovering a hidden Poor milestone immediately refreshes the already-open MilestonesUI without re-filtering
+                ns.Events.Emit("OnAnnoyed", pet, "Too many pokes", 1200)
+                T.assertNotNil(mf._rows[2].def, "discovered hidden Poor milestone live-refreshes into open MilestonesUI")
+                local foundSecretTag = false
+                for r = 1, 2 do
+                    if mf._rows[r].def and mf._rows[r].def.id == "personal_space" then
+                        foundSecretTag = string.find(mf._rows[r].subFS.text or "", "Secret", 1, true) ~= nil
+                    end
+                end
+                T.assertTrue(foundSecretTag, "discovered hidden milestone displays Secret tag in MilestonesUI")
+
+                -- Night-time eating unlocks Midnight Snack
+                local origDayNight = ns.Environment.GetDayNightState
+                ns.Environment.GetDayNightState = function()
+                    return { phase = "night", r = 0.6, g = 0.6, b = 0.9, starAlpha = 1, fireflyAlpha = 0 }
+                end
+                ns.Events.Emit("OnEating", pet, 1300)
+                ns.Environment.GetDayNightState = origDayNight
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("midnight_snack"), "Midnight Snack unlocks on night-time meal")
             end,
         },
     })
