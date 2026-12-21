@@ -346,6 +346,7 @@ local function buildCanvasPanel()
                 ns.Hooks.SyncPersistentReaction()
             end
             if ns.ShellUI then ns.ShellUI.Refresh() end
+            if ns.RoamUI then ns.RoamUI.Refresh() end
             SettingsUI.Refresh()
         end)
         ctl.value = opt.value
