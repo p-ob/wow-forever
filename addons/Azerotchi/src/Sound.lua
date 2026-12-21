@@ -23,6 +23,7 @@ local VALID_MOODS = {
     happy = true,
     sad = true,
     grumpy = true,
+    annoyed = true,
     sick = true,
     eat = true,
     drink = true,
@@ -160,6 +161,8 @@ function Sound.PlayReaction(reactionId, opts)
         return Sound.PlayVoice("sad", opts)
     elseif reactionId == "grumpy" then
         return Sound.PlayVoice("grumpy", opts)
+    elseif reactionId == "annoyed" then
+        return Sound.PlayVoice("annoyed", opts)
     elseif reactionId == "pet_boop"
         or reactionId == "thanks"
         or reactionId == "wave"

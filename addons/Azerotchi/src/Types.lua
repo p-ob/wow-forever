@@ -12,13 +12,13 @@
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
 ---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"|"campfire"
----@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"sick"|"eat"|"drink"|"hop"
+---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
 ---@alias AzerotchiLogKind "milestone"|"mood"|"care"|"world"
 ---@alias AzerotchiLogFilter "all"|"milestone"|"mood_care"|"world"
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -32,7 +32,7 @@
 ---@field kind AzerotchiLogKind
 ---@field text string
 ---@field reason? string
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -64,6 +64,8 @@
 ---@field lastTickAt number
 ---@field lastPetAt number
 ---@field lastFeedAt? number
+---@field lastManualFeedAt? number
+---@field annoyedUntil? number
 ---@field warmedUntil? number
 ---@field hatchedAt? number
 ---@field adultAt? number
@@ -129,6 +131,15 @@ AzerotchiDB = nil
 ---@field GetAffinity fun(raceFile?: string, faction?: string): AzerotchiSpeciesId
 ---@field ResolveMystery fun(weights?: AzerotchiMysteryWeights, faction?: string): AzerotchiSpeciesId, AzerotchiWeightCategory?
 
+---@class AzerotchiCareResult
+---@field ok boolean
+---@field reason? "egg"|"annoyed"|"debounced"|"cooldown"|"stuffed"
+---@field remaining? number
+---@field justAnnoyed? boolean
+---@field annoyedReason? string
+---@field playVisual? boolean
+---@field deferVisualSec? number
+
 ---@class AzerotchiSimModule
 ---@field STAGE_BABY_XP number
 ---@field STAGE_ADULT_XP number
@@ -139,11 +150,23 @@ AzerotchiDB = nil
 ---@field GRUMPY_EXIT_THRESHOLD number
 ---@field PET_COOLDOWN_SECONDS number
 ---@field FEED_COOLDOWN_SECONDS number
+---@field CARE_DEBOUNCE_SECONDS number
+---@field FEED_ACTION_COOLDOWN_SECONDS number
+---@field FULL_STUFFED_THRESHOLD number
+---@field ANNOYED_WINDOW_SECONDS number
+---@field ANNOYED_POKE_THRESHOLD integer
+---@field ANNOYED_DURATION_SECONDS number
 ---@field Clamp fun(value: number, minVal: number, maxVal: number): number
 ---@field CreatePet fun(opts: { id: string, name?: string, species?: AzerotchiEggChoice, now?: number }): AzerotchiPet
 ---@field IsIncubating fun(pet: AzerotchiPet, now?: number): boolean
 ---@field GetIncubationRemaining fun(pet: AzerotchiPet, now?: number): number
 ---@field WarmEgg fun(pet: AzerotchiPet, now?: number, durationSec?: number): boolean
+---@field IsAnnoyed fun(pet?: AzerotchiPet, now?: number): boolean
+---@field GetAnnoyedRemaining fun(pet?: AzerotchiPet, now?: number): number
+---@field IsStuffed fun(pet?: AzerotchiPet): boolean
+---@field GetFeedActionCooldown fun(pet?: AzerotchiPet, now?: number): number
+---@field TryCare fun(pet: AzerotchiPet, action: "feed"|"pet"|"nap", now?: number, monoNow?: number): AzerotchiCareResult
+---@field ResetSpamStateForTest fun()
 ---@field TickPet fun(pet: AzerotchiPet, now: number, opts?: { faction?: string, resting?: boolean }): AzerotchiTickResult
 ---@field Feed fun(pet: AzerotchiPet, amount?: number, now?: number): boolean
 ---@field Pet fun(pet: AzerotchiPet, now?: number): boolean
@@ -425,5 +448,5 @@ AzerotchiDB = nil
 ---@field Print fun(msg: string)
 ---@field RecordTickJournal fun(pet?: AzerotchiPet, result?: AzerotchiTickResult, now?: number)
 ---@field RecordMoodTransition fun(pet?: AzerotchiPet, fromMood?: AzerotchiMoodState, wasGrumpy?: boolean, now?: number)
----@field PerformCareAction fun(pet?: AzerotchiPet, action: "feed"|"pet"|"nap", now?: number): boolean
+---@field PerformCareAction fun(pet?: AzerotchiPet, action: "feed"|"pet"|"nap", now?: number, monoNow?: number): AzerotchiCareResult?
 ---@field OnPetUpdated fun(pet?: AzerotchiPet, result?: AzerotchiTickResult)

@@ -106,6 +106,7 @@ Assets.REACTIONS = {
     walk = { anim = "walk", overlay = nil, motion = "bob", fps = 6, duration = 0, priority = 0 },
 
     -- Gameplay & emote reactions (duration = 0 means persistent until explicitly cleared)
+    annoyed = { anim = "grumpy", overlay = "grumpy", motion = "shiver", fps = 6, duration = 4.0, priority = 38 },
     eat = { anim = "eat", overlay = "snack", motion = "chomp", fps = 6, duration = 3.5, priority = 20 },
     drink = { anim = "eat", overlay = "drink", motion = "chomp", fps = 5, duration = 3.5, priority = 20 },
     death = { anim = "scared", overlay = "scared", motion = "shiver", fps = 8, duration = 0, priority = 50 },

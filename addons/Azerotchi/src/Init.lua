@@ -101,34 +101,48 @@ function ns.RecordMoodTransition(pet, fromMood, wasGrumpy, now)
 end
 
 ---Shared manual care handler used by Shell buttons, /tchi care commands, and RoamUI boops
----so every entry point logs the same care highlight and mood/grumpy transition.
+---so every entry point shares spam protection, debouncing, Annoyed handling, and journal logging.
 ---@param pet? AzerotchiPet
 ---@param action "feed"|"pet"|"nap"
 ---@param now? number
----@return boolean
-function ns.PerformCareAction(pet, action, now)
+---@param monoNow? number
+---@return AzerotchiCareResult?
+function ns.PerformCareAction(pet, action, now, monoNow)
     if not pet or not ns.Sim then
-        return false
+        return nil
     end
     local ts = now or ns.Store.Now()
     local fromMood = ns.Sim.GetMoodState(pet)
     local wasGrumpy = pet.isGrumpy == true
 
-    if action == "feed" then
-        ns.Sim.Feed(pet, nil, ts)
-    elseif action == "pet" then
-        ns.Sim.Pet(pet, ts)
-    elseif action == "nap" then
-        ns.Sim.Nap(pet, nil, ts)
-    else
-        return false
+    local res = ns.Sim.TryCare(pet, action, ts, monoNow)
+    if res.ok then
+        if ns.Events then
+            ns.Events.Emit("OnCare", pet, action, ts)
+        end
+        ns.RecordMoodTransition(pet, fromMood, wasGrumpy, ts)
+    elseif res.justAnnoyed then
+        if ns.Events then
+            ns.Events.Emit("OnAnnoyed", pet, res.annoyedReason or "Too many pokes — needed a breather", ts)
+            if res.playVisual then
+                ns.Events.Emit("OnReaction", "annoyed", 4.0, { manual = true, now = ts })
+            elseif res.deferVisualSec and C_Timer and C_Timer.After then
+                local targetPet = pet
+                C_Timer.After(res.deferVisualSec, function()
+                    local active = ns.Store.GetActivePet()
+                    if active and active.id == targetPet.id and ns.Sim.IsAnnoyed(active) then
+                        ns.Events.Emit("OnReaction", "annoyed", 4.0, { manual = true })
+                    end
+                end)
+            end
+        end
+    elseif res.reason == "annoyed" and res.playVisual then
+        if ns.Events then
+            ns.Events.Emit("OnReaction", "annoyed", 3.0, { manual = true, now = ts })
+        end
     end
 
-    if ns.Events then
-        ns.Events.Emit("OnCare", pet, action, ts)
-    end
-    ns.RecordMoodTransition(pet, fromMood, wasGrumpy, ts)
-    return true
+    return res
 end
 
 ---@param pet? AzerotchiPet
@@ -311,6 +325,10 @@ local function registerEventSubscribers()
         elseif action == "nap" then
             ns.Store.AddLog(pet, "care", "Took a cozy nap", "Manual care", ts, 600)
         end
+    end)
+
+    E.On("OnAnnoyed", function(pet, reason, ts)
+        ns.Store.AddLog(pet, "mood", "Got annoyed", reason or "Too many pokes — needed a breather", ts, 60)
     end)
 end
 
