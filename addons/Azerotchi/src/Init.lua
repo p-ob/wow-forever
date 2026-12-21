@@ -229,13 +229,15 @@ local function registerEventSubscribers()
         end
     end)
 
-    E.On("OnClearReaction", function(expectedReaction)
+    E.On("OnClearReaction", function(expectedReaction, persistentOnly)
         local anim = ns.ShellUI and ns.ShellUI.GetAnimator() or nil
         if anim and anim:GetCurrentReactionId() == expectedReaction then
-            anim:ClearReaction()
+            if (not persistentOnly) or (anim.reactionRemaining == 0) then
+                anim:ClearReaction()
+            end
         end
         if ns.RoamUI then
-            ns.RoamUI.ClearReactionIf(expectedReaction)
+            ns.RoamUI.ClearReactionIf(expectedReaction, persistentOnly)
         end
     end)
 
