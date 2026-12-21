@@ -6,9 +6,13 @@ local _, ns = ...
 local Sim = {}
 ns.Sim = Sim
 
--- Growth thresholds (Egg -> Baby -> Adult)
-Sim.STAGE_BABY_XP = 100
-Sim.STAGE_ADULT_XP = 350
+-- Growth thresholds (Egg -> Baby -> Adult) — true Classic/Forever 1-60 journey pacing
+Sim.STAGE_BABY_XP = 2500
+Sim.STAGE_ADULT_XP = 15000
+
+-- Campfire egg incubation buff (#268)
+Sim.INCUBATION_DURATION_SECONDS = 20 * 60
+Sim.INCUBATION_XP_MULTIPLIER = 2.0
 
 -- Gentle offline cap: 6 hours max simulated decay so breaks never punish the player.
 Sim.MAX_OFFLINE_SECONDS = 6 * 3600
@@ -24,8 +28,9 @@ local MOOD_DECAY_PER_HOUR = 3.5
 local RESTING_ENERGY_REGEN_PER_HOUR = 24.0
 local PASSIVE_GROWTH_XP_PER_HOUR = 15.0
 
--- Light care interaction cooldown for petting (seconds).
+-- Light care interaction cooldowns for growth XP (seconds).
 Sim.PET_COOLDOWN_SECONDS = 30
+Sim.FEED_COOLDOWN_SECONDS = 60
 
 ---@param value number
 ---@param minVal number
@@ -75,6 +80,7 @@ local function evaluateStage(pet, now, faction)
         end
         pet.stage = "baby"
         pet.hatchedAt = now
+        pet.warmedUntil = nil
         hatched = true
     end
 
@@ -124,6 +130,8 @@ function Sim.CreatePet(opts)
         createdAt = now,
         lastTickAt = now,
         lastPetAt = 0,
+        lastFeedAt = 0,
+        warmedUntil = nil,
         hatchedAt = nil,
         adultAt = nil,
         weights = {
@@ -133,6 +141,44 @@ function Sim.CreatePet(opts)
             travel = 0,
         },
     }
+end
+
+---@param pet AzerotchiPet
+---@param now? number
+---@return boolean
+function Sim.IsIncubating(pet, now)
+    if not pet or pet.stage ~= "egg" or type(pet.warmedUntil) ~= "number" then
+        return false
+    end
+    local ts = now or pet.lastTickAt or 0
+    return ts < pet.warmedUntil
+end
+
+---@param pet AzerotchiPet
+---@param now? number
+---@return number remainingSeconds
+function Sim.GetIncubationRemaining(pet, now)
+    if not Sim.IsIncubating(pet, now) then
+        return 0
+    end
+    local ts = now or pet.lastTickAt or 0
+    return math.max(0, (pet.warmedUntil or 0) - ts)
+end
+
+---Warms an unhatched egg by a campfire, granting/refreshing the timed incubation buff.
+---@param pet AzerotchiPet
+---@param now? number
+---@param durationSec? number
+---@return boolean wasAlreadyWarmed
+function Sim.WarmEgg(pet, now, durationSec)
+    if not pet or pet.stage ~= "egg" then
+        return false
+    end
+    local ts = now or pet.lastTickAt or 0
+    local wasWarmed = Sim.IsIncubating(pet, ts)
+    local dur = durationSec or Sim.INCUBATION_DURATION_SECONDS
+    pet.warmedUntil = math.max(pet.warmedUntil or 0, ts + dur)
+    return wasWarmed
 end
 
 ---@param pet AzerotchiPet
@@ -168,9 +214,19 @@ function Sim.TickPet(pet, now, opts)
             pet.energy = Sim.Clamp(pet.energy - (ENERGY_DECAY_PER_HOUR * decayScale * hours), 0, 100)
         end
 
-        -- Gentle passive growth while actively adventuring (scaled down if grumpy).
+        -- Gentle passive growth while actively adventuring (scaled down if grumpy, boosted while egg is incubating).
         local growthScale = pet.isGrumpy and 0.5 or 1.0
-        pet.growthXP = pet.growthXP + (PASSIVE_GROWTH_XP_PER_HOUR * growthScale * hours)
+        local effectiveHours = hours
+        if pet.stage == "egg" and type(pet.warmedUntil) == "number" and pet.warmedUntil > lastTick then
+            local incubatedSec = math.max(0, math.min(lastTick + cappedElapsed, pet.warmedUntil) - lastTick)
+            local bonusHours = (incubatedSec / 3600) * (Sim.INCUBATION_XP_MULTIPLIER - 1.0)
+            effectiveHours = hours + bonusHours
+        end
+        pet.growthXP = pet.growthXP + (PASSIVE_GROWTH_XP_PER_HOUR * growthScale * effectiveHours)
+    end
+
+    if type(pet.warmedUntil) == "number" and now >= pet.warmedUntil then
+        pet.warmedUntil = nil
     end
 
     pet.lastTickAt = now
@@ -197,9 +253,17 @@ end
 ---@return boolean
 function Sim.Feed(pet, amount, now)
     local delta = amount or 25
+    local ts = now or pet.lastTickAt or 0
+    local lastFeed = pet.lastFeedAt or 0
+    local onCooldown = lastFeed > 0 and (ts - lastFeed) < Sim.FEED_COOLDOWN_SECONDS
+
     pet.fullness = Sim.Clamp(pet.fullness + delta, 0, 100)
     pet.mood = Sim.Clamp(pet.mood + 6, 0, 100)
-    pet.growthXP = pet.growthXP + 5
+    if not onCooldown then
+        local xpGain = Sim.IsIncubating(pet, ts) and (5 * Sim.INCUBATION_XP_MULTIPLIER) or 5
+        pet.growthXP = pet.growthXP + xpGain
+        pet.lastFeedAt = ts
+    end
     if now then
         pet.lastTickAt = now
     end
@@ -214,11 +278,14 @@ function Sim.Pet(pet, now)
     local ts = now or pet.lastTickAt or 0
     local onCooldown = pet.lastPetAt > 0 and (ts - pet.lastPetAt) < Sim.PET_COOLDOWN_SECONDS
     local moodGain = onCooldown and 4 or 15
-    local xpGain = onCooldown and 0 or 5
+    local baseXp = onCooldown and 0 or 5
+    local xpGain = (baseXp > 0 and Sim.IsIncubating(pet, ts)) and (baseXp * Sim.INCUBATION_XP_MULTIPLIER) or baseXp
 
     pet.mood = Sim.Clamp(pet.mood + moodGain, 0, 100)
     pet.growthXP = pet.growthXP + xpGain
-    pet.lastPetAt = ts
+    if not onCooldown then
+        pet.lastPetAt = ts
+    end
     updateGrumpyState(pet)
     return true
 end
@@ -248,9 +315,11 @@ function Sim.AddGrowthXP(pet, amount, category, now, faction)
     local fromStage = pet.stage
     local ts = now or pet.lastTickAt or 0
     if amount > 0 then
-        pet.growthXP = pet.growthXP + amount
+        local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER or 1.0
+        local gained = amount * mult
+        pet.growthXP = pet.growthXP + gained
         if pet.stage == "egg" and category and pet.weights and pet.weights[category] ~= nil then
-            pet.weights[category] = pet.weights[category] + amount
+            pet.weights[category] = pet.weights[category] + gained
         end
     end
 

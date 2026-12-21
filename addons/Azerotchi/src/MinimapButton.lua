@@ -81,6 +81,19 @@ local function showTooltip(self)
             0.72, 0.76, 0.82,
             0.92, 0.94, 0.98
         )
+        local prog, target = ns.Sim.GetStageProgress(pet)
+        local pct = (target > 0) and math.floor(ns.Sim.Clamp(prog / target, 0, 1) * 100 + 0.5) or 100
+        if pet.stage == "egg" then
+            local now = ns.Store.Now()
+            if ns.Sim.IsIncubating(pet, now) then
+                local remMin = math.max(1, math.ceil(ns.Sim.GetIncubationRemaining(pet, now) / 60))
+                GameTooltip:AddDoubleLine("Incubating:", string.format("%d%% (2x Toasty • %dm)", pct, remMin), 0.72, 0.76, 0.82, 1.0, 0.72, 0.30)
+            else
+                GameTooltip:AddDoubleLine("Incubating:", string.format("%d%% (%d / %d XP)", pct, math.floor(prog), target), 0.72, 0.76, 0.82, 0.72, 0.90, 1.0)
+            end
+        elseif pet.stage == "baby" then
+            GameTooltip:AddDoubleLine("Growth:", string.format("%d%% to Adult", pct), 0.72, 0.76, 0.82, 0.72, 0.90, 1.0)
+        end
     else
         GameTooltip:AddLine("No companion adopted yet.", 0.85, 0.88, 0.95)
     end

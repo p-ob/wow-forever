@@ -437,32 +437,34 @@ end
 ---Returns the highest-priority active persistent world reaction so ShellUI/RoamUI stay in sync.
 ---@return AzerotchiReactionId?
 function Hooks.GetPersistentReaction()
+    local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    local isEgg = (pet ~= nil and pet.stage == "egg")
+
     if state.isDead then
         return "death"
     end
-    if state.onTaxi or state.onZeppelin then
+    if (state.onTaxi or state.onZeppelin) and not isEgg then
         return "flight"
     end
     if state.isSick then
         return "sick"
     end
-    if state.inCombat then
+    if state.inCombat and not isEgg then
         local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
-        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
-        if (not settings or settings.combatGearEnabled ~= false) and pet and pet.stage ~= "egg" then
+        if not settings or settings.combatGearEnabled ~= false then
             return state.combatLoadout or "combat_twohand"
         end
     end
-    if state.onBoat then
+    if state.onBoat and not isEgg then
         return "boat"
     end
-    if state.isSwimming then
+    if state.isSwimming and not isEgg then
         return "swimming"
     end
     if state.atCampfire then
         return "campfire"
     end
-    if state.isStealthed then
+    if state.isStealthed and not isEgg then
         return "stealth"
     end
     return nil
@@ -657,6 +659,15 @@ function Hooks.CheckPlayerAuras(now)
     if sawSick ~= state.isSick then
         state.isSick = sawSick
         persistentChanged = true
+    end
+    if sawCampfire then
+        if pet.stage == "egg" then
+            local alreadyWarmed = ns.Sim.WarmEgg(pet, ts)
+            if not alreadyWarmed then
+                ns.Print(pet.name .. " feels nice and toasty by the fire! Hatch speed doubled for 20 min.")
+                awardGrowth(10, "questing", ts)
+            end
+        end
     end
     if sawCampfire ~= state.atCampfire then
         state.atCampfire = sawCampfire

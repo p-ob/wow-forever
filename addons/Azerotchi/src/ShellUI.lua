@@ -460,6 +460,46 @@ local function buildShellFrame()
             ShellUI.ToggleContextMenu(self)
         end
     end)
+    f:SetScript("OnEnter", function(self)
+        if not GameTooltip then
+            return
+        end
+        local pet = ns.Store.GetActivePet()
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if not pet then
+            GameTooltip:SetText("Azerotchi", 1, 0.88, 0.45)
+            GameTooltip:AddLine("No companion adopted yet. Right-click to adopt an Egg!", 0.9, 0.93, 0.98, true)
+            GameTooltip:Show()
+            return
+        end
+        local now = ns.Store.Now()
+        local spInfo = ns.Species.Get(pet.species)
+        local spName = (spInfo and spInfo.name) or (pet.species == "mystery" and "Mystery" or tostring(pet.species))
+        GameTooltip:SetText(pet.name .. " (" .. stageLabel(pet) .. " " .. spName .. ")", 1, 0.88, 0.45)
+        local prog, target = ns.Sim.GetStageProgress(pet)
+        local pct = (target > 0) and math.floor(ns.Sim.Clamp(prog / target, 0, 1) * 100 + 0.5) or 100
+        if pet.stage == "egg" then
+            local moodFlavor = pct >= 75 and "Wiggling eagerly!" or (pct >= 40 and "Warm and cozy." or "Resting quietly.")
+            GameTooltip:AddLine(string.format("Incubating: %d%% (%d / %d XP) — %s", pct, math.floor(prog), target, moodFlavor), 0.72, 0.90, 1.0, true)
+            if ns.Sim.IsIncubating(pet, now) then
+                local remMin = math.max(1, math.ceil(ns.Sim.GetIncubationRemaining(pet, now) / 60))
+                GameTooltip:AddLine(string.format("Toasty Egg: 2x hatch speed (%dm remaining)", remMin), 1.0, 0.72, 0.30, true)
+            else
+                GameTooltip:AddLine("Tip: Rest by a Basic Campfire for 2x hatch speed!", 0.70, 0.76, 0.84, true)
+            end
+        elseif pet.stage == "baby" then
+            GameTooltip:AddLine(string.format("Growth to Adult: %d%% (%d / %d XP)", pct, math.floor(prog), target), 0.72, 0.90, 1.0, true)
+        else
+            GameTooltip:AddLine("Fully Grown Companion", 0.55, 0.92, 0.65, true)
+        end
+        GameTooltip:AddLine(ShellUI.IsLocked() and "Right-click: Quick Menu (Position locked)" or "Right-click: Quick Menu • Drag to move", 0.62, 0.68, 0.76, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
 
     local shellTex = f:CreateTexture(nil, "BACKGROUND")
     shellTex:SetAllPoints(f)
@@ -511,7 +551,7 @@ local function buildShellFrame()
     pipMood = createNeedPip(f, 34, 62, "Mood", 0.95, 0.42, 0.58)
 
     -- 3 curved Tamagotchi buttons aligned over shell.tga golden buttons
-    createShellButton(f, -40, -78, 28, "Snack", "Toss your companion a tasty treat (+Fullness).", function()
+    createShellButton(f, -40, -78, 28, "Snack / Warm Egg", "Toss your companion a tasty treat (+Fullness), or gently warm your Egg.", function()
         local pet = ns.Store.GetActivePet()
         if not pet then
             if ns.AdoptionUI then ns.AdoptionUI.Show() end
@@ -521,9 +561,14 @@ local function buildShellFrame()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
         ns.Sim.Feed(pet, nil, now)
-        ShellUI.TriggerReaction("eat")
-        if ns.RoamUI then ns.RoamUI.TriggerReaction("eat") end
-        if ns.Sound then ns.Sound.PlayReaction("eat", { manual = true }) end
+        if pet.stage == "egg" then
+            ShellUI.TriggerReaction("pet_boop")
+            if ns.Sound then ns.Sound.Play("voice_egg", { manual = true }) end
+        else
+            ShellUI.TriggerReaction("eat")
+            if ns.RoamUI then ns.RoamUI.TriggerReaction("eat") end
+            if ns.Sound then ns.Sound.PlayReaction("eat", { manual = true }) end
+        end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         else
@@ -874,17 +919,31 @@ function ShellUI.Refresh()
         renderedPetId = pet.id
     end
 
+    local now = ns.Store.Now()
+    local isIncubating = ns.Sim.IsIncubating(pet, now)
+
     if nameText then
         nameText:SetText(pet.name)
     end
     if stageText then
-        stageText:SetText(roamHidden and "Roaming" or stageLabel(pet))
+        if roamHidden then
+            stageText:SetText("Roaming")
+        elseif isIncubating then
+            stageText:SetText("Toasty Egg")
+        else
+            stageText:SetText(stageLabel(pet))
+        end
     end
 
     local prog, target = ns.Sim.GetStageProgress(pet)
     local ratio = (target > 0) and ns.Sim.Clamp(prog / target, 0, 1) or 1
     if growthBarFill then
         growthBarFill:SetWidth(math.max(2, math.floor(SCREEN_W * ratio)))
+        if isIncubating then
+            growthBarFill:SetColorTexture(1.0, 0.72, 0.25, 0.98)
+        else
+            growthBarFill:SetColorTexture(0.45, 0.85, 0.98, 0.95)
+        end
     end
 
     if pipFullness then

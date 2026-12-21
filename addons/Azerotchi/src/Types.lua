@@ -47,6 +47,8 @@
 ---@field createdAt number
 ---@field lastTickAt number
 ---@field lastPetAt number
+---@field lastFeedAt? number
+---@field warmedUntil? number
 ---@field hatchedAt? number
 ---@field adultAt? number
 ---@field weights AzerotchiMysteryWeights
@@ -108,12 +110,18 @@ AzerotchiDB = nil
 ---@class AzerotchiSimModule
 ---@field STAGE_BABY_XP number
 ---@field STAGE_ADULT_XP number
+---@field INCUBATION_DURATION_SECONDS number
+---@field INCUBATION_XP_MULTIPLIER number
 ---@field MAX_OFFLINE_SECONDS number
 ---@field GRUMPY_ENTER_THRESHOLD number
 ---@field GRUMPY_EXIT_THRESHOLD number
 ---@field PET_COOLDOWN_SECONDS number
+---@field FEED_COOLDOWN_SECONDS number
 ---@field Clamp fun(value: number, minVal: number, maxVal: number): number
 ---@field CreatePet fun(opts: { id: string, name?: string, species?: AzerotchiEggChoice, now?: number }): AzerotchiPet
+---@field IsIncubating fun(pet: AzerotchiPet, now?: number): boolean
+---@field GetIncubationRemaining fun(pet: AzerotchiPet, now?: number): number
+---@field WarmEgg fun(pet: AzerotchiPet, now?: number, durationSec?: number): boolean
 ---@field TickPet fun(pet: AzerotchiPet, now: number, opts?: { faction?: string, resting?: boolean }): AzerotchiTickResult
 ---@field Feed fun(pet: AzerotchiPet, amount?: number, now?: number): boolean
 ---@field Pet fun(pet: AzerotchiPet, now?: number): boolean
