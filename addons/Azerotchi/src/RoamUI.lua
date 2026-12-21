@@ -610,11 +610,12 @@ end
 
 ---@param reactionId AzerotchiReactionId
 ---@param durationOverride? number
-function RoamUI.TriggerReaction(reactionId, durationOverride)
+---@param priorityOverride? integer
+function RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
     if not state.uncontained or not animator then
         return
     end
-    local accepted = animator:TriggerReaction(reactionId, durationOverride)
+    local accepted = animator:TriggerReaction(reactionId, durationOverride, priorityOverride)
     if accepted then
         local text = REACTION_BUBBLES[reactionId]
         if text then

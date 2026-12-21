@@ -218,11 +218,16 @@ local function registerEventSubscribers()
 
     -- 1. Visual & Audio subscribers (ShellUI, RoamUI, Sound)
     E.On("OnReaction", function(reactionId, durationOverride, soundOpts)
+        -- Allow manual care (including Nap/sleep) to temporarily override workshops (prio 15) without bypassing combat (24) or death (50).
+        local priorityOverride = nil
+        if soundOpts and soundOpts.manual and reactionId == "sleep" then
+            priorityOverride = 20
+        end
         if ns.ShellUI then
-            ns.ShellUI.TriggerReaction(reactionId, durationOverride)
+            ns.ShellUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
         end
         if ns.RoamUI then
-            ns.RoamUI.TriggerReaction(reactionId, durationOverride)
+            ns.RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
         end
         if ns.Sound then
             ns.Sound.PlayReaction(reactionId, soundOpts)

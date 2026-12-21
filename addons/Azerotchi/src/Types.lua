@@ -274,7 +274,7 @@ AzerotchiDB = nil
 ---@field SyncFromPet fun(self: AzerotchiAnimatorInstance, pet: AzerotchiPet)
 ---@field SetBaseState fun(self: AzerotchiAnimatorInstance, state: AzerotchiReactionId)
 ---@field SetFacing fun(self: AzerotchiAnimatorInstance, dir: integer)
----@field TriggerReaction fun(self: AzerotchiAnimatorInstance, reactionId: AzerotchiReactionId, durationOverride?: number): boolean
+---@field TriggerReaction fun(self: AzerotchiAnimatorInstance, reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer): boolean
 ---@field ClearReaction fun(self: AzerotchiAnimatorInstance)
 ---@field GetCurrentReactionId fun(self: AzerotchiAnimatorInstance): AzerotchiReactionId
 ---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
@@ -296,7 +296,7 @@ AzerotchiDB = nil
 ---@field SetBackdrop fun(backdropId: AzerotchiBackdropId)
 ---@field GetBackdrop fun(): AzerotchiBackdropId
 ---@field ApplyScale fun()
----@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
+---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer)
 ---@field GetAnimator fun(): AzerotchiAnimatorInstance?
 ---@field SetMinimized fun(minimized: boolean)
 ---@field SetLocked fun(locked: boolean)
@@ -344,7 +344,7 @@ AzerotchiDB = nil
 ---@field OnInstanceStateChanged fun(now?: number)
 ---@field OnInstanceClear fun(now?: number)
 ---@field CheckCalmTimer fun(now?: number): boolean
----@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number)
+---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer)
 ---@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId, persistentOnly?: boolean)
 ---@field Step fun(dt: number)
 ---@field Refresh fun()

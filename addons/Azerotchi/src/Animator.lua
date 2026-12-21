@@ -119,18 +119,20 @@ function Animator.Create(opts)
 
     ---@param reactionId AzerotchiReactionId
     ---@param durationOverride? number
+    ---@param priorityOverride? integer
     ---@return boolean
-    function inst:TriggerReaction(reactionId, durationOverride)
+    function inst:TriggerReaction(reactionId, durationOverride, priorityOverride)
         local def = ns.Assets.REACTIONS[reactionId]
         if not def then
             return false
         end
+        local prio = (priorityOverride ~= nil) and priorityOverride or def.priority
         -- Respect priority so minor events don't interrupt major celebrations or death reactions.
-        if self.activeReaction and def.priority < self.reactionPriority then
+        if self.activeReaction and prio < self.reactionPriority then
             return false
         end
         self.activeReaction = reactionId
-        self.reactionPriority = def.priority
+        self.reactionPriority = prio
         if durationOverride ~= nil then
             self.reactionRemaining = durationOverride
         else
@@ -203,6 +205,10 @@ function Animator.Create(opts)
         local flipX = (self.facing == -1)
         if dFlip then
             flipX = not flipX
+        end
+        -- Right-facing side-profile work scenes always face their right-hand workshop prop without mutating saved facing.
+        if def.anim == "work_side" then
+            flipX = false
         end
 
         local tex, u1, u2, v1, v2
