@@ -226,6 +226,31 @@ function Animator.Create(opts)
             activeOverlayId = def.overlayAlt
         end
 
+        local overlayMode = def.overlayMode or "corner"
+        local overlayX = def.overlayX or 0
+        local overlayY = def.overlayY or 0
+        local overlaySize = def.overlaySize
+
+        -- Non-blocking seasonal cosmetic overlay (e.g. Winter Veil Santa hat):
+        -- Decorates idle/happy/walk base states without overriding grumpy/sleep mood animations,
+        -- blocking RoamUI walking/perching/bubbles, or appearing on eggs/placeholders/combat.
+        if self.stage ~= "egg" and self.activeReaction == nil
+            and (reactionId == "idle" or reactionId == "happy" or reactionId == "walk")
+            and not (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat())
+            and ns.Assets and ns.Assets.GetActiveHoliday
+        then
+            local holidayId = ns.Assets.GetActiveHoliday()
+            local holidayDef = holidayId and ns.Assets.GetHolidayDef(holidayId) or nil
+            local hReaction = holidayDef and holidayDef.reactionId and ns.Assets.REACTIONS[holidayDef.reactionId] or nil
+            if hReaction and hReaction.overlay then
+                activeOverlayId = hReaction.overlay
+                overlayMode = hReaction.overlayMode or "worn"
+                overlayX = hReaction.overlayX or 0
+                overlayY = hReaction.overlayY or 0
+                overlaySize = hReaction.overlaySize
+            end
+        end
+
         local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
         if activeOverlayId then
             ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(activeOverlayId)
@@ -255,10 +280,10 @@ function Animator.Create(opts)
             ou2 = ou2,
             ov1 = ov1,
             ov2 = ov2,
-            overlayMode = def.overlayMode or "corner",
-            overlayX = def.overlayX or 0,
-            overlayY = def.overlayY or 0,
-            overlaySize = def.overlaySize,
+            overlayMode = overlayMode,
+            overlayX = overlayX,
+            overlayY = overlayY,
+            overlaySize = overlaySize,
             overlayOffsetY = ovY,
             overlayAlpha = ovAlpha,
             overlayTint = def.overlayTint,

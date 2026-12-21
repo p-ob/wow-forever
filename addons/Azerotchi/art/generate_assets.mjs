@@ -1696,6 +1696,55 @@ function buildOverlays() {
     t.rect(23, 10, 1, 3, hex("#ffffff"));
   });
 
+  // 50: holiday_winter_hat (Cozy red-and-white Feast of Winter Veil Santa hat with fluffy pom-pom)
+  cell(50, (t) => {
+    // Crimson cap curving gracefully to the right
+    for (let i = 0; i < 12; i++) {
+      const w = Math.max(2, Math.round(9 - i * 0.6));
+      const shift = Math.round(i * 0.45);
+      t.rect(15 - w + shift, 20 - i, w * 2, 1, i % 3 === 0 ? hex("#b82028") : hex("#d92b34"));
+    }
+    // Bright crimson highlight along left ridge
+    t.rect(11, 14, 3, 5, hex("#f0464e"));
+    t.rect(13, 11, 3, 4, hex("#f0464e"));
+    // Drooping tip on right
+    t.rect(22, 11, 4, 4, hex("#d92b34"));
+    t.rect(24, 14, 3, 3, hex("#b82028"));
+    // Fluffy white fur trim band along base
+    t.ellipse(15, 22, 11, 3, hex("#e3ecf5"));
+    t.rect(5, 20, 20, 3, hex("#ffffff"));
+    t.rect(7, 23, 16, 1, hex("#c9d8e8"));
+    // Fluffy white pom-pom dangling on right tip
+    t.ellipse(26, 17, 3, 3, hex("#ffffff"));
+    t.rect(25, 16, 2, 2, hex("#eef5ff"));
+  });
+
+  // 51: holiday_gingerbread (Festive Winter Veil gingerbread cookie with icing & mini candy cane)
+  cell(51, (t) => {
+    // Warm baked gingerbread cookie silhouette (head, arms, torso, legs)
+    t.ellipse(14, 10, 4, 4, hex("#b86b2e"));
+    t.ellipse(14, 10, 3, 3, hex("#cf7e3a"));
+    t.rect(6, 14, 16, 4, hex("#b86b2e"));
+    t.rect(7, 15, 14, 2, hex("#cf7e3a"));
+    t.rect(10, 14, 8, 9, hex("#b86b2e"));
+    t.rect(11, 15, 6, 7, hex("#cf7e3a"));
+    t.rect(9, 22, 4, 5, hex("#b86b2e"));
+    t.rect(15, 22, 4, 5, hex("#b86b2e"));
+    // Cute white icing eyes, smile & festive green/red buttons
+    t.set(12, 9, ...hex("#ffffff"));
+    t.set(16, 9, ...hex("#ffffff"));
+    t.rect(12, 11, 4, 1, hex("#ffffff"));
+    t.rect(13, 16, 2, 2, hex("#3dd167"));
+    t.rect(13, 19, 2, 2, hex("#e63946"));
+    // Mini red-and-white striped candy cane tucked on the right
+    t.rect(23, 10, 2, 14, hex("#ffffff"));
+    t.rect(23, 12, 2, 2, hex("#e63946"));
+    t.rect(23, 16, 2, 2, hex("#e63946"));
+    t.rect(23, 20, 2, 2, hex("#e63946"));
+    t.rect(21, 8, 4, 2, hex("#e63946"));
+    t.rect(20, 9, 2, 3, hex("#ffffff"));
+  });
+
   return sheet;
 }
 

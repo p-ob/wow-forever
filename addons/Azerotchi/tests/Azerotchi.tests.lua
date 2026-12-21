@@ -2677,5 +2677,130 @@ return function(T)
                 _G.GetSubZoneText = nil
             end,
         },
+        {
+            name = "Seasonal & WoW holiday themes (#266) resolve Feast of Winter Veil dates, wear non-blocking Santa hat, preserve moods & roaming, and respect eggs & calendar rollover",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1090000 })
+                ns.Hooks.ResetStateForTest()
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- 1. Date calendar resolver (supports year-wrap Dec 15 .. Jan 2) & holidayMode overrides
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 12, monthDay = 20 }, "auto"), "winter_veil", "Dec 20 -> winter_veil")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 1, monthDay = 1 }, "auto"), "winter_veil", "Jan 1 -> winter_veil (year wrap)")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 12, monthDay = 14 }, "auto"), nil, "Dec 14 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 1, monthDay = 3 }, "auto"), nil, "Jan 3 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 7, monthDay = 4 }, "auto"), nil, "July 4 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 7, monthDay = 4 }, "winter_veil"), "winter_veil", "forced winter_veil mode works year-round")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 12, monthDay = 25 }, "off"), nil, "off mode disables holiday on Dec 25")
+
+                -- 2. Holiday textures & sleigh-bell sound cue exist
+                local hTex = ns.Assets.GetOverlayTexCoords("holiday_winter_hat")
+                local gTex = ns.Assets.GetOverlayTexCoords("holiday_gingerbread")
+                T.assertNotNil(hTex, "holiday_winter_hat resolves")
+                T.assertNotNil(gTex, "holiday_gingerbread resolves")
+                T.assertNotNil(ns.Sound.FILES.winter_veil, "winter_veil sleigh-bell SFX registered")
+
+                -- 3. Unadopted egg placeholder NEVER wears the Santa hat
+                ns.Store.GetSettings().holidayMode = "winter_veil"
+                ns.ShellUI.Refresh()
+                local placeholderSnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
+                T.assertEqual(placeholderSnap.overlayId, nil, "unadopted egg placeholder does not wear Santa hat")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "holiday does not hijack persistent reactions")
+
+                -- 4. Unhatched egg NEVER wears the Santa hat
+                local pet = ns.Store.AdoptEgg("gryphon", "Snowball", 1090000)
+                ns.ShellUI.Refresh()
+                local eggSnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
+                T.assertTrue(eggSnap.overlayId ~= "holiday_winter_hat", "unhatched egg does not wear Winter Veil hat")
+
+                -- 5. Hatched pet wears non-blocking Santa hat while idle/happy/walking, and preserves grumpy/sleepy moods
+                pet.stage = "baby"
+                pet.fullness = 60
+                pet.energy = 60
+                pet.mood = 60
+                ns.ShellUI.Refresh()
+                local idleSnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
+                T.assertEqual(idleSnap.reactionId, "idle", "baseState remains idle (non-blocking)")
+                T.assertEqual(idleSnap.overlayId, "holiday_winter_hat", "idle hatched pet wears Santa hat")
+                T.assertEqual(idleSnap.overlayMode, "worn", "Santa hat renders in worn mode")
+
+                pet.fullness = 90
+                pet.energy = 90
+                pet.mood = 90
+                ns.ShellUI.Refresh()
+                local happySnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
+                T.assertEqual(happySnap.reactionId, "happy", "happy mood animation is preserved")
+                T.assertEqual(happySnap.overlayId, "holiday_winter_hat", "happy pet still wears Santa hat")
+
+                pet.isGrumpy = true
+                ns.ShellUI.Refresh()
+                local grumpySnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
+                T.assertEqual(grumpySnap.reactionId, "grumpy", "grumpy mood animation is preserved during Winter Veil")
+                T.assertEqual(grumpySnap.overlayId, "grumpy", "grumpy overlay is preserved instead of Santa hat")
+
+                pet.isGrumpy = false
+                pet.energy = 10
+                ns.ShellUI.Refresh()
+                local sleepySnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
+                T.assertEqual(sleepySnap.reactionId, "sleep", "sleepy mood animation is preserved during Winter Veil")
+                T.assertEqual(sleepySnap.overlayId, "zzz", "zzz overlay is preserved instead of Santa hat")
+
+                -- Restore content mood for reaction/roaming checks
+                pet.fullness = 60
+                pet.energy = 60
+                pet.mood = 60
+                ns.ShellUI.Refresh()
+
+                -- 6. Higher-priority scenes (campfire, combat with or without combat gear) override/suppress the hat
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(1090005, 500.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire overrides Winter Veil hat")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "campfire", "campfire overlay replaces Santa hat")
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1090010, 505.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "campfire clears cleanly")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "holiday_winter_hat", "Winter Veil hat restores after campfire ends")
+
+                ns.Store.GetSettings().combatGearEnabled = false
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, nil, "combat suppresses Santa hat even when combat gear is off")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "holiday_winter_hat", "Winter Veil hat restores after combat")
+
+                -- 7. Roaming is NOT blocked during Winter Veil (pet walks and wears hat while walking)
+                ns.RoamUI.Init()
+                local letOutOk = ns.RoamUI.LetOut(true)
+                T.assertTrue(letOutOk, "pet can roam during Winter Veil")
+                -- Let the brief LetOut greeting wave expire, then step into normal walking
+                ns.RoamUI.Step(3.5)
+                ns.RoamUI.Step(0.5)
+                local roamSnap = ns.RoamUI.GetAnimator():GetRenderSnapshot()
+                T.assertEqual(ns.RoamUI.GetAnimator().activeReaction, nil, "holiday hat does not block RoamUI with an activeReaction")
+                T.assertEqual(roamSnap.reactionId, "walk", "roaming pet walks freely during Winter Veil")
+                T.assertEqual(roamSnap.overlayId, "holiday_winter_hat", "roaming pet wears Santa hat while walking")
+                ns.RoamUI.Contain("manual")
+
+                -- 8. Calendar rollover past Jan 2 immediately removes the hat without stale caching
+                ns.Store.GetSettings().holidayMode = "auto"
+                local simCal = { month = 12, monthDay = 25 }
+                _G.C_DateAndTime = { GetCurrentCalendarTime = function() return simCal end }
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "holiday_winter_hat", "Dec 25 in Auto mode shows Santa hat")
+                simCal = { month = 1, monthDay = 3 }
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, nil, "Jan 3 calendar rollover removes Santa hat immediately")
+
+                -- Turning holidayMode off clears the hat cleanly
+                simCal = { month = 12, monthDay = 25 }
+                ns.Store.GetSettings().holidayMode = "off"
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, nil, "off mode clears Winter Veil hat immediately")
+
+                _G.C_DateAndTime = nil
+                _G.C_UnitAuras = nil
+            end,
+        },
     })
 end

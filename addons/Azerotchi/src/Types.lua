@@ -7,11 +7,13 @@
 ---@alias AzerotchiWeightCategory "combat"|"fishing"|"questing"|"travel"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"|"desert"|"jungle"|"spooky"|"volcanic"|"coastal"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
----@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"|"campfire"
+---@alias AzerotchiHolidayId "winter_veil"
+---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
+---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"|"campfire"|"winter_veil"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"
@@ -32,7 +34,7 @@
 ---@field kind AzerotchiLogKind
 ---@field text string
 ---@field reason? string
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -102,6 +104,7 @@
 ---@field combatShellMode AzerotchiCombatShellMode
 ---@field combatGearEnabled boolean
 ---@field backdropMode "auto"|AzerotchiBackdropId
+---@field holidayMode AzerotchiHolidayMode
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
 ---@field shellScale number
@@ -269,6 +272,19 @@ AzerotchiDB = nil
 ---@field hint string
 ---@field starter? boolean
 
+---@class AzerotchiHolidayDef
+---@field id AzerotchiHolidayId
+---@field name string
+---@field startMonth integer
+---@field startDay integer
+---@field endMonth integer
+---@field endDay integer
+---@field reactionId AzerotchiReactionId
+---@field hatOverlay AzerotchiOverlayId
+---@field snackOverlay? AzerotchiOverlayId
+---@field soundCue? AzerotchiSoundCue
+---@field bubbles? string[]
+
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, backdrops: string, overlays: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>
@@ -276,12 +292,16 @@ AzerotchiDB = nil
 ---@field OVERLAY_CELLS table<AzerotchiOverlayId, integer>
 ---@field BACKDROP_CELLS table<AzerotchiBackdropId, { col: integer, row: integer }>
 ---@field BACKDROP_CATALOG AzerotchiBackdropInfo[]
+---@field HOLIDAYS AzerotchiHolidayDef[]
 ---@field REACTIONS table<AzerotchiReactionId, AzerotchiReactionDef>
 ---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
 ---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId): string?, number, number, number, number
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
 ---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
+---@field GetCurrentDate fun(): integer?, integer?
+---@field GetHolidayDef fun(holidayId?: AzerotchiHolidayId): AzerotchiHolidayDef?
+---@field GetActiveHoliday fun(dateOverride?: { month: integer, monthDay: integer }, modeOverride?: AzerotchiHolidayMode): AzerotchiHolidayId?
 
 ---@class AzerotchiAnimatorInstance
 ---@field species AzerotchiEggChoice

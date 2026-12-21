@@ -1916,9 +1916,12 @@ function Hooks.StepMovementFrame(dt, now, fallNow)
         end
     end
     if state.activePersistent then
-        local anim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
-        if anim and anim.activeReaction == nil then
-            triggerVisual(state.activePersistent, 0)
+        syncPersistentVisual()
+        if state.activePersistent then
+            local anim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
+            if anim and anim.activeReaction == nil then
+                triggerVisual(state.activePersistent, 0)
+            end
         end
     end
     if state.mirrorHoldUntil then

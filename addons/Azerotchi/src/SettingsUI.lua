@@ -25,6 +25,13 @@ local state = {
     calmButtons = {},
     perchButtons = {},
     channelButtons = {},
+    holidayButtons = {},
+}
+
+local HOLIDAY_OPTIONS = {
+    { value = "auto", label = "Auto" },
+    { value = "winter_veil", label = "Winter Veil" },
+    { value = "off", label = "Off" },
 }
 
 local COMBAT_SHELL_OPTIONS = {
@@ -324,12 +331,34 @@ local function buildCanvasPanel()
         if ns.Sound then ns.Sound.PlayVoice("happy", { manual = true }) end
     end)
 
+    -- Seasonal & Holiday Themes
+    local holLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    holLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -570)
+    holLbl:SetText("Holiday Themes:")
+
+    state.holidayButtons = {}
+    for i = 1, #HOLIDAY_OPTIONS do
+        local opt = HOLIDAY_OPTIONS[i]
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 86, -566, 80, opt.label, function()
+            ns.Store.GetSettings().holidayMode = opt.value
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+                ns.Hooks.SyncPersistentReaction()
+            end
+            if ns.ShellUI then ns.ShellUI.Refresh() end
+            if ns.RoamUI then ns.RoamUI.Refresh() end
+            SettingsUI.Refresh()
+        end)
+        ctl.value = opt.value
+        state.holidayButtons[i] = ctl
+    end
+
     -- Quick Action Buttons
-    createPillButton(p, PAD, -570, 130, "Open Menagerie", function()
+    createPillButton(p, PAD, -598, 130, "Open Menagerie", function()
         if ns.MenagerieUI then ns.MenagerieUI.Show() end
     end)
 
-    createPillButton(p, PAD + 140, -570, 130, "Reset Shell Position", function()
+    createPillButton(p, PAD + 140, -598, 130, "Reset Shell Position", function()
         local s = ns.Store.GetSettings()
         s.point = nil
         s.relPoint = nil
@@ -416,6 +445,10 @@ function SettingsUI.Refresh()
     for i = 1, #state.channelButtons do
         local ctl = state.channelButtons[i]
         ctl.SetActive((s.soundChannel or "SFX") == ctl.value)
+    end
+    for i = 1, #state.holidayButtons do
+        local ctl = state.holidayButtons[i]
+        ctl.SetActive((s.holidayMode or "auto") == ctl.value)
     end
 end
 

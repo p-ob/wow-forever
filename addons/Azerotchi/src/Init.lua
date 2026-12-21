@@ -385,6 +385,16 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if pet then
             local result = ns.Store.TickActivePet()
             ns.OnPetUpdated(pet, result)
+            if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+                ns.Hooks.SyncPersistentReaction()
+            end
+            if ns.Assets and ns.Assets.GetActiveHoliday and ns.Sound then
+                local hId = ns.Assets.GetActiveHoliday()
+                local hDef = hId and ns.Assets.GetHolidayDef(hId) or nil
+                if hDef and hDef.soundCue then
+                    ns.Sound.Play(hDef.soundCue)
+                end
+            end
             if ns.ShellUI then ns.ShellUI.Show() end
         else
             if ns.ShellUI then ns.ShellUI.Show() end

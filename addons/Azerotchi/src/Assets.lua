@@ -104,6 +104,8 @@ Assets.OVERLAY_CELLS = {
     gather_mining_2 = 47,
     gather_herb_2 = 48,
     gather_skinning_2 = 49,
+    holiday_winter_hat = 50,
+    holiday_gingerbread = 51,
 }
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
@@ -496,6 +498,18 @@ Assets.REACTIONS = {
         overlayY = -10,
         overlaySize = 36,
     },
+    holiday_winter_veil = {
+        anim = "idle",
+        overlay = "holiday_winter_hat",
+        motion = "none",
+        fps = 3,
+        duration = 0,
+        priority = 5,
+        overlayMode = "worn",
+        overlayX = 0,
+        overlayY = 17,
+        overlaySize = 34,
+    },
     hatch = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
     evolve = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
 }
@@ -571,4 +585,112 @@ end
 function Assets.GetBackdropTexCoords(backdropId)
     local cell = Assets.BACKDROP_CELLS[backdropId] or Assets.BACKDROP_CELLS.forest
     return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 4, (cell.row + 1) / 4
+end
+
+-- Extensible WoW holiday calendar (supports year-wrap ranges like Dec 15 - Jan 2).
+---@type AzerotchiHolidayDef[]
+Assets.HOLIDAYS = {
+    {
+        id = "winter_veil",
+        name = "Feast of Winter Veil",
+        startMonth = 12,
+        startDay = 15,
+        endMonth = 1,
+        endDay = 2,
+        reactionId = "holiday_winter_veil",
+        hatOverlay = "holiday_winter_hat",
+        snackOverlay = "holiday_gingerbread",
+        soundCue = "winter_veil",
+        bubbles = { "Happy Winter Veil!", "Ho ho!", "*jingle jingle*" },
+    },
+}
+
+local HOLIDAY_BY_ID = {}
+for i = 1, #Assets.HOLIDAYS do
+    HOLIDAY_BY_ID[Assets.HOLIDAYS[i].id] = Assets.HOLIDAYS[i]
+end
+
+---@param holidayId? AzerotchiHolidayId
+---@return AzerotchiHolidayDef?
+function Assets.GetHolidayDef(holidayId)
+    if type(holidayId) ~= "string" then
+        return nil
+    end
+    return HOLIDAY_BY_ID[holidayId]
+end
+
+---@param v any
+---@return boolean
+local function isSecretVal(v)
+    return type(issecretvalue) == "function" and issecretvalue(v) == true
+end
+
+---Reads the current calendar month and day via C_DateAndTime.GetCurrentCalendarTime (with date("*t") fallback).
+---@return integer? month
+---@return integer? monthDay
+function Assets.GetCurrentDate()
+    if type(C_DateAndTime) == "table" and type(C_DateAndTime.GetCurrentCalendarTime) == "function" then
+        local ok, cal = pcall(C_DateAndTime.GetCurrentCalendarTime)
+        if ok and not isSecretVal(cal) and type(cal) == "table" then
+            local m = cal.month
+            local d = cal.monthDay
+            if not isSecretVal(m) and not isSecretVal(d) and type(m) == "number" and type(d) == "number" then
+                return m, d
+            end
+        end
+    end
+    if type(date) == "function" then
+        local ok, dt = pcall(date, "*t")
+        if ok and type(dt) == "table" and type(dt.month) == "number" and type(dt.day) == "number" then
+            return dt.month, dt.day
+        end
+    end
+    return nil, nil
+end
+
+---@param month integer
+---@param day integer
+---@param def AzerotchiHolidayDef
+---@return boolean
+local function isDateInHoliday(month, day, def)
+    local cur = month * 100 + day
+    local startVal = def.startMonth * 100 + def.startDay
+    local endVal = def.endMonth * 100 + def.endDay
+    if startVal <= endVal then
+        return cur >= startVal and cur <= endVal
+    end
+    -- Year-wrapping range (e.g. Dec 15 .. Jan 2)
+    return cur >= startVal or cur <= endVal
+end
+
+---Returns the currently active WoW holiday ID (respecting holidayMode setting and optional test date override).
+---@param dateOverride? { month: integer, monthDay: integer }
+---@param modeOverride? AzerotchiHolidayMode
+---@return AzerotchiHolidayId?
+function Assets.GetActiveHoliday(dateOverride, modeOverride)
+    local mode = modeOverride
+    if mode == nil and ns.Store and ns.Store.GetSettings then
+        mode = ns.Store.GetSettings().holidayMode or "auto"
+    end
+    if mode == "off" then
+        return nil
+    end
+    if type(mode) == "string" and mode ~= "auto" and HOLIDAY_BY_ID[mode] then
+        return mode --[[@as AzerotchiHolidayId]]
+    end
+    local m, d
+    if type(dateOverride) == "table" then
+        m, d = dateOverride.month, dateOverride.monthDay
+    else
+        m, d = Assets.GetCurrentDate()
+    end
+    if type(m) ~= "number" or type(d) ~= "number" then
+        return nil
+    end
+    for i = 1, #Assets.HOLIDAYS do
+        if isDateInHoliday(m, d, Assets.HOLIDAYS[i]) then
+            return Assets.HOLIDAYS[i].id
+        end
+    end
+    return nil
 end

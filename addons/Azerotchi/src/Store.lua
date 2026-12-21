@@ -106,6 +106,7 @@ local function defaultSettings()
         combatShellMode = "stay",
         combatGearEnabled = true,
         backdropMode = "auto",
+        holidayMode = "auto",
         showMinimapButton = true,
         minimapAngle = 195,
         shellScale = 1.0,

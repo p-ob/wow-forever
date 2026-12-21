@@ -53,6 +53,7 @@ local REACTION_BUBBLES = {
     gather_mining = "*clink!*",
     gather_herb = "*sniff sniff*",
     gather_skinning = "*snip!*",
+    holiday_winter_veil = "Happy Winter Veil!",
     boat = "Ahoy!",
     flight = "Wheee!!",
     landing = "Safe landing!",
@@ -752,6 +753,13 @@ function RoamUI.Step(dt)
             else
                 state.phaseRemaining = 3.0
                 animator:SyncFromPet(pet)
+                if ns.Assets and ns.Assets.GetActiveHoliday then
+                    local hId = ns.Assets.GetActiveHoliday()
+                    local hDef = hId and ns.Assets.GetHolidayDef(hId) or nil
+                    if hDef and hDef.bubbles and #hDef.bubbles > 0 and math.random() < 0.35 then
+                        RoamUI.ShowBubble(hDef.bubbles[math.random(1, #hDef.bubbles)], 2.8)
+                    end
+                end
             end
         end
 
