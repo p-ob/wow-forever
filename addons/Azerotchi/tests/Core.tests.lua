@@ -555,6 +555,41 @@ return function(T)
                 T.assertTrue(cleared.u1 < cleared.u2, "no stale dance flipX")
             end,
         },
+        {
+            name = "resolves side-profile cosmetic sprites, head-anchor offsets & facing flips on walk_side (#356)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 5000 })
+                ns.Store.Init(5000)
+                local pet = ns.Store.AdoptEgg("ram", "Fluffy", 5000)
+                pet.stage = "adult"
+                ns.Store.UnlockMilestone("merrymaker", pet, 5001)
+                ns.Store.SetEquippedCosmetic("winter_hat")
+
+                -- Front-facing idle uses front cell 0 (row 0 -> v1 = 0) with overlayX = 0
+                local anim = ns.Animator.Create({ species = "ram", stage = "adult", baseState = "idle" })
+                local frontSnap = anim:GetRenderSnapshot()
+                T.assertEqual(frontSnap.overlayId, "winter_hat", "front idle renders winter_hat")
+                T.assertEqual(frontSnap.ov1, 0, "front idle uses front-facing cell 0 (row 0)")
+                T.assertTrue(frontSnap.ou1 < frontSnap.ou2, "front idle UVs are unflipped")
+                T.assertEqual(frontSnap.overlayX, 0, "front idle overlayX is centered at 0")
+
+                -- Right-facing walk_side uses side-profile cell 32 (row 8 -> v1 = 8/16 = 0.5) & +4px forward anchor
+                anim:SetBaseState("walk")
+                anim:SetFacing(1)
+                local rightSnap = anim:GetRenderSnapshot()
+                T.assertEqual(rightSnap.overlayId, "winter_hat", "walk_side renders winter_hat")
+                T.assertEqual(rightSnap.ov1, 8 / 16, "walk_side resolves side-profile cell 32 (row 8)")
+                T.assertTrue(rightSnap.ou1 < rightSnap.ou2, "facing right keeps side-profile UVs unflipped")
+                T.assertEqual(rightSnap.overlayX, 4, "facing right shifts worn hat +4px onto side-profile head")
+
+                -- Left-facing walk_side mirrors UVs (ou1 > ou2) and negates overlayX to -4px
+                anim:SetFacing(-1)
+                local leftSnap = anim:GetRenderSnapshot()
+                T.assertEqual(leftSnap.ov1, 8 / 16, "facing left still uses side-profile cell 32")
+                T.assertTrue(leftSnap.ou1 > leftSnap.ou2, "facing left mirrors cosmetic UVs horizontally")
+                T.assertEqual(leftSnap.overlayX, -4, "facing left shifts worn hat -4px onto left-facing head")
+            end,
+        },
     })
 
 end

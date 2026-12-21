@@ -233,6 +233,8 @@ function Animator.Create(opts)
         local overlaySize = def.overlaySize
         local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
 
+        local isSideRow = (def.anim == "walk_side" or def.anim == "sit_side" or def.anim == "work_side" or def.anim == "fly_side")
+
         -- Pinned cross-slot combat cosmetic override (e.g. wearing Conqueror's Crown or Champion's Halo in combat, #319)
         local appliedCosmetic = false
         if self.stage ~= "egg" and type(reactionId) == "string" and string.sub(reactionId, 1, 7) == "combat_" then
@@ -240,13 +242,13 @@ function Animator.Create(opts)
             if combatChoice ~= "auto" and combatChoice ~= "none" then
                 local cosDef = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(combatChoice) or nil
                 if cosDef and not cosDef.combatReaction and ns.Assets and ns.Assets.GetCosmeticTexCoords then
-                    local cTex, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords(cosDef.id)
+                    local cTex, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords(cosDef.id, isSideRow, flipX)
                     if cTex then
                         activeOverlayId = cosDef.id
                         ovTex, ou1, ou2, ov1, ov2 = cTex, cu1, cu2, cv1, cv2
                         overlayMode = "worn"
-                        overlayX = cosDef.overlayX or 0
-                        overlayY = cosDef.overlayY or 0
+                        overlayX = isSideRow and (cosDef.sideOverlayX or 4) or (cosDef.overlayX or 0)
+                        overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
                         overlaySize = cosDef.overlaySize
                         appliedCosmetic = true
                     end
@@ -264,13 +266,13 @@ function Animator.Create(opts)
             local equippedId = ns.Store and ns.Store.GetEquippedCosmetic and ns.Store.GetEquippedCosmetic() or nil
             local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
             if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
-                local cTex, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords(cosDef.id)
+                local cTex, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords(cosDef.id, isSideRow, flipX)
                 if cTex then
                     activeOverlayId = cosDef.id
                     ovTex, ou1, ou2, ov1, ov2 = cTex, cu1, cu2, cv1, cv2
                     overlayMode = "worn"
-                    overlayX = cosDef.overlayX or 0
-                    overlayY = cosDef.overlayY or 0
+                    overlayX = isSideRow and (cosDef.sideOverlayX or 4) or (cosDef.overlayX or 0)
+                    overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
                     overlaySize = cosDef.overlaySize
                     appliedCosmetic = true
                 end
@@ -278,7 +280,11 @@ function Animator.Create(opts)
         end
 
         if not appliedCosmetic and activeOverlayId then
-            ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(activeOverlayId)
+            ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(activeOverlayId, overlayMode == "worn" and flipX or false)
+        end
+
+        if overlayMode == "worn" and flipX then
+            overlayX = -overlayX
         end
 
         local ovAlpha = 1.0
