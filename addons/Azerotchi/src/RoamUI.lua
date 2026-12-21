@@ -75,6 +75,7 @@ local REACTION_BUBBLES = {
 local roamFrame = nil
 local petTex = nil
 local overlayTex = nil
+local portalTex = nil
 local bubbleFrame = nil
 local bubbleText = nil
 local animator = nil
@@ -83,6 +84,7 @@ local renderedPetId = nil
 local state = {
     initialized = false,
     uncontained = false,
+    portal = nil,
     pendingDungeonClear = false,
     calmSince = nil,
     posX = 480,
@@ -398,6 +400,11 @@ local function buildRoamFrame()
         f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
+    portalTex = f:CreateTexture(nil, "BORDER")
+    portalTex:SetSize(56, 56)
+    portalTex:SetPoint("CENTER", f, "CENTER", 0, 0)
+    portalTex:Hide()
+
     petTex = f:CreateTexture(nil, "ARTWORK")
     petTex:SetSize(64, 64)
     petTex:SetPoint("CENTER", f, "CENTER", 0, 0)
@@ -491,18 +498,41 @@ function RoamUI.LetOut(manual)
     state.walking = true
     state.phaseRemaining = 4.0
     state.perchRemaining = PERCH_STAY_SECONDS
+    state.portal = {
+        dir = "out",
+        elapsed = 0,
+        duration = 0.55,
+    }
+    if petTex and petTex.SetAlpha then
+        petTex:SetAlpha(1)
+    end
+    if portalTex then
+        local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords("portal_1")
+        if pTex then
+            portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+            portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
+        end
+        portalTex:SetSize(28, 28)
+        if portalTex.SetAlpha then portalTex:SetAlpha(0.9) end
+        portalTex:Show()
+    end
     if roamFrame then
         applyRoamPosition()
         roamFrame:Show()
     end
     RoamUI.Refresh()
     syncShellVisibility()
+    if ns.ShellUI and ns.ShellUI.PlayPortalEffect then
+        ns.ShellUI.PlayPortalEffect("out")
+    end
+    if ns.Sound then
+        ns.Sound.Play("portal_out", { manual = manual == true, cooldownKey = "portal_out" })
+    end
     local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
     if persistent then
         RoamUI.TriggerReaction(persistent, 0)
     elseif manual then
         RoamUI.TriggerReaction("wave", 2.5)
-        if ns.Sound then ns.Sound.PlayVoice("hop", { manual = true }) end
     end
     return true, nil
 end
@@ -524,8 +554,36 @@ function RoamUI.Contain(reason, now)
     if bubbleFrame then
         bubbleFrame:Hide()
     end
-    if roamFrame then
-        roamFrame:Hide()
+    local playPortalReturn = wasOut and roamFrame ~= nil and reason ~= "no_pet" and reason ~= "egg"
+    if playPortalReturn then
+        -- Redraw after ClearReaction so transient reaction overlays (e.g. wave) clear immediately
+        -- while any equipped cosmetic stays aligned and fades smoothly with the pet.
+        if animator and petTex then
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+        end
+        state.portal = {
+            dir = "in",
+            elapsed = 0,
+            duration = 0.50,
+        }
+        if portalTex then
+            local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords("portal_1")
+            if pTex then
+                portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
+            end
+            portalTex:SetSize(32, 32)
+            if portalTex.SetAlpha then portalTex:SetAlpha(0.95) end
+            portalTex:Show()
+        end
+    else
+        state.portal = nil
+        if portalTex then portalTex:Hide() end
+        if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+        if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
+        if roamFrame then
+            roamFrame:Hide()
+        end
     end
     if reason == "combat" then
         state.calmSince = nil
@@ -534,6 +592,12 @@ function RoamUI.Contain(reason, now)
     end
     if wasOut then
         syncShellVisibility()
+        if playPortalReturn and ns.ShellUI and ns.ShellUI.PlayPortalEffect then
+            ns.ShellUI.PlayPortalEffect("in")
+        end
+        if playPortalReturn and ns.Sound then
+            ns.Sound.Play("portal_in", { manual = (reason == "manual"), cooldownKey = "portal_in" })
+        end
         local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
         if persistent and ns.ShellUI then
             ns.ShellUI.TriggerReaction(persistent, 0)
@@ -640,10 +704,59 @@ function RoamUI.ClearReactionIf(expectedReaction, persistentOnly)
     end
 end
 
+local function stepPortalVisual(dt)
+    if not state.portal then
+        return false
+    end
+    state.portal.elapsed = state.portal.elapsed + dt
+    local t = state.portal.elapsed / state.portal.duration
+    local dir = state.portal.dir
+    if t >= 1 then
+        state.portal = nil
+        if portalTex then portalTex:Hide() end
+        if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+        if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
+        if dir == "in" and not state.uncontained and roamFrame then
+            roamFrame:Hide()
+        end
+        return dir == "in"
+    end
+    if portalTex then
+        local pFrame = (math.floor(state.portal.elapsed * 10) % 2 == 0) and "portal_1" or "portal_2"
+        local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
+        if pTex then
+            portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+            portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
+        end
+        local scaleFrac = (t < 0.22) and (t / 0.22) or ((t > 0.74) and ((1 - t) / 0.26) or 1.0)
+        local sz = math.max(18, math.floor(72 * scaleFrac + 0.5))
+        portalTex:SetSize(sz, sz)
+        if portalTex.SetAlpha then
+            portalTex:SetAlpha(math.max(0.2, scaleFrac))
+        end
+        portalTex:Show()
+    end
+    local petAlpha = (dir == "in") and math.max(0, 1 - t) or math.min(1, 0.25 + (t * 0.75))
+    if petTex and petTex.SetAlpha then
+        petTex:SetAlpha(petAlpha)
+    end
+    if overlayTex and overlayTex.SetAlpha then
+        overlayTex:SetAlpha(petAlpha)
+    end
+    return dir == "in"
+end
+
 ---@param dt number
 function RoamUI.Step(dt)
+    if state.portal and not state.uncontained then
+        stepPortalVisual(dt)
+        return
+    end
     if not state.uncontained or not animator or not roamFrame then
         return
+    end
+    if state.portal then
+        stepPortalVisual(dt)
     end
     local allowed, reason = RoamUI.CanLeaveShell()
     if not allowed then
@@ -816,6 +929,11 @@ end
 ---@return AzerotchiAnimatorInstance?
 function RoamUI.GetAnimator()
     return animator
+end
+
+---@return boolean
+function RoamUI.IsPortalActive()
+    return state.portal ~= nil
 end
 
 ---@return number

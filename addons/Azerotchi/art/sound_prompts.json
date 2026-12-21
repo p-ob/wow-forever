@@ -39,6 +39,18 @@
       "prompt": "Cozy warm wood campfire crackling softly with gentle popping embers, World of Warcraft cooking campfire ambience, brief comforting foley"
     },
     {
+      "id": "portal_out",
+      "duration": 0.85,
+      "influence": 0.65,
+      "prompt": "Crisp brief World of Warcraft arcane mage teleport swoosh, airy rushing magical vortex whoosh opening with a clean soft resonant arcane pop, no chimes, no music, dry isolated fantasy RPG sound effect"
+    },
+    {
+      "id": "portal_in",
+      "duration": 0.85,
+      "influence": 0.65,
+      "prompt": "Brief warm World of Warcraft arcane portal closing whoosh, soft inward vacuum vortex pull fading into a gentle muted arcane thump, no chimes, no music, dry isolated fantasy RPG sound effect"
+    },
+    {
       "id": "voice_gryphon_happy",
       "duration": 0.9,
       "influence": 0.6,

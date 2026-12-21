@@ -3372,5 +3372,70 @@ return function(T)
                 _G.IsResting = nil
             end,
         },
+        {
+            name = "synchronized roam portals & portal_out/portal_in SFX (#316, #317)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Sound.ResetThrottleForTest()
+                ns.Hooks.ResetStateForTest()
+                ns.ShellUI.Init()
+                ns.RoamUI.Init()
+
+                local played = {}
+                _G.PlaySoundFile = function(path)
+                    played[#played + 1] = path
+                    return true
+                end
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 1000)
+                pet.stage = "baby"
+                pet.species = "gryphon"
+                ns.ShellUI.Show()
+
+                -- Portal overlay UV coords exist
+                local pTex1, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("portal_1")
+                local pTex2 = ns.Assets.GetOverlayTexCoords("portal_2")
+                T.assertEqual(pTex1, ns.Assets.TEXTURES.overlays, "portal_1 uses overlays.tga")
+                T.assertEqual(pTex2, ns.Assets.TEXTURES.overlays, "portal_2 uses overlays.tga")
+                T.assertTrue(u2 > u1 and v2 > v1, "portal_1 has valid UV bounds")
+
+                -- Manual LetOut opens synchronized portals on both ShellUI & RoamUI and plays portal_out.mp3
+                local ok = ns.RoamUI.LetOut(true)
+                T.assertTrue(ok, "LetOut succeeds for hatched pet")
+                T.assertTrue(ns.RoamUI.IsPortalActive(), "RoamUI portal active on LetOut")
+                T.assertTrue(ns.ShellUI.IsPortalActive(), "ShellUI portal active on LetOut")
+                T.assertEqual(played[#played], ns.Sound.FILES.portal_out, "LetOut plays portal_out.mp3")
+
+                -- Stepping RoamUI finishes the 'out' portal cleanly
+                ns.RoamUI.Step(0.6)
+                T.assertFalse(ns.RoamUI.IsPortalActive(), "RoamUI 'out' portal finishes cleanly")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "companion remains uncontained after portal finishes")
+
+                -- Manual Contain marks uncontained=false immediately, opens synchronized return portals, plays portal_in.mp3
+                ns.RoamUI.Contain("manual", 1010)
+                T.assertFalse(ns.RoamUI.IsUncontained(), "Contain marks companion contained immediately")
+                T.assertTrue(ns.RoamUI.IsPortalActive(), "RoamUI return portal active while exiting")
+                T.assertTrue(ns.ShellUI.IsPortalActive(), "ShellUI return portal active on arrival")
+                T.assertEqual(played[#played], ns.Sound.FILES.portal_in, "manual Contain plays portal_in.mp3")
+
+                -- Stepping RoamUI finishes the 'in' portal and hides roamFrame
+                local roamFrame = _G.AzerotchiRoamFrame
+                T.assertTrue(roamFrame:IsShown(), "roamFrame stays visible during brief portal-in animation")
+                ns.RoamUI.Step(0.6)
+                T.assertFalse(ns.RoamUI.IsPortalActive(), "RoamUI return portal finishes cleanly")
+                T.assertFalse(roamFrame:IsShown(), "roamFrame hides once return portal finishes")
+
+                -- Combat containment respects quietInCombat (silent portal_in during combat)
+                ns.RoamUI.LetOut(true)
+                ns.RoamUI.Step(0.6)
+                local countBeforeCombat = #played
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                ns.RoamUI.OnCombatStart(1020)
+                T.assertFalse(ns.RoamUI.IsUncontained(), "combat auto-contains companion")
+                T.assertTrue(ns.RoamUI.IsPortalActive(), "combat return still plays visual portal")
+                T.assertEqual(#played, countBeforeCombat, "combat return suppresses portal_in.mp3 under quietInCombat")
+            end,
+        },
     })
 end

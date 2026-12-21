@@ -32,6 +32,9 @@ local petTex = nil
 local overlayTex = nil
 local tumbleweedTex = nil
 local tumbleClock = 0
+local portalTex = nil
+local shellPortal = nil
+local PORTAL_DURATION = 0.55
 local emptyAdoptBtn = nil
 local nameText = nil
 local stageText = nil
@@ -41,6 +44,19 @@ local pipEnergy = nil
 local pipMood = nil
 local badgeIconTex = nil
 local badgeLabel = nil
+
+local function clearShellPortal()
+    shellPortal = nil
+    if portalTex then
+        portalTex:Hide()
+    end
+    if petTex and petTex.SetAlpha then
+        petTex:SetAlpha(1)
+    end
+    if overlayTex and overlayTex.SetAlpha then
+        overlayTex:SetAlpha(1)
+    end
+end
 
 ---@param value number
 ---@return number r, number g, number b
@@ -608,6 +624,11 @@ local function buildShellFrame()
     petTex:SetSize(56, 56)
     petTex:SetPoint("CENTER", screen, "CENTER", 0, 2)
 
+    portalTex = screen:CreateTexture(nil, "BORDER")
+    portalTex:SetSize(52, 52)
+    portalTex:SetPoint("CENTER", screen, "CENTER", 0, 4)
+    portalTex:Hide()
+
     overlayTex = screen:CreateTexture(nil, "OVERLAY")
     overlayTex:SetSize(26, 26)
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
@@ -789,6 +810,35 @@ local function buildShellFrame()
                 animator:TriggerReaction(persistent, 0)
             end
         end
+        if shellPortal and portalTex then
+            shellPortal.elapsed = shellPortal.elapsed + dt
+            local t = shellPortal.elapsed / shellPortal.duration
+            if t >= 1 then
+                shellPortal = nil
+                portalTex:Hide()
+                if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+                if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
+            else
+                local pFrame = (math.floor(shellPortal.elapsed * 10) % 2 == 0) and "portal_1" or "portal_2"
+                local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
+                if pTex then
+                    portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                    portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
+                end
+                local scaleFrac = (t < 0.22) and (t / 0.22) or ((t > 0.74) and ((1 - t) / 0.26) or 1.0)
+                local sz = math.max(16, math.floor(66 * scaleFrac + 0.5))
+                portalTex:SetSize(sz, sz)
+                if portalTex.SetAlpha then
+                    portalTex:SetAlpha(math.max(0.2, scaleFrac))
+                end
+                portalTex:Show()
+                if shellPortal.dir == "in" then
+                    local petAlpha = math.min(1, 0.25 + (t * 0.75))
+                    if petTex and petTex.SetAlpha then petTex:SetAlpha(petAlpha) end
+                    if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(petAlpha) end
+                end
+            end
+        end
         if not roamHidden then
             local snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26)
             local wantBg = (snap and snap.backdrop) or currentBackdrop
@@ -799,6 +849,10 @@ local function buildShellFrame()
                 screenBgTex:SetTexCoord(u1, u2, v1, v2)
             end
         end
+    end)
+
+    f:SetScript("OnHide", function()
+        clearShellPortal()
     end)
 
     f:Hide()
@@ -991,6 +1045,7 @@ end
 
 function ShellUI.Hide()
     userHidden = true
+    clearShellPortal()
     ShellUI.HideContextMenu()
     if shellFrame then shellFrame:Hide() end
     if badgeFrame then badgeFrame:Hide() end
@@ -1010,6 +1065,33 @@ function ShellUI.Toggle()
     else
         ShellUI.Show()
     end
+end
+
+---@param direction "out"|"in"
+function ShellUI.PlayPortalEffect(direction)
+    if not portalTex or not shellFrame or (shellFrame.IsShown and not shellFrame:IsShown()) then
+        return
+    end
+    shellPortal = {
+        dir = (direction == "in") and "in" or "out",
+        elapsed = 0,
+        duration = PORTAL_DURATION,
+    }
+    local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords("portal_1")
+    if pTex then
+        portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+        portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
+    end
+    portalTex:SetSize(24, 24)
+    if portalTex.SetAlpha then
+        portalTex:SetAlpha(0.85)
+    end
+    portalTex:Show()
+end
+
+---@return boolean
+function ShellUI.IsPortalActive()
+    return shellPortal ~= nil
 end
 
 ---@param hidden boolean
@@ -1046,6 +1128,7 @@ function ShellUI.Refresh()
         end
         if petTex then petTex:Hide() end
         if overlayTex then overlayTex:Hide() end
+        clearShellPortal()
         if emptyAdoptBtn then emptyAdoptBtn:Show() end
         if tumbleweedTex then tumbleweedTex:Show() end
         if nameText then nameText:SetText("") end
