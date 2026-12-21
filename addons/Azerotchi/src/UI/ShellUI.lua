@@ -28,6 +28,8 @@ local inCombatState = false
 local combatFadeAlpha = 0.35
 
 local screenBgTex = nil
+local shellTex = nil
+local badgeAccentTex = nil
 ---@type AzerotchiSkyRendererInstance?
 local skyRenderer = nil
 local petTex = nil
@@ -516,6 +518,12 @@ local function buildBadgeFrame()
 
     ns.ThemeUI.ApplyPanelChrome(f, { rivets = false })
 
+    badgeAccentTex = f:CreateTexture(nil, "OVERLAY")
+    badgeAccentTex:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -2)
+    badgeAccentTex:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+    badgeAccentTex:SetHeight(2)
+    badgeAccentTex:SetColorTexture(0.78, 0.59, 0.23, 0.95)
+
     badgeIconTex = f:CreateTexture(nil, "ARTWORK")
     badgeIconTex:SetSize(24, 24)
     badgeIconTex:SetPoint("LEFT", f, "LEFT", 7, 0)
@@ -616,9 +624,10 @@ local function buildShellFrame()
         end
     end)
 
-    local shellTex = f:CreateTexture(nil, "BACKGROUND")
+    shellTex = f:CreateTexture(nil, "BACKGROUND")
     shellTex:SetAllPoints(f)
     shellTex:SetTexture(ns.Assets.TEXTURES.shell)
+    f._shellTex = shellTex
 
     -- Recessed pixel screen container
     local screen = CreateFrame("Frame", nil, f)
@@ -1136,6 +1145,16 @@ function ShellUI.Refresh()
     end
     applyDayNightLighting(displayedBackdrop or currentBackdrop)
     local pet = ns.Store.GetActivePet()
+    if ns.Assets and ns.Assets.GetShellFinishDef then
+        local finishId = (pet and ns.Store.GetEquippedShellFinish) and ns.Store.GetEquippedShellFinish(pet) or "bronze"
+        local sfDef = ns.Assets.GetShellFinishDef(finishId)
+        if shellTex then
+            shellTex:SetTexture(sfDef.texture)
+        end
+        if badgeAccentTex and sfDef.badgeBorder then
+            badgeAccentTex:SetColorTexture(sfDef.badgeBorder[1], sfDef.badgeBorder[2], sfDef.badgeBorder[3], 0.95)
+        end
+    end
     if not pet then
         renderedPetId = nil
         for i = 1, #careButtons do

@@ -4,7 +4,6 @@
 ---@alias AzerotchiStage "egg"|"baby"|"adult"
 ---@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
----@alias AzerotchiWeightCategory "combat"|"fishing"|"questing"|"travel"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"portal_1"|"portal_2"
@@ -20,9 +19,19 @@
 ---@alias AzerotchiOverlayMode "corner"|"worn"|"scene"
 ---@alias AzerotchiLogKind "milestone"|"mood"|"care"|"world"
 ---@alias AzerotchiLogFilter "all"|"milestone"|"mood_care"|"world"
----@alias AzerotchiCosmeticSlot "casual"|"combat"|"any"
+---@alias AzerotchiCosmeticSlot "casual"|"combat"|"any"|"shell"
+---@alias AzerotchiShellFinishId "bronze"|"stormwind"|"orgrimmar"|"dalaran"|"emerald"
+
+---@class AzerotchiShellFinishDef
+---@field id AzerotchiShellFinishId
+---@field name string
+---@field desc string
+---@field texture string
+---@field cosmeticId? AzerotchiCosmeticId
+---@field badgeBorder number[]
+---@field badgeBg number[]
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
----@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|AzerotchiStarterCombatId
+---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
 ---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetEvolved"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnAnnoyed"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
@@ -84,6 +93,7 @@
 ---@field stats? AzerotchiPetStats
 ---@field equippedCosmetic? AzerotchiCosmeticId
 ---@field equippedCombatCosmetic? AzerotchiCombatCosmeticChoice
+---@field equippedShellFinish? AzerotchiShellFinishId
 
 ---@class AzerotchiTickResult
 ---@field elapsed number
@@ -255,6 +265,9 @@ AzerotchiDB = nil
 ---@field SetEquippedCosmetic fun(cosmeticId?: AzerotchiCosmeticId, pet?: AzerotchiPet): boolean
 ---@field GetEquippedCombatCosmetic fun(pet?: AzerotchiPet): AzerotchiCombatCosmeticChoice
 ---@field SetEquippedCombatCosmetic fun(choice?: AzerotchiCombatCosmeticChoice, pet?: AzerotchiPet): boolean
+---@field IsShellFinishUnlocked fun(finishId?: AzerotchiShellFinishId): boolean
+---@field GetEquippedShellFinish fun(pet?: AzerotchiPet): AzerotchiShellFinishId
+---@field SetEquippedShellFinish fun(finishId?: AzerotchiShellFinishId, pet?: AzerotchiPet): boolean
 ---@field Reset fun(now?: number): AzerotchiDB
 
 ---@class AzerotchiCommandsModule
@@ -350,6 +363,8 @@ AzerotchiDB = nil
 ---@field OVERLAY_CELLS table<AzerotchiOverlayId, integer>
 ---@field BACKDROP_CELLS table<AzerotchiBackdropId, { col: integer, row: integer }>
 ---@field BACKDROP_CATALOG AzerotchiBackdropInfo[]
+---@field SHELL_FINISHES AzerotchiShellFinishDef[]
+---@field GetShellFinishDef fun(finishId?: AzerotchiShellFinishId): AzerotchiShellFinishDef
 ---@field OUTDOOR_BACKDROPS table<AzerotchiBackdropId, boolean>
 ---@field FIREFLY_BACKDROPS table<AzerotchiBackdropId, boolean>
 ---@field DIEL_TRANSITION_SECONDS number
@@ -584,6 +599,7 @@ AzerotchiDB = nil
 ---@field cell? integer
 ---@field overlayId? AzerotchiOverlayId
 ---@field combatReaction? AzerotchiReactionId
+---@field shellFinishId? AzerotchiShellFinishId
 ---@field starter? boolean
 ---@field overlayX? number
 ---@field overlayY? number
@@ -608,15 +624,15 @@ AzerotchiDB = nil
 ---@field GetCosmeticDef fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiCosmeticDef?
 ---@field GetByCosmetic fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiMilestoneDef?
 ---@field GetCombatByReaction fun(reactionId?: AzerotchiReactionId): AzerotchiCosmeticDef?
----@field ListForSlot fun(slot: "casual"|"combat"): AzerotchiMilestoneDef[]
+---@field ListForSlot fun(slot: "casual"|"combat"|"shell"): AzerotchiMilestoneDef[]
 ---@field GetProgress fun(milestoneDef: AzerotchiMilestoneDef, pet?: AzerotchiPet): integer, integer
 ---@field EvaluateAll fun(pet?: AzerotchiPet, now?: number, charKey?: string): integer
 ---@field RegisterSubscribers fun()
 
 ---@class AzerotchiWardrobeUIModule
 ---@field Init fun()
----@field SetMode fun(mode: "casual"|"combat")
----@field GetMode fun(): "casual"|"combat"
+---@field SetMode fun(mode: "casual"|"combat"|"shell")
+---@field GetMode fun(): "casual"|"combat"|"shell"
 ---@field SetScrollOffset fun(offset: integer)
 ---@field GetScrollOffset fun(): integer
 ---@field SetPage fun(page: integer)
