@@ -185,6 +185,10 @@ local state = {
     mirrorStartedAt = nil,
     mirrorHoldUntil = nil,
     pendingMirrorReaction = nil,
+    openProfessionName = nil,
+    craftReaction = nil,
+    craftStartedAt = nil,
+    craftHoldUntil = nil,
     atCampfire = false,
     onTaxi = false,
     onBoat = false,
@@ -528,6 +532,98 @@ function Hooks.RefreshCombatLoadout()
     return state.combatLoadout
 end
 
+---@param name string
+---@return AzerotchiReactionId? reactionId
+---@return string? label
+---@return string? reason
+local function matchProfessionText(name)
+    local lower = string.lower(name)
+    if string.find(lower, "blacksmith", 1, true)
+        or string.find(lower, "mining", 1, true)
+        or string.find(lower, "smelt", 1, true)
+    then
+        return "craft_smith", "Blacksmithing", "Hammered away at the anvil"
+    elseif string.find(lower, "tailor", 1, true)
+        or string.find(lower, "leatherwork", 1, true)
+        or string.find(lower, "first aid", 1, true)
+        or string.find(lower, "skinning", 1, true)
+        or string.find(lower, "bandage", 1, true)
+    then
+        return "craft_tailor", "Tailoring", "Stitched up something cozy"
+    elseif string.find(lower, "alchem", 1, true)
+        or string.find(lower, "herbal", 1, true)
+        or string.find(lower, "herb gathering", 1, true)
+    then
+        return "craft_alchemy", "Alchemy", "Brewed a bubbling concoction"
+    elseif string.find(lower, "cook", 1, true) then
+        return "craft_cooking", "Cooking", "Simmered a hearty dish"
+    elseif string.find(lower, "engineer", 1, true)
+        or string.find(lower, "jewelcraft", 1, true)
+        or string.find(lower, "prospecting", 1, true)
+    then
+        return "craft_engineer", "Engineering", "Tinkered with brass gears"
+    elseif string.find(lower, "enchant", 1, true)
+        or string.find(lower, "inscript", 1, true)
+        or string.find(lower, "milling", 1, true)
+        or string.find(lower, "runeforg", 1, true)
+    then
+        return "craft_enchant", "Enchanting", "Wove arcane runes"
+    end
+    return nil, nil, nil
+end
+
+---Resolves a profession crafting/gathering reaction from recipe spellID, open profession name, or spell name (secret-safe).
+---@param spellID? any
+---@param profNameOverride? any
+---@param spellNameOverride? any
+---@return AzerotchiReactionId? reactionId
+---@return string? label
+---@return string? reason
+function Hooks.ResolveProfessionCategory(spellID, profNameOverride, spellNameOverride)
+    if not isSecret(profNameOverride) and type(profNameOverride) == "string" and profNameOverride ~= "" then
+        local r, l, reason = matchProfessionText(profNameOverride)
+        if r then return r, l, reason end
+    end
+    if not isSecret(spellID) and type(spellID) == "number" and type(C_TradeSkillUI) == "table" and type(C_TradeSkillUI.GetProfessionInfoByRecipeID) == "function" then
+        local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoByRecipeID, spellID)
+        if ok and not isSecret(info) and type(info) == "table" then
+            local pName = info.parentProfessionName or info.professionName
+            if not isSecret(pName) and type(pName) == "string" and pName ~= "" then
+                local r, l, reason = matchProfessionText(pName)
+                if r then return r, l, reason end
+            end
+        end
+    end
+    local sName = nil
+    if not isSecret(spellNameOverride) and type(spellNameOverride) == "string" and spellNameOverride ~= "" then
+        sName = spellNameOverride
+    elseif not isSecret(spellID) and type(spellID) == "number" and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
+        local ok, info = pcall(C_Spell.GetSpellInfo, spellID)
+        if ok and not isSecret(info) and type(info) == "table" and not isSecret(info.name) and type(info.name) == "string" then
+            sName = info.name
+        end
+    end
+    if sName then
+        local r, l, reason = matchProfessionText(sName)
+        if r then return r, l, reason end
+    end
+    return nil, nil, nil
+end
+
+---@return string?
+local function readOpenProfessionName()
+    if type(C_TradeSkillUI) == "table" and type(C_TradeSkillUI.GetBaseProfessionInfo) == "function" then
+        local ok, info = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
+        if ok and not isSecret(info) and type(info) == "table" then
+            local pName = info.parentProfessionName or info.professionName
+            if not isSecret(pName) and type(pName) == "string" and pName ~= "" then
+                return pName
+            end
+        end
+    end
+    return nil
+end
+
 ---@return AzerotchiReactionId
 function Hooks.GetCombatLoadout()
     return state.combatLoadout or "combat_twohand"
@@ -559,6 +655,9 @@ function Hooks.GetPersistentReaction()
     end
     if state.isSwimming and not isEgg then
         return "swimming"
+    end
+    if state.craftReaction and not isEgg then
+        return state.craftReaction
     end
     if state.mirrorReaction and not isEgg then
         return state.mirrorReaction
@@ -1034,6 +1133,12 @@ function Hooks.PollMovement(now, fallNow)
     local ts = now or ns.Store.Now()
     local fallTs = getFallClock(fallNow or now)
 
+    if state.craftHoldUntil and fallTs >= state.craftHoldUntil then
+        state.craftReaction = nil
+        state.craftStartedAt = nil
+        state.craftHoldUntil = nil
+        syncPersistentVisual()
+    end
     if state.mirrorHoldUntil and fallTs >= state.mirrorHoldUntil then
         if state.pendingMirrorReaction then
             state.mirrorReaction = state.pendingMirrorReaction
@@ -1150,6 +1255,9 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.mirrorStartedAt = nil
         state.mirrorHoldUntil = nil
         state.pendingMirrorReaction = nil
+        state.craftReaction = nil
+        state.craftStartedAt = nil
+        state.craftHoldUntil = nil
         local pet = ns.Store.GetActivePet()
         if pet and ns.Events then
             ns.Events.Emit("OnDeath", pet, now)
@@ -1186,18 +1294,81 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         or event == "PLAYER_IS_GLIDING_CHANGED"
     then
         Hooks.PollMovement()
-    elseif event == "UNIT_SPELLCAST_START" then
-        if not isSecret(arg1) and arg1 == "player" and not isSecret(_arg3) and type(_arg3) == "number" and HEARTHSTONE_SPELLS[_arg3] then
-            state.isHearthing = true
-            triggerVisual("hearthstone", 10.0)
+    elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+        state.openProfessionName = readOpenProfessionName()
+    elseif event == "TRADE_SKILL_CLOSE" then
+        state.openProfessionName = nil
+    elseif event == "TRADE_SKILL_CRAFT_BEGIN" then
+        local pet = ns.Store.GetActivePet()
+        if not pet or pet.stage ~= "egg" then
+            local monoTs = getFallClock()
+            local r, label, reason = Hooks.ResolveProfessionCategory(arg1, state.openProfessionName)
+            if r then
+                state.craftReaction = r
+                state.craftStartedAt = monoTs
+                state.craftHoldUntil = nil
+                syncPersistentVisual()
+                if pet and ns.Events then
+                    ns.Events.Emit("OnCrafting", pet, label or "Crafting", reason or "Helped at the workshop", now)
+                end
+            end
         end
-    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" then
-        if state.isHearthing and not isSecret(arg1) and arg1 == "player" then
-            state.isHearthing = false
-            clearVisualIf("hearthstone")
-            local p = Hooks.GetPersistentReaction()
-            if p then
-                triggerVisual(p, 0)
+    elseif event == "UPDATE_TRADESKILL_CAST_STOPPED" then
+        if state.craftReaction then
+            local monoTs = getFallClock()
+            local elapsedCraft = monoTs - (state.craftStartedAt or monoTs)
+            if elapsedCraft >= Hooks.MIRROR_MIN_DURATION_SECONDS then
+                state.craftReaction = nil
+                state.craftStartedAt = nil
+                state.craftHoldUntil = nil
+                syncPersistentVisual()
+            else
+                state.craftHoldUntil = (state.craftStartedAt or monoTs) + Hooks.MIRROR_MIN_DURATION_SECONDS
+            end
+        end
+    elseif event == "UNIT_SPELLCAST_START" then
+        if not isSecret(arg1) and arg1 == "player" and not isSecret(_arg3) and type(_arg3) == "number" then
+            if HEARTHSTONE_SPELLS[_arg3] then
+                state.isHearthing = true
+                triggerVisual("hearthstone", 10.0)
+            else
+                local pet = ns.Store.GetActivePet()
+                if not pet or pet.stage ~= "egg" then
+                    local r, label, reason = Hooks.ResolveProfessionCategory(_arg3)
+                    if r then
+                        local monoTs = getFallClock()
+                        state.craftReaction = r
+                        state.craftStartedAt = monoTs
+                        state.craftHoldUntil = nil
+                        syncPersistentVisual()
+                        if pet and ns.Events then
+                            ns.Events.Emit("OnCrafting", pet, label or "Crafting", reason or "Helped at the workshop", now)
+                        end
+                    end
+                end
+            end
+        end
+    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if not isSecret(arg1) and arg1 == "player" then
+            if state.isHearthing then
+                state.isHearthing = false
+                clearVisualIf("hearthstone")
+                local p = Hooks.GetPersistentReaction()
+                if p then
+                    triggerVisual(p, 0)
+                end
+            end
+            if state.craftReaction then
+                local monoTs = getFallClock()
+                local elapsedCraft = monoTs - (state.craftStartedAt or monoTs)
+                if elapsedCraft >= Hooks.MIRROR_MIN_DURATION_SECONDS then
+                    state.craftReaction = nil
+                    state.craftStartedAt = nil
+                    state.craftHoldUntil = nil
+                    syncPersistentVisual()
+                else
+                    state.craftHoldUntil = (state.craftStartedAt or monoTs) + Hooks.MIRROR_MIN_DURATION_SECONDS
+                end
             end
         end
     elseif event == "MAIL_SHOW" then
@@ -1238,6 +1409,9 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.mirrorStartedAt = nil
         state.mirrorHoldUntil = nil
         state.pendingMirrorReaction = nil
+        state.craftReaction = nil
+        state.craftStartedAt = nil
+        state.craftHoldUntil = nil
         if state.isHearthing then
             state.isHearthing = false
             clearVisualIf("hearthstone")
@@ -1313,6 +1487,12 @@ local HOOK_EVENTS = {
     "UNIT_SPELLCAST_START",
     "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_INTERRUPTED",
+    "UNIT_SPELLCAST_SUCCEEDED",
+    "TRADE_SKILL_SHOW",
+    "TRADE_SKILL_CLOSE",
+    "TRADE_SKILL_DATA_SOURCE_CHANGED",
+    "TRADE_SKILL_CRAFT_BEGIN",
+    "UPDATE_TRADESKILL_CAST_STOPPED",
     "MAIL_SHOW",
     "AUCTION_HOUSE_SHOW",
     "MERCHANT_SHOW",
@@ -1340,6 +1520,15 @@ local HOOK_EVENTS = {
 function Hooks.StepMovementFrame(dt, now, fallNow)
     if state.fallingSince and (type(IsFalling) ~= "function" or IsFalling() ~= true) then
         state.fallingSince = nil
+    end
+    if state.craftHoldUntil then
+        local monoTs = getFallClock(fallNow or now)
+        if monoTs >= state.craftHoldUntil then
+            state.craftReaction = nil
+            state.craftStartedAt = nil
+            state.craftHoldUntil = nil
+            syncPersistentVisual()
+        end
     end
     if state.mirrorHoldUntil then
         local monoTs = getFallClock(fallNow or now)
@@ -1400,6 +1589,10 @@ function Hooks.ResetStateForTest()
     state.mirrorStartedAt = nil
     state.mirrorHoldUntil = nil
     state.pendingMirrorReaction = nil
+    state.openProfessionName = nil
+    state.craftReaction = nil
+    state.craftStartedAt = nil
+    state.craftHoldUntil = nil
     state.atCampfire = false
     state.onTaxi = false
     state.onBoat = false

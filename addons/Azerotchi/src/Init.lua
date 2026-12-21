@@ -300,6 +300,10 @@ local function registerEventSubscribers()
         ns.Store.AddLog(pet, "world", "Explored " .. loc, "Scenic detour", ts, 300)
     end)
 
+    E.On("OnCrafting", function(pet, profLabel, reason, ts)
+        ns.Store.AddLog(pet, "world", "Helped with " .. (profLabel or "Crafting"), reason or "Workshop session", ts, 600)
+    end)
+
     E.On("OnLevelUp", function(pet, level, ts)
         local reason = level and ("Reached Level " .. tostring(level)) or "Ding!"
         ns.Store.AddLog(pet, "milestone", "Celebrated your level up!", reason, ts)

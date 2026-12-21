@@ -47,7 +47,7 @@ Assets.ANIM_ROWS = {
     emote = 7,
 }
 
--- Cell index (0..31) in overlays.tga (4x8 grid of 32x32).
+-- Cell index (0..37) in overlays.tga (4x16 grid of 32x32).
 ---@type table<AzerotchiOverlayId, integer>
 Assets.OVERLAY_CELLS = {
     heart = 0,
@@ -82,6 +82,12 @@ Assets.OVERLAY_CELLS = {
     gear_twohand = 29,
     food_bowl = 30,
     water_bowl = 31,
+    craft_smith = 32,
+    craft_tailor = 33,
+    craft_alchemy = 34,
+    craft_cooking = 35,
+    craft_engineer = 36,
+    craft_enchant = 37,
 }
 
 -- Cell (col, row) in backdrops.tga (4x2 grid of 128x128).
@@ -308,6 +314,90 @@ Assets.REACTIONS = {
         overlayY = 16,
         overlaySize = 36,
     },
+    craft_smith = {
+        anim = "emote",
+        overlay = "craft_smith",
+        motion = "chomp",
+        fps = 6,
+        duration = 0,
+        priority = 21,
+        petOffsetX = -18,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 20,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_tailor = {
+        anim = "emote",
+        overlay = "craft_tailor",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 21,
+        petOffsetX = -18,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 20,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_alchemy = {
+        anim = "emote",
+        overlay = "craft_alchemy",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 21,
+        petOffsetX = -18,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 20,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_cooking = {
+        anim = "emote",
+        overlay = "craft_cooking",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 21,
+        petOffsetX = -18,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 20,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_engineer = {
+        anim = "emote",
+        overlay = "craft_engineer",
+        motion = "chomp",
+        fps = 6,
+        duration = 0,
+        priority = 21,
+        petOffsetX = -18,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 20,
+        overlayY = -10,
+        overlaySize = 36,
+    },
+    craft_enchant = {
+        anim = "emote",
+        overlay = "craft_enchant",
+        motion = "chomp",
+        fps = 5,
+        duration = 0,
+        priority = 21,
+        petOffsetX = -18,
+        petOffsetY = -4,
+        overlayMode = "scene",
+        overlayX = 20,
+        overlayY = -10,
+        overlaySize = 36,
+    },
     hatch = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
     evolve = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
 }
@@ -370,7 +460,7 @@ function Assets.GetOverlayTexCoords(overlayId)
     end
     local col = idx % 4
     local row = math.floor(idx / 4)
-    return Assets.TEXTURES.overlays, col / 4, (col + 1) / 4, row / 8, (row + 1) / 8
+    return Assets.TEXTURES.overlays, col / 4, (col + 1) / 4, row / 16, (row + 1) / 16
 end
 
 ---Returns texture path and UV texcoords for a 128x128 zone backdrop.

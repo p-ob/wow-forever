@@ -708,11 +708,11 @@ function buildBackdrops() {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Expressive Pixel Overlay Icons (128x256 -> 4x8 grid of 32x32)
+// 3. Expressive Pixel Overlay Icons (128x512 -> 4x16 grid of 32x32)
 // ---------------------------------------------------------------------------
 
 function buildOverlays() {
-  const sheet = new Canvas(128, 256);
+  const sheet = new Canvas(128, 512);
   const OUTLINE = hex("#1b1626");
 
   const cell = (idx, drawFn) => {
@@ -1162,6 +1162,120 @@ function buildOverlays() {
     t.rect(12, 11, 1, 1, hex("#ffffff"));
     t.rect(20, 12, 2, 2, hex("#7be3ff"));
     t.rect(16, 9, 1, 2, hex("#d6f5ff"));
+  });
+
+  // 32: craft_smith (Mini wrought-iron anvil + smithing hammer + bright forge sparks)
+  cell(32, (t) => {
+    t.ellipse(16, 28, 12, 2, hex("#1a1410", 140));
+    t.rect(7, 24, 18, 3, hex("#3c404a"));
+    t.rect(11, 20, 10, 4, hex("#4e5461"));
+    t.rect(5, 16, 21, 4, hex("#5e6575"));
+    t.rect(3, 16, 4, 2, hex("#7d8596"));
+    t.rect(6, 15, 19, 2, hex("#9aa3b5"));
+    t.line(18, 13, 27, 6, hex("#8a572f"));
+    t.line(18, 14, 27, 7, hex("#6b3f1d"));
+    t.rect(13, 9, 7, 5, hex("#5e6575"));
+    t.rect(14, 10, 5, 2, hex("#b3bdd1"));
+    t.rect(8, 10, 2, 2, hex("#ffe45c"));
+    t.rect(10, 7, 2, 2, hex("#ff9e2b"));
+    t.rect(6, 12, 1, 2, hex("#fff5b8"));
+    t.rect(22, 12, 2, 2, hex("#ffae2b"));
+  });
+
+  // 33: craft_tailor (Wooden spool of crimson thread + silver needle + folded cloth)
+  cell(33, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 140));
+    t.rect(4, 19, 14, 8, hex("#d8e3f2"));
+    t.rect(5, 20, 12, 6, hex("#eef4fc"));
+    t.rect(5, 23, 12, 1, hex("#b4c5de"));
+    t.rect(16, 13, 10, 2, hex("#8a572f"));
+    t.rect(16, 25, 10, 2, hex("#8a572f"));
+    t.rect(17, 15, 8, 10, hex("#b8252f"));
+    t.rect(18, 16, 6, 8, hex("#e63946"));
+    t.rect(18, 18, 6, 1, hex("#ff7582"));
+    t.rect(18, 21, 6, 1, hex("#ff7582"));
+    t.line(8, 16, 22, 6, hex("#d9e4f5"));
+    t.rect(21, 6, 2, 2, hex("#ffffff"));
+    t.line(22, 8, 27, 11, hex("#e63946"));
+    t.line(27, 11, 25, 16, hex("#e63946"));
+  });
+
+  // 34: craft_alchemy (Bubbling dark-iron cauldron with glowing emerald potion & bubbles)
+  cell(34, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 140));
+    t.rect(8, 25, 3, 3, hex("#2b2e36"));
+    t.rect(21, 25, 3, 3, hex("#2b2e36"));
+    t.ellipse(16, 21, 10, 6, hex("#2b2e36"));
+    t.ellipse(15, 20, 8, 5, hex("#3f4452"));
+    t.rect(11, 19, 3, 3, hex("#60677a"));
+    t.rect(6, 14, 20, 3, hex("#2b2e36"));
+    t.rect(7, 14, 18, 1, hex("#596073"));
+    t.ellipse(16, 14, 8, 2, hex("#2ec45c"));
+    t.ellipse(16, 13, 6, 2, hex("#69f08a"));
+    t.ellipse(12, 9, 2, 2, hex("#52e078"));
+    t.rect(11, 8, 1, 1, hex("#e6ffed"));
+    t.ellipse(19, 7, 3, 3, hex("#3dd167"));
+    t.rect(18, 6, 1, 1, hex("#ffffff"));
+    t.rect(15, 10, 2, 2, hex("#8cffaa"));
+  });
+
+  // 35: craft_cooking (Cast-iron stew pot simmering over glowing embers + savory steam)
+  cell(35, (t) => {
+    t.ellipse(16, 27, 11, 2, hex("#5c2610"));
+    t.rect(9, 25, 4, 2, hex("#ff6e1f"));
+    t.rect(15, 26, 5, 2, hex("#ffae2b"));
+    t.rect(20, 25, 3, 2, hex("#ff5e1a"));
+    t.rect(4, 17, 3, 3, hex("#3c404a"));
+    t.rect(25, 17, 3, 3, hex("#3c404a"));
+    t.rect(6, 16, 20, 9, hex("#343842"));
+    t.rect(7, 17, 18, 7, hex("#4a4f5e"));
+    t.rect(5, 15, 22, 2, hex("#62697a"));
+    t.ellipse(16, 15, 9, 2, hex("#d97828"));
+    t.ellipse(15, 14, 6, 1, hex("#f5b041"));
+    t.line(19, 14, 25, 7, hex("#a36331"));
+    t.line(20, 14, 26, 8, hex("#7d4a22"));
+    t.rect(10, 9, 1, 4, hex("#fff5d6", 180));
+    t.rect(11, 7, 1, 2, hex("#fff5d6", 140));
+    t.rect(15, 8, 1, 4, hex("#fff5d6", 180));
+    t.rect(14, 6, 1, 2, hex("#fff5d6", 140));
+  });
+
+  // 36: craft_engineer (Interlocking brass cogwheels + glowing blue tinker spark)
+  cell(36, (t) => {
+    t.ellipse(16, 28, 11, 2, hex("#1a1410", 130));
+    t.ellipse(13, 19, 8, 8, hex("#8f6524"));
+    t.ellipse(13, 19, 6, 6, hex("#d49e39"));
+    t.ellipse(13, 19, 3, 3, hex("#2b241d"));
+    t.rect(12, 9, 3, 3, hex("#d49e39"));
+    t.rect(12, 26, 3, 3, hex("#8f6524"));
+    t.rect(3, 18, 3, 3, hex("#d49e39"));
+    t.rect(20, 18, 3, 3, hex("#d49e39"));
+    t.ellipse(22, 12, 5, 5, hex("#7d8596"));
+    t.ellipse(22, 12, 3, 3, hex("#b8c2d6"));
+    t.rect(21, 11, 2, 2, hex("#2b241d"));
+    t.rect(21, 5, 2, 2, hex("#b8c2d6"));
+    t.rect(27, 11, 2, 2, hex("#b8c2d6"));
+    t.rect(17, 14, 3, 1, hex("#7be8ff"));
+    t.rect(18, 13, 1, 3, hex("#ffffff"));
+  });
+
+  // 37: craft_enchant (Floating violet runic enchanting crystal + arcane sparkles)
+  cell(37, (t) => {
+    t.ellipse(16, 28, 9, 2, hex("#2c164a", 140));
+    for (let dy = -9; dy <= 9; dy++) {
+      const halfW = Math.max(1, Math.round(7 - Math.abs(dy) * 0.72));
+      t.rect(16 - halfW, 16 + dy, halfW * 2, 1, dy < 0 ? hex("#9b4dff") : hex("#6d28c9"));
+    }
+    for (let dy = -6; dy <= 5; dy++) {
+      const halfW = Math.max(1, Math.round(3.5 - Math.abs(dy) * 0.55));
+      t.rect(15 - halfW, 15 + dy, halfW * 2, 1, dy < 0 ? hex("#d5a6ff") : hex("#b575ff"));
+    }
+    t.rect(14, 11, 2, 3, hex("#ffffff"));
+    t.rect(6, 11, 3, 1, hex("#ffe45c"));
+    t.rect(7, 10, 1, 3, hex("#ffffff"));
+    t.rect(23, 18, 3, 1, hex("#7be8ff"));
+    t.rect(24, 17, 1, 3, hex("#ffffff"));
+    t.rect(8, 22, 2, 2, hex("#e3a6ff"));
   });
 
   return sheet;
