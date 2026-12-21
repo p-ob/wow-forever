@@ -3026,11 +3026,28 @@ return function(T)
                 T.assertEqual(mf._rows[1].def.id, "are_we_there_yet", "only visible Poor milestone shown before secrets are discovered")
                 T.assertEqual(mf._rows[2].def, nil, "locked hidden Poor milestones are concealed in MilestonesUI")
 
-                -- Discovering Frequent Flyer (5 glides) bumps both unlocked & total and logs Secret discovery
+                -- Discovering Frequent Flyer via real PollMovement glide landings (5th landing unlocks with numeric timestamp)
+                ns.Hooks.ResetStateForTest()
+                local glidingNow = false
+                local fallingNow = false
+                _G.C_PlayerInfo = { GetGlidingInfo = function() return glidingNow end }
+                _G.IsFalling = function() return fallingNow end
                 for i = 1, 5 do
-                    ns.Events.Emit("OnGliding", pet, 1100 + i)
+                    glidingNow = true
+                    fallingNow = true
+                    ns.Hooks.PollMovement(1100 + (i * 10))
+                    if i < 5 then
+                        T.assertFalse(ns.Store.IsMilestoneUnlocked("frequent_flyer"), "takeoff #" .. i .. " does not unlock Frequent Flyer")
+                    end
+                    glidingNow = false
+                    fallingNow = false
+                    ns.Hooks.PollMovement(1105 + (i * 10))
                 end
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("frequent_flyer"), "Frequent Flyer unlocks after 5 glides")
+                _G.C_PlayerInfo = nil
+                _G.IsFalling = nil
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("frequent_flyer"), "Frequent Flyer unlocks on 5th confirmed glide landing")
+                local ffRec = ns.Store.GetMilestoneRecord("frequent_flyer")
+                T.assertEqual(ffRec and ffRec.unlockedAt, 1155, "Frequent Flyer records exact numeric landing timestamp")
                 local u1, t1 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(t1, t0 + 1, "discovering a hidden milestone increments visible total by 1")
                 T.assertTrue(u1 >= 1, "unlocked count increments")
@@ -3045,10 +3062,9 @@ return function(T)
                 end
                 T.assertTrue(sawSecretLog, "Pet Journal logs Secret milestone discovery")
 
-                -- Discovering a hidden Poor milestone reveals it in MilestonesUI with Secret tag
+                -- Discovering a hidden Poor milestone immediately refreshes the already-open MilestonesUI without re-filtering
                 ns.Events.Emit("OnAnnoyed", pet, "Too many pokes", 1200)
-                ns.MilestonesUI.SetRarityFilter("poor")
-                T.assertNotNil(mf._rows[2].def, "discovered hidden Poor milestone now appears in MilestonesUI")
+                T.assertNotNil(mf._rows[2].def, "discovered hidden Poor milestone live-refreshes into open MilestonesUI")
                 local foundSecretTag = false
                 for r = 1, 2 do
                     if mf._rows[r].def and mf._rows[r].def.id == "personal_space" then

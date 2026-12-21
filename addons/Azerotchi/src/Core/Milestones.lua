@@ -788,32 +788,7 @@ Milestones.CATALOG = {
             return count
         end,
     },
-    -- Legendary (Aspirational Account Prestige)
-    {
-        id = "the_insane",
-        name = "The Insane (Companion Edition)",
-        category = "Prestige",
-        rarity = "legendary",
-        desc = "Earn 30 milestones across your account.",
-        target = 30,
-        iconOverlay = "confetti",
-        evaluator = function()
-            if not (ns.Store and ns.Store.GetUnlockedMilestoneCount) then return 0 end
-            local unlocked = ns.Store.GetUnlockedMilestoneCount()
-            return unlocked or 0
-        end,
-    },
-    {
-        id = "full_menagerie",
-        name = "Gotta Hatch 'Em All",
-        category = "Menagerie",
-        rarity = "legendary",
-        desc = "Raise all 11 Azerotchi species to Adult across your account.",
-        target = 11,
-        iconOverlay = "badge_egg",
-        evaluator = countAccountAdultSpecies,
-    },
-    -- Additional Secret / Hidden Milestones (#340)
+    -- Additional Secret / Hidden Milestones (#340) — placed before meta-count milestones like The Insane
     {
         id = "serial_booper",
         name = "Serial Booper",
@@ -846,6 +821,31 @@ Milestones.CATALOG = {
         target = 5,
         statKey = "glides",
         iconOverlay = "wind",
+    },
+    -- Legendary (Aspirational Account Prestige)
+    {
+        id = "the_insane",
+        name = "The Insane (Companion Edition)",
+        category = "Prestige",
+        rarity = "legendary",
+        desc = "Earn 30 milestones across your account.",
+        target = 30,
+        iconOverlay = "confetti",
+        evaluator = function()
+            if not (ns.Store and ns.Store.GetUnlockedMilestoneCount) then return 0 end
+            local unlocked = ns.Store.GetUnlockedMilestoneCount()
+            return unlocked or 0
+        end,
+    },
+    {
+        id = "full_menagerie",
+        name = "Gotta Hatch 'Em All",
+        category = "Menagerie",
+        rarity = "legendary",
+        desc = "Raise all 11 Azerotchi species to Adult across your account.",
+        target = 11,
+        iconOverlay = "badge_egg",
+        evaluator = countAccountAdultSpecies,
     },
 }
 
@@ -1176,8 +1176,10 @@ function Milestones.RegisterSubscribers()
         bumpAndCheck(pet, "falls", 1, ts)
     end)
 
-    E.On("OnGliding", function(pet, ts)
-        bumpAndCheck(pet, "glides", 1, ts)
+    E.On("OnLanding", function(pet, isTaxi, ts)
+        if not isTaxi then
+            bumpAndCheck(pet, "glides", 1, ts)
+        end
     end)
 
     E.On("OnDeath", function(pet, ts)
