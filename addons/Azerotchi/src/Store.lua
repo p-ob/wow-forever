@@ -69,7 +69,6 @@ end
 ---@return AzerotchiSettings
 local function defaultSettings()
     return {
-        sharedPet = false,
         containedOnly = false,
         autoContainInCombat = true,
         calmCooldownSec = 180,
@@ -100,7 +99,6 @@ local function defaultDB()
         settings = defaultSettings(),
         pets = {},
         petOrder = {},
-        sharedPetId = nil,
         lastActivePetId = nil,
         activeByChar = {},
         discoveredBackdrops = { forest = 1 },
@@ -166,6 +164,41 @@ local function normalizeDB(db)
     end
     if type(db.activeByChar) ~= "table" then
         db.activeByChar = {}
+    end
+    -- Migrate away from deprecated sharedPet mode and backfill character-bound ownerChar metadata.
+    rawset(db.settings, "sharedPet", nil)
+    rawset(db, "sharedPetId", nil)
+
+    local ownerByPetId = {}
+    local charKeys = {}
+    for k in pairs(db.activeByChar) do
+        if type(k) == "string" and k ~= "" then
+            charKeys[#charKeys + 1] = k
+        end
+    end
+    table.sort(charKeys)
+    for i = 1, #charKeys do
+        local ck = charKeys[i]
+        local pid = db.activeByChar[ck]
+        if type(pid) == "string" and db.pets[pid] and not ownerByPetId[pid] then
+            ownerByPetId[pid] = ck
+        end
+    end
+
+    local fallbackChar = Store.GetCharKey()
+    for id, pet in pairs(db.pets) do
+        if type(pet) == "table" and (type(pet.ownerChar) ~= "string" or pet.ownerChar == "") then
+            pet.ownerChar = ownerByPetId[id] or fallbackChar
+        end
+    end
+
+    for i = 1, #charKeys do
+        local ck = charKeys[i]
+        local pid = db.activeByChar[ck]
+        local p = type(pid) == "string" and db.pets[pid] or nil
+        if not p or p.ownerChar ~= ck then
+            db.activeByChar[ck] = nil
+        end
     end
     if type(db.discoveredBackdrops) ~= "table" then
         db.discoveredBackdrops = { forest = 1 }
@@ -294,8 +327,37 @@ function Store.GetPet(petId)
     return Store.GetDB().pets[petId]
 end
 
+---@param pet? AzerotchiPet
+---@param charKey? string
+---@return boolean
+function Store.IsOwnedBy(pet, charKey)
+    if type(pet) ~= "table" then
+        return false
+    end
+    local key = charKey or Store.GetCharKey()
+    return pet.ownerChar == key
+end
+
+---Returns companions owned by the given character (defaults to the current character).
+---@param charKey? string
 ---@return AzerotchiPet[]
-function Store.ListPets()
+function Store.ListPets(charKey)
+    local db = Store.GetDB()
+    local key = charKey or Store.GetCharKey()
+    ---@type AzerotchiPet[]
+    local out = {}
+    for i = 1, #db.petOrder do
+        local pet = db.pets[db.petOrder[i]]
+        if pet and pet.ownerChar == key then
+            out[#out + 1] = pet
+        end
+    end
+    return out
+end
+
+---Returns read-only account-wide companion records (preserving ownerChar metadata for future cross-character interactions).
+---@return AzerotchiPet[]
+function Store.ListAccountPets()
     local db = Store.GetDB()
     ---@type AzerotchiPet[]
     local out = {}
@@ -312,15 +374,9 @@ end
 ---@return string?
 function Store.GetActivePetId(charKey)
     local db = Store.GetDB()
-    if db.settings.sharedPet then
-        if db.sharedPetId and db.pets[db.sharedPetId] then
-            return db.sharedPetId
-        end
-        return db.petOrder[1]
-    end
     local key = charKey or Store.GetCharKey()
     local petId = db.activeByChar[key]
-    if petId and db.pets[petId] then
+    if petId and db.pets[petId] and Store.IsOwnedBy(db.pets[petId], key) then
         return petId
     end
     return nil
@@ -356,26 +412,20 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local id = "pet-" .. tostring(db.nextPetNum)
     db.nextPetNum = db.nextPetNum + 1
 
+    local key = charKey or Store.GetCharKey()
     local pet = ns.Sim.CreatePet({
         id = id,
         name = name,
         species = speciesChoice,
         now = ts,
     })
+    pet.ownerChar = key
     pet.paused = false
 
     db.pets[id] = pet
     db.petOrder[#db.petOrder + 1] = id
 
-    if db.settings.sharedPet then
-        db.sharedPetId = id
-    else
-        local key = charKey or Store.GetCharKey()
-        db.activeByChar[key] = id
-    end
-    if not db.sharedPetId then
-        db.sharedPetId = id
-    end
+    db.activeByChar[key] = id
     db.lastActivePetId = id
 
     local spInfo = (speciesChoice ~= "mystery") and ns.Species.Get(speciesChoice) or nil
@@ -397,13 +447,14 @@ end
 ---@return boolean
 function Store.SetActivePet(petId, now, charKey)
     local db = Store.GetDB()
+    local key = charKey or Store.GetCharKey()
     local target = db.pets[petId]
-    if not target then
+    if not target or not Store.IsOwnedBy(target, key) then
         return false
     end
 
     local ts = now or Store.Now()
-    local prev = Store.GetActivePet(charKey)
+    local prev = Store.GetActivePet(key)
 
     if prev and prev.id == target.id then
         -- Already active: never reset lastTickAt (which would suppress decay/growth).
@@ -425,62 +476,12 @@ function Store.SetActivePet(petId, now, charKey)
     target.paused = false
     target.lastTickAt = ts
 
-    if db.settings.sharedPet then
-        db.sharedPetId = petId
-    else
-        local key = charKey or Store.GetCharKey()
-        db.activeByChar[key] = petId
-    end
+    db.activeByChar[key] = petId
     db.lastActivePetId = target.id
     if ns.Hooks and ns.Hooks.CheckCurrentBiomeDiscovery then
         ns.Hooks.CheckCurrentBiomeDiscovery(ts)
     end
     return true
-end
-
----@param enabled boolean
----@param now? number
----@param charKey? string
----@return boolean
-function Store.SetSharedMode(enabled, now, charKey)
-    local db = Store.GetDB()
-    local ts = now or Store.Now()
-    local wantShared = enabled == true
-    local current = Store.GetActivePet(charKey)
-
-    if db.settings.sharedPet == wantShared then
-        return db.settings.sharedPet
-    end
-
-    db.settings.sharedPet = wantShared
-    if db.settings.sharedPet then
-        if current then
-            db.sharedPetId = current.id
-        elseif not db.sharedPetId and db.petOrder[1] then
-            db.sharedPetId = db.petOrder[1]
-        end
-    end
-
-    local nextActive = Store.GetActivePet(charKey)
-    if current and (not nextActive or nextActive.id ~= current.id) then
-        if current.paused ~= true then
-            tickPetAndNotify(current, ts)
-        end
-        current.paused = true
-    end
-
-    if nextActive then
-        local changedPet = (not current) or (nextActive.id ~= current.id)
-        if changedPet or nextActive.paused then
-            nextActive.paused = false
-            nextActive.lastTickAt = ts
-        end
-        db.lastActivePetId = nextActive.id
-    else
-        db.lastActivePetId = nil
-    end
-
-    return db.settings.sharedPet
 end
 
 ---Ticks ONLY the currently active pet. Inactive pets in the Menagerie are paused.

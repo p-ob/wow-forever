@@ -51,6 +51,7 @@
 ---@class AzerotchiPet
 ---@field id string
 ---@field name string
+---@field ownerChar? string
 ---@field species AzerotchiEggChoice
 ---@field hatchedFromMystery boolean
 ---@field stage AzerotchiStage
@@ -89,7 +90,6 @@
 ---@field hatchPlaystyle? AzerotchiWeightCategory
 
 ---@class AzerotchiSettings
----@field sharedPet boolean
 ---@field containedOnly boolean
 ---@field autoContainInCombat boolean
 ---@field calmCooldownSec number
@@ -116,7 +116,6 @@
 ---@field settings AzerotchiSettings
 ---@field pets table<string, AzerotchiPet>
 ---@field petOrder string[]
----@field sharedPetId? string
 ---@field lastActivePetId? string
 ---@field activeByChar table<string, string>
 ---@field discoveredBackdrops table<AzerotchiBackdropId, number>
@@ -186,12 +185,13 @@ AzerotchiDB = nil
 ---@field GetDB fun(): AzerotchiDB
 ---@field GetSettings fun(): AzerotchiSettings
 ---@field GetPet fun(petId?: string): AzerotchiPet?
----@field ListPets fun(): AzerotchiPet[]
+---@field IsOwnedBy fun(pet?: AzerotchiPet, charKey?: string): boolean
+---@field ListPets fun(charKey?: string): AzerotchiPet[]
+---@field ListAccountPets fun(): AzerotchiPet[]
 ---@field GetActivePetId fun(charKey?: string): string?
 ---@field GetActivePet fun(charKey?: string): AzerotchiPet?
 ---@field AdoptEgg fun(speciesChoice: AzerotchiEggChoice, name?: string, now?: number, charKey?: string): AzerotchiPet
 ---@field SetActivePet fun(petId: string, now?: number, charKey?: string): boolean
----@field SetSharedMode fun(enabled: boolean, now?: number, charKey?: string): boolean
 ---@field ActivateSessionPet fun(now?: number, charKey?: string): AzerotchiPet?
 ---@field TickActivePet fun(now?: number, opts?: { faction?: string, resting?: boolean, charKey?: string }): AzerotchiTickResult?
 ---@field AddLog fun(pet?: AzerotchiPet, kind?: AzerotchiLogKind, text?: any, reason?: any, now?: number, dedupeSec?: number): boolean

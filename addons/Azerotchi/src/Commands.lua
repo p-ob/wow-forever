@@ -36,9 +36,8 @@ local function printHelp()
     ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
     ns.Print("  /tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] [name] - Open Egg Picker or adopt directly")
     ns.Print("  /tchi feed | pet | nap - Care for your companion")
-    ns.Print("  /tchi list - List all companions in your account-wide Menagerie")
+    ns.Print("  /tchi list - List this character's companions in the Menagerie")
     ns.Print("  /tchi switch <id> - Switch active companion")
-    ns.Print("  /tchi shared - Toggle shared account pet vs. per-character pet")
 end
 
 local function printStatus()
@@ -246,18 +245,7 @@ function Commands.Handle(msg)
                 end
             end
         else
-            ns.Print("No companion found with id '" .. rest .. "'.")
-        end
-        return
-    end
-
-    if cmd == "shared" then
-        local nextShared = not ns.Store.GetSettings().sharedPet
-        ns.Store.SetSharedMode(nextShared)
-        if nextShared then
-            ns.Print("Shared Account Pet mode enabled — one companion now travels across all your characters.")
-        else
-            ns.Print("Per-Character Pet mode enabled — each character tracks its own active companion.")
+            ns.Print("No companion belonging to this character found with id '" .. rest .. "'.")
         end
         return
     end
