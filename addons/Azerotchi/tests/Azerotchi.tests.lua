@@ -553,12 +553,14 @@ return function(T)
                 T.assertTrue(active.energy > 50, "nap increased energy")
 
                 -- Second adopt while pet exists is blocked until released
-                ns.Commands.Handle("adopt mystery")
+                ns.Commands.Handle("adopt mystery Spark")
                 T.assertEqual(#ns.Store.ListPets(), 1, "second adopt blocked while companion exists")
                 ns.Commands.Handle("release confirm")
                 T.assertEqual(ns.Store.GetActivePet(), nil, "/tchi release confirm releases companion")
                 ns.Commands.Handle("adopt mystery")
-                T.assertEqual(#ns.Store.ListPets(), 1, "can adopt mystery egg after release")
+                T.assertEqual(#ns.Store.ListPets(), 0, "/tchi adopt without a name is rejected")
+                ns.Commands.Handle("adopt mystery Spark")
+                T.assertEqual(#ns.Store.ListPets(), 1, "can adopt mystery egg with a name after release")
 
                 ns.Commands.Handle("status")
                 T.assertTrue(#env.printed > 0, "printed status output")
@@ -2800,6 +2802,131 @@ return function(T)
 
                 _G.C_DateAndTime = nil
                 _G.C_UnitAuras = nil
+            end,
+        },
+        {
+            name = "Required & validated companion names (#300) sanitize escape codes, enforce C_Club.ValidateText, and show inline AdoptionUI feedback",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1100000 })
+                ns.ShellUI.Init()
+                ns.AdoptionUI.Init()
+
+                -- 1. Empty / whitespace / secret / too-long rejection
+                local n1, e1 = ns.Store.ValidatePetName("")
+                T.assertEqual(n1, nil, "empty name rejected")
+                T.assertEqual(e1, "empty", "empty error code")
+
+                local n2, e2 = ns.Store.ValidatePetName("   \t\n  ")
+                T.assertEqual(n2, nil, "whitespace-only name rejected")
+                T.assertEqual(e2, "empty", "whitespace-only error code")
+
+                local n3, e3 = ns.Store.ValidatePetName("ThisNameIsWayTooLongForAnEgg")
+                T.assertEqual(n3, nil, "over-length name rejected")
+                T.assertEqual(e3, "too_long", "too_long error code")
+
+                -- UTF-8 character counting (12 Cyrillic chars = 24 bytes, still <= 20 chars)
+                local utf8Ok, utf8Err = ns.Store.ValidatePetName("Александрина")
+                T.assertEqual(utf8Err, nil, "12-char UTF-8 name passes 20-char limit")
+                T.assertEqual(utf8Ok, "Александрина", "UTF-8 name preserved intact")
+                local utf8Long, utf8LongErr = ns.Store.ValidatePetName("АлександринаАлександрина")
+                T.assertEqual(utf8Long, nil, "24-char UTF-8 name rejected as too_long")
+                T.assertEqual(utf8LongErr, "too_long", "over-length UTF-8 returns too_long")
+
+                -- C_StringUtil.StripHyperlinks receives stripNewlines=false so |n normalizes to a space consistently
+                local seenStripNewlines = nil
+                _G.C_StringUtil = {
+                    StripHyperlinks = function(text, _, _, stripNewlines)
+                        seenStripNewlines = stripNewlines
+                        return stripNewlines and text:gsub("|n", "") or text
+                    end,
+                }
+                local nlClean, nlErr = ns.Store.ValidatePetName("Pip|nBold")
+                T.assertEqual(seenStripNewlines, false, "StripHyperlinks called with stripNewlines=false")
+                T.assertEqual(nlErr, nil, "encoded newline name succeeds")
+                T.assertEqual(nlClean, "Pip Bold", "encoded newline normalized to space consistently")
+                _G.C_StringUtil = nil
+
+                local origSecret = _G.issecretvalue
+                _G.issecretvalue = function(v) return v == "secret-pet" end
+                local nSec, eSec = ns.Store.ValidatePetName("secret-pet")
+                T.assertEqual(nSec, nil, "secret string rejected safely")
+                T.assertEqual(eSec, "empty", "secret string returns empty code")
+                _G.issecretvalue = origSecret
+
+                -- 2. Hyperlink, color-code, texture, and control-char stripping
+                local clean1, err1 = ns.Store.ValidatePetName("  |cffff0000Pip|r   |TInterface\\Icons\\INV_Misc_Food:0|tthe\nBold  ")
+                T.assertEqual(err1, nil, "sanitized name succeeds")
+                T.assertEqual(clean1, "Pip the Bold", "strips color/texture escapes, newlines, and extra spaces")
+
+                -- Pure-escape string becomes empty and is rejected
+                local cleanEmpty, errEmpty = ns.Store.ValidatePetName("|cffff0000|r|Tfoo:0|t")
+                T.assertEqual(cleanEmpty, nil, "escape-only string rejected after sanitization")
+                T.assertEqual(errEmpty, "empty", "escape-only returns empty")
+
+                -- 3. Native C_Club.ValidateText integration (rejects Profane=7 & InvalidCharacter=5, allows TooShort=3 & Reserved=8)
+                _G.C_Club = {
+                    ValidateText = function(_, text)
+                        if text == "BadWord" then return 7 end
+                        if text == "Bad@Char" then return 5 end
+                        if text == "Bo" then return 3 end
+                        if text == "Jaina" then return 8 end
+                        return 0
+                    end,
+                }
+                local pBad, eBad = ns.Store.ValidatePetName("BadWord")
+                T.assertEqual(pBad, nil, "profane name rejected via C_Club.ValidateText")
+                T.assertEqual(eBad, "profane", "profane error code")
+
+                local pChar, eChar = ns.Store.ValidatePetName("Bad@Char")
+                T.assertEqual(pChar, nil, "invalid character rejected via C_Club.ValidateText")
+                T.assertEqual(eChar, "invalid_char", "invalid_char error code")
+
+                local pShort, eShort = ns.Store.ValidatePetName("Bo")
+                T.assertEqual(eShort, nil, "short 2-letter name allowed even if C_Club flags TooShort")
+                T.assertEqual(pShort, "Bo", "short name preserved")
+
+                local pLore, eLore = ns.Store.ValidatePetName("Jaina")
+                T.assertEqual(eLore, nil, "WoW lore name allowed even if C_Club flags Reserved")
+                T.assertEqual(pLore, "Jaina", "lore name preserved")
+
+                -- 4. Store.AdoptEgg enforces validation
+                local failPet, failErr = ns.Store.AdoptEgg("gryphon", "")
+                T.assertEqual(failPet, nil, "AdoptEgg blocks empty name")
+                T.assertEqual(failErr, "empty", "AdoptEgg returns empty error")
+
+                local profPet, profErr = ns.Store.AdoptEgg("gryphon", "BadWord")
+                T.assertEqual(profPet, nil, "AdoptEgg blocks profane name")
+                T.assertEqual(profErr, "profane", "AdoptEgg returns profane error")
+
+                -- 5. AdoptionUI inline error & successful adoption flow
+                ns.AdoptionUI.Show()
+                local adoptFrame = _G.AzerotchiAdoptionFrame
+                T.assertNotNil(adoptFrame, "AdoptionUI frame created")
+                T.assertTrue(adoptFrame:IsShown(), "AdoptionUI is shown")
+
+                -- Clicking first egg card with empty name keeps dialog open and displays inline error
+                adoptFrame._nameInput:SetText("")
+                adoptFrame._speciesRows[1].button.scripts.OnClick(adoptFrame._speciesRows[1].button)
+                T.assertTrue(adoptFrame:IsShown(), "AdoptionUI stays open when name is empty")
+                T.assertEqual(ns.Store.GetActivePet(), nil, "no pet adopted with empty name")
+                T.assertTrue((adoptFrame._nameErrorFS.text or "") ~= "", "inline error shown for empty name")
+
+                -- Profane name also keeps dialog open and shows inline error
+                adoptFrame._nameInput:SetText("BadWord")
+                adoptFrame._speciesRows[1].button.scripts.OnClick(adoptFrame._speciesRows[1].button)
+                T.assertTrue(adoptFrame:IsShown(), "AdoptionUI stays open when name is profane")
+                T.assertEqual(ns.Store.GetActivePet(), nil, "no pet adopted with profane name")
+                T.assertTrue(string.find(adoptFrame._nameErrorFS.text or "", "friendlier", 1, true) ~= nil, "inline profanity message shown")
+
+                -- Valid name adopts cleanly and hides dialog
+                adoptFrame._nameInput:SetText("  |cff00ff00Murky|r  ")
+                adoptFrame._speciesRows[1].button.scripts.OnClick(adoptFrame._speciesRows[1].button)
+                T.assertFalse(adoptFrame:IsShown(), "AdoptionUI hides after valid adoption")
+                local adopted = ns.Store.GetActivePet()
+                T.assertNotNil(adopted, "pet adopted with valid sanitized name")
+                T.assertEqual(adopted.name, "Murky", "adopted pet stores sanitized name")
+
+                _G.C_Club = nil
             end,
         },
     })

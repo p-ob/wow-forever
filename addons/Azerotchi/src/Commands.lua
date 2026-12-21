@@ -34,7 +34,7 @@ local function printHelp()
     ns.Print("  /tchi menagerie - Open the companion Menagerie")
     ns.Print("  /tchi journal - Open your companion's Pet Journal")
     ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
-    ns.Print("  /tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] [name] - Open Egg Picker or adopt directly")
+    ns.Print("  /tchi adopt [gryphon|wyvern|moonkin|whelpling|murloc|mystery] <name> - Open Egg Picker or adopt directly")
     ns.Print("  /tchi release - Let go of your current companion (with confirmation)")
     ns.Print("  /tchi feed | pet | nap - Care for your companion")
     ns.Print("  /tchi list - List this character's companions in the Menagerie")
@@ -47,7 +47,7 @@ local function printStatus()
         local raceFile = type(UnitRace) == "function" and select(2, UnitRace("player")) or nil
         local faction = type(UnitFactionGroup) == "function" and UnitFactionGroup("player") or nil
         local affinity = ns.Species.GetAffinity(raceFile, faction)
-        ns.Print("No active companion yet! Try /tchi adopt " .. affinity .. " or /tchi adopt mystery")
+        ns.Print("No active companion yet! Try /tchi adopt " .. affinity .. " <name> or /tchi adopt")
         return
     end
 
@@ -173,7 +173,7 @@ function Commands.Handle(msg)
             if ns.AdoptionUI then
                 ns.AdoptionUI.Show()
             else
-                ns.Print("Usage: /tchi adopt <gryphon|wyvern|moonkin|whelpling|murloc|mystery> [name]")
+                ns.Print("Usage: /tchi adopt <gryphon|wyvern|moonkin|whelpling|murloc|mystery> <name>")
             end
             return
         end
@@ -183,12 +183,16 @@ function Commands.Handle(msg)
             return
         end
         ---@cast choice AzerotchiEggChoice
-        local pet, err = ns.Store.AdoptEgg(choice, trim(petName))
+        local pet, err, errMsg = ns.Store.AdoptEgg(choice, trim(petName))
         if not pet then
             if err == "already_has_pet" then
                 local existing = ns.Store.GetActivePet()
                 local existingName = existing and existing.name or "your companion"
                 ns.Print("You already have " .. existingName .. " by your side! Use /tchi release first if you'd like to let them go and adopt a new egg.")
+            elseif err == "empty" then
+                ns.Print("Please provide a name for your companion! Usage: /tchi adopt " .. choice .. " <name>")
+            else
+                ns.Print(errMsg or "Please choose a different name for your companion.")
             end
             return
         end
