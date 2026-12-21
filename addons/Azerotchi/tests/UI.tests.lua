@@ -1,0 +1,370 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field, undefined-field
+local Helper = dofile("addons/Azerotchi/tests/TestHelper.lua")
+local loadAzerotchi = Helper.loadAzerotchi
+
+return function(T)
+    T.suite("Azerotchi Contained Mode UI, Adoption Picker & Menagerie", {
+        {
+            name = "opens Welcome onboarding wizard on fresh install, keeps empty shell clean, and toggles shell/badge cleanly (#306)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 30000 })
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Brand-new install opens WelcomeUI cleanly without stacking the raw egg picker or shell underneath
+                T.assertTrue(ns.WelcomeUI.IsShown(), "Welcome onboarding wizard opens on first login")
+                T.assertFalse(ns.AdoptionUI.IsShown(), "raw AdoptionUI does not stack behind WelcomeUI")
+                T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "shell stays hidden while WelcomeUI is open")
+                T.assertFalse(ns.Store.GetSettings().welcomeSeen, "welcomeSeen remains false until dismissed/accepted")
+
+                -- Combat start/end while WelcomeUI is open must NOT pop the shell up underneath
+                ns.ShellUI.OnCombatStart()
+                T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "combat start keeps shell hidden beneath WelcomeUI")
+                ns.ShellUI.OnCombatEnd()
+                T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "combat end keeps shell hidden beneath WelcomeUI")
+
+                -- Pressing Escape (OnHide) marks welcomeSeen and reveals the clean empty shell
+                local welcomeFrame = env.frames.AzerotchiWelcomeFrame
+                T.assertNotNil(welcomeFrame and welcomeFrame._laterBtn and welcomeFrame._adoptBtn, "WelcomeUI buttons wired")
+                welcomeFrame:Hide()
+                welcomeFrame.scripts.OnHide(welcomeFrame)
+                T.assertTrue(ns.Store.GetSettings().welcomeSeen, "Escape dismissal persists welcomeSeen")
+                T.assertTrue(env.frames.AzerotchiShellFrame:IsShown(), "Escape dismissal reveals clean empty shell")
+
+                -- Re-open WelcomeUI and click "Maybe Later"
+                ns.ShellUI.Hide()
+                ns.Store.GetSettings().welcomeSeen = false
+                ns.WelcomeUI.Show()
+                welcomeFrame._laterBtn.scripts.OnClick(welcomeFrame._laterBtn)
+                T.assertFalse(ns.WelcomeUI.IsShown(), "WelcomeUI hides on Maybe Later")
+                T.assertTrue(ns.Store.GetSettings().welcomeSeen, "welcomeSeen persisted")
+
+                local shell = env.frames.AzerotchiShellFrame
+                T.assertTrue(shell:IsShown(), "empty shell frame visible")
+                T.assertFalse(env.frames.AzerotchiBadgeFrame:IsShown(), "badge hidden while shell expanded")
+                T.assertFalse(shell._petTex.shown, "empty shell hides petTex (no fake Mystery Egg)")
+                T.assertFalse(shell._overlayTex.shown, "empty shell hides overlayTex")
+                T.assertTrue(shell._emptyAdoptBtn:IsShown(), "empty shell displays clickable Adopt an Egg button")
+                T.assertTrue(shell._tumbleweedTex.shown, "empty shell rolls a tumbleweed across the viewport")
+
+                -- Combat Fade click-through disables mouse on the empty Adopt button too
+                ns.Store.GetSettings().combatShellMode = "fade"
+                ns.ShellUI.OnCombatStart()
+                T.assertFalse(shell._emptyAdoptBtn.mouseEnabled, "empty Adopt button respects combat Fade click-through")
+                ns.ShellUI.OnCombatEnd()
+                T.assertTrue(shell._emptyAdoptBtn.mouseEnabled, "empty Adopt button restores mouse after combat")
+                ns.Store.GetSettings().combatShellMode = "stay"
+
+                -- Stepping OnUpdate while empty keeps petTex & overlayTex hidden and animates tumbleweed
+                shell.scripts.OnUpdate(shell, 0.2)
+                T.assertFalse(shell._petTex.shown, "OnUpdate keeps petTex hidden when no pet exists")
+                T.assertTrue(shell._tumbleweedTex.shown, "OnUpdate animates tumbleweed while empty")
+
+                -- Clicking empty shell's Adopt button opens AdoptionUI
+                shell._emptyAdoptBtn.scripts.OnClick(shell._emptyAdoptBtn)
+                T.assertTrue(ns.AdoptionUI.IsShown(), "Adopt button on empty shell opens AdoptionUI")
+                ns.AdoptionUI.Hide()
+
+                -- Re-showing WelcomeUI with shell hidden and clicking "Adopt Your First Egg" shows shell + opens AdoptionUI
+                ns.ShellUI.Hide()
+                ns.WelcomeUI.Show()
+                welcomeFrame._adoptBtn.scripts.OnClick(welcomeFrame._adoptBtn)
+                T.assertFalse(ns.WelcomeUI.IsShown(), "WelcomeUI hides on Adopt CTA")
+                T.assertTrue(ns.AdoptionUI.IsShown(), "Adopt Your First Egg opens AdoptionUI")
+                T.assertTrue(shell:IsShown(), "empty shell shown so canceling picker still leaves adoption accessible")
+                ns.AdoptionUI.Hide()
+
+                -- Adopting a pet hides the empty prompt & tumbleweed and shows the pet sprite
+                ns.Store.AdoptEgg("gryphon", "Pip", 30010)
+                ns.ShellUI.Refresh()
+                T.assertFalse(shell._emptyAdoptBtn:IsShown(), "empty prompt hides once companion is adopted")
+                T.assertFalse(shell._tumbleweedTex.shown, "tumbleweed hides once companion is adopted")
+                T.assertTrue(shell._petTex.shown, "petTex shows once companion is adopted")
+
+                -- Minimize swaps shell -> badge and persists setting
+                ns.Commands.Handle("mini")
+                T.assertTrue(ns.Store.GetSettings().minimized, "persisted minimized=true")
+                T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "shell hidden when minimized")
+                T.assertTrue(env.frames.AzerotchiBadgeFrame:IsShown(), "badge shown when minimized")
+
+                -- Restore shell
+                ns.Commands.Handle("mini")
+                T.assertFalse(ns.Store.GetSettings().minimized, "persisted minimized=false")
+                T.assertTrue(env.frames.AzerotchiShellFrame:IsShown(), "shell restored")
+
+                -- Menagerie toggle
+                ns.Commands.Handle("menagerie")
+                T.assertTrue(ns.MenagerieUI.IsShown(), "menagerie opened via /tchi menagerie")
+                ns.Commands.Handle("menagerie")
+                T.assertFalse(ns.MenagerieUI.IsShown(), "menagerie closed on second toggle")
+            end,
+        },
+        {
+            name = "syncs shell backdrop, reaction triggers, and refresh without error",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 40000 })
+                ns.Store.AdoptEgg("gryphon", "Pip", 40000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                T.assertFalse(ns.AdoptionUI.IsShown(), "skips adoption picker when active pet exists")
+                ns.ShellUI.SetBackdrop("dungeon")
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "dungeon", "updated shell backdrop")
+                ns.ShellUI.TriggerReaction("dungeon_clear", 3.0)
+                local anim = ns.ShellUI.GetAnimator()
+                T.assertEqual(anim:GetCurrentReactionId(), "dungeon_clear", "shell animator playing dungeon_clear")
+            end,
+        },
+        {
+            name = "mounts SettingsUI into native Blizzard Options -> AddOns and opens via /tchi settings",
+            fn = function()
+                local registeredName = nil
+                local openedCategoryId = nil
+                _G.Settings = {
+                    RegisterCanvasLayoutCategory = function(panel, name)
+                        registeredName = name
+                        return { GetID = function() return 42 end, panel = panel }
+                    end,
+                    RegisterAddOnCategory = function() end,
+                    OpenToCategory = function(id)
+                        openedCategoryId = id
+                    end,
+                }
+                local ns, env = loadAzerotchi({ now = 50000 })
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                T.assertEqual(registeredName, "Azerotchi", "registered Azerotchi native settings category")
+                T.assertEqual(ns.SettingsUI.GetCategoryID(), 42, "stored category ID")
+
+                ns.Commands.Handle("settings")
+                T.assertEqual(openedCategoryId, 42, "/tchi settings opens native AddOn category")
+                _G.Settings = nil
+            end,
+        },
+        {
+            name = "paginates Menagerie beyond 5 pets and clears transient reactions when switching or emptying",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 60000 })
+                -- Adopt 1 pet on the current character + 6 companions on alts to exercise Account Family pagination
+                ns.Store.AdoptEgg("gryphon", "Pet1", 60000)
+                for i = 2, 7 do
+                    ns.Store.AdoptEgg("gryphon", "Pet" .. tostring(i), 60000, "Alt" .. tostring(i) .. "-Forever")
+                end
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Pagination reaches page 2 and clamps out-of-range pages
+                ns.MenagerieUI.Show()
+                T.assertEqual(ns.MenagerieUI.GetPage(), 1, "starts on page 1")
+                ns.MenagerieUI.SetPage(2)
+                T.assertEqual(ns.MenagerieUI.GetPage(), 2, "navigates to page 2 for pets 6-7")
+                ns.MenagerieUI.SetPage(99)
+                T.assertEqual(ns.MenagerieUI.GetPage(), 2, "clamps to max page")
+
+                -- Active reaction clears when releasing/replacing companion
+                ns.ShellUI.TriggerReaction("evolve", 5.0)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "evolve", "playing evolve")
+                ns.Store.ReleasePet(nil, 60010)
+                ns.ShellUI.Refresh()
+                T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "evolve", "cleared outgoing reaction on release")
+
+                -- Switching to a brand-new alt with no pet resets empty shell cleanly
+                _G.UnitName = function() return "NewAlt" end
+                ns.Store.Init(60020)
+                ns.ShellUI.Refresh()
+                T.assertEqual(ns.ShellUI.GetAnimator().species, "mystery", "empty state resets to generic mystery egg")
+            end,
+        },
+    })
+
+    T.suite("Azerotchi Uncontained Mode (Free-Range Roaming & Calm Timer)", {
+        {
+            name = "enforces anti-yo-yo calm cooldown after combat and supports manual /tchi roam",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 400000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 400000)
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Eggs cannot roam outside the shell
+                local okEgg, reasonEgg = ns.RoamUI.LetOut(true)
+                T.assertFalse(okEgg, "egg blocked from roaming")
+                T.assertEqual(reasonEgg, "egg", "reason is egg")
+
+                -- Once hatched, manual /tchi roam lets pet out immediately
+                pet.stage = "baby"
+                ns.Commands.Handle("roam")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "pet roaming after /tchi roam")
+
+                -- Entering combat zips pet back into shell
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "auto-contained on combat pull")
+                T.assertEqual(ns.RoamUI.GetCalmSince(), nil, "calm timer cleared during combat")
+
+                -- Leaving combat starts 180s calm cooldown
+                env.setNow(400030)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertEqual(ns.RoamUI.GetCalmSince(), 400030, "calm timer started on combat end")
+
+                -- 60s later: still contained (no yo-yoing between pulls!)
+                T.assertFalse(ns.RoamUI.CheckCalmTimer(400090), "stays contained before calm cooldown expires")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "still contained at +60s")
+
+                -- Another pull resets calm timer
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                env.setNow(400120)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertFalse(ns.RoamUI.CheckCalmTimer(400250), "still contained after reset (+130s < 180s)")
+
+                -- After full 180s of uninterrupted calm, pet wanders back out automatically
+                T.assertTrue(ns.RoamUI.CheckCalmTimer(400305), "auto-releases after uninterrupted calm")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "now roaming freely")
+
+                -- Walking Step moves posX along screen edge
+                local x0 = ns.RoamUI.GetPosX()
+                ns.RoamUI.Step(1.0)
+                T.assertTrue(ns.RoamUI.GetPosX() ~= x0, "roaming pet walks horizontally along screen edge")
+
+                -- Contained Mode Only blocks roaming and recalls pet immediately
+                ns.Store.GetSettings().containedOnly = true
+                ns.RoamUI.Contain("setting")
+                local okOnly, reasonOnly = ns.RoamUI.LetOut(true)
+                T.assertFalse(okOnly, "containedOnly blocks LetOut")
+                T.assertEqual(reasonOnly, "contained_only", "reason is contained_only")
+            end,
+        },
+        {
+            name = "stays strictly contained inside dungeons and pops out to celebrate on dungeon clear",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 500000 })
+                local pet = ns.Store.AdoptEgg("whelpling", "Ember", 500000)
+                pet.stage = "adult"
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Roaming outside before entering dungeon
+                T.assertTrue(ns.RoamUI.LetOut(true), "roaming outside")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "is uncontained")
+
+                -- Enter dungeon -> immediately recalled and blocked from leaving
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetInstanceInfo = function() return "The Deadmines", "party", 1, "Normal", 5, 0, false, 36 end
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "recalled on entering dungeon")
+                local okInst, reasonInst = ns.RoamUI.LetOut(true)
+                T.assertFalse(okInst, "cannot leave shell inside uncleared dungeon")
+                T.assertEqual(reasonInst, "instance", "reason is instance")
+
+                -- Dungeon cleared -> pops out to celebrate with dungeon_clear!
+                ns.Hooks.HandleEvent("LFG_COMPLETION_REWARD")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "pops out to celebrate on dungeon clear")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "dungeon_clear", "playing dungeon_clear celebration")
+
+                _G.IsInInstance = nil
+                _G.GetInstanceInfo = nil
+            end,
+        },
+        {
+            name = "discovers multiple visible UI perches (Action Bar, Chat Frame) and hops cleanly between them",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 600000 })
+                local pet = ns.Store.AdoptEgg("murloc", "Bloop", 600000)
+                pet.stage = "baby"
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- Mock visible MainActionBar and SquawkerMainFrame (isolate from other suites' globals)
+                local prevPlayer, prevCluster, prevMinimap = _G.PlayerFrame, _G.MinimapCluster, _G.Minimap
+                _G.PlayerFrame = nil
+                _G.MinimapCluster = nil
+                _G.Minimap = nil
+                _G.MainActionBar = {
+                    IsShown = function() return true end,
+                    GetLeft = function() return 400 end,
+                    GetRight = function() return 880 end,
+                    GetTop = function() return 90 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                }
+                _G.SquawkerMainFrame = {
+                    IsShown = function() return true end,
+                    GetLeft = function() return 20 end,
+                    GetRight = function() return 360 end,
+                    GetTop = function() return 260 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                }
+
+                local perches = ns.RoamUI.DiscoverPerches()
+                T.assertEqual(#perches, 3, "discovered actionbar + chat + bottom fallback")
+                T.assertEqual(perches[1].id, "actionbar", "actionbar perch discovered")
+                T.assertEqual(perches[2].id, "chat", "chat perch discovered")
+
+                T.assertTrue(ns.RoamUI.LetOut(false), "released onto first perch")
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "actionbar", "starts perched on action bar")
+
+                -- Parabolic hop over to Chat Frame
+                T.assertTrue(ns.RoamUI.HopToPerch("chat"), "initiated hop to chat frame")
+                ns.RoamUI.Step(0.35)
+                ns.RoamUI.Step(0.40)
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "chat", "landed cleanly on top of chat frame")
+
+                _G.MainActionBar = nil
+                _G.SquawkerMainFrame = nil
+                _G.PlayerFrame = prevPlayer
+                _G.MinimapCluster = prevCluster
+                _G.Minimap = prevMinimap
+            end,
+        },
+        {
+            name = "handles combat reload, queued dungeon clear, persistent sick sync, and roaming evolution",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 700000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 700000)
+                pet.stage = "baby"
+                pet.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                -- /reload mid-combat: InCombatLockdown() blocks LetOut even without PLAYER_REGEN_DISABLED
+                _G.InCombatLockdown = function() return true end
+                local okReload, reasonReload = ns.RoamUI.LetOut(true)
+                T.assertFalse(okReload, "blocks roam when InCombatLockdown is true")
+                T.assertEqual(reasonReload, "combat", "reason is combat")
+
+                -- Dungeon clear while still in combat queues celebration until combat ends
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetInstanceInfo = function() return "The Deadmines", "party", 1, "Normal", 5, 0, false, 36 end
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                ns.Hooks.HandleEvent("LFG_COMPLETION_REWARD")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "waits for combat to drop before popping out")
+
+                _G.InCombatLockdown = function() return false end
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "immediately pops out once combat drops")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "dungeon_clear", "plays queued dungeon_clear")
+
+                -- Evolving while roaming triggers evolve on RoamUI animator
+                ns.RoamUI.GetAnimator():ClearReaction()
+                pet.stage = "baby"
+                pet.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+                local res = ns.Sim.AddGrowthXP(pet, 20, "questing", 700010, "Alliance")
+                ns.OnPetUpdated(pet, res)
+                T.assertEqual(pet.stage, "adult", "evolved to adult")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "evolve", "roaming animator plays evolve")
+
+                -- Persistent sick state acquired inside shell syncs when letting pet out
+                ns.RoamUI.Contain("manual")
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return false end }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function() return nil end,
+                    GetDebuffDataByIndex = function(_, i)
+                        if i == 1 then return { name = "Poison", dispelName = "Poison" } end
+                        return nil
+                    end,
+                }
+                ns.Hooks.HandleEvent("UNIT_AURA", "player")
+                T.assertTrue(ns.RoamUI.LetOut(true), "let out while sick")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "sick", "synced persistent sick reaction onto RoamUI")
+
+                _G.InCombatLockdown = nil
+                _G.IsInInstance = nil
+                _G.GetInstanceInfo = nil
+                _G.C_Secrets = nil
+                _G.C_UnitAuras = nil
+            end,
+        },
+    })
+
+end
