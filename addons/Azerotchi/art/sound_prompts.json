@@ -577,6 +577,198 @@
       "duration": 0.7,
       "influence": 0.65,
       "prompt": "Breezy feathery wing-whoosh lift with a gentle airy landing tap, World of Warcraft Galestrider Chick hopping, clean foley"
+    },
+    {
+      "id": "voice_gnoll_happy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Playful wild hyena cub excited high-pitched yipping and rapid barking whoop, pure animal vocalization, no human voice, isolated close-mic wildlife sound"
+    },
+    {
+      "id": "voice_gnoll_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Soft downward wild dog puppy whimper and low canine nose whine, pure animal vocalization, no human voice, isolated wildlife recording"
+    },
+    {
+      "id": "voice_gnoll_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Raspy scrappy hyena cub snarling throat growl and gruff wild dog bark, pure animal vocalization, no human voice, isolated creature sound"
+    },
+    {
+      "id": "voice_gnoll_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp testy double wild dog yap and irritated canine jaw snap, pure animal vocalization, no human voice, isolated creature sound"
+    },
+    {
+      "id": "voice_gnoll_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Small spotted hyena pup low shaky animal whimper and nasal dog snort, wild canine cub in distress, pure animal sound, no human voice, isolated foley"
+    },
+    {
+      "id": "voice_gnoll_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Eager wild dog crunching dry kibble and snapping jaws with a tiny happy puppy yip, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_gnoll_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Rapid rhythmic dog tongue lapping water from a bowl with wet canine swallows, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_gnoll_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Scrappy bouncy dog paw spring leap and light dirt scuff landing with a quick puppy yip, pure animal foley, no human voice"
+    },
+    {
+      "id": "voice_corehound_happy",
+      "duration": 0.95,
+      "influence": 0.65,
+      "prompt": "Warm playful deep mastiff puppy woof bark layered with cozy crackling fire embers, pure beast animal sound, no human voice, isolated"
+    },
+    {
+      "id": "voice_corehound_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Low mournful hound puppy howling whimper fading into quiet sizzling embers, pure animal vocalization, no human voice, isolated"
+    },
+    {
+      "id": "voice_corehound_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Deep rumbling mastiff hound throat growl with a heavy canine snort and crackling hot coals, pure beast vocalization, no human voice, isolated"
+    },
+    {
+      "id": "voice_corehound_annoyed",
+      "duration": 0.85,
+      "influence": 0.65,
+      "prompt": "Sharp impatient double heavy hound bark snap with a quick whoosh of flame, pure beast vocalization, no human voice, isolated"
+    },
+    {
+      "id": "voice_corehound_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Large beast hound low unsteady rumbling whimper and smoky canine nose snort with faint fizzling ember crackle, non-human monster dog sound, no human voice, isolated"
+    },
+    {
+      "id": "voice_corehound_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Hearty dog jaw crunching hard volcanic rock and sizzling hot coals with a low canine rumble, pure beast foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_corehound_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Heavy dog tongue lapping liquid from a bowl with a subtle hot steam hiss, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_corehound_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Sturdy heavy dog pounce jump and solid stone-clack paw landing with faint ember crackle, pure beast foley, no human voice"
+    },
+    {
+      "id": "voice_onyxian_happy",
+      "duration": 0.95,
+      "influence": 0.65,
+      "prompt": "Bright reptilian baby dragon trilling chirp and resonant lizard purr-chitter, non-human fantasy reptile vocalization, no human voice, isolated"
+    },
+    {
+      "id": "voice_onyxian_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Low descending reptilian hatchling croon and quiet fading scaly lizard warble, non-human creature vocalization, no human voice, isolated"
+    },
+    {
+      "id": "voice_onyxian_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Raspy crocodile-like baby dragon hiss-growl and sharp smoky reptile snort, non-human creature vocalization, no human voice, isolated"
+    },
+    {
+      "id": "voice_onyxian_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp testy reptile double-hiss snap and quick clicking lizard jaw clap, non-human creature vocalization, no human voice, isolated"
+    },
+    {
+      "id": "voice_onyxian_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Small reptile dragon hatchling weak raspy lizard croak and faint smoky nasal hiss, non-human creature sound, no human voice, isolated"
+    },
+    {
+      "id": "voice_onyxian_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Crisp reptilian jaw snapping and crunchy chewing with a brief pleased lizard trill, non-human animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_onyxian_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Delicate small reptile lapping water droplets with faint scaly hiss, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_onyxian_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Crisp leathery dragon wing-beat lift and nimble clawed landing tap on stone, pure creature foley, no human voice"
+    },
+    {
+      "id": "voice_firelord_happy",
+      "duration": 0.95,
+      "influence": 0.65,
+      "prompt": "Lively crackling campfire flare whoosh with bright dancing popping wood embers, pure elemental fire sound effect, no voice, no speech, no music, dry isolated foley"
+    },
+    {
+      "id": "voice_firelord_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Fading campfire flame dimming down into quiet gentle glowing ember crackles, pure elemental fire sound effect, no voice, no speech, no music, dry isolated foley"
+    },
+    {
+      "id": "voice_firelord_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Deep rumbling furnace flame surge and heavy bubbling molten lava pop, pure elemental fire sound effect, no voice, no speech, no music, dry isolated foley"
+    },
+    {
+      "id": "voice_firelord_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp snapping flame-burst flare and crisp electrical-like fire sparks crackle, pure elemental fire sound effect, no voice, no speech, no music, dry isolated foley"
+    },
+    {
+      "id": "voice_firelord_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Damp sputtering fire embers hissing weakly like water droplets hitting dying hot coals, faint crackling fizzle, pure fire foley, no voice, no speech, no music, isolated"
+    },
+    {
+      "id": "voice_firelord_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Hungry flaring fire combustion surge devouring dry crackling charcoal chunks, pure elemental fire foley, no voice, no speech, no music, close-mic"
+    },
+    {
+      "id": "voice_firelord_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Thick bubbling molten magma glug and cozy sizzling lava simmer, pure elemental fire foley, no voice, no speech, no music, close-mic"
+    },
+    {
+      "id": "voice_firelord_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Brisk airy flame-jet whoosh lift and crisp obsidian rock clack landing with a tiny spark pop, pure elemental foley, no voice, no speech"
     }
   ]
 }

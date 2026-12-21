@@ -33,6 +33,8 @@ local speciesRows = {}
 local orderedChoices = {}
 local selectedChoice = nil
 local scrollOffset = 0
+---@type boolean
+local milestoneSubscribed = false
 local updateScrollThumb = nil
 local scrollTrackH = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
 
@@ -129,13 +131,17 @@ local function buildOrderedChoices(affinity)
     for i = 1, #allSpecies do
         local sp = allSpecies[i]
         if sp.id ~= affinity then
+            local unlocked = (ns.Store and ns.Store.IsSpeciesUnlocked) and ns.Store.IsSpeciesUnlocked(sp.id) or (sp.unlockMilestoneId == nil)
             out[#out + 1] = {
                 choice = sp.id,
                 title = sp.eggName,
                 speciesName = sp.name,
-                subtitle = sp.flavor,
+                subtitle = unlocked and sp.flavor or ("Locked — " .. (sp.unlockHint or "Earn its milestone")),
                 raceLabel = formatAffinityRaces(sp),
                 faction = sp.faction,
+                rarity = sp.rarity,
+                unlocked = unlocked,
+                unlockHint = sp.unlockHint,
                 isMystery = false,
                 isAffinity = false,
             }
@@ -145,9 +151,10 @@ local function buildOrderedChoices(affinity)
         choice = "mystery",
         title = "Mystery Egg",
         speciesName = "Mystery Companion",
-        subtitle = "Hatches into a surprise random companion.",
+        subtitle = "Hatches into a surprise random starter companion.",
         raceLabel = "Random",
         faction = nil,
+        unlocked = true,
         isMystery = true,
         isAffinity = false,
     }
@@ -221,12 +228,27 @@ local function showRowTooltip(row)
     if not GameTooltip or not it or not row.button then
         return
     end
+    local rar = (it.rarity and ns.Milestones and ns.Milestones.GetRarityDef) and ns.Milestones.GetRarityDef(it.rarity) or nil
     GameTooltip:SetOwner(row.button, "ANCHOR_RIGHT")
-    GameTooltip:SetText(it.title, 1, 0.88, 0.45)
+    if rar then
+        GameTooltip:SetText(it.title, rar.r, rar.g, rar.b)
+    else
+        GameTooltip:SetText(it.title, 1, 0.88, 0.45)
+    end
+    if it.unlocked == false then
+        local tierLabel = rar and (rar.name .. " Boss Companion") or "Unlockable Companion"
+        GameTooltip:AddLine(tierLabel .. " (Locked)", 0.90, 0.45, 0.42, true)
+        GameTooltip:AddLine("Unlock: " .. (it.unlockHint or "Earn its milestone"), 0.96, 0.84, 0.52, true)
+        GameTooltip:AddLine("|cffaaaaaaDefeat this boss to unlock the egg account-wide.|r", 1, 1, 1, true)
+        GameTooltip:Show()
+        return
+    end
     if it.isMystery then
-        GameTooltip:AddLine("Affinity: Dynamic (based on combat, questing, fishing & travel)", 0.78, 0.68, 0.96, true)
+        GameTooltip:AddLine("Random Starter Companion", 0.78, 0.68, 0.96, true)
     elseif it.isAffinity then
         GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. " (Your Racial Affinity!)", 1, 0.84, 0.35, true)
+    elseif rar then
+        GameTooltip:AddLine(rar.name .. " Companion — Unlocked!", rar.r, rar.g, rar.b, true)
     else
         local fText = it.faction and (" — " .. it.faction) or ""
         GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. fText, 0.80, 0.84, 0.90, true)
@@ -255,12 +277,17 @@ local function createListRow(parent, slotIndex)
     hl:SetAllPoints(bg)
     hl:SetColorTexture(0.96, 0.80, 0.38, 0.16)
 
-    local iconSocket = btn:CreateTexture(nil, "BORDER")
-    iconSocket:SetSize(38, 38)
-    iconSocket:SetPoint("LEFT", btn, "LEFT", 8, 0)
+    local iconSocketBorder = btn:CreateTexture(nil, "BORDER")
+    iconSocketBorder:SetSize(40, 40)
+    iconSocketBorder:SetPoint("LEFT", btn, "LEFT", 7, 0)
+    iconSocketBorder:SetColorTexture(0.36, 0.28, 0.16, 0.85)
+
+    local iconSocket = btn:CreateTexture(nil, "ARTWORK")
+    iconSocket:SetSize(36, 36)
+    iconSocket:SetPoint("CENTER", iconSocketBorder, "CENTER", 0, 0)
     iconSocket:SetColorTexture(0.055, 0.045, 0.038, 0.96)
 
-    local icon = btn:CreateTexture(nil, "ARTWORK")
+    local icon = btn:CreateTexture(nil, "OVERLAY")
     icon:SetSize(32, 32)
     icon:SetPoint("CENTER", iconSocket, "CENTER", 0, 0)
 
@@ -284,6 +311,7 @@ local function createListRow(parent, slotIndex)
         button = btn,
         bg = bg,
         border = border,
+        iconSocketBorder = iconSocketBorder,
         icon = icon,
         titleFS = titleFS,
         subFS = subFS,
@@ -408,6 +436,15 @@ function AdoptionUI.Init()
     adoptBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 14)
     frame._adoptBtn = adoptBtn
 
+    if not milestoneSubscribed and ns.Events then
+        milestoneSubscribed = true
+        ns.Events.On("OnMilestoneUnlocked", function()
+            if frame and frame:IsShown() then
+                AdoptionUI.Refresh()
+            end
+        end)
+    end
+
     frame:Hide()
 end
 
@@ -481,30 +518,71 @@ function AdoptionUI.Refresh()
             row.icon:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
             row.icon:SetTexCoord(u1, u2, v1, v2)
 
-            row.titleFS:SetText(isSelected and ("|cffffe270" .. item.title .. "|r") or item.title)
-            row.subFS:SetText("|cffd6c8b0" .. item.subtitle .. "|r")
+            local isLocked = (item.unlocked == false)
+            local rar = (item.rarity and ns.Milestones and ns.Milestones.GetRarityDef) and ns.Milestones.GetRarityDef(item.rarity) or nil
 
-            if item.isMystery then
-                row.badge:SetText("|cffc2a6ffRandom|r")
-                row.bg:SetColorTexture(P.cardMysteryBg[1], P.cardMysteryBg[2], P.cardMysteryBg[3], P.cardMysteryBg[4])
+            if isLocked then
+                if row.icon.SetVertexColor then row.icon:SetVertexColor(0.18, 0.18, 0.20, 1) end
+                if row.icon.SetAlpha then row.icon:SetAlpha(0.60) end
+                if row.iconSocketBorder then
+                    if rar then
+                        row.iconSocketBorder:SetColorTexture(rar.r * 0.50, rar.g * 0.50, rar.b * 0.50, 0.72)
+                    else
+                        row.iconSocketBorder:SetColorTexture(0.30, 0.26, 0.22, 0.72)
+                    end
+                end
+                row.titleFS:SetText("|cff8c8c8c" .. item.title .. "|r")
+                row.subFS:SetText("|cff9d8c78" .. item.subtitle .. "|r")
+                row.badge:SetText("|cffff6b6bLocked|r")
+                row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.76)
                 if isSelected then
-                    row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
+                    row.border:SetColorTexture(0.76, 0.42, 0.36, 0.95)
                 else
-                    row.border:SetColorTexture(0.56, 0.36, 0.72, 0.95)
+                    row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.65)
                 end
             else
-                if item.isAffinity then
-                    row.badge:SetText("|cffffd166* " .. item.raceLabel .. " (Affinity)|r")
-                else
-                    local raceColor = (item.raceLabel == "Any Race") and "|cff8ea8b8" or "|cffb8a484"
-                    row.badge:SetText(raceColor .. item.raceLabel .. "|r")
+                if row.icon.SetVertexColor then row.icon:SetVertexColor(1, 1, 1, 1) end
+                if row.icon.SetAlpha then row.icon:SetAlpha(1.0) end
+                if row.iconSocketBorder then
+                    if rar then
+                        row.iconSocketBorder:SetColorTexture(rar.r, rar.g, rar.b, 0.95)
+                    elseif item.isMystery then
+                        row.iconSocketBorder:SetColorTexture(0.56, 0.36, 0.72, 0.95)
+                    else
+                        row.iconSocketBorder:SetColorTexture(0.36, 0.28, 0.16, 0.85)
+                    end
                 end
-                if isSelected then
-                    row.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
-                    row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
+                if rar then
+                    row.titleFS:SetText("|c" .. rar.hex .. item.title .. "|r")
                 else
-                    row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
-                    row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], P.bronzeSubtle[4])
+                    row.titleFS:SetText(isSelected and ("|cffffe270" .. item.title .. "|r") or item.title)
+                end
+                row.subFS:SetText("|cffd6c8b0" .. item.subtitle .. "|r")
+
+                if item.isMystery then
+                    row.badge:SetText("|cffc2a6ffRandom|r")
+                    row.bg:SetColorTexture(P.cardMysteryBg[1], P.cardMysteryBg[2], P.cardMysteryBg[3], P.cardMysteryBg[4])
+                    if isSelected then
+                        row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
+                    else
+                        row.border:SetColorTexture(0.56, 0.36, 0.72, 0.95)
+                    end
+                else
+                    if item.isAffinity then
+                        row.badge:SetText("|cffffd166* " .. item.raceLabel .. " (Affinity)|r")
+                    elseif rar then
+                        row.badge:SetText("|c" .. rar.hex .. rar.name .. "|r")
+                    else
+                        local raceColor = (item.raceLabel == "Any Race") and "|cff8ea8b8" or "|cffb8a484"
+                        row.badge:SetText(raceColor .. item.raceLabel .. "|r")
+                    end
+                    if isSelected then
+                        row.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                        row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
+                    else
+                        row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+                        row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], P.bronzeSubtle[4])
+                    end
                 end
             end
             row.button:Show()
@@ -516,11 +594,24 @@ function AdoptionUI.Refresh()
     end
 
     if adoptBtn and selectedItem then
-        local btnLabel = "Adopt " .. selectedItem.title
-        if adoptBtn._txt then
-            adoptBtn._txt:SetText(btnLabel)
-        elseif adoptBtn.SetText then
-            adoptBtn:SetText(btnLabel)
+        if selectedItem.unlocked == false then
+            local lockLabel = "Locked — " .. (selectedItem.unlockHint or "Earn Milestone")
+            if adoptBtn._txt then
+                adoptBtn._txt:SetText(lockLabel)
+            elseif adoptBtn.SetText then
+                adoptBtn:SetText(lockLabel)
+            end
+            if adoptBtn.Disable then adoptBtn:Disable() end
+            if adoptBtn.SetAlpha then adoptBtn:SetAlpha(0.55) end
+        else
+            local btnLabel = "Adopt " .. selectedItem.title
+            if adoptBtn._txt then
+                adoptBtn._txt:SetText(btnLabel)
+            elseif adoptBtn.SetText then
+                adoptBtn:SetText(btnLabel)
+            end
+            if adoptBtn.Enable then adoptBtn:Enable() end
+            if adoptBtn.SetAlpha then adoptBtn:SetAlpha(1.0) end
         end
     end
 

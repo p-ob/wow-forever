@@ -1383,9 +1383,10 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             triggerVisual("shopping")
         end
     elseif event == "QUEST_TURNED_IN" then
+        local safeQuestId = (not isSecret(arg1) and type(arg1) == "number") and arg1 or nil
         local pet = ns.Store.GetActivePet()
         if pet and ns.Events then
-            ns.Events.Emit("OnQuestComplete", pet, now)
+            ns.Events.Emit("OnQuestComplete", pet, now, safeQuestId)
         end
         adjustMood(10)
         awardGrowth(22, now)
@@ -1450,12 +1451,13 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         local encounterName = _arg2
         local success = arg5
         if success == 1 then
+            local safeEncounterId = (not isSecret(encounterID) and type(encounterID) == "number") and encounterID or nil
             local safeBossName = (not isSecret(encounterName) and type(encounterName) == "string" and encounterName ~= "")
                 and encounterName
                 or nil
             local pet = ns.Store.GetActivePet()
             if pet and ns.Events then
-                ns.Events.Emit("OnBossKill", pet, safeBossName, now)
+                ns.Events.Emit("OnBossKill", pet, safeBossName, now, safeEncounterId)
             end
             if type(encounterID) == "number" and Hooks.FINAL_BOSS_ENCOUNTERS[encounterID] then
                 Hooks.TriggerDungeonClear(now)

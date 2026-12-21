@@ -27,6 +27,10 @@ Assets.TEXTURES = {
         raptor = SPECIES_ROOT .. "raptor\\sprite.tga",
         duskbat = SPECIES_ROOT .. "duskbat\\sprite.tga",
         galestrider = SPECIES_ROOT .. "galestrider\\sprite.tga",
+        gnoll = SPECIES_ROOT .. "gnoll\\sprite.tga",
+        corehound = SPECIES_ROOT .. "corehound\\sprite.tga",
+        onyxian = SPECIES_ROOT .. "onyxian\\sprite.tga",
+        firelord = SPECIES_ROOT .. "firelord\\sprite.tga",
     },
 }
 
@@ -45,6 +49,10 @@ Assets.EGG_ROWS = {
     raptor = 9,
     duskbat = 10,
     galestrider = 11,
+    gnoll = 12,
+    corehound = 13,
+    onyxian = 14,
+    firelord = 15,
 }
 
 -- Row index (0-based) in Species/<species>/sprite.tga (8 cols x 16 rows of 32x32).

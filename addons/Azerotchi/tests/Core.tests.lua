@@ -5,11 +5,11 @@ local loadAzerotchi = Helper.loadAzerotchi
 return function(T)
     T.suite("Azerotchi Species & Mystery Resolution", {
         {
-            name = "registers all 11 WoW: Forever species in deterministic order",
+            name = "registers all 15 WoW: Forever species (11 starters + 4 boss companions) in deterministic order",
             fn = function()
                 local ns = loadAzerotchi()
                 local all = ns.Species.GetAll()
-                T.assertEqual(#all, 11, "11 companion species (9 race-matched + 2 neutral)")
+                T.assertEqual(#all, 15, "15 companion species (9 race-matched + 2 neutral + 4 boss companions)")
                 T.assertEqual(all[1].id, "gryphon", "gryphon first")
                 T.assertEqual(all[2].id, "ram", "ram second")
                 T.assertEqual(all[3].id, "moonkin", "moonkin third")
@@ -21,13 +21,18 @@ return function(T)
                 T.assertEqual(all[9].id, "galestrider", "galestrider ninth")
                 T.assertEqual(all[10].id, "whelpling", "whelpling tenth")
                 T.assertEqual(all[11].id, "murloc", "murloc eleventh")
+                T.assertEqual(all[12].id, "gnoll", "gnoll twelfth")
+                T.assertEqual(all[13].id, "corehound", "corehound thirteenth")
+                T.assertEqual(all[14].id, "onyxian", "onyxian fourteenth")
+                T.assertEqual(all[15].id, "firelord", "firelord fifteenth")
                 for i = 1, #all do
                     local sp = all[i]
                     T.assertTrue(ns.Species.IsValid(sp.id), sp.id .. " valid")
                     T.assertNotNil(ns.Assets.TEXTURES.pets[sp.id], sp.id .. " has pet texture")
                     T.assertNotNil(ns.Assets.EGG_ROWS[sp.id], sp.id .. " has egg row")
                     local vPath = ns.Sound.GetVoicePath({ species = sp.id, stage = "baby" }, "happy")
-                    T.assertTrue(string.find(vPath, "Species\\" .. sp.id .. "\\voice_happy.mp3", 1, true) ~= nil, sp.id .. " voice path resolves")
+                    local voiceDir = sp.voiceSpecies or sp.id
+                    T.assertTrue(string.find(vPath, "Species\\" .. voiceDir .. "\\voice_happy.mp3", 1, true) ~= nil, sp.id .. " voice path resolves")
                 end
                 T.assertFalse(ns.Species.IsValid("unknown"), "unknown invalid")
             end,
@@ -52,19 +57,26 @@ return function(T)
             end,
         },
         {
-            name = "resolves Mystery Egg uniformly at random across all 11 species (#331)",
+            name = "resolves Mystery Egg uniformly at random across all 11 starter species (#331, #339)",
             fn = function()
                 local ns = loadAzerotchi()
                 local prevRandom = math.random
                 local ok, err = pcall(function()
-                    local expectedCount = #ns.Species.ORDER
-                    for i = 1, expectedCount do
+                    local starters = {}
+                    for i = 1, #ns.Species.ORDER do
+                        local sp = ns.Species.LIST[ns.Species.ORDER[i]]
+                        if sp and not sp.unlockMilestoneId then
+                            starters[#starters + 1] = sp.id
+                        end
+                    end
+                    T.assertEqual(#starters, 11, "11 starter species in Mystery Egg pool")
+                    for i = 1, #starters do
                         math.random = function(low, high)
                             T.assertEqual(low, 1, "random lower bound is 1")
-                            T.assertEqual(high, expectedCount, "random upper bound covers full species roster")
+                            T.assertEqual(high, #starters, "random upper bound covers starter species roster")
                             return i
                         end
-                        T.assertEqual(ns.Species.ResolveMystery(), ns.Species.ORDER[i], "index " .. i .. " resolves to " .. ns.Species.ORDER[i])
+                        T.assertEqual(ns.Species.ResolveMystery(), starters[i], "index " .. i .. " resolves to " .. starters[i])
                     end
                 end)
                 math.random = prevRandom

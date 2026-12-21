@@ -1988,10 +1988,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 49, "49 total milestones registered (42 visible + 7 hidden secrets)")
+                T.assertEqual(#ns.Milestones.CATALOG, 53, "53 total milestones registered (46 visible + 7 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 42, "initial visible milestone total excludes 7 locked hidden secrets")
+                T.assertEqual(tCount, 46, "initial visible milestone total excludes 7 locked hidden secrets")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -2000,6 +2000,8 @@ return function(T)
                     if def.cosmetic then
                         expectedTex = def.cosmetic.shellFinishId and ns.Assets.GetShellFinishDef(def.cosmetic.shellFinishId).texture
                             or (def.cosmetic.overlayId and ns.Assets.TEXTURES.overlays or ns.Assets.TEXTURES.cosmetics)
+                    elseif def.rewardSpeciesId then
+                        expectedTex = ns.Assets.TEXTURES.eggs
                     else
                         expectedTex = ns.Assets.TEXTURES.overlays
                     end
@@ -2212,7 +2214,7 @@ return function(T)
 
                 -- Scroll to bottom to verify Mystery Egg & clamping
                 ns.AdoptionUI.SetScrollOffset(99)
-                T.assertEqual(ns.AdoptionUI.GetScrollOffset(), 6, "scroll offset clamps to total - visible (12 - 6)")
+                T.assertEqual(ns.AdoptionUI.GetScrollOffset(), 10, "scroll offset clamps to total - visible (16 - 6)")
                 T.assertEqual(adoptFrame._speciesRows[6].choice, "mystery", "last scrolled row is Mystery Egg")
                 T.assertTrue(string.find(adoptFrame._speciesRows[6].badge.text or "", "Random", 1, true) ~= nil, "Mystery Egg shows Random badge")
 
@@ -3013,7 +3015,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(99)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 38, "MilestonesUI scrolls cleanly through 44 visible milestones (42 + 2 discovered secrets - 6 = 38)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 42, "MilestonesUI scrolls cleanly through 48 visible milestones (46 + 2 discovered secrets - 6 = 42)")
 
                 ns.Commands.Handle("milestones")
                 T.assertFalse(ns.MilestonesUI.IsShown(), "/tchi milestones toggles MilestonesUI closed")
@@ -3076,7 +3078,7 @@ return function(T)
                 -- Locked hidden milestones are excluded from total count and concealed in MilestonesUI
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 42, "locked hidden milestones do not inflate total count")
+                T.assertEqual(t0, 46, "locked hidden milestones do not inflate total count")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
@@ -3165,6 +3167,73 @@ return function(T)
                 T.assertFalse(ns.Sim.IsIncubating(pet, 20610), "Toasty Egg no longer active after death")
                 T.assertEqual(pet.annoyedUntil, 20645, "PLAYER_DEAD preserves annoyedUntil cooldown")
                 T.assertEqual(pet.lastManualFeedAt, 20590, "PLAYER_DEAD preserves feed cooldown")
+            end,
+        },
+        {
+            name = "unlockable boss-defeat companion species, locked AdoptionUI eggs & Mystery exclusion (#339)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 30000 })
+                ns.Store.Init(30000)
+                ns.Milestones.RegisterSubscribers()
+                ns.AdoptionUI.Init()
+                ns.Hooks.ResetStateForTest()
+
+                -- Boss species start locked and cannot be adopted directly
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("gnoll"), "Mini Gnoll Pup starts locked")
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("corehound"), "Core Hound Pup starts locked")
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("onyxian"), "Onyxian Whelpling starts locked")
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("firelord"), "Lil' Firelord starts locked")
+                local blockedPet, blockErr = ns.Store.AdoptEgg("firelord", "Rag", 30000)
+                T.assertEqual(blockedPet, nil, "cannot adopt locked boss species")
+                T.assertEqual(blockErr, "species_locked", "returns species_locked error code")
+
+                -- Mystery Egg pool never resolves locked boss species
+                for _ = 1, 40 do
+                    local sp = ns.Species.ResolveMystery()
+                    local def = ns.Species.Get(sp)
+                    T.assertEqual(def.unlockMilestoneId, nil, "Mystery Egg resolves only starter species: " .. tostring(sp))
+                end
+
+                -- AdoptionUI indicates locked eggs cleanly and disables Adopt button when selected
+                ns.AdoptionUI.Show()
+                local af = _G.AzerotchiAdoptionFrame
+                ns.AdoptionUI.SelectChoice("firelord")
+                T.assertTrue(string.find(af._adoptBtn._txt.text or "", "Locked", 1, true) ~= nil, "Adopt button shows Locked state for locked boss egg")
+
+                -- Adopt a starter companion, then defeat Hogger (quest 176), Onyxia (1084), and Ragnaros (672)
+                local starter = ns.Store.AdoptEgg("gryphon", "Gryph", 30000)
+                ns.Hooks.HandleEvent("QUEST_TURNED_IN", 176, 500, 100)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("boss_hogger"), "Wanted: Hogger quest unlocks Scourge of Elwynn")
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("gnoll"), "Mini Gnoll Pup unlocked after Hogger")
+
+                ns.Hooks.HandleEvent("ENCOUNTER_END", 1084, "Onyxia", 1, 40, 1)
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("onyxian"), "Onyxian Whelpling unlocked after Onyxia")
+
+                ns.Hooks.HandleEvent("ENCOUNTER_END", 672, "Ragnaros", 1, 40, 1)
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("firelord"), "Lil' Firelord unlocked after Ragnaros")
+
+                -- Releasing starter allows adopting the unlocked Legendary Lil' Firelord
+                ns.Store.ReleasePet(starter.id, 30100)
+                local ragPet = ns.Store.AdoptEgg("firelord", "Sulfuras", 30110)
+                T.assertNotNil(ragPet, "unlocked Lil' Firelord can be adopted")
+                T.assertEqual(ragPet.species, "firelord", "adopted pet has firelord species")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath({ species = "firelord", stage = "baby" }, "happy"), "firelord\\voice_happy.mp3", 1, true) ~= nil, "boss companion resolves its own dedicated voice pack")
+
+                -- Raising a boss companion to Adult does not count toward the 11-starter full_menagerie milestone
+                ragPet.stage = "adult"
+                local fullMenagerieCur = ns.Milestones.GetProgress("full_menagerie", ragPet)
+                T.assertEqual(fullMenagerieCur, 0, "boss companion adult does not count toward 11-starter full_menagerie")
+
+                -- Live-refresh check: an already-open AdoptionUI immediately unlocks when OnMilestoneUnlocked fires
+                ns.Store.ReleasePet(ragPet.id, 30120)
+                ns.Store.GetDB().milestones["boss_hogger"] = nil
+                ns.AdoptionUI.Show()
+                local liveAdoptFrame = _G.AzerotchiAdoptionFrame
+                ns.AdoptionUI.SelectChoice("gnoll")
+                T.assertTrue(string.find(liveAdoptFrame._adoptBtn._txt.text or "", "Locked", 1, true) ~= nil, "Adopt button shows Locked while gnoll is locked in open picker")
+                ns.Store.UnlockMilestone("boss_hogger", ragPet, 30130)
+                ns.Events.Emit("OnMilestoneUnlocked", ns.Milestones.Get("boss_hogger"), ragPet, 30130)
+                T.assertTrue(string.find(liveAdoptFrame._adoptBtn._txt.text or "", "Adopt ", 1, true) ~= nil, "open AdoptionUI live-refreshes and enables Adopt button on milestone unlock")
             end,
         },
     })
