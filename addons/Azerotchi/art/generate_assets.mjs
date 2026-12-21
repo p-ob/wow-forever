@@ -3466,6 +3466,244 @@ function buildCosmetics() {
     }
   });
 
+  // -------------------------------------------------------------------------
+  // Right-facing side-profile cosmetic variants (cells 32..43 = cell + 32, #356)
+  // Drawn facing RIGHT; Animator flips UVs horizontally when self.facing == -1.
+  // -------------------------------------------------------------------------
+
+  // 32: winter_hat (side — Santa hat drooping backward to the left)
+  cell(32, (t) => {
+    for (let i = 0; i < 11; i++) {
+      const w = Math.max(2, Math.round(7 - i * 0.45));
+      const shift = -Math.round(i * 0.65);
+      t.rect(16 - w + shift, 20 - i, w * 2, 1, i % 3 === 0 ? hex("#b82028") : hex("#d92b34"));
+    }
+    t.rect(14, 14, 4, 5, hex("#f0464e"));
+    t.rect(6, 12, 4, 4, hex("#d92b34"));
+    t.rect(5, 15, 3, 3, hex("#b82028"));
+    t.ellipse(17, 22, 9, 3, hex("#e3ecf5"));
+    t.rect(8, 20, 18, 3, hex("#ffffff"));
+    t.rect(10, 23, 14, 1, hex("#c9d8e8"));
+    t.ellipse(5, 18, 3, 3, hex("#ffffff"));
+    t.rect(4, 17, 2, 2, hex("#eef5ff"));
+  });
+
+  // 33: laurel_wreath (side — angled golden laurel circlet wrapping back)
+  cell(33, (t) => {
+    const GOLD = hex("#f0c243");
+    const GOLD_HI = hex("#fff099");
+    const LEAF = hex("#4db85c");
+    const LEAF_HI = hex("#84e08a");
+    t.line(8, 21, 24, 15, GOLD);
+    t.line(8, 20, 24, 14, GOLD_HI);
+    t.line(9, 22, 23, 16, GOLD);
+    const spots = [[8, 19], [12, 17], [16, 15], [20, 13], [23, 13]];
+    for (const [lx, ly] of spots) {
+      t.rect(lx, ly, 3, 3, LEAF);
+      t.set(lx + 1, ly, ...LEAF_HI);
+    }
+    t.rect(22, 13, 3, 3, GOLD_HI);
+  });
+
+  // 34: champion_halo (side — slightly tilted luminous halo ring)
+  cell(34, (t) => {
+    const HALO = hex("#ffd84d");
+    const HALO_HI = hex("#fff9cc");
+    const GLOW = hex("#f5a623");
+    for (let y = 13; y <= 21; y++) {
+      for (let x = 6; x <= 26; x++) {
+        const dx = (x - 16) / 9.5;
+        const dy = (y - 17) / 3.5;
+        const d = dx * dx + dy * dy;
+        if (d <= 1.0 && d >= 0.38) {
+          t.set(x, y, ...(y < 16 ? HALO_HI : (d > 0.78 ? GLOW : HALO)));
+        }
+      }
+    }
+    t.rect(7, 11, 2, 2, HALO_HI);
+    t.rect(23, 10, 2, 2, hex("#ffffff"));
+  });
+
+  // 35: explorer_goggles (side — strap wrapping back + prominent front brass lens)
+  cell(35, (t) => {
+    const STRAP = hex("#6e4422");
+    const BRASS = hex("#d9a23b");
+    const BRASS_HI = hex("#ffe082");
+    const LENS = hex("#59c9ff");
+    const LENS_HI = hex("#d6f6ff");
+    t.rect(6, 17, 16, 3, STRAP);
+    t.rect(8, 17, 10, 1, hex("#8f5c30"));
+    t.ellipse(21, 18, 5, 5, BRASS);
+    t.ellipse(21, 18, 3, 3, LENS);
+    t.rect(20, 16, 2, 2, LENS_HI);
+    t.rect(24, 17, 2, 2, BRASS_HI);
+  });
+
+  // 36: adventurer_cap (side — pointed forward brim + sweeping red plume trailing left)
+  cell(36, (t) => {
+    const CAP_DARK = hex("#265937");
+    const CAP_MID = hex("#38804e");
+    const CAP_HI = hex("#59ad6e");
+    const BAND = hex("#cfa03c");
+    const PLUME = hex("#e63946");
+    const PLUME_HI = hex("#ff8892");
+    // Sweeping red plume trailing backward (left)
+    t.line(12, 16, 4, 8, PLUME);
+    t.line(11, 16, 3, 9, PLUME);
+    t.rect(3, 8, 3, 3, PLUME_HI);
+    for (let i = 0; i < 8; i++) {
+      const w = Math.max(3, 8 - i);
+      t.rect(16 - w, 20 - i, w * 2, 1, i % 3 === 0 ? CAP_DARK : CAP_MID);
+    }
+    t.rect(14, 15, 5, 3, CAP_HI);
+    // Pointed forward brim jutting right
+    t.rect(8, 20, 19, 3, CAP_DARK);
+    t.rect(24, 21, 3, 2, CAP_MID);
+    t.rect(9, 19, 15, 2, BAND);
+  });
+
+  // 37: dungeon_crown (side — royal crown in side profile with front ruby peak)
+  cell(37, (t) => {
+    const GOLD_DARK = hex("#b8821d");
+    const GOLD = hex("#f5c238");
+    const GOLD_HI = hex("#fff2a6");
+    const RUBY = hex("#e63244");
+    const SAPPHIRE = hex("#3da5ff");
+    t.rect(8, 17, 16, 7, GOLD_DARK);
+    t.rect(9, 17, 14, 6, GOLD);
+    t.rect(8, 12, 3, 5, GOLD);
+    t.rect(14, 10, 4, 7, GOLD);
+    t.rect(20, 9, 4, 8, GOLD);
+    t.rect(21, 10, 2, 5, GOLD_HI);
+    t.rect(15, 11, 2, 4, GOLD_HI);
+    t.rect(20, 19, 2, 2, RUBY);
+    t.rect(13, 19, 2, 2, SAPPHIRE);
+  });
+
+  // 38: angler_hat (side — floppy wide brim + red/white bobber on side band)
+  cell(38, (t) => {
+    const HAT_DARK = hex("#9e7844");
+    const HAT_MID = hex("#cca262");
+    const HAT_HI = hex("#f0cf92");
+    const BAND = hex("#326699");
+    t.ellipse(16, 21, 12, 3, HAT_DARK);
+    t.ellipse(16, 20, 11, 2.2, HAT_MID);
+    t.rect(10, 12, 12, 8, HAT_MID);
+    t.ellipse(16, 12, 6, 2, HAT_HI);
+    t.rect(10, 17, 12, 2, BAND);
+    t.rect(17, 14, 3, 2, hex("#e63946"));
+    t.rect(17, 16, 3, 2, hex("#ffffff"));
+  });
+
+  // 39: artisan_loupe (side — copper strap + forward magnifying lens)
+  cell(39, (t) => {
+    const BAND = hex("#8c4e27");
+    const COPPER = hex("#d97e3b");
+    const BRASS = hex("#f0c451");
+    const LENS = hex("#7ae6ff");
+    const HI = hex("#ffffff");
+    t.rect(6, 17, 16, 3, BAND);
+    t.rect(7, 18, 14, 1, COPPER);
+    t.ellipse(21, 18, 5, 5, BRASS);
+    t.ellipse(21, 18, 3, 3, LENS);
+    t.rect(20, 16, 2, 2, HI);
+  });
+
+  // 40: kobold_candle (side — miner's helmet with front brim + lit candle)
+  cell(40, (t) => {
+    const IRON_DARK = hex("#454d5e");
+    const IRON = hex("#6c788f");
+    const IRON_HI = hex("#a3b1cc");
+    const WAX = hex("#f7ebd2");
+    const WAX_SH = hex("#d9c298");
+    const FLAME = hex("#ff9626");
+    const FLAME_HI = hex("#fff275");
+    t.ellipse(15, 21, 9, 5, IRON_DARK);
+    t.ellipse(15, 20, 8, 4, IRON);
+    t.rect(14, 18, 5, 2, IRON_HI);
+    t.rect(7, 22, 20, 2, IRON_DARK); // forward miner visor brim
+    t.rect(15, 11, 4, 7, WAX);
+    t.rect(15, 12, 1, 6, WAX_SH);
+    t.ellipse(17, 8, 2.5, 3.2, FLAME);
+    t.rect(16, 7, 2, 3, FLAME_HI);
+    t.set(17, 8, ...hex("#ffffff"));
+  });
+
+  // 41: tavern_scarf (side — knit collar with scarf tail fluttering backward to the left)
+  cell(41, (t) => {
+    const RED_DARK = hex("#8f1d28");
+    const RED = hex("#cc2b38");
+    const GOLD = hex("#f5c242");
+    t.ellipse(17, 16, 8, 3, RED_DARK);
+    t.rect(10, 14, 14, 4, RED);
+    t.rect(13, 14, 2, 4, GOLD);
+    t.rect(19, 14, 2, 4, GOLD);
+    // Fluttering scarf tail streaming backward (left)
+    t.rect(5, 16, 7, 4, RED);
+    t.rect(7, 16, 2, 4, GOLD);
+    t.rect(3, 18, 4, 3, RED_DARK);
+    t.set(2, 18, ...GOLD);
+    t.set(2, 20, ...GOLD);
+  });
+
+  // 42: elder_starlight (side — silver circlet with front amethyst & trailing spires)
+  cell(42, (t) => {
+    const OUT = hex("#1b1033");
+    const SILV_DARK = hex("#7c72a6");
+    const SILV = hex("#c8c2e8");
+    const SILV_HI = hex("#f2f0ff");
+    const VIO_DARK = hex("#6b21a8");
+    const VIO = hex("#a855f7");
+    const VIO_HI = hex("#e9d5ff");
+    const STAR = hex("#fff59d");
+    t.rect(8, 20, 16, 3, OUT);
+    t.rect(9, 21, 14, 2, SILV_DARK);
+    t.rect(10, 20, 12, 2, SILV);
+    t.rect(14, 20, 7, 1, SILV_HI);
+    t.rect(9, 15, 3, 6, SILV_DARK);
+    t.rect(10, 14, 2, 6, SILV);
+    t.rect(19, 13, 5, 7, OUT);
+    t.rect(20, 14, 3, 5, VIO_DARK);
+    t.rect(21, 14, 2, 4, VIO);
+    t.set(21, 15, ...VIO_HI);
+    const stars = [[8, 10], [16, 9], [23, 10]];
+    for (const [sx, sy] of stars) {
+      t.set(sx, sy, ...STAR);
+      t.set(sx - 1, sy, ...VIO_HI);
+      t.set(sx + 1, sy, ...VIO_HI);
+    }
+  });
+
+  // 43: legend_solar_crown (side — forged legendary solar diadem with front ruby & flared spikes)
+  cell(43, (t) => {
+    const OUT = hex("#2e1204");
+    const GOLD_DARK = hex("#b45309");
+    const GOLD = hex("#f59e0b");
+    const GOLD_HI = hex("#fde68a");
+    const FLAME = hex("#ff6b00");
+    const FLAME_HI = hex("#fff3b0");
+    const RUBY = hex("#ff2a2a");
+    t.rect(7, 20, 18, 4, OUT);
+    t.rect(8, 21, 16, 2, GOLD_DARK);
+    t.rect(9, 20, 14, 2, GOLD);
+    t.rect(12, 20, 10, 1, GOLD_HI);
+    t.rect(8, 15, 3, 5, GOLD_DARK);
+    t.rect(9, 14, 2, 6, GOLD);
+    t.rect(13, 12, 3, 8, GOLD);
+    t.rect(14, 11, 2, 7, GOLD_HI);
+    t.rect(19, 10, 4, 10, GOLD);
+    t.rect(20, 9, 2, 9, GOLD_HI);
+    t.rect(19, 16, 4, 4, OUT);
+    t.rect(20, 17, 2, 2, RUBY);
+    t.set(20, 17, ...FLAME_HI);
+    const embers = [[7, 11], [14, 7], [22, 6]];
+    for (const [ex, ey] of embers) {
+      t.set(ex, ey, ...FLAME_HI);
+      t.set(ex - 1, ey, ...FLAME);
+      t.set(ex + 1, ey, ...FLAME);
+    }
+  });
+
   return sheet;
 }
 

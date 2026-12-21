@@ -415,9 +415,9 @@ AzerotchiDB = nil
 ---@field REACTIONS table<AzerotchiReactionId, AzerotchiReactionDef>
 ---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
----@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId): string?, number, number, number, number
+---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId, flipX?: boolean): string?, number, number, number, number
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
----@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId): string?, number, number, number, number
+---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSide?: boolean, flipX?: boolean): string?, number, number, number, number
 ---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
 ---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean
 ---@field GetGameClock fun(): integer, integer
@@ -639,12 +639,15 @@ AzerotchiDB = nil
 ---@field name string
 ---@field slot? AzerotchiCosmeticSlot
 ---@field cell? integer
+---@field sideCell? integer
 ---@field overlayId? AzerotchiOverlayId
 ---@field combatReaction? AzerotchiReactionId
 ---@field shellFinishId? AzerotchiShellFinishId
 ---@field starter? boolean
 ---@field overlayX? number
 ---@field overlayY? number
+---@field sideOverlayX? number
+---@field sideOverlayY? number
 ---@field overlaySize? number
 
 ---@class AzerotchiMilestoneDef

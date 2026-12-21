@@ -585,19 +585,25 @@ end
 
 ---Returns texture path and UV texcoords for a 32x32 reaction overlay icon.
 ---@param overlayId AzerotchiOverlayId
+---@param flipX? boolean
 ---@return string? texture
 ---@return number u1
 ---@return number u2
 ---@return number v1
 ---@return number v2
-function Assets.GetOverlayTexCoords(overlayId)
+function Assets.GetOverlayTexCoords(overlayId, flipX)
     local idx = Assets.OVERLAY_CELLS[overlayId]
     if idx == nil then
         return nil, 0, 1, 0, 1
     end
     local col = idx % 4
     local row = math.floor(idx / 4)
-    return Assets.TEXTURES.overlays, col / 4, (col + 1) / 4, row / 16, (row + 1) / 16
+    local u1 = col / 4
+    local u2 = (col + 1) / 4
+    if flipX then
+        u1, u2 = u2, u1
+    end
+    return Assets.TEXTURES.overlays, u1, u2, row / 16, (row + 1) / 16
 end
 
 ---Returns texture path and UV texcoords for a 128x128 zone backdrop.
@@ -613,13 +619,17 @@ function Assets.GetBackdropTexCoords(backdropId)
 end
 
 ---Returns texture path and UV texcoords for a 32x32 wearable cosmetic (cosmetics.tga or starter combat gear in overlays.tga).
+---When `isSide` is true and the cosmetic has a side-profile sprite (cells 32..43 = cell + 32), resolves the side-profile cell;
+---when `flipX` is true, mirrors UVs horizontally so hats/scarves face left when roaming left (#356).
 ---@param cosmeticId? AzerotchiCosmeticId
+---@param isSide? boolean
+---@param flipX? boolean
 ---@return string? texture
 ---@return number u1
 ---@return number u2
 ---@return number v1
 ---@return number v2
-function Assets.GetCosmeticTexCoords(cosmeticId)
+function Assets.GetCosmeticTexCoords(cosmeticId, isSide, flipX)
     local def = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(cosmeticId) or nil
     if not def then
         return nil, 0, 1, 0, 1
@@ -629,15 +639,27 @@ function Assets.GetCosmeticTexCoords(cosmeticId)
         return sf.texture, 0, 1, 0, 1
     end
     if def.overlayId then
-        return Assets.GetOverlayTexCoords(def.overlayId)
+        return Assets.GetOverlayTexCoords(def.overlayId, flipX)
     end
     if type(def.cell) ~= "number" then
         return nil, 0, 1, 0, 1
     end
     local idx = def.cell
+    if isSide then
+        if type(def.sideCell) == "number" then
+            idx = def.sideCell
+        elseif idx >= 0 and idx <= 11 then
+            idx = idx + 32
+        end
+    end
     local col = idx % 4
     local row = math.floor(idx / 4)
-    return Assets.TEXTURES.cosmetics, col / 4, (col + 1) / 4, row / 16, (row + 1) / 16
+    local u1 = col / 4
+    local u2 = (col + 1) / 4
+    if flipX then
+        u1, u2 = u2, u1
+    end
+    return Assets.TEXTURES.cosmetics, u1, u2, row / 16, (row + 1) / 16
 end
 
 -- Unlockable heirloom Shell Finishes (#321)
