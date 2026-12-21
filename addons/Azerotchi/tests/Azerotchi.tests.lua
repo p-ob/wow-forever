@@ -154,6 +154,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/MinimapButton.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/RoamUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/AdoptionUI.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/WelcomeUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/MenagerieUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/JournalUI.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/BackdropUI.lua", "Azerotchi", ns)
@@ -762,14 +763,80 @@ return function(T)
 
     T.suite("Azerotchi Contained Mode UI, Adoption Picker & Menagerie", {
         {
-            name = "opens Adoption Picker on first login when no pet exists and toggles shell/badge cleanly",
+            name = "opens Welcome onboarding wizard on fresh install, keeps empty shell clean, and toggles shell/badge cleanly (#306)",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 30000 })
                 env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
 
-                T.assertTrue(ns.AdoptionUI.IsShown(), "adoption picker opens automatically on first login")
-                T.assertTrue(env.frames.AzerotchiShellFrame:IsShown(), "shell frame visible")
+                -- Brand-new install opens WelcomeUI cleanly without stacking the raw egg picker or shell underneath
+                T.assertTrue(ns.WelcomeUI.IsShown(), "Welcome onboarding wizard opens on first login")
+                T.assertFalse(ns.AdoptionUI.IsShown(), "raw AdoptionUI does not stack behind WelcomeUI")
+                T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "shell stays hidden while WelcomeUI is open")
+                T.assertFalse(ns.Store.GetSettings().welcomeSeen, "welcomeSeen remains false until dismissed/accepted")
+
+                -- Combat start/end while WelcomeUI is open must NOT pop the shell up underneath
+                ns.ShellUI.OnCombatStart()
+                T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "combat start keeps shell hidden beneath WelcomeUI")
+                ns.ShellUI.OnCombatEnd()
+                T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "combat end keeps shell hidden beneath WelcomeUI")
+
+                -- Pressing Escape (OnHide) marks welcomeSeen and reveals the clean empty shell
+                local welcomeFrame = env.frames.AzerotchiWelcomeFrame
+                T.assertNotNil(welcomeFrame and welcomeFrame._laterBtn and welcomeFrame._adoptBtn, "WelcomeUI buttons wired")
+                welcomeFrame:Hide()
+                welcomeFrame.scripts.OnHide(welcomeFrame)
+                T.assertTrue(ns.Store.GetSettings().welcomeSeen, "Escape dismissal persists welcomeSeen")
+                T.assertTrue(env.frames.AzerotchiShellFrame:IsShown(), "Escape dismissal reveals clean empty shell")
+
+                -- Re-open WelcomeUI and click "Maybe Later"
+                ns.ShellUI.Hide()
+                ns.Store.GetSettings().welcomeSeen = false
+                ns.WelcomeUI.Show()
+                welcomeFrame._laterBtn.scripts.OnClick(welcomeFrame._laterBtn)
+                T.assertFalse(ns.WelcomeUI.IsShown(), "WelcomeUI hides on Maybe Later")
+                T.assertTrue(ns.Store.GetSettings().welcomeSeen, "welcomeSeen persisted")
+
+                local shell = env.frames.AzerotchiShellFrame
+                T.assertTrue(shell:IsShown(), "empty shell frame visible")
                 T.assertFalse(env.frames.AzerotchiBadgeFrame:IsShown(), "badge hidden while shell expanded")
+                T.assertFalse(shell._petTex.shown, "empty shell hides petTex (no fake Mystery Egg)")
+                T.assertFalse(shell._overlayTex.shown, "empty shell hides overlayTex")
+                T.assertTrue(shell._emptyAdoptBtn:IsShown(), "empty shell displays clickable Adopt an Egg button")
+                T.assertTrue(shell._tumbleweedTex.shown, "empty shell rolls a tumbleweed across the viewport")
+
+                -- Combat Fade click-through disables mouse on the empty Adopt button too
+                ns.Store.GetSettings().combatShellMode = "fade"
+                ns.ShellUI.OnCombatStart()
+                T.assertFalse(shell._emptyAdoptBtn.mouseEnabled, "empty Adopt button respects combat Fade click-through")
+                ns.ShellUI.OnCombatEnd()
+                T.assertTrue(shell._emptyAdoptBtn.mouseEnabled, "empty Adopt button restores mouse after combat")
+                ns.Store.GetSettings().combatShellMode = "stay"
+
+                -- Stepping OnUpdate while empty keeps petTex & overlayTex hidden and animates tumbleweed
+                shell.scripts.OnUpdate(shell, 0.2)
+                T.assertFalse(shell._petTex.shown, "OnUpdate keeps petTex hidden when no pet exists")
+                T.assertTrue(shell._tumbleweedTex.shown, "OnUpdate animates tumbleweed while empty")
+
+                -- Clicking empty shell's Adopt button opens AdoptionUI
+                shell._emptyAdoptBtn.scripts.OnClick(shell._emptyAdoptBtn)
+                T.assertTrue(ns.AdoptionUI.IsShown(), "Adopt button on empty shell opens AdoptionUI")
+                ns.AdoptionUI.Hide()
+
+                -- Re-showing WelcomeUI with shell hidden and clicking "Adopt Your First Egg" shows shell + opens AdoptionUI
+                ns.ShellUI.Hide()
+                ns.WelcomeUI.Show()
+                welcomeFrame._adoptBtn.scripts.OnClick(welcomeFrame._adoptBtn)
+                T.assertFalse(ns.WelcomeUI.IsShown(), "WelcomeUI hides on Adopt CTA")
+                T.assertTrue(ns.AdoptionUI.IsShown(), "Adopt Your First Egg opens AdoptionUI")
+                T.assertTrue(shell:IsShown(), "empty shell shown so canceling picker still leaves adoption accessible")
+                ns.AdoptionUI.Hide()
+
+                -- Adopting a pet hides the empty prompt & tumbleweed and shows the pet sprite
+                ns.Store.AdoptEgg("gryphon", "Pip", 30010)
+                ns.ShellUI.Refresh()
+                T.assertFalse(shell._emptyAdoptBtn:IsShown(), "empty prompt hides once companion is adopted")
+                T.assertFalse(shell._tumbleweedTex.shown, "tumbleweed hides once companion is adopted")
+                T.assertTrue(shell._petTex.shown, "petTex shows once companion is adopted")
 
                 -- Minimize swaps shell -> badge and persists setting
                 ns.Commands.Handle("mini")

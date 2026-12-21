@@ -1745,6 +1745,32 @@ function buildOverlays() {
     t.rect(20, 9, 2, 3, hex("#ffffff"));
   });
 
+  // 52: tumbleweed (Cozy tangled dry-brush tumbleweed rolling across an empty shell!)
+  cell(52, (t) => {
+    const TWIG_DARK = hex("#7a5429");
+    const TWIG_MID = hex("#a67638");
+    const TWIG_LIGHT = hex("#cfa055");
+    const LEAF = hex("#8a9c46");
+    // Tangled circular twig bramble
+    t.ellipse(16, 16, 9, 9, TWIG_DARK);
+    t.ellipse(16, 16, 7, 7, TWIG_MID);
+    // Airy inner gaps + crisscross dry twigs
+    t.ellipse(15, 15, 4, 4, hex("#5c3d1c"));
+    t.line(8, 12, 24, 20, TWIG_LIGHT);
+    t.line(10, 22, 22, 10, TWIG_LIGHT);
+    t.line(12, 8, 20, 24, TWIG_MID);
+    t.line(8, 18, 24, 14, TWIG_DARK);
+    // Little stray twigs sticking out around the circumference
+    t.line(6, 14, 9, 13, TWIG_MID);
+    t.line(23, 11, 26, 9, TWIG_LIGHT);
+    t.line(18, 6, 19, 9, TWIG_LIGHT);
+    t.line(12, 23, 10, 26, TWIG_DARK);
+    t.line(23, 21, 26, 23, TWIG_DARK);
+    // Two tiny dry desert leaves
+    t.rect(11, 11, 2, 2, LEAF);
+    t.rect(20, 18, 2, 2, LEAF);
+  });
+
   return sheet;
 }
 
@@ -2850,10 +2876,139 @@ function buildSpeciesSheet(speciesId) {
 }
 
 // ---------------------------------------------------------------------------
+// 6. Custom Heirloom AddOn Icon (64x64 TGA -> addons/Azerotchi/src/icon.tga)
+// ---------------------------------------------------------------------------
+
+function buildAddonIcon() {
+  const c = new Canvas(64, 64);
+  const OUTLINE = hex("#140f0c");
+  const BG_DEEP = hex("#131824");
+  const BG_MID = hex("#1d2638");
+  const BRONZE_DEEP = hex("#6b4919");
+  const BRONZE_DARK = hex("#8f6524");
+  const BRONZE_MID = hex("#c7963b");
+  const BRONZE_BRIGHT = hex("#f0cf7b");
+  const LEATHER_DARK = hex("#221a15");
+  const LEATHER_MID = hex("#342820");
+  const GEM_MID = hex("#c93038");
+  const GEM_BRIGHT = hex("#ff8878");
+  const SKY_TOP = hex("#295894");
+  const SKY_BOT = hex("#4c8cd1");
+  const GRASS = hex("#3e8744");
+  const EGG_BASE = hex("#f7ead0");
+  const EGG_SHADE = hex("#d4b072");
+  const EGG_HI = hex("#ffffff");
+  const EGG_SPOT = hex("#9e6228");
+  const SPARK = hex("#ffe866");
+
+  // Warm midnight medallion backdrop with antique bronze outer frame
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      const dx = (x - 31.5) / 31.5;
+      const dy = (y - 31.5) / 31.5;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (x <= 1 || x >= 62 || y <= 1 || y >= 62) {
+        c.set(x, y, ...OUTLINE);
+      } else if (x === 2 || x === 61 || y === 2 || y === 61) {
+        c.set(x, y, ...(x + y < 64 ? BRONZE_MID : BRONZE_DARK));
+      } else {
+        c.set(x, y, ...(dist < 0.72 ? BG_MID : BG_DEEP));
+      }
+    }
+  }
+
+  // Top forged bronze ring
+  for (let y = 4; y <= 13; y++) {
+    for (let x = 25; x <= 39; x++) {
+      const dx = (x - 32) / 5.5;
+      const dy = (y - 8.5) / 4.2;
+      const d = dx * dx + dy * dy;
+      if (d <= 1.0 && d >= 0.34) {
+        const isEdge = d >= 0.8 || d <= 0.46;
+        c.set(x, y, ...(isEdge ? OUTLINE : (y < 8 ? BRONZE_BRIGHT : BRONZE_MID)));
+      }
+    }
+  }
+
+  // Heirloom egg-shaped shell casing (cx=32, cy=36)
+  for (let y = 11; y <= 60; y++) {
+    const ny = (y - 36) / 24;
+    if (Math.abs(ny) > 1.0) continue;
+    const rx = 22.5 * (1 + ny * 0.14);
+    for (let x = 6; x <= 58; x++) {
+      const nx = (x - 32) / rx;
+      const d = nx * nx + ny * ny;
+      if (d > 1.0) continue;
+      if (d > 0.91) {
+        c.set(x, y, ...OUTLINE);
+      } else if (d > 0.76) {
+        const light = -nx * 0.55 - ny * 0.6;
+        c.set(x, y, ...(light > 0.2 ? BRONZE_BRIGHT : (light > -0.25 ? BRONZE_MID : (light > -0.55 ? BRONZE_DARK : BRONZE_DEEP))));
+      } else if (d > 0.71) {
+        c.set(x, y, ...OUTLINE);
+      } else {
+        c.set(x, y, ...(ny < 0 ? LEATHER_MID : LEATHER_DARK));
+      }
+    }
+  }
+
+  // Crimson hearth gem collar
+  c.rect(28, 10, 8, 5, OUTLINE);
+  c.rect(29, 11, 6, 3, BRONZE_MID);
+  c.rect(30, 11, 4, 3, GEM_MID);
+  c.rect(31, 11, 2, 1, GEM_BRIGHT);
+
+  // Scrying viewport frame cleanly inset inside the leather face (x: 20..44, y: 23..43)
+  c.rect(19, 23, 26, 21, OUTLINE);
+  c.rect(20, 24, 24, 19, BRONZE_DARK);
+  c.rect(21, 25, 22, 17, OUTLINE);
+  // Mini scenic sky + Elwynn meadow inside viewport
+  for (let y = 26; y <= 36; y++) {
+    c.rect(22, y, 20, 1, y < 31 ? SKY_TOP : SKY_BOT);
+  }
+  c.rect(22, 37, 20, 4, GRASS);
+
+  // Glowing companion egg centered cleanly inside the inset viewport!
+  for (let y = 27; y <= 39; y++) {
+    const ny = (y - 33.5) / 6;
+    const rx = 4.6 * (1 + ny * 0.22);
+    for (let x = 26; x <= 38; x++) {
+      const nx = (x - 32) / rx;
+      const d = nx * nx + ny * ny;
+      if (d <= 1.0) {
+        if (d > 0.74) {
+          c.set(x, y, ...OUTLINE);
+        } else {
+          const col = (nx > 0.35 || ny > 0.42) ? EGG_SHADE : (nx < -0.28 && ny < -0.15 ? EGG_HI : EGG_BASE);
+          c.set(x, y, ...col);
+        }
+      }
+    }
+  }
+  // Egg speckles + golden sparkles
+  c.rect(30, 31, 2, 2, EGG_SPOT);
+  c.rect(33, 35, 2, 2, EGG_SPOT);
+  c.rect(24, 28, 2, 2, SPARK);
+  c.rect(38, 29, 2, 2, SPARK);
+  c.set(37, 27, ...EGG_HI);
+
+  // Three iconic crimson care buttons along the bottom curve
+  const btns = [[23, 50], [32, 52], [41, 50]];
+  for (const [bx, by] of btns) {
+    c.ellipse(bx, by, 3.6, 3.6, OUTLINE);
+    c.ellipse(bx, by, 2.5, 2.5, GEM_MID);
+    c.set(bx - 1, by - 1, ...GEM_BRIGHT);
+  }
+
+  return c;
+}
+
+// ---------------------------------------------------------------------------
 // Main Execution
 // ---------------------------------------------------------------------------
 
 const outputs = [];
+const SRC_DIR = path.resolve(TEX_DIR, "..");
 const SPECIES_DIR = path.resolve(TEX_DIR, "..", "Species");
 function save(name, canvas) {
   const outPath = path.join(TEX_DIR, name);
@@ -2887,12 +3042,18 @@ for (const id of Object.keys(SPECIES_PALETTES)) {
   saveSpecies(id, buildSpeciesSheet(id));
 }
 
+const addonIcon = buildAddonIcon();
+const iconPath = path.join(SRC_DIR, "icon.tga");
+addonIcon.writeTGA(iconPath);
+console.log(`  Wrote ${path.relative(process.cwd(), iconPath)} (${addonIcon.width}x${addonIcon.height})`);
+
 // Optional PNG contact sheet preview (for visual inspection / PR screenshots)
 const previewIdx = process.argv.indexOf("--preview");
 if (previewIdx !== -1 && process.argv[previewIdx + 1]) {
   const previewDir = process.argv[previewIdx + 1];
   fs.mkdirSync(previewDir, { recursive: true });
   shell.writePNG(path.join(previewDir, "preview-shell.png"));
+  addonIcon.scaleNearest(4).writePNG(path.join(previewDir, "preview-icon.png"));
   backdrops.scaleNearest(2).writePNG(path.join(previewDir, "preview-backdrops.png"));
   overlays.scaleNearest(3).writePNG(path.join(previewDir, "preview-overlays.png"));
   eggs.scaleNearest(2).writePNG(path.join(previewDir, "preview-eggs.png"));

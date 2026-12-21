@@ -119,6 +119,7 @@ Assets.OVERLAY_CELLS = {
     gather_skinning_2 = 49,
     holiday_winter_hat = 50,
     holiday_gingerbread = 51,
+    tumbleweed = 52,
 }
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
