@@ -2551,8 +2551,10 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.line(hx + 1, hy - 5, hx - 1, hy - 9, CREST);
     if (isAdult) t.rect(hx - 7, hy - 9, 2, 2, CREST);
   } else if (pal.style === "whelpling") {
-    t.line(hx - 3, hy - 4, hx - 6, hy - 8, CREST);
-    if (isAdult) t.line(hx - 4, hy - 6, hx - 7, hy - 9, BEAK);
+    // Thick tapered swept dragon horn in side profile
+    t.rect(hx - 5, hy - 6, 3, 3, CREST);
+    t.rect(hx - 7, hy - 8, 2, 2, CREST);
+    if (isAdult) t.set(hx - 8, hy - 9, ...BEAK);
   } else if (pal.style === "raptor") {
     t.rect(hx - 2, hy - 8, 3, 5, CREST);
     t.rect(hx - 5, hy - 7, 3, 3, BEAK);
@@ -2562,11 +2564,22 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.rect(hx - 6, hy - 4, 3, 4, CREST);
     if (isAdult) t.rect(hx - 4, hy - 1, 3, 2, CREST);
   } else if (pal.style === "duskbat") {
-    t.rect(hx - 6, hy - 10, 4, 7, SHADE);
-    t.rect(hx - 5, hy - 9, 2, 5, CREST);
-  } else if (pal.style === "clockwork" || pal.style === "wolf") {
-    t.rect(hx - 5, hy - 8, 3, 5, SHADE);
+    // Pointed triangular Tirisfal bat ear in side profile
+    t.rect(hx - 6, hy - 6, 4, 3, SHADE);
+    t.rect(hx - 6, hy - 8, 3, 2, SHADE);
+    t.rect(hx - 6, hy - 10, 2, 2, SHADE);
+    t.set(hx - 6, hy - 11, ...SHADE);
+    t.rect(hx - 5, hy - 8, 1, 4, CREST);
+  } else if (pal.style === "wolf") {
+    // Pointed triangular Frostwolf ear in side profile
+    t.rect(hx - 6, hy - 6, 4, 3, SHADE);
+    t.rect(hx - 5, hy - 8, 2, 2, SHADE);
+    t.set(hx - 5, hy - 9, ...SHADE);
     t.rect(hx - 4, hy - 7, 1, 3, CREST);
+  } else if (pal.style === "clockwork") {
+    // Cute rounded brass squirrel ear in side profile
+    t.ellipse(hx - 4, hy - 5, 2.2, 2.5, SHADE);
+    t.set(hx - 4, hy - 5, ...CREST);
   }
 
   // Species side-profile beak / snout jutting RIGHT
