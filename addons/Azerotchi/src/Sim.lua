@@ -204,8 +204,8 @@ function Sim.TickPet(pet, now, opts)
     local faction = opts and opts.faction or nil
 
     if hours > 0 then
-        -- Eggs decay very slowly so hatching feels cozy; babies/adults use normal gentle rates.
-        local decayScale = (pet.stage == "egg") and 0.35 or 1.0
+        -- Unhatched eggs do not decay needs or go grumpy; care begins once hatched.
+        local decayScale = (pet.stage == "egg") and 0.0 or 1.0
         pet.fullness = Sim.Clamp(pet.fullness - (FULLNESS_DECAY_PER_HOUR * decayScale * hours), 0, 100)
         pet.mood = Sim.Clamp(pet.mood - (MOOD_DECAY_PER_HOUR * decayScale * hours), 0, 100)
 

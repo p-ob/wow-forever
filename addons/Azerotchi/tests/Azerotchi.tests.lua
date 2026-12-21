@@ -1532,6 +1532,10 @@ return function(T)
                 T.assertTrue(math.abs((pet.growthXP - beforeTick) - 20) < 0.01, "passive tick doubles only the 20m incubated window")
                 T.assertFalse(ns.Sim.IsIncubating(pet, 980100 + 3600), "incubation clears after expiry")
 
+                -- Unhatched eggs do not decay Fullness/Energy/Mood over time
+                T.assertEqual(pet.fullness, 100, "egg fullness stays 100% without decay")
+                T.assertEqual(pet.mood, 100, "egg mood stays 100% without decay")
+
                 -- Unhatched eggs skip worn travel props (boat/swimming/flight/stealth) while keeping campfire
                 _G.UnitOnTaxi = function() return true end
                 ns.Hooks.PollMovement(984000)

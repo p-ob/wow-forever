@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
-- **WoW-Paced Growth Grind & Egg Care Polish** (`Sim.lua`, `Hooks.lua`, `ShellUI.lua`, `MinimapButton.lua`): raised progression thresholds to a true 1–60 journey (`STAGE_BABY_XP = 1,500` ≈ Level 10 starter-zone exit, `STAGE_ADULT_XP = 15,000`), added a `60s` cooldown on Snack growth XP, skipped worn travel props (flight goggles, boats, snorkels, stealth) for unhatched eggs, made the Snack button gently warm/polish eggs, and added growth progress & incubation tooltips on the shell and Minimap button (#270).
+- **WoW-Paced Growth Grind & Egg Care Polish** (`Sim.lua`, `Hooks.lua`, `ShellUI.lua`, `MinimapButton.lua`): raised progression thresholds to a true 1–60 journey (`STAGE_BABY_XP = 1,500` ≈ Level 10 starter-zone exit, `STAGE_ADULT_XP = 15,000`), added a `60s` cooldown on Snack growth XP, disabled & dimmed the 3 shell care buttons while in the Egg stage (with zero Egg need decay so hatching is purely adventure + campfire driven), skipped worn travel props for unhatched eggs, and added growth progress & incubation tooltips on the shell and Minimap button (#270).
 - Losslessly attenuated all 41 Azerotchi `.mp3` sound effects and species voices by `-12 dB` (via MPEG-1 Layer III `global_gain` scaling in `art/mp3_gain.mjs`, with automatic `-12 dB` leveling wired into `art/generate_elevenlabs_sounds.mjs`) so companion audio blends comfortably with native WoW SFX levels (#269).
 
 ### Added
