@@ -33,9 +33,6 @@ local orderedChoices = {}
 local scrollOffset = 0
 local scrollThumb = nil
 local scrollTrackH = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
-local upBtn = nil
-local downBtn = nil
-local footerFS = nil
 
 local releaseFrame = nil
 local releaseTitleFS = nil
@@ -308,7 +305,7 @@ function AdoptionUI.Init()
         return
     end
     frame = CreateFrame("Frame", "AzerotchiAdoptionFrame", UIParent)
-    createDialogChrome(frame, 428, 496, "Adopt a Companion Egg", function()
+    createDialogChrome(frame, 428, 458, "Adopt a Companion Egg", function()
         AdoptionUI.Hide()
     end)
 
@@ -469,23 +466,6 @@ function AdoptionUI.Init()
         end
     end)
 
-    -- Footer navigation bar
-    upBtn = ns.ThemeUI.CreateButton(frame, 64, 22, "Up", "default", function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        AdoptionUI.SetScrollOffset(scrollOffset - 1)
-    end)
-    upBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 16, 14)
-
-    downBtn = ns.ThemeUI.CreateButton(frame, 64, 22, "Down", "default", function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        AdoptionUI.SetScrollOffset(scrollOffset + 1)
-    end)
-    downBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 14)
-
-    footerFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    footerFS:SetPoint("CENTER", frame, "BOTTOM", 0, 25)
-    footerFS:SetText("Showing 1-6 of 12 eggs")
-
     frame:Hide()
 end
 
@@ -568,29 +548,6 @@ function AdoptionUI.Refresh()
         scrollThumb:SetPoint("TOP", frame._scrollTrack, "TOP", 0, topY)
     end
 
-    if upBtn then
-        if scrollOffset > 0 then
-            if upBtn.Enable then upBtn:Enable() end
-            upBtn:SetAlpha(1.0)
-        else
-            if upBtn.Disable then upBtn:Disable() end
-            upBtn:SetAlpha(0.45)
-        end
-    end
-    if downBtn then
-        if scrollOffset < maxOffset then
-            if downBtn.Enable then downBtn:Enable() end
-            downBtn:SetAlpha(1.0)
-        else
-            if downBtn.Disable then downBtn:Disable() end
-            downBtn:SetAlpha(0.45)
-        end
-    end
-    if footerFS then
-        local firstIdx = math.min(total, scrollOffset + 1)
-        local lastIdx = math.min(total, scrollOffset + VISIBLE_ROWS)
-        footerFS:SetText("|cff9d8c78Showing " .. tostring(firstIdx) .. "-" .. tostring(lastIdx) .. " of " .. tostring(total) .. " eggs|r")
-    end
     syncPlaceholder()
 end
 
