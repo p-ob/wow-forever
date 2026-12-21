@@ -2197,16 +2197,19 @@ function drawPetFrame(pal, isAdult, row, frame) {
       t.rect(cx + 5, headY - 11, 2, 2, CREST);
     }
   } else if (style === "whelpling") {
-    // Dragon head with cheek spikes & swept golden-orange horns
+    // Dragon head with cheek spikes & thick tapered curved dragon horns (not thin antennae!)
     t.ellipse(cx, headY, headRx, headRy, BODY);
     t.ellipse(cx, headY - 2, headRx * 0.5, headRy * 0.3, hex("#f05a4d"));
     t.rect(cx - headRx - 1, headY + 1, 2, 2, CREST); // cheek spikes
     t.rect(cx + headRx - 1, headY + 1, 2, 2, CREST);
-    t.line(cx - 4, headY - 5, cx - 7, headY - 9, CREST);
-    t.line(cx + 4, headY - 5, cx + 7, headY - 9, CREST);
+    // Thick tapered dragon horns (2px base -> 1px swept tip)
+    t.rect(cx - 5, headY - 7, 3, 3, CREST);
+    t.rect(cx - 7, headY - 9, 2, 2, CREST);
+    t.rect(cx + 2, headY - 7, 3, 3, CREST);
+    t.rect(cx + 5, headY - 9, 2, 2, CREST);
     if (isAdult) {
       t.set(cx - 8, headY - 10, ...BEAK);
-      t.set(cx + 8, headY - 10, ...BEAK);
+      t.set(cx + 7, headY - 10, ...BEAK);
     }
   } else if (style === "ram") {
     // Fluffy sheep head + thick C-curved Dun Morogh spiral ram horns!
@@ -2236,14 +2239,18 @@ function drawPetFrame(pal, isAdult, row, frame) {
     // Cute tiny bucktooth / squirrel nose accent
     t.set(cx, headY + 1, ...SHADE);
   } else if (style === "wolf") {
-    // Pointed Frostwolf head with tall triangular ears & fluffy cheek tufts!
+    // Pointed Frostwolf head with crisp triangular wolf ears & fluffy cheek tufts!
     t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
     t.ellipse(cx, headY + 2, headRx * 0.72, 2.5, BELLY); // snowy wolf cheeks/muzzle
-    // Tall pointed triangular wolf ears
-    t.rect(cx - 6, headY - 9, 3, 6, SHADE);
-    t.rect(cx + 3, headY - 9, 3, 6, SHADE);
-    t.rect(cx - 5, headY - 8, 1, 4, CREST);
-    t.rect(cx + 4, headY - 8, 1, 4, CREST);
+    // Tapered triangular wolf ears (4px base -> 1px point, not flat rectangles!)
+    t.rect(cx - 7, headY - 6, 4, 3, SHADE);
+    t.rect(cx - 6, headY - 8, 2, 2, SHADE);
+    t.set(cx - 6, headY - 9, ...SHADE);
+    t.rect(cx - 5, headY - 7, 1, 3, CREST);
+    t.rect(cx + 3, headY - 6, 4, 3, SHADE);
+    t.rect(cx + 4, headY - 8, 2, 2, SHADE);
+    t.set(cx + 5, headY - 9, ...SHADE);
+    t.rect(cx + 4, headY - 7, 1, 3, CREST);
     if (isAdult) t.ellipse(cx, headY - 5, 4, 2, CREST);
   } else if (style === "raptor") {
     // Sleek narrower reptilian head + vibrant sweeping crimson/gold Darkspear feather plumes!
@@ -2258,11 +2265,17 @@ function drawPetFrame(pal, isAdult, row, frame) {
       t.rect(cx - 2, headY - 11, 4, 2, CREST);
     }
   } else if (style === "duskbat") {
-    // Huge oversized pointed Tirisfal bat ears + fuzzy compact plum head!
-    t.rect(cx - 8, headY - 11, 5, 8, SHADE);
-    t.rect(cx + 3, headY - 11, 5, 8, SHADE);
-    t.rect(cx - 7, headY - 10, 3, 6, CREST);
-    t.rect(cx + 4, headY - 10, 3, 6, CREST);
+    // Huge pointed TRIANGULAR Tirisfal bat ears with lavender inner ear (not flat rectangles!)
+    t.rect(cx - 8, headY - 6, 5, 3, SHADE);
+    t.rect(cx - 8, headY - 8, 4, 2, SHADE);
+    t.rect(cx - 8, headY - 10, 2, 2, SHADE);
+    t.set(cx - 8, headY - 11, ...SHADE);
+    t.rect(cx - 7, headY - 8, 2, 4, CREST);
+    t.rect(cx + 3, headY - 6, 5, 3, SHADE);
+    t.rect(cx + 4, headY - 8, 4, 2, SHADE);
+    t.rect(cx + 6, headY - 10, 2, 2, SHADE);
+    t.set(cx + 7, headY - 11, ...SHADE);
+    t.rect(cx + 5, headY - 8, 2, 4, CREST);
     t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
     t.ellipse(cx, headY + 1, headRx * 0.6, 2.5, BELLY);
   } else if (style === "galestrider") {
