@@ -528,6 +528,12 @@ function RoamUI.LetOut(manual)
     if ns.Sound then
         ns.Sound.Play("portal_out", { manual = manual == true, cooldownKey = "portal_out" })
     end
+    if ns.Events then
+        local activePet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if activePet then
+            ns.Events.Emit("OnRoamStart", activePet, ns.Store.Now())
+        end
+    end
     local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
     if persistent then
         RoamUI.TriggerReaction(persistent, 0)

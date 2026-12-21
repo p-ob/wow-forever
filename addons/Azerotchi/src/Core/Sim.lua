@@ -123,11 +123,14 @@ end
 ---@param now number
 ---@return boolean hatched
 ---@return boolean evolved
+---@return boolean hatchedWhileToasty
 local function evaluateStage(pet, now)
     local hatched = false
     local evolved = false
+    local hatchedWhileToasty = false
 
     if pet.stage == "egg" and pet.growthXP >= Sim.STAGE_BABY_XP then
+        hatchedWhileToasty = (type(pet.warmedUntil) == "number" and pet.warmedUntil > now)
         if pet.species == "mystery" then
             pet.species = ns.Species.ResolveMystery()
         end
@@ -143,7 +146,7 @@ local function evaluateStage(pet, now)
         evolved = true
     end
 
-    return hatched, evolved
+    return hatched, evolved, hatchedWhileToasty
 end
 
 ---@param opts { id: string, name?: string, species?: AzerotchiEggChoice, now?: number }
@@ -292,7 +295,7 @@ function Sim.TickPet(pet, now, opts)
 
     pet.lastTickAt = now
     local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
-    local hatched, evolved = evaluateStage(pet, now)
+    local hatched, evolved, hatchedWhileToasty = evaluateStage(pet, now)
     local toMood = Sim.GetMoodState(pet)
 
     ---@type AzerotchiTickResult
@@ -300,6 +303,7 @@ function Sim.TickPet(pet, now, opts)
         elapsed = elapsed,
         cappedElapsed = cappedElapsed,
         hatched = hatched,
+        hatchedWhileToasty = hatchedWhileToasty,
         evolved = evolved,
         fromStage = fromStage,
         toStage = pet.stage,
@@ -610,7 +614,7 @@ function Sim.AddGrowthXP(pet, amount, now)
         pet.growthXP = pet.growthXP + gained
     end
 
-    local hatched, evolved = evaluateStage(pet, ts)
+    local hatched, evolved, hatchedWhileToasty = evaluateStage(pet, ts)
     local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
     local toMood = Sim.GetMoodState(pet)
 
@@ -619,6 +623,7 @@ function Sim.AddGrowthXP(pet, amount, now)
         elapsed = 0,
         cappedElapsed = 0,
         hatched = hatched,
+        hatchedWhileToasty = hatchedWhileToasty,
         evolved = evolved,
         fromStage = fromStage,
         toStage = pet.stage,

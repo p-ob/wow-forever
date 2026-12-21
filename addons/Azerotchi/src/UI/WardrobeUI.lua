@@ -534,10 +534,17 @@ local function buildFrame()
     f._noneCombatBtn = noneCombatBtn
     f._resetShellBtn = resetShellBtn
 
-    -- ===== RIGHT PANE: SCROLLABLE COSMETICS & MILESTONES LIST =====
+    -- ===== RIGHT PANE: SCROLLABLE COSMETICS & SHELL FINISHES LIST =====
     sectionTitleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     sectionTitleFS:SetPoint("TOPLEFT", f, "TOPLEFT", 224, -50)
-    sectionTitleFS:SetText("Casual Cosmetics & Milestones")
+    sectionTitleFS:SetText("Casual Cosmetics")
+
+    local allMilestonesBtn = ns.ThemeUI.CreateButton(f, 108, 22, "All Milestones", "default", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.MilestonesUI then ns.MilestonesUI.Show() end
+    end)
+    allMilestonesBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -46)
+    f._allMilestonesBtn = allMilestonesBtn
 
     rows = {}
     for i = 1, VISIBLE_ROWS do
@@ -672,7 +679,17 @@ function WardrobeUI.Refresh()
     local isCombat = (currentMode == "combat")
     local isShell = (currentMode == "shell")
     local isCasual = (currentMode == "casual")
-    local unlockedCount, totalCount = ns.Store.GetUnlockedMilestoneCount()
+    local unlockedCount, totalCount = 0, 0
+    local catalog = (ns.Milestones and ns.Milestones.CATALOG) or {}
+    for i = 1, #catalog do
+        local def = catalog[i]
+        if def and def.cosmetic then
+            totalCount = totalCount + 1
+            if ns.Store.IsMilestoneUnlocked(def.id) then
+                unlockedCount = unlockedCount + 1
+            end
+        end
+    end
     if countFS then
         countFS:SetText("|cffd6c8b0" .. tostring(unlockedCount) .. " / " .. tostring(totalCount) .. " Unlocked|r")
     end
@@ -706,11 +723,11 @@ function WardrobeUI.Refresh()
     end
     if sectionTitleFS then
         if isCombat then
-            sectionTitleFS:SetText("Combat Outfits & Milestones")
+            sectionTitleFS:SetText("Combat Outfits")
         elseif isShell then
-            sectionTitleFS:SetText("Shell Finishes & Milestones")
+            sectionTitleFS:SetText("Shell Finishes")
         else
-            sectionTitleFS:SetText("Casual Cosmetics & Milestones")
+            sectionTitleFS:SetText("Casual Cosmetics")
         end
     end
 
