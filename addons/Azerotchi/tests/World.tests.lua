@@ -138,7 +138,7 @@ return function(T)
                 _G.IsFalling = function() return true end
                 ns.Hooks.PollMovement(200020)
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "initial jump poll does not trigger falling")
-                ns.Hooks.PollMovement(200022)
+                ns.Hooks.PollMovement(200023)
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained fall triggers falling reaction")
                 _G.IsFalling = nil
             end,
@@ -888,9 +888,9 @@ return function(T)
                 ns.Hooks.PollMovement(1020002.2)
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "second jump resets timer and does not accumulate")
 
-                -- Sustained unprotected fall (>= 1.2s) DOES trigger falling panic
-                ns.Hooks.PollMovement(1020003.0)
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained 1.5s unprotected fall triggers falling")
+                -- Sustained unprotected fall (>= 2.2s) DOES trigger falling panic
+                ns.Hooks.PollMovement(1020003.8)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained 2.3s unprotected fall triggers falling")
 
                 -- Popping Slow Fall / Skyborne graceful fall mid-fall clears panic and switches to happy flight goggles
                 local buffs = { { name = "Graceful Fall", spellId = 99999 } }
@@ -953,14 +953,56 @@ return function(T)
                 end
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "repeated 0.8s jumps with 0.2s landings never accumulate into falling panic")
 
-                -- Regression: sub-second GetTime() detects a 1.3s continuous fall even when integer GetServerTime() only advances by 1s
+                -- Regression (#345): ~1.8s downhill jump does not trigger panic, while a 2.30s real drop does via GetTime()
                 falling = true
                 simTime = 110.05
                 ns.Hooks.PollMovement()
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "initial fall poll starts GetTime clock")
-                simTime = 111.40 -- 1.35s later, integer server time only moved 110 -> 111 (delta 1)
+                simTime = 111.85 -- 1.80s downhill hop
                 ns.Hooks.PollMovement()
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "1.35s fall triggers panic via GetTime() even when integer server time delta is 1")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "1.80s downhill hop does not trigger falling panic")
+                simTime = 112.35 -- 2.30s continuous drop
+                ns.Hooks.PollMovement()
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "2.30s fall triggers panic via GetTime()")
+
+                -- Regression (#345): mashing Spacebar (OnJumpInput) while already mid-fall must NOT suppress a real cliff fall
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                ns.ShellUI.GetAnimator():ClearReaction()
+                falling = true
+                simTime = 120.0
+                ns.Hooks.PollMovement()
+                for mash = 1, 4 do
+                    simTime = 120.0 + (mash * 0.6)
+                    ns.Hooks.OnJumpInput()
+                    ns.Hooks.PollMovement()
+                end
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "mashing jump input mid-fall does not suppress genuine cliff fall panic")
+
+                -- Regression (#345): grounded OnJumpInput resets fall timer cleanly
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                ns.ShellUI.GetAnimator():ClearReaction()
+                for hop = 0, 3 do
+                    falling = false
+                    simTime = 130.0 + (hop * 1.0)
+                    ns.Hooks.OnJumpInput()
+                    falling = true
+                    ns.Hooks.PollMovement()
+                    simTime = 130.0 + (hop * 1.0) + 0.85
+                    ns.Hooks.PollMovement()
+                end
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "repeated grounded jumps never accumulate into falling panic")
+
+                -- Regression (#345): IsFlying() suppresses falling panic
+                _G.IsFlying = function() return true end
+                falling = true
+                simTime = 140.0
+                ns.Hooks.PollMovement()
+                simTime = 143.0
+                ns.Hooks.PollMovement()
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "IsFlying() suppresses falling panic")
+                _G.IsFlying = nil
 
                 _G.GetTime = nil
                 _G.IsFalling = nil
@@ -1042,7 +1084,7 @@ return function(T)
 
                 _G.IsFalling = function() return true end
                 ns.Hooks.PollMovement(1030020, 100.0)
-                ns.Hooks.PollMovement(1030022, 101.5)
+                ns.Hooks.PollMovement(1030023, 102.5)
                 T.assertEqual(seen.falling, pet.id, "OnFalling emitted on sustained fall")
 
                 -- Aura-driven Slow Fall toggle while airborne emits OnGliding true then false
@@ -3098,6 +3140,31 @@ return function(T)
                 ns.Events.Emit("OnEating", pet, 1300)
                 ns.Environment.GetDayNightState = origDayNight
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("midnight_snack"), "Midnight Snack unlocks on night-time meal")
+            end,
+        },
+        {
+            name = "PLAYER_DEAD clears temporary companion buffs like Toasty Egg while preserving cooldowns (#344)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 20000 })
+                ns.Store.Init(20000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Buckbeak", 20000)
+                ns.Sim.WarmEgg(pet, 20000)
+                pet.annoyedUntil = 20645
+                pet.lastManualFeedAt = 20590
+                ns.ShellUI.Refresh()
+                T.assertTrue(ns.Sim.IsIncubating(pet, 20010), "Toasty Egg active before death")
+
+                -- Advance clock 10 minutes before death so pre-death tick settles 2x incubated passive growth (+5 XP vs +2.5 XP unboosted)
+                env.setNow(20600)
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertTrue(pet.growthXP >= 4.99, "PLAYER_DEAD settles elapsed incubation growth at 2x rate before clearing warmth")
+                T.assertEqual(pet.warmedUntil, nil, "PLAYER_DEAD clears pet.warmedUntil (Toasty Egg)")
+                T.assertFalse(ns.Sim.IsIncubating(pet, 20610), "Toasty Egg no longer active after death")
+                T.assertEqual(pet.annoyedUntil, 20645, "PLAYER_DEAD preserves annoyedUntil cooldown")
+                T.assertEqual(pet.lastManualFeedAt, 20590, "PLAYER_DEAD preserves feed cooldown")
             end,
         },
     })

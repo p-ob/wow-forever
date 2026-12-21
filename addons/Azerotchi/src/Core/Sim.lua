@@ -232,6 +232,22 @@ function Sim.WarmEgg(pet, now, durationSec)
     return wasWarmed
 end
 
+---Clears active temporary buffs on a companion (e.g. on player death), leaving care cooldowns & negative states intact.
+---@param pet? AzerotchiPet
+---@param _now? number
+---@return boolean clearedAny
+function Sim.ClearTemporaryBuffs(pet, _now)
+    if type(pet) ~= "table" then
+        return false
+    end
+    local cleared = false
+    if pet.warmedUntil ~= nil then
+        pet.warmedUntil = nil
+        cleared = true
+    end
+    return cleared
+end
+
 ---@param pet AzerotchiPet
 ---@param now number
 ---@param opts? { faction?: string, resting?: boolean }

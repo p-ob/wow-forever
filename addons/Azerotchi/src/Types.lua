@@ -244,6 +244,7 @@ AzerotchiDB = nil
 ---@field IsIncubating fun(pet: AzerotchiPet, now?: number): boolean
 ---@field GetIncubationRemaining fun(pet: AzerotchiPet, now?: number): number
 ---@field WarmEgg fun(pet: AzerotchiPet, now?: number, durationSec?: number): boolean
+---@field ClearTemporaryBuffs fun(pet?: AzerotchiPet, now?: number): boolean
 ---@field IsAnnoyed fun(pet?: AzerotchiPet, now?: number): boolean
 ---@field GetAnnoyedRemaining fun(pet?: AzerotchiPet, now?: number): number
 ---@field IsStuffed fun(pet?: AzerotchiPet): boolean
@@ -611,6 +612,7 @@ AzerotchiDB = nil
 ---@field HandleLootMessage fun(text: any, now?: number)
 ---@field PollMovement fun(now?: number, fallNow?: number)
 ---@field StepMovementFrame fun(dt: number, now?: number, fallNow?: number)
+---@field OnJumpInput fun()
 ---@field HandleEvent fun(event: string, arg1?: any, arg2?: any, arg3?: any, arg4?: any, arg5?: any)
 ---@field Init fun()
 ---@field ResetStateForTest fun()
