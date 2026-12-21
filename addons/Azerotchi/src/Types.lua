@@ -440,6 +440,8 @@ AzerotchiDB = nil
 
 ---@class AzerotchiAdoptionUIModule
 ---@field Init fun()
+---@field SetScrollOffset fun(offset: integer)
+---@field GetScrollOffset fun(): integer
 ---@field Refresh fun()
 ---@field Show fun()
 ---@field Hide fun()

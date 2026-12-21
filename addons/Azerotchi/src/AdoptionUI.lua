@@ -6,10 +6,36 @@ local _, ns = ...
 local AdoptionUI = {}
 ns.AdoptionUI = AdoptionUI
 
+local VISIBLE_ROWS = 6
+local ROW_W = 376
+local ROW_H = 52
+local ROW_GAP = 6
+local LIST_TOP_Y = -98
+
+local RACE_DISPLAY_NAMES = {
+    Human = "Human",
+    Dwarf = "Dwarf",
+    NightElf = "Night Elf",
+    Gnome = "Gnome",
+    Orc = "Orc",
+    Tauren = "Tauren",
+    Troll = "Troll",
+    Scourge = "Undead",
+    Skyborne = "Skyborne",
+}
+
 local frame = nil
 local nameInput = nil
+local namePlaceholderFS = nil
 local nameErrorFS = nil
 local speciesRows = {}
+local orderedChoices = {}
+local scrollOffset = 0
+local scrollThumb = nil
+local scrollTrackH = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
+local upBtn = nil
+local downBtn = nil
+local footerFS = nil
 
 local releaseFrame = nil
 local releaseTitleFS = nil
@@ -42,9 +68,9 @@ local function createDialogChrome(parent, w, h, titleText, onClose)
         table.insert(UISpecialFrames, "AzerotchiAdoptionFrame")
     end
 
-    local headerBg = ns.ThemeUI.ApplyPanelChrome(parent, { headerHeight = 32, rivets = true })
+    local headerBg = ns.ThemeUI.ApplyPanelChrome(parent, { headerHeight = 34, rivets = true })
 
-    local title = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local title = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("LEFT", headerBg, "LEFT", 12, 0)
     title:SetText(titleText)
 
@@ -66,6 +92,69 @@ local function getPlayerAffinity()
     return ns.Species.GetAffinity(raceFile, faction)
 end
 
+---@param sp AzerotchiSpecies
+---@return string
+local function formatAffinityRaces(sp)
+    if type(sp.races) ~= "table" or #sp.races == 0 then
+        return "Any Race"
+    end
+    local names = {}
+    for i = 1, #sp.races do
+        local token = sp.races[i]
+        names[#names + 1] = RACE_DISPLAY_NAMES[token] or token
+    end
+    return table.concat(names, ", ")
+end
+
+---@param affinity AzerotchiSpeciesId
+---@return table[]
+local function buildOrderedChoices(affinity)
+    local allSpecies = ns.Species.GetAll()
+    local out = {}
+    -- Place the player's racial affinity at the top of the list for instant visibility
+    for i = 1, #allSpecies do
+        local sp = allSpecies[i]
+        if sp.id == affinity then
+            out[#out + 1] = {
+                choice = sp.id,
+                title = sp.eggName,
+                speciesName = sp.name,
+                subtitle = sp.flavor,
+                raceLabel = formatAffinityRaces(sp),
+                faction = sp.faction,
+                isMystery = false,
+                isAffinity = true,
+            }
+        end
+    end
+    for i = 1, #allSpecies do
+        local sp = allSpecies[i]
+        if sp.id ~= affinity then
+            out[#out + 1] = {
+                choice = sp.id,
+                title = sp.eggName,
+                speciesName = sp.name,
+                subtitle = sp.flavor,
+                raceLabel = formatAffinityRaces(sp),
+                faction = sp.faction,
+                isMystery = false,
+                isAffinity = false,
+            }
+        end
+    end
+    out[#out + 1] = {
+        choice = "mystery",
+        title = "Mystery Egg",
+        speciesName = "Mystery Companion",
+        subtitle = "Hatches into a surprise companion based on how you play.",
+        raceLabel = "Playstyle",
+        faction = nil,
+        isMystery = true,
+        isAffinity = false,
+    }
+    return out
+end
+
 ---@param msg? string
 local function setNameError(msg)
     if not nameErrorFS then
@@ -78,6 +167,18 @@ local function setNameError(msg)
         end
     else
         nameErrorFS:SetText("")
+    end
+end
+
+local function syncPlaceholder()
+    if not namePlaceholderFS then
+        return
+    end
+    local txt = (nameInput and nameInput.GetText) and nameInput:GetText() or ""
+    if txt ~= "" then
+        namePlaceholderFS:Hide()
+    else
+        namePlaceholderFS:Show()
     end
 end
 
@@ -102,6 +203,7 @@ local function adoptChoice(choice)
     if nameInput and nameInput.SetText then
         nameInput:SetText("")
     end
+    syncPlaceholder()
     AdoptionUI.Hide()
     if ns.ShellUI then
         ns.ShellUI.Show()
@@ -115,57 +217,90 @@ local function adoptChoice(choice)
 end
 
 ---@param parent any
----@param x number
----@param y number
----@param choice AzerotchiEggChoice
----@param title string
----@param subtitle string
----@param isMystery boolean
+---@param slotIndex integer
 ---@return table row
-local function createEggCard(parent, x, y, choice, title, subtitle, isMystery)
+local function createListRow(parent, slotIndex)
+    local y = LIST_TOP_Y - ((slotIndex - 1) * (ROW_H + ROW_GAP))
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(258, 52)
-    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    btn:SetSize(ROW_W, ROW_H)
+    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
 
-    local bg = ns.ThemeUI.ApplyCardChrome(btn, isMystery)
+    local bg, border = ns.ThemeUI.ApplyCardChrome(btn, false)
 
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(bg)
-    hl:SetColorTexture(0.96, 0.80, 0.38, 0.18)
+    hl:SetColorTexture(0.96, 0.80, 0.38, 0.16)
+
+    local iconSocket = btn:CreateTexture(nil, "BORDER")
+    iconSocket:SetSize(38, 38)
+    iconSocket:SetPoint("LEFT", btn, "LEFT", 8, 0)
+    iconSocket:SetColorTexture(0.055, 0.045, 0.038, 0.96)
 
     local icon = btn:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(34, 34)
-    icon:SetPoint("LEFT", btn, "LEFT", 8, 0)
-    local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(choice, 4)
-    icon:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
-    icon:SetTexCoord(u1, u2, v1, v2)
+    icon:SetSize(32, 32)
+    icon:SetPoint("CENTER", iconSocket, "CENTER", 0, 0)
 
-    local titleFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    titleFS:SetPoint("TOPLEFT", btn, "TOPLEFT", 48, -7)
-    titleFS:SetPoint("RIGHT", btn, "RIGHT", -56, 0)
+    local titleFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    titleFS:SetPoint("TOPLEFT", iconSocket, "TOPRIGHT", 10, -2)
+    titleFS:SetPoint("RIGHT", btn, "RIGHT", -124, 0)
     titleFS:SetJustifyH("LEFT")
-    titleFS:SetText(title)
-
-    local subFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    subFS:SetPoint("TOPLEFT", titleFS, "BOTTOMLEFT", 0, -3)
-    subFS:SetPoint("RIGHT", btn, "RIGHT", -8, 0)
-    subFS:SetJustifyH("LEFT")
-    subFS:SetText(subtitle)
 
     local badgeFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    badgeFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -8, -7)
+    badgeFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -10, -9)
     badgeFS:SetJustifyH("RIGHT")
-    badgeFS:SetText("")
 
-    btn:SetScript("OnClick", function()
-        adoptChoice(choice)
-    end)
+    local subFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    subFS:SetPoint("TOPLEFT", titleFS, "BOTTOMLEFT", 0, -4)
+    subFS:SetPoint("RIGHT", btn, "RIGHT", -10, 0)
+    subFS:SetJustifyH("LEFT")
 
-    return {
-        choice = choice,
+    local row = {
+        choice = nil,
+        item = nil,
         button = btn,
+        bg = bg,
+        border = border,
+        icon = icon,
+        titleFS = titleFS,
+        subFS = subFS,
         badge = badgeFS,
     }
+
+    btn:SetScript("OnClick", function()
+        if row.choice then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            adoptChoice(row.choice)
+        end
+    end)
+
+    btn:SetScript("OnEnter", function(self)
+        ---@type table?
+        local it = row.item
+        if not GameTooltip or not it then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(it.title, 1, 0.88, 0.45)
+        if it.isMystery then
+            GameTooltip:AddLine("Affinity: Dynamic (based on combat, questing, fishing & travel)", 0.78, 0.68, 0.96, true)
+        elseif it.isAffinity then
+            GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. " (Your Racial Affinity!)", 1, 0.84, 0.35, true)
+        else
+            local fText = it.faction and (" — " .. it.faction) or ""
+            GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. fText, 0.80, 0.84, 0.90, true)
+        end
+        GameTooltip:AddLine(it.subtitle, 0.92, 0.90, 0.86, true)
+        GameTooltip:AddLine("|cff6ee87aClick to adopt this egg.|r", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+
+    btn:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    return row
 end
 
 function AdoptionUI.Init()
@@ -173,70 +308,119 @@ function AdoptionUI.Init()
         return
     end
     frame = CreateFrame("Frame", "AzerotchiAdoptionFrame", UIParent)
-    createDialogChrome(frame, 560, 452, "Adopt a Companion Egg", function()
+    createDialogChrome(frame, 428, 496, "Adopt a Companion Egg", function()
         AdoptionUI.Hide()
     end)
 
-    local nameLbl = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    nameLbl:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -44)
+    local nameLbl = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    nameLbl:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -48)
     nameLbl:SetText("Companion Name:")
 
     nameInput = CreateFrame("EditBox", nil, frame)
-    nameInput:SetSize(240, 22)
+    nameInput:SetSize(286, 24)
     nameInput:SetPoint("LEFT", nameLbl, "RIGHT", 8, 0)
     if nameInput.SetAutoFocus then nameInput:SetAutoFocus(false) end
     if nameInput.SetMaxLetters then nameInput:SetMaxLetters(ns.Store.MAX_NAME_LENGTH or 20) end
-    if nameInput.SetFontObject then nameInput:SetFontObject("GameFontHighlightSmall") end
+    if nameInput.SetFontObject then nameInput:SetFontObject("GameFontHighlight") end
+    if nameInput.SetTextInsets then nameInput:SetTextInsets(8, 8, 0, 0) end
     local inputBorder = nameInput:CreateTexture(nil, "BACKGROUND")
     inputBorder:SetAllPoints(nameInput)
-    inputBorder:SetColorTexture(0.42, 0.31, 0.15, 0.92)
+    inputBorder:SetColorTexture(0.56, 0.42, 0.20, 0.95)
     local inputBg = nameInput:CreateTexture(nil, "BORDER")
     inputBg:SetPoint("TOPLEFT", nameInput, "TOPLEFT", 1, -1)
     inputBg:SetPoint("BOTTOMRIGHT", nameInput, "BOTTOMRIGHT", -1, 1)
-    inputBg:SetColorTexture(0.055, 0.045, 0.038, 0.97)
+    inputBg:SetColorTexture(0.055, 0.045, 0.038, 0.98)
+
+    namePlaceholderFS = nameInput:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    namePlaceholderFS:SetPoint("LEFT", nameInput, "LEFT", 8, 0)
+    namePlaceholderFS:SetText("|cff7f7260Enter a name, then click an egg...|r")
+
     nameInput:SetScript("OnEscapePressed", function(self)
         if self.ClearFocus then self:ClearFocus() end
     end)
     nameInput:SetScript("OnTextChanged", function()
         setNameError(nil)
+        syncPlaceholder()
     end)
     frame._nameInput = nameInput
 
     nameErrorFS = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    nameErrorFS:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -69)
-    nameErrorFS:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -16, -69)
+    nameErrorFS:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -73)
+    nameErrorFS:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -16, -73)
     nameErrorFS:SetJustifyH("LEFT")
     nameErrorFS:SetText("")
     frame._nameErrorFS = nameErrorFS
 
-    -- 2-column x 6-row grid: 11 species + Mystery Egg (12 cards total)
-    local allSpecies = ns.Species.GetAll()
+    local divider = frame:CreateTexture(nil, "ARTWORK")
+    divider:SetSize(396, 1)
+    divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -90)
+    divider:SetColorTexture(0.45, 0.34, 0.18, 0.65)
+
+    -- Single-column scrollable list of 6 visible rows (12 eggs total)
     speciesRows = {}
-    local colX = { 16, 286 }
-    local startY = -90
-    local rowStep = 58
-    for i = 1, #allSpecies do
-        local sp = allSpecies[i]
-        local col = ((i - 1) % 2) + 1
-        local row = math.floor((i - 1) / 2)
-        speciesRows[#speciesRows + 1] = createEggCard(frame, colX[col], startY - (row * rowStep), sp.id, sp.eggName, sp.flavor, false)
+    for i = 1, VISIBLE_ROWS do
+        speciesRows[i] = createListRow(frame, i)
     end
     frame._speciesRows = speciesRows
 
-    local mIdx = #allSpecies + 1
-    local mCol = ((mIdx - 1) % 2) + 1
-    local mRow = math.floor((mIdx - 1) / 2)
-    createEggCard(
-        frame,
-        colX[mCol],
-        startY - (mRow * rowStep),
-        "mystery",
-        "Mystery Egg",
-        "Hatches based on how you play.",
-        true
-    )
+    -- Sleek vertical scrollbar track + thumb
+    local track = frame:CreateTexture(nil, "BORDER")
+    track:SetSize(8, scrollTrackH)
+    track:SetPoint("TOPLEFT", frame, "TOPLEFT", 16 + ROW_W + 8, LIST_TOP_Y)
+    track:SetColorTexture(0.08, 0.07, 0.06, 0.92)
+
+    scrollThumb = frame:CreateTexture(nil, "ARTWORK")
+    scrollThumb:SetSize(6, 80)
+    scrollThumb:SetPoint("TOP", track, "TOP", 0, 0)
+    scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
+    frame._scrollTrack = track
+
+    if frame.EnableMouseWheel then
+        frame:EnableMouseWheel(true)
+    end
+    frame:SetScript("OnMouseWheel", function(_, delta)
+        if delta > 0 then
+            AdoptionUI.SetScrollOffset(scrollOffset - 1)
+        elseif delta < 0 then
+            AdoptionUI.SetScrollOffset(scrollOffset + 1)
+        end
+    end)
+
+    -- Footer navigation bar
+    upBtn = ns.ThemeUI.CreateButton(frame, 64, 22, "Up", "default", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        AdoptionUI.SetScrollOffset(scrollOffset - 1)
+    end)
+    upBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 16, 14)
+
+    downBtn = ns.ThemeUI.CreateButton(frame, 64, 22, "Down", "default", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        AdoptionUI.SetScrollOffset(scrollOffset + 1)
+    end)
+    downBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 14)
+
+    footerFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    footerFS:SetPoint("CENTER", frame, "BOTTOM", 0, 25)
+    footerFS:SetText("Showing 1-6 of 12 eggs")
 
     frame:Hide()
+end
+
+---@param offset integer
+function AdoptionUI.SetScrollOffset(offset)
+    local maxOffset = math.max(0, #orderedChoices - VISIBLE_ROWS)
+    if offset < 0 then
+        offset = 0
+    elseif offset > maxOffset then
+        offset = maxOffset
+    end
+    scrollOffset = offset
+    AdoptionUI.Refresh()
+end
+
+---@return integer
+function AdoptionUI.GetScrollOffset()
+    return scrollOffset
 end
 
 function AdoptionUI.Refresh()
@@ -244,14 +428,87 @@ function AdoptionUI.Refresh()
         return
     end
     local affinity = getPlayerAffinity()
-    for i = 1, #speciesRows do
+    orderedChoices = buildOrderedChoices(affinity)
+    local total = #orderedChoices
+    local maxOffset = math.max(0, total - VISIBLE_ROWS)
+    if scrollOffset > maxOffset then
+        scrollOffset = maxOffset
+    elseif scrollOffset < 0 then
+        scrollOffset = 0
+    end
+
+    local P = ns.ThemeUI.PALETTE
+    for i = 1, VISIBLE_ROWS do
         local row = speciesRows[i]
-        if row.choice == affinity then
-            row.badge:SetText("* Affinity")
+        local item = orderedChoices[scrollOffset + i]
+        if item then
+            row.choice = item.choice
+            row.item = item
+
+            local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(item.choice, 4)
+            row.icon:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+            row.icon:SetTexCoord(u1, u2, v1, v2)
+
+            row.titleFS:SetText(item.isAffinity and ("|cffffe270" .. item.title .. "|r") or item.title)
+            row.subFS:SetText("|cffd6c8b0" .. item.subtitle .. "|r")
+
+            if item.isMystery then
+                row.badge:SetText("|cffc2a6ffPlaystyle|r")
+                row.bg:SetColorTexture(P.cardMysteryBg[1], P.cardMysteryBg[2], P.cardMysteryBg[3], P.cardMysteryBg[4])
+                row.border:SetColorTexture(0.56, 0.36, 0.72, 0.95)
+            elseif item.isAffinity then
+                row.badge:SetText("|cffffd166* " .. item.raceLabel .. " (Affinity)|r")
+                row.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                row.border:SetColorTexture(0.92, 0.74, 0.28, 0.95)
+            else
+                local raceColor = (item.raceLabel == "Any Race") and "|cff8ea8b8" or "|cffb8a484"
+                row.badge:SetText(raceColor .. item.raceLabel .. "|r")
+                row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+                row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], P.bronzeSubtle[4])
+            end
+            row.button:Show()
         else
-            row.badge:SetText("")
+            row.choice = nil
+            row.item = nil
+            row.button:Hide()
         end
     end
+
+    if scrollThumb and frame._scrollTrack then
+        local ratio = (total > 0) and math.min(1, VISIBLE_ROWS / total) or 1
+        local thumbH = math.max(24, math.floor(scrollTrackH * ratio + 0.5))
+        local travel = math.max(0, scrollTrackH - thumbH)
+        local frac = (maxOffset > 0) and (scrollOffset / maxOffset) or 0
+        local topY = -math.floor(travel * frac + 0.5)
+        scrollThumb:SetSize(6, thumbH)
+        scrollThumb:ClearAllPoints()
+        scrollThumb:SetPoint("TOP", frame._scrollTrack, "TOP", 0, topY)
+    end
+
+    if upBtn then
+        if scrollOffset > 0 then
+            if upBtn.Enable then upBtn:Enable() end
+            upBtn:SetAlpha(1.0)
+        else
+            if upBtn.Disable then upBtn:Disable() end
+            upBtn:SetAlpha(0.45)
+        end
+    end
+    if downBtn then
+        if scrollOffset < maxOffset then
+            if downBtn.Enable then downBtn:Enable() end
+            downBtn:SetAlpha(1.0)
+        else
+            if downBtn.Disable then downBtn:Disable() end
+            downBtn:SetAlpha(0.45)
+        end
+    end
+    if footerFS then
+        local firstIdx = math.min(total, scrollOffset + 1)
+        local lastIdx = math.min(total, scrollOffset + VISIBLE_ROWS)
+        footerFS:SetText("|cff9d8c78Showing " .. tostring(firstIdx) .. "-" .. tostring(lastIdx) .. " of " .. tostring(total) .. " eggs|r")
+    end
+    syncPlaceholder()
 end
 
 local function buildReleaseConfirmFrame()
@@ -349,9 +606,6 @@ function AdoptionUI.PromptRelease(opts)
     if releaseKeepBtn and releaseKeepBtn._txt then
         releaseKeepBtn._txt:SetText("Keep " .. pet.name)
     end
-    if releaseConfirmBtn and releaseConfirmBtn._txt then
-        releaseConfirmBtn._txt:SetText("Let " .. pet.name .. " Go")
-    end
     releaseFrame:Show()
 end
 
@@ -367,19 +621,20 @@ function AdoptionUI.IsReleasePromptShown()
 end
 
 function AdoptionUI.Show()
-    local owned = ns.Store.ListPets()
-    local existing = ns.Store.GetActivePet() or owned[1]
+    local existing = ns.Store.GetActivePet()
     if existing then
         AdoptionUI.PromptRelease({ adoptAfter = true, pet = existing })
         return
     end
-    if not frame then
-        AdoptionUI.Init()
-    end
+    AdoptionUI.Init()
+    scrollOffset = 0
     setNameError(nil)
     AdoptionUI.Refresh()
     if frame then
         frame:Show()
+    end
+    if nameInput and nameInput.SetFocus then
+        nameInput:SetFocus()
     end
 end
 

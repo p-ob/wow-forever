@@ -3253,5 +3253,31 @@ return function(T)
                 T.assertFalse(ns.WardrobeUI.IsShown(), "/tchi wardrobe toggles WardrobeUI closed")
             end,
         },
+        {
+            name = "AdoptionUI list view orders affinity first, shows race labels & scrolls cleanly",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                local origUnitRace = _G.UnitRace
+                _G.UnitRace = function() return "Skyborne", "Skyborne" end
+
+                ns.AdoptionUI.Show()
+                local adoptFrame = _G.AzerotchiAdoptionFrame
+                T.assertNotNil(adoptFrame, "AdoptionUI frame created")
+                T.assertEqual(#adoptFrame._speciesRows, 6, "displays 6 visible list rows")
+                T.assertEqual(adoptFrame._speciesRows[1].choice, "galestrider", "player racial affinity pinned to row 1")
+                T.assertTrue(string.find(adoptFrame._speciesRows[1].badge.text or "", "Skyborne", 1, true) ~= nil, "row 1 badge displays Skyborne")
+                T.assertTrue(string.find(adoptFrame._speciesRows[1].badge.text or "", "Affinity", 1, true) ~= nil, "row 1 badge marks player affinity")
+                T.assertTrue(string.find(adoptFrame._speciesRows[2].badge.text or "", "Human", 1, true) ~= nil, "non-affinity row displays its affinity race")
+
+                -- Scroll to bottom to verify Mystery Egg & clamping
+                ns.AdoptionUI.SetScrollOffset(99)
+                T.assertEqual(ns.AdoptionUI.GetScrollOffset(), 6, "scroll offset clamps to total - visible (12 - 6)")
+                T.assertEqual(adoptFrame._speciesRows[6].choice, "mystery", "last scrolled row is Mystery Egg")
+                T.assertTrue(string.find(adoptFrame._speciesRows[6].badge.text or "", "Playstyle", 1, true) ~= nil, "Mystery Egg shows Playstyle badge")
+
+                _G.UnitRace = origUnitRace
+            end,
+        },
     })
 end
