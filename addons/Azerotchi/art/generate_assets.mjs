@@ -379,15 +379,21 @@ function buildShell() {
   // Clear inner screen window to translucent dark backing so backdrop renders cleanly
   c.rect(sx0 + 2, sy0 + 2, sw - 4, sh - 4, [16, 14, 14, 238]);
 
-  // 3 sunken wrought-iron sockets with burnished antique brass medallions along the lower arc
+  // 3 sunken wrought-iron & bronze sockets with classic WoW crimson-red beveled buttons
+  const WOW_RED_DEEP = hex("#520e12");
+  const WOW_RED_DARK = hex("#7a171c");
+  const WOW_RED_MID = hex("#a32227");
+  const WOW_RED_BRIGHT = hex("#cc4347");
   const btnCenters = [[88, 206], [128, 214], [168, 206]];
   for (const [bx, by] of btnCenters) {
     c.ellipse(bx, by, 15, 15, OUTLINE);
-    c.ellipse(bx, by, 14, 14, IRON_DARK);
-    c.ellipse(bx, by, 12, 12, BRONZE_DEEP);
-    c.ellipse(bx, by, 11, 11, BRONZE_DARK);
-    c.ellipse(bx, by - 1, 9, 9, BRONZE_MID);
-    c.ellipse(bx - 2, by - 3, 4, 3, BRONZE_BRIGHT);
+    c.ellipse(bx, by, 14, 14, BRONZE_DARK);
+    c.ellipse(bx, by - 1, 13, 13, BRONZE_MID);
+    c.ellipse(bx, by, 11, 11, OUTLINE);
+    c.ellipse(bx, by, 10, 10, WOW_RED_DEEP);
+    c.ellipse(bx, by - 1, 9, 9, WOW_RED_DARK);
+    c.ellipse(bx, by - 1, 8, 7, WOW_RED_MID);
+    c.ellipse(bx - 2, by - 4, 4, 2, WOW_RED_BRIGHT);
   }
 
   return c;
