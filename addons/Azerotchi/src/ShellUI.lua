@@ -804,6 +804,7 @@ local function buildShellFrame()
                 shellPortal = nil
                 portalTex:Hide()
                 if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+                if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
             else
                 local pFrame = (math.floor(shellPortal.elapsed * 10) % 2 == 0) and "portal_1" or "portal_2"
                 local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
@@ -811,15 +812,17 @@ local function buildShellFrame()
                     portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
                     portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
                 end
-                local scaleFrac = (t < 0.25) and (t / 0.25) or ((t > 0.72) and ((1 - t) / 0.28) or 1.0)
-                local sz = math.max(12, math.floor(54 * scaleFrac + 0.5))
+                local scaleFrac = (t < 0.22) and (t / 0.22) or ((t > 0.74) and ((1 - t) / 0.26) or 1.0)
+                local sz = math.max(16, math.floor(66 * scaleFrac + 0.5))
                 portalTex:SetSize(sz, sz)
                 if portalTex.SetAlpha then
-                    portalTex:SetAlpha(math.max(0.15, scaleFrac))
+                    portalTex:SetAlpha(math.max(0.2, scaleFrac))
                 end
                 portalTex:Show()
-                if shellPortal.dir == "in" and petTex and petTex.SetAlpha then
-                    petTex:SetAlpha(math.min(1, 0.35 + (t * 0.65)))
+                if shellPortal.dir == "in" then
+                    local petAlpha = math.min(1, 0.25 + (t * 0.75))
+                    if petTex and petTex.SetAlpha then petTex:SetAlpha(petAlpha) end
+                    if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(petAlpha) end
                 end
             end
         end

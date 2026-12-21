@@ -709,6 +709,7 @@ local function stepPortalVisual(dt)
         state.portal = nil
         if portalTex then portalTex:Hide() end
         if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+        if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
         if dir == "in" and not state.uncontained and roamFrame then
             roamFrame:Hide()
         end
@@ -721,20 +722,20 @@ local function stepPortalVisual(dt)
             portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
             portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
         end
-        local scaleFrac = (t < 0.25) and (t / 0.25) or ((t > 0.72) and ((1 - t) / 0.28) or 1.0)
-        local sz = math.max(14, math.floor(58 * scaleFrac + 0.5))
+        local scaleFrac = (t < 0.22) and (t / 0.22) or ((t > 0.74) and ((1 - t) / 0.26) or 1.0)
+        local sz = math.max(18, math.floor(72 * scaleFrac + 0.5))
         portalTex:SetSize(sz, sz)
         if portalTex.SetAlpha then
-            portalTex:SetAlpha(math.max(0.15, scaleFrac))
+            portalTex:SetAlpha(math.max(0.2, scaleFrac))
         end
         portalTex:Show()
     end
+    local petAlpha = (dir == "in") and math.max(0, 1 - t) or math.min(1, 0.25 + (t * 0.75))
     if petTex and petTex.SetAlpha then
-        if dir == "in" then
-            petTex:SetAlpha(math.max(0, 1 - t))
-        else
-            petTex:SetAlpha(math.min(1, 0.35 + (t * 0.65)))
-        end
+        petTex:SetAlpha(petAlpha)
+    end
+    if overlayTex and overlayTex.SetAlpha then
+        overlayTex:SetAlpha(petAlpha)
     end
     return dir == "in"
 end
