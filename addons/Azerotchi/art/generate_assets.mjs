@@ -2391,6 +2391,34 @@ function drawPetFrame(pal, isAdult, row, frame) {
     t.rect(cx - 6, headY - 7, 3, 3, WING);
     t.rect(cx + 3, headY - 7, 3, 3, WING);
     t.rect(cx - 1, headY - 11, 2, 2, WHITE);
+  } else if (style === "firelord") {
+    // Lil' Firelord (Ragnaros): blazing flame aura, forged bronze-iron horned helm & molten visor face!
+    const iron = hex("#45383c");
+    const ironHi = hex("#7a686e");
+    const bronze = hex("#c77b28");
+    const flicker = (frame % 2 === 0) ? 0 : 1;
+    // Blazing flame aura behind helm so he pops crisply on dark backdrops
+    t.ellipse(cx, headY - 1, headRx + 1.2, headRy + 1.2, BODY);
+    t.rect(cx - 2, headY - (isAdult ? 10 : 9) - flicker, 4, 4, CREST);
+    t.rect(cx - 1, headY - (isAdult ? 11 : 10) - flicker, 2, 2, BELLY);
+    t.rect(cx - 5, headY - (isAdult ? 8 : 7), 2, 3, BODY);
+    t.rect(cx + 3, headY - (isAdult ? 8 : 7), 2, 3, BODY);
+    // Fiery inner elemental head
+    t.ellipse(cx, headY, headRx - 0.5, headRy - 0.5, BODY);
+    t.ellipse(cx, headY + 1, headRx * 0.68, headRy * 0.58, CREST);
+    // Forged dark-iron & bronze Firelord crown/brow plate
+    t.rect(cx - 5, headY - 5, 10, 2, iron);
+    t.rect(cx - 4, headY - 5, 8, 1, ironHi);
+    t.rect(cx - 5, headY - 3, 10, 1, bronze);
+    t.rect(cx - 6, headY - 3, 2, 4, iron); // left cheek guard
+    t.rect(cx + 4, headY - 3, 2, 4, iron); // right cheek guard
+    // Swept curved Firelord horns (outward then upward with molten gold tips!)
+    t.rect(cx - 8, headY - 6, 3, 2, bronze);
+    t.rect(cx - 9, headY - 9, 2, 4, CREST);
+    t.set(cx - 8, headY - 10, ...BELLY);
+    t.rect(cx + 5, headY - 6, 3, 2, bronze);
+    t.rect(cx + 7, headY - 9, 2, 4, CREST);
+    t.set(cx + 7, headY - 10, ...BELLY);
   }
 
   // 5. Legs / Feet (hidden when sleeping)
@@ -2410,6 +2438,13 @@ function drawPetFrame(pal, isAdult, row, frame) {
       // Golden/clawed bird & raptor talons
       t.rect(cx - 4 + legPhase, footY, 3, 3, BEAK);
       t.rect(cx + 1 - legPhase, footY, 3, 3, BEAK);
+    } else if (style === "firelord") {
+      // Swirling molten flame vortex instead of legs!
+      const swirl = (frame % 2 === 0) ? 0 : 1;
+      t.rect(cx - 5 + swirl, footY - 1, 10, 2, BODY);
+      t.rect(cx - 4 - swirl, footY + 1, 8, 2, SHADE);
+      t.rect(cx - 2 + swirl, footY, 4, 2, CREST);
+      t.rect(cx - 1, footY + 2, 2, 1, BELLY);
     } else {
       t.rect(cx - 4 + legPhase, footY, 3, 3, SHADE);
       t.rect(cx + 1 - legPhase, footY, 3, 3, SHADE);
@@ -2506,21 +2541,42 @@ function drawPetFrame(pal, isAdult, row, frame) {
   } else if (style === "wolf" || style === "ram") {
     t.rect(cx - 1, mouthY + 1, 3, 2, BEAK);
   } else if (style === "firelord") {
-    // Forged dark-iron Firelord shoulder pauldrons, horned molten crown & swirling flame vortex sparks
-    const iron = hex("#3a353d");
-    const ironHi = hex("#6b6370");
-    t.rect(cx - (isAdult ? 10 : 8), headY + 4, 4, 4, iron);
-    t.rect(cx - (isAdult ? 10 : 8), headY + 4, 2, 1, ironHi);
-    t.rect(cx + (isAdult ? 7 : 5), headY + 4, 4, 4, iron);
-    t.rect(cx + (isAdult ? 9 : 7), headY + 4, 2, 1, ironHi);
-    // Twin curved golden Firelord crown horns atop head
-    t.rect(cx - 5, headY - (isAdult ? 8 : 7), 2, 4, CREST);
-    t.rect(cx + 4, headY - (isAdult ? 8 : 7), 2, 4, CREST);
-    t.rect(cx - 1, headY - (isAdult ? 9 : 8), 3, 3, BELLY);
-    // Fiery ember wisps at base
+    // Spiked dark-iron & bronze Firelord pauldrons, molten rune belt, fiery fists & Adult mini-Sulfuras!
+    const iron = hex("#45383c");
+    const ironHi = hex("#7a686e");
+    const bronze = hex("#c77b28");
+    const pOff = isAdult ? 10 : 8;
+    const pY = headY + 4;
+    // Left spiked pauldron with glowing molten core pip
+    t.rect(cx - pOff, pY, 4, 4, iron);
+    t.rect(cx - pOff, pY, 4, 1, bronze);
+    t.set(cx - pOff - 1, pY - 1, ...ironHi);
+    t.set(cx - pOff + 1, pY + 2, ...CREST);
+    // Right spiked pauldron with glowing molten core pip
+    t.rect(cx + pOff - 3, pY, 4, 4, iron);
+    t.rect(cx + pOff - 3, pY, 4, 1, bronze);
+    t.set(cx + pOff + 1, pY - 1, ...ironHi);
+    t.set(cx + pOff - 2, pY + 2, ...CREST);
+    // Forged iron-and-bronze waist band over the magma core
+    t.rect(cx - (isAdult ? 5 : 4), pY + 5, isAdult ? 10 : 8, 2, iron);
+    t.rect(cx - 2, pY + 5, 4, 2, bronze);
+    t.set(cx, pY + 5, ...BELLY);
+    // Adult wields a mini Sulfuras, Hand of Ragnaros on his right side!
+    if (isAdult) {
+      const hx = cx + 11;
+      const hy = pY - 2;
+      t.rect(hx, hy + 2, 2, 9, ironHi); // hammer haft
+      t.rect(hx - 2, hy - 2, 6, 4, bronze); // spiked hammer head
+      t.rect(hx - 1, hy - 1, 4, 2, BODY); // molten hammer core
+      t.set(hx, hy - 1, ...BELLY); // bright core spark
+      t.set(hx - 2, hy - 3, ...CREST); // top-left spike
+      t.set(hx + 3, hy - 3, ...CREST); // top-right spike
+      t.set(hx + 4, hy, ...CREST); // side spike
+    }
+    // Flickering magma sparks around base
     const sparkShift = (frame % 2 === 0) ? 0 : 1;
     t.set(cx - 6 + sparkShift, 25, ...BELLY);
-    t.set(cx + 6 - sparkShift, 25, ...CREST);
+    t.set(cx + 6 - sparkShift, 24, ...CREST);
   } else {
     t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
   }
