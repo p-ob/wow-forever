@@ -46,10 +46,33 @@ Sim.ANNOYED_DURATION_SECONDS = 20
 local pokeTimestampsByPet = {}
 ---@type table<string, number>
 local lastCareVisualByPet = {}
+---@type table<string, number>
+local careAnimUntilByPet = {}
+
+local CARE_VISUAL_DURATIONS = {
+    feed = 3.5,
+    pet = 3.0,
+    nap = 3.5,
+    annoyed = 4.0,
+}
+
+---@param monoNow? number
+---@param fallbackNow number
+---@return number
+local function getCareClock(monoNow, fallbackNow)
+    if type(monoNow) == "number" then
+        return monoNow
+    end
+    if type(GetTime) == "function" then
+        return GetTime()
+    end
+    return fallbackNow
+end
 
 function Sim.ResetSpamStateForTest()
     pokeTimestampsByPet = {}
     lastCareVisualByPet = {}
+    careAnimUntilByPet = {}
 end
 
 ---@param value number
@@ -382,13 +405,14 @@ local function recordSpamPoke(pet, ts, annoyedReason)
     return false
 end
 
----Executes a manual care action with spam protection, debouncing, feeding cooldown/fullness guard,
----and the temporary Annoyed state (#275).
+---Executes a manual care action with spam protection, sub-second debouncing, feeding
+---cooldown/fullness guard, reaction-cycle coalescing, and the temporary Annoyed state (#275).
 ---@param pet AzerotchiPet
 ---@param action "feed"|"pet"|"nap"
 ---@param now? number
+---@param monoNow? number
 ---@return AzerotchiCareResult
-function Sim.TryCare(pet, action, now)
+function Sim.TryCare(pet, action, now, monoNow)
     local ts = now or pet.lastTickAt or 0
     if pet.stage == "egg" then
         return { ok = false, reason = "egg", playVisual = false }
@@ -399,23 +423,37 @@ function Sim.TryCare(pet, action, now)
     end
 
     local id = pet.id or "default"
+    local monoTs = getCareClock(monoNow, ts)
     local lastVis = lastCareVisualByPet[id]
-    local isDebounced = (lastVis ~= nil) and (ts - lastVis) >= 0 and (ts - lastVis) < Sim.CARE_DEBOUNCE_SECONDS
+    local animUntil = careAnimUntilByPet[id]
+    local isDebounced = (lastVis ~= nil) and (monoTs >= lastVis) and ((monoTs - lastVis) < Sim.CARE_DEBOUNCE_SECONDS)
+    local isVisualBusy = isDebounced or ((animUntil ~= nil) and (lastVis ~= nil) and (monoTs >= lastVis) and (monoTs < animUntil))
+    local busyRem = (isVisualBusy and animUntil and monoTs < animUntil) and math.max(0.1, animUntil - monoTs) or 0
+    if isDebounced and lastVis then
+        busyRem = math.max(busyRem, Sim.CARE_DEBOUNCE_SECONDS - (monoTs - lastVis))
+    end
 
-    -- Already annoyed: politely ignore extra care until calm; poking again refreshes annoyance gently.
+    local function markVisualPlayed(kind)
+        lastCareVisualByPet[id] = monoTs
+        careAnimUntilByPet[id] = monoTs + (CARE_VISUAL_DURATIONS[kind] or 3.0)
+    end
+
+    -- Already annoyed: refresh recovery timer on any Pet/Feed poke so recovery requires a full calm window.
     if Sim.IsAnnoyed(pet, ts) then
         if action == "pet" or action == "feed" then
+            pet.annoyedUntil = ts + Sim.ANNOYED_DURATION_SECONDS
             recordSpamPoke(pet, ts, "Pestered while annoyed")
         end
-        if not isDebounced then
-            lastCareVisualByPet[id] = ts
+        local canPlay = not isVisualBusy
+        if canPlay then
+            markVisualPlayed("annoyed")
         end
         return {
             ok = false,
             reason = "annoyed",
             remaining = Sim.GetAnnoyedRemaining(pet, ts),
             justAnnoyed = false,
-            playVisual = not isDebounced,
+            playVisual = canPlay,
         }
     end
 
@@ -424,14 +462,18 @@ function Sim.TryCare(pet, action, now)
         if cd > 0 then
             local justAnnoyed = recordSpamPoke(pet, ts, "Spammed snacks on cooldown")
             if justAnnoyed then
-                lastCareVisualByPet[id] = ts
+                local canPlay = not isVisualBusy
+                if canPlay then
+                    markVisualPlayed("annoyed")
+                end
                 return {
                     ok = false,
                     reason = "annoyed",
                     remaining = Sim.GetAnnoyedRemaining(pet, ts),
                     justAnnoyed = true,
                     annoyedReason = "Spammed snacks too quickly",
-                    playVisual = true,
+                    playVisual = canPlay,
+                    deferVisualSec = (not canPlay and busyRem > 0) and busyRem or nil,
                 }
             end
             return { ok = false, reason = "cooldown", remaining = cd, playVisual = false }
@@ -440,14 +482,18 @@ function Sim.TryCare(pet, action, now)
         if Sim.IsStuffed(pet) then
             local justAnnoyed = recordSpamPoke(pet, ts, "Kept offering snacks while stuffed")
             if justAnnoyed then
-                lastCareVisualByPet[id] = ts
+                local canPlay = not isVisualBusy
+                if canPlay then
+                    markVisualPlayed("annoyed")
+                end
                 return {
                     ok = false,
                     reason = "annoyed",
                     remaining = Sim.GetAnnoyedRemaining(pet, ts),
                     justAnnoyed = true,
                     annoyedReason = "Kept offering snacks while stuffed",
-                    playVisual = true,
+                    playVisual = canPlay,
+                    deferVisualSec = (not canPlay and busyRem > 0) and busyRem or nil,
                 }
             end
             return { ok = false, reason = "stuffed", playVisual = false }
@@ -459,34 +505,47 @@ function Sim.TryCare(pet, action, now)
 
         Sim.Feed(pet, nil, ts)
         pet.lastManualFeedAt = ts
-        lastCareVisualByPet[id] = ts
-        return { ok = true, playVisual = true }
+        local canPlay = not isVisualBusy
+        if canPlay then
+            markVisualPlayed("feed")
+        end
+        return { ok = true, playVisual = canPlay }
     elseif action == "pet" then
         local justAnnoyed = recordSpamPoke(pet, ts, "Too many pokes — needed a breather")
         if justAnnoyed then
-            lastCareVisualByPet[id] = ts
+            local canPlay = not isVisualBusy
+            if canPlay then
+                markVisualPlayed("annoyed")
+            end
             return {
                 ok = false,
                 reason = "annoyed",
                 remaining = Sim.GetAnnoyedRemaining(pet, ts),
                 justAnnoyed = true,
                 annoyedReason = "Too many pokes — needed a breather",
-                playVisual = true,
+                playVisual = canPlay,
+                deferVisualSec = (not canPlay and busyRem > 0) and busyRem or nil,
             }
         end
         if isDebounced then
             return { ok = false, reason = "debounced", playVisual = false }
         end
         Sim.Pet(pet, ts)
-        lastCareVisualByPet[id] = ts
-        return { ok = true, playVisual = true }
+        local canPlay = not isVisualBusy
+        if canPlay then
+            markVisualPlayed("pet")
+        end
+        return { ok = true, playVisual = canPlay }
     elseif action == "nap" then
         if isDebounced then
             return { ok = false, reason = "debounced", playVisual = false }
         end
         Sim.Nap(pet, nil, ts)
-        lastCareVisualByPet[id] = ts
-        return { ok = true, playVisual = true }
+        local canPlay = not isVisualBusy
+        if canPlay then
+            markVisualPlayed("nap")
+        end
+        return { ok = true, playVisual = canPlay }
     end
 
     return { ok = false, reason = "debounced", playVisual = false }

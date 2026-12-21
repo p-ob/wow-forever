@@ -105,8 +105,9 @@ end
 ---@param pet? AzerotchiPet
 ---@param action "feed"|"pet"|"nap"
 ---@param now? number
+---@param monoNow? number
 ---@return AzerotchiCareResult?
-function ns.PerformCareAction(pet, action, now)
+function ns.PerformCareAction(pet, action, now, monoNow)
     if not pet or not ns.Sim then
         return nil
     end
@@ -114,7 +115,7 @@ function ns.PerformCareAction(pet, action, now)
     local fromMood = ns.Sim.GetMoodState(pet)
     local wasGrumpy = pet.isGrumpy == true
 
-    local res = ns.Sim.TryCare(pet, action, ts)
+    local res = ns.Sim.TryCare(pet, action, ts, monoNow)
     if res.ok then
         if ns.Events then
             ns.Events.Emit("OnCare", pet, action, ts)
@@ -123,7 +124,17 @@ function ns.PerformCareAction(pet, action, now)
     elseif res.justAnnoyed then
         if ns.Events then
             ns.Events.Emit("OnAnnoyed", pet, res.annoyedReason or "Too many pokes — needed a breather", ts)
-            ns.Events.Emit("OnReaction", "annoyed", 4.0, { manual = true, now = ts })
+            if res.playVisual then
+                ns.Events.Emit("OnReaction", "annoyed", 4.0, { manual = true, now = ts })
+            elseif res.deferVisualSec and C_Timer and C_Timer.After then
+                local targetPet = pet
+                C_Timer.After(res.deferVisualSec, function()
+                    local active = ns.Store.GetActivePet()
+                    if active and active.id == targetPet.id and ns.Sim.IsAnnoyed(active) then
+                        ns.Events.Emit("OnReaction", "annoyed", 4.0, { manual = true })
+                    end
+                end)
+            end
         end
     elseif res.reason == "annoyed" and res.playVisual then
         if ns.Events then

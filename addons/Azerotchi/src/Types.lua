@@ -138,6 +138,7 @@ AzerotchiDB = nil
 ---@field justAnnoyed? boolean
 ---@field annoyedReason? string
 ---@field playVisual? boolean
+---@field deferVisualSec? number
 
 ---@class AzerotchiSimModule
 ---@field STAGE_BABY_XP number
@@ -164,7 +165,7 @@ AzerotchiDB = nil
 ---@field GetAnnoyedRemaining fun(pet?: AzerotchiPet, now?: number): number
 ---@field IsStuffed fun(pet?: AzerotchiPet): boolean
 ---@field GetFeedActionCooldown fun(pet?: AzerotchiPet, now?: number): number
----@field TryCare fun(pet: AzerotchiPet, action: "feed"|"pet"|"nap", now?: number): AzerotchiCareResult
+---@field TryCare fun(pet: AzerotchiPet, action: "feed"|"pet"|"nap", now?: number, monoNow?: number): AzerotchiCareResult
 ---@field ResetSpamStateForTest fun()
 ---@field TickPet fun(pet: AzerotchiPet, now: number, opts?: { faction?: string, resting?: boolean }): AzerotchiTickResult
 ---@field Feed fun(pet: AzerotchiPet, amount?: number, now?: number): boolean
@@ -447,5 +448,5 @@ AzerotchiDB = nil
 ---@field Print fun(msg: string)
 ---@field RecordTickJournal fun(pet?: AzerotchiPet, result?: AzerotchiTickResult, now?: number)
 ---@field RecordMoodTransition fun(pet?: AzerotchiPet, fromMood?: AzerotchiMoodState, wasGrumpy?: boolean, now?: number)
----@field PerformCareAction fun(pet?: AzerotchiPet, action: "feed"|"pet"|"nap", now?: number): AzerotchiCareResult?
+---@field PerformCareAction fun(pet?: AzerotchiPet, action: "feed"|"pet"|"nap", now?: number, monoNow?: number): AzerotchiCareResult?
 ---@field OnPetUpdated fun(pet?: AzerotchiPet, result?: AzerotchiTickResult)

@@ -17,6 +17,9 @@ local function loadAzerotchi(opts)
     _G.GetServerTime = function()
         return now
     end
+    _G.GetTime = function()
+        return now
+    end
     _G.UnitName = function()
         return opts.playerName or "Aeloria"
     end
@@ -2040,9 +2043,9 @@ return function(T)
                 T.assertEqual(feedStuffed.reason, "stuffed", "refusal reason is stuffed")
 
                 -- Nap enforces 1.5s debounce so rapid clicks do not overlap animations/SFX
-                local nap1 = ns.PerformCareAction(pet, "nap", 1040050)
+                local nap1 = ns.PerformCareAction(pet, "nap", 1040050, 50.0)
                 T.assertTrue(nap1.ok, "first nap succeeds")
-                local nap2 = ns.PerformCareAction(pet, "nap", 1040050.5)
+                local nap2 = ns.PerformCareAction(pet, "nap", 1040050, 50.5)
                 T.assertFalse(nap2.ok, "rapid repeat nap within 1.5s is debounced")
                 T.assertEqual(nap2.reason, "debounced", "nap repeat reason is debounced")
 
@@ -2052,18 +2055,19 @@ return function(T)
                 ns.Events.On("OnAnnoyed", function(p)
                     if p.id == pet.id then annoyedEventSeen = true end
                 end)
-                local p1 = ns.PerformCareAction(pet, "pet", 1040100)
+                local p1 = ns.PerformCareAction(pet, "pet", 1040100, 100.0)
                 T.assertTrue(p1.ok, "1st pet succeeds")
-                local p2 = ns.PerformCareAction(pet, "pet", 1040100.5)
+                local p2 = ns.PerformCareAction(pet, "pet", 1040100, 100.5)
                 T.assertFalse(p2.ok, "2nd rapid pet debounced for visual/SFX")
-                local p3 = ns.PerformCareAction(pet, "pet", 1040102.5)
-                T.assertTrue(p3.ok, "3rd pet after debounce succeeds")
+                local p3 = ns.PerformCareAction(pet, "pet", 1040103, 103.5)
+                T.assertTrue(p3.ok, "3rd pet after debounce and anim window succeeds")
                 local moodBeforeAnnoyed = pet.mood
-                local p4 = ns.PerformCareAction(pet, "pet", 1040104.5)
+                local p4 = ns.PerformCareAction(pet, "pet", 1040107, 107.0)
                 T.assertFalse(p4.ok, "4th poke within 12s triggers Annoyed")
                 T.assertEqual(p4.reason, "annoyed", "reason is annoyed")
                 T.assertTrue(p4.justAnnoyed, "justAnnoyed flag set on entry")
-                T.assertTrue(ns.Sim.IsAnnoyed(pet, 1040105), "pet is in Annoyed state")
+                T.assertTrue(p4.playVisual, "annoyed visual plays immediately once prior boop finished")
+                T.assertTrue(ns.Sim.IsAnnoyed(pet, 1040108), "pet is in Annoyed state")
                 T.assertTrue(annoyedEventSeen, "OnAnnoyed emitted on event bus")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "annoyed", "annoyed visual triggered")
                 T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "annoyed"), "voice_murloc_annoyed.mp3", 1, true) ~= nil, "annoyed voice resolves to species-specific clip")
@@ -2072,10 +2076,31 @@ return function(T)
                 local moodLog = ns.Store.GetLog(pet, "mood_care")
                 T.assertEqual(moodLog[1].text, "Got annoyed", "annoyance logged in Pet Journal")
 
-                -- Annoyed clears automatically after 20s without further poking
-                T.assertFalse(ns.Sim.IsAnnoyed(pet, 1040130), "Annoyed clears automatically after 20s")
-                local pAfter = ns.PerformCareAction(pet, "pet", 1040130)
-                T.assertTrue(pAfter.ok, "pet accepts boops again once calm")
+                -- Late single poke at +19s while already annoyed refreshes the full 20s recovery timer
+                local pLate = ns.PerformCareAction(pet, "pet", 1040126, 126.0)
+                T.assertFalse(pLate.ok, "late poke while annoyed is still rejected")
+                T.assertTrue(ns.Sim.IsAnnoyed(pet, 1040140), "late poke refreshed annoyedUntil past original expiry")
+                T.assertFalse(ns.Sim.IsAnnoyed(pet, 1040147), "Annoyed clears automatically 20s after final poke")
+
+                -- Sub-second GetTime() debounce (1.02s apart even if integer server time moved by 2s) & reaction-cycle coalescing
+                ns.Sim.ResetSpamStateForTest()
+                local n1 = ns.PerformCareAction(pet, "nap", 1040200, 200.99)
+                T.assertTrue(n1.ok and n1.playVisual, "nap plays visual on first click")
+                local nSub = ns.PerformCareAction(pet, "nap", 1040202, 202.01)
+                T.assertFalse(nSub.ok, "1.02s sub-second gap is still debounced even when server time delta is 2s")
+                local nMid = ns.PerformCareAction(pet, "nap", 1040203, 203.0)
+                T.assertTrue(nMid.ok, "nap after 2.01s passes input debounce")
+                T.assertFalse(nMid.playVisual, "nap during still-running 3.5s sleep animation coalesces visual/SFX")
+
+                -- 4 rapid clicks in the same second defer Annoyed visual instead of overlapping first boop
+                ns.Sim.ResetSpamStateForTest()
+                ns.PerformCareAction(pet, "pet", 1040300, 300.0)
+                ns.PerformCareAction(pet, "pet", 1040300, 300.1)
+                ns.PerformCareAction(pet, "pet", 1040300, 300.2)
+                local pBurst = ns.PerformCareAction(pet, "pet", 1040300, 300.3)
+                T.assertTrue(pBurst.justAnnoyed, "4 rapid clicks enter Annoyed immediately")
+                T.assertFalse(pBurst.playVisual, "burst Annoyed does not overlap active boop visual/SFX")
+                T.assertTrue((pBurst.deferVisualSec or 0) > 0, "burst Annoyed reports deferral delay")
             end,
         },
     })
