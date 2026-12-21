@@ -57,8 +57,13 @@ return function(T)
                 local ns = loadAzerotchi()
                 local prevRandom = math.random
                 local ok, err = pcall(function()
-                    for i = 1, #ns.Species.ORDER do
-                        math.random = function() return i end
+                    local expectedCount = #ns.Species.ORDER
+                    for i = 1, expectedCount do
+                        math.random = function(low, high)
+                            T.assertEqual(low, 1, "random lower bound is 1")
+                            T.assertEqual(high, expectedCount, "random upper bound covers full species roster")
+                            return i
+                        end
                         T.assertEqual(ns.Species.ResolveMystery(), ns.Species.ORDER[i], "index " .. i .. " resolves to " .. ns.Species.ORDER[i])
                     end
                 end)
