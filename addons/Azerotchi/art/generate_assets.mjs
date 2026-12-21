@@ -2007,14 +2007,16 @@ function drawPetFrame(pal, isAdult, row, frame) {
     t.ellipse(cx + 9, baseY + wag, 2.5, 3.5, BODY);
     t.ellipse(cx + 10, baseY - 2 + wag, 2, 2.5, CREST);
   } else if (style === "clockwork") {
-    // Huge S-curved mechanical brass squirrel tail + prominent golden T wind-up key!
-    t.ellipse(cx + 9, baseY - 1 + wag, 3.5, 6, SHADE);
-    t.ellipse(cx + 9, baseY - 2 + wag, 2.5, 4.5, BODY);
-    t.rect(cx + 8, baseY - 5 + wag, 2, 2, BELLY);
-    // Golden wind-up key on left flank
-    t.rect(cx - 10, baseY, 4, 2, CREST);
-    t.rect(cx - 12, baseY - 2, 2, 6, CREST);
-    t.set(cx - 11, baseY, ...SHADE);
+    // Graceful curled S-curve mechanical squirrel tail arching up & over behind right side!
+    t.ellipse(cx + 7, baseY + 2 + wag, 3, 3.5, SHADE);
+    t.ellipse(cx + 9, baseY - 2 + wag, 3.2, 4, BODY);
+    t.ellipse(cx + 8, baseY - 6 + wag, 3.2, 3, BODY);
+    t.ellipse(cx + 7, baseY - 6 + wag, 1.8, 1.8, BELLY); // curled brass spiral tip
+    t.set(cx + 9, baseY - 2 + wag, ...SHADE); // tiny gear axle rivet on tail
+    // Compact curved brass wind-up key loop tucked at left hip (not a T-hammer!)
+    t.rect(cx - 8, baseY + 1, 3, 2, SHADE);
+    t.ellipse(cx - 10, baseY + 2, 2.2, 2.8, CREST);
+    t.set(cx - 10, baseY + 2, ...SHADE); // key bow cutout
   } else if (style === "ram") {
     t.ellipse(cx + 8, baseY + 3, 2, 2, BELLY);
   }
@@ -2062,17 +2064,18 @@ function drawPetFrame(pal, isAdult, row, frame) {
     t.ellipse(cx, baseY + 3, 5.5, 4.5, BELLY);
     t.ellipse(cx, baseY - 1, 5, 3.5, BELLY);
   } else if (style === "clockwork") {
-    // Faceted riveted brass chassis + glowing cyan arcane core!
-    const bw = isAdult ? 13 : 11;
-    const bh = row === 3 ? 9 : (isAdult ? 12 : 10);
-    t.rect(cx - Math.floor(bw / 2), baseY - 3, bw, bh, SHADE);
-    t.rect(cx - Math.floor(bw / 2) + 1, baseY - 2, bw - 2, bh - 2, BODY);
-    t.rect(cx - Math.floor(bw / 2) + 2, baseY - 1, bw - 4, bh - 4, BELLY);
-    // Glowing cyan power core & rivets
-    t.ellipse(cx, baseY + 2, 2, 2, EYE);
-    t.set(cx, baseY + 1, ...WHITE);
-    t.set(cx - Math.floor(bw / 2) + 1, baseY - 2, ...CREST);
-    t.set(cx + Math.floor(bw / 2) - 2, baseY - 2, ...CREST);
+    // Rounded brass squirrel body with riveted chest plate, glowing cyan core & tucked front paws!
+    bodyRx = isAdult ? 6.8 : 5.6;
+    bodyRy = row === 3 ? 5 : (isAdult ? 6.5 : 5.5);
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+    t.ellipse(cx, baseY + 2, bodyRx * 0.62, bodyRy * 0.62, BELLY);
+    // Tiny glowing cyan power core + tucked squirrel paws
+    t.rect(cx - 1, baseY + 1, 2, 2, EYE);
+    if (row !== 3) {
+      t.rect(cx - 4, baseY + 1, 2, 2, SHADE);
+      t.rect(cx + 2, baseY + 1, 2, 2, SHADE);
+    }
   } else if (style === "moonkin") {
     // Plump pear-shaped owlbear body with feathery belly chevron tufts!
     bodyRx = isAdult ? 8.5 : 7;
@@ -2222,17 +2225,16 @@ function drawPetFrame(pal, isAdult, row, frame) {
       t.rect(cx + 6, headY + 1, 3, 2, CREST);
     }
   } else if (style === "clockwork") {
-    // Riveted brass squirrel head + metal ears + antenna bolt
-    t.ellipse(cx, headY, headRx - 0.5, headRy - 0.5, BODY);
-    t.ellipse(cx, headY - 2, headRx * 0.55, headRy * 0.35, BELLY);
-    t.rect(cx - 6, headY - 8, 3, 5, SHADE);
-    t.rect(cx + 3, headY - 8, 3, 5, SHADE);
-    t.set(cx - 5, headY - 7, ...CREST);
-    t.set(cx + 4, headY - 7, ...CREST);
-    if (isAdult) {
-      t.rect(cx - 1, headY - 9, 2, 4, CREST);
-      t.set(cx, headY - 10, ...EYE);
-    }
+    // Cute rounded brass squirrel head with chubby cheeks & rounded brass ears!
+    t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
+    t.ellipse(cx, headY + 2, headRx * 0.72, 2.2, BELLY); // chubby squirrel cheeks
+    // Rounded brass squirrel ears (not tall rectangles!)
+    t.ellipse(cx - 5, headY - 5, 2.3, 2.5, SHADE);
+    t.ellipse(cx + 5, headY - 5, 2.3, 2.5, SHADE);
+    t.set(cx - 5, headY - 5, ...CREST);
+    t.set(cx + 5, headY - 5, ...CREST);
+    // Cute tiny bucktooth / squirrel nose accent
+    t.set(cx, headY + 1, ...SHADE);
   } else if (style === "wolf") {
     // Pointed Frostwolf head with tall triangular ears & fluffy cheek tufts!
     t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
