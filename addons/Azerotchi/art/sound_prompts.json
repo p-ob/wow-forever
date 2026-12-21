@@ -40,15 +40,15 @@
     },
     {
       "id": "portal_out",
-      "duration": 0.9,
+      "duration": 0.85,
       "influence": 0.65,
-      "prompt": "Playful miniature World of Warcraft arcane mage portal opening with a bright rising magical whoosh pop and tiny sparkling chime, clean isolated fantasy RPG sound effect"
+      "prompt": "Crisp brief World of Warcraft arcane mage teleport swoosh, airy rushing magical vortex whoosh opening with a clean soft resonant arcane pop, no chimes, no music, dry isolated fantasy RPG sound effect"
     },
     {
       "id": "portal_in",
-      "duration": 0.9,
+      "duration": 0.85,
       "influence": 0.65,
-      "prompt": "Cozy miniature World of Warcraft arcane portal closing with a warm gentle descending shimmer whoosh and soft tucked-in pop, clean isolated fantasy RPG sound effect"
+      "prompt": "Brief warm World of Warcraft arcane portal closing whoosh, soft inward vacuum vortex pull fading into a gentle muted arcane thump, no chimes, no music, dry isolated fantasy RPG sound effect"
     },
     {
       "id": "voice_gryphon_happy",
