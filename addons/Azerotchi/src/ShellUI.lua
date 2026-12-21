@@ -873,6 +873,12 @@ local function buildShellFrame()
                 ShellUI.Refresh()
             end
         end
+        skyAnimClock = skyAnimClock + (dt or 0)
+        skyRefreshAccum = skyRefreshAccum + (dt or 0)
+        if skyRefreshAccum >= 0.12 then
+            skyRefreshAccum = 0
+            applyDayNightLighting(displayedBackdrop or currentBackdrop)
+        end
         local activePet = ns.Store.GetActivePet()
         if not activePet then
             if petTex then petTex:Hide() end
@@ -939,12 +945,6 @@ local function buildShellFrame()
                     if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(petAlpha) end
                 end
             end
-        end
-        skyAnimClock = skyAnimClock + dt
-        skyRefreshAccum = skyRefreshAccum + dt
-        if skyRefreshAccum >= 0.12 then
-            skyRefreshAccum = 0
-            applyDayNightLighting(displayedBackdrop or currentBackdrop)
         end
         if not roamHidden then
             local snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26)

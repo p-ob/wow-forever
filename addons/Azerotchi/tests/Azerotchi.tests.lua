@@ -3616,6 +3616,25 @@ return function(T)
                 T.assertFalse(sf._skyStars[1].tex:IsShown(), "disabled setting hides stars")
                 T.assertFalse(sf._skyFireflies[1].tex:IsShown(), "disabled setting hides fireflies")
 
+                -- Empty shell OnUpdate still advances day/night lighting & open Wardrobe Casual preview updates via OnUpdate
+                ns.Store.GetSettings().dayNightEnabled = true
+                local activePet = ns.Store.GetActivePet()
+                if activePet then ns.Store.ReleasePet(activePet.id, 1100) end
+                ns.Assets.ResetDielStateForTest()
+                liveDay = true
+                ns.ShellUI.SetBackdrop("forest")
+                ns.WardrobeUI.Init()
+                ns.WardrobeUI.Show()
+                local wf = _G.AzerotchiWardrobeFrame
+                T.assertEqual(sf._screenBgTex.vertexColor[1], 1, "empty shell starts neutral in daytime")
+                T.assertEqual(wf._previewBgTex.vertexColor[1], 1, "open Casual Wardrobe preview starts neutral in daytime")
+                liveDay = false
+                ns.Assets.ResetDielStateForTest()
+                sf.scripts.OnUpdate(sf, 0.2)
+                wf.scripts.OnUpdate(wf, 0.3)
+                T.assertTrue(sf._screenBgTex.vertexColor[3] > sf._screenBgTex.vertexColor[1], "empty shell OnUpdate advances to night tint")
+                T.assertTrue(wf._previewBgTex.vertexColor[3] > wf._previewBgTex.vertexColor[1], "open Wardrobe OnUpdate advances Casual preview to night tint")
+
                 _G.C_DateAndTime = prevDateAndTime
                 _G.GetGameTime = prevGetGameTime
                 _G.issecretvalue = prevIsSecret
