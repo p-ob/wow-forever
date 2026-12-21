@@ -166,33 +166,40 @@ function Species.GetAffinity(raceFile, faction)
     return "whelpling"
 end
 
+-- Hybrid playstyle pairs (secondary >= 50% of primary) unlock all 6 expanded species via Mystery Egg.
+---@type table<string, AzerotchiSpeciesId>
+local MYSTERY_HYBRID_SPECIES = {
+    ["combat+travel"] = "wolf",
+    ["combat+questing"] = "raptor",
+    ["combat+fishing"] = "duskbat",
+    ["questing+travel"] = "galestrider",
+    ["fishing+questing"] = "clockwork",
+    ["fishing+travel"] = "ram",
+}
+
 ---Resolves a Mystery Egg's hatched species from accumulated playstyle weights.
 ---@param weights? AzerotchiMysteryWeights
 ---@param faction? string
 ---@return AzerotchiSpeciesId speciesId
 ---@return AzerotchiWeightCategory? winningCategory
 function Species.ResolveMystery(weights, faction)
-    local combat = (weights and weights.combat) or 0
-    local fishing = (weights and weights.fishing) or 0
-    local questing = (weights and weights.questing) or 0
-    local travel = (weights and weights.travel) or 0
+    local entries = {
+        { cat = "travel", score = (weights and weights.travel) or 0, tie = 4 },
+        { cat = "questing", score = (weights and weights.questing) or 0, tie = 3 },
+        { cat = "fishing", score = (weights and weights.fishing) or 0, tie = 2 },
+        { cat = "combat", score = (weights and weights.combat) or 0, tie = 1 },
+    }
+    table.sort(entries, function(a, b)
+        if a.score ~= b.score then
+            return a.score > b.score
+        end
+        return a.tie > b.tie
+    end)
 
-    ---@type AzerotchiWeightCategory
-    local bestCategory = "travel"
-    local bestScore = travel
-
-    if questing > bestScore then
-        bestCategory = "questing"
-        bestScore = questing
-    end
-    if fishing > bestScore then
-        bestCategory = "fishing"
-        bestScore = fishing
-    end
-    if combat > bestScore then
-        bestCategory = "combat"
-        bestScore = combat
-    end
+    local best = entries[1]
+    local second = entries[2]
+    local bestCategory = best.cat --[[@as AzerotchiWeightCategory]]
+    local bestScore = best.score
 
     if bestScore <= 0 then
         if faction == "Horde" then
@@ -201,6 +208,17 @@ function Species.ResolveMystery(weights, faction)
             return "gryphon", nil
         end
         return "whelpling", nil
+    end
+
+    if second.score > 0 and (second.score * 2) >= bestScore then
+        local a, b = best.cat, second.cat
+        if a > b then
+            a, b = b, a
+        end
+        local hybrid = MYSTERY_HYBRID_SPECIES[a .. "+" .. b]
+        if hybrid then
+            return hybrid, bestCategory
+        end
     end
 
     if bestCategory == "combat" then

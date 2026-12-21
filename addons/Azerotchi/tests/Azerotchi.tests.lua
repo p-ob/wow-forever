@@ -254,6 +254,37 @@ return function(T)
                     "gryphon",
                     "travel + Alliance -> gryphon"
                 )
+                -- All 6 expanded species are reachable via balanced hybrid playstyles (secondary >= 50% of primary)
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 60, fishing = 0, questing = 0, travel = 40 }, "Horde"),
+                    "wolf",
+                    "combat+travel hybrid -> wolf"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 60, fishing = 0, questing = 45, travel = 0 }, "Horde"),
+                    "raptor",
+                    "combat+questing hybrid -> raptor"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 50, fishing = 40, questing = 0, travel = 0 }, "Horde"),
+                    "duskbat",
+                    "combat+fishing hybrid -> duskbat"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 0, questing = 50, travel = 40 }, "Alliance"),
+                    "galestrider",
+                    "questing+travel hybrid -> galestrider"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 40, questing = 60, travel = 0 }, "Alliance"),
+                    "clockwork",
+                    "questing+fishing hybrid -> clockwork"
+                )
+                T.assertEqual(
+                    ns.Species.ResolveMystery({ combat = 0, fishing = 35, questing = 0, travel = 50 }, "Alliance"),
+                    "ram",
+                    "travel+fishing hybrid -> ram"
+                )
             end,
         },
     })
@@ -1822,7 +1853,7 @@ return function(T)
                 T.assertEqual(spZero, "gryphon", "zero weights fall back to Alliance gryphon")
                 T.assertEqual(catZero, nil, "zero weights return nil playstyle")
                 local spTie, catTie = ns.Species.ResolveMystery({ combat = 0, fishing = 10, questing = 0, travel = 10 }, "Alliance")
-                T.assertEqual(spTie, "gryphon", "tied travel & fishing resolve to travel")
+                T.assertEqual(spTie, "ram", "tied travel & fishing resolve to travel+fishing hybrid ram")
                 T.assertEqual(catTie, "travel", "tied travel & fishing report travel")
 
                 -- Zero-weight hatch logs faction affinity reason via PLAYER_LOGOUT tick
