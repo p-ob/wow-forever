@@ -770,7 +770,7 @@ function WardrobeUI.Refresh()
                 previewCosTex:SetTexCoord(u1, u2, v1, v2)
                 local scaleRatio = 76 / 56
                 local ox = math.floor((activeCos.overlayX or 0) * scaleRatio + 0.5)
-                local oy = math.floor((activeCos.overlayY or 22) * scaleRatio + 0.5) + 4
+                local oy = math.floor((activeCos.overlayY or 20) * scaleRatio + 0.5)
                 local sz = math.floor((activeCos.overlaySize or 34) * scaleRatio + 0.5)
                 previewCosTex:SetSize(sz, sz)
                 previewCosTex:ClearAllPoints()
