@@ -18,6 +18,7 @@ local titleFS = nil
 local countFS = nil
 local casualIconBtn = nil
 local combatIconBtn = nil
+local shellIconBtn = nil
 local modeLabelFS = nil
 local sectionTitleFS = nil
 
@@ -25,19 +26,22 @@ local sectionTitleFS = nil
 local previewBgTex = nil
 local previewPetTex = nil
 local previewCosTex = nil
+local previewShellTex = nil
 local previewNameFS = nil
 local summaryCasualValFS = nil
 local summaryCombatValFS = nil
+local summaryShellValFS = nil
 
 -- Left-pane slot action buttons
 local removeCasualBtn = nil
 local autoCombatBtn = nil
 local noneCombatBtn = nil
+local resetShellBtn = nil
 
 -- Right-pane scrollable list elements
 local rows = {}
 local updateScrollThumb = nil
-local currentMode = "casual" ---@type "casual"|"combat"
+local currentMode = "casual" ---@type "casual"|"combat"|"shell"
 local scrollOffset = 0
 local activeList = {} ---@type AzerotchiMilestoneDef[]
 
@@ -268,6 +272,14 @@ local function createListRow(parent, slotIndex)
             else
                 ns.Store.SetEquippedCosmetic(def.cosmetic.id, pet)
             end
+        elseif currentMode == "shell" then
+            local targetFinish = def.cosmetic.shellFinishId or "bronze"
+            local curFinish = ns.Store.GetEquippedShellFinish(pet)
+            if curFinish == targetFinish then
+                ns.Store.SetEquippedShellFinish("bronze", pet)
+            else
+                ns.Store.SetEquippedShellFinish(targetFinish, pet)
+            end
         else
             local curCombat = ns.Store.GetEquippedCombatCosmetic(pet)
             if curCombat == def.cosmetic.id then
@@ -335,7 +347,7 @@ local function buildFrame()
         end
     )
     combatIconBtn = createIconToggle(
-        f, 50, -46, "gear_tank",
+        f, 48, -46, "gear_tank",
         "In Combat (Battle Gear)",
         "Choose Auto (Match Player Gear), None, or equip unlocked battle gear.",
         function()
@@ -343,11 +355,21 @@ local function buildFrame()
             WardrobeUI.SetMode("combat")
         end
     )
+    shellIconBtn = createIconToggle(
+        f, 82, -46, "badge_egg",
+        "Shell Finishes",
+        "Customize your heirloom locket finish with unlocked Azerothian materials.",
+        function()
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            WardrobeUI.SetMode("shell")
+        end
+    )
     f._casualIconBtn = casualIconBtn
     f._combatIconBtn = combatIconBtn
+    f._shellIconBtn = shellIconBtn
 
     modeLabelFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    modeLabelFS:SetPoint("LEFT", combatIconBtn, "RIGHT", 10, 0)
+    modeLabelFS:SetPoint("LEFT", shellIconBtn, "RIGHT", 8, 0)
     modeLabelFS:SetText("Out of Combat")
 
     -- Live Companion Preview Stage (196 x 160)
@@ -372,6 +394,12 @@ local function buildFrame()
     previewCosTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 32)
     previewCosTex:Hide()
 
+    previewShellTex = stageFrame:CreateTexture(nil, "OVERLAY")
+    previewShellTex:SetSize(134, 134)
+    previewShellTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 8)
+    previewShellTex:Hide()
+    f._previewShellTex = previewShellTex
+
     local plateBg = stageFrame:CreateTexture(nil, "ARTWORK")
     plateBg:SetPoint("BOTTOMLEFT", stageFrame, "BOTTOMLEFT", 2, 2)
     plateBg:SetPoint("BOTTOMRIGHT", stageFrame, "BOTTOMRIGHT", -2, 2)
@@ -386,27 +414,36 @@ local function buildFrame()
 
     -- Equipped Summary Card
     local summary = CreateFrame("Frame", nil, f)
-    summary:SetSize(196, 68)
-    summary:SetPoint("TOPLEFT", stageFrame, "BOTTOMLEFT", 0, -10)
+    summary:SetSize(196, 88)
+    summary:SetPoint("TOPLEFT", stageFrame, "BOTTOMLEFT", 0, -8)
     ns.ThemeUI.ApplyCardChrome(summary, false)
 
     local sCasLbl = summary:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    sCasLbl:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -8)
+    sCasLbl:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -6)
     sCasLbl:SetText("|cff9d8c78Casual:|r")
 
     summaryCasualValFS = summary:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    summaryCasualValFS:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -21)
-    summaryCasualValFS:SetPoint("TOPRIGHT", summary, "TOPRIGHT", -8, -21)
+    summaryCasualValFS:SetPoint("TOPLEFT", summary, "TOPLEFT", 54, -6)
+    summaryCasualValFS:SetPoint("TOPRIGHT", summary, "TOPRIGHT", -8, -6)
     summaryCasualValFS:SetJustifyH("LEFT")
 
     local sComLbl = summary:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    sComLbl:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -38)
+    sComLbl:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -32)
     sComLbl:SetText("|cff9d8c78Combat:|r")
 
     summaryCombatValFS = summary:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    summaryCombatValFS:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -51)
-    summaryCombatValFS:SetPoint("TOPRIGHT", summary, "TOPRIGHT", -8, -51)
+    summaryCombatValFS:SetPoint("TOPLEFT", summary, "TOPLEFT", 58, -32)
+    summaryCombatValFS:SetPoint("TOPRIGHT", summary, "TOPRIGHT", -8, -32)
     summaryCombatValFS:SetJustifyH("LEFT")
+
+    local sShLbl = summary:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sShLbl:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -58)
+    sShLbl:SetText("|cff9d8c78Shell:|r")
+
+    summaryShellValFS = summary:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    summaryShellValFS:SetPoint("TOPLEFT", summary, "TOPLEFT", 48, -58)
+    summaryShellValFS:SetPoint("TOPRIGHT", summary, "TOPRIGHT", -8, -58)
+    summaryShellValFS:SetJustifyH("LEFT")
 
     -- Slot Quick Buttons
     removeCasualBtn = ns.ThemeUI.CreateButton(f, 196, 26, "Take Off Cosmetic", "default", function()
@@ -438,9 +475,20 @@ local function buildFrame()
     noneCombatBtn:SetPoint("TOPLEFT", autoCombatBtn, "BOTTOMLEFT", 0, -6)
     noneCombatBtn:Hide()
 
+    resetShellBtn = ns.ThemeUI.CreateButton(f, 196, 26, "Reset to Heirloom Bronze", "default", function()
+        local pet = ns.Store.GetActivePet()
+        if not pet then return end
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        ns.Store.SetEquippedShellFinish("bronze", pet)
+        WardrobeUI.Refresh()
+    end)
+    resetShellBtn:SetPoint("TOPLEFT", summary, "BOTTOMLEFT", 0, -10)
+    resetShellBtn:Hide()
+
     f._removeCasualBtn = removeCasualBtn
     f._autoCombatBtn = autoCombatBtn
     f._noneCombatBtn = noneCombatBtn
+    f._resetShellBtn = resetShellBtn
 
     -- ===== RIGHT PANE: SCROLLABLE COSMETICS & MILESTONES LIST =====
     sectionTitleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -523,9 +571,14 @@ function WardrobeUI.Init()
     end
 end
 
----@param mode "casual"|"combat"
+---@param mode "casual"|"combat"|"shell"
 function WardrobeUI.SetMode(mode)
-    local nextMode = (mode == "combat") and "combat" or "casual"
+    local nextMode = "casual"
+    if mode == "combat" then
+        nextMode = "combat"
+    elseif mode == "shell" then
+        nextMode = "shell"
+    end
     if currentMode ~= nextMode then
         currentMode = nextMode
         scrollOffset = 0
@@ -533,7 +586,7 @@ function WardrobeUI.SetMode(mode)
     WardrobeUI.Refresh()
 end
 
----@return "casual"|"combat"
+---@return "casual"|"combat"|"shell"
 function WardrobeUI.GetMode()
     return currentMode
 end
@@ -573,6 +626,8 @@ function WardrobeUI.Refresh()
         return
     end
     local isCombat = (currentMode == "combat")
+    local isShell = (currentMode == "shell")
+    local isCasual = (currentMode == "casual")
     local unlockedCount, totalCount = ns.Store.GetUnlockedMilestoneCount()
     if countFS then
         countFS:SetText("|cffd6c8b0" .. tostring(unlockedCount) .. " / " .. tostring(totalCount) .. " Unlocked|r")
@@ -580,33 +635,39 @@ function WardrobeUI.Refresh()
 
     -- Update icon toggle visual states
     local P = ns.ThemeUI.PALETTE
-    if casualIconBtn then
-        if not isCombat then
-            casualIconBtn._border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
-            casualIconBtn._bg:SetColorTexture(P.tabActiveBg[1], P.tabActiveBg[2], P.tabActiveBg[3], P.tabActiveBg[4])
-            if casualIconBtn._icon.SetAlpha then casualIconBtn._icon:SetAlpha(1.0) end
+    local function styleToggle(btn, active, activeBg)
+        if not btn then return end
+        if active then
+            btn._border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
+            btn._bg:SetColorTexture(activeBg[1], activeBg[2], activeBg[3], activeBg[4])
+            if btn._icon.SetAlpha then btn._icon:SetAlpha(1.0) end
         else
-            casualIconBtn._border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.9)
-            casualIconBtn._bg:SetColorTexture(P.tabInactiveBg[1], P.tabInactiveBg[2], P.tabInactiveBg[3], P.tabInactiveBg[4])
-            if casualIconBtn._icon.SetAlpha then casualIconBtn._icon:SetAlpha(0.55) end
+            btn._border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.9)
+            btn._bg:SetColorTexture(P.tabInactiveBg[1], P.tabInactiveBg[2], P.tabInactiveBg[3], P.tabInactiveBg[4])
+            if btn._icon.SetAlpha then btn._icon:SetAlpha(0.55) end
         end
     end
-    if combatIconBtn then
-        if isCombat then
-            combatIconBtn._border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
-            combatIconBtn._bg:SetColorTexture(P.btnPrimaryBg[1], P.btnPrimaryBg[2], P.btnPrimaryBg[3], P.btnPrimaryBg[4])
-            if combatIconBtn._icon.SetAlpha then combatIconBtn._icon:SetAlpha(1.0) end
-        else
-            combatIconBtn._border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.9)
-            combatIconBtn._bg:SetColorTexture(P.tabInactiveBg[1], P.tabInactiveBg[2], P.tabInactiveBg[3], P.tabInactiveBg[4])
-            if combatIconBtn._icon.SetAlpha then combatIconBtn._icon:SetAlpha(0.55) end
-        end
-    end
+    styleToggle(casualIconBtn, isCasual, P.tabActiveBg)
+    styleToggle(combatIconBtn, isCombat, P.btnPrimaryBg)
+    styleToggle(shellIconBtn, isShell, P.tabActiveBg)
+
     if modeLabelFS then
-        modeLabelFS:SetText(isCombat and "|cffffa866In Combat|r" or "|cffffe270Out of Combat|r")
+        if isCombat then
+            modeLabelFS:SetText("|cffffa866In Combat|r")
+        elseif isShell then
+            modeLabelFS:SetText("|cff92d2ffShell Finish|r")
+        else
+            modeLabelFS:SetText("|cffffe270Out of Combat|r")
+        end
     end
     if sectionTitleFS then
-        sectionTitleFS:SetText(isCombat and "Combat Outfits & Milestones" or "Casual Cosmetics & Milestones")
+        if isCombat then
+            sectionTitleFS:SetText("Combat Outfits & Milestones")
+        elseif isShell then
+            sectionTitleFS:SetText("Shell Finishes & Milestones")
+        else
+            sectionTitleFS:SetText("Casual Cosmetics & Milestones")
+        end
     end
 
     -- Refresh live preview stage & summary
@@ -615,6 +676,8 @@ function WardrobeUI.Refresh()
     local casualCosDef = casualEqId and ns.Milestones.GetCosmeticDef(casualEqId) or nil
     local combatCosDef, combatLabel = resolveActiveCombatPreview(pet)
     local combatChoice = ns.Store.GetEquippedCombatCosmetic(pet)
+    local shellFinishId = ns.Store.GetEquippedShellFinish(pet)
+    local shellFinishDef = ns.Assets.GetShellFinishDef(shellFinishId)
 
     if previewBgTex then
         local bgId = isCombat and "dungeon" or ((ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest")
@@ -676,8 +739,20 @@ function WardrobeUI.Refresh()
             previewCosTex:Hide()
         end
     end
+    if previewShellTex then
+        if isShell then
+            previewShellTex:SetTexture(shellFinishDef.texture)
+            previewShellTex:Show()
+            if previewPetTex then previewPetTex:Hide() end
+            if previewCosTex then previewCosTex:Hide() end
+        else
+            previewShellTex:Hide()
+        end
+    end
     if previewNameFS then
-        if pet then
+        if isShell then
+            previewNameFS:SetText("|cffffe270" .. shellFinishDef.name .. "|r")
+        elseif pet then
             local stageLabel = (pet.stage == "adult") and "Adult" or ((pet.stage == "baby") and "Baby" or "Egg")
             previewNameFS:SetText(pet.name .. " • " .. stageLabel)
         else
@@ -697,10 +772,13 @@ function WardrobeUI.Refresh()
             summaryCombatValFS:SetText("|cffffe270" .. combatLabel .. "|r")
         end
     end
+    if summaryShellValFS then
+        summaryShellValFS:SetText("|cffffe270" .. shellFinishDef.name .. "|r")
+    end
 
     -- Toggle left-pane action buttons
     if removeCasualBtn then
-        if not isCombat then
+        if isCasual then
             removeCasualBtn:Show()
             if casualEqId and removeCasualBtn.Enable then
                 removeCasualBtn:Enable()
@@ -726,6 +804,20 @@ function WardrobeUI.Refresh()
             noneCombatBtn:Hide()
         end
     end
+    if resetShellBtn then
+        if isShell then
+            resetShellBtn:Show()
+            if shellFinishId ~= "bronze" and resetShellBtn.Enable then
+                resetShellBtn:Enable()
+                resetShellBtn:SetAlpha(1.0)
+            elseif resetShellBtn.Disable then
+                resetShellBtn:Disable()
+                resetShellBtn:SetAlpha(0.50)
+            end
+        else
+            resetShellBtn:Hide()
+        end
+    end
 
     -- Populate right-pane list for active slot
     activeList = ns.Milestones and ns.Milestones.ListForSlot and ns.Milestones.ListForSlot(currentMode) or {}
@@ -745,8 +837,10 @@ function WardrobeUI.Refresh()
             local unlocked = isDefUnlocked(def)
             local isWearing = false
             local isAutoActive = false
-            if not isCombat then
+            if isCasual then
                 isWearing = (casualEqId ~= nil and casualEqId == def.cosmetic.id)
+            elseif isShell then
+                isWearing = (def.cosmetic.shellFinishId ~= nil and shellFinishId == def.cosmetic.shellFinishId)
             else
                 if combatChoice == def.cosmetic.id then
                     isWearing = true

@@ -1061,6 +1061,53 @@ function Store.SetEquippedCombatCosmetic(choice, pet)
     return true
 end
 
+---@param finishId? AzerotchiShellFinishId
+---@return boolean
+function Store.IsShellFinishUnlocked(finishId)
+    if finishId == nil or finishId == "bronze" then
+        return true
+    end
+    local def = ns.Assets and ns.Assets.GetShellFinishDef and ns.Assets.GetShellFinishDef(finishId) or nil
+    if not def or def.id ~= finishId then
+        return false
+    end
+    if not def.cosmeticId then
+        return true
+    end
+    return Store.IsCosmeticUnlocked(def.cosmeticId)
+end
+
+---@param pet? AzerotchiPet
+---@return AzerotchiShellFinishId
+function Store.GetEquippedShellFinish(pet)
+    local target = pet or Store.GetActivePet()
+    if not target or type(target.equippedShellFinish) ~= "string" then
+        return "bronze"
+    end
+    if not Store.IsShellFinishUnlocked(target.equippedShellFinish) then
+        return "bronze"
+    end
+    return target.equippedShellFinish
+end
+
+---@param finishId? AzerotchiShellFinishId
+---@param pet? AzerotchiPet
+---@return boolean
+function Store.SetEquippedShellFinish(finishId, pet)
+    local target = pet or Store.GetActivePet()
+    if not target then
+        return false
+    end
+    local nextId = (finishId == nil or finishId == "") and "bronze" or finishId
+    if not Store.IsShellFinishUnlocked(nextId) then
+        return false
+    end
+    target.equippedShellFinish = nextId
+    if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "shell", nextId) end
+    if ns.ShellUI then ns.ShellUI.Refresh() end
+    return true
+end
+
 ---@param now? number
 ---@return AzerotchiDB
 function Store.Reset(now)

@@ -616,6 +616,10 @@ function Assets.GetCosmeticTexCoords(cosmeticId)
     if not def then
         return nil, 0, 1, 0, 1
     end
+    if def.shellFinishId then
+        local sf = Assets.GetShellFinishDef(def.shellFinishId)
+        return sf.texture, 0, 1, 0, 1
+    end
     if def.overlayId then
         return Assets.GetOverlayTexCoords(def.overlayId)
     end
@@ -626,4 +630,87 @@ function Assets.GetCosmeticTexCoords(cosmeticId)
     local col = idx % 4
     local row = math.floor(idx / 4)
     return Assets.TEXTURES.cosmetics, col / 4, (col + 1) / 4, row / 16, (row + 1) / 16
+end
+
+-- Unlockable heirloom Shell Finishes (#321)
+---@type AzerotchiShellFinishDef[]
+Assets.SHELL_FINISHES = {
+    {
+        id = "bronze",
+        name = "Heirloom Bronze",
+        desc = "Classic hammered antique bronze, dark oiled leather & hearth ruby.",
+        texture = TEX_ROOT .. "shell.tga",
+        badgeBorder = { 0.78, 0.59, 0.23 },
+        badgeBg = { 0.14, 0.11, 0.09 },
+        pipBorder = { 0.56, 0.41, 0.18 },
+        pipBg = { 0.09, 0.07, 0.055 },
+        growthBar = { 0.45, 0.85, 0.98 },
+        buttonHighlight = { 1.0, 0.95, 0.65 },
+    },
+    {
+        id = "stormwind",
+        name = "Stormwind Silver",
+        desc = "Burnished Stormwind silver, royal navy leather & sapphire gem.",
+        texture = TEX_ROOT .. "shell_stormwind.tga",
+        cosmeticId = "shell_stormwind",
+        badgeBorder = { 0.65, 0.73, 0.83 },
+        badgeBg = { 0.09, 0.15, 0.28 },
+        pipBorder = { 0.55, 0.66, 0.80 },
+        pipBg = { 0.06, 0.10, 0.20 },
+        growthBar = { 0.42, 0.78, 1.0 },
+        buttonHighlight = { 0.70, 0.88, 1.0 },
+    },
+    {
+        id = "orgrimmar",
+        name = "Orgrimmar Iron",
+        desc = "Forged dark iron, crimson-tanned hide & blood ruby gem.",
+        texture = TEX_ROOT .. "shell_orgrimmar.tga",
+        cosmeticId = "shell_orgrimmar",
+        badgeBorder = { 0.48, 0.45, 0.48 },
+        badgeBg = { 0.24, 0.09, 0.09 },
+        pipBorder = { 0.45, 0.42, 0.46 },
+        pipBg = { 0.16, 0.06, 0.06 },
+        growthBar = { 0.95, 0.42, 0.32 },
+        buttonHighlight = { 1.0, 0.65, 0.55 },
+    },
+    {
+        id = "dalaran",
+        name = "Dalaran Arcane",
+        desc = "Kirin Tor gold trim, deep violet leather & glowing amethyst gem.",
+        texture = TEX_ROOT .. "shell_dalaran.tga",
+        cosmeticId = "shell_dalaran",
+        badgeBorder = { 0.81, 0.69, 0.42 },
+        badgeBg = { 0.17, 0.11, 0.28 },
+        pipBorder = { 0.72, 0.58, 0.34 },
+        pipBg = { 0.12, 0.07, 0.20 },
+        growthBar = { 0.78, 0.52, 1.0 },
+        buttonHighlight = { 0.88, 0.72, 1.0 },
+    },
+    {
+        id = "emerald",
+        name = "Emerald Grove",
+        desc = "Woodland brass trim, deep forest leather & emerald gem.",
+        texture = TEX_ROOT .. "shell_emerald.tga",
+        cosmeticId = "shell_emerald",
+        badgeBorder = { 0.65, 0.68, 0.31 },
+        badgeBg = { 0.09, 0.21, 0.14 },
+        pipBorder = { 0.54, 0.58, 0.26 },
+        pipBg = { 0.06, 0.14, 0.09 },
+        growthBar = { 0.42, 0.94, 0.60 },
+        buttonHighlight = { 0.68, 1.0, 0.78 },
+    },
+}
+
+local SHELL_FINISH_BY_ID = {}
+for i = 1, #Assets.SHELL_FINISHES do
+    SHELL_FINISH_BY_ID[Assets.SHELL_FINISHES[i].id] = Assets.SHELL_FINISHES[i]
+end
+
+---@param finishId? AzerotchiShellFinishId
+---@return AzerotchiShellFinishDef
+function Assets.GetShellFinishDef(finishId)
+    if type(finishId) == "string" and SHELL_FINISH_BY_ID[finishId] then
+        return SHELL_FINISH_BY_ID[finishId]
+    end
+    return SHELL_FINISH_BY_ID.bronze
 end

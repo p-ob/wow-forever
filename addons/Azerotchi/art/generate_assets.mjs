@@ -225,30 +225,31 @@ function hex(str, a = 255) {
 // 1. Round / Egg-Shaped Azerotchi Shell (256x256, alpha-masked)
 // ---------------------------------------------------------------------------
 
-function buildShell() {
+function buildShell(pal) {
   const c = new Canvas(256, 256);
   const cx = 128;
   const cy = 138;
+  const p = pal || {};
 
-  // Crafted Azerothian heirloom palette: wrought iron, hammered antique bronze, dark oiled leather & hearth gem
-  const OUTLINE = hex("#140f0c");
-  const IRON_DARK = hex("#261f1b");
-  const IRON_MID = hex("#3d332c");
-  const BRONZE_DEEP = hex("#6b4919");
-  const BRONZE_DARK = hex("#8f6524");
-  const BRONZE_MID = hex("#c7963b");
-  const BRONZE_BRIGHT = hex("#f0cf7b");
-  const LEATHER_DEEP = hex("#221a15");
-  const LEATHER_MID = hex("#30251e");
-  const LEATHER_LIGHT = hex("#3f3127");
-  const LEATHER_WARM = hex("#4d3c2f");
-  const GEM_DARK = hex("#7a1c22");
-  const GEM_MID = hex("#c93038");
-  const GEM_BRIGHT = hex("#ff8878");
-  const RUNE_AMBER = hex("#f5c45e", 215);
-  const RUNE_GLOW = hex("#d98b2b", 130);
-  const SCREEN_BORDER = hex("#18120e");
-  const SCREEN_BEVEL = hex("#5c4427");
+  // Crafted Azerothian heirloom palette (parameterized for unlockable Shell Finishes #321)
+  const OUTLINE = hex(p.OUTLINE || "#140f0c");
+  const IRON_DARK = hex(p.IRON_DARK || "#261f1b");
+  const IRON_MID = hex(p.IRON_MID || "#3d332c");
+  const BRONZE_DEEP = hex(p.BRONZE_DEEP || "#6b4919");
+  const BRONZE_DARK = hex(p.BRONZE_DARK || "#8f6524");
+  const BRONZE_MID = hex(p.BRONZE_MID || "#c7963b");
+  const BRONZE_BRIGHT = hex(p.BRONZE_BRIGHT || "#f0cf7b");
+  const LEATHER_DEEP = hex(p.LEATHER_DEEP || "#221a15");
+  const LEATHER_MID = hex(p.LEATHER_MID || "#30251e");
+  const LEATHER_LIGHT = hex(p.LEATHER_LIGHT || "#3f3127");
+  const LEATHER_WARM = hex(p.LEATHER_WARM || "#4d3c2f");
+  const GEM_DARK = hex(p.GEM_DARK || "#7a1c22");
+  const GEM_MID = hex(p.GEM_MID || "#c93038");
+  const GEM_BRIGHT = hex(p.GEM_BRIGHT || "#ff8878");
+  const RUNE_AMBER = hex(p.RUNE_AMBER || "#f5c45e", 215);
+  const RUNE_GLOW = hex(p.RUNE_GLOW || "#d98b2b", 130);
+  const SCREEN_BORDER = hex(p.SCREEN_BORDER || "#18120e");
+  const SCREEN_BEVEL = hex(p.SCREEN_BEVEL || "#5c4427");
 
   // Deterministic organic hammered/leather grain helper (no grid artifacts)
   const grain = (x, y) => {
@@ -380,21 +381,21 @@ function buildShell() {
   // Clear inner screen window to translucent dark backing so backdrop renders cleanly
   c.rect(sx0 + 2, sy0 + 2, sw - 4, sh - 4, [16, 14, 14, 238]);
 
-  // 3 sunken wrought-iron & bronze sockets with classic WoW crimson-red beveled buttons
-  const WOW_RED_DEEP = hex("#520e12");
-  const WOW_RED_DARK = hex("#7a171c");
-  const WOW_RED_MID = hex("#a32227");
-  const WOW_RED_BRIGHT = hex("#cc4347");
+  // 3 sunken wrought-iron & bronze sockets with finish-matched beveled enamel buttons
+  const BTN_DEEP = hex(p.BTN_DEEP || "#520e12");
+  const BTN_DARK = hex(p.BTN_DARK || "#7a171c");
+  const BTN_MID = hex(p.BTN_MID || "#a32227");
+  const BTN_BRIGHT = hex(p.BTN_BRIGHT || "#cc4347");
   const btnCenters = [[88, 206], [128, 214], [168, 206]];
   for (const [bx, by] of btnCenters) {
     c.ellipse(bx, by, 15, 15, OUTLINE);
     c.ellipse(bx, by, 14, 14, BRONZE_DARK);
     c.ellipse(bx, by - 1, 13, 13, BRONZE_MID);
     c.ellipse(bx, by, 11, 11, OUTLINE);
-    c.ellipse(bx, by, 10, 10, WOW_RED_DEEP);
-    c.ellipse(bx, by - 1, 9, 9, WOW_RED_DARK);
-    c.ellipse(bx, by - 1, 8, 7, WOW_RED_MID);
-    c.ellipse(bx - 2, by - 4, 4, 2, WOW_RED_BRIGHT);
+    c.ellipse(bx, by, 10, 10, BTN_DEEP);
+    c.ellipse(bx, by - 1, 9, 9, BTN_DARK);
+    c.ellipse(bx, by - 1, 8, 7, BTN_MID);
+    c.ellipse(bx - 2, by - 4, 4, 2, BTN_BRIGHT);
   }
 
   return c;
@@ -3312,6 +3313,44 @@ function saveSpecies(id, canvas) {
 console.log("Generating Azerotchi pixel-art TGA textures...");
 const shell = buildShell();
 save("shell.tga", shell);
+
+const SHELL_FINISH_PALETTES = {
+  stormwind: {
+    BRONZE_DEEP: "#4a5870", BRONZE_DARK: "#6e809c", BRONZE_MID: "#a7bad4", BRONZE_BRIGHT: "#e2edf9",
+    LEATHER_DEEP: "#121c33", LEATHER_MID: "#1a294a", LEATHER_LIGHT: "#233863", LEATHER_WARM: "#2e497d",
+    IRON_DARK: "#192233", IRON_MID: "#2e3d57",
+    GEM_DARK: "#15408a", GEM_MID: "#2b78e4", GEM_BRIGHT: "#90d0ff",
+    RUNE_AMBER: "#a8dcff", RUNE_GLOW: "#4c94e0", SCREEN_BEVEL: "#3f5370",
+    BTN_DEEP: "#0d2659", BTN_DARK: "#18428f", BTN_MID: "#2460c4", BTN_BRIGHT: "#4c90f0",
+  },
+  orgrimmar: {
+    BRONZE_DEEP: "#262426", BRONZE_DARK: "#3d3a3d", BRONZE_MID: "#625e63", BRONZE_BRIGHT: "#918c94",
+    LEATHER_DEEP: "#2b1111", LEATHER_MID: "#3d1818", LEATHER_LIGHT: "#522121", LEATHER_WARM: "#692a28",
+    IRON_DARK: "#1c1818", IRON_MID: "#362c2c",
+    GEM_DARK: "#7d1016", GEM_MID: "#d6242c", GEM_BRIGHT: "#ff8070",
+    RUNE_AMBER: "#ff7654", RUNE_GLOW: "#c93a24", SCREEN_BEVEL: "#4a3434",
+    BTN_DEEP: "#5c0d10", BTN_DARK: "#8c161b", BTN_MID: "#bf2329", BTN_BRIGHT: "#e8484c",
+  },
+  dalaran: {
+    BRONZE_DEEP: "#6b5228", BRONZE_DARK: "#96743a", BRONZE_MID: "#cfb06b", BRONZE_BRIGHT: "#f7e6b2",
+    LEATHER_DEEP: "#1d1230", LEATHER_MID: "#2b1b47", LEATHER_LIGHT: "#3a2561", LEATHER_WARM: "#4c327a",
+    IRON_DARK: "#231836", IRON_MID: "#3c2a59",
+    GEM_DARK: "#68249c", GEM_MID: "#b24cf0", GEM_BRIGHT: "#eba8ff",
+    RUNE_AMBER: "#d896ff", RUNE_GLOW: "#9844d9", SCREEN_BEVEL: "#594078",
+    BTN_DEEP: "#361459", BTN_DARK: "#54218a", BTN_MID: "#7732bf", BTN_BRIGHT: "#a65ceb",
+  },
+  emerald: {
+    BRONZE_DEEP: "#4c5420", BRONZE_DARK: "#707a32", BRONZE_MID: "#a6ad50", BRONZE_BRIGHT: "#dce089",
+    LEATHER_DEEP: "#102419", LEATHER_MID: "#173624", LEATHER_LIGHT: "#204a32", LEATHER_WARM: "#2b6142",
+    IRON_DARK: "#16261d", IRON_MID: "#274233",
+    GEM_DARK: "#146e38", GEM_MID: "#24b85e", GEM_BRIGHT: "#92ffb8",
+    RUNE_AMBER: "#8effa8", RUNE_GLOW: "#34b862", SCREEN_BEVEL: "#345c42",
+    BTN_DEEP: "#0c3d20", BTN_DARK: "#156335", BTN_MID: "#208f4c", BTN_BRIGHT: "#42bd70",
+  },
+};
+for (const [id, pal] of Object.entries(SHELL_FINISH_PALETTES)) {
+  save(`shell_${id}.tga`, buildShell(pal));
+}
 
 const backdrops = buildBackdrops();
 save("backdrops.tga", backdrops);

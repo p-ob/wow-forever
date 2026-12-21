@@ -1932,15 +1932,16 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 16, "16 total milestones registered (10 casual/any + 6 combat)")
+                T.assertEqual(#ns.Milestones.CATALOG, 20, "20 total milestones registered (10 casual/any + 6 combat + 4 shell finishes)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 16, "total milestone count is 16")
+                T.assertEqual(tCount, 20, "total milestone count is 20")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
                     local tex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(def.cosmetic.id)
-                    local expectedTex = def.cosmetic.overlayId and ns.Assets.TEXTURES.overlays or ns.Assets.TEXTURES.cosmetics
+                    local expectedTex = def.cosmetic.shellFinishId and ns.Assets.GetShellFinishDef(def.cosmetic.shellFinishId).texture
+                        or (def.cosmetic.overlayId and ns.Assets.TEXTURES.overlays or ns.Assets.TEXTURES.cosmetics)
                     T.assertEqual(tex, expectedTex, "cosmetic texture points to expected atlas for " .. def.id)
                     T.assertTrue(u2 > u1 and v2 > v1, "valid UV bounds for " .. def.cosmetic.id)
                 end
@@ -2697,6 +2698,66 @@ return function(T)
                 ns.Hooks.UpdateInstanceAndZone(1100200)
                 T.assertEqual(pet.growthXP, xpBefore + 15, "first-time biome scenery discovery still grants +15 XP")
                 _G.C_Map = nil
+            end,
+        },
+        {
+            name = "unlockable Shell Finishes catalog, milestones, ShellUI texture swap & WardrobeUI shell mode (#321)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(1000)
+                ns.Milestones.RegisterSubscribers()
+                ns.ShellUI.Init()
+                ns.WardrobeUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 1000)
+
+                -- Heirloom Bronze is unlocked and equipped by default; others start locked
+                T.assertEqual(#ns.Assets.SHELL_FINISHES, 5, "5 shell finishes registered")
+                T.assertTrue(ns.Store.IsShellFinishUnlocked("bronze"), "Heirloom Bronze unlocked by default")
+                T.assertFalse(ns.Store.IsShellFinishUnlocked("stormwind"), "Stormwind Silver starts locked")
+                T.assertEqual(ns.Store.GetEquippedShellFinish(pet), "bronze", "default shell finish is bronze")
+                T.assertFalse(ns.Store.SetEquippedShellFinish("stormwind", pet), "cannot equip locked shell finish")
+
+                -- Unlocking finish_stormwind allows equipping and updates ShellUI texture
+                ns.Store.UnlockMilestone("finish_stormwind", pet, 2000)
+                T.assertTrue(ns.Store.IsShellFinishUnlocked("stormwind"), "Stormwind Silver unlocked after milestone")
+                T.assertTrue(ns.Store.SetEquippedShellFinish("stormwind", pet), "equips unlocked Stormwind Silver")
+                T.assertEqual(ns.Store.GetEquippedShellFinish(pet), "stormwind", "persists equipped shell finish")
+
+                local sf = _G.AzerotchiShellFrame
+                local swDef = ns.Assets.GetShellFinishDef("stormwind")
+                T.assertEqual(sf._shellTex.texture, swDef.texture, "ShellUI swaps shellTex to Stormwind Silver TGA")
+                T.assertEqual(sf._needPips[1]._border.color[1], swDef.pipBorder[1], "ShellUI themes need-pip border to Stormwind Silver")
+                T.assertEqual(sf._growthBarFill.color[1], swDef.growthBar[1], "ShellUI themes growth bar fill to Stormwind Silver")
+
+                -- WardrobeUI 3rd icon toggle switches to shell mode and shows live shell finish preview
+                ns.WardrobeUI.Show()
+                local wf = _G.AzerotchiWardrobeFrame
+                wf._shellIconBtn.scripts.OnClick(wf._shellIconBtn)
+                T.assertEqual(ns.WardrobeUI.GetMode(), "shell", "shell icon button switches WardrobeUI to shell mode")
+                T.assertTrue(wf._previewShellTex:IsShown(), "shell mode shows live shell finish preview texture")
+                T.assertEqual(wf._previewShellTex.texture, ns.Assets.GetShellFinishDef("stormwind").texture, "preview shows equipped Stormwind Silver texture")
+
+                -- Reset to Heirloom Bronze button restores default finish
+                wf._resetShellBtn.scripts.OnClick(wf._resetShellBtn)
+                T.assertEqual(ns.Store.GetEquippedShellFinish(pet), "bronze", "Reset button restores Heirloom Bronze")
+                T.assertEqual(sf._shellTex.texture, ns.Assets.GetShellFinishDef("bronze").texture, "ShellUI restores default bronze texture")
+
+                -- finish_emerald counts only the 7 explicit outdoor biomes (inn & dungeon do not substitute)
+                local db = ns.Store.GetDB()
+                db.discoveredBackdrops = {
+                    forest = 1, snow = 1, desert = 1, jungle = 1, spooky = 1, volcanic = 1,
+                    inn = 1, dungeon = 1,
+                }
+                ns.Milestones.EvaluateAll(pet, 2100)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("finish_emerald"), "inn + dungeon do not substitute for missing coastal biome")
+                local emeraldDef = ns.Milestones.Get("finish_emerald")
+                T.assertEqual(ns.Milestones.GetProgress(emeraldDef, pet), 6, "finish_emerald progress counts 6 of 7 outdoor biomes")
+
+                db.discoveredBackdrops.coastal = 1
+                ns.Milestones.EvaluateAll(pet, 2200)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("finish_emerald"), "finish_emerald unlocks once all 7 outdoor biomes are discovered")
+                T.assertTrue(ns.Store.IsShellFinishUnlocked("emerald"), "Emerald Grove finish unlocks with milestone")
             end,
         },
     })

@@ -309,6 +309,75 @@ Milestones.CATALOG = {
             overlaySize = 36,
         },
     },
+    -- ===== UNLOCKABLE SHELL FINISHES (#321) =====
+    {
+        id = "finish_stormwind",
+        name = "Stormwind Silver",
+        category = "Shell",
+        desc = "Complete 100 quests with a companion to forge the Stormwind Silver & Sapphire locket.",
+        target = 100,
+        statKey = "quests",
+        cosmetic = {
+            id = "shell_stormwind",
+            name = "Stormwind Silver",
+            slot = "shell",
+            shellFinishId = "stormwind",
+        },
+    },
+    {
+        id = "finish_orgrimmar",
+        name = "Orgrimmar Iron",
+        category = "Shell",
+        desc = "Clear 25 dungeons with a companion to forge the Orgrimmar Iron & Crimson locket.",
+        target = 25,
+        statKey = "dungeons",
+        cosmetic = {
+            id = "shell_orgrimmar",
+            name = "Orgrimmar Iron",
+            slot = "shell",
+            shellFinishId = "orgrimmar",
+        },
+    },
+    {
+        id = "finish_dalaran",
+        name = "Dalaran Arcane",
+        category = "Shell",
+        desc = "Craft 100 profession items with a companion to enchant the Dalaran Arcane Violet locket.",
+        target = 100,
+        statKey = "crafts",
+        cosmetic = {
+            id = "shell_dalaran",
+            name = "Dalaran Arcane",
+            slot = "shell",
+            shellFinishId = "dalaran",
+        },
+    },
+    {
+        id = "finish_emerald",
+        name = "Emerald Grove",
+        category = "Shell",
+        desc = "Discover all 7 outdoor Azerothian biomes to weave the Emerald Grove locket.",
+        target = 7,
+        evaluator = function()
+            if not (ns.Store and ns.Store.IsBackdropDiscovered) then
+                return 0
+            end
+            local required = { "forest", "snow", "desert", "jungle", "spooky", "volcanic", "coastal" }
+            local count = 0
+            for i = 1, #required do
+                if ns.Store.IsBackdropDiscovered(required[i]) then
+                    count = count + 1
+                end
+            end
+            return count
+        end,
+        cosmetic = {
+            id = "shell_emerald",
+            name = "Emerald Grove",
+            slot = "shell",
+            shellFinishId = "emerald",
+        },
+    },
 }
 
 ---@type AzerotchiMilestoneDef[]
@@ -345,11 +414,18 @@ function Milestones.GetCombatByReaction(reactionId)
     return COMBAT_BY_REACTION[reactionId]
 end
 
----@param slot "casual"|"combat"
+---@param slot "casual"|"combat"|"shell"
 ---@return AzerotchiMilestoneDef[]
 function Milestones.ListForSlot(slot)
     local out = {}
-    if slot == "combat" then
+    if slot == "shell" then
+        for i = 1, #Milestones.CATALOG do
+            local c = Milestones.CATALOG[i].cosmetic
+            if c and c.slot == "shell" then
+                out[#out + 1] = Milestones.CATALOG[i]
+            end
+        end
+    elseif slot == "combat" then
         for i = 1, #Milestones.CATALOG do
             local c = Milestones.CATALOG[i].cosmetic
             if c and (c.slot == "combat" or c.slot == "any") then
