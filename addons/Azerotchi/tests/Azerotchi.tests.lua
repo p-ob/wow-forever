@@ -2579,10 +2579,10 @@ return function(T)
                 ns.Hooks.UpdateInstanceAndZone()
                 T.assertTrue(ns.Store.IsBackdropDiscovered("desert"), "desert unlocked upon visiting Tanaris")
                 T.assertEqual(#discoveredEvents, 1, "OnBackdropDiscovered fired once")
-                T.assertEqual(discoveredEvents[1], pet.id .. ":desert:Savanna & Desert", "event payload includes biome and display name")
+                T.assertEqual(discoveredEvents[1], pet.id .. ":desert:The Barrens", "event payload includes biome and iconic location name")
                 T.assertTrue(pet.growthXP > xpBefore, "first-time discovery awards travel XP")
                 local msLog = ns.Store.GetLog(pet, "milestone")
-                T.assertEqual(msLog[1].text, "Discovered Savanna & Desert scenery", "milestone recorded in Pet Journal")
+                T.assertEqual(msLog[1].text, "Discovered The Barrens scenery", "milestone recorded in Pet Journal")
 
                 -- Re-entering same zone does not double-discover
                 ns.Hooks.UpdateInstanceAndZone()

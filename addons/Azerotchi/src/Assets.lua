@@ -127,15 +127,15 @@ Assets.BACKDROP_CELLS = {
 -- Discoverable travel scenery collection (excludes temporary activity dioramas sky/ocean/underwater/camp).
 ---@type AzerotchiBackdropInfo[]
 Assets.BACKDROP_CATALOG = {
-    { id = "forest", name = "Forest Glade", hint = "Starter scenery from Azeroth's lush forests.", starter = true },
-    { id = "inn", name = "Cozy Tavern", hint = "Rest inside an inn or capital city with your companion." },
-    { id = "snow", name = "Alpine Snow", hint = "Visit a snowy region like Dun Morogh or Winterspring." },
-    { id = "desert", name = "Savanna & Desert", hint = "Explore a desert or savanna like The Barrens or Tanaris." },
-    { id = "jungle", name = "Jungle Tropics", hint = "Venture into a jungle like Stranglethorn Vale or Un'Goro Crater." },
-    { id = "spooky", name = "Dusk & Swamp", hint = "Brave a shadowy zone like Duskwood, Tirisfal, or Plaguelands." },
-    { id = "volcanic", name = "Volcanic Ash", hint = "Travel to volcanic lands like Searing Gorge or Burning Steppes." },
-    { id = "coastal", name = "Coastal Harbor", hint = "Stroll along the coast in Westfall, Darkshore, or Azshara." },
-    { id = "dungeon", name = "Dungeon Halls", hint = "Step inside a dungeon or raid instance with your companion." },
+    { id = "forest", name = "Elwynn Forest", hint = "Starter scenery from Azeroth's lush forests.", starter = true },
+    { id = "inn", name = "Tavern Hearth", hint = "Rest inside an inn or capital city with your companion." },
+    { id = "snow", name = "Dun Morogh", hint = "Visit a snowy region like Dun Morogh or Winterspring." },
+    { id = "desert", name = "The Barrens", hint = "Explore a desert or savanna like The Barrens or Tanaris." },
+    { id = "jungle", name = "Stranglethorn Vale", hint = "Venture into a jungle like Stranglethorn Vale or Un'Goro Crater." },
+    { id = "spooky", name = "Duskwood", hint = "Brave a shadowy zone like Duskwood, Tirisfal, or Plaguelands." },
+    { id = "volcanic", name = "Blackrock Mountain", hint = "Travel to volcanic lands like Searing Gorge or Burning Steppes." },
+    { id = "coastal", name = "Westfall Coast", hint = "Stroll along the coast in Westfall, Darkshore, or Azshara." },
+    { id = "dungeon", name = "The Deadmines", hint = "Step inside a dungeon or raid instance with your companion." },
 }
 
 local BACKDROP_INFO_BY_ID = {}
