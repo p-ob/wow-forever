@@ -43,6 +43,8 @@ Hooks.TRIGGER_CHANCE = {
 -- A standard WoW spacebar jump lasts ~0.8s, so >= 1.2s ignores town hops & steps while catching real falls.
 Hooks.FALL_PANIC_MIN_SECONDS = 1.2
 Hooks.MOVEMENT_POLL_INTERVAL = 0.25
+-- Minimum display duration (seconds) for buff-backed mirrored reactions (eat/drink) so early cancels never flicker (#285).
+Hooks.MIRROR_MIN_DURATION_SECONDS = 3.0
 
 ---@param chance number
 ---@return boolean
@@ -177,6 +179,11 @@ local state = {
     isDead = false,
     isSick = false,
     sickLoggedByPet = {},
+    isEating = false,
+    isDrinking = false,
+    mirrorReaction = nil,
+    mirrorStartedAt = nil,
+    mirrorHoldUntil = nil,
     atCampfire = false,
     onTaxi = false,
     onBoat = false,
@@ -551,6 +558,9 @@ function Hooks.GetPersistentReaction()
     if state.isSwimming and not isEgg then
         return "swimming"
     end
+    if state.mirrorReaction and not isEgg then
+        return state.mirrorReaction
+    end
     if state.atCampfire then
         return "campfire"
     end
@@ -659,7 +669,8 @@ end
 
 ---Scans player buffs & debuffs out of combat (secret-safe) to mirror eating, drinking, and sickness.
 ---@param now? number
-function Hooks.CheckPlayerAuras(now)
+---@param monoNow? number
+function Hooks.CheckPlayerAuras(now, monoNow)
     if areAurasSecret() then
         return
     end
@@ -672,6 +683,7 @@ function Hooks.CheckPlayerAuras(now)
     end
 
     local ts = now or ns.Store.Now()
+    local monoTs = getFallClock(monoNow)
     local sawFood = false
     local sawDrink = false
     local sawCampfire = false
@@ -756,7 +768,6 @@ function Hooks.CheckPlayerAuras(now)
     if canFeed then
         state.lastEatAt = ts
         ns.Sim.Feed(pet, 18, ts)
-        triggerVisual("eat")
         if ns.Events then
             ns.Events.Emit("OnEating", pet, ts)
         end
@@ -766,9 +777,6 @@ function Hooks.CheckPlayerAuras(now)
         state.lastDrinkAt = ts
         ns.Sim.Feed(pet, 12, ts)
         pet.energy = ns.Sim.Clamp(pet.energy + 8, 0, 100)
-        if not canFeed then
-            triggerVisual("drink")
-        end
         if ns.Events then
             ns.Events.Emit("OnDrinking", pet, ts)
         end
@@ -783,8 +791,32 @@ function Hooks.CheckPlayerAuras(now)
         end
     end
 
-    -- Mirror Poison / Disease / Curse debuffs and Cozy Fire campfire rest persistently.
+    -- Mirror Poison / Disease / Curse debuffs, Eating/Drinking duration, and Cozy Fire campfire rest persistently.
     local persistentChanged = false
+    state.isEating = sawFood
+    state.isDrinking = sawDrink
+    local desiredMirror = sawFood and "eat" or (sawDrink and "drink" or nil)
+    if desiredMirror then
+        if state.mirrorReaction ~= desiredMirror then
+            state.mirrorReaction = desiredMirror
+            state.mirrorStartedAt = monoTs
+            state.mirrorHoldUntil = nil
+            persistentChanged = true
+        else
+            -- Player resumed or continued the same mirrored action: cancel any pending early-exit hold.
+            state.mirrorHoldUntil = nil
+        end
+    elseif state.mirrorReaction then
+        local elapsedMirror = monoTs - (state.mirrorStartedAt or monoTs)
+        if elapsedMirror >= Hooks.MIRROR_MIN_DURATION_SECONDS then
+            state.mirrorReaction = nil
+            state.mirrorStartedAt = nil
+            state.mirrorHoldUntil = nil
+            persistentChanged = true
+        elseif not state.mirrorHoldUntil then
+            state.mirrorHoldUntil = (state.mirrorStartedAt or monoTs) + Hooks.MIRROR_MIN_DURATION_SECONDS
+        end
+    end
     if sawSick ~= state.isSick then
         state.isSick = sawSick
         persistentChanged = true
@@ -984,6 +1016,13 @@ function Hooks.PollMovement(now, fallNow)
     local ts = now or ns.Store.Now()
     local fallTs = getFallClock(fallNow or now)
 
+    if state.mirrorHoldUntil and fallTs >= state.mirrorHoldUntil then
+        state.mirrorReaction = nil
+        state.mirrorStartedAt = nil
+        state.mirrorHoldUntil = nil
+        syncPersistentVisual()
+    end
+
     local onTaxi = (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
     local startedTaxi = onTaxi and not state.onTaxi
     local landedFromTaxi = state.onTaxi and not onTaxi
@@ -1080,6 +1119,11 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     elseif event == "PLAYER_DEAD" then
         state.isDead = true
         state.isHearthing = false
+        state.isEating = false
+        state.isDrinking = false
+        state.mirrorReaction = nil
+        state.mirrorStartedAt = nil
+        state.mirrorHoldUntil = nil
         local pet = ns.Store.GetActivePet()
         if pet and ns.Events then
             ns.Events.Emit("OnDeath", pet, now)
@@ -1162,6 +1206,11 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.inCombat = true
         state.atCampfire = false
         state.isStealthed = false
+        state.isEating = false
+        state.isDrinking = false
+        state.mirrorReaction = nil
+        state.mirrorStartedAt = nil
+        state.mirrorHoldUntil = nil
         if state.isHearthing then
             state.isHearthing = false
             clearVisualIf("hearthstone")
@@ -1265,6 +1314,15 @@ function Hooks.StepMovementFrame(dt, now, fallNow)
     if state.fallingSince and (type(IsFalling) ~= "function" or IsFalling() ~= true) then
         state.fallingSince = nil
     end
+    if state.mirrorHoldUntil then
+        local monoTs = getFallClock(fallNow or now)
+        if monoTs >= state.mirrorHoldUntil then
+            state.mirrorReaction = nil
+            state.mirrorStartedAt = nil
+            state.mirrorHoldUntil = nil
+            syncPersistentVisual()
+        end
+    end
     state.pollAccum = state.pollAccum + (dt or 0)
     if state.pollAccum >= Hooks.MOVEMENT_POLL_INTERVAL then
         state.pollAccum = 0
@@ -1302,6 +1360,11 @@ function Hooks.ResetStateForTest()
     state.isDead = false
     state.isSick = false
     state.sickLoggedByPet = {}
+    state.isEating = false
+    state.isDrinking = false
+    state.mirrorReaction = nil
+    state.mirrorStartedAt = nil
+    state.mirrorHoldUntil = nil
     state.atCampfire = false
     state.onTaxi = false
     state.onBoat = false

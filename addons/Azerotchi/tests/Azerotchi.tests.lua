@@ -2121,5 +2121,64 @@ return function(T)
                 T.assertEqual(drinkSnap.overlayOffsetY, 0, "water bowl stays grounded during chomp motion")
             end,
         },
+        {
+            name = "Mirrored eat/drink matches full player aura duration, enforces 3s minimum hold on early cancel, and restores underlying persistent state",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1050000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("wyvern", "Ember", 1050000)
+                pet.stage = "baby"
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- Start sitting by a Cozy Fire campfire, then begin eating for 18 seconds
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(1050000, 100.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire active before eating")
+
+                -- Player starts eating: pet mirrors eat persistently for the full 18s duration (> 3.5s)
+                buffs = { { name = "Cozy Fire", spellId = 7353 }, { name = "Food" } }
+                ns.Hooks.CheckPlayerAuras(1050001, 101.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "eat", "mirrored eat takes priority over campfire")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "eat", "shell plays eat dining scene")
+                ns.ShellUI.GetAnimator():Step(18.0)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "eat", "mirrored eat persists after 18s (not cut off at 3.5s)")
+
+                -- Player finishes eating after 18s: immediately clears eat and restores campfire
+                buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                ns.Hooks.CheckPlayerAuras(1050019, 119.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "ending long eat immediately restores campfire")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "campfire", "shell restores campfire scene")
+
+                -- Early cancel: player starts drinking and cancels after 0.5s -> holds for 3.0s minimum, then restores campfire
+                buffs = { { name = "Cozy Fire", spellId = 7353 }, { name = "Drink" } }
+                ns.Hooks.CheckPlayerAuras(1050030, 130.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "drink", "mirrored drink starts")
+                buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                ns.Hooks.CheckPlayerAuras(1050030, 130.5)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "drink", "early cancel at 0.5s holds drink during 3s minimum threshold")
+
+                -- Stepping to 132.5 (2.5s elapsed) still holds; stepping to 133.1 (>= 3.0s) restores campfire cleanly
+                ns.Hooks.StepMovementFrame(0.1, 1050032, 132.5)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "drink", "still holding drink at 2.5s")
+                ns.Hooks.StepMovementFrame(0.1, 1050033, 133.1)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "restores campfire smoothly once 3s minimum hold finishes")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "campfire", "shell displays campfire again")
+
+                -- Manual Snack remains a fixed 3.5s one-shot (does not stick persistently)
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(1050040, 140.0)
+                ns.ShellUI.TriggerReaction("eat")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "eat", "manual Snack triggers eat")
+                ns.ShellUI.GetAnimator():Step(4.0)
+                T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "eat", "manual Snack finishes after 3.5s one-shot")
+
+                _G.C_UnitAuras = nil
+            end,
+        },
     })
 end

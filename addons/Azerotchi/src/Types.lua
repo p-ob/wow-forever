@@ -393,6 +393,7 @@ AzerotchiDB = nil
 ---@field TRIGGER_CHANCE table<string, number>
 ---@field FALL_PANIC_MIN_SECONDS number
 ---@field MOVEMENT_POLL_INTERVAL number
+---@field MIRROR_MIN_DURATION_SECONDS number
 ---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
@@ -407,7 +408,7 @@ AzerotchiDB = nil
 ---@field IsAtCampfire fun(): boolean
 ---@field GetPersistentReaction fun(): AzerotchiReactionId?
 ---@field SyncPersistentReaction fun()
----@field CheckPlayerAuras fun(now?: number)
+---@field CheckPlayerAuras fun(now?: number, monoNow?: number)
 ---@field TriggerDungeonClear fun(now?: number)
 ---@field HandleTextEmote fun(text: any, now?: number)
 ---@field HandleLootMessage fun(text: any, now?: number)
