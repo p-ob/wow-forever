@@ -43,6 +43,7 @@ local function computeMotion(motion, elapsed, frameIndex)
         offsetX = ((frameIndex % 2 == 0) and -2.5 or 2.5)
     elseif motion == "chomp" then
         offsetY = (frameIndex % 2 == 1) and -1.5 or 0.5
+        overlayOffsetY = 0
     elseif motion == "bob" then
         offsetY = math.sin(elapsed * PI * 2.0) * 3
     elseif motion == "breathe" then
