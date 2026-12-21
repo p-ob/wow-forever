@@ -191,8 +191,10 @@ AzerotchiDB = nil
 ---@class AzerotchiStoreModule
 ---@field SCHEMA_VERSION integer
 ---@field MAX_LOG_ENTRIES integer
+---@field MAX_NAME_LENGTH integer
 ---@field Now fun(): number
 ---@field GetCharKey fun(): string
+---@field ValidatePetName fun(rawName: any): string?, string?, string?
 ---@field Init fun(now?: number): AzerotchiDB
 ---@field GetDB fun(): AzerotchiDB
 ---@field GetSettings fun(): AzerotchiSettings
@@ -202,7 +204,7 @@ AzerotchiDB = nil
 ---@field ListAccountPets fun(): AzerotchiPet[]
 ---@field GetActivePetId fun(charKey?: string): string?
 ---@field GetActivePet fun(charKey?: string): AzerotchiPet?
----@field AdoptEgg fun(speciesChoice: AzerotchiEggChoice, name?: string, now?: number, charKey?: string): AzerotchiPet?, string?
+---@field AdoptEgg fun(speciesChoice: AzerotchiEggChoice, name?: string, now?: number, charKey?: string): AzerotchiPet?, string?, string?
 ---@field ReleasePet fun(petId?: string, now?: number, charKey?: string): boolean, AzerotchiPet?
 ---@field ListReleasedPets fun(): AzerotchiReleasedPet[]
 ---@field SetActivePet fun(petId: string, now?: number, charKey?: string): boolean

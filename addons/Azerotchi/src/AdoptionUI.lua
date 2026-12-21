@@ -8,6 +8,7 @@ ns.AdoptionUI = AdoptionUI
 
 local frame = nil
 local nameInput = nil
+local nameErrorFS = nil
 local speciesRows = {}
 
 local releaseFrame = nil
@@ -65,27 +66,39 @@ local function getPlayerAffinity()
     return ns.Species.GetAffinity(raceFile, faction)
 end
 
+---@param msg? string
+local function setNameError(msg)
+    if not nameErrorFS then
+        return
+    end
+    if type(msg) == "string" and msg ~= "" then
+        nameErrorFS:SetText(msg)
+        if nameErrorFS.SetTextColor then
+            nameErrorFS:SetTextColor(1.0, 0.42, 0.38, 1.0)
+        end
+    else
+        nameErrorFS:SetText("")
+    end
+end
+
 ---@param choice AzerotchiEggChoice
 local function adoptChoice(choice)
-    local customName = nil
-    if nameInput and nameInput.GetText then
-        local raw = nameInput:GetText()
-        if type(raw) == "string" then
-            local trimmed = raw:match("^%s*(.-)%s*$")
-            if trimmed and trimmed ~= "" then
-                customName = trimmed
-            end
-        end
-    end
-
-    local pet, err = ns.Store.AdoptEgg(choice, customName)
+    local rawName = (nameInput and nameInput.GetText) and nameInput:GetText() or ""
+    local pet, err, errMsg = ns.Store.AdoptEgg(choice, rawName)
     if not pet then
         if err == "already_has_pet" then
+            setNameError(nil)
             AdoptionUI.Hide()
             AdoptionUI.PromptRelease({ adoptAfter = true })
+        else
+            setNameError(errMsg or "Give your companion a name first!")
+            if nameInput and nameInput.SetFocus then
+                nameInput:SetFocus()
+            end
         end
         return
     end
+    setNameError(nil)
     if nameInput and nameInput.SetText then
         nameInput:SetText("")
     end
@@ -158,19 +171,19 @@ function AdoptionUI.Init()
         return
     end
     frame = CreateFrame("Frame", "AzerotchiAdoptionFrame", UIParent)
-    createDialogChrome(frame, 364, 466, "Adopt a Companion Egg", function()
+    createDialogChrome(frame, 364, 484, "Adopt a Companion Egg", function()
         AdoptionUI.Hide()
     end)
 
     local nameLbl = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     nameLbl:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -44)
-    nameLbl:SetText("Optional Name:")
+    nameLbl:SetText("Companion Name:")
 
     nameInput = CreateFrame("EditBox", nil, frame)
-    nameInput:SetSize(220, 22)
+    nameInput:SetSize(212, 22)
     nameInput:SetPoint("LEFT", nameLbl, "RIGHT", 8, 0)
     if nameInput.SetAutoFocus then nameInput:SetAutoFocus(false) end
-    if nameInput.SetMaxLetters then nameInput:SetMaxLetters(20) end
+    if nameInput.SetMaxLetters then nameInput:SetMaxLetters(ns.Store.MAX_NAME_LENGTH or 20) end
     if nameInput.SetFontObject then nameInput:SetFontObject("GameFontHighlightSmall") end
     local inputBorder = nameInput:CreateTexture(nil, "BACKGROUND")
     inputBorder:SetAllPoints(nameInput)
@@ -182,15 +195,27 @@ function AdoptionUI.Init()
     nameInput:SetScript("OnEscapePressed", function(self)
         if self.ClearFocus then self:ClearFocus() end
     end)
+    nameInput:SetScript("OnTextChanged", function()
+        setNameError(nil)
+    end)
+    frame._nameInput = nameInput
+
+    nameErrorFS = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    nameErrorFS:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -69)
+    nameErrorFS:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -69)
+    nameErrorFS:SetJustifyH("LEFT")
+    nameErrorFS:SetText("")
+    frame._nameErrorFS = nameErrorFS
 
     local allSpecies = ns.Species.GetAll()
-    local y = -74
+    local y = -90
     speciesRows = {}
     for i = 1, #allSpecies do
         local sp = allSpecies[i]
         speciesRows[#speciesRows + 1] = createEggCard(frame, y, sp.id, sp.eggName, sp.flavor, false)
         y = y - 56
     end
+    frame._speciesRows = speciesRows
 
     local divider = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     divider:SetPoint("TOP", frame, "TOP", 0, y - 4)
@@ -345,6 +370,7 @@ function AdoptionUI.Show()
     if not frame then
         AdoptionUI.Init()
     end
+    setNameError(nil)
     AdoptionUI.Refresh()
     if frame then
         frame:Show()

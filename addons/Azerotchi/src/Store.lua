@@ -8,6 +8,7 @@ ns.Store = Store
 
 Store.SCHEMA_VERSION = 1
 Store.MAX_LOG_ENTRIES = 80
+Store.MAX_NAME_LENGTH = 20
 
 local VALID_LOG_KINDS = {
     milestone = true,
@@ -376,12 +377,73 @@ function Store.GetActivePet(charKey)
     return Store.GetPet(petId)
 end
 
+---Sanitizes and validates a companion name using WoW's built-in hyperlink stripper and C_Club.ValidateText.
+---@param rawName any
+---@return string? cleanName
+---@return string? errCode
+---@return string? errMsg
+function Store.ValidatePetName(rawName)
+    if isSecret(rawName) or type(rawName) ~= "string" then
+        return nil, "empty", "Give your companion a name first!"
+    end
+
+    local cleaned = rawName
+    if type(C_StringUtil) == "table" and type(C_StringUtil.StripHyperlinks) == "function" then
+        local ok, stripped = pcall(C_StringUtil.StripHyperlinks, cleaned, false, false, true, false, false)
+        if ok and not isSecret(stripped) and type(stripped) == "string" then
+            cleaned = stripped
+        end
+    end
+
+    -- Fallback / defense-in-depth escape & control-character stripping (safe for future P2P wire data)
+    cleaned = cleaned:gsub("|c%x%x%x%x%x%x%x%x", "")
+    cleaned = cleaned:gsub("|cn[^:]+:", "")
+    cleaned = cleaned:gsub("|r", "")
+    cleaned = cleaned:gsub("|H.-|h", "")
+    cleaned = cleaned:gsub("|h", "")
+    cleaned = cleaned:gsub("|T.-|t", "")
+    cleaned = cleaned:gsub("|A.-|a", "")
+    cleaned = cleaned:gsub("|K.-|k", "")
+    cleaned = cleaned:gsub("|n", " ")
+    cleaned = cleaned:gsub("|", "")
+    cleaned = cleaned:gsub("[%c]", " ")
+    cleaned = cleaned:gsub("%s+", " ")
+    cleaned = cleaned:match("^%s*(.-)%s*$") or ""
+
+    if cleaned == "" then
+        return nil, "empty", "Give your companion a name first!"
+    end
+
+    if #cleaned > Store.MAX_NAME_LENGTH then
+        return nil, "too_long", "Companion name must be " .. tostring(Store.MAX_NAME_LENGTH) .. " characters or fewer."
+    end
+
+    -- Native client-side profanity & character check via C_Club.ValidateText when available.
+    if type(C_Club) == "table" and type(C_Club.ValidateText) == "function" then
+        local clubType = (type(Enum) == "table" and Enum.ClubType and Enum.ClubType.Character) or 1
+        local fieldType = (type(Enum) == "table" and Enum.ClubFieldType and Enum.ClubFieldType.ClubName) or 0
+        local ok, result = pcall(C_Club.ValidateText, clubType, cleaned, fieldType)
+        if ok and not isSecret(result) and type(result) == "number" then
+            local profaneCode = (type(Enum) == "table" and Enum.ValidateNameResult and Enum.ValidateNameResult.Profane) or 7
+            local invalidCharCode = (type(Enum) == "table" and Enum.ValidateNameResult and Enum.ValidateNameResult.InvalidCharacter) or 5
+            if result == profaneCode then
+                return nil, "profane", "That name isn't allowed — please choose a friendlier name!"
+            elseif result == invalidCharCode then
+                return nil, "invalid_char", "Please use standard letters, numbers, or spaces."
+            end
+        end
+    end
+
+    return cleaned, nil, nil
+end
+
 ---@param speciesChoice AzerotchiEggChoice
 ---@param name? string
 ---@param now? number
 ---@param charKey? string
 ---@return AzerotchiPet?
 ---@return string? errReason
+---@return string? errMsg
 function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local db = Store.GetDB()
     local ts = now or Store.Now()
@@ -389,7 +451,12 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
 
     -- Single companion per character (#295): must explicitly release any owned companion first.
     if #Store.ListPets(key) > 0 then
-        return nil, "already_has_pet"
+        return nil, "already_has_pet", "You already have a companion on this character."
+    end
+
+    local cleanName, nameErr, nameMsg = Store.ValidatePetName(name)
+    if not cleanName then
+        return nil, nameErr, nameMsg
     end
 
     local id = "pet-" .. tostring(db.nextPetNum)
@@ -397,7 +464,7 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
 
     local pet = ns.Sim.CreatePet({
         id = id,
-        name = name,
+        name = cleanName,
         species = speciesChoice,
         now = ts,
     })
