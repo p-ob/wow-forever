@@ -363,17 +363,100 @@ function AdoptionUI.Init()
     end
     frame._speciesRows = speciesRows
 
-    -- Sleek vertical scrollbar track + thumb
-    local track = frame:CreateTexture(nil, "BORDER")
-    track:SetSize(8, scrollTrackH)
-    track:SetPoint("TOPLEFT", frame, "TOPLEFT", 16 + ROW_W + 8, LIST_TOP_Y)
-    track:SetColorTexture(0.08, 0.07, 0.06, 0.92)
+    -- Interactive vertical scrollbar track + draggable thumb
+    local scrollBar = CreateFrame("Button", nil, frame)
+    scrollBar:SetSize(12, scrollTrackH)
+    scrollBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 16 + ROW_W + 6, LIST_TOP_Y)
+    scrollBar:EnableMouse(true)
 
-    scrollThumb = frame:CreateTexture(nil, "ARTWORK")
-    scrollThumb:SetSize(6, 80)
-    scrollThumb:SetPoint("TOP", track, "TOP", 0, 0)
+    local track = scrollBar:CreateTexture(nil, "BORDER")
+    track:SetAllPoints(scrollBar)
+    track:SetColorTexture(0.08, 0.07, 0.06, 0.94)
+
+    scrollThumb = scrollBar:CreateTexture(nil, "ARTWORK")
+    scrollThumb:SetSize(8, 80)
+    scrollThumb:SetPoint("TOP", scrollBar, "TOP", 0, 0)
     scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
-    frame._scrollTrack = track
+    frame._scrollTrack = scrollBar
+
+    local isDraggingScroll = false
+    local function updateScrollFromCursor()
+        local maxOffset = math.max(0, #orderedChoices - VISIBLE_ROWS)
+        if maxOffset == 0 then
+            return
+        end
+        if type(GetCursorPosition) ~= "function" or not scrollBar.GetTop or not scrollBar.GetBottom then
+            return
+        end
+        local scale = (scrollBar.GetEffectiveScale and scrollBar:GetEffectiveScale()) or 1
+        if scale <= 0 then
+            scale = 1
+        end
+        local _, cy = GetCursorPosition()
+        cy = cy / scale
+        local top = scrollBar:GetTop()
+        local bottom = scrollBar:GetBottom()
+        if not top or not bottom or top <= bottom then
+            return
+        end
+        local thumbH = (scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
+        local halfThumb = thumbH * 0.5
+        local usableTop = top - halfThumb
+        local usableBottom = bottom + halfThumb
+        local frac = 0
+        if usableTop > usableBottom then
+            frac = (usableTop - cy) / (usableTop - usableBottom)
+        else
+            frac = (top - cy) / (top - bottom)
+        end
+        if frac < 0 then
+            frac = 0
+        elseif frac > 1 then
+            frac = 1
+        end
+        local targetOffset = math.floor(frac * maxOffset + 0.5)
+        if targetOffset ~= scrollOffset then
+            AdoptionUI.SetScrollOffset(targetOffset)
+        end
+    end
+
+    scrollBar:SetScript("OnEnter", function()
+        if scrollThumb then
+            scrollThumb:SetColorTexture(0.78, 0.60, 0.30, 1.0)
+        end
+    end)
+    scrollBar:SetScript("OnLeave", function()
+        if not isDraggingScroll and scrollThumb then
+            scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
+        end
+    end)
+    scrollBar:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        isDraggingScroll = true
+        if scrollThumb then
+            scrollThumb:SetColorTexture(0.86, 0.68, 0.34, 1.0)
+        end
+        updateScrollFromCursor()
+        scrollBar:SetScript("OnUpdate", function()
+            if isDraggingScroll then
+                updateScrollFromCursor()
+            end
+        end)
+    end)
+    local function stopScrollDrag()
+        if not isDraggingScroll then
+            return
+        end
+        isDraggingScroll = false
+        scrollBar:SetScript("OnUpdate", nil)
+        if scrollThumb then
+            scrollThumb:SetColorTexture(0.62, 0.47, 0.22, 0.95)
+        end
+    end
+    scrollBar:SetScript("OnMouseUp", stopScrollDrag)
+    scrollBar:SetScript("OnHide", stopScrollDrag)
 
     if frame.EnableMouseWheel then
         frame:EnableMouseWheel(true)
@@ -480,7 +563,7 @@ function AdoptionUI.Refresh()
         local travel = math.max(0, scrollTrackH - thumbH)
         local frac = (maxOffset > 0) and (scrollOffset / maxOffset) or 0
         local topY = -math.floor(travel * frac + 0.5)
-        scrollThumb:SetSize(6, thumbH)
+        scrollThumb:SetSize(8, thumbH)
         scrollThumb:ClearAllPoints()
         scrollThumb:SetPoint("TOP", frame._scrollTrack, "TOP", 0, topY)
     end
