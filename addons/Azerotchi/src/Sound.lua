@@ -154,12 +154,24 @@ end
 
 ---Plays the active companion's species-specific voice chirp for the given mood.
 ---@param mood? AzerotchiVoiceMood
----@param opts? { manual?: boolean, milestone?: boolean, now?: number, pet?: AzerotchiPet }
+---@param opts? { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number, pet?: AzerotchiPet }
 ---@return boolean played
 function Sound.PlayVoice(mood, opts)
     local pet = (opts and opts.pet) or ns.Store.GetActivePet()
     local path = Sound.GetVoicePath(pet, mood)
-    return playPath(path, opts)
+    local effectiveOpts = opts
+    if mood and Sound.CUE_COOLDOWNS[mood] and not (opts and opts.cooldownKey) then
+        effectiveOpts = {
+            manual = opts and opts.manual,
+            milestone = opts and opts.milestone,
+            silent = opts and opts.silent,
+            cooldownKey = mood,
+            cooldownSec = opts and opts.cooldownSec,
+            now = opts and opts.now,
+            pet = opts and opts.pet,
+        }
+    end
+    return playPath(path, effectiveOpts)
 end
 
 ---Maps a reaction ID to the appropriate cozy SFX or species voice.

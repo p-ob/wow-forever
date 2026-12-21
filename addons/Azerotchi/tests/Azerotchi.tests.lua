@@ -3363,6 +3363,11 @@ return function(T)
                 T.assertFalse(ns.Sound.PlayReaction("campfire", { now = 3230 }), "campfire within 60s is suppressed")
                 T.assertTrue(ns.Sound.PlayReaction("campfire", { now = 3265 }), "campfire plays again after 60s")
 
+                -- Direct PlayVoice("grumpy") also respects the 20s grumpy cooldown
+                T.assertTrue(ns.Sound.PlayVoice("grumpy", { now = 3300 }), "first grumpy voice plays")
+                T.assertFalse(ns.Sound.PlayVoice("grumpy", { now = 3310 }), "grumpy voice within 20s is suppressed")
+                T.assertTrue(ns.Sound.PlayVoice("grumpy", { now = 3325 }), "grumpy voice plays again after 20s")
+
                 ns.Store.Now = origNow
                 _G.IsResting = nil
             end,
