@@ -2321,11 +2321,9 @@ return function(T)
                 ns.Hooks.StepMovementFrame(0.1, 1060003, simMono)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "restores campfire smoothly once 3.0s craft hold expires")
 
-                -- 5. Gathering casts (Herb Gathering via UNIT_SPELLCAST_START) are ignored; Disenchant triggers craft_enchant; combat clears crafts
+                -- 5. Disenchant triggers craft_enchant via UNIT_SPELLCAST_START; combat clears active crafts
                 simMono = 210.0
                 env.setNow(1060010)
-                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-1", 2366)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "Herb Gathering does not trigger crafting scene")
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-2", 13262)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "craft_enchant", "Disenchant triggers craft_enchant via UNIT_SPELLCAST_START")
                 ns.Hooks.HandleEvent("TRADE_SKILL_CRAFT_BEGIN", 2330)
@@ -2405,6 +2403,129 @@ return function(T)
 
                 _G.C_TradeSkillUI = nil
                 _G.C_Spell = nil
+                _G.C_UnitAuras = nil
+            end,
+        },
+        {
+            name = "Side-profile animations (#290) and gathering scenes (#291) render cleanly, respect facing/eggs/combat, and log to Pet Journal",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 1070000 })
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("whelpling", "Spark", 1070000)
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- 1. Side-profile rows (walk_side=9, sit_side=10, fly_side=11) & facing semantics
+                local anim = ns.Animator.Create({ species = "whelpling", stage = "baby", facing = -1 })
+                anim:SetBaseState("walk")
+                local walkSnap = anim:Step(0.05)
+                T.assertEqual(walkSnap.v1, 9 / 16, "walk uses walk_side row 9")
+                T.assertTrue(walkSnap.u1 > walkSnap.u2, "walk_side flips horizontally when facing == -1")
+
+                anim:TriggerReaction("campfire", 0)
+                local campSnap = anim:Step(0.05)
+                T.assertEqual(campSnap.v1, 10 / 16, "campfire uses sit_side row 10")
+                T.assertTrue(campSnap.u2 > campSnap.u1, "sit_side forces right-facing UVs toward campfire")
+                T.assertEqual(anim.facing, -1, "saved roaming facing preserved")
+                anim:ClearReaction()
+
+                anim:TriggerReaction("flight", 0)
+                local flySnap = anim:Step(0.05)
+                T.assertEqual(flySnap.v1, 11 / 16, "flight uses fly_side row 11")
+                T.assertTrue(flySnap.u2 > flySnap.u1, "fly_side forces right-facing UVs to match aviator goggles")
+                anim:ClearReaction()
+
+                anim:TriggerReaction("swimming", 0)
+                local swimSnap = anim:Step(0.05)
+                T.assertEqual(swimSnap.v1, 11 / 16, "swimming uses fly_side row 11")
+                anim:ClearReaction()
+
+                anim:TriggerReaction("eat")
+                local eatSnap = anim:Step(0.05)
+                T.assertEqual(eatSnap.v1, 8 / 16, "eat dining scene uses side-profile work_side row 8")
+                anim:ClearReaction()
+
+                -- 2. All 3 gathering props & strike-frame overlayAlt
+                local gatherIds = { "gather_mining", "gather_herb", "gather_skinning" }
+                for _, gid in ipairs(gatherIds) do
+                    local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(gid)
+                    T.assertNotNil(tex, gid .. " overlay resolves")
+                    T.assertTrue(u2 > u1 and v2 > v1, gid .. " UV bounds valid")
+                    anim:TriggerReaction(gid, 0)
+                    local s1 = anim:Step(0.05)
+                    T.assertEqual(s1.overlayId, gid, gid .. " poise frame uses base prop")
+                    T.assertEqual(s1.v1, 8 / 16, gid .. " uses side-profile work_side row 8")
+                    local s2 = anim:Step(0.40)
+                    T.assertEqual(s2.overlayId, gid .. "_2", gid .. " strike frame uses " .. gid .. "_2")
+                    anim:ClearReaction()
+                end
+
+                -- 3. ResolveGatheringCategory (locale-independent IDs, fallback, secret safety)
+                local gr1, gl1 = ns.Hooks.ResolveGatheringCategory(2575)
+                T.assertEqual(gr1, "gather_mining", "Mining spell 2575 -> gather_mining")
+                T.assertEqual(gl1, "Mining", "Mining label")
+                local gr2, gl2 = ns.Hooks.ResolveGatheringCategory(2366)
+                T.assertEqual(gr2, "gather_herb", "Herb Gathering spell 2366 -> gather_herb")
+                T.assertEqual(gl2, "Herbalism", "Herbalism label")
+                local gr3, gl3 = ns.Hooks.ResolveGatheringCategory(8613)
+                T.assertEqual(gr3, "gather_skinning", "Skinning spell 8613 -> gather_skinning")
+                T.assertEqual(gl3, "Skinning", "Skinning label")
+                T.assertEqual((ns.Hooks.ResolveGatheringCategory(116)), nil, "non-gathering spell ignored")
+
+                local origSecret = _G.issecretvalue
+                _G.issecretvalue = function(v) return v == 7777 end
+                T.assertEqual((ns.Hooks.ResolveGatheringCategory(7777)), nil, "secret gathering spellID ignored")
+                _G.issecretvalue = origSecret
+
+                -- 4. Unhatched egg skips gathering scenes
+                local simMono = 300.0
+                _G.GetTime = function() return simMono end
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-egg", 2575)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unhatched egg skips gathering scene")
+
+                -- 5. Hatched pet: Mining cast triggers gather_mining, emits OnGathering, logs to Pet Journal, ignores unrelated spells, holds 3s, restores campfire
+                pet.stage = "baby"
+                local gatherEvents = {}
+                ns.Events.On("OnGathering", function(p, label)
+                    gatherEvents[#gatherEvents + 1] = p.id .. ":" .. tostring(label)
+                end)
+
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(1070000, simMono)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire active before gathering")
+
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-mine-1", 2575)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "gather_mining", "Mining triggers gather_mining")
+                T.assertEqual(#gatherEvents, 1, "OnGathering emitted once")
+                T.assertEqual(gatherEvents[1], pet.id .. ":Mining", "OnGathering payload carries Mining label")
+                local wLog = ns.Store.GetLog(pet, "world")
+                T.assertEqual(wLog[1].text, "Helped gather (Mining)", "Pet Journal logs gathering highlight")
+
+                -- Unrelated instant spell does not stop gathering
+                simMono = 301.0
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-other", 116)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "gather_mining", "unrelated spell does not end gather_mining")
+
+                -- Matching cast finishes at 1.0s -> holds until 3.0s, then restores campfire
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-mine-1", 2575)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "gather_mining", "quick gather holds for 3s minimum")
+                simMono = 303.1
+                env.setNow(1070003)
+                ns.Hooks.StepMovementFrame(0.1, 1070003, simMono)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "restores campfire after 3s gather hold")
+
+                -- Combat suppresses gathering even with combatGearEnabled = false
+                ns.Store.GetSettings().combatGearEnabled = false
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                simMono = 310.0
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-herb-combat", 2366)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "gathering suppressed in combat")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+
                 _G.C_UnitAuras = nil
             end,
         },
