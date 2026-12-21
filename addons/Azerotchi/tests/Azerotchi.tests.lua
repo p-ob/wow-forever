@@ -1856,6 +1856,18 @@ return function(T)
                 pet.stage = "egg"
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unhatched egg skips flight goggles while gliding")
 
+                -- Fall-immunity buffs (e.g., Divine Protection / Divine Shield / Ice Block) suppress falling panic without forcing flight goggles
+                pet.stage = "baby"
+                engineGlide = false
+                ns.Hooks.PollMovement(1020007.0)
+                ns.ShellUI.GetAnimator():ClearReaction()
+                buffs = { { name = "Divine Protection", spellId = 498 } }
+                ns.Hooks.CheckPlayerAuras(1020007.5)
+                falling = true
+                ns.Hooks.PollMovement(1020008.0)
+                ns.Hooks.PollMovement(1020010.0)
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "Divine Protection suppresses falling panic without forcing flight goggles")
+
                 _G.IsFalling = nil
                 _G.C_UnitAuras = nil
                 _G.C_PlayerInfo = nil

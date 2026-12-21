@@ -131,6 +131,23 @@ local SLOW_FALL_PATTERNS = {
     "windwalk",
 }
 
+-- Invulnerability / fall-immunity buffs that keep the player safe from fall damage
+-- (suppresses scared falling panic without putting on aviator goggles).
+local FALL_SAFE_SPELLS = {
+    [498] = true,   -- Divine Protection
+    [642] = true,   -- Divine Shield
+    [1022] = true,  -- Blessing of Protection
+    [45438] = true, -- Ice Block
+}
+
+local FALL_SAFE_PATTERNS = {
+    "divine protection",
+    "divine shield",
+    "blessing of protection",
+    "hand of protection",
+    "ice block",
+}
+
 local BOAT_SUBZONE_PATTERNS = {
     "maiden's virtue",
     "the bravery",
@@ -165,6 +182,7 @@ local state = {
     onZeppelin = false,
     isGliding = false,
     hasSlowFallBuff = false,
+    hasFallSafeBuff = false,
     fallingSince = nil,
     isSwimming = false,
     isSubmerged = false,
@@ -221,6 +239,17 @@ end
 local function isSlowFallBuffName(lowerName)
     for i = 1, #SLOW_FALL_PATTERNS do
         if string.find(lowerName, SLOW_FALL_PATTERNS[i], 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+---@param lowerName string
+---@return boolean
+local function isFallSafeBuffName(lowerName)
+    for i = 1, #FALL_SAFE_PATTERNS do
+        if string.find(lowerName, FALL_SAFE_PATTERNS[i], 1, true) then
             return true
         end
     end
@@ -643,6 +672,7 @@ function Hooks.CheckPlayerAuras(now)
     local sawDrink = false
     local sawCampfire = false
     local sawSlowFall = false
+    local sawFallSafe = false
     local sawSick = false
     ---@type string?
     local sickDispel = nil
@@ -662,6 +692,9 @@ function Hooks.CheckPlayerAuras(now)
                     if SLOW_FALL_SPELLS[spellId] then
                         sawSlowFall = true
                     end
+                    if FALL_SAFE_SPELLS[spellId] then
+                        sawFallSafe = true
+                    end
                 end
                 local name = aura.name
                 if not isSecret(name) and type(name) == "string" then
@@ -670,6 +703,8 @@ function Hooks.CheckPlayerAuras(now)
                         sawCampfire = true
                     elseif isSlowFallBuffName(lower) then
                         sawSlowFall = true
+                    elseif isFallSafeBuffName(lower) then
+                        sawFallSafe = true
                     elseif string.find(lower, "food", 1, true)
                         or string.find(lower, "eating", 1, true)
                         or string.find(lower, "refreshment", 1, true)
@@ -785,6 +820,13 @@ function Hooks.CheckPlayerAuras(now)
             if ns.OnPetUpdated then
                 ns.OnPetUpdated(pet, nil)
             end
+        end
+    end
+    if sawFallSafe ~= state.hasFallSafeBuff then
+        state.hasFallSafeBuff = sawFallSafe
+        if sawFallSafe then
+            state.fallingSince = nil
+            clearVisualIf("falling")
         end
     end
     if sawSlowFall ~= state.hasSlowFallBuff then
@@ -963,7 +1005,7 @@ function Hooks.PollMovement(now)
         end
     end
 
-    if isFalling and not onTaxi and not isGliding then
+    if isFalling and not onTaxi and not isGliding and not state.hasFallSafeBuff then
         if not state.fallingSince then
             state.fallingSince = ts
         end
@@ -1233,6 +1275,7 @@ function Hooks.ResetStateForTest()
     state.onZeppelin = false
     state.isGliding = false
     state.hasSlowFallBuff = false
+    state.hasFallSafeBuff = false
     state.fallingSince = nil
     state.isSwimming = false
     state.isSubmerged = false
