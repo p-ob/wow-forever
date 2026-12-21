@@ -47,15 +47,18 @@ function Milestones.FormatNumber(n)
     return out
 end
 
----Counts distinct species raised to Adult across both retained companions and persistent `all_grown_up` history.
+---Counts distinct starter species raised to Adult across both retained companions and persistent `all_grown_up` history.
 ---@return integer
 local function countAccountAdultSpecies()
     local seen = {}
     local count = 0
     local function mark(sp)
         if type(sp) == "string" and sp ~= "" and sp ~= "mystery" and not seen[sp] then
-            seen[sp] = true
-            count = count + 1
+            local spInfo = ns.Species and ns.Species.Get(sp)
+            if spInfo and not spInfo.unlockMilestoneId then
+                seen[sp] = true
+                count = count + 1
+            end
         end
     end
     if ns.Store and ns.Store.ListAccountPets then
@@ -883,7 +886,7 @@ Milestones.CATALOG = {
         name = "Gotta Hatch 'Em All",
         category = "Menagerie",
         rarity = "legendary",
-        desc = "Raise all 11 Azerotchi species to Adult across your account.",
+        desc = "Raise all 11 starter Azerotchi species to Adult across your account.",
         target = 11,
         iconOverlay = "badge_egg",
         evaluator = countAccountAdultSpecies,

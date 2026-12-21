@@ -33,6 +33,8 @@ local speciesRows = {}
 local orderedChoices = {}
 local selectedChoice = nil
 local scrollOffset = 0
+---@type boolean
+local milestoneSubscribed = false
 local updateScrollThumb = nil
 local scrollTrackH = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
 
@@ -433,6 +435,15 @@ function AdoptionUI.Init()
     end)
     adoptBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 14)
     frame._adoptBtn = adoptBtn
+
+    if not milestoneSubscribed and ns.Events then
+        milestoneSubscribed = true
+        ns.Events.On("OnMilestoneUnlocked", function()
+            if frame and frame:IsShown() then
+                AdoptionUI.Refresh()
+            end
+        end)
+    end
 
     frame:Hide()
 end

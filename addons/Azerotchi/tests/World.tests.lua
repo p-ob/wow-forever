@@ -3218,6 +3218,22 @@ return function(T)
                 T.assertNotNil(ragPet, "unlocked Lil' Firelord can be adopted")
                 T.assertEqual(ragPet.species, "firelord", "adopted pet has firelord species")
                 T.assertTrue(string.find(ns.Sound.GetVoicePath({ species = "firelord", stage = "baby" }, "happy"), "firelord\\voice_happy.mp3", 1, true) ~= nil, "boss companion resolves its own dedicated voice pack")
+
+                -- Raising a boss companion to Adult does not count toward the 11-starter full_menagerie milestone
+                ragPet.stage = "adult"
+                local fullMenagerieCur = ns.Milestones.GetProgress("full_menagerie", ragPet)
+                T.assertEqual(fullMenagerieCur, 0, "boss companion adult does not count toward 11-starter full_menagerie")
+
+                -- Live-refresh check: an already-open AdoptionUI immediately unlocks when OnMilestoneUnlocked fires
+                ns.Store.ReleasePet(ragPet.id, 30120)
+                ns.Store.GetDB().milestones["boss_hogger"] = nil
+                ns.AdoptionUI.Show()
+                local liveAdoptFrame = _G.AzerotchiAdoptionFrame
+                ns.AdoptionUI.SelectChoice("gnoll")
+                T.assertTrue(string.find(liveAdoptFrame._adoptBtn._txt.text or "", "Locked", 1, true) ~= nil, "Adopt button shows Locked while gnoll is locked in open picker")
+                ns.Store.UnlockMilestone("boss_hogger", ragPet, 30130)
+                ns.Events.Emit("OnMilestoneUnlocked", ns.Milestones.Get("boss_hogger"), ragPet, 30130)
+                T.assertTrue(string.find(liveAdoptFrame._adoptBtn._txt.text or "", "Adopt ", 1, true) ~= nil, "open AdoptionUI live-refreshes and enables Adopt button on milestone unlock")
             end,
         },
     })
