@@ -2698,9 +2698,12 @@ return function(T)
                 T.assertTrue(ns.Sim.IsIncubating(pet, 1100030), "timed Bonfire buff activates Toasty Egg incubation on gain")
                 local initialWarmedUntil = pet.warmedUntil
 
-                -- 5 minutes later, an unrelated aura change fires CheckPlayerAuras while the same timed buff is still on player
+                -- 5 minutes later, an unrelated aura change or combat enter/exit must NOT reset Toasty Egg timer (#342)
                 ns.Hooks.CheckPlayerAuras(1100330)
                 T.assertEqual(pet.warmedUntil, initialWarmedUntil, "unrelated UNIT_AURA does not reset Toasty Egg timer back to 20m (#342)")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertEqual(pet.warmedUntil, initialWarmedUntil, "combat enter/exit preserves timed campfire history without resetting Toasty Egg timer")
                 T.assertEqual(ns.Sim.GetIncubationRemaining(pet, 1100330), 900, "Toasty Egg countdown ticks down cleanly to 15m remaining")
 
                 -- Revisiting a campfire refreshes the timed buff (expirationTime increases), which refreshes Toasty Egg cleanly

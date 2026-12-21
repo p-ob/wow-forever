@@ -655,16 +655,17 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 break
             end
             if not isSecret(aura) and type(aura) == "table" then
-                local spellId = aura.spellId
+                local rawSpellId = aura.spellId
+                local safeSpellId = (not isSecret(rawSpellId) and type(rawSpellId) == "number") and rawSpellId or nil
                 local isCampfireAura = false
-                if not isSecret(spellId) and type(spellId) == "number" then
-                    if spellId == COZY_FIRE_SPELL_ID then
+                if safeSpellId then
+                    if safeSpellId == COZY_FIRE_SPELL_ID then
                         isCampfireAura = true
                     end
-                    if SLOW_FALL_SPELLS[spellId] then
+                    if SLOW_FALL_SPELLS[safeSpellId] then
                         sawSlowFall = true
                     end
-                    if FALL_SAFE_SPELLS[spellId] then
+                    if FALL_SAFE_SPELLS[safeSpellId] then
                         sawFallSafe = true
                     end
                 end
@@ -693,7 +694,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                     local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
                     local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
                     local instId = (not isSecret(aura.auraInstanceID) and type(aura.auraInstanceID) == "number") and aura.auraInstanceID or nil
-                    local isTimed = (spellId ~= COZY_FIRE_SPELL_ID) and (dur > 0 or exp > 0)
+                    local isTimed = (safeSpellId ~= COZY_FIRE_SPELL_ID) and (dur > 0 or exp > 0)
                     if isTimed then
                         sawTimedCampfire = true
                         if timedCampfireExp == nil or exp > timedCampfireExp then
@@ -1395,9 +1396,6 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     elseif event == "PLAYER_REGEN_DISABLED" then
         state.inCombat = true
         state.atCampfire = false
-    state.hadTimedCampfire = false
-    state.timedCampfireExp = nil
-    state.timedCampfireInstanceId = nil
         state.isStealthed = false
         state.isEating = false
         state.isDrinking = false
