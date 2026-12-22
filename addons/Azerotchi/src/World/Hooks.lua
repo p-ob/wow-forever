@@ -1652,7 +1652,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                         end
                     end
                 elseif safeSpellID and (safeCastGUID == nil or safeCastGUID ~= state.lastCompletedCraftGUID) then
-                    local cr = ns.Professions and ns.Professions.ResolveCrafting(safeSpellID, state.openProfessionInfo) or nil
+                    local cr = ns.Professions and ns.Professions.ResolveRecipeCrafting(safeSpellID) or nil
                     if cr then
                         state.lastCompletedCraftGUID = safeCastGUID
                         completedCraft = true

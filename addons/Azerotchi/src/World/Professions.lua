@@ -165,6 +165,29 @@ local function matchProfessionInfoTable(info)
     return nil, nil, nil
 end
 
+---Strictly checks whether `spellID` is a known crafting recipe via C_TradeSkillUI.GetProfessionInfoByRecipeID
+---(plus the explicit Disenchant exception), without falling back to open profession windows or spell-name substrings.
+---@param spellID? any
+---@return AzerotchiReactionId? reactionId
+---@return string? label
+---@return string? reason
+function Professions.ResolveRecipeCrafting(spellID)
+    if Safe.IsSecret(spellID) or type(spellID) ~= "number" then
+        return nil, nil, nil
+    end
+    if spellID == DISENCHANT_SPELL_ID then
+        return "craft_enchant", "Disenchanting", "Unraveled arcane dust"
+    end
+    if type(C_TradeSkillUI) == "table" and type(C_TradeSkillUI.GetProfessionInfoByRecipeID) == "function" then
+        local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoByRecipeID, spellID)
+        if ok then
+            local r, l, reason = matchProfessionInfoTable(info)
+            if r then return r, l, reason end
+        end
+    end
+    return nil, nil, nil
+end
+
 ---Resolves a crafting profession reaction from recipe spellID, open profession info/name, or spell name (secret-safe, locale-independent).
 ---@param spellID? any
 ---@param profOverride? any

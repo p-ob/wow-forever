@@ -827,6 +827,7 @@ AzerotchiDB = nil
 
 ---@class AzerotchiProfessionsModule
 ---@field DISENCHANT_SPELL_ID integer
+---@field ResolveRecipeCrafting fun(spellID?: any): AzerotchiReactionId?, string?, string?
 ---@field ResolveCrafting fun(spellID?: any, profOverride?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
 ---@field ResolveGathering fun(spellID?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
 ---@field ReadOpenProfessionInfo fun(): table?

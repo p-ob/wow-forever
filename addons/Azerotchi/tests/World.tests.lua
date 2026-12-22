@@ -3932,6 +3932,9 @@ return function(T)
                 ns.Hooks.RollChance = function() return true end
 
                 _G.C_TradeSkillUI = {
+                    GetBaseProfessionInfo = function()
+                        return { parentProfessionID = 164, professionName = "Blacksmithing" }
+                    end,
                     GetProfessionInfoByRecipeID = function(spellId)
                         if spellId == 3275 or spellId == 3276 then
                             return { parentProfessionID = 129, professionName = "First Aid" }
@@ -3939,6 +3942,21 @@ return function(T)
                         return nil
                     end,
                 }
+                _G.C_Spell = {
+                    GetSpellInfo = function(spellId)
+                        if spellId == 746 then
+                            return { name = "First Aid" }
+                        end
+                        return { name = "Arcane Intellect" }
+                    end,
+                }
+
+                -- Open profession window must NOT cause unrelated spells or name-only matches to count as crafts
+                ns.Hooks.HandleEvent("TRADE_SKILL_SHOW")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Unrelated-1", 1459)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "BandageUse-1", 746)
+                T.assertEqual(pet.growthXP, 3000, "unrelated cast with open profession window or name match awards 0 XP")
+                T.assertEqual(#reactions, 0, "unrelated cast with open profession window triggers no craft visual")
 
                 -- 1. Non-player spellcasts award 0 XP and trigger no visuals (#388)
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "party1", "Craft-Other-1", 3275)
@@ -3963,11 +3981,12 @@ return function(T)
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Craft-2", 3275)
                 T.assertEqual(pet.growthXP, 3006, "rapid craft within cooldown awards 0 XP")
 
-                -- After cooldown expires, awards XP again
+                -- After cooldown expires, awards XP again (including Disenchant exception)
                 env.setNow(98020)
-                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Craft-3", 3276)
-                T.assertEqual(pet.growthXP, 3012, "craft after cooldown awards 6 XP again")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Craft-3", 13262)
+                T.assertEqual(pet.growthXP, 3012, "Disenchant after cooldown awards 6 XP")
                 _G.C_TradeSkillUI = nil
+                _G.C_Spell = nil
 
                 -- 3. Biome-themed empty-shell tumbler mapping (#387)
                 T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("underwater"), "tumbleseaweed", "underwater uses tumbleseaweed")
