@@ -754,8 +754,10 @@ local function buildShellFrame()
     local f = CreateFrame("Frame", "AzerotchiShellFrame", UIParent)
     f:SetSize(SHELL_SIZE, SHELL_SIZE)
     if f.SetHitRectInsets then
-        -- Trim transparent padding around the sculpted egg so nearby buffs/quest tracker aren't blocked (#425)
-        f:SetHitRectInsets(28, 28, 30, 14)
+        -- Keep the rectangular drag/tooltip hitbox snugly inside the tapered egg silhouette
+        -- so the empty upper corners never block nearby minimap buttons or buffs (child buttons
+        -- for the Status Jewel and 3 care actions retain their own independent hitboxes) (#425).
+        f:SetHitRectInsets(54, 54, 54, 34)
     end
     applySavedPosition(f)
     makeDraggable(f)
