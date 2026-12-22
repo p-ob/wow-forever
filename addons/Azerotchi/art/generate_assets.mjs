@@ -2309,6 +2309,418 @@ function drawFeatherWing(t, x, y, dir, isAdult, col, hiCol) {
   }
 }
 
+// Helper: 2px-thick pixel-stepped segment (avoids jagged 1px Bresenham sticks after outline pass)
+function drawTailDot(t, x, y, topCol, botCol) {
+  t.set(x, y, ...topCol);
+  if (botCol) t.set(x, y + 1, ...botCol);
+}
+
+// Helper: cohesive species-specific tail for front-facing & dance poses (#405)
+function drawFrontTail(t, pal, cx, baseY, wag, opts) {
+  const style = pal.style;
+  const dir = (opts && opts.dir) || 1;
+  const isDance = !!(opts && opts.dance);
+  const frame = (opts && opts.frame) || 0;
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
+  const WHITE = hex("#ffffff");
+  const STINGER = hex("#2b141a");
+  const px = (dx) => cx + dir * dx;
+
+  if (style === "wyvern") {
+    // Cohesive 2px-thick curved scorpion tail arching up behind the shoulder
+    drawTailDot(t, px(5), baseY + 4, BODY, SHADE);
+    drawTailDot(t, px(6), baseY + 4, BODY, SHADE);
+    drawTailDot(t, px(7), baseY + 3, BODY, SHADE);
+    drawTailDot(t, px(8), baseY + 2 + wag, BODY, SHADE);
+    drawTailDot(t, px(9), baseY + 1 + wag, BODY, SHADE);
+    // Ascending curve (2px wide)
+    t.set(px(10), baseY + wag, ...BODY); t.set(px(9), baseY + wag, ...SHADE);
+    t.set(px(11), baseY - 1 + wag, ...BODY); t.set(px(10), baseY - 1 + wag, ...SHADE);
+    t.set(px(11), baseY - 2 + wag, ...BODY); t.set(px(10), baseY - 2 + wag, ...SHADE);
+    t.set(px(11), baseY - 3 + wag, ...BODY); t.set(px(10), baseY - 3 + wag, ...SHADE);
+    t.set(px(11), baseY - 4 + wag, ...BODY); t.set(px(10), baseY - 4 + wag, ...SHADE);
+    // Upper hook curling inward into maroon barb + dark stinger point
+    drawTailDot(t, px(10), baseY - 6 + wag, BODY, SHADE);
+    drawTailDot(t, px(9), baseY - 7 + wag, BODY, CREST);
+    drawTailDot(t, px(8), baseY - 7 + wag, CREST, CREST);
+    t.set(px(7), baseY - 7 + wag, ...CREST);
+    t.set(px(7), baseY - 6 + wag, ...STINGER);
+    t.set(px(6), baseY - 6 + wag, ...STINGER);
+  } else if (style === "whelpling") {
+    // Sweeping 2px-thick dragon tail with a crisp diamond spade tip
+    drawTailDot(t, px(5), baseY + 4, BODY, SHADE);
+    drawTailDot(t, px(6), baseY + 4, BODY, SHADE);
+    drawTailDot(t, px(7), baseY + 3, BODY, SHADE);
+    drawTailDot(t, px(8), baseY + 3 + wag, BODY, SHADE);
+    drawTailDot(t, px(9), baseY + 2 + wag, BODY, SHADE);
+    // Diamond spade tip (not a boxy 3x3 square)
+    const sx = px(11);
+    const sy = baseY + 2 + wag;
+    t.set(sx, sy - 1, ...CREST);
+    t.set(sx - dir, sy, ...CREST);
+    t.set(sx, sy, ...BEAK);
+    t.set(sx + dir, sy, ...CREST);
+    t.set(sx, sy + 1, ...CREST);
+  } else if (style === "raptor") {
+    // Long, sleek tapered 2px->1px striped counterbalancing raptor tail (no spade)
+    drawTailDot(t, px(4), baseY + 4, BODY, SHADE);
+    drawTailDot(t, px(5), baseY + 4, BODY, SHADE);
+    drawTailDot(t, px(6), baseY + 3, CREST, SHADE);
+    drawTailDot(t, px(7), baseY + 3, BODY, SHADE);
+    drawTailDot(t, px(8), baseY + 2 + wag, BODY, SHADE);
+    drawTailDot(t, px(9), baseY + 2 + wag, CREST, SHADE);
+    t.set(px(10), baseY + 1 + wag, ...BODY);
+    t.set(px(11), baseY + 1 + wag, ...SHADE);
+  } else if (style === "gryphon") {
+    // Curved 2px-thick tawny lion tail with sculpted dark-brown teardrop tuft (WING/SHADE, not bright CREST)
+    drawTailDot(t, px(5), baseY + 4, BODY, SHADE);
+    drawTailDot(t, px(6), baseY + 4, BODY, SHADE);
+    drawTailDot(t, px(7), baseY + 3, BODY, SHADE);
+    drawTailDot(t, px(8), baseY + 2 + wag, BODY, SHADE);
+    drawTailDot(t, px(9), baseY + 1 + wag, BODY, SHADE);
+    // Dark-brown lion tuft (teardrop shape)
+    t.set(px(10), baseY + wag, ...WING);
+    t.set(px(10), baseY + 1 + wag, ...WING);
+    t.set(px(10), baseY + 2 + wag, ...SHADE);
+    t.set(px(11), baseY + wag, ...WING);
+    t.set(px(11), baseY + 1 + wag, ...WING);
+    t.set(px(12), baseY + wag, ...SHADE);
+  } else if (style === "galestrider") {
+    // Twin flowing golden-tipped sky-ribbon tail feathers
+    if (isDance) {
+      const ribbon = hex("#9be7ff");
+      t.line(cx - 11, baseY + 4 - (frame % 2) * 2, cx + 11, baseY + 1 + (frame % 2) * 2, ribbon);
+      t.line(cx - 10, baseY - 1 + (frame % 2) * 2, cx + 10, baseY - 3 - (frame % 2) * 2, WHITE);
+    }
+    // Upper sky-ribbon feather
+    drawTailDot(t, px(5), baseY + 3, WING, BODY);
+    drawTailDot(t, px(6), baseY + 3, WING, BODY);
+    drawTailDot(t, px(7), baseY + 2, WING, BODY);
+    drawTailDot(t, px(8), baseY + 2 + wag, WING, BODY);
+    t.set(px(9), baseY + 1 + wag, ...WING);
+    t.set(px(10), baseY + 1 + wag, ...CREST);
+    t.set(px(11), baseY + wag, ...CREST);
+    // Lower sky-ribbon feather
+    drawTailDot(t, px(5), baseY + 5, BODY, SHADE);
+    drawTailDot(t, px(6), baseY + 5, BODY, SHADE);
+    drawTailDot(t, px(7), baseY + 5 - wag, BODY, SHADE);
+    t.set(px(8), baseY + 5 - wag, ...WING);
+    t.set(px(9), baseY + 5 - wag, ...CREST);
+    t.set(px(10), baseY + 6 - wag, ...CREST);
+  } else if (style === "wolf") {
+    // Big bushy plumed tail curling up behind (Frostwolf / Gnoll / Corehound)
+    t.ellipse(px(9), baseY + 1 + wag, 3.5, 5, SHADE);
+    t.ellipse(px(9), baseY + wag, 2.5, 3.5, BODY);
+    t.ellipse(px(10), baseY - 2 + wag, 2, 2.5, CREST);
+  } else if (style === "clockwork") {
+    // Graceful curled S-curve mechanical squirrel tail arching up & over behind right side
+    t.ellipse(px(7), baseY + 2 + wag, 3, 3.5, SHADE);
+    t.ellipse(px(9), baseY - 2 + wag, 3.2, 4, BODY);
+    t.ellipse(px(8), baseY - 6 + wag, 3.2, 3, BODY);
+    t.ellipse(px(7), baseY - 6 + wag, 1.8, 1.8, BELLY); // curled brass spiral tip
+    t.set(px(9), baseY - 2 + wag, ...SHADE); // tiny gear axle rivet on tail
+    if (isDance) {
+      // Spinning wind-up key toggling vertical/horizontal
+      if (frame % 2 === 0) {
+        t.rect(cx - 11, baseY - 1, 4, 2, CREST);
+        t.rect(cx - 12, baseY - 3, 2, 6, CREST);
+      } else {
+        t.rect(cx - 11, baseY - 1, 4, 2, CREST);
+        t.rect(cx - 12, baseY - 1, 2, 2, WHITE);
+      }
+    } else {
+      // Compact curved brass wind-up key loop tucked at left hip
+      t.rect(cx - 8, baseY + 1, 3, 2, SHADE);
+      t.ellipse(cx - 10, baseY + 2, 2.2, 2.8, CREST);
+      t.set(cx - 10, baseY + 2, ...SHADE); // key bow cutout
+    }
+  } else if (style === "ram") {
+    t.ellipse(px(8), baseY + 3 + (isDance ? (frame % 2) : 0), 2, 2, BELLY);
+  }
+}
+
+// Helper: cohesive species-specific tail trailing left in right-facing side-profile poses (#405)
+// mode: "walk" | "work" | "sit" | "fly"
+function drawSideTail(t, pal, isAdult, cx, baseY, wag, mode) {
+  const style = pal.style;
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
+  const STINGER = hex("#2b141a");
+
+  if (style === "wyvern") {
+    if (mode === "sit") {
+      // Relaxed curled scorpion tail resting low behind with upturned stinger
+      drawTailDot(t, cx - 5, baseY + 4, BODY, SHADE);
+      drawTailDot(t, cx - 6, baseY + 4, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 4, BODY, SHADE);
+      drawTailDot(t, cx - 8, baseY + 4, BODY, SHADE);
+      drawTailDot(t, cx - 9, baseY + 3, BODY, SHADE);
+      t.set(cx - 10, baseY + 2, ...BODY); t.set(cx - 9, baseY + 2, ...CREST);
+      t.set(cx - 9, baseY + 1, ...CREST);
+      t.set(cx - 8, baseY + 1, ...STINGER);
+    } else if (mode === "fly") {
+      // Swept-back horizontal scorpion tail hooking up into stinger barb
+      drawTailDot(t, cx - 5, baseY + 1, BODY, SHADE);
+      drawTailDot(t, cx - 6, baseY + 1, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 1 + wag, BODY, SHADE);
+      drawTailDot(t, cx - 8, baseY + 1 + wag, BODY, SHADE);
+      drawTailDot(t, cx - 9, baseY + wag, BODY, SHADE);
+      drawTailDot(t, cx - 10, baseY - 1 + wag, BODY, CREST);
+      t.set(cx - 9, baseY - 2 + wag, ...CREST);
+      t.set(cx - 8, baseY - 2 + wag, ...STINGER);
+    } else {
+      // Walk / work: cohesive 2px-thick curved scorpion tail arching up behind
+      drawTailDot(t, cx - 5, baseY + 3, BODY, SHADE);
+      drawTailDot(t, cx - 6, baseY + 3, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 2, BODY, SHADE);
+      drawTailDot(t, cx - 8, baseY + 1 + wag, BODY, SHADE);
+      drawTailDot(t, cx - 9, baseY + wag, BODY, SHADE);
+      // Ascending arch (2px wide)
+      t.set(cx - 10, baseY - 1 + wag, ...BODY); t.set(cx - 9, baseY - 1 + wag, ...SHADE);
+      t.set(cx - 10, baseY - 2 + wag, ...BODY); t.set(cx - 9, baseY - 2 + wag, ...SHADE);
+      t.set(cx - 10, baseY - 3 + wag, ...BODY); t.set(cx - 9, baseY - 3 + wag, ...SHADE);
+      t.set(cx - 10, baseY - 4 + wag, ...BODY); t.set(cx - 9, baseY - 4 + wag, ...SHADE);
+      // Upper hook & stinger barb
+      drawTailDot(t, cx - 9, baseY - 6 + wag, BODY, SHADE);
+      drawTailDot(t, cx - 8, baseY - 7 + wag, BODY, CREST);
+      drawTailDot(t, cx - 7, baseY - 7 + wag, CREST, CREST);
+      t.set(cx - 6, baseY - 6 + wag, ...STINGER);
+      t.set(cx - 5, baseY - 6 + wag, ...STINGER);
+    }
+  } else if (style === "whelpling") {
+    const sy = mode === "sit" ? baseY + 4 : (mode === "fly" ? baseY + 1 : baseY + 3);
+    const tipY = mode === "sit" ? baseY + 4 : (mode === "fly" ? baseY + wag : baseY + 1 + wag);
+    const midY = Math.round((sy + tipY) * 0.5);
+    drawTailDot(t, cx - 5, sy, BODY, SHADE);
+    drawTailDot(t, cx - 6, sy, BODY, SHADE);
+    drawTailDot(t, cx - 7, midY, BODY, SHADE);
+    drawTailDot(t, cx - 8, tipY, BODY, SHADE);
+    drawTailDot(t, cx - 9, tipY, BODY, SHADE);
+    // Connected arrowhead/spade tip (solid bridge into shaft, never reads as a detached + sparkle)
+    const sx = cx - 10;
+    t.set(sx + 1, tipY - 1, ...CREST);
+    t.set(sx, tipY - 1, ...CREST);
+    t.set(sx + 1, tipY, ...CREST);
+    t.set(sx, tipY, ...BEAK);
+    t.set(sx - 1, tipY, ...CREST);
+    t.set(sx, tipY + 1, ...CREST);
+    t.set(sx + 1, tipY + 1, ...CREST);
+  } else if (style === "raptor") {
+    // Sleek tapered 2px->1px striped raptor tail (NO dragon spade)
+    const sy = mode === "sit" ? baseY + 4 : (mode === "fly" ? baseY + 1 : baseY + 3);
+    const tipY = mode === "sit" ? baseY + 5 : (mode === "fly" ? baseY + wag : baseY + 1 + wag);
+    const midY = Math.round((sy + tipY) * 0.5);
+    drawTailDot(t, cx - 5, sy, BODY, SHADE);
+    drawTailDot(t, cx - 6, sy, CREST, SHADE);
+    drawTailDot(t, cx - 7, midY, BODY, SHADE);
+    drawTailDot(t, cx - 8, midY, BODY, SHADE);
+    drawTailDot(t, cx - 9, tipY, CREST, SHADE);
+    t.set(cx - 10, tipY, ...BODY);
+    t.set(cx - 11, tipY, ...SHADE);
+  } else if (style === "gryphon") {
+    // Curved tawny lion tail with dark-brown teardrop tuft (WING/SHADE, never yellow CREST)
+    if (mode === "sit") {
+      drawTailDot(t, cx - 5, baseY + 4, BODY, SHADE);
+      drawTailDot(t, cx - 6, baseY + 5, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 5, BODY, SHADE);
+      drawTailDot(t, cx - 8, baseY + 5, BODY, SHADE);
+      t.set(cx - 9, baseY + 4, ...WING);
+      t.set(cx - 9, baseY + 5, ...WING);
+      t.set(cx - 10, baseY + 4, ...WING);
+      t.set(cx - 10, baseY + 5, ...SHADE);
+      t.set(cx - 11, baseY + 5, ...SHADE);
+    } else if (mode === "fly") {
+      drawTailDot(t, cx - 5, baseY + 1, BODY, SHADE);
+      drawTailDot(t, cx - 6, baseY + 1, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 1 + wag, BODY, SHADE);
+      drawTailDot(t, cx - 8, baseY + 1 + wag, BODY, SHADE);
+      t.set(cx - 9, baseY + wag, ...WING);
+      t.set(cx - 9, baseY + 1 + wag, ...WING);
+      t.set(cx - 10, baseY + wag, ...WING);
+      t.set(cx - 10, baseY + 1 + wag, ...SHADE);
+      t.set(cx - 11, baseY + 1 + wag, ...SHADE);
+    } else {
+      drawTailDot(t, cx - 5, baseY + 3, BODY, SHADE);
+      drawTailDot(t, cx - 6, baseY + 3, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 2, BODY, SHADE);
+      drawTailDot(t, cx - 8, baseY + 1 + wag, BODY, SHADE);
+      // Dark-brown lion tuft curling gently up-left
+      t.set(cx - 9, baseY + wag, ...WING);
+      t.set(cx - 9, baseY + 1 + wag, ...WING);
+      t.set(cx - 9, baseY + 2 + wag, ...SHADE);
+      t.set(cx - 10, baseY + wag, ...WING);
+      t.set(cx - 10, baseY + 1 + wag, ...WING);
+      t.set(cx - 11, baseY + wag, ...SHADE);
+    }
+  } else if (style === "galestrider") {
+    if (mode === "fly") {
+      // 3-feather fanned sky-ribbon tail plumes sweeping back
+      drawTailDot(t, cx - 5, baseY - 1, WING, BODY);
+      drawTailDot(t, cx - 7, baseY - 2 + wag, WING, BODY);
+      t.set(cx - 9, baseY - 3 + wag, ...WING);
+      t.set(cx - 10, baseY - 3 + wag, ...CREST);
+      drawTailDot(t, cx - 5, baseY + 1, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 1 + wag, WING, BODY);
+      t.set(cx - 9, baseY + 1 + wag, ...WING);
+      t.set(cx - 10, baseY + 1 + wag, ...CREST);
+      drawTailDot(t, cx - 6, baseY + 2, BODY, SHADE);
+      t.set(cx - 8, baseY + 3 + wag, ...BODY);
+      t.set(cx - 9, baseY + 3 + wag, ...CREST);
+    } else if (mode === "sit") {
+      // Twin sky-ribbon feathers resting smoothly behind (continuous cyan-blue plumes with gold tips)
+      drawTailDot(t, cx - 5, baseY + 3, WING, BODY);
+      drawTailDot(t, cx - 6, baseY + 3, WING, BODY);
+      drawTailDot(t, cx - 7, baseY + 3, WING, BODY);
+      drawTailDot(t, cx - 8, baseY + 3, WING, BODY);
+      t.set(cx - 9, baseY + 3, ...WING);
+      t.set(cx - 10, baseY + 3, ...CREST);
+      drawTailDot(t, cx - 5, baseY + 5, BODY, SHADE);
+      drawTailDot(t, cx - 6, baseY + 5, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 5, BODY, SHADE);
+      t.set(cx - 8, baseY + 5, ...WING);
+      t.set(cx - 9, baseY + 5, ...CREST);
+    } else {
+      // Walk / work: twin flowing golden-tipped sky-ribbon feathers trailing left
+      drawTailDot(t, cx - 5, baseY + 2, WING, BODY);
+      drawTailDot(t, cx - 6, baseY + 2, WING, BODY);
+      drawTailDot(t, cx - 7, baseY + 1 + wag, WING, BODY);
+      drawTailDot(t, cx - 8, baseY + 1 + wag, WING, BODY);
+      t.set(cx - 9, baseY + wag, ...WING);
+      t.set(cx - 10, baseY + wag, ...CREST);
+      // Lower ribbon feather
+      drawTailDot(t, cx - 5, baseY + 4, BODY, SHADE);
+      drawTailDot(t, cx - 6, baseY + 4, BODY, SHADE);
+      drawTailDot(t, cx - 7, baseY + 4 - wag, BODY, SHADE);
+      drawTailDot(t, cx - 8, baseY + 4 - wag, WING, BODY);
+      t.set(cx - 9, baseY + 5 - wag, ...CREST);
+    }
+  } else if (style === "wolf") {
+    // Bushy plumed tail (Frostwolf / Gnoll / Corehound) with full 3-tone shading
+    if (mode === "sit") {
+      t.ellipse(cx - 8, baseY + 3, 3.2, 3.0, SHADE);
+      t.ellipse(cx - 8, baseY + 2, 2.2, 2.2, BODY);
+      t.ellipse(cx - 9, baseY + 1, 1.6, 1.8, CREST);
+    } else if (mode === "fly") {
+      t.ellipse(cx - 8, baseY + 1 + wag, 3.5, 2.5, SHADE);
+      t.ellipse(cx - 8, baseY + wag, 2.5, 1.8, BODY);
+      t.ellipse(cx - 10, baseY + wag, 1.8, 1.6, CREST);
+    } else {
+      t.ellipse(cx - 8, baseY + 1 + wag, 3.2, 4.2, SHADE);
+      t.ellipse(cx - 8, baseY + wag, 2.2, 3.0, BODY);
+      t.ellipse(cx - 9, baseY - 2 + wag, 1.8, 2.0, CREST);
+    }
+  } else if (style === "clockwork") {
+    // Curled S-curve brass squirrel tail matching front view
+    const ty = mode === "sit" ? baseY + 2 : (mode === "fly" ? baseY : baseY + 1 + wag);
+    t.ellipse(cx - 6, ty + 1, 2.6, 3.0, SHADE);
+    t.ellipse(cx - 8, ty - 2, 2.8, 3.4, BODY);
+    t.ellipse(cx - 7, ty - 5, 2.6, 2.4, BODY);
+    t.ellipse(cx - 6, ty - 5, 1.4, 1.4, BELLY);
+    t.set(cx - 8, ty - 2, ...SHADE);
+  } else if (style === "moonkin" || style === "ram") {
+    const ty = mode === "sit" ? baseY + 4 : (mode === "fly" ? baseY + 1 + wag : baseY + 3);
+    t.ellipse(cx - 7, ty, 3, 2, style === "ram" ? BELLY : WING);
+  } else if (style === "murloc") {
+    if (mode === "fly") {
+      t.rect(cx - 10, baseY + 1 + wag, 4, 2, SHADE);
+      t.rect(cx - 9, baseY + 3 - wag, 4, 2, SHADE);
+      for (let s = 0; s < (isAdult ? 4 : 3); s++) {
+        t.rect(cx - 5 + s * 3, baseY - 5, 2, 3, WING);
+      }
+    } else {
+      const topY = mode === "sit" ? baseY - 2 : baseY - 4;
+      const spineCount = isAdult ? 4 : 3;
+      for (let s = 0; s < spineCount; s++) {
+        t.rect(cx - 7 + s, topY + s * 2, 3, 2, WING);
+      }
+    }
+  }
+}
+
+// Helper: cohesive species-specific tail seen from behind in idle_back (#405)
+function drawBackTail(t, pal, cx, baseY, tailWag) {
+  const style = pal.style;
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
+  const STINGER = hex("#2b141a");
+
+  if (style === "wolf") {
+    // Bushy plumed tail centered on the back
+    t.ellipse(cx + tailWag, baseY + 5, 3.4, 4.0, SHADE);
+    t.ellipse(cx + tailWag, baseY + 4, 2.4, 2.8, BODY);
+    t.ellipse(cx + tailWag, baseY + 2, 1.8, 1.8, CREST);
+  } else if (style === "clockwork") {
+    // Curled brass squirrel tail rising from the lower back
+    t.ellipse(cx + tailWag, baseY + 5, 3.0, 3.2, SHADE);
+    t.ellipse(cx + tailWag, baseY + 2, 3.2, 3.2, BODY);
+    t.ellipse(cx + tailWag, baseY + 1, 1.8, 1.8, BELLY);
+    t.set(cx + tailWag, baseY + 4, ...SHADE);
+  } else if (style === "ram") {
+    t.ellipse(cx + tailWag, baseY + 6, 2.4, 2.2, BELLY);
+  } else if (style === "moonkin") {
+    t.ellipse(cx + tailWag, baseY + 6, 3.0, 2.0, WING);
+  } else if (style === "gryphon") {
+    // Curved tawny lion tail sweeping down & slightly aside with dark-brown WING tuft
+    t.rect(cx - 1, baseY + 4, 2, 2, BODY);
+    t.rect(cx - 1 + tailWag, baseY + 5, 2, 2, SHADE);
+    t.rect(cx + tailWag, baseY + 6, 2, 2, BODY);
+    // Dark-brown lion tuft
+    const tx = cx + 1 + tailWag * 2;
+    t.rect(tx - 1, baseY + 7, 3, 2, WING);
+    t.set(tx, baseY + 9, ...SHADE);
+  } else if (style === "wyvern") {
+    // Iconic arched scorpion tail curving up from behind!
+    t.rect(cx - 1, baseY + 4, 2, 2, SHADE);
+    t.rect(cx + 1 + tailWag, baseY + 3, 2, 2, BODY);
+    t.rect(cx + 2 + tailWag, baseY + 1, 2, 3, BODY);
+    t.rect(cx + 2 + tailWag, baseY - 2, 2, 3, SHADE);
+    t.rect(cx + 1 + tailWag, baseY - 4, 2, 2, BODY);
+    t.rect(cx - 1 + tailWag, baseY - 5, 3, 2, CREST);
+    t.set(cx - 1 + tailWag, baseY - 4, ...STINGER);
+    t.set(cx - 2 + tailWag, baseY - 4, ...STINGER);
+  } else if (style === "galestrider") {
+    // Twin sky-ribbon tail feathers fanning from the lower back with golden CREST tips
+    t.rect(cx - 3 + tailWag, baseY + 5, 2, 3, WING);
+    t.set(cx - 4 + tailWag, baseY + 7, ...BODY);
+    t.rect(cx - 4 + tailWag, baseY + 8, 2, 2, CREST);
+    t.rect(cx + 1 + tailWag, baseY + 5, 2, 3, WING);
+    t.set(cx + 3 + tailWag, baseY + 7, ...BODY);
+    t.rect(cx + 2 + tailWag, baseY + 8, 2, 2, CREST);
+  } else if (style === "raptor") {
+    // Tapered striped raptor tail curving down & slightly right
+    t.rect(cx - 1, baseY + 4, 2, 2, BODY);
+    t.rect(cx - 1 + tailWag, baseY + 6, 2, 2, CREST);
+    t.rect(cx + tailWag, baseY + 7, 2, 2, SHADE);
+    t.set(cx + 1 + tailWag * 2, baseY + 8, ...BODY);
+    t.set(cx + 1 + tailWag * 2, baseY + 9, ...CREST);
+  } else if (style === "whelpling") {
+    // Curved dragon tail with solid connected spade tip
+    t.rect(cx - 1, baseY + 4, 2, 2, BODY);
+    t.rect(cx - 1 + tailWag, baseY + 5, 2, 2, SHADE);
+    const sx = cx + tailWag * 2;
+    t.set(sx - 1, baseY + 7, ...CREST);
+    t.set(sx, baseY + 7, ...BEAK);
+    t.set(sx + 1, baseY + 7, ...CREST);
+    t.set(sx - 1, baseY + 8, ...CREST);
+    t.set(sx, baseY + 8, ...CREST);
+    t.set(sx + 1, baseY + 8, ...CREST);
+    t.set(sx, baseY + 9, ...CREST);
+  }
+}
+
 function drawPetFrame(pal, isAdult, row, frame, opts) {
   const t = new Canvas(32, 32);
   const OUTLINE = hex("#1b1626");
@@ -2401,53 +2813,7 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
   }
 
   // 1. Species-specific Tail (back layer)
-  if (style === "wyvern") {
-    // Curled scorpion stinger tail arching UP behind right shoulder!
-    t.line(cx + 5, baseY + 4, cx + 11, baseY + 1 + wag, SHADE);
-    t.line(cx + 11, baseY + 1 + wag, cx + 12, baseY - 5 + wag, BODY);
-    t.line(cx + 12, baseY - 5 + wag, cx + 9, baseY - 8 + wag, CREST);
-    t.rect(cx + 8, baseY - 9 + wag, 2, 2, hex("#2b141a")); // sharp stinger barb!
-  } else if (style === "whelpling") {
-    // Sweeping dragon tail with golden spade tip
-    t.line(cx + 5, baseY + 4, cx + 12, baseY + 2 + wag, SHADE);
-    t.line(cx + 5, baseY + 5, cx + 11, baseY + 3 + wag, BODY);
-    t.rect(cx + 11, baseY + wag, 3, 3, CREST);
-    t.set(cx + 13, baseY + 1 + wag, ...BEAK);
-  } else if (style === "raptor") {
-    // Long striped counterbalancing raptor tail
-    t.line(cx + 4, baseY + 4, cx + 12, baseY + 1 + wag, SHADE);
-    t.line(cx + 4, baseY + 5, cx + 12, baseY + 2 + wag, BODY);
-    t.set(cx + 8, baseY + 2 + wag, ...CREST);
-    t.set(cx + 11, baseY + 1 + wag, ...CREST);
-  } else if (style === "gryphon") {
-    // Tawny lion tail with dark tufted tip
-    t.line(cx + 5, baseY + 4, cx + 11, baseY + 1 + wag, SHADE);
-    t.ellipse(cx + 11, baseY + wag, 2, 2, WING);
-  } else if (style === "galestrider") {
-    // Two flowing golden-tipped sky-ribbon tail feathers
-    t.line(cx + 4, baseY + 4, cx + 12, baseY + 2 + wag, WING);
-    t.line(cx + 4, baseY + 5, cx + 11, baseY + 5 - wag, BODY);
-    t.rect(cx + 11, baseY + 1 + wag, 2, 2, CREST);
-    t.rect(cx + 10, baseY + 4 - wag, 2, 2, CREST);
-  } else if (style === "wolf") {
-    // Big bushy plumed Frostwolf tail curling up behind!
-    t.ellipse(cx + 9, baseY + 1 + wag, 3.5, 5, SHADE);
-    t.ellipse(cx + 9, baseY + wag, 2.5, 3.5, BODY);
-    t.ellipse(cx + 10, baseY - 2 + wag, 2, 2.5, CREST);
-  } else if (style === "clockwork") {
-    // Graceful curled S-curve mechanical squirrel tail arching up & over behind right side!
-    t.ellipse(cx + 7, baseY + 2 + wag, 3, 3.5, SHADE);
-    t.ellipse(cx + 9, baseY - 2 + wag, 3.2, 4, BODY);
-    t.ellipse(cx + 8, baseY - 6 + wag, 3.2, 3, BODY);
-    t.ellipse(cx + 7, baseY - 6 + wag, 1.8, 1.8, BELLY); // curled brass spiral tip
-    t.set(cx + 9, baseY - 2 + wag, ...SHADE); // tiny gear axle rivet on tail
-    // Compact curved brass wind-up key loop tucked at left hip (not a T-hammer!)
-    t.rect(cx - 8, baseY + 1, 3, 2, SHADE);
-    t.ellipse(cx - 10, baseY + 2, 2.2, 2.8, CREST);
-    t.set(cx - 10, baseY + 2, ...SHADE); // key bow cutout
-  } else if (style === "ram") {
-    t.ellipse(cx + 8, baseY + 3, 2, 2, BELLY);
-  }
+  drawFrontTail(t, pal, cx, baseY, wag);
 
   // 2. Species-specific Wings / Dorsal Fins (back layer)
   const wy = baseY + wingLift;
@@ -2955,31 +3321,7 @@ function drawPetSideWorkFrame(pal, isAdult, frame) {
 
   // Tail trailing left (balancing the swing)
   const tailWag = frame <= 1 ? 1 : -1;
-  if (pal.style === "wyvern") {
-    // Curled scorpion stinger tail arching up behind!
-    t.line(cx - 5, baseY + 4, cx - 10, baseY + 1 + tailWag, SHADE);
-    t.line(cx - 10, baseY + 1 + tailWag, cx - 11, baseY - 5 + tailWag, BODY);
-    t.line(cx - 11, baseY - 5 + tailWag, cx - 8, baseY - 7 + tailWag, CREST);
-    t.rect(cx - 8, baseY - 8 + tailWag, 2, 2, hex("#2b141a"));
-  } else if (pal.style === "whelpling" || pal.style === "raptor") {
-    t.line(cx - 5, baseY + 4, cx - 11, baseY + 1 + tailWag, SHADE);
-    t.line(cx - 5, baseY + 5, cx - 11, baseY + 2 + tailWag, BODY);
-    t.rect(cx - 12, baseY + tailWag, 3, 3, CREST);
-  } else if (pal.style === "gryphon" || pal.style === "galestrider") {
-    t.line(cx - 5, baseY + 4, cx - 10, baseY + 1 + tailWag, SHADE);
-    t.ellipse(cx - 11, baseY + 1 + tailWag, 2, 2, CREST);
-  } else if (pal.style === "moonkin" || pal.style === "ram") {
-    t.ellipse(cx - 7, baseY + 4, 3, 2, pal.style === "ram" ? BELLY : WING);
-  } else if (pal.style === "wolf" || pal.style === "clockwork") {
-    t.ellipse(cx - 9, baseY + 1 + tailWag, 3, 4, pal.style === "wolf" ? SHADE : BODY);
-    t.ellipse(cx - 10, baseY + tailWag, 2, 2, CREST);
-  } else if (pal.style === "murloc") {
-    // Murloc dorsal fin ridge along the back-left
-    const spineCount = isAdult ? 4 : 3;
-    for (let s = 0; s < spineCount; s++) {
-      t.rect(cx - 7 + s, baseY - 4 + s * 2, 3, 2, WING);
-    }
-  }
+  drawSideTail(t, pal, isAdult, cx, baseY, tailWag, "work");
 
   // Far-side wing tucked behind back (lifts on wind-up)
   if (pal.winged) {
@@ -3182,29 +3524,7 @@ function drawPetSideWalkFrame(pal, isAdult, frame) {
   t.ellipse(15, 29, isAdult ? 8 : 6.5, 2, [20, 16, 30, 85]);
 
   // Trailing tail left
-  if (pal.style === "wyvern") {
-    t.line(cx - 5, baseY + 3, cx - 10, baseY + 1 + tailWag, SHADE);
-    t.line(cx - 10, baseY + 1 + tailWag, cx - 11, baseY - 5 + tailWag, BODY);
-    t.line(cx - 11, baseY - 5 + tailWag, cx - 8, baseY - 7 + tailWag, CREST);
-    t.rect(cx - 8, baseY - 8 + tailWag, 2, 2, hex("#2b141a"));
-  } else if (pal.style === "whelpling" || pal.style === "raptor") {
-    t.line(cx - 5, baseY + 3, cx - 11, baseY + 1 + tailWag, SHADE);
-    t.line(cx - 5, baseY + 4, cx - 11, baseY + 2 + tailWag, BODY);
-    t.rect(cx - 12, baseY + tailWag, 3, 3, CREST);
-  } else if (pal.style === "gryphon" || pal.style === "galestrider") {
-    t.line(cx - 5, baseY + 3, cx - 10, baseY + 1 + tailWag, SHADE);
-    t.ellipse(cx - 11, baseY + 1 + tailWag, 2, 2, CREST);
-  } else if (pal.style === "moonkin" || pal.style === "ram") {
-    t.ellipse(cx - 7, baseY + 3, 3, 2, pal.style === "ram" ? BELLY : WING);
-  } else if (pal.style === "wolf" || pal.style === "clockwork") {
-    t.ellipse(cx - 9, baseY + 1 + tailWag, 3, 4, pal.style === "wolf" ? SHADE : BODY);
-    t.ellipse(cx - 10, baseY + tailWag, 2, 2, CREST);
-  } else if (pal.style === "murloc") {
-    const spineCount = isAdult ? 4 : 3;
-    for (let s = 0; s < spineCount; s++) {
-      t.rect(cx - 7 + s, baseY - 4 + s * 2, 3, 2, WING);
-    }
-  }
+  drawSideTail(t, pal, isAdult, cx, baseY, tailWag, "walk");
 
   // Tucked wing bobbing with stride
   if (pal.winged) {
@@ -3247,23 +3567,7 @@ function drawPetSideSitFrame(pal, isAdult, frame) {
   t.ellipse(15, 29, isAdult ? 9.5 : 7.5, 2, [20, 16, 30, 85]);
 
   // Relaxed tail curled along the ground left
-  if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor") {
-    t.line(cx - 5, baseY + 4, cx - 11, baseY + 5, SHADE);
-    t.line(cx - 5, baseY + 5, cx - 10, baseY + 6, BODY);
-    t.rect(cx - 12, baseY + 4, 3, 2, CREST);
-  } else if (pal.style === "gryphon" || pal.style === "galestrider") {
-    t.line(cx - 5, baseY + 4, cx - 10, baseY + 5, SHADE);
-    t.ellipse(cx - 11, baseY + 5, 2, 2, CREST);
-  } else if (pal.style === "moonkin" || pal.style === "ram") {
-    t.ellipse(cx - 7, baseY + 4, 3, 2, pal.style === "ram" ? BELLY : WING);
-  } else if (pal.style === "wolf" || pal.style === "clockwork") {
-    t.ellipse(cx - 9, baseY + 3, 3, 3, pal.style === "wolf" ? SHADE : BODY);
-    t.ellipse(cx - 10, baseY + 2, 2, 2, CREST);
-  } else if (pal.style === "murloc") {
-    for (let s = 0; s < (isAdult ? 4 : 3); s++) {
-      t.rect(cx - 7 + s, baseY - 2 + s * 2, 3, 2, WING);
-    }
-  }
+  drawSideTail(t, pal, isAdult, cx, baseY, 0, "sit");
 
   // Folded cozy wing
   if (pal.winged) {
@@ -3304,32 +3608,8 @@ function drawPetSideFlyFrame(pal, isAdult, frame) {
   const baseY = 18 + bobY;
   const isBird = (pal.style === "galestrider" || pal.style === "gryphon");
 
-  // Streaming horizontal tail left (fanned feathered plumes for birds so they never read as a fish tail, #382)
-  if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor" || pal.style === "onyxian") {
-    t.line(cx - 5, baseY + 1, cx - 11, baseY + tailWave, SHADE);
-    t.line(cx - 5, baseY + 2, cx - 11, baseY + 1 + tailWave, BODY);
-    t.rect(cx - 12, baseY + tailWave, 3, 3, CREST);
-  } else if (isBird) {
-    // 3-feather fanned tail plumes sweeping backward-up and backward-down
-    t.line(cx - 5, baseY - 1, cx - 11, baseY - 3 + tailWave, WING);
-    t.line(cx - 5, baseY, cx - 12, baseY - 2 + tailWave, CREST);
-    t.line(cx - 5, baseY + 1, cx - 11, baseY + 1 + tailWave, BODY);
-    t.line(cx - 5, baseY + 2, cx - 10, baseY + 3 + tailWave, SHADE);
-    t.rect(cx - 12, baseY - 3 + tailWave, 2, 2, CREST);
-    t.rect(cx - 11, baseY + tailWave, 2, 2, WING);
-  } else if (pal.style === "moonkin" || pal.style === "ram") {
-    t.ellipse(cx - 7, baseY + 1 + tailWave, 3, 2, pal.style === "ram" ? BELLY : WING);
-  } else if (pal.style === "wolf" || pal.style === "clockwork") {
-    t.ellipse(cx - 9, baseY + tailWave, 3, 3, pal.style === "wolf" ? SHADE : BODY);
-    t.ellipse(cx - 10, baseY + tailWave, 2, 2, CREST);
-  } else if (pal.style === "murloc") {
-    // Murloc kicking webbed feet & dorsal fin streaming horizontally!
-    t.rect(cx - 10, baseY + 1 + tailWave, 4, 2, SHADE);
-    t.rect(cx - 9, baseY + 3 - tailWave, 4, 2, SHADE);
-    for (let s = 0; s < (isAdult ? 4 : 3); s++) {
-      t.rect(cx - 5 + s * 3, baseY - 5, 2, 3, WING);
-    }
-  }
+  // Streaming horizontal tail left
+  drawSideTail(t, pal, isAdult, cx, baseY, tailWave, "fly");
 
   // Far-side wing sweeping visibly above the back for winged species
   if (pal.winged) {
@@ -3467,17 +3747,7 @@ function drawPetBackFrame(pal, isAdult, frame) {
 
   // Species tail seen prominently from behind
   const tailWag = (frame === 1) ? 1 : (frame === 3 ? -1 : 0);
-  if (style === "wolf" || style === "clockwork") {
-    t.ellipse(cx + tailWag, baseY + 6, 3.2, 3.6, WING);
-    t.ellipse(cx + tailWag, baseY + 5, 1.8, 2.0, BELLY);
-  } else if (style === "ram") {
-    t.ellipse(cx + tailWag, baseY + 6, 2.4, 2.2, BELLY);
-  } else if (style === "gryphon" || style === "wyvern" || style === "raptor" || style === "whelpling" || style === "onyxian") {
-    t.rect(cx - 1 + tailWag, baseY + 5, 2, 5, SHADE);
-    t.rect(cx - 1 + tailWag * 2, baseY + 8, 3, 2, CREST);
-  } else if (style === "gnoll" || style === "corehound") {
-    t.rect(cx - 1 + tailWag, baseY + 5, 3, 3, CREST);
-  }
+  drawBackTail(t, pal, cx, baseY, tailWag);
 
   // Back of head (no eyes/mouth — clean back silhouette + ears/horns/crest)
   const headY = baseY - (isAdult ? 6 : 5);
@@ -3671,49 +3941,9 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
   t.ellipse(16, 29, shadowRx, 2, [20, 16, 30, 85]);
 
   // 1. Dynamic dancing tail (back layer)
-  const tailSwing = (frame === 0) ? -3 : (frame === 1 ? 0 : (frame === 2 ? 3 : 0));
-  if (style === "wyvern") {
-    // Whipping scorpion tail snapping high left/right!
-    const side = (frame < 2) ? 1 : -1;
-    t.line(cx + side * 4, baseY + 3, cx + side * 11, baseY - 2, SHADE);
-    t.line(cx + side * 11, baseY - 2, cx + side * 10, baseY - 8, BODY);
-    t.rect(cx + side * 8, baseY - 10, 3, 2, CREST);
-    t.rect(cx + side * 7, baseY - 11, 2, 2, hex("#2b141a"));
-  } else if (style === "whelpling" || style === "onyxian" || style === "raptor") {
-    t.line(cx + 4, baseY + 5, cx + 11, baseY + 2 + tailSwing, SHADE);
-    t.line(cx + 4, baseY + 4, cx + 12, baseY + 1 + tailSwing, BODY);
-    t.rect(cx + 11, baseY + tailSwing, 3, 3, CREST);
-  } else if (style === "gryphon") {
-    t.line(cx + 5, baseY + 4, cx + 11, baseY + tailSwing, SHADE);
-    t.ellipse(cx + 11, baseY - 1 + tailSwing, 2, 2, WING);
-  } else if (style === "galestrider") {
-    // Swirling sky-blue wind ribbons whipping around the twirling chick!
-    const ribbon = hex("#9be7ff");
-    t.line(cx - 11, baseY + 4 - (frame % 2) * 2, cx + 11, baseY + 1 + (frame % 2) * 2, ribbon);
-    t.line(cx - 10, baseY - 1 + (frame % 2) * 2, cx + 10, baseY - 3 - (frame % 2) * 2, WHITE);
-    t.rect(cx + 10, baseY + 2 + tailSwing, 2, 2, CREST);
-  } else if (style === "wolf") {
-    // Wagging / chasing bushy tail flipping sides!
-    const side = (frame === 1 || frame === 2) ? -1 : 1;
-    t.ellipse(cx + side * 9, baseY + 1, 3.5, 5, SHADE);
-    t.ellipse(cx + side * 9, baseY, 2.5, 3.5, BODY);
-    t.ellipse(cx + side * 10, baseY - 2, 2, 2.5, CREST);
-  } else if (style === "clockwork") {
-    // Mechanical squirrel tail + spinning brass wind-up key!
-    t.ellipse(cx + 8, baseY - 2, 3, 4, BODY);
-    t.ellipse(cx + 8, baseY - 6, 2.8, 2.8, BODY);
-    t.ellipse(cx + 7, baseY - 6, 1.5, 1.5, BELLY);
-    // Spinning wind-up key toggling vertical/horizontal
-    if (frame % 2 === 0) {
-      t.rect(cx - 11, baseY - 1, 4, 2, CREST);
-      t.rect(cx - 12, baseY - 3, 2, 6, CREST);
-    } else {
-      t.rect(cx - 11, baseY - 1, 4, 2, CREST);
-      t.rect(cx - 12, baseY - 1, 2, 2, WHITE);
-    }
-  } else if (style === "ram") {
-    t.ellipse(cx + 8, baseY + 3 + (frame % 2), 2, 2, BELLY);
-  }
+  const tailSwing = (frame === 0) ? -2 : (frame === 1 ? 0 : (frame === 2 ? 2 : 0));
+  const danceSide = (style === "wyvern" && frame >= 2) || (style === "wolf" && (frame === 1 || frame === 2)) ? -1 : 1;
+  drawFrontTail(t, pal, cx, baseY, style === "wyvern" || style === "wolf" ? 0 : tailSwing, { dir: danceSide, dance: true, frame });
 
   // 2. Species-specific Wings / Arms / Props (back/side layer)
   if (style === "duskbat") {
