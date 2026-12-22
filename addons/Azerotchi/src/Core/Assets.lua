@@ -71,6 +71,7 @@ Assets.ANIM_ROWS = {
     walk_side = 9,
     sit_side = 10,
     fly_side = 11,
+    idle_back = 12,
 }
 
 -- Cell index (0..49) in overlays.tga (4x16 grid of 32x32).
@@ -131,6 +132,7 @@ Assets.OVERLAY_CELLS = {
     tumbleweed = 52,
     portal_1 = 53,
     portal_2 = 54,
+    rotate_arrow = 55,
 }
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
@@ -619,17 +621,17 @@ function Assets.GetBackdropTexCoords(backdropId)
 end
 
 ---Returns texture path and UV texcoords for a 32x32 wearable cosmetic (cosmetics.tga or starter combat gear in overlays.tga).
----When `isSide` is true and the cosmetic has a side-profile sprite (cells 32..43 = cell + 32), resolves the side-profile cell;
----when `flipX` is true, mirrors UVs horizontally so hats/scarves face left when roaming left (#356).
+---`isSideOrView` accepts `true` / `"side"` (side-profile cells 32..43), `"back"` (back-view cells 44..55),
+---or `false` / `nil` / `"front"` (front cells 0..11). When `flipX` is true, mirrors UVs horizontally (#356, #365).
 ---@param cosmeticId? AzerotchiCosmeticId
----@param isSide? boolean
+---@param isSideOrView? boolean|"front"|"side"|"back"
 ---@param flipX? boolean
 ---@return string? texture
 ---@return number u1
 ---@return number u2
 ---@return number v1
 ---@return number v2
-function Assets.GetCosmeticTexCoords(cosmeticId, isSide, flipX)
+function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
     local def = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(cosmeticId) or nil
     if not def then
         return nil, 0, 1, 0, 1
@@ -645,7 +647,13 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSide, flipX)
         return nil, 0, 1, 0, 1
     end
     local idx = def.cell
-    if isSide then
+    if isSideOrView == "back" then
+        if type(def.backCell) == "number" then
+            idx = def.backCell
+        elseif idx >= 0 and idx <= 11 then
+            idx = idx + 44
+        end
+    elseif isSideOrView == true or isSideOrView == "side" then
         if type(def.sideCell) == "number" then
             idx = def.sideCell
         elseif idx >= 0 and idx <= 11 then

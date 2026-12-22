@@ -6,7 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Rotatable Wardrobe Preview & Back-View Sprites** (`art/generate_assets.mjs`, `Species/*/sprite.tga`, `Textures/cosmetics.tga`, `Core/Assets.lua`, `UI/WardrobeUI.lua`, `Types.lua`): added `idle_back` (row `12`) back-facing sprites for all 15 companion species, 12 back-view wearable cosmetic sprites (`cells 44..55` in `cosmetics.tga`), Dressing Room-style `<` / `>` rotation controls (plus click-to-rotate) on the Wardrobe preview stage (`front → right → back → left`), and a live idle/bob preview animation (#365).
+
 ### Fixed
+- **Galestrider Chick Feathered Head Crest** (`art/generate_assets.mjs`, `Species/galestrider/sprite.tga`): reshaped the Baby and Adult Galestrider Chick head crest (front, side-profile, and back views) from a boxy rectangle into tapered, sweeping feathered wind-plumes (#366).
 - **Shell-Only Campfire & Scene Props While Roaming** (`UI/RoamUI.lua`): prevented roaming companions from mirroring shell-viewport diorama scenes (`overlayMode == "scene"` — campfire, food/water bowls, crafting/gathering props) onto UI perches when leaving the shell, during `TriggerReaction`, or on `Step` re-sync, while restoring them cleanly when returning to the shell (#350).
 - **Wardrobe-Only Holiday Hats** (`Core/Animator.lua`): removed the legacy automatic holiday hat fallback so companions never have seasonal hats (such as the Winter Veil Santa Hat) popped onto them automatically during holidays or across roam portals — holiday wearables are now equipped strictly through the **Companion Wardrobe** (#351).
 - **Bunny-Hopping Falling Panic & Temporary Buffs on Death** (`World/Hooks.lua`, `Core/Sim.lua`, `Types.lua`): raised `Hooks.FALL_PANIC_MIN_SECONDS` from `1.2s` to `2.2s`, hooked `JumpOrAscendStart` (`Hooks.OnJumpInput`) so frame-perfect back-to-back bunny-hops reset the airborne timer instead of accumulating into a false panic, and guarded `IsFlying()` / `IsSwimming()` (#345). Added `Sim.ClearTemporaryBuffs(pet, now)` called on `PLAYER_DEAD` so temporary companion buffs like *Toasty Egg* clear immediately on player death (while keeping care cooldowns and *Annoyed* state intact) (#344).

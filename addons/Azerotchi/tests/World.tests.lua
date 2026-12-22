@@ -3338,6 +3338,41 @@ return function(T)
                 T.assertTrue(wf._previewCosTex.shown, "Casual preview shows equipped casual cosmetic")
                 ns.WardrobeUI.SetMode("combat")
                 T.assertFalse(wf._previewCosTex.shown, "Combat preview hides cosmetic when Combat is None (no fallback to Casual)")
+
+                -- Rotatable Wardrobe preview (#365): cycles front -> right -> back -> left, resets on reopen/pet switch, hides for eggs
+                T.assertEqual(ns.Assets.ANIM_ROWS.idle_back, 12, "idle_back occupies row 12 in species sprite sheets")
+                local _, _, _, bv1, bv2 = ns.Assets.GetPetTexCoords("galestrider", "adult", "idle_back", 1, false)
+                T.assertEqual(bv1, 12 / 16, "idle_back v1 matches row 12")
+                T.assertEqual(bv2, 13 / 16, "idle_back v2 matches row 12")
+                local _, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("dungeon_crown", "back", false)
+                T.assertEqual(cu1, (49 % 4) / 4, "back-view cosmetic resolves cell 49 (5 + 44) u1")
+                T.assertEqual(cu2, ((49 % 4) + 1) / 4, "back-view cosmetic resolves cell 49 u2")
+                T.assertEqual(cv1, math.floor(49 / 4) / 16, "back-view cosmetic resolves cell 49 v1")
+                T.assertEqual(cv2, (math.floor(49 / 4) + 1) / 16, "back-view cosmetic resolves cell 49 v2")
+
+                ns.WardrobeUI.SetMode("casual")
+                T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "front", "preview starts facing front")
+                T.assertTrue(wf._rotateLeftBtn.shown and wf._rotateRightBtn.shown, "rotation buttons visible for adult pet")
+                ns.WardrobeUI.RotatePreview(1)
+                T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "right", "rotates to right profile")
+                ns.WardrobeUI.RotatePreview(1)
+                T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "back", "rotates to back view")
+                ns.WardrobeUI.RotatePreview(1)
+                T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "left", "rotates to left profile")
+                ns.WardrobeUI.RotatePreview(1)
+                T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "front", "wraps back to front")
+                ns.WardrobeUI.RotatePreview(-1)
+                T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "left", "reverse rotation steps to left")
+                ns.WardrobeUI.StepPreview(0.4)
+                ns.WardrobeUI.Show()
+                T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "front", "reopening Wardrobe resets preview angle to front")
+
+                -- Eggs hide rotation buttons and stay locked to front
+                pet.stage = "egg"
+                ns.WardrobeUI.Refresh()
+                T.assertFalse(wf._rotateLeftBtn.shown or wf._rotateRightBtn.shown, "rotation buttons hidden for unhatched eggs")
+                ns.WardrobeUI.RotatePreview(1)
+                T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "front", "egg preview stays at front")
             end,
         },
     })
