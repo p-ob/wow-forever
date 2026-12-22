@@ -88,7 +88,7 @@ local function buildWelcomeFrame()
     local bullets = {
         {
             head = "1. Adopt an Egg",
-            desc = "Pick from 11 starter species or a random Mystery Egg. Each character can raise up to 3 companions.",
+            desc = "Pick from 9 starter species or a random Mystery Egg.",
         },
         {
             head = "2. Adventure to Grow",
@@ -96,7 +96,7 @@ local function buildWelcomeFrame()
         },
         {
             head = "3. Easy Care & Roaming",
-            desc = "Feed, pet, or nap anytime (pets never die), let them roam your UI, or right-click the shell for menus.",
+            desc = "Feed, pet, or nap anytime, let them roam your UI, or right-click the shell for menus.",
         },
     }
 

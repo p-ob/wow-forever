@@ -422,7 +422,7 @@ local function createPetRow(parent, y)
         if GameTooltip and snap then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText("Let " .. tostring(snap.name) .. " Go...", 1.0, 0.45, 0.40)
-            GameTooltip:AddLine("Release this companion (asks for confirmation).", 0.88, 0.88, 0.88, true)
+            GameTooltip:AddLine("Release this companion.", 0.88, 0.88, 0.88, true)
             GameTooltip:Show()
         end
     end)
@@ -756,8 +756,8 @@ function MenagerieUI.Init()
         local maxPerChar = ns.Store.MAX_PETS_PER_CHAR or 3
         if GameTooltip and #ns.Store.ListPets() >= maxPerChar then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText("Character Companion Slots Full (" .. tostring(maxPerChar) .. " / " .. tostring(maxPerChar) .. ")", 1.0, 0.50, 0.42)
-            GameTooltip:AddLine("Each character can raise up to " .. tostring(maxPerChar) .. " companions (1 Active + " .. tostring(maxPerChar - 1) .. " in Daycare).\nLet a companion go (×) in Daycare to adopt a new egg.", 0.90, 0.90, 0.90, true)
+            GameTooltip:SetText("Companion Slots Full (" .. tostring(maxPerChar) .. " / " .. tostring(maxPerChar) .. ")", 1.0, 0.50, 0.42)
+            GameTooltip:AddLine("Let a companion go in Daycare to adopt a new egg.", 0.90, 0.90, 0.90, true)
             GameTooltip:Show()
         end
     end)

@@ -218,7 +218,7 @@ local function showCareButtonTooltip(btn)
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
     if btn._disabled then
         GameTooltip:SetText("Egg Stage", 1, 0.88, 0.45)
-        GameTooltip:AddLine("Hatch by questing or adventuring. Basic Campfire: 2x speed.", 0.9, 0.93, 0.98, true)
+        GameTooltip:AddLine("Hatch by questing or adventuring.", 0.9, 0.93, 0.98, true)
     else
         GameTooltip:SetText(btn._tooltipTitle or "", 1, 0.88, 0.45)
         GameTooltip:AddLine(btn._tooltipBody or "", 0.9, 0.93, 0.98, true)
@@ -617,8 +617,6 @@ local function showShellTooltip(owner)
         if ns.Sim.IsIncubating(pet, now) then
             local remMin = math.max(1, math.ceil(ns.Sim.GetIncubationRemaining(pet, now) / 60))
             GameTooltip:AddLine(string.format("Toasty Egg: 2x hatch speed (%dm remaining)", remMin), 1.0, 0.72, 0.30, true)
-        else
-            GameTooltip:AddLine("Basic Campfire: 2x hatch speed", 0.70, 0.76, 0.84, true)
         end
     elseif pet.stage == "baby" then
         GameTooltip:AddLine(string.format("Growth to Adult: %d%% (%d / %d XP)", pct, math.floor(prog), target), 0.72, 0.90, 1.0, true)
