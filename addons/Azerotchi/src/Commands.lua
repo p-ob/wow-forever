@@ -38,7 +38,7 @@ end
 local function printStatus()
     local pet = ns.Store.GetActivePet()
     if not pet then
-        ns.Print("No active companion yet! Click Adopt an Egg on your shell to get started.")
+        ns.Print("No active companion yet! Type /tchi show to open your shell, then click Adopt an Egg.")
         return
     end
 

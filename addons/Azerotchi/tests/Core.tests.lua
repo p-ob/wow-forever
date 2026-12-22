@@ -86,7 +86,10 @@ return function(T)
         {
             name = "locks Whelpling (all_grown_up) and Murloc (salty_sidekick) until unlocked while preserving existing owners (#392)",
             fn = function()
-                local ns = loadAzerotchi({ now = 12000 })
+                local ns, env = loadAzerotchi({ now = 12000 })
+                ns.AdoptionUI.Init()
+                ns.MilestonesUI.Init()
+
                 T.assertFalse(ns.Store.IsSpeciesUnlocked("whelpling"), "whelpling starts locked")
                 T.assertFalse(ns.Store.IsSpeciesUnlocked("murloc"), "murloc starts locked")
                 local wBlocked, wErr = ns.Store.AdoptEgg("whelpling", "Ember", 12000)
@@ -96,11 +99,67 @@ return function(T)
                 T.assertEqual(mBlocked, nil, "cannot adopt locked murloc")
                 T.assertEqual(mErr, "species_locked", "murloc rejection reason is species_locked")
 
-                -- Unlocking all_grown_up unlocks Whelpling; unlocking salty_sidekick unlocks Murloc
+                -- AdoptionUI tooltip calls locked Whelpling "Rare Companion (Locked)" (not Boss Companion) and Hogger "Rare Boss Companion (Locked)"
+                ns.AdoptionUI.Show()
+                local af = _G.AzerotchiAdoptionFrame
+                local tipLines = {}
+                _G.GameTooltip = {
+                    SetOwner = function() tipLines = {} end,
+                    SetText = function(_, txt) tipLines[#tipLines + 1] = txt end,
+                    AddLine = function(_, txt) tipLines[#tipLines + 1] = txt end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+                local function inspectAdoptionTooltip(speciesId)
+                    for offset = 0, 12 do
+                        ns.AdoptionUI.SetScrollOffset(offset)
+                        for i = 1, #af._speciesRows do
+                            local r = af._speciesRows[i]
+                            if r.choice == speciesId then
+                                r.button.scripts.OnEnter(r.button)
+                                return table.concat(tipLines, "\n")
+                            end
+                        end
+                    end
+                    return ""
+                end
+                local whelpTip = inspectAdoptionTooltip("whelpling")
+                T.assertTrue(string.find(whelpTip, "Rare Companion (Locked)", 1, true) ~= nil, "locked whelpling tooltip uses Rare Companion label")
+                T.assertTrue(string.find(whelpTip, "Boss Companion", 1, true) == nil, "locked whelpling tooltip does not claim Boss Companion")
+                local gnollTip = inspectAdoptionTooltip("gnoll")
+                T.assertTrue(string.find(gnollTip, "Rare Boss Companion (Locked)", 1, true) ~= nil, "locked boss companion tooltip preserves Boss Companion label")
+
+                -- Earning all_grown_up via EvaluateAll announces both Wardrobe cosmetic and Adoption companion separately
                 local starter = ns.Store.AdoptEgg("gryphon", "Sky", 12000)
-                ns.Store.UnlockMilestone("all_grown_up", starter, 12010)
+                starter.stage = "adult"
+                for i = #env.printed, 1, -1 do env.printed[i] = nil end
+                ns.Milestones.EvaluateAll(starter, 12010)
                 T.assertTrue(ns.Store.IsSpeciesUnlocked("whelpling"), "all_grown_up unlocks whelpling")
                 T.assertFalse(ns.Store.IsSpeciesUnlocked("murloc"), "murloc still locked until salty_sidekick")
+                local joinedPrint = table.concat(env.printed, "\n")
+                T.assertTrue(string.find(joinedPrint, "Golden Laurel Wreath|r in Wardrobe", 1, true) ~= nil, "all_grown_up chat places cosmetic in Wardrobe")
+                T.assertTrue(string.find(joinedPrint, "Whelpling|r in Adoption", 1, true) ~= nil, "all_grown_up chat places Whelpling in Adoption")
+
+                -- MilestonesUI row and tooltip show both cosmetic and companion rewards for all_grown_up
+                ns.MilestonesUI.Show()
+                local mf = _G.AzerotchiMilestonesFrame
+                local foundAllGrownUp = false
+                for i = 1, #mf._rows do
+                    local row = mf._rows[i]
+                    if row.def and row.def.id == "all_grown_up" then
+                        foundAllGrownUp = true
+                        local subTxt = row.subFS.text or ""
+                        T.assertTrue(string.find(subTxt, "Golden Laurel Wreath", 1, true) ~= nil, "MilestonesUI row shows cosmetic reward")
+                        T.assertTrue(string.find(subTxt, "Whelpling", 1, true) ~= nil, "MilestonesUI row shows companion reward")
+                        row.btn.scripts.OnEnter(row.btn)
+                        local mTip = table.concat(tipLines, "\n")
+                        T.assertTrue(string.find(mTip, "Wardrobe Cosmetic Reward:", 1, true) ~= nil, "MilestonesUI tooltip shows Wardrobe Cosmetic Reward")
+                        T.assertTrue(string.find(mTip, "Companion Reward:", 1, true) ~= nil, "MilestonesUI tooltip shows Companion Reward")
+                        break
+                    end
+                end
+                T.assertTrue(foundAllGrownUp, "all_grown_up visible in MilestonesUI")
+
                 local whelp = ns.Store.AdoptEgg("whelpling", "Ember", 12015)
                 T.assertNotNil(whelp, "can adopt whelpling once unlocked")
 
@@ -491,7 +550,12 @@ return function(T)
                 -- /tchi status prints friendly UI hint when no companion is adopted, and live stats when adopted
                 clearPrinted()
                 ns.Commands.Handle("status")
-                T.assertTrue(#env.printed >= 1 and string.find(env.printed[1], "Adopt an Egg", 1, true) ~= nil, "empty status points to Adopt an Egg UI")
+                T.assertTrue(
+                    #env.printed >= 1
+                        and string.find(env.printed[1], "/tchi show", 1, true) ~= nil
+                        and string.find(env.printed[1], "Adopt an Egg", 1, true) ~= nil,
+                    "empty status tells player how to show the shell and click Adopt an Egg"
+                )
 
                 local pet = ns.Store.AdoptEgg("gryphon", "Pip", 20000)
                 pet.growthXP = ns.Sim.STAGE_BABY_XP - 5

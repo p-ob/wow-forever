@@ -3061,7 +3061,8 @@ return function(T)
                 nsR.Hooks.HandleEvent("ENCOUNTER_END", finalBossId, "Final Boss", 1, 5, 1)
                 T.assertEqual(eggPet.stats.bosses, bossesBefore + 1, "final dungeon boss increments bosses stat")
 
-                -- 4) Released Adult companions still count toward Menagerie Keeper via all_grown_up history
+                -- 4) Released Adult companions (including unlockable species like Whelpling) still count toward Menagerie Keeper,
+                -- while Gotta Hatch 'Em All only counts the 9 starter species
                 eggPet.stage = "adult"
                 nsR.Milestones.EvaluateAll(eggPet, 5100)
                 nsR.Store.ReleasePet(eggPet.id, 5110)
@@ -3069,10 +3070,12 @@ return function(T)
                 p2.stage = "adult"
                 nsR.Milestones.EvaluateAll(p2, 5130)
                 nsR.Store.ReleasePet(p2.id, 5140)
-                local p3 = nsR.Store.AdoptEgg("moonkin", "Hooty", 5150)
+                local p3 = nsR.Store.AdoptEgg("whelpling", "Ember", 5150)
                 p3.stage = "adult"
                 nsR.Milestones.EvaluateAll(p3, 5160)
-                T.assertTrue(nsR.Store.IsMilestoneUnlocked("menagerie_keeper"), "Menagerie Keeper preserves released Adult species via all_grown_up history")
+                T.assertTrue(nsR.Store.IsMilestoneUnlocked("menagerie_keeper"), "Menagerie Keeper counts unlockable species and preserves released Adults via all_grown_up history")
+                local fullCur = nsR.Milestones.GetProgress(nsR.Milestones.Get("full_menagerie"), p3)
+                T.assertEqual(fullCur, 2, "Gotta Hatch 'Em All counts only the 2 starter Adults, not unlockable Whelpling")
             end,
         },
         {

@@ -47,15 +47,16 @@ function Milestones.FormatNumber(n)
     return out
 end
 
----Counts distinct starter species raised to Adult across both retained companions and persistent `all_grown_up` history.
+---Counts distinct species raised to Adult across both retained companions and persistent `all_grown_up` history.
+---@param starterOnly? boolean When true, only counts starter species (excludes unlockable species).
 ---@return integer
-local function countAccountAdultSpecies()
+local function countAccountAdultSpecies(starterOnly)
     local seen = {}
     local count = 0
     local function mark(sp)
         if type(sp) == "string" and sp ~= "" and sp ~= "mystery" and not seen[sp] then
             local spInfo = ns.Species and ns.Species.Get(sp)
-            if spInfo and not spInfo.unlockMilestoneId then
+            if spInfo and (not starterOnly or not spInfo.unlockMilestoneId) then
                 seen[sp] = true
                 count = count + 1
             end
@@ -726,7 +727,9 @@ Milestones.CATALOG = {
         desc = "Raise 3 different species to Adult across your account.",
         target = 3,
         iconOverlay = "star",
-        evaluator = countAccountAdultSpecies,
+        evaluator = function()
+            return countAccountAdultSpecies(false)
+        end,
     },
     {
         id = "master_of_arms",
@@ -891,7 +894,9 @@ Milestones.CATALOG = {
         desc = "Raise all 9 starter species to Adult across your account.",
         target = 9,
         iconOverlay = "badge_egg",
-        evaluator = countAccountAdultSpecies,
+        evaluator = function()
+            return countAccountAdultSpecies(true)
+        end,
     },
 }
 
@@ -1047,12 +1052,16 @@ local function tryAward(milestoneDef, pet, now)
     local newlyForChar, newlyForAccount = ns.Store.UnlockMilestone(milestoneDef.id, pet, ts)
     if newlyForChar then
         local rar = Milestones.GetRarityDef(milestoneDef)
-        local hasReward = milestoneDef.cosmetic ~= nil
         local rewardSpecies = milestoneDef.rewardSpeciesId and ns.Species and ns.Species.Get and ns.Species.Get(milestoneDef.rewardSpeciesId) or nil
-        local rewardName = hasReward and milestoneDef.cosmetic.name or (rewardSpecies and rewardSpecies.name or nil)
         local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
-        local coloredReward = rewardName and ("|c" .. rar.hex .. rewardName .. "|r") or nil
-        local rewardWhere = rewardSpecies and " in Adoption" or " in Wardrobe"
+        local rewardParts = {}
+        if milestoneDef.cosmetic then
+            rewardParts[#rewardParts + 1] = "|c" .. rar.hex .. milestoneDef.cosmetic.name .. "|r in Wardrobe"
+        end
+        if rewardSpecies then
+            rewardParts[#rewardParts + 1] = "|c" .. rar.hex .. rewardSpecies.name .. "|r in Adoption"
+        end
+        local rewardSummary = (#rewardParts > 0) and table.concat(rewardParts, " and ") or nil
         local secretPrefix = milestoneDef.hidden and "Secret " or ""
         local logVerb = milestoneDef.hidden and "Discovered " or "Earned "
         local bang = (milestoneDef.name:sub(-1) == "!") and "" or "!"
@@ -1060,15 +1069,15 @@ local function tryAward(milestoneDef, pet, now)
             pet,
             "milestone",
             logVerb .. secretPrefix .. "Milestone: " .. coloredName .. bang,
-            coloredReward and ("Unlocked " .. coloredReward .. rewardWhere) or milestoneDef.desc,
+            rewardSummary and ("Unlocked " .. rewardSummary) or milestoneDef.desc,
             ts
         )
         if newlyForAccount then
             local verb = milestoneDef.hidden and "discovered" or "unlocked"
-            if coloredReward then
+            if rewardSummary then
                 ns.Print(
-                    secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. bang .. " "
-                        .. coloredReward .. " unlocked" .. rewardWhere .. "."
+                    secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. bang .. " Unlocked "
+                        .. rewardSummary .. "."
                 )
             else
                 ns.Print(secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. "!")
