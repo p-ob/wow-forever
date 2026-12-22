@@ -107,7 +107,8 @@ local function showRowTooltip(entry)
     if def.cosmetic then
         local rewardKind = (def.cosmetic.slot == "shell") and "Shell Finish" or "Wardrobe Cosmetic"
         GameTooltip:AddLine(rewardKind .. " Reward: |c" .. rar.hex .. def.cosmetic.name .. "|r", 0.96, 0.86, 0.58, true)
-    elseif def.rewardSpeciesId and ns.Species and ns.Species.Get then
+    end
+    if def.rewardSpeciesId and ns.Species and ns.Species.Get then
         local sp = ns.Species.Get(def.rewardSpeciesId)
         if sp then
             GameTooltip:AddLine("Companion Reward: |c" .. rar.hex .. sp.name .. "|r", 0.96, 0.86, 0.58, true)
@@ -429,15 +430,17 @@ function MilestonesUI.Refresh()
                 entry.icon:SetTexCoord(u1, u2, v1, v2)
             end
 
-            local rewardTag = ""
+            local rewardBits = {}
             if def.cosmetic then
-                rewardTag = " • |cffffd166Reward: " .. def.cosmetic.name .. "|r"
-            elseif def.rewardSpeciesId and ns.Species and ns.Species.Get then
+                rewardBits[#rewardBits + 1] = "|cffffd166Reward: " .. def.cosmetic.name .. "|r"
+            end
+            if def.rewardSpeciesId and ns.Species and ns.Species.Get then
                 local sp = ns.Species.Get(def.rewardSpeciesId)
                 if sp then
-                    rewardTag = " • |cffffd166Companion: " .. sp.name .. "|r"
+                    rewardBits[#rewardBits + 1] = "|cffffd166Companion: " .. sp.name .. "|r"
                 end
             end
+            local rewardTag = (#rewardBits > 0) and (" • " .. table.concat(rewardBits, " • ")) or ""
 
             if unlocked then
                 if entry.icon.SetVertexColor then entry.icon:SetVertexColor(1, 1, 1, 1) end

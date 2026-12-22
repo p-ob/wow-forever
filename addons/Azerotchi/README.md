@@ -22,7 +22,7 @@ A cozy 2D pocket companion for **World of Warcraft: Forever** that grows from Eg
 
 ## What You Can Do
 
-- **Adopt & Raise 15 Species:** Choose from 11 starter Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**) plus **Whelpling** and **Murloc**—pick a **Mystery Egg**, or unlock 4 rare, epic, and legendary boss companions (**Mini Gnoll Pup**, **Core Hound Pup**, **Onyxian Whelpling**, and **Lil' Firelord**) by defeating iconic Azeroth bosses.
+- **Adopt & Raise 15 Species:** Choose from 9 starter Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**)—pick a **Mystery Egg**, or unlock 6 rare, epic, and legendary companions (**Whelpling**, **Murloc**, **Mini Gnoll Pup**, **Core Hound Pup**, **Onyxian Whelpling**, and **Lil' Firelord**) through growth, fishing, and iconic Azeroth boss milestones.
 - **Easy, Forgiving Care:** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap** anytime. Pets never die—if neglected they just get grumpy until you spend a moment with them.
 - **Reacts to Your Adventures:** Your companion mirrors eating and drinking, equips a role- and gear-matched combat outfit on pull, warms up by campfires (granting **Toasty Egg** for eggs or **Campfire Rested** for Baby/Adult companions), soars during flight paths and glides, boats across the ocean, puts on a snorkel underwater, tiptoes in stealth, dances whenever you `/dance`, and celebrates quest turn-ins, dungeon clears, emotes, Hearthstones, and town errands.
 - **Living Scenery & Weather:** Unlock iconic Azeroth backdrops as you travel, complete with day/night skies, live rain/snow/sandstorms, biome ambient details, and biome-themed empty-shell tumblers while your companion roams.
@@ -39,7 +39,7 @@ Everything in Azerotchi is clickable—no slash commands required:
 - **Roaming Pet:** Left-click to boop your roaming companion; Right-click to call them back into their shell.
 - **AddOn Settings:** Configure roaming, combat shell behavior (Stay, Fade click-through, Minimize, or Hide), position lock, scale, minimap button, weather/day-night, and sound effects under **Esc → Options → AddOns → Azerotchi**.
 
-*(Optional slash commands are also available via `/azerotchi` or `/tchi`—type `/tchi help` for the list, including `/tchi dance` and `/tchi rename <name>`.)*
+*(Optional slash commands are also available via `/azerotchi` or `/tchi`: `show`, `hide`, `status`, `settings`, and `help`.)*
 
 ## Installation
 

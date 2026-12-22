@@ -134,6 +134,7 @@ local function buildOrderedChoices(affinity)
         local sp = allSpecies[i]
         if sp.id ~= affinity then
             local unlocked = (ns.Store and ns.Store.IsSpeciesUnlocked) and ns.Store.IsSpeciesUnlocked(sp.id) or (sp.unlockMilestoneId == nil)
+            local unlockDef = (sp.unlockMilestoneId and ns.Milestones and ns.Milestones.Get) and ns.Milestones.Get(sp.unlockMilestoneId) or nil
             out[#out + 1] = {
                 choice = sp.id,
                 title = sp.eggName,
@@ -144,6 +145,7 @@ local function buildOrderedChoices(affinity)
                 rarity = sp.rarity,
                 unlocked = unlocked,
                 unlockHint = sp.unlockHint,
+                isBoss = (unlockDef and unlockDef.category == "Bosses") and true or false,
                 isMystery = false,
                 isAffinity = false,
             }
@@ -256,7 +258,8 @@ local function showRowTooltip(row)
         GameTooltip:SetText(it.title, 1, 0.88, 0.45)
     end
     if it.unlocked == false then
-        local tierLabel = rar and (rar.name .. " Boss Companion") or "Unlockable Companion"
+        local kindLabel = it.isBoss and "Boss Companion" or "Companion"
+        local tierLabel = rar and (rar.name .. " " .. kindLabel) or ("Unlockable " .. kindLabel)
         GameTooltip:AddLine(tierLabel .. " (Locked)", 0.90, 0.45, 0.42, true)
         GameTooltip:AddLine(it.unlockHint or "Earn its milestone", 0.96, 0.84, 0.52, true)
         GameTooltip:Show()
