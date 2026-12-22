@@ -237,25 +237,34 @@ local function updatePlaypenActorVisual(actor)
     end
     applyPetSprite(actor.tex, pet, state, actor.animFrame, flipX)
 
-    -- Render worn casual cosmetic hat if equipped and unlocked
+    -- Render worn casual cosmetic hat if equipped and unlocked, using shared pose/stage anchors
+    -- scaled to the 38px playpen sprite (38 / 64 vs 64px shell) so hats follow sleep/happy frames.
     local eqId = (not isEgg) and pet.equippedCosmetic or nil
     if eqId and ns.Store.IsCosmeticUnlocked(eqId) and ns.Milestones and ns.Milestones.GetCosmeticDef then
         local cDef = ns.Milestones.GetCosmeticDef(eqId)
-        local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(eqId)
+        local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(eqId, false, flipX)
         if cDef and cTex then
-            local sz = math.max(14, math.floor((cDef.overlaySize or 32) * 0.62 + 0.5))
-            local ox = math.floor((cDef.overlayX or 0) * 0.62 + 0.5)
+            local playpenScale = 38 / 64
+            local anchor = ns.Assets.GetWornHeadAnchor and ns.Assets.GetWornHeadAnchor(pet.stage, state, pet.species)
+                or { dx = 0, dy = 0, scale = 1.0 }
+            local frameBobY, frameShiftX = 0, 0
+            if ns.Assets.GetSpriteFrameHeadBobY then
+                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(state, actor.animFrame, pet.species)
+                frameBobY = dy or 0
+                frameShiftX = dx or 0
+            end
+            local rawX = (cDef.overlayX or 0) + anchor.dx + frameShiftX
+            local rawY = (cDef.overlayY or 16) + anchor.dy + frameBobY
+            local rawSize = (cDef.overlaySize or 30) * anchor.scale
+            local sz = math.max(12, math.floor(rawSize * playpenScale + 0.5))
+            local ox = math.floor(rawX * playpenScale + 0.5)
             if flipX then ox = -ox end
-            local oy = math.floor((cDef.overlayY or 16) * 0.48 + 0.5)
+            local oy = math.floor(rawY * playpenScale + 0.5)
             actor.cosTex:SetSize(sz, sz)
             actor.cosTex:ClearAllPoints()
             actor.cosTex:SetPoint("CENTER", actor.tex, "CENTER", ox, oy)
             actor.cosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
-            if flipX then
-                actor.cosTex:SetTexCoord(u2, u1, v1, v2)
-            else
-                actor.cosTex:SetTexCoord(u1, u2, v1, v2)
-            end
+            actor.cosTex:SetTexCoord(u1, u2, v1, v2)
             actor.cosTex:Show()
         else
             actor.cosTex:Hide()
@@ -443,6 +452,8 @@ function MenagerieUI.Init()
     frame = CreateFrame("Frame", "AzerotchiMenagerieFrame", UIParent)
     frame:SetSize(PANEL_W, PANEL_H)
     frame:SetPoint("CENTER", UIParent, "CENTER", -180, 10)
+    if frame.SetFrameStrata then frame:SetFrameStrata("DIALOG") end
+    if frame.SetToplevel then frame:SetToplevel(true) end
     frame:SetMovable(true)
     frame:EnableMouse(true)
     frame:SetClampedToScreen(true)
@@ -903,6 +914,7 @@ function MenagerieUI.Show()
     end
     MenagerieUI.Refresh()
     frame:Show()
+    if frame.Raise then frame:Raise() end
 end
 
 function MenagerieUI.Hide()

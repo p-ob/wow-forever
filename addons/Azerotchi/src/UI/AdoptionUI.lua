@@ -54,6 +54,8 @@ local releaseState = { petId = nil, adoptAfter = false }
 local function createDialogChrome(parent, w, h, titleText, onClose)
     parent:SetSize(w, h)
     parent:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    if parent.SetFrameStrata then parent:SetFrameStrata("DIALOG") end
+    if parent.SetToplevel then parent:SetToplevel(true) end
     parent:SetMovable(true)
     parent:EnableMouse(true)
     parent:SetClampedToScreen(true)
@@ -671,6 +673,7 @@ local function buildReleaseConfirmFrame()
     f:SetSize(336, 178)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
     f:SetFrameStrata("DIALOG")
+    if f.SetToplevel then f:SetToplevel(true) end
     f:SetMovable(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
@@ -763,6 +766,7 @@ function AdoptionUI.PromptRelease(opts)
         releaseKeepBtn._txt:SetText("Keep " .. pet.name)
     end
     releaseFrame:Show()
+    if releaseFrame.Raise then releaseFrame:Raise() end
 end
 
 function AdoptionUI.HideReleasePrompt()
@@ -784,6 +788,7 @@ function AdoptionUI.Show()
     AdoptionUI.Refresh()
     if frame then
         frame:Show()
+        if frame.Raise then frame:Raise() end
     end
     if nameInput and nameInput.SetFocus then
         nameInput:SetFocus()
