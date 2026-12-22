@@ -1020,9 +1020,10 @@ local function buildShellFrame()
         local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete")
         if isCampfire then
             runePulseClock = runePulseClock + (dtStep or 0)
-            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.8)
-            local flicker = 0.08 * math.sin(runePulseClock * 7.3)
-            local alpha = math.max(0.18, math.min(0.92, 0.28 + 0.50 * wave + flicker))
+            -- Slow, prolonged hearth-ember breathe (~5.5s cycle) with gentle warmth drift
+            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 1.15)
+            local drift = 0.05 * math.sin(runePulseClock * 2.7)
+            local alpha = math.max(0.16, math.min(0.88, 0.20 + 0.62 * wave + drift))
             if runeGlowTex.SetVertexColor then
                 runeGlowTex:SetVertexColor(1.0, 0.62, 0.20)
             end
@@ -1032,8 +1033,9 @@ local function buildShellFrame()
             runeGlowTex:Show()
         elseif isFestive then
             runePulseClock = runePulseClock + (dtStep or 0)
-            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 5.2)
-            local alpha = 0.35 + 0.55 * wave
+            -- Prolonged arcane swell (~3.0s cycle)
+            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.1)
+            local alpha = 0.28 + 0.60 * wave
             if runeGlowTex.SetVertexColor then
                 runeGlowTex:SetVertexColor(activeRuneColor[1], activeRuneColor[2], activeRuneColor[3])
             end

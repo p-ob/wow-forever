@@ -5389,14 +5389,64 @@ function saveSpecies(id, canvas) {
   console.log(`  Wrote ${path.relative(process.cwd(), outPath)} (${canvas.width}x${canvas.height})`);
 }
 
+function loadTGACanvas(filePath, targetSize) {
+  const buf = fs.readFileSync(filePath);
+  const w = buf.readUInt16LE(12);
+  const h = buf.readUInt16LE(14);
+  const topDown = (buf[17] & 0x20) !== 0;
+  const src = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const sy = topDown ? y : (h - 1 - y);
+    for (let x = 0; x < w; x++) {
+      const s = 18 + (sy * w + x) * 4;
+      const d = (y * w + x) * 4;
+      src[d] = buf[s + 2];
+      src[d + 1] = buf[s + 1];
+      src[d + 2] = buf[s];
+      src[d + 3] = buf[s + 3];
+    }
+  }
+  const tw = targetSize || w;
+  const th = targetSize || h;
+  const out = new Canvas(tw, th);
+  for (let y = 0; y < th; y++) {
+    const sy = ((y + 0.5) * h) / th - 0.5;
+    const y0 = Math.max(0, Math.floor(sy));
+    const y1 = Math.min(h - 1, y0 + 1);
+    const fy = sy - y0;
+    for (let x = 0; x < tw; x++) {
+      const sx = ((x + 0.5) * w) / tw - 0.5;
+      const x0 = Math.max(0, Math.floor(sx));
+      const x1 = Math.min(w - 1, x0 + 1);
+      const fx = sx - x0;
+      const i00 = (y0 * w + x0) * 4;
+      const i10 = (y0 * w + x1) * 4;
+      const i01 = (y1 * w + x0) * 4;
+      const i11 = (y1 * w + x1) * 4;
+      const sample = (ch) =>
+        (src[i00 + ch] * (1 - fx) + src[i10 + ch] * fx) * (1 - fy) +
+        (src[i01 + ch] * (1 - fx) + src[i11 + ch] * fx) * fy;
+      const a = Math.round(sample(3));
+      if (a > 0) {
+        out.set(x, y, Math.round(sample(0)), Math.round(sample(1)), Math.round(sample(2)), a);
+      }
+    }
+  }
+  return out;
+}
+
 console.log("Generating Azerotchi pixel-art TGA textures...");
-const shell = buildShell();
 const bespokeShellsDir = path.join(__dirname, "shells");
-const hasBespokeShells = fs.existsSync(path.join(bespokeShellsDir, "bronze.jpg"))
-  || fs.existsSync(path.join(bespokeShellsDir, "bronze.png"));
+const bespokeShellTga = path.join(TEX_DIR, "shell.tga");
+const hasBespokeShells = (fs.existsSync(path.join(bespokeShellsDir, "bronze.jpg"))
+  || fs.existsSync(path.join(bespokeShellsDir, "bronze.png")))
+  && fs.existsSync(bespokeShellTga);
+let shell;
 if (hasBespokeShells) {
   console.log("  Preserving bespoke 3D shell*.tga textures (rebuild via addons/Azerotchi/art/process_shells.ps1)");
+  shell = loadTGACanvas(bespokeShellTga, 256);
 } else {
+  shell = buildShell();
   save("shell.tga", shell);
 }
 
