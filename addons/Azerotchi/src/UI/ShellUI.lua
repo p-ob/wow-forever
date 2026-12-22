@@ -772,7 +772,7 @@ local function buildShellFrame()
 
     shellTex = f:CreateTexture(nil, "BACKGROUND")
     shellTex:SetAllPoints(f)
-    shellTex:SetTexture(ns.Assets.TEXTURES.shell, "CLAMP", "CLAMP", "NEAREST")
+    shellTex:SetTexture(ns.Assets.TEXTURES.shell, "CLAMP", "CLAMP", "LINEAR")
     f._shellTex = shellTex
 
     -- Recessed pixel screen container
@@ -803,6 +803,22 @@ local function buildShellFrame()
     overlayTex:SetSize(26, 26)
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
+
+    -- Subtle recessed LCD inner drop shadow along top and left edges of the 3D bezel (#423)
+    local topShadowAlphas = { 0.42, 0.28, 0.16, 0.08 }
+    for i = 1, #topShadowAlphas do
+        local topSh = screen:CreateTexture(nil, "OVERLAY", nil, 2)
+        topSh:SetPoint("TOPLEFT", screen, "TOPLEFT", 0, -(i - 1))
+        topSh:SetPoint("TOPRIGHT", screen, "TOPRIGHT", 0, -(i - 1))
+        topSh:SetHeight(1)
+        topSh:SetColorTexture(0.02, 0.015, 0.03, topShadowAlphas[i])
+
+        local leftSh = screen:CreateTexture(nil, "OVERLAY", nil, 2)
+        leftSh:SetPoint("TOPLEFT", screen, "TOPLEFT", i - 1, 0)
+        leftSh:SetPoint("BOTTOMLEFT", screen, "BOTTOMLEFT", i - 1, 0)
+        leftSh:SetWidth(1)
+        leftSh:SetColorTexture(0.02, 0.015, 0.03, topShadowAlphas[i] * 0.85)
+    end
 
     -- Game Boy-inspired retro LCD boot screen & scrolling egg emblem for 4h+ absence login (#396)
     powerOffCurtainTex = screen:CreateTexture(nil, "OVERLAY", nil, 6)
@@ -1470,7 +1486,7 @@ function ShellUI.Refresh()
         local finishId = (pet and ns.Store.GetEquippedShellFinish) and ns.Store.GetEquippedShellFinish(pet) or "bronze"
         activeShellDef = ns.Assets.GetShellFinishDef(finishId)
         if shellTex then
-            shellTex:SetTexture(activeShellDef.texture, "CLAMP", "CLAMP", "NEAREST")
+            shellTex:SetTexture(activeShellDef.texture, "CLAMP", "CLAMP", "LINEAR")
         end
         if badgeAccentTex and activeShellDef.badgeBorder then
             badgeAccentTex:SetColorTexture(activeShellDef.badgeBorder[1], activeShellDef.badgeBorder[2], activeShellDef.badgeBorder[3], 0.95)

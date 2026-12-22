@@ -61,8 +61,9 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 
 ## 3. Adding a New Shell Finish
 
-- **Art (`art/generate_assets.mjs`):**
-  - [ ] Generate `src/Textures/shell_<id>.tga` (`256×256`) matching the heirloom silhouette and button sockets.
+- **Art (`art/shells/` & `art/process_shells.ps1`):**
+  - [ ] Add a `1024×1024` bespoke sculpted 3D shell master under `art/shells/<id>.jpg` (or `.png`) on a flat uniform dark background matching the exact silhouette, top keyring/gem, Status Jewel recess, empty screen opening, and 3 blank cabochon button sockets of `art/shells/bronze.jpg`.
+  - [ ] Register the new finish in `art/process_shells.ps1` and run `.\addons\Azerotchi\art\process_shells.ps1` to generate the alpha-masked `512×512` `src/Textures/shell_<id>.tga`.
 - **Code & Data:**
   - [ ] Add finish ID to `AzerotchiShellFinishId` and `AzerotchiCosmeticId` in `src/Types.lua`.
   - [ ] Register in `Assets.SHELL_FINISHES` (`src/Core/Assets.lua`) with cohesive palette colors (`badgeBorder`, `badgeBg`, `pipBorder`, `pipBg`, `growthBar`, `buttonHighlight`).

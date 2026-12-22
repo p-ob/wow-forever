@@ -5391,7 +5391,14 @@ function saveSpecies(id, canvas) {
 
 console.log("Generating Azerotchi pixel-art TGA textures...");
 const shell = buildShell();
-save("shell.tga", shell);
+const bespokeShellsDir = path.join(__dirname, "shells");
+const hasBespokeShells = fs.existsSync(path.join(bespokeShellsDir, "bronze.jpg"))
+  || fs.existsSync(path.join(bespokeShellsDir, "bronze.png"));
+if (hasBespokeShells) {
+  console.log("  Preserving bespoke 3D shell*.tga textures (rebuild via addons/Azerotchi/art/process_shells.ps1)");
+} else {
+  save("shell.tga", shell);
+}
 
 const SHELL_FINISH_PALETTES = {
   stormwind: {
@@ -5427,8 +5434,10 @@ const SHELL_FINISH_PALETTES = {
     BTN_DEEP: "#0c3d20", BTN_DARK: "#156335", BTN_MID: "#208f4c", BTN_BRIGHT: "#42bd70",
   },
 };
-for (const [id, pal] of Object.entries(SHELL_FINISH_PALETTES)) {
-  save(`shell_${id}.tga`, buildShell(pal));
+if (!hasBespokeShells) {
+  for (const [id, pal] of Object.entries(SHELL_FINISH_PALETTES)) {
+    save(`shell_${id}.tga`, buildShell(pal));
+  }
 }
 
 const backdrops = buildBackdrops();

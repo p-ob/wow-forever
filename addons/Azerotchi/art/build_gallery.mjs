@@ -256,7 +256,7 @@ for (const id of SPECIES_ORDER) {
 }
 
 function drawShellScene(dst, ox, oy, p, animFrame, elapsed) {
-  blit(dst, shell, 0, 0, 256, 256, ox, oy, 256, 256);
+  blit(dst, shell, 0, 0, shell.w, shell.h, ox, oy, 256, 256);
   const screenClip = { x0: ox + 68, y0: oy + 80, x1: ox + 188, y1: oy + 174 };
   blit(dst, backdrops, p.bg[0] * 128 + 4, p.bg[1] * 128 + 16, 120, 94, ox + 68, oy + 80, 120, 94, { clip: screenClip });
 

@@ -3611,7 +3611,7 @@ return function(T)
                 T.assertEqual(sf._petTex.width, 64, "shell pet sprite uses exact 2x 64px width")
                 T.assertEqual(sf._petTex.height, 64, "shell pet sprite uses exact 2x 64px height")
                 T.assertEqual(sf._petTex.filterMode, "NEAREST", "shell pet sprite uses NEAREST pixel filtering")
-                T.assertEqual(sf._shellTex.filterMode, "NEAREST", "shell casing uses NEAREST pixel filtering")
+                T.assertEqual(sf._shellTex.filterMode, "LINEAR", "sculpted 3D shell casing uses LINEAR filtering (#423)")
                 T.assertEqual(sf._screenBgTex.filterMode, "NEAREST", "shell backdrop uses NEAREST pixel filtering")
                 T.assertEqual(sf._nameText.text, "Buckbeak", "shell nameplate displays companion name")
 
