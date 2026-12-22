@@ -875,9 +875,11 @@ function Hooks.CheckPlayerAuras(now, monoNow)
         or proximityEntered
         or (sawProximityCampfire and pet.stage ~= "egg" and not ns.Sim.IsCampfireRested(pet, ts))
 
+    local didSettleTick = false
     if shouldWarmEgg and pet.stage == "egg" then
         -- Settle passive growth before applying/refreshing warmth so pre-campfire time isn't doubled.
         local tickRes = ns.Store.TickActivePet(ts)
+        didSettleTick = true
         if ns.OnPetUpdated and tickRes then
             ns.OnPetUpdated(pet, tickRes)
         end
@@ -891,11 +893,15 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 awardGrowth(10, ts)
             end
         end
-    elseif shouldRestCompanion and pet.stage ~= "egg" then
+    end
+    if pet.stage ~= "egg" and (shouldRestCompanion or shouldWarmEgg) then
         -- Settle passive tick before granting Campfire Rested so pre-campfire time isn't retroactively boosted (#378).
-        local tickRes = ns.Store.TickActivePet(ts)
-        if ns.OnPetUpdated and tickRes then
-            ns.OnPetUpdated(pet, tickRes)
+        -- Checked independently after egg warming so a newly hatched Baby also receives Campfire Rested on one-shot Bonfires.
+        if not didSettleTick then
+            local tickRes = ns.Store.TickActivePet(ts)
+            if ns.OnPetUpdated and tickRes then
+                ns.OnPetUpdated(pet, tickRes)
+            end
         end
         local alreadyRested = ns.Sim.GrantCampfireRested(pet, ts)
         if not alreadyRested then

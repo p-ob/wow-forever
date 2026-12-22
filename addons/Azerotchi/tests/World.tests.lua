@@ -3857,6 +3857,17 @@ return function(T)
                 end
                 T.assertTrue(sawShellBuff, "ShellUI tooltip displays Campfire Rested buff")
                 ns.Store.Now = origNow
+
+                -- 6. Egg hatching on a one-shot Bonfire's warming XP also grants Campfire Rested to the new Baby
+                local hatchEgg = ns.Store.AdoptEgg("gryphon", "Cinder", 95100)
+                hatchEgg.growthXP = ns.Sim.STAGE_BABY_XP - 5
+                hatchEgg.lastTickAt = 95100
+                buffs = {
+                    { name = "Bonfire's Blessing", spellId = 999101, duration = 3600, expirationTime = 4100, auraInstanceID = 703 },
+                }
+                ns.Hooks.CheckPlayerAuras(95100, 500)
+                T.assertEqual(hatchEgg.stage, "baby", "Bonfire warming XP hatches egg into Baby")
+                T.assertTrue(ns.Sim.IsCampfireRested(hatchEgg, 95100), "newly hatched Baby immediately receives Campfire Rested on one-shot Bonfire")
                 _G.C_UnitAuras = nil
             end,
         },
