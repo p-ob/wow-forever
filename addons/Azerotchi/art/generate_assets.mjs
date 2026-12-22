@@ -3228,7 +3228,7 @@ function drawPetBackFrame(pal, isAdult, frame) {
 }
 
 // Row 13: dance — unique species-specific 4-frame dance choreography for all 15 companions (#368)
-function drawPetDanceFrame(pal, isAdult, frame) {
+function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
   const t = new Canvas(32, 32);
   const OUTLINE = hex("#1b1626");
   const BODY = hex(pal.body);
@@ -3240,7 +3240,7 @@ function drawPetDanceFrame(pal, isAdult, frame) {
   const EYE = hex(pal.eye);
   const WHITE = hex("#ffffff");
   const BLUSH = hex("#ff8ca6", 190);
-  const style = pal.style;
+  const style = speciesId || pal.style;
 
   // Per-species rhythmic body & head choreography across frames 0..3
   let shiftX = 0;
@@ -3695,8 +3695,8 @@ function buildSpeciesSheet(speciesId) {
     sheet.blit(drawPetSideFlyFrame(pal, true, frame), (frame + 4) * 32, 11 * 32);
     sheet.blit(drawPetBackFrame(pal, false, frame), frame * 32, 12 * 32);
     sheet.blit(drawPetBackFrame(pal, true, frame), (frame + 4) * 32, 12 * 32);
-    sheet.blit(drawPetDanceFrame(pal, false, frame), frame * 32, 13 * 32);
-    sheet.blit(drawPetDanceFrame(pal, true, frame), (frame + 4) * 32, 13 * 32);
+    sheet.blit(drawPetDanceFrame(speciesId, pal, false, frame), frame * 32, 13 * 32);
+    sheet.blit(drawPetDanceFrame(speciesId, pal, true, frame), (frame + 4) * 32, 13 * 32);
   }
   return sheet;
 }

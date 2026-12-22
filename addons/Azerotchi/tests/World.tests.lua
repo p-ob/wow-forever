@@ -3453,6 +3453,21 @@ return function(T)
                 T.assertTrue(ns.Hooks.IsDancing(), "re-enters dance before sit")
                 ns.Hooks.HandleTextEmote("You sit down.", 60401)
                 T.assertFalse(ns.Hooks.IsDancing(), "another player emote stops continuous dance even within 2s")
+                ns.Hooks.HandleTextEmote("You burst into dance.", 60401)
+                T.assertTrue(ns.Hooks.IsDancing(), "restarting /dance within 2s still resumes continuous dance")
+
+                -- Instant spellcast (UNIT_SPELLCAST_SUCCEEDED without START) also stops continuous dance
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "instant-1", 1459)
+                T.assertFalse(ns.Hooks.IsDancing(), "instant spellcast stops continuous dance")
+
+                -- Persistent dance restoration does not inflate Dance Partner milestone count
+                local dancesBefore = ns.Store.EnsurePetStats(pet).dances
+                ns.Hooks.HandleTextEmote("You burst into dance.", 60500)
+                T.assertEqual(ns.Store.EnsurePetStats(pet).dances, dancesBefore + 1, "accepted /dance counts once")
+                shellAnim:ClearReaction()
+                ns.Hooks.StepMovementFrame(0.05, 60501)
+                T.assertEqual(shellAnim:GetCurrentReactionId(), "dance", "persistent dance restores automatically")
+                T.assertEqual(ns.Store.EnsurePetStats(pet).dances, dancesBefore + 1, "persistent restore does not double-count dances")
             end,
         },
     })

@@ -503,14 +503,14 @@ function Hooks.GetPersistentReaction()
     if state.mirrorReaction and not isEgg then
         return state.mirrorReaction
     end
+    if state.isDancing then
+        return "dance"
+    end
     if state.atCampfire then
         return "campfire"
     end
     if state.isStealthed and not isEgg then
         return "stealth"
-    end
-    if state.isDancing then
-        return "dance"
     end
     return nil
 end
@@ -536,7 +536,7 @@ local function syncPersistentVisual()
         clearVisualIf(prev, true)
     end
     if nextReaction then
-        triggerVisual(nextReaction, 0)
+        triggerVisual(nextReaction, 0, { persistent = true })
     end
 end
 
@@ -973,6 +973,10 @@ function Hooks.HandleTextEmote(text, now)
     -- Any non-dance player emote (e.g. /sit, /sleep, /kneel, /wave) ends player dancing immediately.
     if state.isDancing and not isDanceEmote then
         Hooks.StopDancing()
+    elseif isDanceEmote then
+        -- Always sync persistent dance state even within the 2s reward/sound throttle (/dance -> /sit -> /dance).
+        state.isDancing = true
+        syncPersistentVisual()
     end
 
     if (ts - state.lastEmoteAt) < 2 then
@@ -986,9 +990,10 @@ function Hooks.HandleTextEmote(text, now)
     elseif isDanceEmote then
         state.lastEmoteAt = ts
         adjustMood(6)
-        state.isDancing = true
-        syncPersistentVisual()
         local pet = ns.Store.GetActivePet()
+        if pet and ns.Events then
+            ns.Events.Emit("OnDance", pet, ts)
+        end
         if (not pet or pet.stage ~= "egg") and ns.Sound and ns.Sound.PlayReaction then
             ns.Sound.PlayReaction("dance")
         end
@@ -1351,6 +1356,9 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_SUCCEEDED" then
         if not isSecret(arg1) and arg1 == "player" then
+            if event == "UNIT_SPELLCAST_SUCCEEDED" then
+                Hooks.StopDancing()
+            end
             local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
             local safeSpellID = (not isSecret(_arg3) and type(_arg3) == "number") and _arg3 or nil
             if state.isHearthing then
@@ -1364,7 +1372,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                     clearVisualIf("hearthstone")
                     local p = Hooks.GetPersistentReaction()
                     if p then
-                        triggerVisual(p, 0)
+                        triggerVisual(p, 0, { persistent = true })
                     end
                     if event == "UNIT_SPELLCAST_SUCCEEDED" then
                         local pet = ns.Store.GetActivePet()
@@ -1646,7 +1654,7 @@ function Hooks.StepMovementFrame(dt, now, fallNow)
         if state.activePersistent then
             local anim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
             if anim and anim.activeReaction == nil then
-                triggerVisual(state.activePersistent, 0)
+                triggerVisual(state.activePersistent, 0, { persistent = true })
             end
         end
     end

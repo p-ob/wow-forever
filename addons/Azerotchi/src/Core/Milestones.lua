@@ -1273,11 +1273,15 @@ function Milestones.RegisterSubscribers()
         bumpAndCheck(pet, "hearths", 1, ts)
     end)
 
+    E.On("OnDance", function(pet, ts)
+        bumpAndCheck(pet, "dances", 1, ts)
+    end)
+
     E.On("OnReaction", function(reactionId, _, opts)
         local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
         if not pet then return end
         local ts = type(opts) == "table" and opts.now or nil
-        if reactionId == "dance" then
+        if reactionId == "dance" and not (type(opts) == "table" and opts.persistent) then
             bumpAndCheck(pet, "dances", 1, ts)
         end
     end)
