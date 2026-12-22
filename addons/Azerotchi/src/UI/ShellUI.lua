@@ -248,7 +248,7 @@ end
 ---@return any jewelBtn
 local function createStatusJewel(parent, x, y)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(18, 18)
+    btn:SetSize(22, 11)
     btn:SetPoint("CENTER", parent, "CENTER", x, y)
     if btn.RegisterForClicks then
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -259,19 +259,19 @@ local function createStatusJewel(parent, x, y)
     border:SetColorTexture(0.72, 0.54, 0.22, 0.98)
 
     local bg = btn:CreateTexture(nil, "BORDER")
-    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
-    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
     bg:SetColorTexture(0.09, 0.07, 0.055, 0.96)
 
     local fill = btn:CreateTexture(nil, "ARTWORK")
-    fill:SetPoint("TOPLEFT", btn, "TOPLEFT", 3, -3)
-    fill:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 3)
+    fill:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
+    fill:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
     fill:SetColorTexture(0.32, 0.88, 0.52, 0.98)
 
     local glint = btn:CreateTexture(nil, "OVERLAY")
-    glint:SetSize(4, 4)
-    glint:SetPoint("TOPLEFT", fill, "TOPLEFT", 2, -2)
-    glint:SetColorTexture(0.92, 1.0, 0.95, 0.82)
+    glint:SetSize(12, 2)
+    glint:SetPoint("TOPLEFT", fill, "TOPLEFT", 2, -1)
+    glint:SetColorTexture(0.92, 1.0, 0.95, 0.78)
 
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(fill)
@@ -753,6 +753,12 @@ end
 local function buildShellFrame()
     local f = CreateFrame("Frame", "AzerotchiShellFrame", UIParent)
     f:SetSize(SHELL_SIZE, SHELL_SIZE)
+    if f.SetHitRectInsets then
+        -- Keep the rectangular drag/tooltip hitbox snugly inside the tapered egg silhouette
+        -- so the empty upper corners never block nearby minimap buttons or buffs (child buttons
+        -- for the Status Jewel and 3 care actions retain their own independent hitboxes) (#425).
+        f:SetHitRectInsets(54, 54, 54, 34)
+    end
     applySavedPosition(f)
     makeDraggable(f)
     f:SetScript("OnMouseUp", function(self, button)
@@ -1014,11 +1020,25 @@ local function buildShellFrame()
             return
         end
         local reactionId = animator and animator:GetCurrentReactionId() or nil
+        local persistentId = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
         local now = ns.Store.Now()
         local isCampfire = (reactionId == "campfire")
+            or (persistentId == "campfire")
             or (pet.stage == STAGE.EGG and ns.Sim and ns.Sim.IsIncubating and ns.Sim.IsIncubating(pet, now))
         local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete")
-        if isCampfire then
+        if isFestive then
+            runePulseClock = runePulseClock + (dtStep or 0)
+            -- Prolonged arcane swell (~3.0s cycle)
+            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.1)
+            local alpha = 0.28 + 0.60 * wave
+            if runeGlowTex.SetVertexColor then
+                runeGlowTex:SetVertexColor(activeRuneColor[1], activeRuneColor[2], activeRuneColor[3])
+            end
+            if runeGlowTex.SetAlpha then
+                runeGlowTex:SetAlpha(alpha)
+            end
+            runeGlowTex:Show()
+        elseif isCampfire then
             runePulseClock = runePulseClock + (dtStep or 0)
             -- Slow, prolonged hearth-ember breathe (~5.5s cycle) with gentle warmth drift
             local wave = 0.5 + 0.5 * math.sin(runePulseClock * 1.15)
@@ -1026,18 +1046,6 @@ local function buildShellFrame()
             local alpha = math.max(0.16, math.min(0.88, 0.20 + 0.62 * wave + drift))
             if runeGlowTex.SetVertexColor then
                 runeGlowTex:SetVertexColor(1.0, 0.62, 0.20)
-            end
-            if runeGlowTex.SetAlpha then
-                runeGlowTex:SetAlpha(alpha)
-            end
-            runeGlowTex:Show()
-        elseif isFestive then
-            runePulseClock = runePulseClock + (dtStep or 0)
-            -- Prolonged arcane swell (~3.0s cycle)
-            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.1)
-            local alpha = 0.28 + 0.60 * wave
-            if runeGlowTex.SetVertexColor then
-                runeGlowTex:SetVertexColor(activeRuneColor[1], activeRuneColor[2], activeRuneColor[3])
             end
             if runeGlowTex.SetAlpha then
                 runeGlowTex:SetAlpha(alpha)

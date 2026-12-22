@@ -1368,10 +1368,10 @@ function WardrobeUI.Refresh()
     local function syncPaperdollSlot(slot, selected, cosDef, fallbackText)
         if not slot then return end
         if selected then
-            slot.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+            ns.ThemeUI.SetCardFill(slot.bg, P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
             slot.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
         else
-            slot.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+            ns.ThemeUI.SetCardFill(slot.bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
             slot.border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.88)
         end
         if cosDef then
@@ -1476,11 +1476,11 @@ function WardrobeUI.Refresh()
 
             if isWearing then
                 slot.border:SetColorTexture(0.98, 0.84, 0.34, 1.0)
-                slot.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                ns.ThemeUI.SetCardFill(slot.bg, P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
                 slot.badgeFS:SetText("|cff6ee87aE|r")
             elseif isAutoActive then
                 slot.border:SetColorTexture(0.42, 0.88, 0.50, 1.0)
-                slot.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                ns.ThemeUI.SetCardFill(slot.bg, P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
                 slot.badgeFS:SetText("|cff6ee87aA|r")
             else
                 slot.border:SetColorTexture(rar.r, rar.g, rar.b, 0.95)

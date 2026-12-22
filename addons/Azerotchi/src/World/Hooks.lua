@@ -536,6 +536,9 @@ function Hooks.ApplyEffectiveBackdrop()
     if ns.ShellUI then
         ns.ShellUI.SetBackdrop(effective)
     end
+    if ns.BackdropUI and ns.BackdropUI.IsShown and ns.BackdropUI.IsShown() then
+        ns.BackdropUI.Refresh()
+    end
     return effective
 end
 

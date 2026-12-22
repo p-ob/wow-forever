@@ -4493,6 +4493,14 @@ return function(T)
                 ns.ShellUI.TriggerReaction("level_up", 5)
                 sf.scripts.OnUpdate(sf, 0.2)
                 T.assertTrue(runeTex.shown, "flank runes shimmer during celebrations")
+
+                -- Cooking at a campfire keeps campfire rune pulse active via persistent campfire state
+                local origGetPersistent = ns.Hooks.GetPersistentReaction
+                ns.Hooks.GetPersistentReaction = function() return "campfire" end
+                ns.ShellUI.TriggerReaction("craft_cook", 4)
+                sf.scripts.OnUpdate(sf, 0.2)
+                T.assertTrue(runeTex.shown, "flank runes keep pulsing while cooking at a campfire")
+                ns.Hooks.GetPersistentReaction = origGetPersistent
             end,
         },
     })

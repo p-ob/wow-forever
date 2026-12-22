@@ -452,7 +452,7 @@ function MilestonesUI.Refresh()
                 entry.statusFS:SetText("|cff6ee87aEarned|r")
                 entry.barFill:SetSize(math.max(2, math.floor(entry.barMaxW * ratio + 0.5)), 7)
                 entry.barFill:SetColorTexture(rar.r, rar.g, rar.b, 0.95)
-                entry.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+                ns.ThemeUI.SetCardFill(entry.bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
                 entry.border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.88)
             else
                 if entry.icon.SetVertexColor then entry.icon:SetVertexColor(0.24, 0.24, 0.26, 1) end
@@ -463,7 +463,7 @@ function MilestonesUI.Refresh()
                 entry.statusFS:SetText("|cffaaaaaa" .. formatNum(cur) .. " / " .. formatNum(target) .. "|r")
                 entry.barFill:SetSize(math.max(2, math.floor(entry.barMaxW * ratio + 0.5)), 7)
                 entry.barFill:SetColorTexture(rar.r * 0.75, rar.g * 0.75, rar.b * 0.75, 0.85)
-                entry.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.78)
+                ns.ThemeUI.SetCardFill(entry.bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.78)
                 entry.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.75)
             end
             entry.btn:Show()
