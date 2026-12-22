@@ -4446,5 +4446,54 @@ return function(T)
                 T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2665, ""), "coastal", "Zephras Isle (2665) resolves to coastal")
             end,
         },
+        {
+            name = "Flank runes pulse with warm firelight at campfires / Toasty Egg and shimmer on celebrations (#423)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 230000 })
+                ns.Store.Init(230000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+                local pet = ns.Store.AdoptEgg("gryphon", "Ember", 230000)
+                pet.stage = "adult"
+                ns.ShellUI.Refresh()
+
+                local sf = _G.AzerotchiShellFrame
+                local runeTex = sf._runeGlowTex
+                T.assertTrue(runeTex ~= nil, "shell creates additive flank rune glow texture")
+                T.assertEqual(runeTex.filterMode, "LINEAR", "rune glow mask uses LINEAR filtering")
+
+                -- Idle: hidden
+                sf.scripts.OnUpdate(sf, 0.2)
+                T.assertFalse(runeTex.shown, "flank runes stay hidden while idle")
+
+                -- Campfire reaction: visible and pulses alpha over time
+                ns.ShellUI.TriggerReaction("campfire", 10)
+                sf.scripts.OnUpdate(sf, 0.2)
+                T.assertTrue(runeTex.shown, "flank runes glow while resting at a campfire")
+                local a1 = runeTex.alpha
+                sf.scripts.OnUpdate(sf, 0.5)
+                T.assertTrue(runeTex.shown and runeTex.alpha ~= a1, "campfire rune glow pulses smoothly over time")
+
+                -- Clearing reaction hides glow again
+                ns.ShellUI.GetAnimator():ClearReaction()
+                sf.scripts.OnUpdate(sf, 0.1)
+                T.assertFalse(runeTex.shown, "flank runes hide once campfire reaction ends")
+
+                -- Incubating Egg (Toasty Egg): glows even without explicit campfire reaction
+                pet.stage = "egg"
+                pet.warmedUntil = ns.Store.Now() + 60
+                sf.scripts.OnUpdate(sf, 0.2)
+                T.assertTrue(runeTex.shown, "flank runes pulse while incubating a Toasty Egg")
+                pet.warmedUntil = 0
+                sf.scripts.OnUpdate(sf, 0.1)
+                T.assertFalse(runeTex.shown, "flank runes hide after incubation ends")
+
+                -- Celebration shimmer uses active shell finish
+                pet.stage = "adult"
+                ns.ShellUI.TriggerReaction("level_up", 5)
+                sf.scripts.OnUpdate(sf, 0.2)
+                T.assertTrue(runeTex.shown, "flank runes shimmer during celebrations")
+            end,
+        },
     })
 end

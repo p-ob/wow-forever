@@ -246,11 +246,124 @@ public static class ShellProcessor
             }
         }
     }
+
+    public static void ExtractRuneGlowMask(string bronzePath, string outputTgaPath, int targetSize)
+    {
+        using (var srcRaw = new Bitmap(bronzePath))
+        {
+            int workSize = 1024;
+            using (var work = new Bitmap(workSize, workSize, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(work))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(srcRaw, 0, 0, workSize, workSize);
+                }
+
+                var rect = new Rectangle(0, 0, workSize, workSize);
+                var data = work.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                byte[] px = new byte[workSize * workSize * 4];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                work.UnlockBits(data);
+
+                // Extract bright amber flank runes into a 256x256 float intensity buffer
+                double[] core = new double[targetSize * targetSize];
+                double scale = (double)workSize / targetSize;
+
+                for (int ty = 0; ty < targetSize; ty++)
+                {
+                    int sy = (int)Math.Round((ty + 0.5) * scale);
+                    if (sy < 420 || sy > 805) continue;
+                    double ny = (sy - 552.0) / 424.0;
+                    double rx = 384.0 * (1.0 + ny * 0.14);
+
+                    for (int tx = 0; tx < targetSize; tx++)
+                    {
+                        int sx = (int)Math.Round((tx + 0.5) * scale);
+                        if (sx >= 242 && sx <= 782) continue; // strictly outside vertical screen bezel bars
+                        double nx = (sx - 512.0) / rx;
+                        double d = nx * nx + ny * ny;
+                        if (d < 0.50 || d > 0.805) continue; // strictly inside leather flank panels, excluding outer bronze rim
+
+                        int bi = (sy * workSize + sx) * 4;
+                        double b = px[bi];
+                        double g = px[bi + 1];
+                        double r = px[bi + 2];
+
+                        // Bright warm amber rune pixels pop sharply above dark espresso leather
+                        double rScore = Math.Max(0.0, Math.Min(1.0, (r - 140.0) / 100.0));
+                        double warmScore = Math.Max(0.0, Math.Min(1.0, ((r - b) - 55.0) / 85.0));
+                        double gScore = Math.Max(0.0, Math.Min(1.0, (g - 75.0) / 95.0));
+                        double v = rScore * warmScore * gScore;
+                        if (v > 0.04)
+                        {
+                            core[ty * targetSize + tx] = v;
+                        }
+                    }
+                }
+
+                // Soft bloom pass around extracted rune cores
+                byte[] outPx = new byte[targetSize * targetSize * 4];
+                int blurR = 5;
+                for (int y = 0; y < targetSize; y++)
+                {
+                    for (int x = 0; x < targetSize; x++)
+                    {
+                        double cVal = core[y * targetSize + x];
+                        double bloom = 0.0;
+                        double wSum = 0.0;
+                        for (int dy = -blurR; dy <= blurR; dy++)
+                        {
+                            int ny = y + dy;
+                            if (ny < 0 || ny >= targetSize) continue;
+                            for (int dx = -blurR; dx <= blurR; dx++)
+                            {
+                                int nx = x + dx;
+                                if (nx < 0 || nx >= targetSize) continue;
+                                double dist2 = dx * dx + dy * dy;
+                                if (dist2 > blurR * blurR) continue;
+                                double w = Math.Exp(-dist2 / 6.5);
+                                bloom += core[ny * targetSize + nx] * w;
+                                wSum += w;
+                            }
+                        }
+                        if (wSum > 0) bloom /= wSum;
+                        double combined = Math.Min(1.0, cVal * 1.15 + bloom * 1.45);
+                        if (combined > 0.015)
+                        {
+                            byte a = (byte)Math.Round(combined * 255.0);
+                            int bi = (y * targetSize + x) * 4;
+                            outPx[bi]     = 255; // B (white mask, tinted via SetVertexColor)
+                            outPx[bi + 1] = 255; // G
+                            outPx[bi + 2] = 255; // R
+                            outPx[bi + 3] = a;   // A
+                        }
+                    }
+                }
+
+                byte[] header = new byte[18];
+                header[2] = 2;
+                header[12] = (byte)(targetSize & 0xFF);
+                header[13] = (byte)((targetSize >> 8) & 0xFF);
+                header[14] = (byte)(targetSize & 0xFF);
+                header[15] = (byte)((targetSize >> 8) & 0xFF);
+                header[16] = 32;
+                header[17] = 0x28;
+
+                using (var fs = File.Create(outputTgaPath))
+                {
+                    fs.Write(header, 0, header.Length);
+                    fs.Write(outPx, 0, outPx.Length);
+                }
+            }
+        }
+    }
 }
 "@
 
 Add-Type -TypeDefinition $csharp -ReferencedAssemblies @("System.Drawing")
 
+$bronzeSrc = $null
 foreach ($s in $shells) {
     $srcPath = $null
     foreach ($ext in @(".png", ".jpg", ".jpeg")) {
@@ -260,7 +373,14 @@ foreach ($s in $shells) {
     if (-not $srcPath) {
         throw "Missing source shell image for '$($s.Id)' under $srcShellsDir"
     }
+    if ($s.Id -eq "bronze") { $bronzeSrc = $srcPath }
     $outPath = Join-Path $texDir $s.OutFile
     [ShellProcessor]::ProcessShell($srcPath, $outPath, $TargetSize)
     Write-Host "Processed $($s.Id) -> $($s.OutFile) ($($TargetSize)x$($TargetSize) TGA)"
+}
+
+if ($bronzeSrc) {
+    $runeOut = Join-Path $texDir "shell_runes.tga"
+    [ShellProcessor]::ExtractRuneGlowMask($bronzeSrc, $runeOut, 256)
+    Write-Host "Extracted shared flank rune glow mask -> shell_runes.tga (256x256 TGA)"
 }

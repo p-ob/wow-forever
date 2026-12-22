@@ -34,6 +34,9 @@ local combatFadeAlpha = 0.35
 
 local screenBgTex = nil
 local shellTex = nil
+local runeGlowTex = nil
+local runePulseClock = 0
+local activeRuneColor = { 1.0, 0.72, 0.25 }
 local badgeAccentTex = nil
 ---@type AzerotchiSkyRendererInstance?
 local skyRenderer = nil
@@ -775,6 +778,15 @@ local function buildShellFrame()
     shellTex:SetTexture(ns.Assets.TEXTURES.shell, "CLAMP", "CLAMP", "LINEAR")
     f._shellTex = shellTex
 
+    runeGlowTex = f:CreateTexture(nil, "BORDER")
+    runeGlowTex:SetAllPoints(f)
+    runeGlowTex:SetTexture(ns.Assets.TEXTURES.shellRunes, "CLAMP", "CLAMP", "LINEAR")
+    if runeGlowTex.SetBlendMode then
+        runeGlowTex:SetBlendMode("ADD")
+    end
+    runeGlowTex:Hide()
+    f._runeGlowTex = runeGlowTex
+
     -- Recessed pixel screen container
     local screen = CreateFrame("Frame", nil, f)
     screen:SetSize(SCREEN_W, SCREEN_H)
@@ -993,6 +1005,47 @@ local function buildShellFrame()
         end
     end
 
+    local function stepRuneGlow(dtStep, pet)
+        if not runeGlowTex then
+            return
+        end
+        if not pet or roamHidden then
+            runeGlowTex:Hide()
+            return
+        end
+        local reactionId = animator and animator:GetCurrentReactionId() or nil
+        local now = ns.Store.Now()
+        local isCampfire = (reactionId == "campfire")
+            or (pet.stage == STAGE.EGG and ns.Sim and ns.Sim.IsIncubating and ns.Sim.IsIncubating(pet, now))
+        local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete")
+        if isCampfire then
+            runePulseClock = runePulseClock + (dtStep or 0)
+            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.8)
+            local flicker = 0.08 * math.sin(runePulseClock * 7.3)
+            local alpha = math.max(0.18, math.min(0.92, 0.28 + 0.50 * wave + flicker))
+            if runeGlowTex.SetVertexColor then
+                runeGlowTex:SetVertexColor(1.0, 0.62, 0.20)
+            end
+            if runeGlowTex.SetAlpha then
+                runeGlowTex:SetAlpha(alpha)
+            end
+            runeGlowTex:Show()
+        elseif isFestive then
+            runePulseClock = runePulseClock + (dtStep or 0)
+            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 5.2)
+            local alpha = 0.35 + 0.55 * wave
+            if runeGlowTex.SetVertexColor then
+                runeGlowTex:SetVertexColor(activeRuneColor[1], activeRuneColor[2], activeRuneColor[3])
+            end
+            if runeGlowTex.SetAlpha then
+                runeGlowTex:SetAlpha(alpha)
+            end
+            runeGlowTex:Show()
+        else
+            runeGlowTex:Hide()
+        end
+    end
+
     local statusRefreshAccum = 0
     local hadCareThrottle = false
     -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
@@ -1022,6 +1075,7 @@ local function buildShellFrame()
             if petTex then petTex:Hide() end
             if cosmeticTex then cosmeticTex:Hide() end
             if overlayTex then overlayTex:Hide() end
+            if runeGlowTex then runeGlowTex:Hide() end
             stepTumbleweed(dt)
             return
         end
@@ -1071,6 +1125,7 @@ local function buildShellFrame()
         else
             stepTumbleweed(dt)
         end
+        stepRuneGlow(dt, activePet)
         if powerOnState then
             local inCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() or false
             local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
@@ -1487,6 +1542,9 @@ function ShellUI.Refresh()
         activeShellDef = ns.Assets.GetShellFinishDef(finishId)
         if shellTex then
             shellTex:SetTexture(activeShellDef.texture, "CLAMP", "CLAMP", "LINEAR")
+        end
+        if activeShellDef.runeGlow then
+            activeRuneColor = activeShellDef.runeGlow
         end
         if badgeAccentTex and activeShellDef.badgeBorder then
             badgeAccentTex:SetColorTexture(activeShellDef.badgeBorder[1], activeShellDef.badgeBorder[2], activeShellDef.badgeBorder[3], 0.95)

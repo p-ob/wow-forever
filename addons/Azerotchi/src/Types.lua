@@ -34,6 +34,7 @@
 ---@field pipBg number[]
 ---@field growthBar number[]
 ---@field buttonHighlight number[]
+---@field runeGlow? number[]
 ---@alias AzerotchiMilestoneRarity "poor"|"common"|"uncommon"|"rare"|"epic"|"legendary"
 
 ---@class AzerotchiRarityDef
@@ -439,7 +440,7 @@ AzerotchiDB = nil
 ---@field soundCue? AzerotchiSoundCue
 
 ---@class AzerotchiAssetsModule
----@field TEXTURES { shell: string, backdrops: string, overlays: string, cosmetics: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
+---@field TEXTURES { shell: string, shellRunes: string, backdrops: string, overlays: string, cosmetics: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>
 ---@field ANIM_ROW_COUNT integer
 ---@field ANIM_ROWS table<AzerotchiAnimRow, integer>
