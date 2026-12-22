@@ -172,7 +172,15 @@ local function setNameError(msg)
             nameErrorFS:SetTextColor(1.0, 0.42, 0.38, 1.0)
         end
     else
-        nameErrorFS:SetText("")
+        local active = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if active then
+            nameErrorFS:SetText("|cffffd166" .. active.name .. " will relax in Daycare while you raise your new egg.|r")
+            if nameErrorFS.SetTextColor then
+                nameErrorFS:SetTextColor(1.0, 0.88, 0.45, 1.0)
+            end
+        else
+            nameErrorFS:SetText("")
+        end
     end
 end
 
@@ -191,17 +199,12 @@ end
 ---@param choice AzerotchiEggChoice
 local function adoptChoice(choice)
     local rawName = (nameInput and nameInput.GetText) and nameInput:GetText() or ""
-    local pet, err, errMsg = ns.Store.AdoptEgg(choice, rawName)
+    local prevActive = ns.Store.GetActivePet()
+    local pet, _, errMsg = ns.Store.AdoptEgg(choice, rawName)
     if not pet then
-        if err == "already_has_pet" then
-            setNameError(nil)
-            AdoptionUI.Hide()
-            AdoptionUI.PromptRelease({ adoptAfter = true })
-        else
-            setNameError(errMsg or "Give your companion a name first!")
-            if nameInput and nameInput.SetFocus then
-                nameInput:SetFocus()
-            end
+        setNameError(errMsg or "Give your companion a name first!")
+        if nameInput and nameInput.SetFocus then
+            nameInput:SetFocus()
         end
         return
     end
@@ -219,7 +222,14 @@ local function adoptChoice(choice)
     if ns.MenagerieUI and ns.MenagerieUI.IsShown() then
         ns.MenagerieUI.Refresh()
     end
-    ns.Print("Adopted " .. pet.name .. "! Keep adventuring to help your egg hatch.")
+    if ns.HubUI and ns.HubUI.IsShown and ns.HubUI.IsShown() then
+        ns.HubUI.Refresh()
+    end
+    if prevActive then
+        ns.Print("Adopted " .. pet.name .. "! " .. prevActive.name .. " is now relaxing in Companion Daycare.")
+    else
+        ns.Print("Adopted " .. pet.name .. "! Keep adventuring to help your egg hatch.")
+    end
 end
 
 local function showRowTooltip(row)
@@ -687,7 +697,7 @@ local function buildReleaseConfirmFrame()
         local ok, released = ns.Store.ReleasePet(targetId)
         if ok and released then
             ns.Print(released.name .. " bounded off into the wilds of Azeroth. Safe travels, little friend!")
-            if shouldAdopt and #ns.Store.ListPets() == 0 then
+            if shouldAdopt then
                 AdoptionUI.Show()
             end
         end
@@ -748,12 +758,6 @@ function AdoptionUI.IsReleasePromptShown()
 end
 
 function AdoptionUI.Show()
-    local owned = ns.Store.ListPets()
-    local existing = ns.Store.GetActivePet() or owned[1]
-    if existing then
-        AdoptionUI.PromptRelease({ adoptAfter = true, pet = existing })
-        return
-    end
     AdoptionUI.Init()
     scrollOffset = 0
     selectedChoice = getPlayerAffinity()

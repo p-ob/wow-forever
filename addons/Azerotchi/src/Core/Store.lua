@@ -9,6 +9,7 @@ ns.Store = Store
 Store.SCHEMA_VERSION = 1
 Store.MAX_LOG_ENTRIES = 80
 Store.MAX_NAME_LENGTH = 20
+Store.DAYCARE_RECOVERY_PER_HOUR = 25
 
 local VALID_LOG_KINDS = {
     milestone = true,
@@ -385,6 +386,107 @@ function Store.GetActivePet(charKey)
     return Store.GetPet(petId)
 end
 
+---Returns the character key currently adventuring with `petId`, or nil if the companion is relaxing in Daycare.
+---@param petId? string
+---@return string?
+function Store.GetPetActiveChar(petId)
+    if type(petId) ~= "string" then
+        return nil
+    end
+    local db = Store.GetDB()
+    if not db.pets[petId] then
+        return nil
+    end
+    for ck, pid in pairs(db.activeByChar) do
+        if pid == petId then
+            return ck
+        end
+    end
+    return nil
+end
+
+---Returns true when the companion exists and is relaxing in the Account-Wide Daycare.
+---@param petId? string
+---@return boolean
+function Store.IsPetInDaycare(petId)
+    if type(petId) ~= "string" then
+        return false
+    end
+    local db = Store.GetDB()
+    if not db.pets[petId] then
+        return false
+    end
+    return Store.GetPetActiveChar(petId) == nil
+end
+
+---Gently restores Fullness, Energy, and Mood for non-egg companions relaxing in Daycare.
+---@param pet AzerotchiPet
+---@param now number
+local function applyDaycareRest(pet, now)
+    if type(pet) ~= "table" or pet.stage == "egg" then
+        pet.daycareSince = nil
+        return
+    end
+    if type(pet.daycareSince) == "number" and now > pet.daycareSince then
+        local hours = (now - pet.daycareSince) / 3600
+        local gain = hours * (Store.DAYCARE_RECOVERY_PER_HOUR or 25)
+        if gain > 0 then
+            pet.fullness = math.min(100, (pet.fullness or 100) + gain)
+            pet.energy = math.min(100, (pet.energy or 100) + gain)
+            pet.mood = math.min(100, (pet.mood or 100) + gain)
+            if pet.mood >= 35 then
+                pet.isGrumpy = false
+            end
+        end
+    end
+    pet.daycareSince = nil
+end
+
+---Checks the current character's active companion into the Account-Wide Daycare (paused, zero offline decay).
+---@param petId? string
+---@param now? number
+---@param charKey? string
+---@return boolean sent
+---@return AzerotchiPet? pet
+function Store.SendToDaycare(petId, now, charKey)
+    local db = Store.GetDB()
+    local key = charKey or Store.GetCharKey()
+    local targetId = petId or db.activeByChar[key]
+    if type(targetId) ~= "string" then
+        return false, nil
+    end
+    local pet = db.pets[targetId]
+    if not pet or not Store.IsOwnedBy(pet, key) or db.activeByChar[key] ~= targetId then
+        return false, nil
+    end
+
+    local ts = now or Store.Now()
+    if pet.paused ~= true then
+        tickPetAndNotify(pet, ts)
+    end
+    pet.paused = true
+    pet.daycareSince = ts
+    db.activeByChar[key] = nil
+    if db.lastActivePetId == targetId then
+        db.lastActivePetId = nil
+    end
+
+    if ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
+        ns.RoamUI.Contain("daycare")
+    end
+    if ns.ShellUI then ns.ShellUI.Refresh() end
+    if ns.MenagerieUI and ns.MenagerieUI.IsShown and ns.MenagerieUI.IsShown() then
+        ns.MenagerieUI.Refresh()
+    end
+    if ns.HubUI and ns.HubUI.IsShown and ns.HubUI.IsShown() then
+        ns.HubUI.Refresh()
+    end
+    if ns.MinimapButton and ns.MinimapButton.Refresh then
+        ns.MinimapButton.Refresh()
+    end
+    return true, pet
+end
+
 ---@param str string
 ---@return integer
 local function utf8CharCount(str)
@@ -465,11 +567,6 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local ts = now or Store.Now()
     local key = charKey or Store.GetCharKey()
 
-    -- Single companion per character (#295): must explicitly release any owned companion first.
-    if #Store.ListPets(key) > 0 then
-        return nil, "already_has_pet", "You already have a companion on this character."
-    end
-
     local cleanName, nameErr, nameMsg = Store.ValidatePetName(name)
     if not cleanName then
         return nil, nameErr, nameMsg
@@ -479,6 +576,19 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
         local sp = ns.Species.Get(speciesChoice)
         local hint = (sp and sp.unlockHint) or "Earn its milestone"
         return nil, "species_locked", "Locked companion — " .. hint .. " to unlock!"
+    end
+
+    -- Check any currently active companion into Account-Wide Daycare cleanly (#352).
+    local prev = Store.GetActivePet(key)
+    if prev then
+        if prev.paused ~= true then
+            tickPetAndNotify(prev, ts)
+        end
+        prev.paused = true
+        prev.daycareSince = ts
+        if ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
+            ns.RoamUI.Contain("daycare")
+        end
     end
 
     local id = "pet-" .. tostring(db.nextPetNum)
@@ -492,6 +602,7 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     })
     pet.ownerChar = key
     pet.paused = false
+    pet.daycareSince = nil
 
     db.pets[id] = pet
     db.petOrder[#db.petOrder + 1] = id
@@ -506,7 +617,7 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
         ns.Hooks.CheckCurrentBiomeDiscovery(ts)
     end
 
-    return pet, nil
+    return pet, nil, nil
 end
 
 ---Releases a character's companion back into the wilds of Azeroth, recording a lightweight memorial entry.
@@ -527,6 +638,7 @@ function Store.ReleasePet(petId, now, charKey)
         return false, nil
     end
 
+    local wasActiveOnKey = (db.activeByChar[key] == targetId)
     local ts = now or Store.Now()
     db.pets[targetId] = nil
     for i = #db.petOrder, 1, -1 do
@@ -561,7 +673,7 @@ function Store.ReleasePet(petId, now, charKey)
     if ns.Events then
         ns.Events.Emit("OnPetReleased", pet, ts)
     end
-    if ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
+    if wasActiveOnKey and ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
         ns.RoamUI.Contain("release")
     end
     if ns.ShellUI then
@@ -569,6 +681,9 @@ function Store.ReleasePet(petId, now, charKey)
     end
     if ns.MenagerieUI and ns.MenagerieUI.IsShown and ns.MenagerieUI.IsShown() then
         ns.MenagerieUI.Refresh()
+    end
+    if ns.HubUI and ns.HubUI.IsShown and ns.HubUI.IsShown() then
+        ns.HubUI.Refresh()
     end
     if ns.JournalUI and ns.JournalUI.IsShown and ns.JournalUI.IsShown() then
         ns.JournalUI.Refresh()
@@ -585,9 +700,10 @@ function Store.ListReleasedPets()
     return (type(db.releasedPets) == "table") and db.releasedPets or {}
 end
 
----Switches the active pet. Ticks any outgoing active pet first so elapsed active time
----is never discarded, marks it paused, and resumes the newly activated pet at `now`
----so inactive pets sitting in the Menagerie pause cleanly with zero decay.
+---Switches the active pet for `charKey` (character-bound ownership enforced).
+---Ticks any outgoing active pet first so elapsed active time is never discarded, checks it
+---into Daycare (paused, zero decay), gently restores rested stats on the incoming pet, and
+---activates it on `charKey`.
 ---@param petId string
 ---@param now? number
 ---@param charKey? string
@@ -606,6 +722,7 @@ function Store.SetActivePet(petId, now, charKey)
     if prev and prev.id == target.id then
         -- Already active: never reset lastTickAt (which would suppress decay/growth).
         if target.paused then
+            applyDaycareRest(target, ts)
             target.paused = false
             target.lastTickAt = ts
         end
@@ -618,6 +735,16 @@ function Store.SetActivePet(petId, now, charKey)
             tickPetAndNotify(prev, ts)
         end
         prev.paused = true
+        prev.daycareSince = ts
+        if ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
+            ns.RoamUI.Contain("daycare")
+        end
+    end
+
+    if target.paused == true then
+        applyDaycareRest(target, ts)
+    else
+        target.daycareSince = nil
     end
 
     target.paused = false
@@ -630,6 +757,12 @@ function Store.SetActivePet(petId, now, charKey)
     end
     if ns.Hooks and ns.Hooks.SyncPersistentReaction then
         ns.Hooks.SyncPersistentReaction()
+    end
+    if ns.HubUI and ns.HubUI.IsShown and ns.HubUI.IsShown() then
+        ns.HubUI.Refresh()
+    end
+    if ns.MinimapButton and ns.MinimapButton.Refresh then
+        ns.MinimapButton.Refresh()
     end
     return true
 end
