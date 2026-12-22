@@ -3608,6 +3608,7 @@ return function(T)
                 T.assertEqual(countShown(penSky.ambientParticles), 0, "hiding Daycare hides all ambient particles")
 
                 -- Test diverse travel backdrops through Wardrobe's SkyRenderer
+                ns.HubUI.Show("wardrobe")
                 local wf = _G.AzerotchiWardrobeFrame
                 local wSky = wf._previewSkyRenderer
                 T.assertNotNil(wSky, "Wardrobe preview mounts a SkyRenderer instance")

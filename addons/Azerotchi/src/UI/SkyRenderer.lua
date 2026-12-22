@@ -111,6 +111,9 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     local spanW = halfW * 2
     local spanH = halfH * 2
     local defaultMode = opts and opts.mode or nil
+    local cachedMode = nil
+    local cachedR, cachedG, cachedB = 1, 1, 1
+    local cachedDn = nil
 
     ---@type AzerotchiSkyRendererInstance
     ---@diagnostic disable-next-line: missing-fields
@@ -130,15 +133,15 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     ---@param a number
     ---@param px number
     ---@param py number
-    local function placeAmbient(p, w, h, r, g, b, a, px, py)
+    local function placeAmbient(p, w, h, r, g, b, a, px, py, rawY)
         p.tex:SetSize(w, h)
         p.tex:SetColorTexture(r, g, b, a)
         p.tex:ClearAllPoints()
-        p.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
+        p.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
         p.tex:Show()
     end
 
-    local function placeFlame(tex, w, h, px, py, flipX, alpha)
+    local function placeFlame(tex, w, h, px, py, flipX, alpha, rawY)
         if not ns.Assets or not ns.Assets.GetOverlayTexCoords then
             tex:Hide()
             return
@@ -152,7 +155,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         tex:SetTexCoord(u1, u2, v1, v2)
         tex:SetSize(w, h)
         tex:ClearAllPoints()
-        tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
+        tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
         if tex.SetAlpha then
             tex:SetAlpha(alpha or 1)
         end
@@ -180,18 +183,19 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local py = halfH - (6 + i * 7)
                 placeAmbient(p, cw, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.42, px, py)
             end
-            -- 3 gentle rising chimney smoke puffs from the Daycare cottage chimney (left side)
-            local chimX = -halfW + math.floor(screenW * 0.19)
-            local chimBaseY = -halfH + math.floor(usableH * 0.56)
+            -- 3 gentle rising chimney smoke puffs from the Daycare cottage chimney mouth
+            -- (34.5, 22) in the 224x64 artwork -> nx = -0.3460, ny = +0.1563 relative to full backdrop center
+            local chimX = -0.3460 * screenW
+            local chimBaseY = 0.1563 * screenH
             for i = 1, 3 do
                 used = used + 1
                 local p = ambientParticles[used]
                 local life = ((animClock * 0.36) + (i - 1) * 0.33) % 1.0
                 local px = chimX + math.sin(life * 5.0 + p.phase) * 3 + life * 10
-                local py = chimBaseY + life * 24
+                local py = chimBaseY + life * 22
                 local sz = (life > 0.55) and 4 or 3
                 local alpha = (1.0 - life) * 0.48
-                placeAmbient(p, sz, sz, 0.88 * tintR, 0.90 * tintG, 0.94 * tintB, alpha, px, py)
+                placeAmbient(p, sz, sz, 0.88 * tintR, 0.90 * tintG, 0.94 * tintB, alpha, px, py, true)
             end
             -- 2 fluttering daytime meadow butterflies
             if isDay then
@@ -230,13 +234,13 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             -- Tavern Hearth fireplace is centered at (50, 82) in the 128x128 tile:
             -- nx = (50 - 64) / 128 = -0.1094, ny = (64 - 82) / 128 = -0.1406
             local fx = -0.1094 * screenW
-            local fy = -0.1406 * usableH
+            local fy = -0.1406 * screenH
             local fireScale = screenW / 128
             local flick = 0.5 + 0.5 * math.sin(animClock * 7.8)
             local flip = (math.floor(animClock * 6.5) % 2) == 1
             local fw = math.max(18, math.floor((24 + flick * 2) * fireScale + 0.5))
             local fh = math.max(16, math.floor((20 + flick * 5) * fireScale + 0.5))
-            placeFlame(flameTex1, fw, fh, fx, fy + (2 + flick * 1.5) * fireScale, flip, 0.90 + 0.10 * flick)
+            placeFlame(flameTex1, fw, fh, fx, fy + (2 + flick * 1.5) * fireScale, flip, 0.90 + 0.10 * flick, true)
 
             -- 3 tiny glowing golden embers drifting lazily up inside the dark chimney
             for i = 1, 3 do
@@ -245,11 +249,11 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local life = ((animClock * (0.38 + i * 0.11)) + i * 0.33) % 1.0
                 local ex = fx + math.sin(animClock * 2.8 + p.phase) * (6 * fireScale)
                 local ey = fy + (6 + life * 20) * fireScale
-                placeAmbient(p, 2, 2, 1.0, 0.86 - 0.32 * life, 0.28, (1.0 - life) * 0.78, ex, ey)
+                placeAmbient(p, 2, 2, 1.0, 0.86 - 0.32 * life, 0.28, (1.0 - life) * 0.78, ex, ey, true)
             end
         elseif modeId == "dungeon" then
             -- Wall torches are at (20, 46) and (106, 46) in the 128x128 tile
-            local torchY = 0.1406 * usableH
+            local torchY = 0.1406 * screenH
             local tScale = screenW / 128
             local f1 = 0.5 + 0.5 * math.sin(animClock * 8.2)
             local f2 = 0.5 + 0.5 * math.sin(animClock * 9.1 + 1.8)
@@ -259,13 +263,13 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 flameTex1,
                 math.max(9, math.floor(11 * tScale + 0.5)),
                 math.max(9, math.floor((11 + f1 * 3) * tScale + 0.5)),
-                DUNGEON_TORCH_NX[1] * screenW, torchY + 2 * tScale, flip1, 0.85 + 0.15 * f1
+                DUNGEON_TORCH_NX[1] * screenW, torchY + 2 * tScale, flip1, 0.85 + 0.15 * f1, true
             )
             placeFlame(
                 flameTex2,
                 math.max(9, math.floor(11 * tScale + 0.5)),
                 math.max(9, math.floor((11 + f2 * 3) * tScale + 0.5)),
-                DUNGEON_TORCH_NX[2] * screenW, torchY + 2 * tScale, flip2, 0.85 + 0.15 * f2
+                DUNGEON_TORCH_NX[2] * screenW, torchY + 2 * tScale, flip2, 0.85 + 0.15 * f2, true
             )
             for i = 1, 3 do
                 used = used + 1
@@ -326,6 +330,19 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 placeAmbient(p, 2, 2, 0.92, 0.98, 0.52, alpha, px, py)
             end
         elseif modeId == "desert" then
+            -- Pulsing Barrens heat-sun halo centered on the sun at (98, 24) in the 128x128 tile
+            if isDay then
+                local sunX = 0.2656 * screenW
+                local sunY = 0.3125 * screenH
+                local sunScale = screenW / 128
+                local pulse = 0.5 + 0.5 * math.sin(animClock * 2.4)
+                local outerSz = math.max(18, math.floor((28 + pulse * 8) * sunScale + 0.5))
+                local innerSz = math.max(12, math.floor((20 + pulse * 4) * sunScale + 0.5))
+                used = used + 1
+                placeAmbient(ambientParticles[used], outerSz, outerSz, 1.0, 0.86, 0.42, 0.08 + 0.12 * pulse, sunX, sunY, true)
+                used = used + 1
+                placeAmbient(ambientParticles[used], innerSz, innerSz, 1.0, 0.96, 0.72, 0.12 + 0.14 * pulse, sunX, sunY, true)
+            end
             -- Subtle drifting warm Barrens dust motes
             for i = 1, 5 do
                 used = used + 1
@@ -377,6 +394,9 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         local envBackdrop = (effectiveMode == "daycare") and "forest" or effectiveMode
         ---@cast envBackdrop AzerotchiBackdropId
         local r, g, b, dn, wx, isOutdoor = ns.Environment.GetBackdropAtmosphere(envBackdrop)
+        cachedMode = effectiveMode
+        cachedR, cachedG, cachedB = r, g, b
+        cachedDn = dn
         if screenBgTex.SetVertexColor then
             screenBgTex:SetVertexColor(r, g, b, 1)
         end
@@ -472,9 +492,13 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     function inst:Step(dt, backdropId)
         animClock = animClock + (dt or 0)
         refreshAccum = refreshAccum + (dt or 0)
-        if refreshAccum >= 0.05 then
+        local effectiveMode = defaultMode or backdropId or "forest"
+        if refreshAccum >= 0.05 or cachedMode ~= effectiveMode or not cachedDn then
             refreshAccum = 0
             self:Apply(backdropId)
+        else
+            -- 60 FPS per-frame ambient updates using cached atmosphere (zero allocations)
+            updateAmbient(effectiveMode, cachedDn, cachedR, cachedG, cachedB)
         end
     end
 
