@@ -87,7 +87,7 @@ end
 local function syncHeaderSubtitle()
     if titleFS then
         local td = getTabDef(activeTab)
-        titleFS:SetText("Companion Hub  |cff9d8c78—|r  |cffffe270" .. td.label .. "|r")
+        titleFS:SetText("Pet Info  |cff9d8c78—|r  |cffffe270" .. td.label .. "|r")
     end
     if not countFS then
         return
@@ -233,7 +233,7 @@ local function buildFrame()
 
     titleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     titleFS:SetPoint("LEFT", headerBg, "LEFT", 12, 0)
-    titleFS:SetText("Companion Hub")
+    titleFS:SetText("Pet Info")
 
     countFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     countFS:SetPoint("RIGHT", headerBg, "RIGHT", -34, 0)

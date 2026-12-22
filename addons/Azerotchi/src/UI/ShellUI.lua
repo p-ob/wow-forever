@@ -339,7 +339,7 @@ function ShellUI.ToggleContextMenu(anchorFrame)
 
     local items = {
         {
-            label = "Companion Hub",
+            label = "Pet Info",
             action = function()
                 if ns.HubUI then ns.HubUI.Show() end
             end,
