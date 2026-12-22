@@ -582,6 +582,10 @@ local function showShellTooltip(owner)
             or tostring(math.floor(pet.growthXP or 0))
         GameTooltip:AddLine("Adult • " .. xpText .. " Lifetime XP", 0.55, 0.92, 0.65, true)
     end
+    if pet.stage ~= "egg" and ns.Sim.IsCampfireRested(pet, now) then
+        local remMin = math.max(1, math.ceil(ns.Sim.GetCampfireRestedRemaining(pet, now) / 60))
+        GameTooltip:AddLine(string.format("Campfire Rested: 2x XP & slower decay (%dm remaining)", remMin), 1.0, 0.72, 0.30, true)
+    end
     if ns.Sim.IsAnnoyed(pet, now) then
         local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
         GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
@@ -813,7 +817,7 @@ local function buildShellFrame()
             local active = ns.Store.GetActivePet()
             local now = ns.Store.Now()
             local hasThrottle = active ~= nil
-                and (ns.Sim.IsAnnoyed(active, now) or ns.Sim.GetFeedActionCooldown(active, now) > 0 or ns.Sim.IsIncubating(active, now))
+                and (ns.Sim.IsAnnoyed(active, now) or ns.Sim.GetFeedActionCooldown(active, now) > 0 or ns.Sim.IsIncubating(active, now) or ns.Sim.IsCampfireRested(active, now))
             if hasThrottle or hadCareThrottle then
                 hadCareThrottle = hasThrottle
                 ShellUI.Refresh()

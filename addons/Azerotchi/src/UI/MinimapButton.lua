@@ -94,6 +94,13 @@ local function showTooltip(self)
         elseif pet.stage == "baby" then
             GameTooltip:AddDoubleLine("Growth:", string.format("%d%% to Adult", pct), 0.72, 0.76, 0.82, 0.72, 0.90, 1.0)
         end
+        if pet.stage ~= "egg" then
+            local now = ns.Store.Now()
+            if ns.Sim.IsCampfireRested(pet, now) then
+                local remMin = math.max(1, math.ceil(ns.Sim.GetCampfireRestedRemaining(pet, now) / 60))
+                GameTooltip:AddDoubleLine("Buff:", string.format("Campfire Rested (2x XP • %dm)", remMin), 0.72, 0.76, 0.82, 1.0, 0.72, 0.30)
+            end
+        end
     else
         GameTooltip:AddLine("No active companion.", 0.85, 0.88, 0.95)
     end

@@ -132,6 +132,7 @@
 ---@field lastManualFeedAt? number
 ---@field annoyedUntil? number
 ---@field warmedUntil? number
+---@field campfireRestedUntil? number
 ---@field hatchedAt? number
 ---@field adultAt? number
 ---@field log? AzerotchiLogEntry[]
@@ -240,6 +241,9 @@ AzerotchiDB = nil
 ---@field STAGE_ADULT_XP number
 ---@field INCUBATION_DURATION_SECONDS number
 ---@field INCUBATION_XP_MULTIPLIER number
+---@field CAMPFIRE_RESTED_DURATION_SECONDS number
+---@field CAMPFIRE_RESTED_XP_MULTIPLIER number
+---@field CAMPFIRE_RESTED_DECAY_SCALE number
 ---@field MAX_OFFLINE_SECONDS number
 ---@field GRUMPY_ENTER_THRESHOLD number
 ---@field GRUMPY_EXIT_THRESHOLD number
@@ -256,6 +260,9 @@ AzerotchiDB = nil
 ---@field IsIncubating fun(pet: AzerotchiPet, now?: number): boolean
 ---@field GetIncubationRemaining fun(pet: AzerotchiPet, now?: number): number
 ---@field WarmEgg fun(pet: AzerotchiPet, now?: number, durationSec?: number): boolean
+---@field IsCampfireRested fun(pet?: AzerotchiPet, now?: number): boolean
+---@field GetCampfireRestedRemaining fun(pet?: AzerotchiPet, now?: number): number
+---@field GrantCampfireRested fun(pet?: AzerotchiPet, now?: number, durationSec?: number): boolean
 ---@field ClearTemporaryBuffs fun(pet?: AzerotchiPet, now?: number): boolean
 ---@field IsAnnoyed fun(pet?: AzerotchiPet, now?: number): boolean
 ---@field GetAnnoyedRemaining fun(pet?: AzerotchiPet, now?: number): number

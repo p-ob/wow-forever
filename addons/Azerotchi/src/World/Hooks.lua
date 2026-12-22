@@ -675,6 +675,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 local rawSpellId = aura.spellId
                 local safeSpellId = (not isSecret(rawSpellId) and type(rawSpellId) == "number") and rawSpellId or nil
                 local isCampfireAura = false
+                local isWelcomingCampfire = false
                 if safeSpellId then
                     if safeSpellId == COZY_FIRE_SPELL_ID then
                         isCampfireAura = true
@@ -694,6 +695,9 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                         or string.find(lower, "bonfire", 1, true)
                     then
                         isCampfireAura = true
+                        if string.find(lower, "welcoming campfire", 1, true) then
+                            isWelcomingCampfire = true
+                        end
                     elseif isSlowFallBuffName(lower) then
                         sawSlowFall = true
                     elseif isFallSafeBuffName(lower) then
@@ -711,7 +715,10 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                     local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
                     local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
                     local instId = (not isSecret(aura.auraInstanceID) and type(aura.auraInstanceID) == "number") and aura.auraInstanceID or nil
-                    local isTimed = (safeSpellId ~= COZY_FIRE_SPELL_ID) and (dur > 0 or exp > 0)
+                    -- WoW: Forever's 60s Welcoming Campfire sitting countdown (dur <= 90s) is a live proximity sit (#378),
+                    -- whereas long-lived walk-away camp buffs (e.g., 60m Bonfire/Spirit buffs, dur > 90s) remain one-shot timed triggers (#342).
+                    local isSittingCountdown = isWelcomingCampfire and (dur == 0 or dur <= 90)
+                    local isTimed = (safeSpellId ~= COZY_FIRE_SPELL_ID) and (not isSittingCountdown) and (dur > 0 or exp > 0)
                     if isTimed then
                         sawTimedCampfire = true
                         if timedCampfireExp == nil or exp > timedCampfireExp then
@@ -864,10 +871,15 @@ function Hooks.CheckPlayerAuras(now, monoNow)
     local shouldWarmEgg = timedCampfireTriggered
         or proximityEntered
         or (sawProximityCampfire and pet.stage == "egg" and not ns.Sim.IsIncubating(pet, ts))
+    local shouldRestCompanion = timedCampfireTriggered
+        or proximityEntered
+        or (sawProximityCampfire and pet.stage ~= "egg" and not ns.Sim.IsCampfireRested(pet, ts))
 
+    local didSettleTick = false
     if shouldWarmEgg and pet.stage == "egg" then
         -- Settle passive growth before applying/refreshing warmth so pre-campfire time isn't doubled.
         local tickRes = ns.Store.TickActivePet(ts)
+        didSettleTick = true
         if ns.OnPetUpdated and tickRes then
             ns.OnPetUpdated(pet, tickRes)
         end
@@ -879,6 +891,23 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                     ns.Events.Emit("OnCampfireWarmEgg", pet, ts)
                 end
                 awardGrowth(10, ts)
+            end
+        end
+    end
+    if pet.stage ~= "egg" and (shouldRestCompanion or shouldWarmEgg) then
+        -- Settle passive tick before granting Campfire Rested so pre-campfire time isn't retroactively boosted (#378).
+        -- Checked independently after egg warming so a newly hatched Baby also receives Campfire Rested on one-shot Bonfires.
+        if not didSettleTick then
+            local tickRes = ns.Store.TickActivePet(ts)
+            if ns.OnPetUpdated and tickRes then
+                ns.OnPetUpdated(pet, tickRes)
+            end
+        end
+        local alreadyRested = ns.Sim.GrantCampfireRested(pet, ts)
+        if not alreadyRested then
+            ns.Print(pet.name .. " warms up by the fire! Campfire Rested: 2x XP & slower decay for 20 min.")
+            if ns.OnPetUpdated then
+                ns.OnPetUpdated(pet, nil)
             end
         end
     end

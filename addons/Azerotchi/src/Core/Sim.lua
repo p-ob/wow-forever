@@ -7,13 +7,16 @@ local Sim = {}
 ns.Sim = Sim
 
 -- Growth thresholds (Egg -> Baby -> Adult) — true Classic/Forever 1-60 journey pacing
--- (~1,500 XP ≈ Level 1 -> ~10 leaving starter zone; ~15,000 XP ≈ Level 50-60 Adult)
-Sim.STAGE_BABY_XP = 1500
-Sim.STAGE_ADULT_XP = 15000
+-- (~3,000 XP ≈ Level 1 -> ~10-12 leaving starter zone; ~30,000 XP ≈ Level 45-55 Adult)
+Sim.STAGE_BABY_XP = 3000
+Sim.STAGE_ADULT_XP = 30000
 
--- Campfire egg incubation buff (#268)
+-- Campfire egg incubation buff (#268) & Baby/Adult Campfire Rested buff (#378)
 Sim.INCUBATION_DURATION_SECONDS = 20 * 60
 Sim.INCUBATION_XP_MULTIPLIER = 2.0
+Sim.CAMPFIRE_RESTED_DURATION_SECONDS = 20 * 60
+Sim.CAMPFIRE_RESTED_XP_MULTIPLIER = 2.0
+Sim.CAMPFIRE_RESTED_DECAY_SCALE = 0.5
 
 -- Gentle offline cap: 6 hours max simulated decay so breaks never punish the player.
 Sim.MAX_OFFLINE_SECONDS = 6 * 3600
@@ -232,6 +235,44 @@ function Sim.WarmEgg(pet, now, durationSec)
     return wasWarmed
 end
 
+---@param pet? AzerotchiPet
+---@param now? number
+---@return boolean
+function Sim.IsCampfireRested(pet, now)
+    if not pet or pet.stage == "egg" or type(pet.campfireRestedUntil) ~= "number" then
+        return false
+    end
+    local ts = now or pet.lastTickAt or 0
+    return ts < pet.campfireRestedUntil
+end
+
+---@param pet? AzerotchiPet
+---@param now? number
+---@return number remainingSeconds
+function Sim.GetCampfireRestedRemaining(pet, now)
+    if not pet or not Sim.IsCampfireRested(pet, now) then
+        return 0
+    end
+    local ts = now or pet.lastTickAt or 0
+    return math.max(0, (pet.campfireRestedUntil or 0) - ts)
+end
+
+---Grants or refreshes the Campfire Rested buff for a hatched (Baby/Adult) companion (#378).
+---@param pet? AzerotchiPet
+---@param now? number
+---@param durationSec? number
+---@return boolean wasAlreadyRested
+function Sim.GrantCampfireRested(pet, now, durationSec)
+    if not pet or pet.stage == "egg" then
+        return false
+    end
+    local ts = now or pet.lastTickAt or 0
+    local wasRested = Sim.IsCampfireRested(pet, ts)
+    local dur = durationSec or Sim.CAMPFIRE_RESTED_DURATION_SECONDS
+    pet.campfireRestedUntil = math.max(pet.campfireRestedUntil or 0, ts + dur)
+    return wasRested
+end
+
 ---Clears active temporary buffs on a companion (e.g. on player death), leaving care cooldowns & negative states intact.
 ---@param pet? AzerotchiPet
 ---@param _now? number
@@ -243,6 +284,10 @@ function Sim.ClearTemporaryBuffs(pet, _now)
     local cleared = false
     if pet.warmedUntil ~= nil then
         pet.warmedUntil = nil
+        cleared = true
+    end
+    if pet.campfireRestedUntil ~= nil then
+        pet.campfireRestedUntil = nil
         cleared = true
     end
     return cleared
@@ -272,17 +317,23 @@ function Sim.TickPet(pet, now, opts)
 
     if hours > 0 then
         -- Unhatched eggs do not decay needs or go grumpy; care begins once hatched.
+        -- Hatched companions with Campfire Rested decay needs more slowly during the buffed window (#378).
         local decayScale = (pet.stage == "egg") and 0.0 or 1.0
-        pet.fullness = Sim.Clamp(pet.fullness - (FULLNESS_DECAY_PER_HOUR * decayScale * hours), 0, 100)
-        pet.mood = Sim.Clamp(pet.mood - (MOOD_DECAY_PER_HOUR * decayScale * hours), 0, 100)
+        local restedSec = 0
+        if pet.stage ~= "egg" and type(pet.campfireRestedUntil) == "number" and pet.campfireRestedUntil > lastTick then
+            restedSec = math.max(0, math.min(lastTick + cappedElapsed, pet.campfireRestedUntil) - lastTick)
+        end
+        local effectiveDecayHours = hours - ((restedSec / 3600) * (1.0 - Sim.CAMPFIRE_RESTED_DECAY_SCALE))
+        pet.fullness = Sim.Clamp(pet.fullness - (FULLNESS_DECAY_PER_HOUR * decayScale * effectiveDecayHours), 0, 100)
+        pet.mood = Sim.Clamp(pet.mood - (MOOD_DECAY_PER_HOUR * decayScale * effectiveDecayHours), 0, 100)
 
         if resting then
             pet.energy = Sim.Clamp(pet.energy + (RESTING_ENERGY_REGEN_PER_HOUR * hours), 0, 100)
         else
-            pet.energy = Sim.Clamp(pet.energy - (ENERGY_DECAY_PER_HOUR * decayScale * hours), 0, 100)
+            pet.energy = Sim.Clamp(pet.energy - (ENERGY_DECAY_PER_HOUR * decayScale * effectiveDecayHours), 0, 100)
         end
 
-        -- Gentle passive growth while actively adventuring (scaled down if grumpy, boosted while egg is incubating).
+        -- Gentle passive growth while actively adventuring (scaled down if grumpy, boosted by Toasty Egg or Campfire Rested).
         local growthScale = pet.isGrumpy and 0.5 or 1.0
         local baseRatePerSec = (PASSIVE_GROWTH_XP_PER_HOUR * growthScale) / 3600
         local effectiveHours = hours
@@ -298,12 +349,18 @@ function Sim.TickPet(pet, now, opts)
             end
             local bonusHours = (incubatedSec / 3600) * (Sim.INCUBATION_XP_MULTIPLIER - 1.0)
             effectiveHours = hours + bonusHours
+        elseif restedSec > 0 then
+            local bonusHours = (restedSec / 3600) * (Sim.CAMPFIRE_RESTED_XP_MULTIPLIER - 1.0)
+            effectiveHours = hours + bonusHours
         end
         pet.growthXP = pet.growthXP + (PASSIVE_GROWTH_XP_PER_HOUR * growthScale * effectiveHours)
     end
 
     if type(pet.warmedUntil) == "number" and now >= pet.warmedUntil then
         pet.warmedUntil = nil
+    end
+    if type(pet.campfireRestedUntil) == "number" and now >= pet.campfireRestedUntil then
+        pet.campfireRestedUntil = nil
     end
     if type(pet.annoyedUntil) == "number" and now >= pet.annoyedUntil then
         pet.annoyedUntil = nil
@@ -571,7 +628,9 @@ function Sim.Feed(pet, amount, now)
     pet.fullness = Sim.Clamp(pet.fullness + delta, 0, 100)
     pet.mood = Sim.Clamp(pet.mood + 6, 0, 100)
     if not onCooldown then
-        local xpGain = Sim.IsIncubating(pet, ts) and (5 * Sim.INCUBATION_XP_MULTIPLIER) or 5
+        local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER
+            or (Sim.IsCampfireRested(pet, ts) and Sim.CAMPFIRE_RESTED_XP_MULTIPLIER or 1.0)
+        local xpGain = 5 * mult
         pet.growthXP = pet.growthXP + xpGain
         pet.lastFeedAt = ts
     end
@@ -590,7 +649,9 @@ function Sim.Pet(pet, now)
     local onCooldown = pet.lastPetAt > 0 and (ts - pet.lastPetAt) < Sim.PET_COOLDOWN_SECONDS
     local moodGain = onCooldown and 4 or 15
     local baseXp = onCooldown and 0 or 5
-    local xpGain = (baseXp > 0 and Sim.IsIncubating(pet, ts)) and (baseXp * Sim.INCUBATION_XP_MULTIPLIER) or baseXp
+    local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER
+        or (Sim.IsCampfireRested(pet, ts) and Sim.CAMPFIRE_RESTED_XP_MULTIPLIER or 1.0)
+    local xpGain = (baseXp > 0) and (baseXp * mult) or 0
 
     pet.mood = Sim.Clamp(pet.mood + moodGain, 0, 100)
     pet.growthXP = pet.growthXP + xpGain
@@ -625,7 +686,8 @@ function Sim.AddGrowthXP(pet, amount, now)
     local fromMood = Sim.GetMoodState(pet)
     local ts = now or pet.lastTickAt or 0
     if amount > 0 then
-        local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER or 1.0
+        local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER
+            or (Sim.IsCampfireRested(pet, ts) and Sim.CAMPFIRE_RESTED_XP_MULTIPLIER or 1.0)
         local gained = amount * mult
         pet.growthXP = pet.growthXP + gained
     end

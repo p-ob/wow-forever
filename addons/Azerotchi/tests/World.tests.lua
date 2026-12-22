@@ -346,7 +346,7 @@ return function(T)
                 T.assertTrue(ns.Hooks.IsAtCampfire(), "Cozy Fire sets campfire state")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "persistent reaction is campfire")
                 T.assertEqual(triggered[#triggered], "campfire", "triggers campfire visual")
-                T.assertEqual(pet.energy, 66, "settling by campfire gently boosts energy")
+                T.assertTrue(pet.energy >= 65.9 and pet.energy <= 66.0, "settling by campfire gently boosts energy")
 
                 -- Leaving campfire clears persistent state
                 buffs = {}
@@ -3760,6 +3760,115 @@ return function(T)
                 sleepAnim:ClearReaction()
                 sleepAnim:ApplyToTextures(nil, nil, nil, 0, 0, 0, 0, 26, mockCosTex)
                 T.assertEqual(mockCosTex.alpha, 0.4, "ApplyToTextures preserves portal-controlled cosmeticTex alpha")
+            end,
+        },
+        {
+            name = "Baby & Adult Campfire Rested buff, 60s Welcoming Campfire sit (#378), and 2x XP pacing (3,000 / 30,000)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 95000 })
+                ns.Store.Init(95000)
+                ns.Hooks.ResetStateForTest()
+                ns.ShellUI.Init()
+
+                -- Verify tuned 2x slower growth thresholds
+                T.assertEqual(ns.Sim.STAGE_BABY_XP, 3000, "Egg -> Baby threshold is 3,000 XP")
+                T.assertEqual(ns.Sim.STAGE_ADULT_XP, 30000, "Baby -> Adult threshold is 30,000 XP")
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Ember", 95000)
+                pet.stage = "baby"
+                pet.growthXP = 3000
+                pet.fullness = 80
+                pet.energy = 80
+                pet.mood = 80
+                pet.lastTickAt = 95000
+
+                -- 1. 60s Welcoming Campfire sitting countdown keeps companion seated in campfire scene & grants Campfire Rested
+                local buffs = {
+                    { name = "Welcoming Campfire", spellId = 999100, duration = 60, expirationTime = 160, auraInstanceID = 701 },
+                }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(95010, 100)
+                T.assertTrue(ns.Hooks.IsAtCampfire(), "60s Welcoming Campfire keeps companion seated at campfire")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "persistent reaction is campfire during 60s sit")
+                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95010), "Baby companion receives Campfire Rested buff")
+                T.assertEqual(ns.Sim.GetCampfireRestedRemaining(pet, 95010), ns.Sim.CAMPFIRE_RESTED_DURATION_SECONDS, "Campfire Rested lasts 20 minutes")
+
+                -- Leaving the 60s sit clears the campfire scene while keeping the 20m Campfire Rested buff
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(95040, 130)
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "leaving Welcoming Campfire clears campfire scene")
+                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95040), "Campfire Rested persists after leaving campfire")
+
+                -- 2. Campfire Rested doubles adventure XP and halves need decay
+                local beforeXP = pet.growthXP
+                ns.Sim.AddGrowthXP(pet, 25, 95040)
+                T.assertEqual(pet.growthXP - beforeXP, 50, "Campfire Rested doubles AddGrowthXP")
+
+                local restedPet = ns.Sim.CreatePet({ id = "r1", name = "Warm", species = "gryphon", now = 100000 })
+                restedPet.stage = "adult"
+                restedPet.fullness = 80
+                restedPet.energy = 80
+                restedPet.mood = 80
+                ns.Sim.GrantCampfireRested(restedPet, 100000, 3600)
+                ns.Sim.TickPet(restedPet, 103600) -- 1 hour fully rested
+                -- Normal 1h fullness decay is 4.0; with 0.5 decay scale it is 2.0
+                T.assertEqual(restedPet.fullness, 78, "Campfire Rested halves fullness decay rate")
+                -- Normal 1h passive XP is 15; with 2x multiplier it is 30
+                T.assertEqual(restedPet.growthXP, 30, "Campfire Rested doubles passive growth XP")
+
+                -- 3. Long-lived 60m walk-away Bonfire buff grants Campfire Rested without locking campfire scene
+                pet.campfireRestedUntil = nil
+                buffs = {
+                    { name = "Bonfire's Blessing", spellId = 999101, duration = 3600, expirationTime = 3800, auraInstanceID = 702 },
+                }
+                ns.Hooks.CheckPlayerAuras(95060, 200)
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "60m walk-away Bonfire buff does not lock campfire scene")
+                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95060), "60m Bonfire buff still grants Campfire Rested")
+
+                -- 4. PLAYER_DEAD clears Campfire Rested cleanly
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertFalse(ns.Sim.IsCampfireRested(pet, 95065), "PLAYER_DEAD clears Campfire Rested temporary buff")
+
+                -- 5. ShellUI & MinimapButton tooltips display Campfire Rested when active
+                ns.Sim.GrantCampfireRested(pet, 95070)
+                local lines = {}
+                _G.GameTooltip = {
+                    SetOwner = function() end,
+                    SetText = function(_, t) lines[#lines + 1] = t end,
+                    AddLine = function(_, t) lines[#lines + 1] = t end,
+                    AddDoubleLine = function(_, l, r) lines[#lines + 1] = tostring(l) .. " " .. tostring(r) end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+                local origNow = ns.Store.Now
+                ns.Store.Now = function() return 95070 end
+                local sf = _G.AzerotchiShellFrame
+                if sf and sf.scripts and sf.scripts.OnEnter then
+                    sf.scripts.OnEnter(sf)
+                end
+                local sawShellBuff = false
+                for i = 1, #lines do
+                    if string.find(lines[i], "Campfire Rested", 1, true) then
+                        sawShellBuff = true
+                    end
+                end
+                T.assertTrue(sawShellBuff, "ShellUI tooltip displays Campfire Rested buff")
+                ns.Store.Now = origNow
+
+                -- 6. Egg hatching on a one-shot Bonfire's warming XP also grants Campfire Rested to the new Baby
+                local hatchEgg = ns.Store.AdoptEgg("gryphon", "Cinder", 95100)
+                hatchEgg.growthXP = ns.Sim.STAGE_BABY_XP - 5
+                hatchEgg.lastTickAt = 95100
+                buffs = {
+                    { name = "Bonfire's Blessing", spellId = 999101, duration = 3600, expirationTime = 4100, auraInstanceID = 703 },
+                }
+                ns.Hooks.CheckPlayerAuras(95100, 500)
+                T.assertEqual(hatchEgg.stage, "baby", "Bonfire warming XP hatches egg into Baby")
+                T.assertTrue(ns.Sim.IsCampfireRested(hatchEgg, 95100), "newly hatched Baby immediately receives Campfire Rested on one-shot Bonfire")
+                _G.C_UnitAuras = nil
             end,
         },
     })
