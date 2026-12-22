@@ -2881,8 +2881,12 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
   } else if (style === "wolf" || style === "ram") {
     t.rect(cx - 1, mouthY + 1, 3, 2, BEAK);
-  } else if (style === "firelord") {
-    // Spiked dark-iron & bronze Firelord pauldrons, molten rune belt, fiery fists & Adult mini-Sulfuras!
+  } else if (style !== "firelord") {
+    t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
+  }
+
+  // Firelord equipment (pauldrons, rune belt, Adult mini-Sulfuras, sparks) renders independently of mouth state
+  if (style === "firelord") {
     const iron = hex("#45383c");
     const ironHi = hex("#7a686e");
     const bronze = hex("#c77b28");
@@ -2918,8 +2922,6 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     const sparkShift = (frame % 2 === 0) ? 0 : 1;
     t.set(cx - 6 + sparkShift, 25, ...BELLY);
     t.set(cx + 6 - sparkShift, 24, ...CREST);
-  } else {
-    t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
   }
 
   t.outline(OUTLINE);

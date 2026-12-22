@@ -18,6 +18,9 @@ end
 ---@param self AzerotchiAnimatorInstance
 ---@return boolean
 local function isIdleVariantEligible(self)
+    if ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() then
+        return false
+    end
     return self.activeReaction == nil
         and self.stage ~= "egg"
         and (self.baseState == "idle" or self.baseState == "happy")
@@ -249,8 +252,8 @@ function Animator.Create(opts)
                     end
                 else
                     self.idleDwellRemaining = (self.idleDwellRemaining or IDLE_DWELL_MIN) - dt
-                    local baseDef = ns.Assets.REACTIONS[self.baseState] or ns.Assets.REACTIONS.idle
-                    local baseFps = (baseDef.fps and baseDef.fps > 0) and baseDef.fps or 3
+                    local idleDef = ns.Assets.REACTIONS.idle
+                    local baseFps = (idleDef and idleDef.fps and idleDef.fps > 0) and idleDef.fps or 3
                     local atCycleBoundary = (math.floor(self.elapsed * baseFps) % 4) == 0
                     if self.idleDwellRemaining <= 0 and atCycleBoundary then
                         local chosen = pickIdleVariant(self.lastIdleVariant)
@@ -292,10 +295,19 @@ function Animator.Create(opts)
         end
         local activeAnim = def.anim
         local frameIndex, ox, oy, dFlip, ovY
-        if self.idleVariant and isIdleVariantEligible(self) then
+        local eligibleIdle = isIdleVariantEligible(self)
+        if self.idleVariant and eligibleIdle then
             activeAnim = self.idleVariant.anim
             local vStep = math.floor(self.idleVariant.elapsed * self.idleVariant.fps)
             frameIndex = math.min(3, math.max(0, vStep)) + 1
+            ox, oy, dFlip, ovY = 0, 0, false, math.sin(self.elapsed * 3.5) * 2.5
+        elseif eligibleIdle and self.baseState == "happy" then
+            -- Dwell on neutral idle pose (keeping happy's sparkle overlay) so entering/exiting
+            -- idle variants from happy mood has zero pose or bobbing snap (#395).
+            local idleDef = ns.Assets.REACTIONS.idle
+            local idleFps = (idleDef and idleDef.fps and idleDef.fps > 0) and idleDef.fps or 3
+            activeAnim = "idle"
+            frameIndex = (math.floor(self.elapsed * idleFps) % 4) + 1
             ox, oy, dFlip, ovY = 0, 0, false, math.sin(self.elapsed * 3.5) * 2.5
         else
             local rawStep = math.floor(self.elapsed * fps)

@@ -748,6 +748,38 @@ return function(T)
                     eggAnim:Step(0.2)
                     T.assertEqual(eggAnim:GetActiveIdleAnim(), nil, "egg stays on egg sprite without idle variants")
                 end
+
+                -- Happy baseState dwells on neutral idle (preserving sparkle overlay, zero bob snap) and transitions smoothly
+                local happyAnim = ns.Animator.Create({ species = "galestrider", stage = "adult", baseState = "happy" })
+                happyAnim.idleDwellRemaining = 2.0
+                local hDwell = happyAnim:Step(0.2)
+                T.assertEqual(hDwell.reactionId, "happy", "happy mood identity preserved")
+                T.assertEqual(hDwell.overlayId, "sparkle", "happy sparkle overlay preserved during dwell")
+                T.assertEqual(hDwell.v1, 0, "happy dwell renders neutral idle row 0 for seamless transitions")
+                T.assertEqual(hDwell.offsetY, 0, "happy dwell has zero bobbing snap before/after idle variant")
+                happyAnim.idleDwellRemaining = 0.05
+                local hVariant = nil
+                for _ = 1, 30 do
+                    happyAnim:Step(0.1)
+                    if happyAnim:GetActiveIdleAnim() then
+                        hVariant = happyAnim:GetActiveIdleAnim()
+                        break
+                    end
+                end
+                T.assertNotNil(hVariant, "happy baseState smoothly enters an idle variant")
+                happyAnim:Step(3.0)
+                T.assertEqual(happyAnim:GetActiveIdleAnim(), nil, "happy baseState returns smoothly to dwell after variant")
+                T.assertEqual(happyAnim:GetRenderSnapshot().v1, 0, "happy returns to neutral row 0 without snapping")
+
+                -- Combat immediately suppresses/clears idle variants even when no combat reaction is active
+                local origIsInCombat = ns.Hooks.IsInCombat
+                ns.Hooks.IsInCombat = function() return true end
+                happyAnim.idleDwellRemaining = 0
+                for _ = 1, 15 do
+                    happyAnim:Step(0.2)
+                    T.assertEqual(happyAnim:GetActiveIdleAnim(), nil, "combat suppresses idle variants even without combat gear")
+                end
+                ns.Hooks.IsInCombat = origIsInCombat
             end,
         },
     })
