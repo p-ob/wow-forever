@@ -19,5 +19,18 @@ else
 fi
 
 echo "pre-commit: running tests and LuaLS lint..."
-"$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
-"$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/lint.ps1
+if [ "$PS" = "powershell.exe" ] || [ "$PS" = "powershell" ]; then
+    "$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+    "$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/lint.ps1
+else
+    case "$(uname -s 2>/dev/null)" in
+        MINGW*|MSYS*|CYGWIN*)
+            "$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+            "$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/lint.ps1
+            ;;
+        *)
+            "$PS" -NoProfile -File scripts/test.ps1
+            "$PS" -NoProfile -File scripts/lint.ps1
+            ;;
+    esac
+fi

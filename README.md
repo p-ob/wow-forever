@@ -5,6 +5,7 @@ A suite of addons for **World of Warcraft: Forever**.
 ## Project Structure
 
 - `addons/<AddonName>/` — one folder per addon: `src/` (installable runtime files + `.toc`), `tests/` (unit tests), and a `README.md`.
+- `.devcontainer/` — Dev Container definition (Ubuntu 26.04 LTS with PowerShell 7, Lua 5.1, LuaLS + WoW API annotations, `wowlua` + software Vulkan for headless screenshots, Node.js 22+, Git, GitHub CLI) for isolated Linux development.
 - `scripts/` — install/uninstall, test runner, packager/release, and offline API query tooling.
 - `assets/` — shared assets (e.g. the addon icon).
 - `AGENTS.md` — development guide and engine gotchas for WoW: Forever.
@@ -71,6 +72,25 @@ Standard PowerShell switches like `-WhatIf` and `-Verbose` are also supported.
 ### Manual Installation
 
 If you prefer not to use the script, you can copy `addons\<AddonName>\src` into `World of Warcraft\_forever_\Interface\AddOns\<AddonName>`.
+
+### Dev Container (Isolated Development)
+
+The repository includes a [Dev Container](.devcontainer/devcontainer.json) (Ubuntu 26.04 LTS) preloaded with **PowerShell 7 (`pwsh`)**, **Lua 5.1**, **LuaLS (`lua-language-server`)**, **Ketho's WoW API annotations**, **`wowlua`** (with Mesa `lavapipe` for headless UI screenshots and static checks), **Node.js 22+**, **Git**, and **GitHub CLI (`gh`)**. On creation, it automatically enables `.githooks` and downloads `docs/api.json` and `types/WowForeverAPI.lua` if missing, and forwards port `4173` for the `@wowlua/web` browser sandbox.
+
+**Live in-game testing without mounting your WoW folder:**
+1. On your Windows host, run `.\scripts\install.ps1 -All` once. This creates NTFS directory junctions from `_forever_\Interface\AddOns\<AddonName>` directly to `addons/<AddonName>/src` inside your workspace.
+2. Open the workspace in the Dev Container (VS Code / Antigravity **Reopen in Container**). The container only mounts the repository — it never accesses your WoW installation directory.
+3. Edits made inside the container immediately appear in WoW: Forever on `/reload`. You only need to re-run `.\scripts\install.ps1 -All` on the Windows host when adding a brand-new addon or a new shared `Libs/` dependency.
+
+Inside the container, run the standard tooling with `pwsh`:
+
+```bash
+pwsh ./scripts/test.ps1
+pwsh ./scripts/lint.ps1
+pwsh ./scripts/wowlua-check.ps1 -Addon Azerotchi
+pwsh ./scripts/package.ps1 -All
+pwsh ./scripts/wowlua-sandbox.ps1 -Addon Azerotchi -NoOpen
+```
 
 ## Running Tests
 

@@ -54,11 +54,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-Import-Module (Join-Path $PSScriptRoot 'lib\WoWForever.psm1') -Force
+Import-Module (Join-Path (Join-Path $PSScriptRoot 'lib') 'WoWForever.psm1') -Force
 
 $RepoRoot = Get-RepoRoot
-$ApiPath = Join-Path $RepoRoot 'docs\api.json'
-$TypesPath = Join-Path $RepoRoot 'types\WowForeverAPI.lua'
+$ApiPath = Join-Path (Join-Path $RepoRoot 'docs') 'api.json'
+$TypesPath = Join-Path (Join-Path $RepoRoot 'types') 'WowForeverAPI.lua'
 
 if ($Update) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ApiPath) | Out-Null

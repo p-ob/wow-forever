@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      LUALS_VERSION: "3.19.2"
+      LUALS_VERSION: "3.19.4"
       WOW_API_VERSION: "0.22.3"
     steps:
       - uses: actions/checkout@v5
