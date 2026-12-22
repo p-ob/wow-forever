@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - **Spell-ID Aura Detection:** Switched campfire/bonfire, food/drink, slow-fall/glide, and fall-immunity buff detection to canonical WoW: Forever (`1.60.1.71542`) numeric `spellId` tables (including *Welcoming Campfire*, *Camp Benefits*, *Walk on Air*, and Classic/Forever *Ice Block*), reducing reliance on fragile English substring matching.
+- **Canonical World Event Hooks:** Replaced English chat-line parsing for emotes (`DoEmote` / `C_ChatInfo.PerformEmote` tokens), fishing catches (`LOOT_OPENED` + `IsFishingLoot()`), and crafting XP (`UNIT_SPELLCAST_SUCCEEDED` recipe completions), and added WoW: Forever (`1.60.1.71542`) gathering spell IDs, hearthstone spell IDs, and zone `uiMapID`s (*Mount Hyjal*, *Zephras Isle*, *Riverglades*, *Shen'dralas*).
 
 ## [0.1.0] - 2026-12-22
 

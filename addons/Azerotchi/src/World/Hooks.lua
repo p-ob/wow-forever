@@ -62,31 +62,42 @@ function Hooks.RollChance(chance)
     return math.random() <= chance
 end
 
--- Whole-word fish item keywords (checked only on bracketed item names from self loot lines).
-local FISH_ITEM_WORDS = {
-    "fish",
-    "smallfish",
-    "longjaw",
-    "mudsnapper",
-    "snapper",
-    "trout",
-    "salmon",
-    "clam",
-    "lobster",
-    "blackmouth",
-    "deviate",
-    "eel",
-    "squid",
-    "grouper",
-    "bass",
-    "cod",
-    "crab",
-    "mackerel",
-    "catfish",
-    "yellowtail",
-    "halibut",
-    "sunscale",
-    "nightfin",
+-- Canonical WoW emote tokens passed to DoEmote / C_ChatInfo.PerformEmote (locale-independent).
+local DANCE_EMOTE_TOKENS = {
+    DANCE = true,
+}
+
+local SLEEP_EMOTE_TOKENS = {
+    SLEEP = true,
+    LAYDOWN = true,
+    LAY = true,
+}
+
+local THANKS_EMOTE_TOKENS = {
+    THANK = true,
+    THANKS = true,
+    TY = true,
+}
+
+local WAVE_EMOTE_TOKENS = {
+    WAVE = true,
+    CHEER = true,
+    GREET = true,
+    BOW = true,
+    SALUTE = true,
+    HELLO = true,
+    HI = true,
+    WELCOME = true,
+}
+
+local AFFECTION_EMOTE_TOKENS = {
+    PET = true,
+    HUG = true,
+    LOVE = true,
+    CUDDLE = true,
+    PAT = true,
+    SNUGGLE = true,
+    KISS = true,
 }
 
 local SICKNESS_DISPEL_TYPES = {
@@ -205,10 +216,15 @@ local DRINK_SPELLS = {
     [1330734] = true, -- Drink (Forever)
 }
 
+-- Canonical WoW: Forever hearthstone / recall spell IDs (docs/db2/SpellName.csv, wowf 1.60.1.71542).
 local HEARTHSTONE_SPELLS = {
-    [8690] = true,  -- Hearthstone
-    [556] = true,   -- Astral Recall
-    [39937] = true, -- There's No Place Like Home
+    [556] = true,     -- Astral Recall
+    [8690] = true,    -- Hearthstone
+    [39937] = true,   -- There's No Place Like Home
+    [1235126] = true, -- Hearthstone of the Dawn (Forever)
+    [1303762] = true, -- Hearthstone (Forever)
+    [1312670] = true, -- Crumbling Hearthstone (Forever)
+    [1315212] = true, -- Hearthstone (Forever)
 }
 
 -- Slow-fall / glide / parachute buffs (EffectAura=105 + parachute/glider spells in wowf 1.60.1.71542).
@@ -321,6 +337,8 @@ local state = {
     lastFallAt = 0,
     pollAccum = 0,
     lastEmoteAt = 0,
+    lastEmoteToken = nil,
+    lastEmoteTokenMonoAt = -999,
     lastLootAt = 0,
     lastTradeskillAt = 0,
     registered = false,
@@ -1144,24 +1162,30 @@ function Hooks.TriggerDungeonClear(now)
     end
 end
 
----@param text any
+---Handles canonical player emote tokens from DoEmote / C_ChatInfo.PerformEmote (locale-independent).
+---@param emoteToken any
 ---@param now? number
-function Hooks.HandleTextEmote(text, now)
-    if isSecret(text) or type(text) ~= "string" then
+function Hooks.HandleEmoteToken(emoteToken, now)
+    if isSecret(emoteToken) or type(emoteToken) ~= "string" then
         return
     end
-    local ts = now or ns.Store.Now()
-    -- Only mirror emotes performed by the player themselves.
-    if not string.find(text, "^You ") then
+    local token = string.upper(string.match(emoteToken, "^%s*(.-)%s*$") or "")
+    if token == "" then
         return
     end
 
-    local lower = string.lower(text)
-    local isDanceEmote = (string.find(lower, "dance", 1, true) ~= nil)
-    local isSleepEmote = (string.find(lower, "fall asleep", 1, true) ~= nil)
-        or (string.find(lower, "falls asleep", 1, true) ~= nil)
-        or (string.find(lower, "lie down", 1, true) ~= nil)
-        or (string.find(lower, "lay down", 1, true) ~= nil)
+    -- Deduplicate if DoEmote internally invokes C_ChatInfo.PerformEmote in the same frame.
+    local monoTs = getFallClock(now)
+    if state.lastEmoteToken == token and (monoTs - (state.lastEmoteTokenMonoAt or -999)) < 0.05 then
+        return
+    end
+    state.lastEmoteToken = token
+    state.lastEmoteTokenMonoAt = monoTs
+
+    local ts = now or ns.Store.Now()
+    local isDanceEmote = (DANCE_EMOTE_TOKENS[token] == true)
+    local isSleepEmote = (SLEEP_EMOTE_TOKENS[token] == true)
+
     -- Any non-dance player emote (e.g. /sit, /sleep, /kneel, /wave) ends player dancing immediately.
     if state.isDancing and not isDanceEmote then
         Hooks.StopDancing()
@@ -1184,7 +1208,7 @@ function Hooks.HandleTextEmote(text, now)
         return
     end
 
-    if string.find(lower, "thank", 1, true) then
+    if THANKS_EMOTE_TOKENS[token] then
         state.lastEmoteAt = ts
         adjustMood(5)
         triggerVisual("thanks")
@@ -1198,74 +1222,40 @@ function Hooks.HandleTextEmote(text, now)
         if (not pet or pet.stage ~= "egg") and ns.Sound and ns.Sound.PlayReaction then
             ns.Sound.PlayReaction("dance")
         end
-    elseif string.find(lower, "wave", 1, true)
-        or string.find(lower, "cheer", 1, true)
-        or string.find(lower, "greet", 1, true)
-        or string.find(lower, "bow", 1, true)
-        or string.find(lower, "salute", 1, true)
-    then
+    elseif WAVE_EMOTE_TOKENS[token] then
         state.lastEmoteAt = ts
         adjustMood(4)
         triggerVisual("wave")
-    elseif string.find(lower, "pet", 1, true)
-        or string.find(lower, "hug", 1, true)
-        or string.find(lower, "love", 1, true)
-        or string.find(lower, "cuddle", 1, true)
-    then
+    elseif AFFECTION_EMOTE_TOKENS[token] then
         state.lastEmoteAt = ts
         adjustMood(8)
         triggerVisual("pet_boop")
     end
 end
 
----@param itemName string
----@return boolean
-local function isFishItemName(itemName)
-    local lower = string.lower(itemName)
-    for i = 1, #FISH_ITEM_WORDS do
-        local word = FISH_ITEM_WORDS[i]
-        if string.find(lower, "%f[%a]" .. word .. "%f[%A]") then
-            return true
-        end
-    end
-    return false
-end
-
 Hooks.TRADESKILL_COOLDOWN_SECONDS = 8
 
----@param text any
 ---@param now? number
-function Hooks.HandleTradeskillMessage(text, now)
-    if isSecret(text) or type(text) ~= "string" then
-        return
-    end
-    -- Only award XP for the player's own crafts (ignore nearby players' city crafting spam, #388).
-    if not string.find(text, "^You ") then
-        return
-    end
+local function awardCraftCompletionXP(now)
     local ts = now or ns.Store.Now()
     if state.lastTradeskillAt > 0 and (ts - state.lastTradeskillAt) < Hooks.TRADESKILL_COOLDOWN_SECONDS then
         return
     end
     state.lastTradeskillAt = ts
     awardGrowth(6, ts)
-    if Hooks.RollChance(Hooks.TRIGGER_CHANCE.tradeskill) then
+    if (not state.craftReaction) and Hooks.RollChance(Hooks.TRIGGER_CHANCE.tradeskill) then
         triggerVisual("happy", 2.5)
     end
 end
 
----@param text any
+---Handles LOOT_OPENED using WoW's canonical IsFishingLoot() API instead of parsing chat item names.
 ---@param now? number
-function Hooks.HandleLootMessage(text, now)
-    if isSecret(text) or type(text) ~= "string" then
+function Hooks.HandleLootOpened(now)
+    if type(IsFishingLoot) ~= "function" then
         return
     end
-    -- Only inspect the player's own loot receipts (ignore other party members' loot).
-    if not string.find(text, "^You receive loot:") and not string.find(text, "^You loot ") then
-        return
-    end
-    local itemName = string.match(text, "%[([^%]]+)%]")
-    if not itemName or not isFishItemName(itemName) then
+    local ok, isFishing = pcall(IsFishingLoot)
+    if (not ok) or isSecret(isFishing) or isFishing ~= true then
         return
     end
     local ts = now or ns.Store.Now()
@@ -1630,14 +1620,18 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                     ns.Events.Emit(EV.ON_HEARTHSTONE, pet, now)
                 end
             end
-            if event == "UNIT_SPELLCAST_SUCCEEDED" and state.craftReaction then
-                local pet = ns.Store.GetActivePet()
-                if pet and ns.Events then
+            if event == "UNIT_SPELLCAST_SUCCEEDED" then
+                local completedCraft = false
+                if state.craftReaction then
+                    local pet = ns.Store.GetActivePet()
                     if state.craftSource == "tradeskill" then
                         local matchesTs = (state.craftSpellID == nil) or (safeSpellID == state.craftSpellID)
                         if matchesTs and (safeCastGUID == nil or safeCastGUID ~= state.lastCompletedCraftGUID) then
                             state.lastCompletedCraftGUID = safeCastGUID
-                            ns.Events.Emit(EV.ON_CRAFT_COMPLETE, pet, now)
+                            completedCraft = true
+                            if pet and ns.Events then
+                                ns.Events.Emit(EV.ON_CRAFT_COMPLETE, pet, now)
+                            end
                         end
                     elseif state.craftSource == "spellcast" then
                         local matchesSc = (state.craftCastGUID == nil and state.craftSpellID == nil)
@@ -1646,12 +1640,30 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                         if matchesSc and (safeCastGUID == nil or safeCastGUID ~= state.lastCompletedCraftGUID) then
                             state.lastCompletedCraftGUID = safeCastGUID
                             if state.craftReaction == "craft_enchant" then
-                                ns.Events.Emit(EV.ON_CRAFT_COMPLETE, pet, now)
+                                completedCraft = true
+                                if pet and ns.Events then
+                                    ns.Events.Emit(EV.ON_CRAFT_COMPLETE, pet, now)
+                                end
                             elseif string.sub(state.craftReaction, 1, 7) == "gather_" then
-                                ns.Events.Emit(EV.ON_GATHER_COMPLETE, pet, now)
+                                if pet and ns.Events then
+                                    ns.Events.Emit(EV.ON_GATHER_COMPLETE, pet, now)
+                                end
                             end
                         end
                     end
+                elseif safeSpellID and (safeCastGUID == nil or safeCastGUID ~= state.lastCompletedCraftGUID) then
+                    local cr = ns.Professions and ns.Professions.ResolveRecipeCrafting(safeSpellID) or nil
+                    if cr then
+                        state.lastCompletedCraftGUID = safeCastGUID
+                        completedCraft = true
+                        local pet = ns.Store.GetActivePet()
+                        if pet and ns.Events then
+                            ns.Events.Emit(EV.ON_CRAFT_COMPLETE, pet, now)
+                        end
+                    end
+                end
+                if completedCraft then
+                    awardCraftCompletionXP(now)
                 end
             end
             if state.craftReaction and state.craftSource == "spellcast" then
@@ -1774,12 +1786,8 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "LFG_COMPLETION_REWARD" then
         Hooks.TriggerDungeonClear(now)
-    elseif event == "CHAT_MSG_TEXT_EMOTE" then
-        Hooks.HandleTextEmote(arg1, now)
-    elseif event == "CHAT_MSG_TRADESKILLS" then
-        Hooks.HandleTradeskillMessage(arg1, now)
-    elseif event == "CHAT_MSG_LOOT" then
-        Hooks.HandleLootMessage(arg1, now)
+    elseif event == "LOOT_OPENED" then
+        Hooks.HandleLootOpened(now)
     elseif event == "DIEL_CYCLE_CHANGED" then
         if ns.Assets and ns.Assets.OnDielCycleChanged then
             ns.Assets.OnDielCycleChanged(arg1)
@@ -1846,9 +1854,7 @@ local HOOK_EVENTS = {
     "ENCOUNTER_START",
     "ENCOUNTER_END",
     "LFG_COMPLETION_REWARD",
-    "CHAT_MSG_TEXT_EMOTE",
-    "CHAT_MSG_TRADESKILLS",
-    "CHAT_MSG_LOOT",
+    "LOOT_OPENED",
 }
 
 ---Resets the airborne fall timer when a jump input fires from a non-falling state (grounded/swimming/flying).
@@ -1923,6 +1929,7 @@ end
 
 local jumpHooked = false
 local cancelEmoteHooked = false
+local emoteHooked = false
 
 function Hooks.Init()
     if state.registered then
@@ -1949,6 +1956,18 @@ function Hooks.Init()
         end
         if type(C_ChatInfo) == "table" and type(C_ChatInfo.CancelEmote) == "function" then
             hooksecurefunc(C_ChatInfo, "CancelEmote", onCancelEmote)
+        end
+    end
+    if (not emoteHooked) and type(hooksecurefunc) == "function" then
+        emoteHooked = true
+        local function onPerformEmote(emoteToken)
+            Hooks.HandleEmoteToken(emoteToken)
+        end
+        if type(_G["DoEmote"]) == "function" then
+            hooksecurefunc("DoEmote", onPerformEmote)
+        end
+        if type(C_ChatInfo) == "table" and type(C_ChatInfo.PerformEmote) == "function" then
+            hooksecurefunc(C_ChatInfo, "PerformEmote", onPerformEmote)
         end
     end
 
@@ -2023,6 +2042,8 @@ function Hooks.ResetStateForTest()
     state.lastFallAt = 0
     state.pollAccum = 0
     state.lastEmoteAt = 0
+    state.lastEmoteToken = nil
+    state.lastEmoteTokenMonoAt = -999
     state.lastLootAt = 0
     state.lastTradeskillAt = 0
     state.registered = false

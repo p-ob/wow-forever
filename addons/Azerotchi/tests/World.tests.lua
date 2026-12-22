@@ -104,27 +104,30 @@ return function(T)
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "wave", "relieved wave on true rez")
                 _G.UnitIsDeadOrGhost = nil
 
-                -- Emotes (/thanks and /dance) only mirror player's own emotes
+                -- Emotes (/thanks and /dance) use canonical tokens (secret/empty tokens safely ignored)
                 ns.ShellUI.GetAnimator():ClearReaction()
-                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "Thrall thanks you.")
-                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "ignores other players' emotes")
-                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "You thank Thrall.")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "thanks", "mirrors /thanks")
+                ns.Hooks.HandleEmoteToken("")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "ignores empty emote tokens")
+                ns.Hooks.HandleEmoteToken("THANK")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "thanks", "mirrors /thanks via THANK token")
 
                 env.setNow(200010)
-                ns.Hooks.HandleEvent("CHAT_MSG_TEXT_EMOTE", "You burst into dance.")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dance", "mirrors /dance")
+                ns.Hooks.HandleEmoteToken("DANCE")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dance", "mirrors /dance via DANCE token")
 
-                -- Loot: ignores other players' fish AND ignores substring false positives like Steel Lockbox
+                -- Loot: LOOT_OPENED ignores non-fishing loot via IsFishingLoot()
                 ns.ShellUI.GetAnimator():ClearReaction()
                 local xpBeforeLoot = pet.growthXP
-                ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "Thrall receives loot: [Raw Brilliant Smallfish].")
-                ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "You receive loot: [Steel Lockbox].")
-                T.assertEqual(pet.growthXP, xpBeforeLoot, "ignores other players' loot and Steel Lockbox")
+                local fishingLoot = false
+                _G.IsFishingLoot = function() return fishingLoot end
+                ns.Hooks.HandleEvent("LOOT_OPENED")
+                T.assertEqual(pet.growthXP, xpBeforeLoot, "ignores non-fishing loot")
 
-                -- Self fish loot awards growth XP and triggers fishing reaction
-                ns.Hooks.HandleEvent("CHAT_MSG_LOOT", "You receive loot: [Raw Brilliant Smallfish].")
-                T.assertTrue(pet.growthXP > xpBeforeLoot, "self fish loot adds growth XP")
+                -- Fishing loot awards growth XP and triggers fishing reaction
+                fishingLoot = true
+                ns.Hooks.HandleEvent("LOOT_OPENED")
+                _G.IsFishingLoot = nil
+                T.assertTrue(pet.growthXP > xpBeforeLoot, "fishing loot adds growth XP")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "fishing", "triggers fishing reaction")
 
                 -- Quest turn-in awards questing XP and quest_complete celebration
@@ -3462,7 +3465,7 @@ return function(T)
                 pet.stage = "adult"
                 ns.ShellUI.Refresh()
                 ns.Hooks.ResetStateForTest()
-                ns.Hooks.HandleTextEmote("You burst into dance.", 60100)
+                ns.Hooks.HandleEmoteToken("DANCE", 60100)
                 T.assertTrue(ns.Hooks.IsDancing(), "/dance enters continuous dancing state")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "dance", "persistent reaction stays dance while player dances")
                 T.assertEqual(shellAnim:GetCurrentReactionId(), "dance", "shell animator dances continuously")
@@ -3474,21 +3477,21 @@ return function(T)
                 T.assertNil(ns.Hooks.GetPersistentReaction(), "persistent dance clears when player moves")
 
                 -- Jumping, spellcasting, and non-dance emotes also stop continuous dance
-                ns.Hooks.HandleTextEmote("You burst into dance.", 60200)
+                ns.Hooks.HandleEmoteToken("DANCE", 60200)
                 T.assertTrue(ns.Hooks.IsDancing(), "re-enters dance")
                 ns.Hooks.OnJumpInput()
                 T.assertFalse(ns.Hooks.IsDancing(), "jumping stops continuous dance")
 
-                ns.Hooks.HandleTextEmote("You burst into dance.", 60300)
+                ns.Hooks.HandleEmoteToken("DANCE", 60300)
                 T.assertTrue(ns.Hooks.IsDancing(), "re-enters dance before cast")
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-1", 116)
                 T.assertFalse(ns.Hooks.IsDancing(), "casting a spell stops continuous dance")
 
-                ns.Hooks.HandleTextEmote("You burst into dance.", 60400)
+                ns.Hooks.HandleEmoteToken("DANCE", 60400)
                 T.assertTrue(ns.Hooks.IsDancing(), "re-enters dance before sit")
-                ns.Hooks.HandleTextEmote("You sit down.", 60401)
+                ns.Hooks.HandleEmoteToken("SIT", 60401)
                 T.assertFalse(ns.Hooks.IsDancing(), "another player emote stops continuous dance even within 2s")
-                ns.Hooks.HandleTextEmote("You burst into dance.", 60401)
+                ns.Hooks.HandleEmoteToken("DANCE", 60401)
                 T.assertTrue(ns.Hooks.IsDancing(), "restarting /dance within 2s still resumes continuous dance")
 
                 -- Instant spellcast (UNIT_SPELLCAST_SUCCEEDED without START) also stops continuous dance
@@ -3497,7 +3500,7 @@ return function(T)
 
                 -- Persistent dance restoration does not inflate Dance Partner milestone count
                 local dancesBefore = ns.Store.EnsurePetStats(pet).dances
-                ns.Hooks.HandleTextEmote("You burst into dance.", 60500)
+                ns.Hooks.HandleEmoteToken("DANCE", 60500)
                 T.assertEqual(ns.Store.EnsurePetStats(pet).dances, dancesBefore + 1, "accepted /dance counts once")
                 shellAnim:ClearReaction()
                 ns.Hooks.StepMovementFrame(0.05, 60501)
@@ -3914,9 +3917,9 @@ return function(T)
             end,
         },
         {
-            name = "CHAT_MSG_TRADESKILLS ignores nearby players, respects cooldown (#388), and empty shell selects biome tumblers (#387)",
+            name = "Player crafting XP drives from UNIT_SPELLCAST_SUCCEEDED with cooldown (#388, #419), and empty shell selects biome tumblers (#387)",
             fn = function()
-                local ns = loadAzerotchi({ now = 98000 })
+                local ns, env = loadAzerotchi({ now = 98000 })
                 ns.Store.Init(98000)
                 ns.Hooks.ResetStateForTest()
                 ns.ShellUI.Init()
@@ -3928,31 +3931,62 @@ return function(T)
                 ns.Hooks.OnReaction = function(id) reactions[#reactions + 1] = id end
                 ns.Hooks.RollChance = function() return true end
 
-                -- 1. Other players' tradeskill messages award 0 XP and trigger no visuals (#388)
-                ns.Hooks.HandleEvent("CHAT_MSG_TRADESKILLS", "Thrall creates [Linen Bandage].")
-                T.assertEqual(pet.growthXP, 3000, "other player's tradeskill awards 0 XP")
-                T.assertEqual(#reactions, 0, "other player's tradeskill triggers no visual")
+                _G.C_TradeSkillUI = {
+                    GetBaseProfessionInfo = function()
+                        return { parentProfessionID = 164, professionName = "Blacksmithing" }
+                    end,
+                    GetProfessionInfoByRecipeID = function(spellId)
+                        if spellId == 3275 or spellId == 3276 then
+                            return { parentProfessionID = 129, professionName = "First Aid" }
+                        end
+                        return nil
+                    end,
+                }
+                _G.C_Spell = {
+                    GetSpellInfo = function(spellId)
+                        if spellId == 746 then
+                            return { name = "First Aid" }
+                        end
+                        return { name = "Arcane Intellect" }
+                    end,
+                }
 
-                -- Secret / non-string payloads are safely ignored (use a "^You " payload so removing the secret guard fails)
-                ns.Hooks.HandleTradeskillMessage(nil, 98001)
-                ns.Hooks.HandleTradeskillMessage(12345, 98001)
-                _G.issecretvalue = function(v) return v == "You create [Secret Bandage]." end
-                ns.Hooks.HandleTradeskillMessage("You create [Secret Bandage].", 98002)
+                -- Open profession window must NOT cause unrelated spells or name-only matches to count as crafts
+                ns.Hooks.HandleEvent("TRADE_SKILL_SHOW")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Unrelated-1", 1459)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "BandageUse-1", 746)
+                T.assertEqual(pet.growthXP, 3000, "unrelated cast with open profession window or name match awards 0 XP")
+                T.assertEqual(#reactions, 0, "unrelated cast with open profession window triggers no craft visual")
+
+                -- 1. Non-player spellcasts award 0 XP and trigger no visuals (#388)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "party1", "Craft-Other-1", 3275)
+                T.assertEqual(pet.growthXP, 3000, "other player's craft awards 0 XP")
+                T.assertEqual(#reactions, 0, "other player's craft triggers no visual")
+
+                -- Secret / non-recipe spellIDs are safely ignored
+                _G.issecretvalue = function(v) return v == 3275 end
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Craft-Sec-1", 3275)
                 _G.issecretvalue = nil
-                T.assertEqual(pet.growthXP, 3000, "secret/non-string tradeskill payloads award 0 XP")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "NonRecipe-1", 1459)
+                T.assertEqual(pet.growthXP, 3000, "secret or non-recipe casts award 0 XP")
 
-                -- 2. Player's own tradeskill awards 6 XP and enforces cooldown throttle
-                ns.Hooks.HandleTradeskillMessage("You create [Linen Bandage].", 98010)
-                T.assertEqual(pet.growthXP, 3006, "player's own tradeskill awards 6 XP")
-                T.assertEqual(reactions[#reactions], "happy", "player's own tradeskill triggers happy visual")
+                -- 2. Player's own recipe completion awards 6 XP and enforces cooldown throttle
+                env.setNow(98010)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Craft-1", 3275)
+                T.assertEqual(pet.growthXP, 3006, "player's own craft awards 6 XP")
+                T.assertEqual(reactions[#reactions], "happy", "player's own craft triggers happy visual")
 
                 -- Rapid repeat within cooldown (8s) is throttled
-                ns.Hooks.HandleTradeskillMessage("You create [Linen Bandage].", 98013)
-                T.assertEqual(pet.growthXP, 3006, "rapid tradeskill within cooldown awards 0 XP")
+                env.setNow(98013)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Craft-2", 3275)
+                T.assertEqual(pet.growthXP, 3006, "rapid craft within cooldown awards 0 XP")
 
-                -- After cooldown expires, awards XP again
-                ns.Hooks.HandleTradeskillMessage("You create [Heavy Linen Bandage].", 98020)
-                T.assertEqual(pet.growthXP, 3012, "tradeskill after cooldown awards 6 XP again")
+                -- After cooldown expires, awards XP again (including Disenchant exception)
+                env.setNow(98020)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Craft-3", 13262)
+                T.assertEqual(pet.growthXP, 3012, "Disenchant after cooldown awards 6 XP")
+                _G.C_TradeSkillUI = nil
+                _G.C_Spell = nil
 
                 -- 3. Biome-themed empty-shell tumbler mapping (#387)
                 T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("underwater"), "tumbleseaweed", "underwater uses tumbleseaweed")
@@ -4254,16 +4288,17 @@ return function(T)
                 ns.ShellUI.Refresh()
                 local anim = ns.ShellUI.GetAnimator()
 
-                -- Other players' /sleep emotes and secret payloads are ignored
-                ns.Hooks.HandleTextEmote("Thrall falls asleep. Zzzzzzz.", 210005)
-                T.assertFalse(ns.Hooks.IsSleeping(), "ignores other player's /sleep emote")
-                _G.issecretvalue = function(v) return v == "You fall asleep. Zzzzzzz." end
-                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210006)
+                -- Empty, non-string, and secret emote tokens are ignored
+                ns.Hooks.HandleEmoteToken(nil, 210005)
+                ns.Hooks.HandleEmoteToken("", 210005)
+                T.assertFalse(ns.Hooks.IsSleeping(), "ignores nil/empty emote token")
+                _G.issecretvalue = function(v) return v == "SLEEP" end
+                ns.Hooks.HandleEmoteToken("SLEEP", 210006)
                 _G.issecretvalue = nil
-                T.assertFalse(ns.Hooks.IsSleeping(), "ignores secret text emote payload")
+                T.assertFalse(ns.Hooks.IsSleeping(), "ignores secret emote token")
 
                 -- Player /sleep enters persistent sleep_mirror and stays asleep across ticks
-                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210010)
+                ns.Hooks.HandleEmoteToken("SLEEP", 210010)
                 T.assertTrue(ns.Hooks.IsSleeping(), "player /sleep sets isSleeping")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "sleep_mirror", "persistent reaction is sleep_mirror")
                 T.assertEqual(anim:GetCurrentReactionId(), "sleep_mirror", "animator enters sleep_mirror")
@@ -4276,26 +4311,26 @@ return function(T)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "clears persistent sleep_mirror on movement")
 
                 -- Casting a spell (casted or instant UNIT_SPELLCAST_SUCCEEDED) wakes the companion immediately
-                ns.Hooks.HandleTextEmote("You lie down.", 210020)
-                T.assertTrue(ns.Hooks.IsSleeping(), "/lay also enters persistent sleep")
+                ns.Hooks.HandleEmoteToken("LAYDOWN", 210020)
+                T.assertTrue(ns.Hooks.IsSleeping(), "/lay (LAYDOWN) also enters persistent sleep")
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-1", 116)
                 T.assertFalse(ns.Hooks.IsSleeping(), "UNIT_SPELLCAST_START wakes companion")
 
-                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210025)
+                ns.Hooks.HandleEmoteToken("SLEEP", 210025)
                 T.assertTrue(ns.Hooks.IsSleeping(), "asleep before instant cast")
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 1459)
                 T.assertFalse(ns.Hooks.IsSleeping(), "instant UNIT_SPELLCAST_SUCCEEDED wakes companion")
 
                 -- Switching to /dance wakes from sleep and dances cleanly
-                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210030)
+                ns.Hooks.HandleEmoteToken("SLEEP", 210030)
                 T.assertTrue(ns.Hooks.IsSleeping(), "back asleep")
-                ns.Hooks.HandleTextEmote("You burst into dance.", 210035)
+                ns.Hooks.HandleEmoteToken("DANCE", 210035)
                 T.assertFalse(ns.Hooks.IsSleeping(), "/dance clears isSleeping")
                 T.assertTrue(ns.Hooks.IsDancing(), "/dance activates isDancing")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "dance", "switches cleanly to dance")
 
                 -- Combat wakes from sleep immediately
-                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210040)
+                ns.Hooks.HandleEmoteToken("SLEEP", 210040)
                 T.assertTrue(ns.Hooks.IsSleeping(), "asleep before combat")
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
                 T.assertFalse(ns.Hooks.IsSleeping(), "PLAYER_REGEN_DISABLED wakes companion")
@@ -4303,8 +4338,70 @@ return function(T)
                 -- Eggs ignore sleep_mirror persistent visual
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
                 pet.stage = "egg"
-                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210050)
+                ns.Hooks.HandleEmoteToken("SLEEP", 210050)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unhatched egg skips sleep_mirror")
+            end,
+        },
+        {
+            name = "Canonical WoW: Forever IDs cover DoEmote hooks, gathering, hearthstones, and Forever zone uiMapIDs (#419)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 220000 })
+                ns.Store.Init(220000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Canon", 220000)
+                pet.stage = "adult"
+                ns.ShellUI.Refresh()
+
+                -- 1. Hooks.Init hooks DoEmote and C_ChatInfo.PerformEmote with same-frame deduplication
+                local hooked = {}
+                _G.DoEmote = function() end
+                _G.C_ChatInfo = { PerformEmote = function() return true end }
+                _G.hooksecurefunc = function(a, b, c)
+                    if type(a) == "string" then
+                        hooked[a] = b
+                    elseif type(a) == "table" and type(b) == "string" then
+                        hooked[b] = c
+                    end
+                end
+                ns.Hooks.Init()
+                T.assertTrue(type(hooked["DoEmote"]) == "function", "Hooks.Init hooks DoEmote")
+                T.assertTrue(type(hooked["PerformEmote"]) == "function", "Hooks.Init hooks C_ChatInfo.PerformEmote")
+
+                local danceCount = 0
+                local offDance = ns.Events.On(ns.C.EVENT.ON_DANCE, function() danceCount = danceCount + 1 end)
+                _G.GetTime = function() return 500.0 end
+                hooked["DoEmote"]("DANCE")
+                hooked["PerformEmote"]("DANCE")
+                offDance()
+                T.assertTrue(ns.Hooks.IsDancing(), "DoEmote hook enters dance state")
+                T.assertEqual(danceCount, 1, "same-frame DoEmote + PerformEmote deduplicates cleanly")
+                _G.DoEmote = nil
+                _G.C_ChatInfo = nil
+                _G.hooksecurefunc = nil
+                _G.GetTime = nil
+
+                -- 2. Forever gathering spell IDs resolve without spell names
+                T.assertEqual(ns.Professions.ResolveGathering(1235230), "gather_mining", "Forever Mining 1235230 resolves by ID")
+                T.assertEqual(ns.Professions.ResolveGathering(1235236), "gather_herb", "Forever Herb Gathering 1235236 resolves by ID")
+                T.assertEqual(ns.Professions.ResolveGathering(1248530), "gather_skinning", "Forever Skinning 1248530 resolves by ID")
+
+                -- 3. Forever hearthstone spell IDs trigger hearthstone visual & ON_HEARTHSTONE
+                local sawHearth = false
+                local offHearth = ns.Events.On(ns.C.EVENT.ON_HEARTHSTONE, function() sawHearth = true end)
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Hearth-Forever-1", 1235126)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "hearthstone", "Hearthstone of the Dawn (1235126) triggers hearthstone visual")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Hearth-Forever-1", 1235126)
+                offHearth()
+                T.assertTrue(sawHearth, "Hearthstone of the Dawn emits ON_HEARTHSTONE on completion")
+
+                -- 4. WoW: Forever UiMap IDs resolve without English zone text
+                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2482, ""), "volcanic", "Mount Hyjal (2482) resolves to volcanic")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2521, ""), "coastal", "Zephras Isle (2521) resolves to coastal")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2548, ""), "forest", "Riverglades (2548) resolves to forest")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2652, ""), "forest", "Shen'dralas (2652) resolves to forest")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2665, ""), "coastal", "Zephras Isle (2665) resolves to coastal")
             end,
         },
     })
