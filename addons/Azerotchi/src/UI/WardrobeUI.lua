@@ -670,17 +670,17 @@ local function buildBagPane(parent)
     ownedCountFS:SetJustifyH("LEFT")
     ownedCountFS:SetText("0 Owned")
 
-    autoCombatBtn = ns.ThemeUI.CreateButton(host, 138, 24, "* Auto (Match Gear)", "primary", function()
+    autoCombatBtn = ns.ThemeUI.CreateButton(host, 138, 22, "* Auto (Match Gear)", "primary", function()
         local pet = ns.Store.GetActivePet()
         if not pet then return end
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         ns.Store.SetEquippedCombatCosmetic("auto", pet)
         WardrobeUI.Refresh()
     end)
-    autoCombatBtn:SetPoint("TOPRIGHT", host, "TOPRIGHT", -76, -(GRID_H + 8))
+    autoCombatBtn:SetPoint("TOPRIGHT", host, "TOPRIGHT", -76, -(GRID_H + 6))
     autoCombatBtn:Hide()
 
-    noneCombatBtn = ns.ThemeUI.CreateButton(host, 70, 24, "None", "default", function()
+    noneCombatBtn = ns.ThemeUI.CreateButton(host, 70, 22, "None", "default", function()
         local pet = ns.Store.GetActivePet()
         if not pet then return end
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
@@ -691,12 +691,12 @@ local function buildBagPane(parent)
     noneCombatBtn:Hide()
 
     emptyStateFS = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    emptyStateFS:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -(GRID_H + 12))
+    emptyStateFS:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -(GRID_H + 36))
     emptyStateFS:SetJustifyH("LEFT")
     emptyStateFS:SetText("|cff9d8c78No gear unlocked yet.|r")
     emptyStateFS:Hide()
 
-    browseMilestonesBtn = ns.ThemeUI.CreateButton(host, 134, 24, "Browse Milestones", "default", function()
+    browseMilestonesBtn = ns.ThemeUI.CreateButton(host, 134, 22, "Browse Milestones", "default", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if ns.HubUI then
             ns.HubUI.SetActiveTab("milestones")
@@ -704,7 +704,7 @@ local function buildBagPane(parent)
             ns.MilestonesUI.Show()
         end
     end)
-    browseMilestonesBtn:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -(GRID_H + 8))
+    browseMilestonesBtn:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -(GRID_H + 32))
     browseMilestonesBtn:Hide()
 
     return host
@@ -765,7 +765,11 @@ local function buildFrame(parent)
 
     previewNameFS = stageFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     previewNameFS:SetPoint("LEFT", plateBg, "LEFT", 8, 0)
+    previewNameFS:SetPoint("RIGHT", plateBg, "RIGHT", -60, 0)
     previewNameFS:SetJustifyH("LEFT")
+    if previewNameFS.SetWordWrap then
+        previewNameFS:SetWordWrap(false)
+    end
     previewNameFS:SetText("No Companion")
 
     previewMoodFS = stageFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -844,11 +848,15 @@ local function buildFrame(parent)
     f._bagSlots = bagSlots
     f._bagScrollBar = bagScrollBar
     f._wellnessBars = wellnessBars
+    f._buffPill = buffPill
+    f._buffTextFS = buffTextFS
     f._statValueFS = statValueFS
     f._autoCombatBtn = autoCombatBtn
     f._noneCombatBtn = noneCombatBtn
 
     local skyTintAccum = 0
+    local statusRefreshAccum = 0
+    local hadTimedStatus = false
     local displayedPreviewBg = nil
     local function syncPreviewBackdrop(bgId)
         if previewBgTex and bgId ~= displayedPreviewBg then
@@ -894,6 +902,18 @@ local function buildFrame(parent)
                 previewSkyRenderer:Step(step, bgId)
             end
             WardrobeUI.StepPreview(step)
+            statusRefreshAccum = statusRefreshAccum + step
+            if statusRefreshAccum >= 1.0 then
+                statusRefreshAccum = 0
+                local activePet = ns.Store.GetActivePet()
+                local now = ns.Store.Now()
+                local hasTimed = activePet ~= nil
+                    and (ns.Sim.IsAnnoyed(activePet, now) or ns.Sim.IsCampfireRested(activePet, now) or ns.Sim.IsIncubating(activePet, now))
+                if hasTimed or hadTimedStatus then
+                    hadTimedStatus = hasTimed
+                    WardrobeUI.Refresh()
+                end
+            end
         end
     end)
 
@@ -1199,33 +1219,39 @@ local function refreshWellnessPane(pet)
         end
     end
 
-    -- Active Buff / Status pill
+    -- Active Buffs / Status pill (collect all coexisting states so care-blocking states are never hidden)
     if buffPill and buffIconTex and buffTextFS then
         local buffIconId = nil
-        local buffLabel = nil
-        if isEgg and ns.Sim.IsIncubating(pet, now) then
-            local remMin = math.max(1, math.ceil(ns.Sim.GetIncubationRemaining(pet, now) / 60))
-            buffIconId = "campfire"
-            buffLabel = string.format("|cffffb84dToasty Egg|r — 2x hatch speed (%dm)", remMin)
-        elseif (not isEgg) and ns.Sim.IsCampfireRested(pet, now) then
-            local remMin = math.max(1, math.ceil(ns.Sim.GetCampfireRestedRemaining(pet, now) / 60))
-            buffIconId = "campfire"
-            buffLabel = string.format("|cffffb84dCampfire Rested|r — 2x XP & slower decay (%dm)", remMin)
-        elseif (not isEgg) and ns.Sim.IsAnnoyed(pet, now) then
-            local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
-            buffIconId = "grumpy"
-            buffLabel = string.format("|cffff7870Annoyed|r (%ds)", rem)
-        elseif (not isEgg) and ns.Sim.IsStuffed(pet) then
-            buffIconId = "snack"
-            buffLabel = "|cfff5c84cStuffed|r"
+        local parts = {}
+        if isEgg then
+            if ns.Sim.IsIncubating(pet, now) then
+                local remMin = math.max(1, math.ceil(ns.Sim.GetIncubationRemaining(pet, now) / 60))
+                buffIconId = "campfire"
+                parts[#parts + 1] = string.format("|cffffb84dToasty Egg|r (%dm)", remMin)
+            end
+        else
+            if ns.Sim.IsCampfireRested(pet, now) then
+                local remMin = math.max(1, math.ceil(ns.Sim.GetCampfireRestedRemaining(pet, now) / 60))
+                buffIconId = buffIconId or "campfire"
+                parts[#parts + 1] = string.format("|cffffb84dCampfire Rested|r (%dm)", remMin)
+            end
+            if ns.Sim.IsAnnoyed(pet, now) then
+                local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
+                buffIconId = buffIconId or "grumpy"
+                parts[#parts + 1] = string.format("|cffff7870Annoyed|r (%ds)", rem)
+            end
+            if ns.Sim.IsStuffed(pet) then
+                buffIconId = buffIconId or "snack"
+                parts[#parts + 1] = "|cfff5c84cStuffed|r"
+            end
         end
-        if buffLabel and buffIconId then
+        if #parts > 0 and buffIconId then
             local bTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(buffIconId)
             if bTex then
                 buffIconTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
                 buffIconTex:SetTexCoord(u1, u2, v1, v2)
             end
-            buffTextFS:SetText(buffLabel)
+            buffTextFS:SetText(table.concat(parts, "  •  "))
             buffPill:Show()
         else
             buffPill:Hide()
@@ -1406,11 +1432,7 @@ function WardrobeUI.Refresh()
 
     if ownedCountFS then
         ownedCountFS:SetText("|cffd6c8b0" .. tostring(#ownedList) .. " Owned|r")
-        if #ownedList == 0 then
-            ownedCountFS:Hide()
-        else
-            ownedCountFS:Show()
-        end
+        ownedCountFS:Show()
     end
 
     if bagUpdateThumb then
@@ -1475,7 +1497,7 @@ function WardrobeUI.Refresh()
     end
 
     if autoCombatBtn and noneCombatBtn then
-        if isCombat and #ownedList > 0 then
+        if isCombat then
             autoCombatBtn:Show()
             noneCombatBtn:Show()
             local autoLabel = (combatChoice == "auto") and "|cffffe270* Auto (Match Gear)|r" or "Auto (Match Gear)"

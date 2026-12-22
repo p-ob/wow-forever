@@ -2509,6 +2509,21 @@ return function(T)
                 -- Scroll offset clamps cleanly to available rows
                 ns.WardrobeUI.SetScrollOffset(99)
                 T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 0, "bag scroll offset clamps when items fit on one page")
+                -- Coexisting wellness states display together and Auto/None stay selectable on empty Combat bag (#421)
+                local nowT = ns.Store.Now()
+                pet.campfireRestedUntil = nowT + 600
+                pet.fullness = 100
+                ns.WardrobeUI.SetRightTab("wellness")
+                T.assertTrue(wf._buffPill:IsShown(), "buff pill shows when wellness states are active")
+                T.assertNotNil(string.find(wf._buffTextFS.text or "", "Campfire Rested", 1, true), "buff pill includes Campfire Rested")
+                T.assertNotNil(string.find(wf._buffTextFS.text or "", "Stuffed", 1, true), "buff pill includes coexisting Stuffed state")
+                -- Auto & None remain visible in Combat mode even with 0 unlocked combat cosmetics
+                local db = ns.Store.GetDB()
+                db.unlockedMilestones = {}
+                ns.WardrobeUI.SetMode("combat")
+                ns.WardrobeUI.SetRightTab("bag")
+                T.assertTrue(wf._autoCombatBtn:IsShown(), "Auto button stays visible when Combat bag is empty")
+                T.assertTrue(wf._noneCombatBtn:IsShown(), "None button stays visible when Combat bag is empty")
             end,
         },
         {
