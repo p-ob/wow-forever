@@ -11,30 +11,58 @@ local Safe = POBCore.Safe
 local DISENCHANT_SPELL_ID = 13262
 Professions.DISENCHANT_SPELL_ID = DISENCHANT_SPELL_ID
 
--- Locale-independent gathering spell IDs (Mining, Herb Gathering, Skinning across Classic/Forever ranks).
+-- Locale-independent gathering spell IDs (Mining, Herb Gathering/Herbalism, Skinning across Classic & wowf 1.60.1.71542).
 local GATHER_SPELL_MAP = {
+    -- Mining
     [2575] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
     [2576] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [2577] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [2578] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [2579] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
     [3564] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
     [10248] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [12560] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [13611] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
     [29354] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
     [32606] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
     [50310] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
     [74517] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [1235230] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [1240951] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [1240962] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [1240973] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    [1240986] = { reaction = "gather_mining", label = "Mining", reason = "Mined a gleaming ore vein" },
+    -- Herbalism / Herb Gathering
     [2366] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
     [2368] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [2369] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [2371] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
     [3570] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [9134] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
     [11993] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [13614] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
     [28695] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
     [50300] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
     [74519] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [1235236] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [1240949] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [1240960] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [1240971] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    [1240984] = { reaction = "gather_herb", label = "Herbalism", reason = "Picked fresh Azerothian herbs" },
+    -- Skinning
     [8613] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
     [8617] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
     [8618] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
     [10768] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [13697] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
     [32678] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
     [50305] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
     [74522] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [1240952] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [1240963] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [1240974] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [1240987] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
+    [1248530] = { reaction = "gather_skinning", label = "Skinning", reason = "Prepared a fresh leather hide" },
 }
 
 -- Locale-independent WoW SkillLine IDs for crafting professions (excludes field gathering).

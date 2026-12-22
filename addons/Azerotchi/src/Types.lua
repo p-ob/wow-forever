@@ -673,10 +673,9 @@ AzerotchiDB = nil
 ---@field SyncPersistentReaction fun()
 ---@field CheckPlayerAuras fun(now?: number, monoNow?: number)
 ---@field TriggerDungeonClear fun(now?: number)
----@field HandleTextEmote fun(text: any, now?: number)
----@field HandleLootMessage fun(text: any, now?: number)
+---@field HandleEmoteToken fun(emoteToken: any, now?: number)
+---@field HandleLootOpened fun(now?: number)
 ---@field TRADESKILL_COOLDOWN_SECONDS number
----@field HandleTradeskillMessage fun(text: any, now?: number)
 ---@field PollMovement fun(now?: number, fallNow?: number)
 ---@field StepMovementFrame fun(dt: number, now?: number, fallNow?: number)
 ---@field OnJumpInput fun()

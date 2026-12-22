@@ -133,6 +133,12 @@ local UI_MAP_BIOMES = {
     [1453] = "forest",   -- Stormwind City
     [1456] = "forest",   -- Thunder Bluff
     [1457] = "forest",   -- Darnassus
+    -- WoW: Forever (1.60.1.71542 UiMap) zones
+    [2482] = "volcanic", -- Mount Hyjal
+    [2521] = "coastal",  -- Zephras Isle
+    [2548] = "forest",   -- Riverglades
+    [2652] = "forest",   -- Shen'dralas
+    [2665] = "coastal",  -- Zephras Isle
 }
 
 local BOAT_SUBZONE_PATTERNS = {
