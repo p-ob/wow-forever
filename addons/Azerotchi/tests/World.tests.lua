@@ -3934,5 +3934,105 @@ return function(T)
                 T.assertEqual(math.min(sf._tumbleweedTex.uv[3], sf._tumbleweedTex.uv[4]), snowV1, "snow backdrop renders tumblesnowball row")
             end,
         },
+        {
+            name = "PLAYER_DEAD plays non-looping death_faint then transitions to ethereal Spirit form & outdoor Graveyard backdrop (#394)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 110000 })
+                ns.Store.Init(110000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+
+                -- Adopt and hatch a companion with an equipped casual hat
+                local pet = ns.Store.AdoptEgg("galestrider", "Buckbeak", 110000)
+                pet.stage = "adult"
+                ns.Store.UnlockMilestone("merrymaker", pet, 110000)
+                T.assertTrue(ns.Store.SetEquippedCosmetic("winter_hat", pet), "equipped winter_hat")
+                ns.ShellUI.SetBackdrop("forest")
+                ns.ShellUI.Refresh()
+
+                local sf = _G["AzerotchiShellFrame"]
+                local onUpdate = sf and sf.scripts and sf.scripts["OnUpdate"]
+                T.assertTrue(type(onUpdate) == "function", "shell frame has OnUpdate")
+
+                -- Outdoor day/night cycle applies to the Spirit World Graveyard backdrop
+                T.assertTrue(ns.Environment.IsOutdoorBackdrop("graveyard"), "graveyard is outdoor day/night aware")
+
+                local deadOrGhost = true
+                _G.UnitIsDeadOrGhost = function() return deadOrGhost end
+
+                -- 1. PLAYER_DEAD triggers brief dramatic death_faint (priority 55, hides hat, non-looping)
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                local anim = ns.ShellUI.GetAnimator()
+                T.assertEqual(anim:GetCurrentReactionId(), "death_faint", "plays death_faint transition first")
+                local faintSnap = anim:Step(1.5)
+                T.assertEqual(faintSnap.reactionId, "death_faint", "still in death_faint near end of 1.8s")
+                T.assertEqual(faintSnap.frameIndex, 4, "noLoop clamps death_faint at final frame 4")
+                T.assertEqual(faintSnap.cosmeticId, nil, "hides worn hat while flopped during death_faint")
+
+                -- 2. Once death_faint finishes, ShellUI OnUpdate settles into persistent Spirit form + graveyard backdrop
+                onUpdate(sf, 0.5)
+                T.assertEqual(anim:GetCurrentReactionId(), "death", "transitions to persistent Spirit death state")
+                local spiritSnap = anim:GetRenderSnapshot()
+                T.assertEqual(spiritSnap.backdrop, "graveyard", "shows Spirit Healer graveyard backdrop")
+                T.assertEqual(spiritSnap.overlayId, "spirit_wisp", "shows spirit_wisp overlay")
+                T.assertTrue(spiritSnap.petAlpha < 1.0, "renders companion translucent as a spirit")
+                T.assertEqual(spiritSnap.cosmeticId, "winter_hat", "worn hat reappears spectrally in Spirit form")
+                local _, gyU1, gyU2, gyV1, gyV2 = ns.Assets.GetBackdropTexCoords("graveyard")
+                T.assertEqual(sf._screenBgTex.uv[1], gyU1, "shell backdrop switches to graveyard u1")
+                T.assertEqual(sf._screenBgTex.uv[2], gyU2, "shell backdrop switches to graveyard u2")
+                T.assertEqual(sf._screenBgTex.uv[3], gyV1, "shell backdrop switches to graveyard v1")
+                T.assertEqual(sf._screenBgTex.uv[4], gyV2, "shell backdrop switches to graveyard v2")
+
+                -- 3. Resurrection clears Spirit form, restores zone backdrop, and waves in relief
+                deadOrGhost = false
+                ns.Hooks.HandleEvent("PLAYER_UNGHOST")
+                onUpdate(sf, 0.05)
+                T.assertEqual(anim:GetCurrentReactionId(), "wave", "waves on resurrection")
+                local _, fU1, _, fV1 = ns.Assets.GetBackdropTexCoords("forest")
+                T.assertEqual(sf._screenBgTex.uv[1], fU1, "restores forest backdrop u1 after rez")
+                T.assertEqual(sf._screenBgTex.uv[3], fV1, "restores forest backdrop v1 after rez")
+
+                -- 4. Unhatched eggs skip death_faint and go straight to ghostly Spirit state
+                pet.stage = "egg"
+                ns.ShellUI.Refresh()
+                deadOrGhost = true
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertEqual(anim:GetCurrentReactionId(), "death", "egg enters Spirit death state directly")
+
+                -- 5. Celebrations cannot override Spirit form; death_faint outranks celebrations
+                T.assertFalse(anim:TriggerReaction("evolve", 3.0), "evolve cannot replace Spirit death")
+                T.assertFalse(anim:TriggerReaction("dungeon_clear", 3.0), "dungeon_clear cannot replace Spirit death")
+
+                -- 6. Graveyard backdrop remains active in the shell while dead even when companion is roaming
+                pet.stage = "adult"
+                ns.ShellUI.SetRoamHidden(true)
+                ns.ShellUI.SetBackdrop("forest")
+                T.assertEqual(sf._screenBgTex.uv[1], gyU1, "shell keeps graveyard backdrop while roaming & dead")
+                ns.ShellUI.SetRoamHidden(false)
+
+                -- 7. Reopening a hidden/minimized shell past the 1.8s faint deadline snaps straight to Spirit
+                deadOrGhost = false
+                ns.Hooks.HandleEvent("PLAYER_UNGHOST")
+                local clock = 500.0
+                _G.GetTime = function() return clock end
+                deadOrGhost = true
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertEqual(anim:GetCurrentReactionId(), "death_faint", "starts in death_faint")
+                clock = 505.0
+                ns.ShellUI.Show()
+                T.assertEqual(anim:GetCurrentReactionId(), "death", "expired faint snaps to Spirit on shell reopen")
+
+                -- 8. PLAYER_ENTERING_WORLD while already a ghost restores Spirit directly without replaying faint
+                ns.Hooks.ResetStateForTest()
+                anim:ClearReaction()
+                local deathsBefore = (pet.stats and pet.stats.deaths) or 0
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertEqual(anim:GetCurrentReactionId(), "death", "login/reload as ghost enters Spirit directly")
+                T.assertEqual((pet.stats and pet.stats.deaths) or 0, deathsBefore, "reload as ghost does not double-count death")
+
+                _G.GetTime = nil
+                _G.UnitIsDeadOrGhost = nil
+            end,
+        },
     })
 end

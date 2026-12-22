@@ -73,6 +73,8 @@ Assets.ANIM_ROWS = {
     fly_side = 11,
     idle_back = 12,
     dance = 13,
+    death = 14,
+    spirit = 15,
 }
 
 -- Cell index (0..49) in overlays.tga (4x16 grid of 32x32).
@@ -138,6 +140,7 @@ Assets.OVERLAY_CELLS = {
     tumbleseaweed = 57,
     tumblesnowball = 58,
     tumbleember = 59,
+    spirit_wisp = 60,
 }
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
@@ -156,6 +159,7 @@ Assets.BACKDROP_CELLS = {
     spooky = { col = 2, row = 2 },
     volcanic = { col = 3, row = 2 },
     coastal = { col = 0, row = 3 },
+    graveyard = { col = 1, row = 3 },
 }
 
 -- Discoverable travel scenery collection (excludes temporary activity dioramas sky/ocean/underwater/camp).
@@ -224,7 +228,27 @@ Assets.REACTIONS = {
         overlayY = -12,
         overlaySize = 34,
     },
-    death = { anim = "scared", overlay = "scared", motion = "shiver", fps = 8, duration = 0, priority = 50 },
+    death_faint = {
+        anim = "death",
+        overlay = nil,
+        motion = "none",
+        fps = 2.4,
+        duration = 1.8,
+        priority = 85,
+        noLoop = true,
+        hideCosmetic = true,
+    },
+    death = {
+        anim = "spirit",
+        overlay = "spirit_wisp",
+        motion = "float",
+        fps = 3,
+        duration = 0,
+        priority = 80,
+        backdrop = "graveyard",
+        petAlpha = 0.82,
+        tint = { 0.88, 0.96, 1.0 },
+    },
     sick = {
         anim = "scared",
         overlay = "scared",
@@ -692,7 +716,7 @@ local DANCE_HEAD_OFFSETS = {
 ---@return number dx
 function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, speciesId)
     local f = frameIndex or 1
-    if animRow == "idle" then
+    if animRow == "idle" or animRow == "spirit" then
         return (f == 2 or f == 3) and 2 or 0, 0
     elseif animRow == "happy" then
         if f == 3 then return 6, 0 end

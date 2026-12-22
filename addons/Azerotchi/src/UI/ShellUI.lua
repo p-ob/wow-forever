@@ -55,8 +55,25 @@ local function applyDayNightLighting(backdropId)
     end
 end
 
+local function resolveDisplayedBackdrop(snap)
+    if (not roamHidden) and snap and snap.backdrop then
+        return snap.backdrop
+    end
+    -- Keep the Spirit World Graveyard visible in the shell while dead/ghost even if the companion
+    -- was already roaming on a perch, without affecting other temporary activity backdrops (#394).
+    if ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() == "death" then
+        local inFaint = animator ~= nil
+            and animator:GetCurrentReactionId() == "death_faint"
+            and not (ns.Hooks.IsDeathFaintExpired and ns.Hooks.IsDeathFaintExpired())
+        if not inFaint then
+            return "graveyard"
+        end
+    end
+    return currentBackdrop
+end
+
 local function syncDisplayedBackdrop(snap)
-    local wantBg = ((not roamHidden) and snap and snap.backdrop) or currentBackdrop
+    local wantBg = resolveDisplayedBackdrop(snap)
     if screenBgTex and wantBg ~= displayedBackdrop then
         displayedBackdrop = wantBg
         local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
@@ -917,7 +934,7 @@ function ShellUI.SetBackdrop(backdropId)
         return
     end
     local snap = animator and animator:GetRenderSnapshot() or nil
-    local wantBg = ((not roamHidden) and snap and snap.backdrop) or currentBackdrop
+    local wantBg = resolveDisplayedBackdrop(snap)
     displayedBackdrop = wantBg
     local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
     screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
@@ -1256,6 +1273,17 @@ function ShellUI.Refresh()
         if renderedPetId ~= pet.id then
             animator:ClearReaction()
             renderedPetId = pet.id
+        end
+        -- If the shell was hidden or minimized past the 1.8s death_faint deadline, snap straight
+        -- into persistent Spirit form & Graveyard backdrop upon reopening (#394).
+        if animator:GetCurrentReactionId() == "death_faint"
+            and ns.Hooks and ns.Hooks.IsDeathFaintExpired and ns.Hooks.IsDeathFaintExpired()
+        then
+            animator:ClearReaction()
+            local persistent = ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+            if persistent then
+                animator:TriggerReaction(persistent, 0)
+            end
         end
         animator:SyncFromPet(pet)
         if not roamHidden then

@@ -227,8 +227,8 @@ function Sound.PlayReaction(reactionId, opts)
         return Sound.Play("campfire", withCooldown())
     elseif reactionId == "sick" then
         return Sound.PlayVoice("sick", withCooldown())
-    elseif reactionId == "death" or reactionId == "falling" then
-        return Sound.PlayVoice("sad", withCooldown())
+    elseif reactionId == "death" or reactionId == "death_faint" or reactionId == "falling" then
+        return Sound.PlayVoice("sad", withCooldown({ cooldownKey = (reactionId == "death_faint") and "death" or reactionId }))
     elseif reactionId == "grumpy" then
         return Sound.PlayVoice("grumpy", withCooldown())
     elseif reactionId == "annoyed" then

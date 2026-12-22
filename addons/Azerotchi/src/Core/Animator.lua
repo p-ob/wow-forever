@@ -69,6 +69,10 @@ local function computeMotion(motion, elapsed, frameIndex)
         offsetX = math.cos(elapsed * PI * 2.5) * 3.5
         offsetY = math.sin(elapsed * PI * 2.5) * 3.5 + 2.0
         overlayOffsetY = math.sin(elapsed * 5.0) * 3.0
+    elseif motion == "float" then
+        offsetX = math.sin(elapsed * PI * 0.7) * 3.0
+        offsetY = math.sin(elapsed * PI * 1.1) * 4.5 + 3.0
+        overlayOffsetY = math.sin(elapsed * 2.2) * 3.0
     end
 
     return offsetX, offsetY, danceFlip, overlayOffsetY
@@ -205,7 +209,8 @@ function Animator.Create(opts)
                 end
             end
         end
-        local frameIndex = (math.floor(self.elapsed * fps) % 4) + 1
+        local rawStep = math.floor(self.elapsed * fps)
+        local frameIndex = def.noLoop and (math.min(3, math.max(0, rawStep)) + 1) or ((rawStep % 4) + 1)
         local ox, oy, dFlip, ovY = computeMotion(motion, self.elapsed, frameIndex)
 
         self.frameIndex = frameIndex
@@ -307,7 +312,7 @@ function Animator.Create(opts)
         local cosmeticX, cosmeticY = 0, 0
         local cosmeticSize = nil
         local inCombat = (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat()) or isCombatReaction
-        if self.stage ~= "egg" and not inCombat and reactionId ~= "swimming" and reactionId ~= "flight" then
+        if self.stage ~= "egg" and not inCombat and not def.hideCosmetic and reactionId ~= "swimming" and reactionId ~= "flight" then
             local equippedId = ns.Store and ns.Store.GetEquippedCosmetic and ns.Store.GetEquippedCosmetic() or nil
             local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
             if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
@@ -356,6 +361,7 @@ function Animator.Create(opts)
             offsetX = ox + (def.petOffsetX or 0),
             offsetY = oy + (def.petOffsetY or 0),
             tint = def.tint,
+            petAlpha = def.petAlpha or 1.0,
             backdrop = def.backdrop,
             overlayId = activeOverlayId,
             overlayTexture = ovTex,
@@ -398,14 +404,15 @@ function Animator.Create(opts)
         local snap = self:GetRenderSnapshot()
         local bx = baseX or 0
         local by = baseY or 0
+        local petAlpha = snap.petAlpha or 1
         if petTex then
             petTex:SetTexture(snap.texture, "CLAMP", "CLAMP", "NEAREST")
             petTex:SetTexCoord(snap.u1, snap.u2, snap.v1, snap.v2)
             if petTex.SetVertexColor then
                 if snap.tint then
-                    petTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], 1)
+                    petTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], petAlpha)
                 else
-                    petTex:SetVertexColor(1, 1, 1, 1)
+                    petTex:SetVertexColor(1, 1, 1, petAlpha)
                 end
             end
             if anchorFrame then
@@ -423,9 +430,9 @@ function Animator.Create(opts)
                 end
                 if cosmeticTex.SetVertexColor then
                     if snap.tint then
-                        cosmeticTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], 1)
+                        cosmeticTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], petAlpha)
                     else
-                        cosmeticTex:SetVertexColor(1, 1, 1, 1)
+                        cosmeticTex:SetVertexColor(1, 1, 1, petAlpha)
                     end
                 end
                 if anchorFrame then

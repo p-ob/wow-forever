@@ -120,6 +120,7 @@ Environment.OUTDOOR_BACKDROPS = {
     coastal = true,
     sky = true,
     ocean = true,
+    graveyard = true,
 }
 
 -- Outdoor biomes that display soft drifting fireflies at night (#322).

@@ -319,6 +319,30 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local py = -halfH + 10 + (i * 7) + math.sin(animClock * 1.2 + p.phase) * 2
                 placeAmbient(p, 16, 4, 0.72, 0.80, 0.86, 0.20, px, py)
             end
+        elseif modeId == "graveyard" then
+            -- 2 delicate twinkling halo motes orbiting above the Spirit Healer NPC at (34, 44)
+            local shX = -0.2344 * screenW
+            local shY = 0.2422 * screenH
+            for i = 1, 2 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local angle = animClock * 1.4 + (i - 1) * math.pi
+                local mx = shX + math.cos(angle) * 7
+                local my = shY + math.sin(angle) * 2.5
+                local ma = 0.35 + 0.45 * (0.5 + 0.5 * math.sin(animClock * 3.0 + i * 1.7))
+                placeAmbient(p, 2, 2, 0.84, 0.97, 1.0, ma, mx, my, true)
+            end
+            -- 4 rising translucent cyan spirit wisps drifting gently through the graveyard mist
+            for i = 1, 4 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local life = ((animClock * (0.20 + p.speed * 0.14)) + p.seedY) % 1.0
+                local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 1.6 + p.phase) * 6) % spanW)
+                local py = -halfH + life * (spanH * 0.85)
+                local sz = (i % 2 == 0) and 3 or 2
+                local alpha = math.sin(life * math.pi) * 0.62
+                placeAmbient(p, sz, sz, 0.72, 0.94, 1.0, alpha, px, py)
+            end
         elseif modeId == "jungle" then
             -- Floating golden-green jungle pollen & sun-motes
             for i = 1, 5 do
