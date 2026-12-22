@@ -3533,6 +3533,28 @@ return function(T)
                 T.assertEqual(sf._shellTex.filterMode, "NEAREST", "shell casing uses NEAREST pixel filtering")
                 T.assertEqual(sf._screenBgTex.filterMode, "NEAREST", "shell backdrop uses NEAREST pixel filtering")
                 T.assertEqual(sf._nameText.text, "Buckbeak", "shell nameplate displays companion name")
+
+                -- Walk on Air buff triggers gliding/soaring while falling instead of falling panic (#369)
+                ns.Hooks.ResetStateForTest()
+                local sawGlide = false
+                ns.Events.On("OnGliding", function(_, isGliding)
+                    if isGliding then sawGlide = true end
+                end)
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(unit, idx)
+                        if unit == "player" and idx == 1 then
+                            return { name = "Walk on Air", spellId = 999999, duration = 60 }
+                        end
+                        return nil
+                    end,
+                }
+                _G.IsFalling = function() return true end
+                ns.Hooks.CheckPlayerAuras(70100, 100)
+                ns.Hooks.PollMovement(70101, 101)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "flight", "Walk on Air while falling enters soaring flight")
+                T.assertTrue(sawGlide, "Walk on Air emits OnGliding")
+                _G.IsFalling = nil
+                _G.C_UnitAuras = nil
             end,
         },
     })
