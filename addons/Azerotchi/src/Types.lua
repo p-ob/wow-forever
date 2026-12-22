@@ -792,11 +792,13 @@ AzerotchiDB = nil
 ---@field stars table[]
 ---@field fireflies table[]
 ---@field weatherParticles table[]
----@field Apply fun(self: AzerotchiSkyRendererInstance, backdropId?: AzerotchiBackdropId)
----@field Step fun(self: AzerotchiSkyRendererInstance, dt: number, backdropId?: AzerotchiBackdropId)
+---@field ambientParticles table[]
+---@field HideAll fun(self: AzerotchiSkyRendererInstance)
+---@field Apply fun(self: AzerotchiSkyRendererInstance, backdropId?: AzerotchiBackdropId|"daycare")
+---@field Step fun(self: AzerotchiSkyRendererInstance, dt: number, backdropId?: AzerotchiBackdropId|"daycare")
 
 ---@class AzerotchiSkyRendererModule
----@field Create fun(screen: any, screenBgTex: any, screenW: number, screenH: number): AzerotchiSkyRendererInstance
+---@field Create fun(screen: any, screenBgTex: any, screenW: number, screenH: number, opts?: { mode?: string, topInset?: number }): AzerotchiSkyRendererInstance
 
 ---@class AzerotchiNS
 ---@field Events AzerotchiEventsModule

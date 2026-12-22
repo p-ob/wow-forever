@@ -748,6 +748,36 @@ local function buildShellFrame()
         end
     end, "zzz", "nap")
 
+    local function stepTumbleweed(dtStep)
+        if not tumbleweedTex then
+            return
+        end
+        tumbleClock = (tumbleClock + (dtStep or 0)) % 6.0
+        if tumbleClock <= 4.2 then
+            local frac = tumbleClock / 4.2
+            local tx = -54 + (frac * 108)
+            local bounce = math.abs(math.sin(tumbleClock * 5.2)) * 6
+            local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords("tumbleweed")
+            if twTex then
+                local rotStep = math.floor(tumbleClock * 6) % 4
+                if rotStep == 0 then
+                    tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)
+                elseif rotStep == 1 then
+                    tumbleweedTex:SetTexCoord(twu2, twu1, twv1, twv2)
+                elseif rotStep == 2 then
+                    tumbleweedTex:SetTexCoord(twu2, twu1, twv2, twv1)
+                else
+                    tumbleweedTex:SetTexCoord(twu1, twu2, twv2, twv1)
+                end
+            end
+            tumbleweedTex:ClearAllPoints()
+            tumbleweedTex:SetPoint("CENTER", screen, "CENTER", tx, -16 + bounce)
+            tumbleweedTex:Show()
+        else
+            tumbleweedTex:Hide()
+        end
+    end
+
     local statusRefreshAccum = 0
     local hadCareThrottle = false
     -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
@@ -775,32 +805,7 @@ local function buildShellFrame()
         if not activePet then
             if petTex then petTex:Hide() end
             if overlayTex then overlayTex:Hide() end
-            if tumbleweedTex then
-                tumbleClock = (tumbleClock + (dt or 0)) % 6.0
-                if tumbleClock <= 4.2 then
-                    local frac = tumbleClock / 4.2
-                    local tx = -54 + (frac * 108)
-                    local bounce = math.abs(math.sin(tumbleClock * 5.2)) * 6
-                    local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords("tumbleweed")
-                    if twTex then
-                        local rotStep = math.floor(tumbleClock * 6) % 4
-                        if rotStep == 0 then
-                            tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)
-                        elseif rotStep == 1 then
-                            tumbleweedTex:SetTexCoord(twu2, twu1, twv1, twv2)
-                        elseif rotStep == 2 then
-                            tumbleweedTex:SetTexCoord(twu2, twu1, twv2, twv1)
-                        else
-                            tumbleweedTex:SetTexCoord(twu1, twu2, twv2, twv1)
-                        end
-                    end
-                    tumbleweedTex:ClearAllPoints()
-                    tumbleweedTex:SetPoint("CENTER", screen, "CENTER", tx, -16 + bounce)
-                    tumbleweedTex:Show()
-                else
-                    tumbleweedTex:Hide()
-                end
-            end
+            stepTumbleweed(dt)
             return
         end
         if animator.activeReaction == nil and ns.Hooks and ns.Hooks.GetPersistentReaction then
@@ -839,6 +844,7 @@ local function buildShellFrame()
             end
         end
         if not roamHidden then
+            if tumbleweedTex then tumbleweedTex:Hide() end
             local snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26)
             local wantBg = (snap and snap.backdrop) or currentBackdrop
             if screenBgTex and wantBg ~= displayedBackdrop then
@@ -848,6 +854,11 @@ local function buildShellFrame()
                 screenBgTex:SetTexCoord(u1, u2, v1, v2)
                 applyDayNightLighting(wantBg)
             end
+        elseif shellPortal then
+            if tumbleweedTex then tumbleweedTex:Hide() end
+        else
+            -- Companion is out roaming: roll the tumbleweed across the empty shell (#375)
+            stepTumbleweed(dt)
         end
     end)
 
@@ -1088,6 +1099,9 @@ function ShellUI.PlayPortalEffect(direction)
     if portalTex.SetAlpha then
         portalTex:SetAlpha(0.85)
     end
+    if tumbleweedTex then
+        tumbleweedTex:Hide()
+    end
     portalTex:Show()
 end
 
@@ -1108,6 +1122,13 @@ function ShellUI.SetRoamHidden(hidden)
     end
     if overlayTex and roamHidden then
         overlayTex:Hide()
+    end
+    if tumbleweedTex then
+        if roamHidden then
+            tumbleClock = 0
+        else
+            tumbleweedTex:Hide()
+        end
     end
     ShellUI.Refresh()
 end
@@ -1200,7 +1221,7 @@ function ShellUI.Refresh()
     end
 
     if emptyAdoptBtn then emptyAdoptBtn:Hide() end
-    if tumbleweedTex then tumbleweedTex:Hide() end
+    if tumbleweedTex and not roamHidden then tumbleweedTex:Hide() end
     if petTex and not roamHidden then petTex:Show() end
 
     if animator then

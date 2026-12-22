@@ -24,6 +24,7 @@ local PREVIEW_FRAME_SEC = 0.36
 -- Left-pane Paperdoll preview & equipment slots
 local previewStage = nil ---@type any
 local previewBgTex = nil ---@type any
+local previewSkyRenderer = nil ---@type AzerotchiSkyRendererInstance?
 local previewPetTex = nil ---@type any
 local previewCosTex = nil ---@type any
 local previewNameFS = nil ---@type any
@@ -348,6 +349,10 @@ local function buildFrame(parent)
     previewBgTex:SetPoint("TOPLEFT", stageFrame, "TOPLEFT", 2, -2)
     previewBgTex:SetPoint("BOTTOMRIGHT", stageFrame, "BOTTOMRIGHT", -2, 2)
 
+    if ns.SkyRenderer and ns.SkyRenderer.Create then
+        previewSkyRenderer = ns.SkyRenderer.Create(stageFrame, previewBgTex, 230, 188)
+    end
+
     previewPetTex = stageFrame:CreateTexture(nil, "ARTWORK")
     previewPetTex:SetSize(96, 96)
     previewPetTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 2)
@@ -497,17 +502,22 @@ local function buildFrame(parent)
 
     f:SetScript("OnUpdate", function(_, dt)
         local step = dt or 0
-        skyTintAccum = skyTintAccum + step
-        if skyTintAccum >= 0.25 then
-            skyTintAccum = 0
-            applyPreviewBackdropTint()
-        end
         if f:IsShown() then
+            skyTintAccum = skyTintAccum + step
+            if skyTintAccum >= 0.25 then
+                skyTintAccum = 0
+                applyPreviewBackdropTint()
+            end
+            if previewSkyRenderer then
+                local bgId = (currentMode == "combat") and "dungeon" or ((ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest")
+                previewSkyRenderer:Step(step, bgId)
+            end
             WardrobeUI.StepPreview(step)
         end
     end)
 
     f._previewBgTex = previewBgTex
+    f._previewSkyRenderer = previewSkyRenderer
     f:Hide()
     return f
 end
@@ -531,6 +541,9 @@ function WardrobeUI.SetPanelVisible(shown)
         previewAnimFrame = 1
         frame:Show()
     else
+        if previewSkyRenderer then
+            previewSkyRenderer:HideAll()
+        end
         frame:Hide()
     end
 end
@@ -761,7 +774,9 @@ function WardrobeUI.Refresh()
         local bTex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(bgId)
         previewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
         previewBgTex:SetTexCoord(u1, u2, v1, v2)
-        if previewBgTex.SetVertexColor then
+        if previewSkyRenderer then
+            previewSkyRenderer:Apply(bgId)
+        elseif previewBgTex.SetVertexColor then
             if (not isCombat) and ns.Environment then
                 local r, g, b = ns.Environment.GetBackdropAtmosphere(bgId)
                 previewBgTex:SetVertexColor(r, g, b, 1)
