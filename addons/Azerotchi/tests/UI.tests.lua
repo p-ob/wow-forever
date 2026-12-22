@@ -524,6 +524,70 @@ return function(T)
                 _G.C_UnitAuras = nil
             end,
         },
+        {
+            name = "disables shell care buttons while roaming while keeping direct roaming pet/annoy clicks active (#410)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 750000 })
+                ns.Store.Init(750000)
+                ns.ShellUI.Init()
+                ns.RoamUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Sir Roamsalot", 750000)
+                pet.stage = "baby"
+                pet.fullness = 60
+                pet.mood = 60
+                pet.energy = 60
+                ns.ShellUI.Show()
+                ns.ShellUI.Refresh()
+
+                local shell = _G.AzerotchiShellFrame
+                local btns = shell._careButtons
+                T.assertEqual(#btns, 3, "shell exposes 3 care buttons")
+                for i = 1, #btns do
+                    T.assertFalse(btns[i]._disabled, "care button " .. i .. " enabled while contained")
+                end
+
+                -- Let companion out to roam -> all 3 shell care buttons disable and ignore clicks
+                T.assertTrue(ns.RoamUI.LetOut(true), "let companion out to roam")
+                local tipLines = {}
+                _G.GameTooltip = {
+                    SetOwner = function() tipLines = {} end,
+                    SetText = function(_, txt) tipLines[#tipLines + 1] = txt end,
+                    AddLine = function(_, txt) tipLines[#tipLines + 1] = txt end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+                for i = 1, #btns do
+                    T.assertTrue(btns[i]._disabled, "care button " .. i .. " disabled while roaming")
+                    T.assertEqual(btns[i]._disabledReason, "roaming", "disabled reason is roaming")
+                    btns[i].scripts.OnEnter(btns[i])
+                    local tip = table.concat(tipLines, "\n")
+                    T.assertTrue(string.find(tip, "Out Roaming", 1, true) ~= nil, "disabled roaming button tooltip explains Out Roaming")
+                    btns[i].scripts.OnClick(btns[i], "LeftButton")
+                end
+                T.assertEqual(pet.fullness, 60, "disabled shell Snack does not feed roaming pet")
+                T.assertEqual(pet.mood, 60, "disabled shell Pet does not pet roaming pet")
+                T.assertEqual(pet.energy, 60, "disabled shell Nap does not nap roaming pet")
+
+                -- Direct left-clicking the roaming companion still pets (and annoys!) them
+                local roamFrame = _G.AzerotchiRoamFrame
+                roamFrame.scripts.OnClick(roamFrame, "LeftButton")
+                T.assertTrue(pet.mood > 60, "direct click on roaming companion still boosts mood")
+                -- Rapidly clicking the roaming companion still triggers Annoyed
+                for _ = 1, 5 do
+                    roamFrame.scripts.OnClick(roamFrame, "LeftButton")
+                end
+                T.assertTrue(ns.Sim.IsAnnoyed(pet, ns.Store.Now()), "rapid clicks on roaming companion still trigger Annoyed")
+
+                -- Calling companion home re-enables shell care buttons
+                ns.RoamUI.Contain("manual")
+                for i = 1, #btns do
+                    T.assertFalse(btns[i]._disabled, "care button " .. i .. " re-enabled once companion returns to shell")
+                end
+
+                _G.GameTooltip = nil
+            end,
+        },
     })
 
 end
