@@ -761,6 +761,8 @@ AzerotchiDB = nil
 ---@class AzerotchiWardrobeUIModule
 ---@field Init fun(parent?: any)
 ---@field SetPanelVisible fun(shown: boolean)
+---@field SetRightTab fun(tab: "wellness"|"bag")
+---@field GetRightTab fun(): "wellness"|"bag"
 ---@field SetMode fun(mode: "casual"|"combat")
 ---@field GetMode fun(): "casual"|"combat"
 ---@field GetPreviewAngle fun(): "front"|"right"|"back"|"left"

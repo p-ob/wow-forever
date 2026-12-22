@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- **Status Jewel & Pet Info Wellness View:** Replaced the three unlabeled upper shell pips with a single inlaid **Status Jewel** (emerald/amber/ruby with live hover breakdown, click to open Pet Info), simplified the **Pet Info → Companion** left pane by removing the redundant *Take Off Cosmetic* button, and sub-tabbed the right pane into **Wellness & Status** (labeled Fullness/Mood/Energy bars, active buffs, Growth XP, and lifetime Adventure Summary stats) and a **scrollable Owned Gear Bag**.
 - **Spell-ID Aura Detection:** Switched campfire/bonfire, food/drink, slow-fall/glide, and fall-immunity buff detection to canonical WoW: Forever (`1.60.1.71542`) numeric `spellId` tables (including *Welcoming Campfire*, *Camp Benefits*, *Walk on Air*, and Classic/Forever *Ice Block*), reducing reliance on fragile English substring matching.
 - **Canonical World Event Hooks:** Replaced English chat-line parsing for emotes (`DoEmote` / `C_ChatInfo.PerformEmote` tokens), fishing catches (`LOOT_OPENED` + `IsFishingLoot()`), and crafting XP (`UNIT_SPELLCAST_SUCCEEDED` recipe completions), and added WoW: Forever (`1.60.1.71542`) gathering spell IDs, hearthstone spell IDs, and zone `uiMapID`s (*Mount Hyjal*, *Zephras Isle*, *Riverglades*, *Shen'dralas*).
 

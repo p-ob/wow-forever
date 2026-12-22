@@ -2483,14 +2483,22 @@ return function(T)
                 ns.Store.UnlockMilestone("salty_sidekick", pet, 2100)
                 T.assertFalse(ns.Store.SetEquippedCombatCosmetic("angler_hat", pet), "casual-only cosmetic rejected for combat slot")
 
-                -- WardrobeUI Paperdoll slot switching & bag grid filtering (#354)
+                -- WardrobeUI Paperdoll slot switching, sub-tabs & bag grid filtering (#354, #421)
                 ns.WardrobeUI.Show()
                 local wf = _G.AzerotchiWardrobeFrame
+                T.assertEqual(ns.WardrobeUI.GetRightTab(), "wellness", "WardrobeUI defaults to wellness sub-tab")
+                T.assertEqual(wf._removeCasualBtn, nil, "redundant Take Off Cosmetic button removed (#421)")
                 T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "WardrobeUI defaults to casual slot")
                 wf._combatIconBtn.scripts.OnClick(wf._combatIconBtn, "LeftButton")
+                T.assertEqual(ns.WardrobeUI.GetRightTab(), "bag", "clicking Combat paperdoll slot switches right pane to bag")
                 T.assertEqual(ns.WardrobeUI.GetMode(), "combat", "clicking Combat paperdoll slot switches to combat mode")
                 wf._casualIconBtn.scripts.OnClick(wf._casualIconBtn, "LeftButton")
+                T.assertEqual(ns.WardrobeUI.GetRightTab(), "bag", "clicking Casual paperdoll slot keeps right pane on bag")
                 T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "clicking Casual paperdoll slot switches back to casual mode")
+                wf._wellnessTabBtn.scripts.OnClick(wf._wellnessTabBtn)
+                T.assertEqual(ns.WardrobeUI.GetRightTab(), "wellness", "clicking Heart sub-tab switches to wellness view")
+                wf._bagTabBtn.scripts.OnClick(wf._bagTabBtn)
+                T.assertEqual(ns.WardrobeUI.GetRightTab(), "bag", "clicking Gear sub-tab switches back to bag view")
                 -- Clicking an owned bag slot equips it; clicking again unequips it
                 local firstOwned = wf._bagSlots[1]
                 T.assertNotNil(firstOwned and firstOwned.def, "unlocked casual item appears in bag grid slot 1")
@@ -2498,6 +2506,9 @@ return function(T)
                 T.assertEqual(ns.Store.GetEquippedCosmetic(pet), firstOwned.def.cosmetic.id, "clicking bag slot equips item")
                 firstOwned.btn.scripts.OnClick(firstOwned.btn)
                 T.assertEqual(ns.Store.GetEquippedCosmetic(pet), nil, "clicking equipped bag slot unequips item")
+                -- Scroll offset clamps cleanly to available rows
+                ns.WardrobeUI.SetScrollOffset(99)
+                T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 0, "bag scroll offset clamps when items fit on one page")
             end,
         },
         {
@@ -2835,7 +2846,23 @@ return function(T)
                 local sf = _G.AzerotchiShellFrame
                 local swDef = ns.Assets.GetShellFinishDef("stormwind")
                 T.assertEqual(sf._shellTex.texture, swDef.texture, "ShellUI swaps shellTex to Stormwind Silver TGA")
-                T.assertEqual(sf._needPips[1]._border.color[1], swDef.pipBorder[1], "ShellUI themes need-pip border to Stormwind Silver")
+                T.assertEqual(sf._statusJewel._border.color[1], swDef.pipBorder[1], "ShellUI themes status jewel border to Stormwind Silver")
+                T.assertEqual(sf._statusJewel._state, "egg", "Status jewel reflects egg state before hatching")
+                pet.stage = "baby"
+                pet.fullness = 85
+                pet.mood = 90
+                pet.energy = 80
+                ns.ShellUI.Refresh()
+                T.assertEqual(sf._statusJewel._state, "thriving", "Status jewel glows emerald when thriving")
+                pet.energy = 45
+                ns.ShellUI.Refresh()
+                T.assertEqual(sf._statusJewel._state, "caution", "Status jewel shifts amber when any need <= 55%")
+                pet.fullness = 20
+                ns.ShellUI.Refresh()
+                T.assertEqual(sf._statusJewel._state, "critical", "Status jewel shifts ruby when any need <= 25%")
+                sf._statusJewel.scripts.OnClick(sf._statusJewel, "LeftButton")
+                T.assertTrue(ns.HubUI.IsShown(), "clicking status jewel opens Pet Info")
+                T.assertEqual(ns.WardrobeUI.GetRightTab(), "wellness", "clicking status jewel focuses Wellness sub-tab")
                 T.assertEqual(sf._growthBarFill.color[1], swDef.growthBar[1], "ShellUI themes growth bar fill to Stormwind Silver")
 
                 -- Shell Finishes now live in the Hub's Shell & Scenery tab (not WardrobeUI, #347)

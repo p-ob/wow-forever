@@ -26,7 +26,7 @@ A cozy 2D pocket companion for **World of Warcraft: Forever** that grows from Eg
 - **Easy, Forgiving Care:** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap** anytime. Pets never die—if neglected they just get grumpy until you spend a moment with them.
 - **Reacts to Your Adventures:** Your companion mirrors eating and drinking, equips a role- and gear-matched combat outfit on pull, warms up by campfires (granting **Toasty Egg** for eggs or **Campfire Rested** for Baby/Adult companions), soars during flight paths and glides, boats across the ocean, puts on a snorkel underwater, tiptoes in stealth, dances whenever you `/dance`, and celebrates quest turn-ins, dungeon clears, emotes, Hearthstones, and town errands.
 - **Living Scenery & Weather:** Unlock iconic Azeroth backdrops as you travel, complete with day/night skies, live rain/snow/sandstorms, biome ambient details, and biome-themed empty-shell tumblers while your companion roams.
-- **Pet Info (Wardrobe, Shell & Scenery, Milestones, Journal):** Dress your companion in unlockable casual and combat hats on a rotatable preview stage, swap heirloom Shell Finishes and discovered backdrops, track tiered and secret Milestones, and read each companion's timestamped Pet Journal.
+- **Pet Info (Companion, Shell & Scenery, Milestones, Journal):** Check your companion's wellness bars, active buffs, growth progress, and lifetime adventure stats, dress them in unlockable casual and combat hats on a rotatable preview stage, swap heirloom Shell Finishes and discovered backdrops, track tiered and secret Milestones, and read each companion's timestamped Pet Journal.
 - **Companion Daycare & Shared Playpen:** Raise up to 3 companions per character (1 active in your shell + up to 2 resting in Daycare with zero decay), rename your companions anytime, and watch all of your resting pets—plus your offline alts' companions—wander, hop, and nap together in the shared playpen.
 
 ## How to Use It
@@ -34,7 +34,7 @@ A cozy 2D pocket companion for **World of Warcraft: Forever** that grows from Eg
 Everything in Azerotchi is clickable—no slash commands required:
 
 - **Minimap Button:** Left-click to show or hide your companion shell anytime; Right-click to open the Quick Menu; drag to reposition around the Minimap.
-- **Care Buttons (bottom of the shell):** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap**.
+- **Status Jewel & Care Buttons (shell):** Hover the top jewel for a quick wellness breakdown (or click it to open Pet Info); use the bottom buttons to toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap**.
 - **Right-Click Anywhere:** Right-click the shell, minimized badge, or Minimap button for the Quick Menu (Pet Info, Companion Daycare, Let Out / Call Home, Minimize, Adopt New Egg, Lock/Unlock Position, AddOn Settings, Show/Hide).
 - **Roaming Pet:** Left-click to boop your roaming companion; Right-click to call them back into their shell.
 - **AddOn Settings:** Configure roaming, combat shell behavior (Stay, Fade click-through, Minimize, or Hide), position lock, scale, minimap button, weather/day-night, and sound effects under **Esc → Options → AddOns → Azerotchi**.
