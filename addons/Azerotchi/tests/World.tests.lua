@@ -3520,6 +3520,41 @@ return function(T)
                 local bBoat = babyAnim:GetRenderSnapshot()
                 T.assertEqual(bBoat.overlaySize, aBoat.overlaySize, "boat hull is not shrunk as headwear")
                 T.assertEqual(bBoat.overlayY, aBoat.overlayY, "boat hull Y is not shifted as headwear")
+
+                -- Shell uses exact 2x (64x64) sprite scaling, NEAREST filtering (#374), and clean centered nameplate (#373)
+                ns.ShellUI.Init()
+                local pet = ns.Store.AdoptEgg("galestrider", "Buckbeak", 70000)
+                pet.stage = "baby"
+                ns.ShellUI.Refresh()
+                local sf = _G.AzerotchiShellFrame
+                T.assertEqual(sf._petTex.width, 64, "shell pet sprite uses exact 2x 64px width")
+                T.assertEqual(sf._petTex.height, 64, "shell pet sprite uses exact 2x 64px height")
+                T.assertEqual(sf._petTex.filterMode, "NEAREST", "shell pet sprite uses NEAREST pixel filtering")
+                T.assertEqual(sf._shellTex.filterMode, "NEAREST", "shell casing uses NEAREST pixel filtering")
+                T.assertEqual(sf._screenBgTex.filterMode, "NEAREST", "shell backdrop uses NEAREST pixel filtering")
+                T.assertEqual(sf._nameText.text, "Buckbeak", "shell nameplate displays companion name")
+
+                -- Walk on Air buff triggers gliding/soaring while falling instead of falling panic (#369)
+                ns.Hooks.ResetStateForTest()
+                local sawGlide = false
+                ns.Events.On("OnGliding", function(_, isGliding)
+                    if isGliding then sawGlide = true end
+                end)
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(unit, idx)
+                        if unit == "player" and idx == 1 then
+                            return { name = "Walk on Air", spellId = 999999, duration = 60 }
+                        end
+                        return nil
+                    end,
+                }
+                _G.IsFalling = function() return true end
+                ns.Hooks.CheckPlayerAuras(70100, 100)
+                ns.Hooks.PollMovement(70101, 101)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "flight", "Walk on Air while falling enters soaring flight")
+                T.assertTrue(sawGlide, "Walk on Air emits OnGliding")
+                _G.IsFalling = nil
+                _G.C_UnitAuras = nil
             end,
         },
     })

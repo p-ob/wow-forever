@@ -120,6 +120,7 @@ local SLOW_FALL_PATTERNS = {
     "safe fall",
     "updraft",
     "windwalk",
+    "walk on air",
 }
 
 -- Invulnerability / fall-immunity buffs that keep the player safe from fall damage
