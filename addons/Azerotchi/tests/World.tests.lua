@@ -3470,5 +3470,50 @@ return function(T)
                 T.assertEqual(ns.Store.EnsurePetStats(pet).dances, dancesBefore + 1, "persistent restore does not double-count dances")
             end,
         },
+        {
+            name = "Stage- and pose-aware headwear anchoring scales & seats worn overlays for Baby vs Adult (#371)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 70000 })
+                ns.Store.Init(70000)
+
+                local adultFront = ns.Assets.GetWornHeadAnchor("adult", "idle", "gryphon")
+                local babyFront = ns.Assets.GetWornHeadAnchor("baby", "idle", "gryphon")
+                local babyFly = ns.Assets.GetWornHeadAnchor("baby", "fly_side", "galestrider")
+                T.assertEqual(adultFront.dy, 0, "adult front anchor has 0 dy")
+                T.assertEqual(adultFront.scale, 1.0, "adult front anchor has 1.0 scale")
+                T.assertEqual(babyFront.dy, -4, "baby front anchor shifts down 4px")
+                T.assertEqual(babyFront.scale, 0.84, "baby front anchor scales down to 0.84")
+                T.assertEqual(babyFly.dx, -1, "baby fly_side shifts in 1px")
+                T.assertEqual(babyFly.dy, -1, "baby fly_side shifts down 1px")
+                T.assertEqual(babyFly.scale, 0.84, "baby fly_side scales down to 0.84")
+
+                -- Combat helm shrinks and sits lower on Baby than Adult
+                local adultAnim = ns.Animator.Create({ species = "gryphon", stage = "adult" })
+                local babyAnim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
+                adultAnim:TriggerReaction("combat_tank", 0)
+                babyAnim:TriggerReaction("combat_tank", 0)
+                local aSnap = adultAnim:GetRenderSnapshot()
+                local bSnap = babyAnim:GetRenderSnapshot()
+                T.assertTrue(bSnap.overlayY < aSnap.overlayY, "baby combat helm sits lower than adult")
+                T.assertTrue(bSnap.overlaySize < aSnap.overlaySize, "baby combat helm scales smaller than adult")
+
+                -- Swimming & Flight side-profile overlays scale & seat for Baby vs Adult
+                adultAnim:TriggerReaction("swimming", 0)
+                babyAnim:TriggerReaction("swimming", 0)
+                local aSwim = adultAnim:GetRenderSnapshot()
+                local bSwim = babyAnim:GetRenderSnapshot()
+                T.assertEqual(aSwim.overlaySize, 26, "adult swim mask uses tightened 26px size")
+                T.assertTrue(bSwim.overlaySize < aSwim.overlaySize, "baby swim mask scales down cleanly")
+                T.assertTrue(bSwim.overlayX < aSwim.overlayX, "baby swim mask tucks closer to head")
+
+                -- Boat hull is NOT headwear and remains full-size on Baby
+                adultAnim:TriggerReaction("boat", 0)
+                babyAnim:TriggerReaction("boat", 0)
+                local aBoat = adultAnim:GetRenderSnapshot()
+                local bBoat = babyAnim:GetRenderSnapshot()
+                T.assertEqual(bBoat.overlaySize, aBoat.overlaySize, "boat hull is not shrunk as headwear")
+                T.assertEqual(bBoat.overlayY, aBoat.overlayY, "boat hull Y is not shifted as headwear")
+            end,
+        },
     })
 end

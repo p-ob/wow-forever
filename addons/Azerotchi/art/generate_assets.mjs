@@ -1078,21 +1078,19 @@ function buildOverlays() {
     t.rect(22, 6, 2, 2, hex("#ffae2b"));
   });
 
-  // 17: wind (Aviator goggles + streaming scarf/wind for flight paths!)
+  // 17: wind (Right-facing side-profile aviator goggle + leather strap + streaming red scarf for fly_side flight!)
   cell(17, (t) => {
-    // Leather strap
-    t.rect(4, 13, 24, 4, hex("#6e4423"));
-    // Brass aviator goggles lenses
-    t.ellipse(11, 15, 5, 5, hex("#d9a236"));
-    t.ellipse(21, 15, 5, 5, hex("#d9a236"));
-    t.ellipse(11, 15, 3, 3, hex("#7be3ff"));
-    t.ellipse(21, 15, 3, 3, hex("#7be3ff"));
-    t.rect(9, 13, 2, 2, hex("#ffffff"));
+    // Leather strap wrapping backward along the side-profile head
+    t.rect(6, 14, 13, 3, hex("#6e4423"));
+    t.rect(7, 14, 10, 1, hex("#8f5c30"));
+    // Snug single brass-rimmed side-profile goggle lens over the eye
+    t.ellipse(20, 15, 4.2, 4.2, hex("#d9a236"));
+    t.ellipse(20, 15, 2.6, 2.6, hex("#7be3ff"));
     t.rect(19, 13, 2, 2, hex("#ffffff"));
-    // Wind-blown red scarf tail + speed streak
-    t.rect(2, 22, 12, 3, hex("#e64545"));
-    t.rect(4, 25, 10, 2, hex("#ff7373"));
-    t.rect(16, 24, 12, 2, hex("#d6f6ff"));
+    // Wind-blown red aviator scarf trailing backward-left + speed streak
+    t.rect(4, 21, 12, 3, hex("#e64545"));
+    t.rect(2, 23, 8, 2, hex("#ff7373"));
+    t.rect(6, 19, 6, 1, hex("#d6f6ff"));
   });
 
   // 18: lifering (Little wooden boat hull with a tiny life preserver on the side!)
@@ -1115,21 +1113,23 @@ function buildOverlays() {
     t.rect(5, 25, 22, 2, hex("#d6f5ff"));
   });
 
-  // 19: bubbles (Underwater snorkel mask + yellow snorkel tube + rising bubbles!)
+  // 19: bubbles (Right-facing side-profile diving mask + snorkel sweeping up behind head + rising bubbles!)
   cell(19, (t) => {
-    // Diving mask frame & aqua glass
-    t.rect(6, 14, 16, 9, hex("#2b6cb0"));
-    t.rect(8, 16, 12, 5, hex("#8ce8ff"));
-    t.rect(9, 17, 4, 2, hex("#ffffff"));
-    // Yellow snorkel tube curving up the right side
-    t.rect(21, 8, 3, 14, hex("#ffd233"));
-    t.rect(21, 6, 5, 3, hex("#ff6e26"));
-    t.rect(18, 20, 5, 3, hex("#ffd233"));
-    // Rising air bubbles above snorkel
-    t.ellipse(25, 4, 2, 2, hex("#b8f2ff"));
-    t.rect(24, 3, 1, 1, hex("#ffffff"));
-    t.ellipse(15, 7, 2, 2, hex("#9be6ff"));
-    t.rect(10, 10, 2, 2, hex("#d6f8ff"));
+    // Mask strap wrapping left around head
+    t.rect(6, 15, 11, 3, hex("#1e4e8c"));
+    // Compact side-profile diving mask frame & aqua glass lens over right eye
+    t.rect(16, 13, 8, 7, hex("#2b6cb0"));
+    t.rect(18, 14, 5, 5, hex("#8ce8ff"));
+    t.rect(19, 15, 2, 2, hex("#ffffff"));
+    // Yellow snorkel tube curving from mouthpiece back and up behind head
+    t.rect(14, 19, 7, 2, hex("#ffd233"));
+    t.rect(12, 8, 3, 12, hex("#ffd233"));
+    t.rect(11, 6, 4, 3, hex("#ff6e26"));
+    // Rising air bubbles drifting up-left from snorkel tip
+    t.ellipse(9, 4, 2, 2, hex("#b8f2ff"));
+    t.rect(8, 3, 1, 1, hex("#ffffff"));
+    t.ellipse(6, 8, 1.8, 1.8, hex("#9be6ff"));
+    t.rect(17, 6, 2, 2, hex("#d6f8ff"));
   });
 
   // 20: stealth (Shadow puff + sneaky eyes)
