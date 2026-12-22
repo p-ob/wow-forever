@@ -211,6 +211,7 @@ Assets.REACTIONS = {
     idle = { anim = "idle", overlay = nil, motion = "none", fps = 3, duration = 0, priority = 0 },
     happy = { anim = "happy", overlay = "sparkle", motion = "bob", fps = 5, duration = 0, priority = 0 },
     sleep = { anim = "sleep", overlay = "zzz", motion = "breathe", fps = 2, duration = 0, priority = 0 },
+    sleep_mirror = { anim = "sleep", overlay = "zzz", motion = "breathe", fps = 2, duration = 0, priority = 24 },
     grumpy = { anim = "grumpy", overlay = "grumpy", motion = "none", fps = 3, duration = 0, priority = 0 },
     walk = { anim = "walk_side", overlay = nil, motion = "bob", fps = 6, duration = 0, priority = 0 },
 

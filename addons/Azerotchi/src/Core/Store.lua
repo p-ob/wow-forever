@@ -11,6 +11,7 @@ Store.MAX_LOG_ENTRIES = 80
 Store.MAX_NAME_LENGTH = 20
 Store.MAX_PETS_PER_CHAR = 3
 Store.DAYCARE_RECOVERY_PER_HOUR = 25
+Store.POWER_ON_ABSENCE_SECONDS = 4 * 3600
 
 local VALID_LOG_KINDS = {
     milestone = true,
@@ -82,6 +83,52 @@ function Store.GetCharKey()
     return safeName .. "-" .. safeRealm
 end
 
+---Returns the last recorded unix timestamp for a character (used for per-character 4h absence power-on, #396).
+---@param charKey? string
+---@return integer?
+function Store.GetLastSeen(charKey)
+    local db = Store.GetDB()
+    if type(db.lastSeenByChar) ~= "table" then
+        return nil
+    end
+    local key = charKey or Store.GetCharKey()
+    local ts = db.lastSeenByChar[key]
+    return (type(ts) == "number") and ts or nil
+end
+
+---Updates the per-character last-seen timestamp and returns the previous timestamp and elapsed seconds (#396).
+---@param now? number
+---@param charKey? string
+---@return integer? previousLastSeen
+---@return number? elapsedSeconds
+function Store.TouchLastSeen(now, charKey)
+    local db = Store.GetDB()
+    if type(db.lastSeenByChar) ~= "table" then
+        db.lastSeenByChar = {}
+    end
+    local key = charKey or Store.GetCharKey()
+    local ts = math.floor(now or Store.Now())
+    local prev = (type(db.lastSeenByChar[key]) == "number") and db.lastSeenByChar[key] or nil
+    db.lastSeenByChar[key] = ts
+    local elapsed = prev and math.max(0, ts - prev) or nil
+    return prev, elapsed
+end
+
+---Returns true when the character has been away for at least `Store.POWER_ON_ABSENCE_SECONDS` (4 hours, #396).
+---@param now? number
+---@param charKey? string
+---@return boolean shouldPowerOn
+---@return number elapsedSeconds
+function Store.WasAwayForPowerOn(now, charKey)
+    local prev = Store.GetLastSeen(charKey)
+    if not prev then
+        return false, 0
+    end
+    local ts = math.floor(now or Store.Now())
+    local elapsed = math.max(0, ts - prev)
+    return elapsed >= Store.POWER_ON_ABSENCE_SECONDS, elapsed
+end
+
 ---@param val any
 ---@return any
 local function deepCopy(val)
@@ -134,6 +181,7 @@ local function defaultDB()
         petOrder = {},
         lastActivePetId = nil,
         activeByChar = {},
+        lastSeenByChar = {},
         discoveredBackdrops = { forest = 1 },
         milestones = {},
         releasedPets = {},
@@ -188,6 +236,9 @@ local function normalizeDB(db)
                 db.activeByChar[ck] = nil
             end
         end
+    end
+    if type(db.lastSeenByChar) ~= "table" then
+        db.lastSeenByChar = {}
     end
     if type(db.discoveredBackdrops) ~= "table" then
         db.discoveredBackdrops = { forest = 1 }

@@ -12,7 +12,7 @@
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
 ---@alias AzerotchiHolidayId "winter_veil"
 ---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
----@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"
+---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"|"power_on"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"|"float"
@@ -62,7 +62,7 @@
 ---@field kind AzerotchiLogKind
 ---@field text string
 ---@field reason? string
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -211,6 +211,7 @@
 ---@field petOrder string[]
 ---@field lastActivePetId? string
 ---@field activeByChar table<string, string>
+---@field lastSeenByChar table<string, integer>
 ---@field discoveredBackdrops table<AzerotchiBackdropId, number>
 ---@field milestones table<string, AzerotchiMilestoneRecord>
 ---@field releasedPets? AzerotchiReleasedPet[]
@@ -284,8 +285,12 @@ AzerotchiDB = nil
 ---@field MAX_NAME_LENGTH integer
 ---@field MAX_PETS_PER_CHAR integer
 ---@field DAYCARE_RECOVERY_PER_HOUR number
+---@field POWER_ON_ABSENCE_SECONDS integer
 ---@field Now fun(): number
 ---@field GetCharKey fun(): string
+---@field GetLastSeen fun(charKey?: string): integer?
+---@field TouchLastSeen fun(now?: number, charKey?: string): integer?, number?
+---@field WasAwayForPowerOn fun(now?: number, charKey?: string): boolean, number
 ---@field ValidatePetName fun(rawName: any): string?, string?, string?
 ---@field Init fun(now?: number): AzerotchiDB
 ---@field GetDB fun(): AzerotchiDB
@@ -538,6 +543,8 @@ AzerotchiDB = nil
 ---@field SetRoamHidden fun(hidden: boolean)
 ---@field PlayPortalEffect fun(direction: "out"|"in")
 ---@field IsPortalActive fun(): boolean
+---@field PlayPowerOnSequence fun()
+---@field IsPowerOnActive fun(): boolean
 ---@field Refresh fun()
 
 ---@class AzerotchiMinimapButtonModule
@@ -655,8 +662,10 @@ AzerotchiDB = nil
 ---@field IsInCombat fun(): boolean
 ---@field IsAtCampfire fun(): boolean
 ---@field IsDancing fun(): boolean
+---@field IsSleeping fun(): boolean
 ---@field IsDeathFaintExpired fun(nowOverride?: number): boolean
 ---@field StopDancing fun()
+---@field StopSleeping fun()
 ---@field GetPersistentReaction fun(): AzerotchiReactionId?
 ---@field SyncPersistentReaction fun()
 ---@field CheckPlayerAuras fun(now?: number, monoNow?: number)

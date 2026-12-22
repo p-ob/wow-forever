@@ -4034,5 +4034,178 @@ return function(T)
                 _G.UnitIsDeadOrGhost = nil
             end,
         },
+        {
+            name = "Per-character last-seen 4h absence tracking & LCD device power-on / wake-up sequence (#396)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 200000 })
+                ns.Store.Init(200000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+
+                -- Fresh character with no prior lastSeen does not trigger absence power-on
+                local awayNew = ns.Store.WasAwayForPowerOn(200000, "Alpha-Realm")
+                T.assertFalse(awayNew, "new character with no prior lastSeen does not trigger power-on")
+
+                -- Touch lastSeen independently per character
+                ns.Store.TouchLastSeen(200000, "Alpha-Realm")
+                ns.Store.TouchLastSeen(200000 + 3 * 3600 + 1800, "Beta-Realm")
+
+                -- Boundary check: 1 second shy of 4h -> false; exact 4h -> true
+                local awayShort = ns.Store.WasAwayForPowerOn(200000 + ns.Store.POWER_ON_ABSENCE_SECONDS - 1, "Alpha-Realm")
+                T.assertFalse(awayShort, "3h59m59s away does not trigger power-on")
+                local awayExact, elapsed = ns.Store.WasAwayForPowerOn(200000 + ns.Store.POWER_ON_ABSENCE_SECONDS, "Alpha-Realm")
+                T.assertTrue(awayExact, "4h00m away triggers power-on for Alpha-Realm")
+                T.assertEqual(elapsed, 4 * 3600, "reports exact elapsed absence seconds")
+
+                -- Multi-character isolation: Beta-Realm was seen 30m ago -> false even while Alpha-Realm is away 4h
+                local awayBeta = ns.Store.WasAwayForPowerOn(200000 + 4 * 3600, "Beta-Realm")
+                T.assertFalse(awayBeta, "Beta-Realm tracked independently from Alpha-Realm")
+
+                -- TouchLastSeen updates stored timestamp so immediate /reload won't re-trigger
+                ns.Store.TouchLastSeen(200000 + 4 * 3600, "Alpha-Realm")
+                T.assertFalse(ns.Store.WasAwayForPowerOn(200000 + 4 * 3600 + 5, "Alpha-Realm"), "relog 5s later does not replay power-on")
+
+                -- ShellUI LCD power-on & companion wake-up sequence
+                local pet = ns.Store.AdoptEgg("galestrider", "Buckbeak", 200000)
+                pet.stage = "adult"
+                ns.ShellUI.Refresh()
+                ns.ShellUI.Show()
+
+                local sf = _G["AzerotchiShellFrame"]
+                local onUpdate = sf and sf.scripts and sf.scripts["OnUpdate"]
+                local anim = ns.ShellUI.GetAnimator()
+
+                local playedPaths = {}
+                local origPlaySoundFile = _G.PlaySoundFile
+                _G.PlaySoundFile = function(p)
+                    playedPaths[#playedPaths + 1] = p
+                    return true
+                end
+
+                ns.ShellUI.PlayPowerOnSequence()
+                T.assertTrue(ns.ShellUI.IsPowerOnActive(), "power-on sequence becomes active")
+                T.assertTrue(sf._powerOffCurtainTex.shown, "starts with dark powered-off LCD curtain")
+                T.assertEqual(anim:GetCurrentReactionId(), "sleep", "companion starts curled up asleep")
+
+                -- Advance into Game Boy emblem drop phase (0.30s..1.05s)
+                onUpdate(sf, 0.65)
+                T.assertTrue(sf._powerLogoTex.shown, "retro egg emblem drops down across the Game Boy LCD")
+
+                -- Advance into BA-DING! chime landing (1.05s..1.60s)
+                onUpdate(sf, 0.55)
+                local playedPowerOn = false
+                for i = 1, #playedPaths do
+                    if playedPaths[i] == ns.Sound.FILES.power_on then
+                        playedPowerOn = true
+                    end
+                end
+                T.assertTrue(playedPowerOn, "plays dedicated power_on.mp3 chime when emblem lands")
+
+                -- Advance into cozy slumber reveal (2.05s..3.20s)
+                onUpdate(sf, 1.15)
+                T.assertFalse(sf._powerOffCurtainTex.shown, "LCD curtain hidden after fading into scene")
+                T.assertFalse(sf._powerLogoTex.shown, "boot emblem hidden after fading into scene")
+                T.assertEqual(anim:GetCurrentReactionId(), "sleep", "companion remains asleep briefly after power-on")
+
+                -- Advance past 3.20s -> companion wakes up and waves to greet the player
+                onUpdate(sf, 1.10)
+                T.assertEqual(anim:GetCurrentReactionId(), "wave", "companion wakes up with a wave greeting")
+
+                -- Advance past total duration -> sequence finishes cleanly
+                onUpdate(sf, 1.80)
+                T.assertFalse(ns.ShellUI.IsPowerOnActive(), "power-on sequence finishes cleanly")
+                _G.PlaySoundFile = origPlaySoundFile
+
+                -- Entering combat cancels an in-progress power-on sequence immediately & clears boot sleep so combat gear can show
+                ns.ShellUI.PlayPowerOnSequence()
+                T.assertTrue(ns.ShellUI.IsPowerOnActive(), "restarted power-on sequence")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                onUpdate(sf, 0.10)
+                T.assertFalse(ns.ShellUI.IsPowerOnActive(), "combat cancels power-on sequence immediately")
+                T.assertFalse(sf._powerOffCurtainTex.shown, "combat hides dark LCD curtain immediately")
+                T.assertTrue(anim:GetCurrentReactionId() ~= "sleep", "combat cancellation clears boot sleep reaction")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+
+                -- Sending active companion to Daycare during boot clears curtain & sequence cleanly
+                ns.ShellUI.PlayPowerOnSequence()
+                T.assertTrue(ns.ShellUI.IsPowerOnActive(), "boot active before daycare send")
+                ns.Store.SendToDaycare(pet.id, 200100)
+                ns.ShellUI.Refresh()
+                T.assertFalse(ns.ShellUI.IsPowerOnActive(), "sending pet to Daycare cancels power-on sequence")
+                T.assertFalse(sf._powerOffCurtainTex.shown, "empty shell hides dark LCD curtain")
+
+                -- Minimized/hidden shell skips starting PlayPowerOnSequence
+                ns.Store.SetActivePet(pet.id, 200105)
+                ns.ShellUI.SetMinimized(true)
+                ns.ShellUI.PlayPowerOnSequence()
+                T.assertFalse(ns.ShellUI.IsPowerOnActive(), "hidden/minimized shell skips power-on sequence")
+            end,
+        },
+        {
+            name = "Mirrors player /sleep emote persistently until player moves, casts, jumps, enters combat, or emotes (#397)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 210000 })
+                ns.Store.Init(210000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Pips", 210000)
+                pet.stage = "adult"
+                ns.ShellUI.Refresh()
+                local anim = ns.ShellUI.GetAnimator()
+
+                -- Other players' /sleep emotes and secret payloads are ignored
+                ns.Hooks.HandleTextEmote("Thrall falls asleep. Zzzzzzz.", 210005)
+                T.assertFalse(ns.Hooks.IsSleeping(), "ignores other player's /sleep emote")
+                _G.issecretvalue = function(v) return v == "You fall asleep. Zzzzzzz." end
+                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210006)
+                _G.issecretvalue = nil
+                T.assertFalse(ns.Hooks.IsSleeping(), "ignores secret text emote payload")
+
+                -- Player /sleep enters persistent sleep_mirror and stays asleep across ticks
+                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210010)
+                T.assertTrue(ns.Hooks.IsSleeping(), "player /sleep sets isSleeping")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "sleep_mirror", "persistent reaction is sleep_mirror")
+                T.assertEqual(anim:GetCurrentReactionId(), "sleep_mirror", "animator enters sleep_mirror")
+                anim:Step(30.0)
+                T.assertEqual(anim:GetCurrentReactionId(), "sleep_mirror", "companion stays asleep while player sleeps")
+
+                -- Moving wakes the companion immediately
+                ns.Hooks.HandleEvent("PLAYER_STARTED_MOVING")
+                T.assertFalse(ns.Hooks.IsSleeping(), "PLAYER_STARTED_MOVING clears isSleeping")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "clears persistent sleep_mirror on movement")
+
+                -- Casting a spell (casted or instant UNIT_SPELLCAST_SUCCEEDED) wakes the companion immediately
+                ns.Hooks.HandleTextEmote("You lie down.", 210020)
+                T.assertTrue(ns.Hooks.IsSleeping(), "/lay also enters persistent sleep")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-1", 116)
+                T.assertFalse(ns.Hooks.IsSleeping(), "UNIT_SPELLCAST_START wakes companion")
+
+                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210025)
+                T.assertTrue(ns.Hooks.IsSleeping(), "asleep before instant cast")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 1459)
+                T.assertFalse(ns.Hooks.IsSleeping(), "instant UNIT_SPELLCAST_SUCCEEDED wakes companion")
+
+                -- Switching to /dance wakes from sleep and dances cleanly
+                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210030)
+                T.assertTrue(ns.Hooks.IsSleeping(), "back asleep")
+                ns.Hooks.HandleTextEmote("You burst into dance.", 210035)
+                T.assertFalse(ns.Hooks.IsSleeping(), "/dance clears isSleeping")
+                T.assertTrue(ns.Hooks.IsDancing(), "/dance activates isDancing")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "dance", "switches cleanly to dance")
+
+                -- Combat wakes from sleep immediately
+                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210040)
+                T.assertTrue(ns.Hooks.IsSleeping(), "asleep before combat")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.Hooks.IsSleeping(), "PLAYER_REGEN_DISABLED wakes companion")
+
+                -- Eggs ignore sleep_mirror persistent visual
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                pet.stage = "egg"
+                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210050)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unhatched egg skips sleep_mirror")
+            end,
+        },
     })
 end

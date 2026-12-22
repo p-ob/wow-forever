@@ -40,6 +40,35 @@ local tumbleClock = 0
 local portalTex = nil
 local shellPortal = nil
 local PORTAL_DURATION = 0.55
+local powerOffCurtainTex = nil
+local powerLogoTex = nil
+---@type { elapsed: number, soundPlayed: boolean, wakeTriggered: boolean, isEgg: boolean, ownedReaction?: AzerotchiReactionId }?
+local powerOnState = nil
+local POWER_ON_LCD_WARM_END = 0.30
+local POWER_ON_DROP_END = 1.05
+local POWER_ON_CHIME_HOLD_END = 1.60
+local POWER_ON_FADE_END = 2.05
+local POWER_ON_SLEEP_END = 3.20
+local POWER_ON_TOTAL = 4.80
+
+---@param restorePersistent? boolean
+local function cancelPowerOnSequence(restorePersistent)
+    if powerOnState then
+        local owned = powerOnState.ownedReaction
+        powerOnState = nil
+        if owned and animator and animator:GetCurrentReactionId() == owned then
+            animator:ClearReaction()
+            if restorePersistent and ns.Hooks and ns.Hooks.GetPersistentReaction then
+                local persistent = ns.Hooks.GetPersistentReaction()
+                if persistent then
+                    animator:TriggerReaction(persistent, 0)
+                end
+            end
+        end
+    end
+    if powerOffCurtainTex then powerOffCurtainTex:Hide() end
+    if powerLogoTex then powerLogoTex:Hide() end
+end
 local emptyAdoptBtn = nil
 local nameText = nil
 local growthBarFill = nil
@@ -668,6 +697,22 @@ local function buildShellFrame()
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
 
+    -- Game Boy-inspired retro LCD boot screen & scrolling egg emblem for 4h+ absence login (#396)
+    powerOffCurtainTex = screen:CreateTexture(nil, "OVERLAY", nil, 6)
+    powerOffCurtainTex:SetAllPoints(screen)
+    powerOffCurtainTex:SetColorTexture(0.05, 0.07, 0.06, 0.98)
+    powerOffCurtainTex:Hide()
+
+    powerLogoTex = screen:CreateTexture(nil, "OVERLAY", nil, 7)
+    powerLogoTex:SetSize(34, 34)
+    local logoTex, lu1, lu2, lv1, lv2 = ns.Assets.GetOverlayTexCoords("badge_egg")
+    if logoTex then
+        powerLogoTex:SetTexture(logoTex, "CLAMP", "CLAMP", "NEAREST")
+        powerLogoTex:SetTexCoord(lu1, lu2, lv1, lv2)
+    end
+    powerLogoTex:SetPoint("CENTER", screen, "CENTER", 0, 32)
+    powerLogoTex:Hide()
+
     emptyAdoptBtn = ns.ThemeUI.CreateButton(screen, 102, 22, "Adopt an Egg", "primary", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if ns.AdoptionUI then ns.AdoptionUI.Show() end
@@ -691,6 +736,8 @@ local function buildShellFrame()
     f._petTex = petTex
     f._cosmeticTex = cosmeticTex
     f._overlayTex = overlayTex
+    f._powerOffCurtainTex = powerOffCurtainTex
+    f._powerLogoTex = powerLogoTex
     f._screenBgTex = screenBgTex
     f._skyStars = skyRenderer.stars
     f._skyFireflies = skyRenderer.fireflies
@@ -849,6 +896,7 @@ local function buildShellFrame()
         end
         local activePet = ns.Store.GetActivePet()
         if not activePet then
+            cancelPowerOnSequence(false)
             if petTex then petTex:Hide() end
             if cosmeticTex then cosmeticTex:Hide() end
             if overlayTex then overlayTex:Hide() end
@@ -901,6 +949,98 @@ local function buildShellFrame()
         else
             stepTumbleweed(dt)
         end
+        if powerOnState then
+            local inCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() or false
+            local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+            if inCombat or persistent == "death" then
+                cancelPowerOnSequence(true)
+            else
+                powerOnState.elapsed = powerOnState.elapsed + (dt or 0)
+                local e = powerOnState.elapsed
+                if e < POWER_ON_LCD_WARM_END then
+                    -- Dark LCD powers on into classic warm sage Game Boy dot-matrix screen
+                    local k = e / POWER_ON_LCD_WARM_END
+                    local r = 0.06 + (0.64 - 0.06) * k
+                    local g = 0.08 + (0.76 - 0.08) * k
+                    local b = 0.06 + (0.50 - 0.06) * k
+                    if powerOffCurtainTex then
+                        powerOffCurtainTex:SetColorTexture(r, g, b, 0.98)
+                        powerOffCurtainTex:Show()
+                    end
+                    if powerLogoTex then powerLogoTex:Hide() end
+                elseif e < POWER_ON_DROP_END then
+                    -- Classic Game Boy emblem scroll: crisp dot-matrix egg drops top -> center
+                    local frac = (e - POWER_ON_LCD_WARM_END) / (POWER_ON_DROP_END - POWER_ON_LCD_WARM_END)
+                    if powerOffCurtainTex then
+                        powerOffCurtainTex:SetColorTexture(0.64, 0.76, 0.50, 0.98)
+                        powerOffCurtainTex:Show()
+                    end
+                    if powerLogoTex then
+                        local ly = 32 * (1.0 - frac)
+                        powerLogoTex:ClearAllPoints()
+                        powerLogoTex:SetPoint("CENTER", screen, "CENTER", 0, ly)
+                        if powerLogoTex.SetVertexColor then
+                            powerLogoTex:SetVertexColor(0.14, 0.24, 0.14, 1.0)
+                        end
+                        powerLogoTex:Show()
+                    end
+                elseif e < POWER_ON_CHIME_HOLD_END then
+                    -- Emblem lands at center -> BA-DING! chime + crisp LCD highlight flash
+                    if not powerOnState.soundPlayed then
+                        powerOnState.soundPlayed = true
+                        if ns.Sound then ns.Sound.Play("power_on") end
+                    end
+                    local flash = (e - POWER_ON_DROP_END) < 0.16
+                    if powerOffCurtainTex then
+                        if flash then
+                            powerOffCurtainTex:SetColorTexture(0.84, 0.94, 0.74, 0.98)
+                        else
+                            powerOffCurtainTex:SetColorTexture(0.64, 0.76, 0.50, 0.98)
+                        end
+                        powerOffCurtainTex:Show()
+                    end
+                    if powerLogoTex then
+                        powerLogoTex:ClearAllPoints()
+                        powerLogoTex:SetPoint("CENTER", screen, "CENTER", 0, 0)
+                        if powerLogoTex.SetVertexColor then
+                            if flash then
+                                powerLogoTex:SetVertexColor(1.0, 0.96, 0.72, 1.0)
+                            else
+                                powerLogoTex:SetVertexColor(0.14, 0.24, 0.14, 1.0)
+                            end
+                        end
+                        powerLogoTex:Show()
+                    end
+                elseif e < POWER_ON_FADE_END then
+                    -- Smooth fade from retro LCD into full-color Azeroth scene with sleeping companion
+                    local frac = (e - POWER_ON_CHIME_HOLD_END) / (POWER_ON_FADE_END - POWER_ON_CHIME_HOLD_END)
+                    local a = math.max(0, 1.0 - frac)
+                    if powerOffCurtainTex then
+                        powerOffCurtainTex:SetColorTexture(0.64, 0.76, 0.50, a * 0.98)
+                        powerOffCurtainTex:Show()
+                    end
+                    if powerLogoTex then
+                        if powerLogoTex.SetVertexColor then
+                            powerLogoTex:SetVertexColor(0.14, 0.24, 0.14, a)
+                        end
+                        powerLogoTex:Show()
+                    end
+                else
+                    if powerOffCurtainTex then powerOffCurtainTex:Hide() end
+                    if powerLogoTex then powerLogoTex:Hide() end
+                    if (not powerOnState.isEgg) and (not powerOnState.wakeTriggered) and e >= POWER_ON_SLEEP_END then
+                        powerOnState.wakeTriggered = true
+                        powerOnState.ownedReaction = "wave"
+                        -- Companion wakes up from slumber with a cheerful wave greeting!
+                        animator:TriggerReaction("wave", 2.0, 26)
+                        if ns.Sound then ns.Sound.PlayReaction("wave") end
+                    end
+                    if e >= POWER_ON_TOTAL or (powerOnState.isEgg and e >= POWER_ON_SLEEP_END) then
+                        powerOnState = nil
+                    end
+                end
+            end
+        end
         -- Always sync displayedBackdrop outside the roamHidden branch (#375, #383):
         -- while roaming, resolve wantBg = currentBackdrop so the empty shell never stays stuck
         -- on a stale underwater/sky/ocean/camp reaction backdrop.
@@ -909,6 +1049,7 @@ local function buildShellFrame()
 
     f:SetScript("OnHide", function()
         clearShellPortal()
+        cancelPowerOnSequence(true)
     end)
 
     f:Hide()
@@ -1149,6 +1290,42 @@ function ShellUI.IsPortalActive()
     return shellPortal ~= nil
 end
 
+---Starts the nostalgic Tamagotchi-style LCD device power-on & companion wake-up sequence
+---when logging into a character after 4+ hours away (#396).
+function ShellUI.PlayPowerOnSequence()
+    if not shellFrame or not animator or (shellFrame.IsShown and not shellFrame:IsShown()) then
+        return
+    end
+    local pet = ns.Store.GetActivePet()
+    if not pet then
+        return
+    end
+    local isEgg = (pet.stage == "egg")
+    powerOnState = {
+        elapsed = 0,
+        soundPlayed = false,
+        wakeTriggered = false,
+        isEgg = isEgg,
+        ownedReaction = (not isEgg) and "sleep" or nil,
+    }
+    if powerOffCurtainTex then
+        powerOffCurtainTex:SetColorTexture(0.05, 0.07, 0.06, 0.98)
+        powerOffCurtainTex:Show()
+    end
+    if powerLogoTex then
+        powerLogoTex:Hide()
+    end
+    if not isEgg then
+        -- Reveal the companion curled up asleep as the screen powers on, before waking to greet the player
+        animator:TriggerReaction("sleep", POWER_ON_SLEEP_END, 25)
+    end
+end
+
+---@return boolean
+function ShellUI.IsPowerOnActive()
+    return powerOnState ~= nil
+end
+
 ---@param hidden boolean
 function ShellUI.SetRoamHidden(hidden)
     roamHidden = hidden == true
@@ -1215,6 +1392,7 @@ function ShellUI.Refresh()
     end
     if not pet then
         renderedPetId = nil
+        cancelPowerOnSequence(false)
         syncDisplayedBackdrop(nil)
         for i = 1, #careButtons do
             local btn = careButtons[i]
