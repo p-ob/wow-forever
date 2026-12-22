@@ -300,6 +300,7 @@ AzerotchiDB = nil
 ---@field IsPetInDaycare fun(petId?: string): boolean
 ---@field SendToDaycare fun(petId?: string, now?: number, charKey?: string): boolean, AzerotchiPet?
 ---@field AdoptEgg fun(speciesChoice: AzerotchiEggChoice, name?: string, now?: number, charKey?: string): AzerotchiPet?, string?, string?
+---@field RenamePet fun(petId?: string, rawName?: any, charKey?: string, now?: number): boolean, string?, string?
 ---@field ReleasePet fun(petId?: string, now?: number, charKey?: string): boolean, AzerotchiPet?
 ---@field ListReleasedPets fun(): AzerotchiReleasedPet[]
 ---@field SetActivePet fun(petId: string, now?: number, charKey?: string): boolean

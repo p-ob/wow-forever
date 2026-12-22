@@ -39,6 +39,7 @@ local function printHelp()
     ns.Print("  /tchi journal - Open Pet Journal")
     ns.Print("  /tchi settings - Open AddOn Settings")
     ns.Print("  /tchi adopt [<species>|mystery] <name> - Adopt a new egg")
+    ns.Print("  /tchi rename <name> - Rename your active companion")
     ns.Print("  /tchi release - Release your active companion")
     ns.Print("  /tchi feed | pet | nap | dance - Care for or dance with your companion")
     ns.Print("  /tchi list - List this character's companions")
@@ -288,6 +289,35 @@ function Commands.Handle(msg)
     if cmd == "scenery" or cmd == "backdrops" or cmd == "backdrop" then
         if ns.BackdropUI then
             ns.BackdropUI.Toggle()
+        end
+        return
+    end
+
+    if cmd == "rename" then
+        local pet = ns.Store.GetActivePet()
+        if not pet then
+            ns.Print("You don't have an active companion to rename.")
+            return
+        end
+        if rest == "" then
+            ns.Print("Usage: /tchi rename <new name>")
+            return
+        end
+        local oldName = pet.name
+        local ok, resultOrCode, errMsg = ns.Store.RenamePet(pet.id, rest)
+        if ok then
+            ns.Print("Renamed " .. oldName .. " to " .. tostring(resultOrCode) .. "!")
+            if ns.OnPetUpdated then
+                ns.OnPetUpdated(pet, nil)
+            end
+            if ns.MenagerieUI and ns.MenagerieUI.IsShown() then
+                ns.MenagerieUI.Refresh()
+            end
+            if ns.HubUI and ns.HubUI.IsShown() then
+                ns.HubUI.Refresh()
+            end
+        else
+            ns.Print(errMsg or ("Could not rename companion (" .. tostring(resultOrCode) .. ")."))
         end
         return
     end

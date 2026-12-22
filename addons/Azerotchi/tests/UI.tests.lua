@@ -189,7 +189,7 @@ return function(T)
                 T.assertEqual(adultActor.cosTex.point[5], 1, "sleeping adult hat lowers to oy=1px on curled head")
                 T.assertEqual(babyActor.cosTex.point[5], 1, "sleeping baby hat lowers to oy=1px on curled head")
 
-                -- Hopping (happy pose) tracks baked vertical bounce across successive frames 1 -> 2 -> 1
+                -- Hopping (happy pose) tracks baked vertical bounce across successive frames 1 -> 2 -> 3
                 adultActor.behavior = "hop"
                 adultActor.behaviorTimer = 10
                 adultActor.animFrame = 1
@@ -200,11 +200,43 @@ return function(T)
                 ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s advances to frame 2 (bobY = +4 -> oy = 14)
                 local hopY2 = adultActor.cosTex.point[5]
                 ns.MenagerieUI.StepPlaypen(0.25)
-                ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s cycles back to frame 1 (bobY = 0 -> oy = 12)
+                ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s advances to frame 3 (bobY = +6 -> oy = 15)
                 local hopY3 = adultActor.cosTex.point[5]
                 T.assertEqual(hopY1, 12, "hopping adult frame 1 hat anchors at oy=12px")
                 T.assertEqual(hopY2, 14, "hopping adult frame 2 raises hat with head bounce to oy=14px")
-                T.assertEqual(hopY3, 12, "hopping adult frame 1 returns hat to oy=12px")
+                T.assertEqual(hopY3, 15, "hopping adult frame 3 raises hat to peak bounce oy=15px")
+
+                -- Wandering uses walk_side + side-profile hat sprites
+                adultActor.behavior = "wander"
+                adultActor.behaviorTimer = 10
+                adultActor.dir = 1
+                adultActor.animFrame = 1
+                adultActor.animAccum = 0
+                ns.MenagerieUI.StepPlaypen(0.01)
+                local _, _, _, sideV1 = ns.Assets.GetCosmeticTexCoords("winter_hat", true, false)
+                T.assertEqual(adultActor.cosTex.uv[3], sideV1, "wandering playpen companion uses side-profile hat row")
+                T.assertTrue(adultActor.cosTex.point[4] > 0, "right-facing wandering hat shifts forward onto side-profile head")
+
+                -- Companion Rename via Store.RenamePet, /tchi rename, and Daycare Rename dialog
+                local ownPet = ns.Store.AdoptEgg("gryphon", "OldName", 46010, "Aeloria-Forever")
+                local okAlt = ns.Store.RenamePet(adultPet.id, "Stolen", "Aeloria-Forever", 46011)
+                T.assertFalse(okAlt, "cannot rename another character's companion")
+                local okOwn, newName = ns.Store.RenamePet(ownPet.id, "Skywing", "Aeloria-Forever", 46012)
+                T.assertTrue(okOwn, "can rename own companion")
+                T.assertEqual(newName, "Skywing", "RenamePet returns sanitized new name")
+                T.assertEqual(ownPet.name, "Skywing", "pet.name updated in store")
+                ns.Commands.Handle("rename Feather")
+                T.assertEqual(ownPet.name, "Feather", "/tchi rename updates active companion name")
+                ns.MenagerieUI.Refresh()
+                T.assertNotNil(mf._activeRenameBtn, "Daycare active card exposes Rename button")
+                mf._activeRenameBtn.scripts.OnClick(mf._activeRenameBtn)
+                local rf = env.frames["AzerotchiRenameFrame"]
+                T.assertNotNil(rf, "Rename dialog created on click")
+                T.assertEqual(rf.frameStrata, "DIALOG", "Rename dialog uses DIALOG strata")
+                T.assertTrue(rf.toplevel, "Rename dialog enables SetToplevel(true)")
+                rf._input:SetText("Stormbeak")
+                rf._saveBtn.scripts.OnClick(rf._saveBtn)
+                T.assertEqual(ownPet.name, "Stormbeak", "Rename dialog saves new companion name")
 
                 -- Dialog windows configure DIALOG strata, SetToplevel(true), and Raise() on Show()
                 ns.AdoptionUI.Show()
