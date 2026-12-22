@@ -2,13 +2,15 @@
 local _, ns = ...
 
 ---Centralized string-constant tables for Azerotchi (#412).
----Keeping underlying values as plain strings preserves human-readable SavedVariables
----while letting LuaLS catch typos at lint time via `undefined-field`.
+---Each table is annotated with `---@enum` so LuaLS enforces a fixed set of keys
+---and flags misspelled constant accesses via `undefined-field`, while keeping
+---underlying values as plain strings for human-readable SavedVariables.
 ---@class AzerotchiConstants
 local C = {}
 ns.C = C
 
 ---Internal Events bus names (`ns.Events.On` / `ns.Events.Emit`).
+---@enum AzerotchiEventConst
 C.EVENT = {
     ON_ANNOYED = "OnAnnoyed",
     ON_BACKDROP_DISCOVERED = "OnBackdropDiscovered",
@@ -52,7 +54,7 @@ C.EVENT = {
 }
 
 ---Companion life stages.
----@type table<string, AzerotchiStage>
+---@enum AzerotchiStageConst
 C.STAGE = {
     EGG = "egg",
     BABY = "baby",
@@ -60,7 +62,7 @@ C.STAGE = {
 }
 
 ---Computed companion mood states.
----@type table<string, AzerotchiMoodState>
+---@enum AzerotchiMoodConst
 C.MOOD = {
     GRUMPY = "grumpy",
     SLEEPY = "sleepy",
@@ -70,6 +72,7 @@ C.MOOD = {
 }
 
 ---Manual care action identifiers.
+---@enum AzerotchiCareConst
 C.CARE = {
     FEED = "feed",
     PET = "pet",
@@ -77,6 +80,7 @@ C.CARE = {
 }
 
 ---Reasons a manual care action can be blocked.
+---@enum AzerotchiCareBlockConst
 C.CARE_BLOCK = {
     EGG = "egg",
     ANNOYED = "annoyed",
@@ -85,12 +89,14 @@ C.CARE_BLOCK = {
 }
 
 ---Reasons shell care buttons are disabled.
+---@enum AzerotchiCareDisabledReasonConst
 C.CARE_DISABLED_REASON = {
     EGG = "egg",
     ROAMING = "roaming",
 }
 
 ---Reasons a roaming companion is returned to the shell.
+---@enum AzerotchiContainReasonConst
 C.CONTAIN_REASON = {
     MANUAL = "manual",
     COMBAT = "combat",
@@ -99,6 +105,7 @@ C.CONTAIN_REASON = {
 }
 
 ---Wardrobe / cosmetic equipment slots.
+---@enum AzerotchiSlotConst
 C.SLOT = {
     CASUAL = "casual",
     COMBAT = "combat",
@@ -107,7 +114,7 @@ C.SLOT = {
 }
 
 ---Pet Info Hub tab IDs.
----@type table<string, AzerotchiHubTabId>
+---@enum AzerotchiHubTabConst
 C.HUB_TAB = {
     WARDROBE = "wardrobe",
     SHELL = "shell",
@@ -116,7 +123,7 @@ C.HUB_TAB = {
 }
 
 ---Milestone rarity tiers.
----@type table<string, AzerotchiMilestoneRarity>
+---@enum AzerotchiRarityConst
 C.RARITY = {
     POOR = "poor",
     COMMON = "common",
@@ -127,11 +134,13 @@ C.RARITY = {
 }
 
 ---Milestone categories referenced across modules.
+---@enum AzerotchiMilestoneCategoryConst
 C.MILESTONE_CATEGORY = {
     BOSSES = "Bosses",
 }
 
 ---Milestone IDs referenced across multiple modules.
+---@enum AzerotchiMilestoneIdConst
 C.MILESTONE_ID = {
     ALL_GROWN_UP = "all_grown_up",
     SALTY_SIDEKICK = "salty_sidekick",
@@ -151,6 +160,7 @@ C.MILESTONE_ID = {
 }
 
 ---Pet Journal log entry categories.
+---@enum AzerotchiLogCategoryConst
 C.LOG_CATEGORY = {
     MILESTONE = "milestone",
     MOOD = "mood",
@@ -159,6 +169,7 @@ C.LOG_CATEGORY = {
 }
 
 ---Per-companion stat keys tracked in `pet.stats`.
+---@enum AzerotchiStatConst
 C.STAT = {
     QUESTS = "quests",
     NIGHT_QUESTS = "nightQuests",

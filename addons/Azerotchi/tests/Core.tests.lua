@@ -903,6 +903,24 @@ return function(T)
                 for k, r in pairs(C.RARITY) do
                     T.assertNotNil(ns.Milestones.RARITIES[r], "C.RARITY." .. k .. " ('" .. r .. "') resolves to a real rarity")
                 end
+
+                -- Guard persisted SavedVariables milestone IDs & stat keys against accidental renames
+                T.assertEqual(C.MILESTONE_ID.ALL_GROWN_UP, "all_grown_up", "all_grown_up persisted ID")
+                T.assertEqual(C.MILESTONE_ID.SALTY_SIDEKICK, "salty_sidekick", "salty_sidekick persisted ID")
+                T.assertEqual(C.MILESTONE_ID.DING_60, "ding_60", "ding_60 persisted ID")
+                T.assertEqual(C.MILESTONE_ID.FULL_MENAGERIE, "full_menagerie", "full_menagerie persisted ID")
+                T.assertEqual(C.MILESTONE_ID.MENAGERIE_KEEPER, "menagerie_keeper", "menagerie_keeper persisted ID")
+                T.assertEqual(C.MILESTONE_ID.BOSS_HOGGER, "boss_hogger", "boss_hogger persisted ID")
+                T.assertEqual(C.MILESTONE_ID.BOSS_COREHOUND, "boss_corehound", "boss_corehound persisted ID")
+                T.assertEqual(C.MILESTONE_ID.BOSS_ONYXIA, "boss_onyxia", "boss_onyxia persisted ID")
+                T.assertEqual(C.MILESTONE_ID.BOSS_RAGNAROS, "boss_ragnaros", "boss_ragnaros persisted ID")
+                T.assertEqual(C.STAT.BOSS_HOGGER, "boss_hogger", "boss_hogger persisted stat key")
+                T.assertEqual(C.STAT.BOSS_COREHOUND, "boss_corehound", "boss_corehound persisted stat key")
+                T.assertEqual(C.STAT.BOSS_ONYXIA, "boss_onyxia", "boss_onyxia persisted stat key")
+                T.assertEqual(C.STAT.BOSS_RAGNAROS, "boss_ragnaros", "boss_ragnaros persisted stat key")
+                T.assertEqual(C.STAT.QUESTS, "quests", "quests persisted stat key")
+                T.assertEqual(C.STAT.DUNGEONS, "dungeons", "dungeons persisted stat key")
+                T.assertEqual(C.STAT.FISH, "fish", "fish persisted stat key")
             end,
         },
     })
