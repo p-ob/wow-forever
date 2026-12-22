@@ -672,10 +672,12 @@ function MenagerieUI.Init()
         if renameErrorFS then renameErrorFS:SetText("") end
         if renameInput then
             renameInput:SetText(pet.name or "")
-            if renameInput.SetFocus then renameInput:SetFocus() end
         end
         renameFrame:Show()
         if renameFrame.Raise then renameFrame:Raise() end
+        if renameInput and renameInput.SetFocus then
+            renameInput:SetFocus()
+        end
     end
 
     activeLogBtn = ns.ThemeUI.CreateButton(activeCard, 40, 22, "Log", "default", function()
@@ -693,6 +695,12 @@ function MenagerieUI.Init()
         end
     end)
     activeRenameBtn:SetPoint("RIGHT", activeLogBtn, "LEFT", -6, 0)
+
+    -- Bound active name & subline labels before the Rename/Log/Daycare action buttons so long names truncate cleanly.
+    activeNameFS:SetPoint("RIGHT", activeRenameBtn, "LEFT", -8, 0)
+    if activeNameFS.SetWordWrap then activeNameFS:SetWordWrap(false) end
+    activeSubFS:SetPoint("RIGHT", activeRenameBtn, "LEFT", -8, 0)
+    if activeSubFS.SetWordWrap then activeSubFS:SetWordWrap(false) end
 
     frame._activeCard = activeCard
     frame._activeRenameBtn = activeRenameBtn
