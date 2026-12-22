@@ -3520,7 +3520,8 @@ return function(T)
                 T.assertEqual(babyFront.dy, -3, "baby front anchor shifts down 3px")
                 T.assertEqual(babyFront.scale, 0.85, "baby front anchor scales down to 0.85")
                 T.assertEqual(babyFly.scale, 0.85, "baby fly_side scales down to 0.85")
-                T.assertEqual(murlocFly.dy, 4, "murloc fly_side shifts up 4px for high frog eyes")
+                T.assertEqual(babyFly.dy, -2, "baby fly_side shifts down 2px for swim/flight eye alignment")
+                T.assertEqual(murlocFly.dy, 0, "murloc fly_side stays at 0 dy so swim/flight masks sit on eyes, not dorsal fin")
 
                 -- Per-frame sprite head bob helper tracks idle & fly_side frame movement
                 T.assertEqual(ns.Assets.GetSpriteFrameHeadBobY("idle", 1), 0, "idle f1 bob is 0")

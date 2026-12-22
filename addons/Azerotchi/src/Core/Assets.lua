@@ -300,7 +300,7 @@ Assets.REACTIONS = {
         backdrop = "underwater",
         overlayMode = "worn",
         overlayX = 7,
-        overlayY = 12,
+        overlayY = 6,
         overlaySize = 30,
         tint = { 0.82, 0.96, 1.0 },
     },
@@ -412,7 +412,7 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 24,
+        overlayY = 26,
         overlaySize = 34,
     },
     combat_dualwield = {
@@ -704,7 +704,7 @@ Assets.WORN_HEAD_ANCHORS = {
         walk_side = { dx = 0, dy = -3, scale = 0.85 },
         sit_side = { dx = 0, dy = -4, scale = 0.85 },
         work_side = { dx = 0, dy = -3, scale = 0.85 },
-        fly_side = { dx = 0, dy = 0, scale = 0.85 },
+        fly_side = { dx = 0, dy = -2, scale = 0.85 },
     },
 }
 

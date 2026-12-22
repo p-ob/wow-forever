@@ -748,21 +748,21 @@ return function(T)
                 T.assertTrue(frontSnap.cu1 < frontSnap.cu2, "front idle UVs are unflipped")
                 T.assertEqual(frontSnap.cosmeticX, 0, "front idle cosmeticX is centered at 0")
 
-                -- Right-facing walk_side uses side-profile cell 32 (row 8 -> v1 = 8/16 = 0.5) & +4px forward anchor
+                -- Right-facing walk_side uses side-profile cell 32 (row 8 -> v1 = 8/16 = 0.5) & +2px forward anchor
                 anim:SetBaseState("walk")
                 anim:SetFacing(1)
                 local rightSnap = anim:GetRenderSnapshot()
                 T.assertEqual(rightSnap.cosmeticId, "winter_hat", "walk_side renders winter_hat")
                 T.assertEqual(rightSnap.cv1, 8 / 16, "walk_side resolves side-profile cell 32 (row 8)")
                 T.assertTrue(rightSnap.cu1 < rightSnap.cu2, "facing right keeps side-profile UVs unflipped")
-                T.assertEqual(rightSnap.cosmeticX, 4, "facing right shifts worn hat +4px onto side-profile head")
+                T.assertEqual(rightSnap.cosmeticX, 2, "facing right shifts worn hat +2px onto side-profile head")
 
-                -- Left-facing walk_side mirrors UVs (cu1 > cu2) and negates cosmeticX to -4px
+                -- Left-facing walk_side mirrors UVs (cu1 > cu2) and negates cosmeticX to -2px
                 anim:SetFacing(-1)
                 local leftSnap = anim:GetRenderSnapshot()
                 T.assertEqual(leftSnap.cv1, 8 / 16, "facing left still uses side-profile cell 32")
                 T.assertTrue(leftSnap.cu1 > leftSnap.cu2, "facing left mirrors cosmetic UVs horizontally")
-                T.assertEqual(leftSnap.cosmeticX, -4, "facing left shifts worn hat -4px onto left-facing head")
+                T.assertEqual(leftSnap.cosmeticX, -2, "facing left shifts worn hat -2px onto left-facing head")
             end,
         },
         {

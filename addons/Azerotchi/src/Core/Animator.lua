@@ -367,7 +367,7 @@ function Animator.Create(opts)
                         activeOverlayId = cosDef.id
                         ovTex, ou1, ou2, ov1, ov2 = cTex, cu1, cu2, cv1, cv2
                         overlayMode = "worn"
-                        overlayX = isSideRow and (cosDef.sideOverlayX or 4) or (cosDef.overlayX or 0)
+                        overlayX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
                         overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
                         overlaySize = cosDef.overlaySize
                         appliedCombatCosmetic = true
@@ -418,15 +418,18 @@ function Animator.Create(opts)
             local equippedId = ns.Store and ns.Store.GetEquippedCosmetic and ns.Store.GetEquippedCosmetic() or nil
             local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
             if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
-                local cTex, uA, uB, vA, vB = ns.Assets.GetCosmeticTexCoords(cosDef.id, isSideRow, flipX)
+                local cosView = (def.anim == "idle_back") and "back" or isSideRow
+                local cTex, uA, uB, vA, vB = ns.Assets.GetCosmeticTexCoords(cosDef.id, cosView, flipX)
                 if cTex then
                     cosmeticId = cosDef.id
                     cosTex, cu1, cu2, cv1, cv2 = cTex, uA, uB, vA, vB
-                    cosmeticX = isSideRow and (cosDef.sideOverlayX or 4) or (cosDef.overlayX or 0)
+                    cosmeticX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
                     cosmeticY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
                     cosmeticSize = cosDef.overlaySize
                     if ns.Assets.GetWornHeadAnchor then
-                        local anchor = ns.Assets.GetWornHeadAnchor(self.stage, activeAnim, self.species)
+                        -- Neckwear (tavern_scarf) should not inherit tall-head species headwear offsets (e.g. Murloc dorsal fin, #414)
+                        local anchorSpecies = (cosDef.id == "tavern_scarf") and nil or self.species
+                        local anchor = ns.Assets.GetWornHeadAnchor(self.stage, activeAnim, anchorSpecies)
                         local frameBobY, frameShiftX = 0, 0
                         if ns.Assets.GetSpriteFrameHeadBobY then
                             local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(activeAnim, frameIndex, self.species)
