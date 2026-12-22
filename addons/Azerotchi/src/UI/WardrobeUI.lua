@@ -346,6 +346,7 @@ local function buildFrame(parent)
     previewCosTex:SetSize(48, 48)
     previewCosTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 24)
     previewCosTex:Hide()
+    f._previewCosTex = previewCosTex
 
     local plateBg = stageFrame:CreateTexture(nil, "ARTWORK")
     plateBg:SetPoint("BOTTOMLEFT", stageFrame, "BOTTOMLEFT", 2, 2)
@@ -424,10 +425,10 @@ local function buildFrame(parent)
     f._bagSlots = bagSlots
 
     emptyStateFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    emptyStateFS:SetPoint("TOPLEFT", f, "TOPLEFT", GRID_X + 8, -352)
-    emptyStateFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -22, -352)
+    emptyStateFS:SetPoint("TOPLEFT", f, "TOPLEFT", GRID_X, -346)
+    emptyStateFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -22, -346)
     emptyStateFS:SetJustifyH("LEFT")
-    emptyStateFS:SetText("|cff9d8c78No unlocked gear for this slot yet. Earn milestones to collect companion gear!|r")
+    emptyStateFS:SetText("|cff9d8c78No unlocked gear for this slot yet. Earn milestones to collect gear!|r")
     emptyStateFS:Hide()
 
     browseMilestonesBtn = ns.ThemeUI.CreateButton(f, 134, 22, "Browse Milestones", "default", function()
@@ -438,7 +439,7 @@ local function buildFrame(parent)
             ns.MilestonesUI.Show()
         end
     end)
-    browseMilestonesBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -22, -350)
+    browseMilestonesBtn:SetPoint("TOPLEFT", emptyStateFS, "BOTTOMLEFT", 0, -6)
     browseMilestonesBtn:Hide()
 
     local skyTintAccum = 0
@@ -577,7 +578,12 @@ function WardrobeUI.Refresh()
 
     -- Snugly seat worn cosmetic on the 96x96 preview companion (#354)
     if previewCosTex then
-        local activeCos = isCombat and combatCosDef or casualCosDef
+        local activeCos
+        if isCombat then
+            activeCos = combatCosDef
+        else
+            activeCos = casualCosDef
+        end
         if pet and pet.stage ~= "egg" and activeCos then
             local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(activeCos.id)
             if cTex then

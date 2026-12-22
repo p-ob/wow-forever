@@ -3327,6 +3327,17 @@ return function(T)
                 T.assertTrue(string.find(hf._countFS.text or "", "0 entries", 1, true) ~= nil, "Hub header count updates on ClearLog")
                 ns.Store.AddLog(pet, "world", "Test log entry", "Testing", 50030)
                 T.assertTrue(string.find(hf._countFS.text or "", "1 entry", 1, true) ~= nil, "Hub header count updates on AddLog")
+
+                -- Combat Wardrobe preview hides worn cosmetic when Combat is None/unmatched even if Casual has a hat equipped
+                ns.Store.UnlockMilestone(ns.Milestones.GetByCosmetic("dungeon_crown").id, pet, 50040)
+                ns.Store.SetEquippedCosmetic("dungeon_crown", pet)
+                ns.Store.SetEquippedCombatCosmetic("none", pet)
+                ns.HubUI.Show("wardrobe")
+                ns.WardrobeUI.SetMode("casual")
+                local wf = _G.AzerotchiWardrobeFrame
+                T.assertTrue(wf._previewCosTex.shown, "Casual preview shows equipped casual cosmetic")
+                ns.WardrobeUI.SetMode("combat")
+                T.assertFalse(wf._previewCosTex.shown, "Combat preview hides cosmetic when Combat is None (no fallback to Casual)")
             end,
         },
     })
