@@ -154,15 +154,15 @@ Assets.BACKDROP_CELLS = {
 -- Discoverable travel scenery collection (excludes temporary activity dioramas sky/ocean/underwater/camp).
 ---@type AzerotchiBackdropInfo[]
 Assets.BACKDROP_CATALOG = {
-    { id = "forest", name = "Elwynn Forest", hint = "Starter scenery from Azeroth's lush forests.", starter = true },
-    { id = "inn", name = "Tavern Hearth", hint = "Rest inside an inn or capital city with your companion." },
-    { id = "snow", name = "Dun Morogh", hint = "Visit a snowy region like Dun Morogh or Winterspring." },
-    { id = "desert", name = "The Barrens", hint = "Explore a desert or savanna like The Barrens or Tanaris." },
-    { id = "jungle", name = "Stranglethorn Vale", hint = "Venture into a jungle like Stranglethorn Vale or Un'Goro Crater." },
-    { id = "spooky", name = "Duskwood", hint = "Brave a shadowy zone like Duskwood, Tirisfal, or Plaguelands." },
-    { id = "volcanic", name = "Blackrock Mountain", hint = "Travel to volcanic lands like Searing Gorge or Burning Steppes." },
-    { id = "coastal", name = "Westfall Coast", hint = "Stroll along the coast in Westfall, Darkshore, or Azshara." },
-    { id = "dungeon", name = "The Deadmines", hint = "Step inside a dungeon or raid instance with your companion." },
+    { id = "forest", name = "Elwynn Forest", hint = "Starter Elwynn Forest scenery.", starter = true },
+    { id = "inn", name = "Tavern Hearth", hint = "Rest inside an inn or capital city." },
+    { id = "snow", name = "Dun Morogh", hint = "Visit Dun Morogh or Winterspring." },
+    { id = "desert", name = "The Barrens", hint = "Explore The Barrens or Tanaris." },
+    { id = "jungle", name = "Stranglethorn Vale", hint = "Venture into Stranglethorn Vale or Un'Goro Crater." },
+    { id = "spooky", name = "Duskwood", hint = "Enter Duskwood, Tirisfal, or the Plaguelands." },
+    { id = "volcanic", name = "Blackrock Mountain", hint = "Visit Searing Gorge or Burning Steppes." },
+    { id = "coastal", name = "Westfall Coast", hint = "Stroll Westfall, Darkshore, or Azshara." },
+    { id = "dungeon", name = "The Deadmines", hint = "Enter any dungeon or raid." },
 }
 
 local BACKDROP_INFO_BY_ID = {}
@@ -668,7 +668,7 @@ Assets.SHELL_FINISHES = {
     {
         id = "bronze",
         name = "Heirloom Bronze",
-        desc = "Classic hammered antique bronze, dark oiled leather & hearth ruby.",
+        desc = "Hammered bronze, oiled leather, and hearth ruby.",
         texture = TEX_ROOT .. "shell.tga",
         badgeBorder = { 0.78, 0.59, 0.23 },
         badgeBg = { 0.14, 0.11, 0.09 },
@@ -680,7 +680,7 @@ Assets.SHELL_FINISHES = {
     {
         id = "stormwind",
         name = "Stormwind Silver",
-        desc = "Burnished Stormwind silver, royal navy leather & sapphire gem.",
+        desc = "Burnished silver, navy leather, and sapphire.",
         texture = TEX_ROOT .. "shell_stormwind.tga",
         cosmeticId = "shell_stormwind",
         badgeBorder = { 0.65, 0.73, 0.83 },
@@ -693,7 +693,7 @@ Assets.SHELL_FINISHES = {
     {
         id = "orgrimmar",
         name = "Orgrimmar Iron",
-        desc = "Forged dark iron, crimson-tanned hide & blood ruby gem.",
+        desc = "Forged iron, crimson hide, and blood ruby.",
         texture = TEX_ROOT .. "shell_orgrimmar.tga",
         cosmeticId = "shell_orgrimmar",
         badgeBorder = { 0.48, 0.45, 0.48 },
@@ -706,7 +706,7 @@ Assets.SHELL_FINISHES = {
     {
         id = "dalaran",
         name = "Dalaran Arcane",
-        desc = "Kirin Tor gold trim, deep violet leather & glowing amethyst gem.",
+        desc = "Kirin Tor gold, violet leather, and amethyst.",
         texture = TEX_ROOT .. "shell_dalaran.tga",
         cosmeticId = "shell_dalaran",
         badgeBorder = { 0.81, 0.69, 0.42 },
@@ -719,7 +719,7 @@ Assets.SHELL_FINISHES = {
     {
         id = "emerald",
         name = "Emerald Grove",
-        desc = "Woodland brass trim, deep forest leather & emerald gem.",
+        desc = "Woodland brass, forest leather, and emerald.",
         texture = TEX_ROOT .. "shell_emerald.tga",
         cosmeticId = "shell_emerald",
         badgeBorder = { 0.65, 0.68, 0.31 },

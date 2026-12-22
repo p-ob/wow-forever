@@ -159,11 +159,11 @@ local function showPlaypenActorTooltip(actor)
     end
     GameTooltip:AddLine(spName .. " • " .. stageLabel .. " • " .. ns.Sim.GetMoodState(pet), 0.92, 0.90, 0.86, true)
     if isMine then
-        GameTooltip:AddLine("Owner: You (Relaxing in Daycare)", 0.45, 0.90, 0.50, true)
-        GameTooltip:AddLine("Click to bring out into your shell.", 0.85, 0.85, 0.85, true)
+        GameTooltip:AddLine("Owner: You (In Daycare)", 0.45, 0.90, 0.50, true)
+        GameTooltip:AddLine("Click to bring out.", 0.85, 0.85, 0.85, true)
     else
-        GameTooltip:AddLine("Visiting from: " .. shortCharName(pet.ownerChar), 0.60, 0.78, 0.95, true)
-        GameTooltip:AddLine("Playing in the shared account playpen (read-only).", 0.72, 0.72, 0.72, true)
+        GameTooltip:AddLine("Visiting from " .. shortCharName(pet.ownerChar), 0.60, 0.78, 0.95, true)
+        GameTooltip:AddLine("Read-only visitor.", 0.72, 0.72, 0.72, true)
     end
     GameTooltip:Show()
 end
@@ -399,7 +399,7 @@ local function createPetRow(parent, y)
         if GameTooltip and snap then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText("Let " .. tostring(snap.name) .. " Go...", 1.0, 0.45, 0.40)
-            GameTooltip:AddLine("Release this companion into the wilds (asks for confirmation).", 0.88, 0.88, 0.88, true)
+            GameTooltip:AddLine("Release this companion (asks for confirmation).", 0.88, 0.88, 0.88, true)
             GameTooltip:Show()
         end
     end)
@@ -508,7 +508,7 @@ function MenagerieUI.Init()
 
     playpenEmptyFS = playpenFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     playpenEmptyFS:SetPoint("CENTER", playpenFrame, "CENTER", 0, -8)
-    playpenEmptyFS:SetText("|cffe8dfd2Send a companion to Daycare or adopt another egg to see them play here!|r")
+    playpenEmptyFS:SetText("|cffe8dfd2No companions resting in Daycare yet.|r")
     playpenEmptyFS:Hide()
 
     playpenActors = {}
@@ -584,7 +584,7 @@ function MenagerieUI.Init()
     local daycareHint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     daycareHint:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -258)
     daycareHint:SetJustifyH("RIGHT")
-    daycareHint:SetText("|cff9d8c78Paused • Restores stats while resting|r")
+    daycareHint:SetText("|cff9d8c78Paused • Restores stats|r")
 
     emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyLabel:SetPoint("TOP", frame, "TOP", 0, -324)

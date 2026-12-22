@@ -861,7 +861,7 @@ return function(T)
                 ns.Commands.Handle("nap")
                 local careAndMood = ns.Store.GetLog(petB, "mood_care")
                 T.assertEqual(careAndMood[1].text, "Cheered up!", "/tchi nap logs grumpy recovery")
-                T.assertEqual(careAndMood[2].text, "Took a cozy nap", "/tchi nap logs care highlight")
+                T.assertEqual(careAndMood[2].text, "Took a nap", "/tchi nap logs care highlight")
             end,
         },
         {

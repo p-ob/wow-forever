@@ -34,7 +34,7 @@ Species.LIST = {
         eggName = "Feathered Gryphon Egg",
         faction = "Alliance",
         races = { "Human" },
-        flavor = "Proud sky-companion of Stormwind.",
+        flavor = "Proud sky-mount of Stormwind.",
     },
     ram = {
         id = "ram",
@@ -42,7 +42,7 @@ Species.LIST = {
         eggName = "Snow Ram Egg",
         faction = "Alliance",
         races = { "Dwarf" },
-        flavor = "Sturdy Dun Morogh mountain buddy.",
+        flavor = "Sturdy ram of Dun Morogh.",
     },
     moonkin = {
         id = "moonkin",
@@ -50,7 +50,7 @@ Species.LIST = {
         eggName = "Starlit Moonkin Egg",
         faction = "Alliance",
         races = { "NightElf" },
-        flavor = "Owlish woodland friend of starlight.",
+        flavor = "Starlit hatchling of Teldrassil.",
     },
     clockwork = {
         id = "clockwork",
@@ -58,7 +58,7 @@ Species.LIST = {
         eggName = "Clockwork Capsule",
         faction = "Alliance",
         races = { "Gnome" },
-        flavor = "Brass Gnomeregan wind-up pal.",
+        flavor = "Brass Gnomeregan wind-up critter.",
     },
     wolf = {
         id = "wolf",
@@ -66,7 +66,7 @@ Species.LIST = {
         eggName = "Frostwolf Bundle",
         faction = "Horde",
         races = { "Orc" },
-        flavor = "Loyal frost-furred Durotar pup.",
+        flavor = "Loyal pup of the Frostwolf clan.",
     },
     wyvern = {
         id = "wyvern",
@@ -74,7 +74,7 @@ Species.LIST = {
         eggName = "Wind-Rider Wyvern Egg",
         faction = "Horde",
         races = { "Tauren" },
-        flavor = "Playful Kalimdor wind-rider cub.",
+        flavor = "Wind-rider cub of Kalimdor.",
     },
     raptor = {
         id = "raptor",
@@ -82,7 +82,7 @@ Species.LIST = {
         eggName = "Plumed Raptor Egg",
         faction = "Horde",
         races = { "Troll" },
-        flavor = "Bright-plumed Darkspear hatchling.",
+        flavor = "Plumed hatchling of the Darkspear.",
     },
     duskbat = {
         id = "duskbat",
@@ -90,7 +90,7 @@ Species.LIST = {
         eggName = "Tirisfal Duskbat Egg",
         faction = "Horde",
         races = { "Scourge" },
-        flavor = "Cozy twilight bat of Tirisfal.",
+        flavor = "Twilight bat of Tirisfal Glades.",
     },
     galestrider = {
         id = "galestrider",
@@ -98,7 +98,7 @@ Species.LIST = {
         eggName = "Zephyr Galestrider Egg",
         faction = nil,
         races = { "Skyborne" },
-        flavor = "Wind-touched chick of Zephras Isle.",
+        flavor = "Swift chick of Zephras Isle.",
     },
     whelpling = {
         id = "whelpling",
@@ -106,7 +106,7 @@ Species.LIST = {
         eggName = "Ember-Scaled Whelpling Egg",
         faction = nil,
         races = {},
-        flavor = "Dragonkin who loves dungeons & loot.",
+        flavor = "Fiery whelp with an eye for loot.",
     },
     murloc = {
         id = "murloc",
@@ -114,7 +114,7 @@ Species.LIST = {
         eggName = "Tidal Murloc Egg",
         faction = nil,
         races = {},
-        flavor = "Excitable coastal tadpole & fisher.",
+        flavor = "Mrglglgl! Coastal tadpole and fisher.",
     },
     gnoll = {
         id = "gnoll",

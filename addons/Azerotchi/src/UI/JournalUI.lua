@@ -176,7 +176,7 @@ function JournalUI.Init(parent)
 
     emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyLabel:SetPoint("TOP", frame, "TOP", 0, -148)
-    emptyLabel:SetText("No journal entries yet. Go adventure with your companion!")
+    emptyLabel:SetText("No entries yet.")
 
     entryRows = {}
     for i = 1, VISIBLE_ROWS do
@@ -332,7 +332,7 @@ function JournalUI.Refresh()
     if emptyLabel then
         if #entries == 0 then
             if activeFilter == "all" then
-                emptyLabel:SetText("No journal entries yet. Go adventure with your companion!")
+                emptyLabel:SetText("No entries yet.")
             else
                 emptyLabel:SetText("No entries in this category yet.")
             end

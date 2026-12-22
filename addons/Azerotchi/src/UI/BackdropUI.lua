@@ -148,9 +148,9 @@ local function buildFrame(parent)
             local lines = { sf.desc }
             if unlocked then
                 if curId == sf.id then
-                    lines[#lines + 1] = "|cff6ee87aCurrently active shell finish.|r"
+                    lines[#lines + 1] = "|cff6ee87aEquipped|r"
                 else
-                    lines[#lines + 1] = "|cff6ee87aUnlocked! Click to apply this shell finish.|r"
+                    lines[#lines + 1] = "|cff6ee87aClick to equip|r"
                 end
             elseif msDef then
                 local cur, target = ns.Milestones.GetProgress(msDef, pet)
@@ -233,12 +233,12 @@ local function buildFrame(parent)
             if ns.Store.IsBackdropDiscovered(info.id) then
                 local pinned = (ns.Store.GetBackdropMode() == info.id)
                 return info.name, {
-                    pinned and "|cff6ee87aCurrently pinned on your shell.|r" or "Click to pin this backdrop on your shell.",
+                    pinned and "|cff6ee87aPinned|r" or "Click to pin",
                     info.hint,
                 }
             end
             return "Undiscovered Scenery", {
-                "|cffaaaaaaLocked — explore Azeroth together to unlock.|r",
+                "|cffaaaaaaLocked|r",
                 info.hint,
             }
         end)
