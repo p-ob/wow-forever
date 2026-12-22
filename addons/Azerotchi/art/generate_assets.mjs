@@ -473,10 +473,11 @@ function buildBackdrops() {
     c.rect(ox + 28, oy + 38, 44, 52, hex("#69625d"));
     c.rect(ox + 32, oy + 42, 36, 48, hex("#524c48"));
     c.rect(ox + 36, oy + 56, 28, 34, hex("#1d1412"));
-    // Cozy glowing fire
-    c.ellipse(ox + 50, oy + 82, 12, 9, hex("#ff6a1a"));
-    c.ellipse(ox + 50, oy + 83, 8, 6, hex("#ffae2b"));
-    c.ellipse(ox + 50, oy + 85, 4, 4, hex("#fff199"));
+    // Charred hearth logs & glowing ember bed (live animated flame rendered by SkyRenderer)
+    c.rect(ox + 40, oy + 85, 20, 4, hex("#3b2316"));
+    c.rect(ox + 43, oy + 83, 14, 3, hex("#59331d"));
+    c.ellipse(ox + 50, oy + 86, 9, 3, hex("#c93c14"));
+    c.ellipse(ox + 50, oy + 86, 5, 2, hex("#ff8826"));
     // Warm hearth glow aura
     c.ellipse(ox + 50, oy + 80, 26, 20, [255, 160, 60, 40]);
     // Hanging lantern on right
@@ -1868,6 +1869,34 @@ function buildOverlays() {
       }
     }
   });
+
+  // 56: hearth_flame (Clean, unoutlined jagged pixel-art flame for Tavern Hearth & Deadmines torches, #377)
+  {
+    const t = new Canvas(32, 32);
+    const OUTER = hex("#ff5a14");
+    const MID = hex("#ff9e24");
+    const CORE = hex("#ffe866");
+    const HOT = hex("#fff8c4");
+    t.ellipse(16, 23, 10, 6, OUTER);
+    t.ellipse(10, 19, 4, 6, OUTER);
+    t.rect(8, 12, 3, 5, OUTER);
+    t.set(9, 10, ...OUTER);
+    t.ellipse(16, 16, 5, 8, OUTER);
+    t.rect(14, 7, 4, 6, OUTER);
+    t.rect(15, 5, 2, 3, MID);
+    t.ellipse(22, 19, 4, 6, OUTER);
+    t.rect(21, 13, 3, 5, OUTER);
+    t.set(22, 11, ...OUTER);
+    t.ellipse(16, 23, 7, 4.5, MID);
+    t.ellipse(11, 20, 2.5, 4, MID);
+    t.ellipse(16, 17, 3.5, 6, MID);
+    t.rect(15, 10, 2, 4, MID);
+    t.ellipse(21, 20, 2.5, 4, MID);
+    t.ellipse(16, 23, 4.5, 3.5, CORE);
+    t.ellipse(16, 20, 2.5, 4, CORE);
+    t.ellipse(16, 24, 2.5, 2, HOT);
+    sheet.blit(t, (56 % 4) * 32, Math.floor(56 / 4) * 32);
+  }
 
   return sheet;
 }

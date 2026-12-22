@@ -143,7 +143,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             tex:Hide()
             return
         end
-        local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("campfire", flipX)
+        local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("hearth_flame", flipX)
         if not fTex then
             tex:Hide()
             return

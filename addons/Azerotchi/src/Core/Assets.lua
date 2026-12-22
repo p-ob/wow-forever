@@ -134,6 +134,7 @@ Assets.OVERLAY_CELLS = {
     portal_1 = 53,
     portal_2 = 54,
     rotate_arrow = 55,
+    hearth_flame = 56,
 }
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
