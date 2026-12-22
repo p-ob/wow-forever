@@ -3,7 +3,6 @@
 ## Notes: A cozy 2D WoW-native pocket companion that grows from Egg to Adult alongside your adventures.
 ## Author: P-OB
 ## Version: 0.1.0
-## X-AutoRelease: false
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Azerotchi\icon.tga
 ## SavedVariables: AzerotchiDB
