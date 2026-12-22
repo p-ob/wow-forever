@@ -256,8 +256,7 @@ local function showRowTooltip(row)
     if it.unlocked == false then
         local tierLabel = rar and (rar.name .. " Boss Companion") or "Unlockable Companion"
         GameTooltip:AddLine(tierLabel .. " (Locked)", 0.90, 0.45, 0.42, true)
-        GameTooltip:AddLine("Unlock: " .. (it.unlockHint or "Earn its milestone"), 0.96, 0.84, 0.52, true)
-        GameTooltip:AddLine("|cffaaaaaaDefeat this boss to unlock the egg account-wide.|r", 1, 1, 1, true)
+        GameTooltip:AddLine(it.unlockHint or "Earn its milestone", 0.96, 0.84, 0.52, true)
         GameTooltip:Show()
         return
     end
@@ -272,11 +271,6 @@ local function showRowTooltip(row)
         GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. fText, 0.80, 0.84, 0.90, true)
     end
     GameTooltip:AddLine(it.subtitle, 0.92, 0.90, 0.86, true)
-    if row.choice == selectedChoice then
-        GameTooltip:AddLine("|cff6ee87aSelected — click Adopt below to claim this egg.|r", 1, 1, 1, true)
-    else
-        GameTooltip:AddLine("|cff6ee87aClick to select this egg.|r", 1, 1, 1, true)
-    end
     GameTooltip:Show()
 end
 

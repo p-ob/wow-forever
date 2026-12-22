@@ -164,28 +164,15 @@ local function buildCanvasPanel()
     title:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -PAD)
     title:SetText("Azerotchi")
 
-    local subtitle = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    subtitle:SetText("Pocket companion display, roaming, and audio options.")
-
     -- Vertical layout cursor so adding controls never requires shifting downstream offsets
-    local y = -64
+    local y = -48
     local function nextY(step)
         local cur = y
         y = y - step
         return cur
     end
 
-    -- Section 1: Companion Ownership
-    local secMode = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secMode:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(22))
-    secMode:SetText("Companion Ownership")
-
-    local ownerNote = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    ownerNote:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(38))
-    ownerNote:SetText("Each character raises up to 3 character-bound companions (1 active, 2 in Daycare).")
-
-    -- Section 2: Containment & Roaming
+    -- Section 1: Containment & Roaming
     local secContain = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     secContain:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(22))
     secContain:SetText("Containment & Roaming")

@@ -159,11 +159,9 @@ local function showPlaypenActorTooltip(actor)
     end
     GameTooltip:AddLine(spName .. " • " .. stageLabel .. " • " .. ns.Sim.GetMoodState(pet), 0.92, 0.90, 0.86, true)
     if isMine then
-        GameTooltip:AddLine("Owner: You (In Daycare)", 0.45, 0.90, 0.50, true)
-        GameTooltip:AddLine("Click to bring out.", 0.85, 0.85, 0.85, true)
+        GameTooltip:AddLine("In Daycare", 0.45, 0.90, 0.50, true)
     else
         GameTooltip:AddLine("Visiting from " .. shortCharName(pet.ownerChar), 0.60, 0.78, 0.95, true)
-        GameTooltip:AddLine("Read-only visitor.", 0.72, 0.72, 0.72, true)
     end
     GameTooltip:Show()
 end
@@ -580,11 +578,6 @@ function MenagerieUI.Init()
     local daycareHdr = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     daycareHdr:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -258)
     daycareHdr:SetText("Daycare Roster & Visitors")
-
-    local daycareHint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    daycareHint:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, -258)
-    daycareHint:SetJustifyH("RIGHT")
-    daycareHint:SetText("|cff9d8c78Paused • Restores stats|r")
 
     emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyLabel:SetPoint("TOP", frame, "TOP", 0, -324)

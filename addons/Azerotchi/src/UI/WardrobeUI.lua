@@ -129,20 +129,12 @@ local function showBagSlotTooltip(slotEntry)
     if currentMode == "casual" then
         local eq = pet and ns.Store.GetEquippedCosmetic(pet) or nil
         if eq == def.cosmetic.id then
-            GameTooltip:AddLine("|cff6ee87aCurrently equipped — click to remove.|r", 1, 1, 1, true)
-        elseif pet then
-            GameTooltip:AddLine("|cff6ee87aClick to equip in Casual slot.|r", 1, 1, 1, true)
-        else
-            GameTooltip:AddLine("|cffaaaaaaAdopt a companion to wear this item.|r", 1, 1, 1, true)
+            GameTooltip:AddLine("|cff6ee87aEquipped|r", 1, 1, 1, true)
         end
     else
         local cChoice = ns.Store.GetEquippedCombatCosmetic(pet)
         if cChoice == def.cosmetic.id then
-            GameTooltip:AddLine("|cff6ee87aPinned in Combat slot — click to switch to Auto.|r", 1, 1, 1, true)
-        elseif pet then
-            GameTooltip:AddLine("|cff6ee87aClick to pin in Combat slot.|r", 1, 1, 1, true)
-        else
-            GameTooltip:AddLine("|cffaaaaaaAdopt a companion to equip battle gear.|r", 1, 1, 1, true)
+            GameTooltip:AddLine("|cff6ee87aEquipped (Combat)|r", 1, 1, 1, true)
         end
     end
     GameTooltip:Show()

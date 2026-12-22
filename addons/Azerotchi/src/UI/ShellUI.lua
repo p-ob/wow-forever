@@ -524,8 +524,7 @@ local function buildBadgeFrame()
         ShellUI.SetMinimized(false)
     end)
     bindTooltip(f, "Azerotchi (Minimized)", {
-        "Left-click to expand your companion shell.",
-        "Right-click for Quick Menu.",
+        "Left-click: Expand • Right-click: Menu",
         "Drag to reposition.",
     })
 
@@ -573,7 +572,7 @@ local function showShellTooltip(owner)
         local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
         GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
     end
-    GameTooltip:AddLine(ShellUI.IsLocked() and "Right-click: Menu (Locked)" or "Right-click: Menu • Drag: Move", 0.62, 0.68, 0.76, true)
+    GameTooltip:AddLine(ShellUI.IsLocked() and "Right-click: Menu (Locked)" or "Right-click: Menu", 0.62, 0.68, 0.76, true)
     GameTooltip:Show()
 end
 
