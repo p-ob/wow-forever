@@ -211,6 +211,7 @@ local function buildFrame()
     f:SetSize(HUB_W, HUB_H)
     f:SetPoint("CENTER", UIParent, "CENTER", -16, 12)
     f:SetFrameStrata("DIALOG")
+    if f.SetToplevel then f:SetToplevel(true) end
     f:SetMovable(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
@@ -332,6 +333,7 @@ function HubUI.Show(tabId)
     HubUI.SetActiveTab(target)
     if frame then
         frame:Show()
+        if frame.Raise then frame:Raise() end
     end
 end
 

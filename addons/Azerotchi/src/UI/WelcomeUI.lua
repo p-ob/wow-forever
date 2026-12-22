@@ -43,6 +43,7 @@ local function buildWelcomeFrame()
     f:SetSize(412, 316)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 24)
     f:SetFrameStrata("DIALOG")
+    if f.SetToplevel then f:SetToplevel(true) end
     f:SetMovable(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
@@ -154,6 +155,7 @@ function WelcomeUI.Show()
     if frame then
         handledClose = false
         frame:Show()
+        if frame.Raise then frame:Raise() end
     end
 end
 

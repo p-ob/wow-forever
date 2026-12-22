@@ -443,6 +443,8 @@ function MenagerieUI.Init()
     frame = CreateFrame("Frame", "AzerotchiMenagerieFrame", UIParent)
     frame:SetSize(PANEL_W, PANEL_H)
     frame:SetPoint("CENTER", UIParent, "CENTER", -180, 10)
+    if frame.SetFrameStrata then frame:SetFrameStrata("DIALOG") end
+    if frame.SetToplevel then frame:SetToplevel(true) end
     frame:SetMovable(true)
     frame:EnableMouse(true)
     frame:SetClampedToScreen(true)
@@ -903,6 +905,7 @@ function MenagerieUI.Show()
     end
     MenagerieUI.Refresh()
     frame:Show()
+    if frame.Raise then frame:Raise() end
 end
 
 function MenagerieUI.Hide()
