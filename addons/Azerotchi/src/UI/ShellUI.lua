@@ -40,6 +40,14 @@ local tumbleClock = 0
 local portalTex = nil
 local shellPortal = nil
 local PORTAL_DURATION = 0.55
+local powerOffCurtainTex = nil
+local powerScanlineTex = nil
+---@type { elapsed: number, soundPlayed: boolean, wakeTriggered: boolean, isEgg: boolean }?
+local powerOnState = nil
+local POWER_ON_BOOT_END = 0.45
+local POWER_ON_SWEEP_END = 1.15
+local POWER_ON_SLEEP_END = 2.75
+local POWER_ON_TOTAL = 4.25
 local emptyAdoptBtn = nil
 local nameText = nil
 local growthBarFill = nil
@@ -668,6 +676,18 @@ local function buildShellFrame()
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
 
+    -- Nostalgic LCD power-on curtain & scanline sweep for 4h+ absence login (#396)
+    powerOffCurtainTex = screen:CreateTexture(nil, "OVERLAY", nil, 6)
+    powerOffCurtainTex:SetAllPoints(screen)
+    powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, 0.96)
+    powerOffCurtainTex:Hide()
+
+    powerScanlineTex = screen:CreateTexture(nil, "OVERLAY", nil, 7)
+    powerScanlineTex:SetSize(SCREEN_W, 4)
+    powerScanlineTex:SetColorTexture(0.62, 0.96, 0.84, 0.85)
+    powerScanlineTex:SetPoint("CENTER", screen, "CENTER", 0, (SCREEN_H * 0.5) - 2)
+    powerScanlineTex:Hide()
+
     emptyAdoptBtn = ns.ThemeUI.CreateButton(screen, 102, 22, "Adopt an Egg", "primary", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if ns.AdoptionUI then ns.AdoptionUI.Show() end
@@ -691,6 +711,8 @@ local function buildShellFrame()
     f._petTex = petTex
     f._cosmeticTex = cosmeticTex
     f._overlayTex = overlayTex
+    f._powerOffCurtainTex = powerOffCurtainTex
+    f._powerScanlineTex = powerScanlineTex
     f._screenBgTex = screenBgTex
     f._skyStars = skyRenderer.stars
     f._skyFireflies = skyRenderer.fireflies
@@ -901,6 +923,57 @@ local function buildShellFrame()
         else
             stepTumbleweed(dt)
         end
+        if powerOnState then
+            local inCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() or false
+            local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+            if inCombat or persistent == "death" then
+                powerOnState = nil
+                if powerOffCurtainTex then powerOffCurtainTex:Hide() end
+                if powerScanlineTex then powerScanlineTex:Hide() end
+            else
+                powerOnState.elapsed = powerOnState.elapsed + (dt or 0)
+                local e = powerOnState.elapsed
+                if e < POWER_ON_BOOT_END then
+                    -- Powered-off dark LCD with subtle retro startup flicker near 0.32s
+                    local flicker = (e >= 0.30 and e < 0.38) and 0.72 or 0.96
+                    if powerOffCurtainTex then
+                        powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, flicker)
+                        powerOffCurtainTex:Show()
+                    end
+                    if powerScanlineTex then powerScanlineTex:Hide() end
+                elseif e < POWER_ON_SWEEP_END then
+                    -- LCD powers on: dark curtain fades out as glowing scanline sweeps top -> bottom
+                    if not powerOnState.soundPlayed then
+                        powerOnState.soundPlayed = true
+                        if ns.Sound then ns.Sound.Play("button") end
+                    end
+                    local frac = (e - POWER_ON_BOOT_END) / (POWER_ON_SWEEP_END - POWER_ON_BOOT_END)
+                    if powerOffCurtainTex then
+                        powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, math.max(0, (1.0 - frac) * 0.96))
+                        powerOffCurtainTex:Show()
+                    end
+                    if powerScanlineTex then
+                        local sy = ((SCREEN_H * 0.5) - 2) - frac * (SCREEN_H - 4)
+                        powerScanlineTex:ClearAllPoints()
+                        powerScanlineTex:SetPoint("CENTER", screen, "CENTER", 0, sy)
+                        powerScanlineTex:SetColorTexture(0.62, 0.96, 0.84, (1.0 - frac * 0.65) * 0.85)
+                        powerScanlineTex:Show()
+                    end
+                else
+                    if powerOffCurtainTex then powerOffCurtainTex:Hide() end
+                    if powerScanlineTex then powerScanlineTex:Hide() end
+                    if (not powerOnState.isEgg) and (not powerOnState.wakeTriggered) and e >= POWER_ON_SLEEP_END then
+                        powerOnState.wakeTriggered = true
+                        -- Companion wakes up from slumber with a cheerful wave greeting!
+                        animator:TriggerReaction("wave", 2.0, 26)
+                        if ns.Sound then ns.Sound.PlayReaction("wave") end
+                    end
+                    if e >= POWER_ON_TOTAL or (powerOnState.isEgg and e >= POWER_ON_SLEEP_END) then
+                        powerOnState = nil
+                    end
+                end
+            end
+        end
         -- Always sync displayedBackdrop outside the roamHidden branch (#375, #383):
         -- while roaming, resolve wantBg = currentBackdrop so the empty shell never stays stuck
         -- on a stale underwater/sky/ocean/camp reaction backdrop.
@@ -909,6 +982,9 @@ local function buildShellFrame()
 
     f:SetScript("OnHide", function()
         clearShellPortal()
+        powerOnState = nil
+        if powerOffCurtainTex then powerOffCurtainTex:Hide() end
+        if powerScanlineTex then powerScanlineTex:Hide() end
     end)
 
     f:Hide()
@@ -1147,6 +1223,41 @@ end
 ---@return boolean
 function ShellUI.IsPortalActive()
     return shellPortal ~= nil
+end
+
+---Starts the nostalgic Tamagotchi-style LCD device power-on & companion wake-up sequence
+---when logging into a character after 4+ hours away (#396).
+function ShellUI.PlayPowerOnSequence()
+    if not shellFrame or not animator then
+        return
+    end
+    local pet = ns.Store.GetActivePet()
+    if not pet then
+        return
+    end
+    local isEgg = (pet.stage == "egg")
+    powerOnState = {
+        elapsed = 0,
+        soundPlayed = false,
+        wakeTriggered = false,
+        isEgg = isEgg,
+    }
+    if powerOffCurtainTex then
+        powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, 0.96)
+        powerOffCurtainTex:Show()
+    end
+    if powerScanlineTex then
+        powerScanlineTex:Hide()
+    end
+    if not isEgg then
+        -- Reveal the companion curled up asleep as the screen powers on, before waking to greet the player
+        animator:TriggerReaction("sleep", POWER_ON_SLEEP_END, 25)
+    end
+end
+
+---@return boolean
+function ShellUI.IsPowerOnActive()
+    return powerOnState ~= nil
 end
 
 ---@param hidden boolean

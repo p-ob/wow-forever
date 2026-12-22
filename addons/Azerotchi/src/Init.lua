@@ -203,6 +203,9 @@ local function startTicker()
         return
     end
     ticker = C_Timer.NewTicker(TICK_INTERVAL_SECONDS, function()
+        if ns.Store and ns.Store.TouchLastSeen then
+            ns.Store.TouchLastSeen()
+        end
         local pet = ns.Store.GetActivePet()
         if not pet then
             return
@@ -395,9 +398,15 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.SettingsUI then ns.SettingsUI.Init() end
         if ns.Hooks then ns.Hooks.Init() end
 
-        local pet = ns.Store.ActivateSessionPet()
+        local loginNow = ns.Store.Now()
+        local shouldPowerOn = ns.Store.WasAwayForPowerOn and ns.Store.WasAwayForPowerOn(loginNow) or false
+        if ns.Store.TouchLastSeen then
+            ns.Store.TouchLastSeen(loginNow)
+        end
+
+        local pet = ns.Store.ActivateSessionPet(loginNow)
         if pet then
-            local result = ns.Store.TickActivePet()
+            local result = ns.Store.TickActivePet(loginNow)
             ns.OnPetUpdated(pet, result)
             if ns.Hooks and ns.Hooks.SyncPersistentReaction then
                 ns.Hooks.SyncPersistentReaction()
@@ -410,13 +419,18 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
                 end
                 local calendarHolidayId = ns.Assets.GetActiveHoliday(nil, "auto")
                 if calendarHolidayId and ns.Events then
-                    ns.Events.Emit("OnHolidayActive", pet, calendarHolidayId, ns.Store.Now())
+                    ns.Events.Emit("OnHolidayActive", pet, calendarHolidayId, loginNow)
                 end
             end
             if ns.Milestones and ns.Milestones.EvaluateAll then
                 ns.Milestones.EvaluateAll(pet)
             end
             if ns.ShellUI then ns.ShellUI.Show() end
+            local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+            local inCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() or false
+            if shouldPowerOn and not inCombat and persistent ~= "death" and ns.ShellUI and ns.ShellUI.PlayPowerOnSequence then
+                ns.ShellUI.PlayPowerOnSequence()
+            end
         else
             if not ns.Store.GetSettings().welcomeSeen and ns.WelcomeUI then
                 if ns.ShellUI then ns.ShellUI.Hide() end
@@ -427,6 +441,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         end
         startTicker()
     elseif event == "PLAYER_LOGOUT" then
+        if ns.Store and ns.Store.TouchLastSeen then
+            ns.Store.TouchLastSeen()
+        end
         local pet = ns.Store.GetActivePet()
         local result = ns.Store.TickActivePet()
         if pet and result then
