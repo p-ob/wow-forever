@@ -23,6 +23,14 @@ local FIREFLY_SPECS = {
 
 local AMBIENT_POOL_SIZE = 8
 
+local INN_FLAME_TONGUES = {
+    { ox = -4.5, w = 4, baseH = 5, speed = 8.4, phase = 0.3, r = 1.0, g = 0.46, b = 0.10 },
+    { ox = 0.0,  w = 5, baseH = 7, speed = 7.1, phase = 1.7, r = 1.0, g = 0.78, b = 0.24 },
+    { ox = 4.5,  w = 4, baseH = 5, speed = 9.2, phase = 3.1, r = 1.0, g = 0.54, b = 0.14 },
+}
+
+local DUNGEON_TORCH_NX = { -0.3438, 0.3281 }
+
 ---Creates a lightweight atmosphere & biome ambient renderer (day/night tint, stars, fireflies,
 ---weather particles, and biome-specific animated ambient layers) anchored inside a viewport (#377).
 ---@param screen any
@@ -194,31 +202,57 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 end
             end
         elseif modeId == "inn" then
-            -- Flickering hearth flames & warm amber glow motes
-            for i = 1, 4 do
+            -- Tavern Hearth fireplace is centered at (50, 82) in the 128x128 tile:
+            -- nx = (50 - 64) / 128 = -0.1094, ny = (64 - 82) / 128 = -0.1406
+            local fx = -0.1094 * screenW
+            local fy = -0.1406 * usableH
+            local fireScale = screenW / 128
+            local glowPulse = 0.5 + 0.5 * math.sin(animClock * 4.8)
+            -- Soft warm hearth light pulse across the firebox
+            used = used + 1
+            placeAmbient(
+                ambientParticles[used],
+                math.max(18, math.floor(28 * fireScale + 0.5)),
+                math.max(14, math.floor(22 * fireScale + 0.5)),
+                1.0, 0.56, 0.14, 0.08 + 0.08 * glowPulse,
+                fx, fy + 2 * fireScale
+            )
+            -- 3 layered flickering flame tongues centered directly inside the hearth
+            for i = 1, 3 do
                 used = used + 1
-                local p = ambientParticles[used]
-                local flick = 0.55 + 0.45 * math.sin(animClock * (7.5 + i * 1.9) + p.phase)
-                local px = -6 + (i - 1) * 4 + math.sin(animClock * 6 + p.phase) * 1.5
-                local py = -halfH * 0.32 + (i % 2) * 3 + flick * 2
-                placeAmbient(p, 3, 4, 1.0, 0.58 + 0.32 * flick, 0.16, 0.55 + 0.35 * flick, px, py)
+                local tg = INN_FLAME_TONGUES[i]
+                local flick = 0.5 + 0.5 * math.sin(animClock * tg.speed + tg.phase)
+                local tw = math.max(2, math.floor(tg.w * fireScale + 0.5))
+                local th = math.max(3, math.floor((tg.baseH + flick * 4.5) * fireScale + 0.5))
+                local sway = math.sin(animClock * (tg.speed * 0.65) + tg.phase) * 1.2 * fireScale
+                placeAmbient(
+                    ambientParticles[used],
+                    tw, th,
+                    tg.r, tg.g + 0.14 * flick, tg.b, 0.68 + 0.26 * flick,
+                    fx + tg.ox * fireScale + sway,
+                    fy + (th * 0.35)
+                )
             end
+            -- 2 tiny glowing embers rising inside the dark chimney opening
             for i = 1, 2 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local life = ((animClock * 0.45) + i * 0.5) % 1.0
-                local px = math.sin(animClock * 2.2 + p.phase) * 10
-                local py = -halfH * 0.2 + life * 24
-                placeAmbient(p, 2, 2, 1.0, 0.82, 0.36, (1.0 - life) * 0.55, px, py)
+                local life = ((animClock * (0.42 + i * 0.12)) + i * 0.47) % 1.0
+                local ex = fx + math.sin(animClock * 3.1 + p.phase) * (5.5 * fireScale)
+                local ey = fy + (4 + life * 22) * fireScale
+                placeAmbient(p, 2, 2, 1.0, 0.84 - 0.28 * life, 0.28, (1.0 - life) * 0.72, ex, ey)
             end
         elseif modeId == "dungeon" then
-            -- Left & right flickering wall-torch flames + floating cavern dust motes
-            local torchXs = { -halfW * 0.62, halfW * 0.62 }
+            -- Wall torches are at (20, 46) and (106, 46) in the 128x128 tile
+            local torchY = 0.1406 * usableH
+            local tScale = screenW / 128
             for i = 1, 2 do
                 used = used + 1
                 local p = ambientParticles[used]
                 local flick = 0.5 + 0.5 * math.sin(animClock * (8.2 + i * 2.1) + p.phase)
-                placeAmbient(p, 3, 4, 1.0, 0.62 + 0.28 * flick, 0.18, 0.60 + 0.32 * flick, torchXs[i], halfH * 0.18 + flick * 2)
+                local tw = math.max(2, math.floor(4 * tScale + 0.5))
+                local th = math.max(3, math.floor((4 + flick * 3.5) * tScale + 0.5))
+                placeAmbient(p, tw, th, 1.0, 0.66 + 0.26 * flick, 0.20, 0.65 + 0.30 * flick, DUNGEON_TORCH_NX[i] * screenW, torchY + (th * 0.25))
             end
             for i = 1, 3 do
                 used = used + 1
