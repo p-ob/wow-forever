@@ -4098,13 +4098,29 @@ return function(T)
                 onUpdate(sf, 2.00)
                 T.assertFalse(ns.ShellUI.IsPowerOnActive(), "power-on sequence finishes cleanly")
 
-                -- Entering combat cancels an in-progress power-on sequence immediately
+                -- Entering combat cancels an in-progress power-on sequence immediately & clears boot sleep so combat gear can show
                 ns.ShellUI.PlayPowerOnSequence()
                 T.assertTrue(ns.ShellUI.IsPowerOnActive(), "restarted power-on sequence")
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
                 onUpdate(sf, 0.10)
                 T.assertFalse(ns.ShellUI.IsPowerOnActive(), "combat cancels power-on sequence immediately")
                 T.assertFalse(sf._powerOffCurtainTex.shown, "combat hides dark LCD curtain immediately")
+                T.assertTrue(anim:GetCurrentReactionId() ~= "sleep", "combat cancellation clears boot sleep reaction")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+
+                -- Sending active companion to Daycare during boot clears curtain & sequence cleanly
+                ns.ShellUI.PlayPowerOnSequence()
+                T.assertTrue(ns.ShellUI.IsPowerOnActive(), "boot active before daycare send")
+                ns.Store.SendToDaycare(pet.id, 200100)
+                ns.ShellUI.Refresh()
+                T.assertFalse(ns.ShellUI.IsPowerOnActive(), "sending pet to Daycare cancels power-on sequence")
+                T.assertFalse(sf._powerOffCurtainTex.shown, "empty shell hides dark LCD curtain")
+
+                -- Minimized/hidden shell skips starting PlayPowerOnSequence
+                ns.Store.SetActivePet(pet.id, 200105)
+                ns.ShellUI.SetMinimized(true)
+                ns.ShellUI.PlayPowerOnSequence()
+                T.assertFalse(ns.ShellUI.IsPowerOnActive(), "hidden/minimized shell skips power-on sequence")
             end,
         },
         {
@@ -4141,11 +4157,16 @@ return function(T)
                 T.assertFalse(ns.Hooks.IsSleeping(), "PLAYER_STARTED_MOVING clears isSleeping")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "clears persistent sleep_mirror on movement")
 
-                -- Casting a spell wakes the companion immediately
+                -- Casting a spell (casted or instant UNIT_SPELLCAST_SUCCEEDED) wakes the companion immediately
                 ns.Hooks.HandleTextEmote("You lie down.", 210020)
                 T.assertTrue(ns.Hooks.IsSleeping(), "/lay also enters persistent sleep")
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-1", 116)
                 T.assertFalse(ns.Hooks.IsSleeping(), "UNIT_SPELLCAST_START wakes companion")
+
+                ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210025)
+                T.assertTrue(ns.Hooks.IsSleeping(), "asleep before instant cast")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 1459)
+                T.assertFalse(ns.Hooks.IsSleeping(), "instant UNIT_SPELLCAST_SUCCEEDED wakes companion")
 
                 -- Switching to /dance wakes from sleep and dances cleanly
                 ns.Hooks.HandleTextEmote("You fall asleep. Zzzzzzz.", 210030)

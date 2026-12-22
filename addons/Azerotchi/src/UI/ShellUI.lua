@@ -42,12 +42,31 @@ local shellPortal = nil
 local PORTAL_DURATION = 0.55
 local powerOffCurtainTex = nil
 local powerScanlineTex = nil
----@type { elapsed: number, soundPlayed: boolean, wakeTriggered: boolean, isEgg: boolean }?
+---@type { elapsed: number, soundPlayed: boolean, wakeTriggered: boolean, isEgg: boolean, ownedReaction?: AzerotchiReactionId }?
 local powerOnState = nil
 local POWER_ON_BOOT_END = 0.45
 local POWER_ON_SWEEP_END = 1.15
 local POWER_ON_SLEEP_END = 2.75
 local POWER_ON_TOTAL = 4.25
+
+---@param restorePersistent? boolean
+local function cancelPowerOnSequence(restorePersistent)
+    if powerOnState then
+        local owned = powerOnState.ownedReaction
+        powerOnState = nil
+        if owned and animator and animator:GetCurrentReactionId() == owned then
+            animator:ClearReaction()
+            if restorePersistent and ns.Hooks and ns.Hooks.GetPersistentReaction then
+                local persistent = ns.Hooks.GetPersistentReaction()
+                if persistent then
+                    animator:TriggerReaction(persistent, 0)
+                end
+            end
+        end
+    end
+    if powerOffCurtainTex then powerOffCurtainTex:Hide() end
+    if powerScanlineTex then powerScanlineTex:Hide() end
+end
 local emptyAdoptBtn = nil
 local nameText = nil
 local growthBarFill = nil
@@ -871,6 +890,7 @@ local function buildShellFrame()
         end
         local activePet = ns.Store.GetActivePet()
         if not activePet then
+            cancelPowerOnSequence(false)
             if petTex then petTex:Hide() end
             if cosmeticTex then cosmeticTex:Hide() end
             if overlayTex then overlayTex:Hide() end
@@ -927,9 +947,7 @@ local function buildShellFrame()
             local inCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() or false
             local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
             if inCombat or persistent == "death" then
-                powerOnState = nil
-                if powerOffCurtainTex then powerOffCurtainTex:Hide() end
-                if powerScanlineTex then powerScanlineTex:Hide() end
+                cancelPowerOnSequence(true)
             else
                 powerOnState.elapsed = powerOnState.elapsed + (dt or 0)
                 local e = powerOnState.elapsed
@@ -964,6 +982,7 @@ local function buildShellFrame()
                     if powerScanlineTex then powerScanlineTex:Hide() end
                     if (not powerOnState.isEgg) and (not powerOnState.wakeTriggered) and e >= POWER_ON_SLEEP_END then
                         powerOnState.wakeTriggered = true
+                        powerOnState.ownedReaction = "wave"
                         -- Companion wakes up from slumber with a cheerful wave greeting!
                         animator:TriggerReaction("wave", 2.0, 26)
                         if ns.Sound then ns.Sound.PlayReaction("wave") end
@@ -982,9 +1001,7 @@ local function buildShellFrame()
 
     f:SetScript("OnHide", function()
         clearShellPortal()
-        powerOnState = nil
-        if powerOffCurtainTex then powerOffCurtainTex:Hide() end
-        if powerScanlineTex then powerScanlineTex:Hide() end
+        cancelPowerOnSequence(true)
     end)
 
     f:Hide()
@@ -1228,7 +1245,7 @@ end
 ---Starts the nostalgic Tamagotchi-style LCD device power-on & companion wake-up sequence
 ---when logging into a character after 4+ hours away (#396).
 function ShellUI.PlayPowerOnSequence()
-    if not shellFrame or not animator then
+    if not shellFrame or not animator or (shellFrame.IsShown and not shellFrame:IsShown()) then
         return
     end
     local pet = ns.Store.GetActivePet()
@@ -1241,6 +1258,7 @@ function ShellUI.PlayPowerOnSequence()
         soundPlayed = false,
         wakeTriggered = false,
         isEgg = isEgg,
+        ownedReaction = (not isEgg) and "sleep" or nil,
     }
     if powerOffCurtainTex then
         powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, 0.96)
@@ -1326,6 +1344,7 @@ function ShellUI.Refresh()
     end
     if not pet then
         renderedPetId = nil
+        cancelPowerOnSequence(false)
         syncDisplayedBackdrop(nil)
         for i = 1, #careButtons do
             local btn = careButtons[i]

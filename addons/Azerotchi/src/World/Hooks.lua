@@ -1469,6 +1469,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         if not isSecret(arg1) and arg1 == "player" then
             if event == "UNIT_SPELLCAST_SUCCEEDED" then
                 Hooks.StopDancing()
+                Hooks.StopSleeping()
             end
             local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
             local safeSpellID = (not isSecret(_arg3) and type(_arg3) == "number") and _arg3 or nil
