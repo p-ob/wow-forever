@@ -35,6 +35,8 @@ Species.LIST = {
         faction = "Alliance",
         races = { "Human" },
         flavor = "Proud sky-mount of Stormwind.",
+        danceMotion = "hop",
+        danceFps = 7,
     },
     ram = {
         id = "ram",
@@ -43,6 +45,8 @@ Species.LIST = {
         faction = "Alliance",
         races = { "Dwarf" },
         flavor = "Sturdy ram of Dun Morogh.",
+        danceMotion = "hop",
+        danceFps = 6,
     },
     moonkin = {
         id = "moonkin",
@@ -51,6 +55,8 @@ Species.LIST = {
         faction = "Alliance",
         races = { "NightElf" },
         flavor = "Starlit hatchling of Teldrassil.",
+        danceMotion = "dance",
+        danceFps = 6,
     },
     clockwork = {
         id = "clockwork",
@@ -59,6 +65,8 @@ Species.LIST = {
         faction = "Alliance",
         races = { "Gnome" },
         flavor = "Brass Gnomeregan wind-up critter.",
+        danceMotion = "bob",
+        danceFps = 7,
     },
     wolf = {
         id = "wolf",
@@ -67,6 +75,8 @@ Species.LIST = {
         faction = "Horde",
         races = { "Orc" },
         flavor = "Loyal pup of the Frostwolf clan.",
+        danceMotion = "dance",
+        danceFps = 7,
     },
     wyvern = {
         id = "wyvern",
@@ -75,6 +85,8 @@ Species.LIST = {
         faction = "Horde",
         races = { "Tauren" },
         flavor = "Wind-rider cub of Kalimdor.",
+        danceMotion = "swirl",
+        danceFps = 7,
     },
     raptor = {
         id = "raptor",
@@ -83,6 +95,8 @@ Species.LIST = {
         faction = "Horde",
         races = { "Troll" },
         flavor = "Plumed hatchling of the Darkspear.",
+        danceMotion = "hop",
+        danceFps = 8,
     },
     duskbat = {
         id = "duskbat",
@@ -91,6 +105,8 @@ Species.LIST = {
         faction = "Horde",
         races = { "Scourge" },
         flavor = "Twilight bat of Tirisfal Glades.",
+        danceMotion = "swirl",
+        danceFps = 7,
     },
     galestrider = {
         id = "galestrider",
@@ -99,6 +115,8 @@ Species.LIST = {
         faction = nil,
         races = { "Skyborne" },
         flavor = "Swift chick of Zephras Isle.",
+        danceMotion = "swirl",
+        danceFps = 8,
     },
     whelpling = {
         id = "whelpling",
@@ -107,6 +125,8 @@ Species.LIST = {
         faction = nil,
         races = {},
         flavor = "Fiery whelp with an eye for loot.",
+        danceMotion = "hop",
+        danceFps = 7,
     },
     murloc = {
         id = "murloc",
@@ -115,6 +135,8 @@ Species.LIST = {
         faction = nil,
         races = {},
         flavor = "Mrglglgl! Coastal tadpole and fisher.",
+        danceMotion = "dance",
+        danceFps = 8,
     },
     gnoll = {
         id = "gnoll",
@@ -126,6 +148,8 @@ Species.LIST = {
         rarity = "rare",
         unlockMilestoneId = "boss_hogger",
         unlockHint = "Defeat Hogger (Wanted: Hogger)",
+        danceMotion = "dance",
+        danceFps = 7,
     },
     corehound = {
         id = "corehound",
@@ -137,6 +161,8 @@ Species.LIST = {
         rarity = "epic",
         unlockMilestoneId = "boss_corehound",
         unlockHint = "Defeat Magmadar or The Beast",
+        danceMotion = "hop",
+        danceFps = 7,
     },
     onyxian = {
         id = "onyxian",
@@ -148,6 +174,8 @@ Species.LIST = {
         rarity = "epic",
         unlockMilestoneId = "boss_onyxia",
         unlockHint = "Defeat Onyxia in Onyxia's Lair",
+        danceMotion = "swirl",
+        danceFps = 6,
     },
     firelord = {
         id = "firelord",
@@ -159,6 +187,8 @@ Species.LIST = {
         rarity = "legendary",
         unlockMilestoneId = "boss_ragnaros",
         unlockHint = "Defeat Ragnaros in Molten Core",
+        danceMotion = "swirl",
+        danceFps = 7,
     },
 }
 

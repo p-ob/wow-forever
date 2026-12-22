@@ -72,6 +72,7 @@ Assets.ANIM_ROWS = {
     sit_side = 10,
     fly_side = 11,
     idle_back = 12,
+    dance = 13,
 }
 
 -- Cell index (0..49) in overlays.tga (4x16 grid of 32x32).
@@ -238,7 +239,7 @@ Assets.REACTIONS = {
     level_up = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 55 },
     thanks = { anim = "emote", overlay = "heart", motion = "hop", fps = 6, duration = 3.0, priority = 25 },
     wave = { anim = "emote", overlay = "wave", motion = "bob", fps = 6, duration = 3.0, priority = 25 },
-    dance = { anim = "emote", overlay = "music", motion = "dance", fps = 7, duration = 5.0, priority = 30 },
+    dance = { anim = "dance", overlay = "music", motion = "dance", fps = 7, duration = 5.0, priority = 30 },
     pet_boop = { anim = "happy", overlay = "heart", motion = "hop", fps = 7, duration = 3.0, priority = 30 },
     fishing = { anim = "idle", overlay = "fish", motion = "bob", fps = 4, duration = 3.5, priority = 15 },
     swimming = {
