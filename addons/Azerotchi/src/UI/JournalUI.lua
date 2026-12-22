@@ -176,7 +176,7 @@ function JournalUI.Init(parent)
 
     emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyLabel:SetPoint("TOP", frame, "TOP", 0, -148)
-    emptyLabel:SetText("No journal entries yet. Go adventure with your companion!")
+    emptyLabel:SetText("No entries yet.")
 
     entryRows = {}
     for i = 1, VISIBLE_ROWS do
@@ -302,7 +302,6 @@ function JournalUI.Refresh()
         titleFS:SetText(pet.name .. "'s Journal")
     end
     if subFS then
-        local countLabel = (totalAll == 1) and "1 entry" or (tostring(totalAll) .. " entries")
         local stageLabel = (pet.stage == "egg") and "Egg" or ((pet.stage == "adult") and "Adult" or "Baby")
         if pet.stage == "adult" and (pet.growthXP or 0) > ns.Sim.STAGE_ADULT_XP then
             local xpStr = (ns.Milestones and ns.Milestones.FormatNumber)
@@ -310,7 +309,7 @@ function JournalUI.Refresh()
                 or tostring(math.floor(pet.growthXP or 0))
             stageLabel = "Adult (" .. xpStr .. " XP)"
         end
-        subFS:SetText("|cffd2bfa0" .. spName .. " • " .. stageLabel .. " • " .. countLabel .. "|r")
+        subFS:SetText("|cffd2bfa0" .. spName .. " • " .. stageLabel .. "|r")
     end
 
     if petIcon then
@@ -332,7 +331,7 @@ function JournalUI.Refresh()
     if emptyLabel then
         if #entries == 0 then
             if activeFilter == "all" then
-                emptyLabel:SetText("No journal entries yet. Go adventure with your companion!")
+                emptyLabel:SetText("No entries yet.")
             else
                 emptyLabel:SetText("No entries in this category yet.")
             end

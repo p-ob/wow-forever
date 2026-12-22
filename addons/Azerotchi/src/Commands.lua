@@ -28,21 +28,21 @@ end
 
 local function printHelp()
     ns.Print("Commands (/azerotchi or /tchi):")
-    ns.Print("  /tchi status - Show your active companion")
+    ns.Print("  /tchi status - Show active companion status")
     ns.Print("  /tchi show | hide | mini - Show, hide, or minimize the shell")
-    ns.Print("  /tchi roam | contain - Let your companion out to roam or call them back into the shell")
-    ns.Print("  /tchi hub | open - Open the Pet Info window")
-    ns.Print("  /tchi daycare | menagerie - Open Companion Daycare & shared playpen")
-    ns.Print("  /tchi wardrobe - Open Companion Wardrobe (pet gear)")
-    ns.Print("  /tchi shell | scenery - Open Shell Finishes & Travel Scenery")
-    ns.Print("  /tchi milestones - Open Companion Milestones & Achievements")
-    ns.Print("  /tchi journal - Open your companion's Pet Journal")
-    ns.Print("  /tchi settings - Open Azerotchi in Esc -> Options -> AddOns")
-    ns.Print("  /tchi adopt [<species>|mystery] <name> - Open Egg Picker or adopt directly")
-    ns.Print("  /tchi release - Let go of your current companion (with confirmation)")
+    ns.Print("  /tchi roam | contain - Let your companion roam or call them home")
+    ns.Print("  /tchi hub | open - Open Pet Info")
+    ns.Print("  /tchi daycare | menagerie - Open Companion Daycare")
+    ns.Print("  /tchi wardrobe - Open Wardrobe")
+    ns.Print("  /tchi shell | scenery - Open Shell & Scenery")
+    ns.Print("  /tchi milestones - Open Milestones")
+    ns.Print("  /tchi journal - Open Pet Journal")
+    ns.Print("  /tchi settings - Open AddOn Settings")
+    ns.Print("  /tchi adopt [<species>|mystery] <name> - Adopt a new egg")
+    ns.Print("  /tchi release - Release your active companion")
     ns.Print("  /tchi feed | pet | nap - Care for your companion")
-    ns.Print("  /tchi list - List this character's companions in Daycare")
-    ns.Print("  /tchi switch <id|name> - Switch between your active and Daycare companions")
+    ns.Print("  /tchi list - List this character's companions")
+    ns.Print("  /tchi switch <id|name> - Switch active companion")
 end
 
 local function printStatus()
@@ -119,7 +119,7 @@ function Commands.Handle(msg)
             elseif reason == "contained_only" then
                 ns.Print("Contained Mode Only is enabled in AddOn Settings.")
             elseif reason == "instance" then
-                ns.Print("Your companion stays safely inside its shell until the dungeon is cleared.")
+                ns.Print("Your companion stays inside its shell during dungeons.")
             elseif reason == "combat" then
                 ns.Print("Your companion stays inside its shell during combat.")
             elseif reason == "egg" then

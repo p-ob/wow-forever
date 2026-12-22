@@ -76,26 +76,26 @@ local function buildWelcomeFrame()
     introTitle:SetPoint("TOPLEFT", icon, "TOPRIGHT", 12, -2)
     introTitle:SetPoint("RIGHT", f, "RIGHT", -18, 0)
     introTitle:SetJustifyH("LEFT")
-    introTitle:SetText("Your Cozy Pocket Companion")
+    introTitle:SetText("Pocket Companion for WoW: Forever")
 
     local introBody = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     introBody:SetPoint("TOPLEFT", introTitle, "BOTTOMLEFT", 0, -4)
     introBody:SetPoint("RIGHT", f, "RIGHT", -18, 0)
     introBody:SetJustifyH("LEFT")
-    introBody:SetText("Raise a pixel-art Azerothian companion right beside you on your journey from 1 to 60.")
+    introBody:SetText("Raise a companion from Egg to Adult as you quest, craft, and explore Azeroth.")
 
     local bullets = {
         {
-            head = "1. Adopt & Name an Egg",
-            desc = "Pick from 11 iconic species (one for every WoW: Forever race plus Whelpling & Murloc) or a surprise random Mystery Egg.",
+            head = "1. Adopt an Egg",
+            desc = "Pick from 11 starter species or a random Mystery Egg. Each character can raise up to 3 companions.",
         },
         {
-            head = "2. Adventure to Hatch & Evolve",
-            desc = "Quests, combat, Basic Campfires, professions, and exploring new zones help your egg hatch and grow into an Adult.",
+            head = "2. Adventure to Grow",
+            desc = "Quests, combat, Basic Campfires, professions, and new zones help your egg hatch and evolve.",
         },
         {
-            head = "3. Stress-Free Care & Roaming",
-            desc = "Toss snacks, boops, or naps anytime (pets never die!), let them roam your UI, or right-click the shell for Quick Menu & Settings.",
+            head = "3. Easy Care & Roaming",
+            desc = "Feed, pet, or nap anytime (pets never die), let them roam your UI, or right-click the shell for menus.",
         },
     }
 

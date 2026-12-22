@@ -129,20 +129,12 @@ local function showBagSlotTooltip(slotEntry)
     if currentMode == "casual" then
         local eq = pet and ns.Store.GetEquippedCosmetic(pet) or nil
         if eq == def.cosmetic.id then
-            GameTooltip:AddLine("|cff6ee87aCurrently equipped — click to remove.|r", 1, 1, 1, true)
-        elseif pet then
-            GameTooltip:AddLine("|cff6ee87aClick to equip in Casual slot.|r", 1, 1, 1, true)
-        else
-            GameTooltip:AddLine("|cffaaaaaaAdopt a companion to wear this item.|r", 1, 1, 1, true)
+            GameTooltip:AddLine("|cff6ee87aEquipped|r", 1, 1, 1, true)
         end
     else
         local cChoice = ns.Store.GetEquippedCombatCosmetic(pet)
         if cChoice == def.cosmetic.id then
-            GameTooltip:AddLine("|cff6ee87aPinned in Combat slot — click to switch to Auto.|r", 1, 1, 1, true)
-        elseif pet then
-            GameTooltip:AddLine("|cff6ee87aClick to pin in Combat slot.|r", 1, 1, 1, true)
-        else
-            GameTooltip:AddLine("|cffaaaaaaAdopt a companion to equip battle gear.|r", 1, 1, 1, true)
+            GameTooltip:AddLine("|cff6ee87aEquipped (Combat)|r", 1, 1, 1, true)
         end
     end
     GameTooltip:Show()
@@ -208,11 +200,11 @@ local function createPaperdollSlot(parent, x, y, slotTitle, mode, onRightClick)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if mode == "casual" then
-            GameTooltip:SetText("Casual Slot (Out of Combat)", 1, 0.88, 0.45)
-            GameTooltip:AddLine("Click to browse owned casual cosmetics.\nRight-click to take off.", 0.9, 0.9, 0.9, true)
+            GameTooltip:SetText("Casual Slot", 1, 0.88, 0.45)
+            GameTooltip:AddLine("Click: Browse casual gear\nRight-click: Unequip", 0.9, 0.9, 0.9, true)
         else
-            GameTooltip:SetText("Combat Slot (In Combat)", 1, 0.88, 0.45)
-            GameTooltip:AddLine("Click to browse owned combat gear.\nRight-click to reset to Auto.", 0.9, 0.9, 0.9, true)
+            GameTooltip:SetText("Combat Slot", 1, 0.88, 0.45)
+            GameTooltip:AddLine("Click: Browse combat gear\nRight-click: Reset to Auto", 0.9, 0.9, 0.9, true)
         end
         GameTooltip:Show()
     end)
@@ -428,7 +420,7 @@ local function buildFrame(parent)
     emptyStateFS:SetPoint("TOPLEFT", f, "TOPLEFT", GRID_X, -346)
     emptyStateFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -22, -346)
     emptyStateFS:SetJustifyH("LEFT")
-    emptyStateFS:SetText("|cff9d8c78No unlocked gear for this slot yet. Earn milestones to collect gear!|r")
+    emptyStateFS:SetText("|cff9d8c78No gear unlocked for this slot yet.|r")
     emptyStateFS:Hide()
 
     browseMilestonesBtn = ns.ThemeUI.CreateButton(f, 134, 22, "Browse Milestones", "default", function()

@@ -116,7 +116,7 @@ function ns.PerformCareAction(pet, action, now, monoNow)
         ns.RecordMoodTransition(pet, fromMood, wasGrumpy, ts)
     elseif res.justAnnoyed then
         if ns.Events then
-            ns.Events.Emit("OnAnnoyed", pet, res.annoyedReason or "Too many pokes — needed a breather", ts)
+            ns.Events.Emit("OnAnnoyed", pet, res.annoyedReason or "Too many pokes", ts)
             if res.playVisual then
                 ns.Events.Emit("OnReaction", "annoyed", 4.0, { manual = true, now = ts })
             elseif res.deferVisualSec and C_Timer and C_Timer.After then
@@ -161,7 +161,7 @@ function ns.OnPetUpdated(pet, result)
             ns.Print(pet.name .. " grew into an adult " .. label .. "!")
         end
         if result.becameGrumpy then
-            ns.Print(pet.name .. " is feeling grumpy. Toss them a snack or a quick pet!")
+            ns.Print(pet.name .. " is grumpy — time for a snack or a pet.")
         end
     end
     if ns.ShellUI then
@@ -355,12 +355,12 @@ local function registerEventSubscribers()
         elseif action == "pet" then
             ns.Store.AddLog(pet, "care", "Loved a quick boop", "Manual care", ts, 600)
         elseif action == "nap" then
-            ns.Store.AddLog(pet, "care", "Took a cozy nap", "Manual care", ts, 600)
+            ns.Store.AddLog(pet, "care", "Took a nap", "Manual care", ts, 600)
         end
     end)
 
     E.On("OnAnnoyed", function(pet, reason, ts)
-        ns.Store.AddLog(pet, "mood", "Got annoyed", reason or "Too many pokes — needed a breather", ts, 60)
+        ns.Store.AddLog(pet, "mood", "Got annoyed", reason or "Too many pokes", ts, 60)
     end)
 end
 

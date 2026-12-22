@@ -95,13 +95,13 @@ local function showTooltip(self)
             GameTooltip:AddDoubleLine("Growth:", string.format("%d%% to Adult", pct), 0.72, 0.76, 0.82, 0.72, 0.90, 1.0)
         end
     else
-        GameTooltip:AddLine("No companion adopted yet.", 0.85, 0.88, 0.95)
+        GameTooltip:AddLine("No active companion.", 0.85, 0.88, 0.95)
     end
 
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Left-click: Show / Hide Shell", 0.45, 0.85, 0.65)
-    GameTooltip:AddLine("Right-click: Quick Menu", 1.00, 0.85, 0.40)
-    GameTooltip:AddLine("Drag: Move around Minimap", 0.62, 0.68, 0.76)
+    GameTooltip:AddLine("Left-click: Toggle shell", 0.45, 0.85, 0.65)
+    GameTooltip:AddLine("Right-click: Menu", 1.00, 0.85, 0.40)
+    GameTooltip:AddLine("Drag: Move", 0.62, 0.68, 0.76)
     GameTooltip:Show()
 end
 

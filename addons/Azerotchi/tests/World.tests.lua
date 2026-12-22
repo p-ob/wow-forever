@@ -861,7 +861,7 @@ return function(T)
                 ns.Commands.Handle("nap")
                 local careAndMood = ns.Store.GetLog(petB, "mood_care")
                 T.assertEqual(careAndMood[1].text, "Cheered up!", "/tchi nap logs grumpy recovery")
-                T.assertEqual(careAndMood[2].text, "Took a cozy nap", "/tchi nap logs care highlight")
+                T.assertEqual(careAndMood[2].text, "Took a nap", "/tchi nap logs care highlight")
             end,
         },
         {
@@ -2880,7 +2880,7 @@ return function(T)
                 local log = ns.Store.GetLog(pet, "milestone")
                 T.assertTrue(#log >= 2, "prestige milestones logged to Pet Journal")
                 T.assertTrue(string.find(log[1].text, "ffff8000", 1, true) ~= nil, "Legendary milestone journal entry uses orange hex")
-                T.assertTrue(string.find(log[1].text, "Legendary", 1, true) ~= nil, "Legendary milestone journal entry mentions rarity")
+                T.assertTrue(string.find(log[1].text, "Earned Milestone:", 1, true) ~= nil, "Legendary milestone journal entry uses Earned Milestone format")
 
                 ns.JournalUI.Show(pet.id)
                 local jf = _G.AzerotchiJournalFrame

@@ -158,8 +158,7 @@ local function showCareButtonTooltip(btn)
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
     if btn._disabled then
         GameTooltip:SetText("Egg Stage", 1, 0.88, 0.45)
-        GameTooltip:AddLine("Eggs hatch as you adventure! Rest by a Basic Campfire for 2x speed.", 0.9, 0.93, 0.98, true)
-        GameTooltip:AddLine("Right-click: Open Quick Menu.", 0.65, 0.72, 0.80, true)
+        GameTooltip:AddLine("Hatch by questing or adventuring. Basic Campfire: 2x speed.", 0.9, 0.93, 0.98, true)
     else
         GameTooltip:SetText(btn._tooltipTitle or "", 1, 0.88, 0.45)
         GameTooltip:AddLine(btn._tooltipBody or "", 0.9, 0.93, 0.98, true)
@@ -168,13 +167,13 @@ local function showCareButtonTooltip(btn)
             local now = ns.Store.Now()
             if ns.Sim.IsAnnoyed(pet, now) then
                 local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
-                GameTooltip:AddLine(string.format("Feeling pestered — give them a moment! (%ds)", rem), 1.0, 0.55, 0.52, true)
+                GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
             elseif btn._action == "feed" then
                 local cd = ns.Sim.GetFeedActionCooldown(pet, now)
                 if cd > 0 then
-                    GameTooltip:AddLine(string.format("Snack cooldown: %ds remaining.", math.max(1, math.ceil(cd))), 0.95, 0.78, 0.40, true)
+                    GameTooltip:AddLine(string.format("Cooldown: %ds", math.max(1, math.ceil(cd))), 0.95, 0.78, 0.40, true)
                 elseif ns.Sim.IsStuffed(pet) then
-                    GameTooltip:AddLine("Already stuffed! Wait until they work up an appetite.", 0.95, 0.78, 0.40, true)
+                    GameTooltip:AddLine("Already stuffed.", 0.95, 0.78, 0.40, true)
                 end
             end
         end
@@ -260,7 +259,7 @@ local function toggleRoamAction()
             if reason == "contained_only" then
                 ns.Print("Contained Mode Only is enabled in AddOn Settings.")
             elseif reason == "instance" then
-                ns.Print("Your companion stays safely inside its shell until the dungeon is cleared.")
+                ns.Print("Your companion stays inside its shell during dungeons.")
             elseif reason == "combat" then
                 ns.Print("Your companion stays inside its shell during combat.")
             elseif reason == "egg" then
@@ -525,8 +524,7 @@ local function buildBadgeFrame()
         ShellUI.SetMinimized(false)
     end)
     bindTooltip(f, "Azerotchi (Minimized)", {
-        "Left-click to expand your companion shell.",
-        "Right-click for Quick Menu.",
+        "Left-click: Expand • Right-click: Menu",
         "Drag to reposition.",
     })
 
@@ -543,7 +541,7 @@ local function showShellTooltip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
     if not pet then
         GameTooltip:SetText("Azerotchi", 1, 0.88, 0.45)
-        GameTooltip:AddLine("No companion adopted yet. Right-click to adopt an Egg!", 0.9, 0.93, 0.98, true)
+        GameTooltip:AddLine("No active companion. Left-click to adopt an egg.", 0.9, 0.93, 0.98, true)
         GameTooltip:Show()
         return
     end
@@ -554,13 +552,13 @@ local function showShellTooltip(owner)
     local prog, target = ns.Sim.GetStageProgress(pet)
     local pct = (target > 0) and math.floor(ns.Sim.Clamp(prog / target, 0, 1) * 100 + 0.5) or 100
     if pet.stage == "egg" then
-        local moodFlavor = pct >= 75 and "Wiggling eagerly!" or (pct >= 40 and "Warm and cozy." or "Resting quietly.")
+        local moodFlavor = pct >= 75 and "Wiggling!" or (pct >= 40 and "Warming up." or "Resting.")
         GameTooltip:AddLine(string.format("Incubating: %d%% (%d / %d XP) — %s", pct, math.floor(prog), target, moodFlavor), 0.72, 0.90, 1.0, true)
         if ns.Sim.IsIncubating(pet, now) then
             local remMin = math.max(1, math.ceil(ns.Sim.GetIncubationRemaining(pet, now) / 60))
             GameTooltip:AddLine(string.format("Toasty Egg: 2x hatch speed (%dm remaining)", remMin), 1.0, 0.72, 0.30, true)
         else
-            GameTooltip:AddLine("Tip: Rest by a Basic Campfire for 2x hatch speed!", 0.70, 0.76, 0.84, true)
+            GameTooltip:AddLine("Basic Campfire: 2x hatch speed", 0.70, 0.76, 0.84, true)
         end
     elseif pet.stage == "baby" then
         GameTooltip:AddLine(string.format("Growth to Adult: %d%% (%d / %d XP)", pct, math.floor(prog), target), 0.72, 0.90, 1.0, true)
@@ -568,13 +566,13 @@ local function showShellTooltip(owner)
         local xpText = (ns.Milestones and ns.Milestones.FormatNumber)
             and ns.Milestones.FormatNumber(pet.growthXP or 0)
             or tostring(math.floor(pet.growthXP or 0))
-        GameTooltip:AddLine("Fully Grown Companion • " .. xpText .. " Lifetime XP", 0.55, 0.92, 0.65, true)
+        GameTooltip:AddLine("Adult • " .. xpText .. " Lifetime XP", 0.55, 0.92, 0.65, true)
     end
     if ns.Sim.IsAnnoyed(pet, now) then
         local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
-        GameTooltip:AddLine(string.format("Feeling pestered — give them a moment! (%ds)", rem), 1.0, 0.55, 0.52, true)
+        GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
     end
-    GameTooltip:AddLine(ShellUI.IsLocked() and "Right-click: Quick Menu (Position locked)" or "Right-click: Quick Menu • Drag to move", 0.62, 0.68, 0.76, true)
+    GameTooltip:AddLine(ShellUI.IsLocked() and "Right-click: Menu (Locked)" or "Right-click: Menu", 0.62, 0.68, 0.76, true)
     GameTooltip:Show()
 end
 
@@ -688,7 +686,7 @@ local function buildShellFrame()
     f._growthBarFill = growthBarFill
 
     -- 3 curved Tamagotchi buttons aligned over shell.tga crimson buttons (disabled while Egg)
-    createShellButton(f, -40, -78, 28, "Snack", "Toss your companion a tasty treat (+Fullness).", function()
+    createShellButton(f, -40, -78, 28, "Snack", "+Fullness", function()
         local pet = ns.Store.GetActivePet()
         if not pet then
             if ns.AdoptionUI then ns.AdoptionUI.Show() end
@@ -710,7 +708,7 @@ local function buildShellFrame()
         end
     end, "snack", "feed")
 
-    createShellButton(f, 0, -86, 28, "Pet / Boop", "Give your companion a gentle boop (+Mood).", function()
+    createShellButton(f, 0, -86, 28, "Pet", "+Mood", function()
         local pet = ns.Store.GetActivePet()
         if not pet then
             if ns.AdoptionUI then ns.AdoptionUI.Show() end
@@ -732,7 +730,7 @@ local function buildShellFrame()
         end
     end, "heart", "pet")
 
-    createShellButton(f, 40, -78, 28, "Nap", "Left-click: Tuck in for a nap (+Energy).\nRight-click: Open Quick Menu.", function()
+    createShellButton(f, 40, -78, 28, "Nap", "+Energy", function()
         local pet = ns.Store.GetActivePet()
         if not pet then
             if ns.AdoptionUI then ns.AdoptionUI.Show() end

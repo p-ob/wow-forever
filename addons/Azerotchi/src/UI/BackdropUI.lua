@@ -148,9 +148,7 @@ local function buildFrame(parent)
             local lines = { sf.desc }
             if unlocked then
                 if curId == sf.id then
-                    lines[#lines + 1] = "|cff6ee87aCurrently active shell finish.|r"
-                else
-                    lines[#lines + 1] = "|cff6ee87aUnlocked! Click to apply this shell finish.|r"
+                    lines[#lines + 1] = "|cff6ee87aEquipped|r"
                 end
             elseif msDef then
                 local cur, target = ns.Milestones.GetProgress(msDef, pet)
@@ -232,13 +230,14 @@ local function buildFrame(parent)
         bindCardTooltip(btn, function()
             if ns.Store.IsBackdropDiscovered(info.id) then
                 local pinned = (ns.Store.GetBackdropMode() == info.id)
-                return info.name, {
-                    pinned and "|cff6ee87aCurrently pinned on your shell.|r" or "Click to pin this backdrop on your shell.",
-                    info.hint,
-                }
+                local lines = { info.hint }
+                if pinned then
+                    lines[#lines + 1] = "|cff6ee87aPinned|r"
+                end
+                return info.name, lines
             end
             return "Undiscovered Scenery", {
-                "|cffaaaaaaLocked — explore Azeroth together to unlock.|r",
+                "|cffaaaaaaLocked|r",
                 info.hint,
             }
         end)
@@ -307,7 +306,7 @@ function BackdropUI.Refresh()
                 r.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
                 r.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
             else
-                r.statusFS:SetText("|cffb8a484Click to equip|r")
+                r.statusFS:SetText("")
                 r.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
                 r.border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.88)
             end
