@@ -3479,13 +3479,19 @@ return function(T)
                 local adultFront = ns.Assets.GetWornHeadAnchor("adult", "idle", "gryphon")
                 local babyFront = ns.Assets.GetWornHeadAnchor("baby", "idle", "gryphon")
                 local babyFly = ns.Assets.GetWornHeadAnchor("baby", "fly_side", "galestrider")
+                local murlocFly = ns.Assets.GetWornHeadAnchor("adult", "fly_side", "murloc")
                 T.assertEqual(adultFront.dy, 0, "adult front anchor has 0 dy")
                 T.assertEqual(adultFront.scale, 1.0, "adult front anchor has 1.0 scale")
-                T.assertEqual(babyFront.dy, -4, "baby front anchor shifts down 4px")
-                T.assertEqual(babyFront.scale, 0.84, "baby front anchor scales down to 0.84")
-                T.assertEqual(babyFly.dx, -1, "baby fly_side shifts in 1px")
-                T.assertEqual(babyFly.dy, -1, "baby fly_side shifts down 1px")
-                T.assertEqual(babyFly.scale, 0.84, "baby fly_side scales down to 0.84")
+                T.assertEqual(babyFront.dy, -3, "baby front anchor shifts down 3px")
+                T.assertEqual(babyFront.scale, 0.85, "baby front anchor scales down to 0.85")
+                T.assertEqual(babyFly.scale, 0.85, "baby fly_side scales down to 0.85")
+                T.assertEqual(murlocFly.dy, 4, "murloc fly_side shifts up 4px for high frog eyes")
+
+                -- Per-frame sprite head bob helper tracks idle & fly_side frame movement
+                T.assertEqual(ns.Assets.GetSpriteFrameHeadBobY("idle", 1), 0, "idle f1 bob is 0")
+                T.assertEqual(ns.Assets.GetSpriteFrameHeadBobY("idle", 2), 2, "idle f2 bob is +2")
+                T.assertEqual(ns.Assets.GetSpriteFrameHeadBobY("fly_side", 2), 4, "fly_side f2 bob is +4")
+                T.assertEqual(ns.Assets.GetSpriteFrameHeadBobY("fly_side", 4), -2, "fly_side f4 bob is -2")
 
                 -- Combat helm shrinks and sits lower on Baby than Adult
                 local adultAnim = ns.Animator.Create({ species = "gryphon", stage = "adult" })
@@ -3497,14 +3503,15 @@ return function(T)
                 T.assertTrue(bSnap.overlayY < aSnap.overlayY, "baby combat helm sits lower than adult")
                 T.assertTrue(bSnap.overlaySize < aSnap.overlaySize, "baby combat helm scales smaller than adult")
 
-                -- Swimming & Flight side-profile overlays scale & seat for Baby vs Adult
+                -- Swimming & Flight side-profile overlays scale for Baby and track fly_side frame bob
                 adultAnim:TriggerReaction("swimming", 0)
                 babyAnim:TriggerReaction("swimming", 0)
-                local aSwim = adultAnim:GetRenderSnapshot()
-                local bSwim = babyAnim:GetRenderSnapshot()
-                T.assertEqual(aSwim.overlaySize, 26, "adult swim mask uses tightened 26px size")
-                T.assertTrue(bSwim.overlaySize < aSwim.overlaySize, "baby swim mask scales down cleanly")
-                T.assertTrue(bSwim.overlayX < aSwim.overlayX, "baby swim mask tucks closer to head")
+                local aSwim1 = adultAnim:GetRenderSnapshot()
+                local bSwim1 = babyAnim:GetRenderSnapshot()
+                T.assertEqual(aSwim1.overlaySize, 26, "adult swim mask uses tightened 26px size")
+                T.assertTrue(bSwim1.overlaySize < aSwim1.overlaySize, "baby swim mask scales down cleanly")
+                local aSwim2 = adultAnim:Step(0.26) -- frame 2 (4 fps)
+                T.assertEqual(aSwim2.overlayY, aSwim1.overlayY + 4, "swim mask tracks +4px fly_side frame 2 head bob")
 
                 -- Boat hull is NOT headwear and remains full-size on Baby
                 adultAnim:TriggerReaction("boat", 0)

@@ -137,6 +137,9 @@ Species.LIST = {
         flavor = "Mrglglgl! Coastal tadpole and fisher.",
         danceMotion = "dance",
         danceFps = 8,
+        headAnchor = {
+            fly_side = { dy = 4 },
+        },
     },
     gnoll = {
         id = "gnoll",

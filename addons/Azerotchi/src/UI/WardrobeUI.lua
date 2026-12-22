@@ -642,8 +642,8 @@ local function renderPreviewSprite()
             local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(activeCos.id, cosView, cosFlip)
             if cTex then
                 local isBaby = (pet.stage == "baby")
-                local stageScale = isBaby and 0.84 or 1.0
-                local stageOffsetY = isBaby and -6 or 0
+                local stageScale = isBaby and 0.85 or 1.0
+                local stageOffsetY = isBaby and -5 or 0
                 local sz = math.floor((activeCos.overlaySize or 32) * 1.45 * stageScale + 0.5)
                 previewCosTex:SetSize(sz, sz)
                 previewCosTex:ClearAllPoints()

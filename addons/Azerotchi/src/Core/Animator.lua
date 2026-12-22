@@ -302,8 +302,9 @@ function Animator.Create(opts)
             and ns.Assets and ns.Assets.GetWornHeadAnchor
         then
             local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
+            local frameBobY = ns.Assets.GetSpriteFrameHeadBobY and ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex) or 0
             overlayX = math.floor(overlayX + anchor.dx + 0.5)
-            overlayY = math.floor(overlayY + anchor.dy + 0.5)
+            overlayY = math.floor(overlayY + anchor.dy + frameBobY + 0.5)
             if overlaySize then
                 overlaySize = math.floor(overlaySize * anchor.scale + 0.5)
             end
