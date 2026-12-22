@@ -147,6 +147,87 @@ return function(T)
             end,
         },
         {
+            name = "anchors playpen hats on sleeping Baby/Adult & hopping frames and sets DIALOG/toplevel on dialog windows",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 46000, playerName = "Aeloria", realmName = "Forever" })
+                -- Adopt 2 companions on alt so both appear in playpen (1 Adult, 1 Baby), both wearing unlocked winter_hat
+                local adultPet = ns.Store.AdoptEgg("galestrider", "Buckbeak", 46000, "Alt-Forever")
+                adultPet.stage = "adult"
+                ns.Store.UnlockMilestone("merrymaker", adultPet, 46001, "Alt-Forever")
+                ns.Store.SetEquippedCosmetic("winter_hat", adultPet)
+
+                local babyPet = ns.Store.AdoptEgg("galestrider", "Pip", 46005, "Alt-Forever")
+                babyPet.stage = "baby"
+                ns.Store.SetEquippedCosmetic("winter_hat", babyPet)
+
+                ns.MenagerieUI.Show()
+                local mf = env.frames["AzerotchiMenagerieFrame"]
+                local adultActor, babyActor
+                for i = 1, #mf._playpenActors do
+                    local a = mf._playpenActors[i]
+                    if a.petId == adultPet.id then adultActor = a end
+                    if a.petId == babyPet.id then babyActor = a end
+                end
+                T.assertNotNil(adultActor, "adult pet appears in playpen")
+                T.assertNotNil(babyActor, "baby pet appears in playpen")
+
+                -- Force both to nap (sleep pose, frame 1): hat must drop onto curled sleeping head (not float at +11px!)
+                adultActor.behavior = "nap"
+                adultActor.behaviorTimer = 10
+                adultActor.animFrame = 1
+                adultActor.animAccum = 0
+                babyActor.behavior = "nap"
+                babyActor.behaviorTimer = 10
+                babyActor.animFrame = 1
+                babyActor.animAccum = 0
+                ns.MenagerieUI.StepPlaypen(0.01)
+
+                T.assertTrue(adultActor.cosTex.shown, "sleeping adult shows equipped winter_hat")
+                T.assertTrue(babyActor.cosTex.shown, "sleeping baby shows equipped winter_hat")
+                T.assertEqual(adultActor.cosTex.width, 19, "adult playpen hat scales to 19px (32 * 38/64)")
+                T.assertEqual(babyActor.cosTex.width, 16, "baby playpen hat scales to 16px (32 * 0.85 * 38/64)")
+                T.assertEqual(adultActor.cosTex.point[5], 1, "sleeping adult hat lowers to oy=1px on curled head")
+                T.assertEqual(babyActor.cosTex.point[5], 1, "sleeping baby hat lowers to oy=1px on curled head")
+
+                -- Hopping (happy pose) tracks baked vertical bounce across successive frames 1 -> 2 -> 1
+                adultActor.behavior = "hop"
+                adultActor.behaviorTimer = 10
+                adultActor.animFrame = 1
+                adultActor.animAccum = 0
+                ns.MenagerieUI.StepPlaypen(0.01)
+                local hopY1 = adultActor.cosTex.point[5] -- frame 1 (bobY = 0 -> oy = 12)
+                ns.MenagerieUI.StepPlaypen(0.25)
+                ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s advances to frame 2 (bobY = +4 -> oy = 14)
+                local hopY2 = adultActor.cosTex.point[5]
+                ns.MenagerieUI.StepPlaypen(0.25)
+                ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s cycles back to frame 1 (bobY = 0 -> oy = 12)
+                local hopY3 = adultActor.cosTex.point[5]
+                T.assertEqual(hopY1, 12, "hopping adult frame 1 hat anchors at oy=12px")
+                T.assertEqual(hopY2, 14, "hopping adult frame 2 raises hat with head bounce to oy=14px")
+                T.assertEqual(hopY3, 12, "hopping adult frame 1 returns hat to oy=12px")
+
+                -- Dialog windows configure DIALOG strata, SetToplevel(true), and Raise() on Show()
+                ns.AdoptionUI.Show()
+                ns.HubUI.Show()
+                ns.WelcomeUI.Show()
+                local af = env.frames["AzerotchiAdoptionFrame"]
+                local hf = env.frames["AzerotchiHubFrame"]
+                local wf = env.frames["AzerotchiWelcomeFrame"]
+                T.assertEqual(mf.frameStrata, "DIALOG", "MenagerieUI uses DIALOG strata")
+                T.assertTrue(mf.toplevel, "MenagerieUI enables SetToplevel(true)")
+                T.assertTrue(mf.raiseCount >= 1, "MenagerieUI calls Raise() on Show()")
+                T.assertEqual(af.frameStrata, "DIALOG", "AdoptionUI uses DIALOG strata")
+                T.assertTrue(af.toplevel, "AdoptionUI enables SetToplevel(true)")
+                T.assertTrue(af.raiseCount >= 1, "AdoptionUI calls Raise() on Show()")
+                T.assertEqual(hf.frameStrata, "DIALOG", "HubUI uses DIALOG strata")
+                T.assertTrue(hf.toplevel, "HubUI enables SetToplevel(true)")
+                T.assertTrue(hf.raiseCount >= 1, "HubUI calls Raise() on Show()")
+                T.assertEqual(wf.frameStrata, "DIALOG", "WelcomeUI uses DIALOG strata")
+                T.assertTrue(wf.toplevel, "WelcomeUI enables SetToplevel(true)")
+                T.assertTrue(wf.raiseCount >= 1, "WelcomeUI calls Raise() on Show()")
+            end,
+        },
+        {
             name = "syncs shell backdrop, reaction triggers, and refresh without error",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 40000 })

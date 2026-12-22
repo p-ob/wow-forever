@@ -782,8 +782,12 @@ local function buildShellFrame()
             local frac = tumbleClock / 4.2
             local tx = -54 + (frac * 108)
             local bounce = math.abs(math.sin(tumbleClock * 5.2)) * 6
-            local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords("tumbleweed")
+            local tumbleId = (ns.Assets and ns.Assets.GetTumbleOverlayForBackdrop)
+                and ns.Assets.GetTumbleOverlayForBackdrop(displayedBackdrop or currentBackdrop)
+                or "tumbleweed"
+            local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords(tumbleId)
             if twTex then
+                tumbleweedTex:SetTexture(twTex, "CLAMP", "CLAMP", "NEAREST")
                 local rotStep = math.floor(tumbleClock * 6) % 4
                 if rotStep == 0 then
                     tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)

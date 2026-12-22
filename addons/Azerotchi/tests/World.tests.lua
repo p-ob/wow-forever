@@ -3871,5 +3871,68 @@ return function(T)
                 _G.C_UnitAuras = nil
             end,
         },
+        {
+            name = "CHAT_MSG_TRADESKILLS ignores nearby players, respects cooldown (#388), and empty shell selects biome tumblers (#387)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 98000 })
+                ns.Store.Init(98000)
+                ns.Hooks.ResetStateForTest()
+                ns.ShellUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Crafty", 98000)
+                pet.stage = "baby"
+                pet.growthXP = 3000
+                local reactions = {}
+                ns.Hooks.OnReaction = function(id) reactions[#reactions + 1] = id end
+                ns.Hooks.RollChance = function() return true end
+
+                -- 1. Other players' tradeskill messages award 0 XP and trigger no visuals (#388)
+                ns.Hooks.HandleEvent("CHAT_MSG_TRADESKILLS", "Thrall creates [Linen Bandage].")
+                T.assertEqual(pet.growthXP, 3000, "other player's tradeskill awards 0 XP")
+                T.assertEqual(#reactions, 0, "other player's tradeskill triggers no visual")
+
+                -- Secret / non-string payloads are safely ignored (use a "^You " payload so removing the secret guard fails)
+                ns.Hooks.HandleTradeskillMessage(nil, 98001)
+                ns.Hooks.HandleTradeskillMessage(12345, 98001)
+                _G.issecretvalue = function(v) return v == "You create [Secret Bandage]." end
+                ns.Hooks.HandleTradeskillMessage("You create [Secret Bandage].", 98002)
+                _G.issecretvalue = nil
+                T.assertEqual(pet.growthXP, 3000, "secret/non-string tradeskill payloads award 0 XP")
+
+                -- 2. Player's own tradeskill awards 6 XP and enforces cooldown throttle
+                ns.Hooks.HandleTradeskillMessage("You create [Linen Bandage].", 98010)
+                T.assertEqual(pet.growthXP, 3006, "player's own tradeskill awards 6 XP")
+                T.assertEqual(reactions[#reactions], "happy", "player's own tradeskill triggers happy visual")
+
+                -- Rapid repeat within cooldown (8s) is throttled
+                ns.Hooks.HandleTradeskillMessage("You create [Linen Bandage].", 98013)
+                T.assertEqual(pet.growthXP, 3006, "rapid tradeskill within cooldown awards 0 XP")
+
+                -- After cooldown expires, awards XP again
+                ns.Hooks.HandleTradeskillMessage("You create [Heavy Linen Bandage].", 98020)
+                T.assertEqual(pet.growthXP, 3012, "tradeskill after cooldown awards 6 XP again")
+
+                -- 3. Biome-themed empty-shell tumbler mapping (#387)
+                T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("underwater"), "tumbleseaweed", "underwater uses tumbleseaweed")
+                T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("coastal"), "tumbleseaweed", "coastal uses tumbleseaweed")
+                T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("ocean"), "tumbleseaweed", "ocean uses tumbleseaweed")
+                T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("snow"), "tumblesnowball", "snow uses tumblesnowball")
+                T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("volcanic"), "tumbleember", "volcanic uses tumbleember")
+                T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("desert"), "tumbleweed", "desert uses classic tumbleweed")
+                T.assertEqual(ns.Assets.GetTumbleOverlayForBackdrop("forest"), "tumbleweed", "forest uses classic tumbleweed")
+
+                -- ShellUI applies the biome-matched tumbler texcoords while roaming
+                local sf = _G.AzerotchiShellFrame
+                ns.ShellUI.SetRoamHidden(true)
+                ns.ShellUI.SetBackdrop("snow")
+                if sf.scripts and sf.scripts.OnUpdate then
+                    sf.scripts.OnUpdate(sf, 0.5)
+                end
+                local _, snowU1, snowU2, snowV1, snowV2 = ns.Assets.GetOverlayTexCoords("tumblesnowball")
+                T.assertTrue(sf._tumbleweedTex.shown, "snowball tumbler is shown while roaming in snow")
+                T.assertEqual(math.min(sf._tumbleweedTex.uv[1], sf._tumbleweedTex.uv[2]), snowU1, "snow backdrop renders tumblesnowball col")
+                T.assertEqual(math.min(sf._tumbleweedTex.uv[3], sf._tumbleweedTex.uv[4]), snowV1, "snow backdrop renders tumblesnowball row")
+            end,
+        },
     })
 end

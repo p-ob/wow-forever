@@ -6,7 +6,7 @@
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"|"desert"|"jungle"|"spooky"|"volcanic"|"coastal"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
@@ -442,6 +442,7 @@ AzerotchiDB = nil
 ---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
 ---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId, flipX?: boolean): string?, number, number, number, number
+---@field GetTumbleOverlayForBackdrop fun(backdropId?: AzerotchiBackdropId): AzerotchiOverlayId
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
 ---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number
 ---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSideOrView?: boolean|"front"|"side"|"back", flipX?: boolean): string?, number, number, number, number
@@ -650,6 +651,8 @@ AzerotchiDB = nil
 ---@field TriggerDungeonClear fun(now?: number)
 ---@field HandleTextEmote fun(text: any, now?: number)
 ---@field HandleLootMessage fun(text: any, now?: number)
+---@field TRADESKILL_COOLDOWN_SECONDS number
+---@field HandleTradeskillMessage fun(text: any, now?: number)
 ---@field PollMovement fun(now?: number, fallNow?: number)
 ---@field StepMovementFrame fun(dt: number, now?: number, fallNow?: number)
 ---@field OnJumpInput fun()
