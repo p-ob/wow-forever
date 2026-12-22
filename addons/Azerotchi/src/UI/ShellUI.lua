@@ -333,7 +333,6 @@ function ShellUI.ToggleContextMenu(anchorFrame)
     end
 
     local settings = ns.Store.GetSettings()
-    local pet = ns.Store.GetActivePet()
     local isRoaming = ns.RoamUI and ns.RoamUI.IsUncontained()
     local isRequestedShown = not userHidden
 
@@ -345,7 +344,7 @@ function ShellUI.ToggleContextMenu(anchorFrame)
             end,
         },
         {
-            label = "Menagerie",
+            label = "Companion Daycare",
             action = function()
                 if ns.MenagerieUI then ns.MenagerieUI.Show() end
             end,
@@ -363,14 +362,10 @@ function ShellUI.ToggleContextMenu(anchorFrame)
             end,
         },
         {
-            label = pet and ("Let Go of " .. pet.name .. "...") or "Adopt New Egg",
+            label = "Adopt New Egg",
             action = function()
                 if ns.AdoptionUI then
-                    if pet then
-                        ns.AdoptionUI.PromptRelease({ adoptAfter = false, pet = pet })
-                    else
-                        ns.AdoptionUI.Show()
-                    end
+                    ns.AdoptionUI.Show()
                 end
             end,
         },

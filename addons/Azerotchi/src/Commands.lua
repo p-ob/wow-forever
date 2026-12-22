@@ -32,7 +32,7 @@ local function printHelp()
     ns.Print("  /tchi show | hide | mini - Show, hide, or minimize the shell")
     ns.Print("  /tchi roam | contain - Let your companion out to roam or call them back into the shell")
     ns.Print("  /tchi hub | open - Open the Pet Info window")
-    ns.Print("  /tchi menagerie - Open the companion Menagerie")
+    ns.Print("  /tchi daycare | menagerie - Open Companion Daycare & shared playpen")
     ns.Print("  /tchi wardrobe - Open Companion Wardrobe (pet gear)")
     ns.Print("  /tchi shell | scenery - Open Shell Finishes & Travel Scenery")
     ns.Print("  /tchi milestones - Open Companion Milestones & Achievements")
@@ -41,8 +41,8 @@ local function printHelp()
     ns.Print("  /tchi adopt [<species>|mystery] <name> - Open Egg Picker or adopt directly")
     ns.Print("  /tchi release - Let go of your current companion (with confirmation)")
     ns.Print("  /tchi feed | pet | nap - Care for your companion")
-    ns.Print("  /tchi list - List this character's companions in the Menagerie")
-    ns.Print("  /tchi switch <id> - Switch active companion")
+    ns.Print("  /tchi list - List this character's companions in Daycare")
+    ns.Print("  /tchi switch <id|name> - Switch between your active and Daycare companions")
 end
 
 local function printStatus()
@@ -144,7 +144,7 @@ function Commands.Handle(msg)
         return
     end
 
-    if cmd == "menagerie" then
+    if cmd == "daycare" or cmd == "menagerie" then
         if ns.MenagerieUI then ns.MenagerieUI.Toggle() end
         return
     end
@@ -207,20 +207,21 @@ function Commands.Handle(msg)
             return
         end
         ---@cast choice AzerotchiEggChoice
+        local prevActive = ns.Store.GetActivePet()
         local pet, err, errMsg = ns.Store.AdoptEgg(choice, trim(petName))
         if not pet then
-            if err == "already_has_pet" then
-                local existing = ns.Store.GetActivePet()
-                local existingName = existing and existing.name or "your companion"
-                ns.Print("You already have " .. existingName .. " by your side! Use /tchi release first if you'd like to let them go and adopt a new egg.")
-            elseif err == "empty" then
+            if err == "empty" then
                 ns.Print("Please provide a name for your companion! Usage: /tchi adopt " .. choice .. " <name>")
             else
                 ns.Print(errMsg or "Please choose a different name for your companion.")
             end
             return
         end
-        ns.Print("Adopted " .. pet.name .. " (" .. formatSpeciesLabel(pet) .. ", id: " .. pet.id .. ")!")
+        if prevActive then
+            ns.Print("Adopted " .. pet.name .. " (" .. formatSpeciesLabel(pet) .. ", id: " .. pet.id .. ")! " .. prevActive.name .. " is now relaxing in Companion Daycare.")
+        else
+            ns.Print("Adopted " .. pet.name .. " (" .. formatSpeciesLabel(pet) .. ", id: " .. pet.id .. ")!")
+        end
         if ns.OnPetUpdated then
             ns.OnPetUpdated(pet, nil)
         end
@@ -272,14 +273,14 @@ function Commands.Handle(msg)
     if cmd == "list" then
         local pets = ns.Store.ListPets()
         if #pets == 0 then
-            ns.Print("Your Menagerie is empty. Adopt an egg with /tchi adopt <species|mystery>.")
+            ns.Print("You have no companions on this character yet. Adopt an egg with /tchi adopt <species|mystery> <name>.")
             return
         end
         local activeId = ns.Store.GetActivePetId()
-        ns.Print("Menagerie (" .. tostring(#pets) .. "):")
+        ns.Print("Companions (" .. tostring(#pets) .. "):")
         for i = 1, #pets do
             local p = pets[i]
-            local marker = (p.id == activeId) and " [Active]" or " (Paused)"
+            local marker = (p.id == activeId) and " [Active]" or " (In Daycare)"
             ns.Print("  " .. p.id .. ": " .. p.name .. " — " .. formatSpeciesLabel(p) .. " (" .. p.stage .. ")" .. marker)
         end
         return
@@ -287,10 +288,21 @@ function Commands.Handle(msg)
 
     if cmd == "switch" then
         if rest == "" then
-            ns.Print("Usage: /tchi switch <pet-id> (see /tchi list)")
+            ns.Print("Usage: /tchi switch <pet-id|name> (see /tchi list)")
             return
         end
-        if ns.Store.SetActivePet(rest) then
+        local targetId = rest
+        local own = ns.Store.ListPets()
+        local foundOwn = false
+        local needle = string.lower(rest)
+        for i = 1, #own do
+            if own[i].id == rest or string.lower(own[i].name) == needle then
+                targetId = own[i].id
+                foundOwn = true
+                break
+            end
+        end
+        if foundOwn and ns.Store.SetActivePet(targetId) then
             local pet = ns.Store.GetActivePet()
             if pet then
                 ns.Print("Switched active companion to " .. pet.name .. " (" .. pet.id .. ").")
@@ -299,7 +311,7 @@ function Commands.Handle(msg)
                 end
             end
         else
-            ns.Print("No companion belonging to this character found with id '" .. rest .. "'.")
+            ns.Print("No companion belonging to this character found matching '" .. rest .. "'. Use /tchi list to see your companions.")
         end
         return
     end

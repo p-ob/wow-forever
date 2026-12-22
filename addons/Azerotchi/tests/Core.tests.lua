@@ -175,20 +175,25 @@ return function(T)
                 p1.stage = "baby"
                 p2.stage = "baby"
 
-                -- Single companion per character: adopting a second pet without releasing is rejected
-                local blocked, err = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "Arthas-Forever")
-                T.assertEqual(blocked, nil, "cannot adopt second pet on same character without releasing")
-                T.assertEqual(err, "already_has_pet", "rejection reason is already_has_pet")
+                -- Adopting a second egg on the same character automatically sends the first to Daycare (paused, zero decay)
+                local p3, err = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "Arthas-Forever")
+                T.assertNotNil(p3, "can adopt second pet on same character without releasing first")
+                T.assertEqual(err, nil, "no error when checking first pet into Daycare")
+                T.assertTrue(p1.paused, "first pet checked into Daycare and paused")
+                T.assertTrue(ns.Store.IsPetInDaycare(p1.id), "Sky is resting in Daycare")
+                T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, p3.id, "Arthas active pet is now Bloop")
+                T.assertEqual(#ns.Store.ListPets("Arthas-Forever"), 2, "Arthas owns both Sky (Daycare) and Bloop (Active)")
+                T.assertEqual(#ns.Store.ListPets("Thrall-Forever"), 1, "Thrall sees only his 1 companion")
+                T.assertEqual(#ns.Store.ListAccountPets(), 3, "account-wide read-only roster holds all 3 pets with ownerChar metadata")
 
+                -- Switch back to Sky so we can verify active decay vs paused zero decay
+                T.assertTrue(ns.Store.SetActivePet(p1.id, 10000, "Arthas-Forever"), "Arthas brings Sky back out from Daycare")
                 T.assertEqual(p1.ownerChar, "Arthas-Forever", "Sky bound to Arthas")
                 T.assertEqual(p2.ownerChar, "Thrall-Forever", "Fang bound to Thrall")
                 T.assertEqual(ns.Store.GetActivePet("Arthas-Forever").id, p1.id, "Arthas active pet is Sky")
                 T.assertEqual(ns.Store.GetActivePet("Thrall-Forever").id, p2.id, "Thrall active pet is Fang")
-                T.assertEqual(#ns.Store.ListPets("Arthas-Forever"), 1, "Arthas sees only his 1 companion")
-                T.assertEqual(#ns.Store.ListPets("Thrall-Forever"), 1, "Thrall sees only his 1 companion")
-                T.assertEqual(#ns.Store.ListAccountPets(), 2, "account-wide read-only roster holds both pets with ownerChar metadata")
 
-                -- Cross-character activation is rejected
+                -- Cross-character activation is strictly rejected (character-bound ownership)
                 T.assertFalse(ns.Store.SetActivePet(p2.id, env.getNow(), "Arthas-Forever"), "Arthas cannot activate Thrall's companion")
 
                 -- Advance 4 hours and tick ONLY Arthas's active pet (Sky).
@@ -196,6 +201,7 @@ return function(T)
                 ns.Store.TickActivePet(env.getNow(), { charKey = "Arthas-Forever", resting = false })
 
                 T.assertTrue(p1.fullness < 100, "active pet decayed over 4 hours")
+                T.assertEqual(p3.fullness, 100, "Bloop in Daycare has zero fullness decay")
                 T.assertEqual(p2.fullness, 100, "Thrall's pet has zero fullness decay")
                 T.assertEqual(p2.mood, 100, "Thrall's pet has zero mood decay")
             end,
@@ -298,59 +304,75 @@ return function(T)
             end,
         },
         {
-            name = "enforces single companion per character with cozy release confirmation, memorial record, and /tchi release (#295)",
+            name = "checks previous companion into Daycare on adoption, restores stats on rest, preserves XP/Wardrobe/Journal, and keeps optional release confirmation (#352)",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 15000 })
                 local p1 = ns.Store.AdoptEgg("gryphon", "Pip", 15000, "Aeloria-Forever")
                 local altPet = ns.Store.AdoptEgg("wyvern", "Cinder", 15000, "Thrall-Forever")
                 p1.stage = "adult"
+                p1.growthXP = 750
+                p1.fullness = 50
+                p1.energy = 60
+                p1.mood = 55
+                ns.Store.UnlockMilestone(ns.Milestones.GetByCosmetic("dungeon_crown").id, p1, 15001)
+                ns.Store.SetEquippedCosmetic("dungeon_crown", p1)
+                ns.Store.AddLog(p1, "world", "Cleared Deadmines", "Dungeon", 15002)
+                local origLogCount = #ns.Store.GetLog(p1)
 
-                -- Opening AdoptionUI while a companion exists prompts release confirmation instead of opening egg picker
+                -- Opening AdoptionUI while a companion exists opens the Egg Picker directly with a friendly Daycare notice
                 ns.AdoptionUI.Show()
-                T.assertTrue(ns.AdoptionUI.IsReleasePromptShown(), "AdoptionUI prompts release confirmation when pet exists")
-                T.assertFalse(ns.AdoptionUI.IsShown(), "Egg picker stays hidden until release is confirmed")
+                T.assertTrue(ns.AdoptionUI.IsShown(), "AdoptionUI opens egg picker directly when pet exists")
+                T.assertFalse(ns.AdoptionUI.IsReleasePromptShown(), "no forced dismissal prompt when adopting a new egg")
+                local af = env.frames["AzerotchiAdoptionFrame"]
+                T.assertTrue(string.find(af._nameErrorFS.text or "", "relax in Daycare", 1, true) ~= nil, "shows friendly Daycare notice in AdoptionUI")
+                ns.AdoptionUI.Hide()
 
-                -- Clicking Keep preserves the companion and closes the prompt without opening egg picker
+                -- Adopting a second egg checks Pip into Daycare without releasing her
+                local p2 = ns.Store.AdoptEgg("murloc", "Murky", 15010, "Aeloria-Forever")
+                T.assertNotNil(p2, "second egg adopted cleanly")
+                T.assertTrue(p1.paused, "Pip paused in Daycare")
+                T.assertTrue(ns.Store.IsPetInDaycare(p1.id), "Pip is in Daycare")
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever").id, p2.id, "Murky is now active")
+                local savedXP = p1.growthXP
+
+                -- After 2 hours in Daycare, bringing Pip back out gently restores stats while preserving XP, Wardrobe, and Journal
+                T.assertTrue(ns.Store.SetActivePet(p1.id, 15010 + 7200, "Aeloria-Forever"), "brings Pip back out from Daycare")
+                T.assertEqual(p1.growthXP, savedXP, "XP preserved across Daycare swap")
+                T.assertEqual(ns.Store.GetEquippedCosmetic(p1), "dungeon_crown", "Wardrobe look preserved across Daycare swap")
+                T.assertTrue(#ns.Store.GetLog(p1) >= origLogCount, "Journal log preserved across Daycare swap")
+                T.assertTrue(p1.fullness > 50 and p1.energy > 60 and p1.mood > 55, "stats gently restored after resting in Daycare")
+                T.assertTrue(p2.paused and ns.Store.IsPetInDaycare(p2.id), "Murky checked into Daycare")
+
+                -- SendToDaycare rests active companion cleanly
+                local sentOk = ns.Store.SendToDaycare(nil, 15010 + 7210, "Aeloria-Forever")
+                T.assertTrue(sentOk, "SendToDaycare succeeds")
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever"), nil, "no active companion after SendToDaycare")
+                T.assertTrue(ns.Store.IsPetInDaycare(p1.id), "Pip resting in Daycare")
+
+                -- Character-bound ownership: cannot activate, release, or clear journal log of another character's companion
+                T.assertFalse(ns.Store.SetActivePet(altPet.id, 15010 + 7220, "Aeloria-Forever"), "cannot activate another character's pet")
+                T.assertFalse((ns.Store.ReleasePet(altPet.id, 15010 + 7220, "Aeloria-Forever")), "cannot release another character's pet")
+                T.assertFalse(ns.Store.ClearLog(altPet, "Aeloria-Forever"), "cannot clear journal log of another character's pet")
+                T.assertTrue(#ns.Store.GetLog(altPet) > 0, "alt companion's journal log remains intact")
+
+                -- Optional explicit release confirmation still works for your own companion (even while in Daycare)
+                local releasedSeen = nil
+                ns.Events.On("OnPetReleased", function(p) releasedSeen = p.id end)
+                ns.AdoptionUI.PromptRelease({ adoptAfter = false, pet = p1 })
+                T.assertTrue(ns.AdoptionUI.IsReleasePromptShown(), "PromptRelease opens confirmation modal")
                 local confirmFrame = env.frames["AzerotchiReleaseConfirmFrame"]
                 T.assertNotNil(confirmFrame and confirmFrame._keepBtn and confirmFrame._confirmBtn, "release confirmation buttons wired")
                 confirmFrame._keepBtn.scripts.OnClick(confirmFrame._keepBtn)
                 T.assertFalse(ns.AdoptionUI.IsReleasePromptShown(), "Keep closes release prompt")
-                T.assertFalse(ns.AdoptionUI.IsShown(), "Keep does not open egg picker")
-                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever").id, p1.id, "Keep preserves existing companion")
+                T.assertNotNil(ns.Store.GetPet(p1.id), "Keep preserves companion in Daycare")
 
-                -- Cannot release or clear journal log of another character's companion
-                T.assertFalse((ns.Store.ReleasePet(altPet.id, 15010, "Aeloria-Forever")), "cannot release another character's pet")
-                T.assertFalse(ns.Store.ClearLog(altPet, "Aeloria-Forever"), "cannot clear journal log of another character's pet")
-                T.assertTrue(#ns.Store.GetLog(altPet) > 0, "alt companion's journal log remains intact")
-
-                -- Clicking Let Go on adoptAfter prompt releases companion, emits OnPetReleased, records memorial, and opens egg picker
-                local releasedSeen = nil
-                ns.Events.On("OnPetReleased", function(p) releasedSeen = p.id end)
-                ns.AdoptionUI.Show()
+                ns.AdoptionUI.PromptRelease({ adoptAfter = false, pet = p1 })
                 confirmFrame._confirmBtn.scripts.OnClick(confirmFrame._confirmBtn)
                 T.assertFalse(ns.AdoptionUI.IsReleasePromptShown(), "Let Go closes release prompt")
                 T.assertEqual(releasedSeen, p1.id, "OnPetReleased emitted on confirm click")
-                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever"), nil, "character now has no active companion")
+                T.assertEqual(ns.Store.GetPet(p1.id), nil, "Pip removed after explicit release")
                 T.assertEqual(#ns.Store.ListReleasedPets(), 1, "memorial entry recorded in releasedPets")
                 T.assertEqual(ns.Store.ListReleasedPets()[1].name, "Pip", "memorial remembers Pip")
-                T.assertTrue(ns.AdoptionUI.IsShown(), "adoptAfter opens egg picker right after release confirmation")
-                ns.AdoptionUI.Hide()
-
-                -- Legacy multi-pet character: releasing active pet while another owned pet remains still blocks adoption until all are released
-                local p2 = ns.Store.AdoptEgg("murloc", "Murky", 15030, "Aeloria-Forever")
-                T.assertNotNil(p2, "can adopt new egg after releasing previous companion")
-                local db = ns.Store.GetDB()
-                local legacyExtra = ns.Sim.CreatePet({ id = "pet-legacy", name = "Oldie", species = "moonkin", now = 14000 })
-                legacyExtra.ownerChar = "Aeloria-Forever"
-                legacyExtra.paused = true
-                db.pets["pet-legacy"] = legacyExtra
-                db.petOrder[#db.petOrder + 1] = "pet-legacy"
-                ns.Store.ReleasePet(p2.id, 15040, "Aeloria-Forever")
-                local blockedLegacy, legacyErr = ns.Store.AdoptEgg("whelpling", "Ember", 15045, "Aeloria-Forever")
-                T.assertEqual(blockedLegacy, nil, "cannot adopt while another legacy owned companion remains")
-                T.assertEqual(legacyErr, "already_has_pet", "legacy extra companion triggers already_has_pet")
-                ns.Store.ReleasePet("pet-legacy", 15050, "Aeloria-Forever")
-                T.assertNotNil(ns.Store.AdoptEgg("whelpling", "Ember", 15055, "Aeloria-Forever"), "adopting succeeds once all owned pets are released")
             end,
         },
     })
@@ -400,15 +422,23 @@ return function(T)
                 ns.Commands.Handle("nap")
                 T.assertTrue(active.energy > 50, "nap increased energy")
 
-                -- Second adopt while pet exists is blocked until released
+                -- Second adopt sends Pip to Daycare and activates Spark
                 ns.Commands.Handle("adopt mystery Spark")
-                T.assertEqual(#ns.Store.ListPets(), 1, "second adopt blocked while companion exists")
-                ns.Commands.Handle("release confirm")
-                T.assertEqual(ns.Store.GetActivePet(), nil, "/tchi release confirm releases companion")
+                T.assertEqual(#ns.Store.ListPets(), 2, "second adopt succeeds and sends first pet to Daycare")
+                T.assertEqual(ns.Store.GetActivePet().name, "Spark", "newly adopted egg is active")
+                T.assertTrue(ns.Store.IsPetInDaycare(active.id), "Pip is now resting in Daycare")
+
+                -- /tchi switch brings Pip back out by name or id
+                ns.Commands.Handle("switch Pip")
+                T.assertEqual(ns.Store.GetActivePet().id, active.id, "/tchi switch brings Pip back out from Daycare")
+
+                -- /tchi adopt without a name is still rejected
                 ns.Commands.Handle("adopt mystery")
-                T.assertEqual(#ns.Store.ListPets(), 0, "/tchi adopt without a name is rejected")
-                ns.Commands.Handle("adopt mystery Spark")
-                T.assertEqual(#ns.Store.ListPets(), 1, "can adopt mystery egg with a name after release")
+                T.assertEqual(#ns.Store.ListPets(), 2, "/tchi adopt without a name is rejected")
+
+                -- /tchi release confirm releases active companion cleanly
+                ns.Commands.Handle("release confirm")
+                T.assertEqual(ns.Store.GetActivePet(), nil, "/tchi release confirm releases active companion")
 
                 ns.Commands.Handle("status")
                 T.assertTrue(#env.printed > 0, "printed status output")

@@ -121,6 +121,7 @@
 ---@field mood number
 ---@field isGrumpy boolean
 ---@field paused boolean
+---@field daycareSince? number
 ---@field createdAt number
 ---@field lastTickAt number
 ---@field lastPetAt number
@@ -271,6 +272,7 @@ AzerotchiDB = nil
 ---@field SCHEMA_VERSION integer
 ---@field MAX_LOG_ENTRIES integer
 ---@field MAX_NAME_LENGTH integer
+---@field DAYCARE_RECOVERY_PER_HOUR number
 ---@field Now fun(): number
 ---@field GetCharKey fun(): string
 ---@field ValidatePetName fun(rawName: any): string?, string?, string?
@@ -283,6 +285,9 @@ AzerotchiDB = nil
 ---@field ListAccountPets fun(): AzerotchiPet[]
 ---@field GetActivePetId fun(charKey?: string): string?
 ---@field GetActivePet fun(charKey?: string): AzerotchiPet?
+---@field GetPetActiveChar fun(petId?: string): string?
+---@field IsPetInDaycare fun(petId?: string): boolean
+---@field SendToDaycare fun(petId?: string, now?: number, charKey?: string): boolean, AzerotchiPet?
 ---@field AdoptEgg fun(speciesChoice: AzerotchiEggChoice, name?: string, now?: number, charKey?: string): AzerotchiPet?, string?, string?
 ---@field ReleasePet fun(petId?: string, now?: number, charKey?: string): boolean, AzerotchiPet?
 ---@field ListReleasedPets fun(): AzerotchiReleasedPet[]
@@ -417,6 +422,7 @@ AzerotchiDB = nil
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
 ---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId, flipX?: boolean): string?, number, number, number, number
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
+---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number
 ---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSide?: boolean, flipX?: boolean): string?, number, number, number, number
 ---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
 ---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean
@@ -560,6 +566,7 @@ AzerotchiDB = nil
 ---@field Init fun()
 ---@field SetPage fun(page: integer)
 ---@field GetPage fun(): integer
+---@field StepPlaypen fun(dt: number)
 ---@field Refresh fun()
 ---@field Show fun()
 ---@field Hide fun()

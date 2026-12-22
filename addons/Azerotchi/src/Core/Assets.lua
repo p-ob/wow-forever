@@ -744,3 +744,9 @@ function Assets.GetShellFinishDef(finishId)
     end
     return SHELL_FINISH_BY_ID.bronze
 end
+
+---Returns texture path and 1:1 square-pixel UV coords for the dedicated 224x64 Daycare playpen meadow.
+---@return string texture, number u1, number u2, number v1, number v2
+function Assets.GetDaycarePlaypenTexCoords()
+    return TEX_ROOT .. "daycare_playpen.tga", 0, 224 / 256, 0, 1
+end

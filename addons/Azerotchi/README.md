@@ -25,7 +25,7 @@ A cozy, 2D pocket companion for **World of Warcraft: Forever** that grows from a
 - **Adopt an Egg:** Choose from 11 starter Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**) plus **Whelpling** and **Murloc**—pick a **Mystery Egg** that hatches into a random starter species, or unlock rare, epic, and legendary boss companions (**Mini Gnoll Pup**, **Core Hound Pup**, **Onyxian Whelpling**, and **Lil' Firelord**) by defeating iconic Azeroth bosses.
 - **Light, Stress-Free Care:** Keep your companion happy with quick snacks, pets, and naps. Pets never die—if neglected for a while they just get grumpy until you spend a little time with them.
 - **Reacts to Your Adventures:** Your companion eats and drinks when you do, equips a role- and gear-matched combat outfit when you pull (battle helm, healer halo, wizard hat, ranger cap, rogue bandana, or horned helm), settles down by a flickering campfire when you rest at a Basic Campfire, soars through clouds during flight paths, rides a little wooden boat on the sea, puts on a snorkel underwater, tiptoes when you stealth, celebrates quest turn-ins and dungeon clears, and reacts to emotes, Hearthstones, and town errands.
-- **Character-Bound Menagerie & Pet Journal:** Each character raises their own companion(s) through the 1–60 journey while resting pets in your Menagerie pause safely without losing mood or fullness. Every companion keeps a timestamped **Pet Journal** showing when they became happy, grumpy, sick, or hit milestones—and why.
+- **Companion Daycare & Shared Playpen:** Each character raises their own character-bound companions (1 active in your shell plus any others resting in Daycare with zero decay and gentle stat recovery). Adopting a new egg sends your current companion to Daycare instead of letting them go, and all of your resting companions—plus your offline alts' companions—wander, hop, and nap together in one shared animated playpen. Every companion also keeps a timestamped **Pet Journal** inside **Pet Info**.
 
 ## How to Use It
 
@@ -33,7 +33,7 @@ Everything in Azerotchi is clickable—no slash commands required:
 
 - **Minimap Button:** Left-click to show or hide your companion shell anytime; Right-click to open the Quick Menu; drag to reposition around the Minimap.
 - **Care Buttons (bottom of the shell):** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap**.
-- **Right-Click Anywhere:** Right-click the shell, minimized badge, or Minimap button for the Quick Menu (Let Out / Call Home, Minimize, Menagerie, Pet Journal, Adopt New Egg, Lock/Unlock Position, AddOn Settings, Show/Hide).
+- **Right-Click Anywhere:** Right-click the shell, minimized badge, or Minimap button for the Quick Menu (Pet Info, Companion Daycare, Let Out / Call Home, Minimize, Adopt New Egg, Lock/Unlock Position, AddOn Settings, Show/Hide).
 - **Roaming Pet:** Left-click to boop your roaming companion; Right-click to call them back into their shell.
 - **AddOn Settings:** Configure roaming, combat shell behavior (Stay, Fade click-through, Minimize, or Hide), position lock, scale, minimap button, and sound effects under **Esc → Options → AddOns → Azerotchi**.
 

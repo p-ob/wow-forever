@@ -91,11 +91,59 @@ return function(T)
                 T.assertFalse(ns.Store.GetSettings().minimized, "persisted minimized=false")
                 T.assertTrue(env.frames.AzerotchiShellFrame:IsShown(), "shell restored")
 
-                -- Menagerie toggle
+                -- Menagerie / Daycare toggle
+                ns.Commands.Handle("daycare")
+                T.assertTrue(ns.MenagerieUI.IsShown(), "daycare opened via /tchi daycare")
                 ns.Commands.Handle("menagerie")
-                T.assertTrue(ns.MenagerieUI.IsShown(), "menagerie opened via /tchi menagerie")
-                ns.Commands.Handle("menagerie")
-                T.assertFalse(ns.MenagerieUI.IsShown(), "menagerie closed on second toggle")
+                T.assertFalse(ns.MenagerieUI.IsShown(), "daycare closed via /tchi menagerie alias")
+            end,
+        },
+        {
+            name = "renders shared account-wide Daycare playpen with own resting pets and offline alt pets (excluding only current Active pet) (#352)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 45000, playerName = "Aeloria", realmName = "Forever" })
+                -- Current character (Aeloria) adopts 2 pets -> Pip rests in Daycare, Murky is Active
+                local pip = ns.Store.AdoptEgg("gryphon", "Pip", 45000, "Aeloria-Forever")
+                pip.stage = "adult"
+                local murky = ns.Store.AdoptEgg("murloc", "Murky", 45005, "Aeloria-Forever")
+                murky.stage = "baby"
+                -- Offline alt (Thrall) has 2 pets -> Fang rests in Daycare, Cinder is Thrall's active pet
+                local fang = ns.Store.AdoptEgg("wolf", "Fang", 45000, "Thrall-Forever")
+                fang.stage = "adult"
+                local cinder = ns.Store.AdoptEgg("whelpling", "Cinder", 45005, "Thrall-Forever")
+                cinder.stage = "baby"
+
+                ns.MenagerieUI.Show()
+                local mf = env.frames["AzerotchiMenagerieFrame"]
+                T.assertNotNil(mf and mf._playpenActors, "Daycare playpen actors created")
+
+                -- Collect visible playpen actor IDs: should include Pip (own Daycare) + Fang & Cinder (all offline alt pets), NOT Murky (current Active)
+                local seen = {}
+                local visibleCount = 0
+                for i = 1, #mf._playpenActors do
+                    local a = mf._playpenActors[i]
+                    if a.btn.shown and a.petId then
+                        seen[a.petId] = a
+                        visibleCount = visibleCount + 1
+                    end
+                end
+                T.assertEqual(visibleCount, 3, "playpen shows all 3 non-active account companions")
+                T.assertNotNil(seen[pip.id], "Aeloria's resting companion Pip appears in playpen")
+                T.assertNotNil(seen[fang.id], "Thrall's resting companion Fang appears in playpen")
+                T.assertNotNil(seen[cinder.id], "Thrall's offline active companion Cinder appears in playpen")
+                T.assertEqual(seen[murky.id], nil, "Aeloria's currently active companion Murky is excluded from playpen")
+
+                -- Stepping playpen animation runs cleanly without error
+                ns.MenagerieUI.StepPlaypen(0.5)
+                ns.MenagerieUI.StepPlaypen(0.5)
+
+                -- Clicking an alt visitor in the playpen is read-only (does not steal or change active pet)
+                seen[cinder.id].btn.scripts.OnClick(seen[cinder.id].btn)
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever").id, murky.id, "clicking alt visitor in playpen does not steal it")
+
+                -- Clicking own resting pet in the playpen brings it out
+                seen[pip.id].btn.scripts.OnClick(seen[pip.id].btn)
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever").id, pip.id, "clicking own pet in playpen brings it out")
             end,
         },
         {
