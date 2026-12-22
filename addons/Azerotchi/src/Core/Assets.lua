@@ -157,6 +157,7 @@ Assets.OVERLAY_CELLS = {
     tumblesnowball = 58,
     tumbleember = 59,
     spirit_wisp = 60,
+    spooky_mist = 61,
 }
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).

@@ -2108,6 +2108,37 @@ function buildOverlays() {
     sheet.blit(t, (60 % 4) * 32, Math.floor(60 / 4) * 32);
   }
 
+  // 61: spooky_mist (Feathered, multi-tier pixel-art ground fog bank for Duskwood spooky backdrop, #408)
+  {
+    const t = new Canvas(32, 32);
+    const WISP = [168, 198, 206, 52];
+    const EDGE = [184, 214, 222, 108];
+    const BODY = [204, 232, 238, 155];
+    const CORE = [224, 246, 250, 190];
+    // Soft outer feathered cloud halo with organic billowing humps (no hard rectangular edges)
+    t.ellipse(16, 19, 14, 5.5, WISP);
+    t.ellipse(10, 16, 6.5, 4.5, WISP);
+    t.ellipse(21, 17, 7, 4, WISP);
+    t.ellipse(15, 14, 5.5, 3.8, WISP);
+    // Mid translucent fog bank
+    t.ellipse(16, 19, 11.5, 4, EDGE);
+    t.ellipse(11, 17, 5, 3.2, EDGE);
+    t.ellipse(20, 18, 5.5, 3, EDGE);
+    t.ellipse(15, 15, 4, 2.8, EDGE);
+    // Wispy tapered side tendrils
+    t.rect(2, 19, 4, 2, WISP);
+    t.rect(26, 20, 4, 2, WISP);
+    t.rect(4, 17, 3, 2, EDGE);
+    t.rect(24, 18, 3, 2, EDGE);
+    // Soft inner mist body & core highlights
+    t.ellipse(15, 19, 8.5, 2.8, BODY);
+    t.ellipse(11, 18, 3.5, 2, BODY);
+    t.ellipse(19, 19, 4, 2, BODY);
+    t.ellipse(15, 18, 5.5, 1.8, CORE);
+    t.ellipse(12, 17, 2.2, 1.2, CORE);
+    sheet.blit(t, (61 % 4) * 32, Math.floor(61 / 4) * 32);
+  }
+
   return sheet;
 }
 

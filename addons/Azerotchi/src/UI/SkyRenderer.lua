@@ -141,12 +141,12 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         p.tex:Show()
     end
 
-    local function placeFlame(tex, w, h, px, py, flipX, alpha, rawY)
+    local function placeOverlaySprite(tex, overlayId, w, h, px, py, flipX, alpha, rawY)
         if not ns.Assets or not ns.Assets.GetOverlayTexCoords then
             tex:Hide()
             return
         end
-        local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("hearth_flame", flipX)
+        local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(overlayId, flipX)
         if not fTex then
             tex:Hide()
             return
@@ -160,6 +160,10 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             tex:SetAlpha(alpha or 1)
         end
         tex:Show()
+    end
+
+    local function placeFlame(tex, w, h, px, py, flipX, alpha, rawY)
+        placeOverlaySprite(tex, "hearth_flame", w, h, px, py, flipX, alpha, rawY)
     end
 
     ---@param modeId string
@@ -311,16 +315,28 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 placeAmbient(p, sz, sz, 0.74, 0.94, 1.0, 0.55 * (1.0 - life * 0.35), px, py)
             end
         elseif modeId == "spooky" then
-            -- Eerie pale-green & ghostly violet Duskwood will-o'-wisp motes drifting around the gnarled trees (#408)
-            for i = 1, 6 do
+            -- Two soft, feathered pixel-art Duskwood ground mist banks creeping slowly across the bog (#408)
+            local mistSpan = spanW + 44
+            local m1x = -halfW - 22 + ((animClock * 4.2 + 12) % mistSpan)
+            local m1y = -halfH + 11 + math.sin(animClock * 0.7) * 1.5
+            local m1a = 0.44 + 0.10 * math.sin(animClock * 0.9)
+            placeOverlaySprite(flameTex1, "spooky_mist", 56, 26, m1x, m1y, false, m1a)
+
+            local m2x = -halfW - 22 + ((animClock * 2.8 + mistSpan * 0.52) % mistSpan)
+            local m2y = -halfH + 18 + math.sin(animClock * 0.55 + 2.1) * 1.5
+            local m2a = 0.34 + 0.08 * math.sin(animClock * 0.75 + 1.4)
+            placeOverlaySprite(flameTex2, "spooky_mist", 48, 22, m2x, m2y, true, m2a)
+
+            -- 4 subtle eerie pale-green & ghostly violet will-o'-wisp motes drifting around the gnarled trees
+            for i = 1, 4 do
                 used = used + 1
                 local p = ambientParticles[used]
                 local life = ((animClock * (0.16 + p.speed * 0.12)) + p.seedY) % 1.0
                 local px = -halfW + ((p.seedX * spanW + math.sin(animClock * (1.1 + i * 0.18) + p.phase) * 7) % spanW)
-                local py = -halfH + 8 + life * (spanH * 0.78)
+                local py = -halfH + 12 + life * (spanH * 0.74)
                 local pulse = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(animClock * (2.2 + i * 0.4) + p.phase))
-                local alpha = math.sin(life * math.pi) * pulse * 0.72
-                local sz = (i % 3 == 0) and 3 or 2
+                local alpha = math.sin(life * math.pi) * pulse * 0.68
+                local sz = (i % 2 == 0) and 3 or 2
                 if i % 2 == 0 then
                     placeAmbient(p, sz, sz, 0.58, 0.96, 0.68, alpha, px, py, true)
                 else
