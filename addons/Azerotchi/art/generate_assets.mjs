@@ -2309,8 +2309,10 @@ const SPECIES_PALETTES = {
 
 // Helper: pointed scalloped bat/dragon/wyvern wing (dir = -1 left, +1 right)
 function drawBatWing(t, x, y, dir, isAdult, col, ribCol) {
-  const span = isAdult ? 8 : 6;
-  const peakY = y - (isAdult ? 5 : 4);
+  const rawSpan = isAdult ? 8 : 6;
+  const maxSpan = dir > 0 ? Math.max(4, 29 - x) : Math.max(4, x - 2);
+  const span = Math.min(rawSpan, maxSpan);
+  const peakY = Math.max(2, y - (isAdult ? 5 : 4));
   const tipX = x + dir * span;
   // Upper leading wing-bone rising to sharp claw tip
   t.line(x, y, tipX, peakY, ribCol);
@@ -2824,11 +2826,11 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     }
   } else if (row === 19) { // idle_groom: neutral -> cozy preen left -> cozy preen right -> neutral
     if (frame === 1) {
-      bobY = 2;
+      bobY = 1;
       shiftX = -1;
       wingLift = 1;
     } else if (frame === 2) {
-      bobY = 2;
+      bobY = 1;
       shiftX = 1;
       wingLift = -1;
     }
@@ -3012,14 +3014,15 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     // Dramatic V-shaped horned-owl feathery brow
     t.line(cx - 6, headY - 4, cx - 1, headY - 2, SHADE);
     t.line(cx + 6, headY - 4, cx + 1, headY - 2, SHADE);
-    // Branching druid antlers (3-point on adult!)
-    t.line(cx - 4, headY - 5, cx - 8, headY - 9, CREST);
-    t.line(cx + 4, headY - 5, cx + 8, headY - 9, CREST);
+    // Branching druid antlers (3-point on adult, kept inside 32x32 frame on upward bobs)
+    const antTop = Math.max(2, headY - 9);
+    t.line(cx - 4, headY - 5, cx - 8, antTop + 1, CREST);
+    t.line(cx + 4, headY - 5, cx + 8, antTop + 1, CREST);
     if (isAdult) {
-      t.rect(cx - 10, headY - 9, 2, 2, CREST);
-      t.rect(cx - 7, headY - 11, 2, 2, CREST);
-      t.rect(cx + 8, headY - 9, 2, 2, CREST);
-      t.rect(cx + 5, headY - 11, 2, 2, CREST);
+      t.rect(cx - 10, antTop + 1, 2, 2, CREST);
+      t.rect(cx - 7, antTop, 2, 2, CREST);
+      t.rect(cx + 8, antTop + 1, 2, 2, CREST);
+      t.rect(cx + 5, antTop, 2, 2, CREST);
     }
   } else if (style === "whelpling") {
     // Dragon head with cheek spikes & thick tapered curved dragon horns (not thin antennae!)
@@ -3027,14 +3030,15 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.ellipse(cx, headY - 2, headRx * 0.5, headRy * 0.3, hex("#f05a4d"));
     t.rect(cx - headRx - 1, headY + 1, 2, 2, CREST); // cheek spikes
     t.rect(cx + headRx - 1, headY + 1, 2, 2, CREST);
-    // Thick tapered dragon horns (2px base -> 1px swept tip)
-    t.rect(cx - 5, headY - 7, 3, 3, CREST);
-    t.rect(cx - 7, headY - 9, 2, 2, CREST);
-    t.rect(cx + 2, headY - 7, 3, 3, CREST);
-    t.rect(cx + 5, headY - 9, 2, 2, CREST);
+    // Thick tapered dragon horns (2px base -> 1px swept tip, clamped inside frame)
+    const hornY = Math.max(2, headY - 8);
+    t.rect(cx - 5, headY - 6, 3, 3, CREST);
+    t.rect(cx - 7, hornY, 2, 2, CREST);
+    t.rect(cx + 2, headY - 6, 3, 3, CREST);
+    t.rect(cx + 5, hornY, 2, 2, CREST);
     if (isAdult) {
-      t.set(cx - 8, headY - 10, ...BEAK);
-      t.set(cx + 7, headY - 10, ...BEAK);
+      t.set(cx - 8, Math.max(2, hornY - 1), ...BEAK);
+      t.set(cx + 7, Math.max(2, hornY - 1), ...BEAK);
     }
   } else if (style === "ram") {
     // Fluffy sheep head + thick C-curved Dun Morogh spiral ram horns!
@@ -3082,25 +3086,25 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     headRx = isAdult ? 6 : 5.2;
     t.ellipse(cx, headY, headRx, headRy, BODY);
     t.ellipse(cx, headY + 2, headRx * 0.6, 2.2, BELLY);
-    // Bold feathered head mohawk plumes
-    t.rect(cx - 1, headY - 10, 3, 6, CREST);
-    t.rect(cx - 4, headY - 8, 2, 4, BEAK);
-    t.rect(cx + 2, headY - 8, 2, 4, BEAK);
+    // Bold feathered head mohawk plumes (clamped safely inside 32x32 top border)
+    const plumeTop = Math.max(2, headY - 9);
+    t.rect(cx - 1, plumeTop, 3, Math.max(4, headY - 4 - plumeTop), CREST);
+    t.rect(cx - 4, Math.max(3, headY - 8), 2, 4, BEAK);
+    t.rect(cx + 2, Math.max(3, headY - 8), 2, 4, BEAK);
     if (isAdult) {
-      t.rect(cx - 2, headY - 11, 4, 2, CREST);
+      t.rect(cx - 2, plumeTop, 4, 2, CREST);
     }
   } else if (style === "duskbat") {
-    // Huge pointed TRIANGULAR Tirisfal bat ears with lavender inner ear (not flat rectangles!)
+    // Huge pointed TRIANGULAR Tirisfal bat ears with lavender inner ear (clamped inside top border)
+    const earTipY = Math.max(2, headY - 9);
     t.rect(cx - 8, headY - 6, 5, 3, SHADE);
-    t.rect(cx - 8, headY - 8, 4, 2, SHADE);
-    t.rect(cx - 8, headY - 10, 2, 2, SHADE);
-    t.set(cx - 8, headY - 11, ...SHADE);
-    t.rect(cx - 7, headY - 8, 2, 4, CREST);
+    t.rect(cx - 8, Math.max(3, headY - 8), 4, 2, SHADE);
+    t.rect(cx - 8, earTipY, 2, 2, SHADE);
+    t.rect(cx - 7, Math.max(3, headY - 8), 2, 4, CREST);
     t.rect(cx + 3, headY - 6, 5, 3, SHADE);
-    t.rect(cx + 4, headY - 8, 4, 2, SHADE);
-    t.rect(cx + 6, headY - 10, 2, 2, SHADE);
-    t.set(cx + 7, headY - 11, ...SHADE);
-    t.rect(cx + 5, headY - 8, 2, 4, CREST);
+    t.rect(cx + 4, Math.max(3, headY - 8), 4, 2, SHADE);
+    t.rect(cx + 6, earTipY, 2, 2, SHADE);
+    t.rect(cx + 5, Math.max(3, headY - 8), 2, 4, CREST);
     t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
     t.ellipse(cx, headY + 1, headRx * 0.6, 2.5, BELLY);
   } else if (style === "galestrider") {
@@ -3131,12 +3135,13 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     const ironHi = hex("#7a686e");
     const bronze = hex("#c77b28");
     const flicker = (frame % 2 === 0) ? 0 : 1;
-    // Blazing flame aura behind helm so he pops crisply on dark backdrops
+    // Blazing flame aura behind helm (clamped inside top border so flames never clip flat)
+    const flameTop = Math.max(2, headY - (isAdult ? 9 : 8) - flicker);
     t.ellipse(cx, headY - 1, headRx + 1.2, headRy + 1.2, BODY);
-    t.rect(cx - 2, headY - (isAdult ? 10 : 9) - flicker, 4, 4, CREST);
-    t.rect(cx - 1, headY - (isAdult ? 11 : 10) - flicker, 2, 2, BELLY);
-    t.rect(cx - 5, headY - (isAdult ? 8 : 7), 2, 3, BODY);
-    t.rect(cx + 3, headY - (isAdult ? 8 : 7), 2, 3, BODY);
+    t.rect(cx - 2, flameTop + 1, 4, 3, CREST);
+    t.rect(cx - 1, flameTop, 2, 2, BELLY);
+    t.rect(cx - 5, Math.max(2, headY - (isAdult ? 7 : 6)), 2, 3, BODY);
+    t.rect(cx + 3, Math.max(2, headY - (isAdult ? 7 : 6)), 2, 3, BODY);
     // Fiery inner elemental head
     t.ellipse(cx, headY, headRx - 0.5, headRy - 0.5, BODY);
     t.ellipse(cx, headY + 1, headRx * 0.68, headRy * 0.58, CREST);
@@ -3147,12 +3152,13 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.rect(cx - 6, headY - 3, 2, 4, iron); // left cheek guard
     t.rect(cx + 4, headY - 3, 2, 4, iron); // right cheek guard
     // Swept curved Firelord horns (outward then upward with molten gold tips!)
+    const hornTop = Math.max(2, headY - 8);
     t.rect(cx - 8, headY - 6, 3, 2, bronze);
-    t.rect(cx - 9, headY - 9, 2, 4, CREST);
-    t.set(cx - 8, headY - 10, ...BELLY);
+    t.rect(cx - 9, hornTop, 2, Math.max(3, headY - 5 - hornTop), CREST);
+    t.set(cx - 8, hornTop, ...BELLY);
     t.rect(cx + 5, headY - 6, 3, 2, bronze);
-    t.rect(cx + 7, headY - 9, 2, 4, CREST);
-    t.set(cx + 7, headY - 10, ...BELLY);
+    t.rect(cx + 7, hornTop, 2, Math.max(3, headY - 5 - hornTop), CREST);
+    t.set(cx + 7, hornTop, ...BELLY);
   }
 
   // 5. Legs / Feet (hidden when sleeping)
@@ -3303,9 +3309,9 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.rect(cx - (isAdult ? 5 : 4), pY + 5, isAdult ? 10 : 8, 2, iron);
     t.rect(cx - 2, pY + 5, 4, 2, bronze);
     t.set(cx, pY + 5, ...BELLY);
-    // Adult wields a mini Sulfuras, Hand of Ragnaros on his right side!
+    // Adult wields a mini Sulfuras, Hand of Ragnaros on his right side (pulled inward so hammer never clips x=31)
     if (isAdult) {
-      const hx = cx + 11;
+      const hx = Math.min(25, cx + 9);
       const hy = pY - 2;
       t.rect(hx, hy + 2, 2, 9, ironHi); // hammer haft
       t.rect(hx - 2, hy - 2, 6, 4, bronze); // spiked hammer head
@@ -3463,12 +3469,35 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.rect(hx - 6, hy - 4, 3, 4, CREST);
     if (isAdult) t.rect(hx - 4, hy - 1, 3, 2, CREST);
   } else if (pal.style === "duskbat") {
-    // Pointed triangular Tirisfal bat ear in side profile
+    // Pointed triangular Tirisfal bat ear in side profile (clamped inside top border)
+    const earTop = Math.max(2, hy - 9);
     t.rect(hx - 6, hy - 6, 4, 3, SHADE);
-    t.rect(hx - 6, hy - 8, 3, 2, SHADE);
-    t.rect(hx - 6, hy - 10, 2, 2, SHADE);
-    t.set(hx - 6, hy - 11, ...SHADE);
-    t.rect(hx - 5, hy - 8, 1, 4, CREST);
+    t.rect(hx - 6, Math.max(3, hy - 8), 3, 2, SHADE);
+    t.rect(hx - 6, earTop, 2, 2, SHADE);
+    t.rect(hx - 5, Math.max(3, hy - 8), 1, 4, CREST);
+  } else if (pal.style === "firelord") {
+    // Lil' Firelord side-profile: blazing crown flame, forged dark-iron/bronze horned helm & shoulder pauldron (#414)
+    const iron = hex("#45383c");
+    const ironHi = hex("#7a686e");
+    const bronze = hex("#c77b28");
+    const flameTop = Math.max(2, hy - (isAdult ? 8 : 7));
+    // Crown flame plume
+    t.rect(hx - 3, flameTop + 1, 4, 3, CREST);
+    t.rect(hx - 2, flameTop, 2, 2, BELLY);
+    // Forged iron & bronze brow plate + cheek guard
+    t.rect(hx - 5, hy - 5, 10, 2, iron);
+    t.rect(hx - 4, hy - 5, 8, 1, ironHi);
+    t.rect(hx - 4, hy - 3, 9, 1, bronze);
+    t.rect(hx - 5, hy - 3, 3, 4, iron);
+    // Swept Firelord horn curving back & up
+    t.rect(hx - 7, hy - 6, 3, 2, bronze);
+    t.rect(hx - 8, Math.max(2, hy - 8), 2, 3, CREST);
+    t.set(hx - 7, Math.max(2, hy - 9), ...BELLY);
+    // Dark spiked shoulder pauldron tucked at the neck/shoulder
+    t.rect(hx - 5, hy + 4, 5, 4, iron);
+    t.rect(hx - 5, hy + 4, 5, 1, bronze);
+    t.set(hx - 6, hy + 3, ...ironHi);
+    t.set(hx - 3, hy + 6, ...CREST);
   } else if (pal.style === "wolf") {
     // Pointed triangular Frostwolf ear in side profile
     t.rect(hx - 6, hy - 6, 4, 3, SHADE);
