@@ -48,9 +48,13 @@ local function loadAzerotchi(opts)
         return {
             shown = true,
             alpha = 1,
-            SetAllPoints = function() end,
-            SetPoint = function() end,
-            ClearAllPoints = function() end,
+            points = {},
+            SetAllPoints = function(self) self.points = {} end,
+            SetPoint = function(self, pt, rel, relPt, x, y)
+                self.point = { pt, rel, relPt, x or 0, y or 0 }
+                self.points[#self.points + 1] = self.point
+            end,
+            ClearAllPoints = function(self) self.points = {}; self.point = nil end,
             SetSize = function(self, w, h) self.width = w; self.height = h end,
             SetWidth = function(self, w) self.width = w end,
             SetHeight = function(self, h) self.height = h end,
@@ -97,6 +101,9 @@ local function loadAzerotchi(opts)
             mouseEnabled = true,
             moving = false,
             frameLevel = 1,
+            frameStrata = "MEDIUM",
+            toplevel = false,
+            raiseCount = 0,
             text = "",
             events = {},
             scripts = {},
@@ -107,7 +114,9 @@ local function loadAzerotchi(opts)
             SetHeight = function() end,
             SetScale = function(self, sc) self.scale = sc end,
             SetAlpha = function(self, a) self.alpha = a end,
-            SetFrameStrata = function() end,
+            SetFrameStrata = function(self, st) self.frameStrata = st end,
+            SetToplevel = function(self, v) self.toplevel = v == true end,
+            Raise = function(self) self.raiseCount = self.raiseCount + 1 end,
             SetFrameLevel = function(self, lvl) self.frameLevel = lvl end,
             GetFrameLevel = function(self) return self.frameLevel end,
             SetAllPoints = function() end,
