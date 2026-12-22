@@ -3877,15 +3877,21 @@ return function(T)
                 locPet.lastTickAt = 96000
                 ns.Hooks.ResetStateForTest()
                 ns.Hooks.RollChance = function() return true end
+                local sawEatEvent = false
+                local sawDrinkEvent = false
+                local offEat = ns.Events.On(ns.C.EVENT.ON_EATING, function() sawEatEvent = true end)
+                local offDrink = ns.Events.On(ns.C.EVENT.ON_DRINKING, function() sawDrinkEvent = true end)
                 buffs = {
                     { name = "Feu de camp accueillant", spellId = 1229739, duration = 60, expirationTime = 660, auraInstanceID = 801 },
                     { name = "Nourriture", spellId = 433 },
                     { name = "Boisson", spellId = 430 },
                 }
                 ns.Hooks.CheckPlayerAuras(96010, 600)
+                offEat()
+                offDrink()
                 T.assertTrue(ns.Hooks.IsAtCampfire(), "localized Welcoming Campfire matches via spellId 1229739")
-                T.assertTrue(locPet.fullness > 40, "localized Food matches via spellId 433")
-                T.assertTrue(locPet.energy > 40, "localized Drink matches via spellId 430")
+                T.assertTrue(sawEatEvent, "localized Food emits OnEating via spellId 433")
+                T.assertTrue(sawDrinkEvent, "localized Drink emits OnDrinking via spellId 430")
 
                 -- Unrelated Forever enchant 'Soul of the Graceful' (1219950) must NOT trigger slow-fall gliding,
                 -- while Classic/Forever Ice Block (11958) suppresses falling panic.

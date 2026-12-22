@@ -144,12 +144,12 @@ if ($Id) {
     exit 0
 }
 
-$hits = if ($Regex) {
-    @($rows | Where-Object { $_.Name_lang -match $Search })
+$hits = @(if ($Regex) {
+    $rows | Where-Object { $_.Name_lang -match $Search }
 } else {
     $needle = $Search.ToLowerInvariant()
-    @($rows | Where-Object { $_.Name_lang -and $_.Name_lang.ToLowerInvariant().Contains($needle) })
-}
+    $rows | Where-Object { $_.Name_lang -and $_.Name_lang.ToLowerInvariant().Contains($needle) }
+})
 
 if ($hits.Count -eq 0) {
     Write-Host "No spells matching '$Search'." -ForegroundColor Yellow
