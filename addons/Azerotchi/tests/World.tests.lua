@@ -3722,10 +3722,44 @@ return function(T)
                 T.assertTrue(rf._overlayTex.shown, "roaming pet shows heart flare simultaneously")
                 ns.RoamUI.Contain("manual")
 
-                -- Evolve reaction plays dedicated Sounds\evolve.mp3 (#381)
+                -- Evolve reaction plays dedicated Sounds\evolve.mp3 (#381) and coalesces simultaneous level_up fanfare
                 ns.Sound.ResetThrottleForTest()
                 T.assertTrue(ns.Sound.PlayReaction("evolve", { now = 90010 }), "evolve reaction plays sound")
                 T.assertEqual(played[#played], ns.Sound.FILES.evolve, "evolve reaction plays dedicated evolve.mp3")
+                T.assertFalse(ns.Sound.PlayReaction("level_up", { now = 90010.2 }), "coalesces simultaneous level_up fanfare while evolve.mp3 plays")
+                T.assertTrue(ns.Sound.PlayReaction("level_up", { now = 90014.0 }), "level_up fanfare plays again after evolve cooldown")
+
+                -- Sleep & Dance head anchoring (#380 review): hat lowers onto curled sleeping head and tracks species dance bob/shift
+                local sleepAnim = ns.Animator.Create({ species = "galestrider", stage = "adult", baseState = "idle" })
+                local idleCosY = sleepAnim:GetRenderSnapshot().cosmeticY
+                sleepAnim:SetBaseState("sleep")
+                local sleepCosY = sleepAnim:GetRenderSnapshot().cosmeticY
+                T.assertEqual(sleepCosY, idleCosY - 18, "sleeping adult drops worn hat 18px onto curled head")
+
+                sleepAnim:TriggerReaction("dance", 5.0, 30)
+                local danceF1 = sleepAnim:GetRenderSnapshot()
+                local danceF2 = sleepAnim:Step(0.18) -- frame 2 of galestrider dance (dy=+6, dx=+4)
+                T.assertTrue(danceF2.cosmeticY > danceF1.cosmeticY, "dance frame tracks species-specific vertical head bob")
+                T.assertEqual(math.abs(danceF2.cosmeticX), 4, "dance frame tracks species-specific horizontal head shift")
+
+                -- Portal fade opacity on cosmeticTex is preserved by ApplyToTextures (not reset to 1.0)
+                local portalCosAlpha = 0.4
+                local mockCosTex = {
+                    alpha = portalCosAlpha,
+                    SetTexture = function() end,
+                    SetTexCoord = function() end,
+                    SetSize = function() end,
+                    SetVertexColor = function() end,
+                    SetAlpha = function(self, a) self.alpha = a end,
+                    ClearAllPoints = function() end,
+                    SetPoint = function() end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+                sleepAnim:SetBaseState("idle")
+                sleepAnim:ClearReaction()
+                sleepAnim:ApplyToTextures(nil, nil, nil, 0, 0, 0, 0, 26, mockCosTex)
+                T.assertEqual(mockCosTex.alpha, 0.4, "ApplyToTextures preserves portal-controlled cosmeticTex alpha")
             end,
         },
     })

@@ -280,8 +280,13 @@ function Animator.Create(opts)
             and ns.Assets and ns.Assets.GetWornHeadAnchor
         then
             local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
-            local frameBobY = ns.Assets.GetSpriteFrameHeadBobY and ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex) or 0
-            overlayX = math.floor(overlayX + anchor.dx + 0.5)
+            local frameBobY, frameShiftX = 0, 0
+            if ns.Assets.GetSpriteFrameHeadBobY then
+                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, self.species)
+                frameBobY = dy or 0
+                frameShiftX = dx or 0
+            end
+            overlayX = math.floor(overlayX + anchor.dx + frameShiftX + 0.5)
             overlayY = math.floor(overlayY + anchor.dy + frameBobY + 0.5)
             if overlaySize then
                 overlaySize = math.floor(overlaySize * anchor.scale + 0.5)
@@ -315,8 +320,13 @@ function Animator.Create(opts)
                     cosmeticSize = cosDef.overlaySize
                     if ns.Assets.GetWornHeadAnchor then
                         local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
-                        local frameBobY = ns.Assets.GetSpriteFrameHeadBobY and ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex) or 0
-                        cosmeticX = math.floor(cosmeticX + anchor.dx + 0.5)
+                        local frameBobY, frameShiftX = 0, 0
+                        if ns.Assets.GetSpriteFrameHeadBobY then
+                            local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, self.species)
+                            frameBobY = dy or 0
+                            frameShiftX = dx or 0
+                        end
+                        cosmeticX = math.floor(cosmeticX + anchor.dx + frameShiftX + 0.5)
                         cosmeticY = math.floor(cosmeticY + anchor.dy + frameBobY + 0.5)
                         if cosmeticSize then
                             cosmeticSize = math.floor(cosmeticSize * anchor.scale + 0.5)
@@ -417,9 +427,6 @@ function Animator.Create(opts)
                     else
                         cosmeticTex:SetVertexColor(1, 1, 1, 1)
                     end
-                end
-                if cosmeticTex.SetAlpha then
-                    cosmeticTex:SetAlpha(snap.cosmeticAlpha)
                 end
                 if anchorFrame then
                     cosmeticTex:ClearAllPoints()

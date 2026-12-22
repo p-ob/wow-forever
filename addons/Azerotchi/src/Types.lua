@@ -439,7 +439,7 @@ AzerotchiDB = nil
 ---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number
 ---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSideOrView?: boolean|"front"|"side"|"back", flipX?: boolean): string?, number, number, number, number
 ---@field WORN_HEAD_ANCHORS table<"adult"|"baby", table<string, { dx: number, dy: number, scale: number }>>
----@field GetSpriteFrameHeadBobY fun(animRow?: AzerotchiAnimRow, frameIndex?: integer): number
+---@field GetSpriteFrameHeadBobY fun(animRow?: AzerotchiAnimRow, frameIndex?: integer, speciesId?: AzerotchiEggChoice): number, number
 ---@field GetWornHeadAnchor fun(stage?: AzerotchiStage, animRow?: AzerotchiAnimRow, speciesId?: AzerotchiEggChoice): { dx: number, dy: number, scale: number }
 ---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
 ---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean

@@ -94,6 +94,11 @@ local function playPath(path, opts)
     local cooldownKey = opts and opts.cooldownKey or nil
     if not isManual then
         if isMilestone then
+            -- Let the dedicated evolution fanfare finish cleanly without being stepped on by a
+            -- simultaneous PLAYER_LEVEL_UP / milestone fanfare (#381).
+            if lastMilestonePath == Sound.FILES.evolve and (now - lastMilestonePlayAt) < 3.2 then
+                return false
+            end
             if path == lastMilestonePath and (now - lastMilestonePlayAt) < Sound.MILESTONE_THROTTLE_SECONDS then
                 return false
             end
