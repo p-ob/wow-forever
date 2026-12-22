@@ -217,8 +217,13 @@ local function showCareButtonTooltip(btn)
     end
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
     if btn._disabled then
-        GameTooltip:SetText("Egg Stage", 1, 0.88, 0.45)
-        GameTooltip:AddLine("Hatch by questing or adventuring.", 0.9, 0.93, 0.98, true)
+        if btn._disabledReason == "roaming" then
+            GameTooltip:SetText("Out Roaming", 1, 0.88, 0.45)
+            GameTooltip:AddLine("Call your companion home to use shell actions.", 0.9, 0.93, 0.98, true)
+        else
+            GameTooltip:SetText("Egg Stage", 1, 0.88, 0.45)
+            GameTooltip:AddLine("Hatch by questing or adventuring.", 0.9, 0.93, 0.98, true)
+        end
     else
         GameTooltip:SetText(btn._tooltipTitle or "", 1, 0.88, 0.45)
         GameTooltip:AddLine(btn._tooltipBody or "", 0.9, 0.93, 0.98, true)
@@ -767,6 +772,7 @@ local function buildShellFrame()
     pipMood = createNeedPip(f, 34, 62, "Mood", 0.95, 0.42, 0.58)
     f._needPips = { pipFullness, pipEnergy, pipMood }
     f._growthBarFill = growthBarFill
+    f._careButtons = careButtons
 
     -- 3 curved Tamagotchi buttons aligned over shell.tga crimson buttons (disabled while Egg)
     createShellButton(f, -40, -78, 28, "Snack", "+Fullness", function()
@@ -1395,6 +1401,7 @@ function ShellUI.Refresh()
         for i = 1, #careButtons do
             local btn = careButtons[i]
             btn._disabled = true
+            btn._disabledReason = nil
             if btn._icon then
                 if btn._icon.SetAlpha then btn._icon:SetAlpha(0.25) end
                 if btn._icon.SetDesaturated then btn._icon:SetDesaturated(true) end
@@ -1474,9 +1481,11 @@ function ShellUI.Refresh()
 
     local now = ns.Store.Now()
     local isEgg = (pet.stage == "egg")
+    local isRoaming = roamHidden or (ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained()) or false
+    local isCareDisabled = isEgg or isRoaming
     local isIncubating = ns.Sim.IsIncubating(pet, now)
     local isAnnoyed = ns.Sim.IsAnnoyed(pet, now)
-    local feedBlocked = (not isEgg) and (isAnnoyed or ns.Sim.GetFeedActionCooldown(pet, now) > 0 or ns.Sim.IsStuffed(pet))
+    local feedBlocked = (not isCareDisabled) and (isAnnoyed or ns.Sim.GetFeedActionCooldown(pet, now) > 0 or ns.Sim.IsStuffed(pet))
 
     local holidayId = (ns.Assets and ns.Assets.GetActiveHoliday) and ns.Assets.GetActiveHoliday() or nil
     local holidayDef = holidayId and ns.Assets.GetHolidayDef(holidayId) or nil
@@ -1484,8 +1493,9 @@ function ShellUI.Refresh()
 
     for i = 1, #careButtons do
         local btn = careButtons[i]
-        btn._disabled = isEgg
-        local dimmed = isEgg or isAnnoyed or (btn._action == "feed" and feedBlocked)
+        btn._disabled = isCareDisabled
+        btn._disabledReason = isEgg and "egg" or (isRoaming and "roaming" or nil)
+        local dimmed = isCareDisabled or isAnnoyed or (btn._action == "feed" and feedBlocked)
         if btn._icon then
             if btn._action == "feed" then
                 local fTex, fu1, fu2, fv1, fv2 = ns.Assets.GetOverlayTexCoords(feedIconId)
@@ -1495,14 +1505,14 @@ function ShellUI.Refresh()
                 end
             end
             if btn._icon.SetAlpha then
-                btn._icon:SetAlpha(isEgg and 0.25 or (dimmed and 0.45 or 1.0))
+                btn._icon:SetAlpha(isCareDisabled and 0.25 or (dimmed and 0.45 or 1.0))
             end
             if btn._icon.SetDesaturated then
                 btn._icon:SetDesaturated(dimmed)
             end
         end
         if btn._hl and btn._hl.SetAlpha then
-            btn._hl:SetAlpha(isEgg and 0 or 1)
+            btn._hl:SetAlpha(isCareDisabled and 0 or 1)
         end
     end
 
