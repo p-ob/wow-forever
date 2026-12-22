@@ -295,6 +295,21 @@ function Animator.Create(opts)
             ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(activeOverlayId, overlayMode == "worn" and flipX or false)
         end
 
+        -- Stage- and pose-aware headwear anchoring so worn helms, swim masks, flight goggles,
+        -- and Wardrobe hats sit snugly on both Baby and Adult silhouettes (#371).
+        -- Excludes "boat" (hull sits under the companion, not on the head).
+        if overlayMode == "worn" and self.stage ~= "egg" and reactionId ~= "boat"
+            and ns.Assets and ns.Assets.GetWornHeadAnchor
+        then
+            local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
+            local frameBobY = ns.Assets.GetSpriteFrameHeadBobY and ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex) or 0
+            overlayX = math.floor(overlayX + anchor.dx + 0.5)
+            overlayY = math.floor(overlayY + anchor.dy + frameBobY + 0.5)
+            if overlaySize then
+                overlaySize = math.floor(overlaySize * anchor.scale + 0.5)
+            end
+        end
+
         if overlayMode == "worn" and flipX then
             overlayX = -overlayX
         end

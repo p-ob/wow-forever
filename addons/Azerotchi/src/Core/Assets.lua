@@ -251,9 +251,9 @@ Assets.REACTIONS = {
         priority = 26,
         backdrop = "underwater",
         overlayMode = "worn",
-        overlayX = 8,
-        overlayY = 6,
-        overlaySize = 28,
+        overlayX = 7,
+        overlayY = 7,
+        overlaySize = 26,
         tint = { 0.82, 0.96, 1.0 },
     },
     boat = {
@@ -279,9 +279,9 @@ Assets.REACTIONS = {
         priority = 38,
         backdrop = "sky",
         overlayMode = "worn",
-        overlayX = 6,
-        overlayY = 6,
-        overlaySize = 28,
+        overlayX = 7,
+        overlayY = 7,
+        overlaySize = 26,
     },
     landing = { anim = "happy", overlay = "sparkle", motion = "hop", fps = 7, duration = 3.0, priority = 34 },
     campfire = {
@@ -328,8 +328,8 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 16,
-        overlaySize = 36,
+        overlayY = 24,
+        overlaySize = 32,
     },
     combat_healer = {
         anim = "idle",
@@ -340,8 +340,8 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 22,
-        overlaySize = 34,
+        overlayY = 25,
+        overlaySize = 32,
     },
     combat_caster = {
         anim = "idle",
@@ -352,8 +352,8 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 18,
-        overlaySize = 36,
+        overlayY = 25,
+        overlaySize = 34,
     },
     combat_hunter = {
         anim = "idle",
@@ -364,8 +364,8 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 17,
-        overlaySize = 36,
+        overlayY = 24,
+        overlaySize = 34,
     },
     combat_dualwield = {
         anim = "idle",
@@ -376,8 +376,8 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 14,
-        overlaySize = 34,
+        overlayY = 21,
+        overlaySize = 32,
     },
     combat_twohand = {
         anim = "idle",
@@ -388,8 +388,8 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 16,
-        overlaySize = 36,
+        overlayY = 24,
+        overlaySize = 32,
     },
     craft_smith = {
         anim = "work_side",
@@ -624,6 +624,79 @@ end
 ---Returns texture path and UV texcoords for a 32x32 wearable cosmetic (cosmetics.tga or starter combat gear in overlays.tga).
 ---`isSideOrView` accepts `true` / `"side"` (side-profile cells 32..43), `"back"` (back-view cells 44..55),
 ---or `false` / `nil` / `"front"` (front cells 0..11). When `flipX` is true, mirrors UVs horizontally (#356, #365).
+-- Stage- and pose-aware headwear anchor adjustments so worn hats, combat helms,
+-- swim masks, and flight goggles sit snugly on both Baby and Adult silhouettes (#371).
+Assets.WORN_HEAD_ANCHORS = {
+    adult = {
+        front = { dx = 0, dy = 0, scale = 1.0 },
+        walk_side = { dx = 0, dy = 0, scale = 1.0 },
+        sit_side = { dx = 0, dy = -2, scale = 1.0 },
+        work_side = { dx = 0, dy = 0, scale = 1.0 },
+        fly_side = { dx = 0, dy = 0, scale = 1.0 },
+    },
+    baby = {
+        front = { dx = 0, dy = -3, scale = 0.85 },
+        walk_side = { dx = 0, dy = -3, scale = 0.85 },
+        sit_side = { dx = 0, dy = -4, scale = 0.85 },
+        work_side = { dx = 0, dy = -3, scale = 0.85 },
+        fly_side = { dx = 0, dy = 0, scale = 0.85 },
+    },
+}
+
+---Returns the per-frame baked head vertical displacement (in 64x64 shell px, Y-up)
+---for a sprite animation row so worn headwear tracks the head smoothly on every frame (#371).
+---@param animRow? AzerotchiAnimRow
+---@param frameIndex? integer
+---@return number
+function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex)
+    local f = frameIndex or 1
+    if animRow == "idle" then
+        return (f == 2 or f == 3) and 2 or 0
+    elseif animRow == "happy" then
+        if f == 3 then return 6 end
+        return (f == 2 or f == 4) and 4 or 0
+    elseif animRow == "walk" or animRow == "walk_side" then
+        return (f == 2 or f == 4) and 4 or 0
+    elseif animRow == "fly_side" then
+        if f == 2 then return 4 end
+        if f == 4 then return -2 end
+        return 0
+    elseif animRow == "idle_back" then
+        return (f == 2 or f == 4) and 2 or 0
+    end
+    return 0
+end
+
+---@param stage? AzerotchiStage
+---@param animRow? AzerotchiAnimRow
+---@param speciesId? AzerotchiEggChoice
+---@return { dx: number, dy: number, scale: number }
+function Assets.GetWornHeadAnchor(stage, animRow, speciesId)
+    local stKey = (stage == "baby") and "baby" or "adult"
+    local poseKey = "front"
+    if animRow == "walk_side" or animRow == "sit_side" or animRow == "work_side" or animRow == "fly_side" then
+        poseKey = animRow
+    end
+    local base = Assets.WORN_HEAD_ANCHORS[stKey][poseKey] or Assets.WORN_HEAD_ANCHORS.adult.front
+    local dx = base.dx
+    local dy = base.dy
+    local scale = base.scale
+
+    if speciesId and ns.Species and ns.Species.Get then
+        local sp = ns.Species.Get(speciesId)
+        local custom = sp and sp.headAnchor and (sp.headAnchor[poseKey] or sp.headAnchor.front) or nil
+        if custom then
+            dx = dx + (custom.dx or 0)
+            dy = dy + (custom.dy or 0)
+            if custom.scale then
+                scale = scale * custom.scale
+            end
+        end
+    end
+
+    return { dx = dx, dy = dy, scale = scale }
+end
+
 ---@param cosmeticId? AzerotchiCosmeticId
 ---@param isSideOrView? boolean|"front"|"side"|"back"
 ---@param flipX? boolean
