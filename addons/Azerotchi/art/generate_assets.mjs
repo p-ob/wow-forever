@@ -2970,10 +2970,10 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.ellipse(cx, headY + 3, headRx + 1, 3, BELLY); // white eagle neck ruff
     t.ellipse(cx, headY, headRx, headRy, WHITE);
     t.ellipse(cx, headY + 1, headRx - 1, headRy - 1, BELLY);
-    // Swept eagle ear-tufts & golden crown crest
+    // Swept snowy-white eagle ear-tufts & subtle feathered crown tuft (no flat yellow block, #407)
     t.rect(cx - 7, headY - 6, 3, 3, WHITE);
     t.rect(cx + 4, headY - 6, 3, 3, WHITE);
-    t.rect(cx - 2, headY - 7, 4, 2, CREST);
+    t.rect(cx - 1, headY - 6, 2, 1, WHITE);
   } else if (style === "moonkin") {
     // Horned-owl head with dramatic V-brow + branching wooden druid antlers!
     t.ellipse(cx, headY, headRx, headRy, BODY);
@@ -3392,7 +3392,7 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.ellipse(hx, hy, headRx, headRy, WHITE);
     t.ellipse(hx, hy + 1, headRx - 1, headRy - 1, BELLY);
     t.rect(hx - 5, hy - 6, 3, 3, WHITE);
-    if (isAdult) t.rect(hx - 2, hy - 7, 4, 2, CREST);
+    t.rect(hx - 1, hy - 6, 2, 1, WHITE);
   } else if (pal.style === "murloc") {
     // Bulbous Murloc head + cheek gill frill + dorsal mohawk
     t.rect(hx - 4, hy - 7, 3, 4, WING);
@@ -4090,7 +4090,7 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
     t.ellipse(cx, headY, headRx, headRy, WHITE);
     t.rect(cx - 7, headY - 6, 3, 3, WHITE);
     t.rect(cx + 4, headY - 6, 3, 3, WHITE);
-    t.rect(cx - 2, headY - 7, 4, 2, CREST);
+    t.rect(cx - 1, headY - 6, 2, 1, WHITE);
   } else if (style === "moonkin") {
     t.ellipse(cx, headY, headRx, headRy, BODY);
     t.ellipse(cx, headY - 1, headRx * 0.75, headRy * 0.55, BELLY);

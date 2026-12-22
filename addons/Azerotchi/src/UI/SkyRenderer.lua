@@ -311,13 +311,21 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 placeAmbient(p, sz, sz, 0.74, 0.94, 1.0, 0.55 * (1.0 - life * 0.35), px, py)
             end
         elseif modeId == "spooky" then
-            -- Slow-drifting pale Duskwood mist wisps
-            for i = 1, 4 do
+            -- Eerie pale-green & ghostly violet Duskwood will-o'-wisp motes drifting around the gnarled trees (#408)
+            for i = 1, 6 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local px = -halfW + ((p.seedX * spanW + animClock * (4.0 + i * 0.9)) % spanW)
-                local py = -halfH + 10 + (i * 7) + math.sin(animClock * 1.2 + p.phase) * 2
-                placeAmbient(p, 16, 4, 0.72, 0.80, 0.86, 0.20, px, py)
+                local life = ((animClock * (0.16 + p.speed * 0.12)) + p.seedY) % 1.0
+                local px = -halfW + ((p.seedX * spanW + math.sin(animClock * (1.1 + i * 0.18) + p.phase) * 7) % spanW)
+                local py = -halfH + 8 + life * (spanH * 0.78)
+                local pulse = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(animClock * (2.2 + i * 0.4) + p.phase))
+                local alpha = math.sin(life * math.pi) * pulse * 0.72
+                local sz = (i % 3 == 0) and 3 or 2
+                if i % 2 == 0 then
+                    placeAmbient(p, sz, sz, 0.58, 0.96, 0.68, alpha, px, py, true)
+                else
+                    placeAmbient(p, sz, sz, 0.78, 0.64, 1.0, alpha, px, py, true)
+                end
             end
         elseif modeId == "graveyard" then
             -- 2 delicate twinkling halo motes orbiting above the Spirit Healer NPC at (34, 44)
