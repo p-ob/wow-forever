@@ -555,12 +555,14 @@ return function(T)
                 local ns = loadAzerotchi()
                 local anim = ns.Animator.Create({ species = "whelpling", stage = "adult", baseState = "idle" })
 
-                -- Trigger death reaction (priority 50, shiver motion, scared overlay)
+                -- Trigger death reaction (priority 50, float motion, spirit_wisp overlay, graveyard backdrop)
                 T.assertTrue(anim:TriggerReaction("death", 2.0), "triggered death reaction")
                 local s1 = anim:Step(0.25)
                 T.assertEqual(s1.reactionId, "death", "active reaction is death")
-                T.assertEqual(s1.overlayId, "scared", "uses scared overlay")
-                T.assertTrue(s1.offsetX ~= 0, "shiver produces horizontal shake offset")
+                T.assertEqual(s1.overlayId, "spirit_wisp", "uses spirit_wisp overlay")
+                T.assertEqual(s1.backdrop, "graveyard", "uses graveyard backdrop")
+                T.assertTrue(s1.petAlpha < 1.0, "spirit form uses translucent petAlpha")
+                T.assertTrue(s1.offsetX ~= 0, "float produces gentle horizontal drift")
 
                 -- Lower-priority fishing reaction cannot interrupt death
                 T.assertFalse(anim:TriggerReaction("fishing"), "lower-priority reaction blocked")

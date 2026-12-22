@@ -1268,10 +1268,15 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
         adjustMood(-8)
         syncPersistentVisual()
+        -- Play the brief dramatic death/faint transition before settling into persistent Spirit form (#394).
+        if pet and pet.stage ~= "egg" then
+            triggerVisual("death_faint", 1.8)
+        end
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
         -- PLAYER_ALIVE also fires when releasing corpse as a ghost; verify player is truly alive.
         if state.isDead and not isPlayerDeadOrGhost() then
             state.isDead = false
+            clearVisualIf("death_faint")
             syncPersistentVisual()
             local pet = ns.Store.GetActivePet()
             if pet and ns.Events then

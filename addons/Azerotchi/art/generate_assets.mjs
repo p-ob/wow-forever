@@ -870,6 +870,119 @@ function buildBackdrops() {
     t.rect(4, 84, 26, 4, hex("#8f5d32"));
   });
 
+  // --- (1,3) Spirit World / Graveyard (WoW Spirit Healer NPC + tombstones, outdoor day/night aware, #394) ---
+  drawTile(1, 3, (t) => {
+    // Pale misty Spirit World daylight sky (naturally shifts to twilight & starlit midnight via Environment)
+    for (let y = 0; y < 74; y++) {
+      const k = y / 74;
+      t.rect(0, y, 128, 1, [
+        Math.round(108 + k * 78),
+        Math.round(136 + k * 72),
+        Math.round(164 + k * 66),
+        255,
+      ]);
+    }
+    // Soft overcast spectral clouds
+    t.ellipse(28, 18, 22, 6, [222, 236, 246, 150]);
+    t.ellipse(76, 14, 26, 6, [215, 232, 244, 130]);
+    t.ellipse(110, 24, 18, 5, [224, 238, 248, 140]);
+
+    // Distant misty graveyard ridge
+    t.ellipse(26, 76, 44, 16, hex("#5e7382"));
+    t.ellipse(98, 74, 48, 18, hex("#526675"));
+
+    // Gnarled dead graveyard tree on the far right (framing the graveyard without blocking the Spirit Healer)
+    t.rect(111, 34, 5, 48, hex("#34404a"));
+    t.rect(112, 36, 2, 44, hex("#465663"));
+    t.line(113, 44, 123, 34, hex("#34404a"));
+    t.line(111, 48, 102, 39, hex("#34404a"));
+    t.line(113, 56, 122, 50, hex("#34404a"));
+    t.line(111, 40, 105, 31, hex("#34404a"));
+
+    // Wrought-iron graveyard fence along the ridge
+    const FENCE = hex("#29343d");
+    t.rect(0, 74, 128, 2, FENCE);
+    t.rect(0, 81, 128, 2, FENCE);
+    for (let fx = 4; fx < 126; fx += 8) {
+      t.rect(fx, 68, 2, 16, FENCE);
+      t.rect(fx, 66, 2, 2, hex("#435461"));
+    }
+
+    // Weathered stone WoW tombstones
+    const drawHeadstone = (hx, hy, hw, hh, cross) => {
+      t.rect(hx, hy + 2, hw, hh - 2, hex("#53636e"));
+      t.rect(hx + 1, hy, hw - 2, 3, hex("#687b87"));
+      t.rect(hx + 1, hy + 2, 2, hh - 3, hex("#8398a6"));
+      t.rect(hx + hw - 2, hy + 2, 2, hh - 2, hex("#39454f"));
+      if (cross) {
+        const cx = hx + Math.floor(hw / 2);
+        t.rect(cx, hy + 4, 1, 7, hex("#2c363e"));
+        t.rect(cx - 2, hy + 6, 5, 1, hex("#2c363e"));
+      } else {
+        t.rect(hx + 3, hy + 5, hw - 6, 1, hex("#39454f"));
+        t.rect(hx + 3, hy + 8, hw - 7, 1, hex("#39454f"));
+      }
+    };
+    drawHeadstone(8, 69, 10, 16, false);
+    drawHeadstone(76, 71, 9, 14, false);
+    drawHeadstone(92, 67, 11, 18, true);
+
+    // Hovering WoW Spirit Healer NPC on the left-center (x=34, y=44) so she stays completely clear
+    // of the top-right reaction overlay while framing the Spirit companion!
+    const shx = 34;
+    const shy = 44;
+    // Soft luminous ethereal aura + subtle dusk contrast halo so her wings read crisply in both day & night
+    t.ellipse(shx, shy + 4, 21, 19, [88, 132, 164, 52]);
+    t.ellipse(shx, shy + 2, 14, 14, [188, 238, 255, 68]);
+    // Outstretched feathery angel wings (left & right)
+    const WING_EDGE = [76, 142, 184, 225];
+    const WING_OUT = [132, 208, 240, 225];
+    const WING_MID = [196, 240, 255, 238];
+    const WING_HI = [242, 253, 255, 248];
+    // Left wing sweep
+    t.ellipse(shx - 11, shy - 1, 10, 4.5, WING_EDGE);
+    t.ellipse(shx - 11, shy - 2, 8.5, 3.5, WING_OUT);
+    t.ellipse(shx - 10, shy - 3, 6.5, 2.5, WING_MID);
+    t.rect(shx - 18, shy - 5, 8, 2, WING_HI);
+    t.rect(shx - 16, shy + 1, 5, 2, WING_OUT);
+    t.rect(shx - 12, shy + 3, 4, 2, WING_MID);
+    // Right wing sweep
+    t.ellipse(shx + 11, shy - 1, 10, 4.5, WING_EDGE);
+    t.ellipse(shx + 11, shy - 2, 8.5, 3.5, WING_OUT);
+    t.ellipse(shx + 10, shy - 3, 6.5, 2.5, WING_MID);
+    t.rect(shx + 11, shy - 5, 8, 2, WING_HI);
+    t.rect(shx + 12, shy + 1, 5, 2, WING_OUT);
+    t.rect(shx + 9, shy + 3, 4, 2, WING_MID);
+    // Flowing translucent spectral robes tapering into mist
+    t.ellipse(shx, shy + 11, 6.5, 11, WING_EDGE);
+    t.ellipse(shx, shy + 11, 5.5, 10, [132, 206, 240, 215]);
+    t.rect(shx - 4, shy + 2, 8, 14, [182, 234, 252, 230]);
+    t.rect(shx - 2, shy + 3, 4, 13, [230, 250, 255, 245]);
+    // Outstretched welcoming arms
+    t.rect(shx - 8, shy + 3, 4, 2, WING_HI);
+    t.rect(shx + 5, shy + 3, 4, 2, WING_HI);
+    // Hooded angelic head & radiant halo
+    t.ellipse(shx, shy - 4, 4.5, 4.5, WING_EDGE);
+    t.ellipse(shx, shy - 4, 3.5, 3.5, [196, 240, 255, 245]);
+    t.ellipse(shx, shy - 4, 2, 2, [245, 254, 255, 255]);
+    t.rect(shx - 3, shy - 11, 6, 1, [255, 255, 255, 248]);
+    t.rect(shx - 4, shy - 10, 1, 1, [190, 240, 255, 230]);
+    t.rect(shx + 3, shy - 10, 1, 1, [190, 240, 255, 230]);
+
+    // Graveyard mossy ground & rolling misty earth
+    t.rect(0, 84, 128, 44, hex("#34444d"));
+    t.ellipse(32, 88, 46, 10, hex("#435761"));
+    t.ellipse(96, 90, 48, 10, hex("#3c4f59"));
+    // Ethereal swirling ground mist bands
+    t.ellipse(30, 96, 36, 6, [184, 228, 245, 58]);
+    t.ellipse(92, 102, 40, 6, [170, 222, 244, 52]);
+    t.ellipse(58, 112, 46, 5, [196, 236, 252, 46]);
+    // Tiny floating pale-cyan graveyard soul motes
+    t.rect(36, 54, 2, 2, [215, 248, 255, 210]);
+    t.rect(64, 46, 2, 2, [170, 232, 255, 195]);
+    t.rect(114, 50, 2, 2, [215, 248, 255, 200]);
+  });
+
   return c;
 }
 
@@ -1969,6 +2082,31 @@ function buildOverlays() {
     t.rect(18, 5, 2, 2, EMBER);
     t.rect(10, 23, 2, 2, CORE);
   });
+
+  // 60: spirit_wisp (Glowing ethereal cyan soul wisp + spectral motes for Spirit death state, #394)
+  {
+    const t = new Canvas(32, 32);
+    const AURA = [132, 224, 255, 95];
+    const OUTER = [104, 204, 245, 215];
+    const MID = [184, 240, 255, 240];
+    const CORE = [242, 253, 255, 255];
+    // Soft outer spectral glow
+    t.ellipse(16, 16, 10, 11, AURA);
+    // Wispy curving spectral tail rising up-right
+    t.ellipse(16, 18, 6, 6, OUTER);
+    t.ellipse(16, 13, 4.5, 5, OUTER);
+    t.rect(14, 7, 3, 4, OUTER);
+    t.rect(16, 5, 2, 3, MID);
+    // Luminous inner spirit orb
+    t.ellipse(16, 18, 4, 4.5, MID);
+    t.ellipse(16, 14, 2.5, 3, MID);
+    t.ellipse(16, 18, 2, 2.5, CORE);
+    // Two tiny orbiting spirit motes
+    t.rect(7, 11, 2, 2, MID);
+    t.rect(24, 9, 2, 2, CORE);
+    t.rect(23, 22, 2, 2, OUTER);
+    sheet.blit(t, (60 % 4) * 32, Math.floor(60 / 4) * 32);
+  }
 
   return sheet;
 }
@@ -3798,6 +3936,181 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
   return t;
 }
 
+function drawPetDeathFrame(pal, isAdult, frame) {
+  const t = new Canvas(32, 32);
+  const SHOCK = hex("#fff59d");
+  const DUST = [205, 212, 220, 185];
+  const WISP_OUT = [110, 212, 250, 215];
+  const WISP_IN = [225, 250, 255, 245];
+
+  if (frame === 0) {
+    // Frame 0: Startled gasp / recoil upward with shock marks
+    const src = drawPetFrame(pal, isAdult, 4, 0);
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        const c = src.get(x, y);
+        if (c[3] > 0 && y - 2 >= 0) t.set(x, y - 2, ...c);
+      }
+    }
+    t.rect(4, 5, 2, 4, SHOCK);
+    t.rect(4, 10, 2, 2, SHOCK);
+    t.rect(26, 6, 2, 3, SHOCK);
+    t.rect(26, 10, 2, 2, SHOCK);
+    return t;
+  }
+
+  if (frame === 1) {
+    // Frame 1: Woozy slump leaning to the side with tiny dizzy stars
+    const src = drawPetFrame(pal, isAdult, 4, 1);
+    for (let y = 0; y < 32; y++) {
+      const shear = Math.round((20 - y) * 0.18);
+      const ny = y + 2;
+      if (ny < 0 || ny >= 32) continue;
+      for (let x = 0; x < 32; x++) {
+        const c = src.get(x, y);
+        const nx = x + shear;
+        if (c[3] > 0 && nx >= 0 && nx < 32) t.set(nx, ny, ...c);
+      }
+    }
+    t.rect(9, 4, 2, 2, SHOCK);
+    t.rect(21, 5, 2, 2, hex("#b3e5fc"));
+    t.rect(15, 2, 2, 2, SHOCK);
+    return t;
+  }
+
+  // Frames 2 & 3: Dramatic flop onto its side on the ground (rotated 90 deg, seated low)
+  const src = drawPetFrame(pal, isAdult, 0, 0);
+  // Find bounding box of opaque pixels so rotated sprite sits neatly centered near ground
+  let minX = 31, maxX = 0, minY = 31, maxY = 0;
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      if (src.get(x, y)[3] > 0) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const halfH = Math.max(4, (maxX - minX) * 0.42);
+  const dstCx = 16;
+  const dstCy = Math.min(25, 30 - halfH);
+
+  // Soft ground shadow
+  t.ellipse(16, 29, isAdult ? 11 : 9, 2, [15, 18, 28, 120]);
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const c = src.get(x, y);
+      if (c[3] === 0) continue;
+      // Rotate 90 deg clockwise around sprite center & slightly squash vertically for flop feel
+      const dx = x - cx;
+      const dy = y - cy;
+      const nx = Math.round(dstCx - dy * 0.92);
+      const ny = Math.round(dstCy + dx * 0.80);
+      if (nx >= 0 && nx < 32 && ny >= 0 && ny < 31) {
+        t.set(nx, ny, ...c);
+      }
+    }
+  }
+
+  if (frame === 2) {
+    // Little impact dust puffs on both sides
+    t.ellipse(5, 27, 3, 2, DUST);
+    t.ellipse(27, 27, 3, 2, DUST);
+    t.rect(7, 23, 2, 2, DUST);
+    t.rect(24, 23, 2, 2, DUST);
+  } else {
+    // Frame 3: Rising ethereal cyan soul wisp drifting upward from the knocked-out companion!
+    t.ellipse(16, 6, 4.5, 4.5, [120, 218, 255, 105]);
+    t.ellipse(16, 6, 3, 3.2, WISP_OUT);
+    t.rect(15, 2, 2, 3, WISP_OUT);
+    t.ellipse(16, 6, 1.5, 2, WISP_IN);
+    t.rect(15, 10, 2, 2, [150, 230, 255, 160]);
+    t.rect(10, 4, 1, 1, WISP_IN);
+    t.rect(22, 4, 1, 1, WISP_IN);
+  }
+  return t;
+}
+
+function drawPetSpiritFrame(pal, isAdult, frame) {
+  const t = new Canvas(32, 32);
+  const src = drawPetFrame(pal, isAdult, 0, frame);
+  // Subtle hover lift across the 4 frames
+  const liftY = frame === 1 ? -3 : (frame === 3 ? -1 : -2);
+
+  // Locate lowest opaque row so we can fade feet into a wispy floating ghost tail
+  let maxY = 0;
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      if (src.get(x, y)[3] > 0 && y > maxY) maxY = y;
+    }
+  }
+  const tailStart = Math.max(16, maxY - 5);
+
+  const spiritPixels = new Canvas(32, 32);
+  for (let y = 0; y < 32; y++) {
+    const ny = y + liftY;
+    if (ny < 0 || ny >= 32) continue;
+    const tailDepth = y >= tailStart ? (y - tailStart) / Math.max(1, maxY - tailStart + 1) : 0;
+    const waveX = tailDepth > 0 ? Math.round(Math.sin((y * 0.85) + (frame * Math.PI * 0.5)) * (1.2 * tailDepth)) : 0;
+
+    for (let x = 0; x < 32; x++) {
+      const c = src.get(x, y);
+      if (c[3] === 0) continue;
+      // Gently taper bottom feet inward into an ethereal spirit tail
+      let nx = x + waveX;
+      if (tailDepth > 0.25) {
+        const pull = (16 - x) * (tailDepth * 0.28);
+        nx = Math.round(nx + pull);
+      }
+      if (nx < 0 || nx >= 32) continue;
+
+      // Spectral luminance remap so EVERY species (even dark/red/fiery ones) reads as an ethereal WoW Spirit
+      const lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+      let sr, sg, sb, sa;
+      if (lum < 0.14) {
+        sr = 46; sg = 102; sb = 138; sa = 225;
+      } else if (lum < 0.30) {
+        sr = 104; sg = 182; sb = 224; sa = 225;
+      } else if (lum < 0.58) {
+        sr = 166; sg = 230; sb = 252; sa = 232;
+      } else {
+        sr = 234; sg = 252; sb = 255; sa = 245;
+      }
+      if (tailDepth > 0) {
+        sa = Math.max(55, Math.round(sa * (1.0 - tailDepth * 0.65)));
+      }
+      spiritPixels.set(nx, ny, sr, sg, sb, sa);
+    }
+  }
+
+  // Soft 1px outer cyan spectral halo behind the spirit silhouette
+  for (let y = 1; y < 31; y++) {
+    for (let x = 1; x < 31; x++) {
+      if (spiritPixels.get(x, y)[3] > 0) continue;
+      const near =
+        spiritPixels.get(x - 1, y)[3] > 120 ||
+        spiritPixels.get(x + 1, y)[3] > 120 ||
+        spiritPixels.get(x, y - 1)[3] > 120 ||
+        spiritPixels.get(x, y + 1)[3] > 120;
+      if (near) {
+        t.set(x, y, 130, 224, 255, 72);
+      }
+    }
+  }
+  t.blit(spiritPixels, 0, 0);
+
+  // Two tiny ethereal spirit motes drifting upward around the companion
+  const m1y = 22 - ((frame * 4) % 14);
+  const m2y = 18 - (((frame + 2) * 4) % 14);
+  t.rect(5 + (frame % 2), m1y, 2, 2, [196, 244, 255, 200]);
+  t.rect(25 - (frame % 2), m2y, 2, 2, [160, 232, 255, 185]);
+  return t;
+}
+
 function buildSpeciesSheet(speciesId) {
   const pal = SPECIES_PALETTES[speciesId];
   const sheet = new Canvas(256, 512);
@@ -3811,7 +4124,7 @@ function buildSpeciesSheet(speciesId) {
       sheet.blit(adult, (frame + 4) * 32, row * 32);
     }
   }
-  // Row 8: work_side, Row 9: walk_side, Row 10: sit_side, Row 11: fly_side, Row 12: idle_back, Row 13: dance
+  // Row 8: work_side, Row 9: walk_side, Row 10: sit_side, Row 11: fly_side, Row 12: idle_back, Row 13: dance, Row 14: death, Row 15: spirit
   for (let frame = 0; frame < 4; frame++) {
     sheet.blit(drawPetSideWorkFrame(pal, false, frame), frame * 32, 8 * 32);
     sheet.blit(drawPetSideWorkFrame(pal, true, frame), (frame + 4) * 32, 8 * 32);
@@ -3825,6 +4138,10 @@ function buildSpeciesSheet(speciesId) {
     sheet.blit(drawPetBackFrame(pal, true, frame), (frame + 4) * 32, 12 * 32);
     sheet.blit(drawPetDanceFrame(speciesId, pal, false, frame), frame * 32, 13 * 32);
     sheet.blit(drawPetDanceFrame(speciesId, pal, true, frame), (frame + 4) * 32, 13 * 32);
+    sheet.blit(drawPetDeathFrame(pal, false, frame), frame * 32, 14 * 32);
+    sheet.blit(drawPetDeathFrame(pal, true, frame), (frame + 4) * 32, 14 * 32);
+    sheet.blit(drawPetSpiritFrame(pal, false, frame), frame * 32, 15 * 32);
+    sheet.blit(drawPetSpiritFrame(pal, true, frame), (frame + 4) * 32, 15 * 32);
   }
   return sheet;
 }
