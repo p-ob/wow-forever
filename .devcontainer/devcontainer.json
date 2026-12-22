@@ -1,0 +1,29 @@
+{
+  "name": "WoW: Forever Addons",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "."
+  },
+  "remoteUser": "vscode",
+  "containerEnv": {
+    "WOW_API_ANNOTATIONS_DIR": "/opt/wow-api/Annotations/Core",
+    "SANDBOX_HOST": "0.0.0.0"
+  },
+  "forwardPorts": [4173],
+  "portsAttributes": {
+    "4173": {
+      "label": "WoW: Forever Sandbox (@wowlua/web)",
+      "onAutoForward": "notify"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "sumneko.lua",
+        "ketho.wow-api",
+        "ms-vscode.powershell"
+      ]
+    }
+  }
+}

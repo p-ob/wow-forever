@@ -38,17 +38,17 @@ function Resolve-LuaLS([string]$explicit) {
     $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if ($homeDir) {
         $extRoots = @(
-            (Join-Path $homeDir ".antigravity-ide\extensions"),
-            (Join-Path $homeDir ".antigravity\extensions"),
-            (Join-Path $homeDir ".vscode\extensions"),
-            (Join-Path $homeDir ".cursor\extensions")
+            (Join-Path $homeDir ".antigravity-ide/extensions"),
+            (Join-Path $homeDir ".antigravity/extensions"),
+            (Join-Path $homeDir ".vscode/extensions"),
+            (Join-Path $homeDir ".cursor/extensions")
         )
         foreach ($root in $extRoots) {
             if (Test-Path -LiteralPath $root) {
                 $dirs = @(Get-ChildItem -LiteralPath $root -Directory -Filter "sumneko.lua-*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
                 foreach ($d in $dirs) {
                     $exeName = if ([System.IO.Path]::DirectorySeparatorChar -eq '/') { "lua-language-server" } else { "lua-language-server.exe" }
-                    $candidate = Join-Path $d.FullName "server\bin\$exeName"
+                    $candidate = Join-Path $d.FullName "server/bin/$exeName"
                     if (Test-Path -LiteralPath $candidate) {
                         return $candidate
                     }
@@ -63,19 +63,27 @@ function Resolve-WowApiDir([string]$explicit) {
     if ($explicit -and (Test-Path -LiteralPath $explicit)) {
         return (Resolve-Path -LiteralPath $explicit).Path
     }
+    foreach ($systemCandidate in @(
+        "/opt/wow-api/Annotations/Core",
+        "/usr/local/share/wow-api/Annotations/Core"
+    )) {
+        if (Test-Path -LiteralPath $systemCandidate) {
+            return (Resolve-Path -LiteralPath $systemCandidate).Path
+        }
+    }
     $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if ($homeDir) {
         $extRoots = @(
-            (Join-Path $homeDir ".antigravity-ide\extensions"),
-            (Join-Path $homeDir ".antigravity\extensions"),
-            (Join-Path $homeDir ".vscode\extensions"),
-            (Join-Path $homeDir ".cursor\extensions")
+            (Join-Path $homeDir ".antigravity-ide/extensions"),
+            (Join-Path $homeDir ".antigravity/extensions"),
+            (Join-Path $homeDir ".vscode/extensions"),
+            (Join-Path $homeDir ".cursor/extensions")
         )
         foreach ($root in $extRoots) {
             if (Test-Path -LiteralPath $root) {
                 $dirs = @(Get-ChildItem -LiteralPath $root -Directory -Filter "ketho.wow-api-*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
                 foreach ($d in $dirs) {
-                    $candidate = Join-Path $d.FullName "Annotations\Core"
+                    $candidate = Join-Path $d.FullName "Annotations/Core"
                     if (Test-Path -LiteralPath $candidate) {
                         return $candidate
                     }
@@ -147,11 +155,14 @@ try {
         $cfgObj | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $libsConfig -Encoding utf8
     }
 
+    $metaDir = Join-Path $tempDir "meta"
+    New-Item -ItemType Directory -Path $metaDir -Force | Out-Null
+
     Write-Host "=== LuaLS Diagnostics ($CheckLevel+) ===" -ForegroundColor Cyan
     Write-Host "  LuaLS:   $luals" -ForegroundColor DarkGray
     Write-Host "  WoW API: $wowApi" -ForegroundColor DarkGray
 
-    $lualsOutput = & $luals --check $addonsDir --checklevel=$CheckLevel --configpath=$tmpConfig --logpath=$tempDir --check_out_path=$checkOut 2>&1
+    $lualsOutput = & $luals --check $addonsDir --checklevel=$CheckLevel --configpath=$tmpConfig --logpath=$tempDir --metapath=$metaDir --check_out_path=$checkOut 2>&1
     if ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath $checkOut)) {
         $lualsOutput | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
         throw "lua-language-server exited with code $LASTEXITCODE without producing $checkOut"
@@ -160,7 +171,7 @@ try {
     if (Test-Path -LiteralPath $libsDir) {
         $libsLogDir = Join-Path $tempDir "libs-log"
         New-Item -ItemType Directory -Path $libsLogDir -Force | Out-Null
-        $libsOutput = & $luals --check $libsDir --checklevel=$CheckLevel --configpath=$libsConfig --logpath=$libsLogDir --check_out_path=$libsCheckOut 2>&1
+        $libsOutput = & $luals --check $libsDir --checklevel=$CheckLevel --configpath=$libsConfig --logpath=$libsLogDir --metapath=$metaDir --check_out_path=$libsCheckOut 2>&1
         if ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath $libsCheckOut)) {
             $libsOutput | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
             throw "lua-language-server (libs/) exited with code $LASTEXITCODE without producing $libsCheckOut"
@@ -169,7 +180,7 @@ try {
 
     $total = 0
     $fileCount = 0
-    $repoUriPrefix = ([System.Uri]($repoRoot + [System.IO.Path]::DirectorySeparatorChar)).AbsoluteUri
+    $repoUriPrefix = ([System.Uri]::new($repoRoot + [System.IO.Path]::DirectorySeparatorChar)).AbsoluteUri
     $mergedDiags = [ordered]@{}
 
     $checkFiles = @($checkOut)

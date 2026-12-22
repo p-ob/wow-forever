@@ -38,7 +38,7 @@ $ErrorActionPreference = "Stop"
 $scriptRepoRoot = Split-Path -Parent $PSScriptRoot
 $sandboxDir = Join-Path $scriptRepoRoot "sandbox"
 $serverScript = Join-Path $sandboxDir "server.mjs"
-$wasmPath = Join-Path $sandboxDir "node_modules\@wowlua\web\pkg\wowlua_web_bg.wasm"
+$wasmPath = Join-Path $sandboxDir "node_modules/@wowlua/web/pkg/wowlua_web_bg.wasm"
 
 if (-not (Test-Path -LiteralPath $serverScript -PathType Leaf)) {
     throw "Sandbox server not found at $serverScript"
@@ -63,7 +63,8 @@ if ($Addon) {
     $url = "$url/?addon=$([Uri]::EscapeDataString($Addon))"
 }
 
-if (-not $NoOpen) {
+$isHeadlessLinux = (Test-Path Variable:IsLinux) -and $IsLinux -and (-not $env:DISPLAY) -and (-not $env:WAYLAND_DISPLAY)
+if (-not $NoOpen -and -not $isHeadlessLinux) {
     Start-Job -ScriptBlock {
         param($targetUrl)
         Start-Sleep -Milliseconds 900
