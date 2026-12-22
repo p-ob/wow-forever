@@ -253,8 +253,8 @@ Assets.REACTIONS = {
         backdrop = "underwater",
         overlayMode = "worn",
         overlayX = 7,
-        overlayY = 7,
-        overlaySize = 26,
+        overlayY = 12,
+        overlaySize = 30,
         tint = { 0.82, 0.96, 1.0 },
     },
     boat = {

@@ -1114,23 +1114,33 @@ function buildOverlays() {
     t.rect(5, 25, 22, 2, hex("#d6f5ff"));
   });
 
-  // 19: bubbles (Right-facing side-profile diving mask + snorkel sweeping up behind head + rising bubbles!)
+  // 19: bubbles (Right-facing side-profile diving mask + crisp yellow snorkel rising clear above head + floating bubbles, #382)
   cell(19, (t) => {
-    // Mask strap wrapping left around head
-    t.rect(6, 15, 11, 3, hex("#1e4e8c"));
-    // Compact side-profile diving mask frame & aqua glass lens over right eye
-    t.rect(16, 13, 8, 7, hex("#2b6cb0"));
-    t.rect(18, 14, 5, 5, hex("#8ce8ff"));
-    t.rect(19, 15, 2, 2, hex("#ffffff"));
-    // Yellow snorkel tube curving from mouthpiece back and up behind head
-    t.rect(14, 19, 7, 2, hex("#ffd233"));
-    t.rect(12, 8, 3, 12, hex("#ffd233"));
-    t.rect(11, 6, 4, 3, hex("#ff6e26"));
-    // Rising air bubbles drifting up-left from snorkel tip
-    t.ellipse(9, 4, 2, 2, hex("#b8f2ff"));
-    t.rect(8, 3, 1, 1, hex("#ffffff"));
-    t.ellipse(6, 8, 1.8, 1.8, hex("#9be6ff"));
-    t.rect(17, 6, 2, 2, hex("#d6f8ff"));
+    // Dark navy mask strap wrapping back around head
+    t.rect(7, 20, 9, 3, hex("#162b4d"));
+    t.rect(8, 21, 7, 1, hex("#2b6cb0"));
+    // Crisp dark-rimmed diving mask & bright aqua glass lens over right eye
+    t.rect(15, 17, 10, 8, hex("#162b4d"));
+    t.rect(16, 18, 8, 6, hex("#2b6cb0"));
+    t.rect(17, 19, 6, 4, hex("#7ef0ff"));
+    t.rect(18, 19, 2, 2, hex("#ffffff"));
+    // Golden-yellow snorkel tube sweeping cleanly back from mouthpiece and straight UP clear of the head
+    t.rect(11, 25, 10, 3, hex("#d48c00"));
+    t.rect(12, 25, 8, 2, hex("#ffd93d"));
+    t.rect(9, 10, 4, 17, hex("#d48c00"));
+    t.rect(10, 10, 2, 16, hex("#ffd93d"));
+    // High-contrast orange dry-top valve rising well clear above head outline
+    t.rect(8, 8, 5, 3, hex("#ff5a1f"));
+    t.rect(9, 8, 3, 1, hex("#ff9e66"));
+    // Crisp floating air bubbles well above the snorkel tip in open water
+    t.ellipse(8, 3, 2, 2, hex("#4cc3f7"));
+    t.rect(7, 2, 2, 2, hex("#e0fbff"));
+    t.set(7, 2, ...hex("#ffffff"));
+    t.ellipse(15, 4, 2, 2, hex("#4cc3f7"));
+    t.rect(14, 3, 2, 2, hex("#e0fbff"));
+    t.set(14, 3, ...hex("#ffffff"));
+    t.ellipse(3, 7, 1.5, 1.5, hex("#8ce8ff"));
+    t.set(3, 6, ...hex("#ffffff"));
   });
 
   // 20: stealth (Shadow puff + sneaky eyes)
@@ -3030,60 +3040,87 @@ function drawPetSideFlyFrame(pal, isAdult, frame) {
   const BELLY = hex(pal.belly);
   const WING = hex(pal.wing);
   const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
 
   const bobY = (frame === 1) ? -2 : (frame === 3 ? 1 : 0);
-  const flapY = frame === 0 ? -5 : (frame === 1 ? -7 : (frame === 2 ? 2 : -1));
+  const flapY = frame === 0 ? -5 : (frame === 1 ? -7 : (frame === 2 ? 2 : -2));
   const tailWave = (frame % 2 === 0) ? -1 : 1;
-  const cx = 14;
-  const baseY = 17 + bobY;
+  const cx = 13;
+  const baseY = 18 + bobY;
+  const isBird = (pal.style === "galestrider" || pal.style === "gryphon");
 
-  // Streaming horizontal tail left
-  if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor") {
-    t.line(cx - 6, baseY + 1, cx - 12, baseY + tailWave, SHADE);
-    t.line(cx - 6, baseY + 2, cx - 12, baseY + 1 + tailWave, BODY);
-    t.rect(cx - 13, baseY + tailWave, 3, 3, CREST);
-  } else if (pal.style === "gryphon" || pal.style === "galestrider") {
-    t.line(cx - 6, baseY + 1, cx - 11, baseY + tailWave, SHADE);
-    t.ellipse(cx - 12, baseY + tailWave, 2, 2, CREST);
+  // Streaming horizontal tail left (fanned feathered plumes for birds so they never read as a fish tail, #382)
+  if (pal.style === "whelpling" || pal.style === "wyvern" || pal.style === "raptor" || pal.style === "onyxian") {
+    t.line(cx - 5, baseY + 1, cx - 11, baseY + tailWave, SHADE);
+    t.line(cx - 5, baseY + 2, cx - 11, baseY + 1 + tailWave, BODY);
+    t.rect(cx - 12, baseY + tailWave, 3, 3, CREST);
+  } else if (isBird) {
+    // 3-feather fanned tail plumes sweeping backward-up and backward-down
+    t.line(cx - 5, baseY - 1, cx - 11, baseY - 3 + tailWave, WING);
+    t.line(cx - 5, baseY, cx - 12, baseY - 2 + tailWave, CREST);
+    t.line(cx - 5, baseY + 1, cx - 11, baseY + 1 + tailWave, BODY);
+    t.line(cx - 5, baseY + 2, cx - 10, baseY + 3 + tailWave, SHADE);
+    t.rect(cx - 12, baseY - 3 + tailWave, 2, 2, CREST);
+    t.rect(cx - 11, baseY + tailWave, 2, 2, WING);
   } else if (pal.style === "moonkin" || pal.style === "ram") {
-    t.ellipse(cx - 8, baseY + 1 + tailWave, 3, 2, pal.style === "ram" ? BELLY : WING);
+    t.ellipse(cx - 7, baseY + 1 + tailWave, 3, 2, pal.style === "ram" ? BELLY : WING);
   } else if (pal.style === "wolf" || pal.style === "clockwork") {
-    t.ellipse(cx - 10, baseY + tailWave, 3, 3, pal.style === "wolf" ? SHADE : BODY);
-    t.ellipse(cx - 11, baseY + tailWave, 2, 2, CREST);
+    t.ellipse(cx - 9, baseY + tailWave, 3, 3, pal.style === "wolf" ? SHADE : BODY);
+    t.ellipse(cx - 10, baseY + tailWave, 2, 2, CREST);
   } else if (pal.style === "murloc") {
     // Murloc kicking webbed feet & dorsal fin streaming horizontally!
-    t.rect(cx - 11, baseY + 1 + tailWave, 4, 2, SHADE);
-    t.rect(cx - 10, baseY + 3 - tailWave, 4, 2, SHADE);
+    t.rect(cx - 10, baseY + 1 + tailWave, 4, 2, SHADE);
+    t.rect(cx - 9, baseY + 3 - tailWave, 4, 2, SHADE);
     for (let s = 0; s < (isAdult ? 4 : 3); s++) {
-      t.rect(cx - 6 + s * 3, baseY - 5, 2, 3, WING);
+      t.rect(cx - 5 + s * 3, baseY - 5, 2, 3, WING);
     }
   }
 
-  // Far-side wing behind body
+  // Far-side wing sweeping visibly above the back for winged species
   if (pal.winged) {
-    t.ellipse(cx - 1, baseY + flapY - 1, isAdult ? 6 : 4.5, isAdult ? 3.5 : 2.8, SHADE);
+    const farY = baseY + flapY - 3;
+    t.ellipse(cx + 1, farY, isAdult ? 5.2 : 4.0, isAdult ? 2.8 : 2.2, SHADE);
+    t.rect(cx - 3, farY - 2, isAdult ? 5 : 4, 2, SHADE);
   }
 
-  // Streamlined horizontal body facing right
-  const bodyRx = isAdult ? 8 : 6.5;
-  const bodyRy = isAdult ? 5 : 4.2;
+  // Streamlined horizontal torso facing right (slightly more compact on winged birds so neck & wings stand out)
+  const bodyRx = isAdult ? (isBird ? 7.0 : 7.8) : (isBird ? 5.6 : 6.2);
+  const bodyRy = isAdult ? (isBird ? 4.3 : 4.8) : (isBird ? 3.5 : 4.0);
   t.ellipse(cx, baseY + 1, bodyRx, bodyRy, SHADE);
   t.ellipse(cx, baseY, bodyRx - 0.6, bodyRy - 0.6, BODY);
   t.ellipse(cx + 1, baseY + 2, bodyRx * 0.55, bodyRy * 0.45, BELLY);
 
-  // Tucked legs streaming back-down (winged species) or kicking (non-winged)
-  if (pal.winged) {
-    t.rect(cx - 6, baseY + 4, 4, 2, SHADE);
+  // Subtle neck bridge lifting the head forward-up so head silhouette separates cleanly from torso
+  t.ellipse(cx + 4, baseY - 2, isAdult ? 3.2 : 2.6, isAdult ? 2.8 : 2.4, BODY);
+
+  // Tucked legs/talons streaming back-down (winged species) or kicking (non-winged)
+  if (isBird) {
+    t.rect(cx - 5, baseY + 3, 4, 2, BEAK);
+    t.rect(cx - 6, baseY + 4, 2, 1, SHADE);
+  } else if (pal.winged) {
+    t.rect(cx - 5, baseY + 4, 4, 2, SHADE);
   } else if (pal.style !== "murloc") {
-    t.rect(cx - 8, baseY + 2 + tailWave, 4, 2, SHADE);
+    t.rect(cx - 7, baseY + 2 + tailWave, 4, 2, SHADE);
   }
 
-  // Head reaching forward-right
-  drawSideHead(t, pal, isAdult, cx + 5, baseY - 3, frame === 1 ? "happy" : "normal");
+  // Head reaching forward-right & lifted cleanly above the chest
+  drawSideHead(t, pal, isAdult, cx + 6, baseY - 5, frame === 1 ? "happy" : "normal");
 
-  // Near-side wing sweeping up/down dynamically (or paddling paw for non-winged)!
+  // Near-side wing sweeping up/back with layered feather tips (or paddling paw for non-winged)!
   if (pal.winged) {
-    t.ellipse(cx - 2, baseY + flapY + 1, isAdult ? 6.5 : 5, isAdult ? 3.8 : 3, WING);
+    const wy = baseY + flapY;
+    if (flapY < 0) {
+      // Upstroke / soar: angled feathered wing sweeping UP and BACK from shoulder
+      t.ellipse(cx - 2, wy + 1, isAdult ? 5.5 : 4.2, isAdult ? 3.0 : 2.3, WING);
+      t.rect(cx - 7, wy - 2, isAdult ? 6 : 5, 2, WING);
+      t.rect(cx - 9, wy - 3, isAdult ? 4 : 3, 2, SHADE);
+      t.rect(cx - 5, wy, isAdult ? 5 : 4, 1, BELLY);
+    } else {
+      // Downstroke: wing sweeping DOWN and BACK with clear feather steps
+      t.ellipse(cx - 2, wy + 1, isAdult ? 5.5 : 4.2, isAdult ? 3.0 : 2.3, WING);
+      t.rect(cx - 7, wy + 2, isAdult ? 6 : 5, 2, SHADE);
+      t.rect(cx - 4, wy, isAdult ? 4 : 3, 1, BELLY);
+    }
   } else {
     t.ellipse(cx + 2, baseY + 3 + (frame % 2 === 0 ? -1 : 1), 3, 2, BODY);
   }

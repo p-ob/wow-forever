@@ -1777,13 +1777,13 @@ return function(T)
                 T.assertEqual(idleSnap.reactionId, "idle", "baseState remains idle (non-blocking)")
                 T.assertEqual(idleSnap.overlayId, nil, "bareheaded pet stays bareheaded during Winter Veil (#351)")
 
-                -- Equipping winter_hat in Wardrobe shows it while idle/happy/walking, and preserves grumpy/sleepy moods
+                -- Equipping winter_hat in Wardrobe shows it on the dedicated cosmetic layer (#380) alongside moods & scenes
                 ns.Store.UnlockMilestone("merrymaker", pet, 1090001)
                 ns.Store.SetEquippedCosmetic("winter_hat")
                 ns.ShellUI.Refresh()
                 local equippedIdleSnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
-                T.assertEqual(equippedIdleSnap.overlayId, "winter_hat", "Wardrobe-equipped winter_hat renders on idle pet")
-                T.assertEqual(equippedIdleSnap.overlayMode, "worn", "Santa hat renders in worn mode")
+                T.assertEqual(equippedIdleSnap.cosmeticId, "winter_hat", "Wardrobe-equipped winter_hat renders on idle pet")
+                T.assertEqual(equippedIdleSnap.cosmeticTexture, ns.Assets.TEXTURES.cosmetics, "Santa hat renders from cosmetics atlas")
 
                 pet.fullness = 90
                 pet.energy = 90
@@ -1791,20 +1791,22 @@ return function(T)
                 ns.ShellUI.Refresh()
                 local happySnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
                 T.assertEqual(happySnap.reactionId, "happy", "happy mood animation is preserved")
-                T.assertEqual(happySnap.overlayId, "winter_hat", "happy pet keeps Wardrobe-equipped Santa hat")
+                T.assertEqual(happySnap.cosmeticId, "winter_hat", "happy pet keeps Wardrobe-equipped Santa hat")
 
                 pet.isGrumpy = true
                 ns.ShellUI.Refresh()
                 local grumpySnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
                 T.assertEqual(grumpySnap.reactionId, "grumpy", "grumpy mood animation is preserved during Winter Veil")
-                T.assertEqual(grumpySnap.overlayId, "grumpy", "grumpy overlay is preserved instead of Santa hat")
+                T.assertEqual(grumpySnap.overlayId, "grumpy", "grumpy flare renders on overlayTex")
+                T.assertEqual(grumpySnap.cosmeticId, "winter_hat", "Wardrobe Santa hat stays worn alongside grumpy flare (#380)")
 
                 pet.isGrumpy = false
                 pet.energy = 10
                 ns.ShellUI.Refresh()
                 local sleepySnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
                 T.assertEqual(sleepySnap.reactionId, "sleep", "sleepy mood animation is preserved during Winter Veil")
-                T.assertEqual(sleepySnap.overlayId, "zzz", "zzz overlay is preserved instead of Santa hat")
+                T.assertEqual(sleepySnap.overlayId, "zzz", "zzz flare renders on overlayTex")
+                T.assertEqual(sleepySnap.cosmeticId, "winter_hat", "Wardrobe Santa hat stays worn while napping (#380)")
 
                 -- Restore content mood for reaction/roaming checks
                 pet.fullness = 60
@@ -1812,25 +1814,27 @@ return function(T)
                 pet.mood = 60
                 ns.ShellUI.Refresh()
 
-                -- 6. Higher-priority scenes (campfire, combat) override/suppress Wardrobe hat and restore cleanly
+                -- 6. Scene props (campfire) keep Wardrobe hat visible; combat suppresses it and restores cleanly (#380)
                 local buffs = { { name = "Cozy Fire", spellId = 7353 } }
                 _G.C_UnitAuras = {
                     GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
                     GetDebuffDataByIndex = function() return nil end,
                 }
                 ns.Hooks.CheckPlayerAuras(1090005, 500.0)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire overrides equipped hat")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "campfire", "campfire overlay replaces Santa hat")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire activates persistent reaction")
+                local campSnap = ns.ShellUI.GetAnimator():GetRenderSnapshot()
+                T.assertEqual(campSnap.overlayId, "campfire", "campfire prop renders on overlayTex")
+                T.assertEqual(campSnap.cosmeticId, "winter_hat", "Wardrobe Santa hat stays visible beside campfire (#380)")
                 buffs = {}
                 ns.Hooks.CheckPlayerAuras(1090010, 505.0)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "campfire clears cleanly")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "winter_hat", "Wardrobe Santa hat restores after campfire ends")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().cosmeticId, "winter_hat", "Wardrobe Santa hat stays worn after campfire ends")
 
                 ns.Store.GetSettings().combatGearEnabled = false
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, nil, "combat suppresses Santa hat even when combat gear is off")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().cosmeticId, nil, "combat suppresses Santa hat even when combat gear is off")
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().overlayId, "winter_hat", "Wardrobe Santa hat restores after combat")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetRenderSnapshot().cosmeticId, "winter_hat", "Wardrobe Santa hat restores after combat")
 
                 -- 7. Roaming is NOT blocked during Winter Veil; unequipped pet stays bareheaded across roam portals (#351)
                 ns.Store.SetEquippedCosmetic(nil)
@@ -2131,24 +2135,57 @@ return function(T)
                 T.assertTrue(ns.Store.SetEquippedCosmetic("dungeon_crown", pet), "can equip unlocked dungeon_crown")
                 T.assertEqual(ns.Store.GetEquippedCosmetic(pet), "dungeon_crown", "equipped cosmetic persisted on pet")
 
-                -- Animator renders cosmetic from cosmetics.tga on idle
+                -- Animator renders cosmetic from cosmetics.tga on its dedicated cosmetic layer (#380)
                 local anim = ns.Animator.Create()
                 anim:SyncFromPet(pet)
                 anim:SetBaseState("idle")
                 local snap = anim:GetRenderSnapshot()
-                T.assertEqual(snap.overlayTexture, ns.Assets.TEXTURES.cosmetics, "idle renders equipped cosmetic from cosmetics.tga")
-                T.assertEqual(snap.overlayId, "dungeon_crown", "snapshot overlayId reports equipped cosmetic")
-                T.assertEqual(snap.overlayMode, "worn", "equipped cosmetic uses worn overlayMode")
+                T.assertEqual(snap.cosmeticTexture, ns.Assets.TEXTURES.cosmetics, "idle renders equipped cosmetic from cosmetics.tga")
+                T.assertEqual(snap.cosmeticId, "dungeon_crown", "snapshot cosmeticId reports equipped cosmetic")
+
+                -- Equipped cosmetic stays visible during corner flares & scene props (#380)
+                anim:TriggerReaction("pet_boop", 3.0, 30)
+                local boopSnap = anim:GetRenderSnapshot()
+                T.assertEqual(boopSnap.overlayId, "heart", "pet_boop renders heart flare on overlayTex")
+                T.assertEqual(boopSnap.cosmeticId, "dungeon_crown", "equipped cosmetic stays visible during pet_boop flare")
+
+                anim:TriggerReaction("landing", 3.0, 34)
+                local landSnap = anim:GetRenderSnapshot()
+                T.assertEqual(landSnap.overlayId, "sparkle", "landing renders sparkle flare on overlayTex")
+                T.assertEqual(landSnap.cosmeticId, "dungeon_crown", "equipped cosmetic stays visible during sparkle flare")
+
+                anim:TriggerReaction("falling", 2.0, 40)
+                local fallSnap = anim:GetRenderSnapshot()
+                T.assertEqual(fallSnap.overlayId, "scared", "falling renders scared flare on overlayTex")
+                T.assertEqual(fallSnap.cosmeticId, "dungeon_crown", "equipped cosmetic stays visible during scared flare")
+
+                anim:TriggerReaction("eat", 3.0, 45)
+                local eatSnap = anim:GetRenderSnapshot()
+                T.assertEqual(eatSnap.overlayId, "food_bowl", "eat renders food_bowl prop on overlayTex")
+                T.assertEqual(eatSnap.cosmeticId, "dungeon_crown", "equipped cosmetic stays visible while eating")
+
+                -- Dedicated headwear reactions (swimming, flight) hide casual cosmetic cleanly (#380)
+                anim:TriggerReaction("swimming", 0, 50)
+                local swimSnap = anim:GetRenderSnapshot()
+                T.assertEqual(swimSnap.overlayId, "bubbles", "swimming renders snorkel overlay")
+                T.assertEqual(swimSnap.cosmeticId, nil, "swimming hides casual cosmetic for snorkel mask")
+
+                anim:TriggerReaction("flight", 0, 55)
+                local flightSnap = anim:GetRenderSnapshot()
+                T.assertEqual(flightSnap.overlayId, "wind", "flight renders aviator goggles")
+                T.assertEqual(flightSnap.cosmeticId, nil, "flight hides casual cosmetic for aviator goggles")
+                anim:ClearReaction()
 
                 -- Equipped cosmetic takes precedence over live Winter Veil holiday hat
                 ns.Store.GetSettings().holidayMode = "winter_veil"
                 local holidaySnap = anim:GetRenderSnapshot()
-                T.assertEqual(holidaySnap.overlayTexture, ns.Assets.TEXTURES.cosmetics, "equipped cosmetic overrides live holiday hat")
+                T.assertEqual(holidaySnap.cosmeticTexture, ns.Assets.TEXTURES.cosmetics, "equipped cosmetic renders on cosmetic layer during Winter Veil")
 
                 -- Combat reaction overrides equipped cosmetic
                 anim:TriggerReaction("combat_tank", 5, 10)
                 local combatSnap = anim:GetRenderSnapshot()
                 T.assertEqual(combatSnap.overlayId, "gear_tank", "combat outfit overrides cosmetic during combat")
+                T.assertEqual(combatSnap.cosmeticId, nil, "casual cosmetic is hidden during combat_tank")
                 anim:ClearReaction()
 
                 -- Unhatched eggs do not wear cosmetics
@@ -2156,7 +2193,7 @@ return function(T)
                 anim:SyncFromPet(pet)
                 anim:SetBaseState("idle")
                 local eggSnap = anim:GetRenderSnapshot()
-                T.assertEqual(eggSnap.overlayTexture, nil, "eggs do not render equipped cosmetics")
+                T.assertEqual(eggSnap.cosmeticTexture, nil, "eggs do not render equipped cosmetics")
                 pet.stage = "adult"
                 anim:SyncFromPet(pet)
 
@@ -3508,7 +3545,7 @@ return function(T)
                 babyAnim:TriggerReaction("swimming", 0)
                 local aSwim1 = adultAnim:GetRenderSnapshot()
                 local bSwim1 = babyAnim:GetRenderSnapshot()
-                T.assertEqual(aSwim1.overlaySize, 26, "adult swim mask uses tightened 26px size")
+                T.assertEqual(aSwim1.overlaySize, 30, "adult swim mask uses 30px size (#382)")
                 T.assertTrue(bSwim1.overlaySize < aSwim1.overlaySize, "baby swim mask scales down cleanly")
                 local aSwim2 = adultAnim:Step(0.26) -- frame 2 (4 fps)
                 T.assertEqual(aSwim2.overlayY, aSwim1.overlayY + 4, "swim mask tracks +4px fly_side frame 2 head bob")
@@ -3617,6 +3654,78 @@ return function(T)
                     wSky:Apply(biomes[i])
                     T.assertTrue(countShown(wSky.ambientParticles) >= 2, biomes[i] .. " activates ambient particles")
                 end
+            end,
+        },
+        {
+            name = "Dedicated cosmeticTex renders alongside flares/props (#380), evolve plays evolve.mp3 (#381), and roaming clears stale underwater backdrop (#383)",
+            fn = function()
+                local played = {}
+                local ns = loadAzerotchi({ now = 90000 })
+                _G.PlaySoundFile = function(path)
+                    played[#played + 1] = path
+                    return true
+                end
+                ns.Store.Init(90000)
+                ns.ShellUI.Init()
+                ns.RoamUI.Init()
+
+                local pet = ns.Store.AdoptEgg("galestrider", "Buckbeak", 90000)
+                pet.stage = "adult"
+                ns.Store.UnlockMilestone("dungeon_delver", pet, 90001)
+                ns.Store.SetEquippedCosmetic("dungeon_crown", pet)
+                ns.ShellUI.Refresh()
+
+                local sf = _G.AzerotchiShellFrame
+                T.assertNotNil(sf._cosmeticTex, "ShellUI creates a dedicated _cosmeticTex layer (#380)")
+
+                -- Trigger sparkle flare: both _cosmeticTex and _overlayTex are shown simultaneously
+                ns.ShellUI.TriggerReaction("landing", 3.0, 34)
+                T.assertTrue(sf._cosmeticTex.shown, "equipped cosmetic stays visible during sparkle flare")
+                T.assertTrue(sf._overlayTex.shown, "sparkle flare renders simultaneously on _overlayTex")
+                T.assertEqual(sf._cosmeticTex.texture, ns.Assets.TEXTURES.cosmetics, "_cosmeticTex binds cosmetics.tga")
+
+                -- Trigger campfire scene prop: both _cosmeticTex and _overlayTex are shown simultaneously
+                ns.ShellUI.TriggerReaction("campfire", 0, 40)
+                T.assertTrue(sf._cosmeticTex.shown, "equipped cosmetic stays visible beside campfire")
+                T.assertTrue(sf._overlayTex.shown, "campfire prop renders simultaneously on _overlayTex")
+
+                -- Trigger swimming: snorkel takes over _overlayTex, _cosmeticTex hides, backdrop becomes underwater
+                ns.ShellUI.SetBackdrop("forest")
+                ns.ShellUI.TriggerReaction("swimming", 0, 50)
+                T.assertFalse(sf._cosmeticTex.shown, "swimming hides casual cosmetic for snorkel mask")
+                T.assertTrue(sf._overlayTex.shown, "swimming shows snorkel mask on _overlayTex")
+                local _, uwU1, uwU2, uwV1, uwV2 = ns.Assets.GetBackdropTexCoords("underwater")
+                T.assertEqual(sf._screenBgTex.uv[1], uwU1, "swimming switches shell to underwater backdrop")
+                T.assertEqual(sf._screenBgTex.uv[3], uwV1, "swimming switches shell to underwater row")
+
+                -- Leaving shell to roam immediately restores currentBackdrop (forest), never stuck on underwater (#383)
+                ns.ShellUI.SetRoamHidden(true)
+                local _, fU1, fU2, fV1, fV2 = ns.Assets.GetBackdropTexCoords("forest")
+                T.assertEqual(sf._screenBgTex.uv[1], fU1, "roaming immediately restores forest backdrop u1 (#383)")
+                T.assertEqual(sf._screenBgTex.uv[3], fV1, "roaming immediately restores forest backdrop v1 (#383)")
+                T.assertFalse(sf._cosmeticTex.shown, "roaming hides shell _cosmeticTex")
+                -- Even after an OnUpdate tick during roaming, backdrop remains forest
+                if sf.scripts and sf.scripts.OnUpdate then
+                    sf.scripts.OnUpdate(sf, 0.25)
+                end
+                T.assertEqual(sf._screenBgTex.uv[1], fU1, "OnUpdate while roaming keeps forest backdrop (#383)")
+                T.assertEqual(sf._screenBgTex.uv[3], fV1, "OnUpdate while roaming keeps forest backdrop row (#383)")
+                ns.ShellUI.SetRoamHidden(false)
+
+                -- RoamUI also wires a dedicated _cosmeticTex layer alongside reaction flares
+                ns.ShellUI.GetAnimator():ClearReaction()
+                local rf = _G.AzerotchiRoamFrame
+                T.assertNotNil(rf._cosmeticTex, "RoamUI creates a dedicated _cosmeticTex layer (#380)")
+                ns.RoamUI.LetOut(true)
+                ns.RoamUI.TriggerReaction("pet_boop", 3.0, 30)
+                T.assertTrue(rf._cosmeticTex.shown, "roaming pet keeps equipped cosmetic during pet_boop flare")
+                T.assertTrue(rf._overlayTex.shown, "roaming pet shows heart flare simultaneously")
+                ns.RoamUI.Contain("manual")
+
+                -- Evolve reaction plays dedicated Sounds\evolve.mp3 (#381)
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Sound.PlayReaction("evolve", { now = 90010 }), "evolve reaction plays sound")
+                T.assertEqual(played[#played], ns.Sound.FILES.evolve, "evolve reaction plays dedicated evolve.mp3")
             end,
         },
     })

@@ -36,6 +36,7 @@ Sound.FILES = {
     nap = SOUND_ROOT .. "nap.mp3",
     celebrate = SOUND_ROOT .. "celebrate.mp3",
     fanfare = SOUND_ROOT .. "fanfare.mp3",
+    evolve = SOUND_ROOT .. "evolve.mp3",
     voice_egg = SOUND_ROOT .. "voice_egg.mp3",
     campfire = SOUND_ROOT .. "campfire.mp3",
     winter_veil = SOUND_ROOT .. "winter_veil.mp3",
@@ -199,7 +200,9 @@ function Sound.PlayReaction(reactionId, opts)
         return merged
     end
 
-    if reactionId == "dungeon_clear" or reactionId == "level_up" or reactionId == "hatch" or reactionId == "evolve" then
+    if reactionId == "evolve" then
+        return Sound.Play("evolve", withCooldown({ milestone = true }))
+    elseif reactionId == "dungeon_clear" or reactionId == "level_up" or reactionId == "hatch" then
         return Sound.Play("fanfare", withCooldown({ milestone = true }))
     elseif reactionId == "boss_kill" then
         return Sound.Play("celebrate", withCooldown({ milestone = true }))

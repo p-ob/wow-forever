@@ -27,6 +27,12 @@
       "prompt": "World of Warcraft dungeon victory fanfare, heroic warm French horn fifths with shimmering harp arpeggio, classic fantasy RPG level up sound"
     },
     {
+      "id": "evolve",
+      "duration": 3.0,
+      "influence": 0.6,
+      "prompt": "Classic retro medieval fantasy RPG level-up fanfare jingle, bright triumphant brass trumpet and horn ascending arpeggio chord with joyful celebratory firework pops and sparkling magical chime tail, crisp iconic video game evolution sound effect"
+    },
+    {
       "id": "voice_egg",
       "duration": 1.1,
       "influence": 0.6,
