@@ -1,6 +1,11 @@
 ---@type string, AzerotchiNS
 local _, ns = ...
 
+local C = ns.C
+local STAGE = C.STAGE
+local CARE = C.CARE
+local DISABLED_REASON = C.CARE_DISABLED_REASON
+
 ---@type AzerotchiShellUIModule
 ---@diagnostic disable-next-line: missing-fields
 local ShellUI = {}
@@ -217,7 +222,7 @@ local function showCareButtonTooltip(btn)
     end
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
     if btn._disabled then
-        if btn._disabledReason == "roaming" then
+        if btn._disabledReason == DISABLED_REASON.ROAMING then
             GameTooltip:SetText("Out Roaming", 1, 0.88, 0.45)
             GameTooltip:AddLine("Call your companion home to use shell actions.", 0.9, 0.93, 0.98, true)
         else
@@ -233,7 +238,7 @@ local function showCareButtonTooltip(btn)
             if ns.Sim.IsAnnoyed(pet, now) then
                 local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
                 GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
-            elseif btn._action == "feed" then
+            elseif btn._action == CARE.FEED then
                 local cd = ns.Sim.GetFeedActionCooldown(pet, now)
                 if cd > 0 then
                     GameTooltip:AddLine(string.format("Cooldown: %ds", math.max(1, math.ceil(cd))), 0.95, 0.78, 0.40, true)
@@ -1480,7 +1485,7 @@ function ShellUI.Refresh()
     end
 
     local now = ns.Store.Now()
-    local isEgg = (pet.stage == "egg")
+    local isEgg = (pet.stage == STAGE.EGG)
     local isRoaming = roamHidden or (ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained()) or false
     local isCareDisabled = isEgg or isRoaming
     local isIncubating = ns.Sim.IsIncubating(pet, now)
@@ -1494,10 +1499,10 @@ function ShellUI.Refresh()
     for i = 1, #careButtons do
         local btn = careButtons[i]
         btn._disabled = isCareDisabled
-        btn._disabledReason = isEgg and "egg" or (isRoaming and "roaming" or nil)
-        local dimmed = isCareDisabled or isAnnoyed or (btn._action == "feed" and feedBlocked)
+        btn._disabledReason = isEgg and DISABLED_REASON.EGG or (isRoaming and DISABLED_REASON.ROAMING or nil)
+        local dimmed = isCareDisabled or isAnnoyed or (btn._action == CARE.FEED and feedBlocked)
         if btn._icon then
-            if btn._action == "feed" then
+            if btn._action == CARE.FEED then
                 local fTex, fu1, fu2, fv1, fv2 = ns.Assets.GetOverlayTexCoords(feedIconId)
                 if fTex then
                     btn._icon:SetTexture(fTex, "CLAMP", "CLAMP", "NEAREST")

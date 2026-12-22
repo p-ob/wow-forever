@@ -1,6 +1,10 @@
 ---@type string, AzerotchiNS
 local _, ns = ...
 
+local C = ns.C
+local EV = C.EVENT
+local CARE = C.CARE
+
 ---@type AzerotchiRoamUIModule
 ---@diagnostic disable-next-line: missing-fields
 local RoamUI = {}
@@ -382,7 +386,7 @@ local function buildRoamFrame()
         local now = ns.Store.Now()
         local tickRes = ns.Store.TickActivePet(now)
         if ns.OnPetUpdated then ns.OnPetUpdated(pet, tickRes) end
-        local res = ns.PerformCareAction(pet, "pet", now)
+        local res = ns.PerformCareAction(pet, CARE.PET, now)
         if res and res.ok and res.playVisual then
             RoamUI.TriggerReaction("pet_boop")
             if ns.Sound then ns.Sound.PlayReaction("pet_boop", { manual = true }) end
@@ -472,7 +476,7 @@ function RoamUI.LetOut(manual)
     if ns.Events then
         local activePet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
         if activePet then
-            ns.Events.Emit("OnRoamStart", activePet, ns.Store.Now())
+            ns.Events.Emit(EV.ON_ROAM_START, activePet, ns.Store.Now())
         end
     end
     local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil

@@ -1,6 +1,17 @@
 ---@type string, AzerotchiNS
 local _, ns = ...
 
+local C = ns.C
+local EV = C.EVENT
+local STAGE = C.STAGE
+local CARE = C.CARE
+local CARE_BLOCK = C.CARE_BLOCK
+local SLOT = C.SLOT
+local LOG_CAT = C.LOG_CATEGORY
+local MID = C.MILESTONE_ID
+local MCAT = C.MILESTONE_CATEGORY
+local STAT = C.STAT
+
 ---@type AzerotchiMilestonesModule
 ---@diagnostic disable-next-line: missing-fields
 local Milestones = {}
@@ -66,13 +77,13 @@ local function countAccountAdultSpecies(starterOnly)
         local pets = ns.Store.ListAccountPets()
         for i = 1, #pets do
             local p = pets[i]
-            if p and p.stage == "adult" then
+            if p and p.stage == STAGE.ADULT then
                 mark(p.species)
             end
         end
     end
     if ns.Store and ns.Store.GetMilestoneRecord then
-        local rec = ns.Store.GetMilestoneRecord("all_grown_up")
+        local rec = ns.Store.GetMilestoneRecord(MID.ALL_GROWN_UP)
         if rec and type(rec.earnedBy) == "table" then
             for _, info in pairs(rec.earnedBy) do
                 if type(info) == "table" then
@@ -741,7 +752,7 @@ Milestones.CATALOG = {
         iconOverlay = "gear_tank",
         evaluator = function()
             if not (ns.Store and ns.Store.IsMilestoneUnlocked) then return 0 end
-            local ids = { "combat_vanguard", "combat_mender", "combat_scholar", "combat_sharpshooter", "combat_twin_blades", "combat_heavy_hitter" }
+            local ids = { MID.COMBAT_VANGUARD, MID.COMBAT_MENDER, MID.COMBAT_SCHOLAR, MID.COMBAT_SHARPSHOOTER, MID.COMBAT_TWIN_BLADES, MID.COMBAT_HEAVY_HITTER }
             local count = 0
             for i = 1, #ids do
                 if ns.Store.IsMilestoneUnlocked(ids[i]) then
@@ -782,7 +793,7 @@ Milestones.CATALOG = {
         iconOverlay = "star",
         evaluator = function()
             if not (ns.Store and ns.Store.GetMilestoneRecord) then return 0 end
-            local rec = ns.Store.GetMilestoneRecord("ding_60")
+            local rec = ns.Store.GetMilestoneRecord(MID.DING_60)
             if not rec or type(rec.earnedBy) ~= "table" then return 0 end
             local chars = {}
             local count = 0
@@ -798,43 +809,43 @@ Milestones.CATALOG = {
     },
     -- ===== BOSS-DEFEAT COMPANION SPECIES MILESTONES (#339) =====
     {
-        id = "boss_hogger",
+        id = MID.BOSS_HOGGER,
         name = "Scourge of Elwynn",
-        category = "Bosses",
+        category = MCAT.BOSSES,
         rarity = "rare",
         desc = "Defeat Hogger in Elwynn Forest.",
         target = 1,
-        statKey = "boss_hogger",
+        statKey = STAT.BOSS_HOGGER,
         rewardSpeciesId = "gnoll",
     },
     {
-        id = "boss_corehound",
+        id = MID.BOSS_COREHOUND,
         name = "Tamer of the Core",
-        category = "Bosses",
+        category = MCAT.BOSSES,
         rarity = "epic",
         desc = "Defeat Magmadar in Molten Core or The Beast in UBRS.",
         target = 1,
-        statKey = "boss_corehound",
+        statKey = STAT.BOSS_COREHOUND,
         rewardSpeciesId = "corehound",
     },
     {
-        id = "boss_onyxia",
+        id = MID.BOSS_ONYXIA,
         name = "More Dots!",
-        category = "Bosses",
+        category = MCAT.BOSSES,
         rarity = "epic",
         desc = "Defeat Onyxia in Onyxia's Lair.",
         target = 1,
-        statKey = "boss_onyxia",
+        statKey = STAT.BOSS_ONYXIA,
         rewardSpeciesId = "onyxian",
     },
     {
-        id = "boss_ragnaros",
+        id = MID.BOSS_RAGNAROS,
         name = "By Fire Be Purged!",
-        category = "Bosses",
+        category = MCAT.BOSSES,
         rarity = "legendary",
         desc = "Defeat Ragnaros in Molten Core.",
         target = 1,
-        statKey = "boss_ragnaros",
+        statKey = STAT.BOSS_RAGNAROS,
         rewardSpeciesId = "firelord",
     },
     -- Additional Secret / Hidden Milestones (#340) — placed before meta-count milestones like The Insane
@@ -938,24 +949,24 @@ end
 ---@return AzerotchiMilestoneDef[]
 function Milestones.ListForSlot(slot)
     local out = {}
-    if slot == "shell" then
+    if slot == SLOT.SHELL then
         for i = 1, #Milestones.CATALOG do
             local c = Milestones.CATALOG[i].cosmetic
-            if c and c.slot == "shell" then
+            if c and c.slot == SLOT.SHELL then
                 out[#out + 1] = Milestones.CATALOG[i]
             end
         end
-    elseif slot == "combat" then
+    elseif slot == SLOT.COMBAT then
         for i = 1, #Milestones.CATALOG do
             local c = Milestones.CATALOG[i].cosmetic
-            if c and (c.slot == "combat" or c.slot == "any") then
+            if c and (c.slot == SLOT.COMBAT or c.slot == SLOT.ANY) then
                 out[#out + 1] = Milestones.CATALOG[i]
             end
         end
     else
         for i = 1, #Milestones.CATALOG do
             local c = Milestones.CATALOG[i].cosmetic
-            if c and (c.slot == "casual" or c.slot == "any" or c.slot == nil) then
+            if c and (c.slot == SLOT.CASUAL or c.slot == SLOT.ANY or c.slot == nil) then
                 out[#out + 1] = Milestones.CATALOG[i]
             end
         end
@@ -1067,7 +1078,7 @@ local function tryAward(milestoneDef, pet, now)
         local bang = (milestoneDef.name:sub(-1) == "!") and "" or "!"
         ns.Store.AddLog(
             pet,
-            "milestone",
+            LOG_CAT.MILESTONE,
             logVerb .. secretPrefix .. "Milestone: " .. coloredName .. bang,
             rewardSummary and ("Unlocked " .. rewardSummary) or milestoneDef.desc,
             ts
@@ -1089,7 +1100,7 @@ local function tryAward(milestoneDef, pet, now)
             ns.Print(pet.name .. " also earned the " .. coloredName .. " milestone!")
         end
         if ns.Events then
-            ns.Events.Emit("OnMilestoneUnlocked", pet, milestoneDef, newlyForAccount, ts)
+            ns.Events.Emit(EV.ON_MILESTONE_UNLOCKED, pet, milestoneDef, newlyForAccount, ts)
         end
     end
     return newlyForChar
@@ -1144,61 +1155,61 @@ function Milestones.RegisterSubscribers()
         Milestones.EvaluateAll(pet, ts)
     end
 
-    E.On("OnQuestComplete", function(pet, ts, questId)
+    E.On(EV.ON_QUEST_COMPLETE, function(pet, ts, questId)
         if pet and ns.Environment and ns.Environment.GetDayNightState then
             local dn = ns.Environment.GetDayNightState()
             if dn and dn.phase == "night" and ns.Store and ns.Store.IncrementPetStat then
-                ns.Store.IncrementPetStat(pet, "nightQuests", 1)
+                ns.Store.IncrementPetStat(pet, STAT.NIGHT_QUESTS, 1)
             end
         end
         if pet and questId == 176 and ns.Store and ns.Store.IncrementPetStat then
             -- Classic quest 176: "Wanted: 'Hogger'"
-            ns.Store.IncrementPetStat(pet, "boss_hogger", 1)
+            ns.Store.IncrementPetStat(pet, STAT.BOSS_HOGGER, 1)
         end
-        bumpAndCheck(pet, "quests", 1, ts)
+        bumpAndCheck(pet, STAT.QUESTS, 1, ts)
     end)
 
-    E.On("OnDungeonClear", function(pet, _, ts)
-        bumpAndCheck(pet, "dungeons", 1, ts)
+    E.On(EV.ON_DUNGEON_CLEAR, function(pet, _, ts)
+        bumpAndCheck(pet, STAT.DUNGEONS, 1, ts)
     end)
 
-    E.On("OnFishCaught", function(pet, ts)
-        bumpAndCheck(pet, "fish", 1, ts)
+    E.On(EV.ON_FISH_CAUGHT, function(pet, ts)
+        bumpAndCheck(pet, STAT.FISH, 1, ts)
     end)
 
-    E.On("OnCraftComplete", function(pet, ts)
-        bumpAndCheck(pet, "crafts", 1, ts)
+    E.On(EV.ON_CRAFT_COMPLETE, function(pet, ts)
+        bumpAndCheck(pet, STAT.CRAFTS, 1, ts)
     end)
 
-    E.On("OnGatherComplete", function(pet, ts)
-        bumpAndCheck(pet, "gathers", 1, ts)
+    E.On(EV.ON_GATHER_COMPLETE, function(pet, ts)
+        bumpAndCheck(pet, STAT.GATHERS, 1, ts)
     end)
 
-    E.On("OnEating", function(pet, ts)
+    E.On(EV.ON_EATING, function(pet, ts)
         if pet and ns.Environment and ns.Environment.GetDayNightState then
             local dn = ns.Environment.GetDayNightState()
             if dn and dn.phase == "night" and ns.Store and ns.Store.IncrementPetStat then
-                ns.Store.IncrementPetStat(pet, "nightMeals", 1)
+                ns.Store.IncrementPetStat(pet, STAT.NIGHT_MEALS, 1)
             end
         end
-        bumpAndCheck(pet, "meals", 1, ts)
+        bumpAndCheck(pet, STAT.MEALS, 1, ts)
     end)
 
-    E.On("OnDrinking", function(pet, ts)
+    E.On(EV.ON_DRINKING, function(pet, ts)
         if pet and ns.Environment and ns.Environment.GetDayNightState then
             local dn = ns.Environment.GetDayNightState()
             if dn and dn.phase == "night" and ns.Store and ns.Store.IncrementPetStat then
-                ns.Store.IncrementPetStat(pet, "nightMeals", 1)
+                ns.Store.IncrementPetStat(pet, STAT.NIGHT_MEALS, 1)
             end
         end
-        bumpAndCheck(pet, "meals", 1, ts)
+        bumpAndCheck(pet, STAT.MEALS, 1, ts)
     end)
 
-    E.On("OnCampfire", function(pet, ts)
-        bumpAndCheck(pet, "campfires", 1, ts)
+    E.On(EV.ON_CAMPFIRE, function(pet, ts)
+        bumpAndCheck(pet, STAT.CAMPFIRES, 1, ts)
     end)
 
-    E.On("OnLevelUp", function(pet, level, ts)
+    E.On(EV.ON_LEVEL_UP, function(pet, level, ts)
         if pet and type(level) == "number" and ns.Store and ns.Store.EnsurePetStats then
             local stats = ns.Store.EnsurePetStats(pet)
             if stats and level > (stats.maxLevel or 0) then
@@ -1208,117 +1219,117 @@ function Milestones.RegisterSubscribers()
         Milestones.EvaluateAll(pet, ts)
     end)
 
-    E.On("OnBackdropDiscovered", function(pet, _, _, ts)
+    E.On(EV.ON_BACKDROP_DISCOVERED, function(pet, _, _, ts)
         Milestones.EvaluateAll(pet, ts)
     end)
 
-    E.On("OnPetEvolved", function(pet, ts)
+    E.On(EV.ON_PET_EVOLVED, function(pet, ts)
         Milestones.EvaluateAll(pet, ts)
     end)
 
-    E.On("OnHolidayActive", function(pet, _, ts)
+    E.On(EV.ON_HOLIDAY_ACTIVE, function(pet, _, ts)
         Milestones.EvaluateAll(pet, ts)
     end)
 
-    E.On("OnCare", function(pet, action, ts)
-        if action == "feed" then
-            bumpAndCheck(pet, "snacks", 1, ts)
-        elseif action == "pet" then
-            bumpAndCheck(pet, "boops", 1, ts)
+    E.On(EV.ON_CARE, function(pet, action, ts)
+        if action == CARE.FEED then
+            bumpAndCheck(pet, STAT.SNACKS, 1, ts)
+        elseif action == CARE.PET then
+            bumpAndCheck(pet, STAT.BOOPS, 1, ts)
         else
             Milestones.EvaluateAll(pet, ts)
         end
     end)
 
-    E.On("OnCareBlocked", function(pet, _, reason, ts)
-        if reason == "stuffed" then
-            bumpAndCheck(pet, "stuffed", 1, ts)
+    E.On(EV.ON_CARE_BLOCKED, function(pet, _, reason, ts)
+        if reason == CARE_BLOCK.STUFFED then
+            bumpAndCheck(pet, STAT.STUFFED, 1, ts)
         end
     end)
 
-    E.On("OnAnnoyed", function(pet, _, ts)
-        bumpAndCheck(pet, "annoyed", 1, ts)
+    E.On(EV.ON_ANNOYED, function(pet, _, ts)
+        bumpAndCheck(pet, STAT.ANNOYED, 1, ts)
     end)
 
-    E.On("OnFalling", function(pet, ts)
-        bumpAndCheck(pet, "falls", 1, ts)
+    E.On(EV.ON_FALLING, function(pet, ts)
+        bumpAndCheck(pet, STAT.FALLS, 1, ts)
     end)
 
-    E.On("OnLanding", function(pet, isTaxi, ts)
+    E.On(EV.ON_LANDING, function(pet, isTaxi, ts)
         if not isTaxi then
-            bumpAndCheck(pet, "glides", 1, ts)
+            bumpAndCheck(pet, STAT.GLIDES, 1, ts)
         end
     end)
 
-    E.On("OnDeath", function(pet, ts)
-        bumpAndCheck(pet, "deaths", 1, ts)
+    E.On(EV.ON_DEATH, function(pet, ts)
+        bumpAndCheck(pet, STAT.DEATHS, 1, ts)
     end)
 
-    E.On("OnFlightStart", function(pet, ts)
-        bumpAndCheck(pet, "transports", 1, ts)
+    E.On(EV.ON_FLIGHT_START, function(pet, ts)
+        bumpAndCheck(pet, STAT.TRANSPORTS, 1, ts)
     end)
 
-    E.On("OnTransportZone", function(pet, _, ts)
-        bumpAndCheck(pet, "transports", 1, ts)
+    E.On(EV.ON_TRANSPORT_ZONE, function(pet, _, ts)
+        bumpAndCheck(pet, STAT.TRANSPORTS, 1, ts)
     end)
 
-    E.On("OnRoamStart", function(pet, ts)
-        bumpAndCheck(pet, "roams", 1, ts)
+    E.On(EV.ON_ROAM_START, function(pet, ts)
+        bumpAndCheck(pet, STAT.ROAMS, 1, ts)
     end)
 
-    E.On("OnPetHatched", function(pet, wasToasty, ts)
+    E.On(EV.ON_PET_HATCHED, function(pet, wasToasty, ts)
         if wasToasty then
-            bumpAndCheck(pet, "toastyHatch", 1, ts)
+            bumpAndCheck(pet, STAT.TOASTY_HATCH, 1, ts)
         else
             Milestones.EvaluateAll(pet, ts)
         end
     end)
 
-    E.On("OnWeatherObserved", function(pet, weatherKind, ts)
+    E.On(EV.ON_WEATHER_OBSERVED, function(pet, weatherKind, ts)
         if weatherKind == "rain" or weatherKind == "snow" or weatherKind == "sandstorm" then
             bumpAndCheck(pet, "weather_" .. weatherKind, 1, ts)
         end
     end)
 
-    E.On("OnHearthstone", function(pet, ts)
-        bumpAndCheck(pet, "hearths", 1, ts)
+    E.On(EV.ON_HEARTHSTONE, function(pet, ts)
+        bumpAndCheck(pet, STAT.HEARTHS, 1, ts)
     end)
 
-    E.On("OnDance", function(pet, ts)
-        bumpAndCheck(pet, "dances", 1, ts)
+    E.On(EV.ON_DANCE, function(pet, ts)
+        bumpAndCheck(pet, STAT.DANCES, 1, ts)
     end)
 
-    E.On("OnReaction", function(reactionId, _, opts)
+    E.On(EV.ON_REACTION, function(reactionId, _, opts)
         local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
         if not pet then return end
         local ts = type(opts) == "table" and opts.now or nil
         if reactionId == "dance" and not (type(opts) == "table" and opts.persistent) then
-            bumpAndCheck(pet, "dances", 1, ts)
+            bumpAndCheck(pet, STAT.DANCES, 1, ts)
         end
     end)
 
-    E.On("OnBossKill", function(pet, bossName, ts, encounterId)
+    E.On(EV.ON_BOSS_KILL, function(pet, bossName, ts, encounterId)
         if pet and ns.Store and ns.Store.IncrementPetStat then
             local lower = (type(bossName) == "string") and string.lower(bossName) or ""
             if string.find(lower, "hogger", 1, true) then
-                ns.Store.IncrementPetStat(pet, "boss_hogger", 1)
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_HOGGER, 1)
             elseif encounterId == 664 or encounterId == 274 or string.find(lower, "magmadar", 1, true) or string.find(lower, "the beast", 1, true) then
-                ns.Store.IncrementPetStat(pet, "boss_corehound", 1)
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_COREHOUND, 1)
             elseif encounterId == 1084 or string.find(lower, "onyxia", 1, true) then
-                ns.Store.IncrementPetStat(pet, "boss_onyxia", 1)
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_ONYXIA, 1)
             elseif encounterId == 672 or string.find(lower, "ragnaros", 1, true) then
-                ns.Store.IncrementPetStat(pet, "boss_ragnaros", 1)
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_RAGNAROS, 1)
             end
         end
-        bumpAndCheck(pet, "bosses", 1, ts)
+        bumpAndCheck(pet, STAT.BOSSES, 1, ts)
     end)
 
-    E.On("OnCombatEnd", function(ts)
+    E.On(EV.ON_COMBAT_END, function(ts)
         local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
-        if not pet or pet.stage == "egg" then
+        if not pet or pet.stage == STAGE.EGG then
             return
         end
-        local loadout = ns.Hooks and ns.Hooks.GetCombatLoadout and ns.Hooks.GetCombatLoadout() or "combat_twohand"
+        local loadout = ns.Hooks and ns.Hooks.GetCombatLoadout and ns.Hooks.GetCombatLoadout() or STAT.COMBAT_TWOHAND
         bumpAndCheck(pet, loadout, 1, ts)
     end)
 end

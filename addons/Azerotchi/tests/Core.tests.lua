@@ -869,6 +869,42 @@ return function(T)
                 ns.Hooks.IsInCombat = origIsInCombat
             end,
         },
+        {
+            name = "Constants tables define unique non-empty values that resolve to real milestones and rarities (#412)",
+            fn = function()
+                local ns = loadAzerotchi()
+                local C = ns.C
+                T.assertNotNil(C, "ns.C constants table loaded")
+
+                local groups = {
+                    "EVENT", "STAGE", "MOOD", "CARE", "CARE_BLOCK",
+                    "CARE_DISABLED_REASON", "CONTAIN_REASON", "SLOT",
+                    "HUB_TAB", "RARITY", "MILESTONE_CATEGORY", "MILESTONE_ID",
+                    "LOG_CATEGORY", "STAT",
+                }
+                for _, gName in ipairs(groups) do
+                    local tbl = C[gName]
+                    T.assertEqual(type(tbl), "table", "C." .. gName .. " is a table")
+                    local seen = {}
+                    local count = 0
+                    for k, v in pairs(tbl) do
+                        count = count + 1
+                        T.assertEqual(type(v), "string", "C." .. gName .. "." .. k .. " is a string")
+                        T.assertTrue(v ~= "", "C." .. gName .. "." .. k .. " is non-empty")
+                        T.assertFalse(seen[v], "C." .. gName .. " has no duplicate value '" .. v .. "'")
+                        seen[v] = true
+                    end
+                    T.assertTrue(count > 0, "C." .. gName .. " is non-empty")
+                end
+
+                for k, id in pairs(C.MILESTONE_ID) do
+                    T.assertNotNil(ns.Milestones.Get(id), "C.MILESTONE_ID." .. k .. " ('" .. id .. "') resolves to a real milestone")
+                end
+                for k, r in pairs(C.RARITY) do
+                    T.assertNotNil(ns.Milestones.RARITIES[r], "C.RARITY." .. k .. " ('" .. r .. "') resolves to a real rarity")
+                end
+            end,
+        },
     })
 
 end

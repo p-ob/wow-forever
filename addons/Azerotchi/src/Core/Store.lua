@@ -1,6 +1,10 @@
 ---@type string, AzerotchiNS
 local _, ns = ...
 
+local C = ns.C
+local EV = C.EVENT
+local SLOT = C.SLOT
+
 ---@type AzerotchiStoreModule
 ---@diagnostic disable-next-line: missing-fields
 local Store = {}
@@ -760,7 +764,7 @@ function Store.ReleasePet(petId, now, charKey)
     end
 
     if ns.Events then
-        ns.Events.Emit("OnPetReleased", pet, ts)
+        ns.Events.Emit(EV.ON_PET_RELEASED, pet, ts)
     end
     if wasActiveOnKey and ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
         ns.RoamUI.Contain("release")
@@ -1240,7 +1244,7 @@ function Store.SetEquippedCosmetic(cosmeticId, pet)
     end
     if cosmeticId == nil or cosmeticId == "" then
         target.equippedCosmetic = nil
-        if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "casual", nil) end
+        if ns.Events then ns.Events.Emit(EV.ON_COSMETIC_CHANGED, target, SLOT.CASUAL, nil) end
         if ns.ShellUI then ns.ShellUI.Refresh() end
         if ns.RoamUI then ns.RoamUI.Refresh() end
         return true
@@ -1253,7 +1257,7 @@ function Store.SetEquippedCosmetic(cosmeticId, pet)
         return false
     end
     target.equippedCosmetic = cosmeticId
-    if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "casual", cosmeticId) end
+    if ns.Events then ns.Events.Emit(EV.ON_COSMETIC_CHANGED, target, SLOT.CASUAL, cosmeticId) end
     if ns.ShellUI then ns.ShellUI.Refresh() end
     if ns.RoamUI then ns.RoamUI.Refresh() end
     return true
@@ -1302,7 +1306,7 @@ function Store.SetEquippedCombatCosmetic(choice, pet)
         end
         target.equippedCombatCosmetic = choice
     end
-    if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "combat", target.equippedCombatCosmetic) end
+    if ns.Events then ns.Events.Emit(EV.ON_COSMETIC_CHANGED, target, SLOT.COMBAT, target.equippedCombatCosmetic) end
     if ns.Hooks and ns.Hooks.SyncPersistentReaction then
         ns.Hooks.SyncPersistentReaction()
     end
@@ -1356,7 +1360,7 @@ function Store.SetEquippedShellFinish(finishId, pet)
         return false
     end
     target.equippedShellFinish = nextId
-    if ns.Events then ns.Events.Emit("OnCosmeticChanged", target, "shell", nextId) end
+    if ns.Events then ns.Events.Emit(EV.ON_COSMETIC_CHANGED, target, SLOT.SHELL, nextId) end
     if ns.ShellUI then ns.ShellUI.Refresh() end
     return true
 end
