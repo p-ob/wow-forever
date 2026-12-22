@@ -248,7 +248,7 @@ end
 ---@return any jewelBtn
 local function createStatusJewel(parent, x, y)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(18, 18)
+    btn:SetSize(22, 11)
     btn:SetPoint("CENTER", parent, "CENTER", x, y)
     if btn.RegisterForClicks then
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -259,19 +259,19 @@ local function createStatusJewel(parent, x, y)
     border:SetColorTexture(0.72, 0.54, 0.22, 0.98)
 
     local bg = btn:CreateTexture(nil, "BORDER")
-    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
-    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
     bg:SetColorTexture(0.09, 0.07, 0.055, 0.96)
 
     local fill = btn:CreateTexture(nil, "ARTWORK")
-    fill:SetPoint("TOPLEFT", btn, "TOPLEFT", 3, -3)
-    fill:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 3)
+    fill:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
+    fill:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
     fill:SetColorTexture(0.32, 0.88, 0.52, 0.98)
 
     local glint = btn:CreateTexture(nil, "OVERLAY")
-    glint:SetSize(4, 4)
-    glint:SetPoint("TOPLEFT", fill, "TOPLEFT", 2, -2)
-    glint:SetColorTexture(0.92, 1.0, 0.95, 0.82)
+    glint:SetSize(12, 2)
+    glint:SetPoint("TOPLEFT", fill, "TOPLEFT", 2, -1)
+    glint:SetColorTexture(0.92, 1.0, 0.95, 0.78)
 
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(fill)
@@ -753,6 +753,10 @@ end
 local function buildShellFrame()
     local f = CreateFrame("Frame", "AzerotchiShellFrame", UIParent)
     f:SetSize(SHELL_SIZE, SHELL_SIZE)
+    if f.SetHitRectInsets then
+        -- Trim transparent padding around the sculpted egg so nearby buffs/quest tracker aren't blocked (#425)
+        f:SetHitRectInsets(28, 28, 30, 14)
+    end
     applySavedPosition(f)
     makeDraggable(f)
     f:SetScript("OnMouseUp", function(self, button)

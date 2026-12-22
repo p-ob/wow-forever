@@ -13,11 +13,13 @@ local cards = {}
 
 -- Left-pane Shell Finish elements
 local shellPreviewTex = nil
+local shellPreviewBgTex = nil
+local shellPreviewPetTex = nil
 local shellNameFS = nil
 local shellRows = {}
 
 local CARD_W = 112
-local CARD_H = 88
+local CARD_H = 96
 local CARD_GAP_X = 9
 local CARD_GAP_Y = 9
 
@@ -80,16 +82,25 @@ local function buildFrame(parent)
     previewBox:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -30)
     ns.ThemeUI.ApplyCardChrome(previewBox, false)
 
-    shellPreviewTex = previewBox:CreateTexture(nil, "ARTWORK")
-    shellPreviewTex:SetSize(118, 118)
-    shellPreviewTex:SetPoint("CENTER", previewBox, "CENTER", 0, 8)
+    shellPreviewTex = previewBox:CreateTexture(nil, "ARTWORK", nil, 0)
+    shellPreviewTex:SetSize(124, 124)
+    shellPreviewTex:SetPoint("CENTER", previewBox, "CENTER", 0, 9)
     f._shellPreviewTex = shellPreviewTex
 
-    local plateBg = previewBox:CreateTexture(nil, "ARTWORK")
+    -- Live backdrop & companion rendered inside the 3D preview shell's LCD cavity (#425)
+    shellPreviewBgTex = previewBox:CreateTexture(nil, "ARTWORK", nil, 1)
+    shellPreviewBgTex:SetSize(58, 46)
+    shellPreviewBgTex:SetPoint("CENTER", shellPreviewTex, "CENTER", 0, 1)
+
+    shellPreviewPetTex = previewBox:CreateTexture(nil, "OVERLAY", nil, 0)
+    shellPreviewPetTex:SetSize(30, 30)
+    shellPreviewPetTex:SetPoint("CENTER", shellPreviewBgTex, "CENTER", 0, 1)
+
+    local plateBg = previewBox:CreateTexture(nil, "ARTWORK", nil, 2)
     plateBg:SetPoint("BOTTOMLEFT", previewBox, "BOTTOMLEFT", 2, 2)
     plateBg:SetPoint("BOTTOMRIGHT", previewBox, "BOTTOMRIGHT", -2, 2)
     plateBg:SetHeight(20)
-    plateBg:SetColorTexture(0.06, 0.07, 0.10, 0.82)
+    ns.ThemeUI.ApplyVerticalGradient(plateBg, { 0.14, 0.11, 0.085, 0.92 }, { 0.07, 0.055, 0.045, 0.96 })
 
     shellNameFS = previewBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     shellNameFS:SetPoint("LEFT", plateBg, "LEFT", 8, 0)
@@ -116,17 +127,29 @@ local function buildFrame(parent)
         local icon = btn:CreateTexture(nil, "ARTWORK")
         icon:SetSize(28, 28)
         icon:SetPoint("LEFT", btn, "LEFT", 6, 0)
-        icon:SetTexture(sf.texture, "CLAMP", "CLAMP", "NEAREST")
+        icon:SetTexture(sf.texture, "CLAMP", "CLAMP", "LINEAR")
 
         local nameFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        nameFS:SetPoint("TOPLEFT", btn, "TOPLEFT", 40, -6)
-        nameFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -6, -6)
+        nameFS:SetPoint("TOPLEFT", btn, "TOPLEFT", 40, -5)
+        nameFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -6, -5)
         nameFS:SetJustifyH("LEFT")
         nameFS:SetText(sf.name)
 
+        local progBg = btn:CreateTexture(nil, "ARTWORK", nil, 0)
+        progBg:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 40, 6)
+        progBg:SetSize(84, 5)
+        progBg:SetColorTexture(0.06, 0.05, 0.04, 0.92)
+        progBg:Hide()
+
+        local progFill = btn:CreateTexture(nil, "ARTWORK", nil, 1)
+        progFill:SetPoint("LEFT", progBg, "LEFT", 0, 0)
+        progFill:SetSize(1, 5)
+        progFill:SetColorTexture(0.76, 0.58, 0.24, 0.95)
+        progFill:Hide()
+
         local statusFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        statusFS:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 40, 5)
-        statusFS:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -6, 5)
+        statusFS:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 40, 4)
+        statusFS:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -6, 4)
         statusFS:SetJustifyH("LEFT")
         statusFS:SetText("")
 
@@ -165,6 +188,8 @@ local function buildFrame(parent)
             icon = icon,
             nameFS = nameFS,
             statusFS = statusFS,
+            progBg = progBg,
+            progFill = progFill,
         }
     end
     f._shellRows = shellRows
@@ -174,17 +199,17 @@ local function buildFrame(parent)
     sceneryTitleFS:SetPoint("TOPLEFT", f, "TOPLEFT", 230, -8)
     sceneryTitleFS:SetText("Travel Scenery")
 
-    autoBtn = ns.ThemeUI.CreateButton(f, 354, 24, "Auto (Follow Current Map)", "primary", function()
+    autoBtn = ns.ThemeUI.CreateButton(f, 162, 22, "Auto (Current Map)", "tab", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         ns.Store.SetBackdropMode("auto")
         BackdropUI.Refresh()
     end)
-    autoBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 230, -30)
+    autoBtn:SetPoint("TOPRIGHT", f, "TOPLEFT", 584, -4)
     f._autoBtn = autoBtn
 
     local catalog = ns.Assets.BACKDROP_CATALOG or {}
     local startX = 230
-    local startY = -64
+    local startY = -36
 
     cards = {}
     for i = 1, #catalog do
@@ -196,21 +221,22 @@ local function buildFrame(parent)
         btn:SetSize(CARD_W, CARD_H)
         btn:SetPoint("TOPLEFT", f, "TOPLEFT", startX + col * (CARD_W + CARD_GAP_X), startY - row * (CARD_H + CARD_GAP_Y))
 
-        local border = btn:CreateTexture(nil, "BACKGROUND")
-        border:SetAllPoints()
-        border:SetColorTexture(0.35, 0.27, 0.16, 1)
+        local bg, border = ns.ThemeUI.ApplyCardChrome(btn, false)
+        local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints(bg)
+        hl:SetColorTexture(0.96, 0.80, 0.38, 0.14)
 
-        local bg = btn:CreateTexture(nil, "BORDER")
-        bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
-        bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
-        bg:SetColorTexture(0.08, 0.07, 0.06, 1)
-
-        local preview = btn:CreateTexture(nil, "ARTWORK")
+        local preview = btn:CreateTexture(nil, "ARTWORK", nil, 1)
         preview:SetPoint("TOPLEFT", btn, "TOPLEFT", 3, -3)
-        preview:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 18)
+        preview:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 20)
         local bTex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(info.id)
         preview:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
         preview:SetTexCoord(u1, u2, v1, v2)
+
+        local lockBadge = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        lockBadge:SetPoint("CENTER", preview, "CENTER", 0, 0)
+        lockBadge:SetText("|cff9b8b72???|r")
+        lockBadge:Hide()
 
         local label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 4, 4)
@@ -247,6 +273,7 @@ local function buildFrame(parent)
             btn = btn,
             border = border,
             preview = preview,
+            lockBadge = lockBadge,
             label = label,
         }
     end
@@ -285,7 +312,36 @@ function BackdropUI.Refresh()
     local curFinishDef = ns.Assets.GetShellFinishDef(curFinishId)
 
     if shellPreviewTex then
-        shellPreviewTex:SetTexture(curFinishDef.texture, "CLAMP", "CLAMP", "NEAREST")
+        shellPreviewTex:SetTexture(curFinishDef.texture, "CLAMP", "CLAMP", "LINEAR")
+    end
+    if shellPreviewBgTex then
+        local mode = ns.Store.GetBackdropMode()
+        local previewBgId = (mode ~= "auto" and mode) or (ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest"
+        local bTex, bu1, bu2, bv1, bv2 = ns.Assets.GetBackdropTexCoords(previewBgId)
+        if bTex then
+            shellPreviewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
+            shellPreviewBgTex:SetTexCoord(bu1, bu2, bv1, bv2)
+            shellPreviewBgTex:Show()
+        end
+    end
+    if shellPreviewPetTex then
+        if pet then
+            local pTex, pu1, pu2, pv1, pv2
+            if pet.stage == "egg" then
+                pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetEggTexCoords(pet.species, 0)
+            else
+                pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetPetTexCoords(pet.species, pet.stage == "adult" and "adult" or "baby", "idle", 0, false)
+            end
+            if pTex then
+                shellPreviewPetTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                shellPreviewPetTex:SetTexCoord(pu1, pu2, pv1, pv2)
+                shellPreviewPetTex:Show()
+            else
+                shellPreviewPetTex:Hide()
+            end
+        else
+            shellPreviewPetTex:Hide()
+        end
     end
     if shellNameFS then
         shellNameFS:SetText("|cffffe270" .. curFinishDef.name .. "|r")
@@ -299,29 +355,47 @@ function BackdropUI.Refresh()
         if unlocked then
             if r.icon.SetVertexColor then r.icon:SetVertexColor(1, 1, 1, 1) end
             r.icon:SetAlpha(1.0)
+            if r.progBg then r.progBg:Hide() end
+            if r.progFill then r.progFill:Hide() end
             local nameColor = (rar and rar.hex) or "ffffe270"
             r.nameFS:SetText("|c" .. nameColor .. r.def.name .. "|r")
+            r.statusFS:ClearAllPoints()
+            r.statusFS:SetPoint("BOTTOMLEFT", r.btn, "BOTTOMLEFT", 40, 4)
+            r.statusFS:SetPoint("BOTTOMRIGHT", r.btn, "BOTTOMRIGHT", -6, 4)
+            r.statusFS:SetJustifyH("LEFT")
             if active then
-                r.statusFS:SetText("|cff6ee87a[Active]|r")
-                r.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                r.statusFS:SetText("|cff6ee87aEquipped|r")
+                ns.ThemeUI.ApplyVerticalGradient(r.bg, { 0.27, 0.20, 0.125, 0.98 }, { 0.17, 0.125, 0.08, 0.98 })
                 r.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
             else
-                r.statusFS:SetText("")
-                r.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+                r.statusFS:SetText("|cff9a8c78Click to equip|r")
+                ns.ThemeUI.ApplyVerticalGradient(r.bg, P.cardBgTop, P.cardBgBot)
                 r.border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.88)
             end
         else
-            if r.icon.SetVertexColor then r.icon:SetVertexColor(0.22, 0.22, 0.25, 1) end
-            r.icon:SetAlpha(0.55)
-            r.nameFS:SetText("|cff888888" .. r.def.name .. "|r")
+            if r.icon.SetVertexColor then r.icon:SetVertexColor(0.28, 0.28, 0.32, 1) end
+            r.icon:SetAlpha(0.62)
+            r.nameFS:SetText("|cff968c7e" .. r.def.name .. "|r")
             if msDef then
                 local cur, target = ns.Milestones.GetProgress(msDef, pet)
-                r.statusFS:SetText("|cff777777" .. tostring(cur) .. " / " .. tostring(target) .. " • " .. msDef.name .. "|r")
+                local frac = (target and target > 0) and math.max(0, math.min(1, cur / target)) or 0
+                if r.progBg and r.progFill then
+                    r.progBg:Show()
+                    r.progFill:SetWidth(math.max(1, math.floor(84 * frac + 0.5)))
+                    r.progFill:Show()
+                end
+                r.statusFS:ClearAllPoints()
+                r.statusFS:SetPoint("BOTTOMLEFT", r.btn, "BOTTOMLEFT", 130, 3)
+                r.statusFS:SetPoint("BOTTOMRIGHT", r.btn, "BOTTOMRIGHT", -6, 3)
+                r.statusFS:SetJustifyH("RIGHT")
+                r.statusFS:SetText("|cff9a8c78" .. tostring(cur) .. " / " .. tostring(target) .. "|r")
             else
+                if r.progBg then r.progBg:Hide() end
+                if r.progFill then r.progFill:Hide() end
                 r.statusFS:SetText("|cff777777Locked|r")
             end
-            r.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.78)
-            r.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.75)
+            ns.ThemeUI.ApplyVerticalGradient(r.bg, { 0.12, 0.098, 0.08, 0.84 }, { 0.085, 0.068, 0.056, 0.84 })
+            r.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.70)
         end
     end
 
@@ -332,9 +406,13 @@ function BackdropUI.Refresh()
         sceneryTitleFS:SetText("Travel Scenery (" .. tostring(discovered) .. " / " .. tostring(total) .. ")")
     end
     if autoBtn then
-        local autoText = (mode == "auto")
-            and "|cffffe270Auto (Follow Current Map) — Active|r"
-            or "Auto (Follow Current Map)"
+        local isAuto = (mode == "auto")
+        if autoBtn.SetTabActive then
+            autoBtn:SetTabActive(isAuto)
+        end
+        local autoText = isAuto
+            and "|cffffe270Auto (Map) • Active|r"
+            or "Auto (Follow Map)"
         if autoBtn._txt then
             autoBtn._txt:SetText(autoText)
         elseif autoBtn.SetText then
@@ -351,19 +429,21 @@ function BackdropUI.Refresh()
                 c.preview:SetVertexColor(1, 1, 1, 1)
             end
             c.preview:SetAlpha(1.0)
+            if c.lockBadge then c.lockBadge:Hide() end
             c.label:SetText(pinned and ("|cffffe270" .. c.info.name .. "|r") or c.info.name)
             if pinned then
-                c.border:SetColorTexture(0.92, 0.74, 0.28, 1)
+                c.border:SetColorTexture(0.95, 0.80, 0.34, 1)
             else
-                c.border:SetColorTexture(0.45, 0.35, 0.20, 1)
+                c.border:SetColorTexture(0.48, 0.37, 0.21, 0.95)
             end
         else
             if c.preview.SetVertexColor then
-                c.preview:SetVertexColor(0.14, 0.14, 0.16, 1)
+                c.preview:SetVertexColor(0.26, 0.23, 0.20, 1)
             end
-            c.preview:SetAlpha(0.55)
-            c.label:SetText("|cff888888???|r")
-            c.border:SetColorTexture(0.22, 0.19, 0.16, 1)
+            c.preview:SetAlpha(0.32)
+            if c.lockBadge then c.lockBadge:Show() end
+            c.label:SetText("|cff8c7e6aUndiscovered|r")
+            c.border:SetColorTexture(0.28, 0.23, 0.17, 0.85)
         end
     end
 end

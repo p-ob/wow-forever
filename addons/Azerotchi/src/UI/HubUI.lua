@@ -150,21 +150,34 @@ local function createVerticalIconTab(parent, td, index)
     border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.95)
 
     local bg = btn:CreateTexture(nil, "BORDER")
-    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -2)
+    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -2)
     bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
-    bg:SetColorTexture(P.tabInactiveBg[1], P.tabInactiveBg[2], P.tabInactiveBg[3], P.tabInactiveBg[4])
+    ns.ThemeUI.ApplyVerticalGradient(bg, P.tabInactiveTop, P.tabInactiveBot)
+
+    -- Left recess shadow seam on inactive tabs; hidden when active so active tab bridges cleanly into frame
+    local seam = btn:CreateTexture(nil, "ARTWORK", nil, 0)
+    seam:SetPoint("TOPLEFT", bg, "TOPLEFT", 0, 0)
+    seam:SetPoint("BOTTOMLEFT", bg, "BOTTOMLEFT", 0, 0)
+    seam:SetWidth(3)
+    seam:SetColorTexture(0.02, 0.015, 0.015, 0.58)
+
+    local topSheen = btn:CreateTexture(nil, "ARTWORK", nil, 1)
+    topSheen:SetPoint("TOPLEFT", bg, "TOPLEFT", 0, 0)
+    topSheen:SetPoint("TOPRIGHT", bg, "TOPRIGHT", 0, 0)
+    topSheen:SetHeight(1)
+    topSheen:SetColorTexture(1.0, 0.88, 0.56, 0.25)
 
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(bg)
     hl:SetColorTexture(0.96, 0.80, 0.38, 0.22)
 
-    local icon = btn:CreateTexture(nil, "ARTWORK")
+    local icon = btn:CreateTexture(nil, "ARTWORK", nil, 2)
     icon:SetSize(26, 26)
     icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
     if td.iconKind == "shell" then
         local sf = ns.Assets and ns.Assets.GetShellFinishDef and ns.Assets.GetShellFinishDef("bronze") or nil
         if sf and sf.texture then
-            icon:SetTexture(sf.texture, "CLAMP", "CLAMP", "NEAREST")
+            icon:SetTexture(sf.texture, "CLAMP", "CLAMP", "LINEAR")
         end
     elseif td.iconKind == "overlay" and td.iconId and ns.Assets and ns.Assets.GetOverlayTexCoords then
         local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(td.iconId)
@@ -176,17 +189,20 @@ local function createVerticalIconTab(parent, td, index)
 
     btn._border = border
     btn._bg = bg
+    btn._seam = seam
     btn._icon = icon
     btn._tabId = td.id
 
     btn.SetTabActive = function(self, active)
         if active then
             self._border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
-            self._bg:SetColorTexture(P.tabActiveBg[1], P.tabActiveBg[2], P.tabActiveBg[3], P.tabActiveBg[4])
+            ns.ThemeUI.ApplyVerticalGradient(self._bg, P.tabActiveTop, P.tabActiveBot)
+            if self._seam then self._seam:Hide() end
             if self._icon and self._icon.SetAlpha then self._icon:SetAlpha(1.0) end
         else
             self._border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.90)
-            self._bg:SetColorTexture(P.tabInactiveBg[1], P.tabInactiveBg[2], P.tabInactiveBg[3], P.tabInactiveBg[4])
+            ns.ThemeUI.ApplyVerticalGradient(self._bg, P.tabInactiveTop, P.tabInactiveBot)
+            if self._seam then self._seam:Show() end
             if self._icon and self._icon.SetAlpha then self._icon:SetAlpha(0.62) end
         end
     end
