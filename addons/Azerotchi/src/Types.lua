@@ -272,6 +272,7 @@ AzerotchiDB = nil
 ---@field SCHEMA_VERSION integer
 ---@field MAX_LOG_ENTRIES integer
 ---@field MAX_NAME_LENGTH integer
+---@field MAX_PETS_PER_CHAR integer
 ---@field DAYCARE_RECOVERY_PER_HOUR number
 ---@field Now fun(): number
 ---@field GetCharKey fun(): string

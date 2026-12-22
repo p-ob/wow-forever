@@ -375,6 +375,63 @@ return function(T)
                 T.assertEqual(ns.Store.ListReleasedPets()[1].name, "Pip", "memorial remembers Pip")
             end,
         },
+        {
+            name = "caps each character at 3 companions (1 Active + 2 Daycare) while keeping alts independent (#362)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 25000, playerName = "Aeloria", realmName = "Forever" })
+                T.assertEqual(ns.Store.MAX_PETS_PER_CHAR, 3, "MAX_PETS_PER_CHAR is 3")
+
+                local a1 = ns.Store.AdoptEgg("gryphon", "Sky", 25000, "Aeloria-Forever")
+                local a2 = ns.Store.AdoptEgg("murloc", "Murky", 25010, "Aeloria-Forever")
+                local a3 = ns.Store.AdoptEgg("whelpling", "Ember", 25020, "Aeloria-Forever")
+                T.assertNotNil(a1 and a2 and a3, "character can adopt 3 companions (1 Active + 2 Daycare)")
+                T.assertEqual(#ns.Store.ListPets("Aeloria-Forever"), 3, "Aeloria has 3 companions")
+                T.assertTrue(ns.Store.IsPetInDaycare(a1.id) and ns.Store.IsPetInDaycare(a2.id), "first 2 rest in Daycare")
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever").id, a3.id, "3rd companion is Active")
+
+                -- Adopting a 4th on the same character is rejected cleanly with "full"
+                local blocked, err, errMsg = ns.Store.AdoptEgg("wolf", "Fang", 25030, "Aeloria-Forever")
+                T.assertEqual(blocked, nil, "4th companion on same character rejected")
+                T.assertEqual(err, "full", "rejection reason is 'full'")
+                T.assertTrue(type(errMsg) == "string" and string.find(errMsg, "3 companions", 1, true) ~= nil, "clear error message")
+                T.assertEqual(#ns.Store.ListPets("Aeloria-Forever"), 3, "roster unchanged at 3")
+                T.assertEqual(ns.Store.GetActivePet("Aeloria-Forever").id, a3.id, "active pet untouched on rejection")
+
+                -- AdoptionUI shows full notice and disables Adopt button when at 3/3
+                ns.AdoptionUI.Show()
+                local af = env.frames["AzerotchiAdoptionFrame"]
+                T.assertTrue(string.find(af._nameErrorFS.text or "", "3 / 3", 1, true) ~= nil, "AdoptionUI shows 3/3 full warning")
+                T.assertTrue(string.find(af._adoptBtn._txt.text or "", "Slots Full", 1, true) ~= nil, "Adopt button shows Slots Full")
+                ns.AdoptionUI.Hide()
+
+                -- Daycare header reflects 3 / 3 Companions
+                ns.MenagerieUI.Show()
+                local mf = env.frames["AzerotchiMenagerieFrame"]
+                T.assertTrue(string.find(mf._adoptBtn._txt.text or "", "Slots Full", 1, true) ~= nil, "Daycare Adopt button shows Slots Full")
+                ns.MenagerieUI.Hide()
+
+                -- A different character on the same account independently gets their own 3 slots
+                local b1 = ns.Store.AdoptEgg("wolf", "Fang", 25040, "Thrall-Forever")
+                local b2 = ns.Store.AdoptEgg("wyvern", "Zephyr", 25050, "Thrall-Forever")
+                local b3 = ns.Store.AdoptEgg("raptor", "Snap", 25060, "Thrall-Forever")
+                T.assertNotNil(b1 and b2 and b3, "alt character independently gets 3 slots")
+                T.assertEqual(#ns.Store.ListPets("Thrall-Forever"), 3, "Thrall has 3 companions")
+                T.assertEqual(#ns.Store.ListAccountPets(), 6, "account-wide total is uncapped (6 across 2 characters)")
+                local b4, bErr = ns.Store.AdoptEgg("moonkin", "Hooty", 25070, "Thrall-Forever")
+                T.assertEqual(b4, nil, "alt is also capped at 3")
+                T.assertEqual(bErr, "full", "alt 4th adoption returns 'full'")
+
+                -- Releasing 1 companion while AdoptionUI is open live-refreshes the Adopt button and notice
+                ns.AdoptionUI.Show()
+                T.assertTrue((ns.Store.ReleasePet(a1.id, 25080, "Aeloria-Forever")), "released 1 Daycare companion")
+                T.assertEqual(#ns.Store.ListPets("Aeloria-Forever"), 2, "Aeloria now at 2/3")
+                T.assertTrue(string.find(af._adoptBtn._txt.text or "", "Adopt ", 1, true) ~= nil, "open AdoptionUI live-refreshes Adopt button on OnPetReleased")
+                ns.AdoptionUI.Hide()
+                local a4 = ns.Store.AdoptEgg("moonkin", "Hooty", 25090, "Aeloria-Forever")
+                T.assertNotNil(a4, "adopting succeeds once a slot is freed")
+                T.assertEqual(#ns.Store.ListPets("Aeloria-Forever"), 3, "Aeloria back at 3/3")
+            end,
+        },
     })
 
     T.suite("Azerotchi Slash Commands", {

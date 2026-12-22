@@ -166,10 +166,18 @@ local function setNameError(msg)
     if not nameErrorFS then
         return
     end
+    local maxPerChar = (ns.Store and ns.Store.MAX_PETS_PER_CHAR) or 3
+    local ownCount = (ns.Store and ns.Store.ListPets) and #ns.Store.ListPets() or 0
+    local isRosterFull = (ownCount >= maxPerChar)
     if type(msg) == "string" and msg ~= "" then
         nameErrorFS:SetText(msg)
         if nameErrorFS.SetTextColor then
             nameErrorFS:SetTextColor(1.0, 0.42, 0.38, 1.0)
+        end
+    elseif isRosterFull then
+        nameErrorFS:SetText("Your " .. tostring(maxPerChar) .. " / " .. tostring(maxPerChar) .. " companion slots are full. Let one go in Daycare first.")
+        if nameErrorFS.SetTextColor then
+            nameErrorFS:SetTextColor(1.0, 0.45, 0.40, 1.0)
         end
     else
         local active = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
@@ -453,6 +461,12 @@ function AdoptionUI.Init()
                 AdoptionUI.Refresh()
             end
         end)
+        ns.Events.On("OnPetReleased", function()
+            if frame and frame:IsShown() then
+                setNameError(nil)
+                AdoptionUI.Refresh()
+            end
+        end)
     end
 
     frame:Hide()
@@ -604,7 +618,18 @@ function AdoptionUI.Refresh()
     end
 
     if adoptBtn and selectedItem then
-        if selectedItem.unlocked == false then
+        local maxPerChar = (ns.Store and ns.Store.MAX_PETS_PER_CHAR) or 3
+        local ownCount = (ns.Store and ns.Store.ListPets) and #ns.Store.ListPets() or 0
+        if ownCount >= maxPerChar then
+            local fullLabel = "Slots Full (" .. tostring(ownCount) .. "/" .. tostring(maxPerChar) .. ") — Release in Daycare"
+            if adoptBtn._txt then
+                adoptBtn._txt:SetText(fullLabel)
+            elseif adoptBtn.SetText then
+                adoptBtn:SetText(fullLabel)
+            end
+            if adoptBtn.Disable then adoptBtn:Disable() end
+            if adoptBtn.SetAlpha then adoptBtn:SetAlpha(0.55) end
+        elseif selectedItem.unlocked == false then
             local lockLabel = "Locked — " .. (selectedItem.unlockHint or "Earn Milestone")
             if adoptBtn._txt then
                 adoptBtn._txt:SetText(lockLabel)
