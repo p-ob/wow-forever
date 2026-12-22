@@ -363,7 +363,7 @@ function Animator.Create(opts)
         local bx = baseX or 0
         local by = baseY or 0
         if petTex then
-            petTex:SetTexture(snap.texture)
+            petTex:SetTexture(snap.texture, "CLAMP", "CLAMP", "NEAREST")
             petTex:SetTexCoord(snap.u1, snap.u2, snap.v1, snap.v2)
             if petTex.SetVertexColor then
                 if snap.tint then
@@ -379,7 +379,7 @@ function Animator.Create(opts)
         end
         if overlayTex then
             if snap.overlayTexture then
-                overlayTex:SetTexture(snap.overlayTexture)
+                overlayTex:SetTexture(snap.overlayTexture, "CLAMP", "CLAMP", "NEAREST")
                 overlayTex:SetTexCoord(snap.ou1, snap.ou2, snap.ov1, snap.ov2)
                 if overlayTex.SetSize then
                     local sz = snap.overlaySize or defaultOverlaySize or 26

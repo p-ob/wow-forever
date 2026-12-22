@@ -41,7 +41,6 @@ local shellPortal = nil
 local PORTAL_DURATION = 0.55
 local emptyAdoptBtn = nil
 local nameText = nil
-local stageText = nil
 local growthBarFill = nil
 local pipFullness = nil
 local pipEnergy = nil
@@ -601,7 +600,7 @@ local function buildShellFrame()
 
     shellTex = f:CreateTexture(nil, "BACKGROUND")
     shellTex:SetAllPoints(f)
-    shellTex:SetTexture(ns.Assets.TEXTURES.shell)
+    shellTex:SetTexture(ns.Assets.TEXTURES.shell, "CLAMP", "CLAMP", "NEAREST")
     f._shellTex = shellTex
 
     -- Recessed pixel screen container
@@ -615,7 +614,7 @@ local function buildShellFrame()
     skyRenderer = ns.SkyRenderer.Create(screen, screenBgTex, SCREEN_W, SCREEN_H)
 
     petTex = screen:CreateTexture(nil, "ARTWORK")
-    petTex:SetSize(56, 56)
+    petTex:SetSize(64, 64)
     petTex:SetPoint("CENTER", screen, "CENTER", 0, 2)
 
     portalTex = screen:CreateTexture(nil, "BORDER")
@@ -664,13 +663,10 @@ local function buildShellFrame()
 
     nameText = screen:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     nameText:SetPoint("BOTTOMLEFT", screen, "BOTTOMLEFT", 4, 4)
-    nameText:SetJustifyH("LEFT")
+    nameText:SetPoint("BOTTOMRIGHT", screen, "BOTTOMRIGHT", -4, 4)
+    nameText:SetJustifyH("CENTER")
     nameText:SetText("No Pet")
-
-    stageText = screen:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    stageText:SetPoint("BOTTOMRIGHT", screen, "BOTTOMRIGHT", -4, 4)
-    stageText:SetJustifyH("RIGHT")
-    stageText:SetText("")
+    f._nameText = nameText
 
     growthBarFill = screen:CreateTexture(nil, "OVERLAY")
     growthBarFill:SetPoint("BOTTOMLEFT", screen, "BOTTOMLEFT", 0, 0)
@@ -848,7 +844,7 @@ local function buildShellFrame()
             if screenBgTex and wantBg ~= displayedBackdrop then
                 displayedBackdrop = wantBg
                 local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
-                screenBgTex:SetTexture(tex)
+                screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
                 screenBgTex:SetTexCoord(u1, u2, v1, v2)
                 applyDayNightLighting(wantBg)
             end
@@ -885,7 +881,7 @@ function ShellUI.SetBackdrop(backdropId)
     local wantBg = (snap and snap.backdrop) or currentBackdrop
     displayedBackdrop = wantBg
     local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
-    screenBgTex:SetTexture(tex)
+    screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
     screenBgTex:SetTexCoord(u1, u2, v1, v2)
     applyDayNightLighting(wantBg)
 end
@@ -917,7 +913,7 @@ function ShellUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
         if screenBgTex and wantBg ~= displayedBackdrop then
             displayedBackdrop = wantBg
             local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
-            screenBgTex:SetTexture(tex)
+            screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
             screenBgTex:SetTexCoord(u1, u2, v1, v2)
             applyDayNightLighting(wantBg)
         end
@@ -1127,7 +1123,7 @@ function ShellUI.Refresh()
         local finishId = (pet and ns.Store.GetEquippedShellFinish) and ns.Store.GetEquippedShellFinish(pet) or "bronze"
         activeShellDef = ns.Assets.GetShellFinishDef(finishId)
         if shellTex then
-            shellTex:SetTexture(activeShellDef.texture)
+            shellTex:SetTexture(activeShellDef.texture, "CLAMP", "CLAMP", "NEAREST")
         end
         if badgeAccentTex and activeShellDef.badgeBorder then
             badgeAccentTex:SetColorTexture(activeShellDef.badgeBorder[1], activeShellDef.badgeBorder[2], activeShellDef.badgeBorder[3], 0.95)
@@ -1170,7 +1166,6 @@ function ShellUI.Refresh()
         if emptyAdoptBtn then emptyAdoptBtn:Show() end
         if tumbleweedTex then tumbleweedTex:Show() end
         if nameText then nameText:SetText("") end
-        if stageText then stageText:SetText("") end
         if badgeLabel then badgeLabel:SetText("Adopt an Egg") end
         if badgeIconTex then
             local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("badge_egg")
@@ -1257,17 +1252,6 @@ function ShellUI.Refresh()
 
     if nameText then
         nameText:SetText(pet.name)
-    end
-    if stageText then
-        if roamHidden then
-            stageText:SetText("Roaming")
-        elseif isIncubating then
-            stageText:SetText("Toasty Egg")
-        elseif isAnnoyed then
-            stageText:SetText("Annoyed")
-        else
-            stageText:SetText(stageLabel(pet))
-        end
     end
 
     local prog, target = ns.Sim.GetStageProgress(pet)

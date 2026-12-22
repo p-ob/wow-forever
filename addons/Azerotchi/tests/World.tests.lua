@@ -3520,6 +3520,19 @@ return function(T)
                 local bBoat = babyAnim:GetRenderSnapshot()
                 T.assertEqual(bBoat.overlaySize, aBoat.overlaySize, "boat hull is not shrunk as headwear")
                 T.assertEqual(bBoat.overlayY, aBoat.overlayY, "boat hull Y is not shifted as headwear")
+
+                -- Shell uses exact 2x (64x64) sprite scaling, NEAREST filtering (#374), and clean centered nameplate (#373)
+                ns.ShellUI.Init()
+                local pet = ns.Store.AdoptEgg("galestrider", "Buckbeak", 70000)
+                pet.stage = "baby"
+                ns.ShellUI.Refresh()
+                local sf = _G.AzerotchiShellFrame
+                T.assertEqual(sf._petTex.width, 64, "shell pet sprite uses exact 2x 64px width")
+                T.assertEqual(sf._petTex.height, 64, "shell pet sprite uses exact 2x 64px height")
+                T.assertEqual(sf._petTex.filterMode, "NEAREST", "shell pet sprite uses NEAREST pixel filtering")
+                T.assertEqual(sf._shellTex.filterMode, "NEAREST", "shell casing uses NEAREST pixel filtering")
+                T.assertEqual(sf._screenBgTex.filterMode, "NEAREST", "shell backdrop uses NEAREST pixel filtering")
+                T.assertEqual(sf._nameText.text, "Buckbeak", "shell nameplate displays companion name")
             end,
         },
     })
