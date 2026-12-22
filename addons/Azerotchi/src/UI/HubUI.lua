@@ -18,8 +18,8 @@ local TAB_GAP = 8
 local TABS = {
     {
         id = "wardrobe",
-        label = "Wardrobe",
-        tip = "Dress up your companion with unlocked casual and combat gear.",
+        label = "Companion",
+        tip = "Check your companion's wellness, stats, and wearable gear.",
         iconKind = "overlay",
         iconId = "gear_tank",
     },

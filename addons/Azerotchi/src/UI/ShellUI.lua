@@ -77,9 +77,7 @@ end
 local emptyAdoptBtn = nil
 local nameText = nil
 local growthBarFill = nil
-local pipFullness = nil
-local pipEnergy = nil
-local pipMood = nil
+local statusJewel = nil
 local badgeIconTex = nil
 local badgeLabel = nil
 
@@ -133,15 +131,29 @@ local function clearShellPortal()
     end
 end
 
----@param value number
----@return number r, number g, number b
-local function needColor(value)
-    if value <= 25 then
-        return 0.95, 0.35, 0.35
-    elseif value <= 55 then
-        return 0.96, 0.78, 0.28
+---@param pet? AzerotchiPet
+---@param now? number
+---@return "empty"|"egg"|"incubating"|"critical"|"caution"|"thriving" state
+---@return number r
+---@return number g
+---@return number b
+local function resolveJewelState(pet, now)
+    if not pet then
+        return "empty", 0.25, 0.28, 0.36
     end
-    return 0.42, 0.88, 0.56
+    if pet.stage == STAGE.EGG then
+        if ns.Sim and ns.Sim.IsIncubating and ns.Sim.IsIncubating(pet, now) then
+            return "incubating", 1.00, 0.74, 0.28
+        end
+        return "egg", 0.52, 0.84, 0.98
+    end
+    local minNeed = math.min(pet.fullness or 100, pet.mood or 100, pet.energy or 100)
+    if pet.isGrumpy or minNeed <= 25 then
+        return "critical", 0.95, 0.32, 0.34
+    elseif minNeed <= 55 then
+        return "caution", 0.96, 0.76, 0.26
+    end
+    return "thriving", 0.32, 0.88, 0.52
 end
 
 ---@param pet AzerotchiPet
@@ -180,39 +192,118 @@ local function bindTooltip(frame, title, lines)
     end)
 end
 
+---@param owner any
+local function showJewelTooltip(owner)
+    if not GameTooltip or not owner then
+        return
+    end
+    local pet = ns.Store.GetActivePet()
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    if not pet then
+        GameTooltip:SetText("Azerotchi", 1, 0.88, 0.45)
+        GameTooltip:AddLine("No active companion.", 0.9, 0.93, 0.98, true)
+        GameTooltip:Show()
+        return
+    end
+    local now = ns.Store.Now()
+    local mood = ns.Sim.GetMoodState(pet)
+    local moodCap = string.upper(string.sub(mood, 1, 1)) .. string.sub(mood, 2)
+    GameTooltip:SetText(pet.name .. " — " .. (pet.stage == STAGE.EGG and "Egg" or moodCap), 1, 0.88, 0.45)
+    if pet.stage == STAGE.EGG then
+        local prog, target = ns.Sim.GetStageProgress(pet)
+        local pct = (target > 0) and math.floor(ns.Sim.Clamp(prog / target, 0, 1) * 100 + 0.5) or 100
+        GameTooltip:AddLine(string.format("Incubating: %d%% (%d / %d XP)", pct, math.floor(prog), target), 0.72, 0.90, 1.0, true)
+        if ns.Sim.IsIncubating(pet, now) then
+            local remMin = math.max(1, math.ceil(ns.Sim.GetIncubationRemaining(pet, now) / 60))
+            GameTooltip:AddLine(string.format("Toasty Egg: 2x hatch speed (%dm)", remMin), 1.0, 0.72, 0.30, true)
+        end
+    else
+        GameTooltip:AddLine(string.format(
+            "Fullness: %d%%   Mood: %d%%   Energy: %d%%",
+            math.floor((pet.fullness or 0) + 0.5),
+            math.floor((pet.mood or 0) + 0.5),
+            math.floor((pet.energy or 0) + 0.5)
+        ), 0.92, 0.94, 0.98, true)
+        if ns.Sim.IsCampfireRested(pet, now) then
+            local remMin = math.max(1, math.ceil(ns.Sim.GetCampfireRestedRemaining(pet, now) / 60))
+            GameTooltip:AddLine(string.format("Campfire Rested: 2x XP & slower decay (%dm)", remMin), 1.0, 0.72, 0.30, true)
+        end
+        if ns.Sim.IsStuffed(pet) then
+            GameTooltip:AddLine("Stuffed", 0.95, 0.78, 0.40, true)
+        end
+        if ns.Sim.IsAnnoyed(pet, now) then
+            local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
+            GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
+        end
+    end
+    GameTooltip:Show()
+end
+
 ---@param parent any
 ---@param x number
 ---@param y number
----@param label string
----@param r number
----@param g number
----@param b number
----@return any fillTex
-local function createNeedPip(parent, x, y, label, r, g, b)
-    local holder = CreateFrame("Frame", nil, parent)
-    holder:SetSize(28, 10)
-    holder:SetPoint("CENTER", parent, "CENTER", x, y)
+---@return any jewelBtn
+local function createStatusJewel(parent, x, y)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(18, 18)
+    btn:SetPoint("CENTER", parent, "CENTER", x, y)
+    if btn.RegisterForClicks then
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
 
-    local border = holder:CreateTexture(nil, "BACKGROUND")
-    border:SetAllPoints(holder)
-    border:SetColorTexture(0.56, 0.41, 0.18, 0.92)
+    local border = btn:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints(btn)
+    border:SetColorTexture(0.72, 0.54, 0.22, 0.98)
 
-    local bg = holder:CreateTexture(nil, "ARTWORK")
-    bg:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
-    bg:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
-    bg:SetColorTexture(0.09, 0.07, 0.055, 0.92)
+    local bg = btn:CreateTexture(nil, "BORDER")
+    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
+    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+    bg:SetColorTexture(0.09, 0.07, 0.055, 0.96)
 
-    ---@type any
-    local fill = holder:CreateTexture(nil, "OVERLAY")
-    fill:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
-    fill:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", 1, 1)
-    fill:SetWidth(26)
-    fill:SetColorTexture(r, g, b, 0.95)
-    fill._border = border
-    fill._bg = bg
+    local fill = btn:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT", btn, "TOPLEFT", 3, -3)
+    fill:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 3)
+    fill:SetColorTexture(0.32, 0.88, 0.52, 0.98)
 
-    bindTooltip(holder, label, { "Gently reflects your companion's care and adventures." })
-    return fill
+    local glint = btn:CreateTexture(nil, "OVERLAY")
+    glint:SetSize(4, 4)
+    glint:SetPoint("TOPLEFT", fill, "TOPLEFT", 2, -2)
+    glint:SetColorTexture(0.92, 1.0, 0.95, 0.82)
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(fill)
+    hl:SetColorTexture(1, 0.96, 0.72, 0.28)
+
+    btn._border = border
+    btn._bg = bg
+    btn._fill = fill
+    btn._glint = glint
+    btn._state = "empty"
+
+    btn:SetScript("OnClick", function(self, button)
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if button == "RightButton" then
+            ShellUI.ToggleContextMenu(shellFrame or self)
+            return
+        end
+        if ns.WardrobeUI and ns.WardrobeUI.SetRightTab then
+            ns.WardrobeUI.SetRightTab("wellness")
+        end
+        if ns.HubUI then
+            ns.HubUI.Show("wardrobe")
+        end
+    end)
+    btn:SetScript("OnEnter", function(self)
+        showJewelTooltip(self)
+    end)
+    btn:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    shellInteractives[#shellInteractives + 1] = btn
+    return btn
 end
 
 ---@param btn any
@@ -636,6 +727,14 @@ local function showShellTooltip(owner)
             or tostring(math.floor(pet.growthXP or 0))
         GameTooltip:AddLine("Adult • " .. xpText .. " Lifetime XP", 0.55, 0.92, 0.65, true)
     end
+    if pet.stage ~= "egg" then
+        GameTooltip:AddLine(string.format(
+            "Fullness: %d%%   Mood: %d%%   Energy: %d%%",
+            math.floor((pet.fullness or 0) + 0.5),
+            math.floor((pet.mood or 0) + 0.5),
+            math.floor((pet.energy or 0) + 0.5)
+        ), 0.90, 0.93, 0.98, true)
+    end
     if pet.stage ~= "egg" and ns.Sim.IsCampfireRested(pet, now) then
         local remMin = math.max(1, math.ceil(ns.Sim.GetCampfireRestedRemaining(pet, now) / 60))
         GameTooltip:AddLine(string.format("Campfire Rested: 2x XP & slower decay (%dm remaining)", remMin), 1.0, 0.72, 0.30, true)
@@ -771,11 +870,9 @@ local function buildShellFrame()
     growthBarFill:SetWidth(1)
     growthBarFill:SetColorTexture(0.45, 0.85, 0.98, 0.95)
 
-    -- Upper arc need pips (Fullness, Energy, Mood)
-    pipFullness = createNeedPip(f, -34, 62, "Fullness", 0.96, 0.68, 0.28)
-    pipEnergy = createNeedPip(f, 0, 66, "Energy", 0.36, 0.82, 0.98)
-    pipMood = createNeedPip(f, 34, 62, "Mood", 0.95, 0.42, 0.58)
-    f._needPips = { pipFullness, pipEnergy, pipMood }
+    -- Single inlaid Status Jewel at top-center of shell bezel (#421)
+    statusJewel = createStatusJewel(f, 0, 65)
+    f._statusJewel = statusJewel
     f._growthBarFill = growthBarFill
     f._careButtons = careButtons
 
@@ -1378,16 +1475,12 @@ function ShellUI.Refresh()
         if badgeAccentTex and activeShellDef.badgeBorder then
             badgeAccentTex:SetColorTexture(activeShellDef.badgeBorder[1], activeShellDef.badgeBorder[2], activeShellDef.badgeBorder[3], 0.95)
         end
-        local pips = { pipFullness, pipEnergy, pipMood }
-        for i = 1, #pips do
-            local pip = pips[i]
-            if pip then
-                if pip._border and activeShellDef.pipBorder then
-                    pip._border:SetColorTexture(activeShellDef.pipBorder[1], activeShellDef.pipBorder[2], activeShellDef.pipBorder[3], 0.92)
-                end
-                if pip._bg and activeShellDef.pipBg then
-                    pip._bg:SetColorTexture(activeShellDef.pipBg[1], activeShellDef.pipBg[2], activeShellDef.pipBg[3], 0.92)
-                end
+        if statusJewel then
+            if statusJewel._border and activeShellDef.pipBorder then
+                statusJewel._border:SetColorTexture(activeShellDef.pipBorder[1], activeShellDef.pipBorder[2], activeShellDef.pipBorder[3], 0.98)
+            end
+            if statusJewel._bg and activeShellDef.pipBg then
+                statusJewel._bg:SetColorTexture(activeShellDef.pipBg[1], activeShellDef.pipBg[2], activeShellDef.pipBg[3], 0.96)
             end
         end
         if activeShellDef.buttonHighlight then
@@ -1432,17 +1525,15 @@ function ShellUI.Refresh()
             growthBarFill:SetWidth(1)
             growthBarFill:Hide()
         end
-        if pipFullness then
-            pipFullness:SetColorTexture(0.25, 0.28, 0.36, 0.6)
-            pipFullness:SetWidth(1)
-        end
-        if pipEnergy then
-            pipEnergy:SetColorTexture(0.25, 0.28, 0.36, 0.6)
-            pipEnergy:SetWidth(1)
-        end
-        if pipMood then
-            pipMood:SetColorTexture(0.25, 0.28, 0.36, 0.6)
-            pipMood:SetWidth(1)
+        if statusJewel then
+            local jState, jr, jg, jb = resolveJewelState(nil)
+            statusJewel._state = jState
+            if statusJewel._fill then
+                statusJewel._fill:SetColorTexture(jr, jg, jb, 0.70)
+            end
+            if statusJewel._glint then
+                statusJewel._glint:Hide()
+            end
         end
         if animator then
             animator:ClearReaction()
@@ -1539,20 +1630,15 @@ function ShellUI.Refresh()
         end
     end
 
-    if pipFullness then
-        local r, g, b = needColor(pet.fullness)
-        pipFullness:SetColorTexture(r, g, b, 0.95)
-        pipFullness:SetWidth(math.max(2, math.floor(26 * (pet.fullness / 100))))
-    end
-    if pipEnergy then
-        local r, g, b = needColor(pet.energy)
-        pipEnergy:SetColorTexture(r, g, b, 0.95)
-        pipEnergy:SetWidth(math.max(2, math.floor(26 * (pet.energy / 100))))
-    end
-    if pipMood then
-        local r, g, b = needColor(pet.mood)
-        pipMood:SetColorTexture(r, g, b, 0.95)
-        pipMood:SetWidth(math.max(2, math.floor(26 * (pet.mood / 100))))
+    if statusJewel then
+        local jState, jr, jg, jb = resolveJewelState(pet, now)
+        statusJewel._state = jState
+        if statusJewel._fill then
+            statusJewel._fill:SetColorTexture(jr, jg, jb, 0.98)
+        end
+        if statusJewel._glint then
+            statusJewel._glint:Show()
+        end
     end
 
     if badgeLabel then
@@ -1580,6 +1666,8 @@ function ShellUI.Refresh()
     if GameTooltip and GameTooltip.IsOwned then
         if shellFrame and GameTooltip:IsOwned(shellFrame) then
             showShellTooltip(shellFrame)
+        elseif statusJewel and GameTooltip:IsOwned(statusJewel) then
+            showJewelTooltip(statusJewel)
         else
             for i = 1, #careButtons do
                 if GameTooltip:IsOwned(careButtons[i]) then
