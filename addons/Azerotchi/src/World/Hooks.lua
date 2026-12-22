@@ -95,7 +95,115 @@ local SICKNESS_DISPEL_TYPES = {
     Curse = true,
 }
 
-local COZY_FIRE_SPELL_ID = 7353
+-- Canonical WoW: Forever spell ID tables sourced from docs/db2/SpellName.csv (wowf 1.60.1.71542).
+-- Refresh via `.\scripts\query-spells.ps1 -Update` when new patches add buffs.
+
+-- Live proximity / sitting campfire buffs that keep the pet seated by the fire.
+local CAMPFIRE_PROXIMITY_SPELLS = {
+    [7353] = true,    -- Cozy Fire
+    [7358] = true,    -- Cozy Fire
+    [1229736] = true, -- Campfire (Forever)
+    [1229739] = true, -- Welcoming Campfire (Forever 60s sitting countdown)
+    [1232234] = true, -- Cozy Fire (Forever)
+    [1283391] = true, -- Campfire Nearby (Forever)
+    [1289723] = true, -- Welcoming Campfire (Forever)
+}
+
+-- Long-lived walk-away camp / bonfire buffs that grant Campfire Rested / Toasty Egg once
+-- without locking the pet into the campfire scene.
+local CAMPFIRE_TIMED_SPELLS = {
+    [28803] = true,   -- Bonfire Superbuff (Midsummer)
+    [29846] = true,   -- Fire Festival Fury (Midsummer)
+    [1229741] = true, -- Camp Benefits (Forever, granted after Welcoming Campfire)
+}
+
+-- Food / Eating / Refreshment buffs (EffectAura=84 + named Food/Eating/Refreshment in wowf 1.60.1.71542).
+local FOOD_SPELLS = {
+    [433] = true,     -- Food
+    [434] = true,     -- Food
+    [435] = true,     -- Food
+    [1127] = true,    -- Food
+    [1129] = true,    -- Food
+    [1131] = true,    -- Food
+    [2639] = true,    -- Food
+    [5004] = true,    -- Food
+    [5005] = true,    -- Food
+    [5006] = true,    -- Food
+    [5007] = true,    -- Food
+    [6410] = true,    -- Food
+    [7737] = true,    -- Food
+    [9177] = true,    -- Tigule's Strawberry Ice Cream
+    [10256] = true,   -- Food
+    [10257] = true,   -- Food
+    [18124] = true,   -- Blessed Sunfruit
+    [18229] = true,   -- Food
+    [18230] = true,   -- Food
+    [18231] = true,   -- Food
+    [18232] = true,   -- Food
+    [18233] = true,   -- Food
+    [18234] = true,   -- Food
+    [21149] = true,   -- Egg Nog
+    [22731] = true,   -- Food
+    [24005] = true,   -- Food
+    [24707] = true,   -- Food
+    [24800] = true,   -- Food
+    [24869] = true,   -- Food
+    [25660] = true,   -- Food
+    [25695] = true,   -- Food
+    [25697] = true,   -- Old Enriched Manna Biscuit
+    [25700] = true,   -- Food
+    [25702] = true,   -- Food
+    [25886] = true,   -- Food
+    [25888] = true,   -- Food
+    [26030] = true,   -- Windblossom Berries
+    [26260] = true,   -- Food
+    [26401] = true,   -- Food
+    [26472] = true,   -- Food
+    [26474] = true,   -- Food
+    [28616] = true,   -- Food
+    [29008] = true,   -- Food
+    [29041] = true,   -- Tasty Summer Treat
+    [29073] = true,   -- Food
+    [167152] = true,  -- Refreshment
+    [446713] = true,  -- Food
+    [470362] = true,  -- Food
+    [470369] = true,  -- Food
+    [1225769] = true, -- Food (Forever)
+    [1225771] = true, -- Food (Forever)
+    [1225772] = true, -- Food (Forever)
+    [1225774] = true, -- Food (Forever)
+    [1226808] = true, -- Food (Forever)
+    [1269354] = true, -- Ketharas' Hyjal Stew (Forever)
+    [1287151] = true, -- Eating (Forever)
+    [1306672] = true, -- Sporebloom (Forever)
+}
+
+-- Drink / Beverage buffs (EffectAura=85 + named Drink in wowf 1.60.1.71542).
+local DRINK_SPELLS = {
+    [430] = true,     -- Drink
+    [431] = true,     -- Drink
+    [432] = true,     -- Drink
+    [833] = true,     -- Green Tea
+    [1133] = true,    -- Drink
+    [1135] = true,    -- Drink
+    [1137] = true,    -- Drink
+    [8384] = true,    -- Pure Water
+    [10250] = true,   -- Drink
+    [18140] = true,   -- Blessed Sunfruit Juice
+    [22734] = true,   -- Drink
+    [23698] = true,   -- Alterac Spring Water
+    [24355] = true,   -- Drink
+    [25696] = true,   -- Drink
+    [26261] = true,   -- Drink
+    [26402] = true,   -- Drink
+    [26473] = true,   -- Drink
+    [26475] = true,   -- Drink
+    [29007] = true,   -- Drink
+    [29039] = true,   -- Fizzy Energy Drink
+    [446714] = true,  -- Drink
+    [468767] = true,  -- Drink
+    [1330734] = true, -- Drink (Forever)
+}
 
 local HEARTHSTONE_SPELLS = {
     [8690] = true,  -- Hearthstone
@@ -103,44 +211,59 @@ local HEARTHSTONE_SPELLS = {
     [39937] = true, -- There's No Place Like Home
 }
 
--- Classic & WoW: Forever slow-fall / glide spells & buff name keywords (e.g., Skyborne graceful fall, Slow Fall, Levitate, Parachute).
+-- Slow-fall / glide / parachute buffs (EffectAura=105 + parachute/glider spells in wowf 1.60.1.71542).
 local SLOW_FALL_SPELLS = {
-    [130] = true,    -- Slow Fall (Mage)
-    [1706] = true,   -- Levitate (Priest)
-    [12438] = true,  -- Parachute
-    [126389] = true, -- Goblin Glider
-    [131347] = true, -- Glide
+    [130] = true,     -- Slow Fall (Mage)
+    [1706] = true,    -- Levitate (Priest)
+    [10729] = true,   -- Feather Fall
+    [12438] = true,   -- Slow Fall
+    [12616] = true,   -- Parachute Cloak
+    [16593] = true,   -- Noggenfogger Elixir (slow fall)
+    [24742] = true,   -- Magic Wings
+    [24927] = true,   -- Hallow's End Candy
+    [25851] = true,   -- Lightheaded
+    [27986] = true,   -- Levitate
+    [461329] = true,  -- Levitate
+    [1251394] = true, -- Parachute (Forever)
+    [1259416] = true, -- Walk on Air (Skyborne racial)
+    [1266923] = true, -- SAF-T Disposable Parachute (Forever)
+    [1266938] = true, -- Ultralight Goblin Glider (Forever)
+    [1270422] = true, -- Levitate (Forever)
+    [1271020] = true, -- Gliding on Air (Forever)
+    [1292399] = true, -- Aviana's Blessing of the Feather (Forever)
+    [1307411] = true, -- Lightheaded (Forever)
+    [1308663] = true, -- Walk on Air (Forever)
+    [1317675] = true, -- Slow Fall (Forever)
 }
 
-local SLOW_FALL_PATTERNS = {
+-- Minimal fallback patterns used only for unlisted future-patch slow-fall buffs.
+local SLOW_FALL_FALLBACK_PATTERNS = {
     "slow fall",
     "levitate",
     "parachute",
     "glide",
-    "graceful",
-    "featherfall",
-    "feather fall",
-    "safe fall",
-    "updraft",
-    "windwalk",
     "walk on air",
+    "feather fall",
 }
 
--- Invulnerability / fall-immunity buffs that keep the player safe from fall damage
--- (suppresses scared falling panic without putting on aviator goggles).
+-- Invulnerability / fall-immunity buffs in wowf 1.60.1.71542 that keep the player safe
+-- from fall damage (suppresses scared falling panic without putting on aviator goggles).
 local FALL_SAFE_SPELLS = {
-    [498] = true,   -- Divine Protection
-    [642] = true,   -- Divine Shield
-    [1022] = true,  -- Blessing of Protection
-    [45438] = true, -- Ice Block
-}
-
-local FALL_SAFE_PATTERNS = {
-    "divine protection",
-    "divine shield",
-    "blessing of protection",
-    "hand of protection",
-    "ice block",
+    [498] = true,     -- Divine Protection
+    [642] = true,     -- Divine Shield
+    [1020] = true,    -- Divine Shield
+    [1022] = true,    -- Blessing of Protection
+    [5573] = true,    -- Divine Protection
+    [5599] = true,    -- Blessing of Protection
+    [10278] = true,   -- Blessing of Protection
+    [11958] = true,   -- Ice Block
+    [13007] = true,   -- Divine Protection
+    [13874] = true,   -- Divine Shield
+    [27619] = true,   -- Ice Block
+    [442948] = true,  -- Blessing of Protection
+    [458312] = true,  -- Divine Protection
+    [458371] = true,  -- Divine Protection
+    [1213300] = true, -- Divine Protection
 }
 
 local state = {
@@ -239,20 +362,9 @@ end
 
 ---@param lowerName string
 ---@return boolean
-local function isSlowFallBuffName(lowerName)
-    for i = 1, #SLOW_FALL_PATTERNS do
-        if string.find(lowerName, SLOW_FALL_PATTERNS[i], 1, true) then
-            return true
-        end
-    end
-    return false
-end
-
----@param lowerName string
----@return boolean
-local function isFallSafeBuffName(lowerName)
-    for i = 1, #FALL_SAFE_PATTERNS do
-        if string.find(lowerName, FALL_SAFE_PATTERNS[i], 1, true) then
+local function isSlowFallFallbackName(lowerName)
+    for i = 1, #SLOW_FALL_FALLBACK_PATTERNS do
+        if string.find(lowerName, SLOW_FALL_FALLBACK_PATTERNS[i], 1, true) then
             return true
         end
     end
@@ -704,60 +816,76 @@ function Hooks.CheckPlayerAuras(now, monoNow)
             if not isSecret(aura) and type(aura) == "table" then
                 local rawSpellId = aura.spellId
                 local safeSpellId = (not isSecret(rawSpellId) and type(rawSpellId) == "number") and rawSpellId or nil
-                local isCampfireAura = false
-                local isWelcomingCampfire = false
+                local matchedById = false
+                local campfireKind = nil -- "proximity" | "timed"
+
                 if safeSpellId then
-                    if safeSpellId == COZY_FIRE_SPELL_ID then
-                        isCampfireAura = true
+                    if CAMPFIRE_PROXIMITY_SPELLS[safeSpellId] then
+                        campfireKind = "proximity"
+                        matchedById = true
+                    elseif CAMPFIRE_TIMED_SPELLS[safeSpellId] then
+                        campfireKind = "timed"
+                        matchedById = true
+                    end
+                    if FOOD_SPELLS[safeSpellId] then
+                        sawFood = true
+                        matchedById = true
+                    end
+                    if DRINK_SPELLS[safeSpellId] then
+                        sawDrink = true
+                        matchedById = true
                     end
                     if SLOW_FALL_SPELLS[safeSpellId] then
                         sawSlowFall = true
+                        matchedById = true
                     end
                     if FALL_SAFE_SPELLS[safeSpellId] then
                         sawFallSafe = true
+                        matchedById = true
                     end
                 end
-                local name = aura.name
-                if not isSecret(name) and type(name) == "string" then
-                    local lower = string.lower(name)
-                    if string.find(lower, "cozy fire", 1, true)
-                        or string.find(lower, "campfire", 1, true)
-                        or string.find(lower, "bonfire", 1, true)
-                    then
-                        isCampfireAura = true
-                        if string.find(lower, "welcoming campfire", 1, true) then
-                            isWelcomingCampfire = true
+
+                -- Fallback to name matching only when the aura's spellId is not in our DB2 tables
+                -- (e.g. brand-new content added before docs/db2/SpellName.csv is refreshed).
+                if not matchedById then
+                    local name = aura.name
+                    if not isSecret(name) and type(name) == "string" then
+                        local lower = string.lower(name)
+                        if string.find(lower, "cozy fire", 1, true)
+                            or string.find(lower, "campfire", 1, true)
+                            or string.find(lower, "bonfire", 1, true)
+                        then
+                            local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
+                            local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
+                            local isSittingCountdown = string.find(lower, "welcoming campfire", 1, true) ~= nil and (dur == 0 or dur <= 90)
+                            if (not isSittingCountdown) and (dur > 0 or exp > 0) then
+                                campfireKind = "timed"
+                            else
+                                campfireKind = "proximity"
+                            end
+                        elseif isSlowFallFallbackName(lower) then
+                            sawSlowFall = true
+                        elseif string.find(lower, "food", 1, true)
+                            or string.find(lower, "eating", 1, true)
+                            or string.find(lower, "refreshment", 1, true)
+                        then
+                            sawFood = true
+                        elseif string.find(lower, "drink", 1, true) then
+                            sawDrink = true
                         end
-                    elseif isSlowFallBuffName(lower) then
-                        sawSlowFall = true
-                    elseif isFallSafeBuffName(lower) then
-                        sawFallSafe = true
-                    elseif string.find(lower, "food", 1, true)
-                        or string.find(lower, "eating", 1, true)
-                        or string.find(lower, "refreshment", 1, true)
-                    then
-                        sawFood = true
-                    elseif string.find(lower, "drink", 1, true) then
-                        sawDrink = true
                     end
                 end
-                if isCampfireAura then
-                    local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
+
+                if campfireKind == "timed" then
                     local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
                     local instId = (not isSecret(aura.auraInstanceID) and type(aura.auraInstanceID) == "number") and aura.auraInstanceID or nil
-                    -- WoW: Forever's 60s Welcoming Campfire sitting countdown (dur <= 90s) is a live proximity sit (#378),
-                    -- whereas long-lived walk-away camp buffs (e.g., 60m Bonfire/Spirit buffs, dur > 90s) remain one-shot timed triggers (#342).
-                    local isSittingCountdown = isWelcomingCampfire and (dur == 0 or dur <= 90)
-                    local isTimed = (safeSpellId ~= COZY_FIRE_SPELL_ID) and (not isSittingCountdown) and (dur > 0 or exp > 0)
-                    if isTimed then
-                        sawTimedCampfire = true
-                        if timedCampfireExp == nil or exp > timedCampfireExp then
-                            timedCampfireExp = exp
-                            timedCampfireInstanceId = instId
-                        end
-                    else
-                        sawProximityCampfire = true
+                    sawTimedCampfire = true
+                    if timedCampfireExp == nil or exp > timedCampfireExp then
+                        timedCampfireExp = exp
+                        timedCampfireInstanceId = instId
                     end
+                elseif campfireKind == "proximity" then
+                    sawProximityCampfire = true
                 end
             end
         end

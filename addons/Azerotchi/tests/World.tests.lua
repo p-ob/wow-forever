@@ -894,14 +894,14 @@ return function(T)
                 ns.Hooks.PollMovement(1020003.8)
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "falling", "sustained 2.3s unprotected fall triggers falling")
 
-                -- Popping Slow Fall / Skyborne graceful fall mid-fall clears panic and switches to happy flight goggles
-                local buffs = { { name = "Graceful Fall", spellId = 99999 } }
+                -- Popping Slow Fall / Skyborne Walk on Air (spellId 1259416) mid-fall clears panic and switches to happy flight goggles
+                local buffs = { { name = "Walk on Air", spellId = 1259416 } }
                 _G.C_UnitAuras = {
                     GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
                     GetDebuffDataByIndex = function() return nil end,
                 }
                 ns.Hooks.CheckPlayerAuras(1020003.5)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "flight", "airborne graceful fall switches to flight goggles")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "flight", "airborne Walk on Air switches to flight goggles")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "flight", "clears falling panic and shows flight")
 
                 -- Landing from glide triggers happy landing hop and clears flight
@@ -3579,7 +3579,7 @@ return function(T)
                 _G.C_UnitAuras = {
                     GetBuffDataByIndex = function(unit, idx)
                         if unit == "player" and idx == 1 then
-                            return { name = "Walk on Air", spellId = 999999, duration = 60 }
+                            return { name = "Walk on Air", spellId = 1259416, duration = 60 }
                         end
                         return nil
                     end,
@@ -3781,9 +3781,9 @@ return function(T)
                 pet.mood = 80
                 pet.lastTickAt = 95000
 
-                -- 1. 60s Welcoming Campfire sitting countdown keeps companion seated in campfire scene & grants Campfire Rested
+                -- 1. 60s Welcoming Campfire sitting countdown (spellId 1229739) keeps companion seated in campfire scene & grants Campfire Rested
                 local buffs = {
-                    { name = "Welcoming Campfire", spellId = 999100, duration = 60, expirationTime = 160, auraInstanceID = 701 },
+                    { name = "Welcoming Campfire", spellId = 1229739, duration = 60, expirationTime = 160, auraInstanceID = 701 },
                 }
                 _G.C_UnitAuras = {
                     GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
@@ -3818,14 +3818,14 @@ return function(T)
                 -- Normal 1h passive XP is 15; with 2x multiplier it is 30
                 T.assertEqual(restedPet.growthXP, 30, "Campfire Rested doubles passive growth XP")
 
-                -- 3. Long-lived 60m walk-away Bonfire buff grants Campfire Rested without locking campfire scene
+                -- 3. Long-lived walk-away Camp Benefits buff (spellId 1229741) grants Campfire Rested without locking campfire scene
                 pet.campfireRestedUntil = nil
                 buffs = {
-                    { name = "Bonfire's Blessing", spellId = 999101, duration = 3600, expirationTime = 3800, auraInstanceID = 702 },
+                    { name = "Camp Benefits", spellId = 1229741, duration = 3600, expirationTime = 3800, auraInstanceID = 702 },
                 }
                 ns.Hooks.CheckPlayerAuras(95060, 200)
-                T.assertFalse(ns.Hooks.IsAtCampfire(), "60m walk-away Bonfire buff does not lock campfire scene")
-                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95060), "60m Bonfire buff still grants Campfire Rested")
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "walk-away Camp Benefits buff does not lock campfire scene")
+                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95060), "Camp Benefits buff still grants Campfire Rested")
 
                 -- 4. PLAYER_DEAD clears Campfire Rested cleanly
                 ns.Hooks.HandleEvent("PLAYER_DEAD")
@@ -3857,16 +3857,59 @@ return function(T)
                 T.assertTrue(sawShellBuff, "ShellUI tooltip displays Campfire Rested buff")
                 ns.Store.Now = origNow
 
-                -- 6. Egg hatching on a one-shot Bonfire's warming XP also grants Campfire Rested to the new Baby
+                -- 6. Egg hatching on a one-shot Camp Benefits warming XP also grants Campfire Rested to the new Baby
                 local hatchEgg = ns.Store.AdoptEgg("gryphon", "Cinder", 95100)
                 hatchEgg.growthXP = ns.Sim.STAGE_BABY_XP - 5
                 hatchEgg.lastTickAt = 95100
                 buffs = {
-                    { name = "Bonfire's Blessing", spellId = 999101, duration = 3600, expirationTime = 4100, auraInstanceID = 703 },
+                    { name = "Camp Benefits", spellId = 1229741, duration = 3600, expirationTime = 4100, auraInstanceID = 703 },
                 }
                 ns.Hooks.CheckPlayerAuras(95100, 500)
-                T.assertEqual(hatchEgg.stage, "baby", "Bonfire warming XP hatches egg into Baby")
-                T.assertTrue(ns.Sim.IsCampfireRested(hatchEgg, 95100), "newly hatched Baby immediately receives Campfire Rested on one-shot Bonfire")
+                T.assertEqual(hatchEgg.stage, "baby", "Camp Benefits warming XP hatches egg into Baby")
+                T.assertTrue(ns.Sim.IsCampfireRested(hatchEgg, 95100), "newly hatched Baby immediately receives Campfire Rested on Camp Benefits")
+
+                -- 7. Canonical DB2 spellId matching works regardless of localized buff names and avoids false positives
+                local locPet = ns.Store.AdoptEgg("gryphon", "Locale", 96000)
+                locPet.stage = "baby"
+                locPet.fullness = 40
+                locPet.energy = 40
+                locPet.mood = 80
+                locPet.lastTickAt = 96000
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                local sawEatEvent = false
+                local sawDrinkEvent = false
+                local offEat = ns.Events.On(ns.C.EVENT.ON_EATING, function() sawEatEvent = true end)
+                local offDrink = ns.Events.On(ns.C.EVENT.ON_DRINKING, function() sawDrinkEvent = true end)
+                buffs = {
+                    { name = "Feu de camp accueillant", spellId = 1229739, duration = 60, expirationTime = 660, auraInstanceID = 801 },
+                    { name = "Nourriture", spellId = 433 },
+                    { name = "Boisson", spellId = 430 },
+                }
+                ns.Hooks.CheckPlayerAuras(96010, 600)
+                offEat()
+                offDrink()
+                T.assertTrue(ns.Hooks.IsAtCampfire(), "localized Welcoming Campfire matches via spellId 1229739")
+                T.assertTrue(sawEatEvent, "localized Food emits OnEating via spellId 433")
+                T.assertTrue(sawDrinkEvent, "localized Drink emits OnDrinking via spellId 430")
+
+                -- Unrelated Forever enchant 'Soul of the Graceful' (1219950) must NOT trigger slow-fall gliding,
+                -- while Classic/Forever Ice Block (11958) suppresses falling panic.
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.RollChance = function() return true end
+                ns.ShellUI.GetAnimator():ClearReaction()
+                buffs = {
+                    { name = "Bloc de glace", spellId = 11958 },
+                    { name = "Soul of the Graceful", spellId = 1219950 },
+                }
+                ns.Hooks.CheckPlayerAuras(96015, 605)
+                local falling = true
+                _G.IsFalling = function() return falling end
+                ns.Hooks.PollMovement(96016, 606)
+                ns.Hooks.PollMovement(96019, 609)
+                T.assertNotEqual(ns.Hooks.GetPersistentReaction(), "flight", "Soul of the Graceful does not falsely trigger slow-fall flight")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "Ice Block (11958) suppresses falling panic")
+                _G.IsFalling = nil
                 _G.C_UnitAuras = nil
             end,
         },

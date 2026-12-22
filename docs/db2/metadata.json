@@ -1,0 +1,13 @@
+{
+  "product": "wowf",
+  "build": "1.60.1.71542",
+  "interface": 16001,
+  "source": "https://wago.tools/db2/SpellName/csv?build=1.60.1.71542",
+  "updatedAt": "2026-12-22T21:12:00Z",
+  "tables": {
+    "SpellName": {
+      "file": "SpellName.csv",
+      "rows": 33189
+    }
+  }
+}
