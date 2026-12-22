@@ -2328,6 +2328,7 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
   let shiftX = 0;
   let wingLift = 0;
   let legPhase = 0;
+  let eyeShiftX = 0;
 
   if (row === 0) { // idle
     bobY = (frame === 1 || frame === 2) ? -1 : 0;
@@ -2351,6 +2352,43 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     bobY = (frame === 1 || frame === 3) ? -2 : 0;
     shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
     wingLift = (frame % 2 === 1) ? -2 : -1;
+  } else if (row === 16) { // idle_look: neutral -> curious glance left -> glance right -> blink center
+    if (frame === 1) {
+      shiftX = -1;
+      eyeShiftX = -1;
+      wingLift = -1;
+    } else if (frame === 2) {
+      shiftX = 1;
+      eyeShiftX = 1;
+      wingLift = -1;
+    }
+  } else if (row === 17) { // idle_stretch: neutral -> big upward stretch & yawn -> cozy sigh -> neutral
+    if (frame === 1) {
+      bobY = -2;
+      wingLift = -3;
+    } else if (frame === 2) {
+      bobY = -1;
+      wingLift = -1;
+    }
+  } else if (row === 18) { // idle_fidget: neutral -> crouch anticipation -> playful mini-hop -> soft land
+    if (frame === 1) {
+      bobY = 1;
+      wingLift = 1;
+    } else if (frame === 2) {
+      bobY = -3;
+      wingLift = -3;
+      legPhase = -1;
+    }
+  } else if (row === 19) { // idle_groom: neutral -> cozy preen left -> cozy preen right -> neutral
+    if (frame === 1) {
+      bobY = 2;
+      shiftX = -1;
+      wingLift = 1;
+    } else if (frame === 2) {
+      bobY = 2;
+      shiftX = 1;
+      wingLift = -1;
+    }
   }
 
   const cx = 16 + shiftX;
@@ -2752,16 +2790,20 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
 
   // 6. Expressive Eyes & Mouth per Row!
   const isMurloc = style === "murloc";
-  const exL = isMurloc ? (cx - 5) : (cx - 3);
-  const exR = isMurloc ? (cx + 4) : (cx + 2);
+  const exL = (isMurloc ? (cx - 5) : (cx - 3)) + eyeShiftX;
+  const exR = (isMurloc ? (cx + 4) : (cx + 2)) + eyeShiftX;
   const ey = isMurloc ? (headY - 3) : headY;
 
-  if (row === 3) {
-    // Sleeping: closed cozy eyes (- -)
+  if (row === 3 || (row === 17 && frame === 2) || (row === 19 && frame === 1)) {
+    // Sleeping / cozy stretch sigh / cozy groom: closed cozy eyes (- -)
     t.rect(exL - 1, ey, 3, 1, OUTLINE);
     t.rect(exR, ey, 3, 1, OUTLINE);
-  } else if (row === 1 || row === 7) {
-    // Happy / Emote: joyful arc eyes (^ ^) + rosy blush
+    if (row === 17 || row === 19) {
+      t.rect(exL - 1, ey + 2, 2, 1, BLUSH);
+      t.rect(exR + 1, ey + 2, 2, 1, BLUSH);
+    }
+  } else if (row === 1 || row === 7 || (row === 17 && frame === 1) || (row === 18 && frame === 2) || (row === 19 && frame === 2)) {
+    // Happy / Emote / Stretch peak / Mini-hop / Cozy groom smile: joyful arc eyes (^ ^) + rosy blush
     t.rect(exL - 1, ey, 1, 1, OUTLINE);
     t.rect(exL, ey - 1, 1, 1, OUTLINE);
     t.rect(exL + 1, ey, 1, 1, OUTLINE);
@@ -2783,8 +2825,8 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.line(exL - 1, ey - 2, exL + 1, ey - 1, OUTLINE);
     t.line(exR + 2, ey - 2, exR, ey - 1, OUTLINE);
   } else {
-    // Idle / Eat / Walk: species-styled blinking eyes
-    const blink = (row === 0 && frame === 3);
+    // Idle / Eat / Walk / Idle variants: species-styled blinking eyes
+    const blink = ((row === 0 || row === 16) && frame === 3);
     if (blink) {
       t.rect(exL - 1, ey, 3, 1, OUTLINE);
       t.rect(exR, ey, 3, 1, OUTLINE);
@@ -2814,7 +2856,7 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
 
   // 7. Species-specific Beak / Snout / Grin / Fangs!
   const mouthY = isMurloc ? (headY + 1) : ey;
-  if (row === 2 && frame % 2 === 1) {
+  if ((row === 2 && frame % 2 === 1) || (row === 17 && frame === 1)) {
     t.rect(cx - 2, mouthY + 2, 4, 3, hex("#ff667d"));
     t.rect(cx - 1, mouthY + 2, 2, 1, BEAK);
   } else if (isMurloc) {
@@ -4157,7 +4199,7 @@ function drawPetSpiritFrame(pal, isAdult, frame) {
 
 function buildSpeciesSheet(speciesId) {
   const pal = SPECIES_PALETTES[speciesId];
-  const sheet = new Canvas(256, 512);
+  const sheet = new Canvas(256, 1024);
   for (let row = 0; row < 8; row++) {
     for (let frame = 0; frame < 4; frame++) {
       // Baby in cols 0..3
@@ -4169,6 +4211,7 @@ function buildSpeciesSheet(speciesId) {
     }
   }
   // Row 8: work_side, Row 9: walk_side, Row 10: sit_side, Row 11: fly_side, Row 12: idle_back, Row 13: dance, Row 14: death, Row 15: spirit
+  // Rows 16..19: varied idle animations (idle_look, idle_stretch, idle_fidget, idle_groom, #395)
   for (let frame = 0; frame < 4; frame++) {
     sheet.blit(drawPetSideWorkFrame(pal, false, frame), frame * 32, 8 * 32);
     sheet.blit(drawPetSideWorkFrame(pal, true, frame), (frame + 4) * 32, 8 * 32);
@@ -4186,6 +4229,10 @@ function buildSpeciesSheet(speciesId) {
     sheet.blit(drawPetDeathFrame(pal, true, frame), (frame + 4) * 32, 14 * 32);
     sheet.blit(drawPetSpiritFrame(pal, false, frame), frame * 32, 15 * 32);
     sheet.blit(drawPetSpiritFrame(pal, true, frame), (frame + 4) * 32, 15 * 32);
+    for (let idleRow = 16; idleRow <= 19; idleRow++) {
+      sheet.blit(drawPetFrame(pal, false, idleRow, frame), frame * 32, idleRow * 32);
+      sheet.blit(drawPetFrame(pal, true, idleRow, frame), (frame + 4) * 32, idleRow * 32);
+    }
   }
   return sheet;
 }

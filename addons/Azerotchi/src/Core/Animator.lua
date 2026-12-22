@@ -7,6 +7,38 @@ local Animator = {}
 ns.Animator = Animator
 
 local PI = math.pi
+local IDLE_DWELL_MIN = 4.5
+local IDLE_DWELL_MAX = 9.0
+
+---@return number
+local function nextIdleDwell()
+    return IDLE_DWELL_MIN + math.random() * (IDLE_DWELL_MAX - IDLE_DWELL_MIN)
+end
+
+---@param self AzerotchiAnimatorInstance
+---@return boolean
+local function isIdleVariantEligible(self)
+    return self.activeReaction == nil
+        and self.stage ~= "egg"
+        and (self.baseState == "idle" or self.baseState == "happy")
+end
+
+---@param lastAnim? AzerotchiAnimRow
+---@return { anim: AzerotchiAnimRow, fps: number }?
+local function pickIdleVariant(lastAnim)
+    local variants = ns.Assets and ns.Assets.IDLE_VARIANTS or nil
+    if type(variants) ~= "table" or #variants == 0 then
+        return nil
+    end
+    if #variants == 1 then
+        return variants[1]
+    end
+    local idx = math.random(1, #variants)
+    if variants[idx].anim == lastAnim then
+        idx = (idx % #variants) + 1
+    end
+    return variants[idx]
+end
 
 ---@param moodState AzerotchiMoodState
 ---@return AzerotchiReactionId
@@ -100,6 +132,9 @@ function Animator.Create(opts)
         offsetY = 0,
         overlayOffsetY = 0,
         danceFlip = false,
+        idleVariant = nil,
+        idleDwellRemaining = nextIdleDwell(),
+        lastIdleVariant = nil,
     }
 
     ---@param pet AzerotchiPet
@@ -112,7 +147,12 @@ function Animator.Create(opts)
     ---@param state AzerotchiReactionId
     function inst:SetBaseState(state)
         if ns.Assets.REACTIONS[state] then
-            self.baseState = state
+            if self.baseState ~= state then
+                self.baseState = state
+                if state ~= "idle" and state ~= "happy" then
+                    self.idleVariant = nil
+                end
+            end
         end
     end
 
@@ -148,6 +188,7 @@ function Animator.Create(opts)
         self.offsetY = 0
         self.overlayOffsetY = 0
         self.danceFlip = false
+        self.idleVariant = nil
         return true
     end
 
@@ -161,6 +202,7 @@ function Animator.Create(opts)
         self.offsetY = 0
         self.overlayOffsetY = 0
         self.danceFlip = false
+        self.idleVariant = nil
     end
 
     ---@return AzerotchiReactionId
@@ -171,11 +213,20 @@ function Animator.Create(opts)
         return self.baseState
     end
 
+    ---@return AzerotchiAnimRow?
+    function inst:GetActiveIdleAnim()
+        if self.idleVariant and isIdleVariantEligible(self) then
+            return self.idleVariant.anim
+        end
+        return nil
+    end
+
     ---@param dt number
     ---@return AzerotchiRenderSnapshot
     function inst:Step(dt)
         if dt and dt > 0 then
             if self.activeReaction and self.reactionRemaining > 0 then
+                self.idleVariant = nil
                 self.reactionRemaining = self.reactionRemaining - dt
                 if self.reactionRemaining <= 0 then
                     local excess = -self.reactionRemaining
@@ -186,6 +237,36 @@ function Animator.Create(opts)
                 end
             else
                 self.elapsed = self.elapsed + dt
+                if not isIdleVariantEligible(self) then
+                    self.idleVariant = nil
+                elseif self.idleVariant then
+                    self.idleVariant.elapsed = self.idleVariant.elapsed + dt
+                    if self.idleVariant.elapsed >= self.idleVariant.duration then
+                        -- Return cleanly to neutral idle frame 1 (matches variant's neutral frame 4)
+                        self.idleVariant = nil
+                        self.elapsed = 0
+                        self.idleDwellRemaining = nextIdleDwell()
+                    end
+                else
+                    self.idleDwellRemaining = (self.idleDwellRemaining or IDLE_DWELL_MIN) - dt
+                    local baseDef = ns.Assets.REACTIONS[self.baseState] or ns.Assets.REACTIONS.idle
+                    local baseFps = (baseDef.fps and baseDef.fps > 0) and baseDef.fps or 3
+                    local atCycleBoundary = (math.floor(self.elapsed * baseFps) % 4) == 0
+                    if self.idleDwellRemaining <= 0 and atCycleBoundary then
+                        local chosen = pickIdleVariant(self.lastIdleVariant)
+                        if chosen then
+                            self.lastIdleVariant = chosen.anim
+                            self.idleVariant = {
+                                anim = chosen.anim,
+                                fps = chosen.fps,
+                                elapsed = 0,
+                                duration = 4 / chosen.fps,
+                            }
+                        else
+                            self.idleDwellRemaining = nextIdleDwell()
+                        end
+                    end
+                end
             end
         end
 
@@ -209,9 +290,18 @@ function Animator.Create(opts)
                 end
             end
         end
-        local rawStep = math.floor(self.elapsed * fps)
-        local frameIndex = def.noLoop and (math.min(3, math.max(0, rawStep)) + 1) or ((rawStep % 4) + 1)
-        local ox, oy, dFlip, ovY = computeMotion(motion, self.elapsed, frameIndex)
+        local activeAnim = def.anim
+        local frameIndex, ox, oy, dFlip, ovY
+        if self.idleVariant and isIdleVariantEligible(self) then
+            activeAnim = self.idleVariant.anim
+            local vStep = math.floor(self.idleVariant.elapsed * self.idleVariant.fps)
+            frameIndex = math.min(3, math.max(0, vStep)) + 1
+            ox, oy, dFlip, ovY = 0, 0, false, math.sin(self.elapsed * 3.5) * 2.5
+        else
+            local rawStep = math.floor(self.elapsed * fps)
+            frameIndex = def.noLoop and (math.min(3, math.max(0, rawStep)) + 1) or ((rawStep % 4) + 1)
+            ox, oy, dFlip, ovY = computeMotion(motion, self.elapsed, frameIndex)
+        end
 
         self.frameIndex = frameIndex
         self.offsetX = ox
@@ -235,7 +325,7 @@ function Animator.Create(opts)
             local sp = (self.species == "mystery") and "gryphon" or self.species
             ---@cast sp AzerotchiSpeciesId
             local st = (self.stage == "adult") and "adult" or "baby"
-            tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, def.anim, frameIndex, flipX)
+            tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, activeAnim, frameIndex, flipX)
         end
 
         ---@type AzerotchiOverlayId|AzerotchiCosmeticId|nil
@@ -324,10 +414,10 @@ function Animator.Create(opts)
                     cosmeticY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
                     cosmeticSize = cosDef.overlaySize
                     if ns.Assets.GetWornHeadAnchor then
-                        local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
+                        local anchor = ns.Assets.GetWornHeadAnchor(self.stage, activeAnim, self.species)
                         local frameBobY, frameShiftX = 0, 0
                         if ns.Assets.GetSpriteFrameHeadBobY then
-                            local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, self.species)
+                            local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(activeAnim, frameIndex, self.species)
                             frameBobY = dy or 0
                             frameShiftX = dx or 0
                         end
