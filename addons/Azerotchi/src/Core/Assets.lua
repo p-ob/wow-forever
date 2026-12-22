@@ -11,6 +11,7 @@ local SPECIES_ROOT = "Interface\\AddOns\\Azerotchi\\Species\\"
 
 Assets.TEXTURES = {
     shell = TEX_ROOT .. "shell.tga",
+    shellRunes = TEX_ROOT .. "shell_runes.tga",
     backdrops = TEX_ROOT .. "backdrops.tga",
     overlays = TEX_ROOT .. "overlays.tga",
     cosmetics = TEX_ROOT .. "cosmetics.tga",
@@ -874,6 +875,7 @@ Assets.SHELL_FINISHES = {
         pipBg = { 0.09, 0.07, 0.055 },
         growthBar = { 0.45, 0.85, 0.98 },
         buttonHighlight = { 1.0, 0.95, 0.65 },
+        runeGlow = { 1.0, 0.72, 0.25 },
     },
     {
         id = "stormwind",
@@ -887,6 +889,7 @@ Assets.SHELL_FINISHES = {
         pipBg = { 0.06, 0.10, 0.20 },
         growthBar = { 0.42, 0.78, 1.0 },
         buttonHighlight = { 0.70, 0.88, 1.0 },
+        runeGlow = { 0.45, 0.78, 1.0 },
     },
     {
         id = "orgrimmar",
@@ -900,6 +903,7 @@ Assets.SHELL_FINISHES = {
         pipBg = { 0.16, 0.06, 0.06 },
         growthBar = { 0.95, 0.42, 0.32 },
         buttonHighlight = { 1.0, 0.65, 0.55 },
+        runeGlow = { 1.0, 0.42, 0.22 },
     },
     {
         id = "dalaran",
@@ -913,6 +917,7 @@ Assets.SHELL_FINISHES = {
         pipBg = { 0.12, 0.07, 0.20 },
         growthBar = { 0.78, 0.52, 1.0 },
         buttonHighlight = { 0.88, 0.72, 1.0 },
+        runeGlow = { 0.82, 0.48, 1.0 },
     },
     {
         id = "emerald",
@@ -926,6 +931,7 @@ Assets.SHELL_FINISHES = {
         pipBg = { 0.06, 0.14, 0.09 },
         growthBar = { 0.42, 0.94, 0.60 },
         buttonHighlight = { 0.68, 1.0, 0.78 },
+        runeGlow = { 0.36, 1.0, 0.56 },
     },
 }
 

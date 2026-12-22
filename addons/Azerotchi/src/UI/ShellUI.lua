@@ -34,6 +34,9 @@ local combatFadeAlpha = 0.35
 
 local screenBgTex = nil
 local shellTex = nil
+local runeGlowTex = nil
+local runePulseClock = 0
+local activeRuneColor = { 1.0, 0.72, 0.25 }
 local badgeAccentTex = nil
 ---@type AzerotchiSkyRendererInstance?
 local skyRenderer = nil
@@ -772,8 +775,17 @@ local function buildShellFrame()
 
     shellTex = f:CreateTexture(nil, "BACKGROUND")
     shellTex:SetAllPoints(f)
-    shellTex:SetTexture(ns.Assets.TEXTURES.shell, "CLAMP", "CLAMP", "NEAREST")
+    shellTex:SetTexture(ns.Assets.TEXTURES.shell, "CLAMP", "CLAMP", "LINEAR")
     f._shellTex = shellTex
+
+    runeGlowTex = f:CreateTexture(nil, "BORDER")
+    runeGlowTex:SetAllPoints(f)
+    runeGlowTex:SetTexture(ns.Assets.TEXTURES.shellRunes, "CLAMP", "CLAMP", "LINEAR")
+    if runeGlowTex.SetBlendMode then
+        runeGlowTex:SetBlendMode("ADD")
+    end
+    runeGlowTex:Hide()
+    f._runeGlowTex = runeGlowTex
 
     -- Recessed pixel screen container
     local screen = CreateFrame("Frame", nil, f)
@@ -803,6 +815,22 @@ local function buildShellFrame()
     overlayTex:SetSize(26, 26)
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
+
+    -- Subtle recessed LCD inner drop shadow along top and left edges of the 3D bezel (#423)
+    local topShadowAlphas = { 0.42, 0.28, 0.16, 0.08 }
+    for i = 1, #topShadowAlphas do
+        local topSh = screen:CreateTexture(nil, "OVERLAY", nil, 2)
+        topSh:SetPoint("TOPLEFT", screen, "TOPLEFT", 0, -(i - 1))
+        topSh:SetPoint("TOPRIGHT", screen, "TOPRIGHT", 0, -(i - 1))
+        topSh:SetHeight(1)
+        topSh:SetColorTexture(0.02, 0.015, 0.03, topShadowAlphas[i])
+
+        local leftSh = screen:CreateTexture(nil, "OVERLAY", nil, 2)
+        leftSh:SetPoint("TOPLEFT", screen, "TOPLEFT", i - 1, 0)
+        leftSh:SetPoint("BOTTOMLEFT", screen, "BOTTOMLEFT", i - 1, 0)
+        leftSh:SetWidth(1)
+        leftSh:SetColorTexture(0.02, 0.015, 0.03, topShadowAlphas[i] * 0.85)
+    end
 
     -- Game Boy-inspired retro LCD boot screen & scrolling egg emblem for 4h+ absence login (#396)
     powerOffCurtainTex = screen:CreateTexture(nil, "OVERLAY", nil, 6)
@@ -977,6 +1005,49 @@ local function buildShellFrame()
         end
     end
 
+    local function stepRuneGlow(dtStep, pet)
+        if not runeGlowTex then
+            return
+        end
+        if not pet or roamHidden then
+            runeGlowTex:Hide()
+            return
+        end
+        local reactionId = animator and animator:GetCurrentReactionId() or nil
+        local now = ns.Store.Now()
+        local isCampfire = (reactionId == "campfire")
+            or (pet.stage == STAGE.EGG and ns.Sim and ns.Sim.IsIncubating and ns.Sim.IsIncubating(pet, now))
+        local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete")
+        if isCampfire then
+            runePulseClock = runePulseClock + (dtStep or 0)
+            -- Slow, prolonged hearth-ember breathe (~5.5s cycle) with gentle warmth drift
+            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 1.15)
+            local drift = 0.05 * math.sin(runePulseClock * 2.7)
+            local alpha = math.max(0.16, math.min(0.88, 0.20 + 0.62 * wave + drift))
+            if runeGlowTex.SetVertexColor then
+                runeGlowTex:SetVertexColor(1.0, 0.62, 0.20)
+            end
+            if runeGlowTex.SetAlpha then
+                runeGlowTex:SetAlpha(alpha)
+            end
+            runeGlowTex:Show()
+        elseif isFestive then
+            runePulseClock = runePulseClock + (dtStep or 0)
+            -- Prolonged arcane swell (~3.0s cycle)
+            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.1)
+            local alpha = 0.28 + 0.60 * wave
+            if runeGlowTex.SetVertexColor then
+                runeGlowTex:SetVertexColor(activeRuneColor[1], activeRuneColor[2], activeRuneColor[3])
+            end
+            if runeGlowTex.SetAlpha then
+                runeGlowTex:SetAlpha(alpha)
+            end
+            runeGlowTex:Show()
+        else
+            runeGlowTex:Hide()
+        end
+    end
+
     local statusRefreshAccum = 0
     local hadCareThrottle = false
     -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
@@ -1006,6 +1077,7 @@ local function buildShellFrame()
             if petTex then petTex:Hide() end
             if cosmeticTex then cosmeticTex:Hide() end
             if overlayTex then overlayTex:Hide() end
+            if runeGlowTex then runeGlowTex:Hide() end
             stepTumbleweed(dt)
             return
         end
@@ -1055,6 +1127,7 @@ local function buildShellFrame()
         else
             stepTumbleweed(dt)
         end
+        stepRuneGlow(dt, activePet)
         if powerOnState then
             local inCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() or false
             local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
@@ -1470,7 +1543,10 @@ function ShellUI.Refresh()
         local finishId = (pet and ns.Store.GetEquippedShellFinish) and ns.Store.GetEquippedShellFinish(pet) or "bronze"
         activeShellDef = ns.Assets.GetShellFinishDef(finishId)
         if shellTex then
-            shellTex:SetTexture(activeShellDef.texture, "CLAMP", "CLAMP", "NEAREST")
+            shellTex:SetTexture(activeShellDef.texture, "CLAMP", "CLAMP", "LINEAR")
+        end
+        if activeShellDef.runeGlow then
+            activeRuneColor = activeShellDef.runeGlow
         end
         if badgeAccentTex and activeShellDef.badgeBorder then
             badgeAccentTex:SetColorTexture(activeShellDef.badgeBorder[1], activeShellDef.badgeBorder[2], activeShellDef.badgeBorder[3], 0.95)
