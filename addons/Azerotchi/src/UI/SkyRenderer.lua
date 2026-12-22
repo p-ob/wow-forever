@@ -7,34 +7,43 @@ local SkyRenderer = {}
 ns.SkyRenderer = SkyRenderer
 
 local STAR_SPECS = {
-    { x = -44, y = 32, speed = 2.1, phase = 0.2, c = { 0.95, 0.97, 1.0 } },
-    { x = -22, y = 38, speed = 1.6, phase = 1.4, c = { 1.0, 0.96, 0.82 } },
-    { x = 8,   y = 35, speed = 2.5, phase = 2.6, c = { 0.85, 0.94, 1.0 } },
-    { x = 32,  y = 39, speed = 1.9, phase = 3.8, c = { 1.0, 0.98, 0.90 } },
-    { x = 48,  y = 28, speed = 2.3, phase = 5.0, c = { 0.90, 0.95, 1.0 } },
-    { x = -8,  y = 26, speed = 1.7, phase = 0.9, c = { 1.0, 0.94, 0.80 } },
+    { nx = -0.37, ny = 0.34, speed = 2.1, phase = 0.2, c = { 0.95, 0.97, 1.0 } },
+    { nx = -0.18, ny = 0.40, speed = 1.6, phase = 1.4, c = { 1.0, 0.96, 0.82 } },
+    { nx = 0.07,  ny = 0.37, speed = 2.5, phase = 2.6, c = { 0.85, 0.94, 1.0 } },
+    { nx = 0.27,  ny = 0.41, speed = 1.9, phase = 3.8, c = { 1.0, 0.98, 0.90 } },
+    { nx = 0.40,  ny = 0.30, speed = 2.3, phase = 5.0, c = { 0.90, 0.95, 1.0 } },
+    { nx = -0.07, ny = 0.28, speed = 1.7, phase = 0.9, c = { 1.0, 0.94, 0.80 } },
 }
 
 local FIREFLY_SPECS = {
-    { x = -34, y = -8,  speed = 2.4, phase = 0.5 },
-    { x = 28,  y = -4,  speed = 1.9, phase = 2.1 },
-    { x = 6,   y = -14, speed = 2.7, phase = 4.2 },
+    { nx = -0.28, ny = -0.08, speed = 2.4, phase = 0.5 },
+    { nx = 0.23,  ny = -0.04, speed = 1.9, phase = 2.1 },
+    { nx = 0.05,  ny = -0.15, speed = 2.7, phase = 4.2 },
 }
 
----Creates an outdoor atmosphere renderer (day/night tint, stars, fireflies & weather particles)
----anchored inside a shell viewport.
+local AMBIENT_POOL_SIZE = 8
+
+local DUNGEON_TORCH_NX = { -0.3438, 0.3281 }
+
+---Creates a lightweight atmosphere & biome ambient renderer (day/night tint, stars, fireflies,
+---weather particles, and biome-specific animated ambient layers) anchored inside a viewport (#377).
 ---@param screen any
 ---@param screenBgTex any
 ---@param screenW number
 ---@param screenH number
+---@param opts? { mode?: string, topInset?: number }
 ---@return AzerotchiSkyRendererInstance
-function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
+function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
+    local topInset = (opts and opts.topInset) or 0
+    local usableH = math.max(32, screenH - topInset)
+    local yShift = -(topInset * 0.5)
+
     local stars = {}
     for i = 1, #STAR_SPECS do
         local sp = STAR_SPECS[i]
         local st = screen:CreateTexture(nil, "BORDER")
         st:SetSize(2, 2)
-        st:SetPoint("CENTER", screen, "CENTER", sp.x, sp.y)
+        st:SetPoint("CENTER", screenBgTex, "CENTER", sp.nx * screenW, sp.ny * usableH + yShift)
         st:SetColorTexture(sp.c[1], sp.c[2], sp.c[3], 1)
         st:Hide()
         stars[i] = { tex = st, speed = sp.speed, phase = sp.phase }
@@ -45,10 +54,16 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
         local fp = FIREFLY_SPECS[i]
         local ft = screen:CreateTexture(nil, "BORDER")
         ft:SetSize(2, 2)
-        ft:SetPoint("CENTER", screen, "CENTER", fp.x, fp.y)
+        ft:SetPoint("CENTER", screenBgTex, "CENTER", fp.nx * screenW, fp.ny * usableH + yShift)
         ft:SetColorTexture(1.0, 0.88, 0.36, 1)
         ft:Hide()
-        fireflies[i] = { tex = ft, x = fp.x, y = fp.y, speed = fp.speed, phase = fp.phase }
+        fireflies[i] = {
+            tex = ft,
+            x = fp.nx * screenW,
+            y = fp.ny * usableH + yShift,
+            speed = fp.speed,
+            phase = fp.phase,
+        }
     end
 
     local weatherParticles = {}
@@ -66,12 +81,39 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
         }
     end
 
+    local ambientParticles = {}
+    for i = 1, AMBIENT_POOL_SIZE do
+        local at = screen:CreateTexture(nil, "BORDER")
+        at:SetSize(3, 3)
+        at:SetColorTexture(1, 1, 1, 0.6)
+        at:Hide()
+        ambientParticles[i] = {
+            tex = at,
+            seedX = ((i * 41 + 13) % 100) / 100,
+            seedY = ((i * 67 + 29) % 100) / 100,
+            speed = 0.5 + ((i * 19) % 10) * 0.08,
+            phase = i * 1.15,
+        }
+    end
+
+    -- Dedicated pixel-art flame sprite textures (overlays.tga "campfire" cell) for jagged, organic hearth & torch fire
+    local flameTex1 = screen:CreateTexture(nil, "BORDER")
+    flameTex1:SetSize(20, 20)
+    flameTex1:Hide()
+    local flameTex2 = screen:CreateTexture(nil, "BORDER")
+    flameTex2:SetSize(12, 12)
+    flameTex2:Hide()
+
     local animClock = 0
     local refreshAccum = 0
     local halfW = (screenW * 0.5) - 4
-    local halfH = (screenH * 0.5) - 4
+    local halfH = (usableH * 0.5) - 4
     local spanW = halfW * 2
     local spanH = halfH * 2
+    local defaultMode = opts and opts.mode or nil
+    local cachedMode = nil
+    local cachedR, cachedG, cachedB = 1, 1, 1
+    local cachedDn = nil
 
     ---@type AzerotchiSkyRendererInstance
     ---@diagnostic disable-next-line: missing-fields
@@ -79,17 +121,287 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
         stars = stars,
         fireflies = fireflies,
         weatherParticles = weatherParticles,
+        ambientParticles = ambientParticles,
     }
 
-    ---@param backdropId? AzerotchiBackdropId
+    ---@param p table
+    ---@param w number
+    ---@param h number
+    ---@param r number
+    ---@param g number
+    ---@param b number
+    ---@param a number
+    ---@param px number
+    ---@param py number
+    local function placeAmbient(p, w, h, r, g, b, a, px, py, rawY)
+        p.tex:SetSize(w, h)
+        p.tex:SetColorTexture(r, g, b, a)
+        p.tex:ClearAllPoints()
+        p.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
+        p.tex:Show()
+    end
+
+    local function placeFlame(tex, w, h, px, py, flipX, alpha, rawY)
+        if not ns.Assets or not ns.Assets.GetOverlayTexCoords then
+            tex:Hide()
+            return
+        end
+        local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("hearth_flame", flipX)
+        if not fTex then
+            tex:Hide()
+            return
+        end
+        tex:SetTexture(fTex, "CLAMP", "CLAMP", "NEAREST")
+        tex:SetTexCoord(u1, u2, v1, v2)
+        tex:SetSize(w, h)
+        tex:ClearAllPoints()
+        tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
+        if tex.SetAlpha then
+            tex:SetAlpha(alpha or 1)
+        end
+        tex:Show()
+    end
+
+    ---@param modeId string
+    ---@param dn AzerotchiDayNightState
+    ---@param tintR number
+    ---@param tintG number
+    ---@param tintB number
+    local function updateAmbient(modeId, dn, tintR, tintG, tintB)
+        local used = 0
+        local isDay = (dn and dn.starAlpha or 0) < 0.35
+        flameTex1:Hide()
+        flameTex2:Hide()
+
+        if modeId == "daycare" then
+            -- 3 slow-drifting pixel clouds across upper sky
+            for i = 1, 3 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local cw = (i == 2) and 18 or 14
+                local px = -halfW + ((p.seedX * spanW + animClock * (3.2 + i * 0.8)) % spanW)
+                local py = halfH - (6 + i * 7)
+                placeAmbient(p, cw, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.42, px, py)
+            end
+            -- 3 gentle rising chimney smoke puffs from the Daycare cottage chimney mouth
+            -- (34.5, 22) in the 224x64 artwork -> nx = -0.3460, ny = +0.1563 relative to full backdrop center
+            local chimX = -0.3460 * screenW
+            local chimBaseY = 0.1563 * screenH
+            for i = 1, 3 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local life = ((animClock * 0.36) + (i - 1) * 0.33) % 1.0
+                local px = chimX + math.sin(life * 5.0 + p.phase) * 3 + life * 10
+                local py = chimBaseY + life * 22
+                local sz = (life > 0.55) and 4 or 3
+                local alpha = (1.0 - life) * 0.48
+                placeAmbient(p, sz, sz, 0.88 * tintR, 0.90 * tintG, 0.94 * tintB, alpha, px, py, true)
+            end
+            -- 2 fluttering daytime meadow butterflies
+            if isDay then
+                for i = 1, 2 do
+                    used = used + 1
+                    local p = ambientParticles[used]
+                    local px = math.sin(animClock * (0.45 + i * 0.15) + p.phase) * (halfW * 0.65)
+                    local py = -halfH * 0.25 + math.sin(animClock * 3.8 + p.phase) * 5
+                    local bw = (math.floor(animClock * 8 + i) % 2 == 0) and 3 or 2
+                    local br = (i == 1) and 1.0 or 0.72
+                    local bg = (i == 1) and 0.86 or 0.92
+                    local bb = (i == 1) and 0.38 or 1.0
+                    placeAmbient(p, bw, 2, br, bg, bb, 0.85, px, py)
+                end
+            end
+        elseif modeId == "forest" then
+            -- 2 slow-drifting clouds + 2 fluttering daytime butterflies
+            for i = 1, 2 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local px = -halfW + ((p.seedX * spanW + animClock * (3.0 + i * 1.1)) % spanW)
+                local py = halfH - (7 + i * 8)
+                placeAmbient(p, 14, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.38, px, py)
+            end
+            if isDay then
+                for i = 1, 2 do
+                    used = used + 1
+                    local p = ambientParticles[used]
+                    local px = math.sin(animClock * (0.55 + i * 0.18) + p.phase) * (halfW * 0.7)
+                    local py = -4 + math.sin(animClock * 4.2 + p.phase) * 5
+                    local bw = (math.floor(animClock * 8 + i) % 2 == 0) and 3 or 2
+                    placeAmbient(p, bw, 2, 1.0, (i == 1) and 0.88 or 0.72, (i == 1) and 0.40 or 0.96, 0.82, px, py)
+                end
+            end
+        elseif modeId == "inn" then
+            -- Tavern Hearth fireplace is centered at (50, 82) in the 128x128 tile:
+            -- nx = (50 - 64) / 128 = -0.1094, ny = (64 - 82) / 128 = -0.1406
+            local fx = -0.1094 * screenW
+            local fy = -0.1406 * screenH
+            local fireScale = screenW / 128
+            local flick = 0.5 + 0.5 * math.sin(animClock * 7.8)
+            local flip = (math.floor(animClock * 6.5) % 2) == 1
+            local fw = math.max(18, math.floor((24 + flick * 2) * fireScale + 0.5))
+            local fh = math.max(16, math.floor((20 + flick * 5) * fireScale + 0.5))
+            placeFlame(flameTex1, fw, fh, fx, fy + (2 + flick * 1.5) * fireScale, flip, 0.90 + 0.10 * flick, true)
+
+            -- 3 tiny glowing golden embers drifting lazily up inside the dark chimney
+            for i = 1, 3 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local life = ((animClock * (0.38 + i * 0.11)) + i * 0.33) % 1.0
+                local ex = fx + math.sin(animClock * 2.8 + p.phase) * (6 * fireScale)
+                local ey = fy + (6 + life * 20) * fireScale
+                placeAmbient(p, 2, 2, 1.0, 0.86 - 0.32 * life, 0.28, (1.0 - life) * 0.78, ex, ey, true)
+            end
+        elseif modeId == "dungeon" then
+            -- Wall torches are at (20, 46) and (106, 46) in the 128x128 tile
+            local torchY = 0.1406 * screenH
+            local tScale = screenW / 128
+            local f1 = 0.5 + 0.5 * math.sin(animClock * 8.2)
+            local f2 = 0.5 + 0.5 * math.sin(animClock * 9.1 + 1.8)
+            local flip1 = (math.floor(animClock * 7.0) % 2) == 1
+            local flip2 = (math.floor(animClock * 7.0 + 1) % 2) == 1
+            placeFlame(
+                flameTex1,
+                math.max(9, math.floor(11 * tScale + 0.5)),
+                math.max(9, math.floor((11 + f1 * 3) * tScale + 0.5)),
+                DUNGEON_TORCH_NX[1] * screenW, torchY + 2 * tScale, flip1, 0.85 + 0.15 * f1, true
+            )
+            placeFlame(
+                flameTex2,
+                math.max(9, math.floor(11 * tScale + 0.5)),
+                math.max(9, math.floor((11 + f2 * 3) * tScale + 0.5)),
+                DUNGEON_TORCH_NX[2] * screenW, torchY + 2 * tScale, flip2, 0.85 + 0.15 * f2, true
+            )
+            for i = 1, 3 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 0.7 + p.phase) * 8) % spanW)
+                local py = -halfH + ((p.seedY * spanH + animClock * 4.0) % spanH)
+                placeAmbient(p, 2, 2, 0.76, 0.78, 0.86, 0.32, px, py)
+            end
+        elseif modeId == "volcanic" or modeId == "camp" then
+            -- Rising glowing lava embers / campfire sparks
+            for i = 1, 6 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local life = ((animClock * (0.35 + p.speed * 0.25)) + p.seedY) % 1.0
+                local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 2.4 + p.phase) * 6) % spanW)
+                local py = -halfH + life * spanH
+                local glow = (1.0 - life) * 0.85
+                placeAmbient(p, 2, 2, 1.0, 0.48 + 0.40 * (1.0 - life), 0.14, glow, px, py)
+            end
+        elseif modeId == "coastal" or modeId == "ocean" then
+            -- Shimmering water light-glints along the lower ocean band
+            for i = 1, 5 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local shimmer = 0.25 + 0.75 * (0.5 + 0.5 * math.sin(animClock * (2.6 + i * 0.7) + p.phase))
+                local px = -halfW + ((p.seedX * spanW + animClock * 4.5) % spanW)
+                local py = -halfH + 8 + (i * 5)
+                placeAmbient(p, 6, 2, 0.86 * tintR, 0.96 * tintG, 1.0 * tintB, shimmer * 0.45, px, py)
+            end
+        elseif modeId == "underwater" then
+            -- Rising aqua air bubbles
+            for i = 1, 6 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local life = ((animClock * (0.28 + p.speed * 0.22)) + p.seedY) % 1.0
+                local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 3.0 + p.phase) * 4) % spanW)
+                local py = -halfH + life * spanH
+                local sz = (i % 3 == 0) and 3 or 2
+                placeAmbient(p, sz, sz, 0.74, 0.94, 1.0, 0.55 * (1.0 - life * 0.35), px, py)
+            end
+        elseif modeId == "spooky" then
+            -- Slow-drifting pale Duskwood mist wisps
+            for i = 1, 4 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local px = -halfW + ((p.seedX * spanW + animClock * (4.0 + i * 0.9)) % spanW)
+                local py = -halfH + 10 + (i * 7) + math.sin(animClock * 1.2 + p.phase) * 2
+                placeAmbient(p, 16, 4, 0.72, 0.80, 0.86, 0.20, px, py)
+            end
+        elseif modeId == "jungle" then
+            -- Floating golden-green jungle pollen & sun-motes
+            for i = 1, 5 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 0.9 + p.phase) * 10) % spanW)
+                local py = -halfH + ((p.seedY * spanH + animClock * 5.0) % spanH)
+                local alpha = 0.35 + 0.35 * math.sin(animClock * 2.1 + p.phase)
+                placeAmbient(p, 2, 2, 0.92, 0.98, 0.52, alpha, px, py)
+            end
+        elseif modeId == "desert" then
+            -- Pulsing Barrens heat-sun halo centered on the sun at (98, 24) in the 128x128 tile
+            if isDay then
+                local sunX = 0.2656 * screenW
+                local sunY = 0.3125 * screenH
+                local sunScale = screenW / 128
+                local pulse = 0.5 + 0.5 * math.sin(animClock * 2.4)
+                local outerSz = math.max(18, math.floor((28 + pulse * 8) * sunScale + 0.5))
+                local innerSz = math.max(12, math.floor((20 + pulse * 4) * sunScale + 0.5))
+                used = used + 1
+                placeAmbient(ambientParticles[used], outerSz, outerSz, 1.0, 0.86, 0.42, 0.08 + 0.12 * pulse, sunX, sunY, true)
+                used = used + 1
+                placeAmbient(ambientParticles[used], innerSz, innerSz, 1.0, 0.96, 0.72, 0.12 + 0.14 * pulse, sunX, sunY, true)
+            end
+            -- Subtle drifting warm Barrens dust motes
+            for i = 1, 5 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local px = -halfW + ((p.seedX * spanW + animClock * (14 + i * 2.5)) % spanW)
+                local py = -halfH + ((p.seedY * spanH + math.sin(animClock * 1.4 + p.phase) * 4) % spanH)
+                placeAmbient(p, 4, 2, 0.94 * tintR, 0.80 * tintG, 0.52 * tintB, 0.30, px, py)
+            end
+        elseif modeId == "snow" then
+            -- Light ambient Dun Morogh snow flurries (distinct from full storm weather)
+            for i = 1, 6 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local py = halfH - ((p.seedY * spanH + animClock * (10 + p.speed * 6)) % spanH)
+                local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 1.5 + p.phase) * 6) % spanW)
+                placeAmbient(p, 2, 2, 0.95 * tintR, 0.98 * tintG, 1.0 * tintB, 0.58, px, py)
+            end
+        elseif modeId == "sky" then
+            -- High-altitude drifting clouds
+            for i = 1, 3 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local px = -halfW + ((p.seedX * spanW - animClock * (18 + i * 5)) % spanW)
+                local py = -halfH + ((p.seedY * spanH) % spanH)
+                placeAmbient(p, 16, 4, 0.96, 0.98, 1.0, 0.45, px, py)
+            end
+        end
+
+        for i = used + 1, AMBIENT_POOL_SIZE do
+            ambientParticles[i].tex:Hide()
+        end
+    end
+
+    function inst:HideAll()
+        flameTex1:Hide()
+        flameTex2:Hide()
+        for i = 1, #stars do stars[i].tex:Hide() end
+        for i = 1, #fireflies do fireflies[i].tex:Hide() end
+        for i = 1, #weatherParticles do weatherParticles[i].tex:Hide() end
+        for i = 1, #ambientParticles do ambientParticles[i].tex:Hide() end
+    end
+
+    ---@param backdropId? AzerotchiBackdropId|"daycare"
     function inst:Apply(backdropId)
         if not screenBgTex or not ns.Environment then
             return
         end
-        local r, g, b, dn, wx, isOutdoor = ns.Environment.GetBackdropAtmosphere(backdropId)
+        local effectiveMode = defaultMode or backdropId or "forest"
+        local envBackdrop = (effectiveMode == "daycare") and "forest" or effectiveMode
+        ---@cast envBackdrop AzerotchiBackdropId
+        local r, g, b, dn, wx, isOutdoor = ns.Environment.GetBackdropAtmosphere(envBackdrop)
+        cachedMode = effectiveMode
+        cachedR, cachedG, cachedB = r, g, b
+        cachedDn = dn
         if screenBgTex.SetVertexColor then
             screenBgTex:SetVertexColor(r, g, b, 1)
         end
+
+        updateAmbient(effectiveMode, dn, r, g, b)
 
         if not isOutdoor then
             for i = 1, #stars do stars[i].tex:Hide() end
@@ -115,7 +427,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
         local allowFireflies = dn.fireflyAlpha > 0.05
             and wx.kind ~= "rain"
             and wx.kind ~= "sandstorm"
-            and ns.Environment.FIREFLY_BACKDROPS[backdropId] == true
+            and ns.Environment.FIREFLY_BACKDROPS[envBackdrop] == true
         for i = 1, #fireflies do
             local ff = fireflies[i]
             if allowFireflies then
@@ -147,7 +459,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
                     wp.tex:SetSize(2, 7)
                     wp.tex:SetColorTexture(0.68, 0.84, 0.98, 0.55 + 0.30 * wx.intensity)
                     wp.tex:ClearAllPoints()
-                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py)
+                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
                 elseif wx.kind == "snow" then
                     local fallSpeed = (16 + wp.speed * 10) * (0.7 + 0.4 * wx.intensity)
                     local py = halfH - ((wp.seedY * spanH + animClock * fallSpeed) % spanH)
@@ -157,7 +469,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
                     wp.tex:SetSize(sz, sz)
                     wp.tex:SetColorTexture(0.94, 0.97, 1.0, 0.65 + 0.30 * wx.intensity)
                     wp.tex:ClearAllPoints()
-                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py)
+                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
                 else
                     local windSpeed = (82 + wp.speed * 32) * (0.75 + 0.5 * wx.intensity)
                     local px = -halfW + ((wp.seedX * spanW + animClock * windSpeed) % spanW)
@@ -166,7 +478,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
                     wp.tex:SetSize(len, 2)
                     wp.tex:SetColorTexture(0.90, 0.74, 0.44, 0.45 + 0.35 * wx.intensity)
                     wp.tex:ClearAllPoints()
-                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py)
+                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
                 end
                 wp.tex:Show()
             else
@@ -176,13 +488,17 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH)
     end
 
     ---@param dt number
-    ---@param backdropId? AzerotchiBackdropId
+    ---@param backdropId? AzerotchiBackdropId|"daycare"
     function inst:Step(dt, backdropId)
         animClock = animClock + (dt or 0)
         refreshAccum = refreshAccum + (dt or 0)
-        if refreshAccum >= 0.05 then
+        local effectiveMode = defaultMode or backdropId or "forest"
+        if refreshAccum >= 0.05 or cachedMode ~= effectiveMode or not cachedDn then
             refreshAccum = 0
             self:Apply(backdropId)
+        else
+            -- 60 FPS per-frame ambient updates using cached atmosphere (zero allocations)
+            updateAmbient(effectiveMode, cachedDn, cachedR, cachedG, cachedB)
         end
     end
 

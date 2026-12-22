@@ -3557,5 +3557,67 @@ return function(T)
                 _G.C_UnitAuras = nil
             end,
         },
+        {
+            name = "Empty shell rolls tumbleweed while companion is roaming (#375) and SkyRenderer animates biome/Daycare ambient layers (#377)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 80000 })
+                ns.Store.Init(80000)
+                ns.ShellUI.Init()
+                ns.MenagerieUI.Init()
+                ns.HubUI.Init()
+
+                local pet = ns.Store.AdoptEgg("galestrider", "Buckbeak", 80000)
+                pet.stage = "adult"
+                ns.ShellUI.Refresh()
+
+                local sf = _G.AzerotchiShellFrame
+                T.assertFalse(sf._tumbleweedTex.shown, "tumbleweed hidden while companion is inside shell")
+
+                -- Roaming hides pet and rolls tumbleweed without showing Adopt button
+                ns.ShellUI.SetRoamHidden(true)
+                T.assertFalse(sf._emptyAdoptBtn.shown, "Adopt button stays hidden while roaming")
+                if sf.scripts and sf.scripts.OnUpdate then
+                    sf.scripts.OnUpdate(sf, 0.5)
+                end
+                T.assertTrue(sf._tumbleweedTex.shown, "tumbleweed rolls across empty shell while roaming")
+
+                -- Returning home hides tumbleweed immediately
+                ns.ShellUI.SetRoamHidden(false)
+                T.assertFalse(sf._tumbleweedTex.shown, "tumbleweed hides immediately when companion returns to shell")
+
+                -- SkyRenderer ambient layers activate across indoor/outdoor biomes and Daycare playpen (#377)
+                local mf = _G.AzerotchiMenagerieFrame
+                local penSky = mf._playpenSkyRenderer
+                T.assertNotNil(penSky, "Daycare playpen mounts a SkyRenderer instance")
+                T.assertEqual(#penSky.ambientParticles, 8, "SkyRenderer pre-allocates 8 ambient textures")
+
+                local function countShown(list)
+                    local n = 0
+                    for i = 1, #list do
+                        if list[i].tex.shown then n = n + 1 end
+                    end
+                    return n
+                end
+
+                ns.MenagerieUI.Show()
+                ns.MenagerieUI.StepPlaypen(0.1)
+                T.assertTrue(countShown(penSky.ambientParticles) >= 6, "Daycare playpen shows clouds, chimney smoke, and butterflies")
+
+                -- Hiding Daycare hides all ambient particles cleanly
+                ns.MenagerieUI.Hide()
+                T.assertEqual(countShown(penSky.ambientParticles), 0, "hiding Daycare hides all ambient particles")
+
+                -- Test diverse travel backdrops through Wardrobe's SkyRenderer
+                ns.HubUI.Show("wardrobe")
+                local wf = _G.AzerotchiWardrobeFrame
+                local wSky = wf._previewSkyRenderer
+                T.assertNotNil(wSky, "Wardrobe preview mounts a SkyRenderer instance")
+                local biomes = { "inn", "dungeon", "volcanic", "coastal", "underwater", "spooky", "jungle", "desert", "snow", "forest" }
+                for i = 1, #biomes do
+                    wSky:Apply(biomes[i])
+                    T.assertTrue(countShown(wSky.ambientParticles) >= 2, biomes[i] .. " activates ambient particles")
+                end
+            end,
+        },
     })
 end

@@ -28,6 +28,8 @@ local playpenCountFS = nil
 local playpenActors = {}
 ---@type number
 local playpenTintAccum = 0
+---@type AzerotchiSkyRendererInstance?
+local playpenSkyRenderer = nil
 
 ---@type any
 local activeCard = nil
@@ -280,6 +282,9 @@ function MenagerieUI.StepPlaypen(dt)
         playpenTintAccum = 0
         applyPlaypenBackdropTint()
     end
+    if playpenSkyRenderer then
+        playpenSkyRenderer:Step(dt, "daycare")
+    end
 
     local minX = 10
     local maxX = PLAYPEN_W - 54
@@ -481,6 +486,14 @@ function MenagerieUI.Init()
     playpenBgTex:SetPoint("BOTTOMRIGHT", playpenFrame, "BOTTOMRIGHT", -2, 2)
     applyPlaypenBackdropTint()
 
+    if ns.SkyRenderer and ns.SkyRenderer.Create then
+        playpenSkyRenderer = ns.SkyRenderer.Create(playpenFrame, playpenBgTex, PLAYPEN_W - 4, PLAYPEN_H - 4, {
+            mode = "daycare",
+            topInset = 20,
+        })
+        playpenSkyRenderer:Apply("daycare")
+    end
+
     local penBanner = playpenFrame:CreateTexture(nil, "ARTWORK")
     penBanner:SetPoint("TOPLEFT", playpenFrame, "TOPLEFT", 2, -2)
     penBanner:SetPoint("TOPRIGHT", playpenFrame, "TOPRIGHT", -2, -2)
@@ -502,6 +515,7 @@ function MenagerieUI.Init()
     end
     frame._playpenFrame = playpenFrame
     frame._playpenActors = playpenActors
+    frame._playpenSkyRenderer = playpenSkyRenderer
 
     frame:SetScript("OnUpdate", function(_, elapsed)
         if frame and frame:IsShown() then
@@ -892,6 +906,9 @@ function MenagerieUI.Show()
 end
 
 function MenagerieUI.Hide()
+    if playpenSkyRenderer then
+        playpenSkyRenderer:HideAll()
+    end
     if frame then
         frame:Hide()
     end
