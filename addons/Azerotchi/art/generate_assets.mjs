@@ -3964,13 +3964,21 @@ function buildCosmetics() {
     t.rect(17, 21, 2, 3, RIBBON);
   });
 
-  // 46: Champion's Halo (Back)
+  // 46: Champion's Halo (Back — hollow luminous ring)
   cell(46, (t) => {
-    const GOLD = hex("#fde047");
-    const GOLD_HI = hex("#fef9c3");
-    t.ellipse(16, 14, 9, 3.2, GOLD);
-    t.ellipse(16, 14, 6, 1.5, hex("#000000", 0));
-    t.rect(11, 11, 10, 1, GOLD_HI);
+    const HALO = hex("#fde047");
+    const HALO_HI = hex("#fef9c3");
+    const GLOW = hex("#f5a623");
+    for (let y = 10; y <= 18; y++) {
+      for (let x = 7; x <= 25; x++) {
+        const dx = (x - 16) / 9.0;
+        const dy = (y - 14) / 3.4;
+        const d = dx * dx + dy * dy;
+        if (d <= 1.0 && d >= 0.42) {
+          t.set(x, y, ...(y < 13 ? HALO_HI : (d > 0.78 ? GLOW : HALO)));
+        }
+      }
+    }
   });
 
   // 47: Explorer's Aviator Goggles (Back — leather strap & brass buckle)

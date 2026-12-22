@@ -644,8 +644,22 @@ local function renderPreviewSprite()
                 local sz = math.floor((activeCos.overlaySize or 32) * 1.45 + 0.5)
                 previewCosTex:SetSize(sz, sz)
                 previewCosTex:ClearAllPoints()
+                local frameHeadBobY = 0
+                if angle == "front" then
+                    if previewAnimFrame == 2 or previewAnimFrame == 3 then
+                        frameHeadBobY = 3
+                    end
+                elseif angle == "right" or angle == "left" then
+                    if previewAnimFrame == 2 or previewAnimFrame == 4 then
+                        frameHeadBobY = 6
+                    end
+                elseif angle == "back" then
+                    if previewAnimFrame == 2 or previewAnimFrame == 4 then
+                        frameHeadBobY = 3
+                    end
+                end
                 local ox = math.floor((activeCos.overlayX or 0) * 1.45 + 0.5) + sideShiftX
-                local oy = 2 + math.floor((activeCos.overlayY or 16) * 1.15 + 0.5)
+                local oy = 2 + math.floor((activeCos.overlayY or 16) * 1.15 + 0.5) + frameHeadBobY
                 previewCosTex:SetPoint("CENTER", previewPetTex, "CENTER", ox, oy)
                 previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
                 previewCosTex:SetTexCoord(u1, u2, v1, v2)
