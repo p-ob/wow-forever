@@ -57,6 +57,12 @@
       "prompt": "Brief warm World of Warcraft arcane portal closing whoosh, soft inward vacuum vortex pull fading into a gentle muted arcane thump, no chimes, no music, dry isolated fantasy RPG sound effect"
     },
     {
+      "id": "power_on",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Nostalgic pocket virtual pet device power-on chime, bright crisp two-tone electronic crystal bell ping-ding ascending an octave, joyful retro handheld console boot sound, clean isolated dry sound effect, no voice"
+    },
+    {
       "id": "voice_gryphon_happy",
       "duration": 0.9,
       "influence": 0.6,

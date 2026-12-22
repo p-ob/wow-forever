@@ -12,7 +12,7 @@
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
 ---@alias AzerotchiHolidayId "winter_veil"
 ---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
----@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"
+---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"|"power_on"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"|"float"

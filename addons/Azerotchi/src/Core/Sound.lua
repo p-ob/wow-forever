@@ -42,6 +42,7 @@ Sound.FILES = {
     winter_veil = SOUND_ROOT .. "winter_veil.mp3",
     portal_out = SOUND_ROOT .. "portal_out.mp3",
     portal_in = SOUND_ROOT .. "portal_in.mp3",
+    power_on = SOUND_ROOT .. "power_on.mp3",
 }
 
 local VALID_MOODS = {

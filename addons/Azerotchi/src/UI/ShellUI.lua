@@ -41,13 +41,15 @@ local portalTex = nil
 local shellPortal = nil
 local PORTAL_DURATION = 0.55
 local powerOffCurtainTex = nil
-local powerScanlineTex = nil
+local powerLogoTex = nil
 ---@type { elapsed: number, soundPlayed: boolean, wakeTriggered: boolean, isEgg: boolean, ownedReaction?: AzerotchiReactionId }?
 local powerOnState = nil
-local POWER_ON_BOOT_END = 0.45
-local POWER_ON_SWEEP_END = 1.15
-local POWER_ON_SLEEP_END = 2.75
-local POWER_ON_TOTAL = 4.25
+local POWER_ON_LCD_WARM_END = 0.30
+local POWER_ON_DROP_END = 1.05
+local POWER_ON_CHIME_HOLD_END = 1.60
+local POWER_ON_FADE_END = 2.05
+local POWER_ON_SLEEP_END = 3.20
+local POWER_ON_TOTAL = 4.80
 
 ---@param restorePersistent? boolean
 local function cancelPowerOnSequence(restorePersistent)
@@ -65,7 +67,7 @@ local function cancelPowerOnSequence(restorePersistent)
         end
     end
     if powerOffCurtainTex then powerOffCurtainTex:Hide() end
-    if powerScanlineTex then powerScanlineTex:Hide() end
+    if powerLogoTex then powerLogoTex:Hide() end
 end
 local emptyAdoptBtn = nil
 local nameText = nil
@@ -695,17 +697,21 @@ local function buildShellFrame()
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
 
-    -- Nostalgic LCD power-on curtain & scanline sweep for 4h+ absence login (#396)
+    -- Game Boy-inspired retro LCD boot screen & scrolling egg emblem for 4h+ absence login (#396)
     powerOffCurtainTex = screen:CreateTexture(nil, "OVERLAY", nil, 6)
     powerOffCurtainTex:SetAllPoints(screen)
-    powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, 0.96)
+    powerOffCurtainTex:SetColorTexture(0.05, 0.07, 0.06, 0.98)
     powerOffCurtainTex:Hide()
 
-    powerScanlineTex = screen:CreateTexture(nil, "OVERLAY", nil, 7)
-    powerScanlineTex:SetSize(SCREEN_W, 4)
-    powerScanlineTex:SetColorTexture(0.62, 0.96, 0.84, 0.85)
-    powerScanlineTex:SetPoint("CENTER", screen, "CENTER", 0, (SCREEN_H * 0.5) - 2)
-    powerScanlineTex:Hide()
+    powerLogoTex = screen:CreateTexture(nil, "OVERLAY", nil, 7)
+    powerLogoTex:SetSize(34, 34)
+    local logoTex, lu1, lu2, lv1, lv2 = ns.Assets.GetOverlayTexCoords("badge_egg")
+    if logoTex then
+        powerLogoTex:SetTexture(logoTex, "CLAMP", "CLAMP", "NEAREST")
+        powerLogoTex:SetTexCoord(lu1, lu2, lv1, lv2)
+    end
+    powerLogoTex:SetPoint("CENTER", screen, "CENTER", 0, 32)
+    powerLogoTex:Hide()
 
     emptyAdoptBtn = ns.ThemeUI.CreateButton(screen, 102, 22, "Adopt an Egg", "primary", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
@@ -731,7 +737,7 @@ local function buildShellFrame()
     f._cosmeticTex = cosmeticTex
     f._overlayTex = overlayTex
     f._powerOffCurtainTex = powerOffCurtainTex
-    f._powerScanlineTex = powerScanlineTex
+    f._powerLogoTex = powerLogoTex
     f._screenBgTex = screenBgTex
     f._skyStars = skyRenderer.stars
     f._skyFireflies = skyRenderer.fireflies
@@ -951,35 +957,77 @@ local function buildShellFrame()
             else
                 powerOnState.elapsed = powerOnState.elapsed + (dt or 0)
                 local e = powerOnState.elapsed
-                if e < POWER_ON_BOOT_END then
-                    -- Powered-off dark LCD with subtle retro startup flicker near 0.32s
-                    local flicker = (e >= 0.30 and e < 0.38) and 0.72 or 0.96
+                if e < POWER_ON_LCD_WARM_END then
+                    -- Dark LCD powers on into classic warm sage Game Boy dot-matrix screen
+                    local k = e / POWER_ON_LCD_WARM_END
+                    local r = 0.06 + (0.64 - 0.06) * k
+                    local g = 0.08 + (0.76 - 0.08) * k
+                    local b = 0.06 + (0.50 - 0.06) * k
                     if powerOffCurtainTex then
-                        powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, flicker)
+                        powerOffCurtainTex:SetColorTexture(r, g, b, 0.98)
                         powerOffCurtainTex:Show()
                     end
-                    if powerScanlineTex then powerScanlineTex:Hide() end
-                elseif e < POWER_ON_SWEEP_END then
-                    -- LCD powers on: dark curtain fades out as glowing scanline sweeps top -> bottom
+                    if powerLogoTex then powerLogoTex:Hide() end
+                elseif e < POWER_ON_DROP_END then
+                    -- Classic Game Boy emblem scroll: crisp dot-matrix egg drops top -> center
+                    local frac = (e - POWER_ON_LCD_WARM_END) / (POWER_ON_DROP_END - POWER_ON_LCD_WARM_END)
+                    if powerOffCurtainTex then
+                        powerOffCurtainTex:SetColorTexture(0.64, 0.76, 0.50, 0.98)
+                        powerOffCurtainTex:Show()
+                    end
+                    if powerLogoTex then
+                        local ly = 32 * (1.0 - frac)
+                        powerLogoTex:ClearAllPoints()
+                        powerLogoTex:SetPoint("CENTER", screen, "CENTER", 0, ly)
+                        if powerLogoTex.SetVertexColor then
+                            powerLogoTex:SetVertexColor(0.14, 0.24, 0.14, 1.0)
+                        end
+                        powerLogoTex:Show()
+                    end
+                elseif e < POWER_ON_CHIME_HOLD_END then
+                    -- Emblem lands at center -> BA-DING! chime + crisp LCD highlight flash
                     if not powerOnState.soundPlayed then
                         powerOnState.soundPlayed = true
-                        if ns.Sound then ns.Sound.Play("button") end
+                        if ns.Sound then ns.Sound.Play("power_on") end
                     end
-                    local frac = (e - POWER_ON_BOOT_END) / (POWER_ON_SWEEP_END - POWER_ON_BOOT_END)
+                    local flash = (e - POWER_ON_DROP_END) < 0.16
                     if powerOffCurtainTex then
-                        powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, math.max(0, (1.0 - frac) * 0.96))
+                        if flash then
+                            powerOffCurtainTex:SetColorTexture(0.84, 0.94, 0.74, 0.98)
+                        else
+                            powerOffCurtainTex:SetColorTexture(0.64, 0.76, 0.50, 0.98)
+                        end
                         powerOffCurtainTex:Show()
                     end
-                    if powerScanlineTex then
-                        local sy = ((SCREEN_H * 0.5) - 2) - frac * (SCREEN_H - 4)
-                        powerScanlineTex:ClearAllPoints()
-                        powerScanlineTex:SetPoint("CENTER", screen, "CENTER", 0, sy)
-                        powerScanlineTex:SetColorTexture(0.62, 0.96, 0.84, (1.0 - frac * 0.65) * 0.85)
-                        powerScanlineTex:Show()
+                    if powerLogoTex then
+                        powerLogoTex:ClearAllPoints()
+                        powerLogoTex:SetPoint("CENTER", screen, "CENTER", 0, 0)
+                        if powerLogoTex.SetVertexColor then
+                            if flash then
+                                powerLogoTex:SetVertexColor(1.0, 0.96, 0.72, 1.0)
+                            else
+                                powerLogoTex:SetVertexColor(0.14, 0.24, 0.14, 1.0)
+                            end
+                        end
+                        powerLogoTex:Show()
+                    end
+                elseif e < POWER_ON_FADE_END then
+                    -- Smooth fade from retro LCD into full-color Azeroth scene with sleeping companion
+                    local frac = (e - POWER_ON_CHIME_HOLD_END) / (POWER_ON_FADE_END - POWER_ON_CHIME_HOLD_END)
+                    local a = math.max(0, 1.0 - frac)
+                    if powerOffCurtainTex then
+                        powerOffCurtainTex:SetColorTexture(0.64, 0.76, 0.50, a * 0.98)
+                        powerOffCurtainTex:Show()
+                    end
+                    if powerLogoTex then
+                        if powerLogoTex.SetVertexColor then
+                            powerLogoTex:SetVertexColor(0.14, 0.24, 0.14, a)
+                        end
+                        powerLogoTex:Show()
                     end
                 else
                     if powerOffCurtainTex then powerOffCurtainTex:Hide() end
-                    if powerScanlineTex then powerScanlineTex:Hide() end
+                    if powerLogoTex then powerLogoTex:Hide() end
                     if (not powerOnState.isEgg) and (not powerOnState.wakeTriggered) and e >= POWER_ON_SLEEP_END then
                         powerOnState.wakeTriggered = true
                         powerOnState.ownedReaction = "wave"
@@ -1261,11 +1309,11 @@ function ShellUI.PlayPowerOnSequence()
         ownedReaction = (not isEgg) and "sleep" or nil,
     }
     if powerOffCurtainTex then
-        powerOffCurtainTex:SetColorTexture(0.04, 0.06, 0.08, 0.96)
+        powerOffCurtainTex:SetColorTexture(0.05, 0.07, 0.06, 0.98)
         powerOffCurtainTex:Show()
     end
-    if powerScanlineTex then
-        powerScanlineTex:Hide()
+    if powerLogoTex then
+        powerLogoTex:Hide()
     end
     if not isEgg then
         -- Reveal the companion curled up asleep as the screen powers on, before waking to greet the player

@@ -4075,28 +4075,46 @@ return function(T)
                 local onUpdate = sf and sf.scripts and sf.scripts["OnUpdate"]
                 local anim = ns.ShellUI.GetAnimator()
 
+                local playedPaths = {}
+                local origPlaySoundFile = _G.PlaySoundFile
+                _G.PlaySoundFile = function(p)
+                    playedPaths[#playedPaths + 1] = p
+                    return true
+                end
+
                 ns.ShellUI.PlayPowerOnSequence()
                 T.assertTrue(ns.ShellUI.IsPowerOnActive(), "power-on sequence becomes active")
                 T.assertTrue(sf._powerOffCurtainTex.shown, "starts with dark powered-off LCD curtain")
                 T.assertEqual(anim:GetCurrentReactionId(), "sleep", "companion starts curled up asleep")
 
-                -- Advance into LCD sweep phase (0.45s..1.15s)
-                onUpdate(sf, 0.70)
-                T.assertTrue(sf._powerScanlineTex.shown, "LCD scanline sweeps across screen during power-on")
+                -- Advance into Game Boy emblem drop phase (0.30s..1.05s)
+                onUpdate(sf, 0.65)
+                T.assertTrue(sf._powerLogoTex.shown, "retro egg emblem drops down across the Game Boy LCD")
 
-                -- Advance into cozy slumber reveal (1.15s..2.75s)
-                onUpdate(sf, 0.80)
-                T.assertFalse(sf._powerOffCurtainTex.shown, "dark curtain hidden after LCD powers on")
-                T.assertFalse(sf._powerScanlineTex.shown, "scanline hidden after sweep finishes")
+                -- Advance into BA-DING! chime landing (1.05s..1.60s)
+                onUpdate(sf, 0.55)
+                local playedPowerOn = false
+                for i = 1, #playedPaths do
+                    if playedPaths[i] == ns.Sound.FILES.power_on then
+                        playedPowerOn = true
+                    end
+                end
+                T.assertTrue(playedPowerOn, "plays dedicated power_on.mp3 chime when emblem lands")
+
+                -- Advance into cozy slumber reveal (2.05s..3.20s)
+                onUpdate(sf, 1.15)
+                T.assertFalse(sf._powerOffCurtainTex.shown, "LCD curtain hidden after fading into scene")
+                T.assertFalse(sf._powerLogoTex.shown, "boot emblem hidden after fading into scene")
                 T.assertEqual(anim:GetCurrentReactionId(), "sleep", "companion remains asleep briefly after power-on")
 
-                -- Advance past 2.75s -> companion wakes up and waves to greet the player
-                onUpdate(sf, 1.40)
+                -- Advance past 3.20s -> companion wakes up and waves to greet the player
+                onUpdate(sf, 1.10)
                 T.assertEqual(anim:GetCurrentReactionId(), "wave", "companion wakes up with a wave greeting")
 
                 -- Advance past total duration -> sequence finishes cleanly
-                onUpdate(sf, 2.00)
+                onUpdate(sf, 1.80)
                 T.assertFalse(ns.ShellUI.IsPowerOnActive(), "power-on sequence finishes cleanly")
+                _G.PlaySoundFile = origPlaySoundFile
 
                 -- Entering combat cancels an in-progress power-on sequence immediately & clears boot sleep so combat gear can show
                 ns.ShellUI.PlayPowerOnSequence()
