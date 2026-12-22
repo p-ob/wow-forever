@@ -44,7 +44,17 @@ local activeEmptyFS = nil
 ---@type any
 local activeLogBtn = nil
 ---@type any
+local activeRenameBtn = nil
+---@type any
 local activeDaycareBtn = nil
+---@type any
+local renameFrame = nil
+---@type any
+local renameInput = nil
+---@type any
+local renameErrorFS = nil
+---@type string?
+local renameTargetId = nil
 ---@type string?
 local activePetId = nil
 
@@ -231,18 +241,19 @@ local function updatePlaypenActorVisual(actor)
         elseif actor.behavior == "hop" then
             state = "happy"
         else
-            state = "idle"
+            state = "walk_side"
             flipX = (actor.dir < 0)
         end
     end
     applyPetSprite(actor.tex, pet, state, actor.animFrame, flipX)
 
     -- Render worn casual cosmetic hat if equipped and unlocked, using shared pose/stage anchors
-    -- scaled to the 38px playpen sprite (38 / 64 vs 64px shell) so hats follow sleep/happy frames.
+    -- scaled to the 38px playpen sprite (38 / 64 vs 64px shell) so hats follow sleep/happy/walk_side frames.
     local eqId = (not isEgg) and pet.equippedCosmetic or nil
     if eqId and ns.Store.IsCosmeticUnlocked(eqId) and ns.Milestones and ns.Milestones.GetCosmeticDef then
         local cDef = ns.Milestones.GetCosmeticDef(eqId)
-        local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(eqId, false, flipX)
+        local isSide = (state == "walk_side")
+        local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(eqId, isSide, flipX)
         if cDef and cTex then
             local playpenScale = 38 / 64
             local anchor = ns.Assets.GetWornHeadAnchor and ns.Assets.GetWornHeadAnchor(pet.stage, state, pet.species)
@@ -253,8 +264,10 @@ local function updatePlaypenActorVisual(actor)
                 frameBobY = dy or 0
                 frameShiftX = dx or 0
             end
-            local rawX = (cDef.overlayX or 0) + anchor.dx + frameShiftX
-            local rawY = (cDef.overlayY or 16) + anchor.dy + frameBobY
+            local baseX = isSide and (cDef.sideOverlayX or 4) or (cDef.overlayX or 0)
+            local baseY = isSide and (cDef.sideOverlayY or cDef.overlayY or 16) or (cDef.overlayY or 16)
+            local rawX = baseX + anchor.dx + frameShiftX
+            local rawY = baseY + anchor.dy + frameBobY
             local rawSize = (cDef.overlaySize or 30) * anchor.scale
             local sz = math.max(12, math.floor(rawSize * playpenScale + 0.5))
             local ox = math.floor(rawX * playpenScale + 0.5)
@@ -303,7 +316,7 @@ function MenagerieUI.StepPlaypen(dt)
             a.animAccum = a.animAccum + dt
             if a.animAccum >= 0.42 then
                 a.animAccum = a.animAccum - 0.42
-                a.animFrame = (a.animFrame % 2) + 1
+                a.animFrame = (a.animFrame % 4) + 1
             end
 
             a.behaviorTimer = a.behaviorTimer - dt
@@ -575,6 +588,96 @@ function MenagerieUI.Init()
     end)
     activeDaycareBtn:SetPoint("RIGHT", activeCard, "RIGHT", -8, 0)
 
+    local function openRenameDialog(petId)
+        local pet = petId and ns.Store.GetPet(petId) or nil
+        if not pet or not ns.Store.IsOwnedBy(pet) then
+            return
+        end
+        if not renameFrame then
+            local rf = CreateFrame("Frame", "AzerotchiRenameFrame", UIParent)
+            rf:SetSize(310, 146)
+            rf:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+            if rf.SetFrameStrata then rf:SetFrameStrata("DIALOG") end
+            if rf.SetToplevel then rf:SetToplevel(true) end
+            rf:SetMovable(true)
+            rf:EnableMouse(true)
+            rf:SetClampedToScreen(true)
+            rf:RegisterForDrag("LeftButton")
+            rf:SetScript("OnDragStart", function(self) if self.StartMoving then self:StartMoving() end end)
+            rf:SetScript("OnDragStop", function(self) if self.StopMovingOrSizing then self:StopMovingOrSizing() end end)
+            if type(UISpecialFrames) == "table" then
+                table.insert(UISpecialFrames, "AzerotchiRenameFrame")
+            end
+            local rHdr = ns.ThemeUI.ApplyPanelChrome(rf, { headerHeight = 30, rivets = true })
+            local rTitle = rf:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            rTitle:SetPoint("LEFT", rHdr, "LEFT", 12, 0)
+            rTitle:SetText("Rename Companion")
+            ns.ThemeUI.CreateCloseButton(rf, rHdr, function() rf:Hide() end)
+
+            local inputBg = rf:CreateTexture(nil, "ARTWORK")
+            inputBg:SetPoint("TOPLEFT", rf, "TOPLEFT", 16, -46)
+            inputBg:SetPoint("TOPRIGHT", rf, "TOPRIGHT", -16, -46)
+            inputBg:SetHeight(26)
+            inputBg:SetColorTexture(0.06, 0.07, 0.10, 0.95)
+
+            renameInput = CreateFrame("EditBox", nil, rf)
+            renameInput:SetPoint("TOPLEFT", rf, "TOPLEFT", 22, -48)
+            renameInput:SetPoint("TOPRIGHT", rf, "TOPRIGHT", -22, -48)
+            renameInput:SetHeight(22)
+            if renameInput.SetAutoFocus then renameInput:SetAutoFocus(false) end
+            if renameInput.SetMaxLetters then renameInput:SetMaxLetters(ns.Store.MAX_NAME_LENGTH or 24) end
+            if renameInput.SetFontObject then renameInput:SetFontObject("GameFontHighlight") end
+
+            renameErrorFS = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            renameErrorFS:SetPoint("TOPLEFT", rf, "TOPLEFT", 16, -78)
+            renameErrorFS:SetPoint("TOPRIGHT", rf, "TOPRIGHT", -16, -78)
+            renameErrorFS:SetJustifyH("LEFT")
+            renameErrorFS:SetText("")
+
+            local function submitRename()
+                if not renameTargetId then return end
+                local raw = renameInput and renameInput:GetText() or ""
+                local ok, resOrCode, errMsg = ns.Store.RenamePet(renameTargetId, raw)
+                if ok then
+                    if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+                    rf:Hide()
+                    local updated = ns.Store.GetPet(renameTargetId)
+                    if updated and ns.OnPetUpdated then
+                        ns.OnPetUpdated(updated, nil)
+                    end
+                    MenagerieUI.Refresh()
+                    if ns.HubUI and ns.HubUI.IsShown() then ns.HubUI.Refresh() end
+                else
+                    renameErrorFS:SetText("|cffff6b6b" .. tostring(errMsg or resOrCode or "Invalid name.") .. "|r")
+                end
+            end
+
+            renameInput:SetScript("OnEnterPressed", submitRename)
+            renameInput:SetScript("OnEscapePressed", function() rf:Hide() end)
+
+            local saveBtn = ns.ThemeUI.CreateButton(rf, 108, 24, "Save Name", "primary", submitRename)
+            saveBtn:SetPoint("BOTTOMRIGHT", rf, "BOTTOMRIGHT", -16, 14)
+
+            local cancelBtn = ns.ThemeUI.CreateButton(rf, 84, 24, "Cancel", "default", function()
+                if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+                rf:Hide()
+            end)
+            cancelBtn:SetPoint("RIGHT", saveBtn, "LEFT", -8, 0)
+
+            rf._input = renameInput
+            rf._saveBtn = saveBtn
+            renameFrame = rf
+        end
+        renameTargetId = pet.id
+        if renameErrorFS then renameErrorFS:SetText("") end
+        if renameInput then
+            renameInput:SetText(pet.name or "")
+            if renameInput.SetFocus then renameInput:SetFocus() end
+        end
+        renameFrame:Show()
+        if renameFrame.Raise then renameFrame:Raise() end
+    end
+
     activeLogBtn = ns.ThemeUI.CreateButton(activeCard, 40, 22, "Log", "default", function()
         if activePetId and ns.JournalUI then
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
@@ -583,7 +686,16 @@ function MenagerieUI.Init()
     end)
     activeLogBtn:SetPoint("RIGHT", activeDaycareBtn, "LEFT", -6, 0)
 
+    activeRenameBtn = ns.ThemeUI.CreateButton(activeCard, 56, 22, "Rename", "default", function()
+        if activePetId then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            openRenameDialog(activePetId)
+        end
+    end)
+    activeRenameBtn:SetPoint("RIGHT", activeLogBtn, "LEFT", -6, 0)
+
     frame._activeCard = activeCard
+    frame._activeRenameBtn = activeRenameBtn
     frame._activeDaycareBtn = activeDaycareBtn
 
     -- ===== SECTION 3: DAYCARE ROSTER & ALT VISITORS =====
@@ -814,6 +926,7 @@ function MenagerieUI.Refresh()
         activeSubFS:SetText(formatPetSubline(activePet))
         activeSubFS:Show()
         activeLogBtn:Show()
+        activeRenameBtn:Show()
         activeDaycareBtn:Show()
         activeEmptyFS:Hide()
         if activeCard and activeCard._bg and activeCard._border then
@@ -826,6 +939,7 @@ function MenagerieUI.Refresh()
         activeNameFS:Hide()
         activeSubFS:Hide()
         activeLogBtn:Hide()
+        activeRenameBtn:Hide()
         activeDaycareBtn:Hide()
         activeEmptyFS:Show()
         if activeCard and activeCard._bg and activeCard._border then

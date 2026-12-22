@@ -627,6 +627,37 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     return pet, nil, nil
 end
 
+---Renames a character-owned companion using the standard name validation pipeline.
+---@param petId? string
+---@param rawName? any
+---@param charKey? string
+---@param now? number
+---@return boolean ok
+---@return string? newNameOrErrCode
+---@return string? errMessage
+function Store.RenamePet(petId, rawName, charKey, now)
+    local db = Store.GetDB()
+    local key = charKey or Store.GetCharKey()
+    local targetId = petId or db.activeByChar[key]
+    if type(targetId) ~= "string" then
+        return false, "not_found", "No companion selected to rename."
+    end
+    local pet = db.pets[targetId]
+    if not pet or not Store.IsOwnedBy(pet, key) then
+        return false, "not_owned", "You can only rename your own companions."
+    end
+    local cleanName, errCode, errMsg = Store.ValidatePetName(rawName)
+    if not cleanName then
+        return false, errCode or "invalid", errMsg or "Invalid companion name."
+    end
+    local oldName = pet.name
+    pet.name = cleanName
+    if oldName ~= cleanName then
+        Store.AddLog(pet, "care", "Renamed from " .. tostring(oldName) .. " to " .. cleanName, nil, now or Store.Now())
+    end
+    return true, cleanName, nil
+end
+
 ---Releases a character's companion back into the wilds of Azeroth, recording a lightweight memorial entry.
 ---@param petId? string
 ---@param now? number

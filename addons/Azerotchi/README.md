@@ -1,8 +1,8 @@
 # Azerotchi
 
-A 2D pocket companion for **World of Warcraft: Forever** that grows from Egg to Adult as you quest, craft, and explore.
+A cozy 2D pocket companion for **World of Warcraft: Forever** that grows from Egg to Adult as you quest, craft, dance, and explore Azeroth.
 
-![Azerotchi 11-Species Roster & Heirloom Shell](art/gallery/01-species-roster.png)
+![Azerotchi Species Roster & Heirloom Shell](art/gallery/01-species-roster.png)
 
 ## Gallery
 
@@ -14,7 +14,7 @@ A 2D pocket companion for **World of Warcraft: Forever** that grows from Egg to 
 | Professions & Gathering | Discoverable Azeroth Scenery |
 | :---: | :---: |
 | ![Professions & Gathering](art/gallery/04-professions-and-gathering.gif) | ![Travel Backdrops](art/gallery/05-travel-backdrops.png) |
-| *Side-profile workshops & gathering* | *9 iconic biomes unlocked as you explore* |
+| *Side-profile workshops & gathering* | *Iconic biomes unlocked as you explore* |
 
 **Seasonal Themes & Empty Shell**
 
@@ -22,10 +22,12 @@ A 2D pocket companion for **World of Warcraft: Forever** that grows from Egg to 
 
 ## What You Can Do
 
-- **Adopt an Egg:** Choose from 11 starter Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**) plus **Whelpling** and **Murloc**—pick a **Mystery Egg** that hatches into a random starter species, or unlock rare, epic, and legendary boss companions (**Mini Gnoll Pup**, **Core Hound Pup**, **Onyxian Whelpling**, and **Lil' Firelord**) by defeating iconic Azeroth bosses.
-- **Easy Care:** Feed, pet, or nap anytime. Pets never die—if neglected they just get grumpy until you spend a moment with them.
-- **Reacts to Your Adventures:** Your companion eats and drinks when you do, equips a role- and gear-matched combat outfit when you pull (battle helm, healer halo, wizard hat, ranger cap, rogue bandana, or horned helm), settles down by a flickering campfire when you rest at a Basic Campfire, soars through clouds during flight paths, rides a little wooden boat on the sea, puts on a snorkel underwater, tiptoes when you stealth, celebrates quest turn-ins and dungeon clears, and reacts to emotes, Hearthstones, and town errands.
-- **Companion Daycare & Shared Playpen:** Each character raises up to 3 character-bound companions (1 active in your shell plus up to 2 resting in Daycare with zero decay and gentle stat recovery). Adopting a new egg sends your current companion to Daycare instead of letting them go, and all of your resting companions—plus your offline alts' companions—wander, hop, and nap together in one shared animated playpen. Every companion also keeps a timestamped **Pet Journal** inside **Pet Info**.
+- **Adopt & Raise 15 Species:** Choose from 11 starter Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**) plus **Whelpling** and **Murloc**—pick a **Mystery Egg**, or unlock 4 rare, epic, and legendary boss companions (**Mini Gnoll Pup**, **Core Hound Pup**, **Onyxian Whelpling**, and **Lil' Firelord**) by defeating iconic Azeroth bosses.
+- **Easy, Forgiving Care:** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap** anytime. Pets never die—if neglected they just get grumpy until you spend a moment with them.
+- **Reacts to Your Adventures:** Your companion mirrors eating and drinking, equips a role- and gear-matched combat outfit on pull, warms up by campfires (granting **Toasty Egg** for eggs or **Campfire Rested** for Baby/Adult companions), soars during flight paths and glides, boats across the ocean, puts on a snorkel underwater, tiptoes in stealth, dances whenever you `/dance`, and celebrates quest turn-ins, dungeon clears, emotes, Hearthstones, and town errands.
+- **Living Scenery & Weather:** Unlock iconic Azeroth backdrops as you travel, complete with day/night skies, live rain/snow/sandstorms, biome ambient details, and biome-themed empty-shell tumblers while your companion roams.
+- **Pet Info (Wardrobe, Shell & Scenery, Milestones, Journal):** Dress your companion in unlockable casual and combat hats on a rotatable preview stage, swap heirloom Shell Finishes and discovered backdrops, track tiered and secret Milestones, and read each companion's timestamped Pet Journal.
+- **Companion Daycare & Shared Playpen:** Raise up to 3 companions per character (1 active in your shell + up to 2 resting in Daycare with zero decay), rename your companions anytime, and watch all of your resting pets—plus your offline alts' companions—wander, hop, and nap together in the shared playpen.
 
 ## How to Use It
 
@@ -35,9 +37,9 @@ Everything in Azerotchi is clickable—no slash commands required:
 - **Care Buttons (bottom of the shell):** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap**.
 - **Right-Click Anywhere:** Right-click the shell, minimized badge, or Minimap button for the Quick Menu (Pet Info, Companion Daycare, Let Out / Call Home, Minimize, Adopt New Egg, Lock/Unlock Position, AddOn Settings, Show/Hide).
 - **Roaming Pet:** Left-click to boop your roaming companion; Right-click to call them back into their shell.
-- **AddOn Settings:** Configure roaming, combat shell behavior (Stay, Fade click-through, Minimize, or Hide), position lock, scale, minimap button, and sound effects under **Esc → Options → AddOns → Azerotchi**.
+- **AddOn Settings:** Configure roaming, combat shell behavior (Stay, Fade click-through, Minimize, or Hide), position lock, scale, minimap button, weather/day-night, and sound effects under **Esc → Options → AddOns → Azerotchi**.
 
-*(Optional slash commands are also available via `/azerotchi` or `/tchi`—type `/tchi help` for the list.)*
+*(Optional slash commands are also available via `/azerotchi` or `/tchi`—type `/tchi help` for the list, including `/tchi dance` and `/tchi rename <name>`.)*
 
 ## Installation
 
