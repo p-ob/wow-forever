@@ -55,8 +55,10 @@ Assets.EGG_ROWS = {
     firelord = 15,
 }
 
--- Row index (0-based) in Species/<species>/sprite.tga (8 cols x 16 rows of 32x32).
+-- Row index (0-based) in Species/<species>/sprite.tga (8 cols x 32 rows of 32x32).
 -- Cols 0..3 = baby, Cols 4..7 = adult.
+Assets.ANIM_ROW_COUNT = 32
+
 ---@type table<AzerotchiAnimRow, integer>
 Assets.ANIM_ROWS = {
     idle = 0,
@@ -75,6 +77,20 @@ Assets.ANIM_ROWS = {
     dance = 13,
     death = 14,
     spirit = 15,
+    idle_look = 16,
+    idle_stretch = 17,
+    idle_fidget = 18,
+    idle_groom = 19,
+}
+
+-- Varied idle behaviors cycled smoothly from neutral idle at cycle boundaries (#395).
+-- Every row starts (frame 1) and ends (frame 4) on the neutral idle silhouette for seamless transitions.
+---@type { anim: AzerotchiAnimRow, fps: number }[]
+Assets.IDLE_VARIANTS = {
+    { anim = "idle_look", fps = 2.5 },
+    { anim = "idle_stretch", fps = 2.4 },
+    { anim = "idle_fidget", fps = 3.4 },
+    { anim = "idle_groom", fps = 2.6 },
 }
 
 -- Cell index (0..49) in overlays.tga (4x16 grid of 32x32).
@@ -606,8 +622,9 @@ function Assets.GetPetTexCoords(species, stage, animRow, frameIndex, flipX)
     local col = colBase + ((frameIndex - 1) % 4)
     local u1 = col / 8
     local u2 = (col + 1) / 8
-    local v1 = row / 16
-    local v2 = (row + 1) / 16
+    local rowCount = Assets.ANIM_ROW_COUNT or 32
+    local v1 = row / rowCount
+    local v2 = (row + 1) / rowCount
     if flipX then
         return tex, u2, u1, v1, v2
     end
@@ -718,6 +735,16 @@ function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, speciesId)
     local f = frameIndex or 1
     if animRow == "idle" or animRow == "spirit" then
         return (f == 2 or f == 3) and 2 or 0, 0
+    elseif animRow == "idle_look" then
+        return 0, (f == 2) and -2 or ((f == 3) and 2 or 0)
+    elseif animRow == "idle_stretch" then
+        return (f == 2) and 4 or ((f == 3) and 2 or 0), 0
+    elseif animRow == "idle_fidget" then
+        return (f == 2) and -2 or ((f == 3) and 6 or 0), 0
+    elseif animRow == "idle_groom" then
+        if f == 2 then return -4, -2 end
+        if f == 3 then return -4, 2 end
+        return 0, 0
     elseif animRow == "happy" then
         if f == 3 then return 6, 0 end
         return (f == 2 or f == 4) and 4 or 0, 0

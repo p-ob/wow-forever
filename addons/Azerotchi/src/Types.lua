@@ -5,7 +5,7 @@
 ---@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"|"gnoll"|"corehound"|"onyxian"|"firelord"
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
----@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"|"death"|"spirit"
+---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"|"death"|"spirit"|"idle_look"|"idle_stretch"|"idle_fidget"|"idle_groom"
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"|"spirit_wisp"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"|"desert"|"jungle"|"spooky"|"volcanic"|"coastal"|"graveyard"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
@@ -433,7 +433,9 @@ AzerotchiDB = nil
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, backdrops: string, overlays: string, cosmetics: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>
+---@field ANIM_ROW_COUNT integer
 ---@field ANIM_ROWS table<AzerotchiAnimRow, integer>
+---@field IDLE_VARIANTS { anim: AzerotchiAnimRow, fps: number }[]
 ---@field OVERLAY_CELLS table<AzerotchiOverlayId, integer>
 ---@field BACKDROP_CELLS table<AzerotchiBackdropId, { col: integer, row: integer }>
 ---@field BACKDROP_CATALOG AzerotchiBackdropInfo[]
@@ -482,12 +484,16 @@ AzerotchiDB = nil
 ---@field offsetY number
 ---@field overlayOffsetY number
 ---@field danceFlip boolean
+---@field idleVariant? { anim: AzerotchiAnimRow, fps: number, elapsed: number, duration: number }
+---@field idleDwellRemaining number
+---@field lastIdleVariant? AzerotchiAnimRow
 ---@field SyncFromPet fun(self: AzerotchiAnimatorInstance, pet: AzerotchiPet)
 ---@field SetBaseState fun(self: AzerotchiAnimatorInstance, state: AzerotchiReactionId)
 ---@field SetFacing fun(self: AzerotchiAnimatorInstance, dir: integer)
 ---@field TriggerReaction fun(self: AzerotchiAnimatorInstance, reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer): boolean
 ---@field ClearReaction fun(self: AzerotchiAnimatorInstance)
 ---@field GetCurrentReactionId fun(self: AzerotchiAnimatorInstance): AzerotchiReactionId
+---@field GetActiveIdleAnim fun(self: AzerotchiAnimatorInstance): AzerotchiAnimRow?
 ---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
 ---@field GetRenderSnapshot fun(self: AzerotchiAnimatorInstance): AzerotchiRenderSnapshot
 ---@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number, defaultOverlaySize?: number, cosmeticTex?: any): AzerotchiRenderSnapshot

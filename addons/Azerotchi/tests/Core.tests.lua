@@ -526,8 +526,8 @@ return function(T)
                 T.assertEqual(bTex, ns.Assets.TEXTURES.pets.murloc, "uses murloc texture")
                 T.assertEqual(bu1, 0, "baby col 0 u1")
                 T.assertEqual(bu2, 1 / 8, "baby col 0 u2")
-                T.assertEqual(bv1, 1 / 16, "happy row 1 v1")
-                T.assertEqual(bv2, 2 / 16, "happy row 1 v2")
+                T.assertEqual(bv1, 1 / ns.Assets.ANIM_ROW_COUNT, "happy row 1 v1")
+                T.assertEqual(bv2, 2 / ns.Assets.ANIM_ROW_COUNT, "happy row 1 v2")
 
                 local _, au1, au2 = ns.Assets.GetPetTexCoords("murloc", "adult", "happy", 1, true)
                 T.assertEqual(au1, 5 / 8, "adult flipped u1 swapped")
@@ -676,6 +676,110 @@ return function(T)
                 T.assertEqual(leftSnap.cv1, 8 / 16, "facing left still uses side-profile cell 32")
                 T.assertTrue(leftSnap.cu1 > leftSnap.cu2, "facing left mirrors cosmetic UVs horizontally")
                 T.assertEqual(leftSnap.cosmeticX, -4, "facing left shifts worn hat -4px onto left-facing head")
+            end,
+        },
+        {
+            name = "cycles 4 varied idle animations smoothly at cycle boundaries and yields immediately to reactions (#395)",
+            fn = function()
+                local ns = loadAzerotchi()
+                local variants = ns.Assets.IDLE_VARIANTS
+                T.assertTrue(type(variants) == "table" and #variants >= 3, "at least 3 varied idle animations registered")
+
+                -- Every idle variant row maps to valid UVs and head-bob offsets
+                for i = 1, #variants do
+                    local v = variants[i]
+                    local row = ns.Assets.ANIM_ROWS[v.anim]
+                    T.assertTrue(type(row) == "number" and row >= 16, v.anim .. " has dedicated sprite row")
+                    local tex, _, _, v1, v2 = ns.Assets.GetPetTexCoords("galestrider", "adult", v.anim, 1, false)
+                    T.assertNotNil(tex, v.anim .. " resolves texture")
+                    T.assertEqual(v1, row / ns.Assets.ANIM_ROW_COUNT, v.anim .. " v1 matches row")
+                    T.assertEqual(v2, (row + 1) / ns.Assets.ANIM_ROW_COUNT, v.anim .. " v2 matches row")
+                end
+
+                local anim = ns.Animator.Create({ species = "galestrider", stage = "adult", baseState = "idle" })
+                T.assertEqual(anim:GetActiveIdleAnim(), nil, "starts in neutral idle")
+
+                -- Dwell remaining > 0 stays in neutral idle even at cycle boundary
+                anim.idleDwellRemaining = 2.0
+                anim:Step(0.5)
+                T.assertEqual(anim:GetActiveIdleAnim(), nil, "stays neutral while dwell remains")
+
+                -- Once dwell expires, waits for neutral cycle boundary (frame 1) before starting an idle variant
+                anim.idleDwellRemaining = 0.05
+                local firstVariant = nil
+                for _ = 1, 30 do
+                    anim:Step(0.1)
+                    if anim:GetActiveIdleAnim() then
+                        firstVariant = anim:GetActiveIdleAnim()
+                        break
+                    end
+                end
+                T.assertNotNil(firstVariant, "triggers an idle variant smoothly at cycle boundary")
+                local snap = anim:GetRenderSnapshot()
+                local expectedRow = ns.Assets.ANIM_ROWS[firstVariant]
+                T.assertEqual(snap.v1, expectedRow / ns.Assets.ANIM_ROW_COUNT, "renders active idle variant row")
+
+                -- Letting the variant finish returns cleanly to neutral idle frame 1
+                anim:Step(3.0)
+                T.assertEqual(anim:GetActiveIdleAnim(), nil, "returns cleanly to neutral idle after variant completes")
+                T.assertEqual(anim:GetRenderSnapshot().v1, 0, "back on neutral idle row 0")
+
+                -- Next idle variant never repeats the exact same variant back-to-back
+                anim.idleDwellRemaining = 0.05
+                local secondVariant = nil
+                for _ = 1, 30 do
+                    anim:Step(0.1)
+                    if anim:GetActiveIdleAnim() then
+                        secondVariant = anim:GetActiveIdleAnim()
+                        break
+                    end
+                end
+                T.assertNotNil(secondVariant, "triggers a second idle variant")
+                T.assertTrue(secondVariant ~= firstVariant, "does not repeat the same idle variant twice in a row")
+
+                -- Triggering a reaction interrupts the idle variant immediately
+                T.assertTrue(anim:TriggerReaction("pet_boop", 2.0), "reaction interrupts idle variant")
+                T.assertEqual(anim:GetActiveIdleAnim(), nil, "active idle variant cleared on reaction")
+
+                -- Eggs never trigger hatched idle variants
+                local eggAnim = ns.Animator.Create({ species = "gryphon", stage = "egg", baseState = "idle" })
+                eggAnim.idleDwellRemaining = 0
+                for _ = 1, 20 do
+                    eggAnim:Step(0.2)
+                    T.assertEqual(eggAnim:GetActiveIdleAnim(), nil, "egg stays on egg sprite without idle variants")
+                end
+
+                -- Happy baseState dwells on neutral idle (preserving sparkle overlay, zero bob snap) and transitions smoothly
+                local happyAnim = ns.Animator.Create({ species = "galestrider", stage = "adult", baseState = "happy" })
+                happyAnim.idleDwellRemaining = 2.0
+                local hDwell = happyAnim:Step(0.2)
+                T.assertEqual(hDwell.reactionId, "happy", "happy mood identity preserved")
+                T.assertEqual(hDwell.overlayId, "sparkle", "happy sparkle overlay preserved during dwell")
+                T.assertEqual(hDwell.v1, 0, "happy dwell renders neutral idle row 0 for seamless transitions")
+                T.assertEqual(hDwell.offsetY, 0, "happy dwell has zero bobbing snap before/after idle variant")
+                happyAnim.idleDwellRemaining = 0.05
+                local hVariant = nil
+                for _ = 1, 30 do
+                    happyAnim:Step(0.1)
+                    if happyAnim:GetActiveIdleAnim() then
+                        hVariant = happyAnim:GetActiveIdleAnim()
+                        break
+                    end
+                end
+                T.assertNotNil(hVariant, "happy baseState smoothly enters an idle variant")
+                happyAnim:Step(3.0)
+                T.assertEqual(happyAnim:GetActiveIdleAnim(), nil, "happy baseState returns smoothly to dwell after variant")
+                T.assertEqual(happyAnim:GetRenderSnapshot().v1, 0, "happy returns to neutral row 0 without snapping")
+
+                -- Combat immediately suppresses/clears idle variants even when no combat reaction is active
+                local origIsInCombat = ns.Hooks.IsInCombat
+                ns.Hooks.IsInCombat = function() return true end
+                happyAnim.idleDwellRemaining = 0
+                for _ = 1, 15 do
+                    happyAnim:Step(0.2)
+                    T.assertEqual(happyAnim:GetActiveIdleAnim(), nil, "combat suppresses idle variants even without combat gear")
+                end
+                ns.Hooks.IsInCombat = origIsInCombat
             end,
         },
     })

@@ -23,7 +23,8 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
   - [ ] Add **side-profile** head/tail handling in `drawSideHead` and `drawPetSideWalkFrame` / `drawPetSideWorkFrame` / `drawPetSideSitFrame` / `drawPetSideFlyFrame`.
   - [ ] Add **back-view** handling in `drawPetBackFrame` (`idle_back`, row `12`) so the rotatable Wardrobe preview displays all 4 angles cleanly (#365).
   - [ ] Add a unique **dance** choreography in `drawPetDanceFrame` (`dance`, row `13`) and per-species `danceMotion` / `danceFps` in `Species.LIST` (#368).
-  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect both Baby and Adult frames (front + side + back + dance) on a dark backdrop.
+  - [ ] Verify all **varied idle animations** (minimum **3** distinct idle behaviors: `idle_look` row `16`, `idle_stretch` row `17`, `idle_fidget` row `18`, `idle_groom` row `19` in `drawPetFrame`) render cleanly for both Baby and Adult, and that every idle variant starts (frame 0) and ends (frame 3) on the neutral `idle` pose for smooth, non-jarring transitions (#395).
+  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect both Baby and Adult frames (front + side + back + dance + idle variants) on a dark backdrop.
 - **Bespoke Voice SFX (`.agents/skills/elevenlabs-sfx/SKILL.md`):**
   - [ ] Add all **8 mood prompts** (`happy`, `sad`, `grumpy`, `annoyed`, `sick`, `eat`, `drink`, `hop`) to `art/sound_prompts.json` — do **not** fall back to another species' voice.
   - [ ] Keep beast/elemental prompts strictly non-human: avoid `sneeze`, `cough`, `giggle`, `chuckle`, `sigh`, `slurp`, `groan`, `wheezy`, `pathetic`; append `"pure animal vocalization, no human voice"` (beasts) or `"pure elemental sound effect, no voice, no speech, no music"` (elementals).
