@@ -451,6 +451,7 @@ function Animator.Create(opts)
             ovAlpha = ns.Sim.Clamp(self.reactionRemaining / 0.4, 0, 1)
         end
 
+        local isEgg = (self.stage == "egg")
         ---@type AzerotchiRenderSnapshot
         return {
             reactionId = reactionId,
@@ -462,7 +463,8 @@ function Animator.Create(opts)
             v2 = v2,
             offsetX = ox + (def.petOffsetX or 0),
             offsetY = oy + (def.petOffsetY or 0),
-            tint = def.tint,
+            tint = (isEgg and def.eggTint) or def.tint,
+            petDesaturated = (isEgg and def.eggDesaturated == true) or false,
             petAlpha = def.petAlpha or 1.0,
             backdrop = def.backdrop,
             overlayId = activeOverlayId,
@@ -510,6 +512,9 @@ function Animator.Create(opts)
         if petTex then
             petTex:SetTexture(snap.texture, "CLAMP", "CLAMP", "NEAREST")
             petTex:SetTexCoord(snap.u1, snap.u2, snap.v1, snap.v2)
+            if petTex.SetDesaturated then
+                petTex:SetDesaturated(snap.petDesaturated == true)
+            end
             if petTex.SetVertexColor then
                 if snap.tint then
                     petTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], petAlpha)

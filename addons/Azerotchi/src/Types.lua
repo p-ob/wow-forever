@@ -356,6 +356,8 @@ AzerotchiDB = nil
 ---@field overlayY? number
 ---@field overlaySize? number
 ---@field tint? number[]
+---@field eggTint? number[]
+---@field eggDesaturated? boolean
 ---@field petAlpha? number
 ---@field noLoop? boolean
 ---@field hideCosmetic? boolean
@@ -372,6 +374,7 @@ AzerotchiDB = nil
 ---@field offsetX number
 ---@field offsetY number
 ---@field tint? number[]
+---@field petDesaturated? boolean
 ---@field petAlpha number
 ---@field backdrop? AzerotchiBackdropId
 ---@field overlayId? AzerotchiOverlayId|AzerotchiCosmeticId
