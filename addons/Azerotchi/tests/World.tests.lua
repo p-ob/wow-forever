@@ -4033,6 +4033,64 @@ return function(T)
             end,
         },
         {
+            name = "PLAYER_DEAD renders unhatched Eggs as ghostly desaturated Spirit Eggs and restores color on rez (#403)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 115000 })
+                ns.Store.Init(115000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+
+                local egg = ns.Store.AdoptEgg("gryphon", "Sir Eggsalot", 115000)
+                T.assertEqual(egg.stage, "egg", "starts in egg stage")
+                ns.ShellUI.Show()
+
+                local deadOrGhost = false
+                _G.UnitIsDeadOrGhost = function() return deadOrGhost end
+
+                local shell = _G.AzerotchiShellFrame
+                local anim = ns.ShellUI.GetAnimator()
+                local petTex = shell._petTex
+
+                -- Alive egg renders saturated with normal vertex color
+                local aliveSnap = anim:ApplyToTextures(petTex)
+                T.assertFalse(aliveSnap.petDesaturated, "alive egg is not desaturated")
+                T.assertFalse(petTex.desaturated, "alive egg texture is saturated")
+
+                -- On death, egg skips death_faint and becomes a desaturated cyan-tinted Spirit Egg on the graveyard backdrop
+                deadOrGhost = true
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertEqual(anim:GetCurrentReactionId(), "death", "egg enters persistent death directly without faint")
+                local deadSnap = anim:ApplyToTextures(petTex)
+                T.assertEqual(deadSnap.backdrop, "graveyard", "egg uses graveyard backdrop while dead")
+                T.assertEqual(deadSnap.overlayId, "spirit_wisp", "egg shows spirit_wisp overlay while dead")
+                T.assertTrue(deadSnap.petDesaturated, "Spirit Egg snapshot sets petDesaturated")
+                T.assertTrue(petTex.desaturated, "Spirit Egg texture is desaturated")
+                T.assertEqual(deadSnap.tint[1], 0.72, "Spirit Egg uses spectral cyan-white red tint")
+                T.assertEqual(deadSnap.tint[2], 0.95, "Spirit Egg uses spectral cyan-white green tint")
+                T.assertEqual(deadSnap.tint[3], 1.0, "Spirit Egg uses spectral cyan-white blue tint")
+                T.assertEqual(petTex.vertexColor[4], 0.82, "Spirit Egg renders at translucent 0.82 alpha")
+
+                -- Baby/Adult spirits do NOT desaturate (they use dedicated Spirit pixel art)
+                egg.stage = "baby"
+                ns.ShellUI.Refresh()
+                local babyDeadSnap = anim:ApplyToTextures(petTex)
+                T.assertFalse(babyDeadSnap.petDesaturated, "hatched Spirit sprite is not desaturated")
+                T.assertFalse(petTex.desaturated, "hatched Spirit texture remains saturated")
+
+                -- Resurrection restores Egg to normal saturated rendering
+                egg.stage = "egg"
+                ns.ShellUI.Refresh()
+                deadOrGhost = false
+                ns.Hooks.HandleEvent("PLAYER_UNGHOST")
+                local rezSnap = anim:ApplyToTextures(petTex)
+                T.assertFalse(rezSnap.petDesaturated, "resurrected egg clears petDesaturated")
+                T.assertFalse(petTex.desaturated, "resurrected egg texture is saturated again")
+                T.assertEqual(petTex.vertexColor[4], 1, "resurrected egg restores full opacity")
+
+                _G.UnitIsDeadOrGhost = nil
+            end,
+        },
+        {
             name = "Per-character last-seen 4h absence tracking & LCD device power-on / wake-up sequence (#396)",
             fn = function()
                 local ns = loadAzerotchi({ now = 200000 })

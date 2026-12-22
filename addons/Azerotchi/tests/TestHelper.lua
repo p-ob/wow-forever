@@ -62,6 +62,7 @@ local function loadAzerotchi(opts)
             SetTexCoord = function(self, u1, u2, v1, v2) self.uv = { u1, u2, v1, v2 } end,
             SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
             SetVertexColor = function(self, r, g, b, a) self.vertexColor = { r, g, b, a or 1 } end,
+            SetDesaturated = function(self, v) self.desaturated = (v == true) end,
             SetBlendMode = function() end,
             SetAlpha = function(self, a) self.alpha = a end,
             Show = function(self) self.shown = true end,

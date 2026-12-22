@@ -265,6 +265,8 @@ Assets.REACTIONS = {
         backdrop = "graveyard",
         petAlpha = 0.82,
         tint = { 0.88, 0.96, 1.0 },
+        eggDesaturated = true,
+        eggTint = { 0.72, 0.95, 1.0 },
     },
     sick = {
         anim = "scared",
