@@ -18,16 +18,26 @@ local frame = nil
 local sectionTitleFS = nil
 local ownedCountFS = nil
 
+local ROTATION_ANGLES = { "front", "right", "back", "left" }
+local PREVIEW_FRAME_SEC = 0.36
+
 -- Left-pane Paperdoll preview & equipment slots
-local previewBgTex = nil
-local previewPetTex = nil
-local previewCosTex = nil
-local previewNameFS = nil
-local casualSlot = nil
-local combatSlot = nil
-local removeCasualBtn = nil
-local autoCombatBtn = nil
-local noneCombatBtn = nil
+local previewStage = nil ---@type any
+local previewBgTex = nil ---@type any
+local previewPetTex = nil ---@type any
+local previewCosTex = nil ---@type any
+local previewNameFS = nil ---@type any
+local rotateLeftBtn = nil ---@type any
+local rotateRightBtn = nil ---@type any
+local previewAngleIdx = 1 ---@type integer
+local previewAnimAccum = 0 ---@type number
+local previewAnimFrame = 1 ---@type integer
+local previewLastPetId = nil ---@type string?
+local casualSlot = nil ---@type any
+local combatSlot = nil ---@type any
+local removeCasualBtn = nil ---@type any
+local autoCombatBtn = nil ---@type any
+local noneCombatBtn = nil ---@type any
 
 -- Right-pane Bag inventory grid & empty state
 local bagSlots = {}
@@ -318,9 +328,17 @@ local function buildFrame(parent)
     f:EnableMouse(true)
 
     -- ===== LEFT PANE: COMPANION PAPERDOLL (LIVE PREVIEW + EQUIPMENT SLOTS) =====
-    local stageFrame = CreateFrame("Frame", nil, f)
+    local stageFrame = CreateFrame("Button", nil, f)
     stageFrame:SetSize(234, 212)
     stageFrame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -10)
+    stageFrame:SetScript("OnClick", function()
+        local pet = ns.Store.GetActivePet()
+        if pet and pet.stage ~= "egg" then
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            WardrobeUI.RotatePreview(1)
+        end
+    end)
+    previewStage = stageFrame
 
     local stageBorder = stageFrame:CreateTexture(nil, "BACKGROUND")
     stageBorder:SetAllPoints(stageFrame)
@@ -351,6 +369,34 @@ local function buildFrame(parent)
     previewNameFS:SetPoint("RIGHT", plateBg, "RIGHT", -8, 0)
     previewNameFS:SetJustifyH("LEFT")
     previewNameFS:SetText("No Companion")
+
+    -- Dressing Room-style curved rotation arrow controls above nameplate (#365)
+    local function createRotateButton(flipX, delta)
+        local btn = ns.ThemeUI.CreateButton(stageFrame, 22, 22, "", "default", function()
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            WardrobeUI.RotatePreview(delta)
+        end)
+        local icon = btn:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(16, 16)
+        icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        local oTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("rotate_arrow", flipX)
+        if oTex then
+            icon:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
+            icon:SetTexCoord(u1, u2, v1, v2)
+        end
+        btn._icon = icon
+        return btn
+    end
+
+    rotateLeftBtn = createRotateButton(false, -1)
+    rotateLeftBtn:SetPoint("BOTTOMLEFT", plateBg, "TOPLEFT", 6, 6)
+
+    rotateRightBtn = createRotateButton(true, 1)
+    rotateRightBtn:SetPoint("BOTTOMRIGHT", plateBg, "TOPRIGHT", -6, 6)
+
+    f._rotateLeftBtn = rotateLeftBtn
+    f._rotateRightBtn = rotateRightBtn
+    f._previewPetTex = previewPetTex
 
     -- Clickable Paperdoll Equipment Slots (Casual & Combat)
     casualSlot = createPaperdollSlot(f, 12, -230, "Casual Slot", "casual", function()
@@ -450,10 +496,14 @@ local function buildFrame(parent)
     end
 
     f:SetScript("OnUpdate", function(_, dt)
-        skyTintAccum = skyTintAccum + (dt or 0)
+        local step = dt or 0
+        skyTintAccum = skyTintAccum + step
         if skyTintAccum >= 0.25 then
             skyTintAccum = 0
             applyPreviewBackdropTint()
+        end
+        if f:IsShown() then
+            WardrobeUI.StepPreview(step)
         end
     end)
 
@@ -476,9 +526,150 @@ function WardrobeUI.SetPanelVisible(shown)
         return
     end
     if shown then
+        previewAngleIdx = 1
+        previewAnimAccum = 0
+        previewAnimFrame = 1
         frame:Show()
     else
         frame:Hide()
+    end
+end
+
+---@return "front"|"right"|"back"|"left"
+function WardrobeUI.GetPreviewAngle()
+    return ROTATION_ANGLES[previewAngleIdx] or "front"
+end
+
+---@param delta? integer
+function WardrobeUI.RotatePreview(delta)
+    local pet = ns.Store.GetActivePet()
+    if not pet or pet.stage == "egg" then
+        previewAngleIdx = 1
+        return
+    end
+    local step = delta or 1
+    local count = #ROTATION_ANGLES
+    previewAngleIdx = ((previewAngleIdx - 1 + step) % count) + 1
+    WardrobeUI.Refresh()
+end
+
+---Renders the current preview companion + worn cosmetic at the active rotation angle and idle frame.
+local function renderPreviewSprite()
+    if not previewPetTex then
+        return
+    end
+    local pet = ns.Store.GetActivePet()
+    local isCombat = (currentMode == "combat")
+    local angle = WardrobeUI.GetPreviewAngle()
+    local bobY = (previewAnimFrame == 2 or previewAnimFrame == 4) and 2 or 0
+
+    if previewStage then
+        previewPetTex:ClearAllPoints()
+        previewPetTex:SetPoint("CENTER", previewStage, "CENTER", 0, 2 + bobY)
+    end
+
+    if pet then
+        if pet.stage == "egg" then
+            local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(pet.species, previewAnimFrame)
+            previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+            previewPetTex:SetTexCoord(u1, u2, v1, v2)
+        else
+            local sp = (pet.species == "mystery") and "gryphon" or pet.species
+            ---@cast sp AzerotchiSpeciesId
+            local st = (pet.stage == "adult") and "adult" or "baby"
+            ---@type AzerotchiAnimRow
+            local animRow = "idle"
+            local flipX = false
+            if angle == "right" then
+                animRow = "walk_side"
+                flipX = false
+            elseif angle == "left" then
+                animRow = "walk_side"
+                flipX = true
+            elseif angle == "back" then
+                animRow = "idle_back"
+                flipX = false
+            end
+            local pTex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, animRow, previewAnimFrame, flipX)
+            previewPetTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+            previewPetTex:SetTexCoord(u1, u2, v1, v2)
+        end
+        previewPetTex:Show()
+    else
+        local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords("mystery", previewAnimFrame)
+        previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+        previewPetTex:SetTexCoord(u1, u2, v1, v2)
+        previewPetTex:Show()
+    end
+
+    -- Hide rotation buttons for eggs or when no pet is active
+    local canRotate = (pet ~= nil and pet.stage ~= "egg")
+    if rotateLeftBtn then
+        if canRotate then rotateLeftBtn:Show() else rotateLeftBtn:Hide() end
+    end
+    if rotateRightBtn then
+        if canRotate then rotateRightBtn:Show() else rotateRightBtn:Hide() end
+    end
+
+    -- Snugly seat worn cosmetic on the 96x96 preview companion (rotates & bobs in sync, #354, #365)
+    if previewCosTex then
+        local casualEqId = pet and ns.Store.GetEquippedCosmetic(pet) or nil
+        local casualCosDef = casualEqId and ns.Milestones.GetCosmeticDef(casualEqId) or nil
+        local combatCosDef = resolveActiveCombatPreview(pet)
+        local activeCos
+        if isCombat then
+            activeCos = combatCosDef
+        else
+            activeCos = casualCosDef
+        end
+        if pet and pet.stage ~= "egg" and activeCos then
+            ---@type "front"|"side"|"back"
+            local cosView = "front"
+            local cosFlip = false
+            local sideShiftX = 0
+            if angle == "right" then
+                cosView = "side"
+                cosFlip = false
+                sideShiftX = 6
+            elseif angle == "left" then
+                cosView = "side"
+                cosFlip = true
+                sideShiftX = -6
+            elseif angle == "back" then
+                cosView = "back"
+                cosFlip = false
+            end
+            local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(activeCos.id, cosView, cosFlip)
+            if cTex then
+                local sz = math.floor((activeCos.overlaySize or 32) * 1.45 + 0.5)
+                previewCosTex:SetSize(sz, sz)
+                previewCosTex:ClearAllPoints()
+                local ox = math.floor((activeCos.overlayX or 0) * 1.45 + 0.5) + sideShiftX
+                local oy = 2 + math.floor((activeCos.overlayY or 16) * 1.15 + 0.5)
+                previewCosTex:SetPoint("CENTER", previewPetTex, "CENTER", ox, oy)
+                previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
+                previewCosTex:SetTexCoord(u1, u2, v1, v2)
+                previewCosTex:Show()
+            else
+                previewCosTex:Hide()
+            end
+        else
+            previewCosTex:Hide()
+        end
+    end
+end
+
+---Advances the live idle/bob preview animation by `dt` seconds (#365).
+---@param dt number
+function WardrobeUI.StepPreview(dt)
+    if not frame or type(dt) ~= "number" or dt <= 0 then
+        return
+    end
+    previewAnimAccum = previewAnimAccum + math.min(dt, 0.25)
+    if previewAnimAccum >= PREVIEW_FRAME_SEC then
+        previewAnimAccum = previewAnimAccum - PREVIEW_FRAME_SEC
+        previewAnimFrame = (previewAnimFrame % 4) + 1
+        renderPreviewSprite()
     end
 end
 
@@ -524,6 +715,15 @@ function WardrobeUI.Refresh()
     local isCasual = not isCombat
 
     local pet = ns.Store.GetActivePet()
+    local curPetId = pet and pet.id or nil
+    if curPetId ~= previewLastPetId then
+        previewLastPetId = curPetId
+        previewAngleIdx = 1
+        previewAnimFrame = 1
+    end
+    if not pet or pet.stage == "egg" then
+        previewAngleIdx = 1
+    end
     local casualEqId = pet and ns.Store.GetEquippedCosmetic(pet) or nil
     local casualCosDef = casualEqId and ns.Milestones.GetCosmeticDef(casualEqId) or nil
     local combatCosDef, combatLabel = resolveActiveCombatPreview(pet)
@@ -545,56 +745,7 @@ function WardrobeUI.Refresh()
         end
     end
 
-    if previewPetTex then
-        if pet then
-            if pet.stage == "egg" then
-                local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(pet.species, 1)
-                previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
-                previewPetTex:SetTexCoord(u1, u2, v1, v2)
-            else
-                local sp = (pet.species == "mystery") and "gryphon" or pet.species
-                ---@cast sp AzerotchiSpeciesId
-                local st = (pet.stage == "adult") and "adult" or "baby"
-                local pTex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
-                previewPetTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
-                previewPetTex:SetTexCoord(u1, u2, v1, v2)
-            end
-            previewPetTex:Show()
-        else
-            local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords("mystery", 1)
-            previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
-            previewPetTex:SetTexCoord(u1, u2, v1, v2)
-            previewPetTex:Show()
-        end
-    end
-
-    -- Snugly seat worn cosmetic on the 96x96 preview companion (#354)
-    if previewCosTex then
-        local activeCos
-        if isCombat then
-            activeCos = combatCosDef
-        else
-            activeCos = casualCosDef
-        end
-        if pet and pet.stage ~= "egg" and activeCos then
-            local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(activeCos.id)
-            if cTex then
-                local sz = math.floor((activeCos.overlaySize or 32) * 1.45 + 0.5)
-                previewCosTex:SetSize(sz, sz)
-                previewCosTex:ClearAllPoints()
-                local ox = math.floor((activeCos.overlayX or 0) * 1.45 + 0.5)
-                local oy = 2 + math.floor((activeCos.overlayY or 16) * 1.15 + 0.5)
-                previewCosTex:SetPoint("CENTER", previewPetTex, "CENTER", ox, oy)
-                previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
-                previewCosTex:SetTexCoord(u1, u2, v1, v2)
-                previewCosTex:Show()
-            else
-                previewCosTex:Hide()
-            end
-        else
-            previewCosTex:Hide()
-        end
-    end
+    renderPreviewSprite()
 
     if previewNameFS then
         if pet then
@@ -753,6 +904,9 @@ function WardrobeUI.Refresh()
 end
 
 function WardrobeUI.Show()
+    previewAngleIdx = 1
+    previewAnimAccum = 0
+    previewAnimFrame = 1
     if ns.HubUI then
         ns.HubUI.Show("wardrobe")
         return

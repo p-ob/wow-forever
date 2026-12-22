@@ -21,7 +21,8 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
   - [ ] Add palette entry to `SPECIES_PALETTES`.
   - [ ] Add **front-facing** head, body, legs/base, and unique details in `drawPetFrame` (do not skip the head branch!).
   - [ ] Add **side-profile** head/tail handling in `drawSideHead` and `drawPetSideWalkFrame` / `drawPetSideWorkFrame` / `drawPetSideSitFrame` / `drawPetSideFlyFrame`.
-  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect both Baby and Adult frames (front + side) on a dark backdrop.
+  - [ ] Add **back-view** handling in `drawPetBackFrame` (`idle_back`, row `12`) so the rotatable Wardrobe preview displays all 4 angles cleanly (#365).
+  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect both Baby and Adult frames (front + side + back) on a dark backdrop.
 - **Bespoke Voice SFX (`.agents/skills/elevenlabs-sfx/SKILL.md`):**
   - [ ] Add all **8 mood prompts** (`happy`, `sad`, `grumpy`, `annoyed`, `sick`, `eat`, `drink`, `hop`) to `art/sound_prompts.json` — do **not** fall back to another species' voice.
   - [ ] Keep beast/elemental prompts strictly non-human: avoid `sneeze`, `cough`, `giggle`, `chuckle`, `sigh`, `slurp`, `groan`, `wheezy`, `pathetic`; append `"pure animal vocalization, no human voice"` (beasts) or `"pure elemental sound effect, no voice, no speech, no music"` (elementals).
@@ -42,8 +43,9 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 
 - **Art (`art/generate_assets.mjs`):**
   - [ ] Draw the **front-facing** 32×32 sprite in `buildCosmetics()` (`Textures/cosmetics.tga`, cells `0..31`).
-  - [ ] Draw the matching **right-facing side-profile** 32×32 sprite (`sideCell`, default `cell + 32` in cells `32..63`) so roaming companions walking left/right (`walk_side`) display the proper profile and mirror cleanly on `facing == -1` (#356).
-  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect front (`idle`) + side (`walk_side` facing right & left) placement.
+  - [ ] Draw the matching **right-facing side-profile** 32×32 sprite (`sideCell`, default `cell + 32` in cells `32..43`) so roaming companions walking left/right (`walk_side`) display the proper profile and mirror cleanly on `facing == -1` (#356).
+  - [ ] Draw the matching **back-view** 32×32 sprite (`backCell`, default `cell + 44` in cells `44..55`) so the rotatable Wardrobe preview renders worn gear cleanly from behind (#365).
+  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect front (`idle`), side (`walk_side` facing right & left), and back (`idle_back`) placement.
 - **Code & Data:**
   - [ ] Add cosmetic ID to `AzerotchiCosmeticId` in `src/Types.lua`.
   - [ ] Register the milestone + `cosmetic = { id, name, slot, cell, sideCell?, overlayX, overlayY, sideOverlayX?, sideOverlayY?, overlaySize }` in `src/Core/Milestones.lua`.
