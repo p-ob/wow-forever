@@ -135,6 +135,9 @@ Assets.OVERLAY_CELLS = {
     portal_2 = 54,
     rotate_arrow = 55,
     hearth_flame = 56,
+    tumbleseaweed = 57,
+    tumblesnowball = 58,
+    tumbleember = 59,
 }
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
@@ -608,6 +611,20 @@ function Assets.GetOverlayTexCoords(overlayId, flipX)
         u1, u2 = u2, u1
     end
     return Assets.TEXTURES.overlays, u1, u2, row / 16, (row + 1) / 16
+end
+
+---Maps a shell backdrop to its biome-themed empty-shell rolling tumbler sprite (#387).
+---@param backdropId? AzerotchiBackdropId
+---@return AzerotchiOverlayId
+function Assets.GetTumbleOverlayForBackdrop(backdropId)
+    if backdropId == "underwater" or backdropId == "coastal" or backdropId == "ocean" then
+        return "tumbleseaweed"
+    elseif backdropId == "snow" then
+        return "tumblesnowball"
+    elseif backdropId == "volcanic" then
+        return "tumbleember"
+    end
+    return "tumbleweed"
 end
 
 ---Returns texture path and UV texcoords for a 128x128 zone backdrop.

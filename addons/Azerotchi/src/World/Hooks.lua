@@ -194,6 +194,7 @@ local state = {
     pollAccum = 0,
     lastEmoteAt = 0,
     lastLootAt = 0,
+    lastTradeskillAt = 0,
     registered = false,
     moveTicker = nil,
 }
@@ -1060,6 +1061,29 @@ local function isFishItemName(itemName)
     return false
 end
 
+Hooks.TRADESKILL_COOLDOWN_SECONDS = 8
+
+---@param text any
+---@param now? number
+function Hooks.HandleTradeskillMessage(text, now)
+    if isSecret(text) or type(text) ~= "string" then
+        return
+    end
+    -- Only award XP for the player's own crafts (ignore nearby players' city crafting spam, #388).
+    if not string.find(text, "^You ") then
+        return
+    end
+    local ts = now or ns.Store.Now()
+    if state.lastTradeskillAt > 0 and (ts - state.lastTradeskillAt) < Hooks.TRADESKILL_COOLDOWN_SECONDS then
+        return
+    end
+    state.lastTradeskillAt = ts
+    awardGrowth(6, ts)
+    if Hooks.RollChance(Hooks.TRIGGER_CHANCE.tradeskill) then
+        triggerVisual("happy", 2.5)
+    end
+end
+
 ---@param text any
 ---@param now? number
 function Hooks.HandleLootMessage(text, now)
@@ -1563,12 +1587,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     elseif event == "CHAT_MSG_TEXT_EMOTE" then
         Hooks.HandleTextEmote(arg1, now)
     elseif event == "CHAT_MSG_TRADESKILLS" then
-        if not isSecret(arg1) then
-            awardGrowth(6, now)
-            if Hooks.RollChance(Hooks.TRIGGER_CHANCE.tradeskill) then
-                triggerVisual("happy", 2.5)
-            end
-        end
+        Hooks.HandleTradeskillMessage(arg1, now)
     elseif event == "CHAT_MSG_LOOT" then
         Hooks.HandleLootMessage(arg1, now)
     elseif event == "DIEL_CYCLE_CHANGED" then
@@ -1806,6 +1825,7 @@ function Hooks.ResetStateForTest()
     state.pollAccum = 0
     state.lastEmoteAt = 0
     state.lastLootAt = 0
+    state.lastTradeskillAt = 0
     state.registered = false
     state.moveTicker = nil
 end

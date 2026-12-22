@@ -1908,6 +1908,68 @@ function buildOverlays() {
     sheet.blit(t, (56 % 4) * 32, Math.floor(56 / 4) * 32);
   }
 
+  // 57: tumbleseaweed (Rolling emerald kelp ball for underwater/coastal/ocean empty shell, #387)
+  cell(57, (t) => {
+    const KELP_DARK = hex("#18543d");
+    const KELP_MID = hex("#28825a");
+    const KELP_LIGHT = hex("#52b878");
+    const BUBBLE = hex("#b8f2ff");
+    t.ellipse(16, 16, 9, 9, KELP_DARK);
+    t.ellipse(16, 16, 7, 7, KELP_MID);
+    t.ellipse(15, 15, 4, 4, hex("#123d2d"));
+    // Tangled curling kelp ribbons
+    t.line(8, 13, 24, 19, KELP_LIGHT);
+    t.line(10, 22, 22, 10, KELP_LIGHT);
+    t.line(12, 8, 20, 24, KELP_MID);
+    t.line(8, 18, 23, 13, KELP_DARK);
+    // Wavy kelp fronds sticking out around the circumference
+    t.rect(5, 14, 3, 2, KELP_LIGHT);
+    t.rect(23, 10, 3, 2, KELP_LIGHT);
+    t.rect(17, 5, 2, 3, KELP_MID);
+    t.rect(12, 24, 3, 2, KELP_LIGHT);
+    // Tiny trapped sea bubbles
+    t.rect(11, 12, 2, 2, BUBBLE);
+    t.set(20, 19, ...BUBBLE);
+  });
+
+  // 58: tumblesnowball (Frosty rolling snowball with ice-blue shading for snow empty shell, #387)
+  cell(58, (t) => {
+    const ICE_DARK = hex("#7baad4");
+    const ICE_MID = hex("#b8dcf7");
+    const SNOW = hex("#eaf6ff");
+    const PURE = hex("#ffffff");
+    t.ellipse(16, 16, 9, 9, ICE_DARK);
+    t.ellipse(15, 15, 7.5, 7.5, ICE_MID);
+    t.ellipse(14, 14, 6, 6, SNOW);
+    t.ellipse(12, 12, 3, 2.5, PURE);
+    // Crisp rolling snow texture & little frost flecks
+    t.rect(18, 18, 3, 2, ICE_DARK);
+    t.rect(12, 20, 2, 2, ICE_MID);
+    t.rect(6, 11, 2, 2, PURE);
+    t.rect(24, 19, 2, 2, SNOW);
+    t.set(21, 9, ...PURE);
+  });
+
+  // 59: tumbleember (Glowing volcanic ash & ember puff for volcanic empty shell, #387)
+  cell(59, (t) => {
+    const ASH_DARK = hex("#3b2824");
+    const ASH_MID = hex("#613b2d");
+    const EMBER = hex("#ff6a1a");
+    const CORE = hex("#ffd447");
+    t.ellipse(16, 16, 9, 9, ASH_DARK);
+    t.ellipse(16, 16, 7, 7, ASH_MID);
+    // Glowing lava cracks & molten core
+    t.ellipse(16, 16, 4.5, 4.5, EMBER);
+    t.ellipse(15, 15, 2.5, 2.5, CORE);
+    t.line(9, 14, 22, 18, EMBER);
+    t.line(12, 22, 20, 10, EMBER);
+    // Floating stray sparks around circumference
+    t.rect(6, 12, 2, 2, EMBER);
+    t.rect(23, 10, 2, 2, CORE);
+    t.rect(18, 5, 2, 2, EMBER);
+    t.rect(10, 23, 2, 2, CORE);
+  });
+
   return sheet;
 }
 
