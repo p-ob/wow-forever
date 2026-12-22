@@ -23,12 +23,6 @@ local FIREFLY_SPECS = {
 
 local AMBIENT_POOL_SIZE = 8
 
-local INN_FLAME_TONGUES = {
-    { ox = -4.5, w = 4, baseH = 5, speed = 8.4, phase = 0.3, r = 1.0, g = 0.46, b = 0.10 },
-    { ox = 0.0,  w = 5, baseH = 7, speed = 7.1, phase = 1.7, r = 1.0, g = 0.78, b = 0.24 },
-    { ox = 4.5,  w = 4, baseH = 5, speed = 9.2, phase = 3.1, r = 1.0, g = 0.54, b = 0.14 },
-}
-
 local DUNGEON_TORCH_NX = { -0.3438, 0.3281 }
 
 ---Creates a lightweight atmosphere & biome ambient renderer (day/night tint, stars, fireflies,
@@ -102,6 +96,14 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         }
     end
 
+    -- Dedicated pixel-art flame sprite textures (overlays.tga "campfire" cell) for jagged, organic hearth & torch fire
+    local flameTex1 = screen:CreateTexture(nil, "BORDER")
+    flameTex1:SetSize(20, 20)
+    flameTex1:Hide()
+    local flameTex2 = screen:CreateTexture(nil, "BORDER")
+    flameTex2:SetSize(12, 12)
+    flameTex2:Hide()
+
     local animClock = 0
     local refreshAccum = 0
     local halfW = (screenW * 0.5) - 4
@@ -136,6 +138,27 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         p.tex:Show()
     end
 
+    local function placeFlame(tex, w, h, px, py, flipX, alpha)
+        if not ns.Assets or not ns.Assets.GetOverlayTexCoords then
+            tex:Hide()
+            return
+        end
+        local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("campfire", flipX)
+        if not fTex then
+            tex:Hide()
+            return
+        end
+        tex:SetTexture(fTex, "CLAMP", "CLAMP", "NEAREST")
+        tex:SetTexCoord(u1, u2, v1, v2)
+        tex:SetSize(w, h)
+        tex:ClearAllPoints()
+        tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
+        if tex.SetAlpha then
+            tex:SetAlpha(alpha or 1)
+        end
+        tex:Show()
+    end
+
     ---@param modeId string
     ---@param dn AzerotchiDayNightState
     ---@param tintR number
@@ -144,6 +167,8 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     local function updateAmbient(modeId, dn, tintR, tintG, tintB)
         local used = 0
         local isDay = (dn and dn.starAlpha or 0) < 0.35
+        flameTex1:Hide()
+        flameTex2:Hide()
 
         if modeId == "daycare" then
             -- 3 slow-drifting pixel clouds across upper sky
@@ -207,53 +232,41 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             local fx = -0.1094 * screenW
             local fy = -0.1406 * usableH
             local fireScale = screenW / 128
-            local glowPulse = 0.5 + 0.5 * math.sin(animClock * 4.8)
-            -- Soft warm hearth light pulse across the firebox
-            used = used + 1
-            placeAmbient(
-                ambientParticles[used],
-                math.max(18, math.floor(28 * fireScale + 0.5)),
-                math.max(14, math.floor(22 * fireScale + 0.5)),
-                1.0, 0.56, 0.14, 0.08 + 0.08 * glowPulse,
-                fx, fy + 2 * fireScale
-            )
-            -- 3 layered flickering flame tongues centered directly inside the hearth
+            local flick = 0.5 + 0.5 * math.sin(animClock * 7.8)
+            local flip = (math.floor(animClock * 6.5) % 2) == 1
+            local fw = math.max(18, math.floor((24 + flick * 2) * fireScale + 0.5))
+            local fh = math.max(16, math.floor((20 + flick * 5) * fireScale + 0.5))
+            placeFlame(flameTex1, fw, fh, fx, fy + (2 + flick * 1.5) * fireScale, flip, 0.90 + 0.10 * flick)
+
+            -- 3 tiny glowing golden embers drifting lazily up inside the dark chimney
             for i = 1, 3 do
                 used = used + 1
-                local tg = INN_FLAME_TONGUES[i]
-                local flick = 0.5 + 0.5 * math.sin(animClock * tg.speed + tg.phase)
-                local tw = math.max(2, math.floor(tg.w * fireScale + 0.5))
-                local th = math.max(3, math.floor((tg.baseH + flick * 4.5) * fireScale + 0.5))
-                local sway = math.sin(animClock * (tg.speed * 0.65) + tg.phase) * 1.2 * fireScale
-                placeAmbient(
-                    ambientParticles[used],
-                    tw, th,
-                    tg.r, tg.g + 0.14 * flick, tg.b, 0.68 + 0.26 * flick,
-                    fx + tg.ox * fireScale + sway,
-                    fy + (th * 0.35)
-                )
-            end
-            -- 2 tiny glowing embers rising inside the dark chimney opening
-            for i = 1, 2 do
-                used = used + 1
                 local p = ambientParticles[used]
-                local life = ((animClock * (0.42 + i * 0.12)) + i * 0.47) % 1.0
-                local ex = fx + math.sin(animClock * 3.1 + p.phase) * (5.5 * fireScale)
-                local ey = fy + (4 + life * 22) * fireScale
-                placeAmbient(p, 2, 2, 1.0, 0.84 - 0.28 * life, 0.28, (1.0 - life) * 0.72, ex, ey)
+                local life = ((animClock * (0.38 + i * 0.11)) + i * 0.33) % 1.0
+                local ex = fx + math.sin(animClock * 2.8 + p.phase) * (6 * fireScale)
+                local ey = fy + (6 + life * 20) * fireScale
+                placeAmbient(p, 2, 2, 1.0, 0.86 - 0.32 * life, 0.28, (1.0 - life) * 0.78, ex, ey)
             end
         elseif modeId == "dungeon" then
             -- Wall torches are at (20, 46) and (106, 46) in the 128x128 tile
             local torchY = 0.1406 * usableH
             local tScale = screenW / 128
-            for i = 1, 2 do
-                used = used + 1
-                local p = ambientParticles[used]
-                local flick = 0.5 + 0.5 * math.sin(animClock * (8.2 + i * 2.1) + p.phase)
-                local tw = math.max(2, math.floor(4 * tScale + 0.5))
-                local th = math.max(3, math.floor((4 + flick * 3.5) * tScale + 0.5))
-                placeAmbient(p, tw, th, 1.0, 0.66 + 0.26 * flick, 0.20, 0.65 + 0.30 * flick, DUNGEON_TORCH_NX[i] * screenW, torchY + (th * 0.25))
-            end
+            local f1 = 0.5 + 0.5 * math.sin(animClock * 8.2)
+            local f2 = 0.5 + 0.5 * math.sin(animClock * 9.1 + 1.8)
+            local flip1 = (math.floor(animClock * 7.0) % 2) == 1
+            local flip2 = (math.floor(animClock * 7.0 + 1) % 2) == 1
+            placeFlame(
+                flameTex1,
+                math.max(9, math.floor(11 * tScale + 0.5)),
+                math.max(9, math.floor((11 + f1 * 3) * tScale + 0.5)),
+                DUNGEON_TORCH_NX[1] * screenW, torchY + 2 * tScale, flip1, 0.85 + 0.15 * f1
+            )
+            placeFlame(
+                flameTex2,
+                math.max(9, math.floor(11 * tScale + 0.5)),
+                math.max(9, math.floor((11 + f2 * 3) * tScale + 0.5)),
+                DUNGEON_TORCH_NX[2] * screenW, torchY + 2 * tScale, flip2, 0.85 + 0.15 * f2
+            )
             for i = 1, 3 do
                 used = used + 1
                 local p = ambientParticles[used]
@@ -347,6 +360,8 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     end
 
     function inst:HideAll()
+        flameTex1:Hide()
+        flameTex2:Hide()
         for i = 1, #stars do stars[i].tex:Hide() end
         for i = 1, #fireflies do fireflies[i].tex:Hide() end
         for i = 1, #weatherParticles do weatherParticles[i].tex:Hide() end
