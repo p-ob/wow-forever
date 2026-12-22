@@ -193,8 +193,20 @@ function Animator.Create(opts)
         local reactionId = self:GetCurrentReactionId()
         local def = ns.Assets.REACTIONS[reactionId] or ns.Assets.REACTIONS.idle
         local fps = def.fps > 0 and def.fps or 3
+        local motion = def.motion
+        if reactionId == "dance" and self.stage ~= "egg" and ns.Species and ns.Species.Get then
+            local spInfo = ns.Species.Get(self.species)
+            if spInfo then
+                if spInfo.danceFps and spInfo.danceFps > 0 then
+                    fps = spInfo.danceFps
+                end
+                if spInfo.danceMotion then
+                    motion = spInfo.danceMotion
+                end
+            end
+        end
         local frameIndex = (math.floor(self.elapsed * fps) % 4) + 1
-        local ox, oy, dFlip, ovY = computeMotion(def.motion, self.elapsed, frameIndex)
+        local ox, oy, dFlip, ovY = computeMotion(motion, self.elapsed, frameIndex)
 
         self.frameIndex = frameIndex
         self.offsetX = ox

@@ -3227,6 +3227,449 @@ function drawPetBackFrame(pal, isAdult, frame) {
   return t;
 }
 
+// Row 13: dance — unique species-specific 4-frame dance choreography for all 15 companions (#368)
+function drawPetDanceFrame(pal, isAdult, frame) {
+  const t = new Canvas(32, 32);
+  const OUTLINE = hex("#1b1626");
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
+  const EYE = hex(pal.eye);
+  const WHITE = hex("#ffffff");
+  const BLUSH = hex("#ff8ca6", 190);
+  const style = pal.style;
+
+  // Per-species rhythmic body & head choreography across frames 0..3
+  let shiftX = 0;
+  let bobY = 0;
+  let leftArmY = 0;
+  let rightArmY = 0;
+  let leftFootY = 0;
+  let rightFootY = 0;
+
+  if (style === "gryphon") {
+    // Wing-flap & proud high-stepping strut
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+    bobY = (frame === 1 || frame === 3) ? -2 : 0;
+    leftArmY = (frame % 2 === 0) ? -4 : 1;
+    rightArmY = (frame % 2 === 0) ? -4 : 1;
+    leftFootY = frame === 1 ? -2 : 0;
+    rightFootY = frame === 3 ? -2 : 0;
+  } else if (style === "ram") {
+    // Dun Morogh hoof-stomp & horned head-bob
+    bobY = (frame === 1 || frame === 3) ? -2 : 1;
+    leftFootY = frame === 0 ? -2 : 0;
+    rightFootY = frame === 2 ? -2 : 0;
+  } else if (style === "moonkin") {
+    // Classic WoW Moonkin belly-jiggle & alternating arm-wave!
+    shiftX = frame === 0 ? -2 : (frame === 2 ? 2 : 0);
+    bobY = (frame === 1 || frame === 3) ? -2 : 1;
+    leftArmY = (frame < 2) ? -4 : 1;
+    rightArmY = (frame >= 2) ? -4 : 1;
+    leftFootY = frame === 1 ? -2 : 0;
+    rightFootY = frame === 3 ? -2 : 0;
+  } else if (style === "clockwork") {
+    // Mechanical robot-pop & crisp alternating arm angles
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+    bobY = (frame % 2 === 0) ? 0 : -2;
+    leftArmY = (frame === 0 || frame === 3) ? -4 : 2;
+    rightArmY = (frame === 1 || frame === 2) ? -4 : 2;
+  } else if (style === "wolf") {
+    // Playful paw-tap & tail-chase bounce
+    shiftX = frame === 1 ? 2 : (frame === 3 ? -2 : 0);
+    bobY = (frame % 2 === 1) ? -3 : 0;
+    leftFootY = frame === 0 ? -2 : 0;
+    rightFootY = frame === 2 ? -2 : 0;
+  } else if (style === "wyvern") {
+    // Swooping wing-sway & scorpion tail-whip groove
+    shiftX = frame === 1 ? -2 : (frame === 3 ? 2 : 0);
+    bobY = (frame === 1 || frame === 3) ? -2 : 0;
+    leftArmY = frame === 1 ? -5 : -1;
+    rightArmY = frame === 3 ? -5 : -1;
+  } else if (style === "raptor") {
+    // Springy bouncy head-bob & claw-shimmy
+    bobY = frame === 0 ? 1 : (frame === 2 ? -3 : -1);
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+    leftArmY = (frame % 2 === 0) ? -3 : 1;
+    rightArmY = (frame % 2 === 1) ? -3 : 1;
+  } else if (style === "duskbat") {
+    // Flutter-hover & dramatic bat-cape flourish
+    bobY = frame === 1 ? -4 : (frame === 3 ? -2 : -3);
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+  } else if (style === "galestrider") {
+    // Whirlwind twirl & airy feather-hop
+    bobY = (frame === 1 || frame === 2) ? -3 : -1;
+    shiftX = frame === 1 ? 2 : (frame === 3 ? -2 : 0);
+    leftArmY = (frame % 2 === 0) ? -4 : 0;
+    rightArmY = (frame % 2 === 1) ? -4 : 0;
+  } else if (style === "whelpling") {
+    // Wing-beat bounce & cheerful flame-puff groove
+    bobY = (frame === 1 || frame === 3) ? -3 : 0;
+    leftArmY = (frame % 2 === 1) ? -4 : 0;
+    rightArmY = (frame % 2 === 1) ? -4 : 0;
+  } else if (style === "murloc") {
+    // Iconic frantic mrglglgl waddle & wild overhead arm-flail!
+    shiftX = frame === 0 ? -2 : (frame === 2 ? 2 : 0);
+    bobY = (frame % 2 === 1) ? -3 : 0;
+    leftArmY = (frame % 2 === 0) ? -5 : -2;
+    rightArmY = (frame % 2 === 1) ? -5 : -2;
+    leftFootY = frame === 0 ? -2 : 0;
+    rightFootY = frame === 2 ? -2 : 0;
+  } else if (style === "gnoll") {
+    // Hyena-cackle stomp & hunch-boogie with tribal bone rattle!
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+    bobY = (frame % 2 === 0) ? 1 : -2;
+    leftFootY = frame === 1 ? -2 : 0;
+    rightFootY = frame === 3 ? -2 : 0;
+  } else if (style === "corehound") {
+    // Molten Core twin-step lava stomp & fiery headbang!
+    bobY = (frame === 0 || frame === 2) ? 1 : -2;
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+    leftFootY = frame === 1 ? -2 : 0;
+    rightFootY = frame === 3 ? -2 : 0;
+  } else if (style === "onyxian") {
+    // Regal obsidian wing-sweep & curling tail flourish
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+    bobY = (frame === 1 || frame === 3) ? -2 : 0;
+    leftArmY = frame === 1 ? -5 : -2;
+    rightArmY = frame === 3 ? -5 : -2;
+  } else if (style === "firelord") {
+    // Blazing vortex spin & Sulfuras hammer-drop beat!
+    bobY = (frame % 2 === 1) ? -2 : 0;
+    shiftX = frame === 1 ? 1 : (frame === 3 ? -1 : 0);
+  }
+
+  const cx = 16 + shiftX;
+  const baseY = (isAdult ? 19 : 20) + bobY;
+
+  // Ground shadow (smaller when hovering/jumping)
+  const shadowRx = bobY <= -3 ? (isAdult ? 6 : 5) : (isAdult ? 9 : 7);
+  t.ellipse(16, 29, shadowRx, 2, [20, 16, 30, 85]);
+
+  // 1. Dynamic dancing tail (back layer)
+  const tailSwing = (frame === 0) ? -3 : (frame === 1 ? 0 : (frame === 2 ? 3 : 0));
+  if (style === "wyvern") {
+    // Whipping scorpion tail snapping high left/right!
+    const side = (frame < 2) ? 1 : -1;
+    t.line(cx + side * 4, baseY + 3, cx + side * 11, baseY - 2, SHADE);
+    t.line(cx + side * 11, baseY - 2, cx + side * 10, baseY - 8, BODY);
+    t.rect(cx + side * 8, baseY - 10, 3, 2, CREST);
+    t.rect(cx + side * 7, baseY - 11, 2, 2, hex("#2b141a"));
+  } else if (style === "whelpling" || style === "onyxian" || style === "raptor") {
+    t.line(cx + 4, baseY + 5, cx + 11, baseY + 2 + tailSwing, SHADE);
+    t.line(cx + 4, baseY + 4, cx + 12, baseY + 1 + tailSwing, BODY);
+    t.rect(cx + 11, baseY + tailSwing, 3, 3, CREST);
+  } else if (style === "gryphon") {
+    t.line(cx + 5, baseY + 4, cx + 11, baseY + tailSwing, SHADE);
+    t.ellipse(cx + 11, baseY - 1 + tailSwing, 2, 2, WING);
+  } else if (style === "galestrider") {
+    // Swirling sky-blue wind ribbons whipping around the twirling chick!
+    const ribbon = hex("#9be7ff");
+    t.line(cx - 11, baseY + 4 - (frame % 2) * 2, cx + 11, baseY + 1 + (frame % 2) * 2, ribbon);
+    t.line(cx - 10, baseY - 1 + (frame % 2) * 2, cx + 10, baseY - 3 - (frame % 2) * 2, WHITE);
+    t.rect(cx + 10, baseY + 2 + tailSwing, 2, 2, CREST);
+  } else if (style === "wolf") {
+    // Wagging / chasing bushy tail flipping sides!
+    const side = (frame === 1 || frame === 2) ? -1 : 1;
+    t.ellipse(cx + side * 9, baseY + 1, 3.5, 5, SHADE);
+    t.ellipse(cx + side * 9, baseY, 2.5, 3.5, BODY);
+    t.ellipse(cx + side * 10, baseY - 2, 2, 2.5, CREST);
+  } else if (style === "clockwork") {
+    // Mechanical squirrel tail + spinning brass wind-up key!
+    t.ellipse(cx + 8, baseY - 2, 3, 4, BODY);
+    t.ellipse(cx + 8, baseY - 6, 2.8, 2.8, BODY);
+    t.ellipse(cx + 7, baseY - 6, 1.5, 1.5, BELLY);
+    // Spinning wind-up key toggling vertical/horizontal
+    if (frame % 2 === 0) {
+      t.rect(cx - 11, baseY - 1, 4, 2, CREST);
+      t.rect(cx - 12, baseY - 3, 2, 6, CREST);
+    } else {
+      t.rect(cx - 11, baseY - 1, 4, 2, CREST);
+      t.rect(cx - 12, baseY - 1, 2, 2, WHITE);
+    }
+  } else if (style === "ram") {
+    t.ellipse(cx + 8, baseY + 3 + (frame % 2), 2, 2, BELLY);
+  }
+
+  // 2. Species-specific Wings / Arms / Props (back/side layer)
+  if (style === "duskbat") {
+    if (frame === 0 || frame === 2) {
+      // Dramatic Dracula bat-cape wrapped across torso!
+      t.ellipse(cx, baseY + 2, isAdult ? 9 : 7.5, isAdult ? 6.5 : 5.5, WING);
+      t.line(cx - 7, baseY - 2, cx + 7, baseY + 5, SHADE);
+    } else {
+      // Wide dramatic gothic bat-wing flourish!
+      drawBatWing(t, cx - 5, baseY - 2, -1, true, WING, CREST);
+      drawBatWing(t, cx + 5, baseY - 2, 1, true, WING, CREST);
+    }
+  } else if (style === "wyvern" || style === "whelpling" || style === "onyxian") {
+    const wSpan = (style === "onyxian" || isAdult);
+    drawBatWing(t, cx - 5, baseY + leftArmY, -1, wSpan, WING, style === "wyvern" ? CREST : SHADE);
+    drawBatWing(t, cx + 5, baseY + rightArmY, 1, wSpan, WING, style === "wyvern" ? CREST : SHADE);
+  } else if (style === "gryphon" || style === "galestrider") {
+    drawFeatherWing(t, cx - 5, baseY + leftArmY, -1, isAdult, WING, style === "galestrider" ? BELLY : CREST);
+    drawFeatherWing(t, cx + 5, baseY + rightArmY, 1, isAdult, WING, style === "galestrider" ? BELLY : CREST);
+  } else if (style === "moonkin") {
+    // Classic WoW Moonkin alternating arms-up groovy wave!
+    t.ellipse(cx - 9, baseY + 1 + leftArmY, 3.5, 4.5, WING);
+    t.ellipse(cx + 9, baseY + 1 + rightArmY, 3.5, 4.5, WING);
+    // Starlight dance sparkles
+    if (frame % 2 === 0) {
+      t.rect(cx - 13, baseY - 7, 2, 2, hex("#fff59d"));
+      t.rect(cx + 11, baseY - 5, 2, 2, hex("#b3e5fc"));
+    } else {
+      t.rect(cx - 11, baseY - 5, 2, 2, hex("#b3e5fc"));
+      t.rect(cx + 12, baseY - 8, 2, 2, hex("#fff59d"));
+    }
+  } else if (style === "murloc") {
+    // Wild overhead waving flippers!
+    t.ellipse(cx - 9, baseY + leftArmY, 2.8, 3.5, BODY);
+    t.ellipse(cx + 9, baseY + rightArmY, 2.8, 3.5, BODY);
+    t.rect(cx - 10, baseY - 2 + leftArmY, 2, 2, WING);
+    t.rect(cx + 9, baseY - 2 + rightArmY, 2, 2, WING);
+    // Splashy water droplets flying off!
+    const water = hex("#7de2ff");
+    t.rect(cx - 12 + (frame % 2), baseY - 7, 2, 2, water);
+    t.rect(cx + 11 - (frame % 2), baseY - 6, 2, 2, water);
+  } else if (style === "clockwork") {
+    // Stiff robotic 90-degree popping arms + brass spark!
+    t.rect(cx - 10, baseY + leftArmY, 4, 2, SHADE);
+    t.rect(cx - 10, baseY + leftArmY - 3, 2, 4, CREST);
+    t.rect(cx + 6, baseY + rightArmY, 4, 2, SHADE);
+    t.rect(cx + 8, baseY + rightArmY - 3, 2, 4, CREST);
+    if (frame % 2 === 1) {
+      t.rect(cx - 2, baseY - 12, 2, 2, hex("#fff59d"));
+      t.rect(cx + 3, baseY - 11, 2, 2, hex("#7de2ff"));
+    }
+  } else if (style === "raptor") {
+    // Little raptor claws shimmying up and down!
+    t.rect(cx - 8, baseY + leftArmY, 3, 2, SHADE);
+    t.rect(cx - 9, baseY + leftArmY + 1, 2, 2, CREST);
+    t.rect(cx + 5, baseY + rightArmY, 3, 2, SHADE);
+    t.rect(cx + 7, baseY + rightArmY + 1, 2, 2, CREST);
+  }
+
+  // 3. Legs / Feet (or molten vortex for Firelord)
+  const footY = baseY + (isAdult ? 7 : 6);
+  if (style === "firelord") {
+    // Rapidly spinning molten lava vortex!
+    const spin = (frame === 0) ? -2 : (frame === 1 ? 0 : (frame === 2 ? 2 : 0));
+    t.ellipse(cx + spin, footY, isAdult ? 6 : 5, 2.5, BODY);
+    t.ellipse(cx - spin, footY + 2, isAdult ? 4 : 3, 2, SHADE);
+    t.rect(cx - 2 + spin, footY - 1, 4, 2, CREST);
+    t.rect(cx - 1, footY + 1, 2, 2, BELLY);
+  } else if (style === "murloc") {
+    t.rect(cx - 6, footY + leftFootY, 5, 2, WING);
+    t.rect(cx + 1, footY + rightFootY, 5, 2, WING);
+  } else if (style === "gryphon" || style === "galestrider" || style === "raptor") {
+    t.rect(cx - 5, footY + leftFootY, 3, 3, BEAK);
+    t.rect(cx + 2, footY + rightFootY, 3, 3, BEAK);
+  } else if (style === "ram") {
+    t.rect(cx - 5, footY + leftFootY, 3, 3, SHADE);
+    t.rect(cx + 2, footY + rightFootY, 3, 3, SHADE);
+    // Snow stomp puff!
+    if (frame === 0 || frame === 2) {
+      const px = frame === 0 ? cx + 6 : cx - 8;
+      t.rect(px, 26, 3, 2, WHITE);
+    }
+  } else if (style === "corehound") {
+    t.rect(cx - 5, footY + leftFootY, 3, 3, SHADE);
+    t.rect(cx + 2, footY + rightFootY, 3, 3, SHADE);
+    // Fiery lava stomp sparks!
+    const sparkX = (frame % 2 === 0) ? cx - 9 : cx + 7;
+    t.rect(sparkX, 25, 2, 2, CREST);
+    t.rect(sparkX + 1, 23, 1, 2, BELLY);
+  } else {
+    t.rect(cx - 5, footY + leftFootY, 3, 3, SHADE);
+    t.rect(cx + 2, footY + rightFootY, 3, 3, SHADE);
+  }
+
+  // 4. Torso & Belly (extra jiggle width on Moonkin!)
+  const bodyRx = (style === "moonkin" && frame % 2 === 0)
+    ? (isAdult ? 9.5 : 8.0)
+    : (isAdult ? 7.5 : 6.2);
+  const bodyRy = isAdult ? 6.5 : 5.5;
+  t.ellipse(cx, baseY + 1, bodyRx, bodyRy, SHADE);
+  t.ellipse(cx, baseY, bodyRx - 0.8, bodyRy - 0.8, BODY);
+  t.ellipse(cx, baseY + 1.5, bodyRx * 0.56, bodyRy * 0.62, BELLY);
+
+  // Firelord glowing molten pauldrons & Sulfuras beat-drop hammer!
+  if (style === "firelord") {
+    const iron = hex("#383440");
+    const bronze = hex("#c77b28");
+    const pLiftL = (frame % 2 === 0) ? -2 : 0;
+    const pLiftR = (frame % 2 === 1) ? -2 : 0;
+    t.rect(cx - (isAdult ? 11 : 9), baseY - 3 + pLiftL, 4, 4, iron);
+    t.rect(cx - (isAdult ? 10 : 8), baseY - 2 + pLiftL, 2, 2, bronze);
+    t.rect(cx + (isAdult ? 7 : 5), baseY - 3 + pLiftR, 4, 4, iron);
+    t.rect(cx + (isAdult ? 8 : 6), baseY - 2 + pLiftR, 2, 2, bronze);
+    if (isAdult) {
+      // Mini Sulfuras hammer swinging overhead on beats 1 & 3 and dropping on 0 & 2!
+      const hUp = (frame === 1 || frame === 3);
+      const hx = cx + 10;
+      const hy = hUp ? baseY - 10 : baseY - 2;
+      t.line(cx + 7, baseY, hx, hy + 2, bronze);
+      t.rect(hx - 2, hy - 2, 5, 4, iron);
+      t.rect(hx - 1, hy - 1, 3, 2, CREST);
+      if (!hUp) {
+        t.rect(hx - 3, hy + 2, 2, 2, BELLY);
+      }
+    }
+  }
+
+  // Gnoll tribal bone-rattle shaken to the beat!
+  if (style === "gnoll") {
+    const shakeY = (frame % 2 === 0) ? -4 : -1;
+    t.line(cx + 6, baseY + 1, cx + 10, baseY + shakeY, hex("#8f5c30"));
+    t.rect(cx + 9, baseY + shakeY - 2, 4, 3, WHITE);
+    t.rect(cx + 10, baseY + shakeY - 3, 2, 1, BELLY);
+  }
+
+  // 5. Head (with species silhouette + joyful dancing expression!)
+  const headBob = (style === "corehound" && (frame === 0 || frame === 2)) ? 2 : 0;
+  const headY = baseY - (isAdult ? 6.5 : 5.5) + headBob;
+  const headRx = isAdult ? 6.5 : 5.8;
+  const headRy = isAdult ? 5.5 : 5.0;
+
+  if (style === "gryphon") {
+    t.ellipse(cx, headY + 2, headRx + 1, 3, BELLY);
+    t.ellipse(cx, headY, headRx, headRy, WHITE);
+    t.rect(cx - 7, headY - 6, 3, 3, WHITE);
+    t.rect(cx + 4, headY - 6, 3, 3, WHITE);
+    t.rect(cx - 2, headY - 7, 4, 2, CREST);
+  } else if (style === "moonkin") {
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx, headY - 1, headRx * 0.75, headRy * 0.55, BELLY);
+    t.line(cx - 4, headY - 5, cx - 8, headY - 9, CREST);
+    t.line(cx + 4, headY - 5, cx + 8, headY - 9, CREST);
+    if (isAdult) {
+      t.rect(cx - 10, headY - 10, 2, 2, CREST);
+      t.rect(cx + 8, headY - 10, 2, 2, CREST);
+    }
+  } else if (style === "ram") {
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx - 7, headY - 1, 2.5, 3, CREST);
+    t.ellipse(cx + 7, headY - 1, 2.5, 3, CREST);
+    t.rect(cx - 6, headY - 4, 3, 2, CREST);
+    t.rect(cx + 3, headY - 4, 3, 2, CREST);
+  } else if (style === "clockwork") {
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.rect(cx - 5, headY - 6, 3, 3, SHADE);
+    t.rect(cx + 2, headY - 6, 3, 3, SHADE);
+    t.rect(cx - 1, headY - 7, 2, 3, CREST);
+  } else if (style === "wolf" || style === "gnoll") {
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx, headY + 2, 3.8, 2.5, BELLY);
+    t.rect(cx - 6, headY - 7, 3, 4, SHADE);
+    t.rect(cx + 3, headY - 7, 3, 4, SHADE);
+    t.rect(cx - 5, headY - 6, 1, 2, CREST);
+    t.rect(cx + 4, headY - 6, 1, 2, CREST);
+  } else if (style === "wyvern") {
+    t.ellipse(cx, headY, headRx + 1.5, headRy + 1.5, CREST);
+    t.ellipse(cx, headY, headRx - 0.5, headRy - 0.5, BODY);
+    t.ellipse(cx, headY + 2, 3.5, 2.2, BELLY);
+  } else if (style === "raptor") {
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    const fan = (frame % 2 === 0) ? 0 : -1;
+    t.rect(cx - 3, headY - 8 + fan, 2, 4, CREST);
+    t.rect(cx, headY - 9 + fan, 2, 5, WING);
+    t.rect(cx + 3, headY - 8 + fan, 2, 4, CREST);
+  } else if (style === "duskbat") {
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.rect(cx - 6, headY - 8, 3, 5, SHADE);
+    t.rect(cx + 3, headY - 8, 3, 5, SHADE);
+    t.rect(cx - 5, headY - 6, 1, 3, CREST);
+    t.rect(cx + 4, headY - 6, 1, 3, CREST);
+  } else if (style === "galestrider") {
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx, headY + 1, headRx - 1.5, headRy - 1.5, BELLY);
+    // Fluttering feathered wind-plume crest!
+    const sway = (frame % 2 === 0) ? -1 : 1;
+    t.rect(cx - 2 + sway, headY - 8, 4, 2, CREST);
+    t.rect(cx - 1 + sway, headY - 10, 2, 2, WHITE);
+    t.rect(cx - 4 + sway, headY - 7, 2, 2, WING);
+    t.rect(cx + 2 + sway, headY - 7, 2, 2, WING);
+  } else if (style === "whelpling" || style === "onyxian") {
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.rect(cx - 5, headY - 8, 2, 4, CREST);
+    t.rect(cx + 3, headY - 8, 2, 4, CREST);
+  } else if (style === "murloc") {
+    t.ellipse(cx, headY, isAdult ? 8 : 7, isAdult ? 5.2 : 4.6, BODY);
+    t.rect(cx - 1, headY - 8, 3, 4, CREST);
+    t.rect(cx - 4, headY - 6, 2, 2, WING);
+    t.rect(cx + 3, headY - 6, 2, 2, WING);
+    t.rect(cx - 9, headY - 1, 2, 3, WING);
+    t.rect(cx + 7, headY - 1, 2, 3, WING);
+  } else if (style === "corehound") {
+    // Blazing ember mane spiking during headbang!
+    const flare = (frame % 2 === 1) ? -2 : 0;
+    t.ellipse(cx, headY - 1, headRx + 2, headRy + 1, CREST);
+    t.rect(cx - 4, headY - 8 + flare, 2, 3, BELLY);
+    t.rect(cx + 2, headY - 8 + flare, 2, 3, BELLY);
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.rect(cx - 5, headY - 6, 2, 3, SHADE);
+    t.rect(cx + 3, headY - 6, 2, 3, SHADE);
+  } else if (style === "firelord") {
+    const iron = hex("#383440");
+    const bronze = hex("#c77b28");
+    const fl = (frame % 2 === 0) ? 0 : 1;
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.rect(cx - 5, headY - 4, 10, 4, iron);
+    t.rect(cx - 5, headY - 2, 10, 1, bronze);
+    t.rect(cx - 2, headY - 9 - fl, 4, 5, CREST);
+    t.rect(cx - 1, headY - 8 - fl, 2, 2, BELLY);
+    t.rect(cx - 8, headY - 8 - fl, 2, 4, CREST);
+    t.rect(cx + 6, headY - 8 - fl, 2, 4, CREST);
+  }
+
+  // Joyful dancing eyes (happy ^ ^ arcs on beat frames, bright sparkling eyes on off-beats)
+  if (style === "firelord") {
+    t.rect(cx - 3, headY, 2, 2, BELLY);
+    t.rect(cx + 1, headY, 2, 2, BELLY);
+  } else if (frame === 1 || frame === 3) {
+    // Happy squinting ^ ^ arcs
+    t.rect(cx - 4, headY - 1, 3, 1, EYE);
+    t.set(cx - 5, headY, ...EYE);
+    t.set(cx - 1, headY, ...EYE);
+    t.rect(cx + 1, headY - 1, 3, 1, EYE);
+    t.set(cx + 0, headY, ...EYE);
+    t.set(cx + 4, headY, ...EYE);
+  } else {
+    t.rect(cx - 4, headY - 1, 2, 2, EYE);
+    t.set(cx - 4, headY - 1, ...WHITE);
+    t.rect(cx + 2, headY - 1, 2, 2, EYE);
+    t.set(cx + 2, headY - 1, ...WHITE);
+  }
+
+  // Rosy cheeks + happy beak / open singing grin
+  if (style !== "firelord" && style !== "clockwork") {
+    t.rect(cx - 6, headY + 1, 2, 1, BLUSH);
+    t.rect(cx + 4, headY + 1, 2, 1, BLUSH);
+  }
+  if (style === "gryphon" || style === "moonkin" || style === "galestrider") {
+    t.rect(cx - 1, headY + 1, 2, 2, BEAK);
+  } else if (style === "murloc") {
+    // Wide singing "MRGLGLGL!" frog grin
+    t.rect(cx - 3, headY + 1, 6, 2, hex("#c93038"));
+    t.rect(cx - 2, headY + 1, 4, 1, WHITE);
+  } else if (style === "whelpling") {
+    t.rect(cx - 1, headY + 1, 2, 1, OUTLINE);
+    // Cheerful little flame-puff on beat 1 & 3!
+    if (frame === 1 || frame === 3) {
+      t.ellipse(cx + 6, headY + 1, 2.5, 2, CREST);
+      t.rect(cx + 6, headY, 2, 2, BELLY);
+    }
+  } else if (style !== "firelord") {
+    t.rect(cx - 1, headY + 1, 2, 1, OUTLINE);
+  }
+
+  t.outline(OUTLINE);
+  return t;
+}
+
 function buildSpeciesSheet(speciesId) {
   const pal = SPECIES_PALETTES[speciesId];
   const sheet = new Canvas(256, 512);
@@ -3240,7 +3683,7 @@ function buildSpeciesSheet(speciesId) {
       sheet.blit(adult, (frame + 4) * 32, row * 32);
     }
   }
-  // Row 8: work_side, Row 9: walk_side, Row 10: sit_side, Row 11: fly_side, Row 12: idle_back
+  // Row 8: work_side, Row 9: walk_side, Row 10: sit_side, Row 11: fly_side, Row 12: idle_back, Row 13: dance
   for (let frame = 0; frame < 4; frame++) {
     sheet.blit(drawPetSideWorkFrame(pal, false, frame), frame * 32, 8 * 32);
     sheet.blit(drawPetSideWorkFrame(pal, true, frame), (frame + 4) * 32, 8 * 32);
@@ -3252,6 +3695,8 @@ function buildSpeciesSheet(speciesId) {
     sheet.blit(drawPetSideFlyFrame(pal, true, frame), (frame + 4) * 32, 11 * 32);
     sheet.blit(drawPetBackFrame(pal, false, frame), frame * 32, 12 * 32);
     sheet.blit(drawPetBackFrame(pal, true, frame), (frame + 4) * 32, 12 * 32);
+    sheet.blit(drawPetDanceFrame(pal, false, frame), frame * 32, 13 * 32);
+    sheet.blit(drawPetDanceFrame(pal, true, frame), (frame + 4) * 32, 13 * 32);
   }
   return sheet;
 }

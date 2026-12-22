@@ -40,7 +40,7 @@ local function printHelp()
     ns.Print("  /tchi settings - Open AddOn Settings")
     ns.Print("  /tchi adopt [<species>|mystery] <name> - Adopt a new egg")
     ns.Print("  /tchi release - Release your active companion")
-    ns.Print("  /tchi feed | pet | nap - Care for your companion")
+    ns.Print("  /tchi feed | pet | nap | dance - Care for or dance with your companion")
     ns.Print("  /tchi list - List this character's companions")
     ns.Print("  /tchi switch <id|name> - Switch active companion")
 end
@@ -171,6 +171,28 @@ function Commands.Handle(msg)
 
     if cmd == "settings" then
         if ns.SettingsUI then ns.SettingsUI.Open() end
+        return
+    end
+
+    if cmd == "dance" then
+        local pet = ns.Store.GetActivePet()
+        if not pet then
+            ns.Print("Adopt a companion first with /tchi adopt.")
+            return
+        end
+        if pet.stage == "egg" then
+            ns.Print(pet.name .. " is still in its egg — wait for it to hatch before dancing!")
+            return
+        end
+        if ns.ShellUI and ns.ShellUI.TriggerReaction then
+            ns.ShellUI.TriggerReaction("dance", 5.0)
+        end
+        if ns.RoamUI and ns.RoamUI.TriggerReaction then
+            ns.RoamUI.TriggerReaction("dance", 5.0)
+        end
+        if ns.Sound and ns.Sound.PlayReaction then
+            ns.Sound.PlayReaction("dance", { manual = true })
+        end
         return
     end
 

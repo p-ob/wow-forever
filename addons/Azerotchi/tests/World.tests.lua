@@ -3375,5 +3375,56 @@ return function(T)
                 T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "front", "egg preview stays at front")
             end,
         },
+        {
+            name = "Species-specific dance animations (row 13), per-species dance motion/tempo, and /tchi dance (#368)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 60000 })
+                ns.Store.Init(60000)
+                ns.ShellUI.Init()
+
+                T.assertEqual(ns.Assets.ANIM_ROWS.dance, 13, "dance occupies row 13 in species sprite sheets")
+                T.assertEqual(ns.Assets.REACTIONS.dance.anim, "dance", "dance reaction uses dedicated dance row")
+
+                -- Verify all 15 species have valid row 13 UVs (Baby & Adult) and danceMotion/danceFps metadata
+                T.assertEqual(#ns.Species.ORDER, 15, "all 15 species present")
+                for i = 1, #ns.Species.ORDER do
+                    local spId = ns.Species.ORDER[i]
+                    local info = ns.Species.Get(spId)
+                    T.assertNotNil(info and info.danceMotion, spId .. " defines danceMotion")
+                    T.assertTrue(info and type(info.danceFps) == "number" and info.danceFps > 0, spId .. " defines danceFps")
+                    local bTex, bu1, bu2, bv1, bv2 = ns.Assets.GetPetTexCoords(spId, "baby", "dance", 1, false)
+                    local aTex, au1, au2, av1, av2 = ns.Assets.GetPetTexCoords(spId, "adult", "dance", 4, false)
+                    T.assertNotNil(bTex, spId .. " baby dance texture exists")
+                    T.assertNotNil(aTex, spId .. " adult dance texture exists")
+                    T.assertEqual(bu1, 0 / 8, spId .. " baby dance frame 1 u1")
+                    T.assertEqual(bu2, 1 / 8, spId .. " baby dance frame 1 u2")
+                    T.assertEqual(bv1, 13 / 16, spId .. " baby dance v1 matches row 13")
+                    T.assertEqual(bv2, 14 / 16, spId .. " baby dance v2 matches row 13")
+                    T.assertEqual(au1, 7 / 8, spId .. " adult dance frame 4 u1")
+                    T.assertEqual(au2, 8 / 8, spId .. " adult dance frame 4 u2")
+                    T.assertEqual(av1, 13 / 16, spId .. " adult dance v1 matches row 13")
+                    T.assertEqual(av2, 14 / 16, spId .. " adult dance v2 matches row 13")
+                end
+
+                -- Animator applies species dance row & per-species tempo/motion
+                local anim = ns.Animator.Create({ species = "murloc", stage = "adult" })
+                anim:TriggerReaction("dance", 5.0)
+                local snap = anim:Step(0.15)
+                T.assertEqual(snap.reactionId, "dance", "animator enters dance reaction")
+                T.assertEqual(snap.v1, 13 / 16, "animator renders dance row 13")
+                T.assertEqual(snap.overlayId, "music", "dance keeps music notes overlay")
+
+                -- /tchi dance rejects egg gracefully and triggers dance for hatched companion
+                local pet = ns.Store.AdoptEgg("moonkin", "Hooty", 60000)
+                ns.Commands.Handle("dance")
+                local shellAnim = ns.ShellUI.GetAnimator()
+                T.assertNotEqual(shellAnim:GetCurrentReactionId(), "dance", "/tchi dance does not dance unhatched egg")
+
+                pet.stage = "adult"
+                ns.ShellUI.Refresh()
+                ns.Commands.Handle("dance")
+                T.assertEqual(shellAnim:GetCurrentReactionId(), "dance", "/tchi dance triggers dance reaction on hatched pet")
+            end,
+        },
     })
 end
