@@ -1,6 +1,9 @@
 ---@type string, AzerotchiNS
 local _, ns = ...
 
+local C = ns.C
+local EV = C.EVENT
+
 ---@type AzerotchiHubUIModule
 ---@diagnostic disable-next-line: missing-fields
 local HubUI = {}
@@ -271,13 +274,13 @@ function HubUI.Init()
                 HubUI.Refresh()
             end
         end
-        ns.Events.On("OnCare", onLiveEvent)
-        ns.Events.On("OnPetHatched", onLiveEvent)
-        ns.Events.On("OnPetEvolved", onLiveEvent)
-        ns.Events.On("OnPetReleased", onLiveEvent)
-        ns.Events.On("OnMilestoneUnlocked", onLiveEvent)
-        ns.Events.On("OnCosmeticChanged", onLiveEvent)
-        ns.Events.On("OnBackdropDiscovered", onLiveEvent)
+        ns.Events.On(EV.ON_CARE, onLiveEvent)
+        ns.Events.On(EV.ON_PET_HATCHED, onLiveEvent)
+        ns.Events.On(EV.ON_PET_EVOLVED, onLiveEvent)
+        ns.Events.On(EV.ON_PET_RELEASED, onLiveEvent)
+        ns.Events.On(EV.ON_MILESTONE_UNLOCKED, onLiveEvent)
+        ns.Events.On(EV.ON_COSMETIC_CHANGED, onLiveEvent)
+        ns.Events.On(EV.ON_BACKDROP_DISCOVERED, onLiveEvent)
     end
 end
 

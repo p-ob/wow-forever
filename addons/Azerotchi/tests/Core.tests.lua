@@ -869,6 +869,60 @@ return function(T)
                 ns.Hooks.IsInCombat = origIsInCombat
             end,
         },
+        {
+            name = "Constants tables define unique non-empty values that resolve to real milestones and rarities (#412)",
+            fn = function()
+                local ns = loadAzerotchi()
+                local C = ns.C
+                T.assertNotNil(C, "ns.C constants table loaded")
+
+                local groups = {
+                    "EVENT", "STAGE", "MOOD", "CARE", "CARE_BLOCK",
+                    "CARE_DISABLED_REASON", "CONTAIN_REASON", "SLOT",
+                    "HUB_TAB", "RARITY", "MILESTONE_CATEGORY", "MILESTONE_ID",
+                    "LOG_CATEGORY", "STAT",
+                }
+                for _, gName in ipairs(groups) do
+                    local tbl = C[gName]
+                    T.assertEqual(type(tbl), "table", "C." .. gName .. " is a table")
+                    local seen = {}
+                    local count = 0
+                    for k, v in pairs(tbl) do
+                        count = count + 1
+                        T.assertEqual(type(v), "string", "C." .. gName .. "." .. k .. " is a string")
+                        T.assertTrue(v ~= "", "C." .. gName .. "." .. k .. " is non-empty")
+                        T.assertFalse(seen[v], "C." .. gName .. " has no duplicate value '" .. v .. "'")
+                        seen[v] = true
+                    end
+                    T.assertTrue(count > 0, "C." .. gName .. " is non-empty")
+                end
+
+                for k, id in pairs(C.MILESTONE_ID) do
+                    T.assertNotNil(ns.Milestones.Get(id), "C.MILESTONE_ID." .. k .. " ('" .. id .. "') resolves to a real milestone")
+                end
+                for k, r in pairs(C.RARITY) do
+                    T.assertNotNil(ns.Milestones.RARITIES[r], "C.RARITY." .. k .. " ('" .. r .. "') resolves to a real rarity")
+                end
+
+                -- Guard persisted SavedVariables milestone IDs & stat keys against accidental renames
+                T.assertEqual(C.MILESTONE_ID.ALL_GROWN_UP, "all_grown_up", "all_grown_up persisted ID")
+                T.assertEqual(C.MILESTONE_ID.SALTY_SIDEKICK, "salty_sidekick", "salty_sidekick persisted ID")
+                T.assertEqual(C.MILESTONE_ID.DING_60, "ding_60", "ding_60 persisted ID")
+                T.assertEqual(C.MILESTONE_ID.FULL_MENAGERIE, "full_menagerie", "full_menagerie persisted ID")
+                T.assertEqual(C.MILESTONE_ID.MENAGERIE_KEEPER, "menagerie_keeper", "menagerie_keeper persisted ID")
+                T.assertEqual(C.MILESTONE_ID.BOSS_HOGGER, "boss_hogger", "boss_hogger persisted ID")
+                T.assertEqual(C.MILESTONE_ID.BOSS_COREHOUND, "boss_corehound", "boss_corehound persisted ID")
+                T.assertEqual(C.MILESTONE_ID.BOSS_ONYXIA, "boss_onyxia", "boss_onyxia persisted ID")
+                T.assertEqual(C.MILESTONE_ID.BOSS_RAGNAROS, "boss_ragnaros", "boss_ragnaros persisted ID")
+                T.assertEqual(C.STAT.BOSS_HOGGER, "boss_hogger", "boss_hogger persisted stat key")
+                T.assertEqual(C.STAT.BOSS_COREHOUND, "boss_corehound", "boss_corehound persisted stat key")
+                T.assertEqual(C.STAT.BOSS_ONYXIA, "boss_onyxia", "boss_onyxia persisted stat key")
+                T.assertEqual(C.STAT.BOSS_RAGNAROS, "boss_ragnaros", "boss_ragnaros persisted stat key")
+                T.assertEqual(C.STAT.QUESTS, "quests", "quests persisted stat key")
+                T.assertEqual(C.STAT.DUNGEONS, "dungeons", "dungeons persisted stat key")
+                T.assertEqual(C.STAT.FISH, "fish", "fish persisted stat key")
+            end,
+        },
     })
 
 end

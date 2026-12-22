@@ -10,6 +10,7 @@
 
 Libs\POBCore\Safe.lua
 
+Core\Constants.lua
 Core\Events.lua
 Core\Species.lua
 Core\Sim.lua

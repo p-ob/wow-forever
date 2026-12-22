@@ -845,6 +845,7 @@ AzerotchiDB = nil
 ---@field Create fun(screen: any, screenBgTex: any, screenW: number, screenH: number, opts?: { mode?: string, topInset?: number }): AzerotchiSkyRendererInstance
 
 ---@class AzerotchiNS
+---@field C AzerotchiConstants
 ---@field Events AzerotchiEventsModule
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule

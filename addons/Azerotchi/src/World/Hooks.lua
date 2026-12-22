@@ -1,6 +1,9 @@
 ---@type string, AzerotchiNS
 local _, ns = ...
 
+local C = ns.C
+local EV = C.EVENT
+
 ---@type AzerotchiHooksModule
 ---@diagnostic disable-next-line: missing-fields
 local Hooks = {}
@@ -313,7 +316,7 @@ end
 ---@param soundOpts? table
 local function triggerVisual(reactionId, durationOverride, soundOpts)
     if ns.Events then
-        ns.Events.Emit("OnReaction", reactionId, durationOverride, soundOpts)
+        ns.Events.Emit(EV.ON_REACTION, reactionId, durationOverride, soundOpts)
     end
     if Hooks.OnReaction then
         Hooks.OnReaction(reactionId, durationOverride)
@@ -324,7 +327,7 @@ end
 ---@param persistentOnly? boolean
 local function clearVisualIf(expectedReaction, persistentOnly)
     if ns.Events then
-        ns.Events.Emit("OnClearReaction", expectedReaction, persistentOnly)
+        ns.Events.Emit(EV.ON_CLEAR_REACTION, expectedReaction, persistentOnly)
     end
 end
 
@@ -388,7 +391,7 @@ function Hooks.CheckCurrentBiomeDiscovery(now)
         awardGrowth(15, ts)
         triggerVisual("happy", 3.5)
         if ns.Events then
-            ns.Events.Emit("OnBackdropDiscovered", pet, biome, info, ts)
+            ns.Events.Emit(EV.ON_BACKDROP_DISCOVERED, pet, biome, info, ts)
         end
         return true
     end
@@ -621,7 +624,7 @@ function Hooks.UpdateInstanceAndZone()
         local pet = ns.Store.GetActivePet()
         local loc = (subZoneText and subZoneText ~= "") and subZoneText or zoneText
         if pet and loc and loc ~= "" and ns.Events then
-            ns.Events.Emit("OnTransportZone", pet, loc, ns.Store.Now())
+            ns.Events.Emit(EV.ON_TRANSPORT_ZONE, pet, loc, ns.Store.Now())
         end
     end
     syncPersistentVisual()
@@ -795,7 +798,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
         state.lastEatAt = ts
         ns.Sim.Feed(pet, 18, ts)
         if ns.Events then
-            ns.Events.Emit("OnEating", pet, ts)
+            ns.Events.Emit(EV.ON_EATING, pet, ts)
         end
     end
 
@@ -804,7 +807,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
         ns.Sim.Feed(pet, 12, ts)
         pet.energy = ns.Sim.Clamp(pet.energy + 8, 0, 100)
         if ns.Events then
-            ns.Events.Emit("OnDrinking", pet, ts)
+            ns.Events.Emit(EV.ON_DRINKING, pet, ts)
         end
     end
 
@@ -869,12 +872,12 @@ function Hooks.CheckPlayerAuras(now, monoNow)
     if sawSick and not petWasSick then
         state.sickLoggedByPet[pet.id] = true
         if ns.Events then
-            ns.Events.Emit("OnSickChanged", pet, true, sickDispel, ts)
+            ns.Events.Emit(EV.ON_SICK_CHANGED, pet, true, sickDispel, ts)
         end
     elseif (not sawSick) and petWasSick then
         state.sickLoggedByPet[pet.id] = false
         if ns.Events then
-            ns.Events.Emit("OnSickChanged", pet, false, nil, ts)
+            ns.Events.Emit(EV.ON_SICK_CHANGED, pet, false, nil, ts)
         end
     end
     local wasAtCampfire = state.atCampfire
@@ -915,7 +918,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
             if not alreadyWarmed then
                 ns.Print(pet.name .. " feels nice and toasty by the fire! Hatch speed doubled for 20 min.")
                 if ns.Events then
-                    ns.Events.Emit("OnCampfireWarmEgg", pet, ts)
+                    ns.Events.Emit(EV.ON_CAMPFIRE_WARM_EGG, pet, ts)
                 end
                 awardGrowth(10, ts)
             end
@@ -946,7 +949,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
 
     if proximityEntered or timedCampfireTriggered then
         if pet.stage ~= "egg" and ns.Events then
-            ns.Events.Emit("OnCampfire", pet, ts)
+            ns.Events.Emit(EV.ON_CAMPFIRE, pet, ts)
         end
         if (ts - state.lastCampfireAt) >= 30 then
             state.lastCampfireAt = ts
@@ -977,7 +980,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 clearVisualIf("falling")
             end
             if ns.Events then
-                ns.Events.Emit("OnGliding", pet, nextGliding, ts)
+                ns.Events.Emit(EV.ON_GLIDING, pet, nextGliding, ts)
             end
             persistentChanged = true
         end
@@ -1006,7 +1009,7 @@ function Hooks.TriggerDungeonClear(now)
     awardGrowth(40, ts)
     triggerVisual("dungeon_clear", 6.0)
     if ns.Events then
-        ns.Events.Emit("OnDungeonClear", pet, instReason, ts)
+        ns.Events.Emit(EV.ON_DUNGEON_CLEAR, pet, instReason, ts)
     end
     if Hooks.OnInstanceClear then
         Hooks.OnInstanceClear()
@@ -1062,7 +1065,7 @@ function Hooks.HandleTextEmote(text, now)
         adjustMood(6)
         local pet = ns.Store.GetActivePet()
         if pet and ns.Events then
-            ns.Events.Emit("OnDance", pet, ts)
+            ns.Events.Emit(EV.ON_DANCE, pet, ts)
         end
         if (not pet or pet.stage ~= "egg") and ns.Sound and ns.Sound.PlayReaction then
             ns.Sound.PlayReaction("dance")
@@ -1145,7 +1148,7 @@ function Hooks.HandleLootMessage(text, now)
     awardGrowth(8, ts)
     local pet = ns.Store.GetActivePet()
     if pet and ns.Events then
-        ns.Events.Emit("OnFishCaught", pet, ts)
+        ns.Events.Emit(EV.ON_FISH_CAUGHT, pet, ts)
     end
     if Hooks.RollChance(Hooks.TRIGGER_CHANCE.fishing) then
         triggerVisual("fishing")
@@ -1217,10 +1220,10 @@ function Hooks.PollMovement(now, fallNow)
     state.isStealthed = isStealthed
 
     if startedTaxi and ns.Events then
-        ns.Events.Emit("OnFlightStart", pet, ts)
+        ns.Events.Emit(EV.ON_FLIGHT_START, pet, ts)
     end
     if glideChanged and ns.Events then
-        ns.Events.Emit("OnGliding", pet, isGliding, ts)
+        ns.Events.Emit(EV.ON_GLIDING, pet, isGliding, ts)
     end
 
     if persistentChanged then
@@ -1232,7 +1235,7 @@ function Hooks.PollMovement(now, fallNow)
         if (landedFromTaxi or landedFromGlide) and not state.isDead and not state.inCombat then
             triggerVisual("landing", 3.0)
             if ns.Events then
-                ns.Events.Emit("OnLanding", pet, landedFromTaxi, ts)
+                ns.Events.Emit(EV.ON_LANDING, pet, landedFromTaxi, ts)
             end
         end
     end
@@ -1246,7 +1249,7 @@ function Hooks.PollMovement(now, fallNow)
             if Hooks.RollChance(Hooks.TRIGGER_CHANCE.falling) then
                 triggerVisual("falling", 2.0)
                 if ns.Events then
-                    ns.Events.Emit("OnFalling", pet, ts)
+                    ns.Events.Emit(EV.ON_FALLING, pet, ts)
                 end
             end
         end
@@ -1303,7 +1306,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 ns.OnPetUpdated(pet, tickRes)
             end
             if ns.Events then
-                ns.Events.Emit("OnDeath", pet, now)
+                ns.Events.Emit(EV.ON_DEATH, pet, now)
             end
         end
         adjustMood(-8)
@@ -1324,7 +1327,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             syncPersistentVisual()
             local pet = ns.Store.GetActivePet()
             if pet and ns.Events then
-                ns.Events.Emit("OnResurrect", pet, now)
+                ns.Events.Emit(EV.ON_RESURRECT, pet, now)
             end
             adjustMood(6)
             triggerVisual("wave", 3.0)
@@ -1384,7 +1387,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 state.craftSpellID = (not isSecret(arg1) and type(arg1) == "number") and arg1 or nil
                 syncPersistentVisual()
                 if pet and ns.Events then
-                    ns.Events.Emit("OnCrafting", pet, label or "Crafting", reason or "Helped at the workshop", now)
+                    ns.Events.Emit(EV.ON_CRAFTING, pet, label or "Crafting", reason or "Helped at the workshop", now)
                 end
             end
         end
@@ -1441,7 +1444,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                         state.craftSpellID = _arg3
                         syncPersistentVisual()
                         if pet and ns.Events then
-                            ns.Events.Emit("OnCrafting", pet, "Disenchanting", "Unraveled arcane dust", now)
+                            ns.Events.Emit(EV.ON_CRAFTING, pet, "Disenchanting", "Unraveled arcane dust", now)
                         end
                     end
                 else
@@ -1458,7 +1461,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                             state.craftSpellID = _arg3
                             syncPersistentVisual()
                             if pet and ns.Events then
-                                ns.Events.Emit("OnGathering", pet, glabel or "Gathering", greason or "Gathered resources", now)
+                                ns.Events.Emit(EV.ON_GATHERING, pet, glabel or "Gathering", greason or "Gathered resources", now)
                             end
                         end
                     end
@@ -1489,14 +1492,14 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                     if event == "UNIT_SPELLCAST_SUCCEEDED" then
                         local pet = ns.Store.GetActivePet()
                         if pet and ns.Events then
-                            ns.Events.Emit("OnHearthstone", pet, now)
+                            ns.Events.Emit(EV.ON_HEARTHSTONE, pet, now)
                         end
                     end
                 end
             elseif event == "UNIT_SPELLCAST_SUCCEEDED" and safeSpellID and HEARTHSTONE_SPELLS[safeSpellID] then
                 local pet = ns.Store.GetActivePet()
                 if pet and ns.Events then
-                    ns.Events.Emit("OnHearthstone", pet, now)
+                    ns.Events.Emit(EV.ON_HEARTHSTONE, pet, now)
                 end
             end
             if event == "UNIT_SPELLCAST_SUCCEEDED" and state.craftReaction then
@@ -1506,7 +1509,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                         local matchesTs = (state.craftSpellID == nil) or (safeSpellID == state.craftSpellID)
                         if matchesTs and (safeCastGUID == nil or safeCastGUID ~= state.lastCompletedCraftGUID) then
                             state.lastCompletedCraftGUID = safeCastGUID
-                            ns.Events.Emit("OnCraftComplete", pet, now)
+                            ns.Events.Emit(EV.ON_CRAFT_COMPLETE, pet, now)
                         end
                     elseif state.craftSource == "spellcast" then
                         local matchesSc = (state.craftCastGUID == nil and state.craftSpellID == nil)
@@ -1515,9 +1518,9 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                         if matchesSc and (safeCastGUID == nil or safeCastGUID ~= state.lastCompletedCraftGUID) then
                             state.lastCompletedCraftGUID = safeCastGUID
                             if state.craftReaction == "craft_enchant" then
-                                ns.Events.Emit("OnCraftComplete", pet, now)
+                                ns.Events.Emit(EV.ON_CRAFT_COMPLETE, pet, now)
                             elseif string.sub(state.craftReaction, 1, 7) == "gather_" then
-                                ns.Events.Emit("OnGatherComplete", pet, now)
+                                ns.Events.Emit(EV.ON_GATHER_COMPLETE, pet, now)
                             end
                         end
                     end
@@ -1558,7 +1561,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         local safeQuestId = (not isSecret(arg1) and type(arg1) == "number") and arg1 or nil
         local pet = ns.Store.GetActivePet()
         if pet and ns.Events then
-            ns.Events.Emit("OnQuestComplete", pet, now, safeQuestId)
+            ns.Events.Emit(EV.ON_QUEST_COMPLETE, pet, now, safeQuestId)
         end
         adjustMood(10)
         awardGrowth(22, now)
@@ -1567,7 +1570,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         local safeLevel = (not isSecret(arg1) and type(arg1) == "number") and arg1 or nil
         local pet = ns.Store.GetActivePet()
         if pet and ns.Events then
-            ns.Events.Emit("OnLevelUp", pet, safeLevel, now)
+            ns.Events.Emit(EV.ON_LEVEL_UP, pet, safeLevel, now)
         end
         adjustMood(20)
         awardGrowth(45, now)
@@ -1603,7 +1606,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
         syncPersistentVisual()
         if ns.Events then
-            ns.Events.Emit("OnCombatStart", now)
+            ns.Events.Emit(EV.ON_COMBAT_START, now)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         state.inCombat = false
@@ -1611,7 +1614,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         -- Rescan auras on combat exit so debuffs cleared during combat record sickness recovery.
         Hooks.CheckPlayerAuras(now)
         if ns.Events then
-            ns.Events.Emit("OnCombatEnd", now)
+            ns.Events.Emit(EV.ON_COMBAT_END, now)
         end
     elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_ROLES_ASSIGNED" then
         Hooks.RefreshCombatLoadout()
@@ -1631,7 +1634,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 or nil
             local pet = ns.Store.GetActivePet()
             if pet and ns.Events then
-                ns.Events.Emit("OnBossKill", pet, safeBossName, now, safeEncounterId)
+                ns.Events.Emit(EV.ON_BOSS_KILL, pet, safeBossName, now, safeEncounterId)
             end
             if type(encounterID) == "number" and Hooks.FINAL_BOSS_ENCOUNTERS[encounterID] then
                 Hooks.TriggerDungeonClear(now)
@@ -1664,7 +1667,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             local ws = ns.Environment.GetWeatherState()
             local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
             if pet and ws and (ws.kind == "rain" or ws.kind == "snow" or ws.kind == "sandstorm") then
-                ns.Events.Emit("OnWeatherObserved", pet, ws.kind, ns.Store.Now())
+                ns.Events.Emit(EV.ON_WEATHER_OBSERVED, pet, ws.kind, ns.Store.Now())
             end
         end
         if ns.ShellUI then

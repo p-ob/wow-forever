@@ -1,6 +1,10 @@
 ---@type string, AzerotchiNS
 local _, ns = ...
 
+local C = ns.C
+local EV = C.EVENT
+local MCAT = C.MILESTONE_CATEGORY
+
 ---@type AzerotchiAdoptionUIModule
 ---@diagnostic disable-next-line: missing-fields
 local AdoptionUI = {}
@@ -145,7 +149,7 @@ local function buildOrderedChoices(affinity)
                 rarity = sp.rarity,
                 unlocked = unlocked,
                 unlockHint = sp.unlockHint,
-                isBoss = (unlockDef and unlockDef.category == "Bosses") and true or false,
+                isBoss = (unlockDef and unlockDef.category == MCAT.BOSSES) and true or false,
                 isMystery = false,
                 isAffinity = false,
             }
@@ -455,12 +459,12 @@ function AdoptionUI.Init()
 
     if not milestoneSubscribed and ns.Events then
         milestoneSubscribed = true
-        ns.Events.On("OnMilestoneUnlocked", function()
+        ns.Events.On(EV.ON_MILESTONE_UNLOCKED, function()
             if frame and frame:IsShown() then
                 AdoptionUI.Refresh()
             end
         end)
-        ns.Events.On("OnPetReleased", function()
+        ns.Events.On(EV.ON_PET_RELEASED, function()
             if frame and frame:IsShown() then
                 setNameError(nil)
                 AdoptionUI.Refresh()

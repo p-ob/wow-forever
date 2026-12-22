@@ -1,6 +1,14 @@
 ---@type string, AzerotchiNS
 local addonName, ns = ...
 
+local C = ns.C
+local EV = C.EVENT
+local STAGE = C.STAGE
+local MOOD = C.MOOD
+local CARE = C.CARE
+local CARE_BLOCK = C.CARE_BLOCK
+local LOG_CAT = C.LOG_CATEGORY
+
 local TICK_INTERVAL_SECONDS = 60
 local ticker = nil
 
@@ -27,24 +35,24 @@ function ns.RecordTickJournal(pet, result, now)
         local hatchReason = pet.hatchedFromMystery
             and "Hatched from a Mystery Egg"
             or "Reached 1,500 growth XP"
-        ns.Store.AddLog(pet, "milestone", "Hatched into a baby " .. label .. "!", hatchReason, ts)
+        ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Hatched into a baby " .. label .. "!", hatchReason, ts)
     elseif result.evolved then
         local info = ns.Species.Get(pet.species)
         local label = (info and info.name) or tostring(pet.species)
-        ns.Store.AddLog(pet, "milestone", "Evolved into an adult " .. label .. "!", "Reached 15,000 growth XP", ts)
+        ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Evolved into an adult " .. label .. "!", "Reached 15,000 growth XP", ts)
     end
 
     if result.becameGrumpy then
-        ns.Store.AddLog(pet, "mood", "Became grumpy", result.grumpyReason or "Needs attention", ts)
+        ns.Store.AddLog(pet, LOG_CAT.MOOD, "Became grumpy", result.grumpyReason or "Needs attention", ts)
     elseif result.recoveredGrumpy then
-        ns.Store.AddLog(pet, "mood", "Cheered up!", "Recovered from being grumpy", ts)
-    elseif result.moodChanged and pet.stage ~= "egg" then
-        if result.toMood == "happy" then
-            ns.Store.AddLog(pet, "mood", "Feeling happy", "Well-fed, rested, and cheerful", ts, 300)
-        elseif result.toMood == "hungry" then
-            ns.Store.AddLog(pet, "mood", "Getting hungry", "Fullness dropped below 35%", ts, 300)
-        elseif result.toMood == "sleepy" then
-            ns.Store.AddLog(pet, "mood", "Getting sleepy", "Energy dropped below 25%", ts, 300)
+        ns.Store.AddLog(pet, LOG_CAT.MOOD, "Cheered up!", "Recovered from being grumpy", ts)
+    elseif result.moodChanged and pet.stage ~= STAGE.EGG then
+        if result.toMood == MOOD.HAPPY then
+            ns.Store.AddLog(pet, LOG_CAT.MOOD, "Feeling happy", "Well-fed, rested, and cheerful", ts, 300)
+        elseif result.toMood == MOOD.HUNGRY then
+            ns.Store.AddLog(pet, LOG_CAT.MOOD, "Getting hungry", "Fullness dropped below 35%", ts, 300)
+        elseif result.toMood == MOOD.SLEEPY then
+            ns.Store.AddLog(pet, LOG_CAT.MOOD, "Getting sleepy", "Energy dropped below 25%", ts, 300)
         end
     end
 end
@@ -111,31 +119,31 @@ function ns.PerformCareAction(pet, action, now, monoNow)
     local res = ns.Sim.TryCare(pet, action, ts, monoNow)
     if res.ok then
         if ns.Events then
-            ns.Events.Emit("OnCare", pet, action, ts)
+            ns.Events.Emit(EV.ON_CARE, pet, action, ts)
         end
         ns.RecordMoodTransition(pet, fromMood, wasGrumpy, ts)
     elseif res.justAnnoyed then
         if ns.Events then
-            ns.Events.Emit("OnAnnoyed", pet, res.annoyedReason or "Too many pokes", ts)
+            ns.Events.Emit(EV.ON_ANNOYED, pet, res.annoyedReason or "Too many pokes", ts)
             if res.playVisual then
-                ns.Events.Emit("OnReaction", "annoyed", 4.0, { manual = true, now = ts })
+                ns.Events.Emit(EV.ON_REACTION, "annoyed", 4.0, { manual = true, now = ts })
             elseif res.deferVisualSec and C_Timer and C_Timer.After then
                 local targetPet = pet
                 C_Timer.After(res.deferVisualSec, function()
                     local active = ns.Store.GetActivePet()
                     if active and active.id == targetPet.id and ns.Sim.IsAnnoyed(active) then
-                        ns.Events.Emit("OnReaction", "annoyed", 4.0, { manual = true })
+                        ns.Events.Emit(EV.ON_REACTION, "annoyed", 4.0, { manual = true })
                     end
                 end)
             end
         end
-    elseif res.reason == "annoyed" and res.playVisual then
+    elseif res.reason == CARE_BLOCK.ANNOYED and res.playVisual then
         if ns.Events then
-            ns.Events.Emit("OnReaction", "annoyed", 3.0, { manual = true, now = ts })
+            ns.Events.Emit(EV.ON_REACTION, "annoyed", 3.0, { manual = true, now = ts })
         end
-    elseif res.reason == "stuffed" then
+    elseif res.reason == CARE_BLOCK.STUFFED then
         if ns.Events then
-            ns.Events.Emit("OnCareBlocked", pet, action, "stuffed", ts)
+            ns.Events.Emit(EV.ON_CARE_BLOCKED, pet, action, CARE_BLOCK.STUFFED, ts)
         end
     end
 
@@ -180,13 +188,13 @@ function ns.OnPetUpdated(pet, result)
         if pet and ns.Events then
             local ts = ns.Store.Now()
             local wasToasty = (result and result.hatchedWhileToasty == true)
-            ns.Events.Emit("OnPetHatched", pet, wasToasty, ts)
+            ns.Events.Emit(EV.ON_PET_HATCHED, pet, wasToasty, ts)
         end
     elseif didEvolve then
         if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
         if ns.RoamUI then ns.RoamUI.TriggerReaction("evolve") end
         if ns.Sound then ns.Sound.PlayReaction("evolve", { milestone = true }) end
-        if pet and ns.Events then ns.Events.Emit("OnPetEvolved", pet, ns.Store.Now()) end
+        if pet and ns.Events then ns.Events.Emit(EV.ON_PET_EVOLVED, pet, ns.Store.Now()) end
     elseif pet and result and result.becameGrumpy then
         if ns.Sound then ns.Sound.PlayReaction("grumpy") end
     end
@@ -226,7 +234,7 @@ local function registerEventSubscribers()
     local E = ns.Events
 
     -- 1. Visual & Audio subscribers (ShellUI, RoamUI, Sound)
-    E.On("OnReaction", function(reactionId, durationOverride, soundOpts)
+    E.On(EV.ON_REACTION, function(reactionId, durationOverride, soundOpts)
         -- Allow manual care (including Nap/sleep) to temporarily override workshops (prio 15) without bypassing combat (24) or death (50).
         local priorityOverride = nil
         if soundOpts and soundOpts.manual and reactionId == "sleep" then
@@ -243,7 +251,7 @@ local function registerEventSubscribers()
         end
     end)
 
-    E.On("OnClearReaction", function(expectedReaction, persistentOnly)
+    E.On(EV.ON_CLEAR_REACTION, function(expectedReaction, persistentOnly)
         local anim = ns.ShellUI and ns.ShellUI.GetAnimator() or nil
         if anim and anim:GetCurrentReactionId() == expectedReaction then
             if (not persistentOnly) or (anim.reactionRemaining == 0) then
@@ -255,7 +263,7 @@ local function registerEventSubscribers()
         end
     end)
 
-    E.On("OnCombatStart", function(ts)
+    E.On(EV.ON_COMBAT_START, function(ts)
         if ns.RoamUI then
             ns.RoamUI.OnCombatStart(ts)
         end
@@ -264,7 +272,7 @@ local function registerEventSubscribers()
         end
     end)
 
-    E.On("OnCombatEnd", function(ts)
+    E.On(EV.ON_COMBAT_END, function(ts)
         if ns.RoamUI then
             ns.RoamUI.OnCombatEnd(ts)
         end
@@ -274,96 +282,96 @@ local function registerEventSubscribers()
     end)
 
     -- 2. Pet Journal subscribers (all world, health, care, and milestone entries in one place)
-    E.On("OnEating", function(pet, ts)
-        ns.Store.AddLog(pet, "world", "Shared a meal with you", "Eating together", ts, 600)
+    E.On(EV.ON_EATING, function(pet, ts)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, "Shared a meal with you", "Eating together", ts, 600)
     end)
 
-    E.On("OnDrinking", function(pet, ts)
-        ns.Store.AddLog(pet, "world", "Shared a drink with you", "Drinking together", ts, 600)
+    E.On(EV.ON_DRINKING, function(pet, ts)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, "Shared a drink with you", "Drinking together", ts, 600)
     end)
 
-    E.On("OnCampfireWarmEgg", function(pet, ts)
-        ns.Store.AddLog(pet, "world", "Warmed up by a campfire", "Toasty Egg: 2x hatch speed for 20 min", ts, 60)
+    E.On(EV.ON_CAMPFIRE_WARM_EGG, function(pet, ts)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, "Warmed up by a campfire", "Toasty Egg: 2x hatch speed for 20 min", ts, 60)
     end)
 
-    E.On("OnCampfire", function(pet, ts)
-        ns.Store.AddLog(pet, "world", "Rested by a campfire", "Cozy Fire warmth", ts, 600)
+    E.On(EV.ON_CAMPFIRE, function(pet, ts)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, "Rested by a campfire", "Cozy Fire warmth", ts, 600)
     end)
 
-    E.On("OnSickChanged", function(pet, isSick, dispelType, ts)
+    E.On(EV.ON_SICK_CHANGED, function(pet, isSick, dispelType, ts)
         if isSick then
-            ns.Store.AddLog(pet, "mood", "Feeling sick", "Caught a " .. (dispelType or "harmful") .. " debuff", ts)
+            ns.Store.AddLog(pet, LOG_CAT.MOOD, "Feeling sick", "Caught a " .. (dispelType or "harmful") .. " debuff", ts)
         else
-            ns.Store.AddLog(pet, "mood", "Recovered from sickness", "Debuff cleared", ts)
+            ns.Store.AddLog(pet, LOG_CAT.MOOD, "Recovered from sickness", "Debuff cleared", ts)
         end
     end)
 
-    E.On("OnDeath", function(pet, ts)
-        ns.Store.AddLog(pet, "mood", "Got frightened!", "You fell in battle", ts, 30)
+    E.On(EV.ON_DEATH, function(pet, ts)
+        ns.Store.AddLog(pet, LOG_CAT.MOOD, "Got frightened!", "You fell in battle", ts, 30)
     end)
 
-    E.On("OnResurrect", function(pet, ts)
-        ns.Store.AddLog(pet, "mood", "Relieved!", "You resurrected", ts, 30)
+    E.On(EV.ON_RESURRECT, function(pet, ts)
+        ns.Store.AddLog(pet, LOG_CAT.MOOD, "Relieved!", "You resurrected", ts, 30)
     end)
 
-    E.On("OnFlightStart", function(pet, ts)
-        ns.Store.AddLog(pet, "world", "Took a flight path", "Soaring through the skies", ts, 300)
+    E.On(EV.ON_FLIGHT_START, function(pet, ts)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, "Took a flight path", "Soaring through the skies", ts, 300)
     end)
 
-    E.On("OnTransportZone", function(pet, loc, ts)
-        ns.Store.AddLog(pet, "world", "Explored " .. loc, "Scenic detour", ts, 300)
+    E.On(EV.ON_TRANSPORT_ZONE, function(pet, loc, ts)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, "Explored " .. loc, "Scenic detour", ts, 300)
     end)
 
-    E.On("OnCrafting", function(pet, profLabel, reason, ts)
-        ns.Store.AddLog(pet, "world", "Helped with " .. (profLabel or "Crafting"), reason or "Workshop session", ts, 600)
+    E.On(EV.ON_CRAFTING, function(pet, profLabel, reason, ts)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, "Helped with " .. (profLabel or "Crafting"), reason or "Workshop session", ts, 600)
     end)
 
-    E.On("OnGathering", function(pet, gatherLabel, reason, ts)
-        ns.Store.AddLog(pet, "world", "Helped gather (" .. (gatherLabel or "Gathering") .. ")", reason or "Gathered resources", ts, 600)
+    E.On(EV.ON_GATHERING, function(pet, gatherLabel, reason, ts)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, "Helped gather (" .. (gatherLabel or "Gathering") .. ")", reason or "Gathered resources", ts, 600)
     end)
 
-    E.On("OnBackdropDiscovered", function(pet, backdropId, info, ts)
+    E.On(EV.ON_BACKDROP_DISCOVERED, function(pet, backdropId, info, ts)
         local label = (info and info.name) or tostring(backdropId)
         if pet then
             ns.Print(pet.name .. " discovered the " .. label .. " backdrop!")
-            ns.Store.AddLog(pet, "milestone", "Discovered " .. label .. " scenery", "New travel backdrop unlocked", ts)
+            ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Discovered " .. label .. " scenery", "New travel backdrop unlocked", ts)
         end
         if ns.BackdropUI and ns.BackdropUI.IsShown() then
             ns.BackdropUI.Refresh()
         end
     end)
 
-    E.On("OnLevelUp", function(pet, level, ts)
+    E.On(EV.ON_LEVEL_UP, function(pet, level, ts)
         local reason = level and ("Reached Level " .. tostring(level)) or "Ding!"
-        ns.Store.AddLog(pet, "milestone", "Celebrated your level up!", reason, ts)
+        ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Celebrated your level up!", reason, ts)
     end)
 
-    E.On("OnBossKill", function(pet, bossName, ts)
+    E.On(EV.ON_BOSS_KILL, function(pet, bossName, ts)
         local reason = bossName and ("Defeated " .. bossName) or "Defeated a boss"
-        ns.Store.AddLog(pet, "milestone", "Cheered a boss victory!", reason, ts)
+        ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Cheered a boss victory!", reason, ts)
     end)
 
-    E.On("OnDungeonClear", function(pet, instReason, ts)
+    E.On(EV.ON_DUNGEON_CLEAR, function(pet, instReason, ts)
         if pet then
-            ns.Store.AddLog(pet, "milestone", "Cheered a dungeon clear!", instReason or "Completed a dungeon", ts)
+            ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Cheered a dungeon clear!", instReason or "Completed a dungeon", ts)
         end
         if ns.RoamUI then
             ns.RoamUI.OnInstanceClear(ts)
         end
     end)
 
-    E.On("OnCare", function(pet, action, ts)
-        if action == "feed" then
-            ns.Store.AddLog(pet, "care", "Enjoyed a snack", "Manual care", ts, 600)
-        elseif action == "pet" then
-            ns.Store.AddLog(pet, "care", "Loved a quick boop", "Manual care", ts, 600)
-        elseif action == "nap" then
-            ns.Store.AddLog(pet, "care", "Took a nap", "Manual care", ts, 600)
+    E.On(EV.ON_CARE, function(pet, action, ts)
+        if action == CARE.FEED then
+            ns.Store.AddLog(pet, LOG_CAT.CARE, "Enjoyed a snack", "Manual care", ts, 600)
+        elseif action == CARE.PET then
+            ns.Store.AddLog(pet, LOG_CAT.CARE, "Loved a quick boop", "Manual care", ts, 600)
+        elseif action == CARE.NAP then
+            ns.Store.AddLog(pet, LOG_CAT.CARE, "Took a nap", "Manual care", ts, 600)
         end
     end)
 
-    E.On("OnAnnoyed", function(pet, reason, ts)
-        ns.Store.AddLog(pet, "mood", "Got annoyed", reason or "Too many pokes", ts, 60)
+    E.On(EV.ON_ANNOYED, function(pet, reason, ts)
+        ns.Store.AddLog(pet, LOG_CAT.MOOD, "Got annoyed", reason or "Too many pokes", ts, 60)
     end)
 end
 
@@ -419,7 +427,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
                 end
                 local calendarHolidayId = ns.Assets.GetActiveHoliday(nil, "auto")
                 if calendarHolidayId and ns.Events then
-                    ns.Events.Emit("OnHolidayActive", pet, calendarHolidayId, loginNow)
+                    ns.Events.Emit(EV.ON_HOLIDAY_ACTIVE, pet, calendarHolidayId, loginNow)
                 end
             end
             if ns.Milestones and ns.Milestones.EvaluateAll then
