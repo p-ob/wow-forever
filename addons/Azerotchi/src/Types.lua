@@ -422,6 +422,7 @@ AzerotchiDB = nil
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
 ---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId, flipX?: boolean): string?, number, number, number, number
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
+---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number
 ---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSide?: boolean, flipX?: boolean): string?, number, number, number, number
 ---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
 ---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean

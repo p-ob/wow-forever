@@ -120,12 +120,12 @@ local function activateOwnCompanion(petId)
     end
 end
 
----Applies live outdoor lighting tint to the Daycare playpen meadow.
+---Applies live outdoor lighting tint to the dedicated widescreen Daycare playpen meadow.
 local function applyPlaypenBackdropTint()
     if not playpenBgTex then
         return
     end
-    local bTex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords("forest")
+    local bTex, u1, u2, v1, v2 = ns.Assets.GetDaycarePlaypenTexCoords()
     playpenBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
     playpenBgTex:SetTexCoord(u1, u2, v1, v2)
     if playpenBgTex.SetVertexColor then
