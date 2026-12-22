@@ -624,6 +624,9 @@ function MenagerieUI.Init()
         end
     end)
     daycareAdoptBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 14)
+    if daycareAdoptBtn.SetMotionScriptsWhileDisabled then
+        daycareAdoptBtn:SetMotionScriptsWhileDisabled(true)
+    end
     daycareAdoptBtn:SetScript("OnEnter", function(self)
         local maxPerChar = ns.Store.MAX_PETS_PER_CHAR or 3
         if GameTooltip and #ns.Store.ListPets() >= maxPerChar then

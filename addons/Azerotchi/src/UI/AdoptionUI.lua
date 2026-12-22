@@ -461,6 +461,12 @@ function AdoptionUI.Init()
                 AdoptionUI.Refresh()
             end
         end)
+        ns.Events.On("OnPetReleased", function()
+            if frame and frame:IsShown() then
+                setNameError(nil)
+                AdoptionUI.Refresh()
+            end
+        end)
     end
 
     frame:Hide()

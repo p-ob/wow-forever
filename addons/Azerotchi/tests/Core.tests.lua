@@ -421,9 +421,12 @@ return function(T)
                 T.assertEqual(b4, nil, "alt is also capped at 3")
                 T.assertEqual(bErr, "full", "alt 4th adoption returns 'full'")
 
-                -- Releasing 1 companion on Aeloria frees a slot for adopting a new egg
+                -- Releasing 1 companion while AdoptionUI is open live-refreshes the Adopt button and notice
+                ns.AdoptionUI.Show()
                 T.assertTrue((ns.Store.ReleasePet(a1.id, 25080, "Aeloria-Forever")), "released 1 Daycare companion")
                 T.assertEqual(#ns.Store.ListPets("Aeloria-Forever"), 2, "Aeloria now at 2/3")
+                T.assertTrue(string.find(af._adoptBtn._txt.text or "", "Adopt ", 1, true) ~= nil, "open AdoptionUI live-refreshes Adopt button on OnPetReleased")
+                ns.AdoptionUI.Hide()
                 local a4 = ns.Store.AdoptEgg("moonkin", "Hooty", 25090, "Aeloria-Forever")
                 T.assertNotNil(a4, "adopting succeeds once a slot is freed")
                 T.assertEqual(#ns.Store.ListPets("Aeloria-Forever"), 3, "Aeloria back at 3/3")
