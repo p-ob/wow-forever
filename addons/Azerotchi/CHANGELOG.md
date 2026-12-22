@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- **Species-Specific Dance Animations** (`art/generate_assets.mjs`, `Species/*/sprite.tga`, `Core/Assets.lua`, `Core/Species.lua`, `Core/Animator.lua`, `Commands.lua`, `Types.lua`): added unique 4-frame `dance` choreography (row `13`, Baby & Adult) and tailored `danceMotion` / `danceFps` profiles for all 15 companion species (triggered via WoW `/dance` or `/tchi dance`) (#368).
+- **Species-Specific Dance Animations** (`art/generate_assets.mjs`, `Species/*/sprite.tga`, `Core/Assets.lua`, `Core/Species.lua`, `Core/Animator.lua`, `World/Hooks.lua`, `Commands.lua`, `Types.lua`): added unique 4-frame `dance` choreography (row `13`, Baby & Adult) and tailored `danceMotion` / `danceFps` profiles for all 15 companion species; `/dance` mirrors continuous dancing for as long as the player keeps dancing (stopping automatically on move, jump, cast, combat, death, or another emote), and `/tchi dance` triggers a 5-second burst (#368).
 - **Rotatable Wardrobe Preview & Back-View Sprites** (`art/generate_assets.mjs`, `Species/*/sprite.tga`, `Textures/cosmetics.tga`, `Core/Assets.lua`, `UI/WardrobeUI.lua`, `Types.lua`): added `idle_back` (row `12`) back-facing sprites for all 15 companion species, 12 back-view wearable cosmetic sprites (`cells 44..55` in `cosmetics.tga`), Dressing Room-style curved rotation arrow buttons (plus click-to-rotate) on the Wardrobe preview stage (`front → right → back → left`), and a live idle/bob preview animation (#365).
 
 ### Fixed

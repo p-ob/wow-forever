@@ -3424,6 +3424,35 @@ return function(T)
                 ns.ShellUI.Refresh()
                 ns.Commands.Handle("dance")
                 T.assertEqual(shellAnim:GetCurrentReactionId(), "dance", "/tchi dance triggers dance reaction on hatched pet")
+
+                -- Continuous dancing while player dances (/dance -> persistent until moving, jumping, casting, combat, or another emote)
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.HandleTextEmote("You burst into dance.", 60100)
+                T.assertTrue(ns.Hooks.IsDancing(), "/dance enters continuous dancing state")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "dance", "persistent reaction stays dance while player dances")
+                T.assertEqual(shellAnim:GetCurrentReactionId(), "dance", "shell animator dances continuously")
+                shellAnim:Step(15.0)
+                T.assertEqual(shellAnim:GetCurrentReactionId(), "dance", "companion keeps dancing past 5s while player keeps dancing")
+
+                ns.Hooks.HandleEvent("PLAYER_STARTED_MOVING")
+                T.assertFalse(ns.Hooks.IsDancing(), "moving stops continuous dance")
+                T.assertNil(ns.Hooks.GetPersistentReaction(), "persistent dance clears when player moves")
+
+                -- Jumping, spellcasting, and non-dance emotes also stop continuous dance
+                ns.Hooks.HandleTextEmote("You burst into dance.", 60200)
+                T.assertTrue(ns.Hooks.IsDancing(), "re-enters dance")
+                ns.Hooks.OnJumpInput()
+                T.assertFalse(ns.Hooks.IsDancing(), "jumping stops continuous dance")
+
+                ns.Hooks.HandleTextEmote("You burst into dance.", 60300)
+                T.assertTrue(ns.Hooks.IsDancing(), "re-enters dance before cast")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-1", 116)
+                T.assertFalse(ns.Hooks.IsDancing(), "casting a spell stops continuous dance")
+
+                ns.Hooks.HandleTextEmote("You burst into dance.", 60400)
+                T.assertTrue(ns.Hooks.IsDancing(), "re-enters dance before sit")
+                ns.Hooks.HandleTextEmote("You sit down.", 60401)
+                T.assertFalse(ns.Hooks.IsDancing(), "another player emote stops continuous dance even within 2s")
             end,
         },
     })

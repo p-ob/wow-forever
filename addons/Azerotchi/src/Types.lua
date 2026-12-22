@@ -621,6 +621,8 @@ AzerotchiDB = nil
 ---@field IsInstanceContainmentActive fun(): boolean
 ---@field IsInCombat fun(): boolean
 ---@field IsAtCampfire fun(): boolean
+---@field IsDancing fun(): boolean
+---@field StopDancing fun()
 ---@field GetPersistentReaction fun(): AzerotchiReactionId?
 ---@field SyncPersistentReaction fun()
 ---@field CheckPlayerAuras fun(now?: number, monoNow?: number)

@@ -177,6 +177,7 @@ local state = {
     isSubmerged = false,
     isStealthed = false,
     isHearthing = false,
+    isDancing = false,
     wasResting = false,
     lastRestAnimAt = -999,
     combatLoadout = "combat_twohand",
@@ -508,12 +509,20 @@ function Hooks.GetPersistentReaction()
     if state.isStealthed and not isEgg then
         return "stealth"
     end
+    if state.isDancing then
+        return "dance"
+    end
     return nil
 end
 
 ---@return boolean
 function Hooks.IsAtCampfire()
     return state.atCampfire == true
+end
+
+---@return boolean
+function Hooks.IsDancing()
+    return state.isDancing == true
 end
 
 local function syncPersistentVisual()
@@ -533,6 +542,13 @@ end
 
 function Hooks.SyncPersistentReaction()
     syncPersistentVisual()
+end
+
+function Hooks.StopDancing()
+    if state.isDancing then
+        state.isDancing = false
+        syncPersistentVisual()
+    end
 end
 
 function Hooks.UpdateInstanceAndZone()
@@ -947,23 +963,35 @@ function Hooks.HandleTextEmote(text, now)
         return
     end
     local ts = now or ns.Store.Now()
-    if (ts - state.lastEmoteAt) < 2 then
-        return
-    end
     -- Only mirror emotes performed by the player themselves.
     if not string.find(text, "^You ") then
         return
     end
 
     local lower = string.lower(text)
+    local isDanceEmote = (string.find(lower, "dance", 1, true) ~= nil)
+    -- Any non-dance player emote (e.g. /sit, /sleep, /kneel, /wave) ends player dancing immediately.
+    if state.isDancing and not isDanceEmote then
+        Hooks.StopDancing()
+    end
+
+    if (ts - state.lastEmoteAt) < 2 then
+        return
+    end
+
     if string.find(lower, "thank", 1, true) then
         state.lastEmoteAt = ts
         adjustMood(5)
         triggerVisual("thanks")
-    elseif string.find(lower, "dance", 1, true) then
+    elseif isDanceEmote then
         state.lastEmoteAt = ts
         adjustMood(6)
-        triggerVisual("dance")
+        state.isDancing = true
+        syncPersistentVisual()
+        local pet = ns.Store.GetActivePet()
+        if (not pet or pet.stage ~= "egg") and ns.Sound and ns.Sound.PlayReaction then
+            ns.Sound.PlayReaction("dance")
+        end
     elseif string.find(lower, "wave", 1, true)
         or string.find(lower, "cheer", 1, true)
         or string.find(lower, "greet", 1, true)
@@ -1068,10 +1096,21 @@ function Hooks.PollMovement(now, fallNow)
         or (type(IsSubmerged) == "function" and IsSubmerged() == true)
     local isStealthed = (not state.inCombat) and (type(IsStealthed) == "function" and IsStealthed() == true)
 
+    local isFlying = (type(IsFlying) == "function" and IsFlying() == true)
+    local isMounted = (type(IsMounted) == "function" and IsMounted() == true)
+    local moveSpeed = (type(GetUnitSpeed) == "function") and GetUnitSpeed("player") or 0
+    local isMoving = (not isSecret(moveSpeed) and type(moveSpeed) == "number" and moveSpeed > 0)
+    local stoppedDance = false
+    if state.isDancing and (isMoving or isFalling or isSwimming or onTaxi or isGliding or isFlying or isMounted) then
+        state.isDancing = false
+        stoppedDance = true
+    end
+
     local persistentChanged = (onTaxi ~= state.onTaxi)
         or (isGliding ~= state.isGliding)
         or (isSwimming ~= state.isSwimming)
         or (isStealthed ~= state.isStealthed)
+        or stoppedDance
 
     local glideChanged = (isGliding ~= state.isGliding)
     state.onTaxi = onTaxi
@@ -1100,7 +1139,6 @@ function Hooks.PollMovement(now, fallNow)
         end
     end
 
-    local isFlying = (type(IsFlying) == "function" and IsFlying() == true)
     if isFalling and not onTaxi and not isGliding and not isFlying and not isSwimming and not state.hasFallSafeBuff then
         if not state.fallingSince then
             state.fallingSince = fallTs
@@ -1139,6 +1177,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_DEAD" then
         state.isDead = true
+        state.isDancing = false
         state.atCampfire = false
         state.isHearthing = false
         state.hearthCastGUID = nil
@@ -1195,13 +1234,18 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 triggerVisual("sleep", 4.0, { silent = true })
             end
         end
+    elseif event == "PLAYER_STARTED_MOVING" then
+        Hooks.StopDancing()
     elseif event == "ZONE_CHANGED"
         or event == "ZONE_CHANGED_INDOORS"
         or event == "ZONE_CHANGED_NEW_AREA"
         or event == "PLAYER_ENTERING_WORLD"
     then
+        if event == "PLAYER_ENTERING_WORLD" then
+            state.isDancing = false
+        end
         Hooks.RefreshCombatLoadout()
-    Hooks.UpdateInstanceAndZone()
+        Hooks.UpdateInstanceAndZone()
     elseif event == "PLAYER_CONTROL_LOST"
         or event == "PLAYER_CONTROL_GAINED"
         or event == "PLAYER_IS_GLIDING_CHANGED"
@@ -1212,6 +1256,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     elseif event == "TRADE_SKILL_CLOSE" then
         state.openProfessionInfo = nil
     elseif event == "TRADE_SKILL_CRAFT_BEGIN" then
+        Hooks.StopDancing()
         local pet = ns.Store.GetActivePet()
         if not state.inCombat and (not pet or pet.stage ~= "egg") then
             local monoTs = getFallClock()
@@ -1245,7 +1290,14 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 state.craftHoldUntil = (state.craftStartedAt or monoTs) + Hooks.MIRROR_MIN_DURATION_SECONDS
             end
         end
+    elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
+        if not isSecret(arg1) and arg1 == "player" then
+            Hooks.StopDancing()
+        end
     elseif event == "UNIT_SPELLCAST_START" then
+        if not isSecret(arg1) and arg1 == "player" then
+            Hooks.StopDancing()
+        end
         if not isSecret(arg1) and arg1 == "player" and not isSecret(_arg3) and type(_arg3) == "number" then
             local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
             if HEARTHSTONE_SPELLS[_arg3] then
@@ -1407,6 +1459,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_REGEN_DISABLED" then
         state.inCombat = true
+        state.isDancing = false
         state.atCampfire = false
         state.isStealthed = false
         state.isEating = false
@@ -1519,10 +1572,12 @@ local HOOK_EVENTS = {
     "ZONE_CHANGED_INDOORS",
     "ZONE_CHANGED_NEW_AREA",
     "PLAYER_ENTERING_WORLD",
+    "PLAYER_STARTED_MOVING",
     "PLAYER_CONTROL_LOST",
     "PLAYER_CONTROL_GAINED",
     "PLAYER_IS_GLIDING_CHANGED",
     "UNIT_SPELLCAST_START",
+    "UNIT_SPELLCAST_CHANNEL_START",
     "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_INTERRUPTED",
     "UNIT_SPELLCAST_SUCCEEDED",
@@ -1552,6 +1607,7 @@ local HOOK_EVENTS = {
 ---Resets the airborne fall timer when a jump input fires from a non-falling state (grounded/swimming/flying).
 ---Repeated Spacebar presses while already mid-fall (`IsFalling() == true`) are ignored so genuine cliff falls still trigger panic (#345).
 function Hooks.OnJumpInput()
+    Hooks.StopDancing()
     if type(IsFalling) ~= "function" or IsFalling() ~= true then
         state.fallingSince = nil
     end
@@ -1618,6 +1674,7 @@ function Hooks.StepMovementFrame(dt, now, fallNow)
 end
 
 local jumpHooked = false
+local cancelEmoteHooked = false
 
 function Hooks.Init()
     if state.registered then
@@ -1630,6 +1687,15 @@ function Hooks.Init()
     if (not jumpHooked) and type(hooksecurefunc) == "function" and type(JumpOrAscendStart) == "function" then
         jumpHooked = true
         hooksecurefunc("JumpOrAscendStart", Hooks.OnJumpInput)
+    end
+    if (not cancelEmoteHooked) and type(hooksecurefunc) == "function" then
+        cancelEmoteHooked = true
+        if type(_G["CancelEmote"]) == "function" then
+            hooksecurefunc("CancelEmote", Hooks.StopDancing)
+        end
+        if type(C_ChatInfo) == "table" and type(C_ChatInfo.CancelEmote) == "function" then
+            hooksecurefunc(C_ChatInfo, "CancelEmote", Hooks.StopDancing)
+        end
     end
 
     local f = CreateFrame("Frame")
@@ -1686,6 +1752,7 @@ function Hooks.ResetStateForTest()
     state.isSubmerged = false
     state.isStealthed = false
     state.isHearthing = false
+    state.isDancing = false
     state.wasResting = false
     state.lastRestAnimAt = -999
     state.combatLoadout = "combat_twohand"
