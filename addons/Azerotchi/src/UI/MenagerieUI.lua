@@ -467,12 +467,6 @@ function MenagerieUI.Init()
         MenagerieUI.Hide()
     end)
 
-    local petInfoBtn = ns.ThemeUI.CreateButton(frame, 68, 22, "Pet Info", "default", function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if ns.HubUI then ns.HubUI.Show() end
-    end)
-    petInfoBtn:SetPoint("RIGHT", headerBg, "RIGHT", -34, 0)
-
     -- ===== SECTION 1: SHARED ACCOUNT-WIDE ANIMATED PLAYPEN =====
     playpenFrame = CreateFrame("Frame", nil, frame)
     playpenFrame:SetSize(PLAYPEN_W, PLAYPEN_H)

@@ -1050,13 +1050,14 @@ local function tryAward(milestoneDef, pet, now)
         local rewardName = hasReward and milestoneDef.cosmetic.name or (rewardSpecies and rewardSpecies.name or nil)
         local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
         local coloredReward = rewardName and ("|c" .. rar.hex .. rewardName .. "|r") or nil
-        local rewardWhere = rewardSpecies and " in the Adoption Picker" or " in Wardrobe"
+        local rewardWhere = rewardSpecies and " in Adoption" or " in Wardrobe"
         local secretPrefix = milestoneDef.hidden and "Secret " or ""
         local logVerb = milestoneDef.hidden and "Discovered " or "Earned "
+        local bang = (milestoneDef.name:sub(-1) == "!") and "" or "!"
         ns.Store.AddLog(
             pet,
             "milestone",
-            logVerb .. secretPrefix .. rar.name .. " Milestone: " .. coloredName .. "!",
+            logVerb .. secretPrefix .. "Milestone: " .. coloredName .. bang,
             coloredReward and ("Unlocked " .. coloredReward .. rewardWhere) or milestoneDef.desc,
             ts
         )
@@ -1064,8 +1065,8 @@ local function tryAward(milestoneDef, pet, now)
             local verb = milestoneDef.hidden and "discovered" or "unlocked"
             if coloredReward then
                 ns.Print(
-                    secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. "! "
-                        .. coloredReward .. " is now available" .. rewardWhere .. "."
+                    secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. bang .. " "
+                        .. coloredReward .. " unlocked" .. rewardWhere .. "."
                 )
             else
                 ns.Print(secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. "!")
