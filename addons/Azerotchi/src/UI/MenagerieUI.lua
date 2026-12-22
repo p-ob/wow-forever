@@ -60,6 +60,8 @@ local prevBtn = nil
 local nextBtn = nil
 ---@type any
 local pageLabel = nil
+---@type any
+local daycareAdoptBtn = nil
 ---@type integer
 local currentPage = 1
 
@@ -615,13 +617,26 @@ function MenagerieUI.Init()
     pageBar:Hide()
 
     -- Bottom action bar: Adopt New Egg + Native Settings
-    local adoptBtn = ns.ThemeUI.CreateButton(frame, 220, 26, "+ Adopt New Egg", "primary", function()
+    daycareAdoptBtn = ns.ThemeUI.CreateButton(frame, 220, 26, "+ Adopt New Egg", "primary", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if ns.AdoptionUI then
             ns.AdoptionUI.Show()
         end
     end)
-    adoptBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 14)
+    daycareAdoptBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 14)
+    daycareAdoptBtn:SetScript("OnEnter", function(self)
+        local maxPerChar = ns.Store.MAX_PETS_PER_CHAR or 3
+        if GameTooltip and #ns.Store.ListPets() >= maxPerChar then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Character Companion Slots Full (" .. tostring(maxPerChar) .. " / " .. tostring(maxPerChar) .. ")", 1.0, 0.50, 0.42)
+            GameTooltip:AddLine("Each character can raise up to " .. tostring(maxPerChar) .. " companions (1 Active + " .. tostring(maxPerChar - 1) .. " in Daycare).\nLet a companion go (×) in Daycare to adopt a new egg.", 0.90, 0.90, 0.90, true)
+            GameTooltip:Show()
+        end
+    end)
+    daycareAdoptBtn:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    frame._adoptBtn = daycareAdoptBtn
 
     local settingsBtn = ns.ThemeUI.CreateButton(frame, 220, 26, "AddOn Settings", "default", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
@@ -711,14 +726,36 @@ function MenagerieUI.Refresh()
     end
     local P = ns.ThemeUI.PALETTE
     local charKey = ns.Store.GetCharKey()
-    local allAccount = ns.Store.ListAccountPets()
     local activePet = ns.Store.GetActivePet()
     local playpenPets = getSharedPlaypenPets()
     local roster = getDaycareRosterList()
 
+    local ownPets = ns.Store.ListPets()
+    local maxPerChar = ns.Store.MAX_PETS_PER_CHAR or 3
     if countFS then
-        local n = #allAccount
-        countFS:SetText("|cff9d8c78(" .. tostring(n) .. (n == 1 and " companion)" or " companions)") .. "|r")
+        local ownN = #ownPets
+        local slotText = tostring(ownN) .. " / " .. tostring(maxPerChar) .. " Companions"
+        if ownN >= maxPerChar then
+            countFS:SetText("|cffffb347(" .. slotText .. ")|r")
+        else
+            countFS:SetText("|cff9d8c78(" .. slotText .. ")|r")
+        end
+    end
+    if daycareAdoptBtn then
+        local isFull = (#ownPets >= maxPerChar)
+        if isFull then
+            if daycareAdoptBtn._txt then
+                daycareAdoptBtn._txt:SetText("Slots Full (" .. tostring(#ownPets) .. " / " .. tostring(maxPerChar) .. ")")
+            end
+            if daycareAdoptBtn.Disable then daycareAdoptBtn:Disable() end
+            if daycareAdoptBtn.SetAlpha then daycareAdoptBtn:SetAlpha(0.55) end
+        else
+            if daycareAdoptBtn._txt then
+                daycareAdoptBtn._txt:SetText("+ Adopt New Egg")
+            end
+            if daycareAdoptBtn.Enable then daycareAdoptBtn:Enable() end
+            if daycareAdoptBtn.SetAlpha then daycareAdoptBtn:SetAlpha(1.0) end
+        end
     end
 
     -- Refresh Shared Account-Wide Playpen Stage

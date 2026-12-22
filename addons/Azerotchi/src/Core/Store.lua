@@ -9,6 +9,7 @@ ns.Store = Store
 Store.SCHEMA_VERSION = 1
 Store.MAX_LOG_ENTRIES = 80
 Store.MAX_NAME_LENGTH = 20
+Store.MAX_PETS_PER_CHAR = 3
 Store.DAYCARE_RECOVERY_PER_HOUR = 25
 
 local VALID_LOG_KINDS = {
@@ -567,6 +568,11 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     local db = Store.GetDB()
     local ts = now or Store.Now()
     local key = charKey or Store.GetCharKey()
+
+    local maxPets = Store.MAX_PETS_PER_CHAR or 3
+    if #Store.ListPets(key) >= maxPets then
+        return nil, "full", "You already have " .. tostring(maxPets) .. " companions on this character. Let one go in Daycare to adopt a new egg."
+    end
 
     local cleanName, nameErr, nameMsg = Store.ValidatePetName(name)
     if not cleanName then
