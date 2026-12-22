@@ -81,21 +81,21 @@ return function(T)
                 T.assertTrue(shell._petTex.shown, "petTex shows once companion is adopted")
 
                 -- Minimize swaps shell -> badge and persists setting
-                ns.Commands.Handle("mini")
+                ns.ShellUI.SetMinimized(true)
                 T.assertTrue(ns.Store.GetSettings().minimized, "persisted minimized=true")
                 T.assertFalse(env.frames.AzerotchiShellFrame:IsShown(), "shell hidden when minimized")
                 T.assertTrue(env.frames.AzerotchiBadgeFrame:IsShown(), "badge shown when minimized")
 
                 -- Restore shell
-                ns.Commands.Handle("mini")
+                ns.ShellUI.SetMinimized(false)
                 T.assertFalse(ns.Store.GetSettings().minimized, "persisted minimized=false")
                 T.assertTrue(env.frames.AzerotchiShellFrame:IsShown(), "shell restored")
 
                 -- Menagerie / Daycare toggle
-                ns.Commands.Handle("daycare")
-                T.assertTrue(ns.MenagerieUI.IsShown(), "daycare opened via /tchi daycare")
-                ns.Commands.Handle("menagerie")
-                T.assertFalse(ns.MenagerieUI.IsShown(), "daycare closed via /tchi menagerie alias")
+                ns.MenagerieUI.Toggle()
+                T.assertTrue(ns.MenagerieUI.IsShown(), "daycare opened via MenagerieUI.Toggle")
+                ns.MenagerieUI.Toggle()
+                T.assertFalse(ns.MenagerieUI.IsShown(), "daycare closed via MenagerieUI.Toggle")
             end,
         },
         {
@@ -105,12 +105,12 @@ return function(T)
                 -- Current character (Aeloria) adopts 2 pets -> Pip rests in Daycare, Murky is Active
                 local pip = ns.Store.AdoptEgg("gryphon", "Pip", 45000, "Aeloria-Forever")
                 pip.stage = "adult"
-                local murky = ns.Store.AdoptEgg("murloc", "Murky", 45005, "Aeloria-Forever")
+                local murky = ns.Store.AdoptEgg("moonkin", "Murky", 45005, "Aeloria-Forever")
                 murky.stage = "baby"
                 -- Offline alt (Thrall) has 2 pets -> Fang rests in Daycare, Cinder is Thrall's active pet
                 local fang = ns.Store.AdoptEgg("wolf", "Fang", 45000, "Thrall-Forever")
                 fang.stage = "adult"
-                local cinder = ns.Store.AdoptEgg("whelpling", "Cinder", 45005, "Thrall-Forever")
+                local cinder = ns.Store.AdoptEgg("raptor", "Cinder", 45005, "Thrall-Forever")
                 cinder.stage = "baby"
 
                 ns.MenagerieUI.Show()
@@ -225,8 +225,6 @@ return function(T)
                 T.assertTrue(okOwn, "can rename own companion")
                 T.assertEqual(newName, "Skywing", "RenamePet returns sanitized new name")
                 T.assertEqual(ownPet.name, "Skywing", "pet.name updated in store")
-                ns.Commands.Handle("rename Feather")
-                T.assertEqual(ownPet.name, "Feather", "/tchi rename updates active companion name")
                 ns.MenagerieUI.Refresh()
                 T.assertNotNil(mf._activeRenameBtn, "Daycare active card exposes Rename button")
                 mf._activeRenameBtn.scripts.OnClick(mf._activeRenameBtn)
@@ -348,10 +346,10 @@ return function(T)
                 T.assertFalse(okEgg, "egg blocked from roaming")
                 T.assertEqual(reasonEgg, "egg", "reason is egg")
 
-                -- Once hatched, manual /tchi roam lets pet out immediately
+                -- Once hatched, manual RoamUI.LetOut lets pet out immediately
                 pet.stage = "baby"
-                ns.Commands.Handle("roam")
-                T.assertTrue(ns.RoamUI.IsUncontained(), "pet roaming after /tchi roam")
+                ns.RoamUI.LetOut(true)
+                T.assertTrue(ns.RoamUI.IsUncontained(), "pet roaming after LetOut(true)")
 
                 -- Entering combat zips pet back into shell
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
@@ -394,7 +392,7 @@ return function(T)
             name = "stays strictly contained inside dungeons and pops out to celebrate on dungeon clear",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 500000 })
-                local pet = ns.Store.AdoptEgg("whelpling", "Ember", 500000)
+                local pet = ns.Store.AdoptEgg("galestrider", "Ember", 500000)
                 pet.stage = "adult"
                 env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
 
@@ -424,7 +422,7 @@ return function(T)
             name = "discovers multiple visible UI perches (Action Bar, Chat Frame) and hops cleanly between them",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 600000 })
-                local pet = ns.Store.AdoptEgg("murloc", "Bloop", 600000)
+                local pet = ns.Store.AdoptEgg("ram", "Bloop", 600000)
                 pet.stage = "baby"
                 env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
 

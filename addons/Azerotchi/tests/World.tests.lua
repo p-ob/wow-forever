@@ -202,7 +202,9 @@ return function(T)
             name = "resolves per-species mood voices and respects mute, channel, combat-quiet, and throttle",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 800000 })
-                local pet = ns.Store.AdoptEgg("murloc", "Bloop", 800000)
+                local pet = ns.Store.AdoptEgg("gryphon", "Bloop", 800000)
+                ns.Store.UnlockMilestone("salty_sidekick", pet, 800000)
+                pet = ns.Store.AdoptEgg("murloc", "Murky", 800000)
                 env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
 
                 local played = {}
@@ -851,17 +853,17 @@ return function(T)
                 T.assertEqual(#petBMood, 0, "petB never logs an orphaned recovery for petA's debuff")
                 _G.C_UnitAuras = nil
 
-                -- /tchi nap recovers grumpiness and logs both care highlight and recovery transition via shared PerformCareAction
+                -- PerformCareAction nap recovers grumpiness and logs both care highlight and recovery transition
                 petB.stage = "baby"
                 petB.fullness = 80
                 petB.mood = 38
                 petB.energy = 50
                 petB.isGrumpy = true
                 env.setNow(1015000)
-                ns.Commands.Handle("nap")
+                ns.PerformCareAction(petB, "nap", 1015000)
                 local careAndMood = ns.Store.GetLog(petB, "mood_care")
-                T.assertEqual(careAndMood[1].text, "Cheered up!", "/tchi nap logs grumpy recovery")
-                T.assertEqual(careAndMood[2].text, "Took a nap", "/tchi nap logs care highlight")
+                T.assertEqual(careAndMood[1].text, "Cheered up!", "nap logs grumpy recovery")
+                T.assertEqual(careAndMood[2].text, "Took a nap", "nap logs care highlight")
             end,
         },
         {
@@ -1114,7 +1116,7 @@ return function(T)
                 local ns = loadAzerotchi({ now = 1040000 })
                 ns.Sim.ResetSpamStateForTest()
                 ns.Hooks.ResetStateForTest()
-                local pet = ns.Store.AdoptEgg("murloc", "Murky", 1040000)
+                local pet = ns.Store.AdoptEgg("ram", "Murky", 1040000)
 
                 -- Eggs refuse manual care cleanly
                 local eggRes = ns.PerformCareAction(pet, "feed", 1040000)
@@ -1171,7 +1173,7 @@ return function(T)
                 T.assertTrue(ns.Sim.IsAnnoyed(pet, 1040108), "pet is in Annoyed state")
                 T.assertTrue(annoyedEventSeen, "OnAnnoyed emitted on event bus")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "annoyed", "annoyed visual triggered")
-                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "annoyed"), "Species\\murloc\\voice_annoyed.mp3", 1, true) ~= nil, "annoyed voice resolves to species-specific clip")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath(pet, "annoyed"), "Species\\ram\\voice_annoyed.mp3", 1, true) ~= nil, "annoyed voice resolves to species-specific clip")
                 T.assertTrue(pet.mood < moodBeforeAnnoyed, "tiny playful mood dip applied on annoyance")
 
                 local moodLog = ns.Store.GetLog(pet, "mood_care")
@@ -1512,7 +1514,7 @@ return function(T)
             fn = function()
                 local ns, env = loadAzerotchi({ now = 1070000 })
                 ns.Hooks.ResetStateForTest()
-                local pet = ns.Store.AdoptEgg("whelpling", "Spark", 1070000)
+                local pet = ns.Store.AdoptEgg("galestrider", "Spark", 1070000)
                 ns.ShellUI.Init()
                 ns.ShellUI.Show()
 
@@ -1722,7 +1724,7 @@ return function(T)
                 _G.GetSubZoneText = function() return "Thorium Point" end
                 ns2.Hooks.UpdateInstanceAndZone()
                 T.assertFalse(ns2.Store.IsBackdropDiscovered("volcanic"), "no discovery while no active pet")
-                ns2.Store.AdoptEgg("whelpling", "Cinder", 1081005)
+                ns2.Store.AdoptEgg("galestrider", "Cinder", 1081005)
                 T.assertTrue(ns2.Store.IsBackdropDiscovered("volcanic"), "adopting a companion in Searing Gorge immediately unlocks volcanic")
 
                 _G.C_Map = nil
@@ -2096,7 +2098,7 @@ return function(T)
                 T.assertEqual(pet.stats.gathers, 1, "gathers stat incremented on completion")
 
                 -- Multi-character & replacement-pet independent earnedBy tracking
-                local altPet = ns.Store.AdoptEgg("murloc", "Puddles", 2000, "Jaina-Forever")
+                local altPet = ns.Store.AdoptEgg("ram", "Puddles", 2000, "Jaina-Forever")
                 altPet.stage = "adult"
                 local earnedByAlt, newlyAccount = ns.Store.UnlockMilestone("all_grown_up", altPet, 2100, "Jaina-Forever")
                 T.assertTrue(earnedByAlt, "second character independently records earnedBy")
@@ -2197,11 +2199,11 @@ return function(T)
                 pet.stage = "adult"
                 anim:SyncFromPet(pet)
 
-                -- WardrobeUI toggle via slash command, live progress refresh & pagination
+                -- WardrobeUI toggle, live progress refresh & pagination
                 ns.Milestones.EvaluateAll(pet, 1150) -- settle adult milestone before spying on non-unlock refresh
                 T.assertFalse(ns.WardrobeUI.IsShown(), "WardrobeUI hidden initially")
-                ns.Commands.Handle("wardrobe")
-                T.assertTrue(ns.WardrobeUI.IsShown(), "/tchi wardrobe opens WardrobeUI")
+                ns.WardrobeUI.Toggle()
+                T.assertTrue(ns.WardrobeUI.IsShown(), "WardrobeUI.Toggle opens WardrobeUI")
                 local refreshCount = 0
                 local origRefresh = ns.WardrobeUI.Refresh
                 ns.WardrobeUI.Refresh = function()
@@ -2229,8 +2231,8 @@ return function(T)
                 -- Unequip clears cosmetic cleanly
                 T.assertTrue(ns.Store.SetEquippedCosmetic(nil, pet), "can unequip cosmetic")
                 T.assertEqual(ns.Store.GetEquippedCosmetic(pet), nil, "equipped cosmetic cleared")
-                ns.Commands.Handle("wardrobe")
-                T.assertFalse(ns.WardrobeUI.IsShown(), "/tchi wardrobe toggles WardrobeUI closed")
+                ns.WardrobeUI.Toggle()
+                T.assertFalse(ns.WardrobeUI.IsShown(), "WardrobeUI.Toggle closes WardrobeUI")
             end,
         },
         {
@@ -3007,10 +3009,10 @@ return function(T)
                     end
                 end
 
-                -- MilestonesUI opens, filters by status & rarity, and slash commands route cleanly
-                ns.Commands.Handle("milestones")
-                T.assertTrue(ns.MilestonesUI.IsShown(), "/tchi milestones opens MilestonesUI")
-                T.assertFalse(ns.WardrobeUI.IsShown(), "/tchi milestones does not open WardrobeUI")
+                -- MilestonesUI opens, filters by status & rarity cleanly
+                ns.MilestonesUI.Toggle()
+                T.assertTrue(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle opens MilestonesUI")
+                T.assertFalse(ns.WardrobeUI.IsShown(), "MilestonesUI.Toggle does not open WardrobeUI")
 
                 ns.MilestonesUI.SetRarityFilter("poor")
                 T.assertEqual(ns.MilestonesUI.GetRarityFilter(), "poor", "rarity filter sets to poor")
@@ -3026,10 +3028,10 @@ return function(T)
                 ns.MilestonesUI.SetScrollOffset(99)
                 T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 42, "MilestonesUI scrolls cleanly through 48 visible milestones (46 + 2 discovered secrets - 6 = 42)")
 
-                ns.Commands.Handle("milestones")
-                T.assertFalse(ns.MilestonesUI.IsShown(), "/tchi milestones toggles MilestonesUI closed")
-                ns.Commands.Handle("wardrobe")
-                T.assertTrue(ns.WardrobeUI.IsShown(), "/tchi wardrobe opens WardrobeUI")
+                ns.MilestonesUI.Toggle()
+                T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
+                ns.WardrobeUI.Toggle()
+                T.assertTrue(ns.WardrobeUI.IsShown(), "WardrobeUI.Toggle opens WardrobeUI")
 
                 -- Regression (#338 review): real Toasty Egg hatch, completed Hearthstone, final boss kill, and released Adult species
                 local nsR = loadAzerotchi({ now = 5000 })
@@ -3067,7 +3069,7 @@ return function(T)
                 p2.stage = "adult"
                 nsR.Milestones.EvaluateAll(p2, 5130)
                 nsR.Store.ReleasePet(p2.id, 5140)
-                local p3 = nsR.Store.AdoptEgg("murloc", "Bubbles", 5150)
+                local p3 = nsR.Store.AdoptEgg("moonkin", "Hooty", 5150)
                 p3.stage = "adult"
                 nsR.Milestones.EvaluateAll(p3, 5160)
                 T.assertTrue(nsR.Store.IsMilestoneUnlocked("menagerie_keeper"), "Menagerie Keeper preserves released Adult species via all_grown_up history")
@@ -3317,18 +3319,18 @@ return function(T)
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI hidden while Wardrobe active")
                 T.assertFalse(ns.JournalUI.IsShown(), "JournalUI hidden while Wardrobe active")
 
-                -- Slash commands route directly to their corresponding Hub tabs
-                ns.Commands.Handle("shell")
-                T.assertEqual(ns.HubUI.GetActiveTab(), "shell", "/tchi shell opens Shell & Scenery tab")
+                -- Individual UI toggles route directly to their corresponding Hub tabs
+                ns.BackdropUI.Toggle()
+                T.assertEqual(ns.HubUI.GetActiveTab(), "shell", "BackdropUI.Toggle opens Shell & Scenery tab")
                 T.assertTrue(ns.BackdropUI.IsShown(), "BackdropUI active")
                 T.assertFalse(ns.WardrobeUI.IsShown(), "WardrobeUI hidden after switching to shell")
 
-                ns.Commands.Handle("milestones")
-                T.assertEqual(ns.HubUI.GetActiveTab(), "milestones", "/tchi milestones opens Milestones tab")
+                ns.MilestonesUI.Toggle()
+                T.assertEqual(ns.HubUI.GetActiveTab(), "milestones", "MilestonesUI.Toggle opens Milestones tab")
                 T.assertTrue(ns.MilestonesUI.IsShown(), "MilestonesUI active")
 
-                ns.Commands.Handle("journal")
-                T.assertEqual(ns.HubUI.GetActiveTab(), "journal", "/tchi journal opens Journal tab")
+                ns.JournalUI.Toggle()
+                T.assertEqual(ns.HubUI.GetActiveTab(), "journal", "JournalUI.Toggle opens Journal tab")
                 T.assertTrue(ns.JournalUI.IsShown(), "JournalUI active")
 
                 -- Remembers last active tab across hide/reopen
@@ -3451,18 +3453,11 @@ return function(T)
                 T.assertEqual(snap.v1, 13 / ns.Assets.ANIM_ROW_COUNT, "animator renders dance row 13")
                 T.assertEqual(snap.overlayId, "music", "dance keeps music notes overlay")
 
-                -- /tchi dance rejects egg gracefully and triggers dance for hatched companion
+                -- Continuous dancing while player dances (/dance -> persistent until moving, jumping, casting, combat, or another emote)
                 local pet = ns.Store.AdoptEgg("moonkin", "Hooty", 60000)
-                ns.Commands.Handle("dance")
                 local shellAnim = ns.ShellUI.GetAnimator()
-                T.assertNotEqual(shellAnim:GetCurrentReactionId(), "dance", "/tchi dance does not dance unhatched egg")
-
                 pet.stage = "adult"
                 ns.ShellUI.Refresh()
-                ns.Commands.Handle("dance")
-                T.assertEqual(shellAnim:GetCurrentReactionId(), "dance", "/tchi dance triggers dance reaction on hatched pet")
-
-                -- Continuous dancing while player dances (/dance -> persistent until moving, jumping, casting, combat, or another emote)
                 ns.Hooks.ResetStateForTest()
                 ns.Hooks.HandleTextEmote("You burst into dance.", 60100)
                 T.assertTrue(ns.Hooks.IsDancing(), "/dance enters continuous dancing state")

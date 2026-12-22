@@ -125,6 +125,9 @@ Species.LIST = {
         faction = nil,
         races = {},
         flavor = "Fiery whelp with an eye for loot.",
+        rarity = "rare",
+        unlockMilestoneId = "all_grown_up",
+        unlockHint = "Raise a companion to Adult (All Grown Up)",
         danceMotion = "hop",
         danceFps = 7,
     },
@@ -135,6 +138,9 @@ Species.LIST = {
         faction = nil,
         races = {},
         flavor = "Mrglglgl! Coastal tadpole and fisher.",
+        rarity = "rare",
+        unlockMilestoneId = "salty_sidekick",
+        unlockHint = "Catch 300 fish (Salty Sidekick)",
         danceMotion = "dance",
         danceFps = 8,
         headAnchor = {
@@ -247,7 +253,7 @@ function Species.GetAffinity(raceFile, faction)
     if faction == "Alliance" then
         return "gryphon"
     end
-    return "whelpling"
+    return "galestrider"
 end
 
 ---Resolves a Mystery Egg's hatched species uniformly at random from the starter roster (never bypassing locked boss species, #331, #339).

@@ -53,11 +53,11 @@ return function(T)
                 T.assertEqual(ns.Species.GetAffinity("Skyborne", "Horde"), "galestrider", "Skyborne (Horde) -> galestrider")
                 T.assertEqual(ns.Species.GetAffinity("UnknownRace", "Horde"), "wyvern", "Horde fallback -> wyvern")
                 T.assertEqual(ns.Species.GetAffinity("UnknownRace", "Alliance"), "gryphon", "Alliance fallback -> gryphon")
-                T.assertEqual(ns.Species.GetAffinity(nil, nil), "whelpling", "neutral fallback -> whelpling")
+                T.assertEqual(ns.Species.GetAffinity(nil, nil), "galestrider", "neutral fallback -> galestrider")
             end,
         },
         {
-            name = "resolves Mystery Egg uniformly at random across all 11 starter species (#331, #339)",
+            name = "resolves Mystery Egg uniformly at random across all 9 starter species (#331, #339, #392)",
             fn = function()
                 local ns = loadAzerotchi()
                 local prevRandom = math.random
@@ -69,7 +69,7 @@ return function(T)
                             starters[#starters + 1] = sp.id
                         end
                     end
-                    T.assertEqual(#starters, 11, "11 starter species in Mystery Egg pool")
+                    T.assertEqual(#starters, 9, "9 starter species in Mystery Egg pool")
                     for i = 1, #starters do
                         math.random = function(low, high)
                             T.assertEqual(low, 1, "random lower bound is 1")
@@ -81,6 +81,37 @@ return function(T)
                 end)
                 math.random = prevRandom
                 if not ok then error(err) end
+            end,
+        },
+        {
+            name = "locks Whelpling (all_grown_up) and Murloc (salty_sidekick) until unlocked while preserving existing owners (#392)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 12000 })
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("whelpling"), "whelpling starts locked")
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("murloc"), "murloc starts locked")
+                local wBlocked, wErr = ns.Store.AdoptEgg("whelpling", "Ember", 12000)
+                local mBlocked, mErr = ns.Store.AdoptEgg("murloc", "Murky", 12000)
+                T.assertEqual(wBlocked, nil, "cannot adopt locked whelpling")
+                T.assertEqual(wErr, "species_locked", "whelpling rejection reason is species_locked")
+                T.assertEqual(mBlocked, nil, "cannot adopt locked murloc")
+                T.assertEqual(mErr, "species_locked", "murloc rejection reason is species_locked")
+
+                -- Unlocking all_grown_up unlocks Whelpling; unlocking salty_sidekick unlocks Murloc
+                local starter = ns.Store.AdoptEgg("gryphon", "Sky", 12000)
+                ns.Store.UnlockMilestone("all_grown_up", starter, 12010)
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("whelpling"), "all_grown_up unlocks whelpling")
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("murloc"), "murloc still locked until salty_sidekick")
+                local whelp = ns.Store.AdoptEgg("whelpling", "Ember", 12015)
+                T.assertNotNil(whelp, "can adopt whelpling once unlocked")
+
+                ns.Store.UnlockMilestone("salty_sidekick", starter, 12020)
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("murloc"), "salty_sidekick unlocks murloc")
+                local murloc = ns.Store.AdoptEgg("murloc", "Murky", 12025)
+                T.assertNotNil(murloc, "can adopt murloc once unlocked")
+
+                -- Gotta Hatch 'Em All targets the 9 playable-race starter species
+                local menagerieDef = ns.Milestones.Get("full_menagerie")
+                T.assertEqual(menagerieDef and menagerieDef.target, 9, "full_menagerie targets 9 starter species")
             end,
         },
     })
@@ -176,7 +207,7 @@ return function(T)
                 p2.stage = "baby"
 
                 -- Adopting a second egg on the same character automatically sends the first to Daycare (paused, zero decay)
-                local p3, err = ns.Store.AdoptEgg("murloc", "Bloop", 10000, "Arthas-Forever")
+                local p3, err = ns.Store.AdoptEgg("moonkin", "Bloop", 10000, "Arthas-Forever")
                 T.assertNotNil(p3, "can adopt second pet on same character without releasing first")
                 T.assertEqual(err, nil, "no error when checking first pet into Daycare")
                 T.assertTrue(p1.paused, "first pet checked into Daycare and paused")
@@ -210,7 +241,7 @@ return function(T)
             name = "returns detached read-only deep copies from ListAccountPets and clears dangling activeByChar pointers",
             fn = function()
                 local ns = loadAzerotchi({ now = 5000, playerName = "Jaina", realmName = "Forever" })
-                local p1 = ns.Store.AdoptEgg("whelpling", "Ember", 5000, "Arthas-Forever")
+                local p1 = ns.Store.AdoptEgg("galestrider", "Ember", 5000, "Arthas-Forever")
                 local db = ns.Store.GetDB()
                 db.activeByChar["Uther-Forever"] = p1.id -- invalid cross-character pointer
 
@@ -328,7 +359,7 @@ return function(T)
                 ns.AdoptionUI.Hide()
 
                 -- Adopting a second egg checks Pip into Daycare without releasing her
-                local p2 = ns.Store.AdoptEgg("murloc", "Murky", 15010, "Aeloria-Forever")
+                local p2 = ns.Store.AdoptEgg("moonkin", "Murky", 15010, "Aeloria-Forever")
                 T.assertNotNil(p2, "second egg adopted cleanly")
                 T.assertTrue(p1.paused, "Pip paused in Daycare")
                 T.assertTrue(ns.Store.IsPetInDaycare(p1.id), "Pip is in Daycare")
@@ -382,8 +413,8 @@ return function(T)
                 T.assertEqual(ns.Store.MAX_PETS_PER_CHAR, 3, "MAX_PETS_PER_CHAR is 3")
 
                 local a1 = ns.Store.AdoptEgg("gryphon", "Sky", 25000, "Aeloria-Forever")
-                local a2 = ns.Store.AdoptEgg("murloc", "Murky", 25010, "Aeloria-Forever")
-                local a3 = ns.Store.AdoptEgg("whelpling", "Ember", 25020, "Aeloria-Forever")
+                local a2 = ns.Store.AdoptEgg("ram", "Wooly", 25010, "Aeloria-Forever")
+                local a3 = ns.Store.AdoptEgg("galestrider", "Ember", 25020, "Aeloria-Forever")
                 T.assertNotNil(a1 and a2 and a3, "character can adopt 3 companions (1 Active + 2 Daycare)")
                 T.assertEqual(#ns.Store.ListPets("Aeloria-Forever"), 3, "Aeloria has 3 companions")
                 T.assertTrue(ns.Store.IsPetInDaycare(a1.id) and ns.Store.IsPetInDaycare(a2.id), "first 2 rest in Daycare")
@@ -436,69 +467,61 @@ return function(T)
 
     T.suite("Azerotchi Slash Commands", {
         {
-            name = "forwards pre-care tick hatch announcement during /tchi feed",
+            name = "exposes only essential /tchi commands (show, hide, status, settings, help) and rejects culled subcommands (#393)",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 20000 })
-                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 20000)
-                pet.growthXP = ns.Sim.STAGE_BABY_XP - 5
+                ns.ShellUI.Init()
+                ns.SettingsUI.Init()
 
-                -- 1 hour later, passive growth crosses STAGE_BABY_XP during pre-care tick.
-                env.setNow(20000 + 3600)
-                ns.Commands.Handle("feed")
+                -- /tchi and /tchi show bring back the shell; /tchi hide hides it
+                ns.Commands.Handle("hide")
+                T.assertFalse(ns.ShellUI.IsShown(), "/tchi hide hides the shell")
+                ns.Commands.Handle("")
+                T.assertTrue(ns.ShellUI.IsShown(), "bare /tchi shows the shell")
+                ns.Commands.Handle("hide")
+                ns.Commands.Handle("show")
+                T.assertTrue(ns.ShellUI.IsShown(), "/tchi show shows the shell")
 
-                T.assertEqual(pet.stage, "baby", "pet hatched during pre-care tick")
-                local sawHatchMsg = false
-                for i = 1, #env.printed do
-                    if string.find(env.printed[i], "hatched into a baby", 1, true) then
-                        sawHatchMsg = true
+                local function clearPrinted()
+                    for i = #env.printed, 1, -1 do
+                        env.printed[i] = nil
                     end
                 end
-                T.assertTrue(sawHatchMsg, "announced hatch from pre-care tick")
-            end,
-        },
-        {
-            name = "adopts, feeds, pets, naps, lists, and switches companions via /tchi",
-            fn = function()
-                local ns, env = loadAzerotchi({ now = 20000 })
-                ns.Commands.Handle("adopt gryphon Pip")
-                local active = ns.Store.GetActivePet()
-                T.assertTrue(active ~= nil, "pet adopted")
-                T.assertEqual(active.name, "Pip", "uses custom name")
-                T.assertEqual(active.species, "gryphon", "uses chosen species")
 
-                active.stage = "baby"
-                active.fullness = 50
-                active.mood = 50
-                active.energy = 50
-                ns.Commands.Handle("feed")
-                T.assertTrue(active.fullness > 50, "feed increased fullness")
-                env.setNow(20005)
-                ns.Commands.Handle("pet")
-                T.assertTrue(active.mood > 50, "pet increased mood")
-                env.setNow(20010)
-                ns.Commands.Handle("nap")
-                T.assertTrue(active.energy > 50, "nap increased energy")
-
-                -- Second adopt sends Pip to Daycare and activates Spark
-                ns.Commands.Handle("adopt mystery Spark")
-                T.assertEqual(#ns.Store.ListPets(), 2, "second adopt succeeds and sends first pet to Daycare")
-                T.assertEqual(ns.Store.GetActivePet().name, "Spark", "newly adopted egg is active")
-                T.assertTrue(ns.Store.IsPetInDaycare(active.id), "Pip is now resting in Daycare")
-
-                -- /tchi switch brings Pip back out by name or id
-                ns.Commands.Handle("switch Pip")
-                T.assertEqual(ns.Store.GetActivePet().id, active.id, "/tchi switch brings Pip back out from Daycare")
-
-                -- /tchi adopt without a name is still rejected
-                ns.Commands.Handle("adopt mystery")
-                T.assertEqual(#ns.Store.ListPets(), 2, "/tchi adopt without a name is rejected")
-
-                -- /tchi release confirm releases active companion cleanly
-                ns.Commands.Handle("release confirm")
-                T.assertEqual(ns.Store.GetActivePet(), nil, "/tchi release confirm releases active companion")
-
+                -- /tchi status prints friendly UI hint when no companion is adopted, and live stats when adopted
+                clearPrinted()
                 ns.Commands.Handle("status")
-                T.assertTrue(#env.printed > 0, "printed status output")
+                T.assertTrue(#env.printed >= 1 and string.find(env.printed[1], "Adopt an Egg", 1, true) ~= nil, "empty status points to Adopt an Egg UI")
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 20000)
+                pet.growthXP = ns.Sim.STAGE_BABY_XP - 5
+                env.setNow(20000 + 3600)
+                clearPrinted()
+                ns.Commands.Handle("status")
+                T.assertEqual(pet.stage, "baby", "/tchi status ticks active pet before printing")
+                local sawStatus = false
+                for i = 1, #env.printed do
+                    if string.find(env.printed[i], "Pip", 1, true) and string.find(env.printed[i], "Fullness:", 1, true) then
+                        sawStatus = true
+                    end
+                end
+                T.assertTrue(sawStatus, "/tchi status prints companion summary")
+
+                -- /tchi help prints concise help
+                clearPrinted()
+                ns.Commands.Handle("help")
+                T.assertTrue(#env.printed >= 4 and #env.printed <= 8, "/tchi help is concise")
+
+                -- Removed UI-duplicating subcommands print Unknown command instead of mutating state
+                local removed = { "adopt gryphon X", "feed", "pet", "nap", "dance", "roam", "contain", "mini", "wardrobe", "milestones", "daycare", "rename Foo", "release", "list", "switch Pip" }
+                for i = 1, #removed do
+                    clearPrinted()
+                    ns.Commands.Handle(removed[i])
+                    T.assertTrue(
+                        #env.printed == 1 and string.find(env.printed[1], "Unknown command", 1, true) ~= nil,
+                        "culled command '" .. removed[i] .. "' reports Unknown command"
+                    )
+                end
             end,
         },
     })
