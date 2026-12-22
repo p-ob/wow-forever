@@ -28,6 +28,7 @@ local PERCH_SOURCES = {
 
 local roamFrame = nil
 local petTex = nil
+local cosmeticTex = nil
 local overlayTex = nil
 local portalTex = nil
 local animator = nil
@@ -355,10 +356,19 @@ local function buildRoamFrame()
     petTex:SetSize(64, 64)
     petTex:SetPoint("CENTER", f, "CENTER", 0, 0)
 
-    overlayTex = f:CreateTexture(nil, "OVERLAY")
+    cosmeticTex = f:CreateTexture(nil, "OVERLAY", nil, 0)
+    cosmeticTex:SetSize(28, 28)
+    cosmeticTex:SetPoint("CENTER", f, "CENTER", 0, 0)
+    cosmeticTex:Hide()
+
+    overlayTex = f:CreateTexture(nil, "OVERLAY", nil, 1)
     overlayTex:SetSize(28, 28)
     overlayTex:SetPoint("TOPRIGHT", f, "TOPRIGHT", 6, 10)
     overlayTex:Hide()
+
+    f._petTex = petTex
+    f._cosmeticTex = cosmeticTex
+    f._overlayTex = overlayTex
 
     f:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
@@ -434,6 +444,9 @@ function RoamUI.LetOut(manual)
     if petTex and petTex.SetAlpha then
         petTex:SetAlpha(1)
     end
+    if cosmeticTex and cosmeticTex.SetAlpha then
+        cosmeticTex:SetAlpha(1)
+    end
     if portalTex then
         local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords("portal_1")
         if pTex then
@@ -489,7 +502,7 @@ function RoamUI.Contain(reason, now)
         -- Redraw after ClearReaction so transient reaction overlays (e.g. wave) clear immediately
         -- while any equipped cosmetic stays aligned and fades smoothly with the pet.
         if animator and petTex then
-            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
         end
         state.portal = {
             dir = "in",
@@ -510,6 +523,7 @@ function RoamUI.Contain(reason, now)
         state.portal = nil
         if portalTex then portalTex:Hide() end
         if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+        if cosmeticTex and cosmeticTex.SetAlpha then cosmeticTex:SetAlpha(1) end
         if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
         if roamFrame then
             roamFrame:Hide()
@@ -611,7 +625,7 @@ function RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
     end
     local accepted = animator:TriggerReaction(reactionId, durationOverride, priorityOverride)
     if accepted then
-        animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+        animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
     end
 end
 
@@ -636,6 +650,7 @@ local function stepPortalVisual(dt)
         state.portal = nil
         if portalTex then portalTex:Hide() end
         if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+        if cosmeticTex and cosmeticTex.SetAlpha then cosmeticTex:SetAlpha(1) end
         if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
         if dir == "in" and not state.uncontained and roamFrame then
             roamFrame:Hide()
@@ -660,6 +675,9 @@ local function stepPortalVisual(dt)
     local petAlpha = (dir == "in") and math.max(0, 1 - t) or math.min(1, 0.25 + (t * 0.75))
     if petTex and petTex.SetAlpha then
         petTex:SetAlpha(petAlpha)
+    end
+    if cosmeticTex and cosmeticTex.SetAlpha then
+        cosmeticTex:SetAlpha(petAlpha)
     end
     if overlayTex and overlayTex.SetAlpha then
         overlayTex:SetAlpha(petAlpha)
@@ -715,7 +733,7 @@ function RoamUI.Step(dt)
         end
 
         animator:Step(dt)
-        animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+        animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
         return
     end
 
@@ -747,7 +765,7 @@ function RoamUI.Step(dt)
         else
             RoamUI.HopToPerch()
             animator:Step(dt)
-            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
             return
         end
     end
@@ -764,7 +782,7 @@ function RoamUI.Step(dt)
                 if #perches > 1 then
                     RoamUI.HopToPerch()
                     animator:Step(dt)
-                    animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+                    animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
                     return
                 end
             end
@@ -801,7 +819,7 @@ function RoamUI.Step(dt)
     end
 
     animator:Step(dt)
-    animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+    animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
 end
 
 function RoamUI.Refresh()
@@ -827,7 +845,7 @@ function RoamUI.Refresh()
             animator:SetBaseState("walk")
         end
         if state.uncontained then
-            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24)
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
         end
     end
 end

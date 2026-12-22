@@ -12,7 +12,7 @@
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
 ---@alias AzerotchiHolidayId "winter_veil"
 ---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
----@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"
+---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"
@@ -370,6 +370,16 @@ AzerotchiDB = nil
 ---@field overlayOffsetY number
 ---@field overlayAlpha number
 ---@field overlayTint? number[]
+---@field cosmeticId? AzerotchiCosmeticId
+---@field cosmeticTexture? string
+---@field cu1 number
+---@field cu2 number
+---@field cv1 number
+---@field cv2 number
+---@field cosmeticX number
+---@field cosmeticY number
+---@field cosmeticSize? number
+---@field cosmeticAlpha number
 
 ---@class AzerotchiBackdropInfo
 ---@field id AzerotchiBackdropId
@@ -429,7 +439,7 @@ AzerotchiDB = nil
 ---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number
 ---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSideOrView?: boolean|"front"|"side"|"back", flipX?: boolean): string?, number, number, number, number
 ---@field WORN_HEAD_ANCHORS table<"adult"|"baby", table<string, { dx: number, dy: number, scale: number }>>
----@field GetSpriteFrameHeadBobY fun(animRow?: AzerotchiAnimRow, frameIndex?: integer): number
+---@field GetSpriteFrameHeadBobY fun(animRow?: AzerotchiAnimRow, frameIndex?: integer, speciesId?: AzerotchiEggChoice): number, number
 ---@field GetWornHeadAnchor fun(stage?: AzerotchiStage, animRow?: AzerotchiAnimRow, speciesId?: AzerotchiEggChoice): { dx: number, dy: number, scale: number }
 ---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
 ---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean
@@ -467,7 +477,7 @@ AzerotchiDB = nil
 ---@field GetCurrentReactionId fun(self: AzerotchiAnimatorInstance): AzerotchiReactionId
 ---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
 ---@field GetRenderSnapshot fun(self: AzerotchiAnimatorInstance): AzerotchiRenderSnapshot
----@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number, defaultOverlaySize?: number): AzerotchiRenderSnapshot
+---@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number, defaultOverlaySize?: number, cosmeticTex?: any): AzerotchiRenderSnapshot
 
 ---@class AzerotchiAnimatorModule
 ---@field Create fun(opts?: { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }): AzerotchiAnimatorInstance

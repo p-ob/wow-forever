@@ -33,6 +33,7 @@ local badgeAccentTex = nil
 ---@type AzerotchiSkyRendererInstance?
 local skyRenderer = nil
 local petTex = nil
+local cosmeticTex = nil
 local overlayTex = nil
 local tumbleweedTex = nil
 local tumbleClock = 0
@@ -54,6 +55,17 @@ local function applyDayNightLighting(backdropId)
     end
 end
 
+local function syncDisplayedBackdrop(snap)
+    local wantBg = ((not roamHidden) and snap and snap.backdrop) or currentBackdrop
+    if screenBgTex and wantBg ~= displayedBackdrop then
+        displayedBackdrop = wantBg
+        local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
+        screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+        screenBgTex:SetTexCoord(u1, u2, v1, v2)
+        applyDayNightLighting(wantBg)
+    end
+end
+
 local function clearShellPortal()
     shellPortal = nil
     if portalTex then
@@ -61,6 +73,9 @@ local function clearShellPortal()
     end
     if petTex and petTex.SetAlpha then
         petTex:SetAlpha(1)
+    end
+    if cosmeticTex and cosmeticTex.SetAlpha then
+        cosmeticTex:SetAlpha(1)
     end
     if overlayTex and overlayTex.SetAlpha then
         overlayTex:SetAlpha(1)
@@ -622,7 +637,12 @@ local function buildShellFrame()
     portalTex:SetPoint("CENTER", screen, "CENTER", 0, 4)
     portalTex:Hide()
 
-    overlayTex = screen:CreateTexture(nil, "OVERLAY")
+    cosmeticTex = screen:CreateTexture(nil, "OVERLAY", nil, 0)
+    cosmeticTex:SetSize(28, 28)
+    cosmeticTex:SetPoint("CENTER", screen, "CENTER", 0, 2)
+    cosmeticTex:Hide()
+
+    overlayTex = screen:CreateTexture(nil, "OVERLAY", nil, 1)
     overlayTex:SetSize(26, 26)
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
@@ -648,6 +668,7 @@ local function buildShellFrame()
     f._emptyAdoptBtn = emptyAdoptBtn
     f._tumbleweedTex = tumbleweedTex
     f._petTex = petTex
+    f._cosmeticTex = cosmeticTex
     f._overlayTex = overlayTex
     f._screenBgTex = screenBgTex
     f._skyStars = skyRenderer.stars
@@ -804,6 +825,7 @@ local function buildShellFrame()
         local activePet = ns.Store.GetActivePet()
         if not activePet then
             if petTex then petTex:Hide() end
+            if cosmeticTex then cosmeticTex:Hide() end
             if overlayTex then overlayTex:Hide() end
             stepTumbleweed(dt)
             return
@@ -821,6 +843,7 @@ local function buildShellFrame()
                 shellPortal = nil
                 portalTex:Hide()
                 if petTex and petTex.SetAlpha then petTex:SetAlpha(1) end
+                if cosmeticTex and cosmeticTex.SetAlpha then cosmeticTex:SetAlpha(1) end
                 if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
             else
                 local pFrame = (math.floor(shellPortal.elapsed * 10) % 2 == 0) and "portal_1" or "portal_2"
@@ -839,35 +862,24 @@ local function buildShellFrame()
                 if shellPortal.dir == "in" then
                     local petAlpha = math.min(1, 0.25 + (t * 0.75))
                     if petTex and petTex.SetAlpha then petTex:SetAlpha(petAlpha) end
+                    if cosmeticTex and cosmeticTex.SetAlpha then cosmeticTex:SetAlpha(petAlpha) end
                     if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(petAlpha) end
                 end
             end
         end
+        local snap = nil
         if not roamHidden then
             if tumbleweedTex then tumbleweedTex:Hide() end
-            local snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26)
-            local wantBg = (snap and snap.backdrop) or currentBackdrop
-            if screenBgTex and wantBg ~= displayedBackdrop then
-                displayedBackdrop = wantBg
-                local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
-                screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
-                screenBgTex:SetTexCoord(u1, u2, v1, v2)
-                applyDayNightLighting(wantBg)
-            end
+            snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26, cosmeticTex)
         elseif shellPortal then
             if tumbleweedTex then tumbleweedTex:Hide() end
         else
-            -- Companion is out roaming: revert any pet-only scene backdrop (e.g. "camp") to currentBackdrop
-            -- so we never show an empty campfire glow ring without a campfire, and roll the tumbleweed (#375)
-            if screenBgTex and currentBackdrop ~= displayedBackdrop then
-                displayedBackdrop = currentBackdrop
-                local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(currentBackdrop)
-                screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
-                screenBgTex:SetTexCoord(u1, u2, v1, v2)
-                applyDayNightLighting(currentBackdrop)
-            end
             stepTumbleweed(dt)
         end
+        -- Always sync displayedBackdrop outside the roamHidden branch (#375, #383):
+        -- while roaming, resolve wantBg = currentBackdrop so the empty shell never stays stuck
+        -- on a stale underwater/sky/ocean/camp reaction backdrop.
+        syncDisplayedBackdrop(snap)
     end)
 
     f:SetScript("OnHide", function()
@@ -926,17 +938,11 @@ function ShellUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
         return
     end
     animator:TriggerReaction(reactionId, durationOverride, priorityOverride)
+    local snap = nil
     if shellFrame and petTex and not roamHidden then
-        local snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, 26)
-        local wantBg = (snap and snap.backdrop) or currentBackdrop
-        if screenBgTex and wantBg ~= displayedBackdrop then
-            displayedBackdrop = wantBg
-            local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
-            screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
-            screenBgTex:SetTexCoord(u1, u2, v1, v2)
-            applyDayNightLighting(wantBg)
-        end
+        snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, 26, cosmeticTex)
     end
+    syncDisplayedBackdrop(snap)
 end
 
 ---@return AzerotchiAnimatorInstance?
@@ -1128,6 +1134,9 @@ function ShellUI.SetRoamHidden(hidden)
             petTex:Show()
         end
     end
+    if cosmeticTex and roamHidden then
+        cosmeticTex:Hide()
+    end
     if overlayTex and roamHidden then
         overlayTex:Hide()
     end
@@ -1138,6 +1147,7 @@ function ShellUI.SetRoamHidden(hidden)
             tumbleweedTex:Hide()
         end
     end
+    syncDisplayedBackdrop(animator and animator:GetRenderSnapshot() or nil)
     ShellUI.Refresh()
 end
 
@@ -1180,6 +1190,7 @@ function ShellUI.Refresh()
     end
     if not pet then
         renderedPetId = nil
+        syncDisplayedBackdrop(nil)
         for i = 1, #careButtons do
             local btn = careButtons[i]
             btn._disabled = true
@@ -1190,6 +1201,7 @@ function ShellUI.Refresh()
             if btn._hl and btn._hl.SetAlpha then btn._hl:SetAlpha(0) end
         end
         if petTex then petTex:Hide() end
+        if cosmeticTex then cosmeticTex:Hide() end
         if overlayTex then overlayTex:Hide() end
         clearShellPortal()
         if emptyAdoptBtn then emptyAdoptBtn:Show() end
@@ -1239,7 +1251,10 @@ function ShellUI.Refresh()
         end
         animator:SyncFromPet(pet)
         if not roamHidden then
-            animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26)
+            local snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, nil, cosmeticTex)
+            syncDisplayedBackdrop(snap)
+        else
+            syncDisplayedBackdrop(nil)
         end
     else
         renderedPetId = pet.id

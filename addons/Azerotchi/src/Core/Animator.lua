@@ -246,10 +246,11 @@ function Animator.Create(opts)
         local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
 
         local isSideRow = (def.anim == "walk_side" or def.anim == "sit_side" or def.anim == "work_side" or def.anim == "fly_side")
+        local isCombatReaction = (type(reactionId) == "string" and string.sub(reactionId, 1, 7) == "combat_")
 
         -- Pinned cross-slot combat cosmetic override (e.g. wearing Conqueror's Crown or Champion's Halo in combat, #319)
-        local appliedCosmetic = false
-        if self.stage ~= "egg" and type(reactionId) == "string" and string.sub(reactionId, 1, 7) == "combat_" then
+        local appliedCombatCosmetic = false
+        if self.stage ~= "egg" and isCombatReaction then
             local combatChoice = ns.Store and ns.Store.GetEquippedCombatCosmetic and ns.Store.GetEquippedCombatCosmetic() or "auto"
             if combatChoice ~= "auto" and combatChoice ~= "none" then
                 local cosDef = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(combatChoice) or nil
@@ -262,48 +263,30 @@ function Animator.Create(opts)
                         overlayX = isSideRow and (cosDef.sideOverlayX or 4) or (cosDef.overlayX or 0)
                         overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
                         overlaySize = cosDef.overlaySize
-                        appliedCosmetic = true
+                        appliedCombatCosmetic = true
                     end
                 end
             end
         end
 
-        -- Non-blocking worn cosmetic slot (Wardrobe-only; holiday cosmetics are never auto-equipped, #351):
-        -- Decorates idle/happy/walk base states without overriding grumpy/sleep mood animations,
-        -- blocking RoamUI walking/perching, or appearing on eggs/placeholders/combat.
-        if not appliedCosmetic and self.stage ~= "egg" and self.activeReaction == nil
-            and (reactionId == "idle" or reactionId == "happy" or reactionId == "walk")
-            and not (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat())
-        then
-            local equippedId = ns.Store and ns.Store.GetEquippedCosmetic and ns.Store.GetEquippedCosmetic() or nil
-            local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
-            if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
-                local cTex, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords(cosDef.id, isSideRow, flipX)
-                if cTex then
-                    activeOverlayId = cosDef.id
-                    ovTex, ou1, ou2, ov1, ov2 = cTex, cu1, cu2, cv1, cv2
-                    overlayMode = "worn"
-                    overlayX = isSideRow and (cosDef.sideOverlayX or 4) or (cosDef.overlayX or 0)
-                    overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
-                    overlaySize = cosDef.overlaySize
-                    appliedCosmetic = true
-                end
-            end
-        end
-
-        if not appliedCosmetic and activeOverlayId then
+        if not appliedCombatCosmetic and activeOverlayId then
             ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(activeOverlayId, overlayMode == "worn" and flipX or false)
         end
 
-        -- Stage- and pose-aware headwear anchoring so worn helms, swim masks, flight goggles,
-        -- and Wardrobe hats sit snugly on both Baby and Adult silhouettes (#371).
+        -- Stage- and pose-aware headwear anchoring so worn helms, swim masks, and flight goggles
+        -- sit snugly on both Baby and Adult silhouettes (#371).
         -- Excludes "boat" (hull sits under the companion, not on the head).
         if overlayMode == "worn" and self.stage ~= "egg" and reactionId ~= "boat"
             and ns.Assets and ns.Assets.GetWornHeadAnchor
         then
             local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
-            local frameBobY = ns.Assets.GetSpriteFrameHeadBobY and ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex) or 0
-            overlayX = math.floor(overlayX + anchor.dx + 0.5)
+            local frameBobY, frameShiftX = 0, 0
+            if ns.Assets.GetSpriteFrameHeadBobY then
+                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, self.species)
+                frameBobY = dy or 0
+                frameShiftX = dx or 0
+            end
+            overlayX = math.floor(overlayX + anchor.dx + frameShiftX + 0.5)
             overlayY = math.floor(overlayY + anchor.dy + frameBobY + 0.5)
             if overlaySize then
                 overlaySize = math.floor(overlaySize * anchor.scale + 0.5)
@@ -312,6 +295,48 @@ function Animator.Create(opts)
 
         if overlayMode == "worn" and flipX then
             overlayX = -overlayX
+        end
+
+        -- Dedicated worn casual cosmetic layer (#380): renders independently of reaction flares
+        -- (heart, sparkle, scared, zzz, music, etc.) and scene props (campfire, food/water bowls,
+        -- crafting/gathering benches), yielding only to eggs, combat, and dedicated headwear
+        -- reactions (swimming snorkel mask, flight aviator goggles).
+        ---@type AzerotchiCosmeticId?
+        local cosmeticId = nil
+        local cosTex, cu1, cu2, cv1, cv2 = nil, 0, 1, 0, 1
+        local cosmeticX, cosmeticY = 0, 0
+        local cosmeticSize = nil
+        local inCombat = (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat()) or isCombatReaction
+        if self.stage ~= "egg" and not inCombat and reactionId ~= "swimming" and reactionId ~= "flight" then
+            local equippedId = ns.Store and ns.Store.GetEquippedCosmetic and ns.Store.GetEquippedCosmetic() or nil
+            local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
+            if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
+                local cTex, uA, uB, vA, vB = ns.Assets.GetCosmeticTexCoords(cosDef.id, isSideRow, flipX)
+                if cTex then
+                    cosmeticId = cosDef.id
+                    cosTex, cu1, cu2, cv1, cv2 = cTex, uA, uB, vA, vB
+                    cosmeticX = isSideRow and (cosDef.sideOverlayX or 4) or (cosDef.overlayX or 0)
+                    cosmeticY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
+                    cosmeticSize = cosDef.overlaySize
+                    if ns.Assets.GetWornHeadAnchor then
+                        local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
+                        local frameBobY, frameShiftX = 0, 0
+                        if ns.Assets.GetSpriteFrameHeadBobY then
+                            local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, self.species)
+                            frameBobY = dy or 0
+                            frameShiftX = dx or 0
+                        end
+                        cosmeticX = math.floor(cosmeticX + anchor.dx + frameShiftX + 0.5)
+                        cosmeticY = math.floor(cosmeticY + anchor.dy + frameBobY + 0.5)
+                        if cosmeticSize then
+                            cosmeticSize = math.floor(cosmeticSize * anchor.scale + 0.5)
+                        end
+                    end
+                    if flipX then
+                        cosmeticX = -cosmeticX
+                    end
+                end
+            end
         end
 
         local ovAlpha = 1.0
@@ -345,6 +370,16 @@ function Animator.Create(opts)
             overlayOffsetY = ovY,
             overlayAlpha = ovAlpha,
             overlayTint = def.overlayTint,
+            cosmeticId = cosmeticId,
+            cosmeticTexture = cosTex,
+            cu1 = cu1,
+            cu2 = cu2,
+            cv1 = cv1,
+            cv2 = cv2,
+            cosmeticX = cosmeticX,
+            cosmeticY = cosmeticY,
+            cosmeticSize = cosmeticSize,
+            cosmeticAlpha = 1.0,
         }
     end
 
@@ -357,8 +392,9 @@ function Animator.Create(opts)
     ---@param overlayBaseX? number
     ---@param overlayBaseY? number
     ---@param defaultOverlaySize? number
+    ---@param cosmeticTex? any
     ---@return AzerotchiRenderSnapshot
-    function inst:ApplyToTextures(petTex, overlayTex, anchorFrame, baseX, baseY, overlayBaseX, overlayBaseY, defaultOverlaySize)
+    function inst:ApplyToTextures(petTex, overlayTex, anchorFrame, baseX, baseY, overlayBaseX, overlayBaseY, defaultOverlaySize, cosmeticTex)
         local snap = self:GetRenderSnapshot()
         local bx = baseX or 0
         local by = baseY or 0
@@ -375,6 +411,30 @@ function Animator.Create(opts)
             if anchorFrame then
                 petTex:ClearAllPoints()
                 petTex:SetPoint("CENTER", anchorFrame, "CENTER", bx + snap.offsetX, by + snap.offsetY)
+            end
+        end
+        if cosmeticTex then
+            if snap.cosmeticTexture then
+                cosmeticTex:SetTexture(snap.cosmeticTexture, "CLAMP", "CLAMP", "NEAREST")
+                cosmeticTex:SetTexCoord(snap.cu1, snap.cu2, snap.cv1, snap.cv2)
+                if cosmeticTex.SetSize then
+                    local csz = snap.cosmeticSize or defaultOverlaySize or 26
+                    cosmeticTex:SetSize(csz, csz)
+                end
+                if cosmeticTex.SetVertexColor then
+                    if snap.tint then
+                        cosmeticTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], 1)
+                    else
+                        cosmeticTex:SetVertexColor(1, 1, 1, 1)
+                    end
+                end
+                if anchorFrame then
+                    cosmeticTex:ClearAllPoints()
+                    cosmeticTex:SetPoint("CENTER", anchorFrame, "CENTER", bx + snap.offsetX + snap.cosmeticX, by + snap.offsetY + snap.cosmeticY)
+                end
+                cosmeticTex:Show()
+            else
+                cosmeticTex:Hide()
             end
         end
         if overlayTex then

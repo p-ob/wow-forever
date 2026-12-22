@@ -253,8 +253,8 @@ Assets.REACTIONS = {
         backdrop = "underwater",
         overlayMode = "worn",
         overlayX = 7,
-        overlayY = 7,
-        overlaySize = 26,
+        overlayY = 12,
+        overlaySize = 30,
         tint = { 0.82, 0.96, 1.0 },
     },
     boat = {
@@ -630,6 +630,7 @@ end
 Assets.WORN_HEAD_ANCHORS = {
     adult = {
         front = { dx = 0, dy = 0, scale = 1.0 },
+        sleep = { dx = 0, dy = -18, scale = 1.0 },
         walk_side = { dx = 0, dy = 0, scale = 1.0 },
         sit_side = { dx = 0, dy = -2, scale = 1.0 },
         work_side = { dx = 0, dy = 0, scale = 1.0 },
@@ -637,6 +638,7 @@ Assets.WORN_HEAD_ANCHORS = {
     },
     baby = {
         front = { dx = 0, dy = -3, scale = 0.85 },
+        sleep = { dx = 0, dy = -19, scale = 0.85 },
         walk_side = { dx = 0, dy = -3, scale = 0.85 },
         sit_side = { dx = 0, dy = -4, scale = 0.85 },
         work_side = { dx = 0, dy = -3, scale = 0.85 },
@@ -644,28 +646,69 @@ Assets.WORN_HEAD_ANCHORS = {
     },
 }
 
----Returns the per-frame baked head vertical displacement (in 64x64 shell px, Y-up)
----for a sprite animation row so worn headwear tracks the head smoothly on every frame (#371).
+-- Per-species baked dance head offsets in 64x64 shell px (Y-up, 2x of generate_assets.mjs drawPetDanceFrame).
+-- Each entry maps 1-based frameIndex 1..4 to { dy, dx }.
+local DANCE_HEAD_OFFSETS = {
+    gryphon     = { { 0, 0 },  { 4, -2 }, { 0, 0 },  { 4, 2 } },
+    ram         = { { -2, 0 }, { 4, 0 },  { -2, 0 }, { 4, 0 } },
+    moonkin     = { { -2, -4 }, { 4, 0 }, { -2, 4 }, { 4, 0 } },
+    clockwork   = { { 0, 0 },  { 4, -2 }, { 0, 0 },  { 4, 2 } },
+    wolf        = { { 0, 0 },  { 6, 4 },  { 0, 0 },  { 6, -4 } },
+    wyvern      = { { 0, 0 },  { 4, -4 }, { 0, 0 },  { 4, 4 } },
+    raptor      = { { -2, 0 }, { 2, -2 }, { 6, 0 },  { 2, 2 } },
+    duskbat     = { { 6, 0 },  { 8, -2 }, { 6, 0 },  { 4, 2 } },
+    galestrider = { { 2, 0 },  { 6, 4 },  { 6, 0 },  { 2, -4 } },
+    whelpling   = { { 0, 0 },  { 6, 0 },  { 0, 0 },  { 6, 0 } },
+    murloc      = { { 0, -4 }, { 6, 0 },  { 0, 4 },  { 6, 0 } },
+    gnoll       = { { -2, 0 }, { 4, -2 }, { -2, 0 }, { 4, 2 } },
+    corehound   = { { -2, 0 }, { 4, -2 }, { -2, 0 }, { 4, 2 } },
+    onyxian     = { { 0, 0 },  { 4, -2 }, { 0, 0 },  { 4, 2 } },
+    firelord    = { { 0, 0 },  { 4, 2 },  { 0, 0 },  { 4, -2 } },
+}
+
+---Returns the per-frame baked head displacement (dy, dx in 64x64 shell px, Y-up)
+---for a sprite animation row so worn headwear tracks the head smoothly on every frame (#371, #380).
 ---@param animRow? AzerotchiAnimRow
 ---@param frameIndex? integer
----@return number
-function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex)
+---@param speciesId? AzerotchiEggChoice
+---@return number dy
+---@return number dx
+function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, speciesId)
     local f = frameIndex or 1
     if animRow == "idle" then
-        return (f == 2 or f == 3) and 2 or 0
+        return (f == 2 or f == 3) and 2 or 0, 0
     elseif animRow == "happy" then
-        if f == 3 then return 6 end
-        return (f == 2 or f == 4) and 4 or 0
+        if f == 3 then return 6, 0 end
+        return (f == 2 or f == 4) and 4 or 0, 0
+    elseif animRow == "eat" then
+        return (f == 2 or f == 4) and -2 or 0, 0
+    elseif animRow == "sleep" then
+        return (f >= 3) and -2 or 0, 0
+    elseif animRow == "scared" then
+        return -2, (f == 1 or f == 3) and -2 or 2
+    elseif animRow == "grumpy" then
+        return (f == 3) and -2 or 0, 0
     elseif animRow == "walk" or animRow == "walk_side" then
-        return (f == 2 or f == 4) and 4 or 0
+        return (f == 2 or f == 4) and 4 or 0, 0
+    elseif animRow == "emote" then
+        local dy = (f == 2 or f == 4) and 4 or 0
+        local dx = (f == 2) and -2 or ((f == 4) and 2 or 0)
+        return dy, dx
     elseif animRow == "fly_side" then
-        if f == 2 then return 4 end
-        if f == 4 then return -2 end
-        return 0
+        if f == 2 then return 4, 0 end
+        if f == 4 then return -2, 0 end
+        return 0, 0
     elseif animRow == "idle_back" then
-        return (f == 2 or f == 4) and 2 or 0
+        return (f == 2 or f == 4) and 2 or 0, 0
+    elseif animRow == "dance" then
+        local spTable = speciesId and DANCE_HEAD_OFFSETS[speciesId] or nil
+        local entry = spTable and spTable[((f - 1) % 4) + 1] or nil
+        if entry then
+            return entry[1], entry[2]
+        end
+        return (f == 2 or f == 4) and 4 or 0, 0
     end
-    return 0
+    return 0, 0
 end
 
 ---@param stage? AzerotchiStage
@@ -675,7 +718,7 @@ end
 function Assets.GetWornHeadAnchor(stage, animRow, speciesId)
     local stKey = (stage == "baby") and "baby" or "adult"
     local poseKey = "front"
-    if animRow == "walk_side" or animRow == "sit_side" or animRow == "work_side" or animRow == "fly_side" then
+    if animRow == "sleep" or animRow == "walk_side" or animRow == "sit_side" or animRow == "work_side" or animRow == "fly_side" then
         poseKey = animRow
     end
     local base = Assets.WORN_HEAD_ANCHORS[stKey][poseKey] or Assets.WORN_HEAD_ANCHORS.adult.front
