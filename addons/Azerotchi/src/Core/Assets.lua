@@ -328,7 +328,7 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 19,
+        overlayY = 24,
         overlaySize = 32,
     },
     combat_healer = {
@@ -340,7 +340,7 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 23,
+        overlayY = 25,
         overlaySize = 32,
     },
     combat_caster = {
@@ -352,7 +352,7 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 20,
+        overlayY = 25,
         overlaySize = 34,
     },
     combat_hunter = {
@@ -364,7 +364,7 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 19,
+        overlayY = 24,
         overlaySize = 34,
     },
     combat_dualwield = {
@@ -376,7 +376,7 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 16,
+        overlayY = 21,
         overlaySize = 32,
     },
     combat_twohand = {
@@ -388,7 +388,7 @@ Assets.REACTIONS = {
         priority = 24,
         overlayMode = "worn",
         overlayX = 0,
-        overlayY = 19,
+        overlayY = 24,
         overlaySize = 32,
     },
     craft_smith = {

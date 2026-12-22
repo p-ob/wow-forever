@@ -138,6 +138,8 @@ Species.LIST = {
         danceMotion = "dance",
         danceFps = 8,
         headAnchor = {
+            front = { dy = 3 },
+            walk_side = { dy = 3 },
             fly_side = { dy = 4 },
         },
     },

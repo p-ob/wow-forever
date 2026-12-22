@@ -641,10 +641,12 @@ local function renderPreviewSprite()
             end
             local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(activeCos.id, cosView, cosFlip)
             if cTex then
-                local isBaby = (pet.stage == "baby")
-                local stageScale = isBaby and 0.85 or 1.0
-                local stageOffsetY = isBaby and -5 or 0
-                local sz = math.floor((activeCos.overlaySize or 32) * 1.45 * stageScale + 0.5)
+                local sp = (pet.species == "mystery") and "gryphon" or pet.species
+                ---@cast sp AzerotchiSpeciesId
+                ---@type AzerotchiAnimRow
+                local previewAnimRow = (angle == "right" or angle == "left") and "walk_side" or ((angle == "back") and "idle_back" or "idle")
+                local anchor = ns.Assets.GetWornHeadAnchor and ns.Assets.GetWornHeadAnchor(pet.stage, previewAnimRow, sp) or { dx = 0, dy = 0, scale = 1.0 }
+                local sz = math.floor((activeCos.overlaySize or 32) * 1.45 * anchor.scale + 0.5)
                 previewCosTex:SetSize(sz, sz)
                 previewCosTex:ClearAllPoints()
                 local frameHeadBobY = 0
@@ -661,8 +663,8 @@ local function renderPreviewSprite()
                         frameHeadBobY = 3
                     end
                 end
-                local ox = math.floor((activeCos.overlayX or 0) * 1.45 + 0.5) + sideShiftX
-                local oy = 2 + math.floor((activeCos.overlayY or 16) * 1.15 + 0.5) + stageOffsetY + frameHeadBobY
+                local ox = math.floor(((activeCos.overlayX or 0) + anchor.dx) * 1.45 + 0.5) + sideShiftX
+                local oy = 2 + math.floor((activeCos.overlayY or 16) * 1.15 + anchor.dy * 1.5 + 0.5) + frameHeadBobY
                 previewCosTex:SetPoint("CENTER", previewPetTex, "CENTER", ox, oy)
                 previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
                 previewCosTex:SetTexCoord(u1, u2, v1, v2)
