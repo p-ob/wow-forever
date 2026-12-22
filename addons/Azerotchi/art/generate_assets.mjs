@@ -3089,6 +3089,15 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.set(ex, ey, ...OUTLINE);
     t.set(ex - 1, ey + 1, ...OUTLINE);
     t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
+  } else if (eyeMode === "shock") {
+    t.rect(ex - 1, ey - 1, 3, 3, WHITE);
+    t.set(ex, ey, ...OUTLINE);
+  } else if (eyeMode === "dead") {
+    t.set(ex - 1, ey - 1, ...OUTLINE);
+    t.set(ex + 1, ey - 1, ...OUTLINE);
+    t.set(ex, ey, ...OUTLINE);
+    t.set(ex - 1, ey + 1, ...OUTLINE);
+    t.set(ex + 1, ey + 1, ...OUTLINE);
   } else if (eyeMode === "cozy") {
     t.rect(ex - 1, ey, 3, 1, OUTLINE);
     t.rect(ex - 1, ey + 2, 2, 1, BLUSH);
@@ -3938,99 +3947,133 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
 
 function drawPetDeathFrame(pal, isAdult, frame) {
   const t = new Canvas(32, 32);
+  const OUTLINE = hex("#1b1626");
+  const BODY = hex(pal.body);
+  const SHADE = hex(pal.shade);
+  const BELLY = hex(pal.belly);
+  const WING = hex(pal.wing);
+  const CREST = hex(pal.crest);
+  const BEAK = hex(pal.beak);
   const SHOCK = hex("#fff59d");
-  const DUST = [205, 212, 220, 185];
+  const DUST = [205, 212, 220, 190];
   const WISP_OUT = [110, 212, 250, 215];
   const WISP_IN = [225, 250, 255, 245];
+  const footColor = (pal.style === "gryphon" || pal.style === "galestrider" || pal.style === "raptor")
+    ? BEAK
+    : (pal.style === "murloc" ? WING : SHADE);
+  const hasWing = (
+    pal.style === "gryphon" || pal.style === "wyvern" || pal.style === "whelpling" ||
+    pal.style === "onyxian" || pal.style === "duskbat" || pal.style === "galestrider" ||
+    pal.style === "moonkin"
+  );
 
   if (frame === 0) {
-    // Frame 0: Startled gasp / recoil upward with shock marks
-    const src = drawPetFrame(pal, isAdult, 4, 0);
-    for (let y = 0; y < 32; y++) {
-      for (let x = 0; x < 32; x++) {
-        const c = src.get(x, y);
-        if (c[3] > 0 && y - 2 >= 0) t.set(x, y - 2, ...c);
-      }
+    // Frame 0: Startled side-profile recoil upward with wide shocked eye & exclamation marks
+    const cx = 15;
+    const baseY = 17;
+    // Tail flared back
+    t.ellipse(cx - 7, baseY + 1, 3.5, 2, SHADE);
+    if (pal.style === "wolf" || pal.style === "fox" || pal.style === "gnoll") {
+      t.ellipse(cx - 9, baseY, 2.5, 2, BELLY);
     }
-    t.rect(4, 5, 2, 4, SHOCK);
-    t.rect(4, 10, 2, 2, SHOCK);
-    t.rect(26, 6, 2, 3, SHOCK);
-    t.rect(26, 10, 2, 2, SHOCK);
+    // Torso
+    t.ellipse(cx, baseY + 2, isAdult ? 6.5 : 5.5, isAdult ? 5.5 : 4.8, BODY);
+    t.ellipse(cx + 2, baseY + 3, isAdult ? 3.5 : 3, isAdult ? 3.5 : 3, BELLY);
+    // Wings flared up in alarm
+    if (hasWing) {
+      t.ellipse(cx - 3, baseY - 1, 4.5, 2.5, WING);
+      t.rect(cx - 6, baseY - 3, 3, 2, CREST);
+    }
+    // Legs lifted slightly off ground in a startled hop
+    t.rect(cx - 3, baseY + 6, 2, 3, footColor);
+    t.rect(cx + 2, baseY + 6, 2, 3, footColor);
+    // Shocked side-profile head
+    drawSideHead(t, pal, isAdult, cx + 2, baseY - 5, "shock");
+    t.outline(OUTLINE);
+    // Crisp shock marks
+    t.rect(5, 4, 2, 4, SHOCK);
+    t.rect(5, 9, 2, 2, SHOCK);
+    t.rect(25, 5, 2, 3, SHOCK);
+    t.rect(25, 9, 2, 2, SHOCK);
     return t;
   }
 
   if (frame === 1) {
-    // Frame 1: Woozy slump leaning to the side with tiny dizzy stars
-    const src = drawPetFrame(pal, isAdult, 4, 1);
-    for (let y = 0; y < 32; y++) {
-      const shear = Math.round((20 - y) * 0.18);
-      const ny = y + 2;
-      if (ny < 0 || ny >= 32) continue;
-      for (let x = 0; x < 32; x++) {
-        const c = src.get(x, y);
-        const nx = x + shear;
-        if (c[3] > 0 && nx >= 0 && nx < 32) t.set(nx, ny, ...c);
-      }
+    // Frame 1: Dramatic backward death-fall mid-air (tilting onto back, paws kicking up, dizzy stars!)
+    const cx = 16;
+    const baseY = 20;
+    // Tail trailing down-right
+    t.ellipse(cx + 8, baseY + 3, 3.5, 2, SHADE);
+    // Tilted torso falling backward
+    t.ellipse(cx + 1, baseY + 1, isAdult ? 7.2 : 6.2, isAdult ? 4.6 : 4.0, BODY);
+    t.ellipse(cx + 3, baseY, isAdult ? 4.2 : 3.6, 2.6, BELLY);
+    if (hasWing) {
+      t.ellipse(cx - 1, baseY + 4, 4.5, 2.2, WING);
     }
-    t.rect(9, 4, 2, 2, SHOCK);
-    t.rect(21, 5, 2, 2, hex("#b3e5fc"));
-    t.rect(15, 2, 2, 2, SHOCK);
+    // Kicking legs flailing up to the right
+    t.rect(cx + 5, baseY - 4, 2, 4, footColor);
+    t.rect(cx + 7, baseY - 5, 2, 2, footColor);
+    t.rect(cx + 8, baseY - 2, 2, 4, footColor);
+    t.rect(cx + 10, baseY - 3, 2, 2, footColor);
+    // Head tipping back-left with squint/woozy eye
+    drawSideHead(t, pal, isAdult, cx - 5, baseY - 3, "dead");
+    t.outline(OUTLINE);
+    // Spinning dizzy stars overhead
+    t.rect(7, 5, 2, 2, SHOCK);
+    t.rect(14, 3, 2, 2, hex("#b3e5fc"));
+    t.rect(21, 6, 2, 2, SHOCK);
     return t;
   }
 
-  // Frames 2 & 3: Dramatic flop onto its side on the ground (rotated 90 deg, seated low)
-  const src = drawPetFrame(pal, isAdult, 0, 0);
-  // Find bounding box of opaque pixels so rotated sprite sits neatly centered near ground
-  let minX = 31, maxX = 0, minY = 31, maxY = 0;
-  for (let y = 0; y < 32; y++) {
-    for (let x = 0; x < 32; x++) {
-      if (src.get(x, y)[3] > 0) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  const cx = (minX + maxX) * 0.5;
-  const cy = (minY + maxY) * 0.5;
-  const halfH = Math.max(4, (maxX - minX) * 0.42);
-  const dstCx = 16;
-  const dstCy = Math.min(25, 30 - halfH);
+  // Frames 2 & 3: True side-view lying flat on its back on the ground (belly up, paws in the air, X eye!)
+  const pawLift = frame === 2 ? 0 : 1; // Frame 3 relaxes paws slightly by 1px
+  // Soft ground shadow beneath the fallen companion
+  t.ellipse(16, 29, isAdult ? 12 : 10, 2, [15, 18, 28, 125]);
 
-  // Soft ground shadow
-  t.ellipse(16, 29, isAdult ? 11 : 9, 2, [15, 18, 28, 120]);
-
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
-      const c = src.get(x, y);
-      if (c[3] === 0) continue;
-      // Rotate 90 deg clockwise around sprite center & slightly squash vertically for flop feel
-      const dx = x - cx;
-      const dy = y - cy;
-      const nx = Math.round(dstCx - dy * 0.92);
-      const ny = Math.round(dstCy + dx * 0.80);
-      if (nx >= 0 && nx < 32 && ny >= 0 && ny < 31) {
-        t.set(nx, ny, ...c);
-      }
-    }
+  // Tail slumped flat along the ground on the right
+  t.ellipse(25, 26, 3.5, 1.8, SHADE);
+  if (pal.style === "wolf" || pal.style === "gnoll" || pal.style === "corehound") {
+    t.ellipse(27, 26, 2, 1.5, CREST);
   }
+  // Wing splayed flat behind back on the ground
+  if (hasWing) {
+    t.ellipse(17, 27, 5.5, 2.0, WING);
+  }
+  // Horizontal body resting flat on its back (belly facing UP!)
+  t.ellipse(18, 24, isAdult ? 7.5 : 6.5, isAdult ? 4.2 : 3.6, BODY);
+  t.ellipse(18, 22, isAdult ? 5.2 : 4.4, 2.1, BELLY);
+
+  // Two cute little legs/paws sticking straight UP in the air from the belly!
+  if (pal.style === "firelord") {
+    // Flickering low ember wisps instead of feet
+    t.rect(16, 17 + pawLift, 2, 4, CREST);
+    t.rect(21, 18 + pawLift, 2, 3, BELLY);
+  } else {
+    t.rect(16, 16 + pawLift, 2, 5, footColor);
+    t.rect(15, 15 + pawLift, 3, 2, footColor);
+    t.rect(21, 17 + pawLift, 2, 4, footColor);
+    t.rect(20, 16 + pawLift, 3, 2, footColor);
+  }
+
+  // Side-profile head resting flat on the ground on the left with crisp X eye
+  drawSideHead(t, pal, isAdult, 9, 23, "dead");
+  t.outline(OUTLINE);
 
   if (frame === 2) {
-    // Little impact dust puffs on both sides
-    t.ellipse(5, 27, 3, 2, DUST);
-    t.ellipse(27, 27, 3, 2, DUST);
-    t.rect(7, 23, 2, 2, DUST);
-    t.rect(24, 23, 2, 2, DUST);
+    // Impact dust puffs poofing out on both sides on landing
+    t.ellipse(4, 27, 2.8, 1.8, DUST);
+    t.ellipse(28, 27, 2.8, 1.8, DUST);
+    t.rect(6, 23, 2, 2, DUST);
+    t.rect(25, 23, 2, 2, DUST);
   } else {
-    // Frame 3: Rising ethereal cyan soul wisp drifting upward from the knocked-out companion!
-    t.ellipse(16, 6, 4.5, 4.5, [120, 218, 255, 105]);
-    t.ellipse(16, 6, 3, 3.2, WISP_OUT);
-    t.rect(15, 2, 2, 3, WISP_OUT);
-    t.ellipse(16, 6, 1.5, 2, WISP_IN);
-    t.rect(15, 10, 2, 2, [150, 230, 255, 160]);
-    t.rect(10, 4, 1, 1, WISP_IN);
-    t.rect(22, 4, 1, 1, WISP_IN);
+    // Frame 3: Glowing cyan soul wisp drifting peacefully upward out of the companion's belly!
+    t.ellipse(16, 7, 4.5, 4.5, [120, 218, 255, 105]);
+    t.ellipse(16, 7, 3, 3.2, WISP_OUT);
+    t.rect(15, 3, 2, 3, WISP_OUT);
+    t.ellipse(16, 7, 1.5, 2, WISP_IN);
+    t.rect(15, 11, 2, 2, [150, 230, 255, 165]);
+    t.rect(10, 5, 1, 1, WISP_IN);
+    t.rect(22, 5, 1, 1, WISP_IN);
   }
   return t;
 }
