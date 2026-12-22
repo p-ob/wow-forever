@@ -3998,6 +3998,39 @@ return function(T)
                 deadOrGhost = true
                 ns.Hooks.HandleEvent("PLAYER_DEAD")
                 T.assertEqual(anim:GetCurrentReactionId(), "death", "egg enters Spirit death state directly")
+
+                -- 5. Celebrations cannot override Spirit form; death_faint outranks celebrations
+                T.assertFalse(anim:TriggerReaction("evolve", 3.0), "evolve cannot replace Spirit death")
+                T.assertFalse(anim:TriggerReaction("dungeon_clear", 3.0), "dungeon_clear cannot replace Spirit death")
+
+                -- 6. Graveyard backdrop remains active in the shell while dead even when companion is roaming
+                pet.stage = "adult"
+                ns.ShellUI.SetRoamHidden(true)
+                ns.ShellUI.SetBackdrop("forest")
+                T.assertEqual(sf._screenBgTex.uv[1], gyU1, "shell keeps graveyard backdrop while roaming & dead")
+                ns.ShellUI.SetRoamHidden(false)
+
+                -- 7. Reopening a hidden/minimized shell past the 1.8s faint deadline snaps straight to Spirit
+                deadOrGhost = false
+                ns.Hooks.HandleEvent("PLAYER_UNGHOST")
+                local clock = 500.0
+                _G.GetTime = function() return clock end
+                deadOrGhost = true
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertEqual(anim:GetCurrentReactionId(), "death_faint", "starts in death_faint")
+                clock = 505.0
+                ns.ShellUI.Show()
+                T.assertEqual(anim:GetCurrentReactionId(), "death", "expired faint snaps to Spirit on shell reopen")
+
+                -- 8. PLAYER_ENTERING_WORLD while already a ghost restores Spirit directly without replaying faint
+                ns.Hooks.ResetStateForTest()
+                anim:ClearReaction()
+                local deathsBefore = (pet.stats and pet.stats.deaths) or 0
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertEqual(anim:GetCurrentReactionId(), "death", "login/reload as ghost enters Spirit directly")
+                T.assertEqual((pet.stats and pet.stats.deaths) or 0, deathsBefore, "reload as ghost does not double-count death")
+
+                _G.GetTime = nil
                 _G.UnitIsDeadOrGhost = nil
             end,
         },

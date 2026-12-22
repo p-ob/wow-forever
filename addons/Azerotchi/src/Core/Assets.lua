@@ -234,7 +234,7 @@ Assets.REACTIONS = {
         motion = "none",
         fps = 2.4,
         duration = 1.8,
-        priority = 55,
+        priority = 85,
         noLoop = true,
         hideCosmetic = true,
     },
@@ -244,7 +244,7 @@ Assets.REACTIONS = {
         motion = "float",
         fps = 3,
         duration = 0,
-        priority = 50,
+        priority = 80,
         backdrop = "graveyard",
         petAlpha = 0.82,
         tint = { 0.88, 0.96, 1.0 },
@@ -716,14 +716,8 @@ local DANCE_HEAD_OFFSETS = {
 ---@return number dx
 function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, speciesId)
     local f = frameIndex or 1
-    if animRow == "idle" then
+    if animRow == "idle" or animRow == "spirit" then
         return (f == 2 or f == 3) and 2 or 0, 0
-    elseif animRow == "spirit" then
-        -- Spirit row hovers 2px higher in 32x32 art space (liftY = -2, -3, -2, -1 => +4, +6, +4, +2 in 64x64 Y-up)
-        -- on top of the underlying idle frame bob.
-        local idleDy = (f == 2 or f == 3) and 2 or 0
-        local liftDy = (f == 2) and 6 or ((f == 4) and 2 or 4)
-        return idleDy + liftDy, 0
     elseif animRow == "happy" then
         if f == 3 then return 6, 0 end
         return (f == 2 or f == 4) and 4 or 0, 0

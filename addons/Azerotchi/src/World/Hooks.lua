@@ -146,6 +146,7 @@ local state = {
     instanceCleared = false,
     inCombat = false,
     isDead = false,
+    deathFaintUntil = nil,
     isSick = false,
     sickLoggedByPet = {},
     isEating = false,
@@ -525,6 +526,15 @@ end
 ---@return boolean
 function Hooks.IsDancing()
     return state.isDancing == true
+end
+
+---@param nowOverride? number
+---@return boolean
+function Hooks.IsDeathFaintExpired(nowOverride)
+    if not state.deathFaintUntil then
+        return false
+    end
+    return getFallClock(nowOverride) >= state.deathFaintUntil
 end
 
 local function syncPersistentVisual()
@@ -1270,12 +1280,16 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         syncPersistentVisual()
         -- Play the brief dramatic death/faint transition before settling into persistent Spirit form (#394).
         if pet and pet.stage ~= "egg" then
+            state.deathFaintUntil = getFallClock() + 1.8
             triggerVisual("death_faint", 1.8)
+        else
+            state.deathFaintUntil = nil
         end
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
         -- PLAYER_ALIVE also fires when releasing corpse as a ghost; verify player is truly alive.
         if state.isDead and not isPlayerDeadOrGhost() then
             state.isDead = false
+            state.deathFaintUntil = nil
             clearVisualIf("death_faint")
             syncPersistentVisual()
             local pet = ns.Store.GetActivePet()
@@ -1307,6 +1321,9 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     then
         if event == "PLAYER_ENTERING_WORLD" then
             state.isDancing = false
+            state.deathFaintUntil = nil
+            state.isDead = isPlayerDeadOrGhost()
+            syncPersistentVisual()
         end
         Hooks.RefreshCombatLoadout()
         Hooks.UpdateInstanceAndZone()
@@ -1744,6 +1761,8 @@ function Hooks.Init()
     end
     state.registered = true
     state.inCombat = (type(InCombatLockdown) == "function" and InCombatLockdown() == true)
+    state.isDead = isPlayerDeadOrGhost()
+    state.deathFaintUntil = nil
     state.wasResting = (type(IsResting) == "function" and IsResting() == true)
 
     if (not jumpHooked) and type(hooksecurefunc) == "function" and type(JumpOrAscendStart) == "function" then
@@ -1781,6 +1800,7 @@ function Hooks.ResetStateForTest()
     state.instanceCleared = false
     state.inCombat = false
     state.isDead = false
+    state.deathFaintUntil = nil
     state.isSick = false
     state.sickLoggedByPet = {}
     state.isEating = false

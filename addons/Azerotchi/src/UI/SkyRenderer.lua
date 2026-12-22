@@ -320,14 +320,18 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 placeAmbient(p, 16, 4, 0.72, 0.80, 0.86, 0.20, px, py)
             end
         elseif modeId == "graveyard" then
-            -- Pulsing ethereal cyan aura behind the Spirit Healer NPC at (34, 44) in the 128x128 tile
+            -- 2 delicate twinkling halo motes orbiting above the Spirit Healer NPC at (34, 44)
             local shX = -0.2344 * screenW
-            local shY = 0.1563 * screenH
-            local shScale = screenW / 128
-            local pulse = 0.5 + 0.5 * math.sin(animClock * 2.0)
-            used = used + 1
-            local auraSz = math.max(14, math.floor((22 + pulse * 6) * shScale + 0.5))
-            placeAmbient(ambientParticles[used], auraSz, auraSz, 0.68, 0.92, 1.0, 0.14 + pulse * 0.12, shX, shY, true)
+            local shY = 0.2422 * screenH
+            for i = 1, 2 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local angle = animClock * 1.4 + (i - 1) * math.pi
+                local mx = shX + math.cos(angle) * 7
+                local my = shY + math.sin(angle) * 2.5
+                local ma = 0.35 + 0.45 * (0.5 + 0.5 * math.sin(animClock * 3.0 + i * 1.7))
+                placeAmbient(p, 2, 2, 0.84, 0.97, 1.0, ma, mx, my, true)
+            end
             -- 4 rising translucent cyan spirit wisps drifting gently through the graveyard mist
             for i = 1, 4 do
                 used = used + 1

@@ -2309,7 +2309,7 @@ function drawFeatherWing(t, x, y, dir, isAdult, col, hiCol) {
   }
 }
 
-function drawPetFrame(pal, isAdult, row, frame) {
+function drawPetFrame(pal, isAdult, row, frame, opts) {
   const t = new Canvas(32, 32);
   const OUTLINE = hex("#1b1626");
   const BODY = hex(pal.body);
@@ -2357,8 +2357,10 @@ function drawPetFrame(pal, isAdult, row, frame) {
   const baseY = (isAdult ? 19 : 20) + bobY;
   const wag = frame % 2;
 
-  // Ground shadow
-  t.ellipse(16, 29, isAdult ? 9 : 7, 2, [20, 16, 30, 85]);
+  // Ground shadow (skipped when generating shadow-free Spirit forms)
+  if (!opts || !opts.noShadow) {
+    t.ellipse(16, 29, isAdult ? 9 : 7, 2, [20, 16, 30, 85]);
+  }
 
   // 1. Species-specific Tail (back layer)
   if (style === "wyvern") {
@@ -4080,9 +4082,9 @@ function drawPetDeathFrame(pal, isAdult, frame) {
 
 function drawPetSpiritFrame(pal, isAdult, frame) {
   const t = new Canvas(32, 32);
-  const src = drawPetFrame(pal, isAdult, 0, frame);
-  // Subtle hover lift across the 4 frames
-  const liftY = frame === 1 ? -3 : (frame === 3 ? -1 : -2);
+  // Render shadow-free idle pose with zero baked vertical lift so tall sprites (e.g. Adult Firelord)
+  // never clip at y=0 and Animator's "float" motion smoothly hovers sprite + worn hat together (#394).
+  const src = drawPetFrame(pal, isAdult, 0, frame, { noShadow: true });
 
   // Locate lowest opaque row so we can fade feet into a wispy floating ghost tail
   let maxY = 0;
@@ -4095,8 +4097,7 @@ function drawPetSpiritFrame(pal, isAdult, frame) {
 
   const spiritPixels = new Canvas(32, 32);
   for (let y = 0; y < 32; y++) {
-    const ny = y + liftY;
-    if (ny < 0 || ny >= 32) continue;
+    const ny = y;
     const tailDepth = y >= tailStart ? (y - tailStart) / Math.max(1, maxY - tailStart + 1) : 0;
     const waveX = tailDepth > 0 ? Math.round(Math.sin((y * 0.85) + (frame * Math.PI * 0.5)) * (1.2 * tailDepth)) : 0;
 
