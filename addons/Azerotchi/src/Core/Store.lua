@@ -434,7 +434,8 @@ local function applyDaycareRest(pet, now)
             pet.fullness = math.min(100, (pet.fullness or 100) + gain)
             pet.energy = math.min(100, (pet.energy or 100) + gain)
             pet.mood = math.min(100, (pet.mood or 100) + gain)
-            if pet.mood >= 35 then
+            -- Match Sim.lua's grumpy exit threshold (both Fullness and Mood >= 40).
+            if pet.fullness >= 40 and pet.mood >= 40 then
                 pet.isGrumpy = false
             end
         end

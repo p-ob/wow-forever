@@ -738,9 +738,13 @@ function MenagerieUI.Refresh()
             playpenEmptyFS:Hide()
         end
     end
-    local shownPlaypen = math.min(#playpenPets, MAX_PLAYPEN_ACTORS)
+    -- Grow playpen actor pool dynamically so every non-active account companion is rendered
+    while #playpenActors < #playpenPets do
+        playpenActors[#playpenActors + 1] = createPlaypenActor(playpenFrame, #playpenActors + 1)
+    end
+    local shownPlaypen = #playpenPets
     local spacing = (shownPlaypen > 1) and math.floor((PLAYPEN_W - 76) / (shownPlaypen - 1)) or 0
-    for i = 1, MAX_PLAYPEN_ACTORS do
+    for i = 1, #playpenActors do
         local a = playpenActors[i]
         local p = playpenPets[i]
         if p then

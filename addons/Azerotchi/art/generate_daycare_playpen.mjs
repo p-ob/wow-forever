@@ -176,15 +176,7 @@ for (let fx = 4; fx < W; fx += 14) {
   px(fx, 35, 182, 140, 90);
 }
 
-// 7. Cute playpen props on far right (water bowl + red toy ball)
-rect(188, 43, 8, 3, 124, 92, 58);
-rect(189, 43, 6, 1, 116, 192, 236);
-px(191, 43, 186, 232, 255);
-// Little red ball
-rect(202, 45, 3, 3, 214, 68, 58);
-px(202, 45, 248, 146, 128);
-
-// 8. Crisp 1:1 wildflowers (pink, sky-blue, buttercup)
+// 7. Crisp 1:1 wildflowers (pink, sky-blue, buttercup)
 drawFlower(28, 52, 244, 132, 168);
 drawFlower(82, 49, 136, 206, 248);
 drawFlower(142, 54, 252, 244, 236);
