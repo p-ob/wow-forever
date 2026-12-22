@@ -24,8 +24,6 @@ local playpenFrame = nil
 local playpenBgTex = nil
 ---@type any
 local playpenCountFS = nil
----@type any
-local playpenEmptyFS = nil
 ---@type table[]
 local playpenActors = {}
 ---@type number
@@ -504,11 +502,6 @@ function MenagerieUI.Init()
     playpenCountFS:SetJustifyH("RIGHT")
     playpenCountFS:SetText("")
 
-    playpenEmptyFS = playpenFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    playpenEmptyFS:SetPoint("CENTER", playpenFrame, "CENTER", 0, -8)
-    playpenEmptyFS:SetText("|cffe8dfd2No companions resting in Daycare yet.|r")
-    playpenEmptyFS:Hide()
-
     playpenActors = {}
     for i = 1, MAX_PLAYPEN_ACTORS do
         playpenActors[i] = createPlaypenActor(playpenFrame, i)
@@ -609,14 +602,14 @@ function MenagerieUI.Init()
     pageLabel:SetText("Page 1 / 1")
     pageBar:Hide()
 
-    -- Bottom action bar: Adopt New Egg + Native Settings
-    daycareAdoptBtn = ns.ThemeUI.CreateButton(frame, 220, 26, "+ Adopt New Egg", "primary", function()
+    -- Bottom action bar: Adopt New Egg
+    daycareAdoptBtn = ns.ThemeUI.CreateButton(frame, ROW_W, 26, "+ Adopt New Egg", "primary", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if ns.AdoptionUI then
             ns.AdoptionUI.Show()
         end
     end)
-    daycareAdoptBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 14)
+    daycareAdoptBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 14)
     if daycareAdoptBtn.SetMotionScriptsWhileDisabled then
         daycareAdoptBtn:SetMotionScriptsWhileDisabled(true)
     end
@@ -633,14 +626,6 @@ function MenagerieUI.Init()
         if GameTooltip then GameTooltip:Hide() end
     end)
     frame._adoptBtn = daycareAdoptBtn
-
-    local settingsBtn = ns.ThemeUI.CreateButton(frame, 220, 26, "AddOn Settings", "default", function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if ns.SettingsUI then
-            ns.SettingsUI.Open()
-        end
-    end)
-    settingsBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 14)
 
     frame:Hide()
 end
@@ -764,13 +749,6 @@ function MenagerieUI.Refresh()
             playpenCountFS:SetText("|cff6ee87a" .. tostring(rn) .. " resting|r")
         end
     end
-    if playpenEmptyFS then
-        if #playpenPets == 0 then
-            playpenEmptyFS:Show()
-        else
-            playpenEmptyFS:Hide()
-        end
-    end
     -- Grow playpen actor pool dynamically so every non-active account companion is rendered
     while #playpenActors < #playpenPets do
         playpenActors[#playpenActors + 1] = createPlaypenActor(playpenFrame, #playpenActors + 1)
@@ -846,11 +824,7 @@ function MenagerieUI.Refresh()
 
     if emptyLabel then
         if #roster == 0 then
-            if activePet then
-                emptyLabel:SetText("|cff9d8c78All quiet in Daycare! Adopt another egg below to grow your roster.|r")
-            else
-                emptyLabel:SetText("|cff9d8c78Your Daycare is empty. Adopt an egg below to get started!|r")
-            end
+            emptyLabel:SetText("|cff9d8c78No companions in Daycare.|r")
             emptyLabel:Show()
         else
             emptyLabel:Hide()
