@@ -65,7 +65,7 @@ function Resolve-Wowlua([string]$explicit) {
     }
     $exeName = if ([System.IO.Path]::DirectorySeparatorChar -eq '/') { "wowlua" } else { "wowlua.exe" }
     $searchRoots = [System.Collections.Generic.List[string]]::new()
-    $searchRoots.Add((Join-Path $repoRoot "tools\wowlua"))
+    $searchRoots.Add((Join-Path $repoRoot "tools/wowlua"))
     $parentTools = Join-Path (Split-Path -Parent $repoRoot) "wowlua"
     if (Test-Path -LiteralPath $parentTools) {
         $searchRoots.Add($parentTools)
@@ -81,8 +81,8 @@ function Resolve-Wowlua([string]$explicit) {
     $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if ($homeDir) {
         $candidates = @(
-            (Join-Path $homeDir ".wowlua\bin\$exeName"),
-            (Join-Path $homeDir ".local\bin\$exeName")
+            (Join-Path $homeDir ".wowlua/bin/$exeName"),
+            (Join-Path $homeDir ".local/bin/$exeName")
         )
         if ($env:LOCALAPPDATA) {
             $candidates += (Join-Path $env:LOCALAPPDATA "Programs\wowlua\$exeName")
@@ -159,7 +159,11 @@ $tempTests = Join-Path $tempDir "tests"
 New-Item -ItemType Directory -Path $tempTests -Force | Out-Null
 
 try {
-    Copy-Item -LiteralPath $srcDir -Destination $tempSrc -Recurse -Force
+    # Copy src/ excluding gitignored Libs/ junctions (which appear as dangling symlinks inside Linux containers)
+    New-Item -ItemType Directory -Path $tempSrc -Force | Out-Null
+    foreach ($child in @(Get-ChildItem -LiteralPath $srcDir | Where-Object { $_.Name -ine "Libs" })) {
+        Copy-Item -LiteralPath $child.FullName -Destination (Join-Path $tempSrc $child.Name) -Recurse -Force
+    }
 
     # Populate any Libs/<LibName>/ referenced by the TOC directly from repo libs/
     # (Copy-Item -LiteralPath does not dereference local directory junctions reliably in PS 5.1)

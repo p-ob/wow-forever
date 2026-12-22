@@ -28,9 +28,9 @@ $ProgressPreference = "SilentlyContinue"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $OutDir) {
-    $OutDir = Join-Path $repoRoot "build\previews"
+    $OutDir = Join-Path $repoRoot "build/previews"
 }
-$srcDir = Join-Path $repoRoot "addons\Squawker\src"
+$srcDir = Join-Path $repoRoot "addons/Squawker/src"
 if (-not (Test-Path -LiteralPath $srcDir)) {
     throw "Squawker source directory not found at $srcDir"
 }
@@ -45,13 +45,13 @@ function Resolve-Wowlua([string]$explicit) {
     }
     $exeName = if ([System.IO.Path]::DirectorySeparatorChar -eq '/') { "wowlua" } else { "wowlua.exe" }
     $searchRoots = [System.Collections.Generic.List[string]]::new()
-    $searchRoots.Add((Join-Path $repoRoot "tools\wowlua"))
+    $searchRoots.Add((Join-Path $repoRoot "tools/wowlua"))
     $parent1 = Split-Path -Parent $repoRoot
     if ($parent1) {
-        $searchRoots.Add((Join-Path $parent1 "tools\wowlua"))
+        $searchRoots.Add((Join-Path $parent1 "tools/wowlua"))
         $parent2 = Split-Path -Parent $parent1
         if ($parent2) {
-            $searchRoots.Add((Join-Path $parent2 "tools\wowlua"))
+            $searchRoots.Add((Join-Path $parent2 "tools/wowlua"))
         }
     }
     foreach ($root in $searchRoots) {
@@ -65,8 +65,8 @@ function Resolve-Wowlua([string]$explicit) {
     $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if ($homeDir) {
         $candidates = @(
-            (Join-Path $homeDir ".wowlua\bin\$exeName"),
-            (Join-Path $homeDir ".local\bin\$exeName")
+            (Join-Path $homeDir ".wowlua/bin/$exeName"),
+            (Join-Path $homeDir ".local/bin/$exeName")
         )
         if ($env:LOCALAPPDATA) {
             $candidates += (Join-Path $env:LOCALAPPDATA "Programs\wowlua\$exeName")
@@ -127,7 +127,32 @@ $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("wow-squawker-preview-" 
 New-Item -ItemType Directory -Path (Join-Path $tempDir "tests") -Force | Out-Null
 
 try {
-    Copy-Item -LiteralPath $srcDir -Destination (Join-Path $tempDir "src") -Recurse -Force
+    $tempSrc = Join-Path $tempDir "src"
+    New-Item -ItemType Directory -Path $tempSrc -Force | Out-Null
+    foreach ($child in @(Get-ChildItem -LiteralPath $srcDir | Where-Object { $_.Name -ine "Libs" })) {
+        Copy-Item -LiteralPath $child.FullName -Destination (Join-Path $tempSrc $child.Name) -Recurse -Force
+    }
+    $repoLibs = Join-Path $repoRoot "libs"
+    $copiedLibs = @{}
+    foreach ($rel in $loadOrder) {
+        if ($rel -match '^src/Libs/([^/]+)/') {
+            $libName = $Matches[1]
+            if ($copiedLibs.ContainsKey($libName)) { continue }
+            $copiedLibs[$libName] = $true
+            $dstLib = Join-Path (Join-Path $tempSrc "Libs") $libName
+            $srcLib = Join-Path $repoLibs $libName
+            if (Test-Path -LiteralPath $srcLib) {
+                New-Item -ItemType Directory -Path (Split-Path -Parent $dstLib) -Force | Out-Null
+                Copy-Item -LiteralPath $srcLib -Destination $dstLib -Recurse -Force
+            }
+        }
+    }
+    $tempLibs = Join-Path $tempSrc "Libs"
+    if (Test-Path -LiteralPath $tempLibs) {
+        Get-ChildItem -LiteralPath $tempLibs -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -eq "tests" -or $_.Name -eq "Types.lua" } |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    }
 
     $bootLua = @'
 local fontDefs = {
@@ -150,7 +175,7 @@ for i = 1, #fontDefs do
     end
 end
 '@
-    [System.IO.File]::WriteAllText((Join-Path $tempDir "src\_preview_boot.lua"), $bootLua, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $tempDir "src/_preview_boot.lua"), $bootLua, [System.Text.UTF8Encoding]::new($false))
     $loadOrder.Insert(0, "src/_preview_boot.lua")
 
     $postConstants = @'
@@ -159,7 +184,7 @@ ns.Config.ICON_PATH = "Interface\\Icons\\Ability_Hunter_EagleEye"
 ns.Config.LINK_ICON_PATH = "Interface\\Icons\\INV_Misc_Note_01"
 ns.Config.PIN_ICON_PATH = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 '@
-    Add-Content -LiteralPath (Join-Path $tempDir "src\Core\Constants.lua") -Value "`n$postConstants"
+    Add-Content -LiteralPath (Join-Path $tempDir "src/Core/Constants.lua") -Value "`n$postConstants"
 
     $manifest = [ordered]@{
         package = [ordered]@{

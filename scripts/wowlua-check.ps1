@@ -57,7 +57,7 @@ function Resolve-Wowlua([string]$explicit) {
     $exeName = if ([System.IO.Path]::DirectorySeparatorChar -eq '/') { "wowlua" } else { "wowlua.exe" }
     # Check repo-local tools/wowlua/ (and also parent repo tools/ when invoked from a git worktree inside tools/)
     $searchRoots = [System.Collections.Generic.List[string]]::new()
-    $searchRoots.Add((Join-Path $repoRoot "tools\wowlua"))
+    $searchRoots.Add((Join-Path $repoRoot "tools/wowlua"))
     $parentTools = Join-Path (Split-Path -Parent $repoRoot) "wowlua"
     if (Test-Path -LiteralPath $parentTools) {
         $searchRoots.Add($parentTools)
@@ -73,8 +73,8 @@ function Resolve-Wowlua([string]$explicit) {
     $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if ($homeDir) {
         $candidates = @(
-            (Join-Path $homeDir ".wowlua\bin\$exeName"),
-            (Join-Path $homeDir ".local\bin\$exeName")
+            (Join-Path $homeDir ".wowlua/bin/$exeName"),
+            (Join-Path $homeDir ".local/bin/$exeName")
         )
         if ($env:LOCALAPPDATA) {
             $candidates += (Join-Path $env:LOCALAPPDATA "Programs\wowlua\$exeName")
@@ -170,7 +170,34 @@ foreach ($addonDirObj in $addonDirs) {
     New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
     try {
-        Copy-Item -LiteralPath $srcDir -Destination $linkPath -Recurse -Force
+        # Copy src/ excluding gitignored Libs/ junctions (which appear as dangling symlinks inside Linux containers)
+        New-Item -ItemType Directory -Path $linkPath -Force | Out-Null
+        foreach ($child in @(Get-ChildItem -LiteralPath $srcDir | Where-Object { $_.Name -ine "Libs" })) {
+            Copy-Item -LiteralPath $child.FullName -Destination (Join-Path $linkPath $child.Name) -Recurse -Force
+        }
+
+        # Populate any Libs/<LibName>/ referenced by the TOC directly from repo libs/
+        $repoLibs = Join-Path $repoRoot "libs"
+        $copiedLibs = @{}
+        foreach ($rel in $loadOrder) {
+            if ($rel -match '^src/Libs/([^/]+)/') {
+                $libName = $Matches[1]
+                if ($copiedLibs.ContainsKey($libName)) { continue }
+                $copiedLibs[$libName] = $true
+                $dstLib = Join-Path (Join-Path $linkPath "Libs") $libName
+                $srcLib = Join-Path $repoLibs $libName
+                if (Test-Path -LiteralPath $srcLib) {
+                    New-Item -ItemType Directory -Path (Split-Path -Parent $dstLib) -Force | Out-Null
+                    Copy-Item -LiteralPath $srcLib -Destination $dstLib -Recurse -Force
+                }
+            }
+        }
+        $tempLibs = Join-Path $linkPath "Libs"
+        if (Test-Path -LiteralPath $tempLibs) {
+            Get-ChildItem -LiteralPath $tempLibs -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -eq "tests" -or $_.Name -eq "Types.lua" } |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }
 
         $addonMeta = [ordered]@{
             title = $title

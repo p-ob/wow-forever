@@ -1,8 +1,9 @@
-FROM mcr.microsoft.com/devcontainers/base:bookworm
+FROM ubuntu:26.04
 
 ARG PWSH_VERSION=7.4.6
 ARG LUALS_VERSION=3.19.2
 ARG WOW_API_VERSION=0.22.3
+ARG WOWLUA_VERSION=0.13.17
 ARG NODE_MAJOR=22
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -10,20 +11,36 @@ ENV DEBIAN_FRONTEND=noninteractive \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     WOW_API_ANNOTATIONS_DIR=/opt/wow-api/Annotations/Core
 
-# Base tools, Lua 5.1, and PowerShell runtime dependencies
+# Base tools, Lua 5.1, locale, sudo, and PowerShell runtime dependencies
 RUN apt-get update -qq \
     && apt-get install -y -qq --no-install-recommends \
         ca-certificates \
         curl \
+        git \
         gnupg \
         jq \
-        libicu72 \
-        libssl3 \
+        libicu78 \
+        libssl3t64 \
+        libvulkan1 \
+        locales \
         lua5.1 \
+        mesa-vulkan-drivers \
         ripgrep \
+        sudo \
         unzip \
         zlib1g \
+    && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
+
+ENV LANG=en_US.UTF-8 \
+    LC_ALL=en_US.UTF-8
+
+# Standard non-root devcontainer user (UID/GID 1000)
+RUN userdel -r ubuntu 2>/dev/null || true \
+    && groupadd --gid 1000 vscode \
+    && useradd --uid 1000 --gid 1000 -m -s /bin/bash vscode \
+    && echo "vscode ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/vscode \
+    && chmod 0440 /etc/sudoers.d/vscode
 
 # Node.js 22+ (NodeSource) and GitHub CLI (gh)
 RUN install -m 0755 -d /etc/apt/keyrings \
@@ -73,3 +90,17 @@ RUN set -eux; \
     chmod +x /usr/local/bin/lua-language-server; \
     curl -fsSL "https://github.com/Ketho/vscode-wow-api/archive/refs/tags/${WOW_API_VERSION}.tar.gz" \
         | tar -xz --strip-components=1 -C /opt/wow-api "vscode-wow-api-${WOW_API_VERSION}/Annotations/Core"
+
+# wowlua CLI (advisory static checks + headless UI screenshots)
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) wowlua_target="x86_64-unknown-linux-gnu" ;; \
+        arm64) wowlua_target="aarch64-unknown-linux-gnu" ;; \
+        *) echo "Unsupported architecture for wowlua: $arch" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p /opt/wowlua; \
+    curl -fsSL "https://github.com/DomenikIrrgang/wowlua/releases/download/v${WOWLUA_VERSION}/wowlua-v${WOWLUA_VERSION}-${wowlua_target}.tar.gz" \
+        | tar -xz --strip-components=1 -C /opt/wowlua; \
+    chmod +x /opt/wowlua/wowlua; \
+    ln -sf /opt/wowlua/wowlua /usr/local/bin/wowlua
