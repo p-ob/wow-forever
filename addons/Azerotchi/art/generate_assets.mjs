@@ -2108,6 +2108,37 @@ function buildOverlays() {
     sheet.blit(t, (60 % 4) * 32, Math.floor(60 / 4) * 32);
   }
 
+  // 61: spooky_mist (Feathered, multi-tier pixel-art ground fog bank for Duskwood spooky backdrop, #408)
+  {
+    const t = new Canvas(32, 32);
+    const WISP = [168, 198, 206, 52];
+    const EDGE = [184, 214, 222, 108];
+    const BODY = [204, 232, 238, 155];
+    const CORE = [224, 246, 250, 190];
+    // Soft outer feathered cloud halo with organic billowing humps (no hard rectangular edges)
+    t.ellipse(16, 19, 14, 5.5, WISP);
+    t.ellipse(10, 16, 6.5, 4.5, WISP);
+    t.ellipse(21, 17, 7, 4, WISP);
+    t.ellipse(15, 14, 5.5, 3.8, WISP);
+    // Mid translucent fog bank
+    t.ellipse(16, 19, 11.5, 4, EDGE);
+    t.ellipse(11, 17, 5, 3.2, EDGE);
+    t.ellipse(20, 18, 5.5, 3, EDGE);
+    t.ellipse(15, 15, 4, 2.8, EDGE);
+    // Wispy tapered side tendrils
+    t.rect(2, 19, 4, 2, WISP);
+    t.rect(26, 20, 4, 2, WISP);
+    t.rect(4, 17, 3, 2, EDGE);
+    t.rect(24, 18, 3, 2, EDGE);
+    // Soft inner mist body & core highlights
+    t.ellipse(15, 19, 8.5, 2.8, BODY);
+    t.ellipse(11, 18, 3.5, 2, BODY);
+    t.ellipse(19, 19, 4, 2, BODY);
+    t.ellipse(15, 18, 5.5, 1.8, CORE);
+    t.ellipse(12, 17, 2.2, 1.2, CORE);
+    sheet.blit(t, (61 % 4) * 32, Math.floor(61 / 4) * 32);
+  }
+
   return sheet;
 }
 
@@ -2970,10 +3001,10 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.ellipse(cx, headY + 3, headRx + 1, 3, BELLY); // white eagle neck ruff
     t.ellipse(cx, headY, headRx, headRy, WHITE);
     t.ellipse(cx, headY + 1, headRx - 1, headRy - 1, BELLY);
-    // Swept eagle ear-tufts & golden crown crest
+    // Swept snowy-white eagle ear-tufts & subtle feathered crown tuft (no flat yellow block, #407)
     t.rect(cx - 7, headY - 6, 3, 3, WHITE);
     t.rect(cx + 4, headY - 6, 3, 3, WHITE);
-    t.rect(cx - 2, headY - 7, 4, 2, CREST);
+    t.rect(cx - 1, headY - 6, 2, 1, WHITE);
   } else if (style === "moonkin") {
     // Horned-owl head with dramatic V-brow + branching wooden druid antlers!
     t.ellipse(cx, headY, headRx, headRy, BODY);
@@ -3392,7 +3423,7 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.ellipse(hx, hy, headRx, headRy, WHITE);
     t.ellipse(hx, hy + 1, headRx - 1, headRy - 1, BELLY);
     t.rect(hx - 5, hy - 6, 3, 3, WHITE);
-    if (isAdult) t.rect(hx - 2, hy - 7, 4, 2, CREST);
+    t.rect(hx - 1, hy - 6, 2, 1, WHITE);
   } else if (pal.style === "murloc") {
     // Bulbous Murloc head + cheek gill frill + dorsal mohawk
     t.rect(hx - 4, hy - 7, 3, 4, WING);
@@ -4090,7 +4121,7 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
     t.ellipse(cx, headY, headRx, headRy, WHITE);
     t.rect(cx - 7, headY - 6, 3, 3, WHITE);
     t.rect(cx + 4, headY - 6, 3, 3, WHITE);
-    t.rect(cx - 2, headY - 7, 4, 2, CREST);
+    t.rect(cx - 1, headY - 6, 2, 1, WHITE);
   } else if (style === "moonkin") {
     t.ellipse(cx, headY, headRx, headRy, BODY);
     t.ellipse(cx, headY - 1, headRx * 0.75, headRy * 0.55, BELLY);
