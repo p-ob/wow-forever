@@ -6,106 +6,47 @@ local _, ns = ...
 local WardrobeUI = {}
 ns.WardrobeUI = WardrobeUI
 
-local VISIBLE_ROWS = 5
-local ROW_W = 348
-local ROW_H = 60
-local ROW_GAP = 7
-local LIST_TOP_Y = -36
-local SCROLL_TRACK_H = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
+local BAG_COLS = 5
+local BAG_ROWS = 5
+local BAG_SLOTS = BAG_COLS * BAG_ROWS
+local SLOT_SIZE = 54
+local SLOT_GAP = 8
+local GRID_X = 270
+local GRID_Y = -36
 
 local frame = nil
-local countFS = nil
-local casualIconBtn = nil
-local combatIconBtn = nil
-local modeLabelFS = nil
 local sectionTitleFS = nil
+local ownedCountFS = nil
 
--- Live preview stage elements
+-- Left-pane Paperdoll preview & equipment slots
 local previewBgTex = nil
 local previewPetTex = nil
 local previewCosTex = nil
 local previewNameFS = nil
-local summaryCasualValFS = nil
-local summaryCombatValFS = nil
-
--- Left-pane slot action buttons
+local casualSlot = nil
+local combatSlot = nil
 local removeCasualBtn = nil
 local autoCombatBtn = nil
 local noneCombatBtn = nil
 
--- Right-pane scrollable list elements
-local rows = {}
-local updateScrollThumb = nil
-local currentMode = "casual" ---@type "casual"|"combat"
-local scrollOffset = 0
-local activeList = {} ---@type AzerotchiMilestoneDef[]
+-- Right-pane Bag inventory grid & empty state
+local bagSlots = {}
+local emptyStateFS = nil
+local browseMilestonesBtn = nil
 
----@param record AzerotchiMilestoneRecord
----@return string[]
-local function formatEarners(record)
-    local list = {}
-    if type(record) ~= "table" or type(record.earnedBy) ~= "table" then
-        return list
-    end
-    for k, info in pairs(record.earnedBy) do
-        local rawChar = (type(info) == "table" and type(info.charKey) == "string" and info.charKey) or tostring(k)
-        local shortChar = rawChar:match("^([^%-]+)") or rawChar
-        local petName = (type(info) == "table" and info.petName) or "Companion"
-        local earnedAt = (type(info) == "table" and tonumber(info.earnedAt)) or 0
-        list[#list + 1] = {
-            text = shortChar .. " (" .. petName .. ")",
-            at = earnedAt,
-        }
-    end
-    table.sort(list, function(a, b)
-        if a.at ~= b.at then
-            return a.at < b.at
-        end
-        return a.text < b.text
-    end)
-    local out = {}
-    for i = 1, #list do
-        out[i] = list[i].text
-    end
-    return out
-end
+local currentMode = "casual" ---@type "casual"|"combat"
+local ownedList = {} ---@type AzerotchiMilestoneDef[]
 
 ---@param def AzerotchiMilestoneDef
 ---@return boolean
 local function isDefUnlocked(def)
+    if not def then
+        return false
+    end
     return ns.Store.IsMilestoneUnlocked(def.id)
 end
 
----@param pet? AzerotchiPet
----@return AzerotchiCosmeticDef?
----@return string label
-local function resolveActiveCombatPreview(pet)
-    local choice = ns.Store.GetEquippedCombatCosmetic(pet)
-    if choice == "none" then
-        return nil, "None"
-    end
-    if choice == "auto" then
-        local loadout = ns.Hooks and ns.Hooks.GetCombatLoadout and ns.Hooks.GetCombatLoadout() or "combat_twohand"
-        local cDef = ns.Milestones and ns.Milestones.GetCombatByReaction and ns.Milestones.GetCombatByReaction(loadout) or nil
-        if cDef and ns.Store.IsCosmeticUnlocked(cDef.id) then
-            return cDef, "Auto (" .. cDef.name .. ")"
-        end
-        return nil, "Auto (Match Gear)"
-    end
-    local cDef = ns.Milestones.GetCosmeticDef(choice)
-    return cDef, (cDef and cDef.name) or tostring(choice)
-end
-
----@param rar AzerotchiRarityDef
----@return string
-local function mutedRarityHex(rar)
-    local r = math.floor(((rar.r * 0.55) + 0.24) * 255 + 0.5)
-    local g = math.floor(((rar.g * 0.55) + 0.24) * 255 + 0.5)
-    local b = math.floor(((rar.b * 0.55) + 0.24) * 255 + 0.5)
-    return string.format("ff%02x%02x%02x", math.min(255, r), math.min(255, g), math.min(255, b))
-end
-
----@param def AzerotchiMilestoneDef
+---@param def? AzerotchiMilestoneDef
 ---@return AzerotchiRarityDef
 local function getDefRarity(def)
     if ns.Milestones and ns.Milestones.GetRarityDef then
@@ -114,179 +55,229 @@ local function getDefRarity(def)
     return { id = "common", name = "Common", rank = 2, hex = "ffffffff", r = 1, g = 1, b = 1 }
 end
 
----@param n integer
+---@param def AzerotchiMilestoneDef
 ---@return string
-local function formatNum(n)
-    if ns.Milestones and ns.Milestones.FormatNumber then
-        return ns.Milestones.FormatNumber(n)
+local function formatSlotLabel(def)
+    local slot = def.cosmetic and def.cosmetic.slot or "casual"
+    if slot == "any" then
+        return "Casual / Combat"
+    elseif slot == "combat" then
+        return "Combat"
     end
-    return tostring(n)
+    return "Casual"
 end
 
-local function showRowTooltip(entry)
-    ---@type AzerotchiMilestoneDef?
-    local def = entry and entry.def or nil
-    if not GameTooltip or not def or not entry.btn then
+---@param pet? AzerotchiPet
+---@return AzerotchiCosmeticDef? cosDef
+---@return string label
+local function resolveActiveCombatPreview(pet)
+    local choice = ns.Store.GetEquippedCombatCosmetic(pet)
+    if choice == "none" then
+        return nil, "None"
+    end
+    if choice == "auto" then
+        local roleReaction = (ns.Loadout and ns.Loadout.InspectPlayer and ns.Loadout.InspectPlayer()) or "combat_twohand"
+        local def = ns.Milestones and ns.Milestones.GetCombatByReaction and ns.Milestones.GetCombatByReaction(roleReaction) or nil
+        if def and ns.Store.IsCosmeticUnlocked(def.id) then
+            return def, "Auto (" .. def.name .. ")"
+        end
+        return nil, "Auto (Match Gear)"
+    end
+    local def = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(choice) or nil
+    if def and ns.Store.IsCosmeticUnlocked(def.id) then
+        return def, def.name
+    end
+    return nil, "Auto (Match Gear)"
+end
+
+---@param mode "casual"|"combat"
+---@return AzerotchiMilestoneDef[]
+local function buildOwnedBagList(mode)
+    local raw = (ns.Milestones and ns.Milestones.ListForSlot and ns.Milestones.ListForSlot(mode)) or {}
+    local out = {}
+    for i = 1, #raw do
+        local def = raw[i]
+        if def and def.cosmetic and def.cosmetic.slot ~= "shell" and isDefUnlocked(def) then
+            out[#out + 1] = def
+        end
+    end
+    table.sort(out, function(a, b)
+        local ra = getDefRarity(a).rank or 0
+        local rb = getDefRarity(b).rank or 0
+        if ra ~= rb then
+            return ra > rb
+        end
+        local na = (a.cosmetic and a.cosmetic.name) or a.name or ""
+        local nb = (b.cosmetic and b.cosmetic.name) or b.name or ""
+        return na < nb
+    end)
+    return out
+end
+
+---@param slotEntry table
+local function showBagSlotTooltip(slotEntry)
+    if not GameTooltip or not slotEntry or not slotEntry.def then
         return
     end
+    local def = slotEntry.def
     local pet = ns.Store.GetActivePet()
-    local unlocked = isDefUnlocked(def)
-    local cur, target = ns.Milestones.GetProgress(def, pet)
     local rar = getDefRarity(def)
-
-    GameTooltip:SetOwner(entry.btn, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(slotEntry.btn, "ANCHOR_RIGHT")
     GameTooltip:SetText(def.cosmetic.name, rar.r, rar.g, rar.b)
-    GameTooltip:AddLine("Milestone: " .. def.name .. " (" .. rar.name .. " • " .. def.category .. ")", 0.96, 0.84, 0.52, true)
-    GameTooltip:AddLine(def.desc, 0.9, 0.9, 0.9, true)
-    if unlocked then
-        if currentMode == "casual" then
-            local eq = pet and ns.Store.GetEquippedCosmetic(pet) or nil
-            if eq == def.cosmetic.id then
-                GameTooltip:AddLine("|cff6ee87aCurrently worn out of combat. Click to take off.|r", 1, 1, 1, true)
-            elseif pet and pet.stage == "egg" then
-                GameTooltip:AddLine("|cffffd166Unlocked! Hatch your egg to wear cosmetics.|r", 1, 1, 1, true)
-            elseif pet then
-                GameTooltip:AddLine("|cff6ee87aUnlocked! Click to wear out of combat.|r", 1, 1, 1, true)
-            else
-                GameTooltip:AddLine("|cff6ee87aUnlocked account-wide! Adopt a companion to wear it.|r", 1, 1, 1, true)
-            end
+    GameTooltip:AddLine(rar.name .. " • " .. formatSlotLabel(def), 0.78, 0.72, 0.60)
+    GameTooltip:AddLine("Earned from " .. def.name, 0.90, 0.88, 0.84, true)
+    if currentMode == "casual" then
+        local eq = pet and ns.Store.GetEquippedCosmetic(pet) or nil
+        if eq == def.cosmetic.id then
+            GameTooltip:AddLine("|cff6ee87aCurrently equipped — click to remove.|r", 1, 1, 1, true)
+        elseif pet then
+            GameTooltip:AddLine("|cff6ee87aClick to equip in Casual slot.|r", 1, 1, 1, true)
         else
-            local cChoice = ns.Store.GetEquippedCombatCosmetic(pet)
-            if cChoice == def.cosmetic.id then
-                GameTooltip:AddLine("|cff6ee87aPinned for combat. Click to switch back to Auto.|r", 1, 1, 1, true)
-            elseif pet then
-                GameTooltip:AddLine("|cff6ee87aUnlocked! Click to equip as your In-Combat battle gear.|r", 1, 1, 1, true)
-            else
-                GameTooltip:AddLine("|cff6ee87aUnlocked account-wide! Adopt a companion to equip it.|r", 1, 1, 1, true)
-            end
-        end
-        local record = ns.Store.GetMilestoneRecord(def.id)
-        local earners = record and formatEarners(record) or {}
-        if #earners > 0 then
-            GameTooltip:AddLine("Earned by: " .. table.concat(earners, ", "), 0.72, 0.82, 0.96, true)
+            GameTooltip:AddLine("|cffaaaaaaAdopt a companion to wear this item.|r", 1, 1, 1, true)
         end
     else
-        GameTooltip:AddLine("Progress: " .. formatNum(cur) .. " / " .. formatNum(target), 0.78, 0.78, 0.78, true)
-        GameTooltip:AddLine("|cffaaaaaaLocked — complete this milestone to unlock account-wide.|r", 1, 1, 1, true)
+        local cChoice = ns.Store.GetEquippedCombatCosmetic(pet)
+        if cChoice == def.cosmetic.id then
+            GameTooltip:AddLine("|cff6ee87aPinned in Combat slot — click to switch to Auto.|r", 1, 1, 1, true)
+        elseif pet then
+            GameTooltip:AddLine("|cff6ee87aClick to pin in Combat slot.|r", 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("|cffaaaaaaAdopt a companion to equip battle gear.|r", 1, 1, 1, true)
+        end
     end
     GameTooltip:Show()
 end
 
-local function createIconToggle(parent, x, y, overlayId, tooltipTitle, tooltipDesc, onClick)
+---@param parent any
+---@param x number
+---@param y number
+---@param slotTitle string
+---@param mode "casual"|"combat"
+---@param onRightClick fun()
+local function createPaperdollSlot(parent, x, y, slotTitle, mode, onRightClick)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(30, 30)
+    btn:SetSize(234, 46)
     btn:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-
-    local border = btn:CreateTexture(nil, "BACKGROUND")
-    border:SetAllPoints(btn)
-    border:SetColorTexture(0.40, 0.30, 0.15, 0.92)
-
-    local bg = btn:CreateTexture(nil, "BORDER")
-    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
-    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
-    bg:SetColorTexture(0.13, 0.105, 0.086, 0.94)
-
-    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints(bg)
-    hl:SetColorTexture(0.96, 0.80, 0.38, 0.22)
-
-    local icon = btn:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(22, 22)
-    icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    local oTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(overlayId)
-    if oTex then
-        icon:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
-        icon:SetTexCoord(u1, u2, v1, v2)
+    if btn.RegisterForClicks then
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
-    btn._border = border
-    btn._bg = bg
-    btn._icon = icon
+    local bg, border = ns.ThemeUI.ApplyCardChrome(btn, false)
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(bg)
+    hl:SetColorTexture(0.96, 0.80, 0.38, 0.14)
 
-    btn:SetScript("OnClick", onClick)
+    local sockBorder = btn:CreateTexture(nil, "BORDER")
+    sockBorder:SetSize(36, 36)
+    sockBorder:SetPoint("LEFT", btn, "LEFT", 6, 0)
+    sockBorder:SetColorTexture(0.45, 0.36, 0.22, 0.88)
+
+    local sockBg = btn:CreateTexture(nil, "ARTWORK")
+    sockBg:SetSize(32, 32)
+    sockBg:SetPoint("CENTER", sockBorder, "CENTER", 0, 0)
+    sockBg:SetColorTexture(0.08, 0.065, 0.055, 0.96)
+
+    local icon = btn:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(28, 28)
+    icon:SetPoint("CENTER", sockBorder, "CENTER", 0, 0)
+    icon:Hide()
+
+    local titleFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    titleFS:SetPoint("TOPLEFT", sockBorder, "TOPRIGHT", 8, -2)
+    titleFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -8, -2)
+    titleFS:SetJustifyH("LEFT")
+    titleFS:SetText(slotTitle)
+
+    local valFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    valFS:SetPoint("TOPLEFT", titleFS, "BOTTOMLEFT", 0, -4)
+    valFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -8, -18)
+    valFS:SetJustifyH("LEFT")
+    valFS:SetText("|cff888888Empty|r")
+
+    btn:SetScript("OnClick", function(_, mouseButton)
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if mouseButton == "RightButton" then
+            onRightClick()
+            WardrobeUI.Refresh()
+            return
+        end
+        WardrobeUI.SetMode(mode)
+    end)
+
     btn:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(tooltipTitle, 1, 0.88, 0.45)
-        GameTooltip:AddLine(tooltipDesc, 0.9, 0.9, 0.9, true)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if mode == "casual" then
+            GameTooltip:SetText("Casual Slot (Out of Combat)", 1, 0.88, 0.45)
+            GameTooltip:AddLine("Click to browse owned casual cosmetics.\nRight-click to take off.", 0.9, 0.9, 0.9, true)
+        else
+            GameTooltip:SetText("Combat Slot (In Combat)", 1, 0.88, 0.45)
+            GameTooltip:AddLine("Click to browse owned combat gear.\nRight-click to reset to Auto.", 0.9, 0.9, 0.9, true)
+        end
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", function()
         if GameTooltip then GameTooltip:Hide() end
     end)
-    return btn
-end
 
-local function createListRow(parent, slotIndex)
-    local rx = 224
-    local y = LIST_TOP_Y - ((slotIndex - 1) * (ROW_H + ROW_GAP))
-
-    local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(ROW_W, ROW_H)
-    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", rx, y)
-
-    local bg, border = ns.ThemeUI.ApplyCardChrome(btn, false)
-
-    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints(bg)
-    hl:SetColorTexture(0.96, 0.80, 0.38, 0.14)
-
-    local iconSocketBorder = btn:CreateTexture(nil, "BORDER")
-    iconSocketBorder:SetSize(44, 44)
-    iconSocketBorder:SetPoint("LEFT", btn, "LEFT", 7, 0)
-    iconSocketBorder:SetColorTexture(0.45, 0.36, 0.22, 0.85)
-
-    local iconSocket = btn:CreateTexture(nil, "ARTWORK")
-    iconSocket:SetSize(40, 40)
-    iconSocket:SetPoint("CENTER", iconSocketBorder, "CENTER", 0, 0)
-    iconSocket:SetColorTexture(0.06, 0.05, 0.04, 0.96)
-
-    local icon = btn:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(36, 36)
-    icon:SetPoint("CENTER", iconSocket, "CENTER", 0, 0)
-
-    local nameFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    nameFS:SetPoint("TOPLEFT", iconSocket, "TOPRIGHT", 10, -1)
-    nameFS:SetPoint("RIGHT", btn, "RIGHT", -86, 0)
-    nameFS:SetJustifyH("LEFT")
-
-    local statusFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    statusFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -10, -10)
-    statusFS:SetJustifyH("RIGHT")
-
-    local subFS = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    subFS:SetPoint("TOPLEFT", nameFS, "BOTTOMLEFT", 0, -2)
-    subFS:SetPoint("RIGHT", btn, "RIGHT", -10, 0)
-    subFS:SetJustifyH("LEFT")
-
-    local barBg = btn:CreateTexture(nil, "BORDER")
-    barBg:SetSize(ROW_W - 72, 8)
-    barBg:SetPoint("BOTTOMLEFT", iconSocket, "BOTTOMRIGHT", 10, 2)
-    barBg:SetColorTexture(0.09, 0.08, 0.07, 1)
-
-    local barFill = btn:CreateTexture(nil, "ARTWORK")
-    barFill:SetSize(1, 8)
-    barFill:SetPoint("LEFT", barBg, "LEFT", 0, 0)
-    barFill:SetColorTexture(0.84, 0.66, 0.24, 1)
-
-    local entry = {
+    return {
         btn = btn,
         bg = bg,
         border = border,
-        iconSocketBorder = iconSocketBorder,
+        sockBorder = sockBorder,
         icon = icon,
-        nameFS = nameFS,
-        subFS = subFS,
-        statusFS = statusFS,
-        barBg = barBg,
-        barFill = barFill,
-        barMaxW = ROW_W - 72,
+        titleFS = titleFS,
+        valFS = valFS,
+    }
+end
+
+---@param parent any
+---@param index integer
+local function createBagSlot(parent, index)
+    local col = (index - 1) % BAG_COLS
+    local row = math.floor((index - 1) / BAG_COLS)
+    local x = GRID_X + col * (SLOT_SIZE + SLOT_GAP)
+    local y = GRID_Y - row * (SLOT_SIZE + SLOT_GAP)
+
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(SLOT_SIZE, SLOT_SIZE)
+    btn:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+
+    local border = btn:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints(btn)
+    border:SetColorTexture(0.28, 0.22, 0.14, 0.72)
+
+    local bg = btn:CreateTexture(nil, "BORDER")
+    bg:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
+    bg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+    bg:SetColorTexture(0.08, 0.065, 0.055, 0.92)
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(bg)
+    hl:SetColorTexture(0.96, 0.80, 0.38, 0.18)
+
+    local icon = btn:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(42, 42)
+    icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    icon:Hide()
+
+    local badgeFS = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    badgeFS:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -4, -3)
+    badgeFS:SetJustifyH("RIGHT")
+    badgeFS:SetText("")
+
+    local entry = {
+        btn = btn,
+        border = border,
+        bg = bg,
+        icon = icon,
+        badgeFS = badgeFS,
         def = nil,
     }
 
     btn:SetScript("OnClick", function()
         local def = entry.def
-        if not def or not isDefUnlocked(def) then
+        if not def or not def.cosmetic then
             return
         end
         local pet = ns.Store.GetActivePet()
@@ -295,8 +286,8 @@ local function createListRow(parent, slotIndex)
         end
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if currentMode == "casual" then
-            local curEq = ns.Store.GetEquippedCosmetic(pet)
-            if curEq == def.cosmetic.id then
+            local eq = ns.Store.GetEquippedCosmetic(pet)
+            if eq == def.cosmetic.id then
                 ns.Store.SetEquippedCosmetic(nil, pet)
             else
                 ns.Store.SetEquippedCosmetic(def.cosmetic.id, pet)
@@ -313,16 +304,16 @@ local function createListRow(parent, slotIndex)
     end)
 
     btn:SetScript("OnEnter", function()
-        showRowTooltip(entry)
+        showBagSlotTooltip(entry)
     end)
     btn:SetScript("OnLeave", function()
         if GameTooltip then GameTooltip:Hide() end
     end)
 
-    btn:Hide()
     return entry
 end
 
+---@param parent? any
 local function buildFrame(parent)
     local host = parent or (ns.HubUI and ns.HubUI.GetContentHost and ns.HubUI.GetContentHost()) or UIParent
     local f = CreateFrame("Frame", "AzerotchiWardrobeFrame", host)
@@ -334,36 +325,10 @@ local function buildFrame(parent)
     end
     f:EnableMouse(true)
 
-    -- ===== LEFT PANE: ICON TOGGLES, LIVE PREVIEW & SLOT CONTROLS =====
-    casualIconBtn = createIconToggle(
-        f, 10, -4, "campfire",
-        "Out of Combat (Casual)",
-        "Customize your companion's everyday hat or keepsake.",
-        function()
-            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-            WardrobeUI.SetMode("casual")
-        end
-    )
-    combatIconBtn = createIconToggle(
-        f, 44, -4, "gear_tank",
-        "In Combat (Battle Gear)",
-        "Choose Auto (Match Player Gear), None, or equip unlocked battle gear.",
-        function()
-            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-            WardrobeUI.SetMode("combat")
-        end
-    )
-    f._casualIconBtn = casualIconBtn
-    f._combatIconBtn = combatIconBtn
-
-    modeLabelFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    modeLabelFS:SetPoint("LEFT", combatIconBtn, "RIGHT", 8, 0)
-    modeLabelFS:SetText("Out of Combat")
-
-    -- Live Companion Preview Stage (196 x 160)
+    -- ===== LEFT PANE: COMPANION PAPERDOLL (LIVE PREVIEW + EQUIPMENT SLOTS) =====
     local stageFrame = CreateFrame("Frame", nil, f)
-    stageFrame:SetSize(196, 160)
-    stageFrame:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -42)
+    stageFrame:SetSize(234, 212)
+    stageFrame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -10)
 
     local stageBorder = stageFrame:CreateTexture(nil, "BACKGROUND")
     stageBorder:SetAllPoints(stageFrame)
@@ -374,19 +339,20 @@ local function buildFrame(parent)
     previewBgTex:SetPoint("BOTTOMRIGHT", stageFrame, "BOTTOMRIGHT", -2, 2)
 
     previewPetTex = stageFrame:CreateTexture(nil, "ARTWORK")
-    previewPetTex:SetSize(76, 76)
-    previewPetTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 4)
+    previewPetTex:SetSize(96, 96)
+    previewPetTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 2)
 
     previewCosTex = stageFrame:CreateTexture(nil, "OVERLAY")
-    previewCosTex:SetSize(44, 44)
-    previewCosTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 32)
+    previewCosTex:SetSize(48, 48)
+    previewCosTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 24)
     previewCosTex:Hide()
+    f._previewCosTex = previewCosTex
 
     local plateBg = stageFrame:CreateTexture(nil, "ARTWORK")
     plateBg:SetPoint("BOTTOMLEFT", stageFrame, "BOTTOMLEFT", 2, 2)
     plateBg:SetPoint("BOTTOMRIGHT", stageFrame, "BOTTOMRIGHT", -2, 2)
-    plateBg:SetHeight(20)
-    plateBg:SetColorTexture(0.06, 0.07, 0.10, 0.82)
+    plateBg:SetHeight(22)
+    plateBg:SetColorTexture(0.06, 0.07, 0.10, 0.84)
 
     previewNameFS = stageFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     previewNameFS:SetPoint("LEFT", plateBg, "LEFT", 8, 0)
@@ -394,102 +360,87 @@ local function buildFrame(parent)
     previewNameFS:SetJustifyH("LEFT")
     previewNameFS:SetText("No Companion")
 
-    -- Equipped Summary Card
-    local summary = CreateFrame("Frame", nil, f)
-    summary:SetSize(196, 66)
-    summary:SetPoint("TOPLEFT", stageFrame, "BOTTOMLEFT", 0, -10)
-    ns.ThemeUI.ApplyCardChrome(summary, false)
+    -- Clickable Paperdoll Equipment Slots (Casual & Combat)
+    casualSlot = createPaperdollSlot(f, 12, -230, "Casual Slot", "casual", function()
+        local pet = ns.Store.GetActivePet()
+        if pet then ns.Store.SetEquippedCosmetic(nil, pet) end
+    end)
+    combatSlot = createPaperdollSlot(f, 12, -282, "Combat Slot", "combat", function()
+        local pet = ns.Store.GetActivePet()
+        if pet then ns.Store.SetEquippedCombatCosmetic("auto", pet) end
+    end)
+    f._casualSlot = casualSlot
+    f._combatSlot = combatSlot
+    f._casualIconBtn = casualSlot.btn
+    f._combatIconBtn = combatSlot.btn
 
-    local sCasLbl = summary:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    sCasLbl:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -10)
-    sCasLbl:SetText("|cff9d8c78Casual:|r")
-
-    summaryCasualValFS = summary:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    summaryCasualValFS:SetPoint("TOPLEFT", summary, "TOPLEFT", 56, -10)
-    summaryCasualValFS:SetPoint("TOPRIGHT", summary, "TOPRIGHT", -8, -10)
-    summaryCasualValFS:SetJustifyH("LEFT")
-
-    local sComLbl = summary:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    sComLbl:SetPoint("TOPLEFT", summary, "TOPLEFT", 8, -36)
-    sComLbl:SetText("|cff9d8c78Combat:|r")
-
-    summaryCombatValFS = summary:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    summaryCombatValFS:SetPoint("TOPLEFT", summary, "TOPLEFT", 58, -36)
-    summaryCombatValFS:SetPoint("TOPRIGHT", summary, "TOPRIGHT", -8, -36)
-    summaryCombatValFS:SetJustifyH("LEFT")
-
-    -- Slot Quick Buttons
-    removeCasualBtn = ns.ThemeUI.CreateButton(f, 196, 26, "Take Off Cosmetic", "default", function()
+    -- Quick slot controls below paperdoll sockets
+    removeCasualBtn = ns.ThemeUI.CreateButton(f, 234, 26, "Take Off Cosmetic", "default", function()
         local pet = ns.Store.GetActivePet()
         if not pet then return end
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         ns.Store.SetEquippedCosmetic(nil, pet)
         WardrobeUI.Refresh()
     end)
-    removeCasualBtn:SetPoint("TOPLEFT", summary, "BOTTOMLEFT", 0, -10)
+    removeCasualBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -334)
 
-    autoCombatBtn = ns.ThemeUI.CreateButton(f, 196, 26, "* Auto (Match Gear)", "primary", function()
+    autoCombatBtn = ns.ThemeUI.CreateButton(f, 144, 26, "* Auto (Match Gear)", "primary", function()
         local pet = ns.Store.GetActivePet()
         if not pet then return end
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         ns.Store.SetEquippedCombatCosmetic("auto", pet)
         WardrobeUI.Refresh()
     end)
-    autoCombatBtn:SetPoint("TOPLEFT", summary, "BOTTOMLEFT", 0, -10)
+    autoCombatBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -334)
     autoCombatBtn:Hide()
 
-    noneCombatBtn = ns.ThemeUI.CreateButton(f, 196, 24, "None (No Battle Gear)", "default", function()
+    noneCombatBtn = ns.ThemeUI.CreateButton(f, 84, 26, "None", "default", function()
         local pet = ns.Store.GetActivePet()
         if not pet then return end
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         ns.Store.SetEquippedCombatCosmetic("none", pet)
         WardrobeUI.Refresh()
     end)
-    noneCombatBtn:SetPoint("TOPLEFT", autoCombatBtn, "BOTTOMLEFT", 0, -6)
+    noneCombatBtn:SetPoint("LEFT", autoCombatBtn, "RIGHT", 6, 0)
     noneCombatBtn:Hide()
 
     f._removeCasualBtn = removeCasualBtn
     f._autoCombatBtn = autoCombatBtn
     f._noneCombatBtn = noneCombatBtn
 
-    -- ===== RIGHT PANE: SCROLLABLE PET COSMETICS LIST =====
+    -- ===== RIGHT PANE: OWNED ITEMS BAG INVENTORY GRID (5x5) =====
     sectionTitleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    sectionTitleFS:SetPoint("TOPLEFT", f, "TOPLEFT", 224, -10)
-    sectionTitleFS:SetText("Casual Cosmetics")
+    sectionTitleFS:SetPoint("TOPLEFT", f, "TOPLEFT", GRID_X, -12)
+    sectionTitleFS:SetText("Owned Gear — Casual")
 
-    countFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    countFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -10)
-    countFS:SetJustifyH("RIGHT")
-    countFS:SetText("0 / 18 Unlocked")
+    ownedCountFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ownedCountFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -22, -12)
+    ownedCountFS:SetJustifyH("RIGHT")
+    ownedCountFS:SetText("0 Owned")
 
-    rows = {}
-    for i = 1, VISIBLE_ROWS do
-        rows[i] = createListRow(f, i)
+    bagSlots = {}
+    for i = 1, BAG_SLOTS do
+        bagSlots[i] = createBagSlot(f, i)
     end
-    f._rows = rows
+    f._bagSlots = bagSlots
 
-    -- Interactive clickable + draggable vertical scrollbar
-    local scrollBar
-    scrollBar, _, updateScrollThumb = ns.ThemeUI.CreateScrollbar(f, {
-        width = 12,
-        height = SCROLL_TRACK_H,
-        getMaxOffset = function() return math.max(0, #activeList - VISIBLE_ROWS) end,
-        getOffset = function() return scrollOffset end,
-        setOffset = function(v) WardrobeUI.SetScrollOffset(v) end,
-    })
-    scrollBar:SetPoint("TOPLEFT", f, "TOPLEFT", 224 + ROW_W + 6, LIST_TOP_Y)
-    f._scrollTrack = scrollBar
+    emptyStateFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    emptyStateFS:SetPoint("TOPLEFT", f, "TOPLEFT", GRID_X, -346)
+    emptyStateFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -22, -346)
+    emptyStateFS:SetJustifyH("LEFT")
+    emptyStateFS:SetText("|cff9d8c78No unlocked gear for this slot yet. Earn milestones to collect gear!|r")
+    emptyStateFS:Hide()
 
-    if f.EnableMouseWheel then
-        f:EnableMouseWheel(true)
-    end
-    f:SetScript("OnMouseWheel", function(_, delta)
-        if delta > 0 then
-            WardrobeUI.SetScrollOffset(scrollOffset - 1)
-        elseif delta < 0 then
-            WardrobeUI.SetScrollOffset(scrollOffset + 1)
+    browseMilestonesBtn = ns.ThemeUI.CreateButton(f, 134, 22, "Browse Milestones", "default", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.HubUI then
+            ns.HubUI.SetActiveTab("milestones")
+        elseif ns.MilestonesUI then
+            ns.MilestonesUI.Show()
         end
     end)
+    browseMilestonesBtn:SetPoint("TOPLEFT", emptyStateFS, "BOTTOMLEFT", 0, -6)
+    browseMilestonesBtn:Hide()
 
     local skyTintAccum = 0
     local function applyPreviewBackdropTint()
@@ -542,10 +493,7 @@ end
 ---@param mode "casual"|"combat"
 function WardrobeUI.SetMode(mode)
     local nextMode = (mode == "combat") and "combat" or "casual"
-    if currentMode ~= nextMode then
-        currentMode = nextMode
-        scrollOffset = 0
-    end
+    currentMode = nextMode
     WardrobeUI.Refresh()
 end
 
@@ -554,99 +502,42 @@ function WardrobeUI.GetMode()
     return currentMode
 end
 
----@param offset integer
-function WardrobeUI.SetScrollOffset(offset)
-    local maxOffset = math.max(0, #activeList - VISIBLE_ROWS)
-    if offset < 0 then
-        offset = 0
-    elseif offset > maxOffset then
-        offset = maxOffset
-    end
-    scrollOffset = offset
+---Retained as no-ops for backwards compatibility with callers/tests.
+---@param _offset integer
+function WardrobeUI.SetScrollOffset(_offset)
     WardrobeUI.Refresh()
 end
 
 ---@return integer
 function WardrobeUI.GetScrollOffset()
-    return scrollOffset
+    return 0
 end
 
----Backwards-compatible page setter mapped onto scroll offset.
----@param page integer
-function WardrobeUI.SetPage(page)
-    local totalPages = math.max(1, math.ceil(#activeList / VISIBLE_ROWS))
-    if page < 1 then page = 1 elseif page > totalPages then page = totalPages end
-    WardrobeUI.SetScrollOffset((page - 1) * VISIBLE_ROWS)
+---@param _page integer
+function WardrobeUI.SetPage(_page)
+    WardrobeUI.Refresh()
 end
 
 ---@return integer
 function WardrobeUI.GetPage()
-    return math.floor(scrollOffset / VISIBLE_ROWS) + 1
+    return 1
 end
 
 function WardrobeUI.Refresh()
     if not frame then
         return
     end
-    local isCombat = (currentMode == "combat")
-    local isCasual = (currentMode == "casual")
-    local unlockedCount, totalCount = 0, 0
-    local catalog = (ns.Milestones and ns.Milestones.CATALOG) or {}
-    for i = 1, #catalog do
-        local def = catalog[i]
-        if def and def.cosmetic and def.cosmetic.slot ~= "shell" then
-            local isUnlocked = ns.Store.IsMilestoneUnlocked(def.id)
-            if isUnlocked then
-                totalCount = totalCount + 1
-                unlockedCount = unlockedCount + 1
-            elseif not def.hidden then
-                totalCount = totalCount + 1
-            end
-        end
-    end
-    if countFS then
-        countFS:SetText("|cffd6c8b0" .. tostring(unlockedCount) .. " / " .. tostring(totalCount) .. " Unlocked|r")
-    end
-
-    -- Update icon toggle visual states
     local P = ns.ThemeUI.PALETTE
-    local function styleToggle(btn, active, activeBg)
-        if not btn then return end
-        if active then
-            btn._border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
-            btn._bg:SetColorTexture(activeBg[1], activeBg[2], activeBg[3], activeBg[4])
-            if btn._icon.SetAlpha then btn._icon:SetAlpha(1.0) end
-        else
-            btn._border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.9)
-            btn._bg:SetColorTexture(P.tabInactiveBg[1], P.tabInactiveBg[2], P.tabInactiveBg[3], P.tabInactiveBg[4])
-            if btn._icon.SetAlpha then btn._icon:SetAlpha(0.55) end
-        end
-    end
-    styleToggle(casualIconBtn, isCasual, P.tabActiveBg)
-    styleToggle(combatIconBtn, isCombat, P.btnPrimaryBg)
+    local isCombat = (currentMode == "combat")
+    local isCasual = not isCombat
 
-    if modeLabelFS then
-        if isCombat then
-            modeLabelFS:SetText("|cffffa866In Combat|r")
-        else
-            modeLabelFS:SetText("|cffffe270Out of Combat|r")
-        end
-    end
-    if sectionTitleFS then
-        if isCombat then
-            sectionTitleFS:SetText("Combat Outfits")
-        else
-            sectionTitleFS:SetText("Casual Cosmetics")
-        end
-    end
-
-    -- Refresh live preview stage & summary
     local pet = ns.Store.GetActivePet()
     local casualEqId = pet and ns.Store.GetEquippedCosmetic(pet) or nil
     local casualCosDef = casualEqId and ns.Milestones.GetCosmeticDef(casualEqId) or nil
     local combatCosDef, combatLabel = resolveActiveCombatPreview(pet)
     local combatChoice = ns.Store.GetEquippedCombatCosmetic(pet)
 
+    -- Refresh live preview stage
     if previewBgTex then
         local bgId = isCombat and "dungeon" or ((ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest")
         local bTex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(bgId)
@@ -661,14 +552,15 @@ function WardrobeUI.Refresh()
             end
         end
     end
+
     if previewPetTex then
         if pet then
             if pet.stage == "egg" then
-                local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(pet.species, 4)
+                local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(pet.species, 1)
                 previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
                 previewPetTex:SetTexCoord(u1, u2, v1, v2)
             else
-                local sp = ns.Species.IsValid(pet.species) and pet.species or "gryphon"
+                local sp = (pet.species == "mystery") and "gryphon" or pet.species
                 ---@cast sp AzerotchiSpeciesId
                 local st = (pet.stage == "adult") and "adult" or "baby"
                 local pTex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
@@ -677,11 +569,16 @@ function WardrobeUI.Refresh()
             end
             previewPetTex:Show()
         else
-            previewPetTex:Hide()
+            local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords("mystery", 1)
+            previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+            previewPetTex:SetTexCoord(u1, u2, v1, v2)
+            previewPetTex:Show()
         end
     end
+
+    -- Snugly seat worn cosmetic on the 96x96 preview companion (#354)
     if previewCosTex then
-        local activeCos = nil
+        local activeCos
         if isCombat then
             activeCos = combatCosDef
         else
@@ -690,15 +587,14 @@ function WardrobeUI.Refresh()
         if pet and pet.stage ~= "egg" and activeCos then
             local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(activeCos.id)
             if cTex then
-                previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
-                previewCosTex:SetTexCoord(u1, u2, v1, v2)
-                local scaleRatio = 76 / 56
-                local ox = math.floor((activeCos.overlayX or 0) * scaleRatio + 0.5)
-                local oy = math.floor((activeCos.overlayY or 20) * scaleRatio + 0.5)
-                local sz = math.floor((activeCos.overlaySize or 34) * scaleRatio + 0.5)
+                local sz = math.floor((activeCos.overlaySize or 32) * 1.45 + 0.5)
                 previewCosTex:SetSize(sz, sz)
                 previewCosTex:ClearAllPoints()
+                local ox = math.floor((activeCos.overlayX or 0) * 1.45 + 0.5)
+                local oy = 2 + math.floor((activeCos.overlayY or 16) * 1.15 + 0.5)
                 previewCosTex:SetPoint("CENTER", previewPetTex, "CENTER", ox, oy)
+                previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
+                previewCosTex:SetTexCoord(u1, u2, v1, v2)
                 previewCosTex:Show()
             else
                 previewCosTex:Hide()
@@ -707,6 +603,7 @@ function WardrobeUI.Refresh()
             previewCosTex:Hide()
         end
     end
+
     if previewNameFS then
         if pet then
             local stageLabel = (pet.stage == "adult") and "Adult" or ((pet.stage == "baby") and "Baby" or "Egg")
@@ -716,30 +613,41 @@ function WardrobeUI.Refresh()
         end
     end
 
-    if summaryCasualValFS then
-        if casualCosDef then
-            local casMs = ns.Milestones.GetByCosmetic(casualCosDef.id)
-            local casRar = casMs and getDefRarity(casMs) or nil
-            local hex = (casRar and casRar.hex) or "ffffe270"
-            summaryCasualValFS:SetText("|c" .. hex .. casualCosDef.name .. "|r")
+    -- Refresh Paperdoll Casual & Combat equipment sockets
+    local function syncPaperdollSlot(slot, selected, cosDef, fallbackText)
+        if not slot then return end
+        if selected then
+            slot.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+            slot.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
         else
-            summaryCasualValFS:SetText("|cff888888None|r")
+            slot.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+            slot.border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.88)
         end
-    end
-    if summaryCombatValFS then
-        if combatChoice == "none" then
-            summaryCombatValFS:SetText("|cff888888None|r")
-        elseif combatChoice == "auto" then
-            summaryCombatValFS:SetText("|cff6ee87a" .. combatLabel .. "|r")
+        if cosDef then
+            local msDef = ns.Milestones.GetByCosmetic(cosDef.id)
+            local rar = getDefRarity(msDef)
+            local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(cosDef.id)
+            if cTex then
+                slot.icon:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
+                slot.icon:SetTexCoord(u1, u2, v1, v2)
+                slot.icon:Show()
+            else
+                slot.icon:Hide()
+            end
+            slot.sockBorder:SetColorTexture(rar.r, rar.g, rar.b, 0.96)
+            slot.valFS:SetText("|c" .. rar.hex .. cosDef.name .. "|r")
         else
-            local comMs = combatCosDef and ns.Milestones.GetByCosmetic(combatCosDef.id) or nil
-            local comRar = comMs and getDefRarity(comMs) or nil
-            local hex = (comRar and comRar.hex) or "ffffe270"
-            summaryCombatValFS:SetText("|c" .. hex .. combatLabel .. "|r")
+            slot.icon:Hide()
+            slot.sockBorder:SetColorTexture(0.36, 0.28, 0.16, 0.85)
+            slot.valFS:SetText(fallbackText)
         end
     end
 
-    -- Toggle left-pane action buttons
+    syncPaperdollSlot(casualSlot, isCasual, casualCosDef, "|cff888888Empty|r")
+    local combatFallback = (combatChoice == "none") and "|cff888888None|r" or ("|cff6ee87a" .. combatLabel .. "|r")
+    syncPaperdollSlot(combatSlot, isCombat, combatCosDef, combatFallback)
+
+    -- Quick controls below sockets
     if removeCasualBtn then
         if isCasual then
             removeCasualBtn:Show()
@@ -760,7 +668,7 @@ function WardrobeUI.Refresh()
             noneCombatBtn:Show()
             local autoLabel = (combatChoice == "auto") and "|cffffe270* Auto (Match Gear)|r" or "Auto (Match Gear)"
             if autoCombatBtn._txt then autoCombatBtn._txt:SetText(autoLabel) end
-            local noneLabel = (combatChoice == "none") and "|cffffe270* None (No Battle Gear)|r" or "None (No Battle Gear)"
+            local noneLabel = (combatChoice == "none") and "|cffffe270* None|r" or "None"
             if noneCombatBtn._txt then noneCombatBtn._txt:SetText(noneLabel) end
         else
             autoCombatBtn:Hide()
@@ -768,29 +676,21 @@ function WardrobeUI.Refresh()
         end
     end
 
-    -- Populate right-pane list for active slot (hide locked hidden/secret milestones)
-    local rawList = ns.Milestones and ns.Milestones.ListForSlot and ns.Milestones.ListForSlot(currentMode) or {}
-    activeList = {}
-    for i = 1, #rawList do
-        local def = rawList[i]
-        if (not def.hidden) or isDefUnlocked(def) then
-            activeList[#activeList + 1] = def
-        end
+    -- Right-pane Bag Inventory Grid (owned items only!)
+    ownedList = buildOwnedBagList(currentMode)
+    if sectionTitleFS then
+        sectionTitleFS:SetText(isCombat and "Owned Gear — Combat" or "Owned Gear — Casual")
     end
-    local total = #activeList
-    local maxOffset = math.max(0, total - VISIBLE_ROWS)
-    if scrollOffset > maxOffset then
-        scrollOffset = maxOffset
-    elseif scrollOffset < 0 then
-        scrollOffset = 0
+    if ownedCountFS then
+        ownedCountFS:SetText("|cffd6c8b0" .. tostring(#ownedList) .. " Owned|r")
     end
 
-    for i = 1, VISIBLE_ROWS do
-        local entry = rows[i]
-        local def = activeList[scrollOffset + i]
-        if def then
-            entry.def = def
-            local unlocked = isDefUnlocked(def)
+    for i = 1, BAG_SLOTS do
+        local slot = bagSlots[i]
+        local def = ownedList[i]
+        if def and def.cosmetic then
+            slot.def = def
+            local rar = getDefRarity(def)
             local isWearing = false
             local isAutoActive = false
             if isCasual then
@@ -803,73 +703,54 @@ function WardrobeUI.Refresh()
                 end
             end
 
-            local cur, target = ns.Milestones.GetProgress(def, pet)
-            local ratio = unlocked and 1 or ((target > 0) and math.min(1, cur / target) or 0)
-
             local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(def.cosmetic.id)
             if cTex then
-                entry.icon:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
-                entry.icon:SetTexCoord(u1, u2, v1, v2)
+                slot.icon:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
+                slot.icon:SetTexCoord(u1, u2, v1, v2)
+                slot.icon:Show()
+            else
+                slot.icon:Hide()
             end
 
-            local rar = getDefRarity(def)
-            if unlocked then
-                if entry.icon.SetVertexColor then entry.icon:SetVertexColor(1, 1, 1, 1) end
-                entry.icon:SetAlpha(1.0)
-                if entry.iconSocketBorder then
-                    entry.iconSocketBorder:SetColorTexture(rar.r, rar.g, rar.b, 0.95)
-                end
-                local highlighted = isWearing or isAutoActive
-                entry.nameFS:SetText("|c" .. rar.hex .. def.cosmetic.name .. "|r")
-                entry.subFS:SetText("|cffb8a484" .. def.name .. " • " .. def.category .. "|r")
-                if isWearing then
-                    entry.statusFS:SetText("|cff6ee87a[Wearing]|r")
-                elseif isAutoActive then
-                    entry.statusFS:SetText("|cff6ee87a[Auto]|r")
-                else
-                    entry.statusFS:SetText("|cffffd166Unlocked|r")
-                end
-                entry.barFill:SetSize(math.max(2, math.floor(entry.barMaxW * ratio + 0.5)), 8)
-                entry.barFill:SetColorTexture(highlighted and 0.36 or rar.r, highlighted and 0.82 or rar.g, highlighted and 0.42 or rar.b, 0.95)
-                if highlighted then
-                    entry.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
-                    entry.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
-                else
-                    entry.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
-                    entry.border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.88)
-                end
+            if isWearing then
+                slot.border:SetColorTexture(0.98, 0.84, 0.34, 1.0)
+                slot.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                slot.badgeFS:SetText("|cff6ee87aE|r")
+            elseif isAutoActive then
+                slot.border:SetColorTexture(0.42, 0.88, 0.50, 1.0)
+                slot.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                slot.badgeFS:SetText("|cff6ee87aA|r")
             else
-                if entry.icon.SetVertexColor then entry.icon:SetVertexColor(0.18, 0.18, 0.20, 1) end
-                entry.icon:SetAlpha(0.60)
-                if entry.iconSocketBorder then
-                    entry.iconSocketBorder:SetColorTexture(rar.r * 0.55, rar.g * 0.55, rar.b * 0.55, 0.72)
-                end
-                entry.nameFS:SetText("|c" .. mutedRarityHex(rar) .. def.cosmetic.name .. "|r")
-                entry.subFS:SetText("|cff777777" .. def.name .. " • " .. rar.name .. "|r")
-                entry.statusFS:SetText("|cffaaaaaa" .. formatNum(cur) .. " / " .. formatNum(target) .. "|r")
-                entry.barFill:SetSize(math.max(2, math.floor(entry.barMaxW * ratio + 0.5)), 8)
-                entry.barFill:SetColorTexture(rar.r * 0.75, rar.g * 0.75, rar.b * 0.75, 0.85)
-                entry.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.78)
-                entry.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.75)
+                slot.border:SetColorTexture(rar.r, rar.g, rar.b, 0.95)
+                slot.bg:SetColorTexture(0.11, 0.09, 0.075, 0.96)
+                slot.badgeFS:SetText("")
             end
-            entry.btn:Show()
         else
-            entry.def = nil
-            entry.btn:Hide()
+            slot.def = nil
+            slot.icon:Hide()
+            slot.badgeFS:SetText("")
+            slot.border:SetColorTexture(0.28, 0.22, 0.14, 0.65)
+            slot.bg:SetColorTexture(0.07, 0.06, 0.05, 0.88)
         end
     end
 
-    if updateScrollThumb then
-        updateScrollThumb(total, VISIBLE_ROWS, scrollOffset)
+    if emptyStateFS and browseMilestonesBtn then
+        if #ownedList == 0 then
+            emptyStateFS:Show()
+            browseMilestonesBtn:Show()
+        else
+            emptyStateFS:Hide()
+            browseMilestonesBtn:Hide()
+        end
     end
 
-    -- Refresh owned row tooltip after scrolling or clicking
+    -- Refresh owned bag slot tooltip after clicking
     if GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown() and GameTooltip.IsOwned then
-        for i = 1, VISIBLE_ROWS do
-            local entry = rows[i]
-            if entry and entry.btn and GameTooltip:IsOwned(entry.btn) then
-                if entry.def then
-                    showRowTooltip(entry)
+        for i = 1, BAG_SLOTS do
+            local slot = bagSlots[i]
+            if slot and slot.btn and GameTooltip:IsOwned(slot.btn) then
+                if slot.def then
+                    showBagSlotTooltip(slot)
                 else
                     GameTooltip:Hide()
                 end

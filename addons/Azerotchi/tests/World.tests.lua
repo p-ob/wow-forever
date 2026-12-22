@@ -2184,11 +2184,10 @@ return function(T)
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-gather-2", 2575)
                 T.assertEqual(pet.stats and pet.stats.gathers or 0, 1, "succeeded gather increments gathers stat")
 
-                T.assertEqual(ns.WardrobeUI.GetPage(), 1, "starts on page 1")
-                ns.WardrobeUI.SetPage(2)
-                T.assertEqual(ns.WardrobeUI.GetPage(), 2, "navigates to page 2 for 10 casual cosmetics (5/view)")
-                ns.WardrobeUI.SetPage(99)
-                T.assertEqual(ns.WardrobeUI.GetPage(), 2, "clamps page to max page")
+                -- Bag grid renders unlocked casual cosmetics cleanly (#354)
+                local wfGrid = _G.AzerotchiWardrobeFrame
+                T.assertNotNil(wfGrid and wfGrid._bagSlots, "WardrobeUI creates bag inventory grid")
+                T.assertEqual(#wfGrid._bagSlots, 25, "5x5 bag grid has 25 slots")
 
                 -- Unequip clears cosmetic cleanly
                 T.assertTrue(ns.Store.SetEquippedCosmetic(nil, pet), "can unequip cosmetic")
@@ -2442,17 +2441,21 @@ return function(T)
                 ns.Store.UnlockMilestone("salty_sidekick", pet, 2100)
                 T.assertFalse(ns.Store.SetEquippedCombatCosmetic("angler_hat", pet), "casual-only cosmetic rejected for combat slot")
 
-                -- WardrobeUI mode switching via icon toggle buttons & scrolling
+                -- WardrobeUI Paperdoll slot switching & bag grid filtering (#354)
                 ns.WardrobeUI.Show()
                 local wf = _G.AzerotchiWardrobeFrame
-                T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "WardrobeUI defaults to casual mode")
-                wf._combatIconBtn.scripts.OnClick(wf._combatIconBtn)
-                T.assertEqual(ns.WardrobeUI.GetMode(), "combat", "combat icon button switches to combat mode")
-                ns.WardrobeUI.SetScrollOffset(99)
-                T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 7, "combat list (12 items - 5 visible) clamps scroll offset to 7")
-                wf._casualIconBtn.scripts.OnClick(wf._casualIconBtn)
-                T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "casual icon button switches back to casual mode")
-                T.assertEqual(ns.WardrobeUI.GetScrollOffset(), 0, "mode switch resets scroll offset to 0")
+                T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "WardrobeUI defaults to casual slot")
+                wf._combatIconBtn.scripts.OnClick(wf._combatIconBtn, "LeftButton")
+                T.assertEqual(ns.WardrobeUI.GetMode(), "combat", "clicking Combat paperdoll slot switches to combat mode")
+                wf._casualIconBtn.scripts.OnClick(wf._casualIconBtn, "LeftButton")
+                T.assertEqual(ns.WardrobeUI.GetMode(), "casual", "clicking Casual paperdoll slot switches back to casual mode")
+                -- Clicking an owned bag slot equips it; clicking again unequips it
+                local firstOwned = wf._bagSlots[1]
+                T.assertNotNil(firstOwned and firstOwned.def, "unlocked casual item appears in bag grid slot 1")
+                firstOwned.btn.scripts.OnClick(firstOwned.btn)
+                T.assertEqual(ns.Store.GetEquippedCosmetic(pet), firstOwned.def.cosmetic.id, "clicking bag slot equips item")
+                firstOwned.btn.scripts.OnClick(firstOwned.btn)
+                T.assertEqual(ns.Store.GetEquippedCosmetic(pet), nil, "clicking equipped bag slot unequips item")
             end,
         },
         {
@@ -2883,25 +2886,20 @@ return function(T)
                 local jf = _G.AzerotchiJournalFrame
                 T.assertTrue(string.find(jf._subFS.text or "", "150,000 XP", 1, true) ~= nil, "JournalUI header displays Adult lifetime XP")
 
-                -- WardrobeUI tints unlocked Legendary row title & icon socket border with Legendary orange
+                -- WardrobeUI bag grid places unlocked Legendary item first with Legendary orange border (#354)
                 ns.WardrobeUI.Show()
                 local wf = _G.AzerotchiWardrobeFrame
-                local foundLegendRow = false
-                for offset = 0, 12 do
-                    ns.WardrobeUI.SetScrollOffset(offset)
-                    for r = 1, #wf._rows do
-                        local row = wf._rows[r]
-                        if row.def and row.def.id == "living_legend" then
-                            foundLegendRow = true
-                            T.assertTrue(string.find(row.nameFS.text or "", "ffff8000", 1, true) ~= nil, "WardrobeUI tints Legendary cosmetic title orange")
-                            T.assertEqual(row.iconSocketBorder.color[1], 1.0, "WardrobeUI tints Legendary icon socket border R=1.0")
-                            T.assertEqual(row.iconSocketBorder.color[2], 0.5, "WardrobeUI tints Legendary icon socket border G=0.5")
-                            break
-                        end
+                local foundLegendSlot = false
+                for s = 1, #wf._bagSlots do
+                    local slot = wf._bagSlots[s]
+                    if slot.def and slot.def.id == "living_legend" then
+                        foundLegendSlot = true
+                        T.assertEqual(slot.border.color[1], 1.0, "WardrobeUI tints Legendary bag slot border R=1.0")
+                        T.assertEqual(slot.border.color[2], 0.5, "WardrobeUI tints Legendary bag slot border G=0.5")
+                        break
                     end
-                    if foundLegendRow then break end
                 end
-                T.assertTrue(foundLegendRow, "Living Legend row visible in WardrobeUI")
+                T.assertTrue(foundLegendSlot, "Living Legend unlocked item visible in WardrobeUI bag grid")
 
                 -- Regression (#336 review): crossing prestige XP thresholds via gameplay handlers
                 -- (boss kill awardGrowth & passive Store.TickActivePet) unlocks milestones immediately
@@ -3329,6 +3327,17 @@ return function(T)
                 T.assertTrue(string.find(hf._countFS.text or "", "0 entries", 1, true) ~= nil, "Hub header count updates on ClearLog")
                 ns.Store.AddLog(pet, "world", "Test log entry", "Testing", 50030)
                 T.assertTrue(string.find(hf._countFS.text or "", "1 entry", 1, true) ~= nil, "Hub header count updates on AddLog")
+
+                -- Combat Wardrobe preview hides worn cosmetic when Combat is None/unmatched even if Casual has a hat equipped
+                ns.Store.UnlockMilestone(ns.Milestones.GetByCosmetic("dungeon_crown").id, pet, 50040)
+                ns.Store.SetEquippedCosmetic("dungeon_crown", pet)
+                ns.Store.SetEquippedCombatCosmetic("none", pet)
+                ns.HubUI.Show("wardrobe")
+                ns.WardrobeUI.SetMode("casual")
+                local wf = _G.AzerotchiWardrobeFrame
+                T.assertTrue(wf._previewCosTex.shown, "Casual preview shows equipped casual cosmetic")
+                ns.WardrobeUI.SetMode("combat")
+                T.assertFalse(wf._previewCosTex.shown, "Combat preview hides cosmetic when Combat is None (no fallback to Casual)")
             end,
         },
     })
