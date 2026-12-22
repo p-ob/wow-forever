@@ -520,6 +520,7 @@ AzerotchiDB = nil
 ---@class AzerotchiThemeUIModule
 ---@field PALETTE table<string, number[]>
 ---@field ApplyVerticalGradient fun(tex: any, topCol: number[], botCol: number[])
+---@field SetCardFill fun(tex: any, r: number, g: number, b: number, a?: number)
 ---@field ApplyPanelChrome fun(frame: any, opts?: { headerHeight?: number, rivets?: boolean }): any?
 ---@field ApplyCardChrome fun(card: any, isMystery?: boolean): any, any
 ---@field CreateCloseButton fun(parent: any, headerAnchor: any, onClose: fun()): any

@@ -328,9 +328,9 @@ function BackdropUI.Refresh()
         if pet then
             local pTex, pu1, pu2, pv1, pv2
             if pet.stage == "egg" then
-                pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetEggTexCoords(pet.species, 0)
+                pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetEggTexCoords(pet.species, 1)
             else
-                pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetPetTexCoords(pet.species, pet.stage == "adult" and "adult" or "baby", "idle", 0, false)
+                pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetPetTexCoords(pet.species, pet.stage == "adult" and "adult" or "baby", "idle", 1, false)
             end
             if pTex then
                 shellPreviewPetTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")

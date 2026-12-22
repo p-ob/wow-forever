@@ -561,7 +561,7 @@ function AdoptionUI.Refresh()
                 row.titleFS:SetText("|cff8c8c8c" .. item.title .. "|r")
                 row.subFS:SetText("|cff9d8c78" .. item.subtitle .. "|r")
                 row.badge:SetText("|cffff6b6bLocked|r")
-                row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.76)
+                ns.ThemeUI.SetCardFill(row.bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.76)
                 if isSelected then
                     row.border:SetColorTexture(0.76, 0.42, 0.36, 0.95)
                 else
@@ -588,7 +588,7 @@ function AdoptionUI.Refresh()
 
                 if item.isMystery then
                     row.badge:SetText("|cffc2a6ffRandom|r")
-                    row.bg:SetColorTexture(P.cardMysteryBg[1], P.cardMysteryBg[2], P.cardMysteryBg[3], P.cardMysteryBg[4])
+                    ns.ThemeUI.SetCardFill(row.bg, P.cardMysteryBg[1], P.cardMysteryBg[2], P.cardMysteryBg[3], P.cardMysteryBg[4])
                     if isSelected then
                         row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
                     else
@@ -604,10 +604,10 @@ function AdoptionUI.Refresh()
                         row.badge:SetText(raceColor .. item.raceLabel .. "|r")
                     end
                     if isSelected then
-                        row.bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+                        ns.ThemeUI.SetCardFill(row.bg, P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
                         row.border:SetColorTexture(0.95, 0.80, 0.34, 1.0)
                     else
-                        row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+                        ns.ThemeUI.SetCardFill(row.bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
                         row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], P.bronzeSubtle[4])
                     end
                 end

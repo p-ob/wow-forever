@@ -68,6 +68,24 @@ function ThemeUI.ApplyVerticalGradient(tex, topCol, botCol)
     end
 end
 
+---Recolors a gradient-backed card texture cleanly with a white base + subtle vertical 3D sheen (#425).
+---@param tex any
+---@param r number
+---@param g number
+---@param b number
+---@param a? number
+function ThemeUI.SetCardFill(tex, r, g, b, a)
+    if not tex then
+        return
+    end
+    local alpha = a or 1
+    ThemeUI.ApplyVerticalGradient(
+        tex,
+        { math.min(1, r * 1.18), math.min(1, g * 1.18), math.min(1, b * 1.18), alpha },
+        { r * 0.78, g * 0.78, b * 0.78, alpha }
+    )
+end
+
 ---@param btn any
 ---@param bg any
 local function applyPushedFeedback(btn, bg)

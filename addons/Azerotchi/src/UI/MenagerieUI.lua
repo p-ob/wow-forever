@@ -938,7 +938,7 @@ function MenagerieUI.Refresh()
         activeDaycareBtn:Show()
         activeEmptyFS:Hide()
         if activeCard and activeCard._bg and activeCard._border then
-            activeCard._bg:SetColorTexture(P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
+            ns.ThemeUI.SetCardFill(activeCard._bg, P.cardActiveBg[1], P.cardActiveBg[2], P.cardActiveBg[3], P.cardActiveBg[4])
             activeCard._border:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.95)
         end
     else
@@ -951,7 +951,7 @@ function MenagerieUI.Refresh()
         activeDaycareBtn:Hide()
         activeEmptyFS:Show()
         if activeCard and activeCard._bg and activeCard._border then
-            activeCard._bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.72)
+            ns.ThemeUI.SetCardFill(activeCard._bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.72)
             activeCard._border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.75)
         end
     end
@@ -992,7 +992,7 @@ function MenagerieUI.Refresh()
                 row.releaseBtn:Show()
                 row.logBtn:ClearAllPoints()
                 row.logBtn:SetPoint("RIGHT", row.releaseBtn, "LEFT", -4, 0)
-                row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
+                ns.ThemeUI.SetCardFill(row.bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], P.cardBg[4])
                 row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], P.bronzeSubtle[4])
             else
                 local altName = shortCharName(pet.ownerChar)
@@ -1004,7 +1004,7 @@ function MenagerieUI.Refresh()
                 row.releaseBtn:Hide()
                 row.logBtn:ClearAllPoints()
                 row.logBtn:SetPoint("RIGHT", row.frame, "RIGHT", -8, 0)
-                row.bg:SetColorTexture(P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.72)
+                ns.ThemeUI.SetCardFill(row.bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.72)
                 row.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.65)
             end
 
