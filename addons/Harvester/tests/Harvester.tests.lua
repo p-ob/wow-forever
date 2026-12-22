@@ -364,6 +364,12 @@ local function loadHarvester(overrides)
         end
         return false
     end
+    _G.UnitOnTaxi = function(unit)
+        if unit == "player" then
+            return state.onTaxi == true
+        end
+        return false
+    end
     _G.GetProfessions = function()
         local ids = {}
         for i = 1, #state.profs do
@@ -917,6 +923,12 @@ return function(T)
                 T.assertFalse(ns.Store.CheckProximityVisits(1429, 0.545, 0.50), "ghost does not mark nodes visited on corpse run")
                 T.assertFalse(ns.Store.IsVisited(nearNode.id), "node remains unvisited while player is a ghost")
                 state.isGhost = false
+
+                -- Flying over a node on a flight path does not mark it visited
+                state.onTaxi = true
+                T.assertFalse(ns.Store.CheckProximityVisits(1429, 0.545, 0.50), "flight path does not mark nodes visited")
+                T.assertFalse(ns.Store.IsVisited(nearNode.id), "node remains unvisited while player is on a flight path")
+                state.onTaxi = false
 
                 -- Walking within 25 yd marks it visited and hides its pin
                 local changed = ns.Store.CheckProximityVisits(1429, 0.545, 0.50)
@@ -1982,6 +1994,17 @@ return function(T)
                 state.isGhost = false
                 ns.Vision.OnGhostStateChanged()
                 T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "resurrecting from ghost brings proximity ring back online")
+
+                -- Flight path (taxi) pauses/hides proximity ring without burning cooldowns, and resumes on landing
+                state.onTaxi = true
+                ns.Vision.OnTaxiStateChanged()
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), false, "boarding a flight path hides proximity ring")
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alerts suppressed while player is on a flight path")
+
+                state.now = state.now + 5
+                state.onTaxi = false
+                ns.Vision.OnTaxiStateChanged()
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "landing from a flight path brings proximity ring back online")
 
                 -- Slash commands configure alert range and toggle
                 ns.Commands.Handle("vision alert 120")

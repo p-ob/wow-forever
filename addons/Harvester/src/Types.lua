@@ -230,6 +230,7 @@ HarvesterCharDB = nil
 ---@field OnCombatStart fun()
 ---@field OnCombatEnd fun()
 ---@field OnGhostStateChanged fun()
+---@field OnTaxiStateChanged fun()
 ---@field HideCallout fun()
 ---@field HideProximityRing fun()
 ---@field Refresh fun()
