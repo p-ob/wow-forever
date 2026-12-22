@@ -3891,11 +3891,11 @@ return function(T)
                 T.assertEqual(pet.growthXP, 3000, "other player's tradeskill awards 0 XP")
                 T.assertEqual(#reactions, 0, "other player's tradeskill triggers no visual")
 
-                -- Secret / non-string payloads are safely ignored
+                -- Secret / non-string payloads are safely ignored (use a "^You " payload so removing the secret guard fails)
                 ns.Hooks.HandleTradeskillMessage(nil, 98001)
                 ns.Hooks.HandleTradeskillMessage(12345, 98001)
-                _G.issecretvalue = function(v) return v == "SECRET_CRAFT" end
-                ns.Hooks.HandleTradeskillMessage("SECRET_CRAFT", 98002)
+                _G.issecretvalue = function(v) return v == "You create [Secret Bandage]." end
+                ns.Hooks.HandleTradeskillMessage("You create [Secret Bandage].", 98002)
                 _G.issecretvalue = nil
                 T.assertEqual(pet.growthXP, 3000, "secret/non-string tradeskill payloads award 0 XP")
 
