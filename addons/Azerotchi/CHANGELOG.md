@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Spell-ID Aura Detection:** Switched campfire/bonfire, food/drink, slow-fall/glide, and fall-immunity buff detection to canonical WoW: Forever (`1.60.1.71542`) numeric `spellId` tables (including *Welcoming Campfire*, *Camp Benefits*, *Walk on Air*, and Classic/Forever *Ice Block*), reducing reliance on fragile English substring matching.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

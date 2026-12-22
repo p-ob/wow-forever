@@ -2,6 +2,8 @@
 # Refresh on a fresh clone with: .\scripts\query-api.ps1 -Update
 docs/api.json
 types/WowForeverAPI.lua
+# Optional large DB2 table (downloaded locally via .\scripts\query-spells.ps1 -Update -IncludeEffects)
+docs/db2/SpellEffect.csv
 
 # Local dev junctions for embedded shared libraries (created by scripts/install.ps1)
 addons/*/src/Libs/

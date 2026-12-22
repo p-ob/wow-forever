@@ -67,6 +67,25 @@ Use `scripts/query-api.ps1` to look up exact WoW: Forever APIs offline:
 .\scripts\query-api.ps1 -Update
 ```
 
+### Offline Spell DB2 Reference (`docs/db2/SpellName.csv` & `scripts/query-spells.ps1`)
+
+The repository also commits a lightweight WoW: Forever (`wowf`) `SpellName` DB2 CSV exported from [Wago.tools](https://wago.tools/db2) (`docs/db2/SpellName.csv`, with build/date provenance in `docs/db2/metadata.json`) so addons can match buffs, debuffs, and spells by canonical numeric `spellId` instead of fragile localized string-contains checks:
+
+```powershell
+# Show committed DB2 build, interface, snapshot date, and row count
+.\scripts\query-spells.ps1 -Meta
+
+# Search WoW: Forever spells offline by name or regex
+.\scripts\query-spells.ps1 -Search "Campfire"
+.\scripts\query-spells.ps1 -Search "^(Food|Drink)$" -Regex
+
+# Look up specific spell IDs
+.\scripts\query-spells.ps1 -Id 7353, 1229739, 1229741
+
+# Refresh docs/db2/SpellName.csv and docs/db2/metadata.json to the latest wowf build
+.\scripts\query-spells.ps1 -Update
+```
+
 ## Workspace Structure & Workflow
 
 - **Addons:** Each addon lives in `addons/<AddonName>/` with a `README.md` and `CHANGELOG.md` (Keep a Changelog format) at its root, runtime files inside `addons/<AddonName>/src/` (containing `<AddonName>.toc` with `## Interface: 16001`, `## Category: P-OB`, and `## IconTexture: Interface\AddOns\<AddonName>\icon.tga` copied from `assets/placeholder-icon.tga`), and unit tests inside `addons/<AddonName>/tests/**/*.tests.lua`. When creating or updating an addon, keep its `README.md`, `CHANGELOG.md` (under `## [Unreleased]`), and the root `README.md` Addons table up to date.
