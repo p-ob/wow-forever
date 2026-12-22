@@ -857,7 +857,15 @@ local function buildShellFrame()
         elseif shellPortal then
             if tumbleweedTex then tumbleweedTex:Hide() end
         else
-            -- Companion is out roaming: roll the tumbleweed across the empty shell (#375)
+            -- Companion is out roaming: revert any pet-only scene backdrop (e.g. "camp") to currentBackdrop
+            -- so we never show an empty campfire glow ring without a campfire, and roll the tumbleweed (#375)
+            if screenBgTex and currentBackdrop ~= displayedBackdrop then
+                displayedBackdrop = currentBackdrop
+                local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(currentBackdrop)
+                screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+                screenBgTex:SetTexCoord(u1, u2, v1, v2)
+                applyDayNightLighting(currentBackdrop)
+            end
             stepTumbleweed(dt)
         end
     end)
@@ -889,7 +897,7 @@ function ShellUI.SetBackdrop(backdropId)
         return
     end
     local snap = animator and animator:GetRenderSnapshot() or nil
-    local wantBg = (snap and snap.backdrop) or currentBackdrop
+    local wantBg = ((not roamHidden) and snap and snap.backdrop) or currentBackdrop
     displayedBackdrop = wantBg
     local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
     screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
