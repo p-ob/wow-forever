@@ -1154,7 +1154,11 @@ return function(T)
                 local innTex, _, _, _, _, innFilter = ns.Assets.GetBackdropTexCoords("inn")
                 T.assertEqual(innTex, ns.Assets.STORYBOOK_BACKDROPS.inn.texture, "migrated inn uses Storybook backdrop")
                 T.assertEqual(innFilter, "LINEAR", "migrated inn uses LINEAR filter")
+                -- Temporarily remove snow from STORYBOOK_BACKDROPS to exercise unmigrated backdrop fallback
+                local savedSnow = ns.Assets.STORYBOOK_BACKDROPS.snow
+                ns.Assets.STORYBOOK_BACKDROPS.snow = nil
                 local fbBgTex, _, _, _, _, fbBgFilter = ns.Assets.GetBackdropTexCoords("snow")
+                ns.Assets.STORYBOOK_BACKDROPS.snow = savedSnow
                 T.assertEqual(fbBgTex, ns.Assets.TEXTURES.backdrops, "unmigrated snow falls back to pixel backdrops")
                 T.assertEqual(fbBgFilter, "NEAREST", "unmigrated snow falls back to NEAREST filter")
 
@@ -1300,12 +1304,19 @@ return function(T)
                 T.assertTrue(rightX > 0, "right-facing Storybook gryphon crown shifts right")
                 T.assertEqual(leftX, -rightX, "left-facing Storybook gryphon crown mirrors anchor offset symmetrically")
 
-                -- Elwynn Forest & Tavern Hearth backdrops
-                for _, bgId in ipairs({ "forest", "inn" }) do
+                -- All 14 Storybook backdrops + 2x HiDPI Daycare Playpen resolve to LINEAR out of the box (Phase 2)
+                for bgId in pairs(ns.Assets.BACKDROP_CELLS) do
                     local bTex, _, _, _, _, bFilter = ns.Assets.GetBackdropTexCoords(bgId)
                     T.assertTrue(string.find(bTex, "Textures\\backdrops_storybook.tga", 1, true) ~= nil, bgId .. " resolves Storybook backdrops atlas")
                     T.assertEqual(bFilter, "LINEAR", bgId .. " uses LINEAR filtering")
                 end
+                local dcTex, dcU1, dcU2, dcV1, dcV2, dcFilter = ns.Assets.GetDaycarePlaypenTexCoords()
+                T.assertTrue(string.find(dcTex, "Textures\\daycare_playpen_storybook.tga", 1, true) ~= nil, "Daycare Playpen resolves Storybook 2x texture")
+                T.assertEqual(dcFilter, "LINEAR", "Daycare Playpen uses LINEAR filtering")
+                T.assertEqual(dcU1, 0, "Daycare Playpen u1")
+                T.assertEqual(dcU2, 448 / 512, "Daycare Playpen u2")
+                T.assertEqual(dcV1, 0, "Daycare Playpen v1")
+                T.assertEqual(dcV2, 1, "Daycare Playpen v2")
 
                 -- Mini Conqueror's Crown & Cozy Tavern Scarf across front/side/back views
                 for _, cosId in ipairs({ "dungeon_crown", "tavern_scarf" }) do

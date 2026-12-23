@@ -199,3 +199,41 @@ $atlas.Dispose()
 
 $kb = [Math]::Round((Get-Item -LiteralPath $outPath).Length / 1024.0, 1)
 Write-Host ("Packed {0} Storybook backdrop(s) [{1}] -> {2} ({3} KB, 4x4 of {4}px, {5}px clamped gutter)" -f $packed.Count, ($packed -join ", "), $outPath, $kb, $TileSize, $GutterPx) -ForegroundColor Green
+
+# Optional 2x HiDPI Daycare Playpen meadow (448x128 artwork inside 512x128 power-of-two RLE Type-10 TGA)
+$daycareMaster = Join-Path $srcDir "daycare_playpen_master.png"
+if (Test-Path -LiteralPath $daycareMaster -PathType Leaf) {
+    $dcOut = Join-Path (Join-Path (Split-Path -Parent $artDir) "src\Textures") "daycare_playpen_storybook.tga"
+    $dcSrc = [System.Drawing.Bitmap]::new($daycareMaster)
+    try {
+        $dcTex = [System.Drawing.Bitmap]::new(512, 128, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $gdc = [System.Drawing.Graphics]::FromImage($dcTex)
+        $gdc.Clear([System.Drawing.Color]::Transparent)
+        $gdc.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $gdc.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $gdc.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        # Aspect-fill crop to 448:128 (3.5:1) anchored slightly toward bottom so foreground meadow stays generous
+        $targetAsp = 448.0 / 128.0
+        $srcAsp = [double]$dcSrc.Width / [double]$dcSrc.Height
+        if ($srcAsp -gt $targetAsp) {
+            $cropW = [int][Math]::Round($dcSrc.Height * $targetAsp)
+            $cropRect = [System.Drawing.Rectangle]::new([int](($dcSrc.Width - $cropW) / 2), 0, $cropW, $dcSrc.Height)
+        } else {
+            $cropH = [int][Math]::Round($dcSrc.Width / $targetAsp)
+            $cropY = [int][Math]::Round(($dcSrc.Height - $cropH) * 0.40)
+            $cropRect = [System.Drawing.Rectangle]::new(0, $cropY, $dcSrc.Width, $cropH)
+        }
+        $gdc.DrawImage($dcSrc, [System.Drawing.Rectangle]::new(0, 0, 448, 128), $cropRect, [System.Drawing.GraphicsUnit]::Pixel)
+        # Replicate right edge column (x=447) into x=448..451 so LINEAR sampling at u2=448/512 never bleeds transparent!
+        for ($rx = 448; $rx -lt 452; $rx++) {
+            $gdc.DrawImage($dcTex, [System.Drawing.Rectangle]::new($rx, 0, 1, 128), [System.Drawing.Rectangle]::new(447, 0, 1, 128), [System.Drawing.GraphicsUnit]::Pixel)
+        }
+        $gdc.Dispose()
+        [StorybookBackdropPacker]::SaveTgaRle10($dcTex, $dcOut)
+        $dcTex.Dispose()
+        $dcKb = [Math]::Round((Get-Item -LiteralPath $dcOut).Length / 1024.0, 1)
+        Write-Host ("Packed Storybook Daycare Playpen -> {0} ({1} KB, 448x128 in 512x128 RLE-10)" -f $dcOut, $dcKb) -ForegroundColor Green
+    } finally {
+        $dcSrc.Dispose()
+    }
+}
