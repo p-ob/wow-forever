@@ -197,7 +197,7 @@ if (-not $SkipStatic) {
     }
     $preFilterRegex = [regex]::new(
         'UNIT_HEALTH_FREQUENT|table\.unpack|\bgoto\s+[A-Za-z_]|GetSpellInfo|GetContainerItemInfo|UnitAura|WOW_PROJECT_MAINLINE',
-        [System.Text.RegularExpressions.RegexOptions]::Compiled
+        [System.Text.RegularExpressions.RegexOptions]::Compiled -bor [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
     )
     $scanFailures = 0
     foreach ($f in $luaFiles) {
