@@ -317,8 +317,8 @@ Assets.REACTIONS = {
         priority = 26,
         backdrop = "underwater",
         overlayMode = "worn",
-        overlayX = 7,
-        overlayY = 6,
+        overlayX = 6,
+        overlayY = 13,
         overlaySize = 30,
         tint = { 0.82, 0.96, 1.0 },
     },
@@ -737,7 +737,7 @@ Assets.WORN_HEAD_ANCHORS = {
         walk_side = { dx = 0, dy = -3, scale = 0.85 },
         sit_side = { dx = 0, dy = -4, scale = 0.85 },
         work_side = { dx = 0, dy = -3, scale = 0.85 },
-        fly_side = { dx = 0, dy = -2, scale = 0.85 },
+        fly_side = { dx = 0, dy = 0, scale = 0.85 },
     },
 }
 
