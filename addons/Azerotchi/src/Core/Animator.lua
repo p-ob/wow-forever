@@ -379,9 +379,13 @@ function Animator.Create(opts)
                         activeOverlayId = cosDef.id
                         ovTex, ou1, ou2, ov1, ov2, ovFilter = cTex, cu1, cu2, cv1, cv2, (cFilter or "NEAREST")
                         overlayMode = "worn"
-                        overlayX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
-                        overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
-                        overlaySize = cosDef.overlaySize
+                        if ns.Assets.GetCosmeticPlacement then
+                            overlayX, overlayY, overlaySize = ns.Assets.GetCosmeticPlacement(cosDef, isSideRow)
+                        else
+                            overlayX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
+                            overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
+                            overlaySize = cosDef.overlaySize
+                        end
                         appliedCombatCosmetic = true
                     end
                 end
@@ -440,9 +444,13 @@ function Animator.Create(opts)
                 if cTex then
                     cosmeticId = cosDef.id
                     cosTex, cu1, cu2, cv1, cv2, cosFilter = cTex, uA, uB, vA, vB, (cFilter or "NEAREST")
-                    cosmeticX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
-                    cosmeticY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
-                    cosmeticSize = cosDef.overlaySize
+                    if ns.Assets.GetCosmeticPlacement then
+                        cosmeticX, cosmeticY, cosmeticSize = ns.Assets.GetCosmeticPlacement(cosDef, isSideRow)
+                    else
+                        cosmeticX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
+                        cosmeticY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
+                        cosmeticSize = cosDef.overlaySize
+                    end
                     if ns.Assets.GetWornHeadAnchor then
                         -- Neckwear (tavern_scarf) should not inherit tall-head species headwear offsets (e.g. Murloc dorsal fin, #414)
                         local anchorSpecies = (cosDef.id == "tavern_scarf") and nil or self.species

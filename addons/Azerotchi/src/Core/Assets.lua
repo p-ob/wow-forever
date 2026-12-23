@@ -42,11 +42,135 @@ Assets.TEXTURES = {
 -- LINEAR filtering and bleed-free UV gutter insets when settings.artStyle == "storybook";
 -- any unmigrated asset falls back automatically to its classic pixel texture + NEAREST.
 ---@type table<AzerotchiSpeciesId, AzerotchiStorybookPetEntry>
-Assets.STORYBOOK_PETS = {}
+Assets.STORYBOOK_PETS = {
+    gryphon = {
+        texture = SPECIES_ROOT .. "gryphon\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+        absoluteAnchors = true,
+        stageHeadAnchor = {
+            baby = {
+                front = { dx = 0, dy = -12, scale = 0.85, absolute = true },
+                sleep = { dx = 1, dy = -23, scale = 0.85, absolute = true },
+                walk_side = { dx = 6, dy = -10, scale = 0.85, absolute = true },
+                sit_side = { dx = 6, dy = -14, scale = 0.85, absolute = true },
+                work_side = { dx = 7, dy = -12, scale = 0.85, absolute = true },
+                fly_side = { dx = 5, dy = -5, scale = 0.85, absolute = true },
+            },
+            adult = {
+                front = { dx = 0, dy = -6, scale = 1, absolute = true },
+                sleep = { dx = 1, dy = -18, scale = 1, absolute = true },
+                walk_side = { dx = 8, dy = -4, scale = 1, absolute = true },
+                sit_side = { dx = 7, dy = -9, scale = 1, absolute = true },
+                work_side = { dx = 9, dy = -6, scale = 1, absolute = true },
+                fly_side = { dx = 7, dy = 2, scale = 1, absolute = true },
+            },
+        },
+        frameHeadBob = {
+            baby = {
+                idle = { { 0, 0 }, { 2, 0 }, { 1, 0 }, { 0, 0 } },
+                happy = { { -1, 0 }, { 3, 0 }, { 6, 0 }, { 3, 0 } },
+                eat = { { 0, 0 }, { -2, 1 }, { 0, 0 }, { -2, 1 } },
+                sleep = { { 0, 0 }, { 0, 0 }, { -1, 0 }, { -1, 0 } },
+                scared = { { -2, -2 }, { -2, 2 }, { -2, -2 }, { -2, 2 } },
+                grumpy = { { -1, -1 }, { -1, -1 }, { -2, -1 }, { -1, -1 } },
+                walk = { { 0, -1 }, { 2, 0 }, { 0, 1 }, { 2, 0 } },
+                emote = { { 0, 0 }, { 2, -2 }, { 1, 0 }, { 2, 2 } },
+                work_side = { { 0, 0 }, { -3, 1 }, { 0, 0 }, { -3, 1 } },
+                walk_side = { { 0, 0 }, { 2, 0 }, { 0, 0 }, { 2, 0 } },
+                sit_side = { { 0, 0 }, { 0, 0 }, { -1, 0 }, { 0, 0 } },
+                fly_side = { { 0, 0 }, { 3, -1 }, { 0, 0 }, { -2, 1 } },
+                idle_back = { { 0, 0 }, { 1, 0 }, { 0, 0 }, { 1, 0 } },
+                dance = { { 0, 0 }, { 3, -4 }, { 1, 0 }, { 3, 4 } },
+                death = { { -1, 0 }, { -3, 4 }, { -10, 8 }, { -16, 8 } },
+                spirit = { { 2, 0 }, { 4, 0 }, { 4, 0 }, { 2, 0 } },
+                idle_look = { { 0, 0 }, { 0, -3 }, { 0, 3 }, { 0, 0 } },
+                idle_stretch = { { 0, 0 }, { 2, 0 }, { 1, 0 }, { 0, 0 } },
+                idle_fidget = { { 0, 0 }, { -1, -1 }, { 3, 1 }, { 0, 0 } },
+                idle_groom = { { 0, 0 }, { -3, 1 }, { -3, -1 }, { 0, 0 } },
+            },
+            adult = {
+                idle = { { 0, 0 }, { 2, 0 }, { 2, 0 }, { 0, 0 } },
+                happy = { { -1, 0 }, { 4, 0 }, { 7, 0 }, { 3, 0 } },
+                eat = { { 0, 0 }, { -3, 2 }, { 0, -1 }, { -3, 2 } },
+                sleep = { { 0, 0 }, { 0, 0 }, { -2, 0 }, { -1, 0 } },
+                scared = { { -2, -3 }, { -2, 3 }, { -2, -3 }, { -2, 3 } },
+                grumpy = { { -1, -1 }, { -1, -1 }, { -2, -1 }, { -1, -1 } },
+                walk = { { 0, -1 }, { 2, 0 }, { 0, 1 }, { 2, 0 } },
+                emote = { { 0, 0 }, { 3, -2 }, { 1, 0 }, { 3, 2 } },
+                work_side = { { 0, 0 }, { -3, 1 }, { 0, 0 }, { -3, 1 } },
+                walk_side = { { 0, 0 }, { 2, 0 }, { 0, 0 }, { 2, 0 } },
+                sit_side = { { 0, 0 }, { 0, 0 }, { -1, 0 }, { 0, 0 } },
+                fly_side = { { 0, 0 }, { 3, -1 }, { 0, 0 }, { -3, 2 } },
+                idle_back = { { 0, 0 }, { 1, 0 }, { 0, 0 }, { 1, 0 } },
+                dance = { { 1, 0 }, { 4, -5 }, { 2, 0 }, { 4, 5 } },
+                death = { { -1, 0 }, { -4, 5 }, { -12, 10 }, { -19, 9 } },
+                spirit = { { 2, 0 }, { 4, 0 }, { 4, 0 }, { 2, 0 } },
+                idle_look = { { 0, 0 }, { 0, -4 }, { 0, 4 }, { 0, 0 } },
+                idle_stretch = { { 0, 0 }, { 2, 0 }, { 1, 0 }, { 0, 0 } },
+                idle_fidget = { { 0, 0 }, { -2, -1 }, { 3, 1 }, { 0, 0 } },
+                idle_groom = { { 0, 0 }, { -3, 1 }, { -3, -1 }, { 0, 0 } },
+            },
+        },
+    },
+}
 ---@type table<AzerotchiBackdropId, AzerotchiStorybookBackdropEntry>
-Assets.STORYBOOK_BACKDROPS = {}
+Assets.STORYBOOK_BACKDROPS = {
+    forest = {
+        texture = TEX_ROOT .. "backdrops_storybook.tga",
+        col = 0,
+        row = 0,
+        cols = 4,
+        rows = 4,
+        texWidth = 1024,
+        texHeight = 1024,
+        gutterPx = 2,
+    },
+    inn = {
+        texture = TEX_ROOT .. "backdrops_storybook.tga",
+        col = 1,
+        row = 0,
+        cols = 4,
+        rows = 4,
+        texWidth = 1024,
+        texHeight = 1024,
+        gutterPx = 2,
+    },
+}
 ---@type table<AzerotchiCosmeticId, AzerotchiStorybookCosmeticEntry>
-Assets.STORYBOOK_COSMETICS = {}
+Assets.STORYBOOK_COSMETICS = {
+    dungeon_crown = {
+        texture = TEX_ROOT .. "cosmetics_storybook.tga",
+        cell = 0,
+        sideCell = 1,
+        backCell = 2,
+        cols = 4,
+        rows = 16,
+        cellWidth = 64,
+        cellHeight = 64,
+        gutterPx = 2,
+        overlaySize = 28,
+    },
+    tavern_scarf = {
+        texture = TEX_ROOT .. "cosmetics_storybook.tga",
+        cell = 4,
+        sideCell = 5,
+        backCell = 6,
+        cols = 4,
+        rows = 16,
+        cellWidth = 64,
+        cellHeight = 64,
+        gutterPx = 2,
+        overlayX = 0,
+        overlayY = -16,
+        sideOverlayX = 4,
+        sideOverlayY = -13,
+        overlaySize = 26,
+    },
+}
 ---@type table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>
 Assets.STORYBOOK_EGGS = {}
 ---@type table<AzerotchiOverlayId, AzerotchiStorybookOverlayEntry>
@@ -1116,6 +1240,29 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
         u1, u2 = u2, u1
     end
     return Assets.TEXTURES.cosmetics, u1, u2, row / 16, (row + 1) / 16, "NEAREST"
+end
+
+---Returns base (overlayX, overlayY, overlaySize) for a wearable cosmetic, honoring
+---optional Storybook placement overrides when artStyle == "storybook" (#461).
+---@param cosDef AzerotchiCosmeticDef
+---@param isSide? boolean
+---@return number x
+---@return number y
+---@return number? size
+function Assets.GetCosmeticPlacement(cosDef, isSide)
+    local sb = (Assets.IsStorybookEnabled() and cosDef and cosDef.id) and Assets.STORYBOOK_COSMETICS[cosDef.id] or nil
+    if isSide then
+        local sx = (sb and sb.sideOverlayX ~= nil) and sb.sideOverlayX or (cosDef.sideOverlayX or 2)
+        local sy = (sb and sb.sideOverlayY ~= nil) and sb.sideOverlayY
+            or (sb and sb.overlayY ~= nil) and sb.overlayY
+            or (cosDef.sideOverlayY or cosDef.overlayY or 0)
+        local sz = (sb and sb.overlaySize ~= nil) and sb.overlaySize or cosDef.overlaySize
+        return sx, sy, sz
+    end
+    local fx = (sb and sb.overlayX ~= nil) and sb.overlayX or (cosDef.overlayX or 0)
+    local fy = (sb and sb.overlayY ~= nil) and sb.overlayY or (cosDef.overlayY or 0)
+    local fz = (sb and sb.overlaySize ~= nil) and sb.overlaySize or cosDef.overlaySize
+    return fx, fy, fz
 end
 
 -- Dedicated 1024x512 (16 cols x 8 rows of 64x64) bespoke pixel-art icon atlas for achievement-only milestones (#451).

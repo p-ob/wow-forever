@@ -692,9 +692,10 @@ function Render-CutoutCell(
 
         $st = $g.Save()
         if ([Math]::Abs($bodyAngleDeg) -gt 0.01) {
-            $g.TranslateTransform($bx, $fy)
+            $rotPivotY = $fy - 28.0 * $s
+            $g.TranslateTransform($bx, $rotPivotY)
             $g.RotateTransform($bodyAngleDeg)
-            $g.TranslateTransform(-$bx, -$fy)
+            $g.TranslateTransform(-$bx, -$rotPivotY)
         }
 
         if ($kit.ContainsKey("WingR")) {
@@ -867,10 +868,11 @@ function Render-CutoutCell(
             $pt = & $drawFront "HeadHappy" $dx 0.0 $hop $tlt 0.0 $wg 1.0 1.03
         }
         "death" {
-            $ang = @(0.0, 26.0, 62.0, 86.0)[$f]
-            $dy  = @(0.0, 4.0, 12.0, 18.0)[$f]
+            $ang = @(0.0, 28.0, 62.0, 86.0)[$f]
+            $dx  = @(0.0, -5.0, -10.0, -14.0)[$f]
+            $dy  = @(0.0,  2.0,   4.0,   6.0)[$f]
             $hk  = if ($f -ge 2) { "HeadBlink" } else { "HeadScared" }
-            $pt = & $drawFront $hk 0.0 $dy 0.0 0.0 0.0 -10.0 1.0 0.96 $ang
+            $pt = & $drawFront $hk $dx $dy 0.0 0.0 0.0 -10.0 1.0 0.96 $ang
         }
         "spirit" {
             $bob = @(-4.0, -8.0, -8.0, -4.0)[$f]
@@ -1052,7 +1054,15 @@ function Bake-SpeciesSheet(
         stageHeadAnchor = $stageHeadAnchor
         frameHeadBob    = $frameHeadBob
     }
-    $anchorsJsonPath = Join-Path $outDir "storybook_anchors.json"
+    $anchorDir = if ($outDir -match '[\\/]src[\\/]Species[\\/]') {
+        Join-Path $PSScriptRoot "rigs"
+    } else {
+        $outDir
+    }
+    if (-not (Test-Path -LiteralPath $anchorDir)) {
+        New-Item -ItemType Directory -Path $anchorDir -Force | Out-Null
+    }
+    $anchorsJsonPath = Join-Path $anchorDir "${speciesId}_storybook_anchors.json"
     [System.IO.File]::WriteAllText($anchorsJsonPath, ($anchorsObj | ConvertTo-Json -Depth 8), [System.Text.UTF8Encoding]::new($false))
 
     # Build a ready-to-paste Lua table snippet for Assets.STORYBOOK_PETS.<species>
@@ -1088,7 +1098,7 @@ function Bake-SpeciesSheet(
     }
     [void]$sb.AppendLine("    },")
     [void]$sb.AppendLine("}")
-    $anchorsLuaPath = Join-Path $outDir "storybook_anchors.lua"
+    $anchorsLuaPath = Join-Path $anchorDir "${speciesId}_storybook_anchors.lua.txt"
     [System.IO.File]::WriteAllText($anchorsLuaPath, $sb.ToString(), [System.Text.UTF8Encoding]::new($false))
 
     $guttersClean = [StorybookCutoutBaker]::VerifyCellGuttersTransparent($sheet, $cols, $rows, $cellSize, $gutterPx)
