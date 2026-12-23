@@ -1282,7 +1282,10 @@ Milestones.CATALOG = {
         iconOverlay = "sparkle",
     },
 
-    -- ===== Hidden 1-60 Surprises & Rare Easter Eggs (#429) =====
+    -- =========================================================================
+    -- SPOILERS BELOW: Hidden 1-60 Surprises & Rare Easter Eggs (#429)
+    -- Look away if you'd rather discover these organically in-game!
+    -- =========================================================================
     {
         id = "bouncy_companion",
         name = "Hop Along",
