@@ -264,11 +264,17 @@ local function updatePlaypenActorVisual(actor)
                 frameBobY = dy or 0
                 frameShiftX = dx or 0
             end
-            local baseX = isSide and (cDef.sideOverlayX or 4) or (cDef.overlayX or 0)
-            local baseY = isSide and (cDef.sideOverlayY or cDef.overlayY or 16) or (cDef.overlayY or 16)
+            local baseX, baseY, baseSize
+            if ns.Assets.GetCosmeticPlacement then
+                baseX, baseY, baseSize = ns.Assets.GetCosmeticPlacement(cDef, isSide)
+            else
+                baseX = isSide and (cDef.sideOverlayX or 4) or (cDef.overlayX or 0)
+                baseY = isSide and (cDef.sideOverlayY or cDef.overlayY or 16) or (cDef.overlayY or 16)
+                baseSize = cDef.overlaySize
+            end
             local rawX = baseX + anchor.dx + frameShiftX
             local rawY = baseY + anchor.dy + frameBobY
-            local rawSize = (cDef.overlaySize or 30) * anchor.scale
+            local rawSize = (baseSize or 30) * anchor.scale
             local sz = math.max(12, math.floor(rawSize * playpenScale + 0.5))
             local ox = math.floor(rawX * playpenScale + 0.5)
             if flipX then ox = -ox end

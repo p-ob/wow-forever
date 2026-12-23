@@ -72,10 +72,10 @@ if (Test-Path -LiteralPath $p1bPath -PathType Leaf) {
         }
         $packed += "dungeon_crown(0,1,2)"
 
-        # Row 1: tavern_scarf (front=4, side=5, back=6) — compact & bottom-aligned in cell so overlayY=-4 wraps snugly around neck/chest
+        # Row 1: tavern_scarf (front=4, side=5, back=6) — centered cleanly in cell; placement offset lives in Assets.STORYBOOK_COSMETICS
         for ($i = 0; $i -lt 3; $i++) {
             $part = [StorybookCutoutBaker]::ExtractMagentaCell($src, $i, 1, 3, 2, 6)
-            try { Stamp-CosmeticCell $part (4 + $i) 0.64 0.94 } finally { $part.Dispose() }
+            try { Stamp-CosmeticCell $part (4 + $i) 0.80 0.50 } finally { $part.Dispose() }
         }
         $packed += "tavern_scarf(4,5,6)"
     } finally {

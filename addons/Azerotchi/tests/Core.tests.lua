@@ -1276,9 +1276,15 @@ return function(T)
                 T.assertEqual(gFilter, "LINEAR", "gryphon uses LINEAR filtering")
 
                 local gBabyAnchor = ns.Assets.GetWornHeadAnchor("baby", "idle", "gryphon")
-                T.assertEqual(gBabyAnchor.dy, -7, "gryphon baby front head anchor dy")
+                T.assertEqual(gBabyAnchor.dy, -12, "gryphon baby front head anchor dy")
                 local gSleepAnchor = ns.Assets.GetWornHeadAnchor("adult", "sleep", "gryphon")
-                T.assertEqual(gSleepAnchor.dy, -13, "gryphon adult sleep anchor uses absolute baked offset")
+                T.assertEqual(gSleepAnchor.dy, -18, "gryphon adult sleep anchor uses absolute baked offset")
+
+                local scarfDef = ns.Milestones.GetCosmeticDef("tavern_scarf")
+                local sx, sy, ssz = ns.Assets.GetCosmeticPlacement(scarfDef, false)
+                T.assertEqual(sx, 0, "Storybook tavern_scarf front overlayX")
+                T.assertEqual(sy, -14, "Storybook tavern_scarf front overlayY sits at neck")
+                T.assertEqual(ssz, 24, "Storybook tavern_scarf overlaySize")
 
                 -- Elwynn Forest & Tavern Hearth backdrops
                 for _, bgId in ipairs({ "forest", "inn" }) do

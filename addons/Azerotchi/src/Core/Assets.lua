@@ -53,20 +53,20 @@ Assets.STORYBOOK_PETS = {
         absoluteAnchors = true,
         stageHeadAnchor = {
             baby = {
-                front = { dx = 0, dy = -7, scale = 0.85, absolute = true },
-                sleep = { dx = 1, dy = -18, scale = 0.85, absolute = true },
-                walk_side = { dx = 6, dy = -4, scale = 0.85, absolute = true },
-                sit_side = { dx = 6, dy = -8, scale = 0.85, absolute = true },
-                work_side = { dx = 7, dy = -6, scale = 0.85, absolute = true },
-                fly_side = { dx = 5, dy = 1, scale = 0.85, absolute = true },
+                front = { dx = 0, dy = -12, scale = 0.85, absolute = true },
+                sleep = { dx = 1, dy = -23, scale = 0.85, absolute = true },
+                walk_side = { dx = 6, dy = -10, scale = 0.85, absolute = true },
+                sit_side = { dx = 6, dy = -14, scale = 0.85, absolute = true },
+                work_side = { dx = 7, dy = -12, scale = 0.85, absolute = true },
+                fly_side = { dx = 5, dy = -5, scale = 0.85, absolute = true },
             },
             adult = {
-                front = { dx = 0, dy = 0, scale = 1, absolute = true },
-                sleep = { dx = 1, dy = -13, scale = 1, absolute = true },
-                walk_side = { dx = 8, dy = 2, scale = 1, absolute = true },
-                sit_side = { dx = 7, dy = -3, scale = 1, absolute = true },
-                work_side = { dx = 9, dy = 0, scale = 1, absolute = true },
-                fly_side = { dx = 7, dy = 8, scale = 1, absolute = true },
+                front = { dx = 0, dy = -6, scale = 1, absolute = true },
+                sleep = { dx = 1, dy = -18, scale = 1, absolute = true },
+                walk_side = { dx = 8, dy = -4, scale = 1, absolute = true },
+                sit_side = { dx = 7, dy = -9, scale = 1, absolute = true },
+                work_side = { dx = 9, dy = -6, scale = 1, absolute = true },
+                fly_side = { dx = 7, dy = 2, scale = 1, absolute = true },
             },
         },
         frameHeadBob = {
@@ -152,6 +152,7 @@ Assets.STORYBOOK_COSMETICS = {
         cellWidth = 64,
         cellHeight = 64,
         gutterPx = 2,
+        overlaySize = 28,
     },
     tavern_scarf = {
         texture = TEX_ROOT .. "cosmetics_storybook.tga",
@@ -163,6 +164,11 @@ Assets.STORYBOOK_COSMETICS = {
         cellWidth = 64,
         cellHeight = 64,
         gutterPx = 2,
+        overlayX = 0,
+        overlayY = -14,
+        sideOverlayX = 4,
+        sideOverlayY = -10,
+        overlaySize = 24,
     },
 }
 ---@type table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>
@@ -1234,6 +1240,29 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
         u1, u2 = u2, u1
     end
     return Assets.TEXTURES.cosmetics, u1, u2, row / 16, (row + 1) / 16, "NEAREST"
+end
+
+---Returns base (overlayX, overlayY, overlaySize) for a wearable cosmetic, honoring
+---optional Storybook placement overrides when artStyle == "storybook" (#461).
+---@param cosDef AzerotchiCosmeticDef
+---@param isSide? boolean
+---@return number x
+---@return number y
+---@return number? size
+function Assets.GetCosmeticPlacement(cosDef, isSide)
+    local sb = (Assets.IsStorybookEnabled() and cosDef and cosDef.id) and Assets.STORYBOOK_COSMETICS[cosDef.id] or nil
+    if isSide then
+        local sx = (sb and sb.sideOverlayX ~= nil) and sb.sideOverlayX or (cosDef.sideOverlayX or 2)
+        local sy = (sb and sb.sideOverlayY ~= nil) and sb.sideOverlayY
+            or (sb and sb.overlayY ~= nil) and sb.overlayY
+            or (cosDef.sideOverlayY or cosDef.overlayY or 0)
+        local sz = (sb and sb.overlaySize ~= nil) and sb.overlaySize or cosDef.overlaySize
+        return sx, sy, sz
+    end
+    local fx = (sb and sb.overlayX ~= nil) and sb.overlayX or (cosDef.overlayX or 0)
+    local fy = (sb and sb.overlayY ~= nil) and sb.overlayY or (cosDef.overlayY or 0)
+    local fz = (sb and sb.overlaySize ~= nil) and sb.overlaySize or cosDef.overlaySize
+    return fx, fy, fz
 end
 
 -- Dedicated 1024x512 (16 cols x 8 rows of 64x64) bespoke pixel-art icon atlas for achievement-only milestones (#451).

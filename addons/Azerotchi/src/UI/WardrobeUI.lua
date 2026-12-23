@@ -1062,9 +1062,15 @@ local function renderPreviewSprite()
                 local previewAnimRow = (angle == "right" or angle == "left") and "walk_side" or ((angle == "back") and "idle_back" or "idle")
                 local anchor = ns.Assets.GetWornHeadAnchor and ns.Assets.GetWornHeadAnchor(pet.stage, previewAnimRow, sp) or { dx = 0, dy = 0, scale = 1.0 }
                 local rDef = activeCos.combatReaction and ns.Assets.REACTIONS and ns.Assets.REACTIONS[activeCos.combatReaction] or nil
-                local baseSize = (rDef and rDef.overlaySize) or activeCos.overlaySize or 32
-                local baseX = (rDef and rDef.overlayX) or activeCos.overlayX or 0
-                local baseY = (rDef and rDef.overlayY) or activeCos.overlayY or 16
+                local pCosX, pCosY, pCosSize
+                if ns.Assets.GetCosmeticPlacement then
+                    pCosX, pCosY, pCosSize = ns.Assets.GetCosmeticPlacement(activeCos, cosView == "side")
+                else
+                    pCosX, pCosY, pCosSize = activeCos.overlayX or 0, activeCos.overlayY or 16, activeCos.overlaySize
+                end
+                local baseSize = (rDef and rDef.overlaySize) or pCosSize or 32
+                local baseX = (rDef and rDef.overlayX) or pCosX or 0
+                local baseY = (rDef and rDef.overlayY) or pCosY or 16
                 local scale = rDef and 1.5 or 1.45
                 local sz = math.floor(baseSize * scale * anchor.scale + 0.5)
                 previewCosTex:SetSize(sz, sz)

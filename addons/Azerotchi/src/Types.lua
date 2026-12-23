@@ -515,6 +515,11 @@ AzerotchiDB = nil
 ---@field cellWidth? integer
 ---@field cellHeight? integer
 ---@field gutterPx? number
+---@field overlayX? number
+---@field overlayY? number
+---@field sideOverlayX? number
+---@field sideOverlayY? number
+---@field overlaySize? number
 
 ---@class AzerotchiStorybookEggEntry
 ---@field texture string
@@ -569,6 +574,7 @@ AzerotchiDB = nil
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number, AzerotchiFilterMode
 ---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number, AzerotchiFilterMode
 ---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSideOrView?: boolean|"front"|"side"|"back", flipX?: boolean): string?, number, number, number, number, AzerotchiFilterMode
+---@field GetCosmeticPlacement fun(cosDef: AzerotchiCosmeticDef, isSide?: boolean): number, number, number?
 ---@field MILESTONE_ICON_COLS integer
 ---@field MILESTONE_ICON_ROWS integer
 ---@field MILESTONE_ICON_CELLS table<string, integer>
