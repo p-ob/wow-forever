@@ -82,15 +82,15 @@ local currentPage = 1
 ---@param flipX? boolean
 local function applyPetSprite(tex, pet, state, frameIdx, flipX)
     if pet.stage == "egg" then
-        local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(pet.species, frameIdx or 1)
-        tex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+        local eTex, u1, u2, v1, v2, eFilter = ns.Assets.GetEggTexCoords(pet.species, frameIdx or 1)
+        tex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "NEAREST")
         tex:SetTexCoord(u1, u2, v1, v2)
     else
         local sp = (pet.species == "mystery") and "gryphon" or pet.species
         ---@cast sp AzerotchiSpeciesId
         local st = (pet.stage == "adult") and "adult" or "baby"
-        local pTex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, state or "idle", frameIdx or 1, false)
-        tex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+        local pTex, u1, u2, v1, v2, pFilter = ns.Assets.GetPetTexCoords(sp, st, state or "idle", frameIdx or 1, false)
+        tex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
         if flipX then
             tex:SetTexCoord(u2, u1, v1, v2)
         else
@@ -137,8 +137,8 @@ local function applyPlaypenBackdropTint()
     if not playpenBgTex then
         return
     end
-    local bTex, u1, u2, v1, v2 = ns.Assets.GetDaycarePlaypenTexCoords()
-    playpenBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
+    local bTex, u1, u2, v1, v2, bFilter = ns.Assets.GetDaycarePlaypenTexCoords()
+    playpenBgTex:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "NEAREST")
     playpenBgTex:SetTexCoord(u1, u2, v1, v2)
     if playpenBgTex.SetVertexColor then
         if ns.Environment and ns.Environment.GetBackdropAtmosphere then
@@ -253,14 +253,14 @@ local function updatePlaypenActorVisual(actor)
     if eqId and ns.Store.IsCosmeticUnlocked(eqId) and ns.Milestones and ns.Milestones.GetCosmeticDef then
         local cDef = ns.Milestones.GetCosmeticDef(eqId)
         local isSide = (state == "walk_side")
-        local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(eqId, isSide, flipX)
+        local cTex, u1, u2, v1, v2, cFilter = ns.Assets.GetCosmeticTexCoords(eqId, isSide, flipX)
         if cDef and cTex then
             local playpenScale = 38 / 64
             local anchor = ns.Assets.GetWornHeadAnchor and ns.Assets.GetWornHeadAnchor(pet.stage, state, pet.species)
                 or { dx = 0, dy = 0, scale = 1.0 }
             local frameBobY, frameShiftX = 0, 0
             if ns.Assets.GetSpriteFrameHeadBobY then
-                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(state, actor.animFrame, pet.species)
+                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(state, actor.animFrame, pet.species, pet.stage)
                 frameBobY = dy or 0
                 frameShiftX = dx or 0
             end
@@ -276,7 +276,7 @@ local function updatePlaypenActorVisual(actor)
             actor.cosTex:SetSize(sz, sz)
             actor.cosTex:ClearAllPoints()
             actor.cosTex:SetPoint("CENTER", actor.tex, "CENTER", ox, oy)
-            actor.cosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
+            actor.cosTex:SetTexture(cTex, "CLAMP", "CLAMP", cFilter or "NEAREST")
             actor.cosTex:SetTexCoord(u1, u2, v1, v2)
             actor.cosTex:Show()
         else

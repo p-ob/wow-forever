@@ -541,8 +541,8 @@ function AdoptionUI.Refresh()
             row.choice = item.choice
             row.item = item
 
-            local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(item.choice, 4)
-            row.icon:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+            local eTex, u1, u2, v1, v2, eFilter = ns.Assets.GetEggTexCoords(item.choice, 4)
+            row.icon:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "NEAREST")
             row.icon:SetTexCoord(u1, u2, v1, v2)
 
             local isLocked = (item.unlocked == false)

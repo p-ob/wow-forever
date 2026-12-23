@@ -171,8 +171,9 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             end
             return
         end
-        if fState.overlayId ~= overlayId or fState.flipX ~= flipX then
-            local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(overlayId, flipX)
+        local curStyle = (ns.Assets and ns.Assets.GetArtStyle) and ns.Assets.GetArtStyle() or "pixel"
+        if fState.overlayId ~= overlayId or fState.flipX ~= flipX or fState.artStyle ~= curStyle then
+            local fTex, u1, u2, v1, v2, fFilter = ns.Assets.GetOverlayTexCoords(overlayId, flipX)
             if not fTex then
                 if fState.shown then
                     fState.shown = false
@@ -182,7 +183,8 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             end
             fState.overlayId = overlayId
             fState.flipX = flipX
-            tex:SetTexture(fTex, "CLAMP", "CLAMP", "NEAREST")
+            fState.artStyle = curStyle
+            tex:SetTexture(fTex, "CLAMP", "CLAMP", fFilter or "NEAREST")
             tex:SetTexCoord(u1, u2, v1, v2)
         end
         if fState.w ~= w or fState.h ~= h then

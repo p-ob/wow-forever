@@ -123,21 +123,21 @@ function MinimapButton.Refresh()
     local pet = ns.Store.GetActivePet()
     if iconTex then
         if not pet then
-            local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("badge_egg")
+            local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords("badge_egg")
             if oTex then
-                iconTex:SetTexture(oTex)
+                iconTex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
                 iconTex:SetTexCoord(ou1, ou2, ov1, ov2)
             end
         elseif pet.stage == "egg" then
-            local eTex, eu1, eu2, ev1, ev2 = ns.Assets.GetEggTexCoords(pet.species, 1)
-            iconTex:SetTexture(eTex)
+            local eTex, eu1, eu2, ev1, ev2, eFilter = ns.Assets.GetEggTexCoords(pet.species, 1)
+            iconTex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "NEAREST")
             iconTex:SetTexCoord(eu1, eu2, ev1, ev2)
         else
             local sp = (pet.species == "mystery") and "gryphon" or pet.species
             ---@cast sp AzerotchiSpeciesId
             local st = (pet.stage == "adult") and "adult" or "baby"
-            local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
-            iconTex:SetTexture(pTex)
+            local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
+            iconTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
             iconTex:SetTexCoord(pu1, pu2, pv1, pv2)
         end
     end

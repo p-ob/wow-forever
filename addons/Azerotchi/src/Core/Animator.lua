@@ -342,14 +342,14 @@ function Animator.Create(opts)
             flipX = false
         end
 
-        local tex, u1, u2, v1, v2
+        local tex, u1, u2, v1, v2, petFilter
         if self.stage == "egg" then
-            tex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(self.species, frameIndex)
+            tex, u1, u2, v1, v2, petFilter = ns.Assets.GetEggTexCoords(self.species, frameIndex)
         else
             local sp = (self.species == "mystery") and "gryphon" or self.species
             ---@cast sp AzerotchiSpeciesId
             local st = (self.stage == "adult") and "adult" or "baby"
-            tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, activeAnim, frameIndex, flipX)
+            tex, u1, u2, v1, v2, petFilter = ns.Assets.GetPetTexCoords(sp, st, activeAnim, frameIndex, flipX)
         end
 
         ---@type AzerotchiOverlayId|AzerotchiCosmeticId|nil
@@ -362,7 +362,7 @@ function Animator.Create(opts)
         local overlayX = def.overlayX or 0
         local overlayY = def.overlayY or 0
         local overlaySize = def.overlaySize
-        local ovTex, ou1, ou2, ov1, ov2 = nil, 0, 1, 0, 1
+        local ovTex, ou1, ou2, ov1, ov2, ovFilter = nil, 0, 1, 0, 1, "NEAREST"
 
         local isSideRow = (def.anim == "walk_side" or def.anim == "sit_side" or def.anim == "work_side" or def.anim == "fly_side")
         local isCombatReaction = (type(reactionId) == "string" and string.sub(reactionId, 1, 7) == "combat_")
@@ -374,10 +374,10 @@ function Animator.Create(opts)
             if combatChoice ~= "auto" and combatChoice ~= "none" then
                 local cosDef = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(combatChoice) or nil
                 if cosDef and not cosDef.combatReaction and ns.Assets and ns.Assets.GetCosmeticTexCoords then
-                    local cTex, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords(cosDef.id, isSideRow, flipX)
+                    local cTex, cu1, cu2, cv1, cv2, cFilter = ns.Assets.GetCosmeticTexCoords(cosDef.id, isSideRow, flipX)
                     if cTex then
                         activeOverlayId = cosDef.id
-                        ovTex, ou1, ou2, ov1, ov2 = cTex, cu1, cu2, cv1, cv2
+                        ovTex, ou1, ou2, ov1, ov2, ovFilter = cTex, cu1, cu2, cv1, cv2, (cFilter or "NEAREST")
                         overlayMode = "worn"
                         overlayX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
                         overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
@@ -389,7 +389,7 @@ function Animator.Create(opts)
         end
 
         if not appliedCombatCosmetic and activeOverlayId then
-            ovTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(activeOverlayId, overlayMode == "worn" and flipX or false)
+            ovTex, ou1, ou2, ov1, ov2, ovFilter = ns.Assets.GetOverlayTexCoords(activeOverlayId, overlayMode == "worn" and flipX or false)
         end
 
         -- Stage- and pose-aware headwear anchoring so worn helms, swim masks, and flight goggles
@@ -401,7 +401,7 @@ function Animator.Create(opts)
             local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
             local frameBobY, frameShiftX = 0, 0
             if ns.Assets.GetSpriteFrameHeadBobY then
-                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, self.species)
+                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, self.species, self.stage)
                 frameBobY = dy or 0
                 frameShiftX = dx or 0
             end
@@ -422,7 +422,7 @@ function Animator.Create(opts)
         -- reactions (swimming snorkel mask, flight aviator goggles).
         ---@type AzerotchiCosmeticId?
         local cosmeticId = nil
-        local cosTex, cu1, cu2, cv1, cv2 = nil, 0, 1, 0, 1
+        local cosTex, cu1, cu2, cv1, cv2, cosFilter = nil, 0, 1, 0, 1, "NEAREST"
         local cosmeticX, cosmeticY = 0, 0
         local cosmeticSize = nil
         local inCombat = (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat()) or isCombatReaction
@@ -436,10 +436,10 @@ function Animator.Create(opts)
             local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
             if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
                 local cosView = (def.anim == "idle_back") and "back" or isSideRow
-                local cTex, uA, uB, vA, vB = ns.Assets.GetCosmeticTexCoords(cosDef.id, cosView, flipX)
+                local cTex, uA, uB, vA, vB, cFilter = ns.Assets.GetCosmeticTexCoords(cosDef.id, cosView, flipX)
                 if cTex then
                     cosmeticId = cosDef.id
-                    cosTex, cu1, cu2, cv1, cv2 = cTex, uA, uB, vA, vB
+                    cosTex, cu1, cu2, cv1, cv2, cosFilter = cTex, uA, uB, vA, vB, (cFilter or "NEAREST")
                     cosmeticX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
                     cosmeticY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
                     cosmeticSize = cosDef.overlaySize
@@ -449,7 +449,7 @@ function Animator.Create(opts)
                         local anchor = ns.Assets.GetWornHeadAnchor(self.stage, activeAnim, anchorSpecies)
                         local frameBobY, frameShiftX = 0, 0
                         if ns.Assets.GetSpriteFrameHeadBobY then
-                            local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(activeAnim, frameIndex, self.species)
+                            local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(activeAnim, frameIndex, self.species, self.stage)
                             frameBobY = dy or 0
                             frameShiftX = dx or 0
                         end
@@ -475,6 +475,7 @@ function Animator.Create(opts)
         out.reactionId = reactionId
         out.frameIndex = frameIndex
         out.texture = tex
+        out.petFilter = petFilter or "NEAREST"
         out.u1 = u1
         out.u2 = u2
         out.v1 = v1
@@ -487,6 +488,7 @@ function Animator.Create(opts)
         out.backdrop = def.backdrop
         out.overlayId = activeOverlayId
         out.overlayTexture = ovTex
+        out.overlayFilter = ovFilter or "NEAREST"
         out.ou1 = ou1
         out.ou2 = ou2
         out.ov1 = ov1
@@ -500,6 +502,7 @@ function Animator.Create(opts)
         out.overlayTint = def.overlayTint
         out.cosmeticId = cosmeticId
         out.cosmeticTexture = cosTex
+        out.cosmeticFilter = cosFilter or "NEAREST"
         out.cu1 = cu1
         out.cu2 = cu2
         out.cv1 = cv1
@@ -553,9 +556,11 @@ function Animator.Create(opts)
 
         if petTex then
             local st = getTexState(petTex)
-            if st.tex ~= snap.texture then
+            local petFilter = snap.petFilter or "NEAREST"
+            if st.tex ~= snap.texture or st.filter ~= petFilter then
                 st.tex = snap.texture
-                petTex:SetTexture(snap.texture, "CLAMP", "CLAMP", "NEAREST")
+                st.filter = petFilter
+                petTex:SetTexture(snap.texture, "CLAMP", "CLAMP", petFilter)
             end
             if st.u1 ~= snap.u1 or st.u2 ~= snap.u2 or st.v1 ~= snap.v1 or st.v2 ~= snap.v2 then
                 st.u1, st.u2, st.v1, st.v2 = snap.u1, snap.u2, snap.v1, snap.v2
@@ -588,9 +593,11 @@ function Animator.Create(opts)
         if cosmeticTex then
             if snap.cosmeticTexture then
                 local st = getTexState(cosmeticTex)
-                if st.tex ~= snap.cosmeticTexture then
+                local cosFilter = snap.cosmeticFilter or "NEAREST"
+                if st.tex ~= snap.cosmeticTexture or st.filter ~= cosFilter then
                     st.tex = snap.cosmeticTexture
-                    cosmeticTex:SetTexture(snap.cosmeticTexture, "CLAMP", "CLAMP", "NEAREST")
+                    st.filter = cosFilter
+                    cosmeticTex:SetTexture(snap.cosmeticTexture, "CLAMP", "CLAMP", cosFilter)
                 end
                 if st.u1 ~= snap.cu1 or st.u2 ~= snap.cu2 or st.v1 ~= snap.cv1 or st.v2 ~= snap.cv2 then
                     st.u1, st.u2, st.v1, st.v2 = snap.cu1, snap.cu2, snap.cv1, snap.cv2
@@ -631,9 +638,11 @@ function Animator.Create(opts)
         if overlayTex then
             if snap.overlayTexture then
                 local st = getTexState(overlayTex)
-                if st.tex ~= snap.overlayTexture then
+                local ovFilter = snap.overlayFilter or "NEAREST"
+                if st.tex ~= snap.overlayTexture or st.filter ~= ovFilter then
                     st.tex = snap.overlayTexture
-                    overlayTex:SetTexture(snap.overlayTexture, "CLAMP", "CLAMP", "NEAREST")
+                    st.filter = ovFilter
+                    overlayTex:SetTexture(snap.overlayTexture, "CLAMP", "CLAMP", ovFilter)
                 end
                 if st.u1 ~= snap.ou1 or st.u2 ~= snap.ou2 or st.v1 ~= snap.ov1 or st.v2 ~= snap.ov2 then
                     st.u1, st.u2, st.v1, st.v2 = snap.ou1, snap.ou2, snap.ov1, snap.ov2

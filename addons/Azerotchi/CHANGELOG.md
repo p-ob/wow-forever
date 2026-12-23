@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Storybook Art Style Scaffolding & Cutout Sheet Baker (Phase 1A, #461):** Added the `artStyle` setting (`"pixel" | "storybook"`, defaulting to `"pixel"` while in progress) with a 2-pill **Art Style** selector (`Classic Pixel` / `Storybook`) in Options that live-refreshes open Azerotchi frames; added per-asset `Assets.STORYBOOK_*` registries with bleed-free `"LINEAR"` UV gutter insets, Storybook head-anchor / frame-bob lookups, and seamless per-asset `"NEAREST"` pixel fallback across `Animator` and all UI texture consumers; and added the deterministic 20-row 2D cutout sprite sheet baker (`art/bake_storybook_sheet.ps1`) with `#FF00FF` chroma-key extraction, transparent cell gutters, RLE Type-10 `.tga` encoding, and per-frame headwear anchor generation.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

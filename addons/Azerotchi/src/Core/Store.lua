@@ -170,6 +170,7 @@ local function defaultSettings()
         showMinimapButton = true,
         minimapAngle = 195,
         shellScale = 1.0,
+        artStyle = "pixel",
         point = nil,
         relPoint = nil,
         x = nil,
@@ -263,6 +264,9 @@ local function normalizeDB(db)
     end
     if db.settings.socialMode ~= "all" and db.settings.socialMode ~= "party" and db.settings.socialMode ~= "off" then
         db.settings.socialMode = "all"
+    end
+    if db.settings.artStyle ~= "pixel" and db.settings.artStyle ~= "storybook" then
+        db.settings.artStyle = "pixel"
     end
     if db.settings.backdropMode ~= "auto" then
         local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(db.settings.backdropMode)
@@ -1083,6 +1087,62 @@ function Store.SetBackdropMode(mode)
     end
     if ns.BackdropUI and ns.BackdropUI.IsShown and ns.BackdropUI.IsShown() then
         ns.BackdropUI.Refresh()
+    end
+    return true
+end
+
+---@return AzerotchiArtStyle
+function Store.GetArtStyle()
+    local style = Store.GetSettings().artStyle
+    if style == "storybook" then
+        return "storybook"
+    end
+    return "pixel"
+end
+
+---@param style AzerotchiArtStyle
+---@return boolean
+function Store.SetArtStyle(style)
+    if style ~= "pixel" and style ~= "storybook" then
+        return false
+    end
+    Store.GetSettings().artStyle = style
+    if ns.Assets and ns.Assets.ClearAnchorCache then
+        ns.Assets.ClearAnchorCache()
+    end
+    if ns.ShellUI and ns.ShellUI.Refresh then
+        ns.ShellUI.Refresh()
+    end
+    if ns.RoamUI and ns.RoamUI.Refresh then
+        ns.RoamUI.Refresh()
+    end
+    if ns.HubUI and ns.HubUI.IsShown and ns.HubUI.IsShown() then
+        ns.HubUI.Refresh()
+    else
+        if ns.WardrobeUI and ns.WardrobeUI.IsShown and ns.WardrobeUI.IsShown() then
+            ns.WardrobeUI.Refresh()
+        end
+        if ns.BackdropUI and ns.BackdropUI.IsShown and ns.BackdropUI.IsShown() then
+            ns.BackdropUI.Refresh()
+        end
+        if ns.JournalUI and ns.JournalUI.IsShown and ns.JournalUI.IsShown() then
+            ns.JournalUI.Refresh()
+        end
+        if ns.PlaymatesUI and ns.PlaymatesUI.IsShown and ns.PlaymatesUI.IsShown() then
+            ns.PlaymatesUI.Refresh()
+        end
+    end
+    if ns.MenagerieUI and ns.MenagerieUI.IsShown and ns.MenagerieUI.IsShown() then
+        ns.MenagerieUI.Refresh()
+    end
+    if ns.AdoptionUI and ns.AdoptionUI.IsShown and ns.AdoptionUI.IsShown() then
+        ns.AdoptionUI.Refresh()
+    end
+    if ns.MinimapButton and ns.MinimapButton.Refresh then
+        ns.MinimapButton.Refresh()
+    end
+    if ns.SettingsUI and ns.SettingsUI.Refresh then
+        ns.SettingsUI.Refresh()
     end
     return true
 end

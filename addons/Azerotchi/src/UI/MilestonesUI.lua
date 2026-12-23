@@ -485,9 +485,9 @@ local function refreshDetailPane(def, pet)
     local ratio = unlocked and 1 or ((target > 0) and math.min(1, cur / target) or 0)
 
     if def.hidden and not unlocked then
-        local lockTex, lu1, lu2, lv1, lv2 = ns.Assets.GetOverlayTexCoords("lock_closed")
+        local lockTex, lu1, lu2, lv1, lv2, lFilter = ns.Assets.GetOverlayTexCoords("lock_closed")
         if lockTex then
-            d.icon:SetTexture(lockTex, "CLAMP", "CLAMP", "NEAREST")
+            d.icon:SetTexture(lockTex, "CLAMP", "CLAMP", lFilter or "NEAREST")
             d.icon:SetTexCoord(lu1, lu2, lv1, lv2)
         end
         if d.icon.SetVertexColor then d.icon:SetVertexColor(0.84, 0.82, 0.88, 1) end
@@ -508,9 +508,9 @@ local function refreshDetailPane(def, pet)
         return
     end
 
-    local tex, u1, u2, v1, v2 = ns.Milestones.GetIconTexCoords(def)
+    local tex, u1, u2, v1, v2, iconFilter = ns.Milestones.GetIconTexCoords(def)
     if tex then
-        local filter = (tex == ns.Assets.TEXTURES.milestoneIcons or (def.cosmetic and def.cosmetic.shellFinishId)) and "LINEAR" or "NEAREST"
+        local filter = iconFilter or ((tex == ns.Assets.TEXTURES.milestoneIcons or (def.cosmetic and def.cosmetic.shellFinishId)) and "LINEAR" or "NEAREST")
         d.icon:SetTexture(tex, "CLAMP", "CLAMP", filter)
         d.icon:SetTexCoord(u1, u2, v1, v2)
     end
@@ -907,9 +907,9 @@ function MilestonesUI.Refresh()
             local isHighlighted = (highlightedMilestoneId ~= nil and def.id == highlightedMilestoneId)
             local isSelected = (selectedMilestoneId ~= nil and def.id == selectedMilestoneId)
 
-            local tex, u1, u2, v1, v2 = ns.Milestones.GetIconTexCoords(def)
+            local tex, u1, u2, v1, v2, iconFilter = ns.Milestones.GetIconTexCoords(def)
             if tex then
-                local filter = (tex == ns.Assets.TEXTURES.milestoneIcons or (def.cosmetic and def.cosmetic.shellFinishId)) and "LINEAR" or "NEAREST"
+                local filter = iconFilter or ((tex == ns.Assets.TEXTURES.milestoneIcons or (def.cosmetic and def.cosmetic.shellFinishId)) and "LINEAR" or "NEAREST")
                 entry.icon:SetTexture(tex, "CLAMP", "CLAMP", filter)
                 entry.icon:SetTexCoord(u1, u2, v1, v2)
             end
@@ -927,9 +927,9 @@ function MilestonesUI.Refresh()
             local rewardTag = (#rewardBits > 0) and (" • " .. table.concat(rewardBits, " • ")) or ""
 
             if def.hidden and not unlocked then
-                local lockTex, lu1, lu2, lv1, lv2 = ns.Assets.GetOverlayTexCoords("lock_closed")
+                local lockTex, lu1, lu2, lv1, lv2, lFilter = ns.Assets.GetOverlayTexCoords("lock_closed")
                 if lockTex then
-                    entry.icon:SetTexture(lockTex, "CLAMP", "CLAMP", "NEAREST")
+                    entry.icon:SetTexture(lockTex, "CLAMP", "CLAMP", lFilter or "NEAREST")
                     entry.icon:SetTexCoord(lu1, lu2, lv1, lv2)
                 end
                 if entry.icon.SetVertexColor then entry.icon:SetVertexColor(0.84, 0.82, 0.88, 1) end

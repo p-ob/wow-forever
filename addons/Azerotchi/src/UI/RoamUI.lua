@@ -525,9 +525,9 @@ function RoamUI.LetOut(manual)
         cosmeticTex:SetAlpha(1)
     end
     if portalTex then
-        local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords("portal_1")
+        local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords("portal_1")
         if pTex then
-            portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+            portalTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
             portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
         end
         portalTex:SetSize(28, 28)
@@ -594,9 +594,9 @@ function RoamUI.Contain(reason, now)
             duration = 0.50,
         }
         if portalTex then
-            local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords("portal_1")
+            local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords("portal_1")
             if pTex then
-                portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                portalTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
                 portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
             end
             portalTex:SetSize(32, 32)
@@ -775,9 +775,9 @@ local function stepPortalVisual(dt)
     end
     if portalTex then
         local pFrame = (math.floor(state.portal.elapsed * 10) % 2 == 0) and "portal_1" or "portal_2"
-        local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
+        local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords(pFrame)
         if pTex then
-            portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+            portalTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
             portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
         end
         local scaleFrac = (t < 0.22) and (t / 0.22) or ((t > 0.74) and ((1 - t) / 0.26) or 1.0)
@@ -955,9 +955,9 @@ function RoamUI.Step(dt)
                 local frac = e / pDur
                 if visitorPortalTex then
                     local pFrame = (math.floor(e * 10) % 2 == 0) and "portal_1" or "portal_2"
-                    local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
+                    local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords(pFrame)
                     if pTex then
-                        visitorPortalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                        visitorPortalTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
                         visitorPortalTex:SetTexCoord(pu1, pu2, pv1, pv2)
                     end
                     visitorPortalTex:ClearAllPoints()
@@ -980,9 +980,9 @@ function RoamUI.Step(dt)
                 local frac = (e - (dur - pDur)) / pDur
                 if visitorPortalTex then
                     local pFrame = (math.floor(e * 10) % 2 == 0) and "portal_1" or "portal_2"
-                    local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
+                    local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords(pFrame)
                     if pTex then
-                        visitorPortalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                        visitorPortalTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
                         visitorPortalTex:SetTexCoord(pu1, pu2, pv1, pv2)
                     end
                     visitorPortalTex:ClearAllPoints()

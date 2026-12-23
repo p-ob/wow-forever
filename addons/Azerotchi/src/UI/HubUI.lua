@@ -193,9 +193,9 @@ local function createVerticalIconTab(parent, td, index)
             icon:SetTexture(sf.texture, "CLAMP", "CLAMP", "LINEAR")
         end
     elseif td.iconKind == "overlay" and td.iconId and ns.Assets and ns.Assets.GetOverlayTexCoords then
-        local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(td.iconId)
+        local tex, u1, u2, v1, v2, oFilter = ns.Assets.GetOverlayTexCoords(td.iconId)
         if tex then
-            icon:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+            icon:SetTexture(tex, "CLAMP", "CLAMP", oFilter or "NEAREST")
             icon:SetTexCoord(u1, u2, v1, v2)
         end
     end
