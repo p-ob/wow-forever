@@ -686,6 +686,9 @@ AzerotchiDB = nil
 ---@field FINAL_BOSS_ENCOUNTERS table<integer, boolean>
 ---@field TRIGGER_CHANCE table<string, number>
 ---@field FALL_PANIC_MIN_SECONDS number
+---@field SWIM_ENTER_MIN_SECONDS number
+---@field SWIM_EXIT_GRACE_SECONDS number
+---@field BIOME_DWELL_SECONDS number
 ---@field MOVEMENT_POLL_INTERVAL number
 ---@field MIRROR_MIN_DURATION_SECONDS number
 ---@field REST_ANIM_COOLDOWN_SECONDS number
@@ -704,7 +707,7 @@ AzerotchiDB = nil
 ---@field ResolveGatheringCategory fun(spellID?: any, spellNameOverride?: any): AzerotchiReactionId?, string?, string?
 ---@field RefreshCombatLoadout fun(): AzerotchiReactionId
 ---@field GetCombatLoadout fun(): AzerotchiReactionId
----@field UpdateInstanceAndZone fun()
+---@field UpdateInstanceAndZone fun(opts?: { immediate?: boolean, monoNow?: number })
 ---@field IsInstanceContainmentActive fun(): boolean
 ---@field IsInCombat fun(): boolean
 ---@field IsAtCampfire fun(): boolean
@@ -883,6 +886,7 @@ AzerotchiDB = nil
 ---@field fireflies table[]
 ---@field weatherParticles table[]
 ---@field ambientParticles table[]
+---@field SetTransitionAlpha fun(self: AzerotchiSkyRendererInstance, alpha: number)
 ---@field HideAll fun(self: AzerotchiSkyRendererInstance)
 ---@field Apply fun(self: AzerotchiSkyRendererInstance, backdropId?: AzerotchiBackdropId|"daycare")
 ---@field Step fun(self: AzerotchiSkyRendererInstance, dt: number, backdropId?: AzerotchiBackdropId|"daycare")

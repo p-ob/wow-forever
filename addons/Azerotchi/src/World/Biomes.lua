@@ -161,6 +161,39 @@ local ZEPPELIN_SUBZONE_PATTERNS = {
     "deeprun tram",
 }
 
+-- Capital cities where IsResting() is true city-wide; show their mapped city biome
+-- outside actual inn/tavern subzones so Undercity shows spooky, Ironforge snow, etc.
+local CAPITAL_UI_MAPS = {
+    [1453] = true, -- Stormwind City
+    [1454] = true, -- Orgrimmar
+    [1455] = true, -- Ironforge
+    [1456] = true, -- Thunder Bluff
+    [1457] = true, -- Darnassus
+    [1458] = true, -- Undercity
+}
+
+local CAPITAL_ZONE_PATTERNS = {
+    "stormwind",
+    "orgrimmar",
+    "ironforge",
+    "thunder bluff",
+    "darnassus",
+    "undercity",
+}
+
+local INN_SUBZONE_PATTERNS = {
+    "tavern",
+    "gilded rose",
+    "pig and whistle",
+    "blue recluse",
+    "slaughtered lamb",
+    "stonefire",
+    "broken tusk",
+    "wyvern's tail",
+    "golden keg",
+    "gallows' end",
+}
+
 local function matchesAnyPattern(lower, patterns)
     for i = 1, #patterns do
         if string.find(lower, patterns[i], 1, true) then
@@ -168,6 +201,32 @@ local function matchesAnyPattern(lower, patterns)
         end
     end
     return false
+end
+
+---@param zoneText? string
+---@param uiMapID? number
+---@return boolean
+local function isCapitalCity(zoneText, uiMapID)
+    if not Safe.IsSecret(uiMapID) and type(uiMapID) == "number" and CAPITAL_UI_MAPS[uiMapID] then
+        return true
+    end
+    if not Safe.IsSecret(zoneText) and type(zoneText) == "string" and zoneText ~= "" then
+        return matchesAnyPattern(string.lower(zoneText), CAPITAL_ZONE_PATTERNS)
+    end
+    return false
+end
+
+---@param subZoneText? string
+---@return boolean
+local function isInnSubzone(subZoneText)
+    if Safe.IsSecret(subZoneText) or type(subZoneText) ~= "string" or subZoneText == "" then
+        return false
+    end
+    local lower = string.lower(subZoneText)
+    if string.find(" " .. lower .. " ", "[^%a]inn[^%a]") ~= nil then
+        return true
+    end
+    return matchesAnyPattern(lower, INN_SUBZONE_PATTERNS)
 end
 
 ---Determines the appropriate contained screen backdrop for the player's current location (secret-safe, map-aware).
@@ -182,7 +241,9 @@ function Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneT
         return "dungeon"
     end
     if resting then
-        return "inn"
+        if (not isCapitalCity(zoneText, uiMapID)) or isInnSubzone(subZoneText) then
+            return "inn"
+        end
     end
     if not Safe.IsSecret(subZoneText) and type(subZoneText) == "string" and subZoneText ~= "" then
         if matchesAnyPattern(string.lower(subZoneText), COASTAL_SUBZONE_PATTERNS) then

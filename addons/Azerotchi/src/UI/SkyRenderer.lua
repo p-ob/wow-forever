@@ -114,6 +114,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     local cachedMode = nil
     local cachedR, cachedG, cachedB = 1, 1, 1
     local cachedDn = nil
+    local transitionAlpha = 1.0
 
     ---@type AzerotchiSkyRendererInstance
     ---@diagnostic disable-next-line: missing-fields
@@ -135,7 +136,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     ---@param py number
     local function placeAmbient(p, w, h, r, g, b, a, px, py, rawY)
         p.tex:SetSize(w, h)
-        p.tex:SetColorTexture(r, g, b, a)
+        p.tex:SetColorTexture(r, g, b, a * transitionAlpha)
         p.tex:ClearAllPoints()
         p.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
         p.tex:Show()
@@ -157,7 +158,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         tex:ClearAllPoints()
         tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
         if tex.SetAlpha then
-            tex:SetAlpha(alpha or 1)
+            tex:SetAlpha((alpha or 1) * transitionAlpha)
         end
         tex:Show()
     end
@@ -424,6 +425,14 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         end
     end
 
+    function inst:SetTransitionAlpha(alpha)
+        if type(alpha) ~= "number" then
+            transitionAlpha = 1.0
+        else
+            transitionAlpha = math.max(0, math.min(1, alpha))
+        end
+    end
+
     function inst:HideAll()
         flameTex1:Hide()
         flameTex2:Hide()
@@ -464,7 +473,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             if showStars then
                 local twinkle = 0.45 + 0.55 * math.sin(animClock * st.speed + st.phase)
                 if st.tex.SetAlpha then
-                    st.tex:SetAlpha(dn.starAlpha * twinkle)
+                    st.tex:SetAlpha(dn.starAlpha * twinkle * transitionAlpha)
                 end
                 st.tex:Show()
             else
@@ -485,7 +494,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 ff.tex:ClearAllPoints()
                 ff.tex:SetPoint("CENTER", screenBgTex, "CENTER", ff.x + dx, ff.y + dy)
                 if ff.tex.SetAlpha then
-                    ff.tex:SetAlpha(dn.fireflyAlpha * glow)
+                    ff.tex:SetAlpha(dn.fireflyAlpha * glow * transitionAlpha)
                 end
                 ff.tex:Show()
             else
@@ -505,7 +514,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                     local py = halfH - ((wp.seedY * spanH + animClock * fallSpeed) % spanH)
                     local px = -halfW + ((wp.seedX * spanW - animClock * 18) % spanW)
                     wp.tex:SetSize(2, 7)
-                    wp.tex:SetColorTexture(0.68, 0.84, 0.98, 0.55 + 0.30 * wx.intensity)
+                    wp.tex:SetColorTexture(0.68, 0.84, 0.98, (0.55 + 0.30 * wx.intensity) * transitionAlpha)
                     wp.tex:ClearAllPoints()
                     wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
                 elseif wx.kind == "snow" then
@@ -515,7 +524,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                     local px = -halfW + ((wp.seedX * spanW + sway) % spanW)
                     local sz = (i % 3 == 0) and 3 or 2
                     wp.tex:SetSize(sz, sz)
-                    wp.tex:SetColorTexture(0.94, 0.97, 1.0, 0.65 + 0.30 * wx.intensity)
+                    wp.tex:SetColorTexture(0.94, 0.97, 1.0, (0.65 + 0.30 * wx.intensity) * transitionAlpha)
                     wp.tex:ClearAllPoints()
                     wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
                 else
@@ -524,7 +533,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                     local py = halfH - ((wp.seedY * spanH + animClock * 12) % spanH)
                     local len = (i % 2 == 0) and 7 or 5
                     wp.tex:SetSize(len, 2)
-                    wp.tex:SetColorTexture(0.90, 0.74, 0.44, 0.45 + 0.35 * wx.intensity)
+                    wp.tex:SetColorTexture(0.90, 0.74, 0.44, (0.45 + 0.35 * wx.intensity) * transitionAlpha)
                     wp.tex:ClearAllPoints()
                     wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
                 end

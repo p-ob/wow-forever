@@ -382,13 +382,16 @@ return function(T)
                 _G.IsSubmerged = function() return submerge end
                 _G.IsStealthed = function() return stealth end
                 ns.Hooks.PollMovement(950070)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "swimming sets unified underwater snorkel reaction")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "brief dip below swim dwell does not snap to swimming")
+                ns.Hooks.PollMovement(950072)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "sustained swimming sets unified underwater snorkel reaction")
                 swim, submerge = false, true
                 ns.Hooks.PollMovement(950075)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "submerged also triggers unified underwater snorkel reaction")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "submerged keeps unified underwater snorkel reaction")
                 swim, submerge, stealth = false, false, true
                 ns.Hooks.PollMovement(950080)
-                T.assertEqual(ns.Hooks.GetPersistentReaction(), "stealth", "IsStealthed sets persistent stealth tiptoe")
+                ns.Hooks.PollMovement(950081)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "stealth", "IsStealthed sets persistent stealth tiptoe after swim exit grace")
                 stealth = false
                 ns.Hooks.PollMovement(950085)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "unstealth clears stealth")
@@ -4738,17 +4741,21 @@ return function(T)
                 T.assertEqual(pet.stats[ns.C.STAT.SWIMS] or 0, 0, "not swimming leaves swims at 0")
                 swimming = true
                 ns.Hooks.PollMovement(250312, 112)
-                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 1, "entering water increments swims once")
-                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED", 250314)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS] or 0, 0, "brief water dip does not increment swims")
+                ns.Hooks.PollMovement(250314, 114)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 1, "sustained swimming increments swims once")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED", 250315)
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED", 250316)
                 ns.Hooks.PollMovement(250318, 118)
                 ns.Events.Emit(ns.C.EVENT.ON_REACTION, "swimming", 0, { persistent = true, now = 250319 })
                 T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 1, "restoring swimming visual after combat does not increment swims")
                 swimming = false
                 ns.Hooks.PollMovement(250320, 120)
+                ns.Hooks.PollMovement(250321, 121)
                 swimming = true
                 ns.Hooks.PollMovement(250322, 122)
-                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 2, "re-entering water increments swims to 2")
+                ns.Hooks.PollMovement(250324, 124)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 2, "re-entering water after exit grace increments swims to 2")
                 _G.IsSwimming = nil
                 _G.IsSubmerged = nil
             end,
@@ -5439,6 +5446,88 @@ return function(T)
                 _G.IsInRaid = nil
                 _G.IsInGuild = nil
                 _G.GetNumGroupMembers = nil
+            end,
+        },
+        {
+            name = "Smooth backdrop crossfade, swim/biome dwell hysteresis, and capital city biome resolution",
+            fn = function()
+                local ns = loadAzerotchi({ now = 600000, playerName = "Sylvanasfan", realmName = "Forever" })
+                ns.Store.Init(600000)
+                local pet = ns.Store.AdoptEgg("duskbat", "Belfry", 600000)
+                pet.stage = "baby"
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- 1. Capital cities show their mapped city biome while resting outside tavern/inn subzones
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Undercity", true, false, 1458, "Trade Quarter"), "spooky", "Undercity platforms show spooky instead of inn")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Undercity", true, false, 1458, "Inner Ring"), "spooky", "Inner Ring does not false-match inn word")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Orgrimmar", true, false, 1454, "Valley of Strength"), "desert", "Orgrimmar plaza shows desert")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Orgrimmar", true, false, 1454, "The Broken Tusk"), "inn", "Orgrimmar tavern shows inn")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Ironforge", true, false, 1455, "The Commons"), "snow", "Ironforge shows snow outside tavern")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Ironforge", true, false, 1455, "Stonefire Tavern"), "inn", "Stonefire Tavern shows inn")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Stormwind City", true, false, 1453, "The Gilded Rose"), "inn", "The Gilded Rose shows inn")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Elwynn Forest", true, false, 1429, "Goldshire"), "inn", "non-capital rested town still shows inn")
+
+                -- 2. Swimming dwell prevents brief dips (e.g. Undercity ooze) and exit grace prevents surface flicker
+                local inWater = true
+                _G.IsSwimming = function() return inWater end
+                _G.IsSubmerged = function() return false end
+                ns.Hooks.PollMovement(600010, 10.0)
+                ns.Hooks.PollMovement(600011, 11.0)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "1.0s water dip does not enter swimming")
+                ns.Hooks.PollMovement(600012, 11.6)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "1.6s continuous water enters swimming")
+                -- Brief exit (< 0.6s) keeps swimming active
+                inWater = false
+                ns.Hooks.PollMovement(600012, 11.9)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "swimming", "0.3s out of water stays swimming during exit grace")
+                ns.Hooks.PollMovement(600013, 12.6)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "0.7s out of water exits swimming")
+                _G.IsSwimming = nil
+                _G.IsSubmerged = nil
+
+                -- 3. Non-major biome changes dwell before committing and cancel if player steps back
+                local resting, zone, subZone, mapId = false, "Elwynn Forest", "Goldshire", 1429
+                _G.IsResting = function() return resting end
+                _G.GetRealZoneText = function() return zone end
+                _G.GetSubZoneText = function() return subZone end
+                _G.C_Map = { GetBestMapForUnit = function() return mapId end }
+                ns.Hooks.UpdateInstanceAndZone({ immediate = true, monoNow = 20.0 })
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "forest", "starts in Elwynn Forest")
+
+                -- Step into inn doorway (non-immediate) -> does not snap before BIOME_DWELL_SECONDS
+                resting = true
+                ns.Hooks.UpdateInstanceAndZone({ immediate = false, monoNow = 21.0 })
+                ns.Hooks.PollMovement(600021, 21.5)
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "forest", "0.5s in inn doorway waits for biome dwell")
+                -- Step back out -> cancels pending inn transition
+                resting = false
+                ns.Hooks.UpdateInstanceAndZone({ immediate = false, monoNow = 21.6 })
+                ns.Hooks.PollMovement(600023, 23.0)
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "forest", "stepping back out cancels pending biome switch")
+                -- Stay inside >= 1.0s -> commits inn
+                resting = true
+                ns.Hooks.UpdateInstanceAndZone({ immediate = false, monoNow = 24.0 })
+                ns.Hooks.PollMovement(600025, 25.1)
+                T.assertEqual(ns.ShellUI.GetBackdrop(), "inn", "staying inside inn >= 1.0s commits inn backdrop")
+
+                -- 4. ShellUI crossfades smoothly between backdrops instead of hard-cutting
+                local shellFrame = _G.AzerotchiShellFrame
+                local fadeTex = shellFrame and shellFrame._screenBgFadeTex
+                T.assertNotNil(fadeTex, "ShellUI exposes crossfade overlay texture")
+                ns.ShellUI.SetBackdrop("spooky")
+                T.assertTrue(fadeTex:IsShown(), "switching backdrop while shell is shown starts crossfade overlay")
+                T.assertEqual(fadeTex.alpha, 1, "crossfade overlay begins at full outgoing opacity")
+                shellFrame.scripts.OnUpdate(shellFrame, 0.325)
+                T.assertTrue(fadeTex:IsShown(), "crossfade overlay remains visible mid-transition")
+                T.assertTrue(fadeTex.alpha > 0.1 and fadeTex.alpha < 0.9, "crossfade overlay smoothly blends alpha mid-transition")
+                shellFrame.scripts.OnUpdate(shellFrame, 0.40)
+                T.assertFalse(fadeTex:IsShown(), "crossfade overlay hides once transition completes")
+
+                _G.IsResting = nil
+                _G.GetRealZoneText = nil
+                _G.GetSubZoneText = nil
+                _G.C_Map = nil
             end,
         },
     })
