@@ -1232,6 +1232,12 @@ function Hooks.HandleEmoteToken(emoteToken, now)
         if (not pet or pet.stage ~= "egg") and ns.Sound and ns.Sound.PlayReaction then
             ns.Sound.PlayReaction("dance")
         end
+    elseif isSleepEmote then
+        state.lastEmoteAt = ts
+        local pet = ns.Store.GetActivePet()
+        if pet and ns.Events then
+            ns.Events.Emit(EV.ON_SLEEP, pet, ts)
+        end
     elseif WAVE_EMOTE_TOKENS[token] then
         state.lastEmoteAt = ts
         adjustMood(4)
@@ -1323,6 +1329,7 @@ function Hooks.PollMovement(now, fallNow)
     local landedFromGlide = state.isGliding and (not isGliding) and (not isFalling) and (not onTaxi)
     local isSwimming = (type(IsSwimming) == "function" and IsSwimming() == true)
         or (type(IsSubmerged) == "function" and IsSubmerged() == true)
+    local startedSwimming = isSwimming and not state.isSwimming
     local isStealthed = (not state.inCombat) and (type(IsStealthed) == "function" and IsStealthed() == true)
 
     local isFlying = (type(IsFlying) == "function" and IsFlying() == true)
@@ -1352,6 +1359,9 @@ function Hooks.PollMovement(now, fallNow)
     end
     if glideChanged and ns.Events then
         ns.Events.Emit(EV.ON_GLIDING, pet, isGliding, ts)
+    end
+    if startedSwimming and ns.Events then
+        ns.Events.Emit(EV.ON_SWIM_START, pet, ts)
     end
 
     if persistentChanged then

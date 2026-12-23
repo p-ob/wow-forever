@@ -95,7 +95,23 @@ local function countAccountAdultSpecies(starterOnly)
     return count
 end
 
--- Scalable, declarative Milestone & Wearable Cosmetic registry (#310).
+---@param pet? AzerotchiPet
+---@return integer
+local function evalPlayerMaxLevel(pet)
+    local recorded = (pet and pet.stats and pet.stats.maxLevel) or 0
+    local live = 0
+    if type(UnitLevel) == "function" then
+        local ok, lvl = pcall(UnitLevel, "player")
+        if ok and type(lvl) == "number" then
+            if not (type(issecretvalue) == "function" and issecretvalue(lvl)) then
+                live = lvl
+            end
+        end
+    end
+    return math.max(recorded, live)
+end
+
+-- Scalable, declarative Milestone & Wearable Cosmetic registry (#310, #429).
 -- Adding a future milestone only requires appending an entry here and adding a 32x32 cell in Textures/cosmetics.tga.
 ---@type AzerotchiMilestoneDef[]
 Milestones.CATALOG = {
@@ -154,19 +170,7 @@ Milestones.CATALOG = {
             overlayY = 26,
             overlaySize = 32,
         },
-        evaluator = function(pet)
-            local recorded = (pet and pet.stats and pet.stats.maxLevel) or 0
-            local live = 0
-            if type(UnitLevel) == "function" then
-                local ok, lvl = pcall(UnitLevel, "player")
-                if ok and type(lvl) == "number" then
-                    if not (type(issecretvalue) == "function" and issecretvalue(lvl)) then
-                        live = lvl
-                    end
-                end
-            end
-            return math.max(recorded, live)
-        end,
+        evaluator = evalPlayerMaxLevel,
     },
     {
         id = "world_explorer",
@@ -911,6 +915,500 @@ Milestones.CATALOG = {
             return countAccountAdultSpecies(true)
         end,
     },
+
+    -- ===== 1-60 Leveling & Tiered Progression Ladders (#429) =====
+    {
+        id = "ding_10",
+        name = "First Footsteps",
+        category = "Leveling",
+        rarity = "common",
+        desc = "Reach Level 10 with an active companion.",
+        target = 10,
+        iconOverlay = "star",
+        evaluator = evalPlayerMaxLevel,
+    },
+    {
+        id = "ding_20",
+        name = "Seasoned Traveler",
+        category = "Leveling",
+        rarity = "common",
+        desc = "Reach Level 20 with an active companion.",
+        target = 20,
+        iconOverlay = "star",
+        evaluator = evalPlayerMaxLevel,
+    },
+    {
+        id = "ding_30",
+        name = "Tested in the Wilds",
+        category = "Leveling",
+        rarity = "uncommon",
+        desc = "Reach Level 30 with an active companion.",
+        target = 30,
+        iconOverlay = "star",
+        evaluator = evalPlayerMaxLevel,
+    },
+    {
+        id = "ding_40",
+        name = "Saddle Up!",
+        category = "Leveling",
+        rarity = "uncommon",
+        desc = "Reach Level 40 with an active companion.",
+        target = 40,
+        iconOverlay = "star",
+        evaluator = evalPlayerMaxLevel,
+    },
+    {
+        id = "ding_50",
+        name = "Hero of the Realm",
+        category = "Leveling",
+        rarity = "rare",
+        desc = "Reach Level 50 with an active companion.",
+        target = 50,
+        iconOverlay = "star",
+        evaluator = evalPlayerMaxLevel,
+    },
+    {
+        id = "quest_novice",
+        name = "Errand Runner",
+        category = "Questing",
+        rarity = "common",
+        desc = "Complete 10 quests alongside your companion.",
+        statKey = STAT.QUESTS,
+        target = 10,
+        iconOverlay = "quest",
+    },
+    {
+        id = "quest_journeyman",
+        name = "Road Scholar",
+        category = "Questing",
+        rarity = "uncommon",
+        desc = "Complete 50 quests alongside your companion.",
+        statKey = STAT.QUESTS,
+        target = 50,
+        iconOverlay = "quest",
+    },
+    {
+        id = "quest_master",
+        name = "Chronicle Keeper",
+        category = "Questing",
+        rarity = "legendary",
+        desc = "Complete 500 quests alongside your companion.",
+        statKey = STAT.QUESTS,
+        target = 500,
+        iconOverlay = "quest",
+    },
+    {
+        id = "dungeon_first",
+        name = "First Delve",
+        category = "Dungeons",
+        rarity = "common",
+        desc = "Clear your first dungeon with your companion.",
+        statKey = STAT.DUNGEONS,
+        target = 1,
+        iconOverlay = "helm",
+    },
+    {
+        id = "dungeon_veteran",
+        name = "Instance Veteran",
+        category = "Dungeons",
+        rarity = "rare",
+        desc = "Clear 10 dungeons with your companion.",
+        statKey = STAT.DUNGEONS,
+        target = 10,
+        iconOverlay = "helm",
+    },
+    {
+        id = "fish_novice",
+        name = "Bobber Watcher",
+        category = "Fishing",
+        rarity = "common",
+        desc = "Catch 10 fish while your companion watches.",
+        statKey = STAT.FISH,
+        target = 10,
+        iconOverlay = "fish",
+    },
+    {
+        id = "fish_journeyman",
+        name = "River Angler",
+        category = "Fishing",
+        rarity = "uncommon",
+        desc = "Catch 50 fish while your companion watches.",
+        statKey = STAT.FISH,
+        target = 50,
+        iconOverlay = "fish",
+    },
+    {
+        id = "craft_novice",
+        name = "Apprentice Hands",
+        category = "Professions",
+        rarity = "common",
+        desc = "Craft 10 items while your companion helps.",
+        statKey = STAT.CRAFTS,
+        target = 10,
+        iconOverlay = "craft_smith",
+    },
+    {
+        id = "craft_expert",
+        name = "Make It So",
+        category = "Professions",
+        rarity = "uncommon",
+        desc = "Craft 25 items alongside your companion.",
+        statKey = STAT.CRAFTS,
+        target = 25,
+        iconOverlay = "craft_engineer",
+    },
+    {
+        id = "gather_novice",
+        name = "Forager's Friend",
+        category = "Gathering",
+        rarity = "common",
+        desc = "Gather 25 herbs, mineral veins, or pelts.",
+        statKey = STAT.GATHERS,
+        target = 25,
+        iconOverlay = "gather_herb",
+    },
+    {
+        id = "gather_expert",
+        name = "Vein & Petal",
+        category = "Gathering",
+        rarity = "rare",
+        desc = "Gather 250 herbs, mineral veins, or pelts.",
+        statKey = STAT.GATHERS,
+        target = 250,
+        iconOverlay = "gather_mining",
+    },
+    {
+        id = "first_nap",
+        name = "Catnap",
+        category = "Care",
+        rarity = "common",
+        desc = "Tuck your companion in for their first Nap.",
+        statKey = STAT.NAPS,
+        target = 1,
+        iconOverlay = "zzz",
+    },
+    {
+        id = "nap_champion",
+        name = "Well-Rested",
+        category = "Care",
+        rarity = "uncommon",
+        desc = "Tuck your companion in for 25 Naps.",
+        statKey = STAT.NAPS,
+        target = 25,
+        iconOverlay = "zzz",
+    },
+    {
+        id = "snack_provider",
+        name = "Trail Rations",
+        category = "Care",
+        rarity = "common",
+        desc = "Feed your companion 25 Snacks.",
+        statKey = STAT.SNACKS,
+        target = 25,
+        iconOverlay = "snack",
+    },
+    {
+        id = "snack_feast",
+        name = "Banquet Host",
+        category = "Care",
+        rarity = "rare",
+        desc = "Feed your companion 250 Snacks.",
+        statKey = STAT.SNACKS,
+        target = 250,
+        iconOverlay = "snack",
+    },
+    {
+        id = "boop_buddy",
+        name = "Headpats Galore",
+        category = "Care",
+        rarity = "uncommon",
+        desc = "Pet your companion 50 times.",
+        statKey = STAT.BOOPS,
+        target = 50,
+        iconOverlay = "heart",
+    },
+    {
+        id = "boop_legend",
+        name = "Devoted Friend",
+        category = "Care",
+        rarity = "epic",
+        desc = "Pet your companion 500 times.",
+        statKey = STAT.BOOPS,
+        target = 500,
+        iconOverlay = "heart",
+    },
+
+    -- ===== Iconic Classic & WoW: Forever Dungeon & Raid Bosses (#429) =====
+    {
+        id = "boss_vancleef",
+        name = "Lapdogs, All of You!",
+        category = MCAT.BOSSES,
+        rarity = "uncommon",
+        desc = "Defeat Edwin VanCleef in the Deadmines.",
+        statKey = STAT.BOSS_VANCLEEF,
+        target = 1,
+        iconOverlay = "helm",
+    },
+    {
+        id = "boss_whitemane",
+        name = "Arise, My Champion!",
+        category = MCAT.BOSSES,
+        rarity = "rare",
+        desc = "Defeat High Inquisitor Whitemane in Scarlet Monastery.",
+        statKey = STAT.BOSS_WHITEMANE,
+        target = 1,
+        iconOverlay = "helm",
+    },
+    {
+        id = "boss_thermaplugg",
+        name = "Explosions! More Explosions!",
+        category = MCAT.BOSSES,
+        rarity = "rare",
+        desc = "Defeat Mekgineer Thermaplugg in Gnomeregan.",
+        statKey = STAT.BOSS_THERMAPLUGG,
+        target = 1,
+        iconOverlay = "craft_engineer",
+    },
+    {
+        id = "boss_thaurissan",
+        name = "Court of the Emperor",
+        category = MCAT.BOSSES,
+        rarity = "rare",
+        desc = "Defeat Emperor Dagran Thaurissan in Blackrock Depths.",
+        statKey = STAT.BOSS_THAURISSAN,
+        target = 1,
+        iconOverlay = "helm",
+    },
+    {
+        id = "boss_rivendare",
+        name = "Scourge of Stratholme",
+        category = MCAT.BOSSES,
+        rarity = "rare",
+        desc = "Defeat Baron Rivendare in Stratholme.",
+        statKey = STAT.BOSS_RIVENDARE,
+        target = 1,
+        iconOverlay = "helm",
+    },
+    {
+        id = "boss_hakkar",
+        name = "Soulflayer's Bane",
+        category = MCAT.BOSSES,
+        rarity = "epic",
+        desc = "Defeat Hakkar the Soulflayer in Zul'Gurub.",
+        statKey = STAT.BOSS_HAKKAR,
+        target = 1,
+        iconOverlay = "helm",
+    },
+    {
+        id = "boss_nefarian",
+        name = "Blackwing's Fall",
+        category = MCAT.BOSSES,
+        rarity = "epic",
+        desc = "Defeat Nefarian in Blackwing Lair.",
+        statKey = STAT.BOSS_NEFARIAN,
+        target = 1,
+        iconOverlay = "helm",
+    },
+    {
+        id = "boss_cthun",
+        name = "Eye of the Old God",
+        category = MCAT.BOSSES,
+        rarity = "legendary",
+        desc = "Defeat C'Thun in the Temple of Ahn'Qiraj.",
+        statKey = STAT.BOSS_CTHUN,
+        target = 1,
+        iconOverlay = "helm",
+    },
+    {
+        id = "boss_kelthuzad",
+        name = "Bane of Naxxramas",
+        category = MCAT.BOSSES,
+        rarity = "legendary",
+        desc = "Defeat Kel'Thuzad in Naxxramas.",
+        statKey = STAT.BOSS_KELTHUZAD,
+        target = 1,
+        iconOverlay = "helm",
+    },
+
+    -- ===== Cozy World Habits & Social (#429) =====
+    {
+        id = "campfire_storyteller",
+        name = "Campfire Storyteller",
+        category = "Cozy",
+        rarity = "rare",
+        desc = "Rest beside 25 campfires with your companion.",
+        statKey = STAT.CAMPFIRES,
+        target = 25,
+        iconOverlay = "campfire",
+    },
+    {
+        id = "hearthstone_regular",
+        name = "No Place Like Home",
+        category = "Travel",
+        rarity = "uncommon",
+        desc = "Cast your Hearthstone 15 times with a companion.",
+        statKey = STAT.HEARTHS,
+        target = 15,
+        iconOverlay = "hearth",
+    },
+    {
+        id = "sea_legs",
+        name = "Sea Legs",
+        category = "Travel",
+        rarity = "uncommon",
+        desc = "Ride 10 flight paths, boats, or zeppelins.",
+        statKey = STAT.TRANSPORTS,
+        target = 10,
+        iconOverlay = "lifering",
+    },
+    {
+        id = "social_butterfly",
+        name = "Life of the Tavern",
+        category = "Social",
+        rarity = "uncommon",
+        desc = "Dance with your companion 15 times.",
+        statKey = STAT.DANCES,
+        target = 15,
+        iconOverlay = "music",
+    },
+    {
+        id = "roam_explorer",
+        name = "Desk Wanderer",
+        category = "Roaming",
+        rarity = "uncommon",
+        desc = "Let your companion roam free across your UI 25 times.",
+        statKey = STAT.ROAMS,
+        target = 25,
+        iconOverlay = "sparkle",
+    },
+
+    -- =========================================================================
+    -- SPOILERS BELOW: Hidden 1-60 Surprises & Rare Easter Eggs (#429)
+    -- Look away if you'd rather discover these organically in-game!
+    -- =========================================================================
+    {
+        id = "bouncy_companion",
+        name = "Hop Along",
+        category = "Social",
+        rarity = "common",
+        hidden = true,
+        desc = "Catch your companion mimicking your jumps.",
+        statKey = STAT.JUMP_MIMICS,
+        target = 1,
+        iconOverlay = "sparkle",
+    },
+    {
+        id = "bouncy_castle",
+        name = "Spring in Their Step",
+        category = "Social",
+        rarity = "rare",
+        hidden = true,
+        desc = "Catch your companion mimicking your jumps 10 times.",
+        statKey = STAT.JUMP_MIMICS,
+        target = 10,
+        iconOverlay = "sparkle",
+    },
+    {
+        id = "sleepyhead",
+        name = "Snooze Crew",
+        category = "Cozy",
+        rarity = "uncommon",
+        hidden = true,
+        desc = "Mirror /sleep with your companion 5 times.",
+        statKey = STAT.SLEEPS,
+        target = 5,
+        iconOverlay = "zzz",
+    },
+    {
+        id = "glider_pilot",
+        name = "Feather Fall",
+        category = "Travel",
+        rarity = "rare",
+        hidden = true,
+        desc = "Safely glide or slow-fall 15 times with your companion.",
+        statKey = STAT.GLIDES,
+        target = 15,
+        iconOverlay = "wind",
+    },
+    {
+        id = "under_the_sea",
+        name = "Deep Diver",
+        category = "Exploration",
+        rarity = "uncommon",
+        hidden = true,
+        desc = "Go swimming with your companion 10 times.",
+        statKey = STAT.SWIMS,
+        target = 10,
+        iconOverlay = "bubbles",
+    },
+    {
+        id = "mail_call",
+        name = "Postmaster's Helper",
+        category = "Cozy",
+        rarity = "common",
+        hidden = true,
+        desc = "Check the mailbox 25 times with your companion.",
+        statKey = STAT.MAILS,
+        target = 25,
+        iconOverlay = "mail",
+    },
+    {
+        id = "window_shopper",
+        name = "Auction & Apothecary",
+        category = "Cozy",
+        rarity = "common",
+        hidden = true,
+        desc = "Visit merchants 25 times with your companion.",
+        statKey = STAT.SHOPS,
+        target = 25,
+        iconOverlay = "coin",
+    },
+    {
+        id = "spirit_regular",
+        name = "Not Today, Spirit Healer",
+        category = "Mischief",
+        rarity = "uncommon",
+        hidden = true,
+        desc = "Visit the Spirit World 10 times with your companion.",
+        statKey = STAT.DEATHS,
+        target = 10,
+        iconOverlay = "scared",
+    },
+    {
+        id = "afraid_of_heights",
+        name = "Mind the Step",
+        category = "Mischief",
+        rarity = "poor",
+        hidden = true,
+        desc = "Scare your companion with 10 long falls.",
+        statKey = STAT.FALLS,
+        target = 10,
+        iconOverlay = "scared",
+    },
+    {
+        id = "over_9000",
+        name = "It's Over 9,000!",
+        category = "Prestige",
+        rarity = "rare",
+        hidden = true,
+        desc = "Reach 9,001 Growth XP on a companion.",
+        target = 9001,
+        iconOverlay = "sparkle",
+        evaluator = function(pet)
+            return (pet and pet.growthXP) or 0
+        end,
+    },
+    {
+        id = "hitchhiker",
+        name = "Don't Panic",
+        category = "Mischief",
+        rarity = "uncommon",
+        hidden = true,
+        desc = "Survive 42 combat encounters alongside your companion.",
+        statKey = STAT.COMBATS,
+        target = 42,
+        iconOverlay = "helm",
+    },
 }
 
 ---@type AzerotchiMilestoneDef[]
@@ -1238,6 +1736,8 @@ function Milestones.RegisterSubscribers()
             bumpAndCheck(pet, STAT.SNACKS, 1, ts)
         elseif action == CARE.PET then
             bumpAndCheck(pet, STAT.BOOPS, 1, ts)
+        elseif action == CARE.NAP then
+            bumpAndCheck(pet, STAT.NAPS, 1, ts)
         else
             Milestones.EvaluateAll(pet, ts)
         end
@@ -1301,12 +1801,27 @@ function Milestones.RegisterSubscribers()
         bumpAndCheck(pet, STAT.DANCES, 1, ts)
     end)
 
+    E.On(EV.ON_SLEEP, function(pet, ts)
+        bumpAndCheck(pet, STAT.SLEEPS, 1, ts)
+    end)
+
+    E.On(EV.ON_SWIM_START, function(pet, ts)
+        bumpAndCheck(pet, STAT.SWIMS, 1, ts)
+    end)
+
     E.On(EV.ON_REACTION, function(reactionId, _, opts)
         local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
         if not pet then return end
         local ts = type(opts) == "table" and opts.now or nil
-        if reactionId == "dance" and not (type(opts) == "table" and opts.persistent) then
+        local isPersistent = type(opts) == "table" and opts.persistent
+        if reactionId == "dance" and not isPersistent then
             bumpAndCheck(pet, STAT.DANCES, 1, ts)
+        elseif reactionId == "jump_mimic" then
+            bumpAndCheck(pet, STAT.JUMP_MIMICS, 1, ts)
+        elseif reactionId == "mail" then
+            bumpAndCheck(pet, STAT.MAILS, 1, ts)
+        elseif reactionId == "shopping" then
+            bumpAndCheck(pet, STAT.SHOPS, 1, ts)
         end
     end)
 
@@ -1321,6 +1836,24 @@ function Milestones.RegisterSubscribers()
                 ns.Store.IncrementPetStat(pet, STAT.BOSS_ONYXIA, 1)
             elseif encounterId == 672 or string.find(lower, "ragnaros", 1, true) then
                 ns.Store.IncrementPetStat(pet, STAT.BOSS_RAGNAROS, 1)
+            elseif encounterId == 1081 or string.find(lower, "vancleef", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_VANCLEEF, 1)
+            elseif encounterId == 449 or string.find(lower, "whitemane", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_WHITEMANE, 1)
+            elseif encounterId == 422 or string.find(lower, "thermaplugg", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_THERMAPLUGG, 1)
+            elseif encounterId == 238 or string.find(lower, "thaurissan", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_THAURISSAN, 1)
+            elseif encounterId == 456 or string.find(lower, "rivendare", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_RIVENDARE, 1)
+            elseif encounterId == 793 or string.find(lower, "hakkar", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_HAKKAR, 1)
+            elseif encounterId == 617 or string.find(lower, "nefarian", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_NEFARIAN, 1)
+            elseif encounterId == 717 or string.find(lower, "c'thun", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_CTHUN, 1)
+            elseif encounterId == 1114 or string.find(lower, "kel'thuzad", 1, true) then
+                ns.Store.IncrementPetStat(pet, STAT.BOSS_KELTHUZAD, 1)
             end
         end
         bumpAndCheck(pet, STAT.BOSSES, 1, ts)
@@ -1330,6 +1863,9 @@ function Milestones.RegisterSubscribers()
         local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
         if not pet or pet.stage == STAGE.EGG then
             return
+        end
+        if ns.Store and ns.Store.IncrementPetStat then
+            ns.Store.IncrementPetStat(pet, STAT.COMBATS, 1)
         end
         local loadout = ns.Hooks and ns.Hooks.GetCombatLoadout and ns.Hooks.GetCombatLoadout() or STAT.COMBAT_TWOHAND
         bumpAndCheck(pet, loadout, 1, ts)

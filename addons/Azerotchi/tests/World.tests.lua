@@ -2006,10 +2006,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 53, "53 total milestones registered (46 visible + 7 hidden secrets)")
+                T.assertEqual(#ns.Milestones.CATALOG, 100, "100 total milestones registered (82 visible + 18 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 46, "initial visible milestone total excludes 7 locked hidden secrets")
+                T.assertEqual(tCount, 82, "initial visible milestone total excludes 18 locked hidden secrets")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -3072,7 +3072,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(99)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 42, "MilestonesUI scrolls cleanly through 48 visible milestones (46 + 2 discovered secrets - 6 = 42)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 78, "MilestonesUI scrolls cleanly through 84 visible milestones (82 + 2 discovered secrets - 6 = 78)")
 
                 ns.MilestonesUI.Toggle()
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
@@ -3138,7 +3138,7 @@ return function(T)
                 -- Locked hidden milestones are excluded from total count and concealed in MilestonesUI
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 46, "locked hidden milestones do not inflate total count")
+                T.assertEqual(t0, 82, "locked hidden milestones do not inflate total count")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
@@ -4619,6 +4619,82 @@ return function(T)
                 _G.UnitOnTaxi = nil
                 _G.UnitIsDeadOrGhost = nil
                 _G.PlaySoundFile = nil
+            end,
+        },
+        {
+            name = "100-milestone expansion tracks 1-60 leveling ladders, Classic bosses, cozy habits & hidden surprises (#429)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 250000 })
+                ns.Store.Init(250000)
+                ns.Milestones.RegisterSubscribers()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Chronicle", 250000)
+                pet.stage = "adult"
+
+                -- 1. Leveling ladder (10..50)
+                ns.Events.Emit(ns.C.EVENT.ON_LEVEL_UP, pet, 40, 250010)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("ding_10"), "Level 40 unlocks First Footsteps (10)")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("ding_40"), "Level 40 unlocks Saddle Up! (40)")
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("ding_50"), "Level 40 does not yet unlock Hero of the Realm (50)")
+
+                -- 2. Nap care + crafting ladder ("Make It So")
+                ns.Events.Emit(ns.C.EVENT.ON_CARE, pet, ns.C.CARE.NAP, 250020)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("first_nap"), "first Nap unlocks Catnap")
+                for i = 1, 25 do
+                    ns.Events.Emit(ns.C.EVENT.ON_CRAFT_COMPLETE, pet, 250020 + i)
+                end
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("craft_novice"), "10 crafts unlocks Apprentice Hands")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("craft_expert"), "25 crafts unlocks Make It So")
+
+                -- 3. Classic dungeon & raid bosses by encounterId (nil name so name fallback cannot hide bad IDs)
+                ns.Events.Emit(ns.C.EVENT.ON_BOSS_KILL, pet, nil, 250100, 1081)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("boss_vancleef"), "encounter 1081 unlocks Lapdogs, All of You!")
+                ns.Events.Emit(ns.C.EVENT.ON_BOSS_KILL, pet, nil, 250110, 617)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("boss_nefarian"), "encounter 617 unlocks Blackwing's Fall")
+
+                -- 4. Hidden 1-60 surprises (jump_mimic, Over 9,000, Don't Panic)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("bouncy_companion"), "Hop Along starts hidden/locked")
+                ns.Events.Emit(ns.C.EVENT.ON_REACTION, "jump_mimic", nil, { now = 250120 })
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("bouncy_companion"), "jump_mimic discovers secret Hop Along")
+
+                pet.growthXP = 9001
+                ns.Milestones.EvaluateAll(pet, 250130)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("over_9000"), "9,001 Growth XP discovers It's Over 9,000!")
+
+                for i = 1, 42 do
+                    ns.Events.Emit(ns.C.EVENT.ON_COMBAT_END, 250200 + i)
+                end
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("hitchhiker"), "42 combats discovers secret Don't Panic")
+
+                -- 5. Sleep emotes & swimming-entry transitions do not double-count on persistent visual restores
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.HandleEmoteToken("SLEEP", 250300)
+                T.assertEqual(pet.stats[ns.C.STAT.SLEEPS], 1, "first /sleep emote increments sleeps once")
+                ns.Events.Emit(ns.C.EVENT.ON_REACTION, "sleep_mirror", 0, { persistent = true, now = 250305 })
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED", 250306)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED", 250307)
+                T.assertEqual(pet.stats[ns.C.STAT.SLEEPS], 1, "restoring sleep_mirror visual does not increment sleeps")
+
+                local swimming = false
+                _G.IsSwimming = function() return swimming end
+                _G.IsSubmerged = function() return false end
+                ns.Hooks.PollMovement(250310, 110)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS] or 0, 0, "not swimming leaves swims at 0")
+                swimming = true
+                ns.Hooks.PollMovement(250312, 112)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 1, "entering water increments swims once")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED", 250314)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED", 250316)
+                ns.Hooks.PollMovement(250318, 118)
+                ns.Events.Emit(ns.C.EVENT.ON_REACTION, "swimming", 0, { persistent = true, now = 250319 })
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 1, "restoring swimming visual after combat does not increment swims")
+                swimming = false
+                ns.Hooks.PollMovement(250320, 120)
+                swimming = true
+                ns.Hooks.PollMovement(250322, 122)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 2, "re-entering water increments swims to 2")
+                _G.IsSwimming = nil
+                _G.IsSubmerged = nil
             end,
         },
     })
