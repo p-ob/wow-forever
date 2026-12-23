@@ -194,6 +194,7 @@
 ---@field weatherEnabled boolean
 ---@field holidayMode AzerotchiHolidayMode
 ---@field socialMode AzerotchiSocialMode
+---@field showPeerTooltip boolean
 ---@field welcomeSeen boolean
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
@@ -821,7 +822,7 @@ AzerotchiDB = nil
 ---@field Refresh fun()
 ---@field IsShown fun(): boolean
 
----@alias AzerotchiHubTabId "wardrobe"|"shell"|"milestones"|"journal"
+---@alias AzerotchiHubTabId "wardrobe"|"shell"|"milestones"|"journal"|"playmates"
 
 ---@class AzerotchiHubUIModule
 ---@field Init fun()
@@ -884,6 +885,8 @@ AzerotchiDB = nil
 ---@field ownerKey string
 ---@field ownerName string
 ---@field channel string
+---@field inGroup boolean
+---@field inGuild boolean
 ---@field species AzerotchiEggChoice
 ---@field unknownSpecies boolean
 ---@field stage AzerotchiStage
@@ -967,6 +970,21 @@ AzerotchiDB = nil
 ---@field Init fun()
 ---@field ResetStateForTest fun()
 
+---@class AzerotchiPlaymatesUIModule
+---@field Init fun(parent?: any)
+---@field InitTooltipHook fun()
+---@field OnTooltipUnit fun(tooltip: any, data?: any)
+---@field SetPanelVisible fun(shown: boolean)
+---@field SetScopeFilter fun(scope: "all"|"group"|"guild")
+---@field GetScopeFilter fun(): "all"|"group"|"guild"
+---@field SetScrollOffset fun(offset: integer)
+---@field GetScrollOffset fun(): integer
+---@field Refresh fun()
+---@field Show fun()
+---@field Hide fun()
+---@field IsShown fun(): boolean
+---@field ResetForTest fun()
+
 ---@class AzerotchiNS
 ---@field C AzerotchiConstants
 ---@field Events AzerotchiEventsModule
@@ -994,6 +1012,7 @@ AzerotchiDB = nil
 ---@field BackdropUI AzerotchiBackdropUIModule
 ---@field WardrobeUI AzerotchiWardrobeUIModule
 ---@field MilestonesUI AzerotchiMilestonesUIModule
+---@field PlaymatesUI AzerotchiPlaymatesUIModule
 ---@field SettingsUI AzerotchiSettingsUIModule
 ---@field Hooks AzerotchiHooksModule
 ---@field Comm AzerotchiCommModule

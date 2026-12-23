@@ -33,6 +33,7 @@ UI\JournalUI.lua
 UI\BackdropUI.lua
 UI\WardrobeUI.lua
 UI\MilestonesUI.lua
+UI\PlaymatesUI.lua
 UI\SettingsUI.lua
 
 World\Biomes.lua
