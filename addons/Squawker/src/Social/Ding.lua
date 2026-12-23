@@ -106,15 +106,20 @@ end
 ---@param rawKey any
 ---@return string?
 local function normalizeEchoSender(rawKey)
-    if type(rawKey) ~= "string" or rawKey == "" then
+    if type(rawKey) ~= "string" then
         return nil
     end
-    local stripped = Util.StripRealm and Util.StripRealm(rawKey) or rawKey
-    stripped = Util.Trim and Util.Trim(stripped) or stripped
-    if stripped == "" then
+    local trimmed = Util.Trim and Util.Trim(rawKey) or rawKey
+    if trimmed == "" then
         return nil
     end
-    return stripped:lower()
+    if Util.NormalizePlayer then
+        local canonicalKey = Util.NormalizePlayer(trimmed)
+        if type(canonicalKey) == "string" and canonicalKey ~= "" then
+            return canonicalKey:lower()
+        end
+    end
+    return trimmed:lower()
 end
 
 ---@param text any
@@ -167,9 +172,9 @@ function Ding.BuildEchoIndex(entries, predicate)
     for i = 1, #entries do
         local entry = entries[i]
         if type(entry) == "table" and (not predicate or predicate(entry)) then
-            local sender = normalizeEchoSender(entry.senderKey or entry.senderName)
+            local sender = normalizeEchoSender(entry.senderKey or entry.playerKey or entry.senderName)
             local level = extractCardLevel(entry)
-            local ts = tonumber(entry.t)
+            local ts = tonumber(entry.t or entry.timestamp)
             if sender and level and ts then
                 index = index or {}
                 local key = sender .. ":" .. tostring(level)
@@ -213,6 +218,38 @@ function Ding.IsDuplicateNormalChat(dingIndex, senderKey, timestamp, text)
         end
     end
     return false
+end
+
+---@param rows table[]?
+---@return table[]
+function Ding.FilterDuplicateNormalChatRows(rows)
+    if type(rows) ~= "table" or #rows == 0 then
+        return rows or {}
+    end
+    local dingIndex = Ding.BuildEchoIndex(rows, function(row)
+        return type(row.dingId) == "string" and row.dingId ~= ""
+    end)
+    if not dingIndex then
+        return rows
+    end
+    local writeIdx = 0
+    for i = 1, #rows do
+        local row = rows[i]
+        local isCard = type(row.dingId) == "string" and row.dingId ~= ""
+        if isCard or not Ding.IsDuplicateNormalChat(
+            dingIndex,
+            row.senderKey or row.playerKey or row.senderName,
+            row.timestamp or row.t,
+            row.rawText or row.m
+        ) then
+            writeIdx = writeIdx + 1
+            rows[writeIdx] = row
+        end
+    end
+    for i = writeIdx + 1, #rows do
+        rows[i] = nil
+    end
+    return rows
 end
 
 ---@param threadId? string

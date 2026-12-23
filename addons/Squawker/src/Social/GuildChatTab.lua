@@ -813,13 +813,6 @@ function GuildChatTab.Refresh(guildRoster)
         alertKeywords, alertSelfName = Store.GetActiveAlertKeywords()
     end
     local feedItems = channelId and Store.GetFeed and Store.GetFeed("all", channelId, nil, nil, hasSearchFilter and state.searchQuery or nil, MAX_RENDERED_LINES) or {}
-    local guildNotices = (state.channel == "Guild" and Store.GetGuildNotices)
-        and Store.GetGuildNotices(hasSearchFilter and state.searchQuery or nil)
-        or nil
-    local Ding = ns.Ding
-    local guildDingIndex = (guildNotices and #guildNotices > 0 and Ding and Ding.BuildEchoIndex)
-        and Ding.BuildEchoIndex(guildNotices, function(n) return n.kind == "ding" end)
-        or nil
 
     ---@type { t: integer, text: string, rawText?: string, playerKey?: string, senderName?: string, dingId?: string, isMatch?: boolean, msgRef?: SquawkerMessage }[]
     local lines = {}
@@ -827,44 +820,43 @@ function GuildChatTab.Refresh(guildRoster)
 
     for i = 1, #feedItems do
         local item = feedItems[i]
-        if not (guildDingIndex and Ding and Ding.IsDuplicateNormalChat and Ding.IsDuplicateNormalChat(guildDingIndex, item.playerKey, item.t, item.m)) then
-            local p = Store.GetPlayer and Store.GetPlayer(item.playerKey) or nil
-            local isSelf = Util.IsSelfPlayer and Util.IsSelfPlayer(item.playerKey, p) or false
-            local senderName = (p and p.name) or Util.StripRealm(item.playerKey or "")
-            local senderClass = p and p.class or nil
-            local ts = Util.FormatMessageTimestamp and Util.FormatMessageTimestamp(item.t) or ""
-            local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
-            local rawBody = Util.FormatChatText and Util.FormatChatText(item.m or "") or (item.m or "")
-            local body, isMatch
-            if posSearchQuery ~= "" and Util.HighlightText then
-                body, isMatch = Util.HighlightText(rawBody, posSearchQuery, "ffd84d")
-            elseif not isSelf and (alertKeywords or alertSelfName) and Util.HighlightAlertKeywords then
-                body, isMatch = Util.HighlightAlertKeywords(rawBody, alertKeywords, alertSelfName, "ffaa33")
-            else
-                body, isMatch = rawBody, false
-            end
-            local repeatTag = (item.repeatCount and item.repeatCount > 1)
-                and (" |cff8c96a6(x" .. tostring(item.repeatCount) .. ")|r")
-                or ""
-            local formatted = tsPrefix
-                .. Util.ColorizeName(senderName, senderClass)
-                .. ": |cff" .. chanHex .. body .. "|r"
-                .. repeatTag
-            table.insert(lines, {
-                t = item.t or 0,
-                text = formatted,
-                rawText = item.m,
-                playerKey = item.playerKey,
-                senderName = senderName,
-                isMatch = isMatch,
-                msgRef = item.msg,
-            })
+        local p = Store.GetPlayer and Store.GetPlayer(item.playerKey) or nil
+        local isSelf = Util.IsSelfPlayer and Util.IsSelfPlayer(item.playerKey, p) or false
+        local senderName = (p and p.name) or Util.StripRealm(item.playerKey or "")
+        local senderClass = p and p.class or nil
+        local ts = Util.FormatMessageTimestamp and Util.FormatMessageTimestamp(item.t) or ""
+        local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
+        local rawBody = Util.FormatChatText and Util.FormatChatText(item.m or "") or (item.m or "")
+        local body, isMatch
+        if posSearchQuery ~= "" and Util.HighlightText then
+            body, isMatch = Util.HighlightText(rawBody, posSearchQuery, "ffd84d")
+        elseif not isSelf and (alertKeywords or alertSelfName) and Util.HighlightAlertKeywords then
+            body, isMatch = Util.HighlightAlertKeywords(rawBody, alertKeywords, alertSelfName, "ffaa33")
+        else
+            body, isMatch = rawBody, false
         end
+        local repeatTag = (item.repeatCount and item.repeatCount > 1)
+            and (" |cff8c96a6(x" .. tostring(item.repeatCount) .. ")|r")
+            or ""
+        local formatted = tsPrefix
+            .. Util.ColorizeName(senderName, senderClass)
+            .. ": |cff" .. chanHex .. body .. "|r"
+            .. repeatTag
+        table.insert(lines, {
+            t = item.t or 0,
+            text = formatted,
+            rawText = item.m,
+            playerKey = item.playerKey,
+            senderName = senderName,
+            isMatch = isMatch,
+            msgRef = item.msg,
+        })
     end
 
-    if guildNotices then
-        for i = 1, #guildNotices do
-            local n = guildNotices[i]
+    if state.channel == "Guild" and Store.GetGuildNotices then
+        local notices = Store.GetGuildNotices(hasSearchFilter and state.searchQuery or nil)
+        for i = 1, #notices do
+            local n = notices[i]
             local ts = Util.FormatMessageTimestamp and Util.FormatMessageTimestamp(n.t) or ""
             local tsPrefix = (ts ~= "") and ("|cff7c7568" .. ts .. "|r ") or ""
             local rawBody = Util.FormatChatText and Util.FormatChatText(n.m or "") or (n.m or "")
@@ -896,6 +888,9 @@ function GuildChatTab.Refresh(guildRoster)
         end)
         while #lines > MAX_RENDERED_LINES do
             table.remove(lines, 1)
+        end
+        if ns.Ding and ns.Ding.FilterDuplicateNormalChatRows then
+            ns.Ding.FilterDuplicateNormalChatRows(lines)
         end
     end
 
