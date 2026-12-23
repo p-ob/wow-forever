@@ -33,6 +33,11 @@ local inCombatState = false
 local combatFadeAlpha = 0.35
 
 local screenBgTex = nil
+---@type any
+local screenBgFadeTex = nil
+---@type { elapsed: number, duration: number, pendingBg?: AzerotchiBackdropId }?
+local backdropFade = nil
+local BACKDROP_FADE_DURATION = 0.65
 local shellTex = nil
 local runeGlowTex = nil
 local runePulseClock = 0
@@ -117,14 +122,76 @@ local function resolveDisplayedBackdrop(snap)
     return currentBackdrop
 end
 
+local function clearBackdropFade()
+    backdropFade = nil
+    if screenBgFadeTex then
+        screenBgFadeTex:Hide()
+    end
+    if skyRenderer and skyRenderer.SetTransitionAlpha then
+        skyRenderer:SetTransitionAlpha(1)
+    end
+end
+
+---@param wantBg AzerotchiBackdropId
+---@param animate? boolean
+local function applyDisplayedBackdrop(wantBg, animate)
+    if not screenBgTex then
+        return
+    end
+    -- Queue mid-fade target changes instead of discarding the active blend with a visual jump.
+    if animate == true and backdropFade and shellFrame and shellFrame:IsShown() then
+        if wantBg == displayedBackdrop then
+            backdropFade.pendingBg = nil
+        else
+            backdropFade.pendingBg = wantBg
+        end
+        return
+    end
+
+    local prevBg = displayedBackdrop
+    local fadeTex = screenBgFadeTex
+    local shouldFade = animate == true
+        and fadeTex ~= nil
+        and prevBg ~= nil
+        and prevBg ~= wantBg
+        and shellFrame ~= nil
+        and shellFrame:IsShown()
+
+    if shouldFade and fadeTex and prevBg then
+        local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetBackdropTexCoords(prevBg)
+        fadeTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+        fadeTex:SetTexCoord(pu1, pu2, pv1, pv2)
+        if fadeTex.SetVertexColor then
+            if ns.Environment and ns.Environment.GetBackdropAtmosphere then
+                local pr, pg, pb = ns.Environment.GetBackdropAtmosphere(prevBg)
+                fadeTex:SetVertexColor(pr, pg, pb, 1)
+            else
+                fadeTex:SetVertexColor(1, 1, 1, 1)
+            end
+        end
+        if fadeTex.SetAlpha then
+            fadeTex:SetAlpha(1)
+        end
+        fadeTex:Show()
+        backdropFade = { elapsed = 0, duration = BACKDROP_FADE_DURATION, pendingBg = nil }
+        if skyRenderer and skyRenderer.SetTransitionAlpha then
+            skyRenderer:SetTransitionAlpha(0)
+        end
+    else
+        clearBackdropFade()
+    end
+
+    displayedBackdrop = wantBg
+    local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
+    screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+    screenBgTex:SetTexCoord(u1, u2, v1, v2)
+    applyDayNightLighting(wantBg)
+end
+
 local function syncDisplayedBackdrop(snap)
     local wantBg = resolveDisplayedBackdrop(snap)
-    if screenBgTex and wantBg ~= displayedBackdrop then
-        displayedBackdrop = wantBg
-        local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
-        screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
-        screenBgTex:SetTexCoord(u1, u2, v1, v2)
-        applyDayNightLighting(wantBg)
+    if screenBgTex and (wantBg ~= displayedBackdrop or (backdropFade and backdropFade.pendingBg ~= nil)) then
+        applyDisplayedBackdrop(wantBg, true)
     end
 end
 
@@ -836,8 +903,12 @@ local function buildShellFrame()
     screen:SetSize(SCREEN_W, SCREEN_H)
     screen:SetPoint("CENTER", f, "CENTER", 0, SCREEN_OFFSET_Y)
 
-    screenBgTex = screen:CreateTexture(nil, "BACKGROUND")
+    screenBgTex = screen:CreateTexture(nil, "BACKGROUND", nil, 0)
     screenBgTex:SetAllPoints(screen)
+
+    screenBgFadeTex = screen:CreateTexture(nil, "BACKGROUND", nil, 1)
+    screenBgFadeTex:SetAllPoints(screen)
+    screenBgFadeTex:Hide()
 
     skyRenderer = ns.SkyRenderer.Create(screen, screenBgTex, SCREEN_W, SCREEN_H)
 
@@ -937,6 +1008,7 @@ local function buildShellFrame()
     f._powerOffCurtainTex = powerOffCurtainTex
     f._powerLogoTex = powerLogoTex
     f._screenBgTex = screenBgTex
+    f._screenBgFadeTex = screenBgFadeTex
     f._skyStars = skyRenderer.stars
     f._skyFireflies = skyRenderer.fireflies
     f._weatherParticles = skyRenderer.weatherParticles
@@ -1158,6 +1230,25 @@ local function buildShellFrame()
                 ShellUI.Refresh()
             end
         end
+        if backdropFade and screenBgFadeTex then
+            backdropFade.elapsed = backdropFade.elapsed + (dt or 0)
+            local u = math.max(0, math.min(1, backdropFade.elapsed / backdropFade.duration))
+            local smooth = u * u * (3 - 2 * u)
+            if u >= 1 then
+                local nextBg = backdropFade.pendingBg
+                clearBackdropFade()
+                if nextBg and nextBg ~= displayedBackdrop then
+                    applyDisplayedBackdrop(nextBg, true)
+                end
+            else
+                if screenBgFadeTex.SetAlpha then
+                    screenBgFadeTex:SetAlpha(1 - smooth)
+                end
+                if skyRenderer and skyRenderer.SetTransitionAlpha then
+                    skyRenderer:SetTransitionAlpha(smooth)
+                end
+            end
+        end
         if skyRenderer then
             skyRenderer:Step(dt or 0, displayedBackdrop or currentBackdrop)
         end
@@ -1367,6 +1458,7 @@ local function buildShellFrame()
 
     f:SetScript("OnHide", function()
         clearShellPortal()
+        clearBackdropFade()
         cancelPowerOnSequence(true)
     end)
 
@@ -1394,11 +1486,11 @@ function ShellUI.SetBackdrop(backdropId)
     end
     local snap = animator and animator:GetRenderSnapshot() or nil
     local wantBg = resolveDisplayedBackdrop(snap)
-    displayedBackdrop = wantBg
-    local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
-    screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
-    screenBgTex:SetTexCoord(u1, u2, v1, v2)
-    applyDayNightLighting(wantBg)
+    if wantBg ~= displayedBackdrop then
+        applyDisplayedBackdrop(wantBg, displayedBackdrop ~= nil)
+    else
+        applyDayNightLighting(wantBg)
+    end
 end
 
 ---@return AzerotchiBackdropId

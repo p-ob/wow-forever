@@ -161,10 +161,80 @@ local ZEPPELIN_SUBZONE_PATTERNS = {
     "deeprun tram",
 }
 
+-- Capital cities where IsResting() is true city-wide; show their mapped city biome
+-- outside actual inn/tavern subzones so Undercity shows spooky, Ironforge snow, etc.
+local CAPITAL_UI_MAPS = {
+    [1453] = true, -- Stormwind City
+    [1454] = true, -- Orgrimmar
+    [1455] = true, -- Ironforge
+    [1456] = true, -- Thunder Bluff
+    [1457] = true, -- Darnassus
+    [1458] = true, -- Undercity
+}
+
+local CAPITAL_ZONE_PATTERNS = {
+    "stormwind",
+    "orgrimmar",
+    "ironforge",
+    "thunder bluff",
+    "darnassus",
+    "undercity",
+}
+
+local INN_SUBZONE_PATTERNS = {
+    "tavern",
+    "gilded rose",
+    "pig and whistle",
+    "blue recluse",
+    "slaughtered lamb",
+    "stonefire",
+    "broken tusk",
+    "wyvern's tail",
+    "golden keg",
+    "gallows' end",
+}
+
 local function matchesAnyPattern(lower, patterns)
     for i = 1, #patterns do
         if string.find(lower, patterns[i], 1, true) then
             return true
+        end
+    end
+    return false
+end
+
+---@param zoneText? string
+---@param uiMapID? number
+---@return boolean
+local function isCapitalCity(zoneText, uiMapID)
+    if not Safe.IsSecret(uiMapID) and type(uiMapID) == "number" and CAPITAL_UI_MAPS[uiMapID] then
+        return true
+    end
+    if not Safe.IsSecret(zoneText) and type(zoneText) == "string" and zoneText ~= "" then
+        return matchesAnyPattern(string.lower(zoneText), CAPITAL_ZONE_PATTERNS)
+    end
+    return false
+end
+
+---@param subZoneText? string
+---@return boolean
+local function isInnSubzone(subZoneText)
+    if Safe.IsSecret(subZoneText) or type(subZoneText) ~= "string" or subZoneText == "" then
+        return false
+    end
+    local lower = string.lower(subZoneText)
+    if string.find(" " .. lower .. " ", "[^%a]inn[^%a]") ~= nil then
+        return true
+    end
+    return matchesAnyPattern(lower, INN_SUBZONE_PATTERNS)
+end
+
+---@return boolean
+local function isNonEnglishLocale()
+    if type(GetLocale) == "function" then
+        local ok, loc = pcall(GetLocale)
+        if ok and not Safe.IsSecret(loc) and type(loc) == "string" and loc ~= "" then
+            return loc ~= "enUS" and loc ~= "enGB"
         end
     end
     return false
@@ -176,13 +246,19 @@ end
 ---@param inInstance? boolean
 ---@param uiMapID? number
 ---@param subZoneText? string
+---@param isIndoors? boolean
 ---@return AzerotchiBackdropId
-function Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
+function Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText, isIndoors)
     if inInstance then
         return "dungeon"
     end
     if resting then
-        return "inn"
+        if (not isCapitalCity(zoneText, uiMapID))
+            or isInnSubzone(subZoneText)
+            or (isIndoors == true and isNonEnglishLocale())
+        then
+            return "inn"
+        end
     end
     if not Safe.IsSecret(subZoneText) and type(subZoneText) == "string" and subZoneText ~= "" then
         if matchesAnyPattern(string.lower(subZoneText), COASTAL_SUBZONE_PATTERNS) then

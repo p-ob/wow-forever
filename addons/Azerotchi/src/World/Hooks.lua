@@ -46,6 +46,12 @@ Hooks.TRIGGER_CHANCE = {
 -- Minimum continuous airborne duration (seconds) before an unprotected fall scares the pet.
 -- Standard jumps last ~0.8s and steep downhill/mounted hops can reach ~1.8s, so >= 2.2s targets genuine fall-damage drops (#345).
 Hooks.FALL_PANIC_MIN_SECONDS = 2.2
+-- Continuous water immersion / exit grace thresholds so brief dips into puddles or canals
+-- (e.g. Undercity ooze) don't instantly snap to the underwater backdrop.
+Hooks.SWIM_ENTER_MIN_SECONDS = 1.5
+Hooks.SWIM_EXIT_GRACE_SECONDS = 0.6
+-- Dwell duration for subzone / resting doorway biome changes so stepping across thresholds doesn't flicker.
+Hooks.BIOME_DWELL_SECONDS = 1.0
 Hooks.MOVEMENT_POLL_INTERVAL = 0.25
 -- Minimum display duration (seconds) for buff-backed mirrored reactions (eat/drink) so early cancels never flicker (#285).
 Hooks.MIRROR_MIN_DURATION_SECONDS = 3.0
@@ -324,6 +330,8 @@ local state = {
     fallingSince = nil,
     isSwimming = false,
     isSubmerged = false,
+    swimPendingSince = nil,
+    swimLeftSince = nil,
     isStealthed = false,
     isHearthing = false,
     isDancing = false,
@@ -332,6 +340,9 @@ local state = {
     lastRestAnimAt = -999,
     combatLoadout = "combat_twohand",
     currentMapBiome = "forest",
+    biomeInitialized = false,
+    pendingBiome = nil,
+    pendingBiomeSince = nil,
     activePersistent = nil,
     lastEatAt = 0,
     lastDrinkAt = 0,
@@ -505,9 +516,10 @@ end
 ---@param inInstance? boolean
 ---@param uiMapID? number
 ---@param subZoneText? string
+---@param isIndoors? boolean
 ---@return AzerotchiBackdropId
-function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
-    return ns.Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
+function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText, isIndoors)
+    return ns.Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText, isIndoors)
 end
 
 ---Retries first-time backdrop discovery for the cached current biome when an active companion is present.
@@ -722,7 +734,9 @@ function Hooks.StopSleeping()
     end
 end
 
-function Hooks.UpdateInstanceAndZone()
+---@param opts? { immediate?: boolean, monoNow?: number }
+function Hooks.UpdateInstanceAndZone(opts)
+    local prevInInstance = state.inInstance
     local inInst = false
     if type(IsInInstance) == "function" then
         local ok, inst, instType = pcall(IsInInstance)
@@ -777,11 +791,25 @@ function Hooks.UpdateInstanceAndZone()
         end
     end
 
-    local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance, uiMapID, subZoneText)
-    state.currentMapBiome = biome
-    Hooks.CheckCurrentBiomeDiscovery()
-
-    Hooks.ApplyEffectiveBackdrop()
+    local isIndoors = (type(IsIndoors) == "function" and IsIndoors() == true)
+    local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance, uiMapID, subZoneText, isIndoors)
+    local optsTable = (type(opts) == "table") and opts or nil
+    local immediate = (optsTable == nil)
+        or (optsTable.immediate ~= false)
+        or (not state.biomeInitialized)
+        or (inInst ~= prevInInstance)
+        or (biome == "dungeon")
+    if immediate or biome == state.currentMapBiome then
+        state.pendingBiome = nil
+        state.pendingBiomeSince = nil
+        state.biomeInitialized = true
+        state.currentMapBiome = biome
+        Hooks.CheckCurrentBiomeDiscovery()
+        Hooks.ApplyEffectiveBackdrop()
+    elseif state.pendingBiome ~= biome then
+        state.pendingBiome = biome
+        state.pendingBiomeSince = getFallClock(optsTable and optsTable.monoNow)
+    end
     if ns.RoamUI then
         ns.RoamUI.OnInstanceStateChanged()
     end
@@ -1297,12 +1325,23 @@ end
 ---@param now? number
 ---@param fallNow? number
 function Hooks.PollMovement(now, fallNow)
+    local fallTs = getFallClock(fallNow or now)
+    if state.pendingBiome and state.pendingBiomeSince then
+        if (fallTs - state.pendingBiomeSince) >= Hooks.BIOME_DWELL_SECONDS then
+            state.currentMapBiome = state.pendingBiome
+            state.biomeInitialized = true
+            state.pendingBiome = nil
+            state.pendingBiomeSince = nil
+            Hooks.CheckCurrentBiomeDiscovery()
+            Hooks.ApplyEffectiveBackdrop()
+        end
+    end
+
     local pet = ns.Store.GetActivePet()
     if not pet then
         return
     end
     local ts = now or ns.Store.Now()
-    local fallTs = getFallClock(fallNow or now)
 
     if state.craftHoldUntil and fallTs >= state.craftHoldUntil then
         state.craftReaction = nil
@@ -1330,8 +1369,32 @@ function Hooks.PollMovement(now, fallNow)
     local isFalling = (type(IsFalling) == "function" and IsFalling() == true)
     local isGliding = (not onTaxi) and (isEngineGliding() or (isFalling and state.hasSlowFallBuff))
     local landedFromGlide = state.isGliding and (not isGliding) and (not isFalling) and (not onTaxi)
-    local isSwimming = (type(IsSwimming) == "function" and IsSwimming() == true)
+    local rawSwimming = (type(IsSwimming) == "function" and IsSwimming() == true)
         or (type(IsSubmerged) == "function" and IsSubmerged() == true)
+    local isSwimming = state.isSwimming
+    if rawSwimming then
+        state.swimLeftSince = nil
+        if not state.isSwimming then
+            if not state.swimPendingSince then
+                state.swimPendingSince = fallTs
+            end
+            if (fallTs - state.swimPendingSince) >= Hooks.SWIM_ENTER_MIN_SECONDS then
+                isSwimming = true
+                state.swimPendingSince = nil
+            end
+        end
+    else
+        state.swimPendingSince = nil
+        if state.isSwimming then
+            if not state.swimLeftSince then
+                state.swimLeftSince = fallTs
+            end
+            if (fallTs - state.swimLeftSince) >= Hooks.SWIM_EXIT_GRACE_SECONDS then
+                isSwimming = false
+                state.swimLeftSince = nil
+            end
+        end
+    end
     local startedSwimming = isSwimming and not state.isSwimming
     local isStealthed = (not state.inCombat) and (type(IsStealthed) == "function" and IsStealthed() == true)
 
@@ -1340,7 +1403,7 @@ function Hooks.PollMovement(now, fallNow)
     local moveSpeed = (type(GetUnitSpeed) == "function") and GetUnitSpeed("player") or 0
     local isMoving = (not isSecret(moveSpeed) and type(moveSpeed) == "number" and moveSpeed > 0)
     local stoppedDance = false
-    if state.isDancing and (isMoving or isFalling or isSwimming or onTaxi or isGliding or isFlying or isMounted) then
+    if state.isDancing and (isMoving or isFalling or rawSwimming or onTaxi or isGliding or isFlying or isMounted) then
         state.isDancing = false
         stoppedDance = true
     end
@@ -1381,7 +1444,7 @@ function Hooks.PollMovement(now, fallNow)
         end
     end
 
-    if isFalling and not onTaxi and not isGliding and not isFlying and not isSwimming and not state.hasFallSafeBuff then
+    if isFalling and not onTaxi and not isGliding and not isFlying and not rawSwimming and not state.hasFallSafeBuff then
         if not state.fallingSince then
             state.fallingSince = fallTs
         end
@@ -1475,7 +1538,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
     elseif event == "PLAYER_UPDATE_RESTING" then
         Hooks.RefreshCombatLoadout()
-        Hooks.UpdateInstanceAndZone()
+        Hooks.UpdateInstanceAndZone({ immediate = false })
         local isRestingNow = (type(IsResting) == "function" and IsResting() == true)
         local enteredRested = isRestingNow and not state.wasResting
         state.wasResting = isRestingNow
@@ -1491,7 +1554,10 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         Hooks.StopSleeping()
     elseif event == "ZONE_CHANGED"
         or event == "ZONE_CHANGED_INDOORS"
-        or event == "ZONE_CHANGED_NEW_AREA"
+    then
+        Hooks.RefreshCombatLoadout()
+        Hooks.UpdateInstanceAndZone({ immediate = false })
+    elseif event == "ZONE_CHANGED_NEW_AREA"
         or event == "PLAYER_ENTERING_WORLD"
     then
         if event == "PLAYER_ENTERING_WORLD" then
@@ -1502,7 +1568,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             syncPersistentVisual()
         end
         Hooks.RefreshCombatLoadout()
-        Hooks.UpdateInstanceAndZone()
+        Hooks.UpdateInstanceAndZone({ immediate = true })
     elseif event == "PLAYER_CONTROL_LOST"
         or event == "PLAYER_CONTROL_GAINED"
         or event == "PLAYER_IS_GLIDING_CHANGED"
@@ -2093,6 +2159,8 @@ function Hooks.ResetStateForTest()
     state.lastJumpMimicAt = -999
     state.isSwimming = false
     state.isSubmerged = false
+    state.swimPendingSince = nil
+    state.swimLeftSince = nil
     state.isStealthed = false
     state.isHearthing = false
     state.isDancing = false
@@ -2101,6 +2169,9 @@ function Hooks.ResetStateForTest()
     state.lastRestAnimAt = -999
     state.combatLoadout = "combat_twohand"
     state.currentMapBiome = "forest"
+    state.biomeInitialized = false
+    state.pendingBiome = nil
+    state.pendingBiomeSince = nil
     state.activePersistent = nil
     state.lastEatAt = 0
     state.lastDrinkAt = 0

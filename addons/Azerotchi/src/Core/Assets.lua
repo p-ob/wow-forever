@@ -199,7 +199,7 @@ Assets.BACKDROP_CELLS = {
 ---@type AzerotchiBackdropInfo[]
 Assets.BACKDROP_CATALOG = {
     { id = "forest", name = "Elwynn Forest", hint = "Starter Elwynn Forest scenery.", starter = true },
-    { id = "inn", name = "Tavern Hearth", hint = "Rest inside an inn or capital city." },
+    { id = "inn", name = "Tavern Hearth", hint = "Rest inside an inn or tavern." },
     { id = "snow", name = "Dun Morogh", hint = "Visit Dun Morogh or Winterspring." },
     { id = "desert", name = "The Barrens", hint = "Explore The Barrens or Tanaris." },
     { id = "jungle", name = "Stranglethorn Vale", hint = "Venture into Stranglethorn Vale or Un'Goro Crater." },
