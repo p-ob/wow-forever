@@ -955,6 +955,57 @@ return function(T)
                 T.assertEqual(C.STAT.FISH, "fish", "fish persisted stat key")
             end,
         },
+        {
+            name = "Performance guards: Animator dirty-checking, anchor memoization, and Events fast path",
+            fn = function()
+                local ns = loadAzerotchi()
+                local anim = ns.Animator.Create({ species = "gryphon", stage = "adult", baseState = "idle" })
+                local counts = { tex = 0, uv = 0, pt = 0, vc = 0 }
+                local petTex = {
+                    SetTexture = function() counts.tex = counts.tex + 1 end,
+                    SetTexCoord = function() counts.uv = counts.uv + 1 end,
+                    SetDesaturated = function() end,
+                    SetVertexColor = function() counts.vc = counts.vc + 1 end,
+                    ClearAllPoints = function() end,
+                    SetPoint = function() counts.pt = counts.pt + 1 end,
+                }
+                local anchor = {}
+
+                anim:ApplyToTextures(petTex, nil, anchor, 0, 4)
+                T.assertEqual(counts.tex, 1, "initial apply sets texture once")
+                T.assertEqual(counts.uv, 1, "initial apply sets texcoords once")
+                T.assertEqual(counts.pt, 1, "initial apply sets point once")
+                T.assertEqual(counts.vc, 1, "initial apply sets vertex color once")
+
+                -- Advance by a sub-frame delta (3 FPS idle -> 0.016s stays on frame 1 with motion=none)
+                anim:Advance(0.016)
+                anim:ApplyToTextures(petTex, nil, anchor, 0, 4)
+                T.assertEqual(counts.tex, 1, "unchanged frame skips SetTexture")
+                T.assertEqual(counts.uv, 1, "unchanged frame skips SetTexCoord")
+                T.assertEqual(counts.pt, 1, "unchanged position skips SetPoint")
+                T.assertEqual(counts.vc, 1, "unchanged tint skips SetVertexColor")
+
+                -- Advance into frame 2 (> 0.34s at 3 FPS) -> texcoords update while texture & point stay cached
+                anim:Advance(0.35)
+                anim:ApplyToTextures(petTex, nil, anchor, 0, 4)
+                T.assertEqual(counts.tex, 1, "same sprite sheet still skips SetTexture")
+                T.assertEqual(counts.uv, 2, "frame advance updates SetTexCoord")
+                T.assertEqual(counts.pt, 1, "static idle still skips SetPoint")
+
+                -- Worn head anchor memoization returns the same cached table
+                local a1 = ns.Assets.GetWornHeadAnchor("adult", "idle", "gryphon")
+                local a2 = ns.Assets.GetWornHeadAnchor("adult", "idle", "gryphon")
+                T.assertTrue(a1 == a2, "GetWornHeadAnchor memoizes repeated lookups")
+
+                -- Events single-subscriber fast path
+                ns.Events.Clear("PerfTestEvent")
+                local received = nil
+                ns.Events.On("PerfTestEvent", function(a, b) received = a .. ":" .. tostring(b) end)
+                ns.Events.Emit("PerfTestEvent", "ok", 42)
+                T.assertEqual(received, "ok:42", "single-subscriber Emit delivers all arguments")
+                ns.Events.Clear("PerfTestEvent")
+            end,
+        },
     })
 
 end

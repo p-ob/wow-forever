@@ -64,6 +64,20 @@ function Events.Emit(eventName, ...)
     if not list or #list == 0 then
         return
     end
+    -- Fast-path for single subscriber: zero table allocation.
+    if #list == 1 then
+        local fn = list[1]
+        local ok, err = pcall(fn, ...)
+        if not ok then
+            if type(geterrorhandler) == "function" then
+                local eh = geterrorhandler()
+                if type(eh) == "function" then
+                    pcall(eh, err)
+                end
+            end
+        end
+        return
+    end
     -- Snapshot listener list so subscribing/unsubscribing during emit never skips or double-fires.
     local snapshot = {}
     for i = 1, #list do

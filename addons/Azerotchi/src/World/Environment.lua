@@ -266,6 +266,10 @@ local function evalSunsetTransition(u)
     end
 end
 
+local DAY_DN = { phase = "day", r = 1.0, g = 1.0, b = 1.0, starAlpha = 0, fireflyAlpha = 0 }
+local NIGHT_DN = { phase = "night", r = 0.46, g = 0.54, b = 0.78, starAlpha = 1.0, fireflyAlpha = 1.0 }
+local CLEAR_WX = { kind = "clear", intensity = 0, tintR = 1.0, tintG = 1.0, tintB = 1.0 }
+
 ---Computes smooth outdoor sky tinting and night star/firefly opacity (#322).
 ---@param hourOverride? number
 ---@param minuteOverride? number
@@ -298,9 +302,9 @@ function Environment.GetDayNightState(hourOverride, minuteOverride, nowOverride)
                 end
             end
             if dielIsDay then
-                return { phase = "day", r = 1.0, g = 1.0, b = 1.0, starAlpha = 0, fireflyAlpha = 0 }
+                return DAY_DN
             else
-                return { phase = "night", r = 0.46, g = 0.54, b = 0.78, starAlpha = 1.0, fireflyAlpha = 1.0 }
+                return NIGHT_DN
             end
         end
     end
@@ -315,17 +319,21 @@ function Environment.GetDayNightState(hourOverride, minuteOverride, nowOverride)
     local tHours = (h + (m / 60)) % 24
 
     if tHours >= 7.5 and tHours < 17.5 then
-        return { phase = "day", r = 1.0, g = 1.0, b = 1.0, starAlpha = 0, fireflyAlpha = 0 }
+        return DAY_DN
     elseif tHours >= 5.0 and tHours < 7.5 then
         return evalDawnTransition((tHours - 5.0) / 2.5)
     elseif tHours >= 17.5 and tHours < 20.0 then
         return evalSunsetTransition((tHours - 17.5) / 2.5)
     else
-        return { phase = "night", r = 0.46, g = 0.54, b = 0.78, starAlpha = 1.0, fireflyAlpha = 1.0 }
+        return NIGHT_DN
     end
 end
 
 -- Live in-world weather support (C_Weather.GetCurrentWeather + WEATHER_CHANGED) (#328)
+
+local cachedWeatherEnumRef = nil
+---@type table<number, string>
+local weatherEnumByValue = {}
 
 ---@param rawType any
 ---@return AzerotchiWeatherKind
@@ -334,11 +342,17 @@ function Environment.NormalizeWeatherType(rawType)
         return "clear"
     end
     if type(rawType) == "number" and type(Enum) == "table" and type(Enum.WeatherType) == "table" then
-        for name, val in pairs(Enum.WeatherType) do
-            if val == rawType and type(name) == "string" then
-                rawType = name
-                break
+        if cachedWeatherEnumRef ~= Enum.WeatherType then
+            cachedWeatherEnumRef = Enum.WeatherType
+            weatherEnumByValue = {}
+            for name, val in pairs(Enum.WeatherType) do
+                if type(val) == "number" and type(name) == "string" then
+                    weatherEnumByValue[val] = name
+                end
             end
+        end
+        if weatherEnumByValue[rawType] then
+            rawType = weatherEnumByValue[rawType]
         end
     end
     if type(rawType) == "number" then
@@ -398,7 +412,7 @@ function Environment.GetWeatherState(overrideState)
 
     local kind = Environment.NormalizeWeatherType(rawType)
     if kind == "clear" then
-        return { kind = "clear", intensity = 0, tintR = 1.0, tintG = 1.0, tintB = 1.0 }
+        return CLEAR_WX
     end
 
     local intensity = 0.6
@@ -406,7 +420,7 @@ function Environment.GetWeatherState(overrideState)
         intensity = math.max(0, math.min(1, rawIntensity))
     end
     if intensity <= 0.01 then
-        return { kind = "clear", intensity = 0, tintR = 1.0, tintG = 1.0, tintB = 1.0 }
+        return CLEAR_WX
     end
 
     local tr, tg, tb = weatherSkyTint(kind, intensity)
@@ -429,16 +443,14 @@ end
 ---@return AzerotchiWeatherState wx
 ---@return boolean isOutdoor
 function Environment.GetBackdropAtmosphere(backdropId)
-    local neutralDN = { phase = "day", r = 1.0, g = 1.0, b = 1.0, starAlpha = 0, fireflyAlpha = 0 }
-    local clearWX = { kind = "clear", intensity = 0, tintR = 1.0, tintG = 1.0, tintB = 1.0 }
     if not Environment.IsOutdoorBackdrop(backdropId) then
-        return 1.0, 1.0, 1.0, neutralDN, clearWX, false
+        return 1.0, 1.0, 1.0, DAY_DN, CLEAR_WX, false
     end
     local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
     local dayNightOn = (not settings) or (settings.dayNightEnabled ~= false)
     local weatherOn = (not settings) or (settings.weatherEnabled ~= false)
-    local dn = dayNightOn and Environment.GetDayNightState() or neutralDN
-    local wx = weatherOn and Environment.GetWeatherState() or clearWX
+    local dn = dayNightOn and Environment.GetDayNightState() or DAY_DN
+    local wx = weatherOn and Environment.GetWeatherState() or CLEAR_WX
     return dn.r * wx.tintR, dn.g * wx.tintG, dn.b * wx.tintB, dn, wx, true
 end
 

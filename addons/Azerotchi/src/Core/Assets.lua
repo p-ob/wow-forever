@@ -816,6 +816,9 @@ function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, speciesId)
     return 0, 0
 end
 
+---@type table<string, { dx: number, dy: number, scale: number }>
+local wornHeadAnchorCache = {}
+
 ---@param stage? AzerotchiStage
 ---@param animRow? AzerotchiAnimRow
 ---@param speciesId? AzerotchiEggChoice
@@ -826,6 +829,12 @@ function Assets.GetWornHeadAnchor(stage, animRow, speciesId)
     if animRow == "sleep" or animRow == "walk_side" or animRow == "sit_side" or animRow == "work_side" or animRow == "fly_side" then
         poseKey = animRow
     end
+    local cacheKey = stKey .. ":" .. poseKey .. ":" .. (speciesId or "")
+    local cached = wornHeadAnchorCache[cacheKey]
+    if cached then
+        return cached
+    end
+
     local base = Assets.WORN_HEAD_ANCHORS[stKey][poseKey] or Assets.WORN_HEAD_ANCHORS.adult.front
     local dx = base.dx
     local dy = base.dy
@@ -843,7 +852,9 @@ function Assets.GetWornHeadAnchor(stage, animRow, speciesId)
         end
     end
 
-    return { dx = dx, dy = dy, scale = scale }
+    local result = { dx = dx, dy = dy, scale = scale }
+    wornHeadAnchorCache[cacheKey] = result
+    return result
 end
 
 ---@param cosmeticId? AzerotchiCosmeticId

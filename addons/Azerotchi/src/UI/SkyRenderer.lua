@@ -105,16 +105,31 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     flameTex2:Hide()
 
     local animClock = 0
-    local refreshAccum = 0
+    local atmosphereAccum = 0
+    local particleAccum = 0
+    local ATMOSPHERE_POLL_INTERVAL = 0.2
+    local PARTICLE_STEP_INTERVAL = 0.05
     local halfW = (screenW * 0.5) - 4
     local halfH = (usableH * 0.5) - 4
     local spanW = halfW * 2
     local spanH = halfH * 2
     local defaultMode = opts and opts.mode or nil
     local cachedMode = nil
+    local cachedEnvBackdrop = nil
     local cachedR, cachedG, cachedB = 1, 1, 1
+    local appliedBgR, appliedBgG, appliedBgB = nil, nil, nil
     local cachedDn = nil
+    local cachedWx = nil
+    local cachedIsOutdoor = false
     local transitionAlpha = 1.0
+    local prevAmbientUsed = 0
+    local prevStarsShown = false
+    local prevFirefliesShown = false
+    local prevWeatherCount = 0
+    local flame1State = { shown = false, overlayId = nil, flipX = nil, w = nil, h = nil }
+    local flame2State = { shown = false, overlayId = nil, flipX = nil, w = nil, h = nil }
+    local usedFlame1 = false
+    local usedFlame2 = false
 
     ---@type AzerotchiSkyRendererInstance
     ---@diagnostic disable-next-line: missing-fields
@@ -135,36 +150,58 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     ---@param px number
     ---@param py number
     local function placeAmbient(p, w, h, r, g, b, a, px, py, rawY)
-        p.tex:SetSize(w, h)
+        if p.lastW ~= w or p.lastH ~= h then
+            p.lastW, p.lastH = w, h
+            p.tex:SetSize(w, h)
+        end
         p.tex:SetColorTexture(r, g, b, a * transitionAlpha)
         p.tex:ClearAllPoints()
         p.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
-        p.tex:Show()
+        if not p.shown then
+            p.shown = true
+            p.tex:Show()
+        end
     end
 
-    local function placeOverlaySprite(tex, overlayId, w, h, px, py, flipX, alpha, rawY)
+    local function placeOverlaySprite(tex, fState, overlayId, w, h, px, py, flipX, alpha, rawY)
         if not ns.Assets or not ns.Assets.GetOverlayTexCoords then
-            tex:Hide()
+            if fState.shown then
+                fState.shown = false
+                tex:Hide()
+            end
             return
         end
-        local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(overlayId, flipX)
-        if not fTex then
-            tex:Hide()
-            return
+        if fState.overlayId ~= overlayId or fState.flipX ~= flipX then
+            local fTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(overlayId, flipX)
+            if not fTex then
+                if fState.shown then
+                    fState.shown = false
+                    tex:Hide()
+                end
+                return
+            end
+            fState.overlayId = overlayId
+            fState.flipX = flipX
+            tex:SetTexture(fTex, "CLAMP", "CLAMP", "NEAREST")
+            tex:SetTexCoord(u1, u2, v1, v2)
         end
-        tex:SetTexture(fTex, "CLAMP", "CLAMP", "NEAREST")
-        tex:SetTexCoord(u1, u2, v1, v2)
-        tex:SetSize(w, h)
+        if fState.w ~= w or fState.h ~= h then
+            fState.w, fState.h = w, h
+            tex:SetSize(w, h)
+        end
         tex:ClearAllPoints()
         tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
         if tex.SetAlpha then
             tex:SetAlpha((alpha or 1) * transitionAlpha)
         end
-        tex:Show()
+        if not fState.shown then
+            fState.shown = true
+            tex:Show()
+        end
     end
 
-    local function placeFlame(tex, w, h, px, py, flipX, alpha, rawY)
-        placeOverlaySprite(tex, "hearth_flame", w, h, px, py, flipX, alpha, rawY)
+    local function placeFlame(tex, fState, w, h, px, py, flipX, alpha, rawY)
+        placeOverlaySprite(tex, fState, "hearth_flame", w, h, px, py, flipX, alpha, rawY)
     end
 
     ---@param modeId string
@@ -175,8 +212,8 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     local function updateAmbient(modeId, dn, tintR, tintG, tintB)
         local used = 0
         local isDay = (dn and dn.starAlpha or 0) < 0.35
-        flameTex1:Hide()
-        flameTex2:Hide()
+        usedFlame1 = false
+        usedFlame2 = false
 
         if modeId == "daycare" then
             -- 3 slow-drifting pixel clouds across upper sky
@@ -245,7 +282,8 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             local flip = (math.floor(animClock * 6.5) % 2) == 1
             local fw = math.max(18, math.floor((24 + flick * 2) * fireScale + 0.5))
             local fh = math.max(16, math.floor((20 + flick * 5) * fireScale + 0.5))
-            placeFlame(flameTex1, fw, fh, fx, fy + (2 + flick * 1.5) * fireScale, flip, 0.90 + 0.10 * flick, true)
+            usedFlame1 = true
+            placeFlame(flameTex1, flame1State, fw, fh, fx, fy + (2 + flick * 1.5) * fireScale, flip, 0.90 + 0.10 * flick, true)
 
             -- 3 tiny glowing golden embers drifting lazily up inside the dark chimney
             for i = 1, 3 do
@@ -264,14 +302,16 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             local f2 = 0.5 + 0.5 * math.sin(animClock * 9.1 + 1.8)
             local flip1 = (math.floor(animClock * 7.0) % 2) == 1
             local flip2 = (math.floor(animClock * 7.0 + 1) % 2) == 1
+            usedFlame1 = true
             placeFlame(
-                flameTex1,
+                flameTex1, flame1State,
                 math.max(9, math.floor(11 * tScale + 0.5)),
                 math.max(9, math.floor((11 + f1 * 3) * tScale + 0.5)),
                 DUNGEON_TORCH_NX[1] * screenW, torchY + 2 * tScale, flip1, 0.85 + 0.15 * f1, true
             )
+            usedFlame2 = true
             placeFlame(
-                flameTex2,
+                flameTex2, flame2State,
                 math.max(9, math.floor(11 * tScale + 0.5)),
                 math.max(9, math.floor((11 + f2 * 3) * tScale + 0.5)),
                 DUNGEON_TORCH_NX[2] * screenW, torchY + 2 * tScale, flip2, 0.85 + 0.15 * f2, true
@@ -321,12 +361,14 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             local m1x = -halfW - 22 + ((animClock * 4.2 + 12) % mistSpan)
             local m1y = -halfH + 11 + math.sin(animClock * 0.7) * 1.5
             local m1a = 0.44 + 0.10 * math.sin(animClock * 0.9)
-            placeOverlaySprite(flameTex1, "spooky_mist", 56, 26, m1x, m1y, false, m1a)
+            usedFlame1 = true
+            placeOverlaySprite(flameTex1, flame1State, "spooky_mist", 56, 26, m1x, m1y, false, m1a)
 
             local m2x = -halfW - 22 + ((animClock * 2.8 + mistSpan * 0.52) % mistSpan)
             local m2y = -halfH + 18 + math.sin(animClock * 0.55 + 2.1) * 1.5
             local m2a = 0.34 + 0.08 * math.sin(animClock * 0.75 + 1.4)
-            placeOverlaySprite(flameTex2, "spooky_mist", 48, 22, m2x, m2y, true, m2a)
+            usedFlame2 = true
+            placeOverlaySprite(flameTex2, flame2State, "spooky_mist", 48, 22, m2x, m2y, true, m2a)
 
             -- 4 subtle eerie pale-green & ghostly violet will-o'-wisp motes drifting around the gnarled trees
             for i = 1, 4 do
@@ -420,9 +462,135 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             end
         end
 
-        for i = used + 1, AMBIENT_POOL_SIZE do
-            ambientParticles[i].tex:Hide()
+        if not usedFlame1 and flame1State.shown then
+            flame1State.shown = false
+            flameTex1:Hide()
         end
+        if not usedFlame2 and flame2State.shown then
+            flame2State.shown = false
+            flameTex2:Hide()
+        end
+        for i = used + 1, prevAmbientUsed do
+            local p = ambientParticles[i]
+            if p.shown then
+                p.shown = false
+                p.tex:Hide()
+            end
+        end
+        prevAmbientUsed = used
+    end
+
+    local function updateOutdoorParticles(envBackdrop, dn, wx, isOutdoor)
+        if not isOutdoor then
+            if prevStarsShown then
+                prevStarsShown = false
+                for i = 1, #stars do stars[i].tex:Hide() end
+            end
+            if prevFirefliesShown then
+                prevFirefliesShown = false
+                for i = 1, #fireflies do fireflies[i].tex:Hide() end
+            end
+            if prevWeatherCount > 0 then
+                for i = 1, prevWeatherCount do weatherParticles[i].tex:Hide() end
+                prevWeatherCount = 0
+            end
+            return
+        end
+
+        local showStars = dn.starAlpha > 0.05
+        if showStars then
+            for i = 1, #stars do
+                local st = stars[i]
+                local twinkle = 0.45 + 0.55 * math.sin(animClock * st.speed + st.phase)
+                if st.tex.SetAlpha then
+                    st.tex:SetAlpha(dn.starAlpha * twinkle * transitionAlpha)
+                end
+                if not prevStarsShown then
+                    st.tex:Show()
+                end
+            end
+            prevStarsShown = true
+        elseif prevStarsShown then
+            prevStarsShown = false
+            for i = 1, #stars do stars[i].tex:Hide() end
+        end
+
+        local allowFireflies = dn.fireflyAlpha > 0.05
+            and wx.kind ~= "rain"
+            and wx.kind ~= "sandstorm"
+            and ns.Environment.FIREFLY_BACKDROPS[envBackdrop] == true
+        if allowFireflies then
+            for i = 1, #fireflies do
+                local ff = fireflies[i]
+                local glow = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(animClock * ff.speed + ff.phase))
+                local dx = math.sin(animClock * 0.9 + ff.phase) * 5
+                local dy = math.cos(animClock * 1.2 + ff.phase) * 3
+                ff.tex:ClearAllPoints()
+                ff.tex:SetPoint("CENTER", screenBgTex, "CENTER", ff.x + dx, ff.y + dy)
+                if ff.tex.SetAlpha then
+                    ff.tex:SetAlpha(dn.fireflyAlpha * glow * transitionAlpha)
+                end
+                if not prevFirefliesShown then
+                    ff.tex:Show()
+                end
+            end
+            prevFirefliesShown = true
+        elseif prevFirefliesShown then
+            prevFirefliesShown = false
+            for i = 1, #fireflies do fireflies[i].tex:Hide() end
+        end
+
+        local activeCount = 0
+        if wx.kind ~= "clear" and #weatherParticles > 0 then
+            activeCount = math.min(#weatherParticles, math.max(4, math.floor(4 + wx.intensity * (#weatherParticles - 4) + 0.5)))
+        end
+        for i = 1, activeCount do
+            local wp = weatherParticles[i]
+            if wx.kind == "rain" then
+                local fallSpeed = (72 + wp.speed * 28) * (0.7 + 0.5 * wx.intensity)
+                local py = halfH - ((wp.seedY * spanH + animClock * fallSpeed) % spanH)
+                local px = -halfW + ((wp.seedX * spanW - animClock * 18) % spanW)
+                if wp.lastW ~= 2 or wp.lastH ~= 7 then
+                    wp.lastW, wp.lastH = 2, 7
+                    wp.tex:SetSize(2, 7)
+                end
+                wp.tex:SetColorTexture(0.68, 0.84, 0.98, (0.55 + 0.30 * wx.intensity) * transitionAlpha)
+                wp.tex:ClearAllPoints()
+                wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
+            elseif wx.kind == "snow" then
+                local fallSpeed = (16 + wp.speed * 10) * (0.7 + 0.4 * wx.intensity)
+                local py = halfH - ((wp.seedY * spanH + animClock * fallSpeed) % spanH)
+                local sway = math.sin(animClock * (1.8 + wp.speed) + wp.phase) * 7
+                local px = -halfW + ((wp.seedX * spanW + sway) % spanW)
+                local sz = (i % 3 == 0) and 3 or 2
+                if wp.lastW ~= sz or wp.lastH ~= sz then
+                    wp.lastW, wp.lastH = sz, sz
+                    wp.tex:SetSize(sz, sz)
+                end
+                wp.tex:SetColorTexture(0.94, 0.97, 1.0, (0.65 + 0.30 * wx.intensity) * transitionAlpha)
+                wp.tex:ClearAllPoints()
+                wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
+            else
+                local windSpeed = (82 + wp.speed * 32) * (0.75 + 0.5 * wx.intensity)
+                local px = -halfW + ((wp.seedX * spanW + animClock * windSpeed) % spanW)
+                local py = halfH - ((wp.seedY * spanH + animClock * 12) % spanH)
+                local len = (i % 2 == 0) and 7 or 5
+                if wp.lastW ~= len or wp.lastH ~= 2 then
+                    wp.lastW, wp.lastH = len, 2
+                    wp.tex:SetSize(len, 2)
+                end
+                wp.tex:SetColorTexture(0.90, 0.74, 0.44, (0.45 + 0.35 * wx.intensity) * transitionAlpha)
+                wp.tex:ClearAllPoints()
+                wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
+            end
+            if i > prevWeatherCount then
+                wp.tex:Show()
+            end
+        end
+        for i = activeCount + 1, prevWeatherCount do
+            weatherParticles[i].tex:Hide()
+        end
+        prevWeatherCount = activeCount
     end
 
     function inst:SetTransitionAlpha(alpha)
@@ -434,12 +602,21 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     end
 
     function inst:HideAll()
+        flame1State.shown = false
+        flame2State.shown = false
         flameTex1:Hide()
         flameTex2:Hide()
+        prevStarsShown = false
+        prevFirefliesShown = false
+        prevWeatherCount = 0
+        prevAmbientUsed = 0
         for i = 1, #stars do stars[i].tex:Hide() end
         for i = 1, #fireflies do fireflies[i].tex:Hide() end
         for i = 1, #weatherParticles do weatherParticles[i].tex:Hide() end
-        for i = 1, #ambientParticles do ambientParticles[i].tex:Hide() end
+        for i = 1, #ambientParticles do
+            ambientParticles[i].shown = false
+            ambientParticles[i].tex:Hide()
+        end
     end
 
     ---@param backdropId? AzerotchiBackdropId|"daycare"
@@ -452,110 +629,36 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         ---@cast envBackdrop AzerotchiBackdropId
         local r, g, b, dn, wx, isOutdoor = ns.Environment.GetBackdropAtmosphere(envBackdrop)
         cachedMode = effectiveMode
+        cachedEnvBackdrop = envBackdrop
         cachedR, cachedG, cachedB = r, g, b
         cachedDn = dn
-        if screenBgTex.SetVertexColor then
+        cachedWx = wx
+        cachedIsOutdoor = isOutdoor
+        if screenBgTex.SetVertexColor and (appliedBgR ~= r or appliedBgG ~= g or appliedBgB ~= b) then
+            appliedBgR, appliedBgG, appliedBgB = r, g, b
             screenBgTex:SetVertexColor(r, g, b, 1)
         end
 
         updateAmbient(effectiveMode, dn, r, g, b)
-
-        if not isOutdoor then
-            for i = 1, #stars do stars[i].tex:Hide() end
-            for i = 1, #fireflies do fireflies[i].tex:Hide() end
-            for i = 1, #weatherParticles do weatherParticles[i].tex:Hide() end
-            return
-        end
-
-        local showStars = dn.starAlpha > 0.05
-        for i = 1, #stars do
-            local st = stars[i]
-            if showStars then
-                local twinkle = 0.45 + 0.55 * math.sin(animClock * st.speed + st.phase)
-                if st.tex.SetAlpha then
-                    st.tex:SetAlpha(dn.starAlpha * twinkle * transitionAlpha)
-                end
-                st.tex:Show()
-            else
-                st.tex:Hide()
-            end
-        end
-
-        local allowFireflies = dn.fireflyAlpha > 0.05
-            and wx.kind ~= "rain"
-            and wx.kind ~= "sandstorm"
-            and ns.Environment.FIREFLY_BACKDROPS[envBackdrop] == true
-        for i = 1, #fireflies do
-            local ff = fireflies[i]
-            if allowFireflies then
-                local glow = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(animClock * ff.speed + ff.phase))
-                local dx = math.sin(animClock * 0.9 + ff.phase) * 5
-                local dy = math.cos(animClock * 1.2 + ff.phase) * 3
-                ff.tex:ClearAllPoints()
-                ff.tex:SetPoint("CENTER", screenBgTex, "CENTER", ff.x + dx, ff.y + dy)
-                if ff.tex.SetAlpha then
-                    ff.tex:SetAlpha(dn.fireflyAlpha * glow * transitionAlpha)
-                end
-                ff.tex:Show()
-            else
-                ff.tex:Hide()
-            end
-        end
-
-        local activeCount = 0
-        if wx.kind ~= "clear" and #weatherParticles > 0 then
-            activeCount = math.min(#weatherParticles, math.max(4, math.floor(4 + wx.intensity * (#weatherParticles - 4) + 0.5)))
-        end
-        for i = 1, #weatherParticles do
-            local wp = weatherParticles[i]
-            if i <= activeCount then
-                if wx.kind == "rain" then
-                    local fallSpeed = (72 + wp.speed * 28) * (0.7 + 0.5 * wx.intensity)
-                    local py = halfH - ((wp.seedY * spanH + animClock * fallSpeed) % spanH)
-                    local px = -halfW + ((wp.seedX * spanW - animClock * 18) % spanW)
-                    wp.tex:SetSize(2, 7)
-                    wp.tex:SetColorTexture(0.68, 0.84, 0.98, (0.55 + 0.30 * wx.intensity) * transitionAlpha)
-                    wp.tex:ClearAllPoints()
-                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
-                elseif wx.kind == "snow" then
-                    local fallSpeed = (16 + wp.speed * 10) * (0.7 + 0.4 * wx.intensity)
-                    local py = halfH - ((wp.seedY * spanH + animClock * fallSpeed) % spanH)
-                    local sway = math.sin(animClock * (1.8 + wp.speed) + wp.phase) * 7
-                    local px = -halfW + ((wp.seedX * spanW + sway) % spanW)
-                    local sz = (i % 3 == 0) and 3 or 2
-                    wp.tex:SetSize(sz, sz)
-                    wp.tex:SetColorTexture(0.94, 0.97, 1.0, (0.65 + 0.30 * wx.intensity) * transitionAlpha)
-                    wp.tex:ClearAllPoints()
-                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
-                else
-                    local windSpeed = (82 + wp.speed * 32) * (0.75 + 0.5 * wx.intensity)
-                    local px = -halfW + ((wp.seedX * spanW + animClock * windSpeed) % spanW)
-                    local py = halfH - ((wp.seedY * spanH + animClock * 12) % spanH)
-                    local len = (i % 2 == 0) and 7 or 5
-                    wp.tex:SetSize(len, 2)
-                    wp.tex:SetColorTexture(0.90, 0.74, 0.44, (0.45 + 0.35 * wx.intensity) * transitionAlpha)
-                    wp.tex:ClearAllPoints()
-                    wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
-                end
-                wp.tex:Show()
-            else
-                wp.tex:Hide()
-            end
-        end
+        updateOutdoorParticles(envBackdrop, dn, wx, isOutdoor)
     end
 
     ---@param dt number
     ---@param backdropId? AzerotchiBackdropId|"daycare"
     function inst:Step(dt, backdropId)
-        animClock = animClock + (dt or 0)
-        refreshAccum = refreshAccum + (dt or 0)
+        local step = dt or 0
+        animClock = animClock + step
+        atmosphereAccum = atmosphereAccum + step
+        particleAccum = particleAccum + step
         local effectiveMode = defaultMode or backdropId or "forest"
-        if refreshAccum >= 0.05 or cachedMode ~= effectiveMode or not cachedDn then
-            refreshAccum = 0
+        if atmosphereAccum >= ATMOSPHERE_POLL_INTERVAL or cachedMode ~= effectiveMode or not cachedDn then
+            atmosphereAccum = 0
+            particleAccum = 0
             self:Apply(backdropId)
-        else
-            -- 60 FPS per-frame ambient updates using cached atmosphere (zero allocations)
+        elseif particleAccum >= PARTICLE_STEP_INTERVAL then
+            particleAccum = 0
             updateAmbient(effectiveMode, cachedDn, cachedR, cachedG, cachedB)
+            updateOutdoorParticles(cachedEnvBackdrop, cachedDn, cachedWx, cachedIsOutdoor)
         end
     end
 

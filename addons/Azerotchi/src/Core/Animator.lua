@@ -224,9 +224,15 @@ function Animator.Create(opts)
         return nil
     end
 
+    ---@type table<any, table>
+    local texStateCache = {}
+    ---@type AzerotchiRenderSnapshot
+    ---@diagnostic disable-next-line: missing-fields
+    local applySnap = {}
+
+    ---Advances internal timers and idle-variant scheduling without allocating a snapshot table.
     ---@param dt number
-    ---@return AzerotchiRenderSnapshot
-    function inst:Step(dt)
+    function inst:Advance(dt)
         if dt and dt > 0 then
             if self.activeReaction and self.reactionRemaining > 0 then
                 self.idleVariant = nil
@@ -272,12 +278,18 @@ function Animator.Create(opts)
                 end
             end
         end
+    end
 
+    ---@param dt number
+    ---@return AzerotchiRenderSnapshot
+    function inst:Step(dt)
+        self:Advance(dt)
         return self:GetRenderSnapshot()
     end
 
+    ---@param out AzerotchiRenderSnapshot
     ---@return AzerotchiRenderSnapshot
-    function inst:GetRenderSnapshot()
+    local function fillRenderSnapshot(self, out)
         local reactionId = self:GetCurrentReactionId()
         local def = ns.Assets.REACTIONS[reactionId] or ns.Assets.REACTIONS.idle
         local fps = def.fps > 0 and def.fps or 3
@@ -341,7 +353,7 @@ function Animator.Create(opts)
         end
 
         ---@type AzerotchiOverlayId|AzerotchiCosmeticId|nil
-    local activeOverlayId = def.overlay
+        local activeOverlayId = def.overlay
         if def.overlayAlt and frameIndex >= 3 then
             activeOverlayId = def.overlayAlt
         end
@@ -460,48 +472,66 @@ function Animator.Create(opts)
         end
 
         local isEgg = (self.stage == "egg")
-        ---@type AzerotchiRenderSnapshot
-        return {
-            reactionId = reactionId,
-            frameIndex = frameIndex,
-            texture = tex,
-            u1 = u1,
-            u2 = u2,
-            v1 = v1,
-            v2 = v2,
-            offsetX = ox + (def.petOffsetX or 0),
-            offsetY = oy + (def.petOffsetY or 0),
-            tint = (isEgg and def.eggTint) or def.tint,
-            petDesaturated = (isEgg and def.eggDesaturated == true) or false,
-            petAlpha = def.petAlpha or 1.0,
-            backdrop = def.backdrop,
-            overlayId = activeOverlayId,
-            overlayTexture = ovTex,
-            ou1 = ou1,
-            ou2 = ou2,
-            ov1 = ov1,
-            ov2 = ov2,
-            overlayMode = overlayMode,
-            overlayX = overlayX,
-            overlayY = overlayY,
-            overlaySize = overlaySize,
-            overlayOffsetY = ovY,
-            overlayAlpha = ovAlpha,
-            overlayTint = def.overlayTint,
-            cosmeticId = cosmeticId,
-            cosmeticTexture = cosTex,
-            cu1 = cu1,
-            cu2 = cu2,
-            cv1 = cv1,
-            cv2 = cv2,
-            cosmeticX = cosmeticX,
-            cosmeticY = cosmeticY,
-            cosmeticSize = cosmeticSize,
-            cosmeticAlpha = 1.0,
-        }
+        out.reactionId = reactionId
+        out.frameIndex = frameIndex
+        out.texture = tex
+        out.u1 = u1
+        out.u2 = u2
+        out.v1 = v1
+        out.v2 = v2
+        out.offsetX = ox + (def.petOffsetX or 0)
+        out.offsetY = oy + (def.petOffsetY or 0)
+        out.tint = (isEgg and def.eggTint) or def.tint
+        out.petDesaturated = (isEgg and def.eggDesaturated == true) or false
+        out.petAlpha = def.petAlpha or 1.0
+        out.backdrop = def.backdrop
+        out.overlayId = activeOverlayId
+        out.overlayTexture = ovTex
+        out.ou1 = ou1
+        out.ou2 = ou2
+        out.ov1 = ov1
+        out.ov2 = ov2
+        out.overlayMode = overlayMode
+        out.overlayX = overlayX
+        out.overlayY = overlayY
+        out.overlaySize = overlaySize
+        out.overlayOffsetY = ovY
+        out.overlayAlpha = ovAlpha
+        out.overlayTint = def.overlayTint
+        out.cosmeticId = cosmeticId
+        out.cosmeticTexture = cosTex
+        out.cu1 = cu1
+        out.cu2 = cu2
+        out.cv1 = cv1
+        out.cv2 = cv2
+        out.cosmeticX = cosmeticX
+        out.cosmeticY = cosmeticY
+        out.cosmeticSize = cosmeticSize
+        out.cosmeticAlpha = 1.0
+        return out
     end
 
-    ---Applies the current animation frame and offsets directly to WoW Texture regions.
+    ---@return AzerotchiRenderSnapshot
+    function inst:GetRenderSnapshot()
+        ---@type AzerotchiRenderSnapshot
+        ---@diagnostic disable-next-line: missing-fields
+        local snap = {}
+        return fillRenderSnapshot(self, snap)
+    end
+
+    ---@param tex any
+    ---@return table
+    local function getTexState(tex)
+        local st = texStateCache[tex]
+        if not st then
+            st = {}
+            texStateCache[tex] = st
+        end
+        return st
+    end
+
+    ---Applies the current animation frame and offsets directly to WoW Texture regions,
+    ---skipping redundant C++ SetTexture/SetTexCoord/SetVertexColor/SetPoint calls when unchanged.
     ---@param petTex any
     ---@param overlayTex? any
     ---@param anchorFrame? any
@@ -513,72 +543,125 @@ function Animator.Create(opts)
     ---@param cosmeticTex? any
     ---@return AzerotchiRenderSnapshot
     function inst:ApplyToTextures(petTex, overlayTex, anchorFrame, baseX, baseY, overlayBaseX, overlayBaseY, defaultOverlaySize, cosmeticTex)
-        local snap = self:GetRenderSnapshot()
+        local snap = fillRenderSnapshot(self, applySnap)
         local bx = baseX or 0
         local by = baseY or 0
         local petAlpha = snap.petAlpha or 1
+        local tintR = snap.tint and snap.tint[1] or 1
+        local tintG = snap.tint and snap.tint[2] or 1
+        local tintB = snap.tint and snap.tint[3] or 1
+
         if petTex then
-            petTex:SetTexture(snap.texture, "CLAMP", "CLAMP", "NEAREST")
-            petTex:SetTexCoord(snap.u1, snap.u2, snap.v1, snap.v2)
+            local st = getTexState(petTex)
+            if st.tex ~= snap.texture then
+                st.tex = snap.texture
+                petTex:SetTexture(snap.texture, "CLAMP", "CLAMP", "NEAREST")
+            end
+            if st.u1 ~= snap.u1 or st.u2 ~= snap.u2 or st.v1 ~= snap.v1 or st.v2 ~= snap.v2 then
+                st.u1, st.u2, st.v1, st.v2 = snap.u1, snap.u2, snap.v1, snap.v2
+                petTex:SetTexCoord(snap.u1, snap.u2, snap.v1, snap.v2)
+            end
             if petTex.SetDesaturated then
-                petTex:SetDesaturated(snap.petDesaturated == true)
+                local desat = (snap.petDesaturated == true)
+                if st.desat ~= desat then
+                    st.desat = desat
+                    petTex:SetDesaturated(desat)
+                end
             end
             if petTex.SetVertexColor then
-                if snap.tint then
-                    petTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], petAlpha)
-                else
-                    petTex:SetVertexColor(1, 1, 1, petAlpha)
+                if st.r ~= tintR or st.g ~= tintG or st.b ~= tintB or st.a ~= petAlpha then
+                    st.r, st.g, st.b, st.a = tintR, tintG, tintB, petAlpha
+                    petTex:SetVertexColor(tintR, tintG, tintB, petAlpha)
                 end
             end
             if anchorFrame then
-                petTex:ClearAllPoints()
-                petTex:SetPoint("CENTER", anchorFrame, "CENTER", bx + snap.offsetX, by + snap.offsetY)
+                local px = bx + snap.offsetX
+                local py = by + snap.offsetY
+                if st.anchor ~= anchorFrame or st.px ~= px or st.py ~= py then
+                    st.anchor, st.px, st.py = anchorFrame, px, py
+                    petTex:ClearAllPoints()
+                    petTex:SetPoint("CENTER", anchorFrame, "CENTER", px, py)
+                end
             end
         end
+
         if cosmeticTex then
             if snap.cosmeticTexture then
-                cosmeticTex:SetTexture(snap.cosmeticTexture, "CLAMP", "CLAMP", "NEAREST")
-                cosmeticTex:SetTexCoord(snap.cu1, snap.cu2, snap.cv1, snap.cv2)
+                local st = getTexState(cosmeticTex)
+                if st.tex ~= snap.cosmeticTexture then
+                    st.tex = snap.cosmeticTexture
+                    cosmeticTex:SetTexture(snap.cosmeticTexture, "CLAMP", "CLAMP", "NEAREST")
+                end
+                if st.u1 ~= snap.cu1 or st.u2 ~= snap.cu2 or st.v1 ~= snap.cv1 or st.v2 ~= snap.cv2 then
+                    st.u1, st.u2, st.v1, st.v2 = snap.cu1, snap.cu2, snap.cv1, snap.cv2
+                    cosmeticTex:SetTexCoord(snap.cu1, snap.cu2, snap.cv1, snap.cv2)
+                end
                 if cosmeticTex.SetSize then
                     local csz = snap.cosmeticSize or defaultOverlaySize or 26
-                    cosmeticTex:SetSize(csz, csz)
+                    if st.sz ~= csz then
+                        st.sz = csz
+                        cosmeticTex:SetSize(csz, csz)
+                    end
                 end
                 if cosmeticTex.SetVertexColor then
-                    if snap.tint then
-                        cosmeticTex:SetVertexColor(snap.tint[1], snap.tint[2], snap.tint[3], petAlpha)
-                    else
-                        cosmeticTex:SetVertexColor(1, 1, 1, petAlpha)
+                    if st.r ~= tintR or st.g ~= tintG or st.b ~= tintB or st.a ~= petAlpha then
+                        st.r, st.g, st.b, st.a = tintR, tintG, tintB, petAlpha
+                        cosmeticTex:SetVertexColor(tintR, tintG, tintB, petAlpha)
                     end
                 end
                 if anchorFrame then
-                    cosmeticTex:ClearAllPoints()
-                    cosmeticTex:SetPoint("CENTER", anchorFrame, "CENTER", bx + snap.offsetX + snap.cosmeticX, by + snap.offsetY + snap.cosmeticY)
+                    local px = bx + snap.offsetX + snap.cosmeticX
+                    local py = by + snap.offsetY + snap.cosmeticY
+                    if st.anchor ~= anchorFrame or st.px ~= px or st.py ~= py then
+                        st.anchor, st.px, st.py = anchorFrame, px, py
+                        cosmeticTex:ClearAllPoints()
+                        cosmeticTex:SetPoint("CENTER", anchorFrame, "CENTER", px, py)
+                    end
                 end
-                cosmeticTex:Show()
+                if not cosmeticTex.IsShown or not cosmeticTex:IsShown() then
+                    cosmeticTex:Show()
+                end
             else
-                cosmeticTex:Hide()
+                if not cosmeticTex.IsShown or cosmeticTex:IsShown() then
+                    cosmeticTex:Hide()
+                end
             end
         end
+
         if overlayTex then
             if snap.overlayTexture then
-                overlayTex:SetTexture(snap.overlayTexture, "CLAMP", "CLAMP", "NEAREST")
-                overlayTex:SetTexCoord(snap.ou1, snap.ou2, snap.ov1, snap.ov2)
+                local st = getTexState(overlayTex)
+                if st.tex ~= snap.overlayTexture then
+                    st.tex = snap.overlayTexture
+                    overlayTex:SetTexture(snap.overlayTexture, "CLAMP", "CLAMP", "NEAREST")
+                end
+                if st.u1 ~= snap.ou1 or st.u2 ~= snap.ou2 or st.v1 ~= snap.ov1 or st.v2 ~= snap.ov2 then
+                    st.u1, st.u2, st.v1, st.v2 = snap.ou1, snap.ou2, snap.ov1, snap.ov2
+                    overlayTex:SetTexCoord(snap.ou1, snap.ou2, snap.ov1, snap.ov2)
+                end
                 if overlayTex.SetSize then
                     local sz = snap.overlaySize or defaultOverlaySize or 26
-                    overlayTex:SetSize(sz, sz)
+                    if st.sz ~= sz then
+                        st.sz = sz
+                        overlayTex:SetSize(sz, sz)
+                    end
                 end
                 if overlayTex.SetVertexColor then
-                    if snap.overlayTint then
-                        overlayTex:SetVertexColor(snap.overlayTint[1], snap.overlayTint[2], snap.overlayTint[3], 1)
-                    else
-                        overlayTex:SetVertexColor(1, 1, 1, 1)
+                    local orR = snap.overlayTint and snap.overlayTint[1] or 1
+                    local orG = snap.overlayTint and snap.overlayTint[2] or 1
+                    local orB = snap.overlayTint and snap.overlayTint[3] or 1
+                    if st.r ~= orR or st.g ~= orG or st.b ~= orB then
+                        st.r, st.g, st.b = orR, orG, orB
+                        overlayTex:SetVertexColor(orR, orG, orB, 1)
                     end
                 end
                 if overlayTex.SetAlpha then
-                    overlayTex:SetAlpha(snap.overlayAlpha)
+                    if st.alpha ~= snap.overlayAlpha then
+                        st.alpha = snap.overlayAlpha
+                        overlayTex:SetAlpha(snap.overlayAlpha)
+                    end
                 end
                 if anchorFrame then
-                    overlayTex:ClearAllPoints()
                     local ox, oy
                     if snap.overlayMode == "worn" then
                         ox = bx + snap.offsetX + snap.overlayX
@@ -590,11 +673,19 @@ function Animator.Create(opts)
                         ox = (overlayBaseX or 20) + snap.offsetX
                         oy = (overlayBaseY or 20) + snap.offsetY + snap.overlayOffsetY
                     end
-                    overlayTex:SetPoint("CENTER", anchorFrame, "CENTER", ox, oy)
+                    if st.anchor ~= anchorFrame or st.px ~= ox or st.py ~= oy then
+                        st.anchor, st.px, st.py = anchorFrame, ox, oy
+                        overlayTex:ClearAllPoints()
+                        overlayTex:SetPoint("CENTER", anchorFrame, "CENTER", ox, oy)
+                    end
                 end
-                overlayTex:Show()
+                if not overlayTex.IsShown or not overlayTex:IsShown() then
+                    overlayTex:Show()
+                end
             else
-                overlayTex:Hide()
+                if not overlayTex.IsShown or overlayTex:IsShown() then
+                    overlayTex:Hide()
+                end
             end
         end
         return snap

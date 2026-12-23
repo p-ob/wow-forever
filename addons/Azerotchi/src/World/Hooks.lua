@@ -1904,8 +1904,16 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
     end
 end
 
-local HOOK_EVENTS = {
+local HOOK_UNIT_EVENTS = {
     "UNIT_AURA",
+    "UNIT_SPELLCAST_START",
+    "UNIT_SPELLCAST_CHANNEL_START",
+    "UNIT_SPELLCAST_STOP",
+    "UNIT_SPELLCAST_INTERRUPTED",
+    "UNIT_SPELLCAST_SUCCEEDED",
+}
+
+local HOOK_EVENTS = {
     "PLAYER_DEAD",
     "PLAYER_ALIVE",
     "PLAYER_UNGHOST",
@@ -1920,11 +1928,6 @@ local HOOK_EVENTS = {
     "PLAYER_CONTROL_LOST",
     "PLAYER_CONTROL_GAINED",
     "PLAYER_IS_GLIDING_CHANGED",
-    "UNIT_SPELLCAST_START",
-    "UNIT_SPELLCAST_CHANNEL_START",
-    "UNIT_SPELLCAST_STOP",
-    "UNIT_SPELLCAST_INTERRUPTED",
-    "UNIT_SPELLCAST_SUCCEEDED",
     "TRADE_SKILL_SHOW",
     "TRADE_SKILL_CLOSE",
     "TRADE_SKILL_DATA_SOURCE_CHANGED",
@@ -2029,10 +2032,10 @@ function Hooks.StepMovementFrame(dt, now, fallNow)
         end
     end
     if state.activePersistent then
-        syncPersistentVisual()
-        if state.activePersistent then
-            local anim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
-            if anim and anim.activeReaction == nil then
+        local anim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
+        if anim and anim.activeReaction == nil then
+            syncPersistentVisual()
+            if state.activePersistent then
                 triggerVisual(state.activePersistent, 0, { persistent = true })
             end
         end
@@ -2105,6 +2108,13 @@ function Hooks.Init()
     end
 
     local f = CreateFrame("Frame")
+    for i = 1, #HOOK_UNIT_EVENTS do
+        if type(f.RegisterUnitEvent) == "function" then
+            pcall(f.RegisterUnitEvent, f, HOOK_UNIT_EVENTS[i], "player")
+        else
+            pcall(f.RegisterEvent, f, HOOK_UNIT_EVENTS[i])
+        end
+    end
     for i = 1, #HOOK_EVENTS do
         pcall(f.RegisterEvent, f, HOOK_EVENTS[i])
     end

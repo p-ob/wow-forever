@@ -1802,6 +1802,18 @@ local function tryAward(milestoneDef, pet, now)
     if not pet or not ns.Store or not ns.Store.UnlockMilestone then
         return false
     end
+    -- Fast-path skip when this companion has already earned the milestone (avoids expensive evaluators).
+    if ns.Store.GetMilestoneRecord then
+        local rec = ns.Store.GetMilestoneRecord(milestoneDef.id)
+        if rec and type(rec.earnedBy) == "table" then
+            local earnerKey = (type(pet.id) == "string" and pet.id ~= "")
+                and pet.id
+                or (pet.ownerChar or (ns.Store.GetCharKey and ns.Store.GetCharKey()) or nil)
+            if earnerKey and rec.earnedBy[earnerKey] ~= nil then
+                return false
+            end
+        end
+    end
     local cur, target = Milestones.GetProgress(milestoneDef, pet)
     if cur < target then
         return false

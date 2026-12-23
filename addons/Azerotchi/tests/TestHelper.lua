@@ -107,8 +107,13 @@ local function loadAzerotchi(opts)
             raiseCount = 0,
             text = "",
             events = {},
+            unitEvents = {},
             scripts = {},
             RegisterEvent = function(self, ev) self.events[ev] = true end,
+            RegisterUnitEvent = function(self, ev, u1, u2)
+                self.events[ev] = true
+                self.unitEvents[ev] = { u1, u2 }
+            end,
             SetScript = function(self, s, fn) self.scripts[s] = fn end,
             SetSize = function() end,
             SetWidth = function() end,
