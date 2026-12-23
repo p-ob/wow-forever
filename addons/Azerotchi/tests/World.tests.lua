@@ -997,9 +997,10 @@ return function(T)
                     simTime = 130.0 + (hop * 1.0) + 0.85
                     ns.Hooks.PollMovement()
                 end
-                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "repeated grounded jumps never accumulate into falling panic")
+                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, "jump_mimic", "repeated grounded jumps trigger playful jump_mimic and never accumulate into falling panic")
 
                 -- Regression (#345): IsFlying() suppresses falling panic
+                ns.ShellUI.GetAnimator():ClearReaction()
                 _G.IsFlying = function() return true end
                 falling = true
                 simTime = 140.0
@@ -4501,6 +4502,123 @@ return function(T)
                 sf.scripts.OnUpdate(sf, 0.2)
                 T.assertTrue(runeTex.shown, "flank runes keep pulsing while cooking at a campfire")
                 ns.Hooks.GetPersistentReaction = origGetPersistent
+            end,
+        },
+        {
+            name = "Companions mimic repeated grounded player jumps with hop voice and zero XP (#427)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 240000 })
+                ns.Store.Init(240000)
+                ns.ShellUI.Init()
+                ns.Hooks.ResetStateForTest()
+                ns.Sound.ResetThrottleForTest()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Hopper", 240000)
+                pet.stage = "adult"
+                local startXP = pet.growthXP or 0
+                ns.ShellUI.Refresh()
+
+                local triggered = {}
+                local origOnReaction = ns.Hooks.OnReaction
+                local origRoll = ns.Hooks.RollChance
+                local rollPass = true
+                ns.Hooks.RollChance = function() return rollPass end
+                ns.Hooks.OnReaction = function(reactionId)
+                    triggered[#triggered + 1] = reactionId
+                end
+
+                local falling = false
+                local swimming = false
+                local flying = false
+                _G.IsFalling = function() return falling end
+                _G.IsSwimming = function() return swimming end
+                _G.IsFlying = function() return flying end
+                _G.UnitOnTaxi = function() return false end
+                _G.UnitIsDeadOrGhost = function() return false end
+
+                -- 1. Single & double jumps do not trigger jump_mimic
+                ns.Hooks.OnJumpInput(10.0)
+                ns.Hooks.OnJumpInput(11.0)
+                T.assertEqual(#triggered, 0, "fewer than 3 jumps stay silent")
+
+                -- 2. Mid-air Spacebar mashing while falling is ignored
+                falling = true
+                ns.Hooks.OnJumpInput(11.3)
+                ns.Hooks.OnJumpInput(11.5)
+                T.assertEqual(#triggered, 0, "mid-air jump presses while falling do not count")
+                falling = false
+
+                -- 3. Failed rarity roll stays silent and resets burst so a 4th jump doesn't immediately re-roll
+                rollPass = false
+                ns.Hooks.OnJumpInput(12.0)
+                T.assertEqual(#triggered, 0, "failed rarity roll suppresses jump_mimic")
+                rollPass = true
+                ns.Hooks.OnJumpInput(12.5)
+                T.assertEqual(#triggered, 0, "burst counter resets after roll so a single extra jump does not trigger")
+
+                -- 4. Fresh 3rd grounded jump within window triggers jump_mimic with zero XP
+                ns.Hooks.OnJumpInput(13.0)
+                ns.Hooks.OnJumpInput(13.5)
+                T.assertEqual(#triggered, 1, "3rd grounded jump within window triggers jump_mimic when roll passes")
+                T.assertEqual(triggered[1], "jump_mimic", "reaction ID is jump_mimic")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "jump_mimic", "shell animator enters jump_mimic")
+                T.assertEqual(pet.growthXP or 0, startXP, "jump mimicking awards 0 growth XP")
+
+                -- 5. Cooldown (30s) prevents immediate re-trigger on another 3-jump burst, then allows later burst
+                ns.Hooks.OnJumpInput(15.0)
+                ns.Hooks.OnJumpInput(15.5)
+                ns.Hooks.OnJumpInput(16.0)
+                T.assertEqual(#triggered, 1, "30s cooldown throttles back-to-back jump bursts")
+                ns.Hooks.OnJumpInput(44.0)
+                ns.Hooks.OnJumpInput(44.5)
+                ns.Hooks.OnJumpInput(45.0)
+                T.assertEqual(#triggered, 2, "fresh burst after 30s cooldown can trigger jump_mimic again")
+
+                -- 6. Window expiry resets burst count
+                ns.Hooks.OnJumpInput(80.0)
+                ns.Hooks.OnJumpInput(81.0)
+                T.assertEqual(#triggered, 2, "jumps after 4s window expiry require fresh 3-jump burst")
+
+                -- 7. Swimming, flying, and combat suppress jump_mimic
+                swimming = true
+                ns.Hooks.OnJumpInput(81.5)
+                swimming = false
+                flying = true
+                ns.Hooks.OnJumpInput(81.8)
+                flying = false
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                ns.Hooks.OnJumpInput(82.0)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertEqual(#triggered, 2, "swimming, flying, and combat do not trigger jump_mimic")
+
+                -- 7b. Low priority (12) never overrides campfire or crafting scenes
+                ns.ShellUI.TriggerReaction("campfire", 10)
+                ns.ShellUI.TriggerReaction("jump_mimic", 2.6)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "campfire", "jump_mimic does not override campfire")
+                ns.ShellUI.GetAnimator():ClearReaction()
+                ns.ShellUI.TriggerReaction("craft_cooking", 5)
+                ns.ShellUI.TriggerReaction("jump_mimic", 2.6)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "craft_cooking", "jump_mimic does not override crafting scenes")
+
+                -- 8. Sound.PlayReaction maps jump_mimic to species voice_hop.mp3
+                local playedPaths = {}
+                _G.PlaySoundFile = function(path)
+                    playedPaths[#playedPaths + 1] = path
+                    return true
+                end
+                ns.Sound.ResetThrottleForTest()
+                ns.Sound.PlayReaction("jump_mimic", { now = 300 })
+                T.assertEqual(#playedPaths, 1, "jump_mimic plays species hop voice")
+                T.assertTrue(string.find(playedPaths[1], "voice_hop.mp3", 1, true) ~= nil, "uses voice_hop.mp3")
+
+                ns.Hooks.OnReaction = origOnReaction
+                ns.Hooks.RollChance = origRoll
+                _G.IsFalling = nil
+                _G.IsSwimming = nil
+                _G.IsFlying = nil
+                _G.UnitOnTaxi = nil
+                _G.UnitIsDeadOrGhost = nil
+                _G.PlaySoundFile = nil
             end,
         },
     })

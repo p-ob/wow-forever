@@ -40,6 +40,7 @@ Hooks.TRIGGER_CHANCE = {
     tradeskill = 0.35,
     swimming = 0.40,
     falling = 0.65,
+    jump_mimic = 0.12,
 }
 
 -- Minimum continuous airborne duration (seconds) before an unprotected fall scares the pet.
@@ -49,6 +50,10 @@ Hooks.MOVEMENT_POLL_INTERVAL = 0.25
 -- Minimum display duration (seconds) for buff-backed mirrored reactions (eat/drink) so early cancels never flicker (#285).
 Hooks.MIRROR_MIN_DURATION_SECONDS = 3.0
 Hooks.REST_ANIM_COOLDOWN_SECONDS = 60
+-- Repeated grounded player jumps occasionally trigger companion jump mimicking (#427).
+Hooks.JUMP_MIMIC_THRESHOLD = 3
+Hooks.JUMP_MIMIC_WINDOW_SECONDS = 4.0
+Hooks.JUMP_MIMIC_COOLDOWN_SECONDS = 30.0
 
 ---@param chance number
 ---@return boolean
@@ -343,6 +348,8 @@ local state = {
     lastTradeskillAt = 0,
     registered = false,
     moveTicker = nil,
+    jumpTimestamps = {},
+    lastJumpMimicAt = -999,
 }
 
 local Safe = POBCore.Safe
@@ -1860,13 +1867,57 @@ local HOOK_EVENTS = {
     "LOOT_OPENED",
 }
 
----Resets the airborne fall timer when a jump input fires from a non-falling state (grounded/swimming/flying).
----Repeated Spacebar presses while already mid-fall (`IsFalling() == true`) are ignored so genuine cliff falls still trigger panic (#345).
-function Hooks.OnJumpInput()
+---Resets the airborne fall timer when a jump input fires from a non-falling state (grounded/swimming/flying),
+---and triggers companion jump mimicking when the player jumps repeatedly while grounded (#345, #427).
+---Repeated Spacebar presses while already mid-fall (`IsFalling() == true`) are ignored so genuine cliff falls still trigger panic.
+---@param now? number
+function Hooks.OnJumpInput(now)
     Hooks.StopDancing()
     Hooks.StopSleeping()
-    if type(IsFalling) ~= "function" or IsFalling() ~= true then
+    local isFalling = (type(IsFalling) == "function" and IsFalling() == true)
+    if not isFalling then
         state.fallingSince = nil
+    else
+        return
+    end
+
+    -- Mimic repeated grounded player jumps out of combat (ignoring swimming, flying, taxi, dead/ghost) (#427).
+    if Hooks.IsInCombat() or state.isDead then
+        return
+    end
+    if type(UnitIsDeadOrGhost) == "function" and UnitIsDeadOrGhost("player") == true then
+        return
+    end
+    if (type(IsSwimming) == "function" and IsSwimming() == true)
+        or (type(IsSubmerged) == "function" and IsSubmerged() == true)
+        or (type(IsFlying) == "function" and IsFlying() == true)
+        or (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
+    then
+        return
+    end
+    if not (ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet()) then
+        return
+    end
+
+    local ts = getFallClock(now)
+    local cutoff = ts - Hooks.JUMP_MIMIC_WINDOW_SECONDS
+    local kept = {}
+    for i = 1, #state.jumpTimestamps do
+        if state.jumpTimestamps[i] >= cutoff then
+            kept[#kept + 1] = state.jumpTimestamps[i]
+        end
+    end
+    kept[#kept + 1] = ts
+    state.jumpTimestamps = kept
+
+    if #kept >= Hooks.JUMP_MIMIC_THRESHOLD then
+        state.jumpTimestamps = {}
+        if (ts - state.lastJumpMimicAt) >= Hooks.JUMP_MIMIC_COOLDOWN_SECONDS
+            and Hooks.RollChance(Hooks.TRIGGER_CHANCE.jump_mimic)
+        then
+            state.lastJumpMimicAt = ts
+            triggerVisual("jump_mimic")
+        end
     end
 end
 
@@ -2025,6 +2076,8 @@ function Hooks.ResetStateForTest()
     state.hasSlowFallBuff = false
     state.hasFallSafeBuff = false
     state.fallingSince = nil
+    state.jumpTimestamps = {}
+    state.lastJumpMimicAt = -999
     state.isSwimming = false
     state.isSubmerged = false
     state.isStealthed = false

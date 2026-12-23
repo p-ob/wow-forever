@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Jump-Mimicking Companions (#427):** Companions now rarely hop along with you (12% chance with a 30s cooldown, playing `jump_mimic` + species `voice_hop.mp3`) in both the shell and roaming perches when you jump 3+ times in a row while grounded out of combat (ignoring mid-air Spacebar mashing, swimming, flying, and combat, and granting 0 XP).
+
 ### Changed
 - **3D Sculpted Dialog Chrome, Shell & Scenery Polish & Tighter Shell Hitbox (#425):** Upgraded `ThemeUI` with soft outer drop shadows, directional 3D bronze frame bevels, sculpted corner clasps with domed rivets, vertical oiled-leather & crimson-wax GPU gradients, recessed card depth, and beveled scrollbars across all Azerotchi dialogs; refined `HubUI` side bookmark tabs with active-tab frame bridging; polished **Shell & Scenery** (`LINEAR` 3D shell previews with live backdrop/companion inside the preview LCD, compact progress bars on locked finishes without repeated skin names, inline `Auto (Map)` header toggle, and inset locked scenery tiles); tightened the live shell's mouse hitbox (`SetHitRectInsets`) and reshaped the inlaid **Status Jewel** to sit flush inside the 3D top bezel slot.
 - **Sculpted 3D Heirloom Shells & Pulsing Campfire Runes (#423):** Upgraded the default **Heirloom Bronze** shell and all 4 unlockable finishes (**Stormwind Silver**, **Orgrimmar Iron**, **Dalaran Arcane**, and **Emerald Grove**) to bespoke `512×512` sculpted 3D Warcraft artwork with `LINEAR` filtering, inlaid Status Jewel socket, glowing carved flank runes (which pulse with warm firelight when resting by a campfire or incubating a Toasty Egg, and shimmer in your skin's rune color during celebrations/evolutions), glossy blank cabochon buttons, and a subtle recessed LCD inner drop shadow while keeping the companion screen crisp pixel art.
