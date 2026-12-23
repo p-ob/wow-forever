@@ -119,26 +119,20 @@ Assets.STORYBOOK_PETS = {
 }
 ---@type table<AzerotchiBackdropId, AzerotchiStorybookBackdropEntry>
 Assets.STORYBOOK_BACKDROPS = {
-    forest = {
-        texture = TEX_ROOT .. "backdrops_storybook.tga",
-        col = 0,
-        row = 0,
-        cols = 4,
-        rows = 4,
-        texWidth = 1024,
-        texHeight = 1024,
-        gutterPx = 2,
-    },
-    inn = {
-        texture = TEX_ROOT .. "backdrops_storybook.tga",
-        col = 1,
-        row = 0,
-        cols = 4,
-        rows = 4,
-        texWidth = 1024,
-        texHeight = 1024,
-        gutterPx = 2,
-    },
+    forest     = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 0, row = 0, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    inn        = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 1, row = 0, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    sky        = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 2, row = 0, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    ocean      = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 3, row = 0, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    snow       = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 0, row = 1, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    dungeon    = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 1, row = 1, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    underwater = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 2, row = 1, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    camp       = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 3, row = 1, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    desert     = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 0, row = 2, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    jungle     = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 1, row = 2, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    spooky     = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 2, row = 2, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    volcanic   = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 3, row = 2, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    coastal    = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 0, row = 3, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    graveyard  = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 1, row = 3, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
 }
 ---@type table<AzerotchiCosmeticId, AzerotchiStorybookCosmeticEntry>
 Assets.STORYBOOK_COSMETICS = {
@@ -176,7 +170,13 @@ Assets.STORYBOOK_EGGS = {}
 ---@type table<AzerotchiOverlayId, AzerotchiStorybookOverlayEntry>
 Assets.STORYBOOK_OVERLAYS = {}
 ---@type AzerotchiStorybookBackdropEntry?
-Assets.STORYBOOK_DAYCARE_PLAYPEN = nil
+Assets.STORYBOOK_DAYCARE_PLAYPEN = {
+    texture = TEX_ROOT .. "daycare_playpen_storybook.tga",
+    u1 = 0,
+    u2 = 448 / 512,
+    v1 = 0,
+    v2 = 1,
+}
 
 ---@return AzerotchiArtStyle
 function Assets.GetArtStyle()
