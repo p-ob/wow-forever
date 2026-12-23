@@ -3213,29 +3213,28 @@ return function(T)
                 T.assertTrue(string.find(mf._rows[1].nameFS.text or "", "Personal Space", 1, true) ~= nil, "discovered hidden milestone live-reveals its real name in MilestonesUI")
                 T.assertTrue(string.find(mf._rows[1].subFS.text or "", "Secret", 1, true) == nil, "discovered hidden milestone omits Secret tag once earned")
 
-                -- Verify sort order: achieved top -> rarity desc -> achievement date desc -> locked bottom (rarity desc)
+                -- Verify sort order: achieved top (rarity asc, date desc) -> visible locked (rarity asc) -> hidden locked bottom (rarity asc)
                 ns.Store.UnlockMilestone("ding_10", pet, 1500)        -- Common (rank 2), earlier
                 ns.Store.UnlockMilestone("first_nap", pet, 1600)      -- Common (rank 2), later
                 ns.Store.UnlockMilestone("ding_60", pet, 1400)        -- Epic (rank 5)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(0)
-                T.assertEqual(mf._rows[1].def.id, "ding_60", "highest rarity achieved (Epic) sorts first")
-                T.assertEqual(mf._rows[2].def.id, "frequent_flyer", "next highest rarity achieved (Uncommon) sorts second")
-                T.assertEqual(mf._rows[3].def.id, "first_nap", "more recently achieved Common sorts before older Common")
-                T.assertEqual(mf._rows[4].def.id, "ding_10", "older achieved Common sorts after newer Common")
-                T.assertEqual(mf._rows[5].def.id, "first_hatch", "earliest achieved Common sorts last among Commons")
-                T.assertEqual(mf._rows[6].def.id, "personal_space", "achieved Poor sorts after achieved Common and before locked")
+                T.assertEqual(mf._rows[1].def.id, "personal_space", "lowest rarity achieved (Poor) sorts first")
+                T.assertEqual(mf._rows[2].def.id, "first_nap", "more recently achieved Common sorts before older Common")
+                T.assertEqual(mf._rows[3].def.id, "ding_10", "older achieved Common sorts after newer Common")
+                T.assertEqual(mf._rows[4].def.id, "first_hatch", "earliest achieved Common sorts last among Commons")
+                T.assertEqual(mf._rows[5].def.id, "frequent_flyer", "achieved Uncommon sorts after achieved Common")
+                T.assertEqual(mf._rows[6].def.id, "ding_60", "highest rarity achieved (Epic) sorts last among achieved")
                 ns.MilestonesUI.SetScrollOffset(1)
                 T.assertFalse(ns.Store.IsMilestoneUnlocked(mf._rows[6].def.id), "locked milestones begin after all achieved milestones")
                 T.assertFalse(mf._rows[6].def.hidden == true, "visible locked milestones sort ahead of locked hidden milestones")
-                T.assertEqual(ns.Milestones.GetRarityDef(mf._rows[6].def).id, "legendary", "visible locked milestones sort highest rarity (Legendary) first")
+                T.assertEqual(ns.Milestones.GetRarityDef(mf._rows[6].def).id, "poor", "visible locked milestones sort lowest rarity (Poor) first")
 
-                -- Scroll to the absolute bottom: unachieved hidden milestones sit last, sorted by rarity desc
+                -- Scroll to the absolute bottom: unachieved hidden milestones sit last, sorted by rarity ascending
                 ns.MilestonesUI.SetScrollOffset(99)
                 T.assertTrue(mf._rows[6].def.hidden == true and not ns.Store.IsMilestoneUnlocked(mf._rows[6].def.id), "unachieved hidden milestones sit at the absolute bottom")
-                T.assertEqual(ns.Milestones.GetRarityDef(mf._rows[6].def).id, "poor", "lowest-rarity locked hidden milestone (Poor) sits last")
-                T.assertTrue(ns.Milestones.GetRarityDef(mf._rows[1].def).rank >= ns.Milestones.GetRarityDef(mf._rows[6].def).rank, "bottom locked hidden milestones are ordered by rarity descending")
+                T.assertTrue(ns.Milestones.GetRarityDef(mf._rows[1].def).rank <= ns.Milestones.GetRarityDef(mf._rows[6].def).rank, "bottom locked hidden milestones are ordered by rarity ascending")
 
                 -- Night-time eating unlocks Midnight Snack
                 local origDayNight = ns.Environment.GetDayNightState

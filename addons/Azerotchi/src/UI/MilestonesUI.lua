@@ -420,7 +420,7 @@ function MilestonesUI.Refresh()
             return ma.bucket < mb.bucket
         end
         if ma.rank ~= mb.rank then
-            return ma.rank > mb.rank
+            return ma.rank < mb.rank
         end
         if ma.unlockedAt ~= mb.unlockedAt then
             return ma.unlockedAt > mb.unlockedAt
