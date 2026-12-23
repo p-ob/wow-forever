@@ -1131,6 +1131,11 @@ local function buildShellFrame()
         end
     end, "nap", "nap")
 
+    local lastTumbleId = nil
+    local lastTumbleTex = nil
+    local lastTumbleRot = nil
+    local tumbleShown = false
+
     local function stepTumbleweed(dtStep)
         if not tumbleweedTex then
             return
@@ -1143,69 +1148,101 @@ local function buildShellFrame()
             local tumbleId = (ns.Assets and ns.Assets.GetTumbleOverlayForBackdrop)
                 and ns.Assets.GetTumbleOverlayForBackdrop(displayedBackdrop or currentBackdrop)
                 or "tumbleweed"
-            local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords(tumbleId)
-            if twTex then
-                tumbleweedTex:SetTexture(twTex, "CLAMP", "CLAMP", "NEAREST")
-                local rotStep = math.floor(tumbleClock * 6) % 4
-                if rotStep == 0 then
-                    tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)
-                elseif rotStep == 1 then
-                    tumbleweedTex:SetTexCoord(twu2, twu1, twv1, twv2)
-                elseif rotStep == 2 then
-                    tumbleweedTex:SetTexCoord(twu2, twu1, twv2, twv1)
-                else
-                    tumbleweedTex:SetTexCoord(twu1, twu2, twv2, twv1)
+            local rotStep = math.floor(tumbleClock * 6) % 4
+            if tumbleId ~= lastTumbleId or rotStep ~= lastTumbleRot then
+                local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords(tumbleId)
+                if twTex then
+                    if twTex ~= lastTumbleTex then
+                        lastTumbleTex = twTex
+                        tumbleweedTex:SetTexture(twTex, "CLAMP", "CLAMP", "NEAREST")
+                    end
+                    if rotStep == 0 then
+                        tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)
+                    elseif rotStep == 1 then
+                        tumbleweedTex:SetTexCoord(twu2, twu1, twv1, twv2)
+                    elseif rotStep == 2 then
+                        tumbleweedTex:SetTexCoord(twu2, twu1, twv2, twv1)
+                    else
+                        tumbleweedTex:SetTexCoord(twu1, twu2, twv2, twv1)
+                    end
+                    lastTumbleId = tumbleId
+                    lastTumbleRot = rotStep
                 end
             end
             tumbleweedTex:ClearAllPoints()
             tumbleweedTex:SetPoint("CENTER", screen, "CENTER", tx, -16 + bounce)
-            tumbleweedTex:Show()
-        else
+            if not tumbleShown or (tumbleweedTex.IsShown and not tumbleweedTex:IsShown()) then
+                tumbleShown = true
+                tumbleweedTex:Show()
+            end
+        elseif tumbleShown or (tumbleweedTex.IsShown and tumbleweedTex:IsShown()) then
+            tumbleShown = false
             tumbleweedTex:Hide()
         end
     end
+
+    local runeGlowShown = false
+    local runeGlowR, runeGlowG, runeGlowB = nil, nil, nil
 
     local function stepRuneGlow(dtStep, pet)
         if not runeGlowTex then
             return
         end
         if not pet or roamHidden then
-            runeGlowTex:Hide()
+            if runeGlowShown or (runeGlowTex.IsShown and runeGlowTex:IsShown()) then
+                runeGlowShown = false
+                runeGlowTex:Hide()
+            end
             return
         end
         local reactionId = animator and animator:GetCurrentReactionId() or nil
-        local persistentId = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
-        local now = ns.Store.Now()
-        local isCampfire = (reactionId == "campfire")
-            or (persistentId == "campfire")
-            or (pet.stage == STAGE.EGG and ns.Sim and ns.Sim.IsIncubating and ns.Sim.IsIncubating(pet, now))
         local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete")
+        local isCampfire = false
+        if not isFestive then
+            if reactionId == "campfire" then
+                isCampfire = true
+            elseif ns.Hooks and ns.Hooks.IsAtCampfire and ns.Hooks.IsAtCampfire() then
+                isCampfire = (not ns.Hooks.GetPersistentReaction) or (ns.Hooks.GetPersistentReaction() == "campfire")
+            elseif pet.stage == STAGE.EGG and type(pet.warmedUntil) == "number" and ns.Sim and ns.Sim.IsIncubating then
+                isCampfire = ns.Sim.IsIncubating(pet, ns.Store.Now())
+            end
+        end
         if isFestive then
             runePulseClock = runePulseClock + (dtStep or 0)
             -- Prolonged arcane swell (~3.0s cycle)
             local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.1)
             local alpha = 0.28 + 0.60 * wave
-            if runeGlowTex.SetVertexColor then
-                runeGlowTex:SetVertexColor(activeRuneColor[1], activeRuneColor[2], activeRuneColor[3])
+            local r, g, b = activeRuneColor[1], activeRuneColor[2], activeRuneColor[3]
+            if runeGlowTex.SetVertexColor and (runeGlowR ~= r or runeGlowG ~= g or runeGlowB ~= b) then
+                runeGlowR, runeGlowG, runeGlowB = r, g, b
+                runeGlowTex:SetVertexColor(r, g, b)
             end
             if runeGlowTex.SetAlpha then
                 runeGlowTex:SetAlpha(alpha)
             end
-            runeGlowTex:Show()
+            if not runeGlowShown or (runeGlowTex.IsShown and not runeGlowTex:IsShown()) then
+                runeGlowShown = true
+                runeGlowTex:Show()
+            end
         elseif isCampfire then
             runePulseClock = runePulseClock + (dtStep or 0)
             -- Slow, prolonged hearth-ember breathe (~5.5s cycle) with gentle warmth drift
             local wave = 0.5 + 0.5 * math.sin(runePulseClock * 1.15)
             local drift = 0.05 * math.sin(runePulseClock * 2.7)
             local alpha = math.max(0.16, math.min(0.88, 0.20 + 0.62 * wave + drift))
-            if runeGlowTex.SetVertexColor then
+            if runeGlowTex.SetVertexColor and (runeGlowR ~= 1.0 or runeGlowG ~= 0.62 or runeGlowB ~= 0.20) then
+                runeGlowR, runeGlowG, runeGlowB = 1.0, 0.62, 0.20
                 runeGlowTex:SetVertexColor(1.0, 0.62, 0.20)
             end
             if runeGlowTex.SetAlpha then
                 runeGlowTex:SetAlpha(alpha)
             end
-            runeGlowTex:Show()
-        else
+            if not runeGlowShown or (runeGlowTex.IsShown and not runeGlowTex:IsShown()) then
+                runeGlowShown = true
+                runeGlowTex:Show()
+            end
+        elseif runeGlowShown or (runeGlowTex.IsShown and runeGlowTex:IsShown()) then
+            runeGlowShown = false
             runeGlowTex:Hide()
         end
     end
@@ -1217,7 +1254,7 @@ local function buildShellFrame()
         if not animator then
             return
         end
-        animator:Step(dt)
+        animator:Advance(dt)
         statusRefreshAccum = statusRefreshAccum + (dt or 0)
         if statusRefreshAccum >= 1.0 then
             statusRefreshAccum = 0
@@ -1343,7 +1380,7 @@ local function buildShellFrame()
                             visitorAnimator:SetBaseState("walk")
                         end
                     end
-                    visitorAnimator:Step(dt or 0)
+                    visitorAnimator:Advance(dt or 0)
                     visitorPetTex:Show()
                     visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex)
                 end

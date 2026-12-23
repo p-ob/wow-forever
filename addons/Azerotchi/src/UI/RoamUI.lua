@@ -776,7 +776,7 @@ function RoamUI.Step(dt)
             applyRoamPosition()
         end
 
-        animator:Step(dt)
+        animator:Advance(dt)
         animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
         return
     end
@@ -808,7 +808,7 @@ function RoamUI.Step(dt)
             applyRoamPosition()
         else
             RoamUI.HopToPerch()
-            animator:Step(dt)
+            animator:Advance(dt)
             animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
             return
         end
@@ -825,7 +825,7 @@ function RoamUI.Step(dt)
                 local perches = RoamUI.DiscoverPerches()
                 if #perches > 1 then
                     RoamUI.HopToPerch()
-                    animator:Step(dt)
+                    animator:Advance(dt)
                     animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
                     return
                 end
@@ -862,7 +862,7 @@ function RoamUI.Step(dt)
         end
     end
 
-    animator:Step(dt)
+    animator:Advance(dt)
     animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
 
     if visitorCameo and visitorAnimator and visitorPetTex then
@@ -920,7 +920,7 @@ function RoamUI.Step(dt)
                 visitorPetTex:Show()
                 if visitorPetTex.SetAlpha then visitorPetTex:SetAlpha(math.max(0.1, 1 - frac)) end
             end
-            visitorAnimator:Step(dt or 0)
+            visitorAnimator:Advance(dt or 0)
             visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, roamFrame, ox, 0, ox + 12, 22, 22, visitorCosmeticTex)
         end
     end

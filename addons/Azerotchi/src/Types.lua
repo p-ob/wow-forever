@@ -539,6 +539,7 @@ AzerotchiDB = nil
 ---@field ClearReaction fun(self: AzerotchiAnimatorInstance)
 ---@field GetCurrentReactionId fun(self: AzerotchiAnimatorInstance): AzerotchiReactionId
 ---@field GetActiveIdleAnim fun(self: AzerotchiAnimatorInstance): AzerotchiAnimRow?
+---@field Advance fun(self: AzerotchiAnimatorInstance, dt: number)
 ---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
 ---@field GetRenderSnapshot fun(self: AzerotchiAnimatorInstance): AzerotchiRenderSnapshot
 ---@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number, defaultOverlaySize?: number, cosmeticTex?: any): AzerotchiRenderSnapshot
