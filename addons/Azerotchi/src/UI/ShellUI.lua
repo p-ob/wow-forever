@@ -35,7 +35,7 @@ local combatFadeAlpha = 0.35
 local screenBgTex = nil
 ---@type any
 local screenBgFadeTex = nil
----@type { elapsed: number, duration: number }?
+---@type { elapsed: number, duration: number, pendingBg?: AzerotchiBackdropId }?
 local backdropFade = nil
 local BACKDROP_FADE_DURATION = 0.65
 local shellTex = nil
@@ -138,6 +138,16 @@ local function applyDisplayedBackdrop(wantBg, animate)
     if not screenBgTex then
         return
     end
+    -- Queue mid-fade target changes instead of discarding the active blend with a visual jump.
+    if animate == true and backdropFade and shellFrame and shellFrame:IsShown() then
+        if wantBg == displayedBackdrop then
+            backdropFade.pendingBg = nil
+        else
+            backdropFade.pendingBg = wantBg
+        end
+        return
+    end
+
     local prevBg = displayedBackdrop
     local fadeTex = screenBgFadeTex
     local shouldFade = animate == true
@@ -163,7 +173,7 @@ local function applyDisplayedBackdrop(wantBg, animate)
             fadeTex:SetAlpha(1)
         end
         fadeTex:Show()
-        backdropFade = { elapsed = 0, duration = BACKDROP_FADE_DURATION }
+        backdropFade = { elapsed = 0, duration = BACKDROP_FADE_DURATION, pendingBg = nil }
         if skyRenderer and skyRenderer.SetTransitionAlpha then
             skyRenderer:SetTransitionAlpha(0)
         end
@@ -180,7 +190,7 @@ end
 
 local function syncDisplayedBackdrop(snap)
     local wantBg = resolveDisplayedBackdrop(snap)
-    if screenBgTex and wantBg ~= displayedBackdrop then
+    if screenBgTex and (wantBg ~= displayedBackdrop or (backdropFade and backdropFade.pendingBg ~= nil)) then
         applyDisplayedBackdrop(wantBg, true)
     end
 end
@@ -1209,7 +1219,11 @@ local function buildShellFrame()
             local u = math.max(0, math.min(1, backdropFade.elapsed / backdropFade.duration))
             local smooth = u * u * (3 - 2 * u)
             if u >= 1 then
+                local nextBg = backdropFade.pendingBg
                 clearBackdropFade()
+                if nextBg and nextBg ~= displayedBackdrop then
+                    applyDisplayedBackdrop(nextBg, true)
+                end
             else
                 if screenBgFadeTex.SetAlpha then
                     screenBgFadeTex:SetAlpha(1 - smooth)

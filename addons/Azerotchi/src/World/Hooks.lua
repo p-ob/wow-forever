@@ -516,9 +516,10 @@ end
 ---@param inInstance? boolean
 ---@param uiMapID? number
 ---@param subZoneText? string
+---@param isIndoors? boolean
 ---@return AzerotchiBackdropId
-function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
-    return ns.Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
+function Hooks.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText, isIndoors)
+    return ns.Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText, isIndoors)
 end
 
 ---Retries first-time backdrop discovery for the cached current biome when an active companion is present.
@@ -790,7 +791,8 @@ function Hooks.UpdateInstanceAndZone(opts)
         end
     end
 
-    local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance, uiMapID, subZoneText)
+    local isIndoors = (type(IsIndoors) == "function" and IsIndoors() == true)
+    local biome = Hooks.ResolveBackdrop(zoneText, resting, state.inInstance, uiMapID, subZoneText, isIndoors)
     local optsTable = (type(opts) == "table") and opts or nil
     local immediate = (optsTable == nil)
         or (optsTable.immediate ~= false)

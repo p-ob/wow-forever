@@ -5468,6 +5468,13 @@ return function(T)
                 T.assertEqual(ns.Biomes.ResolveBackdrop("Stormwind City", true, false, 1453, "The Gilded Rose"), "inn", "The Gilded Rose shows inn")
                 T.assertEqual(ns.Biomes.ResolveBackdrop("Elwynn Forest", true, false, 1429, "Goldshire"), "inn", "non-capital rested town still shows inn")
 
+                -- 1b. Non-English locales fall back to IsIndoors() inside capitals so localized taverns still show inn
+                local origLocale = _G.GetLocale
+                _G.GetLocale = function() return "deDE" end
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Unterstadt", true, false, 1458, "Handelsviertel", false), "spooky", "deDE open Undercity shows spooky")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Eisenschmiede", true, false, 1455, "Taverne zum Steinfeuer", true), "inn", "deDE indoor capital tavern shows inn")
+                _G.GetLocale = origLocale
+
                 -- 2. Swimming dwell prevents brief dips (e.g. Undercity ooze) and exit grace prevents surface flicker
                 local inWater = true
                 _G.IsSwimming = function() return inWater end
@@ -5520,9 +5527,16 @@ return function(T)
                 T.assertEqual(fadeTex.alpha, 1, "crossfade overlay begins at full outgoing opacity")
                 shellFrame.scripts.OnUpdate(shellFrame, 0.325)
                 T.assertTrue(fadeTex:IsShown(), "crossfade overlay remains visible mid-transition")
-                T.assertTrue(fadeTex.alpha > 0.1 and fadeTex.alpha < 0.9, "crossfade overlay smoothly blends alpha mid-transition")
+                local midAlpha = fadeTex.alpha
+                T.assertTrue(midAlpha > 0.1 and midAlpha < 0.9, "crossfade overlay smoothly blends alpha mid-transition")
+                -- Mid-fade backdrop change queues cleanly without jumping alpha back to 1
+                ns.ShellUI.SetBackdrop("snow")
+                T.assertEqual(fadeTex.alpha, midAlpha, "mid-fade change preserves active blend alpha without jumping")
                 shellFrame.scripts.OnUpdate(shellFrame, 0.40)
-                T.assertFalse(fadeTex:IsShown(), "crossfade overlay hides once transition completes")
+                T.assertTrue(fadeTex:IsShown(), "queued backdrop immediately starts follow-up crossfade once first finishes")
+                T.assertEqual(fadeTex.alpha, 1, "follow-up crossfade starts cleanly at full outgoing opacity")
+                shellFrame.scripts.OnUpdate(shellFrame, 0.70)
+                T.assertFalse(fadeTex:IsShown(), "crossfade overlay hides once queued transition completes")
 
                 _G.IsResting = nil
                 _G.GetRealZoneText = nil

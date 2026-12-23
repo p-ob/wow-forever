@@ -698,7 +698,7 @@ AzerotchiDB = nil
 ---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
----@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number, subZoneText?: string): AzerotchiBackdropId
+---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number, subZoneText?: string, isIndoors?: boolean): AzerotchiBackdropId
 ---@field CheckCurrentBiomeDiscovery fun(now?: number): boolean
 ---@field ApplyEffectiveBackdrop fun(): AzerotchiBackdropId
 ---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
@@ -867,7 +867,7 @@ AzerotchiDB = nil
 ---@field GetBackdropAtmosphere fun(backdropId?: AzerotchiBackdropId): number, number, number, AzerotchiDayNightState, AzerotchiWeatherState, boolean
 
 ---@class AzerotchiBiomesModule
----@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number, subZoneText?: string): AzerotchiBackdropId
+---@field ResolveBackdrop fun(zoneText?: string, resting?: boolean, inInstance?: boolean, uiMapID?: number, subZoneText?: string, isIndoors?: boolean): AzerotchiBackdropId
 ---@field ResolveTransport fun(subZone?: string, zone?: string): "boat"|"zeppelin"|nil
 
 ---@class AzerotchiLoadoutModule

@@ -229,19 +229,34 @@ local function isInnSubzone(subZoneText)
     return matchesAnyPattern(lower, INN_SUBZONE_PATTERNS)
 end
 
+---@return boolean
+local function isNonEnglishLocale()
+    if type(GetLocale) == "function" then
+        local ok, loc = pcall(GetLocale)
+        if ok and not Safe.IsSecret(loc) and type(loc) == "string" and loc ~= "" then
+            return loc ~= "enUS" and loc ~= "enGB"
+        end
+    end
+    return false
+end
+
 ---Determines the appropriate contained screen backdrop for the player's current location (secret-safe, map-aware).
 ---@param zoneText? string
 ---@param resting? boolean
 ---@param inInstance? boolean
 ---@param uiMapID? number
 ---@param subZoneText? string
+---@param isIndoors? boolean
 ---@return AzerotchiBackdropId
-function Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText)
+function Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneText, isIndoors)
     if inInstance then
         return "dungeon"
     end
     if resting then
-        if (not isCapitalCity(zoneText, uiMapID)) or isInnSubzone(subZoneText) then
+        if (not isCapitalCity(zoneText, uiMapID))
+            or isInnSubzone(subZoneText)
+            or (isIndoors == true and isNonEnglishLocale())
+        then
             return "inn"
         end
     end
