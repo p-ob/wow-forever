@@ -370,6 +370,15 @@ local function loadHarvester(overrides)
         end
         return false
     end
+    _G.IsFlying = function()
+        return state.isFlying == true
+    end
+    _G.HasFullControl = function()
+        if state.hasFullControl == false then
+            return false
+        end
+        return true
+    end
     _G.GetProfessions = function()
         local ids = {}
         for i = 1, #state.profs do
@@ -924,11 +933,19 @@ return function(T)
                 T.assertFalse(ns.Store.IsVisited(nearNode.id), "node remains unvisited while player is a ghost")
                 state.isGhost = false
 
-                -- Flying over a node on a flight path does not mark it visited
+                -- Flying over a node on a flight path, flying mount, or without control does not mark it visited
                 state.onTaxi = true
                 T.assertFalse(ns.Store.CheckProximityVisits(1429, 0.545, 0.50), "flight path does not mark nodes visited")
                 T.assertFalse(ns.Store.IsVisited(nearNode.id), "node remains unvisited while player is on a flight path")
                 state.onTaxi = false
+
+                state.isFlying = true
+                T.assertFalse(ns.Store.CheckProximityVisits(1429, 0.545, 0.50), "flying does not mark nodes visited")
+                state.isFlying = false
+
+                state.hasFullControl = false
+                T.assertFalse(ns.Store.CheckProximityVisits(1429, 0.545, 0.50), "lack of full control does not mark nodes visited")
+                state.hasFullControl = true
 
                 -- Walking within 25 yd marks it visited and hides its pin
                 local changed = ns.Store.CheckProximityVisits(1429, 0.545, 0.50)
@@ -1995,16 +2012,61 @@ return function(T)
                 ns.Vision.OnGhostStateChanged()
                 T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "resurrecting from ghost brings proximity ring back online")
 
-                -- Flight path (taxi) pauses/hides proximity ring without burning cooldowns, and resumes on landing
+                -- Flight path (taxi) pauses/hides proximity ring and soft-interact without burning cooldowns, and resumes on landing
                 state.onTaxi = true
                 ns.Vision.OnTaxiStateChanged()
                 T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), false, "boarding a flight path hides proximity ring")
                 T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alerts suppressed while player is on a flight path")
+                state.softInteractName = "Rich Thorium Vein"
+                local soundsBeforeTaxi = #state.playedSounds
+                T.assertEqual(ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-taxi"), nil, "soft-interact suppressed while player is on a flight path")
+                T.assertEqual(#state.playedSounds, soundsBeforeTaxi, "no chime played for soft-interact while on a flight path")
 
                 state.now = state.now + 5
                 state.onTaxi = false
+                state.isFlying = true
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alerts suppressed while IsFlying() is true")
+                T.assertEqual(ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-fly"), nil, "soft-interact suppressed while IsFlying() is true")
+                state.isFlying = false
+
+                state.hasFullControl = false
+                T.assertEqual(ns.Vision.CheckProximityAlert(1429, 0.50, 0.50), nil, "proximity alerts suppressed while HasFullControl() is false")
+                T.assertEqual(ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-ctrl"), nil, "soft-interact suppressed while HasFullControl() is false")
+                state.hasFullControl = true
+
                 ns.Vision.OnTaxiStateChanged()
                 T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "landing from a flight path brings proximity ring back online")
+
+                -- Active soft-interact callout is dismissed when boarding a taxi or becoming a ghost
+                state.now = state.now + 5
+                state.softInteractName = "Rich Thorium Vein"
+                local preTaxiHit = ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-pretaxi")
+                T.assertTrue(preTaxiHit ~= nil, "soft-interact shows normally when grounded")
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), true, "soft-interact callout visible before taxi")
+                state.onTaxi = true
+                ns.Vision.OnTaxiStateChanged()
+                T.assertEqual(ns.Vision.GetCalloutFrame():IsShown(), false, "boarding a taxi dismisses active soft-interact callout")
+                state.onTaxi = false
+
+                state.isGhost = true
+                T.assertEqual(ns.Vision.OnSoftInteractChanged(nil, "GameObject-0-1-ghost"), nil, "soft-interact suppressed while player is a ghost")
+                state.isGhost = false
+
+                -- Background proximity ticker waits for PLAYER_ENTERING_WORLD + settle delay before firing
+                local ticker = _G["HarvesterProximityAlertTicker"]
+                T.assertTrue(ticker ~= nil, "proximity ticker frame created on Vision.Init")
+                local tickerOnUpdate = ticker:GetScript("OnUpdate")
+                ns.Vision.HideProximityRing()
+                ns.Vision.ResetProximityAlerts()
+                state.now = state.now + 10
+                tickerOnUpdate(ticker, 1.0)
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), false, "ticker does not fire before PLAYER_ENTERING_WORLD")
+                ns.Vision.OnEnteringWorld()
+                tickerOnUpdate(ticker, 1.0)
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), false, "ticker does not fire during post-reload settle window")
+                tickerOnUpdate(ticker, 1.0)
+                tickerOnUpdate(ticker, 0.6)
+                T.assertEqual(ns.Vision.GetProximityRingFrame():IsShown(), true, "ticker fires normally once post-reload settle window elapses")
 
                 -- Slash commands configure alert range and toggle
                 ns.Commands.Handle("vision alert 120")

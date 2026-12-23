@@ -11,6 +11,7 @@ local CALLOUT_DURATION_SEC = 2.0
 local PROXIMITY_RING_DURATION_SEC = 4.0
 local FADE_OUT_SEC = 0.40
 local PROXIMITY_CHECK_INTERVAL = 0.5
+local WORLD_SETTLE_SEC = 1.5
 local COMPASS_UPDATE_INTERVAL = 0.05
 local NODE_ALERT_COOLDOWN_SEC = 120.0
 local ARROW_OVERLAP_RAD = math.rad(35)
@@ -79,6 +80,8 @@ local proximityRingFrame = nil
 local nodeHighlightFrame = nil
 local proximityTicker = nil
 local proximityElapsed = 0
+local worldReady = false
+local worldSettleRemaining = 0
 local compassElapsed = 0
 ---@type HarvesterCategory?
 local activeCalloutCategory = nil
@@ -109,8 +112,10 @@ local function isPlayerGhost()
     return Safe.TryBool(UnitIsGhost, "player") == true
 end
 
-local function isPlayerOnTaxi()
+local function isPlayerFlyingOrOnTaxi()
     return Safe.TryBool(UnitOnTaxi, "player") == true
+        or Safe.TryBool(IsFlying) == true
+        or Safe.TryBool(HasFullControl) == false
 end
 
 local function getCVar(name)
@@ -666,6 +671,7 @@ function Vision.OnGhostStateChanged()
                 end
             end
         end
+        clearSoftInteractBanner()
         dismissProximityRing()
     else
         Vision.CheckProximityAlert()
@@ -673,7 +679,7 @@ function Vision.OnGhostStateChanged()
 end
 
 function Vision.OnTaxiStateChanged()
-    if isPlayerOnTaxi() then
+    if isPlayerFlyingOrOnTaxi() then
         -- Refund cooldowns for spots currently shown on the ring so they can alert
         -- normally once the player lands from the flight path.
         if activeProximityCluster and activeProximityCluster.nodes then
@@ -684,9 +690,20 @@ function Vision.OnTaxiStateChanged()
                 end
             end
         end
+        clearSoftInteractBanner()
         dismissProximityRing()
     else
         Vision.CheckProximityAlert()
+    end
+end
+
+function Vision.OnEnteringWorld()
+    worldReady = true
+    worldSettleRemaining = WORLD_SETTLE_SEC
+    proximityElapsed = 0
+    if isPlayerGhost() or isPlayerFlyingOrOnTaxi() then
+        clearSoftInteractBanner()
+        dismissProximityRing()
     end
 end
 
@@ -879,6 +896,10 @@ end
 ---@param newTarget any
 ---@return { name: string, category: HarvesterCategory, icon: integer }?
 function Vision.OnSoftInteractChanged(_oldTarget, newTarget)
+    if isPlayerGhost() or isPlayerFlyingOrOnTaxi() then
+        clearSoftInteractBanner()
+        return nil
+    end
     if ns.Util.IsSecret(newTarget) then
         clearSoftInteractBanner()
         return nil
@@ -1088,7 +1109,7 @@ end
 ---@param py number?
 ---@return HarvesterCompassArrow[]?
 function Vision.UpdateProximityCompass(mapID, px, py)
-    if isPlayerInCombat() or isPlayerGhost() or isPlayerOnTaxi() then
+    if isPlayerInCombat() or isPlayerGhost() or isPlayerFlyingOrOnTaxi() then
         dismissProximityRing()
         return nil
     end
@@ -1199,7 +1220,7 @@ function Vision.CheckProximityAlert(mapID, px, py)
     if db.proximityAlert == false then
         return nil
     end
-    if isPlayerInCombat() or isPlayerGhost() or isPlayerOnTaxi() then
+    if isPlayerInCombat() or isPlayerGhost() or isPlayerFlyingOrOnTaxi() then
         if proximityRingFrame and proximityRingFrame:IsShown() then
             dismissProximityRing()
         end
@@ -1357,7 +1378,15 @@ function Vision.Init()
     if not proximityTicker and _G.UIParent then
         local f = CreateFrame("Frame", "HarvesterProximityAlertTicker", _G.UIParent)
         f:SetScript("OnUpdate", function(_, elapsed)
-            proximityElapsed = proximityElapsed + elapsed
+            if not worldReady then
+                return
+            end
+            local dt = elapsed or 0
+            if worldSettleRemaining > 0 then
+                worldSettleRemaining = worldSettleRemaining - dt
+                return
+            end
+            proximityElapsed = proximityElapsed + dt
             if proximityElapsed >= PROXIMITY_CHECK_INTERVAL then
                 proximityElapsed = 0
                 Vision.CheckProximityAlert()
