@@ -4591,6 +4591,15 @@ return function(T)
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
                 T.assertEqual(#triggered, 2, "swimming, flying, and combat do not trigger jump_mimic")
 
+                -- 7b. Low priority (12) never overrides campfire or crafting scenes
+                ns.ShellUI.TriggerReaction("campfire", 10)
+                ns.ShellUI.TriggerReaction("jump_mimic", 2.6)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "campfire", "jump_mimic does not override campfire")
+                ns.ShellUI.GetAnimator():ClearReaction()
+                ns.ShellUI.TriggerReaction("craft_cooking", 5)
+                ns.ShellUI.TriggerReaction("jump_mimic", 2.6)
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "craft_cooking", "jump_mimic does not override crafting scenes")
+
                 -- 8. Sound.PlayReaction maps jump_mimic to species voice_hop.mp3
                 local playedPaths = {}
                 _G.PlaySoundFile = function(path)

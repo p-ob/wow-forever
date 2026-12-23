@@ -290,7 +290,7 @@ Assets.REACTIONS = {
     wave = { anim = "emote", overlay = "wave", motion = "bob", fps = 6, duration = 3.0, priority = 25 },
     dance = { anim = "dance", overlay = "music", motion = "dance", fps = 7, duration = 5.0, priority = 30 },
     pet_boop = { anim = "happy", overlay = "heart", motion = "hop", fps = 7, duration = 3.0, priority = 30 },
-    jump_mimic = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 2.6, priority = 22 },
+    jump_mimic = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 2.6, priority = 12 },
     fishing = { anim = "idle", overlay = "fish", motion = "bob", fps = 4, duration = 3.5, priority = 15 },
     swimming = {
         anim = "fly_side",
