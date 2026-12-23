@@ -1086,7 +1086,11 @@ local function renderPreviewSprite()
                         frameHeadShiftX = -frameHeadShiftX
                     end
                 end
-                local ox = math.floor((baseX + anchor.dx) * scale + 0.5) + sideShiftX + frameHeadShiftX
+                local anchorX = math.floor((baseX + anchor.dx) * scale + 0.5)
+                if cosFlip then
+                    anchorX = -anchorX
+                end
+                local ox = anchorX + sideShiftX + frameHeadShiftX
                 local oy = rDef
                     and (math.floor((baseY + anchor.dy) * 1.5 + 0.5) + frameHeadBobY)
                     or (2 + math.floor(baseY * 1.15 + anchor.dy * 1.5 + 0.5) + frameHeadBobY)

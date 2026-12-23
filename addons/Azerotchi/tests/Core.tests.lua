@@ -1286,6 +1286,20 @@ return function(T)
                 T.assertEqual(sy, -16, "Storybook tavern_scarf front overlayY sits at neck")
                 T.assertEqual(ssz, 26, "Storybook tavern_scarf overlaySize")
 
+                -- WardrobeUI left-facing preview mirrors the complete rounded anchor offset symmetrically
+                local g = ns.Store.AdoptEgg("gryphon", "Aurelia", 26000)
+                g.stage = "adult"
+                ns.Store.UnlockMilestone("dungeon_delver", g, 26001)
+                ns.Store.SetEquippedCosmetic("dungeon_crown", g)
+                ns.HubUI.Show("wardrobe")
+                local wf = _G.AzerotchiWardrobeFrame
+                ns.WardrobeUI.RotatePreview(1) -- right
+                local rightX = wf._previewCosTex.point[4]
+                ns.WardrobeUI.RotatePreview(2) -- left
+                local leftX = wf._previewCosTex.point[4]
+                T.assertTrue(rightX > 0, "right-facing Storybook gryphon crown shifts right")
+                T.assertEqual(leftX, -rightX, "left-facing Storybook gryphon crown mirrors anchor offset symmetrically")
+
                 -- Elwynn Forest & Tavern Hearth backdrops
                 for _, bgId in ipairs({ "forest", "inn" }) do
                     local bTex, _, _, _, _, bFilter = ns.Assets.GetBackdropTexCoords(bgId)
