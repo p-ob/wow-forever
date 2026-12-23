@@ -28,6 +28,13 @@ local state = {
     perchButtons = {},
     channelButtons = {},
     holidayButtons = {},
+    socialButtons = {},
+}
+
+local SOCIAL_OPTIONS = {
+    { value = "all", label = "Party & Guild" },
+    { value = "party", label = "Party Only" },
+    { value = "off", label = "Off" },
 }
 
 local HOLIDAY_OPTIONS = {
@@ -370,6 +377,27 @@ local function buildCanvasPanel()
         state.holidayButtons[i] = ctl
     end
 
+    -- Social & Playdates
+    local socialRowY = nextY(28)
+    local socialLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    socialLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, socialRowY)
+    socialLbl:SetText("Social & Playdates:")
+
+    state.socialButtons = {}
+    for i = 1, #SOCIAL_OPTIONS do
+        local opt = SOCIAL_OPTIONS[i]
+        local ctl = createPillButton(p, PAD + 114 + (i - 1) * 96, socialRowY + 4, 90, opt.label, function()
+            ns.Store.GetSettings().socialMode = opt.value
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            if ns.Comm and ns.Comm.OnSocialModeChanged then
+                ns.Comm.OnSocialModeChanged()
+            end
+            SettingsUI.Refresh()
+        end)
+        ctl.value = opt.value
+        state.socialButtons[i] = ctl
+    end
+
     -- Quick Action Buttons
     local actionRowY = nextY(28)
     createPillButton(p, PAD, actionRowY, 130, "Open Daycare", function()
@@ -475,6 +503,10 @@ function SettingsUI.Refresh()
     for i = 1, #state.holidayButtons do
         local ctl = state.holidayButtons[i]
         ctl.SetActive((s.holidayMode or "auto") == ctl.value)
+    end
+    for i = 1, #state.socialButtons do
+        local ctl = state.socialButtons[i]
+        ctl.SetActive((s.socialMode or "all") == ctl.value)
     end
 end
 

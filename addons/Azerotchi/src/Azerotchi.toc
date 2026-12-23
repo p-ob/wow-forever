@@ -39,6 +39,7 @@ World\Biomes.lua
 World\Loadout.lua
 World\Professions.lua
 World\Hooks.lua
+World\Comm.lua
 
 Commands.lua
 Init.lua

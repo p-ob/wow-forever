@@ -164,6 +164,7 @@ local function defaultSettings()
         dayNightEnabled = true,
         weatherEnabled = true,
         holidayMode = "auto",
+        socialMode = "all",
         welcomeSeen = false,
         showMinimapButton = true,
         minimapAngle = 195,
@@ -254,6 +255,9 @@ local function normalizeDB(db)
     end
     if type(db.releasedPets) ~= "table" then
         db.releasedPets = {}
+    end
+    if db.settings.socialMode ~= "all" and db.settings.socialMode ~= "party" and db.settings.socialMode ~= "off" then
+        db.settings.socialMode = "all"
     end
     if db.settings.backdropMode ~= "auto" then
         local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(db.settings.backdropMode)

@@ -12,6 +12,7 @@
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
 ---@alias AzerotchiHolidayId "winter_veil"
 ---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
+---@alias AzerotchiSocialMode "all"|"party"|"off"
 ---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"|"power_on"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
@@ -49,7 +50,7 @@
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
 ---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -190,6 +191,7 @@
 ---@field dayNightEnabled boolean
 ---@field weatherEnabled boolean
 ---@field holidayMode AzerotchiHolidayMode
+---@field socialMode AzerotchiSocialMode
 ---@field welcomeSeen boolean
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
@@ -868,6 +870,46 @@ AzerotchiDB = nil
 ---@class AzerotchiSkyRendererModule
 ---@field Create fun(screen: any, screenBgTex: any, screenW: number, screenH: number, opts?: { mode?: string, topInset?: number }): AzerotchiSkyRendererInstance
 
+---@class AzerotchiPeerInfo
+---@field ownerKey string
+---@field ownerName string
+---@field channel string
+---@field species AzerotchiEggChoice
+---@field unknownSpecies boolean
+---@field stage AzerotchiStage
+---@field petName string
+---@field cosmetic? string
+---@field shellFinish string
+---@field mood AzerotchiMoodState
+---@field atCampfire boolean
+---@field lastSeenAt number
+
+---@class AzerotchiCommModule
+---@field PREFIX string
+---@field PROTOCOL_VERSION integer
+---@field PEER_TTL_SECONDS number
+---@field BROADCAST_COOLDOWN_SECONDS number
+---@field WHISPER_COOLDOWN_SECONDS number
+---@field INBOUND_PEER_COOLDOWN_SECONDS number
+---@field MAX_MESSAGE_BYTES integer
+---@field GetSocialMode fun(): AzerotchiSocialMode
+---@field EncodePacket fun(msgType: string, fields?: string[]): string?
+---@field DecodePacket fun(payload: any): integer?, string?, string[]?
+---@field PruneExpiredPeers fun(now?: number): integer
+---@field GetPeer fun(ownerKey: string, now?: number): AzerotchiPeerInfo?
+---@field ListPeers fun(now?: number): AzerotchiPeerInfo[]
+---@field GetPeerCount fun(now?: number): integer
+---@field RegisterMessageHandler fun(msgType: string, fn: fun(ownerKey: string, fields: string[], channel: string, ts: number))
+---@field SendPacket fun(channel: "PARTY"|"RAID"|"GUILD"|"WHISPER", msgType: string, fields?: string[], target?: string, now?: number, opts?: { force?: boolean }): boolean
+---@field BuildPresenceFields fun(pet?: AzerotchiPet): string[]?
+---@field BroadcastPresence fun(channel: "PARTY"|"RAID"|"GUILD", now?: number, force?: boolean): boolean
+---@field BroadcastAll fun(now?: number, force?: boolean): integer
+---@field HandleAddonMessage fun(prefix: any, text: any, channel: any, sender: any, now?: number): boolean
+---@field OnSocialModeChanged fun()
+---@field HandleEvent fun(event: string, ...: any)
+---@field Init fun()
+---@field ResetStateForTest fun()
+
 ---@class AzerotchiNS
 ---@field C AzerotchiConstants
 ---@field Events AzerotchiEventsModule
@@ -897,6 +939,7 @@ AzerotchiDB = nil
 ---@field MilestonesUI AzerotchiMilestonesUIModule
 ---@field SettingsUI AzerotchiSettingsUIModule
 ---@field Hooks AzerotchiHooksModule
+---@field Comm AzerotchiCommModule
 ---@field Commands AzerotchiCommandsModule
 ---@field Print fun(msg: string)
 ---@field RecordTickJournal fun(pet?: AzerotchiPet, result?: AzerotchiTickResult, now?: number)
