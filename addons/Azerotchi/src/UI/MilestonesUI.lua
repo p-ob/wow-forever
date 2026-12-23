@@ -518,6 +518,21 @@ function MilestonesUI.Refresh()
     if updateScrollThumb then
         updateScrollThumb(total, VISIBLE_ROWS, scrollOffset)
     end
+
+    -- Rebuild or hide any active tooltip owned by a row whose milestone changed after re-sorting/filtering
+    if GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown() then
+        for i = 1, VISIBLE_ROWS do
+            local entry = rows[i]
+            if entry and entry.btn and GameTooltip.IsOwned and GameTooltip:IsOwned(entry.btn) then
+                if entry.def then
+                    showRowTooltip(entry)
+                else
+                    GameTooltip:Hide()
+                end
+                break
+            end
+        end
+    end
 end
 
 function MilestonesUI.Show()

@@ -3207,9 +3207,23 @@ return function(T)
                 T.assertTrue(sawEarnedLog, "Pet Journal logs unlocked hidden milestone as a normal earned milestone")
 
                 -- Discovering a hidden Poor milestone immediately reveals its name in the open MilestonesUI
-                -- without a Secret tag and sorts it to the top (achieved before locked)
+                -- without a Secret tag, sorts it to the top, and updates any hovered tooltip owned by row 1
+                local hoveredOwner = mf._rows[1].btn
+                local tipShown = true
+                local liveTipTitle = nil
+                _G.GameTooltip = {
+                    SetOwner = function(_, o) hoveredOwner = o end,
+                    IsOwned = function(_, o) return o == hoveredOwner end,
+                    IsShown = function() return tipShown end,
+                    SetText = function(_, txt) liveTipTitle = txt end,
+                    AddLine = function() end,
+                    Show = function() tipShown = true end,
+                    Hide = function() tipShown = false end,
+                }
                 ns.Events.Emit("OnAnnoyed", pet, "Too many pokes", 1200)
+                _G.GameTooltip = nil
                 T.assertEqual(mf._rows[1].def and mf._rows[1].def.id, "personal_space", "discovered hidden milestone sorts to top of Poor list")
+                T.assertEqual(liveTipTitle, "Personal Space!", "hovered row tooltip refreshes to newly sorted milestone")
                 T.assertTrue(string.find(mf._rows[1].nameFS.text or "", "Personal Space", 1, true) ~= nil, "discovered hidden milestone live-reveals its real name in MilestonesUI")
                 T.assertTrue(string.find(mf._rows[1].subFS.text or "", "Secret", 1, true) == nil, "discovered hidden milestone omits Secret tag once earned")
 
