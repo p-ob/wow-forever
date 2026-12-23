@@ -1769,6 +1769,20 @@ function Milestones.RegisterChatHyperlinks()
 
     if not chatHyperlinksRegistered then
         chatHyperlinksRegistered = true
+        local reg = _G["EventRegistry"]
+        if type(reg) == "table" and type(reg.RegisterCallback) == "function" then
+            reg:RegisterCallback("OnHyperlinkEnter", function(_, owner, linkData)
+                local milestoneId = Milestones.ParseChatLink(linkData)
+                if milestoneId then
+                    Milestones.ShowChatTooltip(owner, milestoneId)
+                end
+            end, Milestones)
+            reg:RegisterCallback("OnHyperlinkLeave", function(_, _, linkData)
+                if Milestones.ParseChatLink(linkData) and GameTooltip then
+                    GameTooltip:Hide()
+                end
+            end, Milestones)
+        end
         if type(hooksecurefunc) == "function" and type(_G["SetItemRef"]) == "function" then
             hooksecurefunc("SetItemRef", function(linkData)
                 local milestoneId = Milestones.ParseChatLink(linkData)
