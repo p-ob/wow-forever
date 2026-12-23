@@ -405,6 +405,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.MilestonesUI then ns.MilestonesUI.Init() end
         if ns.SettingsUI then ns.SettingsUI.Init() end
         if ns.Hooks then ns.Hooks.Init() end
+        if ns.Comm then ns.Comm.Init() end
 
         local loginNow = ns.Store.Now()
         local shouldPowerOn = ns.Store.WasAwayForPowerOn and ns.Store.WasAwayForPowerOn(loginNow) or false
@@ -448,7 +449,13 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             end
         end
         startTicker()
+        if ns.Comm and ns.Comm.BroadcastAll then
+            ns.Comm.BroadcastAll(loginNow, false)
+        end
     elseif event == "PLAYER_LOGOUT" then
+        if ns.Comm and ns.Comm.SendBye then
+            ns.Comm.SendBye()
+        end
         if ns.Store and ns.Store.TouchLastSeen then
             ns.Store.TouchLastSeen()
         end

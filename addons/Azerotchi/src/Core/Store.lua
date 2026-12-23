@@ -164,6 +164,7 @@ local function defaultSettings()
         dayNightEnabled = true,
         weatherEnabled = true,
         holidayMode = "auto",
+        socialMode = "all",
         welcomeSeen = false,
         showMinimapButton = true,
         minimapAngle = 195,
@@ -254,6 +255,9 @@ local function normalizeDB(db)
     end
     if type(db.releasedPets) ~= "table" then
         db.releasedPets = {}
+    end
+    if db.settings.socialMode ~= "all" and db.settings.socialMode ~= "party" and db.settings.socialMode ~= "off" then
+        db.settings.socialMode = "all"
     end
     if db.settings.backdropMode ~= "auto" then
         local info = ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(db.settings.backdropMode)
@@ -678,6 +682,9 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     if ns.Hooks and ns.Hooks.CheckCurrentBiomeDiscovery then
         ns.Hooks.CheckCurrentBiomeDiscovery(ts)
     end
+    if ns.Events then
+        ns.Events.Emit(EV.ON_ACTIVE_PET_CHANGED, pet, ts)
+    end
 
     return pet, nil, nil
 end
@@ -856,6 +863,9 @@ function Store.SetActivePet(petId, now, charKey)
     end
     if ns.MinimapButton and ns.MinimapButton.Refresh then
         ns.MinimapButton.Refresh()
+    end
+    if ns.Events then
+        ns.Events.Emit(EV.ON_ACTIVE_PET_CHANGED, target, ts)
     end
     return true
 end

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Social Comm Protocol & Peer Presence Foundation (#432):** Added `World/Comm.lua` with versioned `CHAT_MSG_ADDON` (`AZEROTCHI1`) transport over `PARTY`, `RAID`, `GUILD`, and `WHISPER`, per-channel/per-peer rate limiting, combat/lockdown suppression, `issecretvalue` guards, strict `Store.ValidatePetName` + catalog whitelist validation, a TTL-pruned live peer presence cache, and a **Social & Playdates** privacy setting (`Party & Guild`, `Party Only`, `Off`) in Options.
 - **100-Milestone Expansion (#429):** Expanded the Milestones catalog from 53 to **100 milestones**, adding 1–60 leveling & tiered progression ladders (questing, dungeons, fishing, crafting, gathering, snacks/boops/naps), 9 iconic Classic dungeon & raid bosses, cozy world milestones, and **11 new hidden 1–60 surprises** to discover along the way.
 - **Jump-Mimicking Companions (#427):** Companions now rarely hop along with you (12% chance with a 30s cooldown, playing `jump_mimic` + species `voice_hop.mp3`) in both the shell and roaming perches when you jump 3+ times in a row while grounded out of combat (ignoring mid-air Spacebar mashing, swimming, flying, and combat, and granting 0 XP).
 
