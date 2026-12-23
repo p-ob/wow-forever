@@ -885,6 +885,8 @@ AzerotchiDB = nil
 ---@field ownerKey string
 ---@field ownerName string
 ---@field channel string
+---@field inGroup boolean
+---@field inGuild boolean
 ---@field species AzerotchiEggChoice
 ---@field unknownSpecies boolean
 ---@field stage AzerotchiStage

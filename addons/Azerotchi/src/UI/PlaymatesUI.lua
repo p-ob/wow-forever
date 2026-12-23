@@ -52,6 +52,13 @@ end
 ---@param peer AzerotchiPeerInfo
 ---@return string
 local function formatScopeLabel(peer)
+    if peer.inGroup and peer.inGuild then
+        return (peer.channel == "RAID") and "Raid & Guild" or "Party & Guild"
+    elseif peer.inGroup then
+        return (peer.channel == "RAID") and "Raid" or "Party"
+    elseif peer.inGuild then
+        return "Guild"
+    end
     if peer.channel == "RAID" then
         return "Raid"
     elseif peer.channel == "PARTY" then
@@ -68,9 +75,9 @@ local function matchesScope(peer)
     if scopeFilter == "all" then
         return true
     elseif scopeFilter == "group" then
-        return peer.channel == "PARTY" or peer.channel == "RAID"
+        return peer.inGroup == true
     elseif scopeFilter == "guild" then
-        return peer.channel == "GUILD"
+        return peer.inGuild == true
     end
     return true
 end
@@ -238,6 +245,17 @@ local function buildFrame(parent)
         end
     end)
 
+    local pruneAccum = 0
+    f:SetScript("OnUpdate", function(_, dt)
+        pruneAccum = pruneAccum + (dt or 0)
+        if pruneAccum >= 5.0 then
+            pruneAccum = 0
+            if ns.Comm and ns.Comm.PruneExpiredPeers then
+                ns.Comm.PruneExpiredPeers()
+            end
+        end
+    end)
+
     f._rows = rows
     f._filterBtns = filterBtns
     f._countFS = countFS
@@ -297,8 +315,7 @@ function PlaymatesUI.OnTooltipUnit(tooltip, _data)
     local peer = nil
     if realm then
         peer = ns.Comm.GetPeer(n .. "-" .. realm)
-    end
-    if not peer then
+    else
         peer = ns.Comm.GetPeer(n)
     end
     if not peer then

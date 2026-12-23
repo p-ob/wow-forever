@@ -5197,10 +5197,11 @@ return function(T)
                 local pf = env.frames["AzerotchiPlaymatesFrame"]
                 T.assertTrue(pf._emptyFS.shown, "shows friendly empty state when no peers are online")
 
-                -- 2. Peers live-refresh into PlaymatesUI, filter cleanly by scope, and trigger Wave/Playdate
+                -- 2. Peers live-refresh into PlaymatesUI, dual-scope peers appear in BOTH Party & Guild filters
                 local thrallHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "", "bronze", "happy", "1" })
                 local jainaHello = ns.Comm.EncodePacket("HELLO", { "future_pug", "adult", "Biscuit", "", "bronze", "content", "0" })
                 ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 450010, 110.0)
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "GUILD", "Thrall-Forever", 450010, 110.2)
                 ns.Comm.HandleAddonMessage("AZEROTCHI1", jainaHello, "GUILD", "Jaina-Forever", 450012, 112.0)
 
                 T.assertFalse(pf._emptyFS.shown, "hides empty state once peers are cached")
@@ -5209,8 +5210,13 @@ return function(T)
                 T.assertTrue(string.find(pf._rows[1].subFS.text or "", "Update Azerotchi", 1, true) ~= nil, "unknown future species shows update hint")
 
                 ns.PlaymatesUI.SetScopeFilter("group")
-                T.assertEqual(pf._rows[1].peer.ownerKey, "Thrall-Forever", "Party filter shows party peer")
+                T.assertEqual(pf._rows[1].peer.ownerKey, "Thrall-Forever", "Party filter shows dual-scoped party/guild peer")
                 T.assertEqual(pf._rows[2].peer, nil, "Party filter hides guild-only peer")
+
+                ns.PlaymatesUI.SetScopeFilter("guild")
+                T.assertNotNil(pf._rows[1].peer, "Guild filter shows first guild peer")
+                T.assertNotNil(pf._rows[2].peer, "Guild filter ALSO shows dual-scoped party/guild peer")
+                ns.PlaymatesUI.SetScopeFilter("group")
 
                 -- Clicking Playdate button on row 1 sends PLAYDATE_INV
                 sent = {}
@@ -5218,7 +5224,7 @@ return function(T)
                 T.assertEqual(#sent, 1, "Playdate button sends PLAYDATE_INV")
                 T.assertTrue(string.find(sent[1].msg, "PLAYDATE_INV", 1, true) ~= nil, "sends PLAYDATE_INV packet")
 
-                -- 3. Player GameTooltip discovery appends companion line, respects toggle, combat, and secret values
+                -- 3. Player GameTooltip discovery appends companion line, never cross-realm mismatches, respects toggle/combat/secret
                 local addedLines = {}
                 local mockTip = {
                     GetUnit = function() return "Thrall", "mouseover" end,
@@ -5227,6 +5233,26 @@ return function(T)
                 ns.PlaymatesUI.OnTooltipUnit(mockTip)
                 T.assertEqual(#addedLines, 1, "appends Azerotchi line on hovered known peer")
                 T.assertTrue(string.find(addedLines[1], "Azerotchi: Murky (Baby", 1, true) ~= nil, "tooltip shows peer pet name, stage, and species")
+
+                -- Cross-realm Thrall-OtherRealm must NOT fall back to local Thrall-Forever
+                addedLines = {}
+                local origUnitName = _G.UnitName
+                _G.UnitName = function(u)
+                    if u == "mouseover" then return "Thrall", "OtherRealm" end
+                    return origUnitName(u)
+                end
+                ns.PlaymatesUI.OnTooltipUnit(mockTip)
+                T.assertEqual(#addedLines, 0, "does not match Thrall-Forever when hovering Thrall-OtherRealm")
+                _G.UnitName = origUnitName
+
+                -- 4. Switching Social to Off live-refreshes open PlaymatesUI to opt-out reminder
+                ns.PlaymatesUI.SetScopeFilter("all")
+                ns.Store.GetSettings().socialMode = "off"
+                ns.Comm.OnSocialModeChanged()
+                T.assertTrue(pf._emptyFS.shown, "switching Social to Off immediately refreshes open PlaymatesUI to empty state")
+                T.assertTrue(string.find(pf._emptyFS.text or "", "Off in Settings", 1, true) ~= nil, "shows opt-out reminder immediately")
+                ns.Store.GetSettings().socialMode = "all"
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 450020, 120.0)
 
                 -- Respects showPeerTooltip = false
                 addedLines = {}

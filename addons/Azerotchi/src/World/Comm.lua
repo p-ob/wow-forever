@@ -415,6 +415,8 @@ local function copyPeer(peer)
         ownerKey = peer.ownerKey,
         ownerName = peer.ownerName,
         channel = peer.channel,
+        inGroup = (peer.scopes and peer.scopes.group ~= nil) or false,
+        inGuild = (peer.scopes and peer.scopes.guild ~= nil) or false,
         species = peer.species,
         unknownSpecies = peer.unknownSpecies == true,
         stage = peer.stage,
@@ -451,6 +453,9 @@ function Comm.PruneExpiredPeers(now)
             state.peers[key] = nil
             removed = removed + 1
         end
+    end
+    if removed > 0 and ns.Events then
+        ns.Events.Emit(EV.ON_PEER_PRESENCE, nil, nil, false, ts)
     end
     return removed
 end
@@ -738,7 +743,8 @@ end
 
 ---@param ownerKey string
 ---@param channel string
-local function handleBye(ownerKey, channel)
+---@param ts? number
+local function handleBye(ownerKey, channel, ts)
     local peer = state.peers[ownerKey]
     if not peer then
         return
@@ -753,6 +759,9 @@ local function handleBye(ownerKey, channel)
         end
     else
         state.peers[ownerKey] = nil
+    end
+    if ns.Events then
+        ns.Events.Emit(EV.ON_PEER_PRESENCE, ownerKey, state.peers[ownerKey] and copyPeer(state.peers[ownerKey]) or nil, false, ts or 0)
     end
 end
 
@@ -816,7 +825,7 @@ function Comm.HandleAddonMessage(prefix, text, channel, sender, now, monoNow)
         handleHello(ownerKey, fields, channel, ts, false)
         return true
     elseif isBye then
-        handleBye(ownerKey, channel)
+        handleBye(ownerKey, channel, ts)
         return true
     end
 
@@ -841,8 +850,12 @@ end
 
 function Comm.OnSocialModeChanged()
     local mode = Comm.GetSocialMode()
+    local ts = (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
     if mode == "off" then
         state.peers = {}
+        if ns.Events then
+            ns.Events.Emit(EV.ON_PEER_PRESENCE, nil, nil, false, ts)
+        end
         return
     end
     if mode == "party" then
@@ -859,6 +872,9 @@ function Comm.OnSocialModeChanged()
             end
         end
     end
+    if ns.Events then
+        ns.Events.Emit(EV.ON_PEER_PRESENCE, nil, nil, false, ts)
+    end
     Comm.BroadcastAll(nil, false)
 end
 
@@ -873,11 +889,13 @@ local function reconcileGroupRoster(now)
     state.groupRoster = nextRoster
 
     -- Prune group sightings for members no longer in the current group (keeping fresh guild sightings).
+    local prunedAny = false
     for key, peer in pairs(state.peers) do
         if peer.scopes and peer.scopes.group ~= nil then
             local lowerKey = string.lower(key)
             if not nextChan or not nextRoster[lowerKey] then
                 peer.scopes.group = nil
+                prunedAny = true
                 if not peer.scopes.guild then
                     state.peers[key] = nil
                 else
@@ -885,6 +903,9 @@ local function reconcileGroupRoster(now)
                 end
             end
         end
+    end
+    if prunedAny and ns.Events then
+        ns.Events.Emit(EV.ON_PEER_PRESENCE, nil, nil, false, now or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0)
     end
 
     if not nextChan then
