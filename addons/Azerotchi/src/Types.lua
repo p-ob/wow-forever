@@ -24,6 +24,8 @@
 ---@alias AzerotchiCosmeticSlot "casual"|"combat"|"any"|"shell"
 ---@alias AzerotchiShellFinishId "bronze"|"stormwind"|"orgrimmar"|"dalaran"|"emerald"
 
+---@alias AzerotchiShellButtonGlyph "feed"|"pet"|"nap"|"highlight"
+
 ---@class AzerotchiShellFinishDef
 ---@field id AzerotchiShellFinishId
 ---@field name string
@@ -36,6 +38,7 @@
 ---@field pipBg number[]
 ---@field growthBar number[]
 ---@field buttonHighlight number[]
+---@field buttonIconTint number[]
 ---@field runeGlow? number[]
 ---@alias AzerotchiMilestoneRarity "poor"|"common"|"uncommon"|"rare"|"epic"|"legendary"
 
@@ -469,13 +472,14 @@ AzerotchiDB = nil
 ---@field soundCue? AzerotchiSoundCue
 
 ---@class AzerotchiAssetsModule
----@field TEXTURES { shell: string, shellRunes: string, backdrops: string, overlays: string, cosmetics: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
+---@field TEXTURES { shell: string, shellRunes: string, shellButtons: string, backdrops: string, overlays: string, cosmetics: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field EGG_ROW_COUNT integer
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>
 ---@field ANIM_ROW_COUNT integer
 ---@field ANIM_ROWS table<AzerotchiAnimRow, integer>
 ---@field IDLE_VARIANTS { anim: AzerotchiAnimRow, fps: number }[]
 ---@field OVERLAY_CELLS table<AzerotchiOverlayId, integer>
+---@field SHELL_BUTTON_CELLS table<AzerotchiShellButtonGlyph, integer>
 ---@field BACKDROP_CELLS table<AzerotchiBackdropId, { col: integer, row: integer }>
 ---@field BACKDROP_CATALOG AzerotchiBackdropInfo[]
 ---@field SHELL_FINISHES AzerotchiShellFinishDef[]
@@ -488,6 +492,7 @@ AzerotchiDB = nil
 ---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
 ---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId, flipX?: boolean): string?, number, number, number, number
+---@field GetShellButtonTexCoords fun(glyphId: AzerotchiShellButtonGlyph): string?, number, number, number, number
 ---@field GetTumbleOverlayForBackdrop fun(backdropId?: AzerotchiBackdropId): AzerotchiOverlayId
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
 ---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number
