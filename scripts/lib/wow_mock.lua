@@ -756,11 +756,37 @@ function Mock.FireEvent(event, ...)
     end
 end
 
+local compiledChunkCache = {}
+local tocEntriesCache = {}
+local fileExistsCache = {}
+
+local function fileExists(path)
+    local cached = fileExistsCache[path]
+    if cached ~= nil then
+        return cached
+    end
+    local f = io.open(path, "r")
+    if f then
+        f:close()
+        fileExistsCache[path] = true
+        return true
+    end
+    fileExistsCache[path] = false
+    return false
+end
+
 ---Loads a WoW addon module file with `(addonName, ns)` varargs.
+---Caches the compiled Lua 5.1 chunk prototype per path so repeated test setups
+---skip disk I/O and re-parsing while still executing with fresh locals/closures.
 function Mock.LoadModule(path, addonName, ns)
-    local chunk, err = loadfile(path)
+    local chunk = compiledChunkCache[path]
     if not chunk then
-        error("Failed to compile " .. path .. ": " .. tostring(err))
+        local err
+        chunk, err = loadfile(path)
+        if not chunk then
+            error("Failed to compile " .. path .. ": " .. tostring(err))
+        end
+        compiledChunkCache[path] = chunk
     end
     return chunk(addonName, ns)
 end
@@ -781,33 +807,39 @@ end
 ---Parses a `.toc` file and loads every referenced `.lua` file in exact TOC order.
 function Mock.LoadAddonFromTOC(tocPath, addonName, ns)
     ns = ns or {}
-    local fh, err = io.open(tocPath, "r")
-    if not fh then
-        error("Failed to open TOC " .. tostring(tocPath) .. ": " .. tostring(err))
-    end
-    local baseDir = tocPath:match("^(.*[/\\])") or ""
-    local loaded = {}
-    for rawLine in fh:lines() do
-        local line = rawLine:gsub("\r$", ""):match("^%s*(.-)%s*$")
-        if line ~= "" and line:sub(1, 1) ~= "#" then
-            local rel = line:gsub("\\", "/")
-            if rel:sub(-4):lower() == ".lua" then
-                local fullPath = baseDir .. rel
-                local probe = io.open(fullPath, "r")
-                if probe then
-                    probe:close()
-                else
-                    local libSub = rel:match("^[Ll]ibs/(.+)$")
-                    if libSub then
-                        fullPath = "libs/" .. libSub
+    local entries = tocEntriesCache[tocPath]
+    if not entries then
+        local fh, err = io.open(tocPath, "r")
+        if not fh then
+            error("Failed to open TOC " .. tostring(tocPath) .. ": " .. tostring(err))
+        end
+        local baseDir = tocPath:match("^(.*[/\\])") or ""
+        entries = {}
+        for rawLine in fh:lines() do
+            local line = rawLine:gsub("\r$", ""):match("^%s*(.-)%s*$")
+            if line ~= "" and line:sub(1, 1) ~= "#" then
+                local rel = line:gsub("\\", "/")
+                if rel:sub(-4):lower() == ".lua" then
+                    local fullPath = baseDir .. rel
+                    if not fileExists(fullPath) then
+                        local libSub = rel:match("^[Ll]ibs/(.+)$")
+                        if libSub then
+                            fullPath = "libs/" .. libSub
+                        end
                     end
+                    entries[#entries + 1] = { fullPath = fullPath, rel = rel }
                 end
-                Mock.LoadModule(fullPath, addonName, ns)
-                table.insert(loaded, rel)
             end
         end
+        fh:close()
+        tocEntriesCache[tocPath] = entries
     end
-    fh:close()
+    local loaded = {}
+    for i = 1, #entries do
+        local entry = entries[i]
+        Mock.LoadModule(entry.fullPath, addonName, ns)
+        loaded[i] = entry.rel
+    end
     return ns, loaded
 end
 
@@ -838,10 +870,9 @@ function Mock.LoadSquawkerCore()
         "Chat/Party/LootStore.lua",
     }
     for i = 1, #files do
-        local f = io.open(base .. files[i], "r")
-        if f then
-            f:close()
-            Mock.LoadModule(base .. files[i], "Squawker", ns)
+        local fullPath = base .. files[i]
+        if fileExists(fullPath) then
+            Mock.LoadModule(fullPath, "Squawker", ns)
         end
     end
     return ns

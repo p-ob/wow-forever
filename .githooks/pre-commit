@@ -1,9 +1,10 @@
 #!/bin/sh
 set -e
 
-# Only run tests & LuaLS lint when non-Markdown addon, test, or lint config files are staged
-STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
-if ! printf '%s\n' "$STAGED" | grep -vE '^addons/.*\.md$' | grep -qE '^(addons/|libs/|\.luarc\.json|scripts/lint\.ps1|scripts/test\.ps1)'; then
+# Only run tests & LuaLS lint when non-Markdown addon, lib, test, or lint config files are staged
+STAGED=$(git diff --cached --no-renames --name-only --diff-filter=ACMRD)
+RELEVANT=$(printf '%s\n' "$STAGED" | grep -vE '^addons/.*\.md$' | grep -E '^(addons/|libs/|\.luarc\.json|scripts/lint\.ps1|scripts/test\.ps1|scripts/lib/)' || true)
+if [ -z "$RELEVANT" ]; then
     exit 0
 fi
 
@@ -18,19 +19,74 @@ else
     exit 1
 fi
 
-echo "pre-commit: running tests and LuaLS lint..."
+USE_BYPASS=0
 if [ "$PS" = "powershell.exe" ] || [ "$PS" = "powershell" ]; then
-    "$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
-    "$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/lint.ps1
+    USE_BYPASS=1
 else
     case "$(uname -s 2>/dev/null)" in
-        MINGW*|MSYS*|CYGWIN*)
-            "$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
-            "$PS" -NoProfile -ExecutionPolicy Bypass -File scripts/lint.ps1
-            ;;
-        *)
-            "$PS" -NoProfile -File scripts/test.ps1
-            "$PS" -NoProfile -File scripts/lint.ps1
-            ;;
+        MINGW*|MSYS*|CYGWIN*) USE_BYPASS=1 ;;
     esac
+fi
+
+run_ps() {
+    if [ "$USE_BYPASS" = "1" ]; then
+        "$PS" -NoProfile -ExecutionPolicy Bypass -File "$@"
+    else
+        "$PS" -NoProfile -File "$@"
+    fi
+}
+
+# Scope checks to staged addon(s) unless shared libs, scripts, or LuaLS config changed
+FULL_RUN=0
+if printf '%s\n' "$RELEVANT" | grep -qE '^(libs/|\.luarc\.json|scripts/lint\.ps1|scripts/test\.ps1|scripts/lib/)'; then
+    FULL_RUN=1
+fi
+
+ADDON_LIST=""
+if [ "$FULL_RUN" = "0" ]; then
+    ADDON_LIST=$(printf '%s\n' "$RELEVANT" \
+        | sed -n 's|^addons/\([^/]*\)/.*|\1|p' \
+        | sort -u \
+        | while IFS= read -r a; do
+            if [ -d "addons/$a" ]; then
+                printf '%s\n' "$a"
+            fi
+        done \
+        | paste -sd ',' -)
+    if [ -z "$ADDON_LIST" ]; then
+        FULL_RUN=1
+    fi
+fi
+
+HOOK_TMP=$(mktemp -d "${TMPDIR:-/tmp}/wow-precommit.XXXXXX")
+trap 'rm -rf "$HOOK_TMP"' EXIT
+TEST_LOG="$HOOK_TMP/test.log"
+LINT_LOG="$HOOK_TMP/lint.log"
+
+if [ "$FULL_RUN" = "1" ]; then
+    echo "pre-commit: running full tests and LuaLS lint in parallel..."
+    run_ps scripts/test.ps1 -Quiet >"$TEST_LOG" 2>&1 &
+    TEST_PID=$!
+    run_ps scripts/lint.ps1 >"$LINT_LOG" 2>&1 &
+    LINT_PID=$!
+else
+    echo "pre-commit: running tests and LuaLS lint for [$ADDON_LIST] in parallel..."
+    run_ps scripts/test.ps1 -Quiet -Addon "$ADDON_LIST" >"$TEST_LOG" 2>&1 &
+    TEST_PID=$!
+    run_ps scripts/lint.ps1 -Addon "$ADDON_LIST" >"$LINT_LOG" 2>&1 &
+    LINT_PID=$!
+fi
+
+set +e
+wait "$TEST_PID"
+TEST_RC=$?
+wait "$LINT_PID"
+LINT_RC=$?
+set -e
+
+cat "$TEST_LOG"
+cat "$LINT_LOG"
+
+if [ "$TEST_RC" -ne 0 ] || [ "$LINT_RC" -ne 0 ]; then
+    exit 1
 fi
