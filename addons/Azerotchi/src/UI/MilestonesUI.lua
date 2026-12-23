@@ -364,10 +364,34 @@ local function createDetailPane(parent)
     earnedDateFS:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -292)
     earnedDateFS:SetJustifyH("LEFT")
 
-    local earnersFS = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    earnersFS:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -308)
-    earnersFS:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -308)
+    local earnersHitBtn = CreateFrame("Button", nil, card)
+    earnersHitBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -308)
+    earnersHitBtn:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -14, 8)
+    earnersHitBtn:EnableMouse(true)
+
+    local earnersFS = earnersHitBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    earnersFS:SetPoint("TOPLEFT", earnersHitBtn, "TOPLEFT", 0, 0)
+    earnersFS:SetPoint("BOTTOMRIGHT", earnersHitBtn, "BOTTOMRIGHT", 0, 0)
     earnersFS:SetJustifyH("LEFT")
+    if earnersFS.SetJustifyV then earnersFS:SetJustifyV("TOP") end
+
+    ---@type string[]
+    local fullEarnersList = {}
+    earnersHitBtn:SetScript("OnEnter", function()
+        if not GameTooltip or #fullEarnersList == 0 then
+            return
+        end
+        GameTooltip:SetOwner(earnersHitBtn, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Earned By (" .. tostring(#fullEarnersList) .. ")", 0.96, 0.84, 0.52)
+        for i = 1, #fullEarnersList do
+            GameTooltip:AddLine(fullEarnersList[i], 0.82, 0.88, 0.98, true)
+        end
+        GameTooltip:Show()
+    end)
+    earnersHitBtn:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    earnersHitBtn:Hide()
 
     local emptyDetailFS = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyDetailFS:SetPoint("CENTER", card, "CENTER", 0, 0)
@@ -405,7 +429,11 @@ local function createDetailPane(parent)
             end
         end,
         earnedDateFS = earnedDateFS,
+        earnersHitBtn = earnersHitBtn,
         earnersFS = earnersFS,
+        setFullEarners = function(list)
+            fullEarnersList = list or {}
+        end,
         emptyDetailFS = emptyDetailFS,
     }
 end
@@ -431,7 +459,8 @@ local function refreshDetailPane(def, pet)
         d.progBarFill:Hide()
         d.rewardCard:Hide()
         d.earnedDateFS:Hide()
-        d.earnersFS:Hide()
+        d.earnersHitBtn:Hide()
+        d.setFullEarners(nil)
         d.emptyDetailFS:Show()
         d.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.80)
         return
@@ -474,7 +503,8 @@ local function refreshDetailPane(def, pet)
         d.rewardCard:Hide()
         d.setRewardAction(nil, nil)
         d.earnedDateFS:Hide()
-        d.earnersFS:Hide()
+        d.earnersHitBtn:Hide()
+        d.setFullEarners(nil)
         return
     end
 
@@ -566,17 +596,31 @@ local function refreshDetailPane(def, pet)
 
         local earners = record and formatEarners(record) or {}
         if #earners > 0 then
-            d.earnersFS:ClearAllPoints()
-            d.earnersFS:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 14, earnedAnchorY - 16)
-            d.earnersFS:SetPoint("TOPRIGHT", d.frame, "TOPRIGHT", -14, earnedAnchorY - 16)
-            d.earnersFS:SetText("|cff88b4e6Earned by:|r " .. table.concat(earners, ", "))
-            d.earnersFS:Show()
+            local maxPreview = (#rewardLines > 0) and 2 or 4
+            local previewText
+            if #earners > maxPreview then
+                local shown = {}
+                for i = 1, maxPreview do
+                    shown[i] = earners[i]
+                end
+                previewText = table.concat(shown, ", ") .. " |cffb8a484(+" .. tostring(#earners - maxPreview) .. " more)|r"
+            else
+                previewText = table.concat(earners, ", ")
+            end
+            d.setFullEarners(earners)
+            d.earnersHitBtn:ClearAllPoints()
+            d.earnersHitBtn:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 14, earnedAnchorY - 16)
+            d.earnersHitBtn:SetPoint("BOTTOMRIGHT", d.frame, "BOTTOMRIGHT", -14, 8)
+            d.earnersFS:SetText("|cff88b4e6Earned by:|r " .. previewText)
+            d.earnersHitBtn:Show()
         else
-            d.earnersFS:Hide()
+            d.setFullEarners(nil)
+            d.earnersHitBtn:Hide()
         end
     else
         d.earnedDateFS:Hide()
-        d.earnersFS:Hide()
+        d.setFullEarners(nil)
+        d.earnersHitBtn:Hide()
     end
 end
 
