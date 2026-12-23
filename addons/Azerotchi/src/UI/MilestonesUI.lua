@@ -510,7 +510,8 @@ local function refreshDetailPane(def, pet)
 
     local tex, u1, u2, v1, v2 = ns.Milestones.GetIconTexCoords(def)
     if tex then
-        d.icon:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+        local filter = (tex == ns.Assets.TEXTURES.milestoneIcons or (def.cosmetic and def.cosmetic.shellFinishId)) and "LINEAR" or "NEAREST"
+        d.icon:SetTexture(tex, "CLAMP", "CLAMP", filter)
         d.icon:SetTexCoord(u1, u2, v1, v2)
     end
 
@@ -908,7 +909,8 @@ function MilestonesUI.Refresh()
 
             local tex, u1, u2, v1, v2 = ns.Milestones.GetIconTexCoords(def)
             if tex then
-                entry.icon:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+                local filter = (tex == ns.Assets.TEXTURES.milestoneIcons or (def.cosmetic and def.cosmetic.shellFinishId)) and "LINEAR" or "NEAREST"
+                entry.icon:SetTexture(tex, "CLAMP", "CLAMP", filter)
                 entry.icon:SetTexCoord(u1, u2, v1, v2)
             end
 
