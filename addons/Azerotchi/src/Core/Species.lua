@@ -217,7 +217,6 @@ Species.LIST = {
         rarity = RARITY.RARE,
         unlockMilestoneId = MILESTONE_ID.SOCIAL_BUTTERFLY,
         unlockHint = "Complete 5 companion playdates (Social Butterfly)",
-        voiceSpecies = "wolf",
         danceMotion = "hop",
         danceFps = 8,
     },
