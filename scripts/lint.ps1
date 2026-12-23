@@ -7,6 +7,8 @@
     and runs `lua-language-server --check addons --checklevel=Warning`.
 .EXAMPLE
     .\scripts\lint.ps1
+    .\scripts\lint.ps1 -Addon Banker
+    .\scripts\lint.ps1 -Addon Banker,Harvester
     .\scripts\lint.ps1 -LuaLSPath /tmp/luals/bin/lua-language-server -WowApiDir /tmp/wow-api/Annotations/Core
 #>
 [CmdletBinding()]
@@ -15,6 +17,8 @@ param(
     [string]$WowApiDir = $env:WOW_API_ANNOTATIONS_DIR,
     [ValidateSet("Error", "Warning", "Information", "Hint")]
     [string]$CheckLevel = "Warning",
+    [string[]]$Addon,
+    [switch]$SkipLibs,
     [string]$JsonOut
 )
 
@@ -109,6 +113,19 @@ if (-not (Test-Path -LiteralPath (Join-Path $typesDir "WowForeverAPI.lua"))) {
     & (Join-Path $PSScriptRoot "query-api.ps1") -Update
 }
 
+$requestedAddons = @($Addon | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -Unique)
+$addonTargets = @()
+if ($requestedAddons.Count -gt 0) {
+    foreach ($req in $requestedAddons) {
+        $candidate = Join-Path $addonsDir $req
+        if (-not (Test-Path -LiteralPath $candidate -PathType Container)) {
+            throw "Addon '$req' not found under $addonsDir"
+        }
+        $addonTargets += [PSCustomObject]@{ Name = $req; Path = (Resolve-Path -LiteralPath $candidate).Path }
+    }
+}
+$checkLibs = (-not $SkipLibs) -and ($requestedAddons.Count -eq 0) -and (Test-Path -LiteralPath $libsDir)
+
 $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("wow-luals-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 $tmpConfig = Join-Path $tempDir "luarc.json"
@@ -150,7 +167,7 @@ try {
 
     $libsConfig = Join-Path $tempDir "luarc-libs.json"
     $libsCheckOut = Join-Path $tempDir "check-libs.json"
-    if (Test-Path -LiteralPath $libsDir) {
+    if ($checkLibs) {
         $cfgObj."workspace.library" = @($baseLibs)
         $cfgObj | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $libsConfig -Encoding utf8
     }
@@ -158,17 +175,42 @@ try {
     $metaDir = Join-Path $tempDir "meta"
     New-Item -ItemType Directory -Path $metaDir -Force | Out-Null
 
-    Write-Host "=== LuaLS Diagnostics ($CheckLevel+) ===" -ForegroundColor Cyan
+    $scopeLabel = if ($addonTargets.Count -gt 0) {
+        ($addonTargets | ForEach-Object { "addons/$($_.Name)" }) -join ", "
+    } elseif ($checkLibs) {
+        "addons/ and libs/"
+    } else {
+        "addons/"
+    }
+
+    Write-Host "=== LuaLS Diagnostics ($CheckLevel+ | $scopeLabel) ===" -ForegroundColor Cyan
     Write-Host "  LuaLS:   $luals" -ForegroundColor DarkGray
     Write-Host "  WoW API: $wowApi" -ForegroundColor DarkGray
 
-    $lualsOutput = & $luals --check $addonsDir --checklevel=$CheckLevel --configpath=$tmpConfig --logpath=$tempDir --metapath=$metaDir --check_out_path=$checkOut 2>&1
-    if ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath $checkOut)) {
-        $lualsOutput | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
-        throw "lua-language-server exited with code $LASTEXITCODE without producing $checkOut"
+    $checkFiles = @()
+    if ($addonTargets.Count -gt 0) {
+        foreach ($target in $addonTargets) {
+            $safeName = $target.Name -replace '[^A-Za-z0-9_-]', '_'
+            $targetLogDir = Join-Path $tempDir ("log-" + $safeName)
+            New-Item -ItemType Directory -Path $targetLogDir -Force | Out-Null
+            $targetCheckOut = Join-Path $tempDir ("check-" + $safeName + ".json")
+            $lualsOutput = & $luals --check $target.Path --checklevel=$CheckLevel --configpath=$tmpConfig --logpath=$targetLogDir --metapath=$metaDir --check_out_path=$targetCheckOut 2>&1
+            if ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath $targetCheckOut)) {
+                $lualsOutput | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
+                throw "lua-language-server ($($target.Name)) exited with code $LASTEXITCODE without producing $targetCheckOut"
+            }
+            $checkFiles += $targetCheckOut
+        }
+    } else {
+        $lualsOutput = & $luals --check $addonsDir --checklevel=$CheckLevel --configpath=$tmpConfig --logpath=$tempDir --metapath=$metaDir --check_out_path=$checkOut 2>&1
+        if ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath $checkOut)) {
+            $lualsOutput | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
+            throw "lua-language-server exited with code $LASTEXITCODE without producing $checkOut"
+        }
+        $checkFiles += $checkOut
     }
 
-    if (Test-Path -LiteralPath $libsDir) {
+    if ($checkLibs) {
         $libsLogDir = Join-Path $tempDir "libs-log"
         New-Item -ItemType Directory -Path $libsLogDir -Force | Out-Null
         $libsOutput = & $luals --check $libsDir --checklevel=$CheckLevel --configpath=$libsConfig --logpath=$libsLogDir --metapath=$metaDir --check_out_path=$libsCheckOut 2>&1
@@ -176,17 +218,13 @@ try {
             $libsOutput | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
             throw "lua-language-server (libs/) exited with code $LASTEXITCODE without producing $libsCheckOut"
         }
+        $checkFiles += $libsCheckOut
     }
 
     $total = 0
     $fileCount = 0
     $repoUriPrefix = ([System.Uri]::new($repoRoot + [System.IO.Path]::DirectorySeparatorChar)).AbsoluteUri
     $mergedDiags = [ordered]@{}
-
-    $checkFiles = @($checkOut)
-    if (Test-Path -LiteralPath $libsCheckOut) {
-        $checkFiles += $libsCheckOut
-    }
 
     foreach ($cf in $checkFiles) {
         if (-not (Test-Path -LiteralPath $cf)) { continue }
@@ -232,7 +270,7 @@ try {
         exit 1
     }
 
-    Write-Host "  PASS: 0 warnings/errors across addons/ and libs/" -ForegroundColor Green
+    Write-Host "  PASS: 0 warnings/errors across $scopeLabel" -ForegroundColor Green
     exit 0
 }
 finally {

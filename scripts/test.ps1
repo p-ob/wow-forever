@@ -7,7 +7,7 @@
 .PARAMETER SkipStatic
     Skips PowerShell static checks and runs only Lua 5.1 compilation + unit tests.
 .PARAMETER Addon
-    Limits checks and tests to a single addon folder name (e.g. -Addon Squawker).
+    Limits checks and tests to one or more addon folder names (e.g. -Addon Squawker or -Addon Banker,Harvester).
 .PARAMETER Filter
     Case-insensitive substring filter applied to test suite and test names (e.g. -Filter Events).
 .PARAMETER Quiet
@@ -18,7 +18,7 @@
 [CmdletBinding()]
 param(
     [switch]$SkipStatic,
-    [string]$Addon,
+    [string[]]$Addon,
     [string]$Filter,
     [switch]$Quiet,
     [switch]$TypeCheck
@@ -62,12 +62,18 @@ function Resolve-Lua51 {
 }
 
 $addonDirs = @(Get-ChildItem $addonsRoot -Directory | Sort-Object Name)
-if ($Addon) {
-    $addonDirs = @($addonDirs | Where-Object { $_.Name -ieq $Addon })
-    if ($addonDirs.Count -eq 0) {
-        Write-Host "FAIL: Addon '$Addon' not found under $addonsRoot" -ForegroundColor Red
-        exit 1
+$requestedAddons = @($Addon | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($requestedAddons.Count -gt 0) {
+    $selectedDirs = @()
+    foreach ($req in $requestedAddons) {
+        $match = @($addonDirs | Where-Object { $_.Name -ieq $req })
+        if ($match.Count -eq 0) {
+            Write-Host "FAIL: Addon '$req' not found under $addonsRoot" -ForegroundColor Red
+            exit 1
+        }
+        $selectedDirs += $match
     }
+    $addonDirs = @($selectedDirs | Sort-Object Name -Unique)
 }
 
 $failures = 0
@@ -183,16 +189,24 @@ if (-not $SkipStatic) {
             } | Sort-Object FullName)
         }
     }
-    if (Test-Path $libsRoot) {
+    if ($requestedAddons.Count -eq 0 -and (Test-Path $libsRoot)) {
         $luaFiles += @(Get-ChildItem $libsRoot -Recurse -Filter "*.lua" | Where-Object {
             $r = $_.FullName.Substring($libsRoot.Length).TrimStart('\', '/').Replace('\', '/')
             $r -notmatch '(?i)(^|/)tests/'
         } | Sort-Object FullName)
     }
+    $preFilterRegex = [regex]::new(
+        'UNIT_HEALTH_FREQUENT|table\.unpack|\bgoto\s+[A-Za-z_]|GetSpellInfo|GetContainerItemInfo|UnitAura|WOW_PROJECT_MAINLINE',
+        [System.Text.RegularExpressions.RegexOptions]::Compiled
+    )
     $scanFailures = 0
     foreach ($f in $luaFiles) {
+        $content = [System.IO.File]::ReadAllText($f.FullName)
+        if (-not $preFilterRegex.IsMatch($content)) {
+            continue
+        }
         $relPath = Get-RelativePath $f.FullName
-        $lines = Get-Content $f.FullName
+        $lines = $content -split "\r?\n"
         $lineNo = 0
         foreach ($raw in $lines) {
             $lineNo++
@@ -278,7 +292,7 @@ if (Test-Path $libsRoot) {
     } | Sort-Object FullName)) {
         $runnerArgs += "compile=$(Get-RelativePath $f.FullName)"
     }
-    if (-not $Addon) {
+    if ($requestedAddons.Count -eq 0) {
         foreach ($f in @(Get-ChildItem $libsRoot -Recurse -Filter "*.tests.lua" | Sort-Object FullName)) {
             $runnerArgs += "test=$(Get-RelativePath $f.FullName)"
         }
