@@ -308,10 +308,16 @@ local function registerEventSubscribers()
 
     E.On(EV.ON_DEATH, function(pet, ts)
         ns.Store.AddLog(pet, LOG_CAT.MOOD, "Got frightened!", "You fell in battle", ts, 30)
+        if ns.RoamUI and ns.RoamUI.OnDeath then
+            ns.RoamUI.OnDeath(ts)
+        end
     end)
 
     E.On(EV.ON_RESURRECT, function(pet, ts)
         ns.Store.AddLog(pet, LOG_CAT.MOOD, "Relieved!", "You resurrected", ts, 30)
+        if ns.RoamUI and ns.RoamUI.OnResurrect then
+            ns.RoamUI.OnResurrect(ts)
+        end
     end)
 
     E.On(EV.ON_FLIGHT_START, function(pet, ts)

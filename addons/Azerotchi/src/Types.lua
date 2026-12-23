@@ -625,6 +625,8 @@ AzerotchiDB = nil
 ---@field Contain fun(reason?: string, now?: number)
 ---@field OnCombatStart fun(now?: number)
 ---@field OnCombatEnd fun(now?: number)
+---@field OnDeath fun(now?: number)
+---@field OnResurrect fun(now?: number)
 ---@field OnInstanceStateChanged fun(now?: number)
 ---@field OnInstanceClear fun(now?: number)
 ---@field CheckCalmTimer fun(now?: number): boolean
@@ -721,6 +723,7 @@ AzerotchiDB = nil
 ---@field IsInstanceContainmentActive fun(): boolean
 ---@field IsInCombat fun(): boolean
 ---@field IsAtCampfire fun(): boolean
+---@field IsDead fun(): boolean
 ---@field IsDancing fun(): boolean
 ---@field IsSleeping fun(): boolean
 ---@field IsDeathFaintExpired fun(nowOverride?: number): boolean

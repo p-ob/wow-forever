@@ -285,6 +285,36 @@ function RoamUI.HopToPerch(perchId)
     return true
 end
 
+local AUTO_ROAM_BLOCKED_REACTIONS = {
+    death = true,
+    death_faint = true,
+    flight = true,
+    boat = true,
+    swimming = true,
+    sick = true,
+    sleep_mirror = true,
+}
+
+---Returns true when an active shell-only diorama, travel backdrop, sickness, sleep,
+---or LCD power-on sequence should pause automatic calm-timer release (#453).
+---@return boolean blocked
+---@return string? reason
+local function isAutoRoamBlocked()
+    if ns.ShellUI and ns.ShellUI.IsPowerOnActive and ns.ShellUI.IsPowerOnActive() then
+        return true, "power_on"
+    end
+    local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+    if persistent and (AUTO_ROAM_BLOCKED_REACTIONS[persistent] or isShellOnlyReaction(persistent)) then
+        return true, persistent
+    end
+    local anim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
+    local active = anim and anim.activeReaction or nil
+    if active and (AUTO_ROAM_BLOCKED_REACTIONS[active] or isShellOnlyReaction(active)) then
+        return true, active
+    end
+    return false, nil
+end
+
 ---@return boolean allowed
 ---@return string? reason
 function RoamUI.CanLeaveShell()
@@ -294,6 +324,14 @@ function RoamUI.CanLeaveShell()
     end
     if pet.stage == "egg" then
         return false, "egg"
+    end
+    if (ns.Hooks and ns.Hooks.IsDead and ns.Hooks.IsDead())
+        or (type(UnitIsDeadOrGhost) == "function" and UnitIsDeadOrGhost("player") == true)
+    then
+        return false, "dead"
+    end
+    if type(InCinematic) == "function" and InCinematic() == true then
+        return false, "cinematic"
     end
     local settings = ns.Store.GetSettings()
     if settings.containedOnly then
@@ -573,9 +611,9 @@ function RoamUI.Contain(reason, now)
             roamFrame:Hide()
         end
     end
-    if reason == "combat" then
+    if reason == "combat" or reason == "dead" then
         state.calmSince = nil
-    elseif reason == "manual" or reason == "instance" or reason == "setting" then
+    elseif reason == "manual" or reason == "instance" or reason == "setting" or reason == "cinematic" then
         state.calmSince = now or ns.Store.Now()
     end
     if wasOut then
@@ -604,6 +642,13 @@ end
 
 ---@param now? number
 function RoamUI.OnCombatEnd(now)
+    if (ns.Hooks and ns.Hooks.IsDead and ns.Hooks.IsDead())
+        or (type(UnitIsDeadOrGhost) == "function" and UnitIsDeadOrGhost("player") == true)
+    then
+        state.calmSince = nil
+        state.pendingDungeonClear = false
+        return
+    end
     local ts = now or ns.Store.Now()
     state.calmSince = ts
     if state.pendingDungeonClear then
@@ -616,6 +661,25 @@ function RoamUI.OnCombatEnd(now)
 end
 
 ---@param now? number
+function RoamUI.OnDeath(now)
+    state.calmSince = nil
+    state.pendingDungeonClear = false
+    if state.uncontained then
+        RoamUI.Contain("dead", now)
+    end
+end
+
+---@param now? number
+function RoamUI.OnResurrect(now)
+    if (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat())
+        or (ns.Hooks and ns.Hooks.IsInstanceContainmentActive and ns.Hooks.IsInstanceContainmentActive())
+    then
+        return
+    end
+    state.calmSince = now or ns.Store.Now()
+end
+
+---@param now? number
 function RoamUI.OnInstanceStateChanged(now)
     if ns.Hooks and ns.Hooks.IsInstanceContainmentActive() then
         state.pendingDungeonClear = false
@@ -623,7 +687,10 @@ function RoamUI.OnInstanceStateChanged(now)
             RoamUI.Contain("instance", now)
         end
         state.calmSince = nil
-    elseif not state.calmSince and not (ns.Hooks and ns.Hooks.IsInCombat()) then
+    elseif not state.calmSince
+        and not (ns.Hooks and ns.Hooks.IsInCombat())
+        and not (ns.Hooks and ns.Hooks.IsDead and ns.Hooks.IsDead())
+    then
         state.calmSince = now or ns.Store.Now()
     end
 end
@@ -652,6 +719,9 @@ function RoamUI.CheckCalmTimer(now)
     end
     local allowed = RoamUI.CanLeaveShell()
     if not allowed then
+        return false
+    end
+    if isAutoRoamBlocked() then
         return false
     end
     if RoamUI.GetCalmRemaining(now) <= 0 then

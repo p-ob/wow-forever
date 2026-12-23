@@ -5714,5 +5714,81 @@ return function(T)
                 T.assertEqual(bespokeCount, 79, "all 79 achievement-only milestones use dedicated milestone_icons.tga cells")
             end,
         },
+        {
+            name = "Companion stays contained while dead/ghost, in cinematics, or during shell-only dioramas & travel (#453)",
+            fn = function()
+                local ns = loadAzerotchi()
+                local origDead = _G.UnitIsDeadOrGhost
+                local origCinematic = _G.InCinematic
+                local deadOrGhost = false
+                local inCinematic = false
+                _G.UnitIsDeadOrGhost = function() return deadOrGhost end
+                _G.InCinematic = function() return inCinematic end
+
+                ns.Store.Init(700000)
+                local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 700000)
+                pet.stage = "adult"
+                pet.species = "gryphon"
+                ns.Store.GetSettings().calmCooldownSec = 10
+                ns.ShellUI.Init()
+                ns.RoamUI.Init()
+
+                -- 1. Dying out of combat while roaming immediately recalls the companion and pauses calm timer
+                local released = ns.RoamUI.LetOut(true)
+                T.assertTrue(released, "companion can roam normally while alive")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "companion is roaming before death")
+
+                deadOrGhost = true
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                T.assertTrue(ns.Hooks.IsDead(), "Hooks.IsDead() reports true after PLAYER_DEAD")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "dying while roaming recalls companion into shell")
+                T.assertEqual(ns.RoamUI.GetCalmSince(), nil, "death pauses calm timer")
+
+                -- 2. Combat ending while dead/ghost does NOT restart calm timer, and manual/auto LetOut are blocked
+                ns.RoamUI.OnCombatEnd(700010)
+                T.assertEqual(ns.RoamUI.GetCalmSince(), nil, "combat end while dead does not restart calm timer")
+                local okDead, reasonDead = ns.RoamUI.CanLeaveShell()
+                T.assertFalse(okDead, "CanLeaveShell returns false while dead/ghost")
+                T.assertEqual(reasonDead, "dead", "CanLeaveShell returns 'dead' reason")
+                local autoDead = ns.RoamUI.CheckCalmTimer(700500)
+                T.assertFalse(autoDead, "CheckCalmTimer never releases companion while ghost")
+
+                -- 3. Resurrection resumes calm timer and allows roaming again once calm elapses
+                deadOrGhost = false
+                ns.Hooks.HandleEvent("PLAYER_UNGHOST")
+                T.assertFalse(ns.Hooks.IsDead(), "Hooks.IsDead() clears after resurrection")
+                T.assertNotNil(ns.RoamUI.GetCalmSince(), "resurrection resumes calm timer")
+                T.assertTrue(ns.RoamUI.CheckCalmTimer(ns.RoamUI.GetCalmSince() + 20), "calm timer releases companion after resurrection")
+                ns.RoamUI.Contain("manual", 700600)
+
+                -- 4. In-game cinematic hard-blocks manual & auto roaming and recalls an active roamer on step
+                inCinematic = true
+                local okCin, reasonCin = ns.RoamUI.CanLeaveShell()
+                T.assertFalse(okCin, "CanLeaveShell blocks during cinematic")
+                T.assertEqual(reasonCin, "cinematic", "CanLeaveShell returns 'cinematic' reason")
+                inCinematic = false
+
+                -- 5. Active shell-only diorama (campfire), travel (flight/swimming), sick, sleep_mirror, and power-on block auto-roam
+                local baseNow = 701000
+                ns.RoamUI.Contain("manual", baseNow)
+                local futureNow = baseNow + 600
+
+                local origGetPersistent = ns.Hooks.GetPersistentReaction
+                for _, blockedState in ipairs({ "campfire", "eat", "drink", "craft_smith", "gather_mining", "flight", "boat", "swimming", "sick", "sleep_mirror" }) do
+                    ns.Hooks.GetPersistentReaction = function() return blockedState end
+                    T.assertFalse(ns.RoamUI.CheckCalmTimer(futureNow), "CheckCalmTimer skips auto-roam during " .. blockedState)
+                end
+                ns.Hooks.GetPersistentReaction = origGetPersistent
+
+                -- Shell LCD power-on sequence also blocks auto-roam
+                ns.ShellUI.Show()
+                ns.ShellUI.PlayPowerOnSequence()
+                T.assertTrue(ns.ShellUI.IsPowerOnActive(), "power-on sequence is active")
+                T.assertFalse(ns.RoamUI.CheckCalmTimer(futureNow), "CheckCalmTimer skips auto-roam during Shell LCD power-on")
+
+                _G.UnitIsDeadOrGhost = origDead
+                _G.InCinematic = origCinematic
+            end,
+        },
     })
 end
