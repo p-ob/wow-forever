@@ -375,6 +375,70 @@ local TOOLTIP_LINK_TYPES = {
 ---@field onPlayerClick? fun(row: Frame, playerKey: string, button: string)
 ---@field onFallbackLeave? fun(row: Frame)
 
+local hookedDCF = nil
+local capturedEnterHooks = {}
+local capturedLeaveHooks = {}
+
+---Captures `DEFAULT_CHAT_FRAME:HookScript("OnHyperlinkEnter"|"OnHyperlinkLeave", fn)` callbacks
+---so Squawker can invoke both the primary script and any post-hooks registered by other addons.
+---@return any dcf
+local function ensureDefaultChatHyperlinkCapture()
+    local dcf = _G["DEFAULT_CHAT_FRAME"]
+    if not dcf or dcf == hookedDCF then
+        return dcf
+    end
+    hookedDCF = dcf
+    capturedEnterHooks = {}
+    capturedLeaveHooks = {}
+    if type(hooksecurefunc) == "function" and type(dcf.HookScript) == "function" then
+        hooksecurefunc(dcf, "HookScript", function(_, scriptName, fn)
+            if type(fn) ~= "function" then
+                return
+            end
+            if scriptName == "OnHyperlinkEnter" then
+                capturedEnterHooks[#capturedEnterHooks + 1] = fn
+            elseif scriptName == "OnHyperlinkLeave" then
+                capturedLeaveHooks[#capturedLeaveHooks + 1] = fn
+            end
+        end)
+    end
+    return dcf
+end
+
+ensureDefaultChatHyperlinkCapture()
+
+---@param scriptName "OnHyperlinkEnter"|"OnHyperlinkLeave"
+---@param owner Frame
+---@param linkData any
+---@param link any
+---@param region any
+---@return boolean dispatched
+local function dispatchDefaultChatHyperlink(scriptName, owner, linkData, link, region)
+    local dcf = ensureDefaultChatHyperlinkCapture()
+    local ranAny = false
+    local primary = dcf and dcf.GetScript and dcf:GetScript(scriptName)
+    if type(primary) == "function" then
+        if pcall(primary, owner, linkData, link, region) then
+            ranAny = true
+        end
+    end
+    local hooks = (scriptName == "OnHyperlinkEnter") and capturedEnterHooks or capturedLeaveHooks
+    for i = 1, #hooks do
+        if hooks[i] ~= primary then
+            if pcall(hooks[i], owner, linkData, link, region) then
+                ranAny = true
+            end
+        end
+    end
+    local reg = _G["EventRegistry"]
+    if type(reg) == "table" and type(reg.TriggerEvent) == "function" then
+        if pcall(reg.TriggerEvent, reg, scriptName, owner, linkData, link, region) then
+            ranAny = true
+        end
+    end
+    return ranAny
+end
+
 ---Attaches unified WoW item/spell/quest, URL copy, and optional player-link handlers to a message row.
 ---@param row Frame
 ---@param opts? SquawkerHyperlinkOptions
@@ -384,7 +448,7 @@ function Widgets.AttachChatHyperlinks(row, opts)
     end
     opts = opts or {}
 
-    row:SetScript("OnHyperlinkEnter", function(self, linkData)
+    row:SetScript("OnHyperlinkEnter", function(self, linkData, link, region)
         if type(linkData) ~= "string" then
             return
         end
@@ -416,11 +480,23 @@ function Widgets.AttachChatHyperlinks(row, opts)
                     opts.onFallbackLeave(self)
                 end
             end
+        elseif linkData ~= "" then
+            -- Delegate custom/addon hyperlinks (e.g. |Haddon:...|h) natively to DEFAULT_CHAT_FRAME's
+            -- primary and HookScript handlers (plus EventRegistry) so any addon's chat hover tooltips
+            -- (whether using GameTooltip or a custom tooltip frame) work seamlessly in Squawker.
+            if dispatchDefaultChatHyperlink("OnHyperlinkEnter", self, linkData, link, region) then
+                self._hoveringLink = true
+                self._delegatedHyperlink = true
+            end
         end
     end)
 
-    row:SetScript("OnHyperlinkLeave", function(self)
+    row:SetScript("OnHyperlinkLeave", function(self, linkData, link, region)
         self._hoveringLink = false
+        if self._delegatedHyperlink then
+            self._delegatedHyperlink = false
+            dispatchDefaultChatHyperlink("OnHyperlinkLeave", self, linkData, link, region)
+        end
         if opts.onFallbackLeave then
             opts.onFallbackLeave(self)
         elseif GameTooltip then
@@ -441,7 +517,7 @@ function Widgets.AttachChatHyperlinks(row, opts)
             if ns.UI and ns.UI.CopyDialog then
                 ns.UI.CopyDialog.Show(url, "Copy URL (Ctrl+C)")
             end
-        elseif IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+        elseif linkType ~= "addon" and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
             ChatEdit_InsertLink(link)
         elseif SetItemRef then
             SetItemRef(linkData, link, button)

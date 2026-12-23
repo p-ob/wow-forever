@@ -407,6 +407,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.SettingsUI then ns.SettingsUI.Init() end
         if ns.Hooks then ns.Hooks.Init() end
         if ns.Comm then ns.Comm.Init() end
+        if ns.Milestones and ns.Milestones.RegisterChatHyperlinks then
+            ns.Milestones.RegisterChatHyperlinks()
+        end
         if ns.Playdate then ns.Playdate.Init() end
 
         local loginNow = ns.Store.Now()

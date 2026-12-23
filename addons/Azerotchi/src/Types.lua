@@ -793,6 +793,10 @@ AzerotchiDB = nil
 ---@field ListForSlot fun(slot: "casual"|"combat"|"shell"): AzerotchiMilestoneDef[]
 ---@field GetProgress fun(milestoneDef: AzerotchiMilestoneDef, pet?: AzerotchiPet): integer, integer
 ---@field EvaluateAll fun(pet?: AzerotchiPet, now?: number, charKey?: string): integer
+---@field FormatChatLink fun(milestoneDef: AzerotchiMilestoneDef): string
+---@field ParseChatLink fun(linkData?: any): string?
+---@field ShowChatTooltip fun(owner: any, milestoneId?: string): boolean
+---@field RegisterChatHyperlinks fun()
 ---@field RegisterSubscribers fun()
 
 ---@class AzerotchiMilestonesUIModule

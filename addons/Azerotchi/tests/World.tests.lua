@@ -5544,5 +5544,88 @@ return function(T)
                 _G.C_Map = nil
             end,
         },
+        {
+            name = "Milestone chat announcements emit clickable addon hyperlinks with hover tooltips and Milestones UI click-through",
+            fn = function()
+                local ns = loadAzerotchi({ now = 610000, playerName = "Linktester", realmName = "Forever" })
+                ns.Store.Init(610000)
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 610000)
+                pet.stage = "baby"
+
+                local def = ns.Milestones.Get("hitchhiker")
+                T.assertNotNil(def, "hitchhiker (Don't Panic) milestone exists")
+                local link = ns.Milestones.FormatChatLink(def)
+                T.assertTrue(string.find(link, "|Haddon:Azerotchi:milestone:hitchhiker|h%[Don't Panic%]|h", 1, false) ~= nil, "FormatChatLink emits addon:Azerotchi:milestone hyperlink")
+                T.assertEqual(ns.Milestones.ParseChatLink("addon:Azerotchi:milestone:hitchhiker"), "hitchhiker", "ParseChatLink extracts milestone ID")
+                T.assertEqual(ns.Milestones.ParseChatLink("item:12345"), nil, "ParseChatLink ignores non-Azerotchi links")
+
+                local tooltipTitle = nil
+                local tooltipLines = {}
+                local tooltipShown = false
+                local origTooltip = _G.GameTooltip
+                _G.GameTooltip = {
+                    SetOwner = function() end,
+                    SetText = function(_, t) tooltipTitle = t end,
+                    AddLine = function(_, line) tooltipLines[#tooltipLines + 1] = line end,
+                    Show = function() tooltipShown = true end,
+                    Hide = function() tooltipShown = false end,
+                }
+
+                local dcfHooks = {}
+                local origDCF = _G.DEFAULT_CHAT_FRAME
+                local printed = {}
+                _G.DEFAULT_CHAT_FRAME = {
+                    AddMessage = function(_, msg) printed[#printed + 1] = msg end,
+                    HookScript = function(_, name, fn) dcfHooks[name] = fn end,
+                }
+                local origSetItemRef = _G.SetItemRef
+                local origHookSecure = _G.hooksecurefunc
+                local hookedSetItemRef = nil
+                _G.SetItemRef = function() end
+                _G.hooksecurefunc = function(name, fn)
+                    if name == "SetItemRef" then
+                        hookedSetItemRef = fn
+                    end
+                end
+                local openedMilestones = 0
+                local origShow = ns.MilestonesUI.Show
+                ns.MilestonesUI.Show = function() openedMilestones = openedMilestones + 1 end
+
+                -- Unlocking a milestone prints the clickable hyperlink in chat
+                pet.stats = { [ns.C.STAT.COMBATS] = 42 }
+                ns.Milestones.EvaluateAll(pet, 610010)
+                local foundLink = false
+                for i = 1, #printed do
+                    if string.find(printed[i], "|Haddon:Azerotchi:milestone:hitchhiker|h", 1, true) then
+                        foundLink = true
+                        break
+                    end
+                end
+                T.assertTrue(foundLink, "milestone unlock chat message contains clickable addon hyperlink")
+
+                -- RegisterChatHyperlinks wires hover tooltip & click-to-open MilestonesUI
+                ns.Milestones.RegisterChatHyperlinks()
+                T.assertNotNil(dcfHooks.OnHyperlinkEnter, "hooked OnHyperlinkEnter on DEFAULT_CHAT_FRAME")
+                T.assertNotNil(dcfHooks.OnHyperlinkLeave, "hooked OnHyperlinkLeave on DEFAULT_CHAT_FRAME")
+                T.assertNotNil(hookedSetItemRef, "hooked SetItemRef for milestone link clicks")
+
+                dcfHooks.OnHyperlinkEnter(_G.DEFAULT_CHAT_FRAME, "addon:Azerotchi:milestone:hitchhiker")
+                T.assertTrue(tooltipShown, "hovering milestone link displays GameTooltip")
+                T.assertEqual(tooltipTitle, def.name, "tooltip title matches milestone name")
+                T.assertTrue(#tooltipLines >= 3, "tooltip includes rarity, description, and hint lines")
+
+                dcfHooks.OnHyperlinkLeave(_G.DEFAULT_CHAT_FRAME, "addon:Azerotchi:milestone:hitchhiker")
+                T.assertFalse(tooltipShown, "leaving milestone link hides GameTooltip")
+
+                hookedSetItemRef("addon:Azerotchi:milestone:hitchhiker")
+                T.assertEqual(openedMilestones, 1, "clicking milestone link opens MilestonesUI")
+
+                ns.MilestonesUI.Show = origShow
+                _G.DEFAULT_CHAT_FRAME = origDCF
+                _G.SetItemRef = origSetItemRef
+                _G.hooksecurefunc = origHookSecure
+                _G.GameTooltip = origTooltip
+            end,
+        },
     })
 end

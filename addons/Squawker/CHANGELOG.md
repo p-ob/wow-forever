@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Native Custom Addon Hyperlink Tooltips:** `Widgets.AttachChatHyperlinks` now delegates hover (`OnHyperlinkEnter` / `OnHyperlinkLeave`) for custom/addon chat hyperlinks (such as `|Haddon:...|h`) directly to `DEFAULT_CHAT_FRAME`'s hooked handlers and routes clicks straight to `SetItemRef`, so any addon's interactive chat tooltips work natively in Squawker without addon-specific glue.
+
 ## [1.7.0] - 2026-12-20
 
 ### Changed

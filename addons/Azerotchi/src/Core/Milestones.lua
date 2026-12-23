@@ -1654,6 +1654,146 @@ function Milestones.GetProgress(milestoneDef, pet)
     return math.floor(cur), target
 end
 
+local MILESTONE_LINK_PREFIX = "addon:Azerotchi:milestone:"
+
+---Formats a hoverable & clickable WoW `addon:` chat hyperlink for a milestone.
+---@param milestoneDef AzerotchiMilestoneDef
+---@return string
+function Milestones.FormatChatLink(milestoneDef)
+    local rar = Milestones.GetRarityDef(milestoneDef)
+    return "|c" .. rar.hex .. "|H" .. MILESTONE_LINK_PREFIX .. tostring(milestoneDef.id) .. "|h[" .. milestoneDef.name .. "]|h|r"
+end
+
+---Parses an `addon:Azerotchi:milestone:<id>` hyperlink payload and returns its milestone ID.
+---@param linkData? any
+---@return string?
+function Milestones.ParseChatLink(linkData)
+    if type(linkData) ~= "string" then
+        return nil
+    end
+    if string.sub(linkData, 1, #MILESTONE_LINK_PREFIX) ~= MILESTONE_LINK_PREFIX then
+        return nil
+    end
+    local id = string.sub(linkData, #MILESTONE_LINK_PREFIX + 1)
+    if id == "" or not string.match(id, "^[%w_%-]+$") then
+        return nil
+    end
+    return id
+end
+
+---Populates `GameTooltip` with rich milestone details when hovering a milestone chat link.
+---@param owner any
+---@param milestoneId? string
+---@return boolean shown
+function Milestones.ShowChatTooltip(owner, milestoneId)
+    if not GameTooltip or not owner or type(milestoneId) ~= "string" then
+        return false
+    end
+    local def = Milestones.Get(milestoneId)
+    if not def then
+        return false
+    end
+    local rar = Milestones.GetRarityDef(def)
+    GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
+    GameTooltip:SetText(def.name, rar.r, rar.g, rar.b)
+
+    local subtitle = rar.name .. " Milestone"
+    if def.hidden then
+        subtitle = subtitle .. " • Hidden"
+    end
+    GameTooltip:AddLine(subtitle, 0.85, 0.78, 0.58)
+    if type(def.desc) == "string" and def.desc ~= "" then
+        GameTooltip:AddLine(def.desc, 0.94, 0.92, 0.86, true)
+    end
+
+    if def.cosmetic and def.cosmetic.name then
+        GameTooltip:AddLine("Reward: |c" .. rar.hex .. def.cosmetic.name .. "|r (Wardrobe)", 0.9, 0.9, 0.9, true)
+    end
+    local rewardSpecies = def.rewardSpeciesId and ns.Species and ns.Species.Get and ns.Species.Get(def.rewardSpeciesId) or nil
+    if rewardSpecies and rewardSpecies.name then
+        GameTooltip:AddLine("Reward: |c" .. rar.hex .. rewardSpecies.name .. "|r (Adoption)", 0.9, 0.9, 0.9, true)
+    end
+
+    local rec = ns.Store and ns.Store.GetMilestoneRecord and ns.Store.GetMilestoneRecord(def.id) or nil
+    if rec then
+        local earnedAt = tonumber(rec.unlockedAt)
+        if earnedAt and earnedAt > 0 and type(date) == "function" then
+            local okDate, formatted = pcall(date, "%Y-%m-%d", earnedAt)
+            if okDate and type(formatted) == "string" then
+                GameTooltip:AddLine("Earned " .. formatted, 0.43, 0.91, 0.48)
+            else
+                GameTooltip:AddLine("Earned", 0.43, 0.91, 0.48)
+            end
+        else
+            GameTooltip:AddLine("Earned", 0.43, 0.91, 0.48)
+        end
+    end
+
+    GameTooltip:AddLine("Click to view in Milestones", 0.40, 0.85, 0.94)
+    GameTooltip:Show()
+    return true
+end
+
+local chatHyperlinksRegistered = false
+local hookedChatFrames = {}
+
+---Registers standard WoW chat frame hover (`OnHyperlinkEnter`/`Leave`) and click (`SetItemRef`)
+---handlers for `addon:Azerotchi:milestone:<id>` links.
+function Milestones.RegisterChatHyperlinks()
+    local function hookChatFrame(cf)
+        if not cf or hookedChatFrames[cf] then
+            return
+        end
+        if type(cf.HookScript) ~= "function" then
+            return
+        end
+        hookedChatFrames[cf] = true
+        cf:HookScript("OnHyperlinkEnter", function(self, linkData)
+            local milestoneId = Milestones.ParseChatLink(linkData)
+            if milestoneId then
+                Milestones.ShowChatTooltip(self, milestoneId)
+            end
+        end)
+        cf:HookScript("OnHyperlinkLeave", function(_, linkData)
+            if Milestones.ParseChatLink(linkData) and GameTooltip then
+                GameTooltip:Hide()
+            end
+        end)
+    end
+
+    hookChatFrame(_G["DEFAULT_CHAT_FRAME"])
+    local count = tonumber(_G["NUM_CHAT_WINDOWS"]) or 10
+    for i = 1, count do
+        hookChatFrame(_G["ChatFrame" .. i])
+    end
+
+    if not chatHyperlinksRegistered then
+        chatHyperlinksRegistered = true
+        local reg = _G["EventRegistry"]
+        if type(reg) == "table" and type(reg.RegisterCallback) == "function" then
+            reg:RegisterCallback("OnHyperlinkEnter", function(_, owner, linkData)
+                local milestoneId = Milestones.ParseChatLink(linkData)
+                if milestoneId then
+                    Milestones.ShowChatTooltip(owner, milestoneId)
+                end
+            end, Milestones)
+            reg:RegisterCallback("OnHyperlinkLeave", function(_, _, linkData)
+                if Milestones.ParseChatLink(linkData) and GameTooltip then
+                    GameTooltip:Hide()
+                end
+            end, Milestones)
+        end
+        if type(hooksecurefunc) == "function" and type(_G["SetItemRef"]) == "function" then
+            hooksecurefunc("SetItemRef", function(linkData)
+                local milestoneId = Milestones.ParseChatLink(linkData)
+                if milestoneId and ns.MilestonesUI and ns.MilestonesUI.Show then
+                    ns.MilestonesUI.Show()
+                end
+            end)
+        end
+    end
+end
+
 ---@param milestoneDef AzerotchiMilestoneDef
 ---@param pet? AzerotchiPet
 ---@param now? number
@@ -1672,6 +1812,7 @@ local function tryAward(milestoneDef, pet, now)
         local rar = Milestones.GetRarityDef(milestoneDef)
         local rewardSpecies = milestoneDef.rewardSpeciesId and ns.Species and ns.Species.Get and ns.Species.Get(milestoneDef.rewardSpeciesId) or nil
         local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
+        local chatLink = Milestones.FormatChatLink(milestoneDef)
         local rewardParts = {}
         if milestoneDef.cosmetic then
             rewardParts[#rewardParts + 1] = "|c" .. rar.hex .. milestoneDef.cosmetic.name .. "|r in Wardrobe"
@@ -1691,17 +1832,17 @@ local function tryAward(milestoneDef, pet, now)
         if newlyForAccount then
             if rewardSummary then
                 ns.Print(
-                    rar.name .. " milestone unlocked: " .. coloredName .. bang .. " Unlocked "
+                    rar.name .. " milestone unlocked: " .. chatLink .. bang .. " Unlocked "
                         .. rewardSummary .. "."
                 )
             else
-                ns.Print(rar.name .. " milestone unlocked: " .. coloredName .. bang)
+                ns.Print(rar.name .. " milestone unlocked: " .. chatLink .. bang)
             end
             if ns.Sound then
                 ns.Sound.Play("fanfare", { milestone = true, now = ts })
             end
         else
-            ns.Print(pet.name .. " also earned the " .. coloredName .. " milestone!")
+            ns.Print(pet.name .. " also earned the " .. chatLink .. " milestone!")
         end
         if ns.Events then
             ns.Events.Emit(EV.ON_MILESTONE_UNLOCKED, pet, milestoneDef, newlyForAccount, ts)

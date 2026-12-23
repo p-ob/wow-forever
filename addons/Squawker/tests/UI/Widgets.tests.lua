@@ -193,5 +193,96 @@ return function(T)
                 T.assertEqual(badgeText:GetText(), "99+", "counts over 99 cap at 99+")
             end,
         },
+        {
+            name = "AttachChatHyperlinks invokes HookScript callbacks and cleans up separate custom tooltips on leave",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+
+                local enterCalls, leaveCalls, itemRefCalls = {}, {}, {}
+                local origDCF = _G.DEFAULT_CHAT_FRAME
+                local origSetItemRef = _G.SetItemRef
+                local origTooltip = _G.GameTooltip
+                local origHookSecure = _G.hooksecurefunc
+                local gameTooltipShown = false
+                local customTooltipShown = false
+
+                _G.GameTooltip = {
+                    SetOwner = function() end,
+                    AddLine = function() end,
+                    Show = function() gameTooltipShown = true end,
+                    Hide = function() gameTooltipShown = false end,
+                    IsShown = function() return gameTooltipShown end,
+                }
+                _G.hooksecurefunc = function(tbl, key, fn)
+                    if type(tbl) == "table" and type(tbl[key]) == "function" then
+                        local prev = tbl[key]
+                        tbl[key] = function(...)
+                            prev(...)
+                            fn(...)
+                        end
+                    end
+                end
+
+                -- Simulate a Blizzard ChatFrame whose GetScript returns ONLY the primary handler,
+                -- NOT callbacks appended via HookScript (matching WoW's real C engine behavior).
+                local primaryScripts = {
+                    OnHyperlinkEnter = function() end,
+                    OnHyperlinkLeave = function() end,
+                }
+                local hookedScripts = { OnHyperlinkEnter = {}, OnHyperlinkLeave = {} }
+                _G.DEFAULT_CHAT_FRAME = {
+                    GetScript = function(_, name)
+                        return primaryScripts[name]
+                    end,
+                    HookScript = function(_, name, fn)
+                        hookedScripts[name][#hookedScripts[name] + 1] = fn
+                    end,
+                }
+                _G.SetItemRef = function(linkData, link, button)
+                    itemRefCalls[#itemRefCalls + 1] = { linkData = linkData, link = link, button = button }
+                end
+
+                -- Load Widgets AFTER DEFAULT_CHAT_FRAME exists so it installs its HookScript capture,
+                -- then have a third-party addon register via HookScript (like Azerotchi does on PLAYER_LOGIN).
+                Mock.LoadModule("addons/Squawker/src/UI/Widgets.lua", "Squawker", ns)
+
+                _G.DEFAULT_CHAT_FRAME:HookScript("OnHyperlinkEnter", function(owner, linkData, link)
+                    enterCalls[#enterCalls + 1] = { owner = owner, linkData = linkData, link = link }
+                    -- Show a separate custom tooltip (leaving GameTooltip hidden)
+                    customTooltipShown = true
+                end)
+                _G.DEFAULT_CHAT_FRAME:HookScript("OnHyperlinkLeave", function(owner, linkData)
+                    leaveCalls[#leaveCalls + 1] = { owner = owner, linkData = linkData }
+                    customTooltipShown = false
+                end)
+
+                local row = CreateFrame("Frame", nil, UIParent)
+                ns.Widgets.AttachChatHyperlinks(row)
+
+                local linkData = "addon:Azerotchi:milestone:hitchhiker"
+                local fullLink = "|cff1eff00|H" .. linkData .. "|h[Don't Panic]|h|r"
+                row:GetScript("OnHyperlinkEnter")(row, linkData, fullLink)
+                T.assertEqual(#enterCalls, 1, "invoked HookScript OnHyperlinkEnter callback even when GetScript only returns primary")
+                T.assertEqual(enterCalls[1].owner, row, "passed Squawker row as tooltip anchor owner")
+                T.assertEqual(enterCalls[1].linkData, linkData, "forwarded linkData intact")
+                T.assertTrue(customTooltipShown, "custom non-GameTooltip tooltip is shown")
+                T.assertFalse(gameTooltipShown, "GameTooltip remained hidden")
+
+                row:GetScript("OnHyperlinkLeave")(row, linkData, fullLink)
+                T.assertEqual(#leaveCalls, 1, "delegated OnHyperlinkLeave still fires when GameTooltip was hidden")
+                T.assertFalse(customTooltipShown, "custom tooltip cleaned up on leave")
+
+                row:GetScript("OnHyperlinkClick")(row, linkData, fullLink, "LeftButton")
+                T.assertEqual(#itemRefCalls, 1, "custom addon hyperlink click forwards to SetItemRef")
+                T.assertEqual(itemRefCalls[1].linkData, linkData, "SetItemRef received addon linkData")
+
+                _G.DEFAULT_CHAT_FRAME = origDCF
+                _G.SetItemRef = origSetItemRef
+                _G.GameTooltip = origTooltip
+                _G.hooksecurefunc = origHookSecure
+            end,
+        },
     })
 end
