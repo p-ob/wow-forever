@@ -193,5 +193,69 @@ return function(T)
                 T.assertEqual(badgeText:GetText(), "99+", "counts over 99 cap at 99+")
             end,
         },
+        {
+            name = "AttachChatHyperlinks natively delegates custom addon hyperlink hover and click to DEFAULT_CHAT_FRAME / SetItemRef",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerCore()
+                ns.Store.Init()
+                Mock.LoadModule("addons/Squawker/src/UI/Widgets.lua", "Squawker", ns)
+
+                local enterCalls, leaveCalls, itemRefCalls = {}, {}, {}
+                local origDCF = _G.DEFAULT_CHAT_FRAME
+                local origSetItemRef = _G.SetItemRef
+                local origTooltip = _G.GameTooltip
+                local tooltipShown = false
+                _G.GameTooltip = {
+                    SetOwner = function() end,
+                    AddLine = function() end,
+                    Show = function() tooltipShown = true end,
+                    Hide = function() tooltipShown = false end,
+                    IsShown = function() return tooltipShown end,
+                }
+                _G.DEFAULT_CHAT_FRAME = {
+                    GetScript = function(_, name)
+                        if name == "OnHyperlinkEnter" then
+                            return function(owner, linkData, link)
+                                enterCalls[#enterCalls + 1] = { owner = owner, linkData = linkData, link = link }
+                                _G.GameTooltip:Show()
+                            end
+                        elseif name == "OnHyperlinkLeave" then
+                            return function(owner, linkData)
+                                leaveCalls[#leaveCalls + 1] = { owner = owner, linkData = linkData }
+                                _G.GameTooltip:Hide()
+                            end
+                        end
+                        return nil
+                    end,
+                }
+                _G.SetItemRef = function(linkData, link, button)
+                    itemRefCalls[#itemRefCalls + 1] = { linkData = linkData, link = link, button = button }
+                end
+
+                local row = CreateFrame("Frame", nil, UIParent)
+                ns.Widgets.AttachChatHyperlinks(row)
+
+                local linkData = "addon:Azerotchi:milestone:dont_panic"
+                local fullLink = "|cff1eff00|H" .. linkData .. "|h[Don't Panic]|h|r"
+                row:GetScript("OnHyperlinkEnter")(row, linkData, fullLink)
+                T.assertEqual(#enterCalls, 1, "delegated custom addon hyperlink enter to DEFAULT_CHAT_FRAME")
+                T.assertEqual(enterCalls[1].owner, row, "passed Squawker row as tooltip anchor owner")
+                T.assertEqual(enterCalls[1].linkData, linkData, "forwarded linkData intact")
+                T.assertTrue(tooltipShown, "tooltip is shown after delegated enter")
+
+                row:GetScript("OnHyperlinkLeave")(row, linkData, fullLink)
+                T.assertEqual(#leaveCalls, 1, "delegated custom addon hyperlink leave to DEFAULT_CHAT_FRAME")
+                T.assertFalse(tooltipShown, "tooltip hides on leave")
+
+                row:GetScript("OnHyperlinkClick")(row, linkData, fullLink, "LeftButton")
+                T.assertEqual(#itemRefCalls, 1, "custom addon hyperlink click forwards to SetItemRef")
+                T.assertEqual(itemRefCalls[1].linkData, linkData, "SetItemRef received addon linkData")
+
+                _G.DEFAULT_CHAT_FRAME = origDCF
+                _G.SetItemRef = origSetItemRef
+                _G.GameTooltip = origTooltip
+            end,
+        },
     })
 end

@@ -384,7 +384,7 @@ function Widgets.AttachChatHyperlinks(row, opts)
     end
     opts = opts or {}
 
-    row:SetScript("OnHyperlinkEnter", function(self, linkData)
+    row:SetScript("OnHyperlinkEnter", function(self, linkData, link, region)
         if type(linkData) ~= "string" then
             return
         end
@@ -416,11 +416,33 @@ function Widgets.AttachChatHyperlinks(row, opts)
                     opts.onFallbackLeave(self)
                 end
             end
+        elseif linkData ~= "" then
+            -- Delegate custom/addon hyperlinks (e.g. |Haddon:...|h) natively to DEFAULT_CHAT_FRAME's
+            -- OnHyperlinkEnter hooks so any addon's chat hover tooltips work seamlessly in Squawker.
+            local dcf = _G["DEFAULT_CHAT_FRAME"]
+            local enterHandler = dcf and dcf.GetScript and dcf:GetScript("OnHyperlinkEnter")
+            if type(enterHandler) == "function" then
+                self._hoveringLink = true
+                self._delegatedHyperlink = true
+                local ok = pcall(enterHandler, self, linkData, link, region)
+                if not ok or (GameTooltip and GameTooltip.IsShown and not GameTooltip:IsShown()) then
+                    self._hoveringLink = false
+                    self._delegatedHyperlink = false
+                end
+            end
         end
     end)
 
-    row:SetScript("OnHyperlinkLeave", function(self)
+    row:SetScript("OnHyperlinkLeave", function(self, linkData, link, region)
         self._hoveringLink = false
+        if self._delegatedHyperlink then
+            self._delegatedHyperlink = false
+            local dcf = _G["DEFAULT_CHAT_FRAME"]
+            local leaveHandler = dcf and dcf.GetScript and dcf:GetScript("OnHyperlinkLeave")
+            if type(leaveHandler) == "function" then
+                pcall(leaveHandler, self, linkData, link, region)
+            end
+        end
         if opts.onFallbackLeave then
             opts.onFallbackLeave(self)
         elseif GameTooltip then
@@ -441,7 +463,7 @@ function Widgets.AttachChatHyperlinks(row, opts)
             if ns.UI and ns.UI.CopyDialog then
                 ns.UI.CopyDialog.Show(url, "Copy URL (Ctrl+C)")
             end
-        elseif IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+        elseif linkType ~= "addon" and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
             ChatEdit_InsertLink(link)
         elseif SetItemRef then
             SetItemRef(linkData, link, button)
