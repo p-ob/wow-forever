@@ -40,6 +40,7 @@ Hooks.TRIGGER_CHANCE = {
     tradeskill = 0.35,
     swimming = 0.40,
     falling = 0.65,
+    jump_mimic = 0.12,
 }
 
 -- Minimum continuous airborne duration (seconds) before an unprotected fall scares the pet.
@@ -49,10 +50,10 @@ Hooks.MOVEMENT_POLL_INTERVAL = 0.25
 -- Minimum display duration (seconds) for buff-backed mirrored reactions (eat/drink) so early cancels never flicker (#285).
 Hooks.MIRROR_MIN_DURATION_SECONDS = 3.0
 Hooks.REST_ANIM_COOLDOWN_SECONDS = 60
--- Repeated grounded player jumps trigger companion jump mimicking (#427).
+-- Repeated grounded player jumps occasionally trigger companion jump mimicking (#427).
 Hooks.JUMP_MIMIC_THRESHOLD = 3
 Hooks.JUMP_MIMIC_WINDOW_SECONDS = 4.0
-Hooks.JUMP_MIMIC_COOLDOWN_SECONDS = 1.6
+Hooks.JUMP_MIMIC_COOLDOWN_SECONDS = 30.0
 
 ---@param chance number
 ---@return boolean
@@ -1909,9 +1910,14 @@ function Hooks.OnJumpInput(now)
     kept[#kept + 1] = ts
     state.jumpTimestamps = kept
 
-    if #kept >= Hooks.JUMP_MIMIC_THRESHOLD and (ts - state.lastJumpMimicAt) >= Hooks.JUMP_MIMIC_COOLDOWN_SECONDS then
-        state.lastJumpMimicAt = ts
-        triggerVisual("jump_mimic")
+    if #kept >= Hooks.JUMP_MIMIC_THRESHOLD then
+        state.jumpTimestamps = {}
+        if (ts - state.lastJumpMimicAt) >= Hooks.JUMP_MIMIC_COOLDOWN_SECONDS
+            and Hooks.RollChance(Hooks.TRIGGER_CHANCE.jump_mimic)
+        then
+            state.lastJumpMimicAt = ts
+            triggerVisual("jump_mimic")
+        end
     end
 end
 

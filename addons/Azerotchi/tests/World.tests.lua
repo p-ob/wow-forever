@@ -4520,6 +4520,9 @@ return function(T)
 
                 local triggered = {}
                 local origOnReaction = ns.Hooks.OnReaction
+                local origRoll = ns.Hooks.RollChance
+                local rollPass = true
+                ns.Hooks.RollChance = function() return rollPass end
                 ns.Hooks.OnReaction = function(reactionId)
                     triggered[#triggered + 1] = reactionId
                 end
@@ -4545,37 +4548,50 @@ return function(T)
                 T.assertEqual(#triggered, 0, "mid-air jump presses while falling do not count")
                 falling = false
 
-                -- 3. Third grounded jump within window triggers jump_mimic with zero XP
+                -- 3. Failed rarity roll stays silent and resets burst so a 4th jump doesn't immediately re-roll
+                rollPass = false
                 ns.Hooks.OnJumpInput(12.0)
-                T.assertEqual(#triggered, 1, "3rd grounded jump within window triggers jump_mimic")
+                T.assertEqual(#triggered, 0, "failed rarity roll suppresses jump_mimic")
+                rollPass = true
+                ns.Hooks.OnJumpInput(12.5)
+                T.assertEqual(#triggered, 0, "burst counter resets after roll so a single extra jump does not trigger")
+
+                -- 4. Fresh 3rd grounded jump within window triggers jump_mimic with zero XP
+                ns.Hooks.OnJumpInput(13.0)
+                ns.Hooks.OnJumpInput(13.5)
+                T.assertEqual(#triggered, 1, "3rd grounded jump within window triggers jump_mimic when roll passes")
                 T.assertEqual(triggered[1], "jump_mimic", "reaction ID is jump_mimic")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "jump_mimic", "shell animator enters jump_mimic")
                 T.assertEqual(pet.growthXP or 0, startXP, "jump mimicking awards 0 growth XP")
 
-                -- 4. Cooldown prevents immediate re-trigger on next frame, then allows follow-up jump
-                ns.Hooks.OnJumpInput(12.5)
-                T.assertEqual(#triggered, 1, "cooldown throttles rapid back-to-back triggers")
-                ns.Hooks.OnJumpInput(14.0)
-                T.assertEqual(#triggered, 2, "continued jumping after cooldown extends jump_mimic")
+                -- 5. Cooldown (30s) prevents immediate re-trigger on another 3-jump burst, then allows later burst
+                ns.Hooks.OnJumpInput(15.0)
+                ns.Hooks.OnJumpInput(15.5)
+                ns.Hooks.OnJumpInput(16.0)
+                T.assertEqual(#triggered, 1, "30s cooldown throttles back-to-back jump bursts")
+                ns.Hooks.OnJumpInput(44.0)
+                ns.Hooks.OnJumpInput(44.5)
+                ns.Hooks.OnJumpInput(45.0)
+                T.assertEqual(#triggered, 2, "fresh burst after 30s cooldown can trigger jump_mimic again")
 
-                -- 5. Window expiry resets burst count
-                ns.Hooks.OnJumpInput(25.0)
-                ns.Hooks.OnJumpInput(26.0)
+                -- 6. Window expiry resets burst count
+                ns.Hooks.OnJumpInput(80.0)
+                ns.Hooks.OnJumpInput(81.0)
                 T.assertEqual(#triggered, 2, "jumps after 4s window expiry require fresh 3-jump burst")
 
-                -- 6. Swimming, flying, and combat suppress jump_mimic
+                -- 7. Swimming, flying, and combat suppress jump_mimic
                 swimming = true
-                ns.Hooks.OnJumpInput(26.5)
+                ns.Hooks.OnJumpInput(81.5)
                 swimming = false
                 flying = true
-                ns.Hooks.OnJumpInput(26.8)
+                ns.Hooks.OnJumpInput(81.8)
                 flying = false
                 ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
-                ns.Hooks.OnJumpInput(27.0)
+                ns.Hooks.OnJumpInput(82.0)
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
                 T.assertEqual(#triggered, 2, "swimming, flying, and combat do not trigger jump_mimic")
 
-                -- 7. Sound.PlayReaction maps jump_mimic to species voice_hop.mp3
+                -- 8. Sound.PlayReaction maps jump_mimic to species voice_hop.mp3
                 local playedPaths = {}
                 _G.PlaySoundFile = function(path)
                     playedPaths[#playedPaths + 1] = path
@@ -4587,6 +4603,7 @@ return function(T)
                 T.assertTrue(string.find(playedPaths[1], "voice_hop.mp3", 1, true) ~= nil, "uses voice_hop.mp3")
 
                 ns.Hooks.OnReaction = origOnReaction
+                ns.Hooks.RollChance = origRoll
                 _G.IsFalling = nil
                 _G.IsSwimming = nil
                 _G.IsFlying = nil
