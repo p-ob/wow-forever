@@ -905,7 +905,7 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
     return Assets.TEXTURES.cosmetics, u1, u2, row / 16, (row + 1) / 16
 end
 
--- Dedicated 512x256 (16 cols x 8 rows of 32x32) bespoke pixel-art icon atlas for achievement-only milestones (#451).
+-- Dedicated 1024x512 (16 cols x 8 rows of 64x64) bespoke pixel-art icon atlas for achievement-only milestones (#451).
 Assets.MILESTONE_ICON_COLS = 16
 Assets.MILESTONE_ICON_ROWS = 8
 
