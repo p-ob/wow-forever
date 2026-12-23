@@ -683,6 +683,11 @@ function Hooks.IsAtCampfire()
 end
 
 ---@return boolean
+function Hooks.IsDead()
+    return state.isDead == true or isPlayerDeadOrGhost()
+end
+
+---@return boolean
 function Hooks.IsDancing()
     return state.isDancing == true
 end

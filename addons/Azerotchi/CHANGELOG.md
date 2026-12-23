@@ -29,6 +29,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Spell-ID Aura Detection:** Switched campfire/bonfire, food/drink, slow-fall/glide, and fall-immunity buff detection to canonical WoW: Forever (`1.60.1.71542`) numeric `spellId` tables (including *Welcoming Campfire*, *Camp Benefits*, *Walk on Air*, and Classic/Forever *Ice Block*), reducing reliance on fragile English substring matching.
 - **Canonical World Event Hooks:** Replaced English chat-line parsing for emotes (`DoEmote` / `C_ChatInfo.PerformEmote` tokens), fishing catches (`LOOT_OPENED` + `IsFishingLoot()`), and crafting XP (`UNIT_SPELLCAST_SUCCEEDED` recipe completions), and added WoW: Forever (`1.60.1.71542`) gathering spell IDs, hearthstone spell IDs, and zone `uiMapID`s (*Mount Hyjal*, *Zephras Isle*, *Riverglades*, *Shen'dralas*).
 
+### Fixed
+- **Roam Containment While Dead/Ghost, in Cinematics, or in Shell Dioramas (#453):** Added `Hooks.IsDead()` and `"dead"` / `"cinematic"` guards to `RoamUI.CanLeaveShell()` so companions immediately return to the shell's Spirit Healer graveyard diorama on death, pause the roam calm timer while dead/ghost (even when combat ends), and resume on resurrection. Also gated automatic calm-timer roaming during active shell-only dioramas (`campfire`, `eat`, `drink`, `craft_*`, `gather_*`), travel/backdrop states (`flight`, `boat`, `swimming`), `sick`, `sleep_mirror`, and the shell's LCD power-on sequence.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

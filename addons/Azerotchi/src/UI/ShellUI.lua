@@ -519,6 +519,10 @@ local function toggleRoamAction()
                 ns.Print("Your companion stays inside its shell during dungeons.")
             elseif reason == "combat" then
                 ns.Print("Your companion stays inside its shell during combat.")
+            elseif reason == "dead" then
+                ns.Print("Your companion stays inside its shell while you are a spirit.")
+            elseif reason == "cinematic" then
+                ns.Print("Your companion stays inside its shell during cinematics.")
             elseif reason == "egg" then
                 ns.Print("Your egg needs to hatch before it can roam outside!")
             end
