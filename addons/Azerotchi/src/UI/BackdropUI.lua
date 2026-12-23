@@ -229,8 +229,8 @@ local function buildFrame(parent)
         local preview = btn:CreateTexture(nil, "ARTWORK", nil, 1)
         preview:SetPoint("TOPLEFT", btn, "TOPLEFT", 3, -3)
         preview:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 20)
-        local bTex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(info.id)
-        preview:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
+        local bTex, u1, u2, v1, v2, bFilter = ns.Assets.GetBackdropTexCoords(info.id)
+        preview:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "NEAREST")
         preview:SetTexCoord(u1, u2, v1, v2)
 
         local lockBadge = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -317,23 +317,23 @@ function BackdropUI.Refresh()
     if shellPreviewBgTex then
         local mode = ns.Store.GetBackdropMode()
         local previewBgId = (mode ~= "auto" and mode) or (ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest"
-        local bTex, bu1, bu2, bv1, bv2 = ns.Assets.GetBackdropTexCoords(previewBgId)
+        local bTex, bu1, bu2, bv1, bv2, bFilter = ns.Assets.GetBackdropTexCoords(previewBgId)
         if bTex then
-            shellPreviewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
+            shellPreviewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "NEAREST")
             shellPreviewBgTex:SetTexCoord(bu1, bu2, bv1, bv2)
             shellPreviewBgTex:Show()
         end
     end
     if shellPreviewPetTex then
         if pet then
-            local pTex, pu1, pu2, pv1, pv2
+            local pTex, pu1, pu2, pv1, pv2, pFilter
             if pet.stage == "egg" then
-                pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetEggTexCoords(pet.species, 1)
+                pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetEggTexCoords(pet.species, 1)
             else
-                pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetPetTexCoords(pet.species, pet.stage == "adult" and "adult" or "baby", "idle", 1, false)
+                pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(pet.species, pet.stage == "adult" and "adult" or "baby", "idle", 1, false)
             end
             if pTex then
-                shellPreviewPetTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                shellPreviewPetTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
                 shellPreviewPetTex:SetTexCoord(pu1, pu2, pv1, pv2)
                 shellPreviewPetTex:Show()
             else
@@ -422,6 +422,11 @@ function BackdropUI.Refresh()
 
     for i = 1, #cards do
         local c = cards[i]
+        local bTex, bu1, bu2, bv1, bv2, bFilter = ns.Assets.GetBackdropTexCoords(c.info.id)
+        if bTex and c.preview then
+            c.preview:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "NEAREST")
+            c.preview:SetTexCoord(bu1, bu2, bv1, bv2)
+        end
         local unlocked = ns.Store.IsBackdropDiscovered(c.info.id)
         local pinned = (mode == c.info.id)
         if unlocked then

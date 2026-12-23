@@ -1,6 +1,8 @@
 ---@meta
 -- LuaLS type definitions for Azerotchi (not loaded by WoW at runtime).
 
+---@alias AzerotchiArtStyle "pixel"|"storybook"
+---@alias AzerotchiFilterMode "NEAREST"|"LINEAR"
 ---@alias AzerotchiStage "egg"|"baby"|"adult"
 ---@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"|"gnoll"|"corehound"|"onyxian"|"firelord"|"pug"
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
@@ -207,6 +209,7 @@
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
 ---@field shellScale number
+---@field artStyle AzerotchiArtStyle
 ---@field point? string
 ---@field relPoint? string
 ---@field x? number
@@ -350,6 +353,8 @@ AzerotchiDB = nil
 ---@field GetDiscoveredBackdropCount fun(): integer, integer
 ---@field GetBackdropMode fun(): "auto"|AzerotchiBackdropId
 ---@field SetBackdropMode fun(mode: "auto"|AzerotchiBackdropId): boolean
+---@field GetArtStyle fun(): AzerotchiArtStyle
+---@field SetArtStyle fun(style: AzerotchiArtStyle): boolean
 ---@field EnsurePetStats fun(pet?: AzerotchiPet): AzerotchiPetStats?
 ---@field IncrementPetStat fun(pet?: AzerotchiPet, statKey: string, delta?: integer): integer
 ---@field UnlockMilestone fun(milestoneId: string, pet?: AzerotchiPet, now?: number, charKey?: string): boolean, boolean
@@ -400,6 +405,7 @@ AzerotchiDB = nil
 ---@field reactionId AzerotchiReactionId
 ---@field frameIndex integer
 ---@field texture string
+---@field petFilter AzerotchiFilterMode
 ---@field u1 number
 ---@field u2 number
 ---@field v1 number
@@ -412,6 +418,7 @@ AzerotchiDB = nil
 ---@field backdrop? AzerotchiBackdropId
 ---@field overlayId? AzerotchiOverlayId|AzerotchiCosmeticId
 ---@field overlayTexture? string
+---@field overlayFilter AzerotchiFilterMode
 ---@field ou1 number
 ---@field ou2 number
 ---@field ov1 number
@@ -425,6 +432,7 @@ AzerotchiDB = nil
 ---@field overlayTint? number[]
 ---@field cosmeticId? AzerotchiCosmeticId
 ---@field cosmeticTexture? string
+---@field cosmeticFilter AzerotchiFilterMode
 ---@field cu1 number
 ---@field cu2 number
 ---@field cv1 number
@@ -471,8 +479,72 @@ AzerotchiDB = nil
 ---@field snackOverlay? AzerotchiOverlayId
 ---@field soundCue? AzerotchiSoundCue
 
+---@class AzerotchiStorybookPetEntry
+---@field texture string
+---@field cols? integer
+---@field rows? integer
+---@field cellWidth? integer
+---@field cellHeight? integer
+---@field gutterPx? number
+---@field absoluteAnchors? boolean
+---@field headAnchor? table<string, { dx?: number, dy?: number, scale?: number, absolute?: boolean }>
+---@field stageHeadAnchor? table<"adult"|"baby", table<string, { dx?: number, dy?: number, scale?: number, absolute?: boolean }>>
+---@field frameHeadBob? table<string, any>
+
+---@class AzerotchiStorybookBackdropEntry
+---@field texture string
+---@field col? integer
+---@field row? integer
+---@field cols? integer
+---@field rows? integer
+---@field texWidth? integer
+---@field texHeight? integer
+---@field gutterPx? number
+---@field u1? number
+---@field u2? number
+---@field v1? number
+---@field v2? number
+
+---@class AzerotchiStorybookCosmeticEntry
+---@field texture string
+---@field cell? integer
+---@field sideCell? integer
+---@field backCell? integer
+---@field cols? integer
+---@field rows? integer
+---@field cellWidth? integer
+---@field cellHeight? integer
+---@field gutterPx? number
+
+---@class AzerotchiStorybookEggEntry
+---@field texture string
+---@field row? integer
+---@field cols? integer
+---@field rows? integer
+---@field cellWidth? integer
+---@field cellHeight? integer
+---@field gutterPx? number
+
+---@class AzerotchiStorybookOverlayEntry
+---@field texture string
+---@field cell? integer
+---@field cols? integer
+---@field rows? integer
+---@field cellWidth? integer
+---@field cellHeight? integer
+---@field gutterPx? number
+
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, shellRunes: string, shellButtons: string, backdrops: string, overlays: string, cosmetics: string, milestoneIcons: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
+---@field STORYBOOK_PETS table<AzerotchiSpeciesId, AzerotchiStorybookPetEntry>
+---@field STORYBOOK_BACKDROPS table<AzerotchiBackdropId, AzerotchiStorybookBackdropEntry>
+---@field STORYBOOK_COSMETICS table<AzerotchiCosmeticId, AzerotchiStorybookCosmeticEntry>
+---@field STORYBOOK_EGGS table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>
+---@field STORYBOOK_OVERLAYS table<AzerotchiOverlayId, AzerotchiStorybookOverlayEntry>
+---@field STORYBOOK_DAYCARE_PLAYPEN? AzerotchiStorybookBackdropEntry
+---@field GetArtStyle fun(): AzerotchiArtStyle
+---@field IsStorybookEnabled fun(): boolean
+---@field ClearAnchorCache fun()
 ---@field EGG_ROW_COUNT integer
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>
 ---@field ANIM_ROW_COUNT integer
@@ -489,20 +561,20 @@ AzerotchiDB = nil
 ---@field DIEL_TRANSITION_SECONDS number
 ---@field HOLIDAYS AzerotchiHolidayDef[]
 ---@field REACTIONS table<AzerotchiReactionId, AzerotchiReactionDef>
----@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number
----@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number
----@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId, flipX?: boolean): string?, number, number, number, number
+---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number, AzerotchiFilterMode
+---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number, AzerotchiFilterMode
+---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId, flipX?: boolean): string?, number, number, number, number, AzerotchiFilterMode
 ---@field GetShellButtonTexCoords fun(glyphId: AzerotchiShellButtonGlyph): string?, number, number, number, number
 ---@field GetTumbleOverlayForBackdrop fun(backdropId?: AzerotchiBackdropId): AzerotchiOverlayId
----@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
----@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number
----@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSideOrView?: boolean|"front"|"side"|"back", flipX?: boolean): string?, number, number, number, number
+---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number, AzerotchiFilterMode
+---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number, AzerotchiFilterMode
+---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSideOrView?: boolean|"front"|"side"|"back", flipX?: boolean): string?, number, number, number, number, AzerotchiFilterMode
 ---@field MILESTONE_ICON_COLS integer
 ---@field MILESTONE_ICON_ROWS integer
 ---@field MILESTONE_ICON_CELLS table<string, integer>
 ---@field GetMilestoneIconTexCoords fun(milestoneId?: string): string?, number, number, number, number
 ---@field WORN_HEAD_ANCHORS table<"adult"|"baby", table<string, { dx: number, dy: number, scale: number }>>
----@field GetSpriteFrameHeadBobY fun(animRow?: AzerotchiAnimRow, frameIndex?: integer, speciesId?: AzerotchiEggChoice): number, number
+---@field GetSpriteFrameHeadBobY fun(animRow?: AzerotchiAnimRow, frameIndex?: integer, speciesId?: AzerotchiEggChoice, stage?: AzerotchiStage): number, number
 ---@field GetWornHeadAnchor fun(stage?: AzerotchiStage, animRow?: AzerotchiAnimRow, speciesId?: AzerotchiEggChoice): { dx: number, dy: number, scale: number }
 ---@field GetBackdropInfo fun(backdropId: AzerotchiBackdropId): AzerotchiBackdropInfo?
 ---@field IsOutdoorBackdrop fun(backdropId?: AzerotchiBackdropId): boolean
@@ -792,7 +864,7 @@ AzerotchiDB = nil
 ---@field CATALOG AzerotchiMilestoneDef[]
 ---@field COMBAT_OUTFITS AzerotchiMilestoneDef[]
 ---@field GetRarityDef fun(rarityOrDef?: AzerotchiMilestoneRarity|AzerotchiMilestoneDef): AzerotchiRarityDef
----@field GetIconTexCoords fun(milestoneDef: AzerotchiMilestoneDef): string?, number, number, number, number
+---@field GetIconTexCoords fun(milestoneDef: AzerotchiMilestoneDef): string?, number, number, number, number, AzerotchiFilterMode?
 ---@field FormatNumber fun(n?: number): string
 ---@field Get fun(milestoneId: string): AzerotchiMilestoneDef?
 ---@field GetCosmeticDef fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiCosmeticDef?

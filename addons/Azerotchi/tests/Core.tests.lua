@@ -1006,6 +1006,261 @@ return function(T)
                 ns.Events.Clear("PerfTestEvent")
             end,
         },
+        {
+            name = "Storybook artStyle toggle, per-asset fallback, LINEAR UV gutter insets, and live UI refresh (#461)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 25000 })
+                local settings = ns.Store.GetSettings()
+                T.assertEqual(settings.artStyle, "pixel", "artStyle defaults to pixel")
+                T.assertEqual(ns.Store.GetArtStyle(), "pixel", "Store.GetArtStyle defaults to pixel")
+                T.assertFalse(ns.Assets.IsStorybookEnabled(), "Storybook disabled by default")
+                T.assertFalse(ns.Store.SetArtStyle("invalid"), "rejects invalid artStyle")
+
+                -- Register mock migrated Storybook assets for one species/backdrop/cosmetic/egg/overlay + playpen
+                ns.Assets.STORYBOOK_PETS.gryphon = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Species\\gryphon\\sprite_storybook.tga",
+                    cols = 8,
+                    rows = 20,
+                    cellWidth = 128,
+                    cellHeight = 128,
+                    gutterPx = 2,
+                    stageHeadAnchor = {
+                        adult = { front = { dx = 2, dy = 5, scale = 1.1 } },
+                        baby = { front = { dx = 1, dy = 3, scale = 0.9 } },
+                    },
+                    frameHeadBob = {
+                        adult = {
+                            idle = { { 0, 0 }, { 3, -1 }, { 3, 1 }, { 0, 0 } },
+                        },
+                    },
+                }
+                ns.Assets.STORYBOOK_BACKDROPS.forest = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\backdrops_storybook.tga",
+                    col = 0,
+                    row = 0,
+                    cols = 4,
+                    rows = 4,
+                    texWidth = 1024,
+                    texHeight = 1024,
+                    gutterPx = 2,
+                }
+                ns.Assets.STORYBOOK_COSMETICS.dungeon_crown = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\cosmetics_storybook.tga",
+                    cell = 0,
+                    sideCell = 1,
+                    backCell = 2,
+                    cols = 4,
+                    rows = 4,
+                    cellWidth = 64,
+                    cellHeight = 64,
+                    gutterPx = 2,
+                }
+                ns.Assets.STORYBOOK_EGGS.gryphon = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\eggs_storybook.tga",
+                    row = 0,
+                    cols = 4,
+                    rows = 1,
+                    cellWidth = 128,
+                    cellHeight = 128,
+                    gutterPx = 2,
+                }
+                ns.Assets.STORYBOOK_OVERLAYS.sparkle = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\overlays_storybook.tga",
+                    cell = 0,
+                    cols = 4,
+                    rows = 4,
+                    cellWidth = 64,
+                    cellHeight = 64,
+                    gutterPx = 2,
+                }
+                ns.Assets.STORYBOOK_DAYCARE_PLAYPEN = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\daycare_playpen_storybook.tga",
+                    u1 = 0,
+                    u2 = 448 / 512,
+                    v1 = 0,
+                    v2 = 1,
+                }
+
+                -- While artStyle == "pixel", even migrated entries resolve to pixel + NEAREST
+                local pxTex, pxU1, pxU2, pxV1, pxV2, pxFilter = ns.Assets.GetPetTexCoords("gryphon", "adult", "idle", 1, false)
+                T.assertEqual(pxTex, ns.Assets.TEXTURES.pets.gryphon, "pixel mode uses pixel pet sheet")
+                T.assertEqual(pxFilter, "NEAREST", "pixel mode uses NEAREST filter")
+                T.assertEqual(pxU1, 4 / 8, "pixel mode uses exact unpadded u1")
+                T.assertEqual(pxU2, 5 / 8, "pixel mode uses exact unpadded u2")
+                T.assertEqual(pxV1, 0, "pixel mode uses exact unpadded v1")
+                T.assertEqual(pxV2, 1 / 32, "pixel mode uses exact unpadded v2")
+
+                -- Adopt an adult gryphon (migrated) and an alt murloc (unmigrated) + unlock dungeon_crown
+                local gryph = ns.Store.AdoptEgg("gryphon", "Aurelia", 25000, "Aeloria-Forever")
+                gryph.stage = "adult"
+                ns.Store.UnlockMilestone("dungeon_delver", gryph, 25001, "Aeloria-Forever")
+                ns.Store.SetEquippedCosmetic("dungeon_crown", gryph)
+
+                ns.Store.UnlockMilestone("salty_sidekick", gryph, 25002, "Aeloria-Forever")
+                local murloc = ns.Store.AdoptEgg("murloc", "Murky", 25003, "Alt-Forever")
+                murloc.stage = "adult"
+
+                -- Open ShellUI, AdoptionUI, MenagerieUI, BackdropUI, SettingsUI
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+                ns.ShellUI.Refresh()
+                ns.AdoptionUI.Init()
+                ns.AdoptionUI.Show()
+                ns.MenagerieUI.Init()
+                ns.MenagerieUI.Show()
+                ns.BackdropUI.Init()
+                ns.BackdropUI.SetPanelVisible(true)
+                ns.BackdropUI.Refresh()
+                ns.SettingsUI.Init()
+
+                local shell = env.frames.AzerotchiShellFrame
+                T.assertEqual(shell._petTex.filterMode, "NEAREST", "ShellUI starts in NEAREST mode")
+
+                -- Click the "Storybook" pill in SettingsUI
+                local panel = ns.SettingsUI.GetPanel()
+                T.assertNotNil(panel and panel._artStyleButtons and #panel._artStyleButtons == 2, "SettingsUI renders 2 artStyle pills")
+                local sbBtn = panel._artStyleButtons[2]
+                T.assertEqual(sbBtn.value, "storybook", "second pill is storybook")
+                sbBtn.btn.scripts.OnClick(sbBtn.btn)
+
+                T.assertEqual(ns.Store.GetArtStyle(), "storybook", "clicking Storybook pill updates artStyle")
+                T.assertTrue(ns.Assets.IsStorybookEnabled(), "Storybook enabled after toggle")
+
+                -- Migrated pet resolves Storybook texture, LINEAR filter, and 2px bleed-free UV gutter inset
+                local sbTex, sbU1, sbU2, sbV1, sbV2, sbFilter = ns.Assets.GetPetTexCoords("gryphon", "adult", "idle", 1, false)
+                T.assertEqual(sbTex, ns.Assets.STORYBOOK_PETS.gryphon.texture, "migrated pet uses Storybook sheet")
+                T.assertEqual(sbFilter, "LINEAR", "migrated pet uses LINEAR filter")
+                local eps = 1e-6
+                T.assertTrue(math.abs(sbU1 - (4 / 8 + 2 / 1024)) < eps, "Storybook pet u1 has 2px gutter inset")
+                T.assertTrue(math.abs(sbU2 - (5 / 8 - 2 / 1024)) < eps, "Storybook pet u2 has 2px gutter inset")
+                T.assertTrue(math.abs(sbV1 - (0 + 2 / 2560)) < eps, "Storybook pet v1 has 2px gutter inset")
+                T.assertTrue(math.abs(sbV2 - (1 / 20 - 2 / 2560)) < eps, "Storybook pet v2 has 2px gutter inset")
+
+                -- flipX swaps gutter-inset UVs cleanly
+                local _, flU1, flU2, _, _, flFilter = ns.Assets.GetPetTexCoords("gryphon", "adult", "idle", 1, true)
+                T.assertEqual(flU1, sbU2, "flipped u1 equals unflipped u2")
+                T.assertEqual(flU2, sbU1, "flipped u2 equals unflipped u1")
+                T.assertEqual(flFilter, "LINEAR", "flipped Storybook pet stays LINEAR")
+
+                -- Unmigrated pet falls back seamlessly to pixel + NEAREST
+                local fbTex, _, _, _, _, fbFilter = ns.Assets.GetPetTexCoords("murloc", "adult", "idle", 1, false)
+                T.assertEqual(fbTex, ns.Assets.TEXTURES.pets.murloc, "unmigrated murloc falls back to pixel sheet")
+                T.assertEqual(fbFilter, "NEAREST", "unmigrated murloc falls back to NEAREST filter")
+
+                -- Migrated vs unmigrated backdrops, cosmetics, eggs, overlays, and playpen
+                local bgTex, _, _, _, _, bgFilter = ns.Assets.GetBackdropTexCoords("forest")
+                T.assertEqual(bgTex, ns.Assets.STORYBOOK_BACKDROPS.forest.texture, "migrated forest uses Storybook backdrop")
+                T.assertEqual(bgFilter, "LINEAR", "migrated forest uses LINEAR filter")
+                local fbBgTex, _, _, _, _, fbBgFilter = ns.Assets.GetBackdropTexCoords("inn")
+                T.assertEqual(fbBgTex, ns.Assets.TEXTURES.backdrops, "unmigrated inn falls back to pixel backdrops")
+                T.assertEqual(fbBgFilter, "NEAREST", "unmigrated inn falls back to NEAREST filter")
+
+                local cosTex, _, _, _, _, cosFilter = ns.Assets.GetCosmeticTexCoords("dungeon_crown", "side", false)
+                T.assertEqual(cosTex, ns.Assets.STORYBOOK_COSMETICS.dungeon_crown.texture, "migrated cosmetic uses Storybook sheet")
+                T.assertEqual(cosFilter, "LINEAR", "migrated cosmetic uses LINEAR filter")
+                local fbCosTex, _, _, _, _, fbCosFilter = ns.Assets.GetCosmeticTexCoords("winter_hat", "front", false)
+                T.assertEqual(fbCosTex, ns.Assets.TEXTURES.cosmetics, "unmigrated cosmetic falls back to pixel sheet")
+                T.assertEqual(fbCosFilter, "NEAREST", "unmigrated cosmetic falls back to NEAREST filter")
+
+                local eggTex, _, _, _, _, eggFilter = ns.Assets.GetEggTexCoords("gryphon", 1)
+                T.assertEqual(eggTex, ns.Assets.STORYBOOK_EGGS.gryphon.texture, "migrated egg uses Storybook sheet")
+                T.assertEqual(eggFilter, "LINEAR", "migrated egg uses LINEAR filter")
+                local fbEggTex, _, _, _, _, fbEggFilter = ns.Assets.GetEggTexCoords("murloc", 1)
+                T.assertEqual(fbEggTex, ns.Assets.TEXTURES.eggs, "unmigrated egg falls back to pixel sheet")
+                T.assertEqual(fbEggFilter, "NEAREST", "unmigrated egg falls back to NEAREST filter")
+
+                local ovTex, _, _, _, _, ovFilter = ns.Assets.GetOverlayTexCoords("sparkle")
+                T.assertEqual(ovTex, ns.Assets.STORYBOOK_OVERLAYS.sparkle.texture, "migrated overlay uses Storybook sheet")
+                T.assertEqual(ovFilter, "LINEAR", "migrated overlay uses LINEAR filter")
+                local fbOvTex, _, _, _, _, fbOvFilter = ns.Assets.GetOverlayTexCoords("heart")
+                T.assertEqual(fbOvTex, ns.Assets.TEXTURES.overlays, "unmigrated overlay falls back to pixel sheet")
+                T.assertEqual(fbOvFilter, "NEAREST", "unmigrated overlay falls back to NEAREST filter")
+
+                local ppTex, _, _, _, _, ppFilter = ns.Assets.GetDaycarePlaypenTexCoords()
+                T.assertEqual(ppTex, ns.Assets.STORYBOOK_DAYCARE_PLAYPEN.texture, "Storybook daycare playpen resolves")
+                T.assertEqual(ppFilter, "LINEAR", "Storybook daycare playpen uses LINEAR")
+
+                -- Storybook head anchor & frame head-bob override pixel values for migrated species only
+                local sbAnchor = ns.Assets.GetWornHeadAnchor("adult", "idle", "gryphon")
+                T.assertEqual(sbAnchor.dx, 2, "Storybook gryphon head anchor dx")
+                T.assertEqual(sbAnchor.dy, 5, "Storybook gryphon head anchor dy")
+                local sbBobY, sbBobX = ns.Assets.GetSpriteFrameHeadBobY("idle", 2, "gryphon", "adult")
+                T.assertEqual(sbBobY, 3, "Storybook gryphon idle frame 2 head bob dy")
+                T.assertEqual(sbBobX, -1, "Storybook gryphon idle frame 2 head bob dx")
+
+                -- Live UI refresh applied LINEAR to migrated ShellUI pet + cosmetic and NEAREST to unmigrated Daycare murloc
+                T.assertEqual(shell._petTex.texture, ns.Assets.STORYBOOK_PETS.gryphon.texture, "ShellUI live-refreshed to Storybook pet")
+                T.assertEqual(shell._petTex.filterMode, "LINEAR", "ShellUI petTex switched to LINEAR")
+                T.assertEqual(shell._cosmeticTex.texture, ns.Assets.STORYBOOK_COSMETICS.dungeon_crown.texture, "ShellUI cosmetic live-refreshed")
+                T.assertEqual(shell._cosmeticTex.filterMode, "LINEAR", "ShellUI cosmeticTex switched to LINEAR")
+
+                -- Mixed scene in Daycare: murloc actor stays NEAREST while playpen is LINEAR
+                local mf = env.frames.AzerotchiMenagerieFrame
+                local murlocActor = nil
+                for i = 1, #mf._playpenActors do
+                    if mf._playpenActors[i].petId == murloc.id then
+                        murlocActor = mf._playpenActors[i]
+                        break
+                    end
+                end
+                T.assertNotNil(murlocActor, "unmigrated murloc visible in Daycare playpen")
+                T.assertEqual(murlocActor.tex.filterMode, "NEAREST", "unmigrated Daycare actor stays NEAREST in Storybook mode")
+
+                -- Toggle back to Classic Pixel via SettingsUI pill and verify live revert
+                local pxBtn = panel._artStyleButtons[1]
+                pxBtn.btn.scripts.OnClick(pxBtn.btn)
+                T.assertEqual(ns.Store.GetArtStyle(), "pixel", "reverted to pixel mode")
+                T.assertEqual(shell._petTex.texture, ns.Assets.TEXTURES.pets.gryphon, "ShellUI reverted to pixel pet")
+                T.assertEqual(shell._petTex.filterMode, "NEAREST", "ShellUI petTex reverted to NEAREST")
+                T.assertEqual(shell._cosmeticTex.filterMode, "NEAREST", "ShellUI cosmeticTex reverted to NEAREST")
+
+                -- Verify review fixes:
+                -- 1) Starter combat cosmetic in STORYBOOK_COSMETICS takes precedence over def.overlayId
+                ns.Assets.STORYBOOK_COSMETICS.gear_tank = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\cosmetics_combat_storybook.tga",
+                    cell = 0,
+                    cols = 4,
+                    rows = 4,
+                    cellWidth = 64,
+                    cellHeight = 64,
+                    gutterPx = 2,
+                }
+                -- 2) Storybook pet with absolute = true sleep anchor does not double-add legacy -18px offset
+                ns.Assets.STORYBOOK_PETS.gryphon.stageHeadAnchor.adult.sleep = { dx = 1, dy = -12, scale = 1.0, absolute = true }
+                -- 3) Storybook pet without headAnchor falls back to Species.headAnchor (murloc front dy = +3)
+                ns.Assets.STORYBOOK_PETS.murloc = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Species\\murloc\\sprite_storybook.tga",
+                }
+                -- 4) Migrated overlay refreshes HubUI tab icons and WardrobeUI static icons live
+                ns.Assets.STORYBOOK_OVERLAYS.rotate_arrow = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\overlays_storybook.tga",
+                    cell = 1,
+                    cols = 4,
+                    rows = 4,
+                    cellWidth = 64,
+                    cellHeight = 64,
+                    gutterPx = 2,
+                }
+                ns.HubUI.Show("wardrobe")
+                local wf = env.frames.AzerotchiWardrobeFrame
+                T.assertEqual(wf._rotateLeftBtn._icon.filterMode, "NEAREST", "Wardrobe rotate icon starts NEAREST")
+
+                ns.Store.SetArtStyle("storybook")
+                local gtTex, _, _, _, _, gtFilter = ns.Assets.GetCosmeticTexCoords("gear_tank", "front", false)
+                T.assertEqual(gtTex, ns.Assets.STORYBOOK_COSMETICS.gear_tank.texture, "starter combat cosmetic resolves STORYBOOK_COSMETICS before overlayId")
+                T.assertEqual(gtFilter, "LINEAR", "starter combat cosmetic uses LINEAR")
+
+                local sleepAnchor = ns.Assets.GetWornHeadAnchor("adult", "sleep", "gryphon")
+                T.assertEqual(sleepAnchor.dx, 1, "absolute Storybook sleep anchor dx")
+                T.assertEqual(sleepAnchor.dy, -12, "absolute Storybook sleep anchor dy without legacy -18 double-shift")
+
+                local murlocSbAnchor = ns.Assets.GetWornHeadAnchor("adult", "idle", "murloc")
+                T.assertEqual(murlocSbAnchor.dy, 3, "Storybook pet without headAnchor falls back to Species.headAnchor (+3)")
+
+                T.assertEqual(wf._rotateLeftBtn._icon.texture, ns.Assets.STORYBOOK_OVERLAYS.rotate_arrow.texture, "WardrobeUI.Refresh updates static overlay icons live")
+                T.assertEqual(wf._rotateLeftBtn._icon.filterMode, "LINEAR", "WardrobeUI rotate icon switched to LINEAR")
+            end,
+        },
     })
 
 end

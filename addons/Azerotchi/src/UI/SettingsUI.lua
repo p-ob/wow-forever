@@ -24,6 +24,7 @@ local state = {
     chkQuietCombat = nil,
     chkPeerTooltip = nil,
     scaleButtons = {},
+    artStyleButtons = {},
     combatShellButtons = {},
     calmButtons = {},
     perchButtons = {},
@@ -67,6 +68,11 @@ local SCALE_OPTIONS = {
     { value = 0.8, label = "0.8x" },
     { value = 1.0, label = "1.0x" },
     { value = 1.2, label = "1.2x" },
+}
+
+local ART_STYLE_OPTIONS = {
+    { value = "pixel", label = "Classic Pixel" },
+    { value = "storybook", label = "Storybook" },
 }
 
 local CALM_OPTIONS = {
@@ -318,6 +324,23 @@ local function buildCanvasPanel()
         state.scaleButtons[i] = ctl
     end
 
+    local artRowY = nextY(28)
+    local artLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    artLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, artRowY)
+    artLbl:SetText("Art Style:")
+
+    state.artStyleButtons = {}
+    for i = 1, #ART_STYLE_OPTIONS do
+        local opt = ART_STYLE_OPTIONS[i]
+        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 102, artRowY + 4, 96, opt.label, function()
+            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            ns.Store.SetArtStyle(opt.value)
+        end)
+        ctl.value = opt.value
+        state.artStyleButtons[i] = ctl
+    end
+    p._artStyleButtons = state.artStyleButtons
+
     -- Section 4: Sound Effects
     local secAudio = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(20))
@@ -493,6 +516,11 @@ function SettingsUI.Refresh()
     for i = 1, #state.scaleButtons do
         local ctl = state.scaleButtons[i]
         ctl.SetActive(math.abs((s.shellScale or 1.0) - ctl.value) < 0.01)
+    end
+    local curArtStyle = (ns.Store and ns.Store.GetArtStyle and ns.Store.GetArtStyle()) or s.artStyle or "pixel"
+    for i = 1, #state.artStyleButtons do
+        local ctl = state.artStyleButtons[i]
+        ctl.SetActive(curArtStyle == ctl.value)
     end
     for i = 1, #state.calmButtons do
         local ctl = state.calmButtons[i]

@@ -67,6 +67,7 @@ local combatSlot = nil ---@type any
 local wellnessContainer = nil ---@type any
 local needsMoodFS = nil ---@type any
 local wellnessBars = {} ---@type table[]
+local overlayIcons = {} ---@type { tex: any, id: AzerotchiOverlayId, flipX?: boolean }[]
 local buffPill = nil ---@type any
 local buffIconTex = nil ---@type any
 local buffTextFS = nil ---@type any
@@ -328,11 +329,12 @@ local function createSubTabButton(parent, iconId, tipTitle, onClick)
     local icon = btn:CreateTexture(nil, "ARTWORK")
     icon:SetSize(18, 18)
     icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(iconId)
+    local tex, u1, u2, v1, v2, oFilter = ns.Assets.GetOverlayTexCoords(iconId)
     if tex then
-        icon:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+        icon:SetTexture(tex, "CLAMP", "CLAMP", oFilter or "NEAREST")
         icon:SetTexCoord(u1, u2, v1, v2)
     end
+    overlayIcons[#overlayIcons + 1] = { tex = icon, id = iconId }
 
     btn._border = border
     btn._bg = bg
@@ -478,11 +480,12 @@ local function buildWellnessPane(parent)
         local ic = needsCard:CreateTexture(nil, "ARTWORK")
         ic:SetSize(15, 15)
         ic:SetPoint("TOPLEFT", needsCard, "TOPLEFT", 10, rowY)
-        local oTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(def.icon)
+        local oTex, u1, u2, v1, v2, oFilter = ns.Assets.GetOverlayTexCoords(def.icon)
         if oTex then
-            ic:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
+            ic:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
             ic:SetTexCoord(u1, u2, v1, v2)
         end
+        overlayIcons[#overlayIcons + 1] = { tex = ic, id = def.icon }
 
         local lbl = needsCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         lbl:SetPoint("LEFT", ic, "RIGHT", 6, 0)
@@ -785,11 +788,12 @@ local function buildFrame(parent)
         local icon = btn:CreateTexture(nil, "ARTWORK")
         icon:SetSize(16, 16)
         icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        local oTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords("rotate_arrow", flipX)
+        local oTex, u1, u2, v1, v2, oFilter = ns.Assets.GetOverlayTexCoords("rotate_arrow", flipX)
         if oTex then
-            icon:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
+            icon:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
             icon:SetTexCoord(u1, u2, v1, v2)
         end
+        overlayIcons[#overlayIcons + 1] = { tex = icon, id = "rotate_arrow", flipX = flipX }
         btn._icon = icon
         return btn
     end
@@ -861,8 +865,8 @@ local function buildFrame(parent)
     local function syncPreviewBackdrop(bgId)
         if previewBgTex and bgId ~= displayedPreviewBg then
             displayedPreviewBg = bgId
-            local bTex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(bgId)
-            previewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
+            local bTex, u1, u2, v1, v2, bFilter = ns.Assets.GetBackdropTexCoords(bgId)
+            previewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "NEAREST")
             previewBgTex:SetTexCoord(u1, u2, v1, v2)
             if previewSkyRenderer then
                 previewSkyRenderer:Apply(bgId)
@@ -983,8 +987,8 @@ local function renderPreviewSprite()
 
     if pet then
         if pet.stage == STAGE.EGG then
-            local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(pet.species, previewAnimFrame)
-            previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+            local eTex, u1, u2, v1, v2, eFilter = ns.Assets.GetEggTexCoords(pet.species, previewAnimFrame)
+            previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "NEAREST")
             previewPetTex:SetTexCoord(u1, u2, v1, v2)
         else
             local sp = (pet.species == "mystery") and "gryphon" or pet.species
@@ -1003,14 +1007,14 @@ local function renderPreviewSprite()
                 animRow = "idle_back"
                 flipX = false
             end
-            local pTex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, animRow, previewAnimFrame, flipX)
-            previewPetTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+            local pTex, u1, u2, v1, v2, pFilter = ns.Assets.GetPetTexCoords(sp, st, animRow, previewAnimFrame, flipX)
+            previewPetTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
             previewPetTex:SetTexCoord(u1, u2, v1, v2)
         end
         previewPetTex:Show()
     else
-        local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords("mystery", previewAnimFrame)
-        previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+        local eTex, u1, u2, v1, v2, eFilter = ns.Assets.GetEggTexCoords("mystery", previewAnimFrame)
+        previewPetTex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "NEAREST")
         previewPetTex:SetTexCoord(u1, u2, v1, v2)
         previewPetTex:Show()
     end
@@ -1050,7 +1054,7 @@ local function renderPreviewSprite()
                 cosView = "back"
                 cosFlip = false
             end
-            local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(activeCos.id, cosView, cosFlip)
+            local cTex, u1, u2, v1, v2, cFilter = ns.Assets.GetCosmeticTexCoords(activeCos.id, cosView, cosFlip)
             if cTex then
                 local sp = (pet.species == "mystery") and "gryphon" or pet.species
                 ---@cast sp AzerotchiSpeciesId
@@ -1066,25 +1070,22 @@ local function renderPreviewSprite()
                 previewCosTex:SetSize(sz, sz)
                 previewCosTex:ClearAllPoints()
                 local frameHeadBobY = 0
-                if angle == "front" then
-                    if previewAnimFrame == 2 or previewAnimFrame == 3 then
-                        frameHeadBobY = 3
-                    end
-                elseif angle == "right" or angle == "left" then
-                    if previewAnimFrame == 2 or previewAnimFrame == 4 then
-                        frameHeadBobY = 6
-                    end
-                elseif angle == "back" then
-                    if previewAnimFrame == 2 or previewAnimFrame == 4 then
-                        frameHeadBobY = 3
+                local frameHeadShiftX = 0
+                if ns.Assets.GetSpriteFrameHeadBobY then
+                    local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(previewAnimRow, previewAnimFrame, sp, pet.stage)
+                    local previewScale = 96 / 64
+                    frameHeadBobY = math.floor((dy or 0) * previewScale + 0.5)
+                    frameHeadShiftX = math.floor((dx or 0) * previewScale + 0.5)
+                    if cosFlip then
+                        frameHeadShiftX = -frameHeadShiftX
                     end
                 end
-                local ox = math.floor((baseX + anchor.dx) * scale + 0.5) + sideShiftX
+                local ox = math.floor((baseX + anchor.dx) * scale + 0.5) + sideShiftX + frameHeadShiftX
                 local oy = rDef
                     and (math.floor((baseY + anchor.dy) * 1.5 + 0.5) + frameHeadBobY)
                     or (2 + math.floor(baseY * 1.15 + anchor.dy * 1.5 + 0.5) + frameHeadBobY)
                 previewCosTex:SetPoint("CENTER", previewPetTex, "CENTER", ox, oy)
-                previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
+                previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", cFilter or "NEAREST")
                 previewCosTex:SetTexCoord(u1, u2, v1, v2)
                 previewCosTex:Show()
             else
@@ -1246,9 +1247,9 @@ local function refreshWellnessPane(pet)
             end
         end
         if #parts > 0 and buffIconId then
-            local bTex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(buffIconId)
+            local bTex, u1, u2, v1, v2, bFilter = ns.Assets.GetOverlayTexCoords(buffIconId)
             if bTex then
-                buffIconTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
+                buffIconTex:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "NEAREST")
                 buffIconTex:SetTexCoord(u1, u2, v1, v2)
             end
             buffTextFS:SetText(table.concat(parts, "  •  "))
@@ -1324,11 +1325,23 @@ function WardrobeUI.Refresh()
     local combatCosDef, combatLabel = resolveActiveCombatPreview(pet)
     local combatChoice = ns.Store.GetEquippedCombatCosmetic(pet)
 
+    -- Refresh static overlay icons (subtabs, wellness icons, rotate arrows) for live Art Style toggles
+    if ns.Assets and ns.Assets.GetOverlayTexCoords then
+        for i = 1, #overlayIcons do
+            local oi = overlayIcons[i]
+            local oTex, u1, u2, v1, v2, oFilter = ns.Assets.GetOverlayTexCoords(oi.id, oi.flipX)
+            if oTex then
+                oi.tex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
+                oi.tex:SetTexCoord(u1, u2, v1, v2)
+            end
+        end
+    end
+
     -- Refresh live preview stage backdrop
     if previewBgTex then
         local bgId = isCombat and "dungeon" or ((ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest")
-        local bTex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(bgId)
-        previewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", "NEAREST")
+        local bTex, u1, u2, v1, v2, bFilter = ns.Assets.GetBackdropTexCoords(bgId)
+        previewBgTex:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "NEAREST")
         previewBgTex:SetTexCoord(u1, u2, v1, v2)
         if previewSkyRenderer then
             previewSkyRenderer:Apply(bgId)
@@ -1377,9 +1390,9 @@ function WardrobeUI.Refresh()
         if cosDef then
             local msDef = ns.Milestones.GetByCosmetic(cosDef.id)
             local rar = getDefRarity(msDef)
-            local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(cosDef.id)
+            local cTex, u1, u2, v1, v2, cFilter = ns.Assets.GetCosmeticTexCoords(cosDef.id)
             if cTex then
-                slot.icon:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
+                slot.icon:SetTexture(cTex, "CLAMP", "CLAMP", cFilter or "NEAREST")
                 slot.icon:SetTexCoord(u1, u2, v1, v2)
                 slot.icon:Show()
             else
@@ -1465,9 +1478,9 @@ function WardrobeUI.Refresh()
                 end
             end
 
-            local cTex, u1, u2, v1, v2 = ns.Assets.GetCosmeticTexCoords(def.cosmetic.id)
+            local cTex, u1, u2, v1, v2, cFilter = ns.Assets.GetCosmeticTexCoords(def.cosmetic.id)
             if cTex then
-                slot.icon:SetTexture(cTex, "CLAMP", "CLAMP", "NEAREST")
+                slot.icon:SetTexture(cTex, "CLAMP", "CLAMP", cFilter or "NEAREST")
                 slot.icon:SetTexCoord(u1, u2, v1, v2)
                 slot.icon:Show()
             else

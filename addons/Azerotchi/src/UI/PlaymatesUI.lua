@@ -89,9 +89,9 @@ local function applyPeerIcon(entry, peer)
     end
     if peer.stage == STAGE.EGG or peer.unknownSpecies or peer.species == "mystery" then
         local sp = (peer.unknownSpecies and "mystery") or peer.species
-        local tex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(sp, 1)
+        local tex, u1, u2, v1, v2, eFilter = ns.Assets.GetEggTexCoords(sp, 1)
         if tex then
-            entry.icon:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+            entry.icon:SetTexture(tex, "CLAMP", "CLAMP", eFilter or "NEAREST")
             entry.icon:SetTexCoord(u1, u2, v1, v2)
             entry.icon:Show()
         end
@@ -99,9 +99,9 @@ local function applyPeerIcon(entry, peer)
         local st = (peer.stage == STAGE.ADULT) and "adult" or "baby"
         ---@type AzerotchiSpeciesId
         local spId = peer.species --[[@as AzerotchiSpeciesId]]
-        local tex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(spId, st, "idle", 1, false)
+        local tex, u1, u2, v1, v2, pFilter = ns.Assets.GetPetTexCoords(spId, st, "idle", 1, false)
         if tex then
-            entry.icon:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+            entry.icon:SetTexture(tex, "CLAMP", "CLAMP", pFilter or "NEAREST")
             entry.icon:SetTexCoord(u1, u2, v1, v2)
             entry.icon:Show()
         end

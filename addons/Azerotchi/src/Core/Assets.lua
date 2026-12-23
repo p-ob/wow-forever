@@ -38,6 +38,78 @@ Assets.TEXTURES = {
     },
 }
 
+-- Per-asset Storybook registries (#461). Assets registered here resolve with
+-- LINEAR filtering and bleed-free UV gutter insets when settings.artStyle == "storybook";
+-- any unmigrated asset falls back automatically to its classic pixel texture + NEAREST.
+---@type table<AzerotchiSpeciesId, AzerotchiStorybookPetEntry>
+Assets.STORYBOOK_PETS = {}
+---@type table<AzerotchiBackdropId, AzerotchiStorybookBackdropEntry>
+Assets.STORYBOOK_BACKDROPS = {}
+---@type table<AzerotchiCosmeticId, AzerotchiStorybookCosmeticEntry>
+Assets.STORYBOOK_COSMETICS = {}
+---@type table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>
+Assets.STORYBOOK_EGGS = {}
+---@type table<AzerotchiOverlayId, AzerotchiStorybookOverlayEntry>
+Assets.STORYBOOK_OVERLAYS = {}
+---@type AzerotchiStorybookBackdropEntry?
+Assets.STORYBOOK_DAYCARE_PLAYPEN = nil
+
+---@return AzerotchiArtStyle
+function Assets.GetArtStyle()
+    if ns.Store and ns.Store.GetArtStyle then
+        return ns.Store.GetArtStyle()
+    end
+    if ns.Store and ns.Store.GetSettings then
+        local s = ns.Store.GetSettings()
+        if s and s.artStyle == "storybook" then
+            return "storybook"
+        end
+    end
+    return "pixel"
+end
+
+---@return boolean
+function Assets.IsStorybookEnabled()
+    return Assets.GetArtStyle() == "storybook"
+end
+
+---Computes UV coordinates for a cell in a LINEAR-filtered atlas with optional gutter padding
+---so bilinear sampling never bleeds across neighboring cell edges (#461).
+---@param col integer
+---@param row integer
+---@param cols integer
+---@param rows integer
+---@param texW number
+---@param texH number
+---@param gutterPx number
+---@param flipX? boolean
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+local function computeCellUVs(col, row, cols, rows, texW, texH, gutterPx, flipX)
+    local u1 = col / cols
+    local u2 = (col + 1) / cols
+    local v1 = row / rows
+    local v2 = (row + 1) / rows
+    if gutterPx and gutterPx > 0 and texW > 0 and texH > 0 then
+        local padU = gutterPx / texW
+        local padV = gutterPx / texH
+        if (u2 - u1) > (padU * 2) then
+            u1 = u1 + padU
+            u2 = u2 - padU
+        end
+        if (v2 - v1) > (padV * 2) then
+            v1 = v1 + padV
+            v2 = v2 - padV
+        end
+    end
+    if flipX then
+        return u2, u1, v1, v2
+    end
+    return u1, u2, v1, v2
+end
+
 -- Row index (0-based) in eggs.tga (4 cols x 32 rows of 32x32).
 Assets.EGG_ROW_COUNT = 32
 
@@ -621,7 +693,7 @@ Assets.REACTIONS = {
     evolve = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
 }
 
----Returns texture path and UV texcoords for an egg frame (1..4).
+---Returns texture path, UV texcoords, and filter mode for an egg frame (1..4).
 ---@param species AzerotchiEggChoice
 ---@param frameIndex integer
 ---@return string texture
@@ -629,18 +701,32 @@ Assets.REACTIONS = {
 ---@return number u2
 ---@return number v1
 ---@return number v2
+---@return AzerotchiFilterMode filter
 function Assets.GetEggTexCoords(species, frameIndex)
-    local row = Assets.EGG_ROWS[species] or Assets.EGG_ROWS.mystery
     local col = ((frameIndex - 1) % 4)
+    if Assets.IsStorybookEnabled() then
+        local sb = Assets.STORYBOOK_EGGS[species]
+        if sb and sb.texture then
+            local cols = sb.cols or 4
+            local rows = sb.rows or 1
+            local row = sb.row or 0
+            local cellW = sb.cellWidth or 128
+            local cellH = sb.cellHeight or 128
+            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
+            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, false)
+            return sb.texture, u1, u2, v1, v2, "LINEAR"
+        end
+    end
+    local row = Assets.EGG_ROWS[species] or Assets.EGG_ROWS.mystery
     local u1 = col / 4
     local u2 = (col + 1) / 4
     local rowCount = Assets.EGG_ROW_COUNT or 32
     local v1 = row / rowCount
     local v2 = (row + 1) / rowCount
-    return Assets.TEXTURES.eggs, u1, u2, v1, v2
+    return Assets.TEXTURES.eggs, u1, u2, v1, v2, "NEAREST"
 end
 
----Returns texture path and UV texcoords for a baby or adult pet frame (1..4).
+---Returns texture path, UV texcoords, and filter mode for a baby or adult pet frame (1..4).
 ---@param species AzerotchiSpeciesId
 ---@param stage "baby"|"adult"
 ---@param animRow AzerotchiAnimRow
@@ -651,23 +737,36 @@ end
 ---@return number u2
 ---@return number v1
 ---@return number v2
+---@return AzerotchiFilterMode filter
 function Assets.GetPetTexCoords(species, stage, animRow, frameIndex, flipX)
-    local tex = Assets.TEXTURES.pets[species] or Assets.TEXTURES.pets.gryphon
     local row = Assets.ANIM_ROWS[animRow] or 0
     local colBase = (stage == "adult") and 4 or 0
     local col = colBase + ((frameIndex - 1) % 4)
+    if Assets.IsStorybookEnabled() then
+        local sb = Assets.STORYBOOK_PETS[species]
+        if sb and sb.texture then
+            local cols = sb.cols or 8
+            local rows = sb.rows or 20
+            local cellW = sb.cellWidth or 128
+            local cellH = sb.cellHeight or 128
+            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
+            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, flipX)
+            return sb.texture, u1, u2, v1, v2, "LINEAR"
+        end
+    end
+    local tex = Assets.TEXTURES.pets[species] or Assets.TEXTURES.pets.gryphon
     local u1 = col / 8
     local u2 = (col + 1) / 8
     local rowCount = Assets.ANIM_ROW_COUNT or 32
     local v1 = row / rowCount
     local v2 = (row + 1) / rowCount
     if flipX then
-        return tex, u2, u1, v1, v2
+        return tex, u2, u1, v1, v2, "NEAREST"
     end
-    return tex, u1, u2, v1, v2
+    return tex, u1, u2, v1, v2, "NEAREST"
 end
 
----Returns texture path and UV texcoords for a 32x32 reaction overlay icon.
+---Returns texture path, UV texcoords, and filter mode for a reaction overlay icon.
 ---@param overlayId AzerotchiOverlayId
 ---@param flipX? boolean
 ---@return string? texture
@@ -675,10 +774,26 @@ end
 ---@return number u2
 ---@return number v1
 ---@return number v2
+---@return AzerotchiFilterMode filter
 function Assets.GetOverlayTexCoords(overlayId, flipX)
+    if Assets.IsStorybookEnabled() then
+        local sb = Assets.STORYBOOK_OVERLAYS[overlayId]
+        if sb and sb.texture then
+            local cols = sb.cols or 4
+            local rows = sb.rows or 16
+            local idx = sb.cell or 0
+            local col = idx % cols
+            local row = math.floor(idx / cols)
+            local cellW = sb.cellWidth or 64
+            local cellH = sb.cellHeight or 64
+            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
+            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, flipX)
+            return sb.texture, u1, u2, v1, v2, "LINEAR"
+        end
+    end
     local idx = Assets.OVERLAY_CELLS[overlayId]
     if idx == nil then
-        return nil, 0, 1, 0, 1
+        return nil, 0, 1, 0, 1, "NEAREST"
     end
     local col = idx % 4
     local row = math.floor(idx / 4)
@@ -687,7 +802,7 @@ function Assets.GetOverlayTexCoords(overlayId, flipX)
     if flipX then
         u1, u2 = u2, u1
     end
-    return Assets.TEXTURES.overlays, u1, u2, row / 16, (row + 1) / 16
+    return Assets.TEXTURES.overlays, u1, u2, row / 16, (row + 1) / 16, "NEAREST"
 end
 
 ---@param glyphId AzerotchiShellButtonGlyph
@@ -718,16 +833,35 @@ function Assets.GetTumbleOverlayForBackdrop(backdropId)
     return "tumbleweed"
 end
 
----Returns texture path and UV texcoords for a 128x128 zone backdrop.
+---Returns texture path, UV texcoords, and filter mode for a zone backdrop.
 ---@param backdropId AzerotchiBackdropId
 ---@return string texture
 ---@return number u1
 ---@return number u2
 ---@return number v1
 ---@return number v2
+---@return AzerotchiFilterMode filter
 function Assets.GetBackdropTexCoords(backdropId)
+    if Assets.IsStorybookEnabled() then
+        local sb = Assets.STORYBOOK_BACKDROPS[backdropId]
+        if sb and sb.texture then
+            if sb.u1 ~= nil and sb.u2 ~= nil and sb.v1 ~= nil and sb.v2 ~= nil then
+                return sb.texture, sb.u1, sb.u2, sb.v1, sb.v2, "LINEAR"
+            end
+            local cols = sb.cols or 1
+            local rows = sb.rows or 1
+            local col = sb.col or 0
+            local row = sb.row or 0
+            local texW = sb.texWidth or (cols * 256)
+            local texH = sb.texHeight or (rows * 256)
+            local defaultGutter = (cols == 1 and rows == 1) and 0.5 or 2
+            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or defaultGutter
+            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, texW, texH, gutter, false)
+            return sb.texture, u1, u2, v1, v2, "LINEAR"
+        end
+    end
     local cell = Assets.BACKDROP_CELLS[backdropId] or Assets.BACKDROP_CELLS.forest
-    return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 4, (cell.row + 1) / 4
+    return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 4, (cell.row + 1) / 4, "NEAREST"
 end
 
 ---Returns texture path and UV texcoords for a 32x32 wearable cosmetic (cosmetics.tga or starter combat gear in overlays.tga).
@@ -776,14 +910,30 @@ local DANCE_HEAD_OFFSETS = {
 }
 
 ---Returns the per-frame baked head displacement (dy, dx in 64x64 shell px, Y-up)
----for a sprite animation row so worn headwear tracks the head smoothly on every frame (#371, #380).
+---for a sprite animation row so worn headwear tracks the head smoothly on every frame (#371, #380, #461).
 ---@param animRow? AzerotchiAnimRow
 ---@param frameIndex? integer
 ---@param speciesId? AzerotchiEggChoice
+---@param stage? AzerotchiStage
 ---@return number dy
 ---@return number dx
-function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, speciesId)
+function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, speciesId, stage)
     local f = frameIndex or 1
+    if Assets.IsStorybookEnabled() and speciesId and speciesId ~= "mystery" then
+        ---@cast speciesId AzerotchiSpeciesId
+        local sb = Assets.STORYBOOK_PETS[speciesId]
+        if sb and type(sb.frameHeadBob) == "table" and animRow then
+            local stKey = (stage == "baby") and "baby" or "adult"
+            local bobRoot = sb.frameHeadBob[stKey] or sb.frameHeadBob
+            local rowTbl = type(bobRoot) == "table" and bobRoot[animRow] or nil
+            if type(rowTbl) == "table" then
+                local entry = rowTbl[((f - 1) % 4) + 1]
+                if type(entry) == "table" then
+                    return entry[1] or 0, entry[2] or 0
+                end
+            end
+        end
+    end
     if animRow == "idle" or animRow == "spirit" then
         return (f == 2 or f == 3) and 2 or 0, 0
     elseif animRow == "idle_look" then
@@ -833,6 +983,12 @@ end
 ---@type table<string, { dx: number, dy: number, scale: number }>
 local wornHeadAnchorCache = {}
 
+function Assets.ClearAnchorCache()
+    for k in pairs(wornHeadAnchorCache) do
+        wornHeadAnchorCache[k] = nil
+    end
+end
+
 ---@param stage? AzerotchiStage
 ---@param animRow? AzerotchiAnimRow
 ---@param speciesId? AzerotchiEggChoice
@@ -843,7 +999,13 @@ function Assets.GetWornHeadAnchor(stage, animRow, speciesId)
     if animRow == "sleep" or animRow == "walk_side" or animRow == "sit_side" or animRow == "work_side" or animRow == "fly_side" then
         poseKey = animRow
     end
-    local cacheKey = stKey .. ":" .. poseKey .. ":" .. (speciesId or "")
+    local sbEntry = nil
+    if Assets.IsStorybookEnabled() and speciesId and speciesId ~= "mystery" then
+        ---@cast speciesId AzerotchiSpeciesId
+        sbEntry = Assets.STORYBOOK_PETS[speciesId]
+    end
+    local styleTag = sbEntry and "sb" or "px"
+    local cacheKey = styleTag .. ":" .. stKey .. ":" .. poseKey .. ":" .. (speciesId or "")
     local cached = wornHeadAnchorCache[cacheKey]
     if cached then
         return cached
@@ -854,10 +1016,27 @@ function Assets.GetWornHeadAnchor(stage, animRow, speciesId)
     local dy = base.dy
     local scale = base.scale
 
-    if speciesId and ns.Species and ns.Species.Get then
+    local custom = nil
+    local isAbsolute = false
+    if sbEntry then
+        local stageCustom = sbEntry.stageHeadAnchor and sbEntry.stageHeadAnchor[stKey]
+            and (sbEntry.stageHeadAnchor[stKey][poseKey] or sbEntry.stageHeadAnchor[stKey].front) or nil
+        custom = stageCustom or (sbEntry.headAnchor and (sbEntry.headAnchor[poseKey] or sbEntry.headAnchor.front)) or nil
+        if custom and (custom.absolute == true or sbEntry.absoluteAnchors == true) then
+            isAbsolute = true
+        end
+    end
+    if not custom and speciesId and ns.Species and ns.Species.Get then
         local sp = ns.Species.Get(speciesId)
-        local custom = sp and sp.headAnchor and (sp.headAnchor[poseKey] or sp.headAnchor.front) or nil
-        if custom then
+        custom = sp and sp.headAnchor and (sp.headAnchor[poseKey] or sp.headAnchor.front) or nil
+    end
+
+    if custom then
+        if isAbsolute then
+            dx = custom.dx or 0
+            dy = custom.dy or 0
+            scale = custom.scale or base.scale
+        else
             dx = dx + (custom.dx or 0)
             dy = dy + (custom.dy or 0)
             if custom.scale then
@@ -879,20 +1058,41 @@ end
 ---@return number u2
 ---@return number v1
 ---@return number v2
+---@return AzerotchiFilterMode filter
 function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
     local def = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(cosmeticId) or nil
     if not def then
-        return nil, 0, 1, 0, 1
+        return nil, 0, 1, 0, 1, "NEAREST"
     end
     if def.shellFinishId then
         local sf = Assets.GetShellFinishDef(def.shellFinishId)
-        return sf.texture, 0, 1, 0, 1
+        return sf.texture, 0, 1, 0, 1, "LINEAR"
+    end
+    if Assets.IsStorybookEnabled() and cosmeticId then
+        local sb = Assets.STORYBOOK_COSMETICS[cosmeticId]
+        if sb and sb.texture then
+            local cols = sb.cols or 4
+            local rows = sb.rows or 16
+            local idx = sb.cell or 0
+            if isSideOrView == "back" then
+                idx = (type(sb.backCell) == "number") and sb.backCell or idx
+            elseif isSideOrView == true or isSideOrView == "side" then
+                idx = (type(sb.sideCell) == "number") and sb.sideCell or idx
+            end
+            local col = idx % cols
+            local row = math.floor(idx / cols)
+            local cellW = sb.cellWidth or 64
+            local cellH = sb.cellHeight or 64
+            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
+            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, flipX)
+            return sb.texture, u1, u2, v1, v2, "LINEAR"
+        end
     end
     if def.overlayId then
         return Assets.GetOverlayTexCoords(def.overlayId, flipX)
     end
     if type(def.cell) ~= "number" then
-        return nil, 0, 1, 0, 1
+        return nil, 0, 1, 0, 1, "NEAREST"
     end
     local idx = def.cell
     if isSideOrView == "back" then
@@ -915,7 +1115,7 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
     if flipX then
         u1, u2 = u2, u1
     end
-    return Assets.TEXTURES.cosmetics, u1, u2, row / 16, (row + 1) / 16
+    return Assets.TEXTURES.cosmetics, u1, u2, row / 16, (row + 1) / 16, "NEAREST"
 end
 
 -- Dedicated 1024x512 (16 cols x 8 rows of 64x64) bespoke pixel-art icon atlas for achievement-only milestones (#451).
@@ -1117,8 +1317,21 @@ function Assets.GetShellFinishDef(finishId)
     return SHELL_FINISH_BY_ID.bronze
 end
 
----Returns texture path and 1:1 square-pixel UV coords for the dedicated 224x64 Daycare playpen meadow.
----@return string texture, number u1, number u2, number v1, number v2
+---Returns texture path, UV coords, and filter mode for the dedicated Daycare playpen meadow.
+---@return string texture, number u1, number u2, number v1, number v2, AzerotchiFilterMode filter
 function Assets.GetDaycarePlaypenTexCoords()
-    return TEX_ROOT .. "daycare_playpen.tga", 0, 224 / 256, 0, 1
+    if Assets.IsStorybookEnabled() then
+        local sb = Assets.STORYBOOK_DAYCARE_PLAYPEN
+        if sb and sb.texture then
+            if sb.u1 ~= nil and sb.u2 ~= nil and sb.v1 ~= nil and sb.v2 ~= nil then
+                return sb.texture, sb.u1, sb.u2, sb.v1, sb.v2, "LINEAR"
+            end
+            local texW = sb.texWidth or 512
+            local texH = sb.texHeight or 128
+            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 0.5
+            local u1, u2, v1, v2 = computeCellUVs(0, 0, 1, 1, texW, texH, gutter, false)
+            return sb.texture, u1, u2, v1, v2, "LINEAR"
+        end
+    end
+    return TEX_ROOT .. "daycare_playpen.tga", 0, 224 / 256, 0, 1, "NEAREST"
 end

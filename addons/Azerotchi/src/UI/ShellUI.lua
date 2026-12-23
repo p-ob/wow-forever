@@ -158,8 +158,8 @@ local function applyDisplayedBackdrop(wantBg, animate)
         and shellFrame:IsShown()
 
     if shouldFade and fadeTex and prevBg then
-        local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetBackdropTexCoords(prevBg)
-        fadeTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+        local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetBackdropTexCoords(prevBg)
+        fadeTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
         fadeTex:SetTexCoord(pu1, pu2, pv1, pv2)
         if fadeTex.SetVertexColor then
             if ns.Environment and ns.Environment.GetBackdropAtmosphere then
@@ -182,16 +182,21 @@ local function applyDisplayedBackdrop(wantBg, animate)
     end
 
     displayedBackdrop = wantBg
-    local tex, u1, u2, v1, v2 = ns.Assets.GetBackdropTexCoords(wantBg)
-    screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+    local tex, u1, u2, v1, v2, bFilter = ns.Assets.GetBackdropTexCoords(wantBg)
+    screenBgTex:SetTexture(tex, "CLAMP", "CLAMP", bFilter or "NEAREST")
     screenBgTex:SetTexCoord(u1, u2, v1, v2)
     applyDayNightLighting(wantBg)
 end
 
+local displayedBackdropArtStyle = nil
+
 local function syncDisplayedBackdrop(snap)
     local wantBg = resolveDisplayedBackdrop(snap)
-    if screenBgTex and (wantBg ~= displayedBackdrop or (backdropFade and backdropFade.pendingBg ~= nil)) then
-        applyDisplayedBackdrop(wantBg, true)
+    local curStyle = (ns.Assets and ns.Assets.GetArtStyle) and ns.Assets.GetArtStyle() or "pixel"
+    if screenBgTex and (wantBg ~= displayedBackdrop or curStyle ~= displayedBackdropArtStyle or (backdropFade and backdropFade.pendingBg ~= nil)) then
+        local styleChanged = (curStyle ~= displayedBackdropArtStyle)
+        displayedBackdropArtStyle = curStyle
+        applyDisplayedBackdrop(wantBg, not styleChanged)
     end
 end
 
@@ -773,9 +778,9 @@ local function buildBadgeFrame()
     badgeIconTex = f:CreateTexture(nil, "ARTWORK")
     badgeIconTex:SetSize(24, 24)
     badgeIconTex:SetPoint("LEFT", f, "LEFT", 7, 0)
-    local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("badge_egg")
+    local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords("badge_egg")
     if oTex then
-        badgeIconTex:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
+        badgeIconTex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
         badgeIconTex:SetTexCoord(ou1, ou2, ov1, ov2)
     end
 
@@ -975,9 +980,9 @@ local function buildShellFrame()
 
     powerLogoTex = screen:CreateTexture(nil, "OVERLAY", nil, 7)
     powerLogoTex:SetSize(34, 34)
-    local logoTex, lu1, lu2, lv1, lv2 = ns.Assets.GetOverlayTexCoords("badge_egg")
+    local logoTex, lu1, lu2, lv1, lv2, lFilter = ns.Assets.GetOverlayTexCoords("badge_egg")
     if logoTex then
-        powerLogoTex:SetTexture(logoTex, "CLAMP", "CLAMP", "NEAREST")
+        powerLogoTex:SetTexture(logoTex, "CLAMP", "CLAMP", lFilter or "NEAREST")
         powerLogoTex:SetTexCoord(lu1, lu2, lv1, lv2)
     end
     powerLogoTex:SetPoint("CENTER", screen, "CENTER", 0, 32)
@@ -993,9 +998,9 @@ local function buildShellFrame()
 
     tumbleweedTex = screen:CreateTexture(nil, "ARTWORK")
     tumbleweedTex:SetSize(22, 22)
-    local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords("tumbleweed")
+    local twTex, twu1, twu2, twv1, twv2, twFilter = ns.Assets.GetOverlayTexCoords("tumbleweed")
     if twTex then
-        tumbleweedTex:SetTexture(twTex, "CLAMP", "CLAMP", "NEAREST")
+        tumbleweedTex:SetTexture(twTex, "CLAMP", "CLAMP", twFilter or "NEAREST")
         tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)
     end
     tumbleweedTex:SetPoint("CENTER", screen, "CENTER", -46, -16)
@@ -1154,11 +1159,11 @@ local function buildShellFrame()
                 or "tumbleweed"
             local rotStep = math.floor(tumbleClock * 6) % 4
             if tumbleId ~= lastTumbleId or rotStep ~= lastTumbleRot then
-                local twTex, twu1, twu2, twv1, twv2 = ns.Assets.GetOverlayTexCoords(tumbleId)
+                local twTex, twu1, twu2, twv1, twv2, twFilter = ns.Assets.GetOverlayTexCoords(tumbleId)
                 if twTex then
                     if twTex ~= lastTumbleTex then
                         lastTumbleTex = twTex
-                        tumbleweedTex:SetTexture(twTex, "CLAMP", "CLAMP", "NEAREST")
+                        tumbleweedTex:SetTexture(twTex, "CLAMP", "CLAMP", twFilter or "NEAREST")
                     end
                     if rotStep == 0 then
                         tumbleweedTex:SetTexCoord(twu1, twu2, twv1, twv2)
@@ -1337,9 +1342,9 @@ local function buildShellFrame()
                 if overlayTex and overlayTex.SetAlpha then overlayTex:SetAlpha(1) end
             else
                 local pFrame = (math.floor(shellPortal.elapsed * 10) % 2 == 0) and "portal_1" or "portal_2"
-                local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
+                local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords(pFrame)
                 if pTex then
-                    portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                    portalTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
                     portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
                 end
                 local scaleFrac = (t < 0.22) and (t / 0.22) or ((t > 0.74) and ((1 - t) / 0.26) or 1.0)
@@ -1738,9 +1743,9 @@ function ShellUI.PlayPortalEffect(direction)
         elapsed = 0,
         duration = PORTAL_DURATION,
     }
-    local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords("portal_1")
+    local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords("portal_1")
     if pTex then
-        portalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+        portalTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
         portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
     end
     portalTex:SetSize(24, 24)
@@ -1895,12 +1900,13 @@ function ShellUI.Refresh()
         if nameText then nameText:SetText("") end
         if badgeLabel then badgeLabel:SetText("Adopt an Egg") end
         if badgeIconTex then
-            local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords("badge_egg")
+            local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords("badge_egg")
             if oTex then
-                badgeIconTex:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
+                badgeIconTex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
                 badgeIconTex:SetTexCoord(ou1, ou2, ov1, ov2)
             end
         end
+        syncDisplayedBackdrop(nil)
         if growthBarFill then
             growthBarFill:SetWidth(1)
             growthBarFill:Hide()
@@ -2016,15 +2022,15 @@ function ShellUI.Refresh()
     end
     if badgeIconTex then
         if pet.stage == "egg" then
-            local eTex, eu1, eu2, ev1, ev2 = ns.Assets.GetEggTexCoords(pet.species, 1)
-            badgeIconTex:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+            local eTex, eu1, eu2, ev1, ev2, eFilter = ns.Assets.GetEggTexCoords(pet.species, 1)
+            badgeIconTex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "NEAREST")
             badgeIconTex:SetTexCoord(eu1, eu2, ev1, ev2)
         else
             local sp = (pet.species == "mystery") and "gryphon" or pet.species
             ---@cast sp AzerotchiSpeciesId
             local st = (pet.stage == "adult") and "adult" or "baby"
-            local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
-            badgeIconTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+            local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
+            badgeIconTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
             badgeIconTex:SetTexCoord(pu1, pu2, pv1, pv2)
         end
     end

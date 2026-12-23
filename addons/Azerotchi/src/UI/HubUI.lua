@@ -193,9 +193,9 @@ local function createVerticalIconTab(parent, td, index)
             icon:SetTexture(sf.texture, "CLAMP", "CLAMP", "LINEAR")
         end
     elseif td.iconKind == "overlay" and td.iconId and ns.Assets and ns.Assets.GetOverlayTexCoords then
-        local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(td.iconId)
+        local tex, u1, u2, v1, v2, oFilter = ns.Assets.GetOverlayTexCoords(td.iconId)
         if tex then
-            icon:SetTexture(tex, "CLAMP", "CLAMP", "NEAREST")
+            icon:SetTexture(tex, "CLAMP", "CLAMP", oFilter or "NEAREST")
             icon:SetTexCoord(u1, u2, v1, v2)
         end
     end
@@ -352,6 +352,19 @@ function HubUI.Refresh()
         return
     end
     syncHeaderSubtitle()
+    if ns.Assets and ns.Assets.GetOverlayTexCoords then
+        for i = 1, #TABS do
+            local td = TABS[i]
+            local btn = tabButtons[td.id]
+            if td.iconKind == "overlay" and td.iconId and btn and btn._icon then
+                local tex, u1, u2, v1, v2, oFilter = ns.Assets.GetOverlayTexCoords(td.iconId)
+                if tex then
+                    btn._icon:SetTexture(tex, "CLAMP", "CLAMP", oFilter or "NEAREST")
+                    btn._icon:SetTexCoord(u1, u2, v1, v2)
+                end
+            end
+        end
+    end
     local mod = getTabModule(activeTab)
     if mod and mod.Refresh then
         mod.Refresh()

@@ -314,15 +314,15 @@ function JournalUI.Refresh()
 
     if petIcon then
         if pet.stage == "egg" then
-            local eTex, u1, u2, v1, v2 = ns.Assets.GetEggTexCoords(pet.species, 1)
-            petIcon:SetTexture(eTex, "CLAMP", "CLAMP", "NEAREST")
+            local eTex, u1, u2, v1, v2, eFilter = ns.Assets.GetEggTexCoords(pet.species, 1)
+            petIcon:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "NEAREST")
             petIcon:SetTexCoord(u1, u2, v1, v2)
         else
             local sp = (pet.species == "mystery") and "gryphon" or pet.species
             ---@cast sp AzerotchiSpeciesId
             local st = (pet.stage == "adult") and "adult" or "baby"
-            local pTex, u1, u2, v1, v2 = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
-            petIcon:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+            local pTex, u1, u2, v1, v2, pFilter = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
+            petIcon:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
             petIcon:SetTexCoord(u1, u2, v1, v2)
         end
         petIcon:Show()
