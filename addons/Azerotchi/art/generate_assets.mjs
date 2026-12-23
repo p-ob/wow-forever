@@ -2139,6 +2139,25 @@ function buildOverlays() {
     sheet.blit(t, (61 % 4) * 32, Math.floor(61 / 4) * 32);
   }
 
+  // 62: lock_closed (Closed brass padlock for locked hidden milestones in MilestonesUI)
+  cell(62, (t) => {
+    // Steel U-shackle closed into lock body
+    t.rect(10, 6, 12, 2, hex("#c8d4e6"));
+    t.rect(11, 5, 10, 1, hex("#e2eaf5"));
+    t.rect(9, 7, 3, 8, hex("#9aa8be"));
+    t.rect(10, 7, 1, 8, hex("#dce5f2"));
+    t.rect(20, 7, 3, 8, hex("#9aa8be"));
+    t.rect(21, 7, 1, 8, hex("#dce5f2"));
+    // Brass padlock body with bevel & dark bronze outline
+    t.rect(7, 14, 18, 13, hex("#4a3010"));
+    t.rect(8, 15, 16, 11, hex("#c9972c"));
+    t.rect(9, 16, 14, 9, hex("#e8b83a"));
+    t.rect(10, 16, 12, 2, hex("#ffe07a"));
+    // Keyhole
+    t.rect(14, 18, 4, 3, hex("#3a220a"));
+    t.rect(15, 21, 2, 3, hex("#3a220a"));
+  });
+
   return sheet;
 }
 

@@ -100,9 +100,16 @@ local function showRowTooltip(entry)
     local rar = getDefRarity(def)
 
     GameTooltip:SetOwner(entry.btn, "ANCHOR_RIGHT")
+    if def.hidden and not unlocked then
+        GameTooltip:SetText("Hidden Milestone", rar.r, rar.g, rar.b)
+        GameTooltip:AddLine(rar.name, 0.96, 0.84, 0.52, true)
+        GameTooltip:AddLine("This milestone is hidden. Keep playing to unlock.", 0.82, 0.80, 0.86, true)
+        GameTooltip:Show()
+        return
+    end
+
     GameTooltip:SetText(def.name, rar.r, rar.g, rar.b)
-    local secretTag = def.hidden and "Secret • " or ""
-    GameTooltip:AddLine(secretTag .. rar.name .. " • " .. def.category, 0.96, 0.84, 0.52, true)
+    GameTooltip:AddLine(rar.name .. " • " .. def.category, 0.96, 0.84, 0.52, true)
     GameTooltip:AddLine(def.desc, 0.9, 0.9, 0.9, true)
     if def.cosmetic then
         local rewardKind = (def.cosmetic.slot == "shell") and "Shell Finish" or "Wardrobe Cosmetic"
@@ -385,21 +392,41 @@ function MilestonesUI.Refresh()
     end
 
     filteredList = {}
+    local sortMeta = {}
     local catalog = (ns.Milestones and ns.Milestones.CATALOG) or {}
     for i = 1, #catalog do
         local def = catalog[i]
         local unlocked = ns.Store.IsMilestoneUnlocked(def.id)
-        if unlocked or not def.hidden then
-            local passStatus = (statusFilter == "all")
-                or (statusFilter == "unlocked" and unlocked)
-                or (statusFilter == "in_progress" and not unlocked)
-            local rar = getDefRarity(def)
-            local passRarity = (rarityFilter == "all") or (rar.id == rarityFilter)
-            if passStatus and passRarity then
-                filteredList[#filteredList + 1] = def
-            end
+        local passStatus = (statusFilter == "all")
+            or (statusFilter == "unlocked" and unlocked)
+            or (statusFilter == "in_progress" and not unlocked)
+        local rar = getDefRarity(def)
+        local passRarity = (rarityFilter == "all") or (rar.id == rarityFilter)
+        if passStatus and passRarity then
+            local rec = unlocked and ns.Store.GetMilestoneRecord(def.id) or nil
+            local unlockedAt = (type(rec) == "table" and tonumber(rec.unlockedAt)) or 0
+            sortMeta[def] = {
+                bucket = unlocked and 1 or (def.hidden and 3 or 2),
+                rank = rar.rank or 0,
+                unlockedAt = unlockedAt,
+                idx = i,
+            }
+            filteredList[#filteredList + 1] = def
         end
     end
+    table.sort(filteredList, function(a, b)
+        local ma, mb = sortMeta[a], sortMeta[b]
+        if ma.bucket ~= mb.bucket then
+            return ma.bucket < mb.bucket
+        end
+        if ma.rank ~= mb.rank then
+            return ma.rank < mb.rank
+        end
+        if ma.unlockedAt ~= mb.unlockedAt then
+            return ma.unlockedAt > mb.unlockedAt
+        end
+        return ma.idx < mb.idx
+    end)
 
     local total = #filteredList
     local maxOffset = math.max(0, total - VISIBLE_ROWS)
@@ -442,13 +469,28 @@ function MilestonesUI.Refresh()
             end
             local rewardTag = (#rewardBits > 0) and (" • " .. table.concat(rewardBits, " • ")) or ""
 
-            if unlocked then
+            if def.hidden and not unlocked then
+                local lockTex, lu1, lu2, lv1, lv2 = ns.Assets.GetOverlayTexCoords("lock_closed")
+                if lockTex then
+                    entry.icon:SetTexture(lockTex, "CLAMP", "CLAMP", "NEAREST")
+                    entry.icon:SetTexCoord(lu1, lu2, lv1, lv2)
+                end
+                if entry.icon.SetVertexColor then entry.icon:SetVertexColor(0.84, 0.82, 0.88, 1) end
+                entry.icon:SetAlpha(0.88)
+                entry.iconSocketBorder:SetColorTexture(rar.r * 0.65, rar.g * 0.65, rar.b * 0.65, 0.82)
+                entry.nameFS:SetText("|c" .. mutedRarityHex(rar) .. "Hidden Milestone|r")
+                entry.subFS:SetText("|c" .. mutedRarityHex(rar) .. rar.name .. "|r • |cff8a8296This milestone is hidden. Keep playing to unlock.|r")
+                entry.statusFS:SetText("|cff8a8296Hidden|r")
+                entry.barFill:SetSize(1, 7)
+                entry.barFill:SetColorTexture(rar.r * 0.35, rar.g * 0.35, rar.b * 0.35, 0.35)
+                ns.ThemeUI.SetCardFill(entry.bg, P.cardBg[1], P.cardBg[2], P.cardBg[3], 0.72)
+                entry.border:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.70)
+            elseif unlocked then
                 if entry.icon.SetVertexColor then entry.icon:SetVertexColor(1, 1, 1, 1) end
                 entry.icon:SetAlpha(1.0)
                 entry.iconSocketBorder:SetColorTexture(rar.r, rar.g, rar.b, 0.95)
                 entry.nameFS:SetText("|c" .. rar.hex .. def.name .. "|r")
-                local secretBit = def.hidden and " • |cffc8a6ffSecret|r" or ""
-                entry.subFS:SetText("|cffb8a484" .. rar.name .. " • " .. def.category .. "|r" .. secretBit .. rewardTag)
+                entry.subFS:SetText("|cffb8a484" .. rar.name .. " • " .. def.category .. "|r" .. rewardTag)
                 entry.statusFS:SetText("|cff6ee87aEarned|r")
                 entry.barFill:SetSize(math.max(2, math.floor(entry.barMaxW * ratio + 0.5)), 7)
                 entry.barFill:SetColorTexture(rar.r, rar.g, rar.b, 0.95)
@@ -475,6 +517,21 @@ function MilestonesUI.Refresh()
 
     if updateScrollThumb then
         updateScrollThumb(total, VISIBLE_ROWS, scrollOffset)
+    end
+
+    -- Rebuild or hide any active tooltip owned by a row whose milestone changed after re-sorting/filtering
+    if GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown() then
+        for i = 1, VISIBLE_ROWS do
+            local entry = rows[i]
+            if entry and entry.btn and GameTooltip.IsOwned and GameTooltip:IsOwned(entry.btn) then
+                if entry.def then
+                    showRowTooltip(entry)
+                else
+                    GameTooltip:Hide()
+                end
+                break
+            end
+        end
     end
 end
 
