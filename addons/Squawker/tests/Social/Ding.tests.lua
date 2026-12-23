@@ -152,5 +152,105 @@ return function(T)
                 T.assertNil(noticesAfter[2].classToken, "rejected invalid classToken from peer payload")
             end,
         },
+        {
+            name = "Deduplicates companion normal-chat Ding echoes when a matching Ding card is present",
+            fn = function()
+                local env = setupEnv()
+                local ns = env.ns
+
+                T.assertEqual(ns.Ding.ParseNormalChatLevel("Ding! Level 18 in The Barrens!"), 18, "parses level with zone")
+                T.assertEqual(ns.Ding.ParseNormalChatLevel("Ding! Level 60!"), 60, "parses level without zone")
+                T.assertNil(ns.Ding.ParseNormalChatLevel("Ding! Level 18, come help with RFC!"), "ignores custom chat text")
+                T.assertNil(ns.Ding.ParseNormalChatLevel("Gratz on Ding! Level 18!"), "ignores gratz replies")
+
+                -- Build index from both explicit level (guild notice) and dingId-only (backfilled party ding)
+                _G.GetNormalizedRealmName = function() return "Camelot" end
+                local cards = {
+                    {
+                        kind = "ding",
+                        t = 1700000100,
+                        senderKey = "Longbottom Pipeweed",
+                        level = 18,
+                        dingId = "ding:longbottompipeweed:18:28333335",
+                    },
+                    {
+                        chatType = "Ding",
+                        t = 1700000200,
+                        senderKey = "Alice-Camelot",
+                        dingId = "ding:alice:60:28333336",
+                    },
+                    {
+                        kind = "motd",
+                        t = 1700000100,
+                        senderKey = "Longbottom Pipeweed",
+                        m = "Welcome!",
+                    },
+                }
+
+                local idx = ns.Ding.BuildEchoIndex(cards, function(c)
+                    return c.kind == "ding" or c.chatType == "Ding"
+                end)
+                T.assertNotNil(idx, "built echo index from ding cards")
+
+                -- Exact timestamp, before card, and after card within 15s window
+                T.assertTrue(
+                    ns.Ding.IsDuplicateNormalChat(idx, "Longbottom Pipeweed", 1700000100, "Ding! Level 18 in The Barrens!"),
+                    "matches same-second normal chat ding with surname"
+                )
+                T.assertTrue(
+                    ns.Ding.IsDuplicateNormalChat(idx, "Longbottom Pipeweed-Camelot", 1700000095, "Ding! Level 18 in The Barrens!"),
+                    "matches normal chat arriving before deferred comm card on local realm"
+                )
+                T.assertTrue(
+                    ns.Ding.IsDuplicateNormalChat(idx, "Alice", 1700000210, "Ding! Level 60!"),
+                    "matches backfilled ding card via dingId level fallback on local realm"
+                )
+
+                -- Different realm with the same character name must NOT be conflated
+                T.assertFalse(
+                    ns.Ding.IsDuplicateNormalChat(idx, "Alice-OtherRealm", 1700000200, "Ding! Level 60!"),
+                    "does not suppress same-name player from another realm"
+                )
+
+                -- Non-matching cases stay visible
+                T.assertFalse(
+                    ns.Ding.IsDuplicateNormalChat(idx, "Longbottom Pipeweed", 1700000120, "Ding! Level 18 in The Barrens!"),
+                    "does not suppress outside 15s window"
+                )
+                T.assertFalse(
+                    ns.Ding.IsDuplicateNormalChat(idx, "Longbottom Pipeweed", 1700000100, "Ding! Level 19 in The Barrens!"),
+                    "does not suppress different level"
+                )
+                T.assertFalse(
+                    ns.Ding.IsDuplicateNormalChat(idx, "Bob", 1700000100, "Ding! Level 18 in The Barrens!"),
+                    "does not suppress different player"
+                )
+                T.assertFalse(
+                    ns.Ding.IsDuplicateNormalChat(idx, "Longbottom Pipeweed", 1700000100, "kk"),
+                    "does not suppress normal chat messages"
+                )
+                T.assertFalse(
+                    ns.Ding.IsDuplicateNormalChat(nil, "Longbottom Pipeweed", 1700000100, "Ding! Level 18 in The Barrens!"),
+                    "does not suppress when no ding cards exist"
+                )
+
+                -- Post-filter helper only suppresses echoes whose card survived into the final rendered rows
+                local renderedWithCard = {
+                    { timestamp = 1700000100, senderKey = "Longbottom Pipeweed-Camelot", rawText = "Longbottom Pipeweed reached Level 18 in The Barrens!", dingId = "ding:longbottompipeweed:18:28333335" },
+                    { timestamp = 1700000100, senderKey = "Longbottom Pipeweed-Camelot", rawText = "Ding! Level 18 in The Barrens!" },
+                    { timestamp = 1700000102, senderKey = "Alice-OtherRealm", rawText = "Ding! Level 18 in The Barrens!" },
+                }
+                ns.Ding.FilterDuplicateNormalChatRows(renderedWithCard)
+                T.assertEqual(#renderedWithCard, 2, "removed duplicate echo while keeping Ding card and other player's line")
+                T.assertEqual(renderedWithCard[1].dingId, "ding:longbottompipeweed:18:28333335", "kept Ding card")
+                T.assertEqual(renderedWithCard[2].senderKey, "Alice-OtherRealm", "kept unrelated player's ding")
+
+                local renderedWithoutCard = {
+                    { timestamp = 1700000100, senderKey = "Longbottom Pipeweed-Camelot", rawText = "Ding! Level 18 in The Barrens!" },
+                }
+                ns.Ding.FilterDuplicateNormalChatRows(renderedWithoutCard)
+                T.assertEqual(#renderedWithoutCard, 1, "kept echo when its Ding card did not survive search/render limit")
+            end,
+        },
     })
 end

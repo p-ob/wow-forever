@@ -811,8 +811,8 @@ function SettingsWindow.Open()
     local blizzSettings = _G["Settings"]
     if state.categoryID and type(blizzSettings) == "table" and type(blizzSettings.OpenToCategory) == "function" then
         opened = pcall(blizzSettings.OpenToCategory, state.categoryID) and true or false
-    elseif state.panel and type(_G.InterfaceOptionsFrame_OpenToCategory) == "function" then
-        opened = pcall(_G.InterfaceOptionsFrame_OpenToCategory, state.panel) and true or false
+    elseif state.panel and type(_G["InterfaceOptionsFrame_OpenToCategory"]) == "function" then
+        opened = pcall(_G["InterfaceOptionsFrame_OpenToCategory"], state.panel) and true or false
     end
 
     if mw and mw.SetSuppressEscCollapse then
@@ -922,10 +922,10 @@ local function registerCanvasCategories()
             end
             state.registered = true
         end
-    elseif type(_G.InterfaceOptions_AddCategory) == "function" then
-        pcall(_G.InterfaceOptions_AddCategory, state.panel)
+    elseif type(_G["InterfaceOptions_AddCategory"]) == "function" then
+        pcall(_G["InterfaceOptions_AddCategory"], state.panel)
         for i = 1, #state.subPages do
-            pcall(_G.InterfaceOptions_AddCategory, state.subPages[i].panel)
+            pcall(_G["InterfaceOptions_AddCategory"], state.subPages[i].panel)
         end
         state.registered = true
     end

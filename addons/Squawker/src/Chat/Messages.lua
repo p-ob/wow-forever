@@ -2305,6 +2305,10 @@ function ChatUI.RenderActiveConversation()
             end
         end
 
+        if ns.Ding and ns.Ding.FilterDuplicateNormalChatRows then
+            ns.Ding.FilterDuplicateNormalChatRows(rendered)
+        end
+
         local emptyMsg = party.active
             and "No messages in this party yet.\nType below to chat with your group!"
             or "No messages match your filter in this archived party."
@@ -2927,6 +2931,9 @@ function ChatUI.RenderActiveConversation()
                 }
             end
             tailMergeFormatted(feedItems, notices, MAX_RENDERED_MESSAGES, formatFeedEntry, formatGuildNotice, rendered)
+            if ns.Ding and ns.Ding.FilterDuplicateNormalChatRows then
+                ns.Ding.FilterDuplicateNormalChatRows(rendered)
+            end
         else
             local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
             for i = feedStart, #feedItems do

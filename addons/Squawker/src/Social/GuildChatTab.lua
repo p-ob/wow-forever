@@ -889,6 +889,9 @@ function GuildChatTab.Refresh(guildRoster)
         while #lines > MAX_RENDERED_LINES do
             table.remove(lines, 1)
         end
+        if ns.Ding and ns.Ding.FilterDuplicateNormalChatRows then
+            ns.Ding.FilterDuplicateNormalChatRows(lines)
+        end
     end
 
     prunePendingGuildSends()
