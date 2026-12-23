@@ -5,11 +5,11 @@ local loadAzerotchi = Helper.loadAzerotchi
 return function(T)
     T.suite("Azerotchi Species & Mystery Resolution", {
         {
-            name = "registers all 15 WoW: Forever species (11 starters + 4 boss companions) in deterministic order",
+            name = "registers all 16 WoW: Forever species (11 starters + 4 boss + 1 social) in deterministic order",
             fn = function()
                 local ns = loadAzerotchi()
                 local all = ns.Species.GetAll()
-                T.assertEqual(#all, 15, "15 companion species (9 race-matched + 2 neutral + 4 boss companions)")
+                T.assertEqual(#all, 16, "16 companion species (9 race-matched + 2 neutral + 4 boss + 1 social)")
                 T.assertEqual(all[1].id, "gryphon", "gryphon first")
                 T.assertEqual(all[2].id, "ram", "ram second")
                 T.assertEqual(all[3].id, "moonkin", "moonkin third")
@@ -25,6 +25,7 @@ return function(T)
                 T.assertEqual(all[13].id, "corehound", "corehound thirteenth")
                 T.assertEqual(all[14].id, "onyxian", "onyxian fourteenth")
                 T.assertEqual(all[15].id, "firelord", "firelord fifteenth")
+                T.assertEqual(all[16].id, "pug", "pug sixteenth")
                 for i = 1, #all do
                     local sp = all[i]
                     T.assertTrue(ns.Species.IsValid(sp.id), sp.id .. " valid")
@@ -171,6 +172,28 @@ return function(T)
                 -- Gotta Hatch 'Em All targets the 9 playable-race starter species
                 local menagerieDef = ns.Milestones.Get("full_menagerie")
                 T.assertEqual(menagerieDef and menagerieDef.target, 9, "full_menagerie targets 9 starter species")
+            end,
+        },
+        {
+            name = "locks Perky Pug until social_butterfly is unlocked and provides dance/egg UVs (#440)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 15000 })
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("pug"), "Perky Pug starts locked")
+                local blocked, err = ns.Store.AdoptEgg("pug", "Biscuit", 15000)
+                T.assertEqual(blocked, nil, "cannot adopt locked Perky Pug")
+                T.assertEqual(err, "species_locked", "Perky Pug rejection reason is species_locked")
+
+                local starter = ns.Store.AdoptEgg("gryphon", "Pip", 15005)
+                ns.Store.UnlockMilestone("social_butterfly", starter, 15010)
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("pug"), "social_butterfly unlocks Perky Pug")
+
+                local pug = ns.Store.AdoptEgg("pug", "Biscuit", 15015)
+                T.assertNotNil(pug, "can adopt Perky Pug once unlocked")
+                T.assertEqual(pug.species, "pug", "adopted pet species is pug")
+
+                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY("dance", 2, "pug")
+                T.assertEqual(dy, 6, "pug dance frame 2 head bob dy")
+                T.assertEqual(dx, -2, "pug dance frame 2 head bob dx")
             end,
         },
     })
@@ -596,17 +619,21 @@ return function(T)
             fn = function()
                 local ns = loadAzerotchi()
 
-                -- Egg coords: mystery is row 5 (of 16), frame 2 is col 1 (of 4)
+                -- Egg coords: mystery is row 5 (of 32), frame 2 is col 1 (of 4)
                 local eTex, eu1, eu2, ev1, ev2 = ns.Assets.GetEggTexCoords("mystery", 2)
                 T.assertEqual(eTex, ns.Assets.TEXTURES.eggs, "uses eggs texture")
                 T.assertEqual(eu1, 0.25, "egg u1")
                 T.assertEqual(eu2, 0.50, "egg u2")
-                T.assertEqual(ev1, 5 / 16, "egg v1")
-                T.assertEqual(ev2, 6 / 16, "egg v2")
+                T.assertEqual(ev1, 5 / 32, "egg v1")
+                T.assertEqual(ev2, 6 / 32, "egg v2")
 
                 local _, _, _, gv1, gv2 = ns.Assets.GetEggTexCoords("galestrider", 4)
-                T.assertEqual(gv1, 11 / 16, "galestrider egg v1")
-                T.assertEqual(gv2, 12 / 16, "galestrider egg v2")
+                T.assertEqual(gv1, 11 / 32, "galestrider egg v1")
+                T.assertEqual(gv2, 12 / 32, "galestrider egg v2")
+
+                local _, _, _, pv1, pv2 = ns.Assets.GetEggTexCoords("pug", 1)
+                T.assertEqual(pv1, 16 / 32, "pug egg v1")
+                T.assertEqual(pv2, 17 / 32, "pug egg v2")
 
                 -- Baby vs Adult pet coords + flipX mirroring
                 local bTex, bu1, bu2, bv1, bv2 = ns.Assets.GetPetTexCoords("murloc", "baby", "happy", 1, false)

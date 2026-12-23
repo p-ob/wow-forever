@@ -28,6 +28,8 @@ Species.ORDER = {
     "corehound",
     "onyxian",
     "firelord",
+    -- Unlockable Social Companion Species (#440 / #309)
+    "pug",
 }
 
 ---@type table<AzerotchiSpeciesId, AzerotchiSpecies>
@@ -204,6 +206,20 @@ Species.LIST = {
         unlockHint = "Defeat Ragnaros in Molten Core",
         danceMotion = "swirl",
         danceFps = 7,
+    },
+    pug = {
+        id = "pug",
+        name = "Perky Pug",
+        eggName = "Collared Pug Egg",
+        faction = nil,
+        races = {},
+        flavor = "Cheerful party pup who loves making new friends.",
+        rarity = RARITY.RARE,
+        unlockMilestoneId = MILESTONE_ID.SOCIAL_BUTTERFLY,
+        unlockHint = "Complete 5 companion playdates (Social Butterfly)",
+        voiceSpecies = "wolf",
+        danceMotion = "hop",
+        danceFps = 8,
     },
 }
 
