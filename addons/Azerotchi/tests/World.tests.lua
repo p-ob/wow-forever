@@ -2009,7 +2009,7 @@ return function(T)
                 T.assertEqual(#ns.Milestones.CATALOG, 100, "100 total milestones registered (82 visible + 18 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 82, "initial visible milestone total excludes 18 locked hidden secrets")
+                T.assertEqual(tCount, 100, "total milestone count includes all 100 milestones (including locked hidden placeholders)")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -3072,7 +3072,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(99)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 78, "MilestonesUI scrolls cleanly through 84 visible milestones (82 + 2 discovered secrets - 6 = 78)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 94, "MilestonesUI scrolls cleanly through all 100 milestones (100 - 6 = 94)")
 
                 ns.MilestonesUI.Toggle()
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
@@ -3135,17 +3135,38 @@ return function(T)
                 local pet = ns.Store.AdoptEgg("gryphon", "Pip", 1000)
                 pet.stage = "baby"
 
-                -- Locked hidden milestones are excluded from total count and concealed in MilestonesUI
+                -- Locked hidden milestones appear in MilestonesUI as masked padlock placeholders with rarity intact
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 82, "locked hidden milestones do not inflate total count")
+                T.assertEqual(t0, 100, "total milestone count includes locked hidden milestones")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
                 local mf = _G.AzerotchiMilestonesFrame
-                -- Only 1 non-hidden Poor milestone (are_we_there_yet) should be visible while the 4 hidden Poor ones are locked
-                T.assertEqual(mf._rows[1].def.id, "are_we_there_yet", "only visible Poor milestone shown before secrets are discovered")
-                T.assertEqual(mf._rows[2].def, nil, "locked hidden Poor milestones are concealed in MilestonesUI")
+                -- Locked hidden Poor milestones (starting with personal_space) render as masked padlock placeholders with rarity intact
+                T.assertNotNil(mf._rows[1].def, "locked hidden Poor milestone renders in MilestonesUI as a locked placeholder")
+                T.assertEqual(mf._rows[1].def.id, "personal_space", "first Poor milestone in catalog is personal_space")
+                T.assertTrue(mf._rows[1].def.hidden == true, "row 1 is a locked hidden Poor milestone")
+                T.assertTrue(string.find(mf._rows[1].nameFS.text or "", "Hidden Milestone", 1, true) ~= nil, "locked hidden row masks milestone name")
+                T.assertTrue(string.find(mf._rows[1].subFS.text or "", "Poor", 1, true) ~= nil, "locked hidden row still renders rarity")
+                T.assertTrue(string.find(mf._rows[1].subFS.text or "", "This milestone is hidden. Keep playing to unlock.", 1, true) ~= nil, "locked hidden row shows boilerplate hidden message")
+                T.assertTrue(string.find(mf._rows[1].statusFS.text or "", "Hidden", 1, true) ~= nil, "locked hidden row masks progress counter")
+
+                -- Hovering a locked hidden row shows a spoiler-free tooltip with rarity intact
+                local tipLines = {}
+                _G.GameTooltip = {
+                    SetOwner = function() end,
+                    SetText = function(_, txt) tipLines[#tipLines + 1] = txt end,
+                    AddLine = function(_, txt) tipLines[#tipLines + 1] = txt end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+                mf._rows[1].btn.scripts.OnEnter(mf._rows[1].btn)
+                T.assertEqual(tipLines[1], "Hidden Milestone", "locked hidden tooltip masks title")
+                T.assertEqual(tipLines[2], "Poor", "locked hidden tooltip displays rarity without category or Secret label")
+                T.assertEqual(tipLines[3], "This milestone is hidden. Keep playing to unlock.", "locked hidden tooltip shows boilerplate without progress or description")
+                T.assertEqual(#tipLines, 3, "locked hidden tooltip emits no spoiler lines")
+                _G.GameTooltip = nil
 
                 -- Discovering Frequent Flyer via real PollMovement glide landings (5th landing unlocks with numeric timestamp)
                 ns.Hooks.ResetStateForTest()
@@ -3170,29 +3191,43 @@ return function(T)
                 local ffRec = ns.Store.GetMilestoneRecord("frequent_flyer")
                 T.assertEqual(ffRec and ffRec.unlockedAt, 1155, "Frequent Flyer records exact numeric landing timestamp")
                 local u1, t1 = ns.Store.GetUnlockedMilestoneCount()
-                T.assertEqual(t1, t0 + 1, "discovering a hidden milestone increments visible total by 1")
+                T.assertEqual(t1, t0, "total milestone count stays 100 when discovering a hidden milestone")
                 T.assertTrue(u1 >= 1, "unlocked count increments")
 
                 local mLog = ns.Store.GetLog(pet, "milestone")
-                local sawSecretLog = false
+                local sawEarnedLog = false
                 for i = 1, #mLog do
-                    if string.find(mLog[i].text or "", "Discovered Secret", 1, true) then
-                        sawSecretLog = true
+                    if string.find(mLog[i].text or "", "Earned Milestone:", 1, true)
+                        and string.find(mLog[i].text or "", "Frequent Flyer", 1, true) then
+                        sawEarnedLog = true
                         break
                     end
                 end
-                T.assertTrue(sawSecretLog, "Pet Journal logs Secret milestone discovery")
+                T.assertTrue(sawEarnedLog, "Pet Journal logs unlocked hidden milestone as a normal earned milestone")
 
-                -- Discovering a hidden Poor milestone immediately refreshes the already-open MilestonesUI without re-filtering
+                -- Discovering a hidden Poor milestone immediately reveals its name in the open MilestonesUI
+                -- without a Secret tag and sorts it to the top (achieved before locked)
                 ns.Events.Emit("OnAnnoyed", pet, "Too many pokes", 1200)
-                T.assertNotNil(mf._rows[2].def, "discovered hidden Poor milestone live-refreshes into open MilestonesUI")
-                local foundSecretTag = false
-                for r = 1, 2 do
-                    if mf._rows[r].def and mf._rows[r].def.id == "personal_space" then
-                        foundSecretTag = string.find(mf._rows[r].subFS.text or "", "Secret", 1, true) ~= nil
-                    end
-                end
-                T.assertTrue(foundSecretTag, "discovered hidden milestone displays Secret tag in MilestonesUI")
+                T.assertEqual(mf._rows[1].def and mf._rows[1].def.id, "personal_space", "discovered hidden milestone sorts to top of Poor list")
+                T.assertTrue(string.find(mf._rows[1].nameFS.text or "", "Personal Space", 1, true) ~= nil, "discovered hidden milestone live-reveals its real name in MilestonesUI")
+                T.assertTrue(string.find(mf._rows[1].subFS.text or "", "Secret", 1, true) == nil, "discovered hidden milestone omits Secret tag once earned")
+
+                -- Verify sort order: achieved top -> rarity desc -> achievement date desc -> locked bottom (rarity desc)
+                ns.Store.UnlockMilestone("ding_10", pet, 1500)        -- Common (rank 2), earlier
+                ns.Store.UnlockMilestone("first_nap", pet, 1600)      -- Common (rank 2), later
+                ns.Store.UnlockMilestone("ding_60", pet, 1400)        -- Epic (rank 5)
+                ns.MilestonesUI.SetRarityFilter("all")
+                ns.MilestonesUI.SetStatusFilter("all")
+                ns.MilestonesUI.SetScrollOffset(0)
+                T.assertEqual(mf._rows[1].def.id, "ding_60", "highest rarity achieved (Epic) sorts first")
+                T.assertEqual(mf._rows[2].def.id, "frequent_flyer", "next highest rarity achieved (Uncommon) sorts second")
+                T.assertEqual(mf._rows[3].def.id, "first_nap", "more recently achieved Common sorts before older Common")
+                T.assertEqual(mf._rows[4].def.id, "ding_10", "older achieved Common sorts after newer Common")
+                T.assertEqual(mf._rows[5].def.id, "first_hatch", "earliest achieved Common sorts last among Commons")
+                T.assertEqual(mf._rows[6].def.id, "personal_space", "achieved Poor sorts after achieved Common and before locked")
+                ns.MilestonesUI.SetScrollOffset(1)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked(mf._rows[6].def.id), "locked milestones begin after all achieved milestones")
+                T.assertEqual(ns.Milestones.GetRarityDef(mf._rows[6].def).id, "legendary", "locked milestones sort highest rarity (Legendary) first")
 
                 -- Night-time eating unlocks Midnight Snack
                 local origDayNight = ns.Environment.GetDayNightState

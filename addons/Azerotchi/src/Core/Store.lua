@@ -1207,18 +1207,13 @@ end
 function Store.GetUnlockedMilestoneCount()
     local catalog = (ns.Milestones and ns.Milestones.CATALOG) or {}
     local unlocked = 0
-    local total = 0
     for i = 1, #catalog do
         local def = catalog[i]
-        local isUnlocked = Store.IsMilestoneUnlocked(def.id)
-        if isUnlocked then
+        if Store.IsMilestoneUnlocked(def.id) then
             unlocked = unlocked + 1
-            total = total + 1
-        elseif not def.hidden then
-            total = total + 1
         end
     end
-    return unlocked, total
+    return unlocked, #catalog
 end
 
 ---@param pet? AzerotchiPet

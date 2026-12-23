@@ -1573,25 +1573,22 @@ local function tryAward(milestoneDef, pet, now)
             rewardParts[#rewardParts + 1] = "|c" .. rar.hex .. rewardSpecies.name .. "|r in Adoption"
         end
         local rewardSummary = (#rewardParts > 0) and table.concat(rewardParts, " and ") or nil
-        local secretPrefix = milestoneDef.hidden and "Secret " or ""
-        local logVerb = milestoneDef.hidden and "Discovered " or "Earned "
         local bang = (milestoneDef.name:sub(-1) == "!") and "" or "!"
         ns.Store.AddLog(
             pet,
             LOG_CAT.MILESTONE,
-            logVerb .. secretPrefix .. "Milestone: " .. coloredName .. bang,
+            "Earned Milestone: " .. coloredName .. bang,
             rewardSummary and ("Unlocked " .. rewardSummary) or milestoneDef.desc,
             ts
         )
         if newlyForAccount then
-            local verb = milestoneDef.hidden and "discovered" or "unlocked"
             if rewardSummary then
                 ns.Print(
-                    secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. bang .. " Unlocked "
+                    rar.name .. " milestone unlocked: " .. coloredName .. bang .. " Unlocked "
                         .. rewardSummary .. "."
                 )
             else
-                ns.Print(secretPrefix .. rar.name .. " milestone " .. verb .. ": " .. coloredName .. "!")
+                ns.Print(rar.name .. " milestone unlocked: " .. coloredName .. bang)
             end
             if ns.Sound then
                 ns.Sound.Play("fanfare", { milestone = true, now = ts })
