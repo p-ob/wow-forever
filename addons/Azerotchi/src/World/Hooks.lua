@@ -1242,6 +1242,9 @@ function Hooks.HandleEmoteToken(emoteToken, now)
         state.lastEmoteAt = ts
         adjustMood(4)
         triggerVisual("wave")
+        if ns.Playdate and ns.Playdate.WaveTarget then
+            ns.Playdate.WaveTarget(ts)
+        end
     elseif AFFECTION_EMOTE_TOKENS[token] then
         state.lastEmoteAt = ts
         adjustMood(8)

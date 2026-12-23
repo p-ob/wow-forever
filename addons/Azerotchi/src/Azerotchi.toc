@@ -40,6 +40,7 @@ World\Loadout.lua
 World\Professions.lua
 World\Hooks.lua
 World\Comm.lua
+World\Playdate.lua
 
 Commands.lua
 Init.lua

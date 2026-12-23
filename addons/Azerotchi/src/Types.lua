@@ -13,6 +13,7 @@
 ---@alias AzerotchiHolidayId "winter_veil"
 ---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
 ---@alias AzerotchiSocialMode "all"|"party"|"off"
+---@alias AzerotchiPlaydateScene "wave"|"snack"|"dance"|"campfire"
 ---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"|"power_on"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
@@ -50,7 +51,7 @@
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
 ---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnActivePetChanged"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnActivePetChanged"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnPlaydateComplete"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -156,6 +157,7 @@
 ---@field log? AzerotchiLogEntry[]
 ---@field stats? AzerotchiPetStats
 ---@field equippedCosmetic? AzerotchiCosmeticId
+---@field useCosmeticOverride? boolean
 ---@field equippedCombatCosmetic? AzerotchiCombatCosmeticChoice
 ---@field equippedShellFinish? AzerotchiShellFinishId
 
@@ -500,6 +502,7 @@ AzerotchiDB = nil
 ---@field species AzerotchiEggChoice
 ---@field stage AzerotchiStage
 ---@field equippedCosmetic? AzerotchiCosmeticId
+---@field useCosmeticOverride? boolean
 ---@field baseState AzerotchiReactionId
 ---@field activeReaction? AzerotchiReactionId
 ---@field reactionRemaining number
@@ -564,6 +567,10 @@ AzerotchiDB = nil
 ---@field IsShown fun(): boolean
 ---@field ToggleContextMenu fun(anchorFrame?: any)
 ---@field HideContextMenu fun()
+---@field StartVisitorCameo fun(cameo: AzerotchiPlaydateCameo)
+---@field StopVisitorCameo fun()
+---@field IsVisitorCameoActive fun(): boolean
+---@field RefreshPlaydatePrompt fun()
 ---@field SetRoamHidden fun(hidden: boolean)
 ---@field PlayPortalEffect fun(direction: "out"|"in")
 ---@field IsPortalActive fun(): boolean
@@ -604,6 +611,9 @@ AzerotchiDB = nil
 ---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer)
 ---@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId, persistentOnly?: boolean)
 ---@field Step fun(dt: number)
+---@field StartVisitorCameo fun(cameo: AzerotchiPlaydateCameo)
+---@field StopVisitorCameo fun()
+---@field IsVisitorCameoActive fun(): boolean
 ---@field Refresh fun()
 ---@field GetAnimator fun(): AzerotchiAnimatorInstance?
 ---@field IsPortalActive fun(): boolean
@@ -913,6 +923,50 @@ AzerotchiDB = nil
 ---@field Init fun(): boolean
 ---@field ResetStateForTest fun()
 
+---@class AzerotchiPlaydateCameo
+---@field ownerKey string
+---@field ownerName string
+---@field species AzerotchiEggChoice
+---@field unknownSpecies boolean
+---@field stage AzerotchiStage
+---@field petName string
+---@field cosmetic? string
+---@field scene AzerotchiPlaydateScene
+---@field duration number
+---@field hostReaction AzerotchiReactionId
+---@field visitorReaction AzerotchiReactionId
+---@field startedAt number
+
+---@class AzerotchiPlaydateInvite
+---@field ownerKey string
+---@field ownerName string
+---@field petName string
+---@field kind "wave"|"invite"
+---@field scene AzerotchiPlaydateScene
+---@field peer AzerotchiPeerInfo
+---@field receivedAt number
+---@field expiresAt number
+
+---@class AzerotchiPlaydateModule
+---@field INVITE_TTL_SECONDS number
+---@field ACTION_COOLDOWN_SECONDS number
+---@field JOURNAL_DEDUPE_SECONDS number
+---@field SCENES table<AzerotchiPlaydateScene, { duration: number, hostReaction: AzerotchiReactionId, visitorReaction: AzerotchiReactionId, label: string }>
+---@field CanStartPlaydate fun(): boolean
+---@field GetTargetPeer fun(now?: number): AzerotchiPeerInfo?
+---@field GetPendingInvite fun(): AzerotchiPlaydateInvite?
+---@field GetActiveCameo fun(): AzerotchiPlaydateCameo?
+---@field CancelActiveCameo fun()
+---@field DismissPendingInvite fun()
+---@field StartLocalCameo fun(peer: AzerotchiPeerInfo, scene?: AzerotchiPlaydateScene, now?: number): boolean
+---@field WavePeer fun(ownerKey: string, now?: number): boolean
+---@field WaveTarget fun(now?: number): boolean
+---@field InvitePeer fun(ownerKey: string, scene?: AzerotchiPlaydateScene, now?: number): boolean
+---@field AcceptPendingInvite fun(now?: number): boolean
+---@field OnCameoFinished fun(now?: number)
+---@field Init fun()
+---@field ResetStateForTest fun()
+
 ---@class AzerotchiNS
 ---@field C AzerotchiConstants
 ---@field Events AzerotchiEventsModule
@@ -943,6 +997,7 @@ AzerotchiDB = nil
 ---@field SettingsUI AzerotchiSettingsUIModule
 ---@field Hooks AzerotchiHooksModule
 ---@field Comm AzerotchiCommModule
+---@field Playdate AzerotchiPlaydateModule
 ---@field Commands AzerotchiCommandsModule
 ---@field Print fun(msg: string)
 ---@field RecordTickJournal fun(pet?: AzerotchiPet, result?: AzerotchiTickResult, now?: number)

@@ -47,6 +47,7 @@ C.EVENT = {
     ON_PET_EVOLVED = "OnPetEvolved",
     ON_PET_HATCHED = "OnPetHatched",
     ON_PET_RELEASED = "OnPetReleased",
+    ON_PLAYDATE_COMPLETE = "OnPlaydateComplete",
     ON_QUEST_COMPLETE = "OnQuestComplete",
     ON_REACTION = "OnReaction",
     ON_RESURRECT = "OnResurrect",
