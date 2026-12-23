@@ -190,6 +190,7 @@ return function(T)
                 local pug = ns.Store.AdoptEgg("pug", "Biscuit", 15015)
                 T.assertNotNil(pug, "can adopt Perky Pug once unlocked")
                 T.assertEqual(pug.species, "pug", "adopted pet species is pug")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath({ species = "pug", stage = "baby" }, "happy"), "pug\\voice_happy.mp3", 1, true) ~= nil, "Perky Pug resolves its own dedicated voice pack")
 
                 local dy, dx = ns.Assets.GetSpriteFrameHeadBobY("dance", 2, "pug")
                 T.assertEqual(dy, 6, "pug dance frame 2 head bob dy")
