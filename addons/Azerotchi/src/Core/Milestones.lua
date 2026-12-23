@@ -1598,6 +1598,12 @@ function Milestones.GetIconTexCoords(milestoneDef)
     if milestoneDef.rewardSpeciesId and ns.Assets.GetEggTexCoords then
         return ns.Assets.GetEggTexCoords(milestoneDef.rewardSpeciesId, 4)
     end
+    if ns.Assets.GetMilestoneIconTexCoords then
+        local mTex, mu1, mu2, mv1, mv2 = ns.Assets.GetMilestoneIconTexCoords(milestoneDef.id)
+        if mTex then
+            return mTex, mu1, mu2, mv1, mv2
+        end
+    end
     if ns.Assets.GetOverlayTexCoords then
         return ns.Assets.GetOverlayTexCoords(milestoneDef.iconOverlay or "star")
     end

@@ -16,6 +16,7 @@ Assets.TEXTURES = {
     backdrops = TEX_ROOT .. "backdrops.tga",
     overlays = TEX_ROOT .. "overlays.tga",
     cosmetics = TEX_ROOT .. "cosmetics.tga",
+    milestoneIcons = TEX_ROOT .. "milestone_icons.tga",
     eggs = TEX_ROOT .. "eggs.tga",
     pets = {
         gryphon = SPECIES_ROOT .. "gryphon\\sprite.tga",
@@ -902,6 +903,112 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
         u1, u2 = u2, u1
     end
     return Assets.TEXTURES.cosmetics, u1, u2, row / 16, (row + 1) / 16
+end
+
+-- Dedicated 512x256 (16 cols x 8 rows of 32x32) bespoke pixel-art icon atlas for achievement-only milestones (#451).
+Assets.MILESTONE_ICON_COLS = 16
+Assets.MILESTONE_ICON_ROWS = 8
+
+---@type table<string, integer>
+Assets.MILESTONE_ICON_CELLS = {
+    personal_space = 0,
+    gravity_check = 1,
+    spirit_healer = 2,
+    are_we_there_yet = 3,
+    second_breakfast = 4,
+    first_bite = 5,
+    first_boop = 6,
+    first_hatch = 7,
+    free_range = 8,
+    hearthbound = 9,
+    dance_partner = 10,
+    weather_watcher = 11,
+    night_owl = 12,
+    toasty_hatch = 13,
+    tavern_regular = 14,
+    jack_of_all_trades = 15,
+    boss_slayer = 16,
+    menagerie_keeper = 17,
+    master_of_arms = 18,
+    dungeon_master = 19,
+    grand_angler = 20,
+    azeroths_finest = 21,
+    serial_booper = 22,
+    midnight_snack = 23,
+    frequent_flyer = 24,
+    the_insane = 25,
+    full_menagerie = 26,
+    ding_10 = 27,
+    ding_20 = 28,
+    ding_30 = 29,
+    ding_40 = 30,
+    ding_50 = 31,
+    quest_novice = 32,
+    quest_journeyman = 33,
+    quest_master = 34,
+    dungeon_first = 35,
+    dungeon_veteran = 36,
+    fish_novice = 37,
+    fish_journeyman = 38,
+    craft_novice = 39,
+    craft_expert = 40,
+    gather_novice = 41,
+    gather_expert = 42,
+    first_nap = 43,
+    nap_champion = 44,
+    snack_provider = 45,
+    snack_feast = 46,
+    boop_buddy = 47,
+    boop_legend = 48,
+    boss_vancleef = 49,
+    boss_whitemane = 50,
+    boss_thermaplugg = 51,
+    boss_thaurissan = 52,
+    boss_rivendare = 53,
+    boss_hakkar = 54,
+    boss_nefarian = 55,
+    boss_cthun = 56,
+    boss_kelthuzad = 57,
+    campfire_storyteller = 58,
+    hearthstone_regular = 59,
+    sea_legs = 60,
+    social_butterfly = 61,
+    roam_explorer = 62,
+    bouncy_companion = 63,
+    bouncy_castle = 64,
+    sleepyhead = 65,
+    glider_pilot = 66,
+    under_the_sea = 67,
+    mail_call = 68,
+    window_shopper = 69,
+    spirit_regular = 70,
+    afraid_of_heights = 71,
+    over_9000 = 72,
+    first_playdate = 73,
+    long_distance_boop = 74,
+    snack_courier = 75,
+    campfire_circle = 76,
+    odd_couple = 77,
+    hitchhiker = 78,
+}
+
+---Returns texture path and UV texcoords for a bespoke 32x32 milestone icon from `milestone_icons.tga` (#451).
+---@param milestoneId? string
+---@return string? texture
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+function Assets.GetMilestoneIconTexCoords(milestoneId)
+    local idx = (type(milestoneId) == "string") and Assets.MILESTONE_ICON_CELLS[milestoneId] or nil
+    if idx == nil then
+        return nil, 0, 1, 0, 1
+    end
+    local cols = Assets.MILESTONE_ICON_COLS
+    local rows = Assets.MILESTONE_ICON_ROWS
+    local col = idx % cols
+    local row = math.floor(idx / cols)
+    return Assets.TEXTURES.milestoneIcons, col / cols, (col + 1) / cols, row / rows, (row + 1) / rows
 end
 
 -- Unlockable heirloom Shell Finishes (#321)

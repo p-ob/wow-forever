@@ -472,7 +472,7 @@ AzerotchiDB = nil
 ---@field soundCue? AzerotchiSoundCue
 
 ---@class AzerotchiAssetsModule
----@field TEXTURES { shell: string, shellRunes: string, shellButtons: string, backdrops: string, overlays: string, cosmetics: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
+---@field TEXTURES { shell: string, shellRunes: string, shellButtons: string, backdrops: string, overlays: string, cosmetics: string, milestoneIcons: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field EGG_ROW_COUNT integer
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>
 ---@field ANIM_ROW_COUNT integer
@@ -497,6 +497,10 @@ AzerotchiDB = nil
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number
 ---@field GetDaycarePlaypenTexCoords fun(): string, number, number, number, number
 ---@field GetCosmeticTexCoords fun(cosmeticId?: AzerotchiCosmeticId, isSideOrView?: boolean|"front"|"side"|"back", flipX?: boolean): string?, number, number, number, number
+---@field MILESTONE_ICON_COLS integer
+---@field MILESTONE_ICON_ROWS integer
+---@field MILESTONE_ICON_CELLS table<string, integer>
+---@field GetMilestoneIconTexCoords fun(milestoneId?: string): string?, number, number, number, number
 ---@field WORN_HEAD_ANCHORS table<"adult"|"baby", table<string, { dx: number, dy: number, scale: number }>>
 ---@field GetSpriteFrameHeadBobY fun(animRow?: AzerotchiAnimRow, frameIndex?: integer, speciesId?: AzerotchiEggChoice): number, number
 ---@field GetWornHeadAnchor fun(stage?: AzerotchiStage, animRow?: AzerotchiAnimRow, speciesId?: AzerotchiEggChoice): { dx: number, dy: number, scale: number }

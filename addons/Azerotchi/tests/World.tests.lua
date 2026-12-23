@@ -2024,7 +2024,7 @@ return function(T)
                     elseif def.rewardSpeciesId then
                         expectedTex = ns.Assets.TEXTURES.eggs
                     else
-                        expectedTex = ns.Assets.TEXTURES.overlays
+                        expectedTex = ns.Assets.TEXTURES.milestoneIcons
                     end
                     T.assertEqual(tex, expectedTex, "milestone icon points to expected atlas for " .. def.id)
                     T.assertTrue(u2 > u1 and v2 > v1, "valid UV bounds for " .. def.id)
@@ -5688,6 +5688,30 @@ return function(T)
                 _G.SetItemRef = origSetItemRef
                 _G.hooksecurefunc = origHookSecure
                 _G.GameTooltip = origTooltip
+            end,
+        },
+        {
+            name = "Every milestone in Milestones.CATALOG resolves to a unique bespoke icon (#451)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(620000)
+
+                local seenIcons = {}
+                local bespokeCount = 0
+                for i = 1, #ns.Milestones.CATALOG do
+                    local def = ns.Milestones.CATALOG[i]
+                    local tex, u1, u2, v1, v2 = ns.Milestones.GetIconTexCoords(def)
+                    T.assertNotNil(tex, "milestone '" .. def.id .. "' resolves a texture")
+                    T.assertTrue(u1 >= 0 and u2 <= 1 and u1 < u2, "milestone '" .. def.id .. "' has valid U range")
+                    T.assertTrue(v1 >= 0 and v2 <= 1 and v1 < v2, "milestone '" .. def.id .. "' has valid V range")
+                    local key = string.format("%s:%.6f:%.6f:%.6f:%.6f", tex, u1, u2, v1, v2)
+                    T.assertEqual(seenIcons[key], nil, "milestone '" .. def.id .. "' has a unique icon (duplicate of " .. tostring(seenIcons[key]) .. ")")
+                    seenIcons[key] = def.id
+                    if tex == ns.Assets.TEXTURES.milestoneIcons then
+                        bespokeCount = bespokeCount + 1
+                    end
+                end
+                T.assertEqual(bespokeCount, 79, "all 79 achievement-only milestones use dedicated milestone_icons.tga cells")
             end,
         },
     })

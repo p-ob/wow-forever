@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { buildMilestoneIcons } from "./generate_milestone_icons.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEX_DIR = path.resolve(__dirname, "..", "src", "Textures");
@@ -5734,6 +5735,9 @@ save("overlays.tga", overlays);
 
 const cosmetics = buildCosmetics();
 save("cosmetics.tga", cosmetics);
+
+const milestoneIcons = buildMilestoneIcons();
+save("milestone_icons.tga", milestoneIcons);
 
 const eggs = buildEggs();
 save("eggs.tga", eggs);
