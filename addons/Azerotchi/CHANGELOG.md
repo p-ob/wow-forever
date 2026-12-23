@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 - **Companion Teleportation Animation (#455):** Added a dedicated `"teleport"` reaction that triggers when casting or channeling Mage *Teleport:* / *Portal:* spells, Druid *Teleport: Moonglade*, or Engineering teleporters (*Ultrasafe Transporter*, *Dimensional Ripper*) — swirling the companion (or egg) with an arcane violet tint, spinning `portal_1` / `portal_2` vortex, pulsing arcane-violet shell flank runes, a subtle portal audio cue, and a playful portal arrival pop-in & wave after zoning (with full `castGUID` / `spellID` interrupt, combat, death, and 12.0 secret-value guards).
 - **Unique Bespoke Icon for Every Milestone (#451):** Added a dedicated `1024×512` (`64×64` per cell) pixel-art icon atlas (`Textures/milestone_icons.tga`, built from master sheets via `art/process_milestone_icons.ps1`) giving all 79 achievement-only milestones their own bespoke Warcraft-themed icon (individual Classic bosses like VanCleef, Whitemane, Thermaplugg, Thaurissan, Rivendare, Hakkar, Nefarian, C'Thun, and Kel'Thuzad; tiered leveling/questing/fishing/crafting ladders; playful nods for *Second Breakfast*, *You Shall Not Pass!*, *There's Always a Bigger Fish*, *Gotta Hatch 'Em All*, *Make It So*, *It's Over 9,000!*, and *Don't Panic*; and cozy/social milestones), so every one of the 108 milestones now has a unique icon.
