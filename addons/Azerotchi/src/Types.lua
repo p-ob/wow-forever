@@ -96,9 +96,16 @@
 ---@field stuffed? integer
 ---@field snacks? integer
 ---@field boops? integer
+---@field naps? integer
 ---@field roams? integer
 ---@field hearths? integer
 ---@field dances? integer
+---@field jumpMimics? integer
+---@field sleeps? integer
+---@field mails? integer
+---@field shops? integer
+---@field swims? integer
+---@field combats? integer
 ---@field nightQuests? integer
 ---@field nightMeals? integer
 ---@field glides? integer
@@ -111,6 +118,15 @@
 ---@field boss_corehound? integer
 ---@field boss_onyxia? integer
 ---@field boss_ragnaros? integer
+---@field boss_vancleef? integer
+---@field boss_whitemane? integer
+---@field boss_thermaplugg? integer
+---@field boss_thaurissan? integer
+---@field boss_rivendare? integer
+---@field boss_hakkar? integer
+---@field boss_nefarian? integer
+---@field boss_cthun? integer
+---@field boss_kelthuzad? integer
 
 ---@class AzerotchiPet
 ---@field id string
