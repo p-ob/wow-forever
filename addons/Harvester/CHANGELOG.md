@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
-- Disabled Harvester proximity alerts and proximity visit tracking while the player is flying on a flight path (`UnitOnTaxi`), dismissing any active proximity ring and resuming automatically upon landing.
+- Disabled Harvester proximity alerts, live soft-interact callouts/chimes, and proximity visit tracking while the player is flying (`UnitOnTaxi`, `IsFlying`, or lacking full control) or a ghost, dismissing any active proximity ring or soft-interact banner on transition and delaying the background proximity ticker briefly after `PLAYER_ENTERING_WORLD` so mid-flight `/reload`s cannot fire stale pings.
 - Set `SoftTargetIconInteract = 0` while Gather Vision is enabled (restoring the player's previous value on disable/logout) so distant NPCs do not show extra chat-bubble/hearthstone soft-interact icons while `SoftTargetIconGameObject = 1` keeps gathering nodes highlighted.
 - Disabled Harvester proximity alerts and proximity visit tracking while the player is a ghost (corpse-running after death), dismissing any active proximity ring and resuming automatically upon resurrecting.
 - Tightened the default node deduplication radius from 15 yd to 6 yd (with SavedVariables migration for existing profiles) and matched against the nearest node within range so closely-spaced spawns are recorded as separate nodes (#168).

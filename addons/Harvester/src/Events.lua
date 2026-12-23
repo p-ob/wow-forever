@@ -77,6 +77,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.Pins.Init()
         hookTooltip()
+        if ns.Vision and ns.Vision.OnEnteringWorld then
+            ns.Vision.OnEnteringWorld()
+        end
         ns.RefreshAll()
     elseif event == "SKILL_LINES_CHANGED" or event == "MINIMAP_UPDATE_TRACKING" then
         ns.Pins.RefreshAll()
