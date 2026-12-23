@@ -1,0 +1,56 @@
+{
+  "species": "gryphon",
+  "locomotion": "quadruped",
+  "adultSheet": "gryphon_adult_rig.png",
+  "babySheet": "gryphon_baby_rig.png",
+  "grid": {
+    "cols": 3,
+    "rows": 3,
+    "insetPx": 6
+  },
+  "cells": {
+    "HeadNeutral": [0, 0],
+    "HeadHappy":   [1, 0],
+    "HeadBlink":   [2, 0],
+    "Torso":       [0, 1],
+    "WingR":       [1, 1],
+    "BackBody":    [2, 1],
+    "SideBody":    [0, 2],
+    "SideLeg":     [1, 2],
+    "HeadGrumpy":  [2, 2]
+  },
+  "babyGeometry": {
+    "scale": 0.86,
+    "headW": 58,
+    "headH": 54,
+    "torsoW": 50,
+    "torsoH": 46,
+    "wingW": 38,
+    "wingH": 30,
+    "sideBodyW": 80,
+    "sideBodyH": 60,
+    "legW": 18,
+    "legH": 22,
+    "neckOffsetY": 37,
+    "crownOffsetY": 32,
+    "sideCrownNormX": 0.21,
+    "sideCrownNormY": -0.47
+  },
+  "adultGeometry": {
+    "scale": 1.0,
+    "headW": 54,
+    "headH": 52,
+    "torsoW": 54,
+    "torsoH": 50,
+    "wingW": 46,
+    "wingH": 36,
+    "sideBodyW": 88,
+    "sideBodyH": 62,
+    "legW": 19,
+    "legH": 26,
+    "neckOffsetY": 40,
+    "crownOffsetY": 33,
+    "sideCrownNormX": 0.21,
+    "sideCrownNormY": -0.47
+  }
+}

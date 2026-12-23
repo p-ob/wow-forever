@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Storybook Art Vertical Slice — Stormwind Gryphon, Elwynn/Inn Backdrops & Cosmetics (Phase 1B, #461):** Added the first live Storybook art vertical slice (opt-in via **Options → Art Style → Storybook**): complete 20-row Baby & Adult **Stormwind Gryphon** (`Species/gryphon/sprite_storybook.tga`, baked from modular `#FF00FF` rigs with exact per-stage/pose headwear anchors), **Elwynn Forest** (`forest`) and **Tavern Hearth** (`inn`) Vibrant Lineless Cozy Gouache backdrops (`Textures/backdrops_storybook.tga`), and **Mini Conqueror's Crown** (`dungeon_crown`) + **Cozy Tavern Scarf** (`tavern_scarf`) across front, side, and back views (`Textures/cosmetics_storybook.tga`).
 - **Storybook Art Style Scaffolding & Cutout Sheet Baker (Phase 1A, #461):** Added the `artStyle` setting (`"pixel" | "storybook"`, defaulting to `"pixel"` while in progress) with a 2-pill **Art Style** selector (`Classic Pixel` / `Storybook`) in Options that live-refreshes open Azerotchi frames; added per-asset `Assets.STORYBOOK_*` registries with bleed-free `"LINEAR"` UV gutter insets, Storybook head-anchor / frame-bob lookups, and seamless per-asset `"NEAREST"` pixel fallback across `Animator` and all UI texture consumers; and added the deterministic 20-row 2D cutout sprite sheet baker (`art/bake_storybook_sheet.ps1`) with `#FF00FF` chroma-key extraction, transparent cell gutters, RLE Type-10 `.tga` encoding, and per-frame headwear anchor generation.
 
 ## [0.2.0] - 2026-12-23

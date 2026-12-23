@@ -1151,9 +1151,12 @@ return function(T)
                 local bgTex, _, _, _, _, bgFilter = ns.Assets.GetBackdropTexCoords("forest")
                 T.assertEqual(bgTex, ns.Assets.STORYBOOK_BACKDROPS.forest.texture, "migrated forest uses Storybook backdrop")
                 T.assertEqual(bgFilter, "LINEAR", "migrated forest uses LINEAR filter")
-                local fbBgTex, _, _, _, _, fbBgFilter = ns.Assets.GetBackdropTexCoords("inn")
-                T.assertEqual(fbBgTex, ns.Assets.TEXTURES.backdrops, "unmigrated inn falls back to pixel backdrops")
-                T.assertEqual(fbBgFilter, "NEAREST", "unmigrated inn falls back to NEAREST filter")
+                local innTex, _, _, _, _, innFilter = ns.Assets.GetBackdropTexCoords("inn")
+                T.assertEqual(innTex, ns.Assets.STORYBOOK_BACKDROPS.inn.texture, "migrated inn uses Storybook backdrop")
+                T.assertEqual(innFilter, "LINEAR", "migrated inn uses LINEAR filter")
+                local fbBgTex, _, _, _, _, fbBgFilter = ns.Assets.GetBackdropTexCoords("snow")
+                T.assertEqual(fbBgTex, ns.Assets.TEXTURES.backdrops, "unmigrated snow falls back to pixel backdrops")
+                T.assertEqual(fbBgFilter, "NEAREST", "unmigrated snow falls back to NEAREST filter")
 
                 local cosTex, _, _, _, _, cosFilter = ns.Assets.GetCosmeticTexCoords("dungeon_crown", "side", false)
                 T.assertEqual(cosTex, ns.Assets.STORYBOOK_COSMETICS.dungeon_crown.texture, "migrated cosmetic uses Storybook sheet")
@@ -1259,6 +1262,39 @@ return function(T)
 
                 T.assertEqual(wf._rotateLeftBtn._icon.texture, ns.Assets.STORYBOOK_OVERLAYS.rotate_arrow.texture, "WardrobeUI.Refresh updates static overlay icons live")
                 T.assertEqual(wf._rotateLeftBtn._icon.filterMode, "LINEAR", "WardrobeUI rotate icon switched to LINEAR")
+            end,
+        },
+        {
+            name = "Phase 1B Storybook vertical slice ships gryphon, forest/inn backdrops, and dungeon_crown/tavern_scarf out of the box (#461)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 26000 })
+                ns.Store.SetArtStyle("storybook")
+
+                -- Stormwind Gryphon Baby + Adult
+                local gTex, _, _, _, _, gFilter = ns.Assets.GetPetTexCoords("gryphon", "adult", "idle", 1, false)
+                T.assertTrue(string.find(gTex, "Species\\gryphon\\sprite_storybook.tga", 1, true) ~= nil, "gryphon resolves shipped Storybook sheet")
+                T.assertEqual(gFilter, "LINEAR", "gryphon uses LINEAR filtering")
+
+                local gBabyAnchor = ns.Assets.GetWornHeadAnchor("baby", "idle", "gryphon")
+                T.assertEqual(gBabyAnchor.dy, -7, "gryphon baby front head anchor dy")
+                local gSleepAnchor = ns.Assets.GetWornHeadAnchor("adult", "sleep", "gryphon")
+                T.assertEqual(gSleepAnchor.dy, -13, "gryphon adult sleep anchor uses absolute baked offset")
+
+                -- Elwynn Forest & Tavern Hearth backdrops
+                for _, bgId in ipairs({ "forest", "inn" }) do
+                    local bTex, _, _, _, _, bFilter = ns.Assets.GetBackdropTexCoords(bgId)
+                    T.assertTrue(string.find(bTex, "Textures\\backdrops_storybook.tga", 1, true) ~= nil, bgId .. " resolves Storybook backdrops atlas")
+                    T.assertEqual(bFilter, "LINEAR", bgId .. " uses LINEAR filtering")
+                end
+
+                -- Mini Conqueror's Crown & Cozy Tavern Scarf across front/side/back views
+                for _, cosId in ipairs({ "dungeon_crown", "tavern_scarf" }) do
+                    for _, view in ipairs({ "front", "side", "back" }) do
+                        local cTex, _, _, _, _, cFilter = ns.Assets.GetCosmeticTexCoords(cosId, view, false)
+                        T.assertTrue(string.find(cTex, "Textures\\cosmetics_storybook.tga", 1, true) ~= nil, cosId .. " (" .. view .. ") resolves Storybook cosmetics atlas")
+                        T.assertEqual(cFilter, "LINEAR", cosId .. " (" .. view .. ") uses LINEAR filtering")
+                    end
+                end
             end,
         },
     })
