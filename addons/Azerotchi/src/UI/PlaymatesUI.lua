@@ -358,7 +358,7 @@ function PlaymatesUI.InitTooltipHook()
     end
     tooltipHooked = true
 
-    local processor = _G.TooltipDataProcessor
+    local processor = _G["TooltipDataProcessor"]
     local enum = _G.Enum
     local unitType = type(enum) == "table" and type(enum.TooltipDataType) == "table" and enum.TooltipDataType.Unit or nil
     if unitType ~= nil and Safe.TryCall(

@@ -1786,8 +1786,12 @@ function Milestones.RegisterChatHyperlinks()
         if type(hooksecurefunc) == "function" and type(_G["SetItemRef"]) == "function" then
             hooksecurefunc("SetItemRef", function(linkData)
                 local milestoneId = Milestones.ParseChatLink(linkData)
-                if milestoneId and ns.MilestonesUI and ns.MilestonesUI.Show then
-                    ns.MilestonesUI.Show()
+                if milestoneId and ns.MilestonesUI then
+                    if ns.MilestonesUI.FocusMilestone then
+                        ns.MilestonesUI.FocusMilestone(milestoneId)
+                    elseif ns.MilestonesUI.Show then
+                        ns.MilestonesUI.Show()
+                    end
                 end
             end)
         end

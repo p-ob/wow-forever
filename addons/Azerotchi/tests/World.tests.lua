@@ -5620,7 +5620,40 @@ return function(T)
                 hookedSetItemRef("addon:Azerotchi:milestone:hitchhiker")
                 T.assertEqual(openedMilestones, 1, "clicking milestone link opens MilestonesUI")
 
+                -- Deep-link resets incompatible filters, scrolls directly to the milestone, and highlights its row
                 ns.MilestonesUI.Show = origShow
+                ns.MilestonesUI.Init()
+                ns.MilestonesUI.SetStatusFilter("in_progress")
+                ns.MilestonesUI.SetRarityFilter("legendary")
+                hookedSetItemRef("addon:Azerotchi:milestone:hitchhiker")
+                T.assertEqual(ns.MilestonesUI.GetStatusFilter(), "all", "deep-link resets incompatible status filter")
+                T.assertEqual(ns.MilestonesUI.GetRarityFilter(), "all", "deep-link resets incompatible rarity filter")
+                T.assertEqual(ns.MilestonesUI.GetSelectedMilestoneId(), "hitchhiker", "deep-link selects target milestone in right pane")
+                T.assertEqual(ns.MilestonesUI.GetHighlightedMilestoneId(), "hitchhiker", "deep-link highlights target milestone")
+                local mf = _G.AzerotchiMilestonesFrame
+                local foundVisibleRow = false
+                for i = 1, #mf._rows do
+                    local row = mf._rows[i]
+                    if row.def and row.def.id == "hitchhiker" and row.btn:IsShown() then
+                        foundVisibleRow = true
+                        T.assertTrue(row.focusGlow:IsShown(), "highlighted milestone row shows focusGlow")
+                    else
+                        T.assertFalse(row.focusGlow:IsShown(), "non-target rows keep focusGlow hidden")
+                    end
+                end
+                T.assertTrue(foundVisibleRow, "deep-link scrolls target milestone into the visible viewport")
+                T.assertNotNil(mf._detailPane, "two-pane MilestonesUI exposes right-hand detail pane")
+                T.assertTrue(string.find(mf._detailPane.titleFS.text or "", def.name, 1, true) ~= nil, "detail pane shows focused milestone title")
+                T.assertTrue(string.find(mf._detailPane.descFS.text or "", def.desc, 1, true) ~= nil, "detail pane shows focused milestone description")
+                T.assertTrue(mf._detailPane.earnedDateFS:IsShown(), "detail pane shows earned date for unlocked milestone")
+
+                -- Clicking another row updates the right-hand detail pane
+                if mf._rows[1] and mf._rows[1].def and mf._rows[1].def.id ~= "hitchhiker" then
+                    local clickedId = mf._rows[1].def.id
+                    mf._rows[1].btn.scripts.OnClick(mf._rows[1].btn, "LeftButton")
+                    T.assertEqual(ns.MilestonesUI.GetSelectedMilestoneId(), clickedId, "clicking a row selects it in the detail pane")
+                end
+
                 _G.DEFAULT_CHAT_FRAME = origDCF
                 _G.SetItemRef = origSetItemRef
                 _G.hooksecurefunc = origHookSecure
