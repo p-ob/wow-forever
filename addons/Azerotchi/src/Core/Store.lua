@@ -191,6 +191,7 @@ local function defaultDB()
         discoveredBackdrops = { forest = 1 },
         milestones = {},
         releasedPets = {},
+        socialPlaymates = {},
     }
 end
 
@@ -253,6 +254,9 @@ local function normalizeDB(db)
     end
     if type(db.milestones) ~= "table" then
         db.milestones = {}
+    end
+    if type(db.socialPlaymates) ~= "table" then
+        db.socialPlaymates = {}
     end
     if type(db.releasedPets) ~= "table" then
         db.releasedPets = {}
@@ -1134,6 +1138,9 @@ function Store.UnlockMilestone(milestoneId, pet, now, charKey)
     if type(db.milestones) ~= "table" then
         db.milestones = {}
     end
+    if type(db.socialPlaymates) ~= "table" then
+        db.socialPlaymates = {}
+    end
     local ts = math.floor(now or Store.Now())
     local key = charKey or pet.ownerChar or Store.GetCharKey()
     local rec = db.milestones[milestoneId]
@@ -1369,6 +1376,38 @@ function Store.SetEquippedShellFinish(finishId, pet)
     if ns.Events then ns.Events.Emit(EV.ON_COSMETIC_CHANGED, target, SLOT.SHELL, nextId) end
     if ns.ShellUI then ns.ShellUI.Refresh() end
     return true
+end
+
+---@param ownerKey? string
+---@param now? number
+---@return boolean added
+function Store.RecordSocialPlaymate(ownerKey, now)
+    if type(ownerKey) ~= "string" or ownerKey == "" then
+        return false
+    end
+    local db = Store.GetDB()
+    if type(db.socialPlaymates) ~= "table" then
+        db.socialPlaymates = {}
+    end
+    local key = string.lower(ownerKey)
+    if db.socialPlaymates[key] then
+        return false
+    end
+    db.socialPlaymates[key] = math.floor(now or Store.Now())
+    return true
+end
+
+---@return integer count
+function Store.GetUniquePlaymateCount()
+    local db = Store.GetDB()
+    if type(db.socialPlaymates) ~= "table" then
+        return 0
+    end
+    local n = 0
+    for _ in pairs(db.socialPlaymates) do
+        n = n + 1
+    end
+    return n
 end
 
 ---@param now? number

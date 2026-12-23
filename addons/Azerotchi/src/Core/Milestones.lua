@@ -1398,6 +1398,113 @@ Milestones.CATALOG = {
             return (pet and pet.growthXP) or 0
         end,
     },
+    -- =========================================================================
+    -- SOCIAL & PLAYDATES (#435 / #309 — Optional, never blocks solo 1-60)
+    -- =========================================================================
+    {
+        id = "first_playdate",
+        name = "First Playdate",
+        category = "Social",
+        rarity = "common",
+        desc = "Complete your first companion playdate.",
+        statKey = STAT.PLAYDATES,
+        target = 1,
+        iconOverlay = "wave",
+    },
+    {
+        id = MID.SOCIAL_BUTTERFLY,
+        name = "Social Butterfly",
+        category = "Social",
+        rarity = "rare",
+        desc = "Complete 5 companion playdates.",
+        statKey = STAT.PLAYDATES,
+        target = 5,
+        rewardSpeciesId = "pug",
+    },
+    {
+        id = "party_animal",
+        name = "Life of the Party",
+        category = "Social",
+        rarity = "epic",
+        desc = "Complete 25 companion playdates.",
+        statKey = STAT.PLAYDATES,
+        target = 25,
+        cosmetic = {
+            id = "festival_flower_crown",
+            name = "Festival Flower Crown",
+            slot = "casual",
+            cell = 12,
+            sideCell = 56,
+            backCell = 58,
+            overlayX = 0,
+            overlayY = 22,
+            overlaySize = 32,
+        },
+    },
+    {
+        id = "friendly_circle",
+        name = "Friendly Circle",
+        category = "Social",
+        rarity = "uncommon",
+        desc = "Share playdates, boops, or treats with 5 different Azerotchi owners.",
+        target = 5,
+        cosmetic = {
+            id = "friendship_ribbon",
+            name = "Friendship Ribbon",
+            slot = "casual",
+            cell = 13,
+            sideCell = 57,
+            backCell = 59,
+            overlayX = 0,
+            overlayY = 22,
+            overlaySize = 32,
+        },
+        evaluator = function()
+            return (ns.Store and ns.Store.GetUniquePlaymateCount) and ns.Store.GetUniquePlaymateCount() or 0
+        end,
+    },
+    {
+        id = "long_distance_boop",
+        name = "Long-Distance Boop",
+        category = "Social",
+        rarity = "common",
+        desc = "Send 10 friendly remote boops to friends' companions.",
+        statKey = STAT.SOCIAL_BOOPS_SENT,
+        target = 10,
+        iconOverlay = "heart",
+    },
+    {
+        id = "snack_courier",
+        name = "Snack Courier",
+        category = "Social",
+        rarity = "uncommon",
+        desc = "Send 10 cozy treats to friends' companions.",
+        statKey = STAT.SOCIAL_TREATS_SENT,
+        target = 10,
+        iconOverlay = "snack",
+    },
+    {
+        id = "campfire_circle",
+        name = "Campfire Circle",
+        category = "Social",
+        rarity = "rare",
+        hidden = true,
+        desc = "Share 3 campfire playdates with another Azerotchi owner.",
+        statKey = STAT.SOCIAL_CAMPFIRES,
+        target = 3,
+        iconOverlay = "campfire",
+    },
+    {
+        id = "odd_couple",
+        name = "Odd Couple",
+        category = "Social",
+        rarity = "uncommon",
+        hidden = true,
+        desc = "Complete a playdate with a companion of a different species.",
+        statKey = STAT.SOCIAL_CROSS_SPECIES,
+        target = 1,
+        iconOverlay = "sparkle",
+    },
     {
         id = "hitchhiker",
         name = "Don't Panic",
@@ -1866,5 +1973,46 @@ function Milestones.RegisterSubscribers()
         end
         local loadout = ns.Hooks and ns.Hooks.GetCombatLoadout and ns.Hooks.GetCombatLoadout() or STAT.COMBAT_TWOHAND
         bumpAndCheck(pet, loadout, 1, ts)
+    end)
+
+    E.On(EV.ON_PLAYDATE_COMPLETE, function(pet, peer, scene, ts)
+        if not pet then
+            return
+        end
+        if peer and peer.ownerKey and ns.Store and ns.Store.RecordSocialPlaymate then
+            ns.Store.RecordSocialPlaymate(peer.ownerKey, ts)
+        end
+        if scene == "campfire" and ns.Store and ns.Store.IncrementPetStat then
+            ns.Store.IncrementPetStat(pet, STAT.SOCIAL_CAMPFIRES, 1)
+        end
+        if peer and peer.species and peer.species ~= "mystery" and not peer.unknownSpecies
+            and pet.species and pet.species ~= peer.species
+            and ns.Store and ns.Store.IncrementPetStat
+        then
+            ns.Store.IncrementPetStat(pet, STAT.SOCIAL_CROSS_SPECIES, 1)
+        end
+        bumpAndCheck(pet, STAT.PLAYDATES, 1, ts)
+    end)
+
+    E.On(EV.ON_SOCIAL_BOOP_SENT, function(pet, peer, ts)
+        if peer and peer.ownerKey and ns.Store and ns.Store.RecordSocialPlaymate then
+            ns.Store.RecordSocialPlaymate(peer.ownerKey, ts)
+        end
+        if pet then
+            bumpAndCheck(pet, STAT.SOCIAL_BOOPS_SENT, 1, ts)
+        else
+            Milestones.EvaluateAll(nil, ts)
+        end
+    end)
+
+    E.On(EV.ON_SOCIAL_TREAT_SENT, function(pet, peer, ts)
+        if peer and peer.ownerKey and ns.Store and ns.Store.RecordSocialPlaymate then
+            ns.Store.RecordSocialPlaymate(peer.ownerKey, ts)
+        end
+        if pet then
+            bumpAndCheck(pet, STAT.SOCIAL_TREATS_SENT, 1, ts)
+        else
+            Milestones.EvaluateAll(nil, ts)
+        end
     end)
 end

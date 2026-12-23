@@ -5098,6 +5098,81 @@ function buildCosmetics() {
     }
   });
 
+  // 12: festival_flower_crown (Social Milestone — Lush woven vine crown with vibrant blossoms, #435)
+  cell(12, (t) => {
+    const LEAF_DK = hex("#1f6b3a");
+    const LEAF = hex("#38a856");
+    const LEAF_HI = hex("#7be082");
+    const PINK = hex("#ff6ea8");
+    const PINK_HI = hex("#ffc2dc");
+    const GOLD = hex("#ffd24d");
+    const SKY = hex("#6ed4ff");
+    const WHITE = hex("#fff7e8");
+
+    // Woven leafy circlet base
+    t.rect(6, 18, 20, 4, LEAF_DK);
+    t.rect(7, 17, 18, 3, LEAF);
+    t.rect(8, 17, 4, 2, LEAF_HI);
+    t.rect(20, 17, 4, 2, LEAF_HI);
+    // Tiny leaf tips peeking above and below
+    t.rect(5, 19, 2, 2, LEAF);
+    t.rect(25, 19, 2, 2, LEAF);
+    t.rect(12, 15, 2, 2, LEAF_HI);
+    t.rect(18, 15, 2, 2, LEAF_HI);
+
+    // 5 colorful festival blossoms across the crown
+    // Left pink rose
+    t.ellipse(8, 18, 2.5, 2.5, PINK);
+    t.set(8, 18, ...GOLD);
+    t.set(7, 17, ...PINK_HI);
+    // Mid-left sky daisy
+    t.ellipse(12, 16, 2.2, 2.2, SKY);
+    t.set(12, 16, ...WHITE);
+    // Center golden sunflower blossom
+    t.ellipse(16, 15, 2.8, 2.8, GOLD);
+    t.ellipse(16, 15, 1.3, 1.3, hex("#ff8826"));
+    t.set(15, 14, ...WHITE);
+    // Mid-right cream blossom
+    t.ellipse(20, 16, 2.2, 2.2, WHITE);
+    t.set(20, 16, ...PINK);
+    // Right pink rose
+    t.ellipse(24, 18, 2.5, 2.5, PINK);
+    t.set(24, 18, ...GOLD);
+    t.set(23, 17, ...PINK_HI);
+  });
+
+  // 13: friendship_ribbon (Social Milestone — Warm crimson-rose satin bow with golden heart clasp, #435)
+  cell(13, (t) => {
+    const RIB_DK = hex("#9e1c3b");
+    const RIB = hex("#e63963");
+    const RIB_HI = hex("#ff8fab");
+    const GOLD = hex("#ffd24d");
+    const GOLD_HI = hex("#fff5b8");
+
+    // Short flared satin ribbon tails tucked cleanly at the sides
+    t.rect(8, 19, 4, 3, RIB_DK);
+    t.rect(9, 19, 3, 2, RIB);
+    t.rect(20, 19, 4, 3, RIB_DK);
+    t.rect(20, 19, 3, 2, RIB);
+
+    // Left & right plump satin bow loops
+    t.ellipse(10, 16, 4.4, 3.3, RIB_DK);
+    t.ellipse(10, 15, 3.6, 2.5, RIB);
+    t.rect(8, 14, 3, 1, RIB_HI);
+
+    t.ellipse(22, 16, 4.4, 3.3, RIB_DK);
+    t.ellipse(22, 15, 3.6, 2.5, RIB);
+    t.rect(21, 14, 3, 1, RIB_HI);
+
+    // Center knot + gleaming gold heart clasp
+    t.rect(13, 14, 6, 5, RIB_DK);
+    t.rect(14, 15, 4, 3, GOLD);
+    t.set(14, 15, ...GOLD_HI);
+    t.set(17, 15, ...GOLD_HI);
+    t.set(15, 17, ...GOLD);
+    t.set(16, 17, ...GOLD);
+  });
+
   // -------------------------------------------------------------------------
   // Right-facing side-profile cosmetic variants (cells 32..43 = cell + 32, #356)
   // Drawn facing RIGHT; Animator flips UVs horizontally when self.facing == -1.
@@ -5491,6 +5566,76 @@ function buildCosmetics() {
     t.set(10, 10, ...FLAME);
     t.set(16, 8, ...FLAME);
     t.set(22, 10, ...FLAME);
+  });
+
+  // 56: festival_flower_crown (Side — leafy circlet & side blossoms)
+  cell(56, (t) => {
+    const LEAF_DK = hex("#1f6b3a");
+    const LEAF = hex("#38a856");
+    const LEAF_HI = hex("#7be082");
+    const PINK = hex("#ff6ea8");
+    const GOLD = hex("#ffd24d");
+    const SKY = hex("#6ed4ff");
+    const WHITE = hex("#fff7e8");
+    t.rect(7, 18, 18, 4, LEAF_DK);
+    t.rect(8, 17, 16, 3, LEAF);
+    t.rect(11, 16, 3, 2, LEAF_HI);
+    t.ellipse(10, 18, 2.4, 2.4, PINK);
+    t.set(10, 18, ...GOLD);
+    t.ellipse(16, 16, 2.6, 2.6, GOLD);
+    t.set(16, 16, ...WHITE);
+    t.ellipse(22, 17, 2.4, 2.4, SKY);
+    t.set(22, 17, ...WHITE);
+  });
+
+  // 57: friendship_ribbon (Side — satin bow perched on crown with fluttering back tail)
+  cell(57, (t) => {
+    const RIB_DK = hex("#9e1c3b");
+    const RIB = hex("#e63963");
+    const RIB_HI = hex("#ff8fab");
+    const GOLD = hex("#ffd24d");
+    // Trailing ribbon tail fluttering left
+    t.rect(6, 19, 6, 3, RIB_DK);
+    t.rect(7, 19, 5, 2, RIB);
+    // Side bow loop & knot
+    t.ellipse(15, 16, 4.2, 3.2, RIB_DK);
+    t.ellipse(15, 15, 3.4, 2.4, RIB);
+    t.rect(14, 14, 3, 1, RIB_HI);
+    t.rect(17, 15, 3, 3, GOLD);
+  });
+
+  // 58: festival_flower_crown (Back — woven vine band & back blossoms)
+  cell(58, (t) => {
+    const LEAF_DK = hex("#1f6b3a");
+    const LEAF = hex("#38a856");
+    const PINK = hex("#ff6ea8");
+    const GOLD = hex("#ffd24d");
+    const SKY = hex("#6ed4ff");
+    const WHITE = hex("#fff7e8");
+    t.rect(6, 18, 20, 4, LEAF_DK);
+    t.rect(7, 17, 18, 3, LEAF);
+    t.ellipse(10, 18, 2.2, 2.2, SKY);
+    t.set(10, 18, ...WHITE);
+    t.ellipse(16, 17, 2.4, 2.4, PINK);
+    t.set(16, 17, ...GOLD);
+    t.ellipse(22, 18, 2.2, 2.2, GOLD);
+    t.set(22, 18, ...WHITE);
+  });
+
+  // 59: friendship_ribbon (Back — satin bow & flared side tails)
+  cell(59, (t) => {
+    const RIB_DK = hex("#9e1c3b");
+    const RIB = hex("#e63963");
+    const RIB_HI = hex("#ff8fab");
+    t.rect(8, 19, 4, 3, RIB_DK);
+    t.rect(9, 19, 3, 2, RIB);
+    t.rect(20, 19, 4, 3, RIB_DK);
+    t.rect(20, 19, 3, 2, RIB);
+    t.ellipse(10, 16, 4.2, 3.2, RIB_DK);
+    t.ellipse(10, 15, 3.4, 2.4, RIB);
+    t.ellipse(22, 16, 4.2, 3.2, RIB_DK);
+    t.ellipse(22, 15, 3.4, 2.4, RIB);
+    t.rect(14, 15, 4, 3, RIB_HI);
   });
 
   return sheet;

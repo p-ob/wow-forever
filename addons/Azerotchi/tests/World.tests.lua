@@ -2006,10 +2006,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 100, "100 total milestones registered (82 visible + 18 hidden secrets)")
+                T.assertEqual(#ns.Milestones.CATALOG, 108, "108 total milestones registered (88 visible + 20 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 100, "total milestone count includes all 100 milestones (including locked hidden placeholders)")
+                T.assertEqual(tCount, 108, "total milestone count includes all 108 milestones (including locked hidden placeholders)")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -3071,8 +3071,8 @@ return function(T)
 
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
-                ns.MilestonesUI.SetScrollOffset(99)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 94, "MilestonesUI scrolls cleanly through all 100 milestones (100 - 6 = 94)")
+                ns.MilestonesUI.SetScrollOffset(999)
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 102, "MilestonesUI scrolls cleanly through all 108 milestones (108 - 6 = 102)")
 
                 ns.MilestonesUI.Toggle()
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
@@ -3138,7 +3138,7 @@ return function(T)
                 -- Locked hidden milestones appear in MilestonesUI as masked padlock placeholders with rarity intact
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 100, "total milestone count includes locked hidden milestones")
+                T.assertEqual(t0, 108, "total milestone count includes locked hidden milestones")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
@@ -5284,6 +5284,154 @@ return function(T)
                 _G.GetNumGroupMembers = nil
                 _G.UnitIsPlayer = nil
                 _G.UnitIsUnit = nil
+            end,
+        },
+        {
+            name = "Remote Boop & Send a Treat apply 0 XP, cooldowns, cozy bumps, Journal notes, and unlock social milestones & rewards (#435)",
+            fn = function()
+                local sent = {}
+                _G.C_ChatInfo = {
+                    RegisterAddonMessagePrefix = function() return true end,
+                    SendAddonMessage = function(prefix, text, channel, target)
+                        sent[#sent + 1] = { prefix = prefix, text = text, channel = channel, target = target }
+                        return true
+                    end,
+                }
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.IsInGuild = function() return true end
+                _G.GetNumGroupMembers = function() return 2 end
+
+                local ns, env = loadAzerotchi({ now = 500000 })
+                ns.Store.Init(500000)
+                ns.Comm.Init()
+                ns.Playdate.Init()
+                ns.Milestones.RegisterSubscribers()
+                ns.HubUI.Init()
+                ns.PlaymatesUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 500000)
+                pet.stage = "baby"
+                pet.growthXP = 2500
+                pet.mood = 60
+                pet.fullness = 55
+
+                -- Register an online playmate
+                local jainaHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "happy", "none", "0", "0" })
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", jainaHello, "PARTY", "Jaina-Forever", 500000, 100.0)
+
+                -- 1. PlaymatesUI exposes Boop & Treat buttons and sends packets with 30s cooldowns
+                ns.PlaymatesUI.Show()
+                local pf = _G.AzerotchiPlaymatesFrame
+                T.assertNotNil(pf._rows[1].boopBtn, "PlaymatesUI row exposes Boop button")
+                T.assertNotNil(pf._rows[1].treatBtn, "PlaymatesUI row exposes Treat button")
+
+                sent = {}
+                T.assertTrue(ns.Playdate.BoopPeer("Jaina-Forever", 500005), "first BoopPeer succeeds")
+                T.assertEqual(#sent, 1, "BOOP whisper sent")
+                local _, boopType = ns.Comm.DecodePacket(sent[1].text)
+                T.assertEqual(boopType, "BOOP", "packet type is BOOP")
+                T.assertFalse(ns.Playdate.BoopPeer("Jaina-Forever", 500010), "second BoopPeer within 30s is cooldown-blocked")
+
+                sent = {}
+                T.assertTrue(ns.Playdate.TreatPeer("Jaina-Forever", 500010), "TreatPeer uses independent cooldown from BoopPeer")
+                T.assertEqual(#sent, 1, "TREAT whisper sent")
+                local _, treatType = ns.Comm.DecodePacket(sent[1].text)
+                T.assertEqual(treatType, "TREAT", "packet type is TREAT")
+                T.assertFalse(ns.Playdate.TreatPeer("Jaina-Forever", 500020), "second TreatPeer within 30s is cooldown-blocked")
+
+                -- 2. Inbound BOOP & TREAT: 0 XP, cozy stat bump, reactions, Journal log, inbound cooldown
+                local reactions = {}
+                ns.Events.On(ns.C.EVENT.ON_REACTION, function(rid) reactions[#reactions + 1] = rid end)
+
+                local boopPkt = ns.Comm.EncodePacket("BOOP", {})
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", boopPkt, "WHISPER", "Jaina-Forever", 500050, 150.0)
+                T.assertEqual(pet.growthXP, 2500, "remote boop grants 0 XP")
+                T.assertEqual(pet.mood, 64, "remote boop adds +4 mood")
+                T.assertEqual(reactions[#reactions], "pet_boop", "remote boop triggers pet_boop reaction")
+
+                -- Duplicate inbound BOOP within 30s is ignored
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", boopPkt, "WHISPER", "Jaina-Forever", 500060, 160.0)
+                T.assertEqual(pet.mood, 64, "inbound boop cooldown blocks rapid spam")
+
+                local treatPkt = ns.Comm.EncodePacket("TREAT", {})
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", treatPkt, "WHISPER", "Jaina-Forever", 500070, 170.0)
+                T.assertEqual(pet.growthXP, 2500, "remote treat grants 0 XP")
+                T.assertEqual(pet.fullness, 60, "remote treat adds +5 fullness")
+                T.assertEqual(pet.mood, 67, "remote treat adds +3 mood")
+                T.assertEqual(reactions[#reactions], "eat", "remote treat triggers eat reaction")
+
+                -- Journal notes recorded
+                local hasBoopLog, hasTreatLog = false, false
+                for i = 1, #pet.log do
+                    if string.find(pet.log[i].text, "Booped by Jaina", 1, true) then hasBoopLog = true end
+                    if string.find(pet.log[i].text, "Treat from Jaina", 1, true) then hasTreatLog = true end
+                end
+                T.assertTrue(hasBoopLog, "inbound boop logged in Pet Journal")
+                T.assertTrue(hasTreatLog, "inbound treat logged in Pet Journal")
+
+                -- 3. Social Milestones & Rewards (Perky Pug, Festival Flower Crown, Friendship Ribbon, hidden surprises)
+                local peer = ns.Comm.GetPeer("Jaina-Forever", 500070)
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("pug"), "Perky Pug starts locked")
+                T.assertFalse(ns.Store.IsCosmeticUnlocked("friendship_ribbon"), "Friendship Ribbon starts locked")
+                T.assertFalse(ns.Store.IsCosmeticUnlocked("festival_flower_crown"), "Festival Flower Crown starts locked")
+
+                -- 1 cross-species campfire playdate unlocks first_playdate + hidden odd_couple
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500100)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("first_playdate"), "1st playdate unlocks First Playdate")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("odd_couple"), "cross-species playdate unlocks hidden Odd Couple")
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("campfire_circle"), "1 campfire playdate not yet Campfire Circle")
+
+                -- 4 more playdates (total 5, including 2 more campfires) unlock campfire_circle + social_butterfly -> Perky Pug!
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500200)
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500300)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("campfire_circle"), "3 campfire playdates unlock hidden Campfire Circle")
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "dance", 500400)
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "wave", 500500)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("social_butterfly"), "5 playdates unlock Social Butterfly")
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("pug"), "Social Butterfly unlocks Perky Pug species")
+
+                -- 20 more playdates (total 25) unlock Life of the Party -> Festival Flower Crown
+                for i = 1, 20 do
+                    ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "wave", 500600 + i * 10)
+                end
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("party_animal"), "25 playdates unlock Life of the Party")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("festival_flower_crown"), "Life of the Party unlocks Festival Flower Crown")
+
+                -- 4 more unique friends (total 5) unlock Friendly Circle -> Friendship Ribbon
+                local friends = { "Thrall-Forever", "Anduin-Forever", "Sylvanas-Forever", "Baine-Forever" }
+                for i = 1, #friends do
+                    ns.Events.Emit(ns.C.EVENT.ON_SOCIAL_BOOP_SENT, pet, { ownerKey = friends[i], ownerName = friends[i] }, 501000 + i * 10)
+                end
+                T.assertEqual(ns.Store.GetUniquePlaymateCount(), 5, "tracks 5 unique playmates account-wide")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("friendly_circle"), "5 unique playmates unlock Friendly Circle")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("friendship_ribbon"), "Friendly Circle unlocks Friendship Ribbon")
+
+                -- Verify front, side, and back UVs for both new social cosmetics
+                local cTex, _, _, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("festival_flower_crown", "front")
+                T.assertNotNil(cTex, "Festival Flower Crown front texture resolves")
+                T.assertEqual(cv1, 3 / 16, "Festival Flower Crown cell 12 is row 3")
+                T.assertEqual(cv2, 4 / 16, "Festival Flower Crown cell 12 v2")
+                local _, _, _, sv1, _ = ns.Assets.GetCosmeticTexCoords("festival_flower_crown", "side")
+                T.assertEqual(sv1, 14 / 16, "Festival Flower Crown sideCell 56 is row 14")
+                local _, _, _, bv1, _ = ns.Assets.GetCosmeticTexCoords("friendship_ribbon", "back")
+                T.assertEqual(bv1, 14 / 16, "Friendship Ribbon backCell 59 is row 14")
+
+                -- Remaining boops (already 1 from BoopPeer + 4 above = 5) & treats (already 1 from TreatPeer)
+                for i = 1, 5 do
+                    ns.Events.Emit(ns.C.EVENT.ON_SOCIAL_BOOP_SENT, pet, peer, 502000 + i * 10)
+                end
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("long_distance_boop"), "10 boops sent unlocks Long-Distance Boop")
+                for i = 1, 9 do
+                    ns.Events.Emit(ns.C.EVENT.ON_SOCIAL_TREAT_SENT, pet, peer, 503000 + i * 10)
+                end
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("snack_courier"), "10 treats sent unlocks Snack Courier")
+
+                _G.C_ChatInfo = nil
+                _G.IsInGroup = nil
+                _G.IsInRaid = nil
+                _G.IsInGuild = nil
+                _G.GetNumGroupMembers = nil
             end,
         },
     })
