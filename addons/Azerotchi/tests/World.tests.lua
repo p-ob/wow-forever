@@ -5810,30 +5810,44 @@ return function(T)
 
                 local anim = ns.ShellUI.GetAnimator()
 
-                -- 1. Casting Mage Teleport: Stormwind (3561) triggers 'teleport' with portal_1/portal_2 & arcane tint
+                -- 1. Casting Mage Teleport: Stormwind (3561) triggers untimed 'teleport' with portal_1/portal_2 & arcane tint
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-Tele-1", 3561)
                 T.assertEqual(anim:GetCurrentReactionId(), "teleport", "Teleport: Stormwind triggers teleport reaction")
+                T.assertEqual(anim.reactionRemaining, 0, "teleport reaction stays untimed until terminal cast event")
                 local snap = anim:GetRenderSnapshot()
                 T.assertEqual(snap.overlayId, "portal_1", "teleport starts on portal_1 vortex overlay")
                 T.assertNotNil(snap.tint, "teleport applies arcane lavender tint")
+
+                -- Mismatched castGUID must NOT clear active teleport
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_STOP", "player", "Cast-Other-999", 3561)
+                T.assertEqual(anim:GetCurrentReactionId(), "teleport", "mismatched castGUID does not clear active teleport")
 
                 -- 2. Interrupting clears teleport cleanly
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_INTERRUPTED", "player", "Cast-Tele-1", 3561)
                 T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "interrupt clears teleport reaction")
 
-                -- 3. Channeled teleport (e.g. Druid Teleport: Moonglade 18960 or Engineering 23489) triggers & clears on CHANNEL_STOP
+                -- 3. Channeled teleport ignores start-of-channel SUCCEEDED, ignores mismatched CHANNEL_STOP, and completes on matching CHANNEL_STOP
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-Chan-1", 18960)
                 T.assertEqual(anim:GetCurrentReactionId(), "teleport", "channeled teleport triggers teleport reaction")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-Chan-1", 18960)
+                T.assertEqual(anim:GetCurrentReactionId(), "teleport", "start-of-channel SUCCEEDED keeps channeled teleport active")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player", "Cast-Old-Chan", 18960)
+                T.assertEqual(anim:GetCurrentReactionId(), "teleport", "mismatched CHANNEL_STOP castGUID does not clear active channel")
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player", "Cast-Chan-1", 18960)
-                T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "CHANNEL_STOP clears teleport reaction")
+                T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "matching CHANNEL_STOP clears teleport reaction")
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertEqual(anim:GetCurrentReactionId(), "wave", "zoning after completed channeled teleport plays arrival wave")
 
-                -- 4. Successful portal cast (Portal: Karazhan 28148) plays portal_out effect and arrival wave on PLAYER_ENTERING_WORLD
+                -- 4. Entering combat after cast completion clears pending arrival wave so stale wave never fires later
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-Port-1", 28148)
                 T.assertEqual(anim:GetCurrentReactionId(), "teleport", "Portal: Karazhan triggers teleport reaction")
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-Port-1", 28148)
                 T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "SUCCEEDED clears cast swirl")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                anim:ClearReaction()
                 ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
-                T.assertEqual(anim:GetCurrentReactionId(), "wave", "zoning after teleport plays cheerful arrival wave")
+                T.assertTrue(anim:GetCurrentReactionId() ~= "wave", "combat entry clears stale pending teleport arrival")
 
                 -- 5. Entering combat clears an active teleport cast cleanly
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-Tele-2", 23489)

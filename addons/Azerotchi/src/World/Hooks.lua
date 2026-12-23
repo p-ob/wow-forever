@@ -354,6 +354,7 @@ local state = {
     hearthCastGUID = nil,
     hearthSpellID = nil,
     isTeleporting = false,
+    teleportIsChannel = false,
     teleportCastGUID = nil,
     teleportSpellID = nil,
     teleportArrivingUntil = nil,
@@ -1535,6 +1536,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.hearthSpellID = nil
         if state.isTeleporting then
             state.isTeleporting = false
+            state.teleportIsChannel = false
             state.teleportCastGUID = nil
             state.teleportSpellID = nil
             clearVisualIf("teleport")
@@ -1619,6 +1621,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             state.isDead = isPlayerDeadOrGhost()
             if state.isTeleporting then
                 state.isTeleporting = false
+                state.teleportIsChannel = false
                 state.teleportCastGUID = nil
                 state.teleportSpellID = nil
                 clearVisualIf("teleport")
@@ -1689,9 +1692,10 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             if not isSecret(_arg3) and type(_arg3) == "number" and TELEPORT_SPELLS[_arg3] then
                 local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
                 state.isTeleporting = true
+                state.teleportIsChannel = true
                 state.teleportCastGUID = safeCastGUID
                 state.teleportSpellID = _arg3
-                triggerVisual("teleport", 10.0)
+                triggerVisual("teleport", 0)
             end
         end
     elseif event == "UNIT_SPELLCAST_START" then
@@ -1708,9 +1712,10 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 triggerVisual("hearthstone", 10.0)
             elseif TELEPORT_SPELLS[_arg3] then
                 state.isTeleporting = true
+                state.teleportIsChannel = false
                 state.teleportCastGUID = safeCastGUID
                 state.teleportSpellID = _arg3
-                triggerVisual("teleport", 10.0)
+                triggerVisual("teleport", 0)
             elseif not state.inCombat then
                 local isDisenchant = (_arg3 == ns.Professions.DISENCHANT_SPELL_ID)
                 if not isDisenchant and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
@@ -1764,24 +1769,36 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
             local safeSpellID = (not isSecret(_arg3) and type(_arg3) == "number") and _arg3 or nil
             if state.isTeleporting then
-                local matchesTeleport = (state.teleportCastGUID == nil and state.teleportSpellID == nil)
-                    or (state.teleportCastGUID ~= nil and safeCastGUID == state.teleportCastGUID)
-                    or (state.teleportCastGUID == nil and state.teleportSpellID ~= nil and safeSpellID == state.teleportSpellID)
-                    or (event == "UNIT_SPELLCAST_CHANNEL_STOP" and (safeSpellID == nil or safeSpellID == state.teleportSpellID))
-                if matchesTeleport then
-                    state.isTeleporting = false
-                    state.teleportCastGUID = nil
-                    state.teleportSpellID = nil
-                    clearVisualIf("teleport")
-                    if event == "UNIT_SPELLCAST_SUCCEEDED" then
-                        state.teleportArrivingUntil = getFallClock() + 15.0
-                        if ns.ShellUI and ns.ShellUI.PlayPortalEffect then
-                            ns.ShellUI.PlayPortalEffect("out")
-                        end
+                -- For channeled teleports, UNIT_SPELLCAST_SUCCEEDED fires at channel start rather than completion.
+                local ignoreChannelStartSuccess = state.teleportIsChannel and (event == "UNIT_SPELLCAST_SUCCEEDED")
+                if not ignoreChannelStartSuccess then
+                    local matchesTeleport = false
+                    if state.teleportCastGUID ~= nil and safeCastGUID ~= nil then
+                        matchesTeleport = (safeCastGUID == state.teleportCastGUID)
+                    elseif state.teleportSpellID ~= nil and safeSpellID ~= nil then
+                        matchesTeleport = (safeSpellID == state.teleportSpellID)
+                    elseif state.teleportCastGUID == nil and state.teleportSpellID == nil then
+                        matchesTeleport = true
                     end
-                    local p = Hooks.GetPersistentReaction()
-                    if p then
-                        triggerVisual(p, 0, { persistent = true })
+                    if matchesTeleport then
+                        local wasChannel = state.teleportIsChannel
+                        state.isTeleporting = false
+                        state.teleportIsChannel = false
+                        state.teleportCastGUID = nil
+                        state.teleportSpellID = nil
+                        clearVisualIf("teleport")
+                        local completed = (wasChannel and event == "UNIT_SPELLCAST_CHANNEL_STOP")
+                            or ((not wasChannel) and event == "UNIT_SPELLCAST_SUCCEEDED")
+                        if completed then
+                            state.teleportArrivingUntil = getFallClock() + 15.0
+                            if ns.ShellUI and ns.ShellUI.PlayPortalEffect then
+                                ns.ShellUI.PlayPortalEffect("out")
+                            end
+                        end
+                        local p = Hooks.GetPersistentReaction()
+                        if p then
+                            triggerVisual(p, 0, { persistent = true })
+                        end
                     end
                 end
             end
@@ -1937,11 +1954,12 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
         if state.isTeleporting then
             state.isTeleporting = false
+            state.teleportIsChannel = false
             state.teleportCastGUID = nil
             state.teleportSpellID = nil
-            state.teleportArrivingUntil = nil
             clearVisualIf("teleport")
         end
+        state.teleportArrivingUntil = nil
         syncPersistentVisual()
         if ns.Events then
             ns.Events.Emit(EV.ON_COMBAT_START, now)
@@ -2265,6 +2283,7 @@ function Hooks.ResetStateForTest()
     state.hearthCastGUID = nil
     state.hearthSpellID = nil
     state.isTeleporting = false
+    state.teleportIsChannel = false
     state.teleportCastGUID = nil
     state.teleportSpellID = nil
     state.teleportArrivingUntil = nil
